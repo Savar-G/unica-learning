@@ -13,15 +13,17 @@
 -- maya_minute_family_missing (55000); only families with no saved zone, no postal code and a non-null child region
 -- get a different (correct) zone. plan_control_context, admin_customer_children and admin_child_unit_cost_families
 -- only add the 'country' and 'subdivision' keys to their JSON; origin/main parsers read named keys and ignore extra ones.
--- admit_plan_pause still compares p_quote->'location' with family || province only, so quotes built by origin/main
--- remain admissible. Until the new app deploys, an origin/main plan-pause quote for a no-zone, no-postal family whose
--- oldest child has a region outside BC/AB/SK/MB/ON can carry a Pacific "today" that differs from the window's day
--- for the few hours around local midnight; admission refuses it (returns null) and the parent retries. No data changes.
+-- admit_plan_pause judges each quote by the rule that built it. A quote whose location carries 'country' and
+-- 'subdivision' (this app) is checked against the region window and family || province || country || subdivision.
+-- A quote with only timeZone, postal and province (origin/main, live while this migration applies first) is checked
+-- against the legacy province window and family || province, exactly as before, so its "today" and targetNumber
+-- still agree with SQL. Both rules share one private body, public._maya_family_window_for. No data changes.
 -- Lock order (supabase/migrations/LOCK_ORDER.md): parents FOR SHARE (rank 3), then children FOR SHARE (rank 6).
 -- Function bodies are copied from 20261102164821_maya_window_zones.sql, 20261105234500_plan_controls.sql,
 -- 20261117040357_customer_activity.sql and 20261115033838_admin_child_unit_cost_newest_start.sql, changed only as noted.
 
-create or replace function public._maya_family_window(p_parent uuid, p_kind text, p_at timestamptz)
+-- Private. p_use_subdivision = false is the pre-UNI-361 rule (saved zone, postal code, v1 province, Pacific).
+create or replace function public._maya_family_window_for(p_parent uuid, p_kind text, p_at timestamptz, p_use_subdivision boolean)
 returns table (period date, period_start timestamptz)
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -186,6 +188,7 @@ begin
        for share;
       v_zone := coalesce(
         case
+          when not p_use_subdivision then null
           when v_country = 'CA' then v_province_zones->>v_subdivision
           when v_country = 'US' then v_us_state_zones->>v_subdivision
           else null
@@ -196,6 +199,14 @@ begin
     end if;
   end if;
   return query select * from public._maya_period_window(v_zone, p_kind, p_at);
+end $$;
+revoke all on function public._maya_family_window_for(uuid, text, timestamptz, boolean) from public, anon, authenticated, service_role;
+
+create or replace function public._maya_family_window(p_parent uuid, p_kind text, p_at timestamptz)
+returns table (period date, period_start timestamptz)
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  return query select * from public._maya_family_window_for(p_parent, p_kind, p_at, true);
 end $$;
 revoke all on function public._maya_family_window(uuid, text, timestamptz) from public, anon, authenticated, service_role;
 
@@ -230,6 +241,45 @@ begin
 end $$;
 revoke all on function public.plan_control_context(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.plan_control_context(uuid,uuid) to service_role;
+
+-- compat: same signature, SECURITY DEFINER, search_path and grants. The body is 20261105234500_plan_controls.sql's,
+-- except that today, shipped and the expected location follow the rule the quote was built with. A location with
+-- both 'country' and 'subdivision' keys comes from this app (familyZone with the child's region). A location without
+-- them comes from origin/main, which still quotes with the v1 province while this migration applies first, so it is
+-- judged by that legacy window and location; otherwise its targetNumber could disagree near the shipped + 9 edge.
+create or replace function public.admit_plan_pause(p_parent uuid,p_card uuid,p_token text,p_quote jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare c uuid; o public.plan_control_operations; ctx jsonb; today date; shipped date; y int; used int; w int; target int; v_has_region boolean;
+begin
+  c:=public.plan_control_owner(p_parent,p_card);
+  if c is null then return null; end if;
+  select * into o from public.plan_control_operations where card_setup_id=p_card and kind='pause' and token=p_token;
+  if found then return jsonb_build_object('id',o.id,'state',o.state,'quote',o.quote,'send',false); end if;
+  ctx:=public.plan_control_context(p_parent,p_card);
+  if (ctx->>'blocked')::boolean or (ctx->>'cancelled')::boolean or not (ctx->>'firstDelivered')::boolean then return null; end if;
+  v_has_region:=coalesce(jsonb_typeof(p_quote->'location')='object' and (p_quote->'location') ? 'country' and (p_quote->'location') ? 'subdivision',false);
+  select period into today from public._maya_family_window_for(p_parent,'day',clock_timestamp(),v_has_region);
+  select period into shipped from public._maya_family_window_for(p_parent,'day',(ctx->'book'->>'shippedAt')::timestamptz,v_has_region);
+  y:=extract(year from today); w:=(p_quote->>'weeks')::int;
+  select coalesce(sum(weeks),0) into used from public.plan_control_operations where child_id=c and allowance_year=y and state<>'refused';
+  target:=(ctx->'book'->>'number')::int + case when today<=shipped+9 then 1 else 2 end;
+  if p_quote->'location' is distinct from (case when v_has_region
+    then (ctx->'family') || jsonb_build_object('province',ctx->'province','country',ctx->'country','subdivision',ctx->'subdivision')
+    else (ctx->'family') || jsonb_build_object('province',ctx->'province') end) then return null; end if;
+  if w not between 1 and 8 or used+w>8 or p_quote->>'today'<>today::text or (p_quote->>'year')::int<>y
+    or (p_quote->>'used')::int<>used or p_quote->>'bookId' is distinct from ctx->'book'->>'id'
+    or (p_quote->>'shippedAt')::timestamptz is distinct from (ctx->'book'->>'shippedAt')::timestamptz
+    or (p_quote->>'deliveredAt')::timestamptz is distinct from (ctx->'book'->>'deliveredAt')::timestamptz
+    or (p_quote->>'targetNumber')::int<>target then return null; end if;
+  insert into public.plan_control_operations(parent_id,child_id,card_setup_id,kind,token,quote,weeks,allowance_year,target_number)
+    values(p_parent,c,p_card,'pause',p_token,p_quote,w,y,target) returning * into o;
+  insert into public.family_card_operations(id,parent_id) values(o.id,p_parent);
+  insert into public.child_plan_controls(child_id,parent_id,revision) values(c,p_parent,o.id)
+    on conflict(child_id) do update set revision=excluded.revision;
+  return jsonb_build_object('id',o.id,'state',o.state,'quote',o.quote,'send',true);
+end $$;
+revoke all on function public.admit_plan_pause(uuid,uuid,text,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.admit_plan_pause(uuid,uuid,text,jsonb) to service_role;
 
 create or replace function public.admin_customer_children(p_parent uuid default null,p_child uuid default null,p_after uuid default null,p_tests boolean default false,p_from timestamptz default now()-interval '30 days',p_to timestamptz default now(),p_search text default null,p_attention text default null,p_book uuid default null,p_books_before integer default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$

@@ -254,9 +254,30 @@ it("UNI-361: the pause context takes the oldest child's region before its v1 pro
  const now=Date.parse("2026-11-09T05:30:00Z");
  const quebec=await store.context('parent',card,now);
  expect(quebec?.zone).toBe("America/Toronto");
- // The admitted quote keeps comparing family || province, so the location is unchanged.
- expect(quebec?.location).toEqual({timeZone:null,postal:null,province:'other'});
+ // The region keys tell admit_plan_pause to check this quote with the region window, not the v1 province one.
+ expect(quebec?.location).toEqual({timeZone:null,postal:null,province:'other',country:'CA',subdivision:'QC'});
  expect((await store.context('parent',card,now))?.zone).toBe("America/Los_Angeles");
  // An origin/main context without the region keys still reads, with the province fallback.
  expect((await store.context('parent',card,now))?.zone).toBe("America/Vancouver");
+});
+it("UNI-361: reads 5-key region quotes and keeps 3-key quotes stored before the region without region keys",async()=>{
+ const base={weeks:2,year:2026,used:0,subscription:'sub',kind:'trial',previousCharge:'2027-01-01T12:00:00.000Z',chargeAt:'2027-01-15T12:00:00.000Z',bookId:'book',targetNumber:2,late:false,earliest:null,latest:null,shippedAt:'2026-12-07T06:00:00Z',deliveredAt:'2026-12-09T18:00:00Z',today:'2026-12-16'};
+ const region={...base,location:{timeZone:null,postal:null,province:'other',country:'CA',subdivision:'QC'}};
+ const legacy={...base,targetNumber:3,late:true,location:{timeZone:null,postal:null,province:'other'}};
+ const stored:unknown[]=[region,legacy];
+ const admitted:unknown[]=[];
+ const db=createClient<Database>("https://synthetic.invalid","synthetic",{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async(input,init)=>{
+  const name=new URL(String(input)).pathname.split('/').at(-1);
+  if(name==='plan_control_operation')return Response.json({id:'op',state:'open',quote:stored.shift(),send:false});
+  if(name==='admit_plan_pause'){const body=JSON.parse(String(init?.body));admitted.push(body.p_quote);return Response.json({id:'op',state:'open',quote:body.p_quote,send:true});}
+  throw Error('Unexpected request '+name);
+ }}});
+ const pauses=supabasePauses(db,new Stripe("sk_test_region_quote",{maxNetworkRetries:0}));
+ const fresh=await pauses.store.operation('parent',card,'t1');
+ expect(fresh?.quote).toEqual(region);
+ const old=await pauses.store.operation('parent',card,'t2');
+ expect(old?.quote).toEqual(legacy);
+ expect(Object.keys(old!.quote.location!)).toEqual(['timeZone','postal','province']);
+ await pauses.store.admit('parent',card,'t3',fresh!.quote);
+ expect((admitted[0] as {location:unknown}).location).toEqual(region.location);
 });

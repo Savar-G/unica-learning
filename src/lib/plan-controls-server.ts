@@ -31,7 +31,10 @@ function readQuote(value: unknown): PauseQuote {
   const q = record(value);
   if (q.kind !== "trial" && q.kind !== "paid") throw new Error("Pause kind unreadable");
   const location = q.location == null ? null : record(q.location);
-  return { ...(location ? { location: { timeZone: nullable(location.timeZone), postal: nullable(location.postal), province: nullable(location.province) } } : {}), weeks: num(q.weeks), year: num(q.year), used: num(q.used), subscription: str(q.subscription), kind: q.kind,
+  // A quote stored before UNI-361 has no country or subdivision; keep it exactly as stored so its token is unchanged.
+  return { ...(location ? { location: { timeZone: nullable(location.timeZone), postal: nullable(location.postal), province: nullable(location.province),
+    ...(Object.hasOwn(location, "country") ? { country: nullable(location.country) } : {}),
+    ...(Object.hasOwn(location, "subdivision") ? { subdivision: nullable(location.subdivision) } : {}) } } : {}), weeks: num(q.weeks), year: num(q.year), used: num(q.used), subscription: str(q.subscription), kind: q.kind,
     previousCharge: str(q.previousCharge), chargeAt: str(q.chargeAt), bookId: str(q.bookId), targetNumber: num(q.targetNumber), late: q.late === true,
     earliest: nullable(q.earliest), latest: nullable(q.latest), shippedAt: str(q.shippedAt), deliveredAt: nullable(q.deliveredAt), today: str(q.today) };
 }
@@ -58,7 +61,8 @@ export function supabasePauses(db: SupabaseClient<Database>, client: NonNullable
         const zone = familyZone({ timeZone: nullable(family.timeZone), postal: nullable(family.postal), country: nullable(ctx.country), subdivision: nullable(ctx.subdivision), province: nullable(ctx.province) });
         const pauses = array(ctx.pauses).map(record), year = +localDay(now, zone).slice(0, 4);
         const pending = pauses.find(p => p.state === "open");
-        return { location: { timeZone: nullable(family.timeZone), postal: nullable(family.postal), province: nullable(ctx.province) }, ...(pending ? { pending: { token: str(pending.token), weeks: num(pending.weeks) } } : {}), zone, book: b ? { id: str(b.id), number: num(b.number), shippedAt: str(b.shippedAt), deliveredAt: nullable(b.deliveredAt) } : null,
+        // country and subdivision tell admit_plan_pause to judge this quote by the region window (UNI-361).
+        return { location: { timeZone: nullable(family.timeZone), postal: nullable(family.postal), province: nullable(ctx.province), country: nullable(ctx.country), subdivision: nullable(ctx.subdivision) }, ...(pending ? { pending: { token: str(pending.token), weeks: num(pending.weeks) } } : {}), zone, book: b ? { id: str(b.id), number: num(b.number), shippedAt: str(b.shippedAt), deliveredAt: nullable(b.deliveredAt) } : null,
           firstDelivered: ctx.firstDelivered === true,
           used: pauses.filter(p => p.year === year).reduce((n, p) => n + num(p.weeks), 0),
           mailingWeeks: await childPauseMailing(db, parent, str(ctx.child), b ? num(b.number) + 1 : 0),

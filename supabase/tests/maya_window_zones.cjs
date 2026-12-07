@@ -17,11 +17,12 @@ const z = require(path.join(tmp, 'postal.cjs'));
 esbuild.buildSync({ entryPoints: ['src/lib/supported-time-zones.ts'], bundle: true, platform: 'node', format: 'cjs', outfile: path.join(tmp, 'supported.cjs') });
 const { SUPPORTED_TIME_ZONES } = require(path.join(tmp, 'supported.cjs'));
 const supportedMigration = 'supabase/migrations/20261102172026_supported_family_zones.sql';
-// UNI-361: the window's fallback reads the oldest child's country and subdivision. Apply only that function here.
+// UNI-361: the window's fallback reads the oldest child's country and subdivision. Apply only that window here:
+// the private _maya_family_window_for body and the _maya_family_window wrapper that follows it.
 const regionMigration = 'supabase/migrations/20261207030000_maya_family_window_subdivision.sql';
 function regionWindowSql() {
   const sql = fs.readFileSync(regionMigration, 'utf8');
-  const start = sql.indexOf('create or replace function public._maya_family_window(');
+  const start = sql.indexOf('create or replace function public._maya_family_window_for(');
   const revoke = 'revoke all on function public._maya_family_window(uuid, text, timestamptz) from public, anon, authenticated, service_role;';
   const end = sql.indexOf(revoke, start);
   assert.ok(start >= 0 && end > start, 'region window function in ' + regionMigration);
@@ -57,7 +58,7 @@ const CANADIAN_ZONES = [
 ].map(name => t.familyZone({ timeZone: 'America/' + name }));
 for (const name of Object.keys(TZDATA_EXCEPTIONS)) assert.equal(CANADIAN_ZONES.includes(t.familyZone({ timeZone: name })), false);
 const helpers = ['_maya_normalize_zone', '_maya_zone_at', '_maya_period_window'];
-const modified = ['grant_maya_minutes', '_maya_minutes_used', 'reserve_maya_minutes_on_call', '_maya_family_window', ...helpers];
+const modified = ['grant_maya_minutes', '_maya_minutes_used', 'reserve_maya_minutes_on_call', '_maya_family_window', '_maya_family_window_for', ...helpers];
 async function family(c, zone) {
   await c.query(`insert into auth.users(id,email) values($1,'zone-probe@example.invalid')`, [parent]);
   // Model a legacy saved value. Production writes are canonicalized by the trigger.
@@ -291,8 +292,8 @@ async function parity(c) {
     for (const { def } of saved) await a.query(def);
     await a.query('drop function if exists public.issue444_clock()');
     // Restore the exact helper inventory if they were absent before this run.
-    for (const name of [...helpers].reverse()) if (!saved.some(row => row.proname === name)) {
-      const sig = { _maya_period_window: 'text,text,timestamptz', _maya_zone_at: 'text,timestamptz', _maya_normalize_zone: 'text' }[name];
+    for (const name of ['_maya_family_window_for', ...[...helpers].reverse()]) if (!saved.some(row => row.proname === name)) {
+      const sig = { _maya_family_window_for: 'uuid,text,timestamptz,boolean', _maya_period_window: 'text,text,timestamptz', _maya_zone_at: 'text,timestamptz', _maya_normalize_zone: 'text' }[name];
       await a.query(`drop function if exists public.${name}(${sig})`);
     }
     assert.equal((await a.query('select count(*)::int n from public.parents')).rows[0].n, 0);
