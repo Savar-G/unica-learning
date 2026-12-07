@@ -160,16 +160,38 @@ describe("recordWorkbookStart", () => {
     expect(db.rows).toEqual([]);
   });
 
-  it("refuses a start topic the live snapshot lacks, or a level with no live snapshot, and decides nothing", async () => {
+  it("refuses a start topic the live snapshot lacks, or a corrupt live snapshot, and decides nothing", async () => {
     const missing = attempt(placed("3-99"));
     expect(await recordWorkbookStart(store(), missing)).toMatchObject({ status: "refused", problem: expect.stringContaining("3-99") });
+    expect(db.attempts.get(missing.id)?.decision).toBeNull();
+    db.snapshots.set(LEVEL, [{ ...levelSnapshot(LEVEL), sheets: "corrupt" }]);
+    const corrupt = attempt(placed("3-7"));
+    expect(await recordWorkbookStart(store(), corrupt)).toMatchObject({ status: "refused" });
+    expect(db.attempts.get(corrupt.id)?.decision).toBeNull();
+    expect(db.rows).toEqual([]);
+  });
+
+  it("defers the start on a level that is not live yet (frozen for the test only), then writes it once the level is live", async () => {
     db.live.delete(LEVEL);
-    const closed = attempt(placed("3-7"));
-    expect(await recordWorkbookStart(store(), closed)).toEqual({ status: "refused", problem: "The child's level has no live snapshot." });
-    expect(db.attempts.get(closed.id)?.decision).toBeNull();
-    // The bank is live again: the same attempt writes its start.
-    db.live.add(LEVEL);
-    expect(outcome(await recordWorkbookStart(store(), closed))).toBe("written committed");
+    const waiting = attempt(placed("3-7"));
+    expect(await recordWorkbookStart(store(), waiting)).toEqual({ status: "deferred", reason: "not-live" });
+    expect(commits).toBe(1);
+    expect(db.attempts.get(waiting.id)?.decision).toBeNull();
+    expect(db.rows).toEqual([]);
+    // Every try of a later read defers again while the level is not live.
+    expect(await recordWorkbookStart(store(), waiting)).toEqual({ status: "deferred", reason: "not-live" });
+    // The rules that write nothing still decide at once.
+    expect(outcome(await recordWorkbookStart(store(), attempt(placed("3-7"), "other-child", OTHER_PARENT)))).toBe("not-test-family");
+    expect(outcome(await recordWorkbookStart(store(), attempt(CLEAR)))).toBe("clear");
+    // The full freeze lands and the level goes live: the next read writes the start.
+    expect(db.setStatus(LEVEL, "live")).toEqual({ ok: true });
+    expect(await recordWorkbookStart(store(), waiting)).toEqual({ status: "decided", retry: false, committed: true, outcome: "written" });
+    expect(rowsOf()).toEqual([`${LEVEL} times-facts-3`]);
+  });
+
+  it("refuses a level that is not live only when the snapshot store says nothing about it being not live", async () => {
+    const quiet: WorkbookStartStore = { ...store(), liveSnapshot: async () => ({ ok: false, problem: "The snapshot could not be read." }) };
+    expect(await recordWorkbookStart(quiet, attempt(placed("3-7")))).toEqual({ status: "refused", problem: "The snapshot could not be read." });
   });
 
   describe("races", () => {
@@ -268,7 +290,7 @@ describe("recordWorkbookStart", () => {
       expect(db.setStatus("level-4", "retired")).toEqual({ ok: true });
       db.rows[0].levelTestState = "passed";
       expect(db.setStatus(LEVEL, "retired")).toEqual({ ok: true });
-      expect(await db.liveSnapshot(LEVEL)).toEqual({ ok: false, problem: "The child's level has no live snapshot." });
+      expect(await db.liveSnapshot(LEVEL)).toEqual({ ok: false, problem: "The child's level has no live snapshot.", notLive: true });
     });
   });
 });

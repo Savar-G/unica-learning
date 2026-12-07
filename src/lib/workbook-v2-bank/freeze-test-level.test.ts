@@ -224,26 +224,53 @@ describe("the checks of a test-only freeze", () => {
     const upward = await freezeTestLevel(store, await imported(store, five), { frozenBy: "Test admin" });
     expect(upward).toMatchObject({ ok: false, problems: [expect.stringContaining("Topic 5-2 builds on 6-1, and the frozen Level 6 is not below this level on the ladder")] });
   });
+
+  it.each(STORES)("refuses a freeze whose topic codes the latest snapshot of another frozen level uses, so the ladder keeps reading (%s store)", async (_name, makeStore) => {
+    const store = makeStore();
+    const { levelId: first } = await testFrozen(store, withOwnPrompts(named(testOnlyDraft("tc3"), "3"), "L3"));
+    // Renamed and moved up, the first level keeps the codes 3-1 to 3-20 in its latest snapshot.
+    const rows = await store.readLevel(first);
+    expect(await store.writeLevel({ expected: rows.version, level: { ...rows.level!, display_name: "4", position: 4 }, topics: [], sheets: [], questions: [], scenarios: [], regionPacks: [] }))
+      .toMatchObject({ ok: true });
+    const twin = await imported(store, withOwnPrompts(named(testOnlyDraft("tc3b"), "3"), "M3"));
+    const codes = Array.from({ length: 20 }, (_, i) => `3-${i + 1}`).sort().join(", ");
+    const problem = `bank level ${twin}: these topic codes are already used by another frozen level, Level 4 (${first}): ${codes}. Two topics of the ladder cannot share a code: rename this level, or retire the other one.`;
+    expect(await freezeTestLevel(store, twin, { frozenBy: "Test admin" })).toMatchObject({ ok: false, problems: [problem] });
+    // The store refuses the write itself, whichever caller sends it.
+    expect(await store.writeSnapshot((await testWriteOf(store, twin)).write)).toEqual({ ok: false, problem:
+      `bank level ${twin}: these topic codes are already used by another frozen level (${first}): ${codes}` });
+    expect(await store.readSnapshots(twin)).toEqual([]);
+    expect(await readLadder(store)).toMatchObject({ ok: true });
+    // Once the first level is retired, its codes are free.
+    expect(await setStatus(store, first, "retired")).toMatchObject({ ok: true });
+    expect(await freezeTestLevel(store, twin, { frozenBy: "Test admin" })).toMatchObject({ ok: true, version: 1 });
+    expect(await readLadder(store)).toMatchObject({ ok: true });
+  });
 });
 
+/** The test-only write of frozenTestItems for the level as stored now, every topic tested, as version 1. */
+async function testWriteOf(store: BankStore, levelId: string) {
+  const rows = await store.readLevel(levelId);
+  const name = snapshotName(levelId, 1);
+  const items = (frozenTestItems(rows, name) ?? []).map((item): SnapshotItemRow => {
+    if (item.kind !== "topic") return item;
+    const content = { ...item.content, tested: true };
+    return { ...item, content, hash: hashOf(content) };
+  });
+  const header = items.find((item) => item.kind === "level") as SnapshotItemRow;
+  const snapshot = { ...header.content, topics: items.filter((item) => item.kind === "topic").map((item) => item.content), sheets: [] };
+  const write: SnapshotWrite = {
+    levelId, expected: rows.version as string, version: 1, name, scope: "test", frozenBy: "Test admin", minEngineVersion: "test",
+    contentHash: hashOf(snapshot), manifestHash: manifestHash(items), items,
+  };
+  return { rows, write };
+}
+
 describe("the store's rules of a test-only snapshot write", () => {
-  async function prepared() {
+  async function prepared(draft: Rec = fullLevelDraft("tqw")) {
     const store = memoryBankStore();
-    const levelId = await imported(store, fullLevelDraft("tqw"));
-    const rows = await store.readLevel(levelId);
-    const name = snapshotName(levelId, 1);
-    const items = (frozenTestItems(rows, name) ?? []).map((item): SnapshotItemRow => {
-      if (item.kind !== "topic") return item;
-      const content = { ...item.content, tested: true };
-      return { ...item, content, hash: hashOf(content) };
-    });
-    const header = items.find((item) => item.kind === "level") as SnapshotItemRow;
-    const snapshot = { ...header.content, topics: items.filter((item) => item.kind === "topic").map((item) => item.content), sheets: [] };
-    const write: SnapshotWrite = {
-      levelId, expected: rows.version as string, version: 1, name, scope: "test", frozenBy: "Test admin", minEngineVersion: "test",
-      contentHash: hashOf(snapshot), manifestHash: manifestHash(items), items,
-    };
-    return { store, levelId, rows, write };
+    const levelId = await imported(store, draft);
+    return { store, levelId, ...(await testWriteOf(store, levelId)) };
   }
 
   it("writes exactly the header and topics of frozenTestItems, with no approval", async () => {
@@ -264,5 +291,16 @@ describe("the store's rules of a test-only snapshot write", () => {
     // A write that names no scope is a full one: it needs every item, approved.
     expect(await store.writeSnapshot({ ...write, scope: undefined })).toMatchObject({ ok: false, problem: expect.stringContaining("not approved at their current revision") });
     expect(await store.readSnapshots(levelId)).toEqual([]);
+  });
+
+  it("refuses a full write of a level with no sheet, so the level can never go live on a snapshot with no book in it", async () => {
+    const { store, levelId, write } = await prepared(testOnlyDraft("tqf"));
+    // Nothing to approve and nothing to match: only the missing sheets refuse it.
+    expect(await store.writeSnapshot({ ...write, scope: undefined })).toEqual({ ok: false, problem:
+      `bank level ${levelId}: a full freeze requires workbook sheets; use scope "test" for a test-only snapshot` });
+    expect(await store.writeSnapshot({ ...write, scope: "full" })).toMatchObject({ ok: false, problem: expect.stringContaining("a full freeze requires workbook sheets") });
+    expect(await store.readSnapshots(levelId)).toEqual([]);
+    expect(await store.writeSnapshot(write)).toMatchObject({ ok: true, version: 1 });
+    expect(await setStatus(store, levelId, "live")).toEqual({ ok: false, problem: `bank level ${levelId}: it cannot go live until it has a full workbook freeze` });
   });
 });

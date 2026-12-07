@@ -65,7 +65,7 @@ const at = message.indexOf("UNI330_PROBE ");
 assert.ok(at >= 0, `the probe ends with its results: ${message}`);
 const { steps } = JSON.parse(message.slice(at + "UNI330_PROBE ".length));
 for (const [step, outcome] of Object.entries(steps)) console.log(outcome === "pass" ? "PASS" : "FAIL", step, outcome === "pass" ? "" : outcome);
-assert.equal(Object.keys(steps).length, 14, "every step ran");
+assert.equal(Object.keys(steps).length, 17, "every step ran");
 assert.ok(Object.values(steps).every((outcome) => outcome === "pass"), "every step passes");
 const left = await one("select (select count(*) from public.bank_levels where id like 'synth-test-probe330%')::int + (select count(*) from public.bank_snapshots where level_id like 'synth-test-probe330%')::int + (select count(*) from public.bank_reviews where level_id like 'synth-test-probe330%')::int as n");
 assert.equal(left.n, 0, "the probe leaves no row");

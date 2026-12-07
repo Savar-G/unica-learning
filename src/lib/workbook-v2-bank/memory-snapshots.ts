@@ -13,7 +13,9 @@
 // link between this level and another frozen level, either way, does not point down the ladder by position to a tested
 // topic. With 20261207200000_bank_test_only_freeze a write has a scope: a "test" write (freezeTestLevel) holds only the
 // level header and its topics (frozenTestItems), needs no approval and no default region, is refused for a live level,
-// and must give the level 3 groups and every topic its tested flag; every other check runs as for a "full" write.
+// and must give the level 3 groups and every topic its tested flag; every other check runs as for a "full" write. A
+// "full" write must hold at least one sheet, and no write may give a topic a code that the latest snapshot of another
+// frozen level that is not retired already uses (the ladder reader refuses two topics with one code).
 // Each write checks and writes with no await
 // in between, as the lock of bank_freeze_level does, so two concurrent writes cannot both take one version or both pass
 // the checks against the other levels. A page decision (20261205230126_bank_sheet_review) is refused when the level has
@@ -76,6 +78,20 @@ export function frozenOthersOf(tables: MemorySnapshotTables, levels: readonly Le
   }).sort((a, b) => a.position - b.position);
 }
 
+/**
+ * The topic codes of `items` that the latest snapshot of another frozen level that is not retired already uses, and those
+ * levels' ids, each sorted as bank_freeze_level sorts them; null when there are none. The ladder reader refuses two
+ * topics with one code, so such a freeze would leave the placement test with no ladder.
+ */
+function takenTopicCodes(tables: MemorySnapshotTables, others: readonly { level: LevelRow; latest: SnapshotMeta | undefined }[], items: readonly SnapshotItemRow[]): { codes: string[]; levels: string[] } | null {
+  const mine = new Set(items.filter((item) => item.kind === "topic").map((item) => String(item.content.code)));
+  const hits = others.flatMap(({ level, latest }) => (latest ? snapshotContents(tables, latest.id, "topic") : [])
+    .filter((topic) => mine.has(String(topic.code))).map((topic) => ({ code: String(topic.code), level: level.id })));
+  if (hits.length === 0) return null;
+  const sorted = (values: readonly string[]) => [...new Set(values)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return { codes: sorted(hits.map((hit) => hit.code)), levels: sorted(hits.map((hit) => hit.level)) };
+}
+
 export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, levelRows, versionOf, liveRevision }: WorkingCopyReads, uuid: () => string): SnapshotMethods {
   let reviews = 0;
   let frozenAt = 0;
@@ -117,6 +133,10 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, leve
     if (unapproved.length > 0) {
       return { ok: false, problem: `bank level ${levelId}: these items are not approved at their current revision: ${unapproved.map((i) => `${i.kind} "${i.key}" (revision ${i.revision})`).join(", ")}` };
     }
+    // A full snapshot is a workbook level: it holds sheets. A level with none is frozen for the placement test only.
+    if (!testOnly && !write.items.some((item) => item.kind === "sheet")) {
+      return { ok: false, problem: `bank level ${levelId}: a full freeze requires workbook sheets; use scope "test" for a test-only snapshot` };
+    }
     const levelName = rows.level?.display_name ?? "";
     const position = rows.level?.position ?? 0;
     const itemsOf = (snapshotId: string, kind: string) => snapshotContents(tables, snapshotId, kind);
@@ -147,6 +167,8 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, leve
     if (broken.length > 0) {
       return { ok: false, problem: `bank level ${levelId}: these builds-on links of other frozen levels point to a topic that this snapshot leaves untested or does not have: ${broken.map((b) => `${b.code} -> ${b.link}`).join(", ")}` };
     }
+    const taken = takenTopicCodes(tables, others, write.items);
+    if (taken) return { ok: false, problem: `bank level ${levelId}: these topic codes are already used by another frozen level (${taken.levels.join(", ")}): ${taken.codes.join(", ")}` };
     const live = new Set(testOnly ? [] : liveRows.map((item) => `${item.kind}/${item.key}`));
     const given = new Set(write.items.filter((item) => item.kind !== "level" && item.kind !== "topic").map((item) => `${item.kind}/${item.key}`));
     if (testOnly && given.size > 0) return { ok: false, problem: `bank level ${levelId}: a test-only snapshot holds only the level header and its topics: ${[...given].join(", ")}` };

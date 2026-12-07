@@ -133,6 +133,16 @@ begin
     v_steps := v_steps || jsonb_build_object('9_new_level_not_live', case when v_state = 'PT409' and v_msg like '%cannot go live until it has a full workbook freeze%' then 'pass' else 'fail:' || v_state || ' ' || v_msg end);
   end;
 
+  -- 9b. A direct update cannot take the level live on its test-only snapshot either (bank_level_live_requires_full_freeze).
+  begin
+    update public.bank_levels set status = 'live' where id = v_level;
+    v_steps := v_steps || '{"9b_direct_live_needs_full":"fail:accepted"}';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_msg = message_text;
+    v_steps := v_steps || jsonb_build_object('9b_direct_live_needs_full', case when v_state = 'PT409' and v_msg like '%cannot go live until it has a full workbook freeze%'
+      and (select status from public.bank_levels where id = v_level) = 'draft' then 'pass' else 'fail:' || v_state || ' ' || v_msg end);
+  end;
+
   -- 10. Once every item is approved, the full freeze of the same rows writes version 2 with scope 'full'.
   insert into public.bank_reviews (level_id, item_kind, item_key, revision, reviewer, decision, comment)
   select v_level, l.kind, l.key, l.revision, 'Probe reviewer', 'approved', null from public.bank_live_items(v_level) l;
@@ -164,6 +174,53 @@ begin
     get stacked diagnostics v_state = returned_sqlstate, v_msg = message_text;
     v_steps := v_steps || jsonb_build_object('12_no_test_freeze_when_live', case when v_state = 'PT409' and v_msg like '%a live workbook level cannot take a test-only snapshot; run a full freeze%' then 'pass' else 'fail:' || v_state || ' ' || v_msg end);
   end;
+
+  -- 13. A full freeze (no scope named) of a level with no sheet is refused: it would be a workbook level with no sheet,
+  --     able to go live. The bare level (no topic, sheet or other item, so nothing to approve) is undone.
+  v_inner := 'fail:not run';
+  begin
+    v_res := public.bank_write_level(jsonb_build_object('expected', null, 'level', jsonb_build_object(
+      'id', 'synth-test-probe330-bare', 'display_name', '97', 'position', 97, 'config', '{}'::jsonb)));
+    begin
+      perform public.bank_freeze_level(jsonb_build_object('levelId', 'synth-test-probe330-bare', 'expected', v_res->'version', 'version', 1,
+        'name', 'synth-test-probe330-bare-v1', 'frozenBy', 'Probe admin', 'minEngineVersion', 'probe', 'contentHash', repeat('0', 64),
+        'manifestHash', repeat('0', 64), 'items', jsonb_build_array(jsonb_build_object('kind', 'level', 'key', 'synth-test-probe330-bare', 'position', 0,
+          'content', jsonb_build_object('id', 'synth-test-probe330-bare-v1', 'level', jsonb_build_object('id', 'synth-test-probe330-bare', 'name', '97')),
+          'hash', repeat('0', 64)))));
+      v_inner := 'fail:accepted';
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate, v_msg = message_text;
+      v_inner := case when v_state = 'PT409' and v_msg like '%a full freeze requires workbook sheets; use scope "test" for a test-only snapshot%' then 'pass' else 'fail:' || v_state || ' ' || v_msg end;
+    end;
+    raise exception 'probe-undo';
+  exception when others then
+    get stacked diagnostics v_msg = message_text;
+    if v_msg <> 'probe-undo' then v_inner := 'fail:' || v_msg; end if;
+  end;
+  v_steps := v_steps || jsonb_build_object('13_full_needs_sheets', v_inner);
+
+  -- 14. A second level named "99" (just below the live one), with the same topics and ladder but no sheet, passes every
+  --     ladder and link check of a test-only freeze, and is refused: its topic codes (99-1 to 99-20) are those of the
+  --     frozen level above, and the ladder would hold two topics with one code. The twin level is undone.
+  v_inner := 'fail:not run';
+  begin
+    v_res := public.bank_write_level(jsonb_build_object('expected', null,
+      'level', jsonb_set(jsonb_set((v_write->'level') - 'status', '{id}', '"synth-test-probe330-twin"'), '{position}', '98'),
+      'topics', v_write->'topics'));
+    begin
+      perform public.bank_freeze_level(jsonb_set(jsonb_set(jsonb_set(v_test, '{levelId}', '"synth-test-probe330-twin"'), '{expected}', v_res->'version'),
+        '{name}', '"synth-test-probe330-twin-v1"'));
+      v_inner := 'fail:accepted';
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate, v_msg = message_text;
+      v_inner := case when v_state = 'PT409' and v_msg like '%these topic codes are already used by another frozen level (synth-test-probe330): 99-1, 99-10,%' then 'pass' else 'fail:' || v_state || ' ' || v_msg end;
+    end;
+    raise exception 'probe-undo';
+  exception when others then
+    get stacked diagnostics v_msg = message_text;
+    if v_msg <> 'probe-undo' then v_inner := 'fail:' || v_msg; end if;
+  end;
+  v_steps := v_steps || jsonb_build_object('14_topic_codes_unique', v_inner);
 
   raise exception 'UNI330_PROBE %', jsonb_build_object('steps', v_steps)::text;
 end $probe$;

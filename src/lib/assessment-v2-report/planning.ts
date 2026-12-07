@@ -30,6 +30,12 @@ export interface ReportPlanningStore {
   planOnce(input: ReportPlanningInput, build: () => Promise<Workbook1Plan | null>, current?: (plan: Workbook1Plan) => boolean): Promise<
     { status: "ready"; plan: Workbook1Plan } | { status: "busy" | "failed" }
   >;
+  /**
+   * The attempt's saved plan, read only: no build and no claim. Used when the start level is not live (a level frozen for
+   * the placement test only, UNI-330, or one that left live), so there is nothing to build but a saved plan stays readable.
+   * A store without it falls back to planOnce with a build that plans nothing.
+   */
+  savedPlan?(input: ReportPlanningInput, current?: (plan: Workbook1Plan) => boolean): Promise<Workbook1Plan | null>;
   liveLevels(): Promise<readonly LiveReportLevel[]>;
   snapshot(snapshotId: string): Promise<unknown>;
   interests(input: ReportPlanningInput): Promise<readonly string[]>;
@@ -89,12 +95,16 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
       if (enrolment === "none") {
         const levelId = committed?.levelId ?? attemptStart?.levelId;
         // Keep an already saved plan readable when the live catalogue cannot be read.
-        const catalogue = await store.liveLevels().then((all) => ({ read: true, all }), () => ({ read: false, all: [] }));
-        levels = catalogue.all;
+        let liveReadOk = true;
+        levels = await store.liveLevels().catch(() => {
+          liveReadOk = false;
+          return [];
+        });
         const level = levels.find((one) => one.levelId === levelId);
-        // A level frozen for the placement test only (UNI-330) is not live until its full workbook freeze: the catalogue
-        // reads and has other live levels, but not this one. There is no Workbook 1 to plan yet, which is no failure.
-        const notLiveYet = catalogue.read && levels.length > 0 && !level && levelId !== undefined;
+        // The catalogue reads and the start level is not in it: a level frozen for the placement test only (UNI-330) is
+        // not live until its full workbook freeze, and a level may have left live. Whether no level or other levels are
+        // live, there is no Workbook 1 to build, which is no failure; a plan saved earlier stays readable.
+        const notLive = liveReadOk && !level && levelId !== undefined;
         const index = level?.topics.findIndex((topic) => committed ? topic.sheets.includes(committed.sheetId) : topic.code === attemptStart?.topicId) ?? -1;
         const topic = level?.topics[index];
         if (level && topic) {
@@ -106,7 +116,15 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
         }
 
         const requestedStart = committed ?? attemptStart;
-        const stored = notLiveYet ? null : await store.planOnce(input, async () => {
+        if (notLive) {
+          // A read error of the saved plan is still a failure (caught below).
+          if (store.savedPlan) plan = await store.savedPlan(input);
+          else {
+            const saved = await store.planOnce(input, async () => null);
+            if (saved.status === "ready") plan = saved.plan;
+          }
+        }
+        const stored = notLive ? null : await store.planOnce(input, async () => {
           if (!level || !requestedStart) return null;
           const read = validateSnapshot(await store.snapshot(level.snapshotId));
           if (!read.ok || read.snapshot.level.id !== level.levelId) return null;

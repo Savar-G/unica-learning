@@ -93,9 +93,11 @@ describe("a placement test on levels frozen for the test only", () => {
     // Level 2 is live, with its full freeze; none of the test-only levels is.
     const report = vi.fn();
     const planOnce = vi.fn<ReportPlanningStore["planOnce"]>(async () => ({ status: "failed" }));
+    const savedPlan = vi.fn<NonNullable<ReportPlanningStore["savedPlan"]>>(async () => null);
     const planningStore: ReportPlanningStore = {
       state: async () => ({ enrolment: "none", committed: null }),
       planOnce,
+      savedPlan,
       liveLevels: async () => [{ levelId: "synth-live-2", levelName: "2", snapshotId: "snapshot-2", hash: "hash-2", topics: [{ code: "2-1", title: "Live topic", sheets: ["live-sheet"] }] }],
       snapshot: async () => { throw new Error("no snapshot is read"); },
       interests: async () => [],
@@ -106,6 +108,7 @@ describe("a placement test on levels frozen for the test only", () => {
       pins: ladder.versions, topicTitles, schoolGrade: GRADE, postal: null,
     });
     expect(planOnce).not.toHaveBeenCalled();
+    expect(savedPlan).toHaveBeenCalledOnce();
     expect(report).not.toHaveBeenCalled();
     expect(planning).toMatchObject({ enrolment: "none", plan: null, liveSnapshotMatches: false });
     expect(planning.workbook1).toMatchObject({ code: placed.start?.topicId, title: startTitle, levelId: placed.start?.levelId });

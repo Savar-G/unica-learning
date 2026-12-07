@@ -76,6 +76,13 @@ export function reportPlanningData(
   readPlanAccess: (owner: { parentId: string; childId: string }) => Promise<boolean>,
 ): ReportPlanningStore {
   const table = () => db.from("assessment_v2_attempts");
+  /** The attempt's stored workbook_1_plan, as saved (any shape), or a thrown error when the attempt cannot be read. */
+  const savedPlanValue = async ({ attemptId, parentId, childId }: { attemptId: string; parentId: string; childId: string }) => {
+    const { data, error } = await table().select("workbook_1_plan").eq("id", attemptId).eq("parent_id", parentId)
+      .eq("child_id", childId).eq("status", "completed").maybeSingle();
+    if (error || !data) throw new Error("v2 report plan: read");
+    return data.workbook_1_plan;
+  };
   return {
     async state({ childId, parentId, attemptId, result }) {
       const savedCards = () => db.from("card_setups").select("id").eq("child_id", childId)
@@ -110,13 +117,7 @@ export function reportPlanningData(
       return { enrolment: "none", committed: { levelId: start.level_id, sheetId: start.start_sheet_id, fromAttempt: data.committed_start === true } };
     },
     async planOnce({ attemptId, parentId, childId }, build, current = () => true) {
-      const owned = () => table().select("workbook_1_plan").eq("id", attemptId).eq("parent_id", parentId)
-        .eq("child_id", childId).eq("status", "completed").maybeSingle();
-      const saved = async () => {
-        const { data, error } = await owned();
-        if (error || !data) throw new Error("v2 report plan: read");
-        return data.workbook_1_plan;
-      };
+      const saved = () => savedPlanValue({ attemptId, parentId, childId });
       const previous = await saved();
       const existing = readPlan(previous);
       if (existing && current(existing)) return { status: "ready", plan: existing };
@@ -151,6 +152,13 @@ export function reportPlanningData(
         // Release after a failed build so the next report can try again. An expired owner cannot release a newer claim.
         if (held) await finish();
       }
+    },
+    // The same read as planOnce's first step, and no claim: a level that is not live has nothing to build.
+    async savedPlan(input, current = () => true) {
+      const previous = await savedPlanValue(input);
+      const plan = readPlan(previous);
+      if (previous !== null && !plan) monitorProduct("report_plan_failed");
+      return plan && current(plan) ? plan : null;
     },
     liveLevels: () => liveReportLevels(db, bank),
     async snapshot(snapshotId) {

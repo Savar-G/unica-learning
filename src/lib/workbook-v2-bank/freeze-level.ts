@@ -5,7 +5,8 @@
 // to a tested topic of a level below on the ladder (by position), and no question may be one another frozen level
 // gives, or crowd out a topic of that level (own-questions.ts); a builds-on link of any other frozen level into this
 // level must come from a level above it on the ladder (by position) and point to a tested topic of it, and a link into
-// another frozen level goes by the places on the ladder, never the level names (links-from-above.ts); freezeBank runs
+// another frozen level goes by the places on the ladder, never the level names (links-from-above.ts); no topic code may
+// be one that another frozen level already uses (the ladder reader refuses two topics with one code); freezeBank runs
 // every check of a full level; and the snapshot is written as insert-only items,
 // one per item, with its content only (never `basis`). The write names the other frozen levels the checks read, so it is
 // refused when another level was frozen in between.
@@ -149,6 +150,18 @@ function brokenFromOthers(levels: readonly FrozenLevel[], levelNames: readonly s
     : `Topic ${code} of the frozen ${levelLabel(name)} builds on ${link}, which this level ${why === "missing" ? "would no longer have" : "would leave untested"}: a topic builds only on tested topics.`);
 }
 
+/**
+ * The topic codes of the draft that another frozen level (its latest snapshot, not retired) already uses, one sentence a
+ * level. The ladder reader refuses two topics with one code, so such a freeze would leave the placement test no ladder.
+ */
+function takenCodes(draft: Rec, levels: readonly FrozenLevel[]): string[] {
+  const mine = new Set((Array.isArray(draft.topics) ? (draft.topics as Rec[]) : []).map((topic) => String(topic.code)));
+  return levels.flatMap((level) => {
+    const codes = [...new Set(topicsOf(level).map((topic) => String(topic.code)).filter((code) => mine.has(code)))].sort();
+    return codes.length === 0 ? [] : [`these topic codes are already used by another frozen level, ${levelLabel(level.levelName)} (${level.levelId}): ${codes.join(", ")}. Two topics of the ladder cannot share a code: rename this level, or retire the other one.`];
+  });
+}
+
 /** The level name in the header of the level's latest snapshot, if it has one. */
 async function frozenNameOf(store: BankStore, snapshots: readonly SnapshotMeta[]): Promise<string[]> {
   const latest = snapshots.reduce<SnapshotMeta | undefined>((top, s) => (!top || s.version > top.version ? s : top), undefined);
@@ -208,6 +221,8 @@ async function checkFreeze(store: BankStore, levelId: string, options: FreezeTes
   const names = [levelName, ...(await frozenNameOf(store, snapshots))];
   const broken = brokenFromOthers(others.levels, names, rows.level.position, report.topics);
   if (broken.length > 0) return refuse(broken, report.topics);
+  const taken = takenCodes(coded, others.levels);
+  if (taken.length > 0) return refuse([`bank level ${levelId}: ${taken.join(" ")}`], report.topics);
   return { ok: true, checked: { person, rows: { ...rows, version: rows.version }, version, name, coded, others: others.levels, report } };
 }
 

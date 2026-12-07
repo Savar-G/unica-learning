@@ -9,9 +9,18 @@
 --     copy keeps its draft sheets as they are); holds only 'level' and 'topic' items, exactly frozenTestItems (the header
 --     with no defaultRegion, each topic with sheets []); and runs every check of the ladder, the test rows, the tested
 --     flags and the builds-on links between frozen levels, both ways, and every hash check, as a full freeze does.
+--     A 'full' snapshot must hold at least one sheet: a level with no sheet is frozen with scope 'test' or not at all.
+--     No topic code of the snapshot may be a topic code of the latest snapshot of another frozen level that is not
+--     retired (the ladder reader refuses two topics with one code, so such a freeze would stop every placement test).
 --   * bank_write_level as in 20261204193500_assessment_v2_resume_limit_and_bank_guard: a level goes live (a new level,
---     or one whose status was not 'live') only when its latest snapshot has scope 'full'. The status change takes the
---     freeze lock before the level's row lock, as before, so it never crosses a freeze.
+--     or one whose status was not 'live') only when its latest snapshot has scope 'full' and holds a sheet. A write that
+--     changes the place or the status, or writes a live level, takes the freeze lock before the level's row lock, as
+--     before, so it never crosses a freeze; one that finds such a change only under its row lock (the level changed
+--     after the first read) is refused as stale (PT409) instead of taking the freeze lock after the row lock.
+--   * bank_level_live_requires_full_freeze, a new trigger: no update of bank_levels (bank_write_level or a direct one)
+--     takes a level to 'live' from another status unless its latest snapshot has scope 'full' and holds a sheet. A direct
+--     insert of a 'live' row is left alone: the hosted probes insert synthetic live levels as fixtures
+--     (workbook_start_once_hosted.sql), and bank_write_level, the only app writer, refuses a new live level itself.
 -- Function names, arguments, results, security, search_path and grants are unchanged.
 -- compat: live origin/main callers of bank_freeze_level send no "scope" and get the full freeze, with the same refusals
 -- (PT409, 22023) and the same answer { snapshotId, version }. bank_write_level answers { version } as before, and its new
@@ -124,6 +133,11 @@ begin
   where v_scope = 'full' and latest.decision is distinct from 'approved';
   if v_problem is not null then
     raise exception 'bank level %: these items are not approved at their current revision: %', v_level_id, v_problem using errcode = 'PT409';
+  end if;
+
+  -- A full snapshot is a workbook level: it holds sheets. A level with none is frozen for the placement test only.
+  if v_scope = 'full' and not exists (select 1 from jsonb_to_recordset(v_items) as g(kind text) where g.kind = 'sheet') then
+    raise exception '%', format('bank level %s: a full freeze requires workbook sheets; use scope "test" for a test-only snapshot', v_level_id) using errcode = 'PT409';
   end if;
 
   -- The other frozen levels that are not retired, by every name a link may use for one: its name now and the name in its
@@ -354,6 +368,22 @@ begin
     raise exception 'bank level %: these builds-on links of other frozen levels point to a topic that this snapshot leaves untested or does not have: %', v_level_id, v_problem using errcode = 'PT409';
   end if;
 
+  -- No topic code of this snapshot is a topic code of the latest snapshot of another frozen level that is not retired: the
+  -- ladder reader refuses two topics with one code, so the placement test could read no ladder at all.
+  select string_agg(distinct c.code, ', ' order by c.code), string_agg(distinct c.other, ', ' order by c.other) into v_problem, v_order
+  from (
+    select g.content->>'code' as code, l.id as other
+    from jsonb_to_recordset(v_items) as g(kind text, content jsonb)
+    join public.bank_levels l on l.id <> v_level_id and l.status <> 'retired'
+    join public.bank_snapshot_items i on i.snapshot_id = (select s.id from public.bank_snapshots s where s.level_id = l.id order by s.version desc limit 1)
+      and i.kind = 'topic' and i.content->>'code' = g.content->>'code'
+    where g.kind = 'topic'
+  ) c;
+  if v_problem is not null then
+    raise exception '%', format('bank level %s: these topic codes are already used by another frozen level (%s): %s', v_level_id, v_order, v_problem) using errcode = 'PT409';
+  end if;
+  v_order := null;
+
   -- A test-only snapshot holds only the level header and its topics: no sheet, question, scenario or region pack, whatever
   -- the working copy holds and whatever its review state.
   if v_scope = 'test' then
@@ -518,16 +548,24 @@ begin
   end if;
   perform set_config('unica.in_bank_write_level', '1', true);
   begin
-    -- A write that changes the place or state as first read takes the freeze lock before its row lock, as
-    -- bank_freeze_level does, so the two never wait on each other in a cycle.
+    -- A write that changes the place or state as first read, or writes a live level, takes the freeze lock before its
+    -- row lock, as bank_freeze_level does, so the two never wait on each other in a cycle. A new live level takes it too
+    -- (and is refused below).
     select * into v_old from public.bank_levels where id = v_level.id;
-    if found and (v_old.position is distinct from v_level.position or v_old.status is distinct from v_status) then
+    if (not found and v_status = 'live')
+      or (found and (v_old.position is distinct from v_level.position or v_old.status is distinct from v_status or v_status = 'live')) then
       perform pg_advisory_xact_lock(hashtext('unica.bank_freeze_level'));
       v_locked := true;
     end if;
 
     select * into v_old from public.bank_levels where id = v_level.id for update;
     v_exists := found;
+    -- The freeze lock is never taken while this row lock is held: a write that needs it and did not take it above (the
+    -- level changed between the two reads) is stale, and the caller reads the level again.
+    if v_exists and not v_locked
+      and (v_old.position is distinct from v_level.position or v_old.status is distinct from v_status or v_status = 'live') then
+      raise exception '%', format('bank level %s: it changed since it was read', v_level.id) using errcode = 'PT409';
+    end if;
     v_current := v_old.updated_at;
     v_now := greatest(clock_timestamp(), coalesce(v_current + interval '1 microsecond', clock_timestamp()));
     if not v_exists then
@@ -547,16 +585,15 @@ begin
 
       select s.id, s.scope into v_snapshot, v_latest_scope from public.bank_snapshots s where s.level_id = v_level.id order by s.version desc limit 1;
       -- A level goes live only on a full workbook freeze (20261207200000): a test-only snapshot (scope 'test') holds no
-      -- sheet, so no book can be made from it. The status change took the freeze lock above, before the row lock, so no
-      -- freeze writes a newer snapshot in between.
-      if v_status = 'live' and v_old.status is distinct from 'live' and v_latest_scope is distinct from 'full' then
+      -- sheet, so no book can be made from it, and a full one must hold a sheet. The status change took the freeze lock
+      -- above, before the row lock, so no freeze writes a newer snapshot in between (bank_level_live_requires_full_freeze
+      -- checks the same on the update).
+      if v_status = 'live' and v_old.status is distinct from 'live' and (v_latest_scope is distinct from 'full'
+        or not exists (select 1 from public.bank_snapshot_items i where i.snapshot_id = v_snapshot and i.kind = 'sheet')) then
         raise exception '%', format('bank level %s: it cannot go live until it has a full workbook freeze', v_level.id) using errcode = 'PT409';
       end if;
+      -- A change of place or status holds the freeze lock here (taken above, before the row lock).
       if v_snapshot is not null and (v_old.position is distinct from v_level.position or v_old.status is distinct from v_status) then
-        if not v_locked then
-          perform pg_advisory_xact_lock(hashtext('unica.bank_freeze_level'));
-          v_locked := true;
-        end if;
         -- The other levels cannot move, be renamed, be retired or be frozen while this edit reads them.
         perform 1 from public.bank_levels where id <> v_level.id order by id for share;
 
@@ -716,3 +753,27 @@ end $$;
 
 revoke all on function public.bank_write_level(jsonb) from public, anon, authenticated;
 grant execute on function public.bank_write_level(jsonb) to service_role;
+
+-- A level goes live only on a full workbook freeze, however its row is updated: bank_write_level checks it before its
+-- update, and this trigger checks every update that takes a level to 'live' from another status, a direct one too. As
+-- bank_level_keeps_open_starts (20261205230338_workbook_start_once) it takes the freeze lock, which bank_write_level
+-- already holds (it takes it before its row lock whenever the status changes), so no freeze writes a newer snapshot
+-- while it reads the latest one. A direct insert of a 'live' row is not checked (see the header).
+create or replace function public.bank_level_live_requires_full_freeze()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_snapshot uuid;
+  v_scope text;
+begin
+  perform pg_advisory_xact_lock(hashtext('unica.bank_freeze_level'));
+  select s.id, s.scope into v_snapshot, v_scope from public.bank_snapshots s where s.level_id = new.id order by s.version desc limit 1;
+  if v_snapshot is null or v_scope is distinct from 'full'
+    or not exists (select 1 from public.bank_snapshot_items i where i.snapshot_id = v_snapshot and i.kind = 'sheet') then
+    raise exception '%', format('bank level %s: it cannot go live until it has a full workbook freeze', new.id) using errcode = 'PT409';
+  end if;
+  return new;
+end $$;
+create or replace trigger bank_level_live_requires_full_freeze before update of status on public.bank_levels
+  for each row when (new.status = 'live' and old.status is distinct from 'live') execute function public.bank_level_live_requires_full_freeze();
+-- A trigger function: no role calls it directly (Supabase's default privileges grant EXECUTE to service_role too).
+revoke all on function public.bank_level_live_requires_full_freeze() from public, anon, authenticated, service_role;

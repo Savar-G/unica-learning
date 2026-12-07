@@ -2,8 +2,8 @@
 // belongs to one level, a revised item never changes without a higher revision (bank_require_new_revision), and a write
 // is whole or nothing. A position or status edit of a frozen level never breaks a frozen builds-on link
 // (links-from-above.ts, 20261204170500_bank_write_level_frozen_links_guard). A level goes live (a new level, or one with
-// another status) only when its latest snapshot is a full one (20261207200000_bank_test_only_freeze): a test-only
-// snapshot never becomes a book. Rows go in and come out as copies. Reviews, snapshots and snapshot items are insert only, with
+// another status) only when its latest snapshot is a full one that holds a sheet (20261207200000_bank_test_only_freeze,
+// bank_level_live_requires_full_freeze): a test-only snapshot never becomes a book. Rows go in and come out as copies. Reviews, snapshots and snapshot items are insert only, with
 // the rules of bank_freeze_level (memory-snapshots.ts).
 import { randomUUID } from "node:crypto";
 import { canonicalJson } from "@/lib/workbook-v2/hash";
@@ -91,7 +91,9 @@ export function memoryBankStore({ uuid = randomUUID }: { uuid?: () => string } =
     const current = tables.levels.get(id);
     if ((current?.version ?? null) !== write.expected) return { ok: false, problem: `bank level ${id}: it changed since it was read` };
     const latest = current ? latestSnapshotOf(tables, id) : undefined;
-    if (write.level.status === "live" && current?.row.status !== "live" && (latest?.scope ?? (latest ? "full" : null)) !== "full") {
+    // A full snapshot that holds a sheet: a test-only one, or a full one with no sheet, never becomes a book.
+    const fullWithSheets = latest !== undefined && (latest.scope ?? "full") === "full" && (tables.snapshotItems.get(latest.id) ?? []).some((item) => item.kind === "sheet");
+    if (write.level.status === "live" && current?.row.status !== "live" && !fullWithSheets) {
       return { ok: false, problem: `bank level ${id}: it cannot go live until it has a full workbook freeze` };
     }
     const taken = write.sheets.filter((sheet) => { const owner = tables.sheets.get(sheet.sheet_id); return owner && owner.level_id !== id; }).map((sheet) => sheet.sheet_id).sort();
