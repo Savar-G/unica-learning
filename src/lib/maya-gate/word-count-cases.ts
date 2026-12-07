@@ -17,12 +17,14 @@ import { gateWordCount } from "./word-count";
 // eighteen units, medians 38.3, 56.6 and 54.1, so the budget is set from the hosted spread and not from this machine.
 // The first seed of each file is the slowest because it pays the warm-up, not because of its number: run with the seeds
 // as 31, 9, 1 the same file took 46.2 and 48.4 s for seed 31 and 35.8 and 37.0 s for seed 1 (2026-11-23).
-// 200 ms is four times the middle hosted median (49.7) and 2.1x the slowest hosted unit ever recorded (93.6), the same
-// headroom the 300 ms budget had over its slowest (139 ms on a loaded runner on 2026-11-21), which 200 ms still holds at
-// 1.4x. A gate twice as slow as the slowest run seen fails with its measurement in the message; the per-seed timeout
-// below is only a hang guard, 2.1x this budget, so a slow run reports the number instead of a timeout.
+// 190 ms is about four times that hosted median (52.5), 2.0x the slowest hosted unit ever recorded (93.6) and 1.37x the
+// slowest unit in this test's history (139 ms on a loaded runner on 2026-11-21). It is also what keeps the budget, and
+// not the step's clock, the thing that fails: a passing seed takes at most 190 x 564 = 107 s, a file's three seeds run
+// in sequence, and the maya-behaviour step's six minutes hold 3 x 107 = 321 s with 39 s spare. A run slow enough to run
+// out of step has therefore already failed the budget on its first seed, with the number in the message, instead of
+// dying as a bare timeout. The per-seed timeout below is only a hang guard at 2.2x this budget, for a real hang.
 const SEEDS = [1, 9, 31];
-const BUDGET_MS_PER_BEHAVIOUR = 200;
+const BUDGET_MS_PER_BEHAVIOUR = 190;
 const HANG_GUARD_MS = 240_000;
 
 /** Keep every behaviour and seed, with a separate budget and hang guard for each seed. */
