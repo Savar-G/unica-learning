@@ -10,6 +10,7 @@
 --
 -- Both functions are strictly additive (no existing RPC replaced, no table DDL).
 
+-- compat: This RPC was introduced here. Pre-deploy region edits write the child directly and do not parse this response.
 create or replace function public.update_child_region(
   p_parent_id uuid,
   p_child_id uuid,
@@ -70,6 +71,7 @@ $$;
 revoke all on function public.update_child_region(uuid, uuid, text, text, text) from public, anon, authenticated;
 grant execute on function public.update_child_region(uuid, uuid, text, text, text) to service_role;
 
+-- compat: This RPC was introduced here. Pre-deploy child creation inserts the child directly and does not parse this response.
 create or replace function public.add_family_child(
   p_parent_id uuid,
   p_child_id uuid,
