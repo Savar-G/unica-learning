@@ -409,3 +409,146 @@ test("app code names no file of the workbook engine that is not code", () => {
     "// docs/workbook-v2-engine.md",
   ]) assert.deepEqual(engineViolations({ [app]: `${line}\n` }), [], line);
 });
+
+test("policy-guard catches duplicate routes, transitive worker @sentry/nextjs, worker node_modules, site LFS, and package name", () => {
+  const root = makeTempRepo({
+    ...CLEAN_FILES,
+    "package.json": JSON.stringify({ name: "wrong-package-name" }),
+    ".gitattributes": ".design/**/*.png filter=lfs\npublic/**/*.png filter=lfs\n",
+    "src/app/(site)/dup/page.tsx": "export default function A() { return null; }\n",
+    "src/app/(product)/dup/page.tsx": "export default function B() { return null; }\n",
+    "worker/maya-voice/node_modules/pkg/index.js": "export {};\n",
+    "worker/maya-voice/src/entry.ts": "import { helper } from '@/lib/worker-hop';\nexport const x = helper;\n",
+    "src/lib/worker-hop.ts": "import { leaf } from './worker-leaf';\nexport const helper = leaf;\n",
+    "src/lib/worker-leaf.ts": "import * as Sentry from '@sentry/nextjs';\nexport const leaf = Sentry;\n",
+  });
+  try {
+    const res = checkRepo(root, { maxLines: {}, useEffectCounts: {}, suppressionCounts: {}, sprawlTests: [], accentContrastCounts: {}, legacyMigrations: [] });
+    const rules = new Set(res.violations.map((v) => v.rule));
+    for (const expected of [
+      "no-duplicate-routes",
+      "no-worker-sentry-nextjs",
+      "no-worker-node-modules",
+      "no-site-lfs",
+      "package-name-contract",
+    ]) {
+      assert.ok(rules.has(expected), `expected rule ${expected} in ${JSON.stringify([...rules])}`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("policy-guard allows type-only @sentry/nextjs imports and Vitest .vite cache inside worker", () => {
+  const root = makeTempRepo({
+    ...CLEAN_FILES,
+    "package.json": JSON.stringify({ name: "unica-learning-landing-page" }),
+    "worker/maya-voice/node_modules/.vite/deps/cache.json": "{}\n",
+    "worker/maya-voice/src/entry.ts": "import { opt } from '@/lib/opts';\nexport const x = opt;\n",
+    "src/lib/opts.ts": "import type { BrowserOptions } from '@sentry/nextjs';\nexport const opt: Partial<BrowserOptions> = {};\n",
+  });
+  try {
+    const res = checkRepo(root, { maxLines: {}, useEffectCounts: {}, suppressionCounts: {}, sprawlTests: [], accentContrastCounts: {}, legacyMigrations: [] });
+    assert.equal(res.ok, true, JSON.stringify(res.violations));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("policy-guard catches banned schema, competitor leaks, banned copy, desk tutor word, and browser automation imports", () => {
+  const root = makeTempRepo({
+    ...CLEAN_FILES,
+    "src/lib/bad-schema.ts": 'export const ld = { "@type": "FAQPage" };\n',
+    "src/app/(site)/pricing/page.tsx": 'export default function P() { return <p>Better than Kumon with a money-back guarantee for Grade 0</p>; }\n',
+    "src/app/(site)/blog/post/page.tsx": 'export default function Blog() { return <p>Kumon comparison</p>; }\n',
+    "src/components/desk-header.tsx": 'import Link from "next/link";\nexport const H = () => <Link href="/tutor/forgot-pin">Ask your tutor</Link>;\n',
+    "src/components/desk-clean.tsx": 'import Link from "next/link";\nexport const C = () => <Link href="/tutor/forgot-pin">Forgot PIN</Link>;\n',
+    "scripts/bad-e2e.ts": 'import { chromium } from "playwright";\nexport const b = chromium;\n',
+    "src/lib/print-engine-chromium.ts": 'import puppeteer from "puppeteer-core";\nexport const p = puppeteer;\n',
+  });
+  try {
+    const res = checkRepo(root, { maxLines: {}, useEffectCounts: {}, suppressionCounts: {}, sprawlTests: [], accentContrastCounts: {}, legacyMigrations: [] });
+    const pairs = res.violations.map((v) => `${v.rule}:${v.file}`).sort();
+    assert.ok(pairs.includes("no-banned-schema-markup:src/lib/bad-schema.ts"));
+    assert.ok(pairs.includes("no-competitor-brand-leak:src/app/(site)/pricing/page.tsx"));
+    assert.ok(!pairs.includes("no-competitor-brand-leak:src/app/(site)/blog/post/page.tsx"));
+    assert.ok(pairs.includes("no-banned-copy-phrases:src/app/(site)/pricing/page.tsx"));
+    assert.ok(pairs.includes("no-banned-copy-phrases:src/components/desk-header.tsx"));
+    assert.ok(!pairs.includes("no-banned-copy-phrases:src/components/desk-clean.tsx"));
+    assert.ok(pairs.includes("no-browser-automation-import:scripts/bad-e2e.ts"));
+    assert.ok(!pairs.includes("no-browser-automation-import:src/lib/print-engine-chromium.ts"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("policy-guard catches heavy parent weights (explicit, shorthand, and var fallback), white-on-accent contrast, and bad/duplicate migrations", () => {
+  const root = makeTempRepo({
+    ...CLEAN_FILES,
+    "src/components/parent-card.css": ".pd-card { font-weight: 700; }\n",
+    "src/components/parent-shorthand.css": ".pd-tag { font: 600 12px/1.4 var(--sans); }\n",
+    "src/components/parent-fallback.css": ".pd-name { font: var(--parent-item-weight, 600) 20px/1.2 var(--sans); }\n",
+    "src/components/parent-ok.css": ".pd-ok { font: 500 14px/1.4 var(--sans); }\n",
+    "src/components/parent-reviews.css": ".rev-title { font-weight: 600; }\n",
+    "src/components/bad-btn.css": ".cta { background: var(--accent); color: #fff; }\n",
+    "src/components/good-btn.css": ".cta { background: var(--tang-ink); color: #fff; }\n",
+    "supabase/migrations/20261010_legacy.sql": "select 1;\n",
+    "supabase/migrations/20261206_bad_short.sql": "select 1;\n",
+    "supabase/migrations/20261206120000_first.sql": "select 1;\n",
+    "supabase/migrations/20261206120000_second.sql": "select 1;\n",
+  });
+  try {
+    const baseline = {
+      maxLines: {}, useEffectCounts: {}, suppressionCounts: {}, sprawlTests: [],
+      accentContrastCounts: {},
+      legacyMigrations: ["20261010_legacy.sql"],
+    };
+    const res = checkRepo(root, baseline);
+    const pairs = res.violations.map((v) => `${v.rule}:${v.file}`).sort();
+    assert.deepEqual(pairs, [
+      "migration-filename-format:supabase/migrations/20261206120000_second.sql",
+      "migration-filename-format:supabase/migrations/20261206_bad_short.sql",
+      "no-new-accent-contrast-bug:src/components/bad-btn.css",
+      "parent-font-weight-cap:src/components/parent-card.css",
+      "parent-font-weight-cap:src/components/parent-fallback.css",
+      "parent-font-weight-cap:src/components/parent-shorthand.css",
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("policy-guard forbids third-party skill packs while allowing approved repo skills", () => {
+  const root = makeTempRepo({
+    ...CLEAN_FILES,
+    "skills-lock.json": "{}\n",
+    ".agents/skills/reference-extract/SKILL.md": "# ok\n",
+    ".agents/skills/write-swift/SKILL.md": "# bad\n",
+    ".claude/skills/tdd/SKILL.md": "# bad\n",
+  });
+  try {
+    const res = checkRepo(root, { maxLines: {}, useEffectCounts: {}, suppressionCounts: {}, sprawlTests: [], accentContrastCounts: {}, legacyMigrations: [] });
+    assert.deepEqual(res.violations.map((v) => `${v.rule}:${v.file}`).sort(), [
+      "no-third-party-skills:.agents/skills/write-swift",
+      "no-third-party-skills:.claude/skills/tdd",
+      "no-third-party-skills:skills-lock.json",
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("checkRepo passes without docs/feature-map.md while still catching Pagewise in src/lib", () => {
+  const { "docs/feature-map.md": _, ...noMap } = CLEAN_FILES;
+  const root = makeTempRepo({
+    ...noMap,
+    "src/lib/leak.ts": 'export const BRAND = "Pagewise";\n',
+    "src/lib/comment-only.ts": '// Project "pagewise"\nexport const OK = true;\n',
+  });
+  try {
+    const res = checkRepo(root, { maxLines: {}, useEffectCounts: {}, suppressionCounts: {}, sprawlTests: [], accentContrastCounts: {}, legacyMigrations: [] });
+    assert.deepEqual(res.violations.map((v) => `${v.rule}:${v.file}`), ["no-pagewise-brand:src/lib/leak.ts"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

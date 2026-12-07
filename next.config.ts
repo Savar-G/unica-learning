@@ -46,9 +46,11 @@ const nextConfig: NextConfig = {
     ];
   },
   skipTrailingSlashRedirect: true,
-  // The blog publish check (.github/workflows/blog-publish.yml) type checks the app with `npm run typecheck` (tsgo) in
-  // the step before its build, and the build's own tsc check runs out of the runner's 4 GB heap (2026-11-29, also on
-  // main with no post). Only that job sets NEXT_BUILD_SKIP_TYPECHECK=1; Vercel never does and keeps the check.
+  // CI (`lint-and-types` in .github/workflows/ci.yml, required by Vercel's `test` Deployment Check) and
+  // .github/workflows/blog-publish.yml already type-check the app with `npm run typecheck` (`tsgo`).
+  // Vercel sets NEXT_BUILD_SKIP_TYPECHECK=1 so production builds do not burn ~75s of build CPU and peak RAM
+  // running a redundant `tsc` pass (which also tripped Elastic Build Machine into 8-core Enhanced). Local
+  // `npm run build` keeps the type check unless NEXT_BUILD_SKIP_TYPECHECK=1 is explicitly set.
   typescript: { ignoreBuildErrors: process.env.NEXT_BUILD_SKIP_TYPECHECK === "1" },
   // The workbook renderer (#309; the render check and the workbook job, #312) and the monthly summary PDF (#562) run the
   // serverless Chromium build, whose compressed browser files the trace does not find, embed the template's fonts, and
