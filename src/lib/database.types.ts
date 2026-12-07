@@ -1746,9 +1746,78 @@ export type Database = {
         }
         Relationships: []
       }
+      card_setup_alerts: {
+        Row: {
+          card_setup_id: string
+          checkout_session_id: string
+          child_id: string
+          created_at: string
+          detail: string | null
+          id: string
+          parent_id: string
+          reason: string
+          resolved_at: string | null
+          resolved_by: string | null
+          setup_intent_id: string | null
+          v2_attempt_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          card_setup_id: string
+          checkout_session_id: string
+          child_id: string
+          created_at?: string
+          detail?: string | null
+          id?: string
+          parent_id: string
+          reason: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          setup_intent_id?: string | null
+          v2_attempt_id?: string | null
+        }
+        Update: {
+          card_setup_id?: string
+          checkout_session_id?: string
+          child_id?: string
+          created_at?: string
+          detail?: string | null
+          id?: string
+          parent_id?: string
+          reason?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          setup_intent_id?: string | null
+          v2_attempt_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_setup_alerts_card_setup_id_fkey"
+            columns: ["card_setup_id"]
+            isOneToOne: false
+            referencedRelation: "card_setups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_setup_alerts_child_id_fkey"
+            columns: ["child_id"]
+            isOneToOne: false
+            referencedRelation: "children"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_setup_alerts_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       card_setups: {
         Row: {
           card_saved_at: string | null
+          card_saved_session: string | null
           child_id: string
           created_at: string
           id: string
@@ -1764,6 +1833,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           card_saved_at?: string | null
+          card_saved_session?: string | null
           child_id: string
           created_at?: string
           id?: string
@@ -1778,6 +1848,7 @@ export type Database = {
         }
         Update: {
           card_saved_at?: string | null
+          card_saved_session?: string | null
           child_id?: string
           created_at?: string
           id?: string
@@ -11253,10 +11324,28 @@ export type Database = {
           tries: number
         }[]
       }
+      admin_card_setup_alerts: {
+        Args: { p_with_tests?: boolean }
+        Returns: {
+          alert_at: string
+          alert_card: string
+          alert_child: string
+          alert_detail: string
+          alert_id: string
+          alert_parent: string
+          alert_reason: string
+          alert_resolved_at: string
+          child_name: string
+          parent_name: string
+          session_id: string
+          setup_intent: string
+        }[]
+      }
       admin_card_setups: {
         Args: Record<PropertyKey, never>
         Returns: {
           card_saved_at: string | null
+          card_saved_session: string | null
           child_id: string
           created_at: string
           id: string
@@ -11380,6 +11469,17 @@ export type Database = {
         }[]
       }
       admin_health_v1: {
+        Args: { p_with_tests?: boolean }
+        Returns: {
+          at: string
+          d30: number
+          d7: number
+          key: string
+          n30: number
+          n7: number
+        }[]
+      }
+      admin_health_v2: {
         Args: { p_with_tests?: boolean }
         Returns: {
           at: string
@@ -11535,6 +11635,10 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      admin_resolve_card_setup_alert: {
+        Args: { p_id: string }
+        Returns: boolean
       }
       admin_run_activity: {
         Args: { p_runs: string[] }
@@ -13479,6 +13583,25 @@ export type Database = {
         Args: { p_booking_hash: string; p_key: string }
         Returns: string
       }
+      record_report_card_v1: {
+        Args: {
+          p_attempt: string
+          p_card: string
+          p_check_region: boolean
+          p_country: string
+          p_customer: string
+          p_detail: string
+          p_offered: boolean
+          p_plan: string
+          p_price: number
+          p_province: string
+          p_report_only: boolean
+          p_saved_at: string
+          p_session: string
+          p_setup_intent: string
+        }
+        Returns: Json
+      }
       record_report_email_click: {
         Args: { p_parent: string; p_report: string }
         Returns: undefined
@@ -13674,6 +13797,10 @@ export type Database = {
           p_width: number
         }
         Returns: string
+      }
+      report_card_methods_in_use_v1: {
+        Args: { p_customer: string }
+        Returns: string[]
       }
       report_event_key_for: {
         Args: { p_attempt: string; p_parent: string }

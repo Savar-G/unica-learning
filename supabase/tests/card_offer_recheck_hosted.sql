@@ -1,4 +1,4 @@
--- Run as database owner after applying 20261207050000_card_offer_recheck.sql (UNI-360).
+-- Run as database owner after applying 20261207180000_card_offer_recheck.sql (UNI-360).
 -- Every row is synthetic; the final PROBE_OK exception rolls the transaction back cleanly.
 --
 -- The lock itself needs two sessions. On local Postgres 17, by hand:
