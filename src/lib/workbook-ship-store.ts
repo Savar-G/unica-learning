@@ -2,8 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database } from "@/lib/database";
 import { QUESTION_PACKAGE_VERSION } from "@/lib/question-package";
 import { isUuid, workbookProblem } from "@/lib/workbook-content";
-import { READABLE_DRAFT_VERSIONS, type GeneratedWorkbook } from "@/lib/workbook-generator";
-import type { DraftRendering } from "@/lib/workbook-job";
+import { READABLE_DRAFT_VERSIONS, type DraftRendering, type StoredWorkbook } from "@/lib/stored-workbook";
 import type { RenderProblem } from "@/lib/workbook-render";
 import type { MarkResult, WorkbookShipStore } from "@/lib/workbook-ship";
 import { teachingFrame } from "@/lib/workbook-teaching-frame";
@@ -32,7 +31,7 @@ export function workbookShipStore(db: SupabaseClient<Database>): WorkbookShipSto
       const error = draft.error ?? revision.error ?? frame.error;
       if (error) throw new Error(`approval draft load: ${error.message}`);
       if (!draft.data || !revision.data) return null;
-      const content = (revision.data.content ?? draft.data.draft) as GeneratedWorkbook;
+      const content = (revision.data.content ?? draft.data.draft) as StoredWorkbook;
       return {
         runId, runDone: run.data.status === "done", draftId, revision: revision.data.revision,
         oldFormat: !READABLE_DRAFT_VERSIONS.includes(draft.data.schema_version),

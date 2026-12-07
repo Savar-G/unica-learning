@@ -1,0 +1,5440 @@
+{
+  "kind": "level_missing_report",
+  "source": "kumon",
+  "level": "H",
+  "unicaLevel": "8",
+  "reviewTopics": [
+    1,
+    2
+  ],
+  "steps": [
+    {
+      "topic": 1,
+      "code": "8-1",
+      "step": "page kumon:H:5a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:5a)",
+      "pages": [
+        "kumon:H:5a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Check the record of 5a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "step": "page kumon:H:6a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:6a)",
+      "pages": [
+        "kumon:H:6a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:6a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "equation_frame"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Check the record of 6a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "step": "page kumon:H:10a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:10a)",
+      "pages": [
+        "kumon:H:10a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Check the record of 10a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "step": "page kumon:H:11a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:11a)",
+      "pages": [
+        "kumon:H:11a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:11a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Check the record of 11a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "step": "page kumon:H:16a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:16a)",
+      "pages": [
+        "kumon:H:16a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:16a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Check the record of 16a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "step": "page kumon:H:18a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:18a)",
+      "pages": [
+        "kumon:H:18a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:18a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:18a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:18a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "equation_frame"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": true,
+      "neededToFill": "Check the record of 18a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "step": "page kumon:H:21a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:21a)",
+      "pages": [
+        "kumon:H:21a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:21a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:21a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:21a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:21a",
+          "at": "sections[0].scaffolds[4]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:21a",
+          "at": "sections[0].scaffolds[5]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:21a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 21a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "step": "page kumon:H:22a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:22a)",
+      "pages": [
+        "kumon:H:22a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:22a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:22a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:22a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "other"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 22a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "step": "page kumon:H:24b",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:24b)",
+      "pages": [
+        "kumon:H:24b"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:24b",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:24b",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "other"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 24b: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "step": "page kumon:H:25a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:25a)",
+      "pages": [
+        "kumon:H:25a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:25a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:25a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 25a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "step": "page kumon:H:28a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:28a)",
+      "pages": [
+        "kumon:H:28a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 28a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "step": "page kumon:H:30b",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:30b)",
+      "pages": [
+        "kumon:H:30b"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:30b",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:30b",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:30b",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:30b",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 30b: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "step": "page kumon:H:31a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:31a)",
+      "pages": [
+        "kumon:H:31a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:31a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:31a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:31a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:31a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "other"
+        },
+        {
+          "page": "kumon:H:31a",
+          "at": "examples[0]",
+          "kind": "example"
+        },
+        {
+          "page": "kumon:H:31a",
+          "at": "examples[1]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 31a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "step": "page kumon:H:36a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:36a)",
+      "pages": [
+        "kumon:H:36a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 36a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "step": "page kumon:H:40b",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:40b)",
+      "pages": [
+        "kumon:H:40b"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:40b",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 40b: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "step": "page kumon:H:41a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:41a)",
+      "pages": [
+        "kumon:H:41a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:41a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 41a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "step": "page kumon:H:45a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:45a)",
+      "pages": [
+        "kumon:H:45a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 45a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "step": "page kumon:H:48a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:48a)",
+      "pages": [
+        "kumon:H:48a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:48a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 48a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "step": "page kumon:H:51a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:51a)",
+      "pages": [
+        "kumon:H:51a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:51a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:51a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:51a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 51a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "step": "page kumon:H:51b",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:51b)",
+      "pages": [
+        "kumon:H:51b"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:51b",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 51b: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "step": "page kumon:H:55a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:55a)",
+      "pages": [
+        "kumon:H:55a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:55a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:55a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:55a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "other"
+        },
+        {
+          "page": "kumon:H:55a",
+          "at": "sections[0].scaffolds[4]",
+          "kind": "worked_item"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 55a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "step": "page kumon:H:57a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:57a)",
+      "pages": [
+        "kumon:H:57a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 57a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "step": "page kumon:H:59a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:59a)",
+      "pages": [
+        "kumon:H:59a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 59a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "step": "page kumon:H:61a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:61a)",
+      "pages": [
+        "kumon:H:61a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:61a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:61a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:61a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:61a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:61a",
+          "at": "sections[0].scaffolds[4]",
+          "kind": "other"
+        },
+        {
+          "page": "kumon:H:61a",
+          "at": "sections[0].scaffolds[5]",
+          "kind": "worked_item"
+        },
+        {
+          "page": "kumon:H:61a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 61a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "step": "page kumon:H:66a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:66a)",
+      "pages": [
+        "kumon:H:66a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:66a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:66a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:66a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "other"
+        },
+        {
+          "page": "kumon:H:66a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:66a",
+          "at": "sections[0].scaffolds[4]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:66a",
+          "at": "sections[0].scaffolds[5]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:66a",
+          "at": "sections[0].scaffolds[6]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 66a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "step": "page kumon:H:69a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:69a)",
+      "pages": [
+        "kumon:H:69a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 69a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "step": "page kumon:H:75a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:75a)",
+      "pages": [
+        "kumon:H:75a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 75a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "step": "page kumon:H:79a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:79a)",
+      "pages": [
+        "kumon:H:79a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:79a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "other"
+        },
+        {
+          "page": "kumon:H:79a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:79a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 79a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "step": "page kumon:H:80a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:80a)",
+      "pages": [
+        "kumon:H:80a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 80a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "step": "page kumon:H:81a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:81a)",
+      "pages": [
+        "kumon:H:81a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:81a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:81a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "other"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 81a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "step": "page kumon:H:84a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:84a)",
+      "pages": [
+        "kumon:H:84a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 84a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "step": "page kumon:H:85b",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:85b)",
+      "pages": [
+        "kumon:H:85b"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 85b: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "step": "page kumon:H:86a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:86a)",
+      "pages": [
+        "kumon:H:86a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 86a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "step": "page kumon:H:88a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:88a)",
+      "pages": [
+        "kumon:H:88a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:88a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:88a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "other"
+        },
+        {
+          "page": "kumon:H:88a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:88a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "equation_frame"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 88a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "step": "page kumon:H:89a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:89a)",
+      "pages": [
+        "kumon:H:89a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:89a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:89a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:89a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:89a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:89a",
+          "at": "sections[0].scaffolds[4]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:89a",
+          "at": "sections[0].scaffolds[5]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:89a",
+          "at": "sections[0].scaffolds[6]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:89a",
+          "at": "sections[0].scaffolds[7]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:89a",
+          "at": "sections[0].scaffolds[8]",
+          "kind": "other"
+        },
+        {
+          "page": "kumon:H:89a",
+          "at": "sections[0].scaffolds[9]",
+          "kind": "worked_item"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 89a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "step": "page kumon:H:90a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:90a)",
+      "pages": [
+        "kumon:H:90a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 90a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "step": "page kumon:H:91a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:91a)",
+      "pages": [
+        "kumon:H:91a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:91a",
+          "at": "examples[0]",
+          "kind": "example"
+        },
+        {
+          "page": "kumon:H:91a",
+          "at": "examples[1]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 91a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "step": "page kumon:H:92a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:92a)",
+      "pages": [
+        "kumon:H:92a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:92a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:92a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 92a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "step": "page kumon:H:92b",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:92b)",
+      "pages": [
+        "kumon:H:92b"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:92b",
+          "at": "examples[0]",
+          "kind": "example"
+        },
+        {
+          "page": "kumon:H:92b",
+          "at": "examples[1]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 92b: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "step": "page kumon:H:94a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:94a)",
+      "pages": [
+        "kumon:H:94a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:94a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:94a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:94a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:94a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:94a",
+          "at": "sections[0].scaffolds[4]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:94a",
+          "at": "sections[0].scaffolds[5]",
+          "kind": "caption"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 94a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "step": "page kumon:H:94b",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:94b)",
+      "pages": [
+        "kumon:H:94b"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:94b",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:94b",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:94b",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:94b",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:94b",
+          "at": "sections[0].scaffolds[4]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 94b: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "step": "page kumon:H:95a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:95a)",
+      "pages": [
+        "kumon:H:95a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:95a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:95a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:95a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:95a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 95a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "step": "word div 4x3 horizontal remainder=no",
+      "kind": "no_method",
+      "words": "a word problem: division of a four-digit number and a three-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:H:96a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:96a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:96a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "word_problem"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 8-10 with a worked example of a word problem: division of a four-digit number and a three-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 96a). Look first at 96a sections[0].scaffolds[0] (equation_frame); 96a sections[0].scaffolds[2] (partial_working): a hint is not a method."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "step": "word div 3x1 horizontal remainder=no",
+      "kind": "no_method",
+      "words": "a word problem: division of a three-digit number and a one-digit number on one line, with no remainder",
+      "pages": [
+        "kumon:H:96a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:96a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:96a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "word_problem"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Photograph a page of topic 8-10 with a worked example of a word problem: division of a three-digit number and a one-digit number on one line, with no remainder, or write and approve a Unica worked example for it (questions on 96a). Look first at 96a sections[0].scaffolds[1] (partial_working); 96a sections[0].scaffolds[3] (partial_working): a hint is not a method."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "step": "page kumon:H:97a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:97a)",
+      "pages": [
+        "kumon:H:97a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:97a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:97a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:97a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 97a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "step": "page kumon:H:98a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:98a)",
+      "pages": [
+        "kumon:H:98a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:98a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:98a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:98a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:98a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:98a",
+          "at": "sections[0].scaffolds[4]",
+          "kind": "worked_item"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 98a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "step": "page kumon:H:99a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:99a)",
+      "pages": [
+        "kumon:H:99a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:99a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:99a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "arrow"
+        },
+        {
+          "page": "kumon:H:99a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 99a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "step": "page kumon:H:100a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:100a)",
+      "pages": [
+        "kumon:H:100a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:100a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:100a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "other"
+        },
+        {
+          "page": "kumon:H:100a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "other"
+        },
+        {
+          "page": "kumon:H:100a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 100a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "step": "page kumon:H:101a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:101a)",
+      "pages": [
+        "kumon:H:101a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:101a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:101a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:101a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 101a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "step": "page kumon:H:102a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:102a)",
+      "pages": [
+        "kumon:H:102a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:102a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:102a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 102a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "step": "page kumon:H:103a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:103a)",
+      "pages": [
+        "kumon:H:103a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:103a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:103a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:103a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 103a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "step": "page kumon:H:105b",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:105b)",
+      "pages": [
+        "kumon:H:105b"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:105b",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:105b",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:105b",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:105b",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:105b",
+          "at": "sections[0].scaffolds[4]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 105b: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "step": "page kumon:H:106a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:106a)",
+      "pages": [
+        "kumon:H:106a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:106a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:106a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:106a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "arrow"
+        },
+        {
+          "page": "kumon:H:106a",
+          "at": "sections[0].scaffolds[4]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 106a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "step": "page kumon:H:107a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:107a)",
+      "pages": [
+        "kumon:H:107a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:107a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:107a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:107a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "arrow"
+        },
+        {
+          "page": "kumon:H:107a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:107a",
+          "at": "sections[0].scaffolds[4]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:107a",
+          "at": "sections[0].scaffolds[5]",
+          "kind": "arrow"
+        },
+        {
+          "page": "kumon:H:107a",
+          "at": "sections[0].scaffolds[6]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 107a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "step": "page kumon:H:108a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:108a)",
+      "pages": [
+        "kumon:H:108a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:108a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:108a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:108a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:108a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:108a",
+          "at": "sections[0].scaffolds[4]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:108a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 108a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "step": "page kumon:H:109a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:109a)",
+      "pages": [
+        "kumon:H:109a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:109a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:109a",
+          "at": "sections[0].scaffolds[2]",
+          "kind": "arrow"
+        },
+        {
+          "page": "kumon:H:109a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:109a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 109a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "step": "page kumon:H:110a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:110a)",
+      "pages": [
+        "kumon:H:110a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:110a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:110a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:110a",
+          "at": "sections[0].scaffolds[3]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:110a",
+          "at": "sections[0].scaffolds[4]",
+          "kind": "partial_working"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 110a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "step": "page kumon:H:111a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:111a)",
+      "pages": [
+        "kumon:H:111a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:111a",
+          "at": "examples[0]",
+          "kind": "example"
+        },
+        {
+          "page": "kumon:H:111a",
+          "at": "examples[1]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 111a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "step": "page kumon:H:112a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:112a)",
+      "pages": [
+        "kumon:H:112a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:112a",
+          "at": "examples[0]",
+          "kind": "example"
+        },
+        {
+          "page": "kumon:H:112a",
+          "at": "examples[1]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 112a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "step": "page kumon:H:115a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:115a)",
+      "pages": [
+        "kumon:H:115a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:115a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 115a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "step": "page kumon:H:116a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:116a)",
+      "pages": [
+        "kumon:H:116a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:116a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "equation_frame"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 116a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "step": "page kumon:H:120a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:120a)",
+      "pages": [
+        "kumon:H:120a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 120a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "step": "page kumon:H:121a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:121a)",
+      "pages": [
+        "kumon:H:121a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:121a",
+          "at": "sections[0].scaffolds[1]",
+          "kind": "partial_working"
+        },
+        {
+          "page": "kumon:H:121a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 121a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "step": "page kumon:H:122a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:122a)",
+      "pages": [
+        "kumon:H:122a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:122a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 122a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "step": "page kumon:H:124a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:124a)",
+      "pages": [
+        "kumon:H:124a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 124a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "step": "page kumon:H:126a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:126a)",
+      "pages": [
+        "kumon:H:126a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:126a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 126a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "step": "page kumon:H:128a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:128a)",
+      "pages": [
+        "kumon:H:128a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:128a",
+          "at": "sections[0].scaffolds",
+          "kind": "not_stated"
+        },
+        {
+          "page": "kumon:H:128a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 128a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "step": "page kumon:H:131a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:131a)",
+      "pages": [
+        "kumon:H:131a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:131a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:131a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 131a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "step": "page kumon:H:135a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:135a)",
+      "pages": [
+        "kumon:H:135a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:135a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:135a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 135a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "step": "page kumon:H:137a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:137a)",
+      "pages": [
+        "kumon:H:137a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:137a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 137a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "step": "page kumon:H:142a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:142a)",
+      "pages": [
+        "kumon:H:142a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:142a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:142a",
+          "at": "examples[0]",
+          "kind": "example"
+        },
+        {
+          "page": "kumon:H:142a",
+          "at": "examples[1]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 142a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "step": "page kumon:H:145a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:145a)",
+      "pages": [
+        "kumon:H:145a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:145a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 145a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "step": "page kumon:H:148a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:148a)",
+      "pages": [
+        "kumon:H:148a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:148a",
+          "at": "examples[0]",
+          "kind": "example"
+        },
+        {
+          "page": "kumon:H:148a",
+          "at": "examples[1]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 148a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "step": "page kumon:H:151a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:151a)",
+      "pages": [
+        "kumon:H:151a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:151a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "caption"
+        },
+        {
+          "page": "kumon:H:151a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 151a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "step": "page kumon:H:154a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:154a)",
+      "pages": [
+        "kumon:H:154a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:154a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 154a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "step": "page kumon:H:156a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:156a)",
+      "pages": [
+        "kumon:H:156a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:156a",
+          "at": "examples[0]",
+          "kind": "example"
+        },
+        {
+          "page": "kumon:H:156a",
+          "at": "examples[1]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 156a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "step": "page kumon:H:158a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:158a)",
+      "pages": [
+        "kumon:H:158a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:158a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 158a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "step": "page kumon:H:161a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:161a)",
+      "pages": [
+        "kumon:H:161a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:161a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 161a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "step": "page kumon:H:164a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:164a)",
+      "pages": [
+        "kumon:H:164a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:164a",
+          "at": "examples[0]",
+          "kind": "example"
+        },
+        {
+          "page": "kumon:H:164a",
+          "at": "examples[1]",
+          "kind": "example"
+        },
+        {
+          "page": "kumon:H:164a",
+          "at": "examples[2]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 164a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "step": "page kumon:H:170a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:170a)",
+      "pages": [
+        "kumon:H:170a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 170a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "step": "page kumon:H:171a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:171a)",
+      "pages": [
+        "kumon:H:171a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:171a",
+          "at": "sections[1].scaffolds[0]",
+          "kind": "equation_frame"
+        },
+        {
+          "page": "kumon:H:171a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 171a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "step": "page kumon:H:175a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:175a)",
+      "pages": [
+        "kumon:H:175a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:175a",
+          "at": "sections[0].scaffolds[0]",
+          "kind": "equation_frame"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 175a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "step": "page kumon:H:181a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:181a)",
+      "pages": [
+        "kumon:H:181a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:181a",
+          "at": "examples[0]",
+          "kind": "example"
+        },
+        {
+          "page": "kumon:H:181a",
+          "at": "examples[1]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 181a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "step": "page kumon:H:182a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:182a)",
+      "pages": [
+        "kumon:H:182a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:182a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 182a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "step": "page kumon:H:185a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:185a)",
+      "pages": [
+        "kumon:H:185a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:185a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 185a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "step": "page kumon:H:190a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:190a)",
+      "pages": [
+        "kumon:H:190a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 190a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "step": "page kumon:H:191a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:191a)",
+      "pages": [
+        "kumon:H:191a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:191a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 191a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "step": "page kumon:H:193a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:193a)",
+      "pages": [
+        "kumon:H:193a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 193a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "step": "page kumon:H:195a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:195a)",
+      "pages": [
+        "kumon:H:195a"
+      ],
+      "hints": [],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 195a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "step": "page kumon:H:198a",
+      "kind": "step_not_known",
+      "words": "questions whose step code cannot tell (page kumon:H:198a)",
+      "pages": [
+        "kumon:H:198a"
+      ],
+      "hints": [
+        {
+          "page": "kumon:H:198a",
+          "at": "examples[0]",
+          "kind": "example"
+        }
+      ],
+      "highlights": [
+        "step_not_known"
+      ],
+      "priorLevelReview": false,
+      "neededToFill": "Check the record of 198a: code cannot tell the step of its questions. Correct the record, then build the reports again."
+    }
+  ],
+  "openers": [
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:1a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 1a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:11a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 11a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:21a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 21a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:31a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 31a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:41a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 41a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:51a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 51a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:61a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 61a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:71a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 71a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:81a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 81a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:91a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 91a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:101a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 101a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:111a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 111a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:121a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 121a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:131a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 131a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:141a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 141a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:151a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 151a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:161a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 161a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:171a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 171a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:181a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 181a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:191a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 191a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    }
+  ],
+  "aSides": [
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:1a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 1a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:2a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 2a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:3a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 3a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:4a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 4a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:5a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 5a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:6a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 6a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:7a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 7a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:8a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 8a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:9a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 9a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:10a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 10a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:11a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 11a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:12a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 12a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:13a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 13a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:14a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 14a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:15a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 15a if the book is available. Sheet 5a in the ladder is own."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:16a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 16a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:17a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 17a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:18a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 18a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:19a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 19a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:20a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 20a if the book is available. Sheet 10a in the ladder is own."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:21a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 21a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:22a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 22a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:23a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 23a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:24a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 24a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:25a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 25a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:26a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 26a if the book is available. Sheet 6a in the ladder is own."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:27a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 27a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:28a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 28a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:29a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 29a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:30a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 30a if the book is available. Sheet 10a in the ladder is own."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:31a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 31a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:32a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 32a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:33a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 33a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:34a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 34a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:35a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 35a if the book is available. Sheet 5a in the ladder is own."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:36a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 36a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:37a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 37a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:38a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 38a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:39a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 39a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:40a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 40a if the book is available. Sheet 10a in the ladder is own."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:41a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 41a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:42a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 42a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:43a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 43a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:44a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 44a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:45a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 45a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:46a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 46a if the book is available. Sheet 6a in the ladder is own."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:47a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 47a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:48a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 48a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:49a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 49a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:50a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 50a if the book is available. Sheet 10a in the ladder is own."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:51a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 51a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:52a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 52a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:53a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 53a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:54a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 54a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:55a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 55a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:56a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 56a if the book is available. Sheet 6a in the ladder is own."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:57a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 57a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:58a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 58a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:59a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 59a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:60a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 60a if the book is available. Sheet 10a in the ladder is own."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:61a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 61a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:62a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 62a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:63a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 63a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:64a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 64a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:65a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 65a if the book is available. Sheet 5a in the ladder is own."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:66a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 66a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:67a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 67a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:68a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 68a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:69a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 69a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:70a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 70a if the book is available. Sheet 10a in the ladder is own."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:71a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 71a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:72a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 72a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:73a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 73a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:74a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 74a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:75a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 75a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:76a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 76a if the book is available. Sheet 6a in the ladder is own."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:77a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 77a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:78a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 78a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:79a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 79a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:80a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 80a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:81a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 81a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:82a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 82a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:83a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 83a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:84a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 84a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:85a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 85a if the book is available. Sheet 5a in the ladder is own."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:86a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 86a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:87a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 87a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:88a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 88a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:89a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 89a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:90a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 90a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:91a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 91a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:92a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 92a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:93a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 93a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:94a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 94a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:95a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 95a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:96a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 96a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:97a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 97a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:98a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 98a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:99a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 99a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:100a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 100a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:101a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 101a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:102a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 102a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:103a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 103a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:104a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 104a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:105a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 105a if the book is available. Sheet 5a in the ladder is own."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:106a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 106a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:107a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 107a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:108a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 108a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:109a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 109a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:110a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 110a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:111a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 111a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:112a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 112a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:113a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 113a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:114a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 114a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:115a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 115a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:116a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 116a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:117a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 117a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:118a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 118a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:119a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 119a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:120a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 120a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:121a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 121a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:122a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 122a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:123a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 123a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:124a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 124a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:125a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 125a if the book is available. Sheet 5a in the ladder is own."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:126a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 126a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:127a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 127a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:128a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 128a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:129a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 129a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:130a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 130a if the book is available. Sheet 10a in the ladder is own."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:131a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 131a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:132a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 132a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:133a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 133a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:134a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 134a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:135a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 135a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:136a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 136a if the book is available. Sheet 6a in the ladder is own."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:137a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 137a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:138a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 138a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:139a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 139a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:140a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 140a if the book is available. Sheet 10a in the ladder is own."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:141a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 141a, the first page of the topic, or approve the sheet 1a opener in the ladder (kind own)."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:142a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 142a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:143a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 143a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:144a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 144a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:145a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 145a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:146a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 146a if the book is available. Sheet 6a in the ladder is own."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:147a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 147a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:148a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 148a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:149a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 149a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:150a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 150a if the book is available. Sheet 10a in the ladder is own."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:151a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 151a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:152a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 152a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:153a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 153a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:154a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 154a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:155a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 155a if the book is available. Sheet 5a in the ladder is own."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:156a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 156a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:157a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 157a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:158a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 158a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:159a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 159a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:160a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 160a if the book is available. Sheet 10a in the ladder is own."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:161a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 161a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:162a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 162a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:163a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 163a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:164a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 164a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:165a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 165a if the book is available. Sheet 5a in the ladder is own."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:166a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 166a if the book is available. Sheet 6a in the ladder is own."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:167a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 167a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:168a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 168a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:169a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 169a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:170a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 170a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:171a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 171a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:172a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 172a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:173a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 173a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:174a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 174a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:175a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 175a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:176a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 176a if the book is available. Sheet 6a in the ladder is own."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:177a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 177a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:178a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 178a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:179a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 179a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:180a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 180a if the book is available. Sheet 10a in the ladder is own."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:181a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 181a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:182a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 182a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:183a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 183a if the book is available. Sheet 3a in the ladder is own."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:184a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 184a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:185a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 185a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:186a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 186a if the book is available. Sheet 6a in the ladder is own."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:187a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 187a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:188a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 188a if the book is available. Sheet 8a in the ladder is own."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:189a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 189a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:190a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 190a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:191a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 191a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:192a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 192a if the book is available. Sheet 2a in the ladder is own."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:193a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 193a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:194a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 194a if the book is available. Sheet 4a in the ladder is own."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:195a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 195a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:196a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 196a if the book is available. Sheet 6a in the ladder is own."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:197a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 197a if the book is available. Sheet 7a in the ladder is own."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:198a",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 198a: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:199a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 199a if the book is available. Sheet 9a in the ladder is own."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:200a",
+      "state": "no_photo",
+      "neededToFill": "Photograph 200a if the book is available. Sheet 10a in the ladder is own."
+    }
+  ],
+  "bSides": [
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:1b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 1b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:2b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 2b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:3b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 3b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:4b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 4b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:5b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 5b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:6b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 6b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:7b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 7b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:8b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 8b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:9b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 9b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 1,
+      "code": "8-1",
+      "ref": "kumon:H:10b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 10b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:11b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 11b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:12b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 12b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:13b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 13b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:14b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 14b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:15b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 15b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:16b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 16b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:17b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 17b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:18b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 18b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:19b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 19b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "ref": "kumon:H:20b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 20b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:21b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 21b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:22b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 22b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:23b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 23b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:24b",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 24b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:25b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 25b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:26b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 26b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:27b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 27b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:28b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 28b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:29b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 29b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "ref": "kumon:H:30b",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 30b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:31b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 31b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:32b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 32b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:33b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 33b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:34b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 34b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:35b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 35b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:36b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 36b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:37b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 37b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:38b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 38b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:39b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 39b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "ref": "kumon:H:40b",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 40b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:41b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 41b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:42b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 42b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:43b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 43b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:44b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 44b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:45b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 45b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:46b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 46b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:47b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 47b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:48b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 48b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:49b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 49b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "ref": "kumon:H:50b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 50b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:51b",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 51b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:52b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 52b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:53b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 53b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:54b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 54b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:55b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 55b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:56b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 56b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:57b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 57b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:58b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 58b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:59b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 59b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "ref": "kumon:H:60b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 60b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:61b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 61b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:62b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 62b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:63b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 63b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:64b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 64b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:65b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 65b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:66b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 66b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:67b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 67b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:68b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 68b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:69b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 69b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "ref": "kumon:H:70b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 70b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:71b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 71b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:72b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 72b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:73b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 73b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:74b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 74b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:75b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 75b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:76b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 76b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:77b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 77b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:78b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 78b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:79b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 79b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "ref": "kumon:H:80b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 80b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:81b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 81b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:82b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 82b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:83b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 83b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:84b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 84b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:85b",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 85b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:86b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 86b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:87b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 87b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:88b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 88b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:89b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 89b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "ref": "kumon:H:90b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 90b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:91b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 91b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:92b",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 92b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:93b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 93b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:94b",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 94b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:95b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 95b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:96b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 96b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:97b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 97b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:98b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 98b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:99b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 99b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "ref": "kumon:H:100b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 100b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:101b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 101b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:102b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 102b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:103b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 103b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:104b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 104b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:105b",
+      "state": "not_verified",
+      "neededToFill": "Check the record of 105b: it is machine_read, or its printed title is not the title of the topic, so its facts are not used."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:106b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 106b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:107b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 107b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:108b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 108b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:109b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 109b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "ref": "kumon:H:110b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 110b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:111b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 111b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:112b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 112b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:113b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 113b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:114b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 114b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:115b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 115b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:116b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 116b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:117b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 117b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:118b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 118b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:119b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 119b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "ref": "kumon:H:120b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 120b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:121b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 121b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:122b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 122b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:123b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 123b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:124b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 124b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:125b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 125b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:126b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 126b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:127b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 127b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:128b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 128b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:129b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 129b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "ref": "kumon:H:130b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 130b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:131b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 131b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:132b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 132b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:133b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 133b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:134b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 134b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:135b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 135b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:136b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 136b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:137b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 137b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:138b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 138b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:139b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 139b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "ref": "kumon:H:140b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 140b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:141b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 141b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:142b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 142b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:143b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 143b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:144b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 144b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:145b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 145b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:146b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 146b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:147b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 147b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:148b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 148b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:149b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 149b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "ref": "kumon:H:150b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 150b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:151b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 151b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:152b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 152b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:153b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 153b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:154b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 154b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:155b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 155b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:156b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 156b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:157b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 157b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:158b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 158b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:159b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 159b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "ref": "kumon:H:160b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 160b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:161b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 161b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:162b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 162b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:163b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 163b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:164b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 164b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:165b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 165b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:166b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 166b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:167b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 167b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:168b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 168b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:169b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 169b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "ref": "kumon:H:170b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 170b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:171b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 171b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:172b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 172b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:173b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 173b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:174b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 174b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:175b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 175b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:176b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 176b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:177b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 177b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:178b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 178b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:179b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 179b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "ref": "kumon:H:180b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 180b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:181b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 181b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:182b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 182b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:183b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 183b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:184b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 184b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:185b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 185b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:186b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 186b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:187b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 187b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:188b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 188b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:189b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 189b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "ref": "kumon:H:190b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 190b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:191b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 191b to see the back side. Sheet 1b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:192b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 192b to see the back side. Sheet 2b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:193b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 193b to see the back side. Sheet 3b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:194b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 194b to see the back side. Sheet 4b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:195b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 195b to see the back side. Sheet 5b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:196b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 196b to see the back side. Sheet 6b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:197b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 197b to see the back side. Sheet 7b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:198b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 198b to see the back side. Sheet 8b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:199b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 199b to see the back side. Sheet 9b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "ref": "kumon:H:200b",
+      "state": "no_photo",
+      "neededToFill": "Photograph 200b to see the back side. Sheet 10b in the ladder is own: no example, less support, and review of this topic at the top of the page."
+    }
+  ],
+  "counts": {
+    "noMethod": 2,
+    "stepNotKnown": 88,
+    "openers": 20,
+    "aSides": 200,
+    "bSides": 200
+  }
+}

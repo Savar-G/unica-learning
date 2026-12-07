@@ -184,7 +184,7 @@ describe("the card update on Stripe", () => {
     const first = { id: "cs_first", mode: "setup", status: "complete", created: 100, customer: "cus_1", client_reference_id: "card-1", metadata: { ref: "card-1", plan: "one", price: "79.99" }, setup_intent: { status: "succeeded", customer: "cus_1" } };
     const update = { id: "cs_update", mode: "setup", status: "complete", created: 200, customer: "cus_1", client_reference_id: "card-1", metadata: { ref: "card-1", source: CARD_UPDATE_SOURCE }, setup_intent: { status: "succeeded", customer: "cus_1" } };
     const { client } = recordingStripe(() => ({ body: { object: "list", has_more: false, data: [update, first] } }));
-    const evidence = await stripeCardProvider(client).find({ id: "card-1", customer: "cus_1" });
+    const [evidence] = await stripeCardProvider(client).find({ id: "card-1", customer: "cus_1" });
     expect(evidence?.savedFor?.plan).toBe("one");
     expect(evidence?.savedAt).toBe(new Date(100_000).toISOString());
   });

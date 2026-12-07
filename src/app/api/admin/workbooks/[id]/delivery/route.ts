@@ -1,7 +1,7 @@
 import { adminSession } from "@/lib/admin-store";
 import { confirmDelivery, correctDelivery } from "@/lib/workbook-delivery";
 import { workbookDeliveryStore } from "@/lib/workbook-delivery-store";
-import { familyProvince, familyZone } from "@/lib/family-time";
+import { familyZone, oldestChildRegion } from "@/lib/family-time";
 import { isUuid } from "@/lib/workbook-content";
 import { toJson } from "@/lib/database";
 import { after } from "next/server";
@@ -21,13 +21,13 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/workb
     if (!book.data) return new Response("Not found", { status: 404 });
     const [parent, children] = await Promise.all([
       admin.db.rpc("admin_parents").select("time_zone, postal").eq("id", book.data.parent_id).maybeSingle(),
-      admin.db.rpc("admin_children").select("id, province, created_at").eq("parent_id", book.data.parent_id),
+      admin.db.rpc("admin_children").select("id, province, country, subdivision, created_at").eq("parent_id", book.data.parent_id),
     ]);
     if (parent.error || children.error || !parent.data) throw new Error("Family unavailable");
     // Preserve the saved zone when retrying, even if the family later moves.
     const store = workbookDeliveryStore(admin.db);
     const saved = await store.receipt(id);
-    const timeZone = saved?.timeZone ?? familyZone({ timeZone: parent.data.time_zone, postal: parent.data.postal, province: familyProvince(children.data) });
+    const timeZone = saved?.timeZone ?? familyZone({ timeZone: parent.data.time_zone, postal: parent.data.postal, ...oldestChildRegion(children.data) });
     if (JSON.stringify(toJson(body.timeZone)) !== JSON.stringify(toJson(timeZone))) return Response.json({ status: "refused", reason: "zone_changed" }, { status: 409 });
     const input = { workbookId: id, childId: body.childId, number: body.number, localTime: body.localTime, timeZone };
     if (body.action !== undefined && body.action !== "correct") return Response.json({ status: "refused", reason: "invalid_correction" }, { status: 400 });

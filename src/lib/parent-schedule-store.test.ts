@@ -4,29 +4,39 @@ import type { Database } from "@/lib/database";
 import { parentScheduleStore } from "@/lib/parent-schedule-store";
 vi.mock("server-only", () => ({}));
 
-function database(tables: Record<string, Record<string, unknown>[]>, deleted = false) {
-  const reads: { table: string; filters: [string, unknown][] }[] = [];
+function database(tables: Record<string, Record<string, unknown>[]>, deleted = false, cap = 1000) {
+  const reads: { table: string; filters: [string, unknown][]; signal?: AbortSignal }[] = [];
   let fail = "";
+  let later: "empty" | "error" | "missing-count" | "changed-count" | undefined;
   const client = {
     rpc: (name: string) => { expect(name).toBe("my_family_deletion_state"); return { abortSignal: () => Promise.resolve({ data: deleted, error: null }) }; },
     from(table: string) {
-      const filters: [string, unknown][] = []; let after: [string, string] | null = null, limit = 1000, single = false;
+      const filters: [string, unknown][] = [];
+      let after: [string, string] | null = null, offset = 0, limit = 1000, single = false, counted = false, signal: AbortSignal | undefined;
       const query = {
-        select: () => query, abortSignal: () => query, eq: (key: string, value: unknown) => { filters.push([key, value]); return query; },
+        select: (_: string, options?: { count: string }) => { counted = options?.count === "exact"; return query; },
+        abortSignal: (value: AbortSignal) => { signal = value; return query; },
+        eq: (key: string, value: unknown) => { filters.push([key, value]); return query; },
         in: (key: string, value: unknown[]) => { filters.push([key, value]); return query; },
         gt: (key: string, value: string) => { after = [key, value]; return query; }, order: () => query,
-        limit: (n: number) => { limit = n; return query; }, maybeSingle: () => { single = true; return query; },
+        limit: (n: number) => { limit = n; return query; },
+        range: (from: number, to: number) => { offset = from; limit = to - from + 1; return query; },
+        maybeSingle: () => { single = true; return query; },
         then(resolve: (value: unknown) => unknown) {
-          reads.push({ table, filters: [...filters] });
+          reads.push({ table, filters: [...filters], signal });
           const rows = (tables[table] ?? []).filter(r => filters.every(([k, v]) => Array.isArray(v) ? v.includes(r[k]) : r[k] === v))
-            .filter(r => !after || String(r[after[0]]) > after[1]).sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, limit);
-          return Promise.resolve({ data: single ? rows[0] ?? null : rows, error: table === fail ? { message: "failed" } : null }).then(resolve);
+            .filter(r => !after || String(r[after[0]]) > after[1]).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+          const fault = table === "scan_marking_items" && (after || offset > 0) ? later : undefined;
+          const page = fault === "empty" ? [] : rows.slice(offset, offset + Math.min(cap, limit));
+          return Promise.resolve({ data: single ? page[0] ?? null : page,
+            count: counted && fault !== "missing-count" ? rows.length + Number(fault === "changed-count") : null,
+            error: table === fail || fault === "error" ? { message: "failed" } : null }).then(resolve);
         },
       };
       return query;
     },
   } as unknown as SupabaseClient<Database>;
-  return { client, reads, fail: (table: string) => { fail = table; } };
+  return { client, reads, fail: (table: string) => { fail = table; }, breakLater: (problem: typeof later) => { later = problem; } };
 }
 
 it("uses the owned session child and removes pending child deletions before any schedule read", async () => {
@@ -68,7 +78,7 @@ it("reads every immutable receipt with exact family, child, book and revision sc
   db.fail("workbook_scan_receipts"); await expect(store.receipts("p1", "c1", "b1", "r1")).rejects.toThrow("read failed");
 });
 
-it("reads the effective marks of this book and printed revision only, page by page, and refuses another family", async () => {
+it.each([500, 73])("reads all 501 effective marks with a server cap of %i", async cap => {
   // Wrong if (review 9): the read takes every book's marks of the child, or stops after one page of rows.
   const identity = (i: number, workbookId = "b1", printedRevision = "r1") => ({ workbookId, printedRevision, pageId: "page1", itemId: `q${i}` });
   const row = (id: string, i: number, over: Record<string, unknown> = {}) => {
@@ -82,15 +92,22 @@ it("reads the effective marks of this book and printed revision only, page by pa
   };
   const own = Array.from({ length: 501 }, (_, i) => row(String(i).padStart(4, "0"), i));
   const db = database({ scan_marking_items: [...own, row("x-book", 1, { workbook_id: "b2" }), row("x-print", 1, { printed_revision: "r2" }),
-    row("x-family", 1, { parent_id: "p2" }), row("x-child", 1, { child_id: "c2" })] });
-  const store = parentScheduleStore(db.client, db.client, "p1");
+    row("x-family", 1, { parent_id: "p2" }), row("x-child", 1, { child_id: "c2" })] }, false, cap);
+  const signal = new AbortController().signal;
+  const store = parentScheduleStore(db.client, db.client, "p1", signal);
   const marks = await store.marks("p1", "c1", "b1", "r1");
   expect(marks).toHaveLength(501);
+  expect(new Set(marks.map(m => m.expected.identity.itemId)).size).toBe(501);
   expect(marks.every(m => m.expected.identity.workbookId === "b1" && m.expected.identity.printedRevision === "r1")).toBe(true);
   for (const read of db.reads) {
     expect(read.table).toBe("scan_marking_items");
     expect(read.filters).toEqual([["parent_id", "p1"], ["child_id", "c1"], ["workbook_id", "b1"], ["printed_revision", "r1"]]);
+    expect(read.signal).toBe(signal);
   }
   await expect(store.marks("p2", "c1", "b1", "r1")).rejects.toThrow("family refused");
+  for (const fault of ["empty", "error", "missing-count", "changed-count"] as const) {
+    db.breakLater(fault);
+    await expect(store.marks("p1", "c1", "b1", "r1")).rejects.toThrow("read failed");
+  }
   db.fail("scan_marking_items"); await expect(store.marks("p1", "c1", "b1", "r1")).rejects.toThrow("read failed");
 });

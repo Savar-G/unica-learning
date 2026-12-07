@@ -350,7 +350,7 @@ it.each([0, 1, 2, 3])("no Send result says \"started\" or \"later\" (%s of 3 sta
   expect(text()).not.toMatch(/started|later/i);
 });
 
-it("retakes a refused page: the camera opens in the tap, and the old photo goes only once a new one is chosen", async () => {
+it("retakes a refused page, keeping the old photo until the server accepts its replacement", async () => {
   await render();
   await choose("library", "two-p11.jpg");
   const old = [...photos.keys()][0];
@@ -360,10 +360,47 @@ it("retakes a refused page: the camera opens in the tap, and the old photo goes 
   expect(opened).toHaveBeenCalledOnce();
   expect(photos.has(old)).toBe(true);
   await choose("camera", "p11.jpg");
-  expect(calls.indexOf(`DELETE /api/account/scans/${old}`)).toBeGreaterThan(-1);
+  expect(calls).not.toContain(`DELETE /api/account/scans/${old}`);
   expect(photos.has(old)).toBe(false);
   expect([...photos.values()].map((p) => [p.pageId, p.check])).toEqual([["p11", "ready"]]);
   expect(button("Page 11, ready, not sent yet")).toBeDefined();
+});
+
+it("shows a receipt after a parent chooses to send a twice-refused scan to the team", async () => {
+  const backend = global.fetch;
+  localStorage.clear();
+  twoChildren();
+  let requested = false;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/account/scans/candidate/team-review") {
+      expect(init?.method).toBe("POST");
+      requested = true;
+      return Response.json({ status: "received" });
+    }
+    const response = await backend(path, init);
+    if (path.startsWith("/api/account/scans?child=child")) return Response.json({ ...await response.json(), reviewOffers: [] });
+    if (!path.startsWith("/api/account/scans?child=other")) return response;
+    return Response.json({ ...await response.json(), reviewOffers: [{ photo_id: "candidate", page_number: 11, requested, placed: false }] });
+  });
+  await render();
+  expect(button("Send it to our team")).toBeUndefined();
+  await changeChild();
+  expect(requested).toBe(false);
+  await act(async () => button("Send it to our team")!.click());
+  await settle();
+  expect(requested).toBe(true);
+  expect(text()).toContain("We received your photo of page 11.");
+  expect(button("Send it to our team")).toBeUndefined();
+});
+
+it("keeps the earlier saved photo when the retake upload is refused", async () => {
+  await render();
+  await choose("library", "two-p11.jpg");
+  const old = [...photos.keys()][0];
+  await act(async () => button("Retake page 11")!.click());
+  await choose("camera", "unreadable.jpg");
+  expect([...photos.keys()]).toEqual([old]);
+  expect(calls).not.toContain(`DELETE /api/account/scans/${old}`);
 });
 
 it("asks for no check and offers no Send unless the server says this family has checks", async () => {
@@ -481,6 +518,34 @@ const changeChild = async () => {
   await settle();
 };
 const twoChildren = () => { kids = [{ id: "child", first_name: "Leah" }, { id: "other", first_name: "Sam" }]; };
+
+it("keeps the selected child's listing when another child's team-review request finishes late", async () => {
+  twoChildren();
+  const backend = global.fetch;
+  const lateReview = Promise.withResolvers<Response>();
+  const listings: string[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/account/scans/candidate/team-review") return lateReview.promise;
+    const response = await backend(path, init);
+    if (!path.startsWith("/api/account/scans?child=")) return response;
+    const child = new URL(path, "https://example.test").searchParams.get("child");
+    if (child) listings.push(child);
+    if (child !== "child") return response;
+    return Response.json({ ...await response.json(), reviewOffers: [{ photo_id: "candidate", page_number: 11, requested: false, placed: false }] });
+  });
+  await render();
+  await act(async () => button("Send it to our team")!.click());
+  await changeChild();
+  expect(listings.at(-1)).toBe("other");
+  const oldReads = listings.filter((child) => child === "child").length;
+
+  await act(async () => lateReview.resolve(Response.json({ status: "received" })));
+  await settle();
+
+  expect(listings.filter((child) => child === "child")).toHaveLength(oldReads);
+  expect(button("Send it to our team")).toBeUndefined();
+  expect(text()).not.toContain("We received your photo of page 11.");
+});
 
 it("keeps a saved photo when the child changes after the upload landed and every answer about it was lost", async () => {
   shortWaits(); twoChildren(); losePuts = 1; loseStatus = true;
@@ -749,7 +814,7 @@ it("puts the page that needs another photo above the day, and the dock's main bu
   vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
   await act(async () => dock[0].click());
   await choose("camera", "p11.jpg");
-  expect(calls).toContain("DELETE /api/account/scans/bad");
+  expect(calls).not.toContain("DELETE /api/account/scans/bad");
   expect([...photos.values()].map((p) => [p.pageId, p.check])).toEqual([["p11", "ready"]]);
   expect(host.querySelector(".scan-need")).toBeNull();
   expect([...host.querySelectorAll(".scan-dock button")].map((b) => b.textContent)).not.toContain("Retake page 11");
@@ -1421,7 +1486,7 @@ it("names the real page when a retake turns out to be a different page", async (
   await choose("camera", "p12.jpg");
   expect(text()).toContain("This photo is page 12 · Day 4. It did not replace page 11 · Day 4. Take another photo of page 11.");
   expect(button("Page 12, ready, not sent yet")).toBeDefined();
-  expect(button("Page 11, still to scan")).toBeDefined();
+  expect(photos.get("old")?.pageId).toBe("p11");
 });
 
 it("keeps a failed retake upload on its page with Retry", async () => {
@@ -1753,6 +1818,6 @@ it("plainly names a different page even when that retake is a duplicate", async 
   await act(async () => button("Retake page 11")!.click());
   await choose("camera", "p12.jpg");
   expect(text()).toContain("This photo is page 12, which is already scanned. Take another photo of page 11.");
-  expect(host.querySelector(".scan-need")).toBeNull();
-  expect(button("Page 11, still to scan")).toBeDefined();
+  expect(host.querySelector(".scan-need")).not.toBeNull();
+  expect(photos.get("old")?.pageId).toBe("p11");
 });

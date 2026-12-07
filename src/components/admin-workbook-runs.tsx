@@ -1,19 +1,18 @@
 // The admin Workbooks area (#312): the child page's list of runs with their check results, and one run's page (D-315):
-// its header and progress or its error, the check results with the approval, the draft's pages as thumbnails, then
-// its draft for review, page by page, the page image beside each question's data. Failed
-// questions, pages that failed the fit check, pages that did not render and questions code could not check are marked
-// on the page and listed at the top, with the solve check's results (#380 round 7: the questions a separate reader
-// answered otherwise than the key, with both answers, and who wrote each printed text). Server components; the refresh
-// while a run works and the "Prepare next workbook" button are the only client parts. The Production list is
-// admin-production.tsx.
+// its header and progress or its error, the check results with the approval, the draft's pages as thumbnails, then its
+// draft for review, page by page, the page image beside each question's data. Failed questions, pages that failed the
+// fit check, pages that did not render and questions code could not check are marked on the page and listed at the top,
+// with the solve check's results (#380 round 7: the questions a separate reader answered otherwise than the key, with
+// both answers, and who wrote each printed text). Server components; the refresh while a run works and the "Prepare
+// next workbook" button are the only client parts. The Production list is admin-production.tsx.
 import Link from "next/link";
 import { WorkbookCommentReviewer } from "@/components/workbook-comment-reviewer";
 import type { ReactNode } from "react";
 import type { DraftCounts, RunDetail, RunListRow, WorkerStatus } from "@/lib/admin-store";
 import { adminWorkbookPath, adminWorkbookRunPath, draftPdfPath, when } from "@/lib/admin-view";
-import type { GeneratedPage, GeneratedQuestion } from "@/lib/workbook-generator";
-import { isCodeWorded } from "@/lib/workbook-generator-items";
-import { runState, STALE_SECONDS, type DraftRendering, type RunSolve, type RunState, type WorkbookRun } from "@/lib/workbook-job";
+import type { DraftRendering, StoredPage, StoredQuestion, StoredWorkbook } from "@/lib/stored-workbook";
+import { isCodeWorded } from "@/lib/workbook-printed-wording";
+import { runState, STALE_SECONDS, type RunSolve, type RunState, type WorkbookRun } from "@/lib/workbook-run-record";
 import { plainRunError, runProgress, type RunActivity } from "@/lib/workbook-run-progress";
 import type { RenderProblem } from "@/lib/workbook-render";
 import { plainProblem, plainReason } from "@/lib/workbook-reason";
@@ -22,13 +21,14 @@ import { failedBySolve, plainModel, QUESTION_SOLVE_TEXT, questionSolveState, sol
 import { Chip, Table, type Tone } from "@/components/admin";
 import { AdminFrame } from "@/components/admin-frame";
 import { RecordFacts, childPath } from "@/components/admin-records";
+import { GENERATOR_TEXT, generatorOf } from "@/components/admin-generator";
 import { BookStageTrack, PackageCells, WorkbookStatusChip } from "@/components/admin-workbook";
 import { RunRefresh } from "@/components/admin-run-refresh";
 import { RunOnServer } from "@/components/run-on-server";
 import { StopWorkbookRun } from "@/components/stop-workbook-run";
 import { AuditLog } from "@/components/admin-workbook-audit";
 import { ApproveDraft, NextBookApproval } from "@/components/workbook-ship-actions";
-import { approvalProblems } from "@/lib/workbook-ship";
+import { approvalProblems, blockingFit, pageWarnings } from "@/lib/workbook-ship";
 import type { AiCallSummary } from "@/lib/workbook-ai";
 import { Fold } from "@/components/admin-fold";
 import { workbookStage } from "@/lib/admin-book";
@@ -185,13 +185,13 @@ const typeText = (t: string) => PAGE_TYPE[t] ?? t;
 const partText = (p: string) => p.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 /** What a page needs from the reviewer: its failed questions, fit problems, render problems and unchecked questions. */
-function pageIssues(page: GeneratedPage, problems: RenderProblem[]) {
+function pageIssues(page: StoredPage, problems: RenderProblem[], quality?: StoredWorkbook["quality"]) {
   const failed = page.questions.filter((q) => q.check.status === "failed");
   const notChecked = page.questions.filter((q) => q.check.status === "not-checked");
-  const fit = page.fit.status === "failed" ? page.fit.problems : [];
+  const fit = blockingFit(page), warnings = pageWarnings(page, quality); // #1248: room left and whole-book checks warn.
   // A draft made before the page layouts (shape version 1) has no omissions.
   const omitted = (page.omissions ?? []).length > 0 || (page.leftOut ?? []).length > 0;
-  return { failed, notChecked, fit, render: problems, bad: failed.length > 0 || fit.length > 0 || problems.length > 0, warn: notChecked.length > 0 || omitted };
+  return { failed, notChecked, fit, warnings, render: problems, bad: failed.length > 0 || fit.length > 0 || problems.length > 0, warn: notChecked.length > 0 || omitted || warnings.length > 0 };
 }
 
 const NO_LAYOUT = /^the template has no layout for a .+ page$/;
@@ -217,14 +217,14 @@ function ProblemList({ problems }: { problems: { question: number | null; reason
 // ---------- The solve check (#380 round 7) ----------
 
 /** Who wrote a question's printed words: code (a relation, or a whole-number operation at U1 to U9) or the AI. */
-export const wordedBy = (q: GeneratedQuestion): "code" | "AI" | null =>
+export const wordedBy = (q: StoredQuestion): "code" | "AI" | null =>
   !q.package ? null : q.package.textSource !== "human" && (isCodeWorded(q.package) || (q.package.item?.checks ?? []).some((c) => c.kind === "relation")) ? "code" : "AI";
 
 /** A question that failed because the solve check read it otherwise than the key, or could not confirm it. */
-const failedSolve = (q: GeneratedQuestion) => failedBySolve(q.check) !== null;
+const failedSolve = (q: StoredQuestion) => failedBySolve(q.check) !== null;
 
 /** The last check of the question as the draft prints it, including its picture, boxes and easier example. */
-function solveOf(q: GeneratedQuestion, solves: Map<string, RunSolve[]>): RunSolve | undefined {
+function solveOf(q: StoredQuestion, solves: Map<string, RunSolve[]>): RunSolve | undefined {
   const all = q.package ? solves.get(q.package.id) ?? [] : [];
   const printed = q.package ? toSolve(q.package).questions : [];
   return all.findLast((x) => x.log.questions.length === printed.length && printed.every((p, i) => {
@@ -235,7 +235,7 @@ function solveOf(q: GeneratedQuestion, solves: Map<string, RunSolve[]>): RunSolv
 }
 
 /** What the reader wrote in each box, and what the key says, as short lines ("Box a: 13"). */
-function solveAnswers(x: RunSolve, q: GeneratedQuestion): { reader: string[]; key: string[] } {
+function solveAnswers(x: RunSolve, q: StoredQuestion): { reader: string[]; key: string[] } {
   let given: { question?: string; box?: string; answer?: unknown }[] = [];
   try {
     const parsed = JSON.parse(x.log.answers) as { answers?: unknown };
@@ -255,10 +255,10 @@ function solveAnswers(x: RunSolve, q: GeneratedQuestion): { reader: string[]; ke
 }
 
 /** A question's solve check state (R379-1): from its own failed check first, else the verdict of its check. */
-const solveStateOf = (q: GeneratedQuestion, solves: Map<string, RunSolve[]>): SolveState => questionSolveState(q.check, solveOf(q, solves)?.verdict);
+const solveStateOf = (q: StoredQuestion, solves: Map<string, RunSolve[]>): SolveState => questionSolveState(q.check, solveOf(q, solves)?.verdict);
 
 /** The draft's solve check result, the one state the top box, the chip, the table and the rows share (R379-1). */
-function draftSolveSummary(questions: GeneratedQuestion[], solves: Map<string, RunSolve[]>): SolveSummary {
+function draftSolveSummary(questions: StoredQuestion[], solves: Map<string, RunSolve[]>): SolveSummary {
   const states = questions.filter((q) => !q.package || failedSolve(q) || toSolve(q.package).questions.length > 0).map((q) => solveStateOf(q, solves));
   return solveSummary(states, solves.size > 0);
 }
@@ -282,7 +282,7 @@ function SolveFact({ solves, summary }: { solves: RunSolve[]; summary: SolveSumm
 }
 
 /** The questions of the draft that failed the solve check, with what the reader answered and the key. */
-function SolveFailures({ pages, solves, summary }: { pages: GeneratedPage[]; solves: Map<string, RunSolve[]>; summary: SolveSummary }) {
+function SolveFailures({ pages, solves, summary }: { pages: StoredPage[]; solves: Map<string, RunSolve[]>; summary: SolveSummary }) {
   const rows = pages.flatMap((p) => p.questions.map((q) => ({ p, q, x: solveOf(q, solves), state: solveStateOf(q, solves) }))
     .filter(({ state }) => state === "disagreed" || state === "errored"));
   const text = solveTableText(summary);
@@ -306,7 +306,7 @@ function SolveFailures({ pages, solves, summary }: { pages: GeneratedPage[]; sol
   </>;
 }
 
-function QuestionCheckCell({ q, solve }: { q: GeneratedQuestion; solve?: RunSolve }) {
+function QuestionCheckCell({ q, solve }: { q: StoredQuestion; solve?: RunSolve }) {
   // The shared state (R379-1): a check that errored or ran out of time is never a disagreement.
   const state = questionSolveState(q.check, solve?.verdict);
   const solveChip = (state === "disagreed" || state === "errored")
@@ -329,7 +329,7 @@ function QuestionCheckCell({ q, solve }: { q: GeneratedQuestion; solve?: RunSolv
   </>;
 }
 
-function DraftQuestionRow({ q, box, solve }: { q: GeneratedQuestion; box: boolean; solve?: RunSolve }) {
+function DraftQuestionRow({ q, box, solve }: { q: StoredQuestion; box: boolean; solve?: RunSolve }) {
   const cls = q.check.status === "failed" ? "is-bad" : q.check.status === "not-checked" ? "is-warn" : undefined;
   const words = wordedBy(q);
   return <tr className={cls}>
@@ -341,7 +341,7 @@ function DraftQuestionRow({ q, box, solve }: { q: GeneratedQuestion; box: boolea
   </tr>;
 }
 
-function DraftPageImage({ page, image, url }: { page: GeneratedPage; image: DraftRendering["pages"][number]; url: string | undefined }) {
+function DraftPageImage({ page, image, url }: { page: StoredPage; image: DraftRendering["pages"][number]; url: string | undefined }) {
   const title = `Page ${page.number} · ${typeText(page.type)}`;
   const { width, height } = image.image;
   const pct = (n: number, of: number) => `${(n / of) * 100}%`;
@@ -361,17 +361,17 @@ function DraftPageImage({ page, image, url }: { page: GeneratedPage; image: Draf
   );
 }
 
-function DraftPageSection({ page, detail, solves }: { page: GeneratedPage; detail: NonNullable<RunDetail["draft"]> & { images: Record<string, string> }; solves: Map<string, RunSolve[]> }) {
+function DraftPageSection({ page, detail, solves }: { page: StoredPage; detail: NonNullable<RunDetail["draft"]> & { images: Record<string, string> }; solves: Map<string, RunSolve[]> }) {
   const image = detail.rendering?.pages.find((p) => p.number === page.number);
   const problems = detail.problems.filter((p) => p.page === page.number);
-  const issues = pageIssues(page, problems);
+  const issues = pageIssues(page, problems, detail.workbook.quality);
   const noLayout = problems.length > 0 && problems.every((p) => NO_LAYOUT.test(p.reason));
   return (
     <section id={`page-${page.number}`} className={`adm-wb-section adm-wb-draft${issues.bad ? " is-bad" : issues.warn ? " is-warn" : ""}`} aria-labelledby={`page-${page.number}-title`}>
       <h2 id={`page-${page.number}-title`}>Page {page.number} <span className="adm-wb-type">{[page.dayLabel, typeText(page.type)].filter(Boolean).join(" · ")}</span></h2>
       <p className="adm-wb-flags">
-        {page.fit.status === "failed" && <Chip tone="bad">Does not fit the template</Chip>}
-        {page.fit.status === "fits" && !noLayout && <Chip tone="ok">Fits</Chip>}
+        {issues.fit.length > 0 && <Chip tone="bad">Does not fit the template</Chip>}
+        {issues.fit.length === 0 && page.fit.status !== "not-needed" && !noLayout && <Chip tone="ok">Fits</Chip>}{issues.warnings.length > 0 && <Chip tone="warn">{issues.warnings.length} {issues.warnings.length === 1 ? "warning" : "warnings"} to read</Chip>}
         {issues.failed.length > 0 && <Chip tone="bad">{issues.failed.length} {issues.failed.length === 1 ? "question needs" : "questions need"} fixing</Chip>}
         {page.questions.some((q) => q.gate) && <Chip tone="warn">{page.questions.filter((q) => q.gate).length} flagged by a quality gate</Chip>}
         {image?.layoutGate && <span title={image.layoutGate.reason}><Chip tone={image.layoutGate.outcome === "unknown" ? "warn" : "bad"}>{image.layoutGate.outcome === "unknown" ? "Page layout gate did not answer" : "Page layout gate flagged this page"}</Chip></span>}
@@ -382,8 +382,8 @@ function DraftPageSection({ page, detail, solves }: { page: GeneratedPage; detai
       </p>
       <ProblemList problems={[...issues.fit.map((p) => ({ question: p.question, reason: `fit check: ${p.reason}` })), ...problems]} />
       {image?.layoutGate && <p className="adm-sub">{image.layoutGate.reason}</p>}
-      {(page.omissions ?? []).length > 0 && <ul className="adm-wb-problems adm-sub">{(page.omissions ?? []).map((o, i) => <li key={`o${i}`}>{partText(o.kind)}: {o.placed} of {o.requested} placed ({o.reason})</li>)}</ul>}
-      {(page.leftOut ?? []).length > 0 && <ul className="adm-wb-problems adm-sub" aria-label={`Questions left out of page ${page.number}`}>{(page.leftOut ?? []).map((q) => <li key={`l${q.slot}`} title={`Slot ${q.slot}: ${q.reason}`}>Left out to make room: {partText(q.part)}, {q.text ? `"${q.text}"` : "a question with no text"}</li>)}</ul>}
+      {(issues.warnings.length > 0 || (page.omissions ?? []).length > 0) && <ul className="adm-wb-problems adm-sub">{issues.warnings.map((w) => <li key={w}>Warning, {w}</li>)}{(page.omissions ?? []).map((o, i) => <li key={`o${i}`}>{partText(o.kind)}: {o.placed} of {o.requested} placed ({o.reason})</li>)}</ul>}
+      {(page.leftOut ?? []).length > 0 && <ul className="adm-wb-problems adm-sub" aria-label={`Questions left out of page ${page.number}`}>{(page.leftOut ?? []).map((q) => <li key={`l${q.slot}`} title={`Slot ${q.slot}: ${q.reason}`}>{q.reason.startsWith("failed its check") ? `Left off the printed page (${q.reason})` : "Left out to make room"}: {partText(q.part)}, {q.text ? `"${q.text}"` : "a question with no text"}</li>)}</ul>}
       <div className={page.questions.length ? "adm-wb-grid" : "adm-wb-solo"}>
         {image ? (
           <div className="adm-wb-figure">
@@ -429,9 +429,9 @@ function Approval({ detail, name }: { detail: RunDetail; name: string }) {
     </>;
   }
   const flagged = draft.workbook.pages.flatMap((p) => p.questions).filter((q) => q.gate);
-  const flaggedPages = (draft.rendering?.pages ?? []).filter((p) => p.layoutGate);
-  const flagLine = flagged.length || flaggedPages.length
-    ? <p>{flagged.length > 0 && <b>{flagged.length} {flagged.length === 1 ? "question is" : "questions are"} flagged by a quality gate. </b>}{flaggedPages.length > 0 && <b>{flaggedPages.length} {flaggedPages.length === 1 ? "page is" : "pages are"} flagged by the page layout gate. </b>}Read each flag before you approve.</p>
+  const flaggedPages = (draft.rendering?.pages ?? []).filter((p) => p.layoutGate), warned = draft.workbook.pages.filter((p) => pageWarnings(p, draft.workbook.quality).length > 0 || (p.leftOut ?? []).length > 0 || (p.omissions ?? []).length > 0);
+  const flagLine = flagged.length || flaggedPages.length || warned.length
+    ? <p>{flagged.length > 0 && <b>{flagged.length} {flagged.length === 1 ? "question is" : "questions are"} flagged by a quality gate. </b>}{flaggedPages.length > 0 && <b>{flaggedPages.length} {flaggedPages.length === 1 ? "page is" : "pages are"} flagged by the page layout gate. </b>}{warned.length > 0 && <b>{warned.length} {warned.length === 1 ? "page has" : "pages have"} warnings or questions left off (page {warned.map((p) => p.number).join(", ")}). </b>}Read each flag before you approve.</p>
     : null;
   const problems = approvalProblems({
     runId: run.id, runDone: run.status === "done", draftId: draft.workbook.id, revision: draft.revision, oldFormat: false,
@@ -452,17 +452,17 @@ const ICON_WARN = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
 /** A draft page as a thumbnail: its image (or why there is none), its title and its check marks. */
-function DraftThumb({ page, detail, href = `#page-${page.number}` }: { page: GeneratedPage; detail: NonNullable<RunDetail["draft"]> & { images: Record<string, string> }; href?: string }) {
+function DraftThumb({ page, detail, href = `#page-${page.number}` }: { page: StoredPage; detail: NonNullable<RunDetail["draft"]> & { images: Record<string, string> }; href?: string }) {
   const image = detail.rendering?.pages.find((p) => p.number === page.number);
   const problems = detail.problems.filter((p) => p.page === page.number);
-  const i = pageIssues(page, problems);
+  const i = pageIssues(page, problems, detail.workbook.quality);
   const noLayout = problems.length > 0 && problems.every((p) => NO_LAYOUT.test(p.reason));
   const marks: { tone: "ok" | "warn" | "bad"; text: string }[] = [
     ...(i.failed.length ? [{ tone: "bad" as const, text: `${i.failed.length} to fix` }] : []),
     ...(i.fit.length ? [{ tone: "bad" as const, text: "Does not fit" }] : []),
     ...(problems.length ? [{ tone: "bad" as const, text: noLayout ? "No layout" : "Not in the PDF" }] : []),
     ...(i.notChecked.length ? [{ tone: "warn" as const, text: `${i.notChecked.length} by hand` }] : []),
-    ...(!i.bad && !i.notChecked.length && i.warn ? [{ tone: "warn" as const, text: "Items left out" }] : []),
+    ...(!i.bad && !i.notChecked.length && i.warn ? [{ tone: "warn" as const, text: (page.omissions ?? []).length || (page.leftOut ?? []).length ? "Items left out" : "Warnings" }] : []),
   ];
   if (!marks.length) marks.push({ tone: "ok", text: page.questions.length ? "Checks passed" : "Fits" });
   return <li className={`bk-thumb${i.bad ? " is-bad" : i.warn ? " is-warn" : ""}`}>
@@ -488,7 +488,7 @@ export function AdminWorkbookRun({ email, detail, now, only, worker, why, book1 
   const name = child?.first_name ?? "Child";
   const pages = draft?.workbook.pages ?? [];
   const attention = pages.filter((p) => {
-    const i = pageIssues(p, draft!.problems.filter((x) => x.page === p.number));
+    const i = pageIssues(p, draft!.problems.filter((x) => x.page === p.number), draft!.workbook.quality);
     return i.bad || i.warn;
   });
   const failedPages = attention.filter((p) => pageIssues(p, []).bad);
@@ -515,7 +515,7 @@ export function AdminWorkbookRun({ email, detail, now, only, worker, why, book1 
       {active && <RunRefresh />}
       <section className="bk-head" aria-label={`${name}, draft of workbook ${run.number}`}>
         <div className="bk-head-top">
-          <span className="bk-who"><b><Link href={childPath(run.childId)}>{name}</Link> · Book {run.number}</b>
+          <span className="bk-who"><b><Link href={childPath(run.childId)}>{name}</Link> · Book {run.number} · {GENERATOR_TEXT[generatorOf(detail.approved?.generator)]}</b>
             <span>Started {when(run.createdAt)} (Pacific) by {run.startedBy.email ?? "unknown"}{run.finishedAt ? ` · finished ${when(run.finishedAt)}` : ""}</span>
             <span>Tries: {run.attempts} of {run.maxAttempts} allowed{run.resumes > 0 ? ` · taken up again ${run.resumes} ${run.resumes === 1 ? "time" : "times"}` : ""}{draft ? ` · ${draft.workbook.pages.length} pages, ${levelsText(draft.workbook.levels)}${draft.revision > 1 ? `, version ${draft.revision}` : ""}` : ""}</span></span>
           <span className="bk-head-end"><RunStateChip state={state} run={run} /><StopButton run={run} /></span>

@@ -32,8 +32,16 @@ function binPath(rootDir, name) {
 export function buildChecks(rootDir) {
   return [
     {
+      name: "repo-guard",
+      steps: [{ cmd: process.execPath, args: ["scripts/repo-guard.mjs"] }],
+    },
+    {
+      name: "shape-fingerprints",
+      steps: [{ cmd: process.execPath, args: ["scripts/shape-fingerprint-base.mjs"] }],
+    },
+    {
       name: "oxlint",
-      steps: [{ cmd: binPath(rootDir, "oxlint"), args: ["src"] }],
+      steps: [{ cmd: binPath(rootDir, "oxlint"), args: ["src", "worker/maya-voice/src", "scripts/workbook-worker.ts", "scripts/retention-worker.ts"] }],
     },
     {
       name: "app-typecheck",
@@ -41,6 +49,10 @@ export function buildChecks(rootDir) {
         { cmd: binPath(rootDir, "next"), args: ["typegen"] },
         { cmd: binPath(rootDir, "tsgo"), args: ["--noEmit"] },
       ],
+    },
+    {
+      name: "scripts-typecheck",
+      steps: [{ cmd: binPath(rootDir, "tsgo"), args: ["-p", "tsconfig.scripts.json"] }],
     },
     {
       name: "voice-typecheck",

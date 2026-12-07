@@ -5,9 +5,10 @@
 // module (src/lib/email-delivery.ts).
 // Email-safe: tables and inline styles only, no web fonts, no forms; the band's one image is an absolute URL, with the
 // band's base colour behind it for mail apps that block images.
-import { PAUSE_WINDOW, STRAND_DEVELOPING_PERCENT, STRAND_SECURE_PERCENT, TOO_FAST_MS, comparedGrade, type Flag, type HelpAnswer, type StrandStatus } from "@/lib/assessment";
+import { PAUSE_WINDOW, STRAND_DEVELOPING_PERCENT, STRAND_SECURE_PERCENT, TOO_FAST_MS, type Flag, type HelpAnswer, type StrandStatus } from "@/lib/assessment";
 import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
 import { progressPreview } from "@/lib/progress-preview";
+import { teamPlacementNotes } from "@/lib/report-level-copy";
 import { resultsDeck } from "@/lib/results-deck";
 import { emailEndHtml, emailFooterText, emailHeaderHtml, emailSignatureText } from "@/lib/email-brand";
 import type { AiOutcome } from "@/lib/work-review";
@@ -580,8 +581,7 @@ export function reportAlert({
   const deck = resultsDeck({ parentName: parent.name, month: "", children: [{ view: v }] }).children[0];
   const lines = [
     `Child: ${v.childName}`,
-    `School grade: ${m.level.grade === 0 ? "Kindergarten" : m.level.grade} (${v.province})${m.level.grade > comparedGrade(m.level) ? `, tested up to grade ${comparedGrade(m.level)}` : ""}`,
-    `Working level: ${levelName(m.level.working)} (${m.howWeHelp})${m.level.atCeiling ? ", at the top of what the test reached" : ""}${m.level.confidence === "low" ? ", low confidence: no level cleared" : ""}${m.level.certainty ? `, ${m.level.certainty}` : ""}`,
+    ...teamPlacementNotes(m, v.province),
     `Did anyone help?: ${help ? `"${HELP_LABEL[help]}"` : "not asked"}`,
     `Flags: ${flags.length ? flags.map(flagText).join("; ") : "none"}`,
     m.helpWarning ? "Help likely: yes. The parent's report does not say so (D-305)." : "Help likely: no",

@@ -10,7 +10,7 @@ import { layoutCoverageProblem, layoutEditPlan, runWorkbookLayoutEdit, type Layo
 import { packageItem } from "./question-package";
 import type { EditCheckpoint, EditFrame, EditSnapshot, ReviewComment } from "./workbook-edit";
 import type { DraftRendering } from "./workbook-job";
-import { commentFromRow } from "./workbook-edit-store";
+import { commentFromRow } from "./workbook-edit-record";
 
 vi.mock("server-only", () => ({}));
 

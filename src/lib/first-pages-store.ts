@@ -4,7 +4,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database, type Json, type Tables } from "@/lib/database";
 import type { FirstPagesResult, FirstPagesRow, FirstPagesStatus, FirstPagesStore } from "@/lib/first-pages";
-import type { GeneratedPage, StoredCall } from "@/lib/workbook-generator";
+import type { StoredPage, StoredCall } from "@/lib/stored-workbook";
 import type { RunError, RunFrame, RunRunner, RunSolve } from "@/lib/workbook-job";
 import type { SolveVerdict } from "@/lib/workbook-solve-check";
 
@@ -39,7 +39,7 @@ export function firstPagesStore(admin: SupabaseClient<Database>): FirstPagesStor
   const work = async (id: string) => {
     const row = must(await admin.from("workbook_first_pages").select("pages, calls, slot_attempts, solves").eq("id", id).maybeSingle(), "work load");
     return {
-      pages: (row?.pages ?? {}) as unknown as Record<string, GeneratedPage>,
+      pages: (row?.pages ?? {}) as unknown as Record<string, StoredPage>,
       calls: (row?.calls ?? {}) as unknown as Record<string, StoredCall>,
       attempts: (row?.slot_attempts ?? {}) as unknown as Record<string, number>,
       solves: (row?.solves ?? {}) as unknown as Record<string, RunSolve>,

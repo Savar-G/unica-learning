@@ -822,10 +822,9 @@ describe("cost and the spending cap", () => {
 });
 
 describe("the docs", () => {
-  it("AGENTS.md names the practice command and its doc", () => {
-    const agents = readFileSync(join(ROOT, "AGENTS.md"), "utf8");
-    expect(agents).toContain("npm run maya:practice");
-    expect(agents).toContain("docs/maya-practice.md");
+  it("package.json exposes the maya:practice script", () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { scripts?: Record<string, string> };
+    expect(pkg.scripts?.["maya:practice"]).toBe("node scripts/maya-practice.mjs");
   });
 
   it("docs/maya-practice.md lists every case", () => {

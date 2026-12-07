@@ -1,0 +1,249 @@
+{
+  "unicaLevel": "9",
+  "items": 126,
+  "forms": [
+    {
+      "form": "polynomial-expansion",
+      "topics": [
+        "9-1"
+      ],
+      "pages": [
+        "6a",
+        "10b"
+      ],
+      "items": 15,
+      "answerKinds": {
+        "algebraic expression": 15
+      },
+      "status": "missing",
+      "buildNeed": "Print a product of a term or binomials with powers and several letters. Capture a simplified polynomial."
+    },
+    {
+      "form": "factorization",
+      "topics": [
+        "9-2"
+      ],
+      "pages": [
+        "11a"
+      ],
+      "items": 8,
+      "answerKinds": {
+        "algebraic expression": 8
+      },
+      "status": "missing",
+      "buildNeed": "Print a polynomial, including a shared bracket factor. Capture a fully factored product."
+    },
+    {
+      "form": "linear-equation",
+      "topics": [
+        "9-2"
+      ],
+      "pages": [
+        "15a"
+      ],
+      "items": 8,
+      "answerKinds": {
+        "multiple responses": 1,
+        "equation solution": 7
+      },
+      "status": "missing",
+      "buildNeed": "Print a linear equation with the unknown on each side. Capture an exact solution."
+    },
+    {
+      "form": "root-evaluation",
+      "topics": [
+        "9-3"
+      ],
+      "pages": [
+        "25a",
+        "29b"
+      ],
+      "items": 15,
+      "answerKinds": {
+        "decimal": 8,
+        "root form": 7
+      },
+      "status": "missing",
+      "buildNeed": "Print a square-root sign over whole numbers, decimals or a multiple of a root. Capture an exact decimal or a simplest root form."
+    },
+    {
+      "form": "root-product-and-sum",
+      "topics": [
+        "9-4"
+      ],
+      "pages": [
+        "31a",
+        "33a",
+        "34a",
+        "37a"
+      ],
+      "items": 30,
+      "answerKinds": {
+        "root form": 27,
+        "integer": 3
+      },
+      "status": "missing",
+      "buildNeed": "Print products and sums of roots, including binomials with roots. Capture a simplest root form or a sum of unlike roots."
+    },
+    {
+      "form": "rationalize-denominator",
+      "topics": [
+        "9-5"
+      ],
+      "pages": [
+        "45a",
+        "46a",
+        "47a",
+        "48a"
+      ],
+      "items": 23,
+      "answerKinds": {
+        "root form": 22,
+        "integer": 1
+      },
+      "status": "missing",
+      "buildNeed": "Print stacked fractions with a root in the denominator or under the sign. Capture a fraction with a whole-number denominator."
+    },
+    {
+      "form": "quadratic-equation",
+      "topics": [
+        "9-6",
+        "9-7"
+      ],
+      "pages": [
+        "51a",
+        "52a",
+        "53a",
+        "70a"
+      ],
+      "items": 19,
+      "answerKinds": {
+        "equation solution": 19
+      },
+      "status": "missing",
+      "buildNeed": "Print a quadratic equation. Capture every solution, a repeated solution, or a plus-or-minus root answer."
+    },
+    {
+      "form": "linear-inequality",
+      "topics": [
+        "9-10"
+      ],
+      "pages": [
+        "92a"
+      ],
+      "items": 4,
+      "answerKinds": {
+        "inequality": 4
+      },
+      "status": "missing",
+      "buildNeed": "Print an inequality with stacked fractional terms. Capture an inequality for the unknown."
+    },
+    {
+      "form": "compound-inequality",
+      "topics": [
+        "9-10"
+      ],
+      "pages": [
+        "99a"
+      ],
+      "items": 2,
+      "answerKinds": {
+        "inequality": 2
+      },
+      "status": "missing",
+      "buildNeed": "Print a chained inequality. Capture a range with both bounds and their inclusive or strict signs."
+    },
+    {
+      "form": "line-equation",
+      "topics": [
+        "9-13"
+      ],
+      "pages": [
+        "130a"
+      ],
+      "items": 2,
+      "answerKinds": {
+        "equation solution": 2
+      },
+      "status": "missing",
+      "buildNeed": "Print a point and slope or a pair of points in words. Capture a line equation in slope-intercept form."
+    }
+  ],
+  "draftForms": [
+    {
+      "topics": "9-5",
+      "form": "Order square roots and decimals in printed boxes between inequality signs",
+      "answerKind": "Ordered list, marked box by box in position"
+    },
+    {
+      "topics": "9-8",
+      "form": "Solve with the general root formula, with a reduced fraction over a root",
+      "answerKind": "Pair of exact solutions in root form"
+    },
+    {
+      "topics": "9-9",
+      "form": "Solve a linear inequality, including a reversed sign",
+      "answerKind": "Inequality, or a greatest or least whole number"
+    },
+    {
+      "topics": "9-10",
+      "form": "Solve a pair of inequalities and give their common range",
+      "answerKind": "Range, no solution, or a list of whole numbers"
+    },
+    {
+      "topics": "9-11, 9-12, 9-13, 9-14, 9-15, 9-16, 9-17",
+      "form": "Graph grid: a printed grid with axes where the child plots points and draws lines or curves, beside answer boxes (UNI-276)",
+      "answerKind": "Boxes now: slope, intercept, coordinate pair, vertex or equation. The drawing is marked later (UNI-302)"
+    },
+    {
+      "topics": "9-11",
+      "form": "Evaluate a linear function and find a slope from a pair of points",
+      "answerKind": "Integer or fraction, or a coordinate pair"
+    },
+    {
+      "topics": "9-12",
+      "form": "Read a line printed on a grid",
+      "answerKind": "Slope, intercept or line equation"
+    },
+    {
+      "topics": "9-13",
+      "form": "Write a line from points, or rearrange standard form, including horizontal and vertical lines",
+      "answerKind": "Line equation, or x equals a number for a vertical line"
+    },
+    {
+      "topics": "9-14",
+      "form": "Find where lines meet, intercepts, and a range of y values",
+      "answerKind": "Coordinate pair, range or area"
+    },
+    {
+      "topics": "9-15, 9-16, 9-17",
+      "form": "Find the vertex, axis, intercepts, and greatest or least value of a quadratic function, and where graphs meet",
+      "answerKind": "Coordinate pairs, an axis equation, a value or a range"
+    },
+    {
+      "topics": "9-19",
+      "form": "Fill-in proof: printed reasoning steps with a box for each missing expression and printed options for each reason",
+      "answerKind": "Expression or equation with several letters and powers per box (new reader); each reason is a choice from printed options"
+    },
+    {
+      "topics": "9-18, 9-19",
+      "form": "Print a labelled right-triangle or special-triangle figure and ask for a length",
+      "answerKind": "Integer or simplest root form"
+    },
+    {
+      "topics": "9-19",
+      "form": "Find the distance between two coordinate points",
+      "answerKind": "Integer or simplest root form"
+    },
+    {
+      "topics": "9-20",
+      "form": "Print a labelled cuboid or square pyramid and ask for a length",
+      "answerKind": "Integer or simplest root form"
+    },
+    {
+      "topics": "All topics",
+      "form": "Print a worked opener and original same-topic stories",
+      "answerKind": "A value, an equation or a range, with units as needed"
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+import { isWorded } from "./workbook-printed-wording";
+export { isWorded } from "./workbook-printed-wording";
 // Code's wordings of a whole-number question (round 5 to round 7, #380): the words a parent reads aloud, filled from
 // the same operation data as the answer key. The book plan (src/lib/workbook-generator.ts) plans a wording for each
 // slot; at U1 to U9 the generator's item builder (src/lib/workbook-generator-items.ts) prints only a wording of code's
@@ -273,14 +275,6 @@ export function frameNumbers(op: Operation): FrameNumbers | null {
     case "divide": return { a: Math.floor(x / y), b: y, t: x };
   }
   return null;
-}
-
-/** A whole-number +, -, missing part, × or ÷ of two numbers: an operation code words. */
-export function isWorded(op: Operation | null | undefined): op is Operation {
-  if (!op || !["add", "subtract", "missing-addend", "multiply", "divide"].includes(op.kind)) return false;
-  const ops = op.operands as unknown[];
-  return ops.length === 2 && ops.every((x) => Number.isSafeInteger(x) && (x as number) >= 0) && !(op.kind === "divide" && ops[1] === 0)
-    && !(op.kind === "subtract" && (ops[0] as number) < (ops[1] as number));
 }
 
 /** An operation as a question in plain ASCII: "7 - 4 = ?", "3 + ? = 8"; the package's own text for another kind. */

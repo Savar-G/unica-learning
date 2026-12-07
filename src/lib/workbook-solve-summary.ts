@@ -2,7 +2,7 @@
 // and one for the draft, so the top box, the chip, the table heading and the question rows always say the same thing:
 // a check that timed out or errored is never shown as a disagreement, and a draft with no checks never as agreed.
 // Pure: no I/O.
-import type { QuestionCheck } from "@/lib/workbook-generator-items";
+import type { QuestionCheck } from "@/lib/workbook-item-data";
 
 /** What the checking AI found: agreed with the key, answered otherwise, could not check (an error or a time-out), or
  * did not check. */

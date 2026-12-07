@@ -1,8 +1,10 @@
+import { SheetHelpNotice } from "@/components/sheet-help-notice";
+import { parentSheetHelp } from "@/lib/sheet-help-server";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { pageMetadata } from "@/lib/metadata";
-import { startWhen, familyZone, familyProvince } from "@/lib/family-time";
+import { startWhen, familyZone, oldestChildRegion } from "@/lib/family-time";
 import { CURRICULA } from "@/lib/signup";
 import { gradeLabel } from "@/lib/assessment/grades";
 import type { StartState } from "@/lib/assessment";
@@ -12,11 +14,14 @@ import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { isPhone } from "@/lib/account-server";
 import { reportPath } from "@/lib/report-view";
 import { reportLateNow } from "@/lib/report-late";
-import { cardAnswered, fromRow, LEARNING_COLUMNS, learningPath } from "@/lib/learning-style";
+import { interestPath, INTEREST_QUESTION, LEARNING_COLUMNS, learningPath } from "@/lib/learning-style";
 import { pinIsSet } from "@/lib/parent-pin-server";
 import { workbookStore } from "@/lib/workbook-store";
 import type { WorkbookSummary } from "@/lib/workbook-content";
-import { AddChild, SaveTimeZone, SendLink, SignOut, StartTest, TrackOnce } from "@/components/account";
+import { SaveTimeZone, SendLink, SignOut, StartTest, TrackOnce } from "@/components/account";
+import { AddChild } from "@/components/account-add-child";
+import { familyRegion } from "@/lib/child-region";
+import { planManagementAccess } from "@/lib/parent-dashboard-access";
 import { parentChatUsage } from "@/lib/maya-chat-server";
 import { mayaNoticeDueForFamily } from "@/lib/maya-notice-server";
 import { PlanClosedNote, closedNoteFor } from "@/components/plan-closed-note";
@@ -55,7 +60,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   if (report) redirect(report);
   const [{ data: parent }, { data: kids }, states, { data: reports }, { data: cards }] = await Promise.all([
     db.from("parents").select("name, email, postal, time_zone").maybeSingle(),
-    db.from("children").select(`id, created_at, first_name, grade, province, ${LEARNING_COLUMNS}`).order("created_at").order("id"),
+    db.from("children").select(`id, created_at, first_name, grade, province, country, subdivision, ${LEARNING_COLUMNS}`).order("created_at").order("id"),
     // Start, continue, start again after 24 hours, or wait 30 days after a completed test (#72).
     parentStartStates(parentUser),
     // Reports (#65), oldest first, each with the time its test finished.
@@ -75,24 +80,27 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   const { sent, password, existing, pin, desk } = query;
 
   const children = kids ?? [];
-  const timeZone = familyZone({ timeZone: parent.time_zone, postal: parent.postal, province: familyProvince(children) });
+  const timeZone = familyZone({ timeZone: parent.time_zone, postal: parent.postal, ...oldestChildRegion(children) });
   // Parent home (#301): each child's current workbook (the newest shipped one) and the desk, which needs the PIN.
   // D-293: show only existing gated chat usage and saved notes. Voice follows later.
-  const [current, pinSet, chats, scansEnabled, notes, noticeDue, planClosed] = await Promise.all([
+  // `accountTab`: Parent home's Add child links its note to the Account tab only for a family that tab opens to.
+  const [current, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp, accountTab] = await Promise.all([
     currentWorkbooks(db, children.map((c) => c.id)), pinIsSet(parentUser),
-    parentChatUsage(db, parentUser, children, timeZone), scanPagesAccess(parentUser), latestParentMayaNotes(db, parentUser, children.map((c) => c.id)), mayaNoticeDueForFamily(parentUser, children), closedNoteFor(parentUser, !!dashboard),
+    parentChatUsage(db, parentUser, children, timeZone), scanPagesAccess(parentUser), latestParentMayaNotes(db, parentUser, children.map((c) => c.id)), mayaNoticeDueForFamily(parentUser, children), closedNoteFor(parentUser, !!dashboard), parentSheetHelp(parentUser, opening?.id),
+    !!dashboard || planManagementAccess(parentUser),
   ]);
   // Parent home shows the newest report for the child in view. After a workbook has shipped, only v2 placement copy applies.
   const homeReports = (reports ?? []).filter(r =>
     (!dashboard || !opening || r.child_id === opening.id) && (!current.has(r.child_id) || r.adaptive_version === 2),
   );
   const progress = await homeProgress(db, parentUser, homeReports, new Set(current.keys()));
+  const sheetHelpCards = sheetHelp.map(notice => <SheetHelpNotice key={notice.id} notice={notice} />);
   // Everyone else gets today's Parent home below.
   if (dashboard) {
     const overview = await dashboardOverview(dashboard, addressed);
     const facts = { dashboard, overview, kids: children, phone, sent: sent === "1", timeZone, states, reportFor, lateFor, current, chats, notes, scansEnabled, noticeDue, progress };
     return <ParentDashboardHome {...facts} addressChild={addressed} alerts={{ password: password === "1", pin: pin === "1", deskError: desk === "error", existing: existing === "1" }} parentEmail={parent.email}
-      note={planClosed ? <PlanClosedNote closed={planClosed.closed} dashboardOpen={planClosed.dashboardOpen} on="home" /> : undefined} />;
+      note={<>{planClosed && <PlanClosedNote closed={planClosed.closed} dashboardOpen={planClosed.dashboardOpen} on="home" />}{sheetHelpCards}</>} />;
   }
   return (
     <SupportPage label="Your account" title={`Hi, ${parent.name.split(" ")[0]}.`}>
@@ -117,15 +125,15 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
           <li key={c.id} className="acct-kid">
             <span>
               <b>{c.first_name}</b><span className="small">{gradeLabel(c.grade)} · {CURRICULA[c.province]}</span>
-              {/* #126: after the first report, the parent can answer or change how the child learns. */}
-              {newestReport.has(c.id) && <Link className="small acct-learn" href={learningPath(c.id)}>
-                {cardAnswered(fromRow(c)) ? `How ${c.first_name} learns: change answers` : `Tell us how ${c.first_name} learns`}
-              </Link>}
+              <Link className="small acct-learn" href={c.interests?.length ? learningPath(c.id) : interestPath(c.id)}>
+                {c.interests?.length ? `How ${c.first_name} learns: change answers` : INTEREST_QUESTION}
+              </Link>
             </span>
             {/* Inside the 30 days after a test there is nothing to open on the laptop: the phone shows the date too (#72). */}
             {phone && stateFor(states, c.id).kind !== "wait"
               ? <SendLink childId={c.id} name={c.first_name} sent={sent === "1" && i === 0} />
               : <StartTest childId={c.id} name={c.first_name} state={stateFor(states, c.id)} when={startWhen(stateFor(states, c.id), timeZone)} report={reportFor(c.id, stateFor(states, c.id))} late={lateFor(c.id, stateFor(states, c.id))} />}
+            {sheetHelp.filter(notice => notice.child_id === c.id).map(notice => <SheetHelpNotice key={notice.id} notice={notice} />)}
             {progress.has(c.id) && <ProgressCard progress={progress.get(c.id)!} />}
             {current.has(c.id) && <DeskRow childId={c.id} name={c.first_name} workbook={current.get(c.id)!} pinSet={pinSet} />}
             {chats.has(c.id) && <MayaChatRow name={c.first_name} chat={chats.get(c.id)!} />}
@@ -136,7 +144,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
       {scansEnabled && <p><Link className="btn" href="/account/scan">Scan pages <span aria-hidden="true">→</span></Link></p>}
       {cards?.some((c) => c.card_saved_at) && <p><Link className="btn ghost" href="/account/plan">Manage or cancel plan</Link></p>}
       {!parent.time_zone && <SaveTimeZone />}
-      <AddChild province={children.at(-1)?.province ?? "BC"} />
+      <AddChild region={familyRegion(children)} snapshot={crypto.randomUUID()} accountTab={accountTab} />
       <p className="small acct-out">Signed in. <Link href="/account/password">Add or change your password</Link>. <Link href="/account/pin">Set or change your PIN</Link>. <Link href="/account/maya-notice">Maya notice</Link>. <Link href="/account/referrals">Family referrals</Link>. <SignOut /></p>
     </SupportPage>
   );

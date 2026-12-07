@@ -10,13 +10,12 @@ import "@/components/hero-workbook.css";
 import "@/components/statement.css";
 import { FaqMore } from "@/components/faq-more";
 import { StartLink, StartNote } from "@/components/start-link";
-import { ADDITIONAL_CHILD_PRICE, BRAND, HERO, OFFER_ENDS, PLANS, SOCIAL_LINKS, cad } from "@/lib/site";
+import { ADDITIONAL_CHILD_PRICE, BRAND, HERO, PLANS, SOCIAL_LINKS, cad } from "@/lib/site";
 import { FAQ } from "@/lib/faq";
 import {
   BeliefList,
   Eyebrow,
   Faq as FaqList,
-  Highlight,
   IncludedCard,
   Nav as NavBar,
   PlanCard,
@@ -162,10 +161,6 @@ export function Pricing() {
       <Knot />
       <Rise>
         <SectionHeader eyebrow="Pricing" title="A learning centre's structure. A plan built for your child. A fraction of the price." titleId="priceT" />
-        <p className="g-line">
-          <span className="offer-flag">Limited-time offer</span>
-          Try it <Highlight>free for a month.</Highlight> Offer ends {OFFER_ENDS}.
-        </p>
       </Rise>
       <PlanGrid>
         <PlanCard
@@ -305,7 +300,7 @@ export function Footer({ children }: { children?: ReactNode }) {
         <footer className="foot">
           <div className="foot-brand">
             <a className="logo" href="#top">{BRAND}<b /></a>
-            <p>A personalized math learning program for ages 5 to 14.</p>
+            <p>A personalized math learning program for Grades 3 to 12.</p>
             <ul className="foot-social" aria-label="Social media">
               {SOCIAL_LINKS.map((l) => (
                 <li key={l.id}>

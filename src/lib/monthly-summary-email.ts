@@ -15,7 +15,7 @@ import { SUPPORT_EMAIL } from "@/lib/contact";
 import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { sendEmailOnceInTime, type EmailMessage, type MailTransport, type ReleasableLedger } from "@/lib/email-delivery";
 import { TIME_LIMIT_MS as SEND_LIMIT_MS } from "@/lib/email-resend";
-import { addDays, addMonths, familyProvince, familyZone, formatCalendarDate, localDateTime, localMonth } from "@/lib/family-time";
+import { addDays, addMonths, familyZone, formatCalendarDate, localDateTime, localMonth, oldestChildRegion } from "@/lib/family-time";
 import { firstDeliveryMonth, offeredSummaryMonth } from "@/lib/monthly-summary-offer";
 import type { DeliveryCorrectionRecord, DeliveryRecord } from "@/lib/parent-view";
 import { canGetEmail } from "@/lib/reminder-schedule";
@@ -50,6 +50,8 @@ export interface MonthlyChild {
   parentId: string;
   firstName: string;
   province?: string | null;
+  country?: string | null;
+  subdivision?: string | null;
   created_at?: string;
 }
 
@@ -95,7 +97,7 @@ export function dueMonthlyEmails(state: MonthlyState, now: number): DueMonthly[]
   for (const parent of state.parents) {
     if (!parent.dashboardOpen || off.has(parent.id) || !canGetEmail(parent.email)) continue;
     const kids = state.children.filter((c) => c.parentId === parent.id).sort(oldestFirst);
-    const zone = familyZone({ timeZone: parent.timeZone, postal: parent.postal, province: familyProvince(kids) });
+    const zone = familyZone({ timeZone: parent.timeZone, postal: parent.postal, ...oldestChildRegion(kids) });
     const thisMonth = localMonth(now, zone);
     const first = `${thisMonth}-01`;
     if (now < localDateTime(first, zone, SEND_HOUR) || now >= localDateTime(addDays(first, LATE_DAYS), zone)) continue;

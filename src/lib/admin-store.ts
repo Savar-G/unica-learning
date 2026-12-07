@@ -1,8 +1,7 @@
 import { bookOneDraft, frameAssessmentId, samplePageIndexes } from "@/lib/results-deck";
 import { GOAL_COLUMNS, type GoalColumns } from "@/lib/child-goals";
-import { commentFromRow, editFromRow } from "@/lib/workbook-edit-store";
+import { commentFromRow, editFromRow, type EditCheckpoint, type ReviewComment, type WorkbookEdit } from "@/lib/workbook-edit-record";
 import { vancouverTime } from "@/lib/workbook-review-display";
-import type { ReviewComment, WorkbookEdit, EditCheckpoint } from "@/lib/workbook-edit";
 import "server-only";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -35,13 +34,11 @@ import { workbookStore } from "@/lib/workbook-store";
 import { loadFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import type { FamilyPlanOffer } from "@/lib/family-plan-words";
 import type { WorkbookEmailRecord, WorkbookEmailStatus } from "@/lib/workbook-email";
-import { READABLE_DRAFT_VERSIONS, type GeneratedWorkbook } from "@/lib/workbook-generator";
-import { readPaged, type DraftRendering, type RunSolve, type WorkbookRun } from "@/lib/workbook-job";
-import { RUN_COLUMNS, runFromRow } from "@/lib/workbook-job-store";
+import { READABLE_DRAFT_VERSIONS, type DraftRendering, type RenderProblem, type StoredWorkbook } from "@/lib/stored-workbook";
+import { readPaged, RUN_COLUMNS, runFromRow, type RunSolve, type WorkbookRun } from "@/lib/workbook-run-record";
 import { summarizeAiCalls, type AiCallSummary } from "@/lib/workbook-ai";
 import { workerOnline } from "@/lib/workbook-worker";
-import type { RenderProblem } from "@/lib/workbook-render";
-import { familyProvince, familyZone, type FamilyZone } from "@/lib/family-time";
+import { familyZone, oldestChildRegion, type FamilyZone } from "@/lib/family-time";
 import { firstDelivery, type DeliveryReceipt } from "@/lib/workbook-delivery";
 import { deliveredTimes, workbookDeliveryStore } from "@/lib/workbook-delivery-store";
 import { notIn } from "@/lib/admin-test-families";
@@ -704,8 +701,8 @@ export async function getWorkbook(a: AdminSession, id: string): Promise<Workbook
     workbookDeliveryStore(a.db).receipt(workbook.id),
     a.db.rpc("admin_parents").select("time_zone, postal").eq("id", workbook.parentId)
       .then((r) => must<{ time_zone: string | null; postal: string | null }[]>(r, "delivery family")),
-    a.db.rpc("admin_children").select("id, province, created_at").eq("parent_id", workbook.parentId)
-      .then((r) => must<{ id: string; province: string; created_at: string }[]>(r, "family province")),
+    a.db.rpc("admin_children").select("id, province, country, subdivision, created_at").eq("parent_id", workbook.parentId)
+      .then((r) => must<{ id: string; province: string; country: string | null; subdivision: string | null; created_at: string }[]>(r, "family province")),
   ]);
   if (signed.error) console.error("[admin] workbook images sign failed", signed.error.message);
   const images: Record<string, string> = {};
@@ -714,7 +711,7 @@ export async function getWorkbook(a: AdminSession, id: string): Promise<Workbook
   const mine = shipped.find((w) => w.id === workbook.id);
   const firstShipped = !!mine && shipped.every((w) => w.id === workbook.id || at(w) > at(mine));
   const parent = parents[0];
-  const deliveryZone = delivery?.timeZone ?? familyZone({ timeZone: parent?.time_zone, postal: parent?.postal, province: familyProvince(familyChildren) });
+  const deliveryZone = delivery?.timeZone ?? familyZone({ timeZone: parent?.time_zone, postal: parent?.postal, ...oldestChildRegion(familyChildren) });
   return { workbook, delivery, deliveryZone, child: children[0] ?? null, images, audit, runId: runs[0]?.id ?? null, firstShipped };
 }
 
@@ -887,11 +884,11 @@ async function runRows(a: AdminSession, runs: WorkbookRun[]): Promise<RunListRow
   });
 }
 
-const BOOK_COLUMNS = "id, parent_id, child_id, number, levels, status, pdf_path, profile_build, created_at, approved_at, printed_at, shipped_at";
-type BookRow = { id: string; parent_id: string; child_id: string; number: number; levels: number[]; status: WorkbookSummary["status"]; pdf_path: string | null; profile_build: string | null; created_at: string; approved_at: string | null; printed_at: string | null; shipped_at: string | null };
+const BOOK_COLUMNS = "id, parent_id, child_id, number, levels, level_name, status, pdf_path, profile_build, created_at, approved_at, printed_at, shipped_at";
+type BookRow = { id: string; parent_id: string; child_id: string; number: number; levels: number[]; level_name: string | null; status: WorkbookSummary["status"]; pdf_path: string | null; profile_build: string | null; created_at: string; approved_at: string | null; printed_at: string | null; shipped_at: string | null };
 const bookSummary = (w: BookRow): WorkbookSummary => ({
-  id: w.id, parentId: w.parent_id, childId: w.child_id, number: w.number, levels: w.levels, status: w.status, pdfPath: w.pdf_path,
-  profileBuild: w.profile_build, createdAt: w.created_at, approvedAt: w.approved_at, printedAt: w.printed_at, shippedAt: w.shipped_at,
+  id: w.id, parentId: w.parent_id, childId: w.child_id, number: w.number, levels: w.levels, ...(w.level_name ? { levelName: w.level_name } : {}),
+  status: w.status, pdfPath: w.pdf_path, profileBuild: w.profile_build, createdAt: w.created_at, approvedAt: w.approved_at, printedAt: w.printed_at, shippedAt: w.shipped_at,
 });
 
 /**
@@ -1098,7 +1095,7 @@ export interface RunDetail {
   run: WorkbookRun;
   child: ChildRow | null;
   /** The draft the run stored, its revision 1's rendering and what did not render; null until the run is done. */
-  draft: { workbook: GeneratedWorkbook; rendering: DraftRendering | null; problems: RenderProblem[]; revision: number } | null;
+  draft: { workbook: StoredWorkbook; rendering: DraftRendering | null; problems: RenderProblem[]; revision: number } | null;
   /** The run's draft is stored in an older shape, which this page does not show (its version). */
   oldFormat: number | null;
   /** Short-lived URLs of the page images, by path. */
@@ -1109,7 +1106,7 @@ export interface RunDetail {
   /** The run's AI calls by provider (D-200): the Claude subscription or the API, and the API's cost. */
   aiCalls: AiCallSummary;
   /** The workbook approved from this run's draft (#314: it keeps the draft's id), or null. */
-  approved: { id: string; status: WorkbookSummary["status"] } | null;
+  approved: { id: string; status: WorkbookSummary["status"]; generator: string } | null;
   /** The saved work of a run being made. */
   activity?: RunActivity;
 }
@@ -1122,9 +1119,9 @@ export interface ReviewSend { id: string; createdAt: string; finishedAt: string 
  * version list. Choosing another version loads the page again with `?version=` (2026-11-10: sending all seven
  * versions of one book made the run page 12 MB, 16 to 34 seconds, and sometimes an error).
  */
-export interface ReviewVersion { revision: number; createdAt: string; displayAt?: string; byUser: string | null; byEmail: string | null; workbook?: GeneratedWorkbook; rendering: DraftRendering | null }
+export interface ReviewVersion { revision: number; createdAt: string; displayAt?: string; byUser: string | null; byEmail: string | null; workbook?: StoredWorkbook; rendering: DraftRendering | null }
 
-type RevisionRow = { revision: number; content: GeneratedWorkbook | null; rendering: DraftRendering | null; render_problems: RenderProblem[] };
+type RevisionRow = { revision: number; content: StoredWorkbook | null; rendering: DraftRendering | null; render_problems: RenderProblem[] };
 
 /** One run with its draft, page images and audit log, or null. `version`: the saved version to show (default the newest). */
 export async function getWorkbookRun(a: AdminSession, id: string, { version }: { version?: number } = {}): Promise<RunDetail | null> {
@@ -1170,7 +1167,7 @@ export async function getWorkbookRun(a: AdminSession, id: string, { version }: {
     readPaged(async (from, to) => must<{ provider: "subscription" | "api"; outcome: "started" | "answered" | "failed" | "unavailable"; usd: number | null; note: string | null; requests: number | null }[]>(
       await a.db.from("workbook_run_ai_calls").select("provider, outcome, usd, note, requests").eq("run_id", run.id).order("id").range(from, to), "workbook AI calls")),
     run.draftId
-      ? a.db.from("workbooks").select("id, status").eq("id", run.draftId).maybeSingle().then((r) => must<{ id: string; status: WorkbookSummary["status"] } | null>(r, "approved workbook"))
+      ? a.db.from("workbooks").select("id, status, generator").eq("id", run.draftId).maybeSingle().then((r) => must<{ id: string; status: WorkbookSummary["status"]; generator: string } | null>(r, "approved workbook"))
       : null,
     run.draftId ? readPaged(async (from, to) => must(await a.db.from("workbook_comments").select("*").eq("draft_id", run.draftId!).order("created_at").order("id").range(from, to), "comments")) : [],
     run.draftId ? readPaged(async (from, to) => must(await a.db.from("workbook_edits").select("*").eq("draft_id", run.draftId!).order("created_at", { ascending: false }).order("id").range(from, to), "edits")) : [],
@@ -1182,7 +1179,7 @@ export async function getWorkbookRun(a: AdminSession, id: string, { version }: {
   // The generated draft's question data: only for a version that holds none (revision 1 of older drafts) or no version.
   const needDraft = !!draftHead && oldFormat === null && (newest === undefined || !content.get(newest) || (shown !== undefined && !content.get(shown)));
   const draftRow = needDraft && draftId
-    ? await a.db.from("workbook_drafts").select("draft").eq("id", draftId).maybeSingle().then((r) => must<{ draft: GeneratedWorkbook } | null>(r, "workbook draft"))
+    ? await a.db.from("workbook_drafts").select("draft").eq("id", draftId).maybeSingle().then((r) => must<{ draft: StoredWorkbook } | null>(r, "workbook draft"))
     : null;
   const current = draftHead && oldFormat === null ? { draft: draftRow?.draft } : null;
   const revision = newest === undefined ? undefined : { revision: newest, content: content.get(newest) ?? null, rendering: rendered.get(newest)?.rendering ?? null, render_problems: rendered.get(newest)?.render_problems ?? [] };

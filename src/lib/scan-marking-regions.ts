@@ -2,13 +2,17 @@
 // This module does not change the print or infer an answer from page text.
 import { checkQuestionPackage, packageItem, type QuestionPackage } from "@/lib/question-package";
 import type { Box, PrintedRegion } from "@/lib/workbook-print-contract";
-import { MAX_READ_TEXT } from "@/lib/scan-observation";
+import { ANSWER_RULES } from "@/lib/workbook-v2/answer-kinds";
+import type { AnswerPart } from "@/lib/workbook-v2/contract";
+import { MAX_READ_TEXT, type V2MarkingItem } from "@/lib/scan-observation";
+import { DRAWING_REGION } from "@/lib/workbook-v2/line-graph";
 import type { FractionRule } from "@/lib/scan-marking-fractions";
 import { methodRuleFor, type MethodRule } from "@/lib/scan-marking-methods";
 
 export interface RegionQuestion {
   package: QuestionPackage | null;
   regions: readonly PrintedRegion[] | null;
+  v2?: V2MarkingItem;
 }
 export type MarkingRegion = { id: string; box: Box } & (
   | { kind: "number"; answer: number; wholeOnly: boolean }
@@ -26,6 +30,22 @@ function methodAnswer(answer: { type: string; value?: unknown; whole?: unknown; 
   if (answer?.type === "fraction") return `${answer.numerator}/${answer.denominator}`;
   if (answer?.type === "mixed") return `${Number(answer.whole) * Number(answer.denominator) + Number(answer.numerator)}/${answer.denominator}`;
   return null;
+}
+
+export type V2MarkingRegion = { kind: "v2-answer"; id: string; box: Box; printedReach: Box; part: AnswerPart };
+export type DrawingMarkingRegion = NonNullable<V2MarkingItem["drawing"]> & { kind: "drawing"; id: "drawing" };
+
+export function v2MarkingRegions(q: RegionQuestion): (V2MarkingRegion | DrawingMarkingRegion)[] {
+  const parts = q.v2?.parts ?? [];
+  const regions = parts.flatMap(part => {
+    const matches = q.regions?.filter(region => region.id === part.name && region.kind === ANSWER_RULES[part.kind].region);
+    const region = matches?.length === 1 ? matches[0] : null;
+    return region && usableBox(region.box)
+      ? [{ kind: "v2-answer" as const, id: part.name, box: region.box, printedReach: region.reach ?? region.box, part }] : [];
+  });
+  if (regions.length !== parts.length) return [];
+  const drawing = q.v2?.drawing;
+  return drawing ? [...regions, { ...drawing, id: DRAWING_REGION, kind: DRAWING_REGION }] : regions;
 }
 
 /** Empty means unsupported or unmeasured. Never dispatch only part of an item. */
