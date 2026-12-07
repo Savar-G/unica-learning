@@ -12,6 +12,7 @@ import { gradeLabel, gradeShort } from "@/lib/assessment/grades";
 import { normalizePhone } from "@/lib/phone-number";
 import { goalsPath } from "@/lib/child-goals";
 import { PUBLIC_GRADES, PASSWORD_MAX, PASSWORD_MIN, signInFailure, validPassword, type AccountError, type SignInFailure, type AccountResult, type ChildInput } from "@/lib/account";
+import { activeSignupPromoCode } from "@/lib/signup-promo";
 import { SIGNUP_PAUSE_PATH } from "@/lib/signup-pause-path";
 import { EmailCodeForm, codeNoteText, sendEmailCode, verifyEmailCode, type CodeNote } from "./email-code-form";
 import { browserClient } from "@/lib/supabase-browser";
@@ -87,6 +88,20 @@ function Field({ id, label, bad, error, hint, children }: { id: string; label: s
 const described = (id: string, bad: boolean | undefined, hint = false) =>
   [hint && `h-${id}`, bad && `e-${id}`].filter(Boolean).join(" ") || undefined;
 
+const PROMO_CODE_ERROR = "That promo code is not valid. You can still sign up.";
+
+function PromoCodeField({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  const [touched, setTouched] = useState(false);
+  const invalid = touched && value.trim() !== "" && !activeSignupPromoCode(value);
+  return (
+    <Field id={id} label="Promo code (optional)" bad={invalid} error={invalid ? PROMO_CODE_ERROR : undefined}>
+      <input id={id} name="promoCode" autoComplete="off" autoCapitalize="characters" spellCheck={false}
+        maxLength={40} value={value} onChange={(e) => onChange(e.target.value)} onBlur={() => setTouched(true)}
+        aria-invalid={invalid} aria-describedby={described(id, invalid)} />
+    </Field>
+  );
+}
+
 /** A new family's first child: no province until the parent chooses one (D-234). */
 const FIRST_CHILD: ChildInput = { firstName: "", grade: 4, province: "" as CurriculumId };
 
@@ -154,6 +169,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
   const [showPassword, setShowPassword] = useState(false);
   const [child, setChild] = useState<ChildInput>(FIRST_CHILD);
   const [website, setWebsite] = useState("");
+  const [promoCode, setPromoCode] = useState("");
   const [errors, setErrors] = useState<SignupErrors>({});
   const [failure, setFailure] = useState<AccountError | null>(null);
   const [busy, setBusy] = useState(false);
@@ -188,6 +204,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
     const res = await post("/api/account/finish", {
       name: name.trim(), phone: telephone, child: { ...child, firstName: child.firstName.trim() }, source: collectSource(),
       ...(phone ? {} : { password }),
+      ...(promoCode.trim() && { promoCode }),
     });
     if (!res.ok) {
       track("account_signup_failed", { code: res.error ?? "unknown" });
@@ -317,6 +334,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
           If this email already has an account, the code signs you in.
         </p>
         {failure && <p role="alert" className="acct-alert">{errorText(failure)}</p>}
+        {promoCode.trim() !== "" && !activeSignupPromoCode(promoCode) && <p role="status" className="small">{PROMO_CODE_ERROR}</p>}
         {proved !== cleanEmail && (
           <Field id="a-code" label="Code from the email" bad={bad}>
             <input
@@ -383,6 +401,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
         <legend>Your child</legend>
         <ChildFields prefix="a-c" value={child} onChange={setChild} bad={errors.child} badProvince={errors.province} />
       </fieldset>
+      <PromoCodeField id="a-promo-code" value={promoCode} onChange={setPromoCode} />
       <input className="hp" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={(e) => setWebsite(e.target.value)} />
       <Submit busy={busy}>Create account <span className="arr">→</span></Submit>
       <p className="small">Already have an account? <Link href="/sign-in">Sign in</Link></p>
@@ -610,6 +629,7 @@ export function FinishAccount({ name: googleName, email, needsPassword }: { name
   const [failure, setFailure] = useState<AccountError | null>(null);
   const [busy, setBusy] = useState(false);
   const channel = needsPassword ? "email" : "google";
+  const [promoCode, setPromoCode] = useState("");
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -633,6 +653,7 @@ export function FinishAccount({ name: googleName, email, needsPassword }: { name
     const res = await post("/api/account/finish", {
       name: name.trim(), phone: telephone, child: { ...child, firstName: child.firstName.trim() }, source: collectSource(),
       ...(needsPassword ? { password } : {}),
+      ...(promoCode.trim() && { promoCode }),
     });
     if (!res.ok) {
       track("account_signup_failed", { code: res.error ?? "unknown", channel });
@@ -676,6 +697,7 @@ export function FinishAccount({ name: googleName, email, needsPassword }: { name
         <legend>Your child</legend>
         <ChildFields prefix="f-c" value={child} onChange={setChild} bad={errors.child} badProvince={errors.province} />
       </fieldset>
+      <PromoCodeField id="f-promo-code" value={promoCode} onChange={setPromoCode} />
       <Submit busy={busy}>Finish <span className="arr">→</span></Submit>
       <p className="small">We use your details to run your child&apos;s assessment and to contact you. Read our <Link href="/privacy">privacy policy</Link> and <Link href="/terms">terms</Link>.</p>
     </form>

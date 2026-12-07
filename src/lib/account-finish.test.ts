@@ -749,6 +749,29 @@ describe("finishing during the signup pause", () => {
     expect(transport).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { promoCode: " stMatthews ", saved: "STMATTHEWS" },
+    { promoCode: "BAD", saved: null },
+    { promoCode: undefined, saved: null },
+  ])("saves only a validated promo with the family ($promoCode)", async ({ promoCode, saved }) => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-31T23:00:00Z"));
+    try {
+      supabase({});
+      const source = { utm_source: "flyer", signup_promo_code: "STMATTHEWS" };
+      expect(await (await finish({ ...details, source, promoCode })).json()).toEqual({ ok: true, paused: true });
+      const retry = await finish({ ...details, source: { utm_source: "retry" }, promoCode: "STMATTHEWS" });
+      expect(await retry.json()).toEqual({ ok: true, existing: true, paused: true });
+      expect(calls.filter((call) => call.path.endsWith("/create_family")).map((call) => call.body)).toEqual([
+        expect.objectContaining({ p_source: { utm_source: "flyer", ...(saved && { signup_promo_code: saved }) } }),
+      ]);
+      expect(paths()).not.toContain(LINK);
+      expect(afterResponse).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("keeps the existing-family finish and refuses an unconfirmed new signup", async () => {
     vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
     supabase({ existing: true, createdAt: "2026-12-07T19:59:59.999Z" });

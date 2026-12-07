@@ -1,3 +1,4 @@
+import { activeSignupPromoCode, SIGNUP_PROMO_SOURCE_KEY } from "@/lib/signup-promo";
 import { normalizePhone } from "@/lib/phone-number";
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
@@ -117,7 +118,9 @@ async function finishClaimed(
   const checked = await checkFamilyFinishSession(session, user.id);
   if (checked !== "verified") return fail(checked, checked === "signed_out" ? 401 : 502);
 
-  const family = await createFamily(admin, user.id, { ...details, phone: telephone, email: user.email.toLowerCase() }, child);
+  const promoCode = activeSignupPromoCode(body.promoCode);
+  const source = promoCode ? { ...details.source, [SIGNUP_PROMO_SOURCE_KEY]: promoCode } : details.source;
+  const family = await createFamily(admin, user.id, { ...details, source, phone: telephone, email: user.email.toLowerCase() }, child);
   if (family.status === "exists") return existingReply(admin, user.id);
   if (family.status === "busy") return fail("busy", 429);
   if (family.status === "unavailable") return fail("unavailable", 409);

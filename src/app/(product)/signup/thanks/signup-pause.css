@@ -53,6 +53,11 @@ body:has(.signup-pause) [data-cookie-banner] {
   color: var(--ink-2);
 }
 
+.signup-pause .signup-discount {
+  margin-block-start: 16px;
+  color: var(--ink);
+}
+
 @media (max-width: 699px) {
   .signup-pause .support-back {
     display: none;

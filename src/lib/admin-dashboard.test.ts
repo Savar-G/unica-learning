@@ -85,6 +85,16 @@ describe("family stage", () => {
     expect(f.tests.map((t) => t.id)).toEqual(["t2", "t1"]);
   });
 
+  it("keeps the signup source and the saved promo separately on the admin family", () => {
+    const r = rows({ parents: [
+      { ...parent("a", ago(1)), source: { utm_source: "booth", signup_promo_code: "STMATTHEWS" } },
+      { ...parent("b", ago(1)), source: { utm_source: "STMATTHEWS" } },
+    ] });
+    const [discount, sourceOnly] = buildFamilies(r);
+    expect(discount).toMatchObject({ source: "booth", promoCode: "STMATTHEWS" });
+    expect(sourceOnly.promoCode).toBeUndefined();
+  });
+
   it("names the source from utm_source, else the referrer's host", () => {
     const r = rows({ parents: [{ ...parent("a", ago(1)), source: { referrer: "https://www.google.com/search?q=x" } }, { ...parent("b", ago(1)), source: { utm_source: "facebook", referrer: "https://l.facebook.com/" } }, parent("c", ago(1))] });
     expect(buildFamilies(r).map((f) => f.source)).toEqual(["google.com", "facebook", null]);

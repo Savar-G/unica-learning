@@ -158,6 +158,7 @@ export interface BoardCard {
   /** Picks the avatar tint; the same family always gets the same one. */
   hue: number;
   kids: string;
+  promoCode?: Family["promoCode"];
   since: string;
   status: string;
   /** The family's own stage when it is not its column's first ("Payment page" under Finished the test, "Paying" under Customer). */
@@ -189,6 +190,7 @@ export function boardCard(f: Family, ctx: { needs: Map<string, string[]>; progre
   const group = GROUPS.find((g) => g.key === groupOf(f.stage))!;
   return {
     id: f.id, name: f.name, initials: initials(f.name), hue: hueOf(f.id), kids: kidsLine(f),
+    promoCode: f.promoCode,
     since: timeInStage(f, ctx.now), status: statusLine(f, ctx.progress, ctx.now),
     stageLabel: group.stages[0] !== f.stage ? STAGE_SHORT[f.stage] : null,
     isNew: isNewFamily(f, Date.parse(ctx.now)), live: liveAt(f, ctx.progress), test: f.test,

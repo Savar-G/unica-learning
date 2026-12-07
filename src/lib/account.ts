@@ -37,6 +37,7 @@ export interface FinishPayload {
   child: ChildInput;
   /** Referrer and UTM tags, so we know which channel brought each parent. */
   source: Record<string, string>;
+  promoCode?: string;
   /**
    * The parent's own password: from the signup form, or from /account/finish for a parent without Google. The route first
    * replaces any earlier password with one that nobody knows, then sets this one (#82). Google parents send none.

@@ -150,3 +150,26 @@ it("takes a successful alternate account completion to the same confirmation", a
   await submit();
   expect(replace).toHaveBeenCalledExactlyOnceWith("/signup/thanks");
 });
+
+it("warns about a bad promo code and still lets the signup go through the email code", async () => {
+  await show(createElement(AccountSignup, { phone: true }));
+  await type("a-name", "Test Parent");
+  await type("a-email", "parent@example.invalid");
+  await type("a-telephone", "604 555 0123");
+  await type("a-c-first", "Sam");
+  await choose("a-c-province", "BC");
+  await type("a-promo-code", "BAD");
+  await act(async () => {
+    field("a-promo-code").focus();
+    field("a-promo-code").blur();
+  });
+  expect(field("a-promo-code").getAttribute("aria-invalid")).toBe("true");
+  expect(host.querySelector("#e-a-promo-code")?.textContent).toBe("That promo code is not valid. You can still sign up.");
+  await submit();
+  expect(sendCode).toHaveBeenCalledTimes(1);
+  verifyCode.mockResolvedValueOnce({ error: null });
+  await type("a-code", "123456");
+  await submit();
+  expect(fetched).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(String(fetched.mock.calls[0][1]?.body))).toMatchObject({ promoCode: "BAD" });
+});

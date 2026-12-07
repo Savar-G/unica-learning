@@ -17,3 +17,12 @@ it("ends signup with the approved message and only home links in the top bar", (
   ]);
   expect(host.querySelector("main :is(a, button, input, form), footer")).toBeNull();
 });
+
+it("shows the exact saved-discount line after the confirmation message", () => {
+  const host = document.createElement("div");
+  host.innerHTML = renderToStaticMarkup(createElement(SignupPause, { discountSaved: true }));
+  expect(host.querySelector("main p:last-child")?.textContent)
+    .toBe("Your St. Matthew's discount is saved: 50% off your first month.");
+  expect(host.querySelectorAll("main p")).toHaveLength(2);
+  expect(host.querySelector("main :is(a, button, input, form), footer")).toBeNull();
+});

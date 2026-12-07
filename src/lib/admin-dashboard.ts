@@ -1,3 +1,4 @@
+import { savedSignupPromoCode, type SignupPromoCode } from "@/lib/signup-promo";
 import { formatCalendarDate, formatInZone, localDay, PACIFIC_ZONE } from "@/lib/family-time";
 import { familyPlanWords } from "@/lib/family-plan-words";
 // The admin dashboard and activity log (D-099) in plain data: every family with its stage, the KPIs of a date range,
@@ -304,6 +305,7 @@ export interface Family {
   createdAt: string;
   /** utm_source, else the referrer's host; null when the signup did not say. */
   source: string | null;
+  promoCode?: SignupPromoCode;
   children: { id: string; name: string; grade: number; province: Province }[];
   stage: Stage;
   /** When the family reached its stage. */
@@ -506,6 +508,7 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
 
     return {
       id: p.id, name: p.name, email: p.email, postal: p.postal, createdAt: p.created_at, source: sourceOf(p.source),
+      promoCode: savedSignupPromoCode(p.source) ?? undefined,
       children: children.map((c) => ({ id: c.id, name: c.first_name, grade: c.grade, province: c.province })),
       stage, stageAt: reached[stage] ?? p.created_at, reached,
       tests: tests.map((t) => ({ id: t.id, childId: t.child_id, childName: childName.get(t.child_id) ?? "Child", status: t.status, startedAt: t.started_at, completedAt: t.completed_at, lastAnswerAt: t.last_answer_at, answered: t.answered, reportId: reportByTest.get(t.id) ?? null })),
