@@ -104,7 +104,7 @@ function fixture({ clear = false, rushed = false, liveLevels, retained, firstFlo
           if (state.catalogueReadFailed) return noRead();
           return Response.json([firstFloor ? { id: "three", display_name: "3", status: "live" } : { id: "two", display_name: "2", status: "live" }]);
         case "/rest/v1/bank_snapshots":
-          return Response.json([{ id: "live-snapshot", level_id: firstFloor ? "three" : "two", content_hash: "fixture" }]);
+          return Response.json([{ id: "live-snapshot", level_id: firstFloor ? "three" : "two", content_hash: "fixture", scope: "full" }]);
         case "/rest/v1/bank_snapshot_items":
           return Response.json(url.searchParams.get("select")?.includes("code:content")
             ? [{ snapshot_id: "snapshot", code: "3-1", title: "Whole numbers" }]
