@@ -1,8 +1,9 @@
 // A book proves its own pages: what the page model says is read back from each finished page image. The image is made
 // apart from the report of the typesetter, so text that is reported and not printed is found here. Fills and lines are
-// black, or the grey of a graph rule; a text may print in the grey of its role, and only inside its own rectangle.
+// black, or the grey of a graph rule; a text may print in the grey of its role, and only inside its own rectangle, and the
+// texts of each role on a page reach the grey of that role.
 import { IMAGE_PIXELS_PER_INCH, isOpenTemplate, PRINT_RULES, type Ink, type PageModel, type Rect, type Region } from "../contract";
-import { isTypeRole, TEXT_INKS, TYPE_ROLES } from "../type-roles";
+import { isTypeRole, TEXT_INKS, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { flatGrey, GREY_ROOM, inkOutside, inkRects, inner, outer, strayInk, tailOf, type Box } from "./blank";
 import { readQr, strayQrTexts } from "./find-qr";
 import { readPageImage, type PageImage } from "./page-image";
@@ -101,53 +102,87 @@ function inImage(rect: Rect, { width, height }: Pick<PageImage, "width" | "heigh
   return { left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(width, box.right), bottom: Math.min(height, box.bottom) };
 }
 
-/** The darkest ink the model permits at each pixel, including where ink rectangles overlap. */
-function checkTextDarkness(image: PageImage, page: PageModel, tell: Tell): void {
-  const { width, height, low } = image;
+/**
+ * How much lighter than the grey of a role the darkest pixel of its texts on a page may be. A letter covers whole pixels at
+ * 150 dpi, so they have the grey of its role: over the 2,429 texts, flows and notations of the fixture sheets that the
+ * pinned Typst drew, the darkest pixel of each was its grey or 1 lighter, and over every printable character in every role
+ * of 24 points or less, the darkest pixel of each role was its grey. Only a lone thin dash of a small role (a "-" of 9.5
+ * points) covers no whole pixel, so the rule holds for the texts of a role together, not for each text.
+ */
+const REACH_ROOM = 8;
+
+const holds = (box: Box, x: number, y: number) => x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+
+/**
+ * The greys of the texts, in one pass over the pixels of each text. No pixel is darker than the darkest ink whose rectangle
+ * holds it (overlapping rectangles permit the darker one). And each role on the page reaches its grey: of the pixels that
+ * are wholly in the rectangles of its texts and not darker than its grey (darker ink belongs to another ink), the darkest
+ * is at most REACH_ROOM lighter. So a role printed in a lighter grey is found also when its letters are too thin for a flat
+ * patch of that grey. A role with no ink at all is a problem of `checkInk`.
+ */
+function checkTextGreys(image: PageImage, page: PageModel, tell: Tell): void {
+  const { width, low } = image;
   const inks = page.regions.flatMap((region) => region.ink.flatMap((ink) => {
     const grey = isTextLike(ink) ? textGrey(ink) : INK_GREYS[ink.color];
     return grey === null ? [] : [{ region, ink, grey }];
   })).sort((a, b) => b.grey - a.grey);
-  const darkest = new Uint8Array(width * height).fill(PAPER_WHITE);
-  for (const { ink, grey } of inks) {
-    for (const rect of inkRects(ink)) {
-      const { left, top, right, bottom } = inImage(rect, image);
-      for (let y = top; y < bottom && left < right; y++) darkest.fill(grey, y * width + left, y * width + right);
-    }
-  }
-  for (const { region, ink } of inks) {
-    if (!isTextLike(ink)) continue;
+  const painted = inks.flatMap(({ ink, grey }) => inkRects(ink).map((rect) => ({ box: inImage(rect, image), grey })));
+  // Asked only for a pixel darker than its own text, which is rare: the darkest ink whose rectangle holds it.
+  const permitted = (x: number, y: number) => painted.reduce((least, { box, grey }) => (grey < least && holds(box, x, y) ? grey : least), PAPER_WHITE);
+  const roles = new Map<TypeRoleName, { grey: number; region: Region; darkest: number }>();
+  for (const { region, ink, grey } of inks) {
+    if (!isTextLike(ink) || !isTypeRole(ink.role)) continue;
+    const role = roles.get(ink.role) ?? { grey, region, darkest: PAPER_WHITE };
+    roles.set(ink.role, role);
     const { left, top, right, bottom } = inImage(ink.rect, image);
-    let found = false;
-    for (let y = top; y < bottom && !found; y++) {
+    // The pixels that are in the rectangle with all of their area, so that ink of a neighbour does not reach a role.
+    const whole = inner(ink.rect);
+    const least = grey - GREY_ROOM;
+    let [darkest, found] = [role.darkest, false];
+    for (let y = top; y < bottom; y++) {
+      const row = y * width;
       for (let x = left; x < right; x++) {
-        const at = y * width + x;
-        if (low[at] >= darkest[at] - GREY_ROOM) continue;
-        tell(`the image has ink darker than the role "${ink.role}" permits in ${regionName(region)}, at ${points({ x: x / SCALE, y: y / SCALE })}`, tailOf(region.id), "colour");
-        found = true;
-        break;
+        const value = low[row + x];
+        if (value >= least) {
+          if (value < darkest && holds(whole, x, y)) darkest = value;
+        } else if (!found && value < permitted(x, y) - GREY_ROOM) {
+          tell(`the image has ink darker than the role "${ink.role}" permits in ${regionName(region)}, at ${points({ x: x / SCALE, y: y / SCALE })}`, tailOf(region.id), "colour");
+          found = true;
+        }
       }
     }
+    role.darkest = darkest;
+  }
+  for (const [name, { grey, region, darkest }] of roles) {
+    if (darkest > grey + REACH_ROOM && darkest < grey + SOLID) tell(`the texts of the role "${name}" print lighter than its grey ${grey}: their darkest ink is ${darkest}, from ${regionName(region)} on`, tailOf(region.id), "colour");
   }
 }
 
-/** For each grey of a text on the page, the pixels inside the texts of that grey. */
-function textAreas({ width, height }: PageImage, page: PageModel): Map<number, Uint8Array> {
-  const areas = new Map<number, Uint8Array>();
+/**
+ * Where a text may print its grey: for a pixel and a grey, whether a text of a grey near it holds the pixel. One byte a pixel
+ * holds a bit for each grey of a text on the page.
+ */
+function textAreas(image: PageImage, page: PageModel): (grey: number, at: number) => boolean {
+  const { width, height } = image;
+  const bits = new Map<number, number>();
+  const mask = new Uint8Array(width * height);
   for (const ink of page.regions.flatMap((r) => r.ink)) {
     const grey = isTextLike(ink) ? textGrey(ink) : null;
     if (grey === null) continue;
-    const area = areas.get(grey) ?? new Uint8Array(width * height);
-    areas.set(grey, area);
-    const { left, top, right, bottom } = inImage(ink.rect, { width, height });
-    for (let y = top; y < bottom && left < right; y++) area.fill(1, y * width + left, y * width + right);
+    // The type table has three greys of text. A ninth grey would share the last bit with the eighth.
+    const bit = bits.get(grey) ?? 1 << Math.min(bits.size, 7);
+    bits.set(grey, bit);
+    const { left, top, right, bottom } = inImage(ink.rect, image);
+    for (let y = top; y < bottom; y++) for (let at = y * width + left; at < y * width + right; at++) mask[at] |= bit;
   }
-  return areas;
+  const near = new Uint8Array(256);
+  for (const [grey, bit] of bits) for (let g = Math.max(0, grey - GREY_ROOM); g <= Math.min(PAPER_WHITE, grey + GREY_ROOM); g++) near[g] |= bit;
+  return (grey, at) => (mask[at] & near[grey]) !== 0;
 }
 
 function checkColours(image: PageImage, page: PageModel, tell: Tell): void {
   if (image.colour) tell(`the image has a colour that is not a grey, at ${points({ x: image.colour.x / SCALE, y: image.colour.y / SCALE })}`, "page", "colour");
-  checkTextDarkness(image, page, tell);
+  checkTextGreys(image, page, tell);
   const allowed = page.regions.some(r => r.role === "graph") ? [0, PAPER_WHITE, GRAPH_GREY] : [0, PAPER_WHITE];
   const grey = flatGrey(image, allowed, textAreas(image, page));
   if (grey) tell(`the image has the grey ${grey.grey}, which the model does not use, at ${points(grey)}`, "page", "colour");

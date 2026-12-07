@@ -40,11 +40,11 @@ describe("replay", () => {
     const saved = { format: 1, snapshot: first.snapshot, book: bookInput(second, "legacy-second", tokens, history) };
     const result = await buildBook(saved, fakeRenderer(), wholeBook(4));
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
-    // The repeat input is unchanged. The output hashes pin the s28 type roles (D-351).
+    // The repeat input is unchanged. The output hashes pin the s28 type roles (D-351) and the four-line story box.
     expect(result.record.inputHash).toBe("7469b862adfbe5fc81ba5e7475380d96adf00fecb840e1270d08cde7b05597dd");
-    expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("e3600080aa8df1129068d748f9fb125bdd425e5ffaf070b8a836dac50c8ed841");
-    expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("03420ad9d046546ec748b0677192d53a1c2fa15557abb504b6a97f877a8f24e9");
-    expect(sha256(result.pdf)).toBe("25e99d0bdb3f6c2aac2dc0de5445ea054605509bb041b0ddc6e9cf92ad3d9107");
+    expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("5facea2e0591e0a5b7c090977ef70e0700a768ec41ed0a569ef5ff33feb456a6");
+    expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("d0d643c721d8ea32b1afc300a17446be64a6b3e96fa1e6faa5e1f48d153f9ec7");
+    expect(sha256(result.pdf)).toBe("af91fc85b1813e49e16127da25e8ba320c417b56fc72b7e5fbeaf5bb6c0b0a59");
   });
 
   it("replays a published book that ends its level on a short last day, checked as the whole book it was saved as", async () => {

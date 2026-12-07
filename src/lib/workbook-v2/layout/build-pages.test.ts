@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
-import { answerLine, templateFamily, type Answer, type BracketFace, type Face, type FaceToken, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { answerLine, PRINT_RULES, templateFamily, type Answer, type BracketFace, type Face, type FaceToken, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import wideBook from "../fixtures/book-4-digits.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import { canonicalJson, sha256 } from "../hash";
@@ -14,6 +14,7 @@ import factsSnapshot from "../fixtures/snapshot-facts.json";
 import factsRequest from "../fixtures/book-facts.json";
 import { buildPages } from "./build-pages";
 import { fitProblem, LAYOUTS, needsOf, questionText, TEMPLATES, type ItemPlace } from "./templates";
+import { LINE_BOX_EMS, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 
 const pages = () => goodPages();
 const regions = (page: PageModel, role: RegionRole) => page.regions.filter((r) => r.role === role);
@@ -522,8 +523,8 @@ describe("the template of word problems", () => {
     for (const [page, x] of [[front, 90], [back, 36]] as const) {
       [82, 287, 492].forEach((y, i) => {
         const n = i + 1;
-        expect(own(page, n, "label")[0].rect).toEqual(r(x, y + 8, 20, 15));
-        expect(flowOf(page, n)).toMatchObject({ kind: "flow", rect: r(x + 22, y + 8, 464, 68), role: "body-large" });
+        expect(own(page, n, "label")[0].rect).toEqual(r(x, y + 2, 20, 15));
+        expect(flowOf(page, n)).toMatchObject({ kind: "flow", rect: r(x + 22, y + 2, 464, 74), role: "body-large" });
         expect(own(page, n, "work").map((w) => [w.rect, w.ink])).toEqual([[r(x + 22, y + 82, 220, 104), []]]);
         expect(own(page, n, "answer")[0].rect).toEqual(r(x + 267.2, y + 91.6, 72, 42));
         expect(own(page, n, "reach")[0].rect).toEqual(r(x + 248, y + 82, 120, 61.2));
@@ -531,6 +532,16 @@ describe("the template of word problems", () => {
         expect(own(page, n, "question")[0].rect).toEqual(r(x + 22, y, 464, 186));
       });
     }
+  });
+
+  it("gives the text room for four lines of the story role, more than the three lines of 12 points of engine s24", () => {
+    // Three line heights of 18.75 points and a line box of 1.3 of 13 points: 73.15. A frozen bank was checked with three
+    // lines of 12 points, which hold less than four lines of 13 in the same width.
+    const role = TYPE_ROLES[PRINTED_ROLES.story];
+    const { flow } = PRINT_RULES.story;
+    expect((flow.lines - 1) * role.lineHeight + LINE_BOX_EMS * role.size).toBeLessThanOrEqual(flow.h);
+    expect(flow.lines * (12 / role.size)).toBeGreaterThan(3);
+    for (const page of [front, back]) for (const n of [1, 2, 3]) expect(flowOf(page, n)?.rect.h).toBe(flow.h);
   });
 
   it("keeps the answer areas in one column, outside the work, and the work outside every reach", () => {

@@ -162,10 +162,15 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     expect(failed.problems.every((problem) => problem.includes("tracking of 0 points"))).toBe(true);
   });
 
+  /** The story book that the black-text tests change, and its build with the approved drawing, made one time for both. */
+  const storyInput = { snapshot: storySnapshot, book: { ...storyRequest, sheets: storyRequest.sheets.slice(0, 1) } };
+  let storyBuilt: Promise<string> | undefined;
+  const approvedStory = () => storyBuilt ??= realRenderer().then((renderer) => buildBook(storyInput, renderer, PART_OF_BOOK)).then((book) => book.status);
+
   it.each(["footer-page", "time-log"])("refuses black PNG text in the %s role with the approved PDF", async (role) => {
-    const input = { snapshot: storySnapshot, book: { ...storyRequest, sheets: storyRequest.sheets.slice(0, 1) } };
+    const input = storyInput;
     const approved = await realRenderer();
-    expect((await buildBook(input, approved, PART_OF_BOOK)).status).toBe("built");
+    expect(await approvedStory()).toBe("built");
     const blackText = template("black-text.typ", (s) =>
       s.replace("fill: luma(style.grey), ink.text", `fill: luma(if ink.role == "${role}" { 0 } else { style.grey }), ink.text`));
     const mutated = await drawingWith(blackText);

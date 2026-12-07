@@ -493,9 +493,9 @@ describe("a word problem", () => {
     ["no text", 5, (p, items) => { story(items).tokens = []; flowOf(p).tokens = []; }, /"question-1" has flow text with no token[^]*question 1 has no text/],
     ["a word that is split in its middle", 5, (p, items) => { for (const tokens of [story(items).tokens, flowOf(p).tokens]) tokens[0] = { kind: "word", pieces: ["Th", "ere"] }; }, /"question-1" has the token "There", which may not be split like that/],
     ["a text that is not the text of the face", 5, (p) => { flowOf(p).tokens[0] = wordToken("Where"); }, /question 1 prints "Where .*" and must print "There .*"[^]*question 1 must print its flow text at/],
-    ["a text in another role", 5, (p) => { flowOf(p).role = "small-body"; }, /^Page 385: question 1 must print its flow text at \(112, 90, 464 by 68\)\.$/m],
-    ["a text that is moved down", 5, (p) => { const f = flowOf(p); f.rect = { ...f.rect, y: f.rect.y + 2 }; }, /question 1 must print its flow text at \(112, 90, 464 by 68\)/],
-    ["a number that is not beside the first line", 6, (p) => move(named(p, "label-3"), 0, 4), /^Page 386: question 3: its label is at \(36, 504, 20 by 15\) and must be at \(36, 500, 20 by 15\)\.$/m],
+    ["a text in another role", 5, (p) => { flowOf(p).role = "small-body"; }, /^Page 385: question 1 must print its flow text at \(112, 84, 464 by 74\)\.$/m],
+    ["a text that is moved down", 5, (p) => { const f = flowOf(p); f.rect = { ...f.rect, y: f.rect.y + 2 }; }, /question 1 must print its flow text at \(112, 84, 464 by 74\)/],
+    ["a number that is not beside the first line", 6, (p) => move(named(p, "label-3"), 0, 4), /^Page 386: question 3: its label is at \(36, 498, 20 by 15\) and must be at \(36, 494, 20 by 15\)\.$/m],
   ])("%s stops the page", (_name, number, change, problem) => expect(problemsAfter(number, change)).toMatch(problem));
 });
 

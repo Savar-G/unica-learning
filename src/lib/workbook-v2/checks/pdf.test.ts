@@ -182,9 +182,9 @@ describe("the PDF of a book", () => {
  * names the notation `reported`, which is the one of the model unless a test gives another one with the same text.
  */
 function notationPage(notation: Notation, box: Rect, reported = notation) {
-  const model: PageModel = { ...front, regions: [{ ...front.regions[4], ink: [{ kind: "math", rect: box, role: "column-maths", notation, align: "left" }] }] };
+  const model: PageModel = { ...front, regions: [{ ...front.regions[4], ink: [{ kind: "math", rect: box, role: NOTATION_ROLE, notation, align: "left" }] }] };
   const line = box.y + box.h - 4;
-  const report: DrawnText[] = [{ sheet: 1, x: box.x, y: box.y, text: notationText(reported), font: "STIX Two Math", size: 21, weight: 400, tracking: 0, start: { x: box.x, y: line }, end: { x: box.x + box.w, y: line }, natural: { w: box.w, capitals: 0, above: box.h - 4, below: 4 }, flow: null, notation: reported }];
+  const report: DrawnText[] = [{ sheet: 1, x: box.x, y: box.y, text: notationText(reported), font: "STIX Two Math", size: NOTATION_SIZE, weight: 400, tracking: 0, start: { x: box.x, y: line }, end: { x: box.x + box.w, y: line }, natural: { w: box.w, capitals: 0, above: box.h - 4, below: 4 }, flow: null, notation: reported }];
   /** What the PDF check says when the page draws these commands for the notation. */
   const check = (...commands: string[]) => {
     const page = pdfPageOf({ ...model, regions: [] });
@@ -194,10 +194,17 @@ function notationPage(notation: Notation, box: Rect, reported = notation) {
   return { model, check };
 }
 type End = readonly [number, number];
-/** The grey of the role of the notation of `notationPage`, as the PDF writes it. */
-const NOTATION_GREY = TEXT_INKS[TYPE_ROLES["column-maths"].ink] / 255;
+/**
+ * The role of the notation of `notationPage`: one of 12 points, so that a mark on its line is 12 points, an exponent 8.4
+ * (0.7 of it) and the index of a root 6.6 (0.55 of it). Its grey, as the PDF writes it.
+ */
+const NOTATION_ROLE = "instruction";
+const NOTATION_SIZE = TYPE_ROLES[NOTATION_ROLE].size;
+const NOTATION_GREY = TEXT_INKS[TYPE_ROLES[NOTATION_ROLE].ink] / 255;
 const strokeOf = (from: End, to: End, width = 1) => `q 1 0 0 -1 0 792 cm/c0 CS ${NOTATION_GREY} SCN ${width} w ${from.join(" ")} m ${to.join(" ")} l\nS\nQ`;
-const glyph = (character: string, x: number, y: number) => mathGlyphOf(character, x, y, 12, 792, NOTATION_GREY);
+const glyph = (character: string, x: number, y: number, size = NOTATION_SIZE) => mathGlyphOf(character, x, y, size, 792, NOTATION_GREY);
+/** A mark of an exponent: 0.7 of the size of its base. */
+const script = (character: string, x: number, y: number) => glyph(character, x, y, 0.7 * NOTATION_SIZE);
 
 describe("the strokes of notation in the PDF", () => {
   // A root whose box Typst reports at (100, 100, 20 by 20): its bar is a stroke that must be painted inside that box,
@@ -310,7 +317,7 @@ describe("the characters of notation in the PDF", () => {
     expect(notationText(grouped)).toBe(notationText(bare));
     expect(notationPage(grouped, box, bare).check(...marks("x", "2", "+", "3"))).toEqual(['Page 381: the PDF draws the notation "x^(2 + 3)" as "x", "2", "+" and "3" and it must draw "x", "(", "2", "+", "3" and ")".']);
     // The exponent stands 6 points above the line of x.
-    expect(notationPage(bare, box).check(glyph("x", 101, 126), glyph("2", 110, 120), glyph("+", 119, 120), glyph("3", 128, 120))).toEqual([]);
+    expect(notationPage(bare, box).check(glyph("x", 101, 126), script("2", 110, 120), script("+", 119, 120), script("3", 128, 120))).toEqual([]);
   });
 });
 
@@ -393,6 +400,36 @@ describe("the stacked fractions of notation in the PDF", () => {
   });
 });
 
+describe("the sizes of notation in the PDF", () => {
+  // In a box at (100, 100, 80 by 30), on the line y = 126, in a role of 12 points.
+  const box: Rect = { x: 100, y: 100, w: 80, h: 30 };
+  const num = (text: string): Notation => ({ kind: "num", text });
+  const fraction: Notation = { kind: "frac", form: "stacked", num: num("3"), den: num("4") };
+  const power: Notation = { kind: "power", base: { kind: "var", name: "x" }, exponent: num("2") };
+  const cube: Notation = { kind: "root", radicand: num("8"), index: num("3") };
+  const refused = (notation: Notation, problem: string) => [`Page 381: the PDF draws the notation "${notationText(notation)}" ${problem}.`];
+  // 3⁄4 in display: its top and its bottom are in the size of the role, not one step smaller.
+  const stacked = (size: number) => notationPage(fraction, box).check(glyph("3", 101, 108, size), glyph("4", 101, 126, size), strokeOf([101, 112], [109, 112]));
+  // x^2: the exponent is 0.7 of the role.
+  const raised = (size: number) => notationPage(power, box).check(glyph("x", 101, 126), glyph("2", 110, 120, size));
+  // ∛8: the index is 0.55 of the role, above the left of the sign at 104, whose bar reaches from 112 across the 8.
+  const rooted = (size: number) => notationPage(cube, box).check(glyph("3", 100.5, 112, size), glyph("√", 104, 126), strokeOf([112, 108], [120, 108]), glyph("8", 112, 126));
+
+  it("passes each mark in the size of its role, an exponent in 0.7 of it and the index of a root in 0.55", () => {
+    expect(stacked(12)).toEqual([]);
+    expect(raised(8.4)).toEqual([]);
+    expect(rooted(6.6)).toEqual([]);
+  });
+
+  it("refuses notation printed smaller or larger than its role, even when every mark is still inside its box", () => {
+    // The report measured the notation in its role of 12 points; the PDF prints it in 8, 11.99 or 12.01.
+    for (const size of [8, 11.99, 12.01]) expect(stacked(size)).toEqual(refused(fraction, `with "3" in ${size} points where it must be 12`));
+    // An exponent in the size of its base reads as a digit on the line, and the index of a root in the size of an exponent.
+    expect(raised(12)).toEqual(refused(power, 'with "2" in 12 points where it must be 8.4'));
+    expect(rooted(8.4)).toEqual(refused(cube, 'with "3" in 8.4 points where it must be 6.6'));
+  });
+});
+
 describe("the roots and powers of notation in the PDF", () => {
   // In a box at (100, 100, 80 by 30), on the line y = 126: each character is 8 points wide.
   const box: Rect = { x: 100, y: 100, w: 80, h: 30 };
@@ -446,7 +483,7 @@ describe("the roots and powers of notation in the PDF", () => {
     // x^3 + y^2: x at 101, 3 at 110, + at 119, y at 128 and 2 at 137, each exponent 6 points above the line.
     const y: Notation = { kind: "var", name: "y" };
     const sum: Notation = { kind: "row", items: [{ kind: "power", base: x, exponent: num("3") }, { kind: "sign", sign: "+" }, { kind: "power", base: y, exponent: num("2") }] };
-    const drawn = (three: number, two: number) => notationPage(sum, box).check(glyph("x", 101, 126), glyph("3", three, 120), glyph("+", 119, 126), glyph("y", 128, 126), glyph("2", two, 120));
+    const drawn = (three: number, two: number) => notationPage(sum, box).check(glyph("x", 101, 126), script("3", three, 120), glyph("+", 119, 126), glyph("y", 128, 126), script("2", two, 120));
     expect(drawn(110, 137)).toEqual([]);
     // The 3 and the 2 in each other's places read x^2 + y^3; the 3 after the 2 stands over the + and the y.
     expect(drawn(137, 110)).toEqual(refused(sum, 'with the exponent of the power "y^2" not to the right of its base'));
@@ -456,7 +493,7 @@ describe("the roots and powers of notation in the PDF", () => {
   it("passes a power whose exponent stands above the line of its base, and refuses one whose exponent does not", () => {
     // Typst raises the lowest mark of an exponent by 0.12 of the size of its base at the least: 1.44 points for an x of
     // 12 points. The check wants 0.03 of that size, 0.36 points.
-    const drawn = (rise: number) => notationPage(power, box).check(glyph("x", 101, 126), glyph("2", 110, 126 - rise));
+    const drawn = (rise: number) => notationPage(power, box).check(glyph("x", 101, 126), script("2", 110, 126 - rise));
     for (const rise of [6.48, 1.44, 0.4]) expect(drawn(rise)).toEqual([]);
     for (const rise of [0.3, 0, -3]) expect(drawn(rise)).toEqual(refused(power, 'with "2" of the power "x^2" not above the line of its base'));
   });

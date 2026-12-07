@@ -335,11 +335,14 @@ export const PRINT_RULES = {
    * Each field is a label, `labelGap`, and a box with `reach` of clear space round it; `gap` is the room between the fields.
    */
   /**
-   * A word problem: its flow text starts `top` below the top of its question and has room for `lines` lines; its number
-   * stands at the left of the first line in a box of `label` points; the unit stands right of the reach of the answer
-   * area, in the middle of its height; the work area starts `gap` below the text.
+   * A word problem: its flow text starts `top` below the top of its question and is `flow.h` high; its number stands at
+   * the left of the first line in a box of `label` points; the unit stands right of the reach of the answer area, in the
+   * middle of its height; the work area starts `gap` below the text. The flow holds `flow.lines` lines of the story role
+   * (Body large, 13 points: three line heights of 18.75 and a line box of 16.9, 73.15 points), so that it holds more than
+   * the three lines of 12 points of engine s24, which a frozen bank was checked with. It ends 76 points below the top of
+   * its question, as in s24, so the work area, the answer area and its reach stay in their places.
    */
-  story: { top: 8, flow: { h: 68 }, label: 15, answerOffset: 267.2, unit: { top: 146 }, gap: 6 },
+  story: { top: 2, flow: { h: 74, lines: 4 }, label: 15, answerOffset: 267.2, unit: { top: 146 }, gap: 6 },
   timeLog: { top: 700, h: 36, label: { w: 40 }, box: { w: 72, h: 26, outline: 0.75 }, reach: 5, labelGap: 2, gap: 8, fields: ["start", "finish"], labels: ["Start", "Finish"] },
   /**
    * The panel of a worked example: as high as a row of stacks, across the live width, above the questions of its side. Its

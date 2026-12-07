@@ -1,10 +1,11 @@
 // The printer gets the PDF, and the page images come from another run of the typesetter. So the PDF is read back too: each
 // page must draw the inks of the model, at their places and in their order, and nothing else. Each text must be in the
-// font file, the size and the grey of its role in the type table; notation is in the math font and the grey of its role;
+// font file, the size and the grey of its role in the type table; notation is in the math font, the grey of its role, and
+// the size of its role (or of its script, for an exponent or the index of a root);
 // every line and outline is black, and a fill is in the grey of its colour.
 import type { DrawnText, Ink, Notation, PageModel, Rect } from "../contract";
 import { FONT_FILES, isTypeRole, TEXT_INKS, TYPE_ROLES, type TypeRoleName } from "../type-roles";
-import { inkLine, notationProblem } from "./notation-marks";
+import { DISPLAY, inkLine, notationProblem, TEXT, type MathStyle } from "./notation-marks";
 import { readPdf, type PdfInk, type PdfPage } from "./pdf-file";
 import { EPSILON, near } from "./rects";
 import { INK_GREYS } from "../line-graph";
@@ -33,7 +34,7 @@ type Wanted =
   | { kind: "fill"; rect: Rect; grey: number }
   | { kind: "outline"; rect: Rect; width: number }
   | { kind: "text"; drawn: DrawnText; role: TypeRoleName }
-  | { kind: "math"; drawn: DrawnText; notation: Notation; role: TypeRoleName };
+  | { kind: "math"; drawn: DrawnText; notation: Notation; role: TypeRoleName; style: MathStyle };
 type Shown = { kind: "fill"; rect: Rect } | { kind: "outline"; rect: Rect; width: number } | { kind: "text"; x: number; y: number; text: string; family: string; size: number; weight: number };
 
 /** A wanted text is in the font of its role, at the size of its role. */
@@ -109,7 +110,8 @@ function pageProblem(page: PageModel, wanted: readonly Wanted[], pdf: PdfPage): 
       if (i === first) return `the PDF draws ${inkName(inks[i])} and the model has the notation "${model.drawn.text}" ${at(box)}`;
       // And they are the characters and strokes of the nodes of the model, in the order that Typst draws them, with the parts
       // of each stacked fraction on their sides of its bar.
-      const problem = notationProblem(model.notation, inks.slice(first, i));
+      // The size of each character is the size of its role, or the size of its script below it.
+      const problem = notationProblem(model.notation, inks.slice(first, i), { size: isTypeRole(model.role) ? TYPE_ROLES[model.role].size : Number.NaN, style: model.style });
       if (problem) return `the PDF draws the notation "${model.drawn.text}" ${problem}`;
       continue;
     }
@@ -133,8 +135,8 @@ const inkName = (ink: PdfInk | undefined): string => (ink?.kind === "line" ? "a 
 function wantedInk(pages: readonly PageModel[], { texts, flows, maths }: PlacedTexts): Wanted[][] {
   const reported = new Map<Ink, Wanted[]>();
   for (const { ink, drawn } of texts) reported.set(ink, [{ kind: "text", drawn, role: ink.role }]);
-  for (const { ink, pieces } of flows) reported.set(ink, pieces.map(({ token, drawn }): Wanted => (token.notation ? { kind: "math", drawn, notation: token.notation, role: ink.role } : { kind: "text", drawn, role: ink.role })));
-  for (const { ink, drawn } of maths) reported.set(ink, [{ kind: "math", drawn, notation: ink.notation, role: ink.role }]);
+  for (const { ink, pieces } of flows) reported.set(ink, pieces.map(({ token, drawn }): Wanted => (token.notation ? { kind: "math", drawn, notation: token.notation, role: ink.role, style: TEXT } : { kind: "text", drawn, role: ink.role })));
+  for (const { ink, drawn } of maths) reported.set(ink, [{ kind: "math", drawn, notation: ink.notation, role: ink.role, style: DISPLAY }]);
   return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color) }] : ink.kind === "outline" ? [ink] : reported.get(ink) ?? [])));
 }
 

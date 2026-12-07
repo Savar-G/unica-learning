@@ -23,7 +23,7 @@ import { BANK_SEEDS, checkBank, FIGURE_SAMPLE_SEEDS } from "./check-bank";
 import { capacityOf, contentOf, freezeBank, FULL_LEVEL, UNSEEN_ATTEMPTS } from "./freeze-bank";
 import { validateSnapshot } from "../bank/snapshot";
 import { eachDigit, storyCombos } from "./story-combos";
-import { planBook } from "./build-book";
+import { buildBook, PART_OF_BOOK, planBook } from "./build-book";
 import { checkDrawing } from "../checks/drawn";
 import inventedDraft from "../fixtures/draft-invented-topic.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
@@ -528,6 +528,22 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     });
     return { ...rawSnapshot, topics: [{ ...rawSnapshot.topics[0], sheets: sheets.map((s) => s.id) }], sheets };
   }
+
+  it("accepts and builds a word problem that fills the three lines of 12 points of engine s24, which a frozen bank may hold", async () => {
+    // An invented phrasing that s24 (12 points, three lines) took: in a box of the same 68 points, the 13 points of the story
+    // role put its last words below the box. A story that the bank check accepts must build.
+    const phrasing = (id: string, start: string) => ({ id, tokens: `${start}, before opening the shop, the [place] [verb] [groups] [containers] for the school fair. She puts [each] [things] in each container before she puts everything on the counter for the fair. How many [things] are in the containers altogether?`.split(" ").map((word) => ({ word })) });
+    const level = storyLevel(["muffin-boxes"], ["muffin-boxes"], (s) => {
+      canadaOnly(s);
+      s.questions.find((q) => q.id === "muffin-boxes")!.phrasings = [phrasing("morning", "This morning"), phrasing("saturday", "On Saturday")];
+    });
+    const renderer = await typst();
+    expect((await checkBank(level, renderer, QUICK_STORY)).problems).toEqual([]);
+    const qr = (side: string) => `https://unicalearning.com/tutor/p/invented-${side}-385`;
+    const book = { bookId: "invented-long-story", childId: "invented-child", region: "CA", sheets: [{ sheetId: level.sheets[0].id, attempt: 1, startsDay: true, qr: { front: qr("front"), back: qr("back") } }] };
+    const built = await buildBook({ snapshot: level, book }, renderer, PART_OF_BOOK);
+    expect(built.status === "built" ? [] : built.problems).toEqual([]);
+  });
 
   it("a level with the fifteen templates of the example levels has no problem", async () => {
     const snapshot = allTemplates();

@@ -53,6 +53,23 @@ it("allows a black outline in a grey text rectangle and checks the ink inside it
   expect(checkImages([page], [toPng(canvas)])).toContainEqual(expect.stringContaining('ink darker than the role "footer-page" permits'));
 });
 
+it("refuses a role whose texts are lighter than its grey, also when their letters are too thin for a flat patch of grey", () => {
+  // The footer as strokes one pixel wide and three apart, as thin letters are: no 3 by 3 patch of one grey.
+  const footer = part(front, "footer");
+  const strokes = (grey: number) => changed((c) => {
+    paint(c, footer.rect, 255);
+    const box = { left: Math.ceil((footer.rect.x * 150) / 72), top: Math.ceil((footer.rect.y * 150) / 72), right: Math.floor(((footer.rect.x + footer.rect.w) * 150) / 72), bottom: Math.floor(((footer.rect.y + footer.rect.h) * 150) / 72) };
+    for (let x = box.left + 2; x < box.left + 60; x += 3) for (let y = box.top + 4; y < box.bottom - 4; y++) c.grey[y * c.width + x] = grey;
+  });
+  const role = TEXT_INKS["#52525B"];
+  // Its role prints 83, and the footer is its only text: the darkest ink may be 8 lighter, which a real page never is.
+  expect(problemsWith(strokes(role))).toEqual([]);
+  expect(problemsWith(strokes(role + 8))).toEqual([]);
+  for (const grey of [role + 9, 148]) {
+    expect(problemsWith(strokes(grey))).toEqual([`Page 381: the texts of the role "footer-page" print lighter than its grey ${role}: their darkest ink is ${grey}, from "footer" on.`]);
+  }
+});
+
 describe("the QR code of a page image", () => {
   const NONE = "Page 381: the image has no QR code that can be read in its box.";
   it.each<[string, Uint8Array, string]>([

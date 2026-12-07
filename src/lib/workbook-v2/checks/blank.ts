@@ -161,22 +161,20 @@ export function inkOutside(image: PageImage, rect: Rect): { x: number; y: number
 
 /**
  * The first area of a grey that is not near one in the list: three by three pixels of one value. The soft edge of black ink is never
- * that large, because an edge that is three pixels deep has black or white in its middle. `areas` holds, for a grey that a
- * text may print in, the pixels where it may: one byte a pixel, 1 inside a text of that grey.
+ * that large, because an edge that is three pixels deep has black or white in its middle. `inText` says, for a grey that a
+ * text may print in and a pixel, whether a text of that grey holds the pixel, so that it may print there.
  */
-export function flatGrey({ width, height, low: given }: PageImage, greys: readonly number[], areas: ReadonlyMap<number, Uint8Array> = new Map()): { x: number; y: number; grey: number } | null {
+export function flatGrey({ width, height, low: given }: PageImage, greys: readonly number[], inText: (grey: number, at: number) => boolean = () => false): { x: number; y: number; grey: number } | null {
   const isGood = new Uint8Array(256);
   for (const grey of greys) isGood.fill(1, Math.max(0, grey - GREY_ROOM), grey + GREY_ROOM + 1);
-  const areaOf: (Uint8Array | undefined)[] = [];
-  for (const [grey, area] of areas) for (let near = Math.max(0, grey - GREY_ROOM); near <= Math.min(WHITE, grey + GREY_ROOM); near++) areaOf[near] = area;
   const low = given.byteOffset === 0 ? given : given.slice();
   const last = (height - 2) * width;
   for (let at = nextOff(low, 0); at >= 0 && at < last; at = low[at + 1] === WHITE ? nextOff(low, at + 2) : at + 1) {
     const grey = low[at];
     if (isGood[grey] || low[at + 1] !== grey || low[at + 2] !== grey || at % width > width - 3) continue;
-    let flat = true;
-    for (const row of [at + width, at + 2 * width]) flat &&= low[row] === grey && low[row + 1] === grey && low[row + 2] === grey;
-    if (flat && areaOf[grey]?.[at] !== 1) return { x: (at % width) / SCALE, y: Math.floor(at / width) / SCALE, grey };
+    const [one, two] = [at + width, at + 2 * width];
+    const flat = low[one] === grey && low[one + 1] === grey && low[one + 2] === grey && low[two] === grey && low[two + 1] === grey && low[two + 2] === grey;
+    if (flat && !inText(grey, at)) return { x: (at % width) / SCALE, y: Math.floor(at / width) / SCALE, grey };
   }
   return null;
 }

@@ -29,13 +29,14 @@ export function commandsOf(ink: Ink, height: number): string[] {
   if (ink.kind === "fill") return [fillOf(ink.rect, height, (INK_GREYS[ink.color] ?? 0) / 255)];
   if (ink.kind === "outline") return [`${at(ink.rect.x, height - ink.rect.y)}/c0 CS 0 SCN ${ink.width} w 4 M ${box(ink.rect)}\nS\nQ`];
   if (ink.kind !== "text" && ink.kind !== "flow" && ink.kind !== "math") return [];
-  const { font, ink: colour } = TYPE_ROLES[ink.role];
+  const { font, ink: colour, size: roleSize } = TYPE_ROLES[ink.role];
   const grey = TEXT_INKS[colour] / 255;
   const fraction = ink.kind === "math" && fractionDrawing(ink);
   if (fraction) {
     const { glyphs, bar } = fraction;
+    // Notation alone on its line is in display, so the digits of a stacked fraction are in the size of its role.
     return [
-      ...glyphs.map(({ character, x, y }) => mathGlyphOf(character, x, y, 10, height, grey)),
+      ...glyphs.map(({ character, x, y }) => mathGlyphOf(character, x, y, roleSize, height, grey)),
       `${at(bar.x, height - bar.y)}/c0 CS ${grey} SCN ${bar.stroke} w 0 0 m ${bar.w} 0 l\nS\nQ`,
     ];
   }

@@ -451,10 +451,12 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     const problem = `with the index of the root "${notationText(root)}" not above the left of its sign`;
     expect(changed(1, (ink) => (ink === index ? { ...ink, y: eight.y } : ink))).toEqual(refused(root, problem));
     expect(changed(1, (ink) => (ink === index ? { ...ink, x: sign.x + sign.w - index.w } : ink))).toEqual(refused(root, problem));
-    // The + 3 of x^2 + 3 moved to the line and the size of the 2, so that it reads x^(2 + 3), or only to its line.
+    // The + 3 of x^2 + 3 moved to the line and the size of the 2, so that it reads x^(2 + 3): the + is then in the size of
+    // an exponent and not of its role. Moved only to the line of the 2, it is in its size and on the wrong line.
     const [[two], [plus], [last]] = [math(2, "2"), math(2, "+"), math(2, "3")];
     const lifted = (size: boolean) => changed(2, (ink) => (ink === plus || ink === last ? { ...ink, y: two.y, size: size ? two.size : ink.size } : ink));
-    for (const size of [true, false]) expect(lifted(size)).toEqual(refused(sum, 'with "+" not on the line of the power "x^2"'));
+    expect(lifted(true)).toEqual(refused(sum, `with "+" in ${two.size} points where it must be ${plus.size}`));
+    expect(lifted(false)).toEqual(refused(sum, 'with "+" not on the line of the power "x^2"'));
   });
 
   it("wants the characters of the nodes of the model, not of the report, when two notations have one text", async () => {
