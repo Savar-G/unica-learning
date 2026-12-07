@@ -3,8 +3,10 @@ import type Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { REPORT_PLANS } from "@/lib/report-view";
-import type { CardEvidence, CardProvider, CardStore, SavedCards } from "@/lib/saved-card";
+import type { PlanId } from "@/lib/site";
+import type { CardEvidence, CardProvider, CardStore, CardWrite, SavedCards } from "@/lib/saved-card";
 import { keepSavedPlan } from "@/lib/stripe";
+import { cardDecision, type CardDecide } from "@/lib/card-offer-server";
 
 // The saved-card module's seams (src/lib/saved-card.ts) for the live site: card_setups in Supabase, read and written
 // with the secret key, and Stripe's Checkout Sessions.
@@ -40,6 +42,8 @@ export function checkoutEvidence(session: Stripe.Checkout.Session, savedAt = new
     savedFor: option ? { plan: option.plan, price: Number.isFinite(price) && price > 0 ? price : option.price } : null,
     savedAt: savedAt.toISOString(),
     metadata,
+    session: session.id,
+    setupIntent: intent.id ?? null,
   };
 }
 
@@ -48,7 +52,7 @@ export function stripeCardProvider(client: Stripe | null): CardProvider {
   return {
     async find({ id, customer }) {
       if (!client) throw new Error("No Stripe key");
-      let first: CardEvidence | null = null;
+      const found: CardEvidence[] = [];
       let unclear = false;
       let cursor: string | undefined;
       for (let page = 0; page < PAGES; page++) {
@@ -58,7 +62,7 @@ export function stripeCardProvider(client: Stripe | null): CardProvider {
           if (session.mode !== "setup") continue;
           const evidence = checkoutEvidence(session);
           if (evidence?.ref === id) {
-            if (!first || evidence.savedAt < first.savedAt) first = evidence;
+            found.push(evidence);
           } else if (evidence || session.status === "complete" || (typeof session.setup_intent === "object" && session.setup_intent?.status === "processing")) {
             // A finished setup for another row, one that does not add up, or a card Stripe is still saving.
             unclear = true;
@@ -67,10 +71,11 @@ export function stripeCardProvider(client: Stripe | null): CardProvider {
         if (!sessions.has_more) break;
         cursor = sessions.data.at(-1)?.id;
         if (!cursor) throw new Error("Checkout Session pages did not advance");
-        if (page === PAGES - 1 && !first) throw new Error("Too many Checkout Sessions to read");
+        if (page === PAGES - 1 && !found.length) throw new Error("Too many Checkout Sessions to read");
       }
-      if (!first && unclear) throw new Error("A finished card setup does not match the row");
-      return first;
+      if (!found.length && unclear) throw new Error("A finished card setup does not match the row");
+      // Oldest first: the first card saved keeps its plan, and a refused one cannot hide a later one (UNI-360).
+      return found.sort((a, b) => a.savedAt.localeCompare(b.savedAt) || a.session.localeCompare(b.session));
     },
     async keepPlan(evidence) {
       if (!client) return;
@@ -84,8 +89,26 @@ export function stripeCardProvider(client: Stripe | null): CardProvider {
   };
 }
 
-/** card_setups as the card store. Every read and write filters by the parent and the child, or by the ref and customer. */
-export function supabaseCardStore(db: SupabaseClient<Database>): CardStore {
+/** A decision that keeps changing between the read and the locked write is unknown after this many tries. */
+const RECORD_TRIES = 3;
+
+/** record_report_card_v1's answer, or a throw when it does not add up. */
+function readCardWrite(data: unknown): CardWrite | "changed" | null {
+  const a = data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : {};
+  if (a.status === "no_match") return null;
+  if (a.status === "changed") return "changed";
+  if (a.status === "refused") return { state: "refused", alerted: a.alerted === true };
+  // The row's stored plan, as load() returns it: an older row can hold a plan the site no longer offers.
+  if (a.status === "saved" && typeof a.plan === "string" && a.plan) return { state: "saved", plan: a.plan as PlanId, recorded: a.recorded === true };
+  // 'unavailable' (a family or child being deleted), or an answer this code does not know.
+  throw new Error(`Card record answered ${typeof a.status === "string" ? a.status : "nothing"}`);
+}
+
+/**
+ * card_setups as the card store. Every read and write filters by the parent and the child, or by the ref and customer.
+ * `decide`: the report's purchase decision for a card (card-offer-server.ts); tests pass their own.
+ */
+export function supabaseCardStore(db: SupabaseClient<Database>, decide: CardDecide = cardDecision(db)): CardStore {
   const table = () => db.from("card_setups");
   const load: CardStore["load"] = async ({ parentId, childId }) => {
     const { data, error } = await table().select(CARD_COLUMNS).eq("child_id", childId).eq("parent_id", parentId).maybeSingle();
@@ -110,15 +133,24 @@ export function supabaseCardStore(db: SupabaseClient<Database>): CardStore {
       return row;
     },
     async record(evidence) {
-      const marked = await table()
-        .update({ card_saved_at: evidence.savedAt, ...evidence.savedFor, updated_at: new Date().toISOString() })
-        .eq("id", evidence.ref).eq("stripe_customer_id", evidence.customer).is("card_saved_at", null)
-        .select(CARD_COLUMNS);
-      if (marked.error) throw new Error(`Card saved mark failed: ${marked.error.message}`);
-      if (marked.data.length) return { row: marked.data[0], recorded: true };
-      const { data, error } = await table().select(CARD_COLUMNS).eq("id", evidence.ref).eq("stripe_customer_id", evidence.customer).maybeSingle();
-      if (error) throw new Error(`Card row read failed: ${error.message}`);
-      return data ? { row: data, recorded: false } : null;
+      // UNI-360: decide from what the rows say now, then write under the locks that hold those rows still. When an
+      // input changed in between, the function writes nothing and answers 'changed', and the decision is read again.
+      for (let tries = 0; tries < RECORD_TRIES; tries++) {
+        const decision = await decide(evidence);
+        if (!decision) return null;
+        const { data, error } = await db.rpc("record_report_card_v1", {
+          p_card: evidence.ref, p_customer: evidence.customer, p_saved_at: evidence.savedAt,
+          p_plan: evidence.savedFor?.plan ?? null, p_price: evidence.savedFor?.price ?? null,
+          p_session: evidence.session, p_setup_intent: evidence.setupIntent,
+          p_offered: decision.offered, p_detail: decision.detail,
+          p_attempt: decision.attempt?.id ?? null, p_report_only: decision.attempt?.reportOnly ?? null,
+          p_check_region: decision.region !== null, p_country: decision.region?.country ?? null, p_province: decision.region?.province ?? null,
+        });
+        if (error) throw new Error(`Card record failed: ${error.message}`);
+        const answer = readCardWrite(data);
+        if (answer !== "changed") return answer;
+      }
+      throw new Error("The report's decision kept changing");
     },
   };
 }

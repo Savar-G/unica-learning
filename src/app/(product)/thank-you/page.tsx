@@ -1,5 +1,6 @@
 import { pageMetadata } from "@/lib/metadata";
 import { BookingResult } from "@/components/booking-result";
+import type { CardResult } from "@/lib/booking-result";
 import { SupportPage } from "@/components/support-page";
 import { recordCardSaved } from "@/lib/next-step-server";
 import { checkoutEvidence } from "@/lib/saved-card-server";
@@ -17,7 +18,7 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
   const { session_id, card: legacyCard, from } = await searchParams;
   // Only Stripe's own record below can confirm a card. "cancelled" (an old booking back from Stripe without a card,
   // #82) claims nothing, so the address may set it. Every other card return starts as "could not check".
-  let card: "saved" | "unconfirmed" | "cancelled" | null = !session_id && legacyCard === "cancelled" ? "cancelled"
+  let card: CardResult = !session_id && legacyCard === "cancelled" ? "cancelled"
     : session_id || legacyCard ? "unconfirmed" : null;
   let confirmationRef: string | null = null;
   // The report's plan choice (#66) returns here with from=report; the reserve form does not.
@@ -29,11 +30,14 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
       // The parent is back from Stripe now, so now is when the site learned of the card.
       const evidence = checkoutEvidence(session, new Date());
       if (evidence) {
-        card = "saved";
-        confirmationRef = evidence.ref;
         // Stripe's metadata, not the address, decides the path of a confirmed card.
         path = evidence.metadata.source === REPORT_SOURCE ? "report" : "signup";
-        if (path === "report") await recordCardSaved(evidence);
+        // UNI-360: a report's card is saved only when the site recorded it. The record asks the report's purchase
+        // decision again under the same locks as the write: a report that no longer offers the plan records nothing,
+        // and a write that did not finish says so instead of "saved".
+        const recorded = path === "report" ? (await recordCardSaved(evidence)).state : "saved";
+        card = recorded === "saved" ? "saved" : recorded === "refused" ? "refused" : "pending";
+        if (card === "saved") confirmationRef = evidence.ref;
       }
     } catch {
       // A failed lookup must not claim that Stripe saved a card.

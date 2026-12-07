@@ -31,7 +31,7 @@ describe("a card that Stripe confirmed", () => {
   });
 
   it("gives the wait to no state without a saved card from a report: they have no results to see yet", () => {
-    for (const card of ["saved", "unconfirmed", "cancelled", null] as const) {
+    for (const card of ["saved", "unconfirmed", "pending", "refused", "cancelled", null] as const) {
       for (const fromReport of [true, false]) {
         if (card === "saved" && fromReport) continue;
         expect(resultCopy({ card, fromReport, delay: true }).notice).toBeNull();
@@ -66,5 +66,33 @@ describe("a visit with no card return", () => {
     expect(c.title).toBe("Thank you for your interest.");
     expect(text(c)).not.toMatch(/saved|received|waitlist/);
     expect(c.next.href).toBe("/start");
+  });
+});
+
+describe("a report's card that Stripe confirmed but the site could not finish recording (UNI-360)", () => {
+  it("never says the card is saved, says nothing was charged, and asks the parent not to add it again", () => {
+    for (const fromReport of [true, false]) {
+      const c = resultCopy({ card: "pending", fromReport });
+      expect(c.title).toBe("We are still checking your card.");
+      expect(text(c)).not.toMatch(/is saved|card is saved|plan (has )?started|first month is free/i);
+      expect(c.lead).toMatch(/Nothing was charged\./);
+      expect(c.lead).toMatch(/do not add it again/);
+      expect(c.support).toBe(true);
+      expect(c.notice).toBeNull();
+    }
+    expect(resultCopy({ card: "pending", fromReport: true }).next.href).toBe("/account");
+  });
+});
+
+describe("a report's card the report no longer offers a plan for (UNI-360)", () => {
+  it("says plainly that no plan started and the card was not charged, names no cause and promises nothing more", () => {
+    const c = resultCopy({ card: "refused", fromReport: true });
+    expect(c.title).toBe("Your plan has not started.");
+    expect(c.lead).toBe("This report does not offer a plan right now, so no plan was started and your card was not charged. Contact us and we can help with the next step.");
+    // No cause the site cannot know (where the child lives, a region change), and no promise about later.
+    expect(text(c)).not.toMatch(/saved|lives|region|province|state|moved|changed|will (never|not) start|refund|guarantee/i);
+    expect(c.support).toBe(true);
+    expect(c.notice).toBeNull();
+    expect(c.next).toEqual({ href: "/account", label: "Back to your account" });
   });
 });

@@ -7,12 +7,12 @@ import { runWorkbookWelcomes, sendQueuedWorkbookWelcome } from "@/lib/workbook-e
 
 vi.mock("server-only", () => ({}));
 
-function fixture(find: () => Promise<CardEvidence | null>) {
+function fixture(find: () => Promise<CardEvidence[]>) {
   let saved = false, queued = false, claimed = false;
   const mutations: string[] = [], messages: EmailMessage[] = [], reads: URL[] = [];
   const record = vi.fn(async () => {
     saved = true; queued = true;
-    return { row: { id: "card-1", plan: "one" as const, price: 79.99, stripe_customer_id: "cus_1", card_saved_at: "2026-11-01T00:00:00Z" }, recorded: true };
+    return { state: "saved" as const, plan: "one" as const, recorded: true };
   });
   const cards: SavedCards = {
     store: { load: async () => null, choose: async () => { throw Error("Not used"); }, record },
@@ -52,7 +52,7 @@ function fixture(find: () => Promise<CardEvidence | null>) {
 
 describe("automatic workbook welcomes", () => {
   it("finds a card from a closed Checkout tab and sends its welcome in the same run", async () => {
-    const f = fixture(async () => ({ ref: "card-1", customer: "cus_1", savedFor: { plan: "one", price: 79.99 }, savedAt: "2026-11-01T00:00:00Z", metadata: {} }));
+    const f = fixture(async () => [{ ref: "card-1", customer: "cus_1", savedFor: { plan: "one", price: 79.99 }, savedAt: "2026-11-01T00:00:00Z", metadata: {}, session: "cs_1", setupIntent: "seti_1" }]);
     const result = await runWorkbookWelcomes(f.db, { cards: f.cards, transport: f.transport });
     expect(result).toMatchObject({ checked: 1, sent: 1 });
     expect(f.record).toHaveBeenCalledOnce();
@@ -65,19 +65,19 @@ describe("automatic workbook welcomes", () => {
   it("does no work after a Stripe read times out, even if that read finishes later", async () => {
     vi.useFakeTimers();
     try {
-      let finish!: (e: CardEvidence) => void;
+      let finish!: (e: CardEvidence[]) => void;
       const f = fixture(() => new Promise((resolve) => { finish = resolve; }));
       const running = runWorkbookWelcomes(f.db, { cards: f.cards, transport: f.transport });
       await vi.advanceTimersByTimeAsync(6001);
       expect(await running).toMatchObject({ checked: 1, sent: 0 });
-      finish({ ref: "card-1", customer: "cus_1", savedFor: null, savedAt: "2026-11-01T00:00:00Z", metadata: {} });
+      finish([{ ref: "card-1", customer: "cus_1", savedFor: null, savedAt: "2026-11-01T00:00:00Z", metadata: {}, session: "cs_1", setupIntent: null }]);
       await vi.advanceTimersByTimeAsync(0);
       expect(f.record).not.toHaveBeenCalled();
       expect(f.messages).toHaveLength(0);
     } finally { vi.useRealTimers(); }
   });
   it("keeps dry runs read-only", async () => {
-    const f = fixture(async () => null);
+    const f = fixture(async () => []);
     expect(await runWorkbookWelcomes(f.db, { cards: f.cards, transport: f.transport, dry: true })).toMatchObject({ checked: 0, sent: 0 });
     expect(f.mutations).toEqual([]);
     expect(f.cards.provider.find).not.toHaveBeenCalled();
@@ -209,7 +209,7 @@ describe("welcomes for test families (#804)", () => {
   });
   it("checks no test family's card with Stripe, so its cards cannot take the run's two reads", async () => {
     const f = testFamilyQueue();
-    const find = vi.fn(async () => null);
+    const find = vi.fn(async () => []);
     const cards: SavedCards = { store: { load: async () => null, choose: async () => { throw Error("Not used"); }, record: vi.fn() }, provider: { find, keepPlan: async () => {} } };
     expect(await runWorkbookWelcomes(f.db, { transport: f.transport, cards })).toMatchObject({ checked: 1 });
     expect(find).toHaveBeenCalledOnce();

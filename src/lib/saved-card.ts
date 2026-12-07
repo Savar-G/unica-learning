@@ -5,6 +5,11 @@ import type { PlanId } from "@/lib/site";
 // outage cannot hide it. Without the copy, the site asks Stripe, and a read that cannot finish is "unknown", never "no
 // card": an unknown answer must not open a second payment page. The store (card_setups) and the provider (Stripe) are
 // the seams: saved-card-server.ts holds Supabase and Stripe, saved-card-memory.ts holds both in memory for tests.
+//
+// UNI-360: a card is recorded only while the report it came from still offers the plan. The store's record asks the
+// report's purchase decision and writes under the same database locks (record_report_card_v1), so a region change in
+// another tab cannot land between the check and the write. A refused card is not recorded, and the store writes one
+// admin alert per Checkout Session (card_setup_alerts) for the team to follow up.
 
 /** One child's row of public.card_setups. */
 export interface CardRecord {
@@ -26,6 +31,10 @@ export interface CardEvidence {
   savedAt: string;
   /** The session's metadata: the customer's plan in Stripe follows it. */
   metadata: Record<string, string>;
+  /** The Checkout Session's id: one admin alert per session when the card is refused. */
+  session: string;
+  /** The session's SetupIntent id, for the team's follow-up in Stripe. */
+  setupIntent: string | null;
 }
 
 /** What the site can tell a parent: a card saved on this plan, no saved card, or that it could not tell. */
@@ -34,8 +43,20 @@ export type CardCheck = { state: "saved"; plan: PlanId } | { state: "absent" } |
 /** A plan click: a saved card, an unknown answer, a write that failed, or the unsaved row with this choice on it. */
 export type CardStart = CardCheck | { state: "failed" } | { state: "chosen"; row: CardRecord };
 
-/** What Stripe says about one row. */
-export type StripeAnswer = { state: "saved"; evidence: CardEvidence } | { state: "absent" } | { state: "unknown" };
+/**
+ * A card Stripe confirmed, as the site recorded it: a CardCheck, or `refused` when the report it was saved from no
+ * longer offers the plan, so nothing was recorded (UNI-360). The card stays in Stripe; the team has an alert.
+ */
+export type RecordedCard = CardCheck | { state: "refused" };
+
+/**
+ * What Stripe says about one row. `evidence`: the first card saved for it; `all`: every card saved for it, oldest
+ * first, so a refused older session cannot hide a newer one the site can record (UNI-360).
+ */
+export type StripeAnswer = { state: "saved"; evidence: CardEvidence; all: CardEvidence[] } | { state: "absent" } | { state: "unknown" };
+
+/** The store's answer to one record: saved (by this call or before it), or refused. */
+export type CardWrite = { state: "saved"; plan: PlanId; recorded: boolean } | { state: "refused"; alerted: boolean };
 
 /** A child's row, for the parent signed in: every read and write is filtered by both. */
 export interface CardKey {
@@ -59,19 +80,20 @@ export interface CardStore {
    */
   choose(key: CardKey, choice: CardChoice): Promise<CardRecord>;
   /**
-   * In one statement: marks the unsaved row with the evidence's ref and customer saved, at its time and on its plan
-   * when it has one. Returns that row after the write and whether this call marked it, or null when no row has that
-   * ref and customer. Throws when the write fails.
+   * Asks the report's purchase decision for the card and, under the same database locks, marks the unsaved row with
+   * the evidence's ref and customer saved (at its time, on its plan when it has one) when the report still offers the
+   * plan, or writes the session's one alert when it does not. A row saved before stays saved. Returns null when no row
+   * has that ref and customer. Throws when it cannot tell: a failed read or write, or a decision that kept changing.
    */
-  record(evidence: CardEvidence): Promise<{ row: CardRecord; recorded: boolean } | null>;
+  record(evidence: CardEvidence): Promise<CardWrite | null>;
 }
 
 export interface CardProvider {
   /**
-   * The first card saved for this row (its ref, on its customer), or null when a complete read finds none. Throws
-   * when it cannot tell: a failed or unfinished read, or a finished setup that it cannot match to the row.
+   * Every card saved for this row (its ref, on its customer), oldest first; empty when a complete read finds none.
+   * Throws when it cannot tell: a failed or unfinished read, or a finished setup that it cannot match to the row.
    */
-  find(row: { id: string; customer: string }): Promise<CardEvidence | null>;
+  find(row: { id: string; customer: string }): Promise<CardEvidence[]>;
   /** The customer's plan in Stripe follows the card it saved, for the subscription that starts when the first workbook arrives at your home. */
   keepPlan(evidence: CardEvidence): Promise<void>;
 }
@@ -86,10 +108,12 @@ export async function findSavedCard(row: { id: string; stripe_customer_id: strin
   // A row without a customer never reached the payment page.
   if (!row.stripe_customer_id) return { state: "absent" };
   try {
-    const evidence = await provider.find({ id: row.id, customer: row.stripe_customer_id });
-    if (!evidence) return { state: "absent" };
+    const all = await provider.find({ id: row.id, customer: row.stripe_customer_id });
+    if (!all.length) return { state: "absent" };
     // Proof for another row or customer says nothing about this one.
-    return evidence.ref === row.id && evidence.customer === row.stripe_customer_id ? { state: "saved", evidence } : { state: "unknown" };
+    if (all.some((e) => e.ref !== row.id || e.customer !== row.stripe_customer_id)) return { state: "unknown" };
+    const sorted = [...all].sort((a, b) => a.savedAt.localeCompare(b.savedAt));
+    return { state: "saved", evidence: sorted[0], all: sorted };
   } catch {
     return { state: "unknown" };
   }
@@ -106,24 +130,44 @@ export async function checkCard(key: CardKey, cards: SavedCards): Promise<CardCh
   if (!row) return { state: "absent" };
   if (row.card_saved_at) return { state: "saved", plan: row.plan };
   const answer = await findSavedCard(row, cards.provider);
-  return answer.state === "saved" ? recordSavedCard(answer.evidence, cards) : answer;
+  if (answer.state !== "saved") return answer;
+  const recorded = await recordFoundCards(answer.all, cards);
+  // A card the report no longer offers is not this child's saved card, and no second payment page may open for it.
+  return recorded.state === "refused" ? { state: "unknown" } : recorded;
 }
 
 /**
  * Stripe confirmed a card: the thank-you page, or a check that found it. The first record wins, and only that one
- * moves the customer's plan in Stripe. A record that cannot be written or read back is unknown.
+ * moves the customer's plan in Stripe. A card the report no longer offers is refused: nothing is recorded, the
+ * customer's plan in Stripe stays as it was, and the team has an alert. A record that cannot finish is unknown.
  */
-export async function recordSavedCard(evidence: CardEvidence, cards: SavedCards): Promise<CardCheck> {
-  let result: Awaited<ReturnType<CardStore["record"]>>;
+export async function recordSavedCard(evidence: CardEvidence, cards: SavedCards): Promise<RecordedCard> {
+  let result: CardWrite | null;
   try {
     result = await cards.store.record(evidence);
   } catch {
     return { state: "unknown" };
   }
-  if (!result?.row.card_saved_at) return { state: "unknown" };
+  if (!result) return { state: "unknown" };
+  if (result.state === "refused") return { state: "refused" };
   // The card is saved either way; a customer that keeps an old plan is for Savar to fix by hand.
   if (result.recorded) await cards.provider.keepPlan(evidence).catch(() => {});
-  return { state: "saved", plan: result.row.plan };
+  return { state: "saved", plan: result.plan };
+}
+
+/**
+ * Every card Stripe saved for one row, oldest first (recovery: the report's check, the plan click, the welcome sweep).
+ * Each is recorded in turn until one is saved, so an older session the report no longer offers cannot strand a newer
+ * one it does (UNI-360). Saved when one is; else unknown when any could not be told; else refused.
+ */
+export async function recordFoundCards(found: readonly CardEvidence[], cards: SavedCards): Promise<RecordedCard> {
+  let unknown = false;
+  for (const evidence of found) {
+    const recorded = await recordSavedCard(evidence, cards);
+    if (recorded.state === "saved") return recorded;
+    if (recorded.state !== "refused") unknown = true;
+  }
+  return unknown || !found.length ? { state: "unknown" } : { state: "refused" };
 }
 
 /**

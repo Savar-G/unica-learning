@@ -4,6 +4,8 @@
 // keeps Stripe's rules as the live provider reads them: the first card saved for the row's ref on its customer, and an
 // error when the customer has a finished setup for another ref. Every operation yields first, so two calls started
 // together interleave as two requests would; the check and the write after it happen together, as in one statement.
+// UNI-360: the record asks `offered` (the report's purchase decision, as the test sets it) inside that same step, as
+// record_report_card_v1 does under its locks, and a refused card adds one alert per Checkout Session.
 import type { CardEvidence, CardKey, CardRecord, SavedCards } from "@/lib/saved-card";
 
 /** A row of public.card_setups. */
@@ -22,9 +24,13 @@ const recordOf = ({ id, plan, price, stripe_customer_id, card_saved_at }: Memory
  * and Stripe's cards, so a test can change and check them. A new row gets the id "card-<n>". `customerPlans`: each
  * customer's plan in Stripe, as keepPlan left it.
  */
-export function memorySavedCards({ rows: initial = [], saved: cards = [] }: { rows?: MemoryCardRow[]; saved?: CardEvidence[] } = {}) {
+export function memorySavedCards({ rows: initial = [], saved: cards = [], offered = () => true }: {
+  rows?: MemoryCardRow[]; saved?: CardEvidence[]; offered?: (evidence: CardEvidence) => boolean;
+} = {}) {
   const rows = initial.map((r) => ({ ...r }));
   const saved = [...cards];
+  /** card_setup_alerts: one per Checkout Session. */
+  const alerts: { session: string; ref: string }[] = [];
   const customerPlans = new Map<string, string>();
   const calls: Record<Operation, number> = { load: 0, choose: 0, record: 0, find: 0, keepPlan: 0 };
   let next = rows.length;
@@ -69,18 +75,23 @@ export function memorySavedCards({ rows: initial = [], saved: cards = [] }: { ro
         await begin("record");
         const row = rows.find((r) => r.id === evidence.ref && r.stripe_customer_id === evidence.customer);
         if (!row) return answer("record", null);
-        if (row.card_saved_at) return answer("record", { row: recordOf(row), recorded: false });
+        if (row.card_saved_at) return answer("record", { state: "saved" as const, plan: row.plan, recorded: false });
+        if (!offered(evidence)) {
+          const alerted = !alerts.some((a) => a.session === evidence.session);
+          if (alerted) alerts.push({ session: evidence.session, ref: evidence.ref });
+          return answer("record", { state: "refused" as const, alerted });
+        }
         Object.assign(row, { card_saved_at: evidence.savedAt, ...evidence.savedFor });
-        return answer("record", { row: recordOf(row), recorded: true });
+        return answer("record", { state: "saved" as const, plan: row.plan, recorded: true });
       },
     },
     provider: {
       async find({ id, customer }) {
         await begin("find");
         const onCustomer = saved.filter((c) => c.customer === customer);
-        const first = onCustomer.filter((c) => c.ref === id).sort((a, b) => a.savedAt.localeCompare(b.savedAt))[0];
-        if (!first && onCustomer.length) throw new Error("A finished card setup does not match the row");
-        return answer("find", first ?? null);
+        const mine = onCustomer.filter((c) => c.ref === id).sort((a, b) => a.savedAt.localeCompare(b.savedAt));
+        if (!mine.length && onCustomer.length) throw new Error("A finished card setup does not match the row");
+        return answer("find", mine);
       },
       async keepPlan(evidence) {
         await begin("keepPlan");
@@ -94,6 +105,7 @@ export function memorySavedCards({ rows: initial = [], saved: cards = [] }: { ro
     ...cardsSeam,
     rows,
     saved,
+    alerts,
     customerPlans,
     calls,
     fail,

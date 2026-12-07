@@ -34,7 +34,7 @@ describe("a Checkout Session as proof of a saved card", () => {
   it("is a finished setup whose SetupIntent succeeded, on the plan and price of its metadata, at its start", () => {
     expect(checkoutEvidence(session())).toEqual({
       ref: "card-a", customer: "cus_1", savedFor: { plan: "one", price: 99 }, savedAt: "2026-10-15T18:00:00.000Z",
-      metadata: { ref: "card-a", plan: "one", price: "99", source: "report" },
+      metadata: { ref: "card-a", plan: "one", price: "99", source: "report" }, session: "cs_1", setupIntent: "seti_1",
     });
   });
 
@@ -77,6 +77,8 @@ describe("Stripe as the card provider", () => {
     ]);
     const answer = await findSavedCard(ROW, stripeCardProvider(stripe.client));
     expect(answer).toMatchObject({ state: "saved", evidence: { savedAt: "2026-10-15T18:00:00.000Z" } });
+    // UNI-360: every card saved for the row, oldest first, so recovery can pass a refused one for a later one.
+    expect(answer.state === "saved" && answer.all.map((e) => e.session)).toEqual(["cs_old", "cs_new"]);
     expect(stripe.list).toHaveBeenCalledTimes(2);
     expect(stripe.list.mock.calls[0][0]).toEqual({ customer: "cus_1", limit: 100, expand: ["data.setup_intent"] });
     expect(stripe.list.mock.calls[1][0]).toMatchObject({ starting_after: "cs_new" });

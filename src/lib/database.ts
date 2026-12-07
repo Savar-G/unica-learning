@@ -235,6 +235,26 @@ type Functions = {
     };
     Returns: Json;
   };
+  // TODO(UNI-360): Deferred regeneration. Generated types cannot include a migration that is not applied yet. After the live apply
+  // of 20261207050000_card_offer_recheck.sql, run npm run db:types and delete these four signatures (the generated ones replace
+  // them; record_report_card_v1's nullable arguments then move to NullArgs).
+  record_report_card_v1: {
+    Args: {
+      p_card: string; p_customer: string; p_saved_at: string; p_plan: string | null; p_price: number | null;
+      p_session: string; p_setup_intent: string | null; p_offered: boolean; p_detail: string | null;
+      p_attempt: string | null; p_report_only: boolean | null; p_check_region: boolean; p_country: string | null; p_province: string | null;
+    };
+    Returns: Json;
+  };
+  admin_card_setup_alerts: {
+    Args: { p_with_tests?: boolean };
+    Returns: {
+      alert_id: string; alert_at: string; alert_parent: string; alert_child: string; alert_card: string; parent_name: string; child_name: string;
+      session_id: string; setup_intent: string | null; alert_reason: string; alert_detail: string | null; alert_resolved_at: string | null;
+    }[];
+  };
+  admin_resolve_card_setup_alert: { Args: { p_id: string }; Returns: boolean };
+  admin_health_v2: { Args: { p_with_tests?: boolean }; Returns: Fns["admin_health_v1"]["Returns"] };
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };
