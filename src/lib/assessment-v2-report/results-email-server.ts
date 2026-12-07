@@ -108,7 +108,7 @@ async function prepareResults(db: DB, owner: ResultsEmailOwner, now: () => numbe
       attempt: { result: attempt.result, grade: attempt.grade, levels: pins, topicTitles: { ...topicTitles, ...extraTitles } },
       planning, questions: new Map(), childName: child.firstName,
       regionLabel: null,
-      dateLabel: formatInZone(attempt.completedAt, familyZone({ timeZone: child.timeZone, postal: child.postal, province: child.province }), { dateStyle: "long" }),
+      dateLabel: formatInZone(attempt.completedAt, familyZone({ timeZone: child.timeZone, postal: child.postal, country: child.country, subdivision: child.subdivision, province: child.province }), { dateStyle: "long" }),
       schoolGrade: schoolGradeLabel(attempt.grade, child.subdivision),
       subdivision: child.subdivision, dashboardHref: links.dashboard, startPlanHref: null, callHref: links.call,
     });

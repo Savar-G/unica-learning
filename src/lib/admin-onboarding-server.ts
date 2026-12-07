@@ -2,7 +2,7 @@ import "server-only";
 import type { AdminSession } from "@/lib/admin-store";
 import { notIn } from "@/lib/admin-test-families";
 import type { TestFamilies } from "@/lib/admin-test-families";
-import { familyProvince } from "@/lib/family-time";
+import { oldestChildRegion } from "@/lib/family-time";
 import { onboardingCheckIns, type OnboardingCheckInLoad } from "@/lib/admin-onboarding";
 
 /** Independent of card-list pagination, using the admin's session and existing admin-only reads. */
@@ -39,7 +39,7 @@ export async function loadOnboardingCheckIns(admin: AdminSession, tests: Pick<Te
       const chunk = ids.slice(i, i + 100);
       const [parents, children, cards] = await Promise.all([
         allRows(admin.db.rpc("admin_parents").select("id,name,email,postal,time_zone").in("id", chunk).order("id")),
-        allRows(admin.db.rpc("admin_children").select("id,parent_id,first_name,province,created_at").in("parent_id", chunk).order("created_at").order("id")),
+        allRows(admin.db.rpc("admin_children").select("id,parent_id,first_name,province,country,subdivision,created_at").in("parent_id", chunk).order("created_at").order("id")),
         allRows(admin.db.rpc("admin_card_setups").select("id,child_id,parent_id").in("parent_id", chunk).order("id")),
       ]);
       for (const start of starts.filter((s) => chunk.includes(s.parent_id))) {
@@ -49,7 +49,7 @@ export async function loadOnboardingCheckIns(admin: AdminSession, tests: Pick<Te
         if (!parent || !child || !start.finished_at) continue;
         rows.push({ cardId: start.card_setup_id, parentId: parent.id, childId: child.id, parentName: parent.name, childName: child.first_name,
           email: parent.email, finishedAt: start.finished_at,
-          location: { timeZone: parent.time_zone, postal: parent.postal, province: familyProvince(children.filter((c) => c.parent_id === parent.id)) } });
+          location: { timeZone: parent.time_zone, postal: parent.postal, ...oldestChildRegion(children.filter((c) => c.parent_id === parent.id)) } });
       }
     }
     return { rows: onboardingCheckIns(rows, now), unavailable: false };

@@ -3,7 +3,8 @@ import { nextBook } from "@/lib/next-book";
 
 export interface PauseBook { id: string; number: number; shippedAt: string; deliveredAt: string | null }
 export interface PausePlan { id: string; kind: "trial" | "paid"; chargeAt: string }
-export interface PauseLocation { timeZone: string | null; postal: string | null; province: string | null }
+/** country and subdivision are absent from quotes built before UNI-361; admit_plan_pause then uses the v1 province rule. */
+export interface PauseLocation { timeZone: string | null; postal: string | null; province: string | null; country?: string | null; subdivision?: string | null }
 export interface PauseQuote {
   location?: PauseLocation;
   weeks: number; year: number; used: number; subscription: string; kind: "trial" | "paid";

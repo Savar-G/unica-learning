@@ -38,7 +38,7 @@ import { READABLE_DRAFT_VERSIONS, type DraftRendering, type RenderProblem, type 
 import { readPaged, RUN_COLUMNS, runFromRow, type RunSolve, type WorkbookRun } from "@/lib/workbook-run-record";
 import { summarizeAiCalls, type AiCallSummary } from "@/lib/workbook-ai";
 import { workerOnline } from "@/lib/workbook-worker";
-import { familyProvince, familyZone, type FamilyZone } from "@/lib/family-time";
+import { familyZone, oldestChildRegion, type FamilyZone } from "@/lib/family-time";
 import { firstDelivery, type DeliveryReceipt } from "@/lib/workbook-delivery";
 import { deliveredTimes, workbookDeliveryStore } from "@/lib/workbook-delivery-store";
 import { notIn } from "@/lib/admin-test-families";
@@ -701,8 +701,8 @@ export async function getWorkbook(a: AdminSession, id: string): Promise<Workbook
     workbookDeliveryStore(a.db).receipt(workbook.id),
     a.db.rpc("admin_parents").select("time_zone, postal").eq("id", workbook.parentId)
       .then((r) => must<{ time_zone: string | null; postal: string | null }[]>(r, "delivery family")),
-    a.db.rpc("admin_children").select("id, province, created_at").eq("parent_id", workbook.parentId)
-      .then((r) => must<{ id: string; province: string; created_at: string }[]>(r, "family province")),
+    a.db.rpc("admin_children").select("id, province, country, subdivision, created_at").eq("parent_id", workbook.parentId)
+      .then((r) => must<{ id: string; province: string; country: string | null; subdivision: string | null; created_at: string }[]>(r, "family province")),
   ]);
   if (signed.error) console.error("[admin] workbook images sign failed", signed.error.message);
   const images: Record<string, string> = {};
@@ -711,7 +711,7 @@ export async function getWorkbook(a: AdminSession, id: string): Promise<Workbook
   const mine = shipped.find((w) => w.id === workbook.id);
   const firstShipped = !!mine && shipped.every((w) => w.id === workbook.id || at(w) > at(mine));
   const parent = parents[0];
-  const deliveryZone = delivery?.timeZone ?? familyZone({ timeZone: parent?.time_zone, postal: parent?.postal, province: familyProvince(familyChildren) });
+  const deliveryZone = delivery?.timeZone ?? familyZone({ timeZone: parent?.time_zone, postal: parent?.postal, ...oldestChildRegion(familyChildren) });
   return { workbook, delivery, deliveryZone, child: children[0] ?? null, images, audit, runId: runs[0]?.id ?? null, firstShipped };
 }
 

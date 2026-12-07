@@ -52,7 +52,10 @@ export interface ReportRecord {
   child: { firstName: string } | null;
   /** Present in database reads. Optional for older stored/demo inputs. */
   postal?: string | null;
+  /** The oldest child's v1 province, country and subdivision: the family zone fallback (UNI-361). */
   familyProvince?: string | null;
+  familyCountry?: string | null;
+  familySubdivision?: string | null;
   timeZone?: string | null;
 }
 
@@ -281,7 +284,7 @@ export async function loadReportView(reader: ReportReader, id: string): Promise<
       id: row.id,
       childName: row.child.firstName,
       province: row.assessment.province,
-      timeZone: familyZone({ timeZone: row.timeZone, postal: row.postal, province: row.familyProvince }),
+      timeZone: familyZone({ timeZone: row.timeZone, postal: row.postal, country: row.familyCountry, subdivision: row.familySubdivision, province: row.familyProvince }),
       completedAt: row.assessment.completedAt,
       questions: row.questions,
       minutes: row.minutes,

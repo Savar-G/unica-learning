@@ -5,7 +5,7 @@ import {
   type AreaAnswer, type AreaLabel, type Attempt, type Grade, type Level, type ReportModel, type ReportedStrand, type SkillMark, type SkillTestResult, type StandardSkillState,
 } from "@/lib/assessment";
 import { childStage, type StageView, type TabSwitches, type TestFact } from "@/lib/child-stage";
-import { addDays, addMonths, familyZone, formatCalendarDate, localDateTime, localDay, localMonth, weekStartFor, type FamilyZone } from "@/lib/family-time";
+import { addDays, addMonths, childRegionFallback, familyZone, formatCalendarDate, localDateTime, localDay, localMonth, weekStartFor, type FamilyZone } from "@/lib/family-time";
 import { homeStory } from "@/lib/home-highlights";
 import { capitalName, plainSkillName } from "@/lib/skill-name";
 import type { LearningRow } from "@/lib/learning-style";
@@ -37,8 +37,9 @@ export interface ChildRecord {
   id: string;
   firstName: string;
   grade: Grade;
-  /** For the family's time zone only (src/lib/family-time.ts). */
+  /** For the family's time zone only (src/lib/family-time.ts): the v1 province and the UNI-346 region. */
   province: string | null;
+  country?: string | null; subdivision?: string | null;
 }
 /** One try at the test. `answeredAll` is needed: a test with every answer in never expires. */
 export type TestRecord = Attempt & { childId: string };
@@ -281,8 +282,8 @@ export async function readWorkbooks(reader: ParentViewReader, childId: string, n
     readChild(reader, childId, now), reader.children(), reader.family(), reader.shippedWorkbooks(), reader.deliveries(), reader.deliveryCorrections(), reader.dispatches(),
   ]);
   if (!child || !child.tabs.includes("workbooks")) return null;
-  // The reader gives the children oldest first, so the first one's province is the family's fallback.
-  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, province: children[0]?.province ?? null });
+  // The reader gives the children oldest first, so the first one's region is the family's fallback.
+  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, ...childRegionFallback(children[0]) });
   const day = (at: string | null) => (at === null ? null : localDay(at, zone));
   const books = workbooks.filter((w) => w.childId === child.id).sort((a, b) => b.number - a.number);
   const newest = books[0] ?? null;
@@ -503,7 +504,7 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
     reader.savedScans(), reader.deliveries(), reader.deliveryCorrections(),
   ]);
   if (!child || !child.tabs.includes("overview")) return null;
-  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, province: children[0]?.province ?? null });
+  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, ...childRegionFallback(children[0]) });
   const today = localDay(now, zone);
 
   const latest = tests
@@ -735,7 +736,7 @@ export async function readProgress(reader: ParentViewReader, childId: string, no
   ]);
   if (markingFailed) return { child, progress: null, unavailable: true };
   if (!marking || marking.skillMarks.length === 0) return { child, progress: null, unavailable: false };
-  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, province: children[0]?.province ?? null });
+  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, ...childRegionFallback(children[0]) });
   const own = tests.filter((t) => t.childId === child.id && t.status === "completed" && t.completedAt !== null);
   const latest = own.reduce<TestRecord | null>((best, t) => (!best || t.completedAt! > best.completedAt! ? t : best), null);
   const first = own.reduce<TestRecord | null>((best, t) => (!best || t.completedAt! < best.completedAt! ? t : best), null);
@@ -805,7 +806,7 @@ export async function readMonthlySummary(reader: ParentViewReader, childId: stri
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
   const [child, children, family] = await Promise.all([readChild(reader, childId, now), reader.children(), reader.family()]);
   if (!child || !child.tabs.includes("overview")) return null;
-  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, province: children[0]?.province ?? null });
+  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, ...childRegionFallback(children[0]) });
   const first = await readFirstDeliveryMonth(reader, child.id, zone);
   if (first === null || month < first || month >= localMonth(now, zone)) return null;
   const inMonth = (at: string | number) => localMonth(at, zone) === month;
