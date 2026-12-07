@@ -14,11 +14,13 @@ import { topicNames, type ReportState } from "@/lib/report-wording";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import { reportCardView, schoolGradeLabel } from "./card-view";
 import { supabaseV2ChildReader } from "./child-reader";
-import { buildReportPlanning } from "./planning";
+import { buildReportPlanning, reportPlanningMode, unresolvedFloorStart } from "./planning";
 import { reportPlanningData } from "./planning-data";
 import { renderResultsEmail } from "./results-email";
+import { isCurrentPlacementRange } from "@/lib/assessment-v2-attempt/live-levels";
 import { readReportRetake } from "./rush-server";
 import { supabaseTopicTitles, titledSnapshotIds } from "./topic-titles";
+import { floorRecommendation, liveFloorOf } from "./view";
 
 type DB = SupabaseClient<Database>;
 export interface ResultsEmailOwner { attemptId: string; parentId: string; childId: string }
@@ -93,26 +95,37 @@ async function prepareResults(db: DB, owner: ResultsEmailOwner, now: () => numbe
     const readTitles = supabaseTopicTitles(db);
     const baseline = titledSnapshotIds(attempt.result, pins);
     const extras = titledSnapshotIds(attempt.result, pins, true).filter((id) => !baseline.includes(id));
-    const [topicTitles, extraTitles, key] = await Promise.all([
+    const [topicTitles, extraTitles, key, latest] = await Promise.all([
       readTitles(baseline),
       readTitles(extras).catch(() => ({})),
       booking ? reportEventKey(db, parentId, attemptId) : null,
+      attempt.result.status === "clear" && isCurrentPlacementRange(attempt.rules.liveLevels)
+        ? readReportRetake(db, parentId, attemptId).catch(() => null) : null,
     ]);
     links.call = key ? `${origin}/r/call?key=${key}` : booking;
 
+    const floor = liveFloorOf(attempt.result.start, attempt.rules.liveLevels);
+    const mode = reportPlanningMode(floor, attempt.reportOnly);
     const planning = await buildReportPlanning(reportPlanningData(db, supabaseBankStore(db), (childOwner) => hasActivePlan(db, childOwner, now)), {
       attemptId, parentId, childId, result: attempt.result, pins, topicTitles, schoolGrade: attempt.grade, postal: child.postal,
-    });
+    }, mode);
     if (planning.enrolment === null) return null;
-    card = reportCardView({
-      attempt: { result: attempt.result, grade: attempt.grade, levels: pins, topicTitles: { ...topicTitles, ...extraTitles } },
+    const view = reportCardView({
+      attempt: { result: attempt.result, grade: attempt.grade, levels: pins, liveLevels: attempt.rules.liveLevels, higherLevelsComing: latest?.latest === attemptId, topicTitles: { ...topicTitles, ...extraTitles } },
       planning, questions: new Map(), childName: child.firstName,
       regionLabel: null,
       dateLabel: formatInZone(attempt.completedAt, familyZone({ timeZone: child.timeZone, postal: child.postal, country: child.country, subdivision: child.subdivision, province: child.province }), { dateStyle: "long" }),
       schoolGrade: schoolGradeLabel(attempt.grade, child.subdivision),
       subdivision: child.subdivision, dashboardHref: links.dashboard, startPlanHref: null, callHref: links.call,
     });
-    if (!card) return null;
+    if (!view) return null;
+    const unresolvedStart = unresolvedFloorStart(floor, planning, attempt.reportOnly, mode);
+    card = unresolvedStart ? {
+      ...view,
+      emailComparison: floorRecommendation(unresolvedStart, attempt.result.status),
+      emailPlacementDetails: [],
+      reach: view.reach ? { ...view.reach, start: null } : null,
+    } : view;
     state = card.state;
     v2Book = planning.enrolment === "v2-book";
     const row = card.found.strong[0];

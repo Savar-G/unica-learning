@@ -7,7 +7,7 @@ interface ResultsEmailInput {
   parentName: string | null;
   state: ReportState;
   facts: EmailFacts;
-  card: Pick<ReportCardView, "placement" | "found" | "reach" | "emailComparison"> | null;
+  card: Pick<ReportCardView, "placement" | "found" | "reach" | "emailHeadline" | "emailComparison" | "emailPlacementDetails"> | null;
   strength: TopicName | null;
   links: { report: string; retake: string; dashboard: string; call: string };
 }
@@ -26,11 +26,10 @@ export function renderResultsEmail({ childName, parentName, state, facts, card, 
   const clear = state.status === "clear";
   const subject = fill(rushed ? "email.subjectRushed" : "email.subject", { child });
   if (!subject) return null;
-  const headline = !rushed && !clear ? fill("email.headline", { child, level: card?.placement.level }) : null;
   const lines = textLines(rushed
     ? [fill(facts.retakeAvailable ? "rushed.body" : "rushed.bodyNoRetake", { child })]
-    : clear ? [card?.emailComparison]
-    : [headline, card?.emailComparison, strength && fill("email.strength", { strength }),
+    : clear ? [card?.emailHeadline, card?.emailComparison, ...(card?.emailPlacementDetails ?? [])]
+    : [card?.emailHeadline, card?.emailComparison, ...(card?.emailPlacementDetails ?? []), strength && fill("email.strength", { strength }),
       card?.found.cause, card?.reach?.start, card?.placement.foundations]);
   if (!lines.length) return null;
 
@@ -62,5 +61,7 @@ export function renderResultsEmail({ childName, parentName, state, facts, card, 
     ...buttons.map(({ label, href }, index) => link(label, href, index === 0)),
     callHtml,
   ].filter(Boolean).map((content) => `<p style="margin:0 0 14px">${content}</p>`).join("")}</td></tr>`;
-  return { subject, text, html: emailDocument({ title: subject, preview: lines[0], body, footer }) };
+  // The floor placement can be a heading fragment. Reuse the approved subject for the inbox preview.
+  const preview = !rushed && !clear && card?.emailHeadline === null ? subject : lines[0];
+  return { subject, text, html: emailDocument({ title: subject, preview, body, footer }) };
 }

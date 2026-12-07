@@ -17,12 +17,12 @@ export function reportEmail(view: V2ReportView, origin: string): { subject: stri
   const name = view.childName;
   const subject = name ? `${name}'s math placement report` : "Your child's math placement report";
   const intro = name ? `Here is ${name}'s math placement report.` : "Here is your child's math placement report.";
-  const summary = reportSummary(view);
+  const summary = [...reportSummary(view), view.emailGapLine].filter((line): line is string => Boolean(line));
   const button = "Open the report";
   const after = "The report is saved to your account. Open it to see every level the test checked and what to do next.";
   const footer = { why: "You get this email because you saved the math placement report to your account." };
   const lines = ["Hi,", intro, ...summary, `${button}:`, url, after, emailSignatureText(), emailFooterText(footer)];
-  const html = emailDocument({ title: subject, preview: summary[0], footer, body: `<tr><td style="padding:0 24px">
+  const html = emailDocument({ title: subject, preview: intro, footer, body: `<tr><td style="padding:0 24px">
 <p style="margin:0 0 20px">Hi,</p>
 <p>${esc(intro)}</p>
 <p style="margin:0 0 16px;padding:12px 16px;background:#f6f4f1;border-radius:6px">${summary.map(esc).join("<br>")}</p>

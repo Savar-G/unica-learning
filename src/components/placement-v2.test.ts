@@ -46,11 +46,12 @@ let forms: Form[];
 let claims: ((call: Call) => Promise<Response> | Response)[];
 let previews: ((call: Call) => Promise<Response> | Response)[];
 
-/** The nameless report input the token preview answers (a Clear: the report card draws it without levels or gaps). */
+/** The nameless top-pass report input returned by the token preview. */
 const PREVIEW_INPUT = {
   attemptId: ID, grade: 5, regionLabel: "British Columbia", completedAt: "2026-12-04T19:00:00Z", answeredCount: 20, minutes: 9, reportOnly: false,
-  result: { rulesVersion: "test", status: "clear", start: null, cutStep: null, rootCauseStatus: "none", gapTopics: [], levelEvidence: [], topicStates: [], levels: [], answers: [] },
-  levels: [], topicTitles: {},
+  result: { rulesVersion: "test", status: "clear", start: null, cutStep: null, rootCauseStatus: "none", gapTopics: [], levelEvidence: [], topicStates: [],
+    levels: [{ levelId: "l8", passed: true, by: "probe" }], answers: [] },
+  levels: [{ levelId: "l8", levelName: "8" }], liveLevels: { lower: 3, upper: 8 }, higherLevelsComing: true, topicTitles: {},
 };
 const FACTS_URL = `/api/assessment-v2/attempts/${ID}/facts`;
 const FACTS_LIMIT = 120_000;
@@ -1599,7 +1600,9 @@ describe("the parent after the test (UNI-345)", () => {
     claims.push(() => json({ error: "parent_name_required" }, 409));
     await goalAnswers();
     expect(banner()).toContain("Asha's report is below.");
-    expect(text()).toContain("Asha cleared the top of this math test.");
+    expect(text()).toContain("Math placement");
+    expect(text()).toContain("Passed Level 8.");
+    expect(text()).toContain("Asha passed the highest level checked in this test. Higher levels are coming soon.");
     const name = host.querySelector<HTMLInputElement>('input[autocomplete="name"]')!;
     await type(name, "Priya");
     await click("Save the report →");
@@ -1650,7 +1653,9 @@ describe("the parent after the test (UNI-345)", () => {
     claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
     await goalAnswers();
     expect(banner()).toContain("Asha's report is below.");
-    expect(text()).toContain("Asha cleared the top of this math test.");
+    expect(text()).toContain("Math placement");
+    expect(text()).toContain("Passed Level 8.");
+    expect(text()).toContain("Asha passed the highest level checked in this test. Higher levels are coming soon.");
     claims.push(() => json({ error: "saved_child_unavailable", message }, 409));
     await act(async () => childRadio(1).click());
     await click("Save the report →");

@@ -174,6 +174,7 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
             </span>}
           </div>
           {placement.subline && <p className="report-v2-placement-subline">{placement.subline}</p>}
+          {placement.schoolLine && <p className="report-v2-comparison">{placement.schoolLine}</p>}
           {placement.clearLine && <p className="report-v2-comparison">{placement.clearLine}</p>}
           {placement.foundations && <p className="report-v2-comparison">{placement.foundations}</p>}
         </div>

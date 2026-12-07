@@ -25,6 +25,7 @@ export type ReportPlanEvent = "report_plan_failed" | "report_plan_busy" | "repor
 export type ReportEnrolment = "none" | "existing" | "v2-book";
 
 export interface ReportPlanningStore {
+  readSavedPlan(input: ReportPlanningInput): Promise<Workbook1Plan | null>;
   state(input: ReportPlanningInput): Promise<{ enrolment: ReportEnrolment; committed: CommittedStart | null }>;
   /** Reuse a saved plan or claim the attempt before building. A concurrent read can use the fallback while it runs. */
   planOnce(input: ReportPlanningInput, build: () => Promise<Workbook1Plan | null>, current?: (plan: Workbook1Plan) => boolean): Promise<
@@ -62,7 +63,24 @@ export interface ReportPlanning {
   liveSnapshotMatches: boolean;
 }
 
-export async function buildReportPlanning(store: ReportPlanningStore, input: ReportPlanningInput): Promise<ReportPlanning> {
+type PlanningMode = "full" | "saved-start" | "retain-start";
+
+export function reportPlanningMode(floor: string | null, reportOnly: boolean, savedStartOnly = false): PlanningMode {
+  if (savedStartOnly || (floor !== null && reportOnly)) return "saved-start";
+  return floor === null ? "full" : "retain-start";
+}
+
+export function unresolvedFloorStart(
+  floor: string | null, planning: ReportPlanning | undefined, reportOnly: boolean, mode: PlanningMode,
+): string | null {
+  if (reportOnly) return planning?.workbook1?.stillStarts ? null : floor;
+  return !planning?.workbook1 && (mode === "saved-start" || planning?.enrolment === "none") ? floor : null;
+}
+
+/** Read saved starts without claiming a plan when the caller selects a read-only mode. */
+export async function buildReportPlanning(
+  store: ReportPlanningStore, input: ReportPlanningInput, mode: PlanningMode = "full",
+): Promise<ReportPlanning> {
   const { result, pins, schoolGrade } = input;
   const workingLevelName = result.status === "clear" ? null : pins.find(({ levelId }) => result.workingLevel === levelId)?.levelName ?? null;
   let fallback: ReportStart | null = null;
@@ -80,6 +98,8 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
     store.report("report_plan_failed");
   }
 
+  const canPlan = mode === "full" || (mode === "retain-start" && (!committed || committed.fromAttempt));
+
   if (result.status !== "clear") {
     const parts = topicCodeParts(attemptStart?.topicId);
     const title = attemptStart && input.topicTitles[attemptStart.topicId]?.trim();
@@ -91,8 +111,19 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
       };
     }
 
+    if (!canPlan && enrolment === "none" && committed) {
+      try {
+        const saved = await store.readSavedPlan(input);
+        if (saved?.start.levelId === committed.levelId && saved.books[0]?.sheets[0]?.sheetId === committed.sheetId) {
+          plan = saved;
+        }
+      } catch {
+        store.report("report_plan_failed");
+      }
+    }
+
     try {
-      if (enrolment === "none") {
+      if (enrolment === "none" && (canPlan || committed)) {
         const levelId = committed?.levelId ?? attemptStart?.levelId;
         // Keep an already saved plan readable when the live catalogue cannot be read.
         let liveReadOk = true;
@@ -115,28 +146,30 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
           if (committed) committedTopic = fallback;
         }
 
-        const requestedStart = committed ?? attemptStart;
-        if (notLive) {
-          // A read error of the saved plan is still a failure (caught below).
-          if (store.savedPlan) plan = await store.savedPlan(input);
-          else {
-            const saved = await store.planOnce(input, async () => null);
-            if (saved.status === "ready") plan = saved.plan;
+        if (canPlan) {
+          const requestedStart = committed ?? attemptStart;
+          if (notLive) {
+            // A read error of the saved plan is still a failure (caught below).
+            if (store.savedPlan) plan = await store.savedPlan(input);
+            else {
+              const saved = await store.planOnce(input, async () => null);
+              if (saved.status === "ready") plan = saved.plan;
+            }
           }
-        }
-        const stored = notLive ? null : await store.planOnce(input, async () => {
-          if (!level || !requestedStart) return null;
-          const read = validateSnapshot(await store.snapshot(level.snapshotId));
-          if (!read.ok || read.snapshot.level.id !== level.levelId) return null;
-          return planWorkbook1({
-            childId: input.childId, snapshot: read.snapshot, snapshotHash: level.hash,
-            start: requestedStart, postal: input.postal,
-            interests: read.snapshot.stories ? await store.interests(input) : [],
+          const stored = notLive ? null : await store.planOnce(input, async () => {
+            if (!level || !requestedStart) return null;
+            const read = validateSnapshot(await store.snapshot(level.snapshotId));
+            if (!read.ok || read.snapshot.level.id !== level.levelId) return null;
+            return planWorkbook1({
+              childId: input.childId, snapshot: read.snapshot, snapshotHash: level.hash,
+              start: requestedStart, postal: input.postal,
+              interests: read.snapshot.stories ? await store.interests(input) : [],
+            });
           });
-        });
-        if (stored?.status === "ready") plan = stored.plan;
-        if (stored?.status === "busy") store.report("report_plan_busy");
-        failed = !liveReadOk || stored?.status === "failed";
+          if (stored?.status === "ready") plan = stored.plan;
+          if (stored?.status === "busy") store.report("report_plan_busy");
+          failed = !liveReadOk || stored?.status === "failed";
+        }
       }
     } catch {
       failed = true;
@@ -148,7 +181,7 @@ export async function buildReportPlanning(store: ReportPlanningStore, input: Rep
     }
   }
 
-  // A saved start that cannot be matched to a live topic hides the line rather than naming this test's topic.
+  // Without a matching saved plan or live topic, leave the committed start unnamed.
   const start = plan?.start ?? (committed ? committedTopic : fallback);
   if (attemptStart && result.status !== "clear" && enrolment === "none" && !start) store.report("report_text_missing");
   const topicsByLevel = new Map(levels.map(({ levelName, topics }) => [levelName, topics.map(({ code, title }) => ({ code, title }))]));

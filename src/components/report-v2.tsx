@@ -48,7 +48,7 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
         </dl>
       </header>
       <section className={`rpt-overall rpt-v2-overall is-${view.verdict}`} aria-labelledby="rpt-level">
-        <p className="eyebrow">Overall</p>
+        <p className="eyebrow">{view.status === "clear" ? "Math placement" : "Overall"}</p>
         <h2 id="rpt-level">{view.headline}</h2>
         <p className="rpt-verdict">{view.subline}</p>
         {view.earlySignNote && <p className="rpt-def"><b>An early sign.</b> {view.earlySignNote}</p>}

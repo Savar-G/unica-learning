@@ -5,7 +5,7 @@ import { buildBook, planBook, wholeBook } from "@/lib/workbook-v2/build/build-bo
 import { factsSnapshotFile, inventedSnapshotFile } from "@/lib/workbook-v2/testing/sample";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { V2_QR_TOKEN } from "@/lib/workbook-v2-publish/input";
-import { projectionMonths, reportPath } from "./path";
+import { goalMonthsOf, projectionMonths, reportPath } from "./path";
 import { buildReportPlanning, type ReportPlanningInput, type ReportPlanningStore } from "./planning";
 import { planWorkbook1, previewBookId, previewQrText, type ReportStart, type Workbook1Plan } from "./workbook-plan";
 
@@ -47,6 +47,7 @@ function store() {
     snapshot: vi.fn<ReportPlanningStore["snapshot"]>(async () => raw),
     interests: vi.fn(async () => []),
     report: vi.fn(),
+    readSavedPlan: vi.fn(async () => null),
   } satisfies ReportPlanningStore;
   return deps;
 }
@@ -359,4 +360,17 @@ describe("report goal and path", () => {
       workingLevelName: "12", schoolGrade: 12, start: start("12", 20), showProjection: true, topicsByLevel: byLevel,
     })).toMatchObject({ afterGoal: [], stopsAt: "Calc 1", stretchTopics: 1 });
   });
+});
+
+
+it("estimates a floor start through the whole gap to the goal, within the pace rule", () => {
+  const start = { code: "3-1", title: "Whole numbers", levelId: "level-3", levelName: "3", index: 1, total: 20 };
+  const family = { workingLevelName: "3", schoolGrade: 5, start, showProjection: true };
+  const complete = new Map(["3", "4", "5"].map(level => [level, topicsOf(level)]));
+  const path = reportPath({ ...family, topicsByLevel: complete });
+  expect(path.months).toBe(3);
+  expect(goalMonthsOf(path, start)).toBe(5);
+  const missingGrade = new Map([["3", topicsOf("3")], ["5", topicsOf("5")]]);
+  expect(goalMonthsOf(reportPath({ ...family, topicsByLevel: missingGrade }), start)).toBeNull();
+  expect(goalMonthsOf(reportPath({ ...family, schoolGrade: 6, topicsByLevel: complete }), start)).toBeNull();
 });

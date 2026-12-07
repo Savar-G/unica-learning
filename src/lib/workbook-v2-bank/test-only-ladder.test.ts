@@ -95,6 +95,7 @@ describe("a placement test on levels frozen for the test only", () => {
     const planOnce = vi.fn<ReportPlanningStore["planOnce"]>(async () => ({ status: "failed" }));
     const savedPlan = vi.fn<NonNullable<ReportPlanningStore["savedPlan"]>>(async () => null);
     const planningStore: ReportPlanningStore = {
+      readSavedPlan: async () => null,
       state: async () => ({ enrolment: "none", committed: null }),
       planOnce,
       savedPlan,
