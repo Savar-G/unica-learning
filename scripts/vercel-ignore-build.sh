@@ -50,6 +50,7 @@ fi
 needs_build=""
 while IFS= read -r file; do
   case "$file" in
+    docs/workbook-v2-levels/*) needs_build="$file"; break ;;
     .design/*|.design-sync/*|docs/*|.claude/*|.agents/*|skills-lock.json|.github/*|scripts/*|supabase/*|worker/*|data/curriculum/*) ;;
     src/lib/reference-kit/*|src/lib/reference-method/*|src/lib/reference-record/*|src/lib/reference-level-prep/*) ;;
     *.test.ts|*.test.tsx|*.fixtures.ts) ;;

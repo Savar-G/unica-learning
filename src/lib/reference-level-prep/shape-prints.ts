@@ -85,6 +85,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "line.vertical": "find the constant abscissa of a vertical line",
   "graph.parabola-grid": "graph a quadratic and write its vertex",
   "parabola.vertex": "find the integer coordinates of a vertex from expanded quadratic coefficients",
+  "parabola.zeros": "set a quadratic function to zero and use the quadratic formula to find its exact irrational zeros",
   "parabola.feature": "find an extremum or the axis of symmetry of a parabola",
   "parabola.coefficient": "find the coefficient in y=ax^2 from its given intersection with a line",
   "parabola.vertex-form-values": "find the vertex or y-intercept of a quadratic in vertex form as an ordered pair",

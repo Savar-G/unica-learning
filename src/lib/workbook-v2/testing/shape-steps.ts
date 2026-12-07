@@ -132,8 +132,11 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
       ? null : "normalize when required and complete the square before taking both roots";
   }
   if (working === "quadratic-surd-formula") {
-    const calculation = fractionStepProblem(steps[0]?.text ?? "");
-    return steps.length === 3 && !calculation && steps.every(step => step.marks.length === 0)
+    const zeros = /^Zeros of y=(.+)=□$/.exec(rows[0] ?? "");
+    const formula = zeros ? steps.slice(1) : steps;
+    const startsAtZero = !zeros || steps[0]?.text === `${zeros[1]} = 0`;
+    const calculation = fractionStepProblem(formula[0]?.text ?? "");
+    return startsAtZero && formula.length === 3 && !calculation && steps.every(step => step.marks.length === 0)
       ? null : "calculate the discriminant and show both roots from the quadratic formula";
   }
   if (working === "paired-roots") {
