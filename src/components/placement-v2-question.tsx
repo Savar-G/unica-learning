@@ -208,11 +208,13 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
       </header>
       <main className="pv2-stage pv2-q-in">
         <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}>{view.question.question.prompt}</p>
-        <form onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit([...values], readClock()); }}>
-          <label htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>
-          <input id={inputId} type="text" inputMode="text" maxLength={MAX_POLYNOMIAL_ANSWER_CHARS}
-            autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
-            value={values[0]} readOnly={frozen !== null} onChange={(event) => setText(event.target.value)} />
+        <form className="pv2-answer-form" onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit([...values], readClock()); }}>
+          <div className="pv2-field">
+            <label htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>
+            <input className="pv2-input" id={inputId} type="text" inputMode="text" maxLength={MAX_POLYNOMIAL_ANSWER_CHARS}
+              autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
+              value={values[0]} readOnly={frozen !== null} onChange={(event) => setText(event.target.value)} />
+          </div>
           <button type="submit" className="pv2-submit" disabled={!canSubmit}>Submit</button>
         </form>
         {error && <p className="pv2-error" role="alert">{error}</p>}
@@ -259,19 +261,22 @@ function NumericQuestionScreen({ view, form, phone, saving, frozen, error, onSub
             : lowestTerms && <p className="pv2-question-note">Write the fraction in lowest terms.</p>}
           <div className="pv2-answer">
             {coordinates ? (
-              <fieldset>
-                <legend>{triple ? "Enter x, y and z" : "Enter x and y"}</legend>
-                {BOX_NAMES[form].map((label, i) => (
-                  <label key={label}>{label}
-                    <input type="text" maxLength={25} value={values[i] ?? ""} disabled={locked}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setBoxes((b) => ({ ...b, values: b.values.map((current, at) => at === i ? value : current) }));
-                      }} />
-                  </label>
-                ))}
-                <button type="button" disabled={!canSubmit} onClick={submit}>Submit</button>
-              </fieldset>
+              <form className="pv2-answer-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+                <fieldset className="pv2-coordinate-fields">
+                  <legend>{triple ? "Enter x, y and z" : "Enter x and y"}</legend>
+                  {BOX_NAMES[form].map((label, i) => (
+                    <label className="pv2-field" key={label}>{label}
+                      <input className="pv2-input" type="text" inputMode="text" maxLength={25}
+                        autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
+                        value={values[i] ?? ""} readOnly={locked} onChange={(event) => {
+                          const value = event.target.value;
+                          setBoxes((b) => ({ ...b, values: b.values.map((current, at) => at === i ? value : current) }));
+                        }} />
+                    </label>
+                  ))}
+                </fieldset>
+                <button type="submit" className="pv2-submit" disabled={!canSubmit}>Submit</button>
+              </form>
             ) : <AnswerBoxes form={form} values={values} focus={boxes.focus} onPick={(i) => setBoxes((b) => focusBox(b, i))} />}
           </div>
           {multipleBoxes && !coordinates && <BoxHint name={BOX_NAMES[form][boxes.focus]} visible={mixed || boxHintVisible(view.twoBoxAnswered)} phone={phone} />}

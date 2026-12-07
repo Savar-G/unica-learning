@@ -26,7 +26,8 @@ type Form = PublicQuestionV2["form"];
 type InProgress = Extract<AttemptV2View, { status: "in_progress" }>;
 
 const question = (n: number, form: Form = "number"): PublicQuestionV2 => ({
-  levelId: "L5", topicId: "5-1", question: { id: `q-${n}`, prompt: `Question ${n}` }, form, boxesCount: form === "mixed_number" ? 3 : form === "number" ? 1 : 2, lowestTerms: false,
+  levelId: "L5", topicId: "5-1", question: { id: `q-${n}`, prompt: `Question ${n}` }, form,
+  boxesCount: form === "mixed_number" || form === "solution_triple" ? 3 : form === "number" ? 1 : 2, lowestTerms: false,
 });
 /** Question n; the two-box count is the server's, from the forms of the questions before it. */
 const asking = (n: number, form: Form = "number", twoBoxAnswered = 0): InProgress => ({
@@ -1102,6 +1103,20 @@ describe("a question", () => {
     expect(submit().disabled).toBe(false);
     await act(async () => submit().click());
     expect(calls.at(-1)?.body).toMatchObject({ questionId: "q-1", boxes: ["2", "1", "4"] });
+  });
+
+  it("requires x, y and z and submits their exact values through the form", async () => {
+    forms = ["solution_triple"];
+    await startTest({ phone: true });
+    const fields = [...host.querySelectorAll<HTMLInputElement>(".pv2-coordinate-fields input")];
+    expect(fields.map((input) => input.labels?.[0].textContent)).toEqual(["x", "y", "z"]);
+    await type(fields[0], "-2");
+    await type(fields[1], "3/4");
+    expect(submit().disabled).toBe(true);
+    await type(fields[2], "5");
+    expect(submit().disabled).toBe(false);
+    await act(async () => fields[2].form!.requestSubmit());
+    expect(answerCalls()[0]?.body).toMatchObject({ questionId: "q-1", boxes: ["-2", "3/4", "5"] });
   });
 
   it("turns off the decimal point in whole-number boxes and the minus in the remainder (D13)", async () => {
