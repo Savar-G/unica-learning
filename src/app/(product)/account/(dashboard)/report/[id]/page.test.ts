@@ -58,6 +58,7 @@ const state = vi.hoisted(() => ({
   testAccount: false,
   adminAvailable: false,
   previewFlow: false,
+  createdAt: "2026-12-07T20:00:00Z",
 }));
 const { planOffer, firstPages } = vi.hoisted(() => ({
   planOffer: vi.fn(async () => state.offer),
@@ -91,7 +92,7 @@ vi.mock("@/lib/supabase-auth", () => ({
           maybeSingle: async () => ({
             data: table === "card_setups" ? (state.saved ? { plan: "one", card_saved_at: "2026-11-01T00:00:00Z" } : null)
               : table === "waitlist_joins" ? (state.joined ? { child_id: CHILD } : null)
-              : {},
+              : table === "parents" ? { created_at: state.createdAt } : {},
           }),
         }),
       }),
@@ -232,6 +233,7 @@ beforeEach(() => {
   state.testAccount = false;
   state.adminAvailable = false;
   state.previewFlow = false;
+  state.createdAt = "2026-12-07T20:00:00Z";
   afterResponse.mockReset();
   requestHeaders.mockReset().mockResolvedValue(new Headers());
   keyFor.mockReset().mockResolvedValue(null);
@@ -874,4 +876,19 @@ describe("a v2 attempt id", () => {
     expect(planOffer).not.toHaveBeenCalled();
     expect(firstPages).not.toHaveBeenCalled();
   });
+});
+
+it("keeps an owned report readable while a stale plan link offers no checkout to a paused family", async () => {
+  const view = { ...sampleReportWithBook(), id: ID, childName: "Sam" };
+  state.report = { view, childId: CHILD, assessmentId: ID };
+  vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00Z");
+  const paused = await open({ src: "email", step: "plan" });
+  expect(paused).toContain("Sam");
+  expect(paused).not.toContain('id="rpt-next"');
+  expect(planOffer).not.toHaveBeenCalled();
+  expect(firstPages).not.toHaveBeenCalled();
+
+  state.createdAt = "2026-12-07T19:59:59.999Z";
+  expect(await open({ src: "email", step: "plan" })).toContain('id="rpt-next"');
+  expect(planOffer).toHaveBeenCalledTimes(1);
 });

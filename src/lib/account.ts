@@ -4,6 +4,7 @@ import { PUBLIC_GRADES } from "@/lib/assessment/grades";
 import { CURRICULA, clip, cleanSource, type CurriculumId } from "@/lib/signup";
 import { cleanRegion, regionColumns, type Region } from "@/lib/assessment-v2-attempt/regions";
 
+
 export const PASSWORD_MIN = 8;
 /** Stops a script from adding children without end. No family needs more. */
 export const MAX_CHILDREN = 8;
@@ -36,6 +37,7 @@ export interface FinishPayload {
   child: ChildInput;
   /** Referrer and UTM tags, so we know which channel brought each parent. */
   source: Record<string, string>;
+  promoCode?: string;
   /**
    * The parent's own password: from the signup form, or from /account/finish for a parent without Google. The route first
    * replaces any earlier password with one that nobody knows, then sets this one (#82). Google parents send none.
@@ -68,6 +70,7 @@ export interface AccountResult {
   ok: boolean;
   error?: AccountError;
   linkSent?: boolean;
+  paused?: boolean;
   existing?: boolean;
 }
 

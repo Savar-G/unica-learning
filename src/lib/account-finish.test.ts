@@ -57,6 +57,8 @@ const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKi
 const WEAK = "password123";
 
 interface World {
+  createdAt?: string;
+  pauseReadDown?: boolean;
   /** A parent row already exists for this user. */
   existing?: boolean;
   /** The parent read fails. */
@@ -161,7 +163,10 @@ function supabase(world: World) {
     }
     if (url.pathname === "/rest/v1/rpc/create_family") {
       const admission = familyMade ? { status: "exists" } : (world.admission ?? { status: "created", child: "child-1" });
-      if (admission.status === "created") familyMade = true;
+      if (admission.status === "created") {
+        familyMade = true;
+        return json({ ...admission, created_at: world.createdAt ?? "2026-12-07T20:00:00Z" });
+      }
       return json(admission);
     }
     if (url.pathname === "/rest/v1/assessment_v2_attempts") {
@@ -201,9 +206,15 @@ function supabase(world: World) {
     if (url.pathname === "/rest/v1/rpc/issue_sign_in_link") return json("created");
     if (url.pathname === "/rest/v1/parents") {
       // The phone link step reads the new parent back by name; the existing-account check reads only the id.
-      if (url.searchParams.get("select")?.includes("name")) return json([{ name: "Priya Shah", email: "priya@family.ca" }]);
+      if (url.searchParams.get("select")?.includes("name")) {
+        return json([{ name: "Priya Shah", email: "priya@family.ca", created_at: world.createdAt ?? "2026-12-07T20:00:00Z" }]);
+      }
       if (world.readDown) return json({ code: "XX000", message: "down" }, 500);
-      return json(world.existing ? [{ id: ID }] : []);
+      if (url.searchParams.get("select") === "created_at") {
+        if (world.pauseReadDown) return json({ code: "XX000", message: "down" }, 500);
+        return json(world.existing || familyMade ? [{ created_at: world.createdAt ?? "2026-12-07T20:00:00Z" }] : []);
+      }
+      return json(world.existing || familyMade ? [{ id: ID }] : []);
     }
     if (url.pathname === "/rest/v1/children") return json([{ first_name: "Asha" }]);
     return json([], 200, { "content-range": "*/0" });
@@ -270,7 +281,10 @@ beforeEach(() => {
   user = { id: ID, email: "Priya@Family.ca", email_confirmed_at: "2026-10-11T20:00:00Z" };
   methods = ["otp"];
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 describe("a password set before the email was proved never reaches a family account (#82)", () => {
   it("clears the pre-verification password and revokes its session before the first report save", async () => {
@@ -710,5 +724,100 @@ describe("phone admission", () => {
     const response = await finish({ ...details, phone: "" });
     expect(await response.json()).toEqual({ ok: true, existing: true });
     expect(paths()).toEqual([]);
+  });
+});
+
+describe("finishing during the signup pause", () => {
+  const cutoff = "2026-12-07T20:00:00Z";
+
+  it.each([
+    ["desktop OTP", LAPTOP, "otp", "synthetic-password"],
+    ["phone OTP", PHONE, "otp", undefined],
+    ["verified Google completion", LAPTOP, "oauth", undefined],
+  ])("saves verified %s and its source once without an onboarding email", async (_, device, proof, password) => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
+    vi.stubEnv("RESEND_API_KEY", "re_synthetic");
+    vi.stubEnv("EMAIL_FROM", "fixture@example.invalid");
+    const transport = vi.fn(() => { throw new Error("Unexpected provider request"); });
+    vi.stubGlobal("fetch", transport);
+    methods = [proof];
+    user = { id: ID, email: "parent@example.invalid", email_confirmed_at: cutoff };
+    supabase({});
+    const source = { utm_source: "booth", utm_medium: "qr", utm_campaign: "synthetic-launch", referrer: "https://example.invalid/", visit_id: ID };
+    const body = { name: "Test Parent", phone: details.phone, child: { ...details.child, firstName: "Sam" }, source: { ...source, unknown: "discard" }, password };
+    expect(await (await finish(body, device)).json()).toEqual({ ok: true, paused: true });
+    expect(await (await finish({ ...body, source: { utm_source: "retry" } }, device)).json()).toEqual({ ok: true, existing: true, paused: true });
+    expect(familyMade).toBe(true);
+    expect(calls.filter((call) => call.path.endsWith("/create_family")).map((call) => call.body)).toEqual([
+      expect.objectContaining({ p_email: "parent@example.invalid", p_child_name: "Sam", p_source: source }),
+    ]);
+    expect(paths()).not.toContain(LINK);
+    expect(afterResponse).toEqual([]);
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { promoCode: " stMatthews ", at: "2027-01-01T07:59:59.999Z", saved: "STMATTHEWS" },
+    { promoCode: "STMATTHEWS", at: "2027-01-01T08:00:00Z", saved: null },
+    { promoCode: "BAD", at: "2026-12-31T23:00:00Z", saved: null },
+    { promoCode: undefined, at: "2026-12-31T23:00:00Z", saved: null },
+  ])("saves only a validated promo with the family ($promoCode at $at)", async ({ promoCode, at, saved }) => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(at));
+    try {
+      supabase({});
+      const source = { utm_source: "flyer", signup_promo_code: "STMATTHEWS" };
+      expect(await (await finish({ ...details, source, promoCode })).json()).toEqual({ ok: true, paused: true });
+      const retry = await finish({ ...details, source: { utm_source: "retry" }, promoCode: "STMATTHEWS" });
+      expect(await retry.json()).toEqual({ ok: true, existing: true, paused: true });
+      expect(calls.filter((call) => call.path.endsWith("/create_family")).map((call) => call.body)).toEqual([
+        expect.objectContaining({ p_source: { utm_source: "flyer", ...(saved && { signup_promo_code: saved }) } }),
+      ]);
+      expect(paths()).not.toContain(LINK);
+      expect(afterResponse).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("rejects malformed cutoff configuration before a password change or family claim", async () => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00");
+    supabase({});
+    expect((await finish(details)).status).toBe(503);
+    expect(calls.every(({ method }) => method === "GET")).toBe(true);
+    expect(familyMade).toBe(false);
+    expect(afterResponse).toEqual([]);
+  });
+
+  it.each([
+    { createdAt: "2026-12-07T19:59:59.999Z", paused: false },
+    { createdAt: cutoff, paused: true },
+  ])("uses the committed creation time even when a second read would fail ($createdAt)", async ({ createdAt, paused }) => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
+    supabase({ createdAt, pauseReadDown: true });
+    const response = await finish(details, LAPTOP);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(paused ? { ok: true, paused: true } : { ok: true, linkSent: false });
+    expect(familyMade).toBe(true);
+    expect(afterResponse).toHaveLength(paused ? 0 : 1);
+  });
+
+  it("keeps the existing-family finish and refuses an unconfirmed new signup", async () => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
+    supabase({ existing: true, createdAt: "2026-12-07T19:59:59.999Z" });
+    expect(await (await finish(details)).json()).toEqual({ ok: true, existing: true });
+    expect(paths()).toEqual([]);
+    supabase({});
+    user = { id: ID, email: "parent@example.invalid", email_confirmed_at: null };
+    expect((await finish(details)).status).toBe(403);
+    expect(familyMade).toBe(false);
+    expect(afterResponse).toEqual([]);
+  });
+
+  it("blocks a verified account from creating a first family via the v2 report claim", async () => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
+    supabase({});
+    expect((await claimReport({ firstName: "Sam" })).status).toBe(404);
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
   });
 });

@@ -1,11 +1,49 @@
 import { answerLine } from "../contract";
 import { pick } from "../hash";
-import { answerOf, faceOf, identity, partsOf, readRemainder, remainderRange, type DivisionQuestion, type RemainderLimit } from "./division";
+import { answerOf, faceOf, identity, partsOf, placesOf, readRemainder, remainderRange, type DivisionQuestion, type RemainderLimit } from "./division";
 import { solveDivision } from "./division-rows";
-import { isExactly, readLimitFields, readLimitsThat, wholeFields, within, type Range, type Shape } from "./shape";
+import { isExactly, isRecord, readLimitFields, readLimitsThat, wholeFields, within, type Range, type Shape } from "./shape";
 
 const bounds = { dividend: { min: 12, max: 999 }, divisor: { min: 2, max: 9 } };
-interface Limits { dividend: Range; divisor: Range; remainder: RemainderLimit }
+const zeroLimits = ["never", "allowed", "only"] as const;
+type ZeroLimit = (typeof zeroLimits)[number];
+
+interface Limits {
+  dividend: Range;
+  divisor: Range;
+  remainder: RemainderLimit;
+  quotientDigits?: Range;
+  /** How many quotient places leave a remainder to carry to the next place. */
+  leftOver?: Range;
+  zeroInside?: ZeroLimit;
+  zeroAtEnd?: ZeroLimit;
+}
+
+function readFields(raw: unknown) {
+  if (!isRecord(raw)) return "the limits must be an object";
+  return readLimitFields(raw, {
+    ...bounds,
+    ...(Object.hasOwn(raw, "quotientDigits") ? { quotientDigits: { min: 1, max: 3 } } : {}),
+    ...(Object.hasOwn(raw, "leftOver") ? { leftOver: { min: 0, max: 2 } } : {}),
+  }, {
+    ...(Object.hasOwn(raw, "zeroInside") ? { zeroInside: zeroLimits } : {}),
+    ...(Object.hasOwn(raw, "zeroAtEnd") ? { zeroAtEnd: zeroLimits } : {}),
+  }, {}, { remainder: readRemainder });
+}
+
+function allowsZero(limit: ZeroLimit | undefined, hasZero: boolean): boolean {
+  return limit === undefined || limit === "allowed" || limit === (hasZero ? "only" : "never");
+}
+
+function matchesPlaces(dividend: number, divisor: number, { quotientDigits, leftOver, zeroInside, zeroAtEnd }: Limits): boolean {
+  if (quotientDigits === undefined && leftOver === undefined && zeroInside === undefined && zeroAtEnd === undefined) return true;
+  const places = placesOf(dividend, divisor);
+  const last = places.length - 1;
+  return (quotientDigits === undefined || within(places.length, quotientDigits)) &&
+    (leftOver === undefined || within(places.slice(0, last).filter(({ rest }) => rest > 0).length, leftOver)) &&
+    allowsZero(zeroInside, places.slice(1, last).some(({ times }) => times === 0)) &&
+    allowsZero(zeroAtEnd, places[last].times === 0);
+}
 
 function question(dividend: number, divisor: number, parts: 1 | 2): DivisionQuestion {
   return { dividend, divisor, form: "bracket", parts };
@@ -25,7 +63,7 @@ function buildSpace(limits: Limits) {
   let easiest = Infinity, hardest = -Infinity;
   for (let dividend = limits.dividend.min; dividend <= limits.dividend.max; dividend++) {
     for (let divisor = limits.divisor.min; divisor <= limits.divisor.max; divisor++) {
-      if (!within(dividend % divisor, remainder)) continue;
+      if (!within(dividend % divisor, remainder) || !matchesPlaces(dividend, divisor, limits)) continue;
       const q = question(dividend, divisor, parts);
       questions.push(q);
       if (!widest || width(q) > width(widest)) widest = q;
@@ -50,7 +88,7 @@ export const divMentalBracket: Shape<Limits, DivisionQuestion> = {
   id: "div.mental-bracket",
   version: 1,
   answerKind: "whole-number",
-  readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, bounds, {}, {}, { remainder: readRemainder }), limits => space(limits).count),
+  readLimits: raw => readLimitsThat<Limits>(readFields(raw), limits => space(limits).count),
   count: limits => space(limits).count,
   space,
   generate(limits, seed) {
@@ -63,6 +101,7 @@ export const divMentalBracket: Shape<Limits, DivisionQuestion> = {
     const { dividend, divisor } = numbers;
     return within(dividend, limits.dividend) && within(divisor, limits.divisor) &&
       within(dividend % divisor, remainderRange(limits.remainder)) &&
+      matchesPlaces(dividend, divisor, limits) &&
       isExactly(given, question(dividend, divisor, partsOf(limits.remainder)));
   },
   difficulty,

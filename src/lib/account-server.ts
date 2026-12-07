@@ -1,4 +1,5 @@
 import "server-only";
+import { signupPauseAt, signupPauseCutoff } from "@/lib/signup-pause-server";
 import { userAgent } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
@@ -12,11 +13,11 @@ import { phoneWelcomeEmail, welcomeEmail } from "@/lib/founder-emails";
 // Server steps shared by the account routes (#62, #63). Every call uses the admin client (secret key).
 
 /**
- * What create_family answers (migration add_family_admission, #82). "created" with the first child's id; "exists" when
+ * What create_family answers (migration add_family_admission, #82). "created" with the first child's id and signup time; "exists" when
  * the parent row is already there; "busy" at the site-wide cap (20 new families in 10 minutes); "unavailable" while the
  * family is being deleted (#78); "failed" when the call did not work.
  */
-export type Admission = { status: "created"; child: string } | { status: "exists" | "busy" | "unavailable" | "failed" };
+export type Admission = { status: "created"; child: string; createdAt: string | null } | { status: "exists" | "busy" | "unavailable" | "failed" };
 
 /**
  * Writes the parent row and the first child for auth user `id` in one database transaction. The cap check and both
@@ -37,8 +38,10 @@ export async function createFamily(
     console.error("[account] create_family failed", error.code);
     return { status: "failed" };
   }
-  const result = (data ?? {}) as { status?: unknown; child?: unknown };
-  if (result.status === "created" && typeof result.child === "string") return { status: "created", child: result.child };
+  const result = (data ?? {}) as { status?: unknown; child?: unknown; created_at?: unknown };
+  if (result.status === "created" && typeof result.child === "string") {
+    return { status: "created", child: result.child, createdAt: typeof result.created_at === "string" ? result.created_at : null };
+  }
   if (result.status === "exists" || result.status === "busy" || result.status === "unavailable") {
     if (result.status === "busy") console.error("[account] family cap reached");
     return { status: result.status };
@@ -113,16 +116,22 @@ export type SendLinkResult = "sent" | "not_found" | "too_many" | "failed";
  * of a phone signup, sent as the founders' welcome (D-225); a link asked for again is the team's plain link email.
  */
 export async function sendSignInLink(admin: SupabaseClient<Database>, parentId: string, childId: string, origin: string, { welcome = false }: { welcome?: boolean } = {}): Promise<SendLinkResult> {
+  const cutoff = signupPauseCutoff();
+  if (cutoff !== null && !Number.isFinite(cutoff)) return "failed";
+  const [{ data: parent, error: parentError }, { data: child, error: childError }] = await Promise.all([
+    admin.from("parents").select("name, email, created_at").eq("id", parentId).maybeSingle(),
+    admin.from("children").select("first_name").eq("id", childId).eq("parent_id", parentId).maybeSingle(),
+  ]);
+  if (parentError || childError) return "failed";
+  if (!parent || !child) return "not_found";
+  const pause = signupPauseAt(cutoff, parent.created_at);
+  if (pause === "unavailable") return "failed";
+  if (pause === "paused") return "not_found";
   // Stop before a token row is written: without the configuration the email cannot go.
   if (emailConfigProblem()) {
     console.error("[account] RESEND_API_KEY or EMAIL_FROM is not set");
     return "failed";
   }
-  const [{ data: parent }, { data: child }] = await Promise.all([
-    admin.from("parents").select("name, email").eq("id", parentId).maybeSingle(),
-    admin.from("children").select("first_name").eq("id", childId).eq("parent_id", parentId).maybeSingle(),
-  ]);
-  if (!parent || !child) return "not_found";
 
   // The rate limit and the new row in one step (migration sign_in_races): the database counts the parent's links of
   // the last hour and inserts under one lock for the parent, so parallel requests cannot all pass the limit.
