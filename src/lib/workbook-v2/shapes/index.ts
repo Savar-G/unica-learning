@@ -96,6 +96,7 @@ import { fractionRoot, negativeSquareRoot, decimalRoot } from "./evaluated-roots
 import { equationPair } from "./equation-pair";
 import { monomialProduct } from "./monomial-product";
 import { monomialDivision } from "./monomial-division";
+import { monomialChain } from "./monomial-chain";
 import { polynomial } from "./polynomial";
 import { polynomialRemainder } from "./polynomial-remainder";
 import { linearRemainder } from "./linear-remainder";
@@ -261,6 +262,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   monomialPower,
   distributeMonomial,
   monomialDivision,
+  monomialChain,
   literalEquation,
   commonPolynomialFactor,
   intersectionDistance,

@@ -68,6 +68,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "alg.power-monomials": "raise a signed monomial with an integer or fractional coefficient to a power, optionally multiplying by a number or another monomial",
   "poly.distribute-monomial": "distribute one or two monomials across sums in up to two letters and collect like terms",
   "alg.divide-monomials": "divide exact monomial coefficients and cancel matching letter powers, leaving any remaining denominator factors",
+  "poly.monomial-chain": "multiply two monomials, then divide the product by a third",
   "poly.factor-gcf": "take the greatest common monomial factor from two or three unlike terms in x",
   "alg.polynomial": "collect two terms or multiply monomials or two linear factors",
   "word.expression": "translate prose comparisons into a symbolic expression",
