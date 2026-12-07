@@ -42,8 +42,15 @@ export interface TopicCheckStep {
   stopAtWrong?: number;
 }
 
+export interface PlacementLevelRange {
+  lower: number;
+  upper: number;
+}
+
 export interface PlacementRules {
   version: string;
+  /** The numbered levels on this attempt's ladder. Older attempts used ladder positions directly. */
+  liveLevels?: PlacementLevelRange;
   /** The first probe is this many levels below the grade. */
   startOffset: number;
   probeKeyTopics: number;

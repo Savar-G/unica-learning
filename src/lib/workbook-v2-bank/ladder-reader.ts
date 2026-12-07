@@ -6,9 +6,9 @@
 // topics share a question (own-questions.ts), every tested topic keeps the questions the test may ask, and a builds-on
 // link to a level on the ladder points to a tested topic of it. The placement engine
 // (src/lib/assessment-v2) stays pure: this module is the only place that turns bank snapshots into its ladder.
-import type { Ladder } from "@/lib/assessment-v2";
+import type { Ladder, PlacementLevelRange } from "@/lib/assessment-v2";
 import { ladderLevelOf, snapshotKeys, type QuestionAnswer, type ReadLevel } from "./ladder-level";
-import { topicCodeParts } from "./level-names";
+import { levelNumber, topicCodeParts } from "./level-names";
 import { sharedKeys } from "./own-questions";
 import { readSnapshot } from "./snapshot-read";
 import type { BankStore, LevelListing } from "./types";
@@ -98,10 +98,12 @@ function linkProblems(rungs: readonly ReadLevel[]): string[] {
 }
 
 /** The latest snapshot of every frozen level that is not retired, in ladder order; the levels with no snapshot apart. */
-async function latestSnapshots(store: BankStore): Promise<{ sources: LevelSource[]; unfrozen: LevelListing[] }> {
+async function latestSnapshots(store: BankStore, range?: PlacementLevelRange): Promise<{ sources: LevelSource[]; unfrozen: LevelListing[] }> {
   const sources: LevelSource[] = [];
   const unfrozen: LevelListing[] = [];
   for (const level of (await store.readLevels()).filter((one) => one.status !== "retired")) {
+    const number = levelNumber(level.display_name);
+    if (range && (number === null || number < range.lower || number > range.upper)) continue;
     const latest = (await store.readSnapshots(level.id)).reduce<{ id: string; version: number } | null>((top, s) => (!top || s.version > top.version ? s : top), null);
     if (latest) sources.push({ levelId: level.id, levelName: level.display_name, position: level.position, snapshotId: latest.id });
     else unfrozen.push(level);
@@ -109,14 +111,27 @@ async function latestSnapshots(store: BankStore): Promise<{ sources: LevelSource
   return { sources, unfrozen };
 }
 
-/** The placement ladder from the latest snapshot of every frozen level, or every reason it cannot be read. */
-export async function readLadder(store: BankStore): Promise<LadderRead> {
-  const { sources, unfrozen } = await latestSnapshots(store);
+/** The latest frozen ladder. A configured numbered range must be complete and in teaching order. */
+export async function readLadder(store: BankStore, range?: PlacementLevelRange): Promise<LadderRead> {
+  const { sources, unfrozen } = await latestSnapshots(store, range);
+  if (range) {
+    const expected = Array.from({ length: range.upper - range.lower + 1 }, (_, i) => String(range.lower + i));
+    const available = new Set(sources.map((source) => source.levelName));
+    const missing = expected.filter((name) => !available.has(name));
+    if (missing.length > 0) return { ok: false, problems: [`The live placement range is missing frozen levels: ${missing.join(", ")}.`] };
+    if (sources.length !== expected.length || sources.some((source, i) => source.levelName !== expected[i])) {
+      return { ok: false, problems: ["The frozen levels are out of order for the live placement range."] };
+    }
+  }
   if (sources.length === 0) {
     const waiting = unfrozen.length > 0 ? ` (levels not frozen: ${unfrozen.map((level) => level.id).join(", ")})` : "";
     return { ok: false, problems: [`No level is frozen yet, so there is no ladder to place a child on${waiting}.`] };
   }
-  return readLevels(store, sources);
+  const read = await readLevels(store, sources);
+  if (range && read.ok && read.ladder[0]?.groups[0]?.topics[0]?.id !== `${range.lower}-1`) {
+    return { ok: false, problems: [`The live placement ladder must start at topic ${range.lower}-1.`] };
+  }
+  return read;
 }
 
 /** The ladder that `versions` pinned, from exactly those snapshots, however the levels have been frozen since. */

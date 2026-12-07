@@ -3,12 +3,12 @@ import { fillWording as fill, fixedWording as word, topicNames, type ReportState
 import { NEXT_STEP_ANCHOR } from "@/lib/report-view";
 import { ladderPosition, levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { reportFindings, type ReportQuestion } from "./findings";
-import { reportGradeLabel, type ReportPath } from "./path";
+import { goalMonthsOf, reportGradeLabel, type ReportPath } from "./path";
 import type { ReportPlanning } from "./planning";
-import type { V2ReportInput } from "./view";
+import { floorPlacement, liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput } from "./view";
 
 interface ReportCardInput {
-  attempt: Pick<V2ReportInput, "grade" | "levels" | "topicTitles"> & { result: AttemptV2Result };
+  attempt: Pick<V2ReportInput, "grade" | "levels" | "liveLevels" | "higherLevelsComing" | "topicTitles"> & { result: AttemptV2Result };
   childName: string | null;
   regionLabel: string | null;
   dateLabel: string;
@@ -65,6 +65,7 @@ export function reportCardView(input: ReportCardInput) {
   if (!measured && !clear) return null;
   const child = input.childName ?? "your child";
   const level = measured ? levelLabel(measured) : "";
+  const floor = clear ? null : liveFloorOf(result.start, attempt.liveLevels);
   const W = measured ? reportGradeLabel(measured) : "";
   const S = schoolGrade;
   const difference = measured ? (ladderPosition(measured) ?? grade) - grade : 0;
@@ -74,16 +75,20 @@ export function reportCardView(input: ReportCardInput) {
   const starting = !clear && enrolment === "none";
   const enrolled = enrolment === "existing" || enrolment === "v2-book";
   const G = !clear && goal ? localizedGrade(goal.levelName, input.subdivision) : null;
-  const months = starting ? path.months : null;
   const catchUp = difference < 0 && G === S;
   const onMissingTopic = input.onMissingTopic ?? (() => {});
+  const start = planning.workbook1;
+  const floorRecommendation = retainedFloorRecommendation(floor, result, start);
+  const months = !starting ? null : floor && !floorRecommendation ? goalMonthsOf(path, start) : path.months;
+  const floorCopy = floor && !floorRecommendation ? floorPlacement(floor, child, schoolGrade, result.status) : null;
   const subline = clear ? null
+    : floorRecommendation ? floorRecommendation
+    : floorCopy ? floorCopy.headline
     : level.startsWith("Calc ") ? fill("where.startCalc", { child })
     : difference === 0 ? fill("where.startAt", { child, W, S })
     : fill("where.startDifferent", { W, S });
   const names = topicNames(topicTitles, { testData: false });
   const findings = reportFindings(result, names, questions, onMissingTopic);
-  const start = planning.workbook1;
   const startName = start ? topicNames({ [start.code]: start.title }, { testData: false }).name(start.code) : null;
   const assessed = result.start ? names.name(result.start.topicId) : null;
   // The cause line names at most two gaps (lowest first); the wording has no form for more.
@@ -112,16 +117,22 @@ export function reportCardView(input: ReportCardInput) {
     start: enrolled ? "hasPlan" : start?.stillStarts ? "written" : "new",
     rush: "none",
   };
-  const clearLine = clear ? fill("where.clearLine", { child, W }, { onMissing: onMissingTopic }) : null;
-  const emailComparison = clear ? clearLine
+  const topPass = clear ? topPassCopy(attempt, input.childName, onMissingTopic) : null;
+  const clearLine = topPass ? [topPass.line, topPass.higherLevels].filter(Boolean).join(" ") || null : null;
+  const emailComparison = topPass ? topPass.line
+    : floor ? subline
     : level.startsWith("Calc ") ? fill("where.aheadCalc", { child, level })
     : difference < 0 ? fill("where.behind", { child, level, W, S })
     : difference === 0 ? fill("where.at", { child, level, W, S })
     : difference === 1 ? fill("where.ahead", { child, level, W, S })
     : fill("where.aheadMore", { child, level, W, S, k: difference });
 
+  const placementLevel = topPass?.headline ?? floor ?? fill("where.level", { level });
+  const emailHeadline = clear ? placementLevel : floor ? null : fill("email.headline", { child, level: placementLevel });
+
   return {
-    state, emailComparison,
+    state, emailHeadline, emailComparison,
+    emailPlacementDetails: topPass ? [topPass.gapLine, topPass.higherLevels] : [floorCopy?.schoolLine ?? null],
     title: fill("header.title", { child }),
     topTitle: fill("header.topReport", { child }),
     help: word("header.topHelp"),
@@ -129,9 +140,10 @@ export function reportCardView(input: ReportCardInput) {
     date: fill("header.resultsFrom", { testDate: dateLabel }),
     placement: {
       title: fill("where.title", { child }),
-      label: clear ? word("where.label") : word("where.startLabel"),
-      level: clear ? word("where.clearLevel") : fill("where.level", { level }),
+      label: clear ? word("where.label") : floorRecommendation ? "Test recommendation" : word("where.startLabel"),
+      level: placementLevel,
       subline,
+      schoolLine: floorCopy?.schoolLine ?? null,
       clearLine,
       foundations: starting && start && result.status === "early-sign" ? word("where.early") : null,
       goalLabel: word("where.goalLabel"),

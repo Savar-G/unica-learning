@@ -142,7 +142,8 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   if (rush?.state && rush.state.latest !== id) redirect(reportPath(rush.state.latest));
   const gated = Boolean(rush?.rushed && rush.state?.available && !rush.state.seen);
   const v2 = rush?.unavailable ? { status: "unavailable" as const }
-    : gated || ctx.paused ? await loadV2ReportView(admin, parent, id, undefined, { plan: false })
+    : gated ? await loadV2ReportView(admin, parent, id, undefined, { plan: false })
+    : ctx.paused ? await loadV2ReportView(admin, parent, id, undefined, { plan: "saved-start" })
     : showRedesign ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
     : await loadV2ReportView(admin, parent, id);
   if (v2.status === "not_found") notFound();

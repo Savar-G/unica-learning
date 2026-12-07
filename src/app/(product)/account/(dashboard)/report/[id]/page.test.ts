@@ -545,11 +545,14 @@ describe("a v2 attempt id", () => {
     const result = {
       rulesVersion: "r", status, start: status === "clear" ? null : { levelId: "l4", topicId: "4-2" }, cutStep: status === "early-sign" ? 3 as const : null, rootCauseStatus: "checked" as const,
       workingLevel: status === "clear" ? null : "l4",
-      gapTopics: [{ levelId: "l4", topicId: "4-1", source: "hole" as const }], levelEvidence: [{ levelId: "l4", state: "not-passed" as const }], topicStates: [], levels: [], answers: [],
+      gapTopics: status === "clear" ? [] : [{ levelId: "l4", topicId: "4-1", source: "hole" as const }],
+      levelEvidence: [{ levelId: "l4", state: "not-passed" as const }], topicStates: [],
+      levels: status === "clear" ? [{ levelId: "l8", passed: true, by: "probe" as const }] : [], answers: [],
     };
+    const levels = status === "clear" ? [{ levelId: "l8", levelName: "8" }] : [{ levelId: "l4", levelName: "4" }];
     const view = v2ReportView({
       attemptId: ID, childName, grade: 4, regionLabel, completedAt: "2026-12-04T20:00:00.000Z", answeredCount: 20, minutes: 18, reportOnly,
-      result, levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-2": "Rounding", "4-1": "Place value" },
+      result, levels, topicTitles: { "4-2": "Rounding", "4-1": "Place value" },
     });
     state.report = null;
     // regionKnown by the loader's rule (server.ts): the purchase step's region evidence, apart from the purchase step.
@@ -558,7 +561,7 @@ describe("a v2 attempt id", () => {
       path: { workingGrade: "Grade 4", goal: null, months: null, stopsAt: null, stretchTopics: 0, steps: [], towardGoal: [], afterGoal: [] },
     };
     const card = withCard ? reportCardView({
-      attempt: { result, grade: 4, levels: [{ levelId: "l4", levelName: "4" }], topicTitles: { "4-1": "Place value" } },
+      attempt: { result, grade: 4, levels, topicTitles: { "4-1": "Place value" } },
       childName, regionLabel, schoolGrade: "Grade 4", dateLabel: "December 4, 2026",
       startPlanHref: null, callHref: "https://cal.com/unicalearning/15min", dashboardHref: "/account",
       planning,
@@ -868,9 +871,11 @@ describe("a v2 attempt id", () => {
 
   it.each([
     ["British Columbia", { country: "CA", province: "BC" }], ["Ontario", { country: "CA", province: "ON" }], ["Texas", { country: "US", province: "other" }],
-  ] as const)("gives a Clear child in %s no purchase step and no sample pages", async (place, region) => {
+  ] as const)("gives a top-level pass in %s no purchase step and no sample pages", async (place, region) => {
     const out = await v2Report("clear", region, place);
-    expect(out).toContain("Kai cleared the top of this math test.");
+    expect(out).toContain(">Math placement</p>");
+    expect(out).toContain(">Passed Level 8.</h2>");
+    expect(out).toContain("Kai passed the highest level checked in this test.");
     expect(out).not.toContain('id="rpt-next"');
     expect(out).not.toMatch(/CAD|Start Kai|plan|rpt-first-pages|Join the waitlist/i);
     expect(planOffer).not.toHaveBeenCalled();

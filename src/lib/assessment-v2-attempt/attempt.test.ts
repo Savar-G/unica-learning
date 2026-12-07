@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { isDeepStrictEqual } from "node:util";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 
@@ -123,6 +123,9 @@ beforeAll(async () => {
   bank = built.bank;
   drafts = { two: built.two, three: built.three };
 }, 180_000);
+
+beforeEach(() => vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-3"));
+afterEach(() => vi.unstubAllEnvs());
 
 /** The ladder an attempt pinned, to look up the right boxes as a scripted child. */
 async function pinned(store: AssessmentV2Store, id: string): Promise<LadderInput> {

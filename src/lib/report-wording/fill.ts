@@ -85,10 +85,9 @@ const CALC_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.aheadCalc", "full.l
 /**
  * Whether the level, the work grade and the school grade agree with the sentence (values already of their types):
  * Level N with Grade N; the Calc lines only for a Calc level; behind: the school grade above [W]; at: equal; ahead: one
- * below; k grades ahead: exactly [k] below. Goals must be above the work grade. Clear requires Calc 2 or Grade 12.
+ * below; k grades ahead: exactly [k] below. Goals must be above the work grade.
  */
 function gradesAgree(key: string, values: Readonly<Record<string, unknown>>): boolean {
-  if (key === "where.clearLine") return values.W === "Calc 2" || values.W === "Grade 12";
   if (key === "where.startAt" || key === "where.startDifferent") {
     const w = gradeNumber(String(values.W));
     const s = gradeNumber(String(values.S));

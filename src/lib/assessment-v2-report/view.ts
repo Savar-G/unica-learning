@@ -2,8 +2,9 @@
 // never takes the team-only flags (speed and tab-away facts), so they can never reach a parent. The v1 report
 // (src/lib/report-view.ts) is separate and unchanged; the report page shows this one only for a v2 attempt id.
 import { levelAnswerCounts, type LevelAnswerCount } from "@/lib/assessment-v2/record";
-import type { GapTopic, LevelEvidenceState, PlacementResult, PlacementStatus, TopicRef } from "@/lib/assessment-v2/types";
+import type { GapTopic, LevelEvidenceState, PlacementLevelRange, PlacementResult, PlacementStatus, TopicRef } from "@/lib/assessment-v2/types";
 import { formatInZone, PACIFIC_ZONE, type FamilyZone } from "@/lib/family-time";
+import { fillWording, fixedWording, type TextMissingSink } from "@/lib/report-wording";
 import { ladderPosition, levelLabel } from "@/lib/workbook-v2-bank/level-names";
 
 /** The question limit of the default placement rules (DEFAULT_PLACEMENT_RULES.safetyNetQuestions). */
@@ -15,6 +16,8 @@ export interface V2ReportInput {
   childName?: string | null;
   /** School grade, 3 to 12. */
   grade: number;
+  /** The local school grade label, when available. */
+  schoolGrade?: string;
   /** Null when the child's country is not known: the report names no region. */
   regionLabel: string | null;
   /** ISO time the test finished. */
@@ -25,6 +28,9 @@ export interface V2ReportInput {
   minutes: number;
   reportOnly: boolean;
   result: PlacementResult;
+  /** The range stored with the attempt's rules, if it used a bounded ladder. */
+  liveLevels?: PlacementLevelRange;
+  higherLevelsComing?: boolean;
   /** The pinned levels, in ladder order. */
   levels: readonly { levelId: string; levelName: string }[];
   /** Topic code to its title, from the pinned snapshots. */
@@ -64,6 +70,7 @@ export interface V2ReportView {
   verdict: V2Verdict;
   headline: string;
   subline: string;
+  emailGapLine?: string;
   /** "Level 4" or "Calc 1"; null for a Clear. */
   workingLevelLabel: string | null;
   startTopicLabel: string | null;
@@ -125,6 +132,64 @@ function levelOf(input: V2ReportInput, levelId: string): string {
   return name ? levelLabel(name) : levelId;
 }
 
+export function liveFloorOf(start: TopicRef | null, range?: PlacementLevelRange): string | null {
+  return range && start?.topicId === `${range.lower}-1` ? levelLabel(String(range.lower)) : null;
+}
+
+export function floorPlacement(floor: string, child: string, schoolGrade: string, status: PlacementStatus) {
+  const W = floor.replace(/^Level /, "Grade ");
+  if (status === "early-sign") {
+    return { headline: earlyFloorRecommendation(floor), schoolLine: null };
+  }
+  return {
+    headline: `${W} work, where ${child} starts`,
+    schoolLine: fillWording("where.floorSchool", { child, S: schoolGrade })?.replace(/^your child/, "Your child") ?? null,
+  };
+}
+
+export function topPassCopy(
+  { result, levels, liveLevels, higherLevelsComing }: Pick<V2ReportInput, "result" | "levels" | "liveLevels" | "higherLevelsComing">,
+  childName: string | null | undefined,
+  onMissing?: TextMissingSink,
+) {
+  const last = levels.at(-1);
+  const outcome = last && result.levels.findLast(({ levelId }) => levelId === last.levelId);
+  const verified = last && (outcome?.passed ?? result.levelEvidence.some(({ levelId, state }) =>
+    levelId === last.levelId && state === "mastered"))
+    && (!liveLevels || last.levelName === String(liveLevels.upper));
+  if (!verified) return { headline: fixedWording("where.label"), line: null, gapLine: null, higherLevels: null };
+  const headline = fillWording("where.clearLevel", { level: levelLabel(last.levelName) }, { onMissing });
+  const name = childNameOf(childName);
+  const line = fillWording("where.clearLine", { child: name ?? "your child" }, { onMissing });
+  const lowerLevel = levels.slice(0, -1).find(({ levelId, levelName }) =>
+    /^\d+$/.test(levelName) && result.gapTopics.some((gap) => gap.levelId === levelId));
+  return {
+    headline: headline ?? fixedWording("where.label"),
+    line: (name ? line : line?.replace(/^your child/, "Your child")) ?? null,
+    gapLine: lowerLevel ? fillWording("where.clearGap", { W: `Grade ${lowerLevel.levelName}` }, { onMissing }) : null,
+    higherLevels: higherLevelsComing ? fixedWording("where.higherSoon") : null,
+  };
+}
+
+export function floorRecommendation(floor: string, status: PlacementStatus): string {
+  return status === "early-sign" ? earlyFloorRecommendation(floor)
+    : `The test recommends ${floor}, Topic 1, the first available topic.`;
+}
+
+function earlyFloorRecommendation(floor: string): string {
+  return fillWording("where.floorEarly", { W: floor.replace(/^Level /, "Grade ") })!;
+}
+
+export function retainedFloorRecommendation(
+  floor: string | null,
+  { start, status }: Pick<PlacementResult, "start" | "status">,
+  workbook: { code: string; stillStarts: boolean } | null | undefined,
+): string | null {
+  return floor && workbook?.stillStarts && workbook.code !== start?.topicId
+    ? floorRecommendation(floor, status)
+    : null;
+}
+
 function verdictOf(input: V2ReportInput, start: TopicRef | null): V2Verdict {
   const name = start ? input.levels.find((level) => level.levelId === start.levelId)?.levelName : null;
   const place = name ? ladderPosition(name) : null;
@@ -132,10 +197,13 @@ function verdictOf(input: V2ReportInput, start: TopicRef | null): V2Verdict {
   return place < input.grade ? "behind" : place > input.grade ? "ahead" : "on";
 }
 
-function comparison(name: string, level: string, grade: number, verdict: V2Verdict): string {
-  if (verdict === "on") return `${level} matches ${name}'s school grade (Grade ${grade}).`;
-  if (verdict === "behind") return `${level} is below ${name}'s school grade (Grade ${grade}). Starting here lets ${name} build up earlier skills first.`;
-  return `${level} is above ${name}'s school grade (Grade ${grade}).`;
+function comparison(name: string, level: string, schoolGrade: string, verdict: V2Verdict, showStartGuidance: boolean): string {
+  if (verdict === "on") return `${level} matches ${name}'s school grade (${schoolGrade}).`;
+  if (verdict === "behind") {
+    const difference = `${level} is below ${name}'s school grade (${schoolGrade}).`;
+    return showStartGuidance ? `${difference} Starting here lets ${name} build up earlier skills first.` : difference;
+  }
+  return `${level} is above ${name}'s school grade (${schoolGrade}).`;
 }
 
 function gapOf(input: V2ReportInput, gap: GapTopic, topicTitle: (topic: TopicRef) => string | null): V2Gap | null {
@@ -163,7 +231,11 @@ function levelFacts(input: V2ReportInput): V2LevelFact[] {
   return facts.map(({ label, state, badge, text, bar }) => ({ label, state, badge, text, bar }));
 }
 
-export function v2ReportView(input: V2ReportInput, onMissingTopic?: () => void): V2ReportView {
+export function v2ReportView(
+  input: V2ReportInput,
+  onMissingTopic?: () => void,
+  retainedFloor?: { recommendation: string; workbookStart: string | null },
+): V2ReportView {
   const { result } = input;
   const name = childNameOf(input.childName);
   const who = name ?? "your child";
@@ -178,15 +250,19 @@ export function v2ReportView(input: V2ReportInput, onMissingTopic?: () => void):
     return title || null;
   };
   const topic = start ? topicTitle(start) : null;
-  const top = input.levels.length > 0 ? levelLabel(input.levels[input.levels.length - 1].levelName) : null;
+  const floor = liveFloorOf(start, input.liveLevels);
   const limit = input.questionLimit ?? DEFAULT_QUESTION_LIMIT;
-  const gaps = start ? result.gapTopics.map((gap) => gapOf(input, gap, topicTitle)).filter((gap) => gap !== null) : [];
+  const gaps = result.gapTopics.map((gap) => gapOf(input, gap, topicTitle)).filter((gap) => gap !== null);
   if (missingTitle) onMissingTopic?.();
   const placed = level !== null;
-  const headline = placed ? `${level} looks like the right place for ${who} to start.` : `${Who} cleared the top of this math test.`;
-  const subline = placed
-    ? comparison(who, level, input.grade, verdict)
-    : `${Who} cleared ${top ? `${top}, the highest level this test checks` : "the highest level this test checks"}.`;
+  const schoolGrade = input.schoolGrade ?? `Grade ${input.grade}`;
+  const floorCopy = floor && !retainedFloor ? floorPlacement(floor, who, schoolGrade, result.status) : null;
+  const topPass = result.status === "clear" ? topPassCopy(input, name, onMissingTopic) : null;
+  const headline = retainedFloor?.recommendation ?? floorCopy?.headline ?? topPass?.headline
+    ?? `${level} looks like the right place for ${who} to start.`;
+  const subline = topPass ? [topPass.line, topPass.higherLevels].filter(Boolean).join(" ")
+    : floorCopy || (floor && result.status === "early-sign") ? floorCopy?.schoolLine ?? ""
+    : placed ? comparison(who, level, schoolGrade, verdict, retainedFloor === undefined) : "";
   return {
     attemptId: input.attemptId,
     childName: name,
@@ -197,20 +273,24 @@ export function v2ReportView(input: V2ReportInput, onMissingTopic?: () => void):
     verdict,
     headline,
     subline,
+    ...(topPass?.gapLine && { emailGapLine: topPass.gapLine }),
     workingLevelLabel: level,
-    startTopicLabel: topic,
+    startTopicLabel: retainedFloor || (floorCopy && result.status === "early-sign") ? null : topic,
     earlySignNote: placed && result.status === "early-sign"
-      ? `The test reached its ${limit}-question limit before it checked every topic. This starting point is a safe early sign, and it will become clearer as ${who} works through the first pages.`
+      ? `The test reached its ${limit}-question limit before it checked every topic.`
+        + (retainedFloor ? "" : ` This starting point is a safe early sign, and it will become clearer as ${who} works through the first pages.`)
       : null,
-    whereText: placed
+    whereText: retainedFloor ? retainedFloor.workbookStart
+      : floorCopy && result.status === "early-sign" ? null
+      : placed
       ? topic && (result.status === "early-sign"
         ? `${Who} starts at ${level} with ${topic}. It is a safe place to begin before every topic was checked.`
         : `${Who} starts at ${level} with ${topic}. It is the first topic the test found that still needs practice.`)
-      : `${Who} is past the top of this test, so there is no starting topic to show here.`,
+      : topPass?.line ? `${Who} is past the top of this test, so there is no starting topic to show here.` : null,
     gaps,
-    gapsNote: gaps.length > 0
+    gapsNote: gaps.length > 0 && !placed ? null : gaps.length > 0
       ? `${gaps.length === 1 ? "One earlier skill" : "Two earlier skills"} to strengthen alongside the starting point.`
-      : placed && result.gapTopics.length > 0 ? null
+      : result.gapTopics.length > 0 ? null
         : placed ? "No earlier gaps stood out below this starting point." : "No gaps stood out at any level this test checked.",
     levelFacts: levelFacts(input),
     factsLine: `${input.answeredCount} question${input.answeredCount === 1 ? "" : "s"} answered · about ${input.minutes} min`,

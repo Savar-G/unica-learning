@@ -155,8 +155,12 @@ export const WORDING = {
   "where.goal": entry("[G]", "where", PLACED, "v11", "The big goal label: the school grade when behind, else the next grade (Calc 1 after Level 12)."),
   "where.goalTiming": entry("In about [months]", "where", STARTING, "new"),
   "where.goalTimingPace": entry("At their own pace", "where", PLACED, "new"),
-  "where.clearLevel": entry("Top level", "where", CLEAR, "v11"),
-  "where.clearLine": entry("[child] passed the test's highest level ([W] work).", "where", CLEAR, "v11", "[W] reads Calc 2, or Grade 12 until the Calc questions exist.", "both"),
+  "where.floorSchool": entry("[child] is in [S] at school.", "where", { ...PLACED, status: ["placed"] }, "new", "School grade for a measured placement at the first available topic.", "both"),
+  "where.floorEarly": entry("The assessment suggests starting with [W] work.", "where", { ...PLACED, status: ["early"] }, "new", "Recommendation when the floor check ended early.", "both"),
+  "where.clearLevel": entry("Passed [level].", "where", CLEAR, "v11", "The highest level on this attempt's pinned ladder.", "both"),
+  "where.clearLine": entry("[child] passed the highest level checked in this test.", "where", CLEAR, "v11", "Shown after a confirmed pass of the tested ceiling.", "both"),
+  "where.clearGap": entry("The report also shows a gap in [W] work.", "where", CLEAR, "new", "The first recorded gap below the tested ceiling.", "email"),
+  "where.higherSoon": entry("Higher levels are coming soon.", "where", CLEAR, "new", "Only for a current result on the current live range.", "both"),
 
   // 2. What the test found
   "found.title": entry("What the test found", "found", REPORT, "v11"),
@@ -314,16 +318,17 @@ export function wordingShows(key: WordingKey, state: ReportState, medium: "page"
 
 /**
  * The email, top to bottom (spec "Email", "Order in every email"): the subject, the greeting, the headline, the grade
- * comparison right after it (or the Clear line, or the rushed line), the other lines, the main button, its links, the
+ * comparison right after it (or the top result explanation, or the rushed line), the other lines, the main button, its links, the
  * one call line and the reason. A key is listed once; lines of one place are alternatives, at most one of them shows.
  * Every key that may show in an email is here, and nothing else (a test checks both).
  */
 export const EMAIL_ORDER = [
   "email.subject", "email.subjectRushed",
   "email.greeting", "email.greetingNoName",
-  "email.headline",
+  "email.headline", "where.clearLevel",
   "where.behind", "where.at", "where.ahead", "where.aheadMore", "where.aheadCalc",
-  "where.clearLine",
+  "where.floorSchool", "where.floorEarly",
+  "where.clearLine", "where.clearGap", "where.higherSoon",
   "rushed.body", "rushed.bodyNoRetake",
   "email.strength",
   "found.causeOne", "found.causeTwo", "found.causeChecked", "found.causeNotChecked",

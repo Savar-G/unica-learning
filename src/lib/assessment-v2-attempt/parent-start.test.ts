@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 
@@ -80,6 +80,9 @@ let bank: MemoryBankStore;
 beforeAll(async () => {
   bank = (await frozenBank()).bank;
 }, 180_000);
+
+beforeEach(() => vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-3"));
+afterEach(() => vi.unstubAllEnvs());
 
 describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
   let family: Family;

@@ -27,7 +27,8 @@ export class Run {
   ) {
     const { ladder, rules, grade } = input;
     this.search = new Search(ladder, rules, line);
-    const startRung = Math.min(ladder.length, Math.max(1, grade - rules.startOffset));
+    const firstLevel = rules.liveLevels?.lower ?? 1;
+    const startRung = Math.min(ladder.length, Math.max(1, grade - rules.startOffset - firstLevel + 1));
     this.steps = assess(this.search, line, startRung);
     this.serve(this.steps.next());
   }

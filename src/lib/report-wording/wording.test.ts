@@ -155,7 +155,7 @@ function emailRequired(state: ReportState): WordingKey[] {
   const keys: WordingKey[] = ["email.greeting", "email.greetingNoName", "email.reason"];
   if (state.rush === "rushed") return [...keys, "email.subjectRushed", "rushed.body", "rushed.bodyNoRetake", "rushed.retake", "email.buttonPlain"];
   keys.push("email.subject");
-  if (state.status === "clear") return [...keys, "where.clearLine", "next.clearButton", "email.button", ...(has(state) ? ["email.dashboard" as const] : [])];
+  if (state.status === "clear") return [...keys, "where.clearLevel", "where.clearLine", "next.clearButton", "email.button", ...(has(state) ? ["email.dashboard" as const] : [])];
   keys.push("email.headline", ...comparisonLines(state), "email.strength", "found.causeOne", "found.causeChecked", "found.causeNotChecked");
   keys.push(has(state) ? "email.buttonPlain" : "email.button");
   if (state.start === "new") keys.push("reach.workbookStart");
@@ -213,7 +213,8 @@ describe("the sentences of each state", () => {
     } else {
       expect(shown).not.toContain("email.headline");
       expect(comparison).toEqual([]);
-      expect(body[0]).toBe(state.status === "clear" ? "where.clearLine" : "rushed.body");
+      if (state.status === "clear") expect(body.slice(0, 2)).toEqual(["where.clearLevel", "where.clearLine"]);
+      else expect(body[0]).toBe("rushed.body");
     }
     expect(shown.at(-1)).toBe("email.reason");
   });
@@ -250,7 +251,7 @@ describe("the sentences of each state", () => {
     expect(emailActions({ status: "clear", fit: null, rush: "none", start: "new" }, ALL_FACTS)).toEqual({ button: "next.clearButton", links: ["email.button"] });
     expect(emailActions({ status: "clear", fit: null, rush: "none", start: "hasPlan" }, ALL_FACTS)).toEqual({ button: "next.clearButton", links: ["email.button", "email.dashboard"] });
     expect(wordingFor({ status: "clear", fit: null, rush: "none", start: "written" }, "email")).toEqual([
-      "email.subject", "email.greeting", "email.greetingNoName", "where.clearLine", "found.causeOne", "found.causeTwo", "next.clearButton", "email.button", "email.reason",
+      "email.subject", "email.greeting", "email.greetingNoName", "where.clearLevel", "where.clearLine", "where.clearGap", "where.higherSoon", "found.causeOne", "found.causeTwo", "next.clearButton", "email.button", "email.reason",
     ]);
     expect(fillWording("next.clearButton", {})).toBe("Book a call");
     expect(fillWording("email.button", { child: "Sam" })).toBe("See Sam's report");
@@ -302,7 +303,7 @@ describe("the sentences of each state", () => {
 
   it("orders an early-sign, ahead, new-start email: headline, comparison, then the rest, with one call line", () => {
     expect(wordingFor({ status: "early", fit: "ahead", rush: "none", start: "new" }, "email")).toEqual([
-      "email.subject", "email.greeting", "email.greetingNoName", "email.headline", "where.ahead", "where.aheadMore", "where.aheadCalc", "email.strength",
+      "email.subject", "email.greeting", "email.greetingNoName", "email.headline", "where.ahead", "where.aheadMore", "where.aheadCalc", "where.floorEarly", "email.strength",
       "found.causeOne", "found.causeTwo", "found.causeChecked", "found.causeNotChecked", "reach.workbookStart", "where.early",
       "email.button", "email.callLine", "email.reason",
     ]);
@@ -352,7 +353,7 @@ describe("fillWording", () => {
   });
 
   it("reads Calc levels as Calc, never as a grade", () => {
-    expect(fillWording("where.clearLine", { child: "Sam", W: "Calc 2" })).toBe("Sam passed the test's highest level (Calc 2 work).");
+    expect(fillWording("where.clearLine", { child: "Sam" })).toBe("Sam passed the highest level checked in this test.");
     expect(fillWording("full.levelCalc", { level: "Calc 1" })).toBe("Calc 1 work");
     const { events, onMissing } = collect();
     expect(fillWording("where.at", { level: "Level 6", W: "Grade Calc 1", child: "Sam", S: "Grade 6" }, { onMissing })).toBeNull();
@@ -558,9 +559,7 @@ describe("every template, filled", () => {
   };
   it.each([["a level", SAMPLE], ["Calc", CALC_SAMPLE]] as const)("fills with %s and keeps the copy rules", (name, sample) => {
     for (const key of WORDING_KEYS) {
-      const values = key === "where.clearLine" ? { ...sample, W: name === "Calc" ? "Calc 2" : "Grade 12" }
-        : name === "a level" && FITTING_S[key] ? { ...sample, S: FITTING_S[key] }
-          : sample;
+      const values = name === "a level" && FITTING_S[key] ? { ...sample, S: FITTING_S[key] } : sample;
       const { events, onMissing } = collect();
       const text = fillAny(key, values, { onMissing });
       expect([key, events]).toEqual([key, NOT_FOR[name].includes(key) ? [{ event: "report_text_missing", key, reason: "mismatch" }] : []]);
@@ -615,7 +614,7 @@ describe("every template, filled", () => {
   it("lets a child named like a month through", () => {
     expect(fillWording("header.title", { child: "June" })).toBe("June's math report");
     expect(fillWording("header.title", { child: "May" })).toBe("May's math report");
-    expect(fillWording("where.clearLine", { child: "May", W: "Calc 2" })).toBe("May passed the test's highest level (Calc 2 work).");
+    expect(fillWording("where.clearLine", { child: "May" })).toBe("May passed the highest level checked in this test.");
     expect(fillWording("email.greeting", { parent: "April" })).toBe("Hi April,");
   });
 });
@@ -820,14 +819,6 @@ describe("round 5 checks", () => {
     const { events, onMissing } = collect();
     expect(fillAny(key, slots, { onMissing })).toBeNull();
     expect(events).toEqual([{ event: "report_text_missing", key, reason: "mismatch" }]);
-  });
-
-  it("only prints the Clear line for Grade 12 or Calc 2 work", () => {
-    const { events, onMissing } = collect();
-    expect(fillWording("where.clearLine", { child: "Sam", W: "Grade 3" }, { onMissing })).toBeNull();
-    expect(events).toEqual([{ event: "report_text_missing", key: "where.clearLine", reason: "mismatch" }]);
-    expect(fillWording("where.clearLine", { child: "Sam", W: "Grade 12" })).toBe("Sam passed the test's highest level (Grade 12 work).");
-    expect(fillWording("where.clearLine", { child: "Sam", W: "Calc 2" })).toBe("Sam passed the test's highest level (Calc 2 work).");
   });
 
   it("needs the school grade for the at and ahead lines, though they do not print it", () => {
