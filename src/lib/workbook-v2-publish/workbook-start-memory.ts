@@ -63,7 +63,8 @@ export function memoryWorkbookStartStore(): MemoryWorkbookStartStore {
     },
 
     async liveSnapshot(levelId) {
-      const snapshot = live.has(levelId) ? newest(levelId) : undefined;
+      if (!live.has(levelId)) return { ok: false, problem: "The child's level has no live snapshot.", notLive: true };
+      const snapshot = newest(levelId);
       if (!snapshot) return { ok: false, problem: "The child's level has no live snapshot." };
       return { ok: true, snapshot: structuredClone(snapshot), hash: hashOf(snapshot) };
     },

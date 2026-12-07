@@ -26,6 +26,8 @@ export async function settleAttemptStart(start: AttemptStartDeps | undefined, st
   try {
     if (!attempt.retakeOf && await (start.isRushed ?? notRushed)(stored)) return { status: "rushed" };
     const done = await recordWorkbookStart(start.store, { id: attempt.id, result: attempt.result });
+    // A start deferred because its level is not live yet (frozen for the placement test only, UNI-330) is expected, so it
+    // is not reported; the attempt stays undecided and a later read writes the start once the level is live.
     if (done.status === "refused") monitorProduct("workbook.v2_start_failed", { step: "snapshot" });
     return done;
   } catch {

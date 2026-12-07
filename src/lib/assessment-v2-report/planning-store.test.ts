@@ -119,6 +119,25 @@ it("rebuilds a malformed saved plan and reuses the replacement", async () => {
   }
 });
 
+it("reads a saved plan for a level that is not live without claiming or releasing a lease", async () => {
+  const { store, row, finishes } = planStore();
+  if (!store.savedPlan) throw new Error("Expected savedPlan");
+  await expect(store.savedPlan(input)).resolves.toBeNull();
+  row.workbook_1_plan = toJson(plan);
+  await expect(store.savedPlan(input)).resolves.toEqual(plan);
+  await expect(store.savedPlan(input, () => false)).resolves.toBeNull();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    row.workbook_1_plan = toJson({ ...plan, books: [] });
+    await expect(store.savedPlan(input)).resolves.toBeNull();
+    expect(log).toHaveBeenCalledWith("report_plan_failed");
+  } finally {
+    log.mockRestore();
+  }
+  expect(row.workbook_1_plan_claimed_at).toBeNull();
+  expect(finishes).toEqual([]);
+});
+
 it("uses the database claim timestamp at full precision and leaves a successor's claim alone", async () => {
   const { store, row } = planStore();
   await expect(store.planOnce(input, async () => {

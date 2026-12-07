@@ -122,6 +122,16 @@ export function fullLevelDraft(tag: string, { topics = FULL_LEVEL.topics }: { to
   return { ...base, regionPacks, id: `synth-full-${tag}`, level: { id: `synth-test-${tag}`, name: "3", ...(groups ? { groups } : {}) }, topics: draftTopics, sheets };
 }
 
+/**
+ * A test-only draft (UNI-330) of the level `synth-test-<tag>`: the groups, topics, builds-on links and test rows of
+ * fullLevelDraft, with no sheet (every topic's sheets list and the sheets list are empty) and no word problem.
+ */
+export function testOnlyDraft(tag: string, options: { topics?: number } = {}): Rec {
+  const stories = new Set(["defaultRegion", "questions", "scenarios", "regionPacks"]);
+  const draft = Object.fromEntries(Object.entries(fullLevelDraft(tag, options)).filter(([key]) => !stories.has(key)));
+  return { ...draft, topics: recs(draft.topics).map((topic) => ({ ...topic, sheets: [] })), sheets: [] };
+}
+
 /** A made-up source, put in every place a draft may hold a note, so a test can look for it in the snapshot. */
 export const SENTINEL = "made-up-source-b1f7: page 99 of an invented book";
 

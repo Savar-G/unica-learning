@@ -42,6 +42,7 @@ function store() {
       plan ??= await build();
       return plan ? { status: "ready", plan } : { status: "failed" };
     }),
+    savedPlan: vi.fn<NonNullable<ReportPlanningStore["savedPlan"]>>(async () => plan),
     liveLevels: vi.fn(async () => levels.map(live)),
     snapshot: vi.fn<ReportPlanningStore["snapshot"]>(async () => raw),
     interests: vi.fn(async () => []),
@@ -154,12 +155,90 @@ describe("Workbook 1 plan for a finished report", () => {
     expect(deps.report).toHaveBeenCalledWith("report_text_missing");
   });
 
-  it("uses the pinned attempt topic when no commitment or live snapshot exists", async () => {
+  it("uses the pinned attempt topic when no commitment or live snapshot exists, and plans nothing quietly", async () => {
     const deps = store();
     deps.liveLevels.mockResolvedValue([]);
     const report = await buildReportPlanning(deps, input);
+    expect(report).toMatchObject({ plan: null, liveSnapshotMatches: false });
     expect(report.workbook1).toMatchObject({ code: "2-20", title: "Pinned last topic", stillStarts: false });
+    expect(deps.savedPlan).toHaveBeenCalledOnce();
+    expect(deps.planOnce).not.toHaveBeenCalled();
+    expect(deps.report).not.toHaveBeenCalled();
+  });
+
+  // The start level is not live: no level is live yet (Phase 1, UNI-330), or only other levels are. Nothing is built or
+  // claimed, a saved plan stays readable, and none of it is a planning failure.
+  it.each<[string, () => ReturnType<typeof live>[]]>([
+    ["no level is live", () => []],
+    ["only other levels are live", () => levels.filter((name) => name !== "2").map(live)],
+  ])("keeps a saved plan readable, and reports nothing, when %s", async (_case, liveNow) => {
+    const deps = store();
+    const first = await buildReportPlanning(deps, input);
+    expect(first.plan).not.toBeNull();
+    deps.planOnce.mockClear();
+    deps.liveLevels.mockResolvedValue(liveNow());
+    const report = await buildReportPlanning(deps, input);
+    expect(report).toMatchObject({ plan: first.plan, liveSnapshotMatches: false });
+    expect(report.workbook1).toMatchObject({ code: "2-20", levelId: "level-2" });
+    expect(deps.planOnce).not.toHaveBeenCalled();
+    expect(deps.snapshot).toHaveBeenCalledOnce();
+    expect(deps.report).not.toHaveBeenCalled();
+  });
+
+  it("still reports a planning failure when the live catalogue cannot be read and there is no saved plan", async () => {
+    const deps = store();
+    deps.liveLevels.mockRejectedValue(new Error("down"));
+    const report = await buildReportPlanning(deps, input);
+    expect(report).toMatchObject({ plan: null, workbook1: { code: "2-20", title: "Pinned last topic" } });
+    expect(deps.savedPlan).not.toHaveBeenCalled();
     expect(deps.report).toHaveBeenCalledExactlyOnceWith("report_plan_failed");
+  });
+
+  it("keeps a saved plan readable AND reports report_plan_failed when the live catalogue cannot be read", async () => {
+    const deps = store();
+    const first = await buildReportPlanning(deps, input);
+    expect(first.plan).not.toBeNull();
+    deps.report.mockClear();
+    deps.liveLevels.mockRejectedValue(new Error("down"));
+    const report = await buildReportPlanning(deps, input);
+    expect(report).toMatchObject({ plan: first.plan, liveSnapshotMatches: false });
+    expect(deps.report).toHaveBeenCalledExactlyOnceWith("report_plan_failed");
+  });
+
+  it("reports a planning failure when the saved plan of a level that is not live cannot be read", async () => {
+    const deps = store();
+    deps.liveLevels.mockResolvedValue([]);
+    deps.savedPlan.mockRejectedValue(new Error("v2 report plan: read"));
+    const report = await buildReportPlanning(deps, input);
+    expect(report).toMatchObject({ plan: null, workbook1: { code: "2-20" } });
+    expect(deps.report).toHaveBeenCalledExactlyOnceWith("report_plan_failed");
+  });
+
+  it("falls back to planOnce with a build that plans nothing for a store with no savedPlan, and reports nothing", async () => {
+    const deps = { ...store(), savedPlan: undefined };
+    const first = await buildReportPlanning(deps, input);
+    deps.liveLevels.mockResolvedValue([]);
+    const kept = await buildReportPlanning(deps, input);
+    expect(kept).toMatchObject({ plan: first.plan, liveSnapshotMatches: false });
+    expect(deps.snapshot).toHaveBeenCalledOnce();
+    const bare = { ...store(), savedPlan: undefined };
+    bare.liveLevels.mockResolvedValue([]);
+    expect(await buildReportPlanning(bare, input)).toMatchObject({ plan: null, workbook1: { code: "2-20" } });
+    expect(bare.planOnce).toHaveBeenCalledOnce();
+    expect(deps.report).not.toHaveBeenCalled();
+    expect(bare.report).not.toHaveBeenCalled();
+  });
+
+  it("plans nothing and reports nothing for a level frozen for the test only, when other levels are live (UNI-330)", async () => {
+    const deps = store();
+    deps.liveLevels.mockResolvedValue(levels.filter((name) => name !== "2").map(live));
+    const report = await buildReportPlanning(deps, input);
+    expect(deps.savedPlan).toHaveBeenCalledOnce();
+    expect(deps.planOnce).not.toHaveBeenCalled();
+    expect(deps.snapshot).not.toHaveBeenCalled();
+    expect(deps.report).not.toHaveBeenCalled();
+    expect(report).toMatchObject({ enrolment: "none", plan: null, liveSnapshotMatches: false });
+    expect(report.workbook1).toMatchObject({ code: "2-20", title: "Pinned last topic", levelId: "level-2", stillStarts: false });
   });
 
   it.each([null, "  "])("omits the Workbook 1 line when its topic has no generator name (%j)", async (title) => {
@@ -167,7 +246,7 @@ describe("Workbook 1 plan for a finished report", () => {
     deps.liveLevels.mockResolvedValue([]);
     const report = await buildReportPlanning(deps, { ...input, topicTitles: title === null ? {} : { "2-20": title } });
     expect(report.workbook1).toBeNull();
-    expect(deps.report.mock.calls).toEqual([["report_plan_failed"], ["report_text_missing"]]);
+    expect(deps.report.mock.calls).toEqual([["report_text_missing"]]);
   });
 
   it("logs a busy plan and still shows the named fallback topic", async () => {

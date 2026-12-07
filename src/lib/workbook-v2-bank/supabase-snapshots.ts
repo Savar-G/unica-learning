@@ -1,18 +1,19 @@
 // Reviews and snapshots in Supabase (migrations 20261127205833_bank_freeze_snapshots, 20261127231335_bank_freeze_integrity;
-// page decisions with their inputs hash: 20261205230126_bank_sheet_review).
+// page decisions with their inputs hash: 20261205230126_bank_sheet_review; the scope of a snapshot:
+// 20261207200000_bank_test_only_freeze).
 // The tables are insert only and service-only; the service role only reads snapshots, and bank_freeze_level writes one in
 // one transaction. Item reads page past PostgREST's 1,000-row cap, and a caller's signal stops them.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
 import { isSameDecision, REQUEST_USED } from "./reviews";
-import type { BankStore, JsonObject, ReviewDecision, ReviewKind, ReviewResult, ReviewRow, SnapshotItemKind, SnapshotItemRow, SnapshotManifestEntry, SnapshotWriteResult } from "./types";
-import { REVIEW_DECISIONS, REVIEW_KINDS, SNAPSHOT_ITEM_KINDS } from "./types";
+import type { BankStore, JsonObject, ReviewDecision, ReviewKind, ReviewResult, ReviewRow, SnapshotItemKind, SnapshotItemRow, SnapshotManifestEntry, SnapshotMeta, SnapshotScope, SnapshotWriteResult } from "./types";
+import { REVIEW_DECISIONS, REVIEW_KINDS, SNAPSHOT_ITEM_KINDS, SNAPSHOT_SCOPES } from "./types";
 
 type SnapshotMethods = Pick<BankStore, "readReviews" | "addReview" | "readSnapshots" | "readSnapshotMeta" | "readSnapshotItems" | "readSnapshotManifest" | "writeSnapshot">;
 type Page<T> = (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
 type AllPages = <T>(what: string, page: Page<T>, signal?: AbortSignal) => Promise<T[]>;
 
-const SNAPSHOT_COLUMNS = "id, level_id, version, name, content_hash, manifest_hash, min_engine_version, item_count, frozen_by, frozen_at";
+const SNAPSHOT_COLUMNS = "id, level_id, version, name, content_hash, manifest_hash, min_engine_version, item_count, frozen_by, frozen_at, scope";
 const ITEM_COLUMNS = "kind, key, position, content, hash";
 const MANIFEST_COLUMNS = "kind, key, position, hash";
 const NON_SHEET_KINDS = SNAPSHOT_ITEM_KINDS.filter((kind) => kind !== "sheet");
@@ -29,6 +30,9 @@ function oneOf<T extends string>(list: readonly T[], value: string, what: string
 }
 
 const isObject = (value: Json): value is JsonObject => typeof value === "object" && value !== null && !Array.isArray(value);
+
+type SnapshotRecord = Omit<SnapshotMeta, "scope"> & { scope: string };
+const metaOf = (row: SnapshotRecord): SnapshotMeta => ({ ...row, scope: oneOf<SnapshotScope>(SNAPSHOT_SCOPES, row.scope, "snapshot scope") });
 
 interface ItemRecord { kind: string; key: string; position: number; content: Json; hash: string }
 function itemOf(row: ItemRecord): SnapshotItemRow {
@@ -115,13 +119,13 @@ export function supabaseSnapshotStore(db: SupabaseClient<Database>, allPages: Al
       return { ok: true, review: reviewOf(data) };
     },
 
-    readSnapshots: async (levelId) => allPages("snapshots", (from, to) => db.from("bank_snapshots")
-      .select(SNAPSHOT_COLUMNS).eq("level_id", levelId).order("version").range(from, to)),
+    readSnapshots: async (levelId) => (await allPages("snapshots", (from, to) => db.from("bank_snapshots")
+      .select(SNAPSHOT_COLUMNS).eq("level_id", levelId).order("version").range(from, to))).map(metaOf),
 
     readSnapshotMeta: async (snapshotId, signal) => {
       const { data, error } = await stoppable(db.from("bank_snapshots").select(SNAPSHOT_COLUMNS).eq("id", snapshotId), signal).maybeSingle();
       if (error) throw new Error(`bank read snapshot: ${error.message}`);
-      return data;
+      return data ? metaOf(data) : null;
     },
 
     readSnapshotItems: async (snapshotId, sheetIds, signal) => {

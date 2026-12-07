@@ -50,10 +50,11 @@ export class FieldReader {
     return null;
   }
 
-  list(place: string, fields: Fields, name: string): unknown[] {
+  /** The value as a list with at least 1 entry, or with `allowEmpty` any list. */
+  list(place: string, fields: Fields, name: string, { allowEmpty = false }: { allowEmpty?: boolean } = {}): unknown[] {
     const value = fields[name];
     if (!Array.isArray(value)) this.problem(place, `${name} must be a list`);
-    else if (value.length === 0) this.problem(place, `${name} must have at least 1 entry`);
+    else if (value.length === 0 && !allowEmpty) this.problem(place, `${name} must have at least 1 entry`);
     else return value;
     return [];
   }

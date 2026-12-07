@@ -174,7 +174,7 @@ function readSheet(r: FieldReader, raw: unknown, index: number, libraries: Libra
 
 type ReadTopic = SnapshotTopic & { sheets: string[] };
 
-function readTopic(r: FieldReader, raw: unknown, index: number, levelName: string, shapes: ShapeLibrary): ReadTopic | null {
+function readTopic(r: FieldReader, raw: unknown, index: number, levelName: string, shapes: ShapeLibrary, allowEmptySheets: boolean): ReadTopic | null {
   const name = nameOf("Topic", raw, index);
   const fields = r.object(name, raw, ["id", "code", "title", "sheets"], ["buildsOn", "test", "tested"]);
   if (!fields) return null;
@@ -185,7 +185,7 @@ function readTopic(r: FieldReader, raw: unknown, index: number, levelName: strin
   const codeIsGood = code !== null && label === levelName && /^[1-9]\d?$/.test(number ?? "") && more.length === 0;
   if (code !== null && !codeIsGood) r.problem(name, `the code "${code}" must be the level name, a dash and a number, such as ${levelName}-1`);
   const sheets: string[] = [];
-  for (const sheet of r.list(name, fields, "sheets")) {
+  for (const sheet of r.list(name, fields, "sheets", { allowEmpty: allowEmptySheets })) {
     if (typeof sheet === "string") sheets.push(sheet);
     else r.problem(name, "sheets must hold the ids of sheets");
   }
@@ -249,7 +249,14 @@ function joinTopics(r: FieldReader, topics: readonly ReadTopic[], sheets: readon
   return joined;
 }
 
-export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES): SnapshotResult {
+/**
+ * `allowEmptySheets` reads a test-only snapshot (src/lib/workbook-v2-bank/freeze-level.ts, freezeTestLevel): its sheets,
+ * and each topic's sheets, may be empty lists. Every workbook, publish and preview reader leaves it out, so a snapshot
+ * with no sheets is never a book. A topic still may name only sheets the snapshot has.
+ */
+export interface SnapshotOptions { allowEmptySheets?: boolean }
+
+export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { allowEmptySheets = false }: SnapshotOptions = {}): SnapshotResult {
   if (!isRecord(given)) return { ok: false, problems: ["The snapshot must be an object."] };
   const place = "The snapshot";
   const plain = plainCopy(place, given);
@@ -262,8 +269,8 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   if (fields.format !== SNAPSHOT_FORMAT) r.problem(place, `format must be ${SNAPSHOT_FORMAT}`);
   const id = r.id(place, fields);
   const level = readLevel(r, fields);
-  const rawSheets = r.list(place, fields, "sheets");
-  const topics = level ? r.list(place, fields, "topics").map((t, i) => readTopic(r, t, i, level.name, shapes)).filter((t) => t !== null) : [];
+  const rawSheets = r.list(place, fields, "sheets", { allowEmpty: allowEmptySheets });
+  const topics = level ? r.list(place, fields, "topics").map((t, i) => readTopic(r, t, i, level.name, shapes, allowEmptySheets)).filter((t) => t !== null) : [];
   const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates: library, stories })).filter((s) => s !== null);
   r.unique("topic id", topics.map((t) => t.id));
   r.unique("topic code", topics.map((t) => t.code));

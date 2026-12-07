@@ -52,9 +52,14 @@ const groupOf = (keys: readonly number[], number: number): number => keys.findIn
 const rowsOf = (side: unknown): Rec[] => (isRec(side) ? recs(side.rows) : []);
 const sheetRows = (sheet: Rec): Rec[] => [...rowsOf(sheet.front), ...rowsOf(sheet.back)];
 
-/** The problems of one topic's test rows that only the level can see: a source that is a word sheet, a missing skill. */
+/**
+ * The problems of one topic's test rows that only the level can see: a source that is a word sheet, a missing skill. A
+ * topic with no sheet yet (a test-only level, UNI-330) has no source and no skill to check against: a row taken from a
+ * sheet is refused, and the skill a row stands for is only checked against the shapes (readTestRow).
+ */
 function rowSourceProblems(topic: Rec, sheets: ReadonlyMap<string, Rec>, shapes: ShapeLibrary, place: string): string[] {
   const own = (Array.isArray(topic.sheets) ? topic.sheets : []).map((id) => sheets.get(String(id))).filter(isRec);
+  const noSheets = own.length === 0;
   const skills = new Set(own.flatMap(sheetRows).map((row) => String(row.shape)).filter((id) => id !== STORY_SHAPE_ID));
   const expressions = [...skills].filter((id) => { const kind = shapes.get(id)?.answerKind; return kind !== undefined && !NUMERIC_ANSWER_KINDS.has(kind); });
   return recs(topic.test).flatMap((row) => {
@@ -65,7 +70,7 @@ function rowSourceProblems(topic: Rec, sheets: ReadonlyMap<string, Rec>, shapes:
       if (!source) problems.push(`${at}: it is taken from the sheet "${row.fromSheet}", which is not a sheet of the topic.`);
       else if (sheetRows(source).some((one) => one.shape === STORY_SHAPE_ID)) problems.push(`${at}: it is taken from the word sheet "${row.fromSheet}", and test rows are never taken from word sheets.`);
     }
-    if (typeof row.standsFor === "string" && !skills.has(row.standsFor)) problems.push(`${at}: it stands for "${row.standsFor}", which no sheet of the topic teaches.`);
+    if (typeof row.standsFor === "string" && !noSheets && !skills.has(row.standsFor)) problems.push(`${at}: it stands for "${row.standsFor}", which no sheet of the topic teaches.`);
     else if (expressions.length > 0 && typeof row.standsFor !== "string") {
       problems.push(`${at}: the topic teaches an expression skill (${expressions.join(", ")}), so the row names the skill it stands for in standsFor.`);
     }
@@ -182,15 +187,15 @@ function twoAlike(row: Rec): boolean {
  * rule, in the words of bank_freeze_level, or null. A test row may not be a word problem or come from a word sheet, and a
  * row with no shape needs one answer that two people entered alike. The write checks the tested flags only when its
  * topics have them: a freeze always sets them (freezeLevel counts the questions, which the database cannot), and a write
- * without them is a write of the working copy as it is.
+ * without them is a write of the working copy as it is. A test-only write (`requireFlags`) must give every topic its flag.
  */
-export function testStoreProblem(levelId: string, groups: unknown, topics: readonly Rec[], wordSheets: ReadonlySet<string>): string | null {
+export function testStoreProblem(levelId: string, groups: unknown, topics: readonly Rec[], wordSheets: ReadonlySet<string>, requireFlags = false): string | null {
   const rowsWhere = (bad: (row: Rec) => boolean) => topics.flatMap((topic) => recs(topic.test).filter(bad).map((row) => `${String(topic.code)}/${String(row.id)}`));
   const words = rowsWhere((row) => row.shape === STORY_SHAPE_ID || (typeof row.fromSheet === "string" && wordSheets.has(row.fromSheet)));
   if (words.length > 0) return `bank level ${levelId}: these test rows are word problems or come from word sheets: ${words.join(", ")}`;
   const unchecked = rowsWhere((row) => !Object.hasOwn(row, "shape") && !twoAlike(row));
   if (unchecked.length > 0) return `bank level ${levelId}: these test rows have no answer that two people entered alike: ${unchecked.join(", ")}`;
-  if (!topics.some((topic) => Object.hasOwn(topic, "tested"))) return null;
+  if (!requireFlags && !topics.some((topic) => Object.hasOwn(topic, "tested"))) return null;
   if (!topics.every((topic) => typeof topic.tested === "boolean")) return `bank level ${levelId}: every topic must say whether it is tested`;
   const codes = (list: readonly Rec[]) => list.map((topic) => String(topic.code)).join(", ");
   const empty = topics.filter((topic) => topic.tested === true && recs(topic.test).length === 0);

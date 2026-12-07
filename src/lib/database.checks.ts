@@ -174,6 +174,7 @@ export const DATABASE_CHECKS: readonly { table: string; name: string; definition
   {"table":"bank_snapshots","name":"bank_snapshots_manifest_hash_check","definition":"CHECK ((manifest_hash ~ '^[0-9a-f]{64}$'::text))"},
   {"table":"bank_snapshots","name":"bank_snapshots_min_engine_version_check","definition":"CHECK (((char_length(min_engine_version) >= 1) AND (char_length(min_engine_version) <= 40)))"},
   {"table":"bank_snapshots","name":"bank_snapshots_name_check","definition":"CHECK ((name ~ '^[a-z0-9][a-z0-9-]{0,63}$'::text))"},
+  {"table":"bank_snapshots","name":"bank_snapshots_scope_check","definition":"CHECK ((scope = ANY (ARRAY['full'::text, 'test'::text])))"},
   {"table":"bank_snapshots","name":"bank_snapshots_version_check","definition":"CHECK ((version >= 1))"},
   {"table":"bank_topics","name":"bank_topics_basis_check","definition":"CHECK (((basis IS NULL) OR (jsonb_typeof(basis) = 'object'::text)))"},
   {"table":"bank_topics","name":"bank_topics_child_title_check","definition":"CHECK (((char_length(child_title) >= 1) AND (char_length(child_title) <= 200)))"},

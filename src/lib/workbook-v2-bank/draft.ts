@@ -5,6 +5,8 @@
 import type { Json } from "@/lib/database";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { TOPIC_CODE_LENGTH, validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
+import { TEMPLATES } from "@/lib/workbook-v2/layout/templates";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { BASIS, contentOf, misplacedNotes } from "@/lib/workbook-v2/build/freeze-bank";
 import { STORY_SHAPE_ID } from "@/lib/workbook-v2/shapes/story";
 import { packConventionProblems } from "@/lib/workbook-v2/themes/pack-conventions";
@@ -215,7 +217,8 @@ function rowsOf(draft: Rec): DraftRows {
 
 /**
  * Checks a draft before anything is written: a plain copy, notes only where a draft may have them (each an object), a
- * valid snapshot once the notes are removed, and sheets in the order of their topics. The input is never changed.
+ * valid snapshot once the notes are removed, and sheets in the order of their topics. The input is never changed. A draft
+ * whose sheets list is empty is a test-only draft: every topic's sheets list may be empty too.
  */
 export function checkDraft(given: unknown): DraftCheck {
   if (!isRec(given)) return { ok: false, problems: ["The draft must be an object."] };
@@ -227,7 +230,10 @@ export function checkDraft(given: unknown): DraftCheck {
   const content = contentOf(draft);
   const misplaced = [...packConventionProblems(draft.regionPacks), ...misplacedNotes(content)];
   if (misplaced.length > 0) return { ok: false, problems: misplaced };
-  const snapshot = validateSnapshot(content);
+  // A test-only draft (UNI-330) has no sheets yet: its topics give the placement test their groups, links and test rows,
+  // and it is frozen with freezeTestLevel. A draft with any sheet is checked as a whole workbook level.
+  const testOnly = Array.isArray(draft.sheets) && draft.sheets.length === 0;
+  const snapshot = validateSnapshot(content, SHAPES, TEMPLATES, { allowEmptySheets: testOnly });
   if (!snapshot.ok) return snapshot;
   const problems = [...notesThatAreNotObjects(draft), ...orderProblems(draft), ...columnProblems(draft), ...testedFlags(draft)];
   return problems.length > 0 ? { ok: false, problems } : { ok: true, draft, rows: rowsOf(draft) };

@@ -174,8 +174,28 @@ describe("a parent's own finished test", () => {
     expect(db.rows).toHaveLength(1);
   });
 
-  it("reports a refused start (no live snapshot) and decides nothing", async () => {
+  it("defers a start on a level that is not live yet quietly, and writes it on a read after the level goes live", async () => {
     db.live.delete(LEVEL);
+    const { id } = seed(PLACED, { parentId: PARENT, childId: crypto.randomUUID() });
+    expect(await read(id, { parentId: PARENT })).toMatchObject({ ok: true, view: { status: "completed" } });
+    expect(await settleAttemptStart({ store: startStore() }, await attempts.readAttempt(id))).toEqual({ status: "deferred", reason: "not-live" });
+    expect(events).toEqual([]);
+    expect(await db.decision(id)).toBeNull();
+    expect(db.rows).toEqual([]);
+    // Its full freeze lands and the level goes live: the next read commits the start sheet.
+    expect(db.setStatus(LEVEL, "live")).toEqual({ ok: true });
+    expect(await settleAttemptStart({ store: startStore() }, await attempts.readAttempt(id)))
+      .toEqual({ status: "decided", retry: false, committed: true, outcome: "written" });
+    expect(await db.decision(id)).toEqual({ committed: true, outcome: "written" });
+    expect(db.rows).toHaveLength(1);
+    expect(events).toEqual([]);
+  });
+
+  it.each<[string, () => void]>([
+    ["a live snapshot that lacks the start topic", () => db.snapshots.set(LEVEL, [{ ...(structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>), topics: [] }])],
+    ["a corrupt live snapshot", () => db.snapshots.set(LEVEL, [{ ...(structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>), sheets: "corrupt" }])],
+  ])("reports a refused start on %s and decides nothing", async (_case, given) => {
+    given();
     const { id } = seed(PLACED, { parentId: PARENT, childId: crypto.randomUUID() });
     expect(await read(id, { parentId: PARENT })).toMatchObject({ ok: true, view: { status: "completed" } });
     expect(events).toEqual(["workbook.v2_start_failed snapshot"]);

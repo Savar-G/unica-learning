@@ -9,7 +9,9 @@
 // and to write it takes the bank lock of bank_freeze_level last and checks that the sheet came from the level's newest
 // live snapshot. A partial unique index keeps one open start row per child, so the first write wins and a later test
 // never moves the start. A retry after a lost response reads the attempt's decision and never decides again. A freeze
-// that would drop an open start sheet (one its current snapshot holds) is refused.
+// that would drop an open start sheet (one its current snapshot holds) is refused. A start on a level that is not live
+// yet (one frozen for the placement test only, UNI-330, until its full workbook freeze) is deferred: the attempt stays
+// undecided, quietly, and a later read of it writes the start once the level is live.
 import type { PlacementResult, TopicRef } from "@/lib/assessment-v2";
 import { validateSnapshot, type Snapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { levelOrder } from "@/lib/workbook-v2/assemble/position";
@@ -56,8 +58,12 @@ export function startSheetOf(snapshot: Snapshot, start: TopicRef): string | null
   return levelOrder(snapshot).find((sheet) => sheet.topic.code === start.topicId)?.id ?? null;
 }
 
-/** The newest snapshot of a live level and its content hash (bank_snapshots.content_hash), or why there is none. */
-export type LiveSnapshot = { ok: true; snapshot: Record<string, unknown>; hash: string } | { ok: false; problem: string };
+/**
+ * The newest snapshot of a live level and its content hash (bank_snapshots.content_hash), or why there is none.
+ * `notLive` says the level itself is not live: expected while it is frozen for the placement test only, so the start
+ * waits for it; a live level missing a full snapshot or any other problem is an error.
+ */
+export type LiveSnapshot = { ok: true; snapshot: Record<string, unknown>; hash: string } | { ok: false; problem: string; notLive?: true };
 
 /** The sheet a write names, with the hash of the snapshot it was resolved in. */
 export interface StartSheet { startSheetId: string; snapshotHash: string }
@@ -80,18 +86,23 @@ export interface WorkbookStartStore {
   commit(attemptId: string, sheet: StartSheet | null): Promise<StartCommit>;
 }
 
+/**
+ * deferred: the rule says write, but the start level is not live yet (LiveSnapshot.notLive). Nothing is decided and
+ * nothing is wrong: a later read of the attempt writes the start once the level is live.
+ */
 export type RecordStartResult =
   | ({ status: "decided"; retry: boolean } & StartDecision)
   | { status: "not-ready" }
+  | { status: "deferred"; reason: "not-live" }
   | { status: "refused"; problem: string };
 
 /** A freeze between the snapshot read and the commit makes the commit read again; this many tries, then it is refused. */
 export const START_TRIES = 3;
 
 /** The start sheet of a result in the level's live snapshot, or why there is none. */
-async function sheetFor(store: WorkbookStartStore, start: TopicRef): Promise<{ sheet: StartSheet } | { problem: string }> {
+async function sheetFor(store: WorkbookStartStore, start: TopicRef): Promise<{ sheet: StartSheet } | { problem: string; notLive?: true }> {
   const read = await store.liveSnapshot(start.levelId);
-  if (!read.ok) return { problem: read.problem };
+  if (!read.ok) return { problem: read.problem, ...(read.notLive ? { notLive: true as const } : {}) };
   const bank = validateSnapshot(read.snapshot);
   if (!bank.ok) return { problem: bank.problems.join(" ") };
   const startSheetId = startSheetOf(bank.snapshot, start);
@@ -102,7 +113,9 @@ async function sheetFor(store: WorkbookStartStore, start: TopicRef): Promise<{ s
 /**
  * Decides the start of a finished, claimed attempt, once: the stored decision when there is one (a retry), else one
  * commit. A Clear reads no snapshot. The snapshot is read before the lock and checked again under it; when a freeze came
- * between, it is read again. When the rule says write but there is no valid sheet, nothing is decided and it is refused.
+ * between, it is read again. When the rule says write but there is no valid sheet, nothing is decided and it is refused,
+ * or deferred when the start level is not live yet. The rules that write nothing (not-test-family, has-start, v1-child
+ * and so on) still decide at once on a level that is not live.
  */
 export async function recordWorkbookStart(store: WorkbookStartStore, attempt: { id: string; result: Pick<PlacementResult, "status" | "start"> }): Promise<RecordStartResult> {
   const known = await store.decision(attempt.id);
@@ -112,10 +125,12 @@ export async function recordWorkbookStart(store: WorkbookStartStore, attempt: { 
   for (let tries = 0; tries < START_TRIES; tries++) {
     const found = start === null ? null : await sheetFor(store, start);
     const sheet = found && "sheet" in found ? found.sheet : null;
+    const notLive = found !== null && "problem" in found && found.notLive === true;
     if (found && "problem" in found) problem = found.problem;
     const done = await store.commit(attempt.id, sheet);
     if (done.status === "decided") return { status: "decided", retry: done.already, committed: done.committed, outcome: done.outcome };
     if (done.status === "not-ready") return { status: "not-ready" };
+    if (done.status === "no-sheet" && notLive) return { status: "deferred", reason: "not-live" };
     if (done.status === "no-sheet") return { status: "refused", problem: sheet ? "The start sheet is not the first sheet of the start topic." : problem };
   }
   return { status: "refused", problem };
