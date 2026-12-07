@@ -6,7 +6,7 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase-public";
 import { DESK_COOKIE, DESK_HOME, deskGate } from "@/lib/desk";
 import { FAMILY_DELETED_PATH, FAMILY_DELETED_STATUS, familyPath } from "@/lib/family-delete";
 import { scanPagesAccess } from "@/lib/scan-pages-access";
-import { SIGNUP_PAUSE_PATH } from "@/lib/account";
+import { SIGNUP_PAUSE_PATH } from "@/lib/signup-pause-path";
 import { signupPauseCutoff, signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient } from "@/lib/supabase-auth";
 

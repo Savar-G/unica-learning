@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { SIGNUP_PAUSE_PATH } from "@/lib/account";
+import { SIGNUP_PAUSE_PATH } from "@/lib/signup-pause-path";
 import { signupPauseState } from "@/lib/signup-pause-server";
 import { hashToken, startPath } from "@/lib/sign-in-link";
 import { adminClient, sessionClient } from "@/lib/supabase-auth";

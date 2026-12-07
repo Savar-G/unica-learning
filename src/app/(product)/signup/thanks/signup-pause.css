@@ -16,11 +16,12 @@ body:has(.signup-pause) [data-cookie-banner] {
   max-width: 29rem;
 }
 
-.signup-pause img {
+.signup-pause-icon {
   display: block;
   margin: 0 auto 28px;
   width: clamp(64px, 8vw, 76px);
-  height: auto;
+  aspect-ratio: 1;
+  background: url("/icon.svg") center / contain no-repeat;
 }
 
 .signup-pause h1 {

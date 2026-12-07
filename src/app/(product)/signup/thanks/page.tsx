@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { SignupPause } from "@/components/signup-pause";
-import { SIGNUP_PAUSE_PATH } from "@/lib/account";
+import { SIGNUP_PAUSE_PATH } from "@/lib/signup-pause-path";
 import { pageMetadata } from "@/lib/metadata";
 import { signupPauseState } from "@/lib/signup-pause-server";
 import { parentId, sessionClient } from "@/lib/supabase-auth";

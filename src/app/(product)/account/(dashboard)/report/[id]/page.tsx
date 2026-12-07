@@ -64,8 +64,11 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
 
   // #198: the learner profile is read with the secret key, filtered on this parent's own test; only its parent's part
   // (strengths, struggles, the workbook 1 preview) reaches the page.
-  const report = await loadReportView(parentReportReader(db, { admin: adminClient(), parentId: parent }), id);
-  const paused = await signupPauseState(parent, { db }) !== "open";
+  const [report, pause] = await Promise.all([
+    loadReportView(parentReportReader(db, { admin: adminClient(), parentId: parent }), id),
+    signupPauseState(parent, { db }),
+  ]);
+  const paused = pause !== "open";
   if (!report) return v2Report(db, parent, id, { src, asked: step !== null, cancelled: query.card === "cancelled", ready: query.ready === "1", paused });
   if (paused) {
     return <SupportPage label="" title="" wide>
