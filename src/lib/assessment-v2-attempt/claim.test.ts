@@ -1,12 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_CHILDREN } from "@/lib/account";
+import { MATH_FEELINGS, MATH_HELPS, SIGNUP_GOALS } from "@/lib/learning-style";
 
 vi.mock("server-only", () => ({}));
 
 const { fakeAttemptsDb } = await import("./attempt.fixtures");
-const { claimAttemptV2 } = await import("./claim");
+const { CLAIM_FIRST_NAME_MAX, claimAttemptV2, parseClaimBody } = await import("./claim");
+const { REGION_SUBDIVISIONS } = await import("./regions");
+const { claimBodyOf } = await import("./test-client");
 const { claimAttemptRoute } = await import("./claim-route");
 const { memoryClaimV2Store, supabaseClaimV2Store } = await import("./claim-store");
 const { memoryAssessmentV2Store } = await import("./memory-store");
@@ -21,6 +25,7 @@ const PARENT = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const GOALS = { goal: "catch_up", feeling: "okay", help: "parent" };
 const BC = { country: "CA", subdivision: "BC" };
+const CREATED_AT = new Date(T0 - HOUR).toISOString();
 
 type Rec = Record<string, unknown>;
 interface Seed { status?: AttemptV2Row["status"]; grade?: number; startedAt?: string; resumeUntil?: string; parentId?: string | null; childId?: string | null; answers?: number }
@@ -70,7 +75,7 @@ const CASES: { name: string; make(): Env }[] = [
         },
         addChild(parentId, name = "Ava") {
           const id = crypto.randomUUID();
-          store.children.set(id, { id, parent_id: parentId, first_name: name, grade: 4, province: "BC", country: null, subdivision: null, learning_goal: null, math_feeling: null, math_help: null });
+          store.children.set(id, { id, parent_id: parentId, first_name: name, grade: 4, created_at: CREATED_AT, province: "BC", country: null, subdivision: null, learning_goal: null, math_feeling: null, math_help: null });
           return id;
         },
         addV2Book: (_parentId, childId) => void store.v2Books.add(childId),
@@ -86,7 +91,7 @@ const CASES: { name: string; make(): Env }[] = [
     name: "supabaseClaimV2Store (fake PostgREST)",
     make() {
       const fake = fakeAttemptsDb();
-      const store = supabaseClaimV2Store(fake.db, supabaseAssessmentV2Store(fake.db));
+      const store = supabaseClaimV2Store(fake.db, supabaseAssessmentV2Store(fake.db), async () => { throw new Error("First family is covered by the Auth route test"); });
       return {
         store,
         seed(seed = {}) {
@@ -105,7 +110,7 @@ const CASES: { name: string; make(): Env }[] = [
         },
         addChild(parentId, name = "Ava") {
           const id = crypto.randomUUID();
-          fake.children.push({ id, parent_id: parentId, first_name: name, grade: 4, province: "BC", country: null, subdivision: null, learning_goal: null, math_feeling: null, math_help: null });
+          fake.children.push({ id, parent_id: parentId, first_name: name, grade: 4, created_at: CREATED_AT, province: "BC", country: null, subdivision: null, learning_goal: null, math_feeling: null, math_help: null });
           return id;
         },
         addV2Book: (parentId, childId) => void fake.workbooks.push({ id: crypto.randomUUID(), parent_id: parentId, child_id: childId, generator: "v2" }),
@@ -126,8 +131,8 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     env = make();
   });
 
-  const claim = (attemptId: string, token: string | null, body: Rec, who: { parentId?: string | null; emailVerified?: boolean } = {}) =>
-    claimAttemptV2({ attemptId, token, parentId: who.parentId === undefined ? PARENT : who.parentId, emailVerified: who.emailVerified ?? true, body, store: env.store, now: () => T0 });
+  const claim = (attemptId: string, token: string | null, body: Rec, who: { parentId?: string | null; emailVerified?: boolean; restricted?: boolean; createNewChild?: boolean } = {}) =>
+    claimAttemptV2({ attemptId, token, parentId: who.parentId === undefined ? PARENT : who.parentId, emailVerified: who.emailVerified ?? true, restricted: who.restricted, createNewChild: who.createNewChild, body, store: env.store, now: () => T0 });
   const attempt = async (id: string) => env.store.readAttempt(id);
   const goodBody = { firstName: "Maya", region: BC, goals: GOALS };
 
@@ -158,12 +163,99 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(await attempt(id)).toMatchObject({ parentId: PARENT, childId, reportOnly: book });
   });
 
+  it("asks for a choice even when the family has only one child", async () => {
+    const childId = env.addChild(PARENT, "Maya");
+    env.addChild(OTHER, "Maya");
+    const { id, token } = env.seed();
+    expect(await claim(id, token, goodBody)).toMatchObject({
+      ok: false, code: "choose_child", children: [{ id: childId, firstName: "Maya", grade: 4, createdAt: CREATED_AT, unavailable: false }],
+    });
+    expect(env.children()).toHaveLength(2);
+  });
+
+  it.each([false, true])("lists all children and saves the explicit choice (create new: %s)", async (createNewChild) => {
+    const first = env.addChild(PARENT, "Maya");
+    const second = env.addChild(PARENT, "Leo");
+    const { id, token } = env.seed();
+    expect(await claim(id, token, goodBody)).toMatchObject({
+      ok: false, code: "choose_child", children: [{ id: first, firstName: "Maya" }, { id: second, firstName: "Leo" }],
+    });
+    expect((await attempt(id))?.parentId).toBeNull();
+    expect(env.children()).toHaveLength(2);
+    const body = createNewChild ? goodBody : { existingChildId: second, region: BC, goals: GOALS };
+    const done = await claim(id, token, body, { createNewChild });
+    expect(done).toMatchObject({ ok: true, childId: createNewChild ? expect.not.stringMatching(new RegExp(`${first}|${second}`)) : second });
+    expect(env.children()).toHaveLength(createNewChild ? 3 : 2);
+  });
+
+  it("asks for a choice when a concurrent first save adds a child", async () => {
+    const one = env.seed();
+    const two = env.seed();
+    const [a, b] = await Promise.all([claim(one.id, one.token, goodBody), claim(two.id, two.token, goodBody)]);
+    expect(a).toMatchObject({ ok: true });
+    expect(b).toMatchObject({ ok: false, code: "choose_child", children: [{ id: a.ok ? a.childId : "" }] });
+    expect(env.children()).toHaveLength(1);
+  });
+
+  it("refuses a removed child without saving to its same-name sibling", async () => {
+    const removed = env.addChild(PARENT, "Maya");
+    const sibling = env.addChild(PARENT, "Maya");
+    const { id, token } = env.seed();
+    env.deleteChild(PARENT, removed);
+    expect(await claim(id, token, { existingChildId: removed, region: BC, goals: GOALS })).toMatchObject({
+      ok: false, code: "child_not_found", children: [{ id: sibling }],
+    });
+    expect((await attempt(id))?.parentId).toBeNull();
+    expect(env.children()).toMatchObject([{ id: sibling, learning_goal: null }]);
+  });
+
   it("answers a repeated claim by the same parent the same way, without a second child", async () => {
     const { id, token } = env.seed();
     const first = await claim(id, token, { firstName: "Maya", region: BC, goals: GOALS });
     const again = await claim(id, token, { firstName: "Maya", region: BC, goals: GOALS });
     expect(first.ok && again).toMatchObject({ ok: true, alreadyClaimed: true, childId: first.ok ? first.childId : "" });
     expect(env.children()).toHaveLength(1);
+  });
+
+  // Two tabs: Tab A saved to Kai; stale Tab B then submits Leo, or Add a new child, for the same attempt.
+  it("tells a stale tab which existing child the report was saved for, changing nothing", async () => {
+    const kai = env.addChild(PARENT, " Kai ");
+    const leo = env.addChild(PARENT, "Leo");
+    const { id, token } = env.seed();
+    expect(await claim(id, token, { existingChildId: kai, region: BC, goals: GOALS })).toMatchObject({ ok: true, childId: kai });
+    for (const [body, who] of [[{ existingChildId: leo, region: { country: "US", subdivision: "WA" }, goals: GOALS }, {}], [goodBody, { createNewChild: true }]] as const) {
+      expect(await claim(id, token, body, who)).toEqual({ ok: false, code: "saved_for_other_child", status: 409, message: "This report was already saved for Kai.", savedChildName: "Kai" });
+    }
+    const route = await claimAttemptRoute(
+      new Request(`https://unica.test/api/assessment-v2/attempts/${id}/claim`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ existingChildId: leo, region: BC, goals: GOALS }) }),
+      id, async () => ({ open: true, parentId: PARENT }), async () => ({ parentId: PARENT, emailVerified: true }), () => ({ store: env.store, now: () => T0 }),
+    );
+    expect(route.status).toBe(409);
+    expect(await route.json()).toEqual({ error: "saved_for_other_child", message: "This report was already saved for Kai.", savedChildName: "Kai" });
+    expect(await claim(id, token, { existingChildId: kai, region: BC, goals: GOALS })).toMatchObject({ ok: true, alreadyClaimed: true, childId: kai });
+    expect(await claim(id, token, goodBody)).toMatchObject({ ok: true, alreadyClaimed: true, childId: kai });
+    expect(env.children()).toHaveLength(2);
+    expect(env.children().find((c) => c.id === leo)).toMatchObject({ country: null, learning_goal: null });
+  });
+
+  // Finish the test, add Kai from the dashboard, Tab A saves to Kai, then stale Tab B submits Add a new child.
+  it("tells a stale new-child tab the report went to a child added after the test, by what the save did", async () => {
+    const { id, token } = env.seed();
+    const kai = env.addChild(PARENT, "Kai");
+    expect(await claim(id, token, { existingChildId: kai, region: BC, goals: GOALS })).toMatchObject({ ok: true, childId: kai });
+    expect(await claim(id, token, goodBody, { createNewChild: true })).toEqual({
+      ok: false, code: "saved_for_other_child", status: 409, message: "This report was already saved for Kai.", savedChildName: "Kai",
+    });
+    expect(env.children()).toHaveLength(1);
+  });
+
+  it("opens the child a retried new-child save created, not a stale-tab notice", async () => {
+    env.addChild(PARENT, "Leo");
+    const { id, token } = env.seed();
+    const first = await claim(id, token, goodBody, { createNewChild: true });
+    const again = await claim(id, token, goodBody, { createNewChild: true });
+    expect(first.ok && again).toMatchObject({ ok: true, alreadyClaimed: true, childId: first.ok ? first.childId : "" });
+    expect(env.children()).toHaveLength(2);
   });
 
   it("refuses a second parent with the token, saying nothing of the first", async () => {
@@ -211,11 +303,25 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
   it("never lets claims at once go past the family's child limit", async () => {
     for (let i = 0; i < MAX_CHILDREN - 1; i++) env.addChild(PARENT, `Kid ${i}`);
     const seeds = [env.seed(), env.seed(), env.seed()];
-    const done = await Promise.all(seeds.map(({ id, token }, i) => claim(id, token, { firstName: `New ${i}`, region: BC, goals: GOALS })));
+    const done = await Promise.all(seeds.map(({ id, token }, i) => claim(id, token, { firstName: `New ${i}`, region: BC, goals: GOALS }, { createNewChild: true })));
     expect(done.filter((r) => r.ok)).toHaveLength(1);
     expect(done.filter((r) => !r.ok).map((r) => !r.ok && r.code)).toEqual(["too_many_children", "too_many_children"]);
     expect(env.children().filter((c) => c.parent_id === PARENT)).toHaveLength(MAX_CHILDREN);
     for (const [i, { id }] of seeds.entries()) expect((await attempt(id))?.parentId).toBe(done[i].ok ? PARENT : null);
+  });
+
+  it("names the unknown nested keys of region and goals", async () => {
+    const { id, token } = env.seed();
+    const done = await claim(id, token, { ...goodBody, region: { ...BC, firstName: "Maya" }, goals: { ...GOALS, note: "x" } });
+    expect(done).toMatchObject({ ok: false, code: "bad_request", message: "Unknown field: region.firstName, goals.note." });
+  });
+
+  it("offers the family's children when a new child would pass the limit", async () => {
+    for (let i = 0; i < MAX_CHILDREN; i++) env.addChild(PARENT, `Kid ${i}`);
+    const { id, token } = env.seed();
+    const done = await claim(id, token, goodBody, { createNewChild: true });
+    expect(done).toMatchObject({ ok: false, code: "too_many_children", status: 409 });
+    expect(!done.ok && done.children?.map((c) => c.firstName).sort()).toEqual(Array.from({ length: MAX_CHILDREN }, (_, i) => `Kid ${i}`).sort());
   });
 
   it("re-reads an open attempt whose window moved instead of expiring it", async () => {
@@ -235,6 +341,8 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
   });
 
   it.each([
+    { name: "a team account", who: { restricted: true }, code: "family_only", status: 403 },
+    { name: "a team account without a family", who: { parentId: null, restricted: true }, code: "family_only", status: 403 },
     { name: "signed out", who: { parentId: null }, code: "signed_out", status: 401 },
     { name: "unconfirmed email", who: { emailVerified: false }, code: "unconfirmed", status: 403 },
     { name: "wrong token", token: "wrong-token", code: "not_found", status: 404 },
@@ -255,6 +363,8 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     { name: "a name and a child", body: { ...goodBody, existingChildId: PARENT }, code: "bad_request", status: 400 },
     { name: "neither name nor child", body: { region: BC, goals: GOALS }, code: "bad_request", status: 400 },
     { name: "an email in the body", body: { ...goodBody, email: "x@example.com" }, code: "bad_request", status: 400 },
+    { name: "an unknown region key", body: { ...goodBody, region: { ...BC, firstName: "Maya" } }, code: "bad_request", status: 400 },
+    { name: "an unknown goals key", body: { ...goodBody, goals: { ...GOALS, email: "x@example.com" } }, code: "bad_request", status: 400 },
     { name: "another parent's child", otherChild: true, code: "child_not_found", status: 404 },
     { name: "a full family", full: true, code: "too_many_children", status: 409 },
   ])("refuses $name with $status before any write", async (row) => {
@@ -262,8 +372,8 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     if (row.full) for (let i = 0; i < MAX_CHILDREN; i++) env.addChild(PARENT, `Kid ${i}`);
     const body = row.otherChild ? { existingChildId: env.addChild(OTHER), region: BC, goals: GOALS } : row.body ?? goodBody;
     const before = env.children().length;
-    const done = await claim(row.unknown ? crypto.randomUUID() : id, row.token === undefined ? token : row.token, body, row.who);
-    expect(done).toEqual({ ok: false, code: row.code, status: row.status, message: expect.any(String) });
+    const done = await claim(row.unknown ? crypto.randomUUID() : id, row.token === undefined ? token : row.token, body, { ...row.who, createNewChild: row.full });
+    expect(done).toMatchObject({ ok: false, code: row.code, status: row.status, message: expect.any(String) });
     expect(env.children()).toHaveLength(before);
     expect(await attempt(id)).toMatchObject({ parentId: null, childId: null, claimedAt: null, status: row.expires ? "expired" : row.seed?.status ?? "completed" });
   });
@@ -274,7 +384,7 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     const theirs = env.seed();
     const unclaimed = env.seed();
     const a = await claim(mine.id, mine.token, goodBody);
-    const b = await claim(sibling.id, sibling.token, { ...goodBody, firstName: "Leo" });
+    const b = await claim(sibling.id, sibling.token, { ...goodBody, firstName: "Leo" }, { createNewChild: true });
     await claim(theirs.id, theirs.token, goodBody, { parentId: OTHER });
     if (!a.ok || !b.ok) throw new Error("claim failed");
     env.deleteChild(PARENT, a.childId);
@@ -306,11 +416,108 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(ok.status).toBe(200);
     const json = await ok.json() as Rec;
     expect(Object.keys(json).sort()).toEqual(["alreadyClaimed", "attemptId", "childId", "reportOnly", "reportPath"]);
-    expect(onClaim.mock.calls).toEqual([[{ attemptId: id, childId: json.childId, parentId: PARENT }, false]]);
+    // A session without an email has nothing to send the saved report to.
+    expect(onClaim.mock.calls).toEqual([[{ attemptId: id, childId: json.childId, parentId: PARENT }, false, undefined]]);
     expect(JSON.stringify(json)).not.toMatch(/flags|answerCount/);
     const unverified = await claimAttemptRoute(request(), id, async () => ({ open: true, parentId: PARENT }), async () => ({ parentId: OTHER, emailVerified: false }), deps);
     expect(await unverified.json()).toMatchObject({ error: "unconfirmed" });
     expect(onClaim).toHaveBeenCalledTimes(1);
+  });
+
+  it("queues mail only after a fresh claim using the confirmed session email", async () => {
+    const { id, token } = env.seed();
+    const email = "parent@example.test";
+    const onClaim = vi.fn();
+    const submit = (who: Parameters<typeof claimAttemptRoute>[3], expected = { accountId: PARENT, accountEmail: email }) => claimAttemptRoute(
+      new Request("https://unica.test/claim", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ ...goodBody, ...expected }) }),
+      id, async () => ({ open: true, parentId: null }), who, () => ({ store: env.store, now: () => T0, onClaim }),
+    );
+    expect((await submit(async () => ({ parentId: PARENT, email, emailVerified: false }))).status).toBe(403);
+    expect(await (await submit(async () => ({ parentId: PARENT, email, emailVerified: true, restricted: true }))).json()).toMatchObject({
+      error: "family_only", message: "This report can only be saved to a family account.",
+    });
+    expect((await submit(async () => ({ parentId: OTHER, email, emailVerified: true }))).status).toBe(409);
+    const verified = async () => ({ parentId: PARENT, email, emailVerified: true });
+    expect((await submit(verified, { accountId: PARENT, accountEmail: "wrong@example.test" })).status).toBe(409);
+    expect((await attempt(id))?.parentId).toBeNull();
+    expect(onClaim).not.toHaveBeenCalled();
+    expect((await submit(verified)).status).toBe(200);
+    expect((await submit(verified)).status).toBe(200);
+    // Both saves run the claim hook; only the fresh one carries the confirmed email for the saved report email.
+    const owner = { attemptId: id, parentId: PARENT, childId: expect.any(String) };
+    expect(onClaim.mock.calls).toEqual([[owner, false, { email }], [owner, false, undefined]]);
+    expect((await attempt(id))?.parentId).toBe(PARENT);
+  });
+
+  // UNI-345: the parent's screens after the test send one claim; the route saves exactly what they collected.
+  it("saves the parent screens' claim body through the route: a new child with the name, region and goals", async () => {
+    const { id, token } = env.seed({ grade: 6 });
+    const body = claimBodyOf({ firstName: " Kai ", region: { country: "US", subdivision: "WA" }, goals: { goal: "next_grade", feeling: "enjoys", help: "app" } });
+    const res = await claimAttemptRoute(
+      new Request(`https://unica.test/api/assessment-v2/attempts/${id}/claim`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(body) }),
+      id, async () => ({ open: true, parentId: PARENT }), async () => ({ parentId: PARENT, emailVerified: true }), () => ({ store: env.store, now: () => T0 }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ attemptId: id, alreadyClaimed: false, reportPath: `/account/report/${id}` });
+    expect(env.children()).toEqual([expect.objectContaining({
+      parent_id: PARENT, first_name: "Kai", grade: 6, country: "US", subdivision: "WA", province: "other", learning_goal: "next_grade", math_feeling: "enjoys", math_help: "app",
+    })]);
+  });
+});
+
+// The database answers the same way (supabase/tests/assessment_v2_report_claim_hosted.sql); the memory store models it.
+describe("a save while a child's deletion is pending", () => {
+  const goodBody = { firstName: "Maya", region: BC, goals: GOALS };
+  const setup = () => {
+    const attempts = memoryAssessmentV2Store();
+    const store = memoryClaimV2Store(attempts);
+    const token = generateAttemptToken();
+    const id = crypto.randomUUID();
+    attempts.attempts.set(id, attemptRow(id, token, {}));
+    const add = (name: string) => {
+      const childId = crypto.randomUUID();
+      store.children.set(childId, { id: childId, parent_id: PARENT, first_name: name, grade: 4, created_at: CREATED_AT, province: "BC", country: null, subdivision: null, learning_goal: null, math_feeling: null, math_help: null });
+      return childId;
+    };
+    const claim = (body: Rec, createNewChild = false) => claimAttemptV2({ attemptId: id, token, parentId: PARENT, emailVerified: true, createNewChild, body, store, now: () => T0 });
+    return { store, add, claim };
+  };
+
+  it("never names a saved child who is being removed, for a retry or a stale tab", async () => {
+    const { store, add, claim } = setup();
+    const kai = add("Kai");
+    const leo = add("Leo");
+    expect(await claim({ existingChildId: kai, region: BC, goals: GOALS })).toMatchObject({ ok: true, childId: kai });
+    store.deleting.add(kai);
+    for (const [body, createNew] of [[{ existingChildId: kai, region: BC, goals: GOALS }, false], [{ existingChildId: leo, region: BC, goals: GOALS }, false], [goodBody, true], [goodBody, false]] as const) {
+      const done = await claim(body, createNew);
+      expect(done).toEqual({ ok: false, code: "saved_child_unavailable", status: 409, message: expect.any(String) });
+      expect(JSON.stringify(done)).not.toContain("Kai");
+    }
+  });
+
+  it("refuses to save to a child being removed and marks it in the choices", async () => {
+    const { store, add, claim } = setup();
+    const kai = add("Kai");
+    add("Leo");
+    store.deleting.add(kai);
+    expect(await claim({ existingChildId: kai, region: BC, goals: GOALS })).toMatchObject({ ok: false, code: "child_unavailable", status: 409 });
+    const chosen = await claim(goodBody);
+    expect(!chosen.ok && chosen.children?.map((c) => [c.firstName, c.unavailable])).toEqual(expect.arrayContaining([["Kai", true], ["Leo", false]]));
+  });
+});
+
+describe("the parent screens' claim body (UNI-345)", () => {
+  const regions = Object.entries(REGION_SUBDIVISIONS).flatMap(([country, subs]) => Object.keys(subs).map((subdivision) => ({ country, subdivision })));
+  const ids = (list: readonly { id: string }[]) => fc.constantFrom(...list.map((o) => o.id));
+  const name = fc.string({ minLength: 1, maxLength: CLAIM_FIRST_NAME_MAX }).filter((n) => n.trim().length > 0 && !n.includes("\0"));
+
+  it("is accepted for every region, every answer and any first name, and carries no email or existing child", () => {
+    fc.assert(fc.property(fc.constantFrom(...regions), ids(SIGNUP_GOALS), ids(MATH_FEELINGS), ids(MATH_HELPS), name, (region, goal, feeling, help, firstName) => {
+      const body = claimBodyOf({ firstName: ` ${firstName} `, region: region as never, goals: { goal, feeling, help } as never });
+      expect(Object.keys(body).sort()).toEqual(["firstName", "goals", "region"]);
+      expect(parseClaimBody(body)).toEqual({ child: { firstName: firstName.trim() }, region, goals: { goal, feeling, help } });
+    }));
   });
 });
 

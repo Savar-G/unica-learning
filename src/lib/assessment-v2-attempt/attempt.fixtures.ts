@@ -13,6 +13,7 @@ import { approveAll, fullLevelDraft, QUICK_FREEZE, withOwnPrompts } from "@/lib/
 import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
 import { memoryBankStore, type MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { named } from "@/lib/workbook-v2-bank/store.fixtures";
+import { claimChildChoiceOf } from "./types";
 
 type Rec = Record<string, unknown>;
 const recs = (value: unknown) => value as Rec[];
@@ -74,7 +75,7 @@ export interface FakeAttemptsDb {
 }
 
 const ATTEMPT_DEFAULTS = {
-  status: "in_progress", last_answer_at: null, completed_at: null, result: null, flags: null, facts: null, parent_id: null, child_id: null, claimed_at: null, report_only: false, resume_email_count: 0,
+  status: "in_progress", last_answer_at: null, completed_at: null, result: null, flags: null, facts: null, parent_id: null, child_id: null, claimed_at: null, report_only: false, created_child_on_claim: null, resume_email_count: 0,
 };
 
 /** A JSON null stored in a jsonb column: PostgREST sends it as null, `::text` gives "null", and `is.null` never matches it. */
@@ -257,7 +258,7 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
       Object.assign(row, { resume_until: args.p_resume_until, last_answer_at: args.p_answered_at });
       return "stored";
     },
-    assessment_v2_claim_attempt(args) {
+    assessment_v2_save_report(args) {
       const parentId = args.p_parent_id;
       const row = attempts.find((a) => a.id === args.p_attempt_id);
       if (!row) return { status: "not_found" };
@@ -267,25 +268,38 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
       }
       if (row.status === "expired") return { status: "expired" };
       if (row.status !== "completed") return { status: "not_completed" };
-      if (row.parent_id !== null) return row.parent_id === parentId ? { status: "already_claimed_by_self", childId: row.child_id, reportOnly: row.report_only } : { status: "already_claimed" };
+      if (row.parent_id !== null) {
+        if (row.parent_id !== parentId) return { status: "already_claimed" };
+        const saved = children.find((c) => c.id === row.child_id);
+        const other = args.p_existing_child_id !== null ? args.p_existing_child_id !== row.child_id
+          : args.p_create_new_child && row.created_child_on_claim === false;
+        if (other) return { status: "saved_for_other_child", childId: row.child_id, firstName: saved?.first_name };
+        return { status: "already_claimed_by_self", childId: row.child_id, reportOnly: row.report_only };
+      }
       const profile = {
         province: args.p_province, country: args.p_country, subdivision: args.p_subdivision,
         learning_goal: args.p_goal, math_feeling: args.p_feeling, math_help: args.p_help,
       };
+      const family = children.filter((c) => c.parent_id === parentId);
+      const choices = () => family.map((c) => claimChildChoiceOf(c as Parameters<typeof claimChildChoiceOf>[0]));
+      const selected = args.p_existing_child_id;
+      if (selected === null && family.length && !args.p_create_new_child) {
+        return { status: "choose_child", children: choices() };
+      }
       let childId: unknown;
       let reportOnly = false;
-      if (args.p_existing_child_id !== null) {
-        const child = children.find((c) => c.id === args.p_existing_child_id && c.parent_id === parentId);
-        if (!child) return { status: "child_not_found" };
+      if (selected !== null) {
+        const child = children.find((c) => c.id === selected && c.parent_id === parentId);
+        if (!child) return { status: "child_not_found", children: choices() };
         Object.assign(child, profile);
         childId = child.id;
         reportOnly = hasV2Book(parentId, childId);
       } else {
-        if (children.filter((c) => c.parent_id === parentId).length >= Number(args.p_max_children)) return { status: "too_many_children" };
+        if (family.length >= Number(args.p_max_children)) return { status: "too_many_children", children: choices() };
         childId = randomUUID();
-        children.push({ id: childId, parent_id: parentId, first_name: args.p_first_name, grade: row.grade, ...profile });
+        children.push({ id: childId, parent_id: parentId, first_name: args.p_first_name, grade: row.grade, created_at: args.p_now, ...profile });
       }
-      Object.assign(row, { parent_id: parentId, child_id: childId, claimed_at: args.p_now, report_only: reportOnly });
+      Object.assign(row, { parent_id: parentId, child_id: childId, claimed_at: args.p_now, report_only: reportOnly, created_child_on_claim: selected === null });
       return { status: "claimed", childId, reportOnly };
     },
     assessment_v2_start_owned_attempt(args) {

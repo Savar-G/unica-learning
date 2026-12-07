@@ -20,7 +20,7 @@ import { PlacementReportCard } from "@/components/report-v2-card";
 import { ReportRushNotice } from "@/components/report-rush-notice";
 import { reportRushState, rushPresentation } from "@/lib/assessment-v2-report/rush-server";
 import { acknowledgeRushedReport, startReportRetake } from "./rush-actions";
-import { V2ReportCard } from "@/components/report-v2";
+import { V2ReportCard, V2ReportReady } from "@/components/report-v2";
 import { ChildRegionForm } from "@/components/account-child-region";
 import { regionHint } from "@/components/child-region-fields";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
@@ -64,7 +64,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   // #198: the learner profile is read with the secret key, filtered on this parent's own test; only its parent's part
   // (strengths, struggles, the workbook 1 preview) reaches the page.
   const report = await loadReportView(parentReportReader(db, { admin: adminClient(), parentId: parent }), id);
-  if (!report) return v2Report(db, parent, id, { src, asked: step !== null, cancelled: query.card === "cancelled" });
+  if (!report) return v2Report(db, parent, id, { src, asked: step !== null, cancelled: query.card === "cancelled", ready: query.ready === "1" });
   const { childId } = report;
   const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
   const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
@@ -114,11 +114,13 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
  * UNI-324: a child with a start topic in any province or state gets the card step when the report offers Workbook 1
  * (src/lib/assessment-v2-report/purchase.ts). A "Clear" child gets no step and no sample pages; the v2 report never
  * shows the v1 first pages.
+ * UNI-345: `ready` (?ready=1) when the parent's last step after the test opened it: the banner goes over the report. It
+ * never says a copy is in the inbox: the address is not a server fact about the email (review finding 12).
  * UNI-346: a child whose region is not known (no country and province "other", from Add child before it asked) gets the
  * region form, whatever the result: Clear, report only, or a start topic. A saved region reloads the report, with the
  * card step when the report offers Workbook 1 in Canada.
  */
-async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
+async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean; ready: boolean }) {
   const admin = adminClient();
   // The first report slice is only for test families, even with the redesign switched on.
   const test = process.env.REPORT_V2_ENABLED === "on" && admin
@@ -152,6 +154,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
+      {v2.status === "found" && ctx.ready && !gated && <V2ReportReady childName={v2.report.view.childName} />}
       {gated && notice ? <div className="report-v2-card">{notice}</div>
         : v2.status === "found"
           ? v2.report.card

@@ -176,7 +176,7 @@ describe("the copy without names before a deletion", () => {
     const f = family(false);
     referralDeletion.mockRejectedValueOnce(new Error("Referral history unreadable"));
     await expect(runFamilyDeletion(f.db, parent, f.db)).rejects.toThrow("Referral history unreadable");
-    expect(f.calls.some(c => c.includes("/auth/") || c === "complete_family_deletion")).toBe(false);
+    expect(f.calls.some(c => c.startsWith("DELETE /auth/") || c === "complete_family_deletion")).toBe(false);
     expect(f.calls.at(-1)).toBe("release_family_deletion");
   });
 

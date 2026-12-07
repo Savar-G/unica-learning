@@ -537,7 +537,7 @@ describe("a v2 attempt id", () => {
 
   // UNI-324: what the parent sees, by region and outcome. The purchase step comes from the same rule the loader and the
   // card routes use (attemptPurchase).
-  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string | null }, regionLabel: string | null, childName: string | null = "Kai", reportOnly = false, withCard = false) {
+  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string | null }, regionLabel: string | null, childName: string | null = "Kai", reportOnly = false, withCard = false, query: Record<string, string> = {}) {
     const { v2ReportView } = await import("@/lib/assessment-v2-report/view");
     const { attemptPurchase, purchaseCurrency } = await import("@/lib/assessment-v2-report/purchase");
     const result = {
@@ -563,8 +563,27 @@ describe("a v2 attempt id", () => {
       questions: new Map(),
     }) : null;
     loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: attemptPurchase({ result, reportOnly }, region), province: region.province, regionKnown: purchaseCurrency(region) !== null, card: card ?? undefined, planning } });
-    return open();
+    return open(query);
   }
+
+  // UNI-345 (P6): the parent's last step after the test opens the report with ?ready=1, under the banner; the report is unchanged.
+  it.each([
+    ["Kai", { ready: "1" }, "Kai&#x27;s report is below."],
+    [null, { ready: "1" }, "Your child&#x27;s report is below."],
+    // Review finding 12: the address is not a fact about the email, so ?sent=1 never claims a copy is in the inbox.
+    ["Kai", { ready: "1", sent: "1" }, "Kai&#x27;s report is below."],
+    ["Kai", {}, null],
+    ["Kai", { ready: "yes" }, null],
+  ] as const)("shows the ready banner for %s with %j only when the test's last step opened it", async (name, query, line) => {
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", name, false, false, query);
+    const banner = out.match(/<div class="rpt-ready"[^]*?<\/div>/)?.[0] ?? null;
+    if (!line) return expect(banner).toBeNull();
+    expect(banner).toContain("Placement report ready");
+    expect(banner).toContain(line);
+    expect(banner).not.toContain("inbox");
+    expect(out.indexOf("rpt-ready")).toBeLessThan(out.indexOf('class="rpt"'));
+    expect(out.replace(banner!, "")).toBe(await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", name));
+  });
 
   it.each([
     { flag: "on", testFamily: true, prefetch: false, card: true, tracks: true },

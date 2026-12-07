@@ -1478,11 +1478,11 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await resumePageState(queryReader({ attempt: attemptId, token: [started.token, started.token] }), gate(OWNER), linkDeps)).toEqual(missing);
     expect(await resumePageState(queryReader({ attempt: attemptId }), gate(OWNER), linkDeps)).toEqual({ kind: "test", attemptId, token: null, view });
 
-    // A finished attempt opens its End screen with only its id (for this device's first name).
+    // A finished attempt opens its End screen with its id and the link's token, which the parent's claim needs (UNI-345).
     const done = await startAnonymousAttempt({ grade: 4, ...linkDeps() });
     if (!done.ok) throw new Error(done.message);
     await finishTest(done.attemptId, done.token, () => true);
-    expect(await resumePageState(new URLSearchParams({ attempt: done.attemptId, token: done.token }), gate(null), linkDeps)).toEqual({ kind: "end", attemptId: done.attemptId });
+    expect(await resumePageState(new URLSearchParams({ attempt: done.attemptId, token: done.token }), gate(null), linkDeps)).toEqual({ kind: "end", attemptId: done.attemptId, token: done.token });
 
     // Past its window: the expired notice, still only for a matching token or the owner.
     state.clock += 25 * HOUR;
