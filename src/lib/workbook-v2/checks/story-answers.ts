@@ -49,20 +49,82 @@ function slotsOf(question: unknown): { name: string; value: number }[] | null {
 const flowOf = (ink: readonly Ink[]) => ink.find((i): i is Extract<Ink, { kind: "flow" }> => i.kind === "flow");
 const textsOf = (ink: readonly Ink[]) => ink.filter((i): i is Extract<Ink, { kind: "text" }> => i.kind === "text");
 
+function printedAddend(text: string): EvalValue | null {
+  const match = /^(?:([1-9]\d*) )?([1-9]\d*)\/([1-9]\d?)$/.exec(text);
+  if (!match) return null;
+  const bottom = BigInt(match[3]);
+  const top = BigInt(match[2]);
+  const whole = BigInt(match[1] ?? 0);
+  return top < bottom && whole * bottom + top <= BigInt(9999)
+    ? { n: whole * bottom + top, d: bottom, text } : null;
+}
+
+function shownFraction(top: bigint, bottom: bigint): string {
+  const prefix = top < bottom ? "" : `${top / bottom} `;
+  return top % bottom === BigInt(0) ? String(top / bottom) : `${prefix}${top % bottom}/${bottom}`;
+}
+
+function sumFromPrint(addends: readonly EvalValue[], lines: string[]): string {
+  let total = addends[0];
+  for (const next of addends.slice(1)) {
+    let bottom = total.d;
+    while (bottom % next.d !== BigInt(0)) bottom += total.d;
+    const left = shownFraction(total.n * (bottom / total.d), bottom);
+    const right = shownFraction(next.n * (bottom / next.d), bottom);
+    if (total.text !== left) lines.push(`${total.text} = ${left}`);
+    if (next.text !== right) lines.push(`${next.text} = ${right}`);
+    const leftTop = total.n * (bottom / total.d);
+    const rightTop = next.n * (bottom / next.d);
+    const top = leftTop + rightTop;
+    const unreduced = shownFraction(top, bottom);
+    const combinedWholes = total.n / total.d + next.n / next.d;
+    const combinedRemainder = top - combinedWholes * bottom;
+    const wholePrefix = combinedWholes > BigInt(0) ? `${combinedWholes} ` : "";
+    const beforeCarry = combinedRemainder < bottom ? unreduced : `${wholePrefix}${combinedRemainder}/${bottom}`;
+    lines.push(`${left} + ${right} = ${beforeCarry}`);
+    if (beforeCarry !== unreduced) lines.push(`${beforeCarry} = ${unreduced}`);
+    let factor = bottom;
+    let remainder = top % bottom;
+    while (remainder !== BigInt(0)) [factor, remainder] = [remainder, factor % remainder];
+    const reduced = shownFraction(top / factor, bottom / factor);
+    if (unreduced !== reduced) lines.push(`${unreduced} = ${reduced}`);
+    total = { n: top / factor, d: bottom / factor, text: reduced };
+  }
+  return total.text;
+}
+
+function fractionStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeof flowOf>>, expected: unknown[]): string | null {
+  const numbers = flow.tokens.filter(t => /[0-9½¼¾]/.test(tokenText(t)));
+  if (numbers.some(t => t.kind !== "math")) return "each fractional addend must print in a math token";
+  const addends = numbers.map(t => printedAddend(tokenText(t)));
+  if ((expected.length !== 2 && expected.length !== 3) || addends.length !== expected.length
+    || !addends.every(part => part !== null) || addends.some((part, i) => part.text !== expected[i])) {
+    return "the fractional addends printed on the page do not match the formula in order";
+  }
+  const lines: string[] = [];
+  const value = sumFromPrint(addends, lines);
+  const key = item.answer.parts[0];
+  if (value !== key?.value || key.fractionQuantity !== true) return "the exact sum read from the printed story disagrees with the fractional quantity key";
+  return workedProblem(item, lines);
+}
+
 /** What is wrong with a printed word problem, or null. */
 export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): string | null {
   const question = regions.find((r) => r.role === "question");
   const flow = question && flowOf(question.ink);
   const slots = slotsOf(item.question);
   if (!question || !flow || !slots) return "the printed question cannot be read as a story";
-  const printed = flow.tokens.map(tokenText).join(" ").match(/\d+/g) ?? [];
-  const held = slots.map((s) => String(s.value));
-  if (printed.join(", ") !== held.join(", ")) return `the text prints the numbers ${printed.join(", ") || "none"} and the question has ${held.join(", ") || "none"}`;
-  if (flow.tokens.some((t) => t.kind === "word" && /[½¼¾]/.test(tokenText(t)))) return "the text prints a fraction as a word instead of math";
   const [part] = item.answer.parts;
   const units = textsOf(question.ink).map((t) => t.text);
   if (units.length !== 1 || units[0] !== part?.unit) return `the unit beside the answer area is ${units.map((u) => `"${u}"`).join(", ") || "missing"} and the answer is in ${JSON.stringify(part?.unit)}`;
   const solver = isRecord(item.question) ? item.question.solver : undefined;
+  if (isRecord(solver) && Array.isArray(solver.fractionSum)) {
+    return slots.length === 0 ? fractionStoryProblem(item, flow, solver.fractionSum) : "a fixed fractional story has unexpected slots";
+  }
+  const printed = flow.tokens.map(tokenText).join(" ").match(/\d+/g) ?? [];
+  const held = slots.map((s) => String(s.value));
+  if (printed.join(", ") !== held.join(", ")) return `the text prints the numbers ${printed.join(", ") || "none"} and the question has ${held.join(", ") || "none"}`;
+  if (flow.tokens.some((t) => t.kind === "word" && /[½¼¾]/.test(tokenText(t)))) return "the text prints a fraction as a word instead of math";
   const lines: string[] = [];
   const formulaFractions: string[] = [];
   const value = evaluate(solver, new Map(slots.map((s) => [s.name, s.value])), lines, formulaFractions);
@@ -70,6 +132,10 @@ export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): 
   const printedFractions = flow.tokens.flatMap((t) => tokenText(t).match(/[½¼¾]/g) ?? []).sort();
   const wantedFractions = [...formulaFractions].sort();
   if (printedFractions.join(", ") !== wantedFractions.join(", ")) return `the text prints the fractions ${printedFractions.join(", ") || "none"} and the formula has ${wantedFractions.join(", ") || "none"}`;
+  return workedProblem(item, lines);
+}
+
+function workedProblem(item: BookItem, lines: readonly string[]): string | null {
   const last = item.steps.at(-1);
   if (last?.text !== answerLine(item.answer)) return `the answer is "${answerLine(item.answer)}" by one computation and "${last?.text ?? ""}" by the worked steps`;
   if (last.marks.length !== 0) return "the last worked step is the answer and must draw nothing";

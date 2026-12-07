@@ -14,7 +14,7 @@ export type Side = "front" | "back";
 
 /**
  * The answer kinds that marking can read. A shape may use only one of these. A "digit" is one digit, 0 to 9: the digit of
- * one place of a number. A "quantity" is a whole number with the unit that prints below its answer area (24 muffins).
+ * one place of a number. A "quantity" is a whole number or an opted-in fraction with the unit printed below its answer area.
  * A "fraction" is a value in its simplest form: a whole number, a proper fraction in lowest terms, or a mixed number whose
  * fraction is proper and in lowest terms (3, -3/4, 2 1/3). An "improper-fraction" is a fraction in lowest terms whose top is
  * more than its bottom (11/4): the answer of a question that teaches that form. A "signed-number" is a whole number that
@@ -24,7 +24,11 @@ export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "i
 export type AnswerKind = (typeof ANSWER_KINDS)[number];
 
 /** What one answer area must hold. The name is unique in its question: "answer", "blank-1", "quotient", "remainder". Only a quantity has a unit. */
-export interface AnswerPart { name: string; kind: AnswerKind; value: string; unit?: string }
+export interface AnswerPart {
+  name: string; kind: AnswerKind; value: string; unit?: string;
+  /** A quantity that uses exact fractional values and the Level 5 form feedback, even when the result happens to be whole. */
+  fractionQuantity?: true;
+}
 /** The parts of an answer in reading order, each with an answer area of its own. A question with one area has one part. */
 export interface Answer { parts: AnswerPart[] }
 
