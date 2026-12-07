@@ -1,6 +1,7 @@
 // The parent's report in plain words (#65). The report page and the report email both use this, so they say the same
 // thing (spec #54: "the report page in the account and the email show the same report model").
 // Pure: no network, database or clock. Every number here comes from the report model or the stored report.
+import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import {
   FACT_SPEED_FROM_GRADE,
   FACTS_QUICK_MS,
@@ -471,7 +472,7 @@ export function nextStep(v: ReportView): NextStep {
 }
 
 /** The id of the next step on the report page, so a link can open the page there. */
-export const NEXT_STEP_ANCHOR = "rpt-next";
+export { NEXT_STEP_ANCHOR };
 
 /**
  * The report page as a parent comes back to it: from the email (src), at a step. A signed-out parent signs in first

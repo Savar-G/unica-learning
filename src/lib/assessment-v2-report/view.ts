@@ -1,7 +1,8 @@
 // The parent's report of a v2 placement test (UNI-323): plain words from a PlacementResult, with no engine terms. It
 // never takes the team-only flags (speed and tab-away facts), so they can never reach a parent. The v1 report
 // (src/lib/report-view.ts) is separate and unchanged; the report page shows this one only for a v2 attempt id.
-import { levelAnswerCounts, type GapTopic, type LevelAnswerCount, type LevelEvidenceState, type PlacementResult, type PlacementStatus, type TopicRef } from "@/lib/assessment-v2";
+import { levelAnswerCounts, type LevelAnswerCount } from "@/lib/assessment-v2/record";
+import type { GapTopic, LevelEvidenceState, PlacementResult, PlacementStatus, TopicRef } from "@/lib/assessment-v2/types";
 import { formatInZone, PACIFIC_ZONE, type FamilyZone } from "@/lib/family-time";
 import { ladderPosition, levelLabel } from "@/lib/workbook-v2-bank/level-names";
 

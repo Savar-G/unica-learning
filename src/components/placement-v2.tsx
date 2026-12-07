@@ -6,6 +6,7 @@
 // stays in this tab's sessionStorage (S2), so a reload opens the attempt again. A signed-in parent's own attempt needs
 // no token (D11). Every request has a time limit, and a failed answer is never sent again automatically.
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import { hasContinuedFacts, readTabToken, resolveResumeState, saveLocalChildName, saveTabToken, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
 import { serverBoxes } from "@/lib/assessment-v2-attempt/test-screen";
 import {
@@ -15,8 +16,9 @@ import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
 import { NameScreen, NoticeScreen, OpenFailedScreen, PlacementFrame, RulesScreen, StartScreen } from "@/components/placement-v2-desk";
 import { PlacementFacts, type ClosedStage } from "@/components/placement-v2-facts";
 import { FINISH_LATER, FinishLater } from "@/components/placement-v2-later";
-import { ParentFinish } from "@/components/placement-v2-parent";
 import { QuestionScreen, type AnswerTiming } from "@/components/placement-v2-question";
+
+const ParentFinish = dynamic(() => import("@/components/placement-v2-parent").then((m) => m.ParentFinish));
 
 export const SAVE_FAILED = "Something went wrong, and your answer is not saved yet. Press Submit to try again.";
 export const START_FAILED = "Something went wrong, and the test did not start. Press the button to try again.";
