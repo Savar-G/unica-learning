@@ -51,7 +51,7 @@
   .pd-shell:has(.report-v2-card) > :not(.pd-main),
   .pd-shell:has(.report-v2-card) > .pd-main > .pd-top,
   .support-root:has(.report-v2-card) > :not(main),
-  .support-page:has(> .report-v2-card) > .rpt-back,
+  .support-page:has(> .report-v2-card) > :is(.rpt-back, .rpt-ready),
   .report-v2-card :is(.report-v2-bar, .report-v2-print-menu, .report-v2-action, .report-v2-screen-call,
     .report-v2-screen-topics, .report-v2-included-visual, summary, button, dialog) { display: none !important; }
 
