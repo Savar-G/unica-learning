@@ -70,6 +70,32 @@ it("refuses a role whose texts are lighter than its grey, also when their letter
   }
 });
 
+it("refuses one text that prints lighter than its role while another text of the role prints its grey", () => {
+  // Two question numbers share the role "number-label". Before each text was checked alone, the darkest pixel of the role
+  // came from the correct number, so a number printed in a lighter grey passed.
+  const labels = front.regions.filter((r) => r.role === "label").slice(0, 2);
+  const [light, right] = labels.map((label) => label.ink.find((ink) => ink.kind === "text"));
+  if (labels.length < 2 || light?.kind !== "text" || right?.kind !== "text" || light.role !== right.role) throw new Error("two numbers of one role");
+  const grey = TEXT_INKS["#0C0C0E"];
+  const repaint = (paintText: (c: Canvas) => void) => changed((c) => { paint(c, labels[0].rect, 255); paintText(c); });
+  // A stem 3 pixels wide: its middle pixels are covered with all of their area. Each second line is 1 lighter, as an
+  // antialiased letter is, so that no 3 by 3 patch has one grey.
+  const left = Math.ceil((light.rect.x * 150) / 72) + 2, top = Math.ceil((light.rect.y * 150) / 72) + 4;
+  const solid = (value: number) => repaint((c) => {
+    for (let y = top; y < top + 14; y++) for (let x = left; x < left + 3; x++) c.grey[y * c.width + x] = value + (y % 2);
+  });
+  expect(problemsWith(solid(grey))).toEqual([]);
+  expect(problemsWith(solid(grey + 7))).toEqual([]);
+  for (const value of [grey + 9, 75]) {
+    expect(problemsWith(solid(value))).toEqual([`Page 381: "${light.text}" of "${labels[0].id.slice(labels[0].id.lastIndexOf("/") + 1)}" prints lighter than the grey ${grey} of its role "number-label": its darkest ink is ${value}.`]);
+  }
+  // Strokes one pixel wide cover no pixel with all of its area, as a thin "-" of a small role: the role as a whole decides.
+  const thin = repaint((c) => {
+    for (let x = left; x < left + 12; x += 3) for (let y = top; y < top + 14; y++) c.grey[y * c.width + x] = 75;
+  });
+  expect(problemsWith(thin)).toEqual([]);
+});
+
 describe("the QR code of a page image", () => {
   const NONE = "Page 381: the image has no QR code that can be read in its box.";
   it.each<[string, Uint8Array, string]>([
