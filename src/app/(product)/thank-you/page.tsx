@@ -36,9 +36,12 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
         // decision again under the same locks as the write: a report that no longer offers the plan records nothing,
         // and a write that did not finish says so instead of "saved".
         // A second session's card refused on a saved row is "not_added": that card is not saved, and the first stays.
+        // A refused card that stayed on the customer (a plan uses it) is "pending": the page does not say it was removed.
+        // A family or child being deleted gets the generic words.
         const recorded = path === "report" ? await recordCardSaved(evidence) : { state: "saved" as const };
         card = recorded.state === "saved" ? "saved"
-          : recorded.state === "refused" ? (recorded.savedBefore ? "not_added" : "refused")
+          : recorded.state === "refused" && recorded.removed ? (recorded.savedBefore ? "not_added" : "refused")
+          : recorded.state === "unavailable" ? null
           : "pending";
         if (card === "saved") confirmationRef = evidence.ref;
       }

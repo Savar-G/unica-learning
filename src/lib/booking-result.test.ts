@@ -88,9 +88,9 @@ describe("a report's card the report no longer offers a plan for (UNI-360)", () 
   it("says plainly that no plan started and the card was not charged, names no cause and promises nothing more", () => {
     const c = resultCopy({ card: "refused", fromReport: true });
     expect(c.title).toBe("Your plan has not started.");
-    expect(c.lead).toBe("This report does not offer a plan right now, so no plan was started and your card was not charged. Contact us and we can help with the next step.");
+    expect(c.lead).toBe("This report does not offer a plan right now, so no plan was started. We removed your card and did not charge it. Contact us and we can help with the next step.");
     // No cause the site cannot know (where the child lives, a region change), and no promise about later.
-    expect(text(c)).not.toMatch(/saved|lives|region|province|state|moved|changed|will (never|not) start|refund|guarantee/i);
+    expect(text(c)).not.toMatch(/saved|lives|region|province|state|\bmoved|changed|will (never|not) start|refund|guarantee/i);
     expect(c.support).toBe(true);
     expect(c.notice).toBeNull();
     expect(c.next).toEqual({ href: "/account", label: "Back to your account" });
@@ -101,8 +101,8 @@ describe("a second card the report no longer offers a plan for, while the first 
   it("does not say this card is saved, says it was not added or charged, and keeps the first card", () => {
     const c = resultCopy({ card: "not_added", fromReport: true });
     expect(c.title).toBe("This card was not added.");
-    expect(c.lead).toBe("This report does not offer a plan right now, so this card was not added and was not charged. The card you added before stays saved. Contact us and we can help with the next step.");
-    expect(text(c)).not.toMatch(/your card is saved|plan (has )?started|first month is free|lives|region|province|moved|changed|refund|guarantee/i);
+    expect(c.lead).toBe("This report does not offer a plan right now, so we removed this card and did not charge it. The card you added before stays saved. Contact us and we can help with the next step.");
+    expect(text(c)).not.toMatch(/your card is saved|plan (has )?started|first month is free|lives|region|province|\bmoved|changed|refund|guarantee/i);
     expect(c.support).toBe(true);
     expect(c.notice).toBeNull();
     expect(c.next).toEqual({ href: "/account", label: "Back to your account" });

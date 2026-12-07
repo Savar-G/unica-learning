@@ -6,6 +6,7 @@ import { REPORT_PLANS } from "@/lib/report-view";
 import type { PlanId } from "@/lib/site";
 import type { CardEvidence, CardProvider, CardStore, CardWrite, SavedCards } from "@/lib/saved-card";
 import { keepSavedPlan } from "@/lib/stripe";
+import { customerSubscriptions } from "@/lib/stripe-subscriptions";
 import { cardDecision, type CardDecide } from "@/lib/card-offer-server";
 
 // The saved-card module's seams (src/lib/saved-card.ts) for the live site: card_setups in Supabase, read and written
@@ -17,6 +18,8 @@ const CARD_COLUMNS = "id, plan, price, stripe_customer_id, card_saved_at";
 const PAGES = 5;
 /** Each Stripe read: one retry, and a short time limit, so the report's check answers within its own limit. */
 const READ = { timeout: 4000, maxNetworkRetries: 1 };
+/** The removal of a refused card. Stripe's library keeps one idempotency key across its retry. */
+const DETACH = { timeout: 8000, maxNetworkRetries: 1 };
 
 const idOf = (value: string | { id: string } | null | undefined) => (typeof value === "string" ? value : value?.id ?? null);
 
@@ -44,6 +47,7 @@ export function checkoutEvidence(session: Stripe.Checkout.Session, savedAt = new
     metadata,
     session: session.id,
     setupIntent: intent.id ?? null,
+    paymentMethod: idOf(intent.payment_method),
   };
 }
 
@@ -86,7 +90,40 @@ export function stripeCardProvider(client: Stripe | null): CardProvider {
         throw e;
       }
     },
+    async release(evidence, inUse) {
+      if (!client) throw new Error("No Stripe key");
+      const method = evidence.paymentMethod;
+      // No card to name, or one a plan the site recorded uses: it stays, and the page does not say it was removed.
+      if (!method || inUse.includes(method)) return "kept";
+      const owner = await methodOwner(client, method);
+      // Already removed (another path met the same session first), or never on this customer.
+      if (owner === null) return "removed";
+      if (owner !== evidence.customer) return "kept";
+      const customer = await client.customers.retrieve(evidence.customer, {}, READ);
+      if (customer.deleted || idOf(customer.invoice_settings?.default_payment_method) === method) return "kept";
+      const plans = await customerSubscriptions(client, evidence.customer, READ);
+      if (plans.some((p) => p.status !== "canceled" && idOf(p.default_payment_method) === method)) return "kept";
+      try {
+        await client.paymentMethods.detach(method, {}, DETACH);
+      } catch (e) {
+        // Stripe refuses to remove a card that is not on a customer: removed in the meantime counts as done.
+        if (await methodOwner(client, method).catch(() => undefined) === null) return "removed";
+        console.error("[saved-card] refused card not removed", evidence.customer, evidence.session, e instanceof Error ? e.message : e);
+        throw e;
+      }
+      return "removed";
+    },
   };
+}
+
+/** The customer a payment method is on: null when it is on none (or Stripe no longer has it). Throws when the read fails. */
+async function methodOwner(client: Stripe, method: string): Promise<string | null> {
+  try {
+    return idOf((await client.paymentMethods.retrieve(method, {}, READ)).customer);
+  } catch (e) {
+    if (e instanceof Error && (e as { statusCode?: number }).statusCode === 404) return null;
+    throw e;
+  }
 }
 
 /** A decision that keeps changing between the read and the locked write is unknown after this many tries. */
@@ -97,10 +134,14 @@ function readCardWrite(data: unknown): CardWrite | "changed" | null {
   const a = data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : {};
   if (a.status === "no_match") return null;
   if (a.status === "changed") return "changed";
+  // The family or child is being deleted: final, so the webhook takes the event.
+  if (a.status === "unavailable") return { state: "unavailable" };
   if (a.status === "refused") return { state: "refused", alerted: a.alerted === true, savedBefore: a.saved_before === true };
   // The row's stored plan, as load() returns it: an older row can hold a plan the site no longer offers.
-  if (a.status === "saved" && typeof a.plan === "string" && a.plan) return { state: "saved", plan: a.plan as PlanId, recorded: a.recorded === true };
-  // 'unavailable' (a family or child being deleted), or an answer this code does not know.
+  if (a.status === "saved" && typeof a.plan === "string" && a.plan) {
+    return { state: "saved", plan: a.plan as PlanId, recorded: a.recorded === true, ...(a.legacy_unverified === true && { unverified: true as const }) };
+  }
+  // An answer this code does not know.
   throw new Error(`Card record answered ${typeof a.status === "string" ? a.status : "nothing"}`);
 }
 
@@ -151,6 +192,12 @@ export function supabaseCardStore(db: SupabaseClient<Database>, decide: CardDeci
         if (answer !== "changed") return answer;
       }
       throw new Error("The report's decision kept changing");
+    },
+    async methodsInUse(customer) {
+      const { data, error } = await db.rpc("report_card_methods_in_use_v1", { p_customer: customer });
+      if (error) throw new Error(`Card methods read failed: ${error.message}`);
+      if (!Array.isArray(data) || data.some((m) => typeof m !== "string")) throw new Error("Card methods answer unreadable");
+      return data;
     },
   };
 }

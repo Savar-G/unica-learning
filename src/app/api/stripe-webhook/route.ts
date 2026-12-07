@@ -15,8 +15,9 @@ import { liveCheckoutCards } from "@/lib/card-checkout-server";
 // Stripe failure there flags the row, and the sweep comes back, so it does not change the answer. Only a row that cannot be read
 // or flagged answers 500. A corrective write raises one more event, and that event finds nothing to change.
 // checkout.session.completed for a report's card setup records the card (UNI-360, card-checkout.ts) through the same
-// write as the thank-you page, so a parent who closes the tab before that page loads is still recorded or alerted. A
-// record that cannot finish answers 500, so Stripe sends the event again. Any other Checkout answers 204.
+// write as the thank-you page, so a parent who closes the tab before that page loads is still recorded or alerted, and a
+// refused card is removed from the customer. A record or a removal that cannot finish answers 500, so Stripe sends the
+// event again. A family or child being deleted answers 204. Any other Checkout answers 204.
 
 export const maxDuration = 60;
 
@@ -97,6 +98,7 @@ async function checkoutCompleted(signed: Stripe.Event): Promise<Response> {
       return new Response(null, { status: 500 });
     }
     if (outcome === "missing") console.warn("[stripe-webhook] no card row for the checkout", signed.id, sessionId);
+    if (outcome === "unavailable") console.warn("[stripe-webhook] the family or child is being deleted; card not recorded", signed.id, sessionId);
     if (outcome === "refused") console.warn("[stripe-webhook] card saved for a plan the report no longer offers", signed.id, sessionId);
     return new Response(null, { status: 204 });
   } catch (e) {

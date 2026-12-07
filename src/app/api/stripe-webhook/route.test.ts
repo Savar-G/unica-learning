@@ -213,13 +213,13 @@ describe("a report's finished card setup (checkout.session.completed, UNI-360)",
   const metadata = { ref: CARD, plan: "one", price: "79.99", source: "report", v2_attempt_id: "a-1" };
   const session = (id: string, over: Record<string, unknown> = {}) => ({
     id, object: "checkout.session", mode: "setup", status: "complete", created: created - 60, customer: "cus_r", client_reference_id: CARD,
-    metadata, setup_intent: { id: `seti_${id}`, status: "succeeded", customer: "cus_r" }, ...over,
+    metadata, setup_intent: { id: `seti_${id}`, status: "succeeded", customer: "cus_r", payment_method: `pm_${id}` }, ...over,
   });
   const completed = (id = "cs_r1", object: Record<string, unknown> = session(id)) =>
     payload({ id: `evt_${id}`, type: "checkout.session.completed" }, { ...object, setup_intent: `seti_${id}` });
   const evidence = (id: string): CardEvidence => ({
     ref: CARD, customer: "cus_r", savedFor: { plan: "one", price: 79.99 }, savedAt: new Date((created - 60) * 1000).toISOString(),
-    metadata, session: id, setupIntent: `seti_${id}`,
+    metadata, session: id, setupIntent: `seti_${id}`, paymentMethod: `pm_${id}`,
   });
 
   /** A family whose child is in Canada until `moveToUs`; Stripe holds `sessions`. */
@@ -264,8 +264,8 @@ describe("a report's finished card setup (checkout.session.completed, UNI-360)",
       POST(signed(completed())), recordSavedCard(evidence("cs_r1"), w.cards), sweep(), checkCard(key, w.cards),
     ]);
     expect(hook.status).toBe(204);
-    expect(thanks).toEqual({ state: "refused", savedBefore: false });
-    expect(swept).toEqual({ state: "refused", savedBefore: false });
+    expect(thanks).toEqual({ state: "refused", savedBefore: false, removed: true });
+    expect(swept).toEqual({ state: "refused", savedBefore: false, removed: true });
     expect(check).toEqual({ state: "unknown" });
     // Stripe sends the event again: still one alert.
     expect((await POST(signed(completed()))).status).toBe(204);
@@ -288,7 +288,38 @@ describe("a report's finished card setup (checkout.session.completed, UNI-360)",
     expect((await POST(signed(completed("cs_r2")))).status).toBe(204);
     expect(w.cards.alerts).toEqual([{ session: "cs_r2", ref: CARD }]);
     expect(w.cards.rows[0]).toMatchObject({ savedSession: "cs_r1", card_saved_at: new Date(created * 1000).toISOString() });
-    expect(await recordSavedCard(evidence("cs_r2"), w.cards)).toEqual({ state: "refused", savedBefore: true });
+    expect(await recordSavedCard(evidence("cs_r2"), w.cards)).toEqual({ state: "refused", savedBefore: true, removed: true });
+    // Only the second session's card left the customer: the first card stays, for the plan start to charge.
+    expect([...w.cards.attached.get("cus_r")!]).toEqual(["pm_cs_r1"]);
+  });
+
+  it("removes a refused card from the customer, and a card already removed counts as done", async () => {
+    const w = world();
+    w.region.us = true;
+    expect((await POST(signed(completed()))).status).toBe(204);
+    expect(w.cards.attached.get("cus_r")?.size).toBe(0);
+    // Stripe sends the event again: the card is gone already, and the answer is still 204.
+    expect((await POST(signed(completed()))).status).toBe(204);
+    expect(w.cards.calls.release).toBe(2);
+  });
+
+  it("answers 500 when a refused card's removal does not finish, so Stripe sends the event again", async () => {
+    const w = world();
+    w.region.us = true;
+    w.cards.fail.release = new Error("Stripe down");
+    expect((await POST(signed(completed()))).status).toBe(500);
+    expect(await recordSavedCard(evidence("cs_r1"), w.cards)).toEqual({ state: "unknown" });
+    delete w.cards.fail.release;
+    expect((await POST(signed(completed()))).status).toBe(204);
+    expect(w.cards.alerts).toHaveLength(1);
+  });
+
+  it("takes the event with 204, and records nothing, when the family or child is being deleted", async () => {
+    const w = world();
+    w.record.mockResolvedValueOnce({ state: "unavailable" });
+    expect((await POST(signed(completed()))).status).toBe(204);
+    expect(w.cards.rows[0].card_saved_at).toBeNull();
+    expect(vi.mocked(console.warn).mock.calls.flat().join(" ")).toContain("being deleted");
   });
 
   it("answers 500 when the record does not finish, and when Stripe's read fails, so Stripe sends the event again", async () => {

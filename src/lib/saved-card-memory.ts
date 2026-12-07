@@ -6,8 +6,10 @@
 // together interleave as two requests would; the check and the write after it happen together, as in one statement.
 // UNI-360: the record asks `offered` (the report's purchase decision, as the test sets it) inside that same step, as
 // record_report_card_v1 does under its locks, and a refused card adds one alert per Checkout Session. A saved row keeps
-// the session that saved it (`savedSession`; unset on a row saved before, which every session matches), and another
-// session's card on it is checked on its own.
+// the session that saved it (`savedSession`), and another session's card on it is checked on its own. A row saved before
+// the session was kept (`savedSession` unset) never changes: a session not offered gets its alert and reads as saved,
+// unverified. A refused session stays refused. `attached`: each customer's cards in Stripe; release removes a refused
+// card unless it is in `inUse` (the site's plan cards) or `planCards` (the customer's default and subscriptions).
 import type { CardEvidence, CardKey, CardRecord, SavedCards } from "@/lib/saved-card";
 
 /** A row of public.card_setups. */
@@ -17,7 +19,7 @@ export interface MemoryCardRow extends CardRecord, CardKey {
   savedSession?: string | null;
 }
 
-type Operation = "load" | "choose" | "record" | "find" | "keepPlan";
+type Operation = "load" | "choose" | "record" | "find" | "keepPlan" | "methodsInUse" | "release";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const recordOf = ({ id, plan, price, stripe_customer_id, card_saved_at }: MemoryCardRow): CardRecord =>
@@ -28,15 +30,18 @@ const recordOf = ({ id, plan, price, stripe_customer_id, card_saved_at }: Memory
  * and Stripe's cards, so a test can change and check them. A new row gets the id "card-<n>". `customerPlans`: each
  * customer's plan in Stripe, as keepPlan left it.
  */
-export function memorySavedCards({ rows: initial = [], saved: cards = [], offered = () => true }: {
-  rows?: MemoryCardRow[]; saved?: CardEvidence[]; offered?: (evidence: CardEvidence) => boolean;
+export function memorySavedCards({ rows: initial = [], saved: cards = [], offered = () => true, inUse = [], planCards = [] }: {
+  rows?: MemoryCardRow[]; saved?: CardEvidence[]; offered?: (evidence: CardEvidence) => boolean; inUse?: string[]; planCards?: string[];
 } = {}) {
   const rows = initial.map((r) => ({ ...r }));
   const saved = [...cards];
   /** card_setup_alerts: one per Checkout Session. */
   const alerts: { session: string; ref: string }[] = [];
   const customerPlans = new Map<string, string>();
-  const calls: Record<Operation, number> = { load: 0, choose: 0, record: 0, find: 0, keepPlan: 0 };
+  const calls: Record<Operation, number> = { load: 0, choose: 0, record: 0, find: 0, keepPlan: 0, methodsInUse: 0, release: 0 };
+  /** Each customer's cards in Stripe: every saved session's card starts attached. */
+  const attached = new Map<string, Set<string>>();
+  for (const c of cards) if (c.paymentMethod) (attached.get(c.customer) ?? attached.set(c.customer, new Set()).get(c.customer)!).add(c.paymentMethod);
   let next = rows.length;
   /** Set an operation's error to make every call of it throw, as a database or Stripe error would. */
   const fail: Partial<Record<Operation, Error>> = {};
@@ -80,17 +85,29 @@ export function memorySavedCards({ rows: initial = [], saved: cards = [], offere
         const row = rows.find((r) => r.id === evidence.ref && r.stripe_customer_id === evidence.customer);
         if (!row) return answer("record", null);
         const savedBefore = !!row.card_saved_at;
-        if (savedBefore && (!row.savedSession || row.savedSession === evidence.session)) {
+        if (savedBefore && row.savedSession === evidence.session) {
           return answer("record", { state: "saved" as const, plan: row.plan, recorded: false });
         }
-        if (!offered(evidence)) {
+        const isOffered = offered(evidence);
+        const alert = () => {
           const alerted = !alerts.some((a) => a.session === evidence.session);
           if (alerted) alerts.push({ session: evidence.session, ref: evidence.ref });
-          return answer("record", { state: "refused" as const, alerted, savedBefore });
+          return alerted;
+        };
+        if (savedBefore && !row.savedSession) {
+          if (!isOffered) alert();
+          return answer("record", { state: "saved" as const, plan: row.plan, recorded: false, ...(!isOffered && { unverified: true as const }) });
+        }
+        if (!isOffered || alerts.some((a) => a.session === evidence.session)) {
+          return answer("record", { state: "refused" as const, alerted: alert(), savedBefore });
         }
         if (savedBefore) return answer("record", { state: "saved" as const, plan: row.plan, recorded: false });
         Object.assign(row, { card_saved_at: evidence.savedAt, savedSession: evidence.session, ...evidence.savedFor });
         return answer("record", { state: "saved" as const, plan: row.plan, recorded: true });
+      },
+      async methodsInUse() {
+        await begin("methodsInUse");
+        return answer("methodsInUse", [...inUse]);
       },
     },
     provider: {
@@ -106,6 +123,13 @@ export function memorySavedCards({ rows: initial = [], saved: cards = [], offere
         customerPlans.set(evidence.customer, evidence.metadata.plan);
         return answer("keepPlan", undefined);
       },
+      async release(evidence, used) {
+        await begin("release");
+        const method = evidence.paymentMethod;
+        if (!method || used.includes(method) || planCards.includes(method)) return answer("release", "kept" as const);
+        attached.get(evidence.customer)?.delete(method);
+        return answer("release", "removed" as const);
+      },
     },
   };
 
@@ -114,6 +138,7 @@ export function memorySavedCards({ rows: initial = [], saved: cards = [], offere
     rows,
     saved,
     alerts,
+    attached,
     customerPlans,
     calls,
     fail,

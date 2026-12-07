@@ -4,6 +4,8 @@ import { memoryBilling, type MemoryBillingChild } from "@/lib/billing-memory";
 import type { PlanOwner } from "@/lib/plan-state";
 import { memoryPlanStates } from "@/lib/plan-state-memory";
 import { startPlan } from "@/lib/stripe";
+import type { CardEvidence } from "@/lib/saved-card";
+import { stripeCardProvider } from "@/lib/saved-card-server";
 
 vi.mock("server-only", () => ({}));
 
@@ -382,5 +384,68 @@ describe("a card update before the plan starts", () => {
     const b = memoryBilling({ children: [leah] });
     expect(await start(b)).toEqual({ ok: false, error: "no_card" });
     expect(b.subscriptions).toEqual([]);
+  });
+});
+
+describe("a refused report card is removed from the customer (UNI-360)", () => {
+  const start = (b: ReturnType<typeof memoryBilling>) => startPlan(b.stripe, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, b.store);
+  /** Card A saved the row; card B came from a second session the report refused, and Stripe lists it first. */
+  const family = (over: Partial<Parameters<typeof memoryBilling>[0]> = {}) =>
+    memoryBilling({ children: [leah], paymentMethods: { cus_1: [{ id: "pm_b", type: "card" }, { id: "pm_a", type: "card" }] }, ...over });
+  const refusedB: CardEvidence = {
+    ref: "card-1", customer: "cus_1", savedFor: { plan: "one", price: 79.99 }, savedAt: "2026-12-06T19:00:00.000Z",
+    metadata: { ref: "card-1", plan: "one", price: "79.99", source: "report" }, session: "cs_b", setupIntent: "seti_b", paymentMethod: "pm_b",
+  };
+  const release = (b: ReturnType<typeof memoryBilling>, inUse: string[] = []) => stripeCardProvider(b.stripe).release(refusedB, inUse);
+
+  it("starts the plan on card A after card B is removed, where it would otherwise charge B", async () => {
+    const control = family();
+    expect((await start(control)).ok).toBe(true);
+    expect(control.subscriptions.map((s) => s.defaultCard)).toEqual(["pm_b"]);
+
+    const b = family();
+    expect(await release(b)).toBe("removed");
+    expect(b.paymentMethods.cus_1.map((m) => m.id)).toEqual(["pm_a"]);
+    expect((await start(b)).ok).toBe(true);
+    expect(b.subscriptions.map((s) => s.defaultCard)).toEqual(["pm_a"]);
+  });
+
+  it("keeps the card when it is the customer's default, a live subscription's card, or a plan start's card", async () => {
+    const asDefault = family({ customerDefaults: { cus_1: "pm_b" } });
+    expect(await release(asDefault)).toBe("kept");
+    const onPlan = family({ subscriptions: [{ id: "sub_1", customer: "cus_1", status: "trialing", defaultCard: "pm_b" }] });
+    expect(await release(onPlan)).toBe("kept");
+    const recorded = family();
+    expect(await release(recorded, ["pm_b"])).toBe("kept");
+    for (const b of [asDefault, onPlan, recorded]) {
+      expect(b.paymentMethods.cus_1.map((m) => m.id)).toEqual(["pm_b", "pm_a"]);
+      expect(b.detached.size).toBe(0);
+    }
+  });
+
+  it("removes the card when only a canceled subscription used it", async () => {
+    const b = family({ subscriptions: [{ id: "sub_old", customer: "cus_1", status: "canceled", defaultCard: "pm_b" }] });
+    expect(await release(b)).toBe("removed");
+    expect([...b.detached]).toEqual(["pm_b"]);
+  });
+
+  it("counts a card already removed as done, including one another path removed during the call", async () => {
+    const b = family();
+    expect(await release(b)).toBe("removed");
+    expect(await release(b)).toBe("removed");
+    const raced = family();
+    raced.failDetach.set("pm_b", "raced");
+    expect(await release(raced)).toBe("removed");
+    expect(raced.paymentMethods.cus_1.map((m) => m.id)).toEqual(["pm_a"]);
+  });
+
+  it("throws when the removal fails for another reason, and touches no card on another customer", async () => {
+    const down = family();
+    down.failDetach.set("pm_b", "error");
+    await expect(release(down)).rejects.toThrow();
+    expect(down.paymentMethods.cus_1.map((m) => m.id)).toEqual(["pm_b", "pm_a"]);
+    const elsewhere = memoryBilling({ children: [leah], paymentMethods: { cus_1: [{ id: "pm_a", type: "card" }], cus_2: [{ id: "pm_b", type: "card" }] } });
+    expect(await release(elsewhere)).toBe("kept");
+    expect(elsewhere.paymentMethods.cus_2.map((m) => m.id)).toEqual(["pm_b"]);
   });
 });

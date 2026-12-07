@@ -13,6 +13,10 @@
 -- card_setup_alerts row when it is not. A region write (update_child_region, the v2 claim, Add child) waits on the child
 -- lock, so the region cannot change between the compare and the write.
 --
+-- A refused card is not kept: Stripe attached it to the customer before this check, so the app then detaches it from the
+-- customer (unless a plan uses it; report_card_methods_in_use_v1 names the cards the site recorded for a plan). A refused
+-- session therefore stays refused: it is never recorded later, even when the report offers the plan again.
+--
 -- Additive only: one new table, one new nullable column (card_setups.card_saved_session) and new functions.
 -- admin_health_v1 stays as it is for the live page until it moves to v2.
 
@@ -45,7 +49,7 @@ revoke all on table public.card_setup_alerts from public, anon, authenticated, s
 
 -- The Checkout Session whose card record_report_card_v1 recorded. A second session for the same row is a different card:
 -- it is checked against the report on its own, and refused with an alert when the report no longer offers the plan. Null
--- on rows saved before this migration: their session is not known, so every session reads as the one that saved them.
+-- on rows saved before this migration: their session is not known, so a session is checked but never changes the row.
 -- A nullable column with no default changes only the catalog.
 alter table public.card_setups add column card_saved_session text
   check (card_saved_session is null or char_length(card_saved_session) between 1 and 200);
@@ -54,12 +58,17 @@ alter table public.card_setups add column card_saved_session text
 --   {status: 'no_match'}                       no row has this ref and customer;
 --   {status: 'unavailable'}                    the family or child is being deleted;
 --   {status: 'changed'}                        an input of the decision differs now: nothing written, decide again;
---   {status: 'saved', recorded, plan, price}   the row is saved (recorded: by this call);
+--   {status: 'saved', recorded, plan, price,   the row is saved (recorded: by this call; legacy_unverified: a row saved
+--    legacy_unverified}                        before card_saved_session existed, and this session is not offered now);
 --   {status: 'refused', alerted, saved_before} not offered: nothing recorded (alerted: this call wrote the alert;
 --                                              saved_before: the row was saved before by another session's card).
--- A row saved before stays saved whatever the decision: the first record wins. The session that saved it (or any session
--- of a row saved before card_saved_session existed) answers 'saved' again at once. Another session is checked as a new
--- card: offered answers 'saved' (recorded false), not offered writes that session's alert and answers 'refused'.
+-- A row saved before stays saved whatever the decision: the first record wins. The session that saved it answers 'saved'
+-- again at once. Another session is checked as a new card: offered answers 'saved' (recorded false), not offered writes
+-- that session's alert and answers 'refused'. A session refused before (it has an alert) answers 'refused' again even
+-- when the report offers the plan now: the app removed its card from the customer.
+-- A row saved before card_saved_session existed (legacy, null session) is never changed here, and the app removes nothing
+-- for it: which session saved it is not known. Its sessions are checked all the same: offered answers 'saved'; not
+-- offered writes that session's alert for the team and answers 'saved' with legacy_unverified.
 -- p_attempt null: no v2 attempt was read (a v1 report's stored call to action, which never changes).
 -- p_check_region false: the decision did not read the child's region (v1), so it is not compared.
 create function public.record_report_card_v1(
@@ -114,7 +123,7 @@ begin
   select card_saved_at, card_saved_session, plan, price into v_saved, v_saved_session, v_plan, v_price
   from public.card_setups where id = p_card and stripe_customer_id = p_customer for no key update;
   if v_plan is null then return jsonb_build_object('status', 'no_match'); end if;
-  if v_saved is not null and (v_saved_session is null or v_saved_session = p_session) then
+  if v_saved is not null and v_saved_session = p_session then
     return jsonb_build_object('status', 'saved', 'recorded', false, 'plan', v_plan, 'price', v_price);
   end if;
 
@@ -127,7 +136,18 @@ begin
     return jsonb_build_object('status', 'changed');
   end if;
 
-  if not p_offered then
+  -- A legacy saved row (no session kept): the row stays as it is, and a session the report does not offer gets its alert.
+  if v_saved is not null and v_saved_session is null then
+    if not p_offered then
+      insert into public.card_setup_alerts (parent_id, child_id, card_setup_id, checkout_session_id, setup_intent_id, v2_attempt_id, reason, detail)
+      values (v_parent, v_child, p_card, p_session, p_setup_intent, p_attempt, 'offer_ended', left(p_detail, 40))
+      on conflict (checkout_session_id) do nothing;
+    end if;
+    return jsonb_build_object('status', 'saved', 'recorded', false, 'plan', v_plan, 'price', v_price, 'legacy_unverified', not p_offered);
+  end if;
+
+  -- Not offered, or refused before (its card was removed from the customer): refused, with one alert per session.
+  if not p_offered or exists (select 1 from public.card_setup_alerts where checkout_session_id = p_session) then
     insert into public.card_setup_alerts (parent_id, child_id, card_setup_id, checkout_session_id, setup_intent_id, v2_attempt_id, reason, detail)
     values (v_parent, v_child, p_card, p_session, p_setup_intent, p_attempt, 'offer_ended', left(p_detail, 40))
     on conflict (checkout_session_id) do nothing;
@@ -149,6 +169,22 @@ revoke all on function public.record_report_card_v1(uuid, text, timestamptz, tex
   from public, anon, authenticated;
 grant execute on function public.record_report_card_v1(uuid, text, timestamptz, text, numeric, text, text, boolean, text, uuid, boolean, boolean, text, text)
   to service_role;
+
+-- The payment methods the site recorded for a plan on this customer's card rows: each plan start's card (plan_starts) and
+-- each card update's card (child_card_updates). The app never removes one of these from the customer when it removes a
+-- refused card. Read only; service-only.
+create function public.report_card_methods_in_use_v1(p_customer text) returns text[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(distinct m.id), '{}'::text[]) from (
+    select s.payment_method_id as id from public.plan_starts s
+    join public.card_setups c on c.id = s.card_setup_id where c.stripe_customer_id = p_customer
+    union all
+    select u.payment_method_id from public.child_card_updates u
+    join public.card_setups c on c.child_id = u.child_id where c.stripe_customer_id = p_customer and u.payment_method_id is not null
+  ) m;
+$$;
+revoke all on function public.report_card_methods_in_use_v1(text) from public, anon, authenticated;
+grant execute on function public.report_card_methods_in_use_v1(text) to service_role;
 
 -- The alerts for /admin/card-alerts: every open alert (no limit, so each one Health counts has its Resolve button), and
 -- the newest 200 resolved in the last 30 days. Test families (marked tests and admin accounts) follow the "Show test

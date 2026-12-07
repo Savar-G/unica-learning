@@ -9,7 +9,9 @@ import type { PlanId } from "@/lib/site";
 // UNI-360: a card is recorded only while the report it came from still offers the plan. The store's record asks the
 // report's purchase decision and writes under the same database locks (record_report_card_v1), so a region change in
 // another tab cannot land between the check and the write. A refused card is not recorded, and the store writes one
-// admin alert per Checkout Session (card_setup_alerts) for the team to follow up.
+// admin alert per Checkout Session (card_setup_alerts) for the team to follow up. Stripe attaches the card to the customer
+// before that check, and a plan start charges the customer's newest card, so a refused card is then removed from the
+// customer (CardProvider.release), unless a plan uses it.
 
 /** One child's row of public.card_setups. */
 export interface CardRecord {
@@ -35,6 +37,8 @@ export interface CardEvidence {
   session: string;
   /** The session's SetupIntent id, for the team's follow-up in Stripe. */
   setupIntent: string | null;
+  /** The payment method the session's SetupIntent saved: the card removed from the customer when it is refused. */
+  paymentMethod: string | null;
 }
 
 /** What the site can tell a parent: a card saved on this plan, no saved card, or that it could not tell. */
@@ -45,11 +49,15 @@ export type CardStart = CardCheck | { state: "failed" } | { state: "chosen"; row
 
 /**
  * A card Stripe confirmed, as the site recorded it: a CardCheck, or `refused` when the report it was saved from no
- * longer offers the plan, so nothing was recorded (UNI-360). The card stays in Stripe; the team has an alert.
- * `savedBefore`: the child's row was saved before by another Checkout Session's card, which stays saved; only this
- * session's card was refused.
+ * longer offers the plan, so nothing was recorded (UNI-360). The team has an alert. `removed`: this session's card was
+ * removed from the customer, so no plan can charge it; false when a plan uses it (the customer's default, a subscription
+ * or a plan start), so it stays. `savedBefore`: the child's row was saved before by another Checkout Session's card,
+ * which stays saved; only this session's card was refused.
  */
-export type RecordedCard = CardCheck | { state: "refused"; savedBefore: boolean };
+export type RecordedCard = CardCheck | { state: "refused"; savedBefore: boolean; removed: boolean };
+
+/** The family or the child is being deleted: nothing was recorded, and nothing will be. */
+export type CardUnavailable = { state: "unavailable" };
 
 /**
  * What Stripe says about one row. `evidence`: the first card saved for it; `all`: every card saved for it, oldest
@@ -58,10 +66,13 @@ export type RecordedCard = CardCheck | { state: "refused"; savedBefore: boolean 
 export type StripeAnswer = { state: "saved"; evidence: CardEvidence; all: CardEvidence[] } | { state: "absent" } | { state: "unknown" };
 
 /**
- * The store's answer to one record: saved (by this call or before it), or refused. `savedBefore`: the row was saved by
- * another session's card, which stays saved; this session's card is refused on its own.
+ * The store's answer to one record: saved (by this call or before it), refused, or unavailable (the family or child is
+ * being deleted). `savedBefore`: the row was saved by another session's card, which stays saved; this session's card is
+ * refused on its own. `unverified`: a row saved before the site kept the saving session; this session is not offered
+ * now, so it has an alert, but the row stays saved and nothing is removed.
  */
-export type CardWrite = { state: "saved"; plan: PlanId; recorded: boolean } | { state: "refused"; alerted: boolean; savedBefore: boolean };
+export type CardWrite = { state: "saved"; plan: PlanId; recorded: boolean; unverified?: true }
+  | { state: "refused"; alerted: boolean; savedBefore: boolean } | CardUnavailable;
 
 /** A child's row, for the parent signed in: every read and write is filtered by both. */
 export interface CardKey {
@@ -89,10 +100,12 @@ export interface CardStore {
    * the evidence's ref and customer saved (at its time, on its plan when it has one) when the report still offers the
    * plan, or writes the session's one alert when it does not. A row saved before stays saved: the session that saved it
    * answers saved again, and another session's card is checked against the report on its own (refused with its alert
-   * when not offered). Returns null when no row has that ref and customer. Throws when it cannot tell: a failed read or
-   * write, or a decision that kept changing.
+   * when not offered). A session refused before stays refused. Returns null when no row has that ref and customer.
+   * Throws when it cannot tell: a failed read or write, or a decision that kept changing.
    */
   record(evidence: CardEvidence): Promise<CardWrite | null>;
+  /** The payment methods the site recorded for a plan on this customer (plan starts and card updates). Throws when the read fails. */
+  methodsInUse(customer: string): Promise<string[]>;
 }
 
 export interface CardProvider {
@@ -103,6 +116,12 @@ export interface CardProvider {
   find(row: { id: string; customer: string }): Promise<CardEvidence[]>;
   /** The customer's plan in Stripe follows the card it saved, for the subscription that starts when the first workbook arrives at your home. */
   keepPlan(evidence: CardEvidence): Promise<void>;
+  /**
+   * Removes a refused session's card from its customer, so no plan start can charge it. `kept`, and nothing changes, when
+   * the card is in `inUse`, is the customer's default, or is the default of a subscription that is not canceled. A card
+   * already removed answers `removed`. Throws when it cannot finish.
+   */
+  release(evidence: CardEvidence, inUse: readonly string[]): Promise<"removed" | "kept">;
 }
 
 export interface SavedCards {
@@ -146,9 +165,10 @@ export async function checkCard(key: CardKey, cards: SavedCards): Promise<CardCh
 /**
  * Stripe confirmed a card: the thank-you page, or a check that found it. The first record wins, and only that one
  * moves the customer's plan in Stripe. A card the report no longer offers is refused: nothing is recorded, the
- * customer's plan in Stripe stays as it was, and the team has an alert. A record that cannot finish is unknown.
+ * customer's plan in Stripe stays as it was, the card is removed from the customer, and the team has an alert. A record
+ * (or a removal) that cannot finish is unknown. `unavailable`: the family or child is being deleted.
  */
-export async function recordSavedCard(evidence: CardEvidence, cards: SavedCards): Promise<RecordedCard> {
+export async function recordSavedCard(evidence: CardEvidence, cards: SavedCards): Promise<RecordedCard | CardUnavailable> {
   const recorded = await recordConfirmedCard(evidence, cards);
   return recorded.state === "missing" ? { state: "unknown" } : recorded;
 }
@@ -157,7 +177,7 @@ export async function recordSavedCard(evidence: CardEvidence, cards: SavedCards)
  * recordSavedCard, with `missing` when no card row has the evidence's ref and customer (the child or family was
  * deleted): Stripe's webhook takes such an event instead of asking Stripe to send it again for days.
  */
-export async function recordConfirmedCard(evidence: CardEvidence, cards: SavedCards): Promise<RecordedCard | { state: "missing" }> {
+export async function recordConfirmedCard(evidence: CardEvidence, cards: SavedCards): Promise<RecordedCard | CardUnavailable | { state: "missing" }> {
   let result: CardWrite | null;
   try {
     result = await cards.store.record(evidence);
@@ -165,7 +185,18 @@ export async function recordConfirmedCard(evidence: CardEvidence, cards: SavedCa
     return { state: "unknown" };
   }
   if (!result) return { state: "missing" };
-  if (result.state === "refused") return { state: "refused", savedBefore: result.savedBefore };
+  if (result.state === "unavailable") return result;
+  if (result.state === "refused") {
+    // Every path that meets the refused session removes its card the same way; a removal that cannot finish is unknown,
+    // so the webhook comes back and no page says the card was removed.
+    try {
+      const removed = await cards.provider.release(evidence, await cards.store.methodsInUse(evidence.customer));
+      return { state: "refused", savedBefore: result.savedBefore, removed: removed === "removed" };
+    } catch {
+      return { state: "unknown" };
+    }
+  }
+  if (result.unverified) console.warn("[saved-card] a card the report does not offer, on a row saved before its session was kept; the team has an alert", evidence.ref);
   // The card is saved either way; a customer that keeps an old plan is for Savar to fix by hand.
   if (result.recorded) await cards.provider.keepPlan(evidence).catch(() => {});
   return { state: "saved", plan: result.plan };
@@ -178,12 +209,14 @@ export async function recordConfirmedCard(evidence: CardEvidence, cards: SavedCa
  */
 export async function recordFoundCards(found: readonly CardEvidence[], cards: SavedCards): Promise<RecordedCard> {
   let unknown = false;
+  let removed = true;
   for (const evidence of found) {
     const recorded = await recordSavedCard(evidence, cards);
     if (recorded.state === "saved") return recorded;
-    if (recorded.state !== "refused") unknown = true;
+    if (recorded.state === "refused") removed &&= recorded.removed;
+    else unknown = true;
   }
-  return unknown || !found.length ? { state: "unknown" } : { state: "refused", savedBefore: false };
+  return unknown || !found.length ? { state: "unknown" } : { state: "refused", savedBefore: false, removed };
 }
 
 /**

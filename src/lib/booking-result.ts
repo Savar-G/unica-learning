@@ -6,8 +6,9 @@ import { workbookDelayNotice } from "@/lib/workbook-delay";
  * "saved" only when Stripe confirmed the setup on the server and, for a report, the site recorded it; "unconfirmed" for
  * any card return it could not check with Stripe; "pending" when Stripe confirmed a report's card but the site could not
  * finish recording it (UNI-360: an unknown write never says the card is saved); "refused" when Stripe confirmed a
- * report's card but the report no longer offers the plan, so nothing was recorded; "not_added" when the same happened to
- * a second card for a child whose first card stays saved, so the plan from the first card is not changed; "cancelled"
+ * report's card but the report no longer offers the plan, so nothing was recorded and the card was removed; "not_added"
+ * when the same happened to a second card for a child whose first card stays saved, so the plan from the first card is
+ * not changed; "cancelled"
  * when an old booking came back from Stripe without a card (the old /?card=cancelled return).
  */
 export type CardResult = "saved" | "unconfirmed" | "pending" | "refused" | "not_added" | "cancelled" | null;
@@ -45,9 +46,10 @@ export function resultCopy({ card, fromReport, delay }: ResultState): ResultCopy
     // Setup only stores the card for later, so nothing was charged; whether the plan can start is not known yet.
     : card === "pending" ? "Nothing was charged. We could not finish checking your card, so please do not add it again. Contact us and we can check for you."
     // Only what the site knows: the report's offer did not hold when the card came back. No cause, no promise.
-    : card === "refused" ? "This report does not offer a plan right now, so no plan was started and your card was not charged. Contact us and we can help with the next step."
-    // A second card: the first card stays saved and its plan is not changed. Only this card was not added.
-    : card === "not_added" ? "This report does not offer a plan right now, so this card was not added and was not charged. The card you added before stays saved. Contact us and we can help with the next step."
+    // The card was removed from the customer (UNI-360), so no plan can charge it later.
+    : card === "refused" ? "This report does not offer a plan right now, so no plan was started. We removed your card and did not charge it. Contact us and we can help with the next step."
+    // A second card: the first card stays saved and its plan is not changed. Only this card was removed.
+    : card === "not_added" ? "This report does not offer a plan right now, so we removed this card and did not charge it. The card you added before stays saved. Contact us and we can help with the next step."
     : card === "cancelled" ? "Nothing was charged. Your child can take the free online math assessment first, on a laptop or tablet."
     : `Thanks for visiting ${BRAND}. Your child can take the free online math assessment, on a laptop or tablet.`;
   // A card that could not be checked gets no new step: a second attempt could add a second card.

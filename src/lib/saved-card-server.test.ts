@@ -15,7 +15,7 @@ type Fake = Record<string, unknown>;
 const session = (over: Fake = {}, intent: Fake = {}) => ({
   id: "cs_1", object: "checkout.session", mode: "setup", status: "complete", created: CREATED, customer: "cus_1",
   client_reference_id: "card-a", metadata: { ref: "card-a", plan: "one", price: "99", source: "report" },
-  setup_intent: { id: "seti_1", status: "succeeded", customer: "cus_1", ...intent }, ...over,
+  setup_intent: { id: "seti_1", status: "succeeded", customer: "cus_1", payment_method: "pm_1", ...intent }, ...over,
 }) as unknown as Stripe.Checkout.Session;
 
 /** A Stripe client whose session list answers these pages in turn; every page after the last repeats it. */
@@ -34,7 +34,7 @@ describe("a Checkout Session as proof of a saved card", () => {
   it("is a finished setup whose SetupIntent succeeded, on the plan and price of its metadata, at its start", () => {
     expect(checkoutEvidence(session())).toEqual({
       ref: "card-a", customer: "cus_1", savedFor: { plan: "one", price: 99 }, savedAt: "2026-10-15T18:00:00.000Z",
-      metadata: { ref: "card-a", plan: "one", price: "99", source: "report" }, session: "cs_1", setupIntent: "seti_1",
+      metadata: { ref: "card-a", plan: "one", price: "99", source: "report" }, session: "cs_1", setupIntent: "seti_1", paymentMethod: "pm_1",
     });
   });
 

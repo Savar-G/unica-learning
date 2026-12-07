@@ -14,7 +14,7 @@ import { CURRICULA, curriculumOf } from "@/lib/signup";
 import { priceWithOffer, type PlanId } from "@/lib/site";
 import { reportCardCustomer, reportCardSetupUrl, stripe, type ReportCardSetup } from "@/lib/stripe";
 import { adminClient } from "@/lib/supabase-auth";
-import { checkCard, chooseCardPlan, recordSavedCard, type CardEvidence, type RecordedCard } from "@/lib/saved-card";
+import { checkCard, chooseCardPlan, recordSavedCard, type CardEvidence, type CardUnavailable, type RecordedCard } from "@/lib/saved-card";
 import { savedCards } from "@/lib/saved-card-server";
 import { beginCardOperation, endCardOperation } from "@/lib/family-deletion-store";
 import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
@@ -202,11 +202,12 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
  * plan records nothing, the team gets an alert on /admin/health, and this answers `refused`. Unknown when the site
  * cannot record (no key, a ref that is no id, a write that did not finish).
  */
-export async function recordCardSaved(evidence: CardEvidence): Promise<RecordedCard> {
+export async function recordCardSaved(evidence: CardEvidence): Promise<RecordedCard | CardUnavailable> {
   const admin = adminClient();
   if (!admin || !/^[0-9a-f-]{36}$/i.test(evidence.ref)) return { state: "unknown" };
   const recorded = await recordSavedCard(evidence, savedCards(admin, stripe()));
-  if (recorded.state === "refused") console.warn("[next-step] card saved for a plan the report no longer offers", evidence.ref);
+  if (recorded.state === "refused") console.warn("[next-step] card saved for a plan the report no longer offers", evidence.ref, recorded.removed ? "removed" : "kept");
+  else if (recorded.state === "unavailable") console.warn("[next-step] card not recorded: the family or child is being deleted", evidence.ref);
   else if (recorded.state !== "saved") console.error("[next-step] card saved record failed", evidence.ref);
   else if (!emailConfigProblem()) after(async () => {
     try { await sendQueuedWorkbookWelcome(admin, evidence.ref); }
