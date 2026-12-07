@@ -27,6 +27,7 @@ const finiteLimitCounts = new Map([
   ["geometry.intersection-distance", 4],
   ["geometry.intersection-area", 50],
   ["poly.factor-completely", 15], // All nonempty subsets of four registered polynomials.
+  ["eq.fraction", 28], // All nonempty ranges of seven right sides.
 ]);
 
 describe("registered shapes", () => {

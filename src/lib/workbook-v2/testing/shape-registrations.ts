@@ -116,6 +116,7 @@ import { monomialDivisionFacts } from "./registrations/alg-divide-monomials";
 import { monomialChainFacts } from "./registrations/poly-monomial-chain";
 import { linearRemainderFacts } from "./registrations/poly-remainder-linear";
 import { linearRegistration } from "./registrations/eq-linear";
+import { fractionEquationFacts } from "./registrations/eq-fraction";
 import { bracketEquationFacts } from "./registrations/eq-brackets";
 import { substituteRegistration } from "./registrations/alg-substitute";
 import { signedRegistration } from "./registrations/int-signed";
@@ -180,6 +181,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   signedRegistration,
   substituteRegistration,
   linearRegistration,
+  fractionEquationFacts,
   polynomialRegistration,
   pairRegistration,
   squareRootRegistration,
