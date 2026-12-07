@@ -5,7 +5,7 @@ description: Read the reference worksheet photos of one level from the team's Fi
 
 # Reference extract
 
-Turn the photos of one level section of the Figma board into reference records. You download the photos, run one command, and show the person the report. Full detail of the commands: `docs/reference-kit.md`.
+Turn the photos of one level section of the Figma board into reference records. You download the photos, run one command, and show the person the report. Command implementation: `scripts/reference-extract.ts`.
 
 ## Rules
 
@@ -17,7 +17,7 @@ Turn the photos of one level section of the Figma board into reference records. 
 
 Run each check. If one fails, tell the person exactly what is missing and stop.
 
-1. You are in the repository root and `node_modules` exists (`npm ci` if not).
+1. You are in the repository root and `node_modules` exists (`node scripts/worktree-deps.mjs --install` if not).
 2. `codex --version` and `claude --version` both work, and both tools are signed in. The kit needs two model families; with one, every page stays a single reading.
 3. The Figma connector tools are available (`create_session`, `get_figjam`, `download_assets`).
 
