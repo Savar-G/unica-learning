@@ -4,6 +4,8 @@ import { checkCustomerCard } from "@/lib/card-reconcile";
 import { liveCardChecks } from "@/lib/card-sweep-server";
 import { PLAN_EVENT_TYPES, applyPlanEvent, type PlanEvent, type PlanEventType } from "@/lib/plan-state";
 import { livePlanStates } from "@/lib/plan-state-server";
+import { CHECKOUT_COMPLETED, recordCheckoutCard, reportSetupSession } from "@/lib/card-checkout";
+import { liveCheckoutCards } from "@/lib/card-checkout-server";
 
 // Stripe's webhook (#548): keeps one plan state per child in child_plan_states. Set up in the Stripe Dashboard with this
 // URL; its signing secret is STRIPE_WEBHOOK_SECRET (docs/stripe-webhook.md). Stripe sends each event again until it gets
@@ -12,6 +14,9 @@ import { livePlanStates } from "@/lib/plan-state-server";
 // A subscription created or updated event also brings the child's Stripe side to their newest card (#554, card-reconcile.ts). A
 // Stripe failure there flags the row, and the sweep comes back, so it does not change the answer. Only a row that cannot be read
 // or flagged answers 500. A corrective write raises one more event, and that event finds nothing to change.
+// checkout.session.completed for a report's card setup records the card (UNI-360, card-checkout.ts) through the same
+// write as the thank-you page, so a parent who closes the tab before that page loads is still recorded or alerted. A
+// record that cannot finish answers 500, so Stripe sends the event again. Any other Checkout answers 204.
 
 export const maxDuration = 60;
 
@@ -39,6 +44,7 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return new Response(null, { status: 400 });
   }
+  if (signed.type === CHECKOUT_COMPLETED) return checkoutCompleted(signed);
   // A type the site does not keep: taken, so Stripe does not send it again.
   if (!planType(signed.type) && !REFERRAL_EVENTS.has(signed.type)) return new Response(null, { status: 204 });
   let referralStatus = 204;
@@ -73,4 +79,28 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
   return new Response(null, { status });
+}
+
+/** A finished Checkout: a report's card setup is recorded (UNI-360); any other Checkout is taken with 204. */
+async function checkoutCompleted(signed: Stripe.Event): Promise<Response> {
+  const sessionId = reportSetupSession(signed.data.object);
+  if (!sessionId) return new Response(null, { status: 204 });
+  const seams = liveCheckoutCards();
+  if (!seams) {
+    console.error("[stripe-webhook] the database or Stripe key is not set");
+    return new Response(null, { status: 503 });
+  }
+  try {
+    const outcome = await recordCheckoutCard(sessionId, new Date(signed.created * 1000), seams);
+    if (outcome === "unknown") {
+      console.error("[stripe-webhook] card record did not finish; Stripe sends it again", signed.id, sessionId);
+      return new Response(null, { status: 500 });
+    }
+    if (outcome === "missing") console.warn("[stripe-webhook] no card row for the checkout", signed.id, sessionId);
+    if (outcome === "refused") console.warn("[stripe-webhook] card saved for a plan the report no longer offers", signed.id, sessionId);
+    return new Response(null, { status: 204 });
+  } catch (e) {
+    console.error("[stripe-webhook] checkout read failed; Stripe sends it again", signed.id, e instanceof Error ? e.message : "failed");
+    return new Response(null, { status: 500 });
+  }
 }

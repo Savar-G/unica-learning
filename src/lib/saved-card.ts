@@ -46,8 +46,10 @@ export type CardStart = CardCheck | { state: "failed" } | { state: "chosen"; row
 /**
  * A card Stripe confirmed, as the site recorded it: a CardCheck, or `refused` when the report it was saved from no
  * longer offers the plan, so nothing was recorded (UNI-360). The card stays in Stripe; the team has an alert.
+ * `savedBefore`: the child's row was saved before by another Checkout Session's card, which stays saved; only this
+ * session's card was refused.
  */
-export type RecordedCard = CardCheck | { state: "refused" };
+export type RecordedCard = CardCheck | { state: "refused"; savedBefore: boolean };
 
 /**
  * What Stripe says about one row. `evidence`: the first card saved for it; `all`: every card saved for it, oldest
@@ -55,8 +57,11 @@ export type RecordedCard = CardCheck | { state: "refused" };
  */
 export type StripeAnswer = { state: "saved"; evidence: CardEvidence; all: CardEvidence[] } | { state: "absent" } | { state: "unknown" };
 
-/** The store's answer to one record: saved (by this call or before it), or refused. */
-export type CardWrite = { state: "saved"; plan: PlanId; recorded: boolean } | { state: "refused"; alerted: boolean };
+/**
+ * The store's answer to one record: saved (by this call or before it), or refused. `savedBefore`: the row was saved by
+ * another session's card, which stays saved; this session's card is refused on its own.
+ */
+export type CardWrite = { state: "saved"; plan: PlanId; recorded: boolean } | { state: "refused"; alerted: boolean; savedBefore: boolean };
 
 /** A child's row, for the parent signed in: every read and write is filtered by both. */
 export interface CardKey {
@@ -82,8 +87,10 @@ export interface CardStore {
   /**
    * Asks the report's purchase decision for the card and, under the same database locks, marks the unsaved row with
    * the evidence's ref and customer saved (at its time, on its plan when it has one) when the report still offers the
-   * plan, or writes the session's one alert when it does not. A row saved before stays saved. Returns null when no row
-   * has that ref and customer. Throws when it cannot tell: a failed read or write, or a decision that kept changing.
+   * plan, or writes the session's one alert when it does not. A row saved before stays saved: the session that saved it
+   * answers saved again, and another session's card is checked against the report on its own (refused with its alert
+   * when not offered). Returns null when no row has that ref and customer. Throws when it cannot tell: a failed read or
+   * write, or a decision that kept changing.
    */
   record(evidence: CardEvidence): Promise<CardWrite | null>;
 }
@@ -142,14 +149,23 @@ export async function checkCard(key: CardKey, cards: SavedCards): Promise<CardCh
  * customer's plan in Stripe stays as it was, and the team has an alert. A record that cannot finish is unknown.
  */
 export async function recordSavedCard(evidence: CardEvidence, cards: SavedCards): Promise<RecordedCard> {
+  const recorded = await recordConfirmedCard(evidence, cards);
+  return recorded.state === "missing" ? { state: "unknown" } : recorded;
+}
+
+/**
+ * recordSavedCard, with `missing` when no card row has the evidence's ref and customer (the child or family was
+ * deleted): Stripe's webhook takes such an event instead of asking Stripe to send it again for days.
+ */
+export async function recordConfirmedCard(evidence: CardEvidence, cards: SavedCards): Promise<RecordedCard | { state: "missing" }> {
   let result: CardWrite | null;
   try {
     result = await cards.store.record(evidence);
   } catch {
     return { state: "unknown" };
   }
-  if (!result) return { state: "unknown" };
-  if (result.state === "refused") return { state: "refused" };
+  if (!result) return { state: "missing" };
+  if (result.state === "refused") return { state: "refused", savedBefore: result.savedBefore };
   // The card is saved either way; a customer that keeps an old plan is for Savar to fix by hand.
   if (result.recorded) await cards.provider.keepPlan(evidence).catch(() => {});
   return { state: "saved", plan: result.plan };
@@ -167,7 +183,7 @@ export async function recordFoundCards(found: readonly CardEvidence[], cards: Sa
     if (recorded.state === "saved") return recorded;
     if (recorded.state !== "refused") unknown = true;
   }
-  return unknown || !found.length ? { state: "unknown" } : { state: "refused" };
+  return unknown || !found.length ? { state: "unknown" } : { state: "refused", savedBefore: false };
 }
 
 /**

@@ -31,7 +31,7 @@ describe("a card that Stripe confirmed", () => {
   });
 
   it("gives the wait to no state without a saved card from a report: they have no results to see yet", () => {
-    for (const card of ["saved", "unconfirmed", "pending", "refused", "cancelled", null] as const) {
+    for (const card of ["saved", "unconfirmed", "pending", "refused", "not_added", "cancelled", null] as const) {
       for (const fromReport of [true, false]) {
         if (card === "saved" && fromReport) continue;
         expect(resultCopy({ card, fromReport, delay: true }).notice).toBeNull();
@@ -91,6 +91,18 @@ describe("a report's card the report no longer offers a plan for (UNI-360)", () 
     expect(c.lead).toBe("This report does not offer a plan right now, so no plan was started and your card was not charged. Contact us and we can help with the next step.");
     // No cause the site cannot know (where the child lives, a region change), and no promise about later.
     expect(text(c)).not.toMatch(/saved|lives|region|province|state|moved|changed|will (never|not) start|refund|guarantee/i);
+    expect(c.support).toBe(true);
+    expect(c.notice).toBeNull();
+    expect(c.next).toEqual({ href: "/account", label: "Back to your account" });
+  });
+});
+
+describe("a second card the report no longer offers a plan for, while the first card stays saved (UNI-360)", () => {
+  it("does not say this card is saved, says it was not added or charged, and keeps the first card", () => {
+    const c = resultCopy({ card: "not_added", fromReport: true });
+    expect(c.title).toBe("This card was not added.");
+    expect(c.lead).toBe("This report does not offer a plan right now, so this card was not added and was not charged. The card you added before stays saved. Contact us and we can help with the next step.");
+    expect(text(c)).not.toMatch(/your card is saved|plan (has )?started|first month is free|lives|region|province|moved|changed|refund|guarantee/i);
     expect(c.support).toBe(true);
     expect(c.notice).toBeNull();
     expect(c.next).toEqual({ href: "/account", label: "Back to your account" });

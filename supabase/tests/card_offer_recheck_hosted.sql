@@ -40,16 +40,29 @@ begin
   if v_count <> 1 then raise exception 'expected one alert, found %', v_count; end if;
   if (select card_saved_at from public.card_setups where id = v_card) is not null then raise exception 'refused must not record'; end if;
 
-  -- 4. Offered: saved once; a later call (even refused) keeps the first record.
+  -- 4. Offered: saved once, with its session; the same session again keeps the first record, even when it is not offered now.
   v_res := public.record_report_card_v1(v_card, 'cus_probe_' || v_card, v_now, 'one', 79.99, 'cs_probe_2', 'seti_2', true, null, null, null, true, 'CA', 'BC');
   if v_res->>'status' <> 'saved' or (v_res->>'recorded')::boolean is not true then raise exception 'expected saved recorded: %', v_res; end if;
-  v_res := public.record_report_card_v1(v_card, 'cus_probe_' || v_card, v_now, 'one', 79.99, 'cs_probe_3', null, false, 'no-price', null, null, true, 'US', 'other');
+  if (select card_saved_session from public.card_setups where id = v_card) is distinct from 'cs_probe_2' then raise exception 'expected the saving session'; end if;
+  v_res := public.record_report_card_v1(v_card, 'cus_probe_' || v_card, v_now, 'one', 79.99, 'cs_probe_2', 'seti_2', false, 'no-price', null, null, true, 'US', 'other');
   if v_res->>'status' <> 'saved' or (v_res->>'recorded')::boolean is not false then raise exception 'expected saved kept: %', v_res; end if;
+
+  -- 5. Another session on the saved row is checked on its own: not offered writes its alert and answers refused, and the
+  --    row keeps the first card's mark; offered answers saved without a new record.
+  v_res := public.record_report_card_v1(v_card, 'cus_probe_' || v_card, v_now, 'both', 139.99, 'cs_probe_3', null, false, 'no-price', null, null, true, 'CA', 'BC');
+  if v_res->>'status' <> 'refused' or (v_res->>'alerted')::boolean is not true or (v_res->>'saved_before')::boolean is not true then
+    raise exception 'expected refused second session: %', v_res;
+  end if;
+  if not exists (select 1 from public.card_setup_alerts where checkout_session_id = 'cs_probe_3') then raise exception 'expected the second session alert'; end if;
+  if (select card_saved_session from public.card_setups where id = v_card) is distinct from 'cs_probe_2'
+    or (select plan from public.card_setups where id = v_card) <> 'one' then raise exception 'the first record must stay'; end if;
+  v_res := public.record_report_card_v1(v_card, 'cus_probe_' || v_card, v_now, 'both', 139.99, 'cs_probe_4', null, true, null, null, null, true, 'CA', 'BC');
+  if v_res->>'status' <> 'saved' or (v_res->>'recorded')::boolean is not false or v_res->>'plan' <> 'one' then raise exception 'expected saved kept: %', v_res; end if;
   if not exists (select 1 from public.workbook_emails where card_setup_id = v_card and kind = 'welcome') then
     raise exception 'expected the welcome queued by the saved mark';
   end if;
 
-  -- 5. Service-only table and admin-only functions.
+  -- 6. Service-only table and admin-only functions.
   if has_table_privilege('authenticated', 'public.card_setup_alerts', 'select') or has_table_privilege('anon', 'public.card_setup_alerts', 'select') then
     raise exception 'card_setup_alerts must not be readable by clients';
   end if;

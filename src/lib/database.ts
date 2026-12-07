@@ -237,7 +237,8 @@ type Functions = {
   };
   // TODO(UNI-360): Deferred regeneration. Generated types cannot include a migration that is not applied yet. After the live apply
   // of 20261207050000_card_offer_recheck.sql, run npm run db:types and delete these four signatures (the generated ones replace
-  // them; record_report_card_v1's nullable arguments then move to NullArgs).
+  // them; record_report_card_v1's nullable arguments then move to NullArgs). The regeneration also adds the new nullable
+  // card_setups.card_saved_session column, which only record_report_card_v1 reads and writes.
   record_report_card_v1: {
     Args: {
       p_card: string; p_customer: string; p_saved_at: string; p_plan: string | null; p_price: number | null;

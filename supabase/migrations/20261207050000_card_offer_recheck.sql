@@ -13,7 +13,8 @@
 -- card_setup_alerts row when it is not. A region write (update_child_region, the v2 claim, Add child) waits on the child
 -- lock, so the region cannot change between the compare and the write.
 --
--- Additive only: one new table and new functions. admin_health_v1 stays as it is for the live page until it moves to v2.
+-- Additive only: one new table, one new nullable column (card_setups.card_saved_session) and new functions.
+-- admin_health_v1 stays as it is for the live page until it moves to v2.
 
 set local lock_timeout = '5s';
 set local statement_timeout = '30s';
@@ -42,13 +43,23 @@ create index card_setup_alerts_card_idx on public.card_setup_alerts (card_setup_
 alter table public.card_setup_alerts enable row level security;
 revoke all on table public.card_setup_alerts from public, anon, authenticated, service_role;
 
+-- The Checkout Session whose card record_report_card_v1 recorded. A second session for the same row is a different card:
+-- it is checked against the report on its own, and refused with an alert when the report no longer offers the plan. Null
+-- on rows saved before this migration: their session is not known, so every session reads as the one that saved them.
+-- A nullable column with no default changes only the catalog.
+alter table public.card_setups add column card_saved_session text
+  check (card_saved_session is null or char_length(card_saved_session) between 1 and 200);
+
 -- The one way a card from a report is marked saved (UNI-360). Answers jsonb:
 --   {status: 'no_match'}                       no row has this ref and customer;
 --   {status: 'unavailable'}                    the family or child is being deleted;
 --   {status: 'changed'}                        an input of the decision differs now: nothing written, decide again;
 --   {status: 'saved', recorded, plan, price}   the row is saved (recorded: by this call);
---   {status: 'refused', alerted}               not offered: nothing recorded (alerted: this call wrote the alert).
--- A row saved before stays saved whatever the decision: the first record wins.
+--   {status: 'refused', alerted, saved_before} not offered: nothing recorded (alerted: this call wrote the alert;
+--                                              saved_before: the row was saved before by another session's card).
+-- A row saved before stays saved whatever the decision: the first record wins. The session that saved it (or any session
+-- of a row saved before card_saved_session existed) answers 'saved' again at once. Another session is checked as a new
+-- card: offered answers 'saved' (recorded false), not offered writes that session's alert and answers 'refused'.
 -- p_attempt null: no v2 attempt was read (a v1 report's stored call to action, which never changes).
 -- p_check_region false: the decision did not read the child's region (v1), so it is not compared.
 create function public.record_report_card_v1(
@@ -68,6 +79,7 @@ declare
   v_country text;
   v_province text;
   v_saved timestamptz;
+  v_saved_session text;
   v_plan text;
   v_price numeric;
 begin
@@ -99,10 +111,10 @@ begin
   end if;
 
   -- The card row, under the child lock.
-  select card_saved_at, plan, price into v_saved, v_plan, v_price
+  select card_saved_at, card_saved_session, plan, price into v_saved, v_saved_session, v_plan, v_price
   from public.card_setups where id = p_card and stripe_customer_id = p_customer for no key update;
   if v_plan is null then return jsonb_build_object('status', 'no_match'); end if;
-  if v_saved is not null then
+  if v_saved is not null and (v_saved_session is null or v_saved_session = p_session) then
     return jsonb_build_object('status', 'saved', 'recorded', false, 'plan', v_plan, 'price', v_price);
   end if;
 
@@ -119,11 +131,16 @@ begin
     insert into public.card_setup_alerts (parent_id, child_id, card_setup_id, checkout_session_id, setup_intent_id, v2_attempt_id, reason, detail)
     values (v_parent, v_child, p_card, p_session, p_setup_intent, p_attempt, 'offer_ended', left(p_detail, 40))
     on conflict (checkout_session_id) do nothing;
-    return jsonb_build_object('status', 'refused', 'alerted', found);
+    return jsonb_build_object('status', 'refused', 'alerted', found, 'saved_before', v_saved is not null);
+  end if;
+  -- Another session's card on a saved row, and the report offers the plan: the row and its plan stay as they are.
+  if v_saved is not null then
+    return jsonb_build_object('status', 'saved', 'recorded', false, 'plan', v_plan, 'price', v_price);
   end if;
 
   update public.card_setups
-  set card_saved_at = p_saved_at, plan = coalesce(p_plan, plan), price = coalesce(p_price, price), updated_at = now()
+  set card_saved_at = p_saved_at, card_saved_session = p_session, plan = coalesce(p_plan, plan), price = coalesce(p_price, price),
+    updated_at = now()
   where id = p_card and card_saved_at is null
   returning plan, price into v_plan, v_price;
   return jsonb_build_object('status', 'saved', 'recorded', true, 'plan', v_plan, 'price', v_price);
@@ -133,8 +150,9 @@ revoke all on function public.record_report_card_v1(uuid, text, timestamptz, tex
 grant execute on function public.record_report_card_v1(uuid, text, timestamptz, text, numeric, text, text, boolean, text, uuid, boolean, boolean, text, text)
   to service_role;
 
--- The alerts for /admin/card-alerts: every open alert, and those resolved in the last 30 days. Test families (marked
--- tests and admin accounts) follow the "Show test families" switch: left out unless p_with_tests.
+-- The alerts for /admin/card-alerts: every open alert (no limit, so each one Health counts has its Resolve button), and
+-- the newest 200 resolved in the last 30 days. Test families (marked tests and admin accounts) follow the "Show test
+-- families" switch: left out unless p_with_tests.
 create function public.admin_card_setup_alerts(p_with_tests boolean default false)
 returns table (
   alert_id uuid, alert_at timestamptz, alert_parent uuid, alert_child uuid, alert_card uuid, parent_name text, child_name text,
@@ -145,18 +163,23 @@ begin
   if not public.is_admin() then raise exception 'not_admin' using errcode = '42501'; end if;
   if p_with_tests is null then raise exception 'alerts_tests'; end if;
   return query
-  select a.id, a.created_at, a.parent_id, a.child_id, a.card_setup_id, p.name, c.first_name,
-    a.checkout_session_id, a.setup_intent_id, a.reason, a.detail, a.resolved_at
-  from public.card_setup_alerts a
-  join public.parents p on p.id = a.parent_id
-  join public.children c on c.id = a.child_id
-  where (a.resolved_at is null or a.resolved_at >= now() - interval '30 days')
-    and (p_with_tests or (
+  with shown as (
+    select a.* from public.card_setup_alerts a
+    where p_with_tests or (
       not exists (select 1 from public.test_accounts t where t.parent_id = a.parent_id)
       and not exists (select 1 from public.admin_team_ids() as team(id) where team.id = a.parent_id)
-    ))
-  order by (a.resolved_at is null) desc, a.created_at desc
-  limit 200;
+    )
+  ), picked as (
+    (select * from shown where resolved_at is null)
+    union all
+    (select * from shown where resolved_at >= now() - interval '30 days' order by resolved_at desc limit 200)
+  )
+  select a.id, a.created_at, a.parent_id, a.child_id, a.card_setup_id, p.name, c.first_name,
+    a.checkout_session_id, a.setup_intent_id, a.reason, a.detail, a.resolved_at
+  from picked a
+  join public.parents p on p.id = a.parent_id
+  join public.children c on c.id = a.child_id
+  order by (a.resolved_at is null) desc, a.created_at desc;
 end $$;
 revoke all on function public.admin_card_setup_alerts(boolean) from public, anon;
 grant execute on function public.admin_card_setup_alerts(boolean) to authenticated;

@@ -5,12 +5,16 @@
 // error when the customer has a finished setup for another ref. Every operation yields first, so two calls started
 // together interleave as two requests would; the check and the write after it happen together, as in one statement.
 // UNI-360: the record asks `offered` (the report's purchase decision, as the test sets it) inside that same step, as
-// record_report_card_v1 does under its locks, and a refused card adds one alert per Checkout Session.
+// record_report_card_v1 does under its locks, and a refused card adds one alert per Checkout Session. A saved row keeps
+// the session that saved it (`savedSession`; unset on a row saved before, which every session matches), and another
+// session's card on it is checked on its own.
 import type { CardEvidence, CardKey, CardRecord, SavedCards } from "@/lib/saved-card";
 
 /** A row of public.card_setups. */
 export interface MemoryCardRow extends CardRecord, CardKey {
   reportId: string | null;
+  /** card_setups.card_saved_session: the Checkout Session whose card the record saved. */
+  savedSession?: string | null;
 }
 
 type Operation = "load" | "choose" | "record" | "find" | "keepPlan";
@@ -75,13 +79,17 @@ export function memorySavedCards({ rows: initial = [], saved: cards = [], offere
         await begin("record");
         const row = rows.find((r) => r.id === evidence.ref && r.stripe_customer_id === evidence.customer);
         if (!row) return answer("record", null);
-        if (row.card_saved_at) return answer("record", { state: "saved" as const, plan: row.plan, recorded: false });
+        const savedBefore = !!row.card_saved_at;
+        if (savedBefore && (!row.savedSession || row.savedSession === evidence.session)) {
+          return answer("record", { state: "saved" as const, plan: row.plan, recorded: false });
+        }
         if (!offered(evidence)) {
           const alerted = !alerts.some((a) => a.session === evidence.session);
           if (alerted) alerts.push({ session: evidence.session, ref: evidence.ref });
-          return answer("record", { state: "refused" as const, alerted });
+          return answer("record", { state: "refused" as const, alerted, savedBefore });
         }
-        Object.assign(row, { card_saved_at: evidence.savedAt, ...evidence.savedFor });
+        if (savedBefore) return answer("record", { state: "saved" as const, plan: row.plan, recorded: false });
+        Object.assign(row, { card_saved_at: evidence.savedAt, savedSession: evidence.session, ...evidence.savedFor });
         return answer("record", { state: "saved" as const, plan: row.plan, recorded: true });
       },
     },

@@ -35,8 +35,11 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
         // UNI-360: a report's card is saved only when the site recorded it. The record asks the report's purchase
         // decision again under the same locks as the write: a report that no longer offers the plan records nothing,
         // and a write that did not finish says so instead of "saved".
-        const recorded = path === "report" ? (await recordCardSaved(evidence)).state : "saved";
-        card = recorded === "saved" ? "saved" : recorded === "refused" ? "refused" : "pending";
+        // A second session's card refused on a saved row is "not_added": that card is not saved, and the first stays.
+        const recorded = path === "report" ? await recordCardSaved(evidence) : { state: "saved" as const };
+        card = recorded.state === "saved" ? "saved"
+          : recorded.state === "refused" ? (recorded.savedBefore ? "not_added" : "refused")
+          : "pending";
         if (card === "saved") confirmationRef = evidence.ref;
       }
     } catch {

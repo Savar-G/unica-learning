@@ -97,7 +97,7 @@ function readCardWrite(data: unknown): CardWrite | "changed" | null {
   const a = data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : {};
   if (a.status === "no_match") return null;
   if (a.status === "changed") return "changed";
-  if (a.status === "refused") return { state: "refused", alerted: a.alerted === true };
+  if (a.status === "refused") return { state: "refused", alerted: a.alerted === true, savedBefore: a.saved_before === true };
   // The row's stored plan, as load() returns it: an older row can hold a plan the site no longer offers.
   if (a.status === "saved" && typeof a.plan === "string" && a.plan) return { state: "saved", plan: a.plan as PlanId, recorded: a.recorded === true };
   // 'unavailable' (a family or child being deleted), or an answer this code does not know.

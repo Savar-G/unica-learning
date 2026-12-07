@@ -35,6 +35,10 @@ describe("the thank-you page for a report's card", () => {
   });
 
   it("shows the refused state when the report no longer offers the plan", async () => {
-    expect(await cardShown({ state: "refused" })).toMatchObject({ card: "refused", confirmationRef: null });
+    expect(await cardShown({ state: "refused", savedBefore: false })).toMatchObject({ card: "refused", confirmationRef: null });
+  });
+
+  it("does not say saved for a second session's card the report refused, while the first card stays saved", async () => {
+    expect(await cardShown({ state: "refused", savedBefore: true })).toMatchObject({ card: "not_added", confirmationRef: null });
   });
 });

@@ -214,8 +214,8 @@ describe("the admin's read", () => {
 describe("a card the report no longer offers a plan for (UNI-360)", () => {
   it("is refused: nothing is recorded, the customer's plan in Stripe stays, and the session has one alert", async () => {
     const cards = memorySavedCards({ rows: [row()], saved: [card()], offered: () => false });
-    expect(await recordSavedCard(card(), cards)).toEqual({ state: "refused" });
-    expect(await recordSavedCard(card(), cards)).toEqual({ state: "refused" });
+    expect(await recordSavedCard(card(), cards)).toEqual({ state: "refused", savedBefore: false });
+    expect(await recordSavedCard(card(), cards)).toEqual({ state: "refused", savedBefore: false });
     expect(cards.rows[0].card_saved_at).toBeNull();
     expect(cards.calls.keepPlan).toBe(0);
     expect(cards.alerts).toEqual([{ session: "cs_a", ref: "card-a" }]);
