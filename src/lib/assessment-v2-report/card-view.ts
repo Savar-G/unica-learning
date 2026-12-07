@@ -80,7 +80,7 @@ export function reportCardView(input: ReportCardInput) {
   const start = planning.workbook1;
   const floorRecommendation = retainedFloorRecommendation(floor, result, start);
   const months = !starting ? null : floor && !floorRecommendation ? goalMonthsOf(path, start) : path.months;
-  const floorCopy = floor && !floorRecommendation ? floorPlacement(floor, child, grade, result.status) : null;
+  const floorCopy = floor && !floorRecommendation ? floorPlacement(floor, child, schoolGrade, result.status) : null;
   const subline = clear ? null
     : floorRecommendation ? floorRecommendation
     : floorCopy ? floorCopy.headline

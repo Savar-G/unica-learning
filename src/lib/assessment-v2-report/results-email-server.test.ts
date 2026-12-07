@@ -17,7 +17,8 @@ const owner = {
 const time = "2026-12-06T04:00:00Z";
 const noRead = () => Response.json({ message: "failed read" }, { status: 503 });
 
-function fixture({ clear = false, rushed = false, liveLevels, retained, firstFloor = false }: {
+function fixture({ clear = false, rushed = false, liveLevels, retained, firstFloor = false, school = { grade: 6, province: "BC", subdivision: "BC" } }: {
+  school?: { grade: number; province: string; subdivision: string };
   clear?: boolean; rushed?: boolean; liveLevels?: PlacementLevelRange; retained?: { resolved: boolean; reportOnly: boolean; saved?: "matching" | "different-sheet" }; firstFloor?: boolean;
 } = {}) {
   const state = { claimed: false, admitted: false, sent: false, deferred: false,
@@ -38,7 +39,7 @@ function fixture({ clear = false, rushed = false, liveLevels, retained, firstFlo
     books: [{ sheets: [{ sheetId: retained?.saved === "matching" ? "retained-first-sheet" : "stale-first-sheet", attempt: 1 }], volume: null }],
   };
   const attempt = {
-    id: owner.attemptId, parent_id: owner.parentId, child_id: owner.childId, grade: 6, seed: 1, status: "completed",
+    id: owner.attemptId, parent_id: owner.parentId, child_id: owner.childId, grade: school.grade, seed: 1, status: "completed",
     access_token_hash: "fixture", rules_version: "fixture", rules: { ...DEFAULT_PLACEMENT_RULES, liveLevels },
     ladder_versions: [{ levelId: floor ? "three" : "six", levelName: floor ? "3" : clear ? String(liveLevels?.upper ?? 12) : "6", snapshotId: "snapshot", position: 0 }],
     report_only: retained?.reportOnly ?? false, committed_start: false, workbook_1_plan: firstFloor ? firstPlan : retained?.saved ? retainedPlan : null,
@@ -96,7 +97,7 @@ function fixture({ clear = false, rushed = false, liveLevels, retained, firstFlo
         case "/rest/v1/parents":
           return Response.json([{ name: "", email: "parent@example.test", deletion_requested_at: null, time_zone: "America/Vancouver" }]);
         case "/rest/v1/children":
-          return Response.json([{ first_name: "Sam", province: "BC", country: "CA", subdivision: "BC" }]);
+          return Response.json([{ first_name: "Sam", province: school.province, country: "CA", subdivision: school.subdivision }]);
         case "/rest/v1/child_bank_state":
           return Response.json(retained ? [{ level_id: "two", start_sheet_id: "retained-first-sheet" }] : []);
         case "/rest/v1/bank_levels":
@@ -258,6 +259,20 @@ describe("results email admission and recovery", () => {
     expect(f.delivered[0]?.text).toContain("Workbook 1 starts with whole numbers, topic 1 of 20 in Grade 3.");
     expect(f.calls).not.toContain("claim_report_workbook_1_plan");
     expect(f.calls).not.toContain("finish_report_workbook_1_plan");
+  });
+
+  it("uses the Quebec school grade in both the fallback report and results email", async () => {
+    const f = fixture({
+      firstFloor: true, liveLevels: { lower: 3, upper: 8 },
+      school: { grade: 9, province: "other", subdivision: "QC" },
+    });
+    const report = await loadV2ReportView(f.db, owner.parentId, owner.attemptId);
+    expect(report).toMatchObject({
+      status: "found", report: { view: { headline: "Grade 3 work, where Sam starts", subline: "Sam is in Secondary 3 at school." } },
+    });
+    await f.send();
+    expect(f.delivered[0]?.text).toContain("Sam is in Secondary 3 at school.");
+    expect(f.delivered[0]?.html).toContain("Sam is in Secondary 3 at school.");
   });
 
   it("rebuilds a rushed email when the retake is used before admission", async () => {

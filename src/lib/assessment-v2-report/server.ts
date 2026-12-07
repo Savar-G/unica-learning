@@ -85,11 +85,12 @@ export function regionLabelOf(child: Pick<V2ReportChild, "province" | "country" 
 type StoredAttempt = NonNullable<Awaited<ReturnType<AssessmentV2Store["readAttempt"]>>>;
 
 /** The report input of a completed attempt, for one child's facts other than the name, with its titles already read. */
-function inputOf({ attempt, answers }: StoredAttempt, result: PlacementResult, completedAt: string, child: Omit<V2ReportChild, "firstName">, topicTitles: Record<string, string>, reportOnly: boolean): V2PreviewInput {
+function inputOf({ attempt, answers }: StoredAttempt, result: PlacementResult, completedAt: string, child: Omit<V2ReportChild, "firstName">, topicTitles: Record<string, string>, reportOnly: boolean): V2PreviewInput & { schoolGrade: string } {
   const totalTimeMs = answers.reduce((sum, answer) => sum + answer.timeMs, 0);
   return {
     attemptId: attempt.id,
     grade: attempt.grade,
+    schoolGrade: schoolGradeLabel(attempt.grade, child.subdivision),
     regionLabel: regionLabelOf(child),
     completedAt,
     timeZone: familyZone({ timeZone: child.timeZone, postal: child.postal, country: child.country, subdivision: child.subdivision, province: child.province }),
@@ -154,7 +155,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
       redesigned = reportCardView({
         attempt: { ...reportInput, topicTitles: { ...topicTitles, ...findingsTitles } },
         planning, questions: reportQuestions(read, answers), childName: view.childName,
-        regionLabel: view.regionLabel, dateLabel: view.dateLabel, schoolGrade: schoolGradeLabel(attempt.grade, child.subdivision),
+        regionLabel: view.regionLabel, dateLabel: view.dateLabel, schoolGrade: reportInput.schoolGrade,
         subdivision: child.subdivision, dashboardHref: childSwitchPath(attempt.childId),
         startPlanHref: opensCardPage(purchase)
           ? reportReturnPath(attempt.id, { src: card.src, step: "plan" }) : null,

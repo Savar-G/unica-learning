@@ -16,6 +16,8 @@ export interface V2ReportInput {
   childName?: string | null;
   /** School grade, 3 to 12. */
   grade: number;
+  /** The local school grade label, when available. */
+  schoolGrade?: string;
   /** Null when the child's country is not known: the report names no region. */
   regionLabel: string | null;
   /** ISO time the test finished. */
@@ -134,14 +136,14 @@ export function liveFloorOf(start: TopicRef | null, range?: PlacementLevelRange)
   return range && start?.topicId === `${range.lower}-1` ? levelLabel(String(range.lower)) : null;
 }
 
-export function floorPlacement(floor: string, child: string, grade: number, status: PlacementStatus) {
+export function floorPlacement(floor: string, child: string, schoolGrade: string, status: PlacementStatus) {
   const W = floor.replace(/^Level /, "Grade ");
   if (status === "early-sign") {
     return { headline: earlyFloorRecommendation(floor), schoolLine: null };
   }
   return {
     headline: `${W} work, where ${child} starts`,
-    schoolLine: fillWording("where.floorSchool", { child, S: `Grade ${grade}` })?.replace(/^your child/, "Your child") ?? null,
+    schoolLine: fillWording("where.floorSchool", { child, S: schoolGrade })?.replace(/^your child/, "Your child") ?? null,
   };
 }
 
@@ -195,13 +197,13 @@ function verdictOf(input: V2ReportInput, start: TopicRef | null): V2Verdict {
   return place < input.grade ? "behind" : place > input.grade ? "ahead" : "on";
 }
 
-function comparison(name: string, level: string, grade: number, verdict: V2Verdict, showStartGuidance: boolean): string {
-  if (verdict === "on") return `${level} matches ${name}'s school grade (Grade ${grade}).`;
+function comparison(name: string, level: string, schoolGrade: string, verdict: V2Verdict, showStartGuidance: boolean): string {
+  if (verdict === "on") return `${level} matches ${name}'s school grade (${schoolGrade}).`;
   if (verdict === "behind") {
-    const difference = `${level} is below ${name}'s school grade (Grade ${grade}).`;
+    const difference = `${level} is below ${name}'s school grade (${schoolGrade}).`;
     return showStartGuidance ? `${difference} Starting here lets ${name} build up earlier skills first.` : difference;
   }
-  return `${level} is above ${name}'s school grade (Grade ${grade}).`;
+  return `${level} is above ${name}'s school grade (${schoolGrade}).`;
 }
 
 function gapOf(input: V2ReportInput, gap: GapTopic, topicTitle: (topic: TopicRef) => string | null): V2Gap | null {
@@ -253,13 +255,14 @@ export function v2ReportView(
   const gaps = result.gapTopics.map((gap) => gapOf(input, gap, topicTitle)).filter((gap) => gap !== null);
   if (missingTitle) onMissingTopic?.();
   const placed = level !== null;
-  const floorCopy = floor && !retainedFloor ? floorPlacement(floor, who, input.grade, result.status) : null;
+  const schoolGrade = input.schoolGrade ?? `Grade ${input.grade}`;
+  const floorCopy = floor && !retainedFloor ? floorPlacement(floor, who, schoolGrade, result.status) : null;
   const topPass = result.status === "clear" ? topPassCopy(input, name, onMissingTopic) : null;
   const headline = retainedFloor?.recommendation ?? floorCopy?.headline ?? topPass?.headline
     ?? `${level} looks like the right place for ${who} to start.`;
   const subline = topPass ? [topPass.line, topPass.higherLevels].filter(Boolean).join(" ")
     : floorCopy || (floor && result.status === "early-sign") ? floorCopy?.schoolLine ?? ""
-    : placed ? comparison(who, level, input.grade, verdict, retainedFloor === undefined) : "";
+    : placed ? comparison(who, level, schoolGrade, verdict, retainedFloor === undefined) : "";
   return {
     attemptId: input.attemptId,
     childName: name,

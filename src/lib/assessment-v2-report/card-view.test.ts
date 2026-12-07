@@ -42,10 +42,15 @@ function testData(): Parameters<typeof reportCardView>[0] {
 }
 
 describe("at-grade report view", () => {
-  it("prints the live floor even when the test measured work at a higher level", () => {
+  it.each([
+    { grade: 6, subdivision: "BC", label: "Grade 6" },
+    { grade: 9, subdivision: "QC", label: "Secondary 3" },
+  ])("prints the live floor and the school grade in $subdivision", ({ grade, subdivision, label }) => {
     const input = testData();
+    input.subdivision = subdivision;
+    input.schoolGrade = schoolGradeLabel(grade, subdivision);
     input.attempt = {
-      ...input.attempt, liveLevels: { lower: 3, upper: 8 },
+      ...input.attempt, grade, liveLevels: { lower: 3, upper: 8 },
       levels: [{ levelId: "three", levelName: "3" }, ...input.attempt.levels],
       topicTitles: { ...input.attempt.topicTitles, "3-1": "Whole numbers" },
       result: { ...input.attempt.result, start: { levelId: "three", topicId: "3-1" }, gapTopics: [] },
@@ -58,7 +63,8 @@ describe("at-grade report view", () => {
     if (!view) throw new Error("Expected the report card");
     expect(view.placement.level).toBe("Level 3");
     expect(view.emailComparison).toBe("Grade 3 work, where Sam starts");
-    expect(view.placement.schoolLine).toBe("Sam is in Grade 6 at school.");
+    expect(view.placement.schoolLine).toBe(`Sam is in ${label} at school.`);
+    expect(view.emailPlacementDetails).toContain(`Sam is in ${label} at school.`);
     expect(view.placement.timing).toBe("At their own pace");
     expect(renderToStaticMarkup(createElement(PlacementReportCard, { view }))).toContain("Grade 3 work, where Sam starts");
   });
