@@ -1,4 +1,5 @@
 import type { NextStepError, WaitlistRequest, WaitlistResult } from "@/lib/next-step";
+import { readV2ReportEnrolment } from "@/lib/assessment-v2-report/planning-store";
 import { joinWaitlist } from "@/lib/next-step-server";
 import { isUuid } from "@/lib/assessment-store";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
   }
   if (typeof body?.report !== "string" || !isUuid(body.report)) return fail("invalid", 400);
 
-  const result = await joinWaitlist(id, body.report, new URL(request.url).origin);
+  const result = await joinWaitlist(id, body.report, new URL(request.url).origin, readV2ReportEnrolment);
   if (!result.ok) return fail(result.error, "status" in result ? result.status : 400);
   return Response.json(result satisfies WaitlistResult);
 }

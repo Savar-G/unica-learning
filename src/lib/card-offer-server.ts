@@ -5,7 +5,6 @@ import type { AttemptV2Row } from "@/lib/assessment-v2-attempt/types";
 import { attemptPurchase, opensCardPage, type V2Purchase } from "@/lib/assessment-v2-report/purchase";
 import { supabaseV2ChildReader, type V2ReportChild } from "@/lib/assessment-v2-report/child-reader";
 import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-store";
-import { readV2ReportEnrolment } from "@/lib/assessment-v2-report/planning-store";
 import type { CardEvidence } from "@/lib/saved-card";
 
 // Whether a report offers the card step (#66, UNI-324), read with the secret key. The next step's routes ask it before
@@ -31,10 +30,7 @@ export async function v2Offer(admin: SupabaseClient<Database>, parentId: string,
   if (!attempt || attempt.parentId !== parentId || !attempt.childId || attempt.status !== "completed" || !attempt.result) return null;
   const child = await supabaseV2ChildReader(admin)(parentId, attempt.childId);
   if (!child) return null;
-  const candidate = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
-  const purchase: V2Purchase = candidate.kind === "waitlist"
-    && await readV2ReportEnrolment(admin, { parentId, childId: attempt.childId }) !== "none"
-    ? { kind: "none", reason: "report-only" } : candidate;
+  const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
   return { attempt: { ...attempt, childId: attempt.childId }, child, purchase, card: opensCardPage(purchase) };
 }
 

@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import type { ReportEnrolment } from "@/lib/assessment-v2-report/planning";
 import { gradeName, withFamilyCardOperation, type Province } from "@/lib/assessment";
 import { emailConfigProblem, sendEmail } from "@/lib/email-delivery";
 import type { SendTag } from "@/lib/email-send-kinds";
@@ -215,7 +216,12 @@ export async function recordCardSaved(evidence: CardEvidence): Promise<RecordedC
 }
 
 /** Join from an eligible report. One row per child: a second click finds the first. */
-export async function joinWaitlist(parentId: string, reportId: string, origin: string): Promise<WaitlistResult | Fail> {
+export async function joinWaitlist(
+  parentId: string,
+  reportId: string,
+  origin: string,
+  readEnrolment: (db: SupabaseClient<Database>, owner: { parentId: string; childId: string }) => Promise<ReportEnrolment>,
+): Promise<WaitlistResult | Fail> {
   const admin = adminClient();
   if (!admin) return fail("store_failed", 503);
   const pause = await signupPauseState(parentId, { db: admin });
@@ -223,6 +229,14 @@ export async function joinWaitlist(parentId: string, reportId: string, origin: s
   const loaded = await load(admin, parentId, reportId, "waitlist");
   if ("ok" in loaded) return loaded;
   const { report, parent } = loaded;
+  if (report.v2) {
+    try {
+      if (await readEnrolment(admin, { parentId, childId: report.child_id }) !== "none") return fail("invalid", 409);
+    } catch (error) {
+      console.error("[next-step] waitlist enrolment read failed", error instanceof Error ? error.message : String(error));
+      return fail("store_failed", 502);
+    }
+  }
   const province = report.assessment!.province;
   const { data, error } = await admin.from("waitlist_joins")
     .upsert({ parent_id: parentId, child_id: report.child_id, report_id: report.v2 ? null : report.id, province }, { onConflict: "child_id", ignoreDuplicates: true })

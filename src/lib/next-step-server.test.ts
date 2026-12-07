@@ -11,7 +11,7 @@ vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => db, sessionClient: as
 let afterResponse: (() => unknown)[] = [];
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void afterResponse.push(task) }));
 
-const { checkReportCard, joinWaitlist, startCard } = await import("@/lib/next-step-server");
+const { checkReportCard, startCard } = await import("@/lib/next-step-server");
 const cardRoute = await import("@/app/api/account/card/route");
 const cardCheckRoute = await import("@/app/api/account/card/check/route");
 const waitlistRoute = await import("@/app/api/account/waitlist/route");
@@ -272,7 +272,7 @@ describe("the card step of a v2 report", () => {
 
   it("keeps the purchase path when the v2 waitlist is off", async () => {
     v2("placed", TX);
-    expect(await joinWaitlist(PARENT, ATTEMPT, "https://unica.test")).toEqual({ ok: false, error: "invalid", status: 409 });
+    expect(await postWaitlist(ATTEMPT)).toEqual({ status: 409, body: { ok: false, error: "invalid" } });
   });
 
   async function postWaitlist(id: string) {
