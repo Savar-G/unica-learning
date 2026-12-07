@@ -275,6 +275,15 @@ describe("results email admission and recovery", () => {
     expect(f.delivered[0]?.html).toContain("Sam is in Secondary 3 at school.");
   });
 
+  it("returns to the report waitlist with the existing call to action", async () => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    const f = fixture({ firstFloor: true, liveLevels: { lower: 3, upper: 8 } });
+    await f.send();
+    const [message] = f.delivered;
+    expect(message?.text).toContain(`Join the waitlist: https://unicalearning.com/account/report/${owner.attemptId}?src=email&step=waitlist#rpt-next`);
+    expect(message?.html).toContain("step=waitlist#rpt-next");
+  });
+
   it("rebuilds a rushed email when the retake is used before admission", async () => {
     const f = fixture({ rushed: true });
     f.wait(() => { f.state.retake = false; });

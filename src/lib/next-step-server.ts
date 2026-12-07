@@ -68,23 +68,18 @@ async function load(admin: SupabaseClient<Database>, parentId: string, reportId:
     }
   }
   if (!found?.assessment || !found.child) return fail("not_found", 404);
-  // The report decides the path: a v1 report's model (card for BC, the waitlist for every other province), a v2
-  // report's purchase step (card in every province, never the waitlist).
+  // Both routes use the next step offered by this parent's report.
   if (found.cta !== cta) return fail("invalid", 409);
   return { report: found, parent };
 }
 
-/**
- * UNI-324: a finished v2 attempt this parent claimed, as the next step reads a report. Its cta is "card" only when the
- * v2 report offers Workbook 1 on a CAD card page (attemptPurchase, opensCardPage), so a "Clear" child, a check-in and a
- * US family (no USD price yet) are refused. Null for any other id. A failed read throws.
- */
+/** A finished, owned v2 attempt and the action its report offers. */
 async function v2ReportRow(admin: SupabaseClient<Database>, parentId: string, attemptId: string): Promise<ReportRow | null> {
   const offer = await v2Offer(admin, parentId, attemptId);
   if (!offer) return null;
   const { attempt, child } = offer;
   return {
-    id: attempt.id, child_id: attempt.childId, assessment_id: null, v2: true, cta: offer.card ? "card" : null,
+    id: attempt.id, child_id: attempt.childId, assessment_id: null, v2: true, cta: offer.purchase.kind === "waitlist" ? "waitlist" : offer.card ? "card" : null,
     assessment: { province: curriculumOf(child.province), grade: attempt.grade }, child: { first_name: child.firstName ?? "your child" },
   };
 }
@@ -219,7 +214,7 @@ export async function recordCardSaved(evidence: CardEvidence): Promise<RecordedC
   return recorded;
 }
 
-/** A parent outside BC joined the waitlist from the report. One row per child: a second click finds the first. */
+/** Join from an eligible report. One row per child: a second click finds the first. */
 export async function joinWaitlist(parentId: string, reportId: string, origin: string): Promise<WaitlistResult | Fail> {
   const admin = adminClient();
   if (!admin) return fail("store_failed", 503);
@@ -230,7 +225,7 @@ export async function joinWaitlist(parentId: string, reportId: string, origin: s
   const { report, parent } = loaded;
   const province = report.assessment!.province;
   const { data, error } = await admin.from("waitlist_joins")
-    .upsert({ parent_id: parentId, child_id: report.child_id, report_id: report.id, province }, { onConflict: "child_id", ignoreDuplicates: true })
+    .upsert({ parent_id: parentId, child_id: report.child_id, report_id: report.v2 ? null : report.id, province }, { onConflict: "child_id", ignoreDuplicates: true })
     .select("id");
   if (error) {
     console.error("[next-step] waitlist save failed", error.message);

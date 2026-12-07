@@ -14,6 +14,7 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 const { checkReportCard, joinWaitlist, startCard } = await import("@/lib/next-step-server");
 const cardRoute = await import("@/app/api/account/card/route");
 const cardCheckRoute = await import("@/app/api/account/card/check/route");
+const waitlistRoute = await import("@/app/api/account/waitlist/route");
 
 const PARENT = "5e55-parent";
 const REPORT = "7d9f3c4e-1111-4a2b-9c3d-0000000000aa";
@@ -27,11 +28,15 @@ let childRow: Record<string, unknown> | null;
 let cardWrites: Record<string, unknown>[];
 let cardRequests: string[];
 let parentCreatedAt: string;
+let waitlistRows: Map<string, Record<string, unknown>>;
+let waitlistFailNext: boolean;
+let existingBook: boolean;
 
 function fakeSupabase() {
   const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
   db = createClient("https://fixture.invalid", "sb_secret_synthetic", {
     auth: { persistSession: false, autoRefreshToken: false },
+    db: { retry: false },
     global: {
       fetch: async (input, init) => {
         const url = new URL(String(input));
@@ -42,6 +47,18 @@ function fakeSupabase() {
         if (url.pathname === "/rest/v1/assessment_v2_attempts") return json(attemptRow && url.searchParams.get("id") === `eq.${attemptRow.id}` ? [attemptRow] : []);
         if (url.pathname === "/rest/v1/children") return json(childRow && url.searchParams.get("parent_id") === `eq.${PARENT}` ? [childRow] : []);
         if (url.pathname === "/rest/v1/parents") return json([{ name: "Priya Shah", email: "priya@family.ca", postal: familyPostal, time_zone: null, created_at: parentCreatedAt }]);
+        if (url.pathname === "/rest/v1/workbooks") return json(existingBook ? [{ generator: "v2" }] : []);
+        if (url.pathname === "/rest/v1/waitlist_joins" && init?.method === "POST") {
+          if (waitlistFailNext) {
+            waitlistFailNext = false;
+            return Response.json({ message: "Temporary write failure" }, { status: 503 });
+          }
+          const row = JSON.parse(String(init.body));
+          if (url.searchParams.get("on_conflict") !== "child_id") throw new Error("Waitlist must claim by child");
+          if (waitlistRows.has(row.child_id)) return json([]);
+          waitlistRows.set(row.child_id, row);
+          return json([{ id: "join-1" }]);
+        }
         if (url.pathname === "/rest/v1/card_setups") {
           if ((init?.method ?? "GET") === "GET") return json([]);
           cardWrites.push(JSON.parse(String(init?.body)));
@@ -76,10 +93,14 @@ beforeEach(() => {
   attemptRow = null;
   childRow = null;
   cardWrites = [];
+  waitlistRows = new Map();
+  waitlistFailNext = false;
+  existingBook = false;
   cardRequests = [];
   parentCreatedAt = "2026-12-07T20:00:00Z";
   fakeSupabase();
   vi.stubEnv("STRIPE_SECRET_KEY", "");
+  vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "");
   vi.stubEnv("SIGNUP_NOTIFY_EMAIL", "savar@unicalearning.com");
   vi.stubEnv("RESEND_API_KEY", "re_synthetic");
 });
@@ -249,9 +270,64 @@ describe("the card step of a v2 report", () => {
     expect(cardWrites).toEqual([]);
   });
 
-  it("never offers the waitlist", async () => {
+  it("keeps the purchase path when the v2 waitlist is off", async () => {
     v2("placed", TX);
     expect(await joinWaitlist(PARENT, ATTEMPT, "https://unica.test")).toEqual({ ok: false, error: "invalid", status: 409 });
+  });
+
+  async function postWaitlist(id: string) {
+    const request = new Request("https://unica.test/api/account/waitlist", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ report: id }),
+    });
+    const response = await waitlistRoute.POST(request);
+    return { status: response.status, body: await response.json() };
+  }
+
+  it.each([BC, TX])("reuses the one-per-child waitlist without opening checkout for %o", async (region) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    v2("placed", region);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    waitlistFailNext = true;
+    expect(await postWaitlist(ATTEMPT)).toMatchObject({ status: 502, body: { error: "store_failed" } });
+    expect(afterResponse).toHaveLength(0);
+    expect(await postWaitlist(ATTEMPT)).toEqual({ status: 200, body: { ok: true, state: "joined" } });
+
+    const newer = "9a1b2c3d-2222-4b2b-9c3d-0000000000dd";
+    v2("placed", region, { id: newer });
+    expect(await postWaitlist(newer)).toEqual({ status: 200, body: { ok: true, state: "already" } });
+    expect(waitlistRows.size).toBe(1);
+    expect(waitlistRows.get("child-9")).toEqual({ parent_id: PARENT, child_id: "child-9", report_id: null, province: region.province });
+    expect(afterResponse).toHaveLength(2);
+    expect((await routes(newer)).card.status).toBe(409);
+    expect(cardWrites).toEqual([]);
+  });
+
+  it.each([
+    ["another parent", "placed", { parent_id: "other-parent" }, 404],
+    ["an unclaimed report", "placed", { parent_id: null, child_id: null }, 404],
+    ["a check-in", "placed", { report_only: true }, 409],
+    ["a top pass", "clear", {}, 409],
+  ] as const)("refuses a waitlist join for %s", async (_label, status, fields, code) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    v2(status, BC, fields);
+    expect((await postWaitlist(ATTEMPT)).status).toBe(code);
+    expect(waitlistRows.size).toBe(0);
+  });
+
+  it("blocks a waitlist join while the family's sign-up is paused", async () => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00Z");
+    v2("placed", BC);
+    expect((await postWaitlist(ATTEMPT)).status).toBe(404);
+    expect(waitlistRows.size).toBe(0);
+  });
+
+  it("refuses a waitlist join if the child already has a workbook", async () => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    v2("placed", BC);
+    existingBook = true;
+    expect((await postWaitlist(ATTEMPT)).status).toBe(409);
+    expect(waitlistRows.size).toBe(0);
   });
 });
 

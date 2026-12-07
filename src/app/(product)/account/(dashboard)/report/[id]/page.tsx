@@ -30,7 +30,7 @@ import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
 import { isReportPrefetch } from "@/lib/report-events";
 import { recordReportEvent, reportEventKey } from "@/lib/report-events-server";
 import type { ReportSrc } from "@/lib/next-step";
-import { cardStep } from "@/lib/report-view";
+import { cardStep, waitlistStep, type NextStepKey } from "@/lib/report-view";
 import { curriculumOf } from "@/lib/signup";
 import { parentDashboard } from "@/lib/parent-dashboard-server";
 import { startPath } from "@/lib/sign-in-link";
@@ -69,7 +69,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
     signupPauseState(parent, { db }),
   ]);
   const paused = pause !== "open";
-  if (!report) return v2Report(db, parent, id, { src, asked: step !== null, cancelled: query.card === "cancelled", ready: query.ready === "1", paused });
+  if (!report) return v2Report(db, parent, id, { src, step, cancelled: query.card === "cancelled", ready: query.ready === "1", paused });
   if (paused) {
     return <SupportPage label="" title="" wide>
       <ReportCard view={report.view} readOnly actionBeside />
@@ -130,14 +130,15 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
  * region form, whatever the result: Clear, report only, or a start topic. A saved region reloads the report, with the
  * card step when the report offers Workbook 1 in Canada.
  */
-async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean; ready: boolean; paused: boolean }) {
+async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean; ready: boolean; paused: boolean }) {
   const admin = adminClient();
   // The first report slice is only for test families, even with the redesign switched on.
   const test = process.env.REPORT_V2_ENABLED === "on" && admin
     ? await admin.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle()
     : null;
   const redesigned = !test?.error && test?.data?.parent_id === parent;
-  const showRedesign = !ctx.paused && redesigned && !ctx.asked && !ctx.cancelled;
+  const waitlistReturn = ctx.step === "waitlist" && process.env.REPORT_V2_WORKBOOK_WAITLIST === "on";
+  const showRedesign = !ctx.paused && redesigned && (ctx.step === null || waitlistReturn) && !ctx.cancelled;
   const rush = redesigned && admin ? await reportRushState(admin, parent, id) : null;
   if (rush?.state && rush.state.latest !== id) redirect(reportPath(rush.state.latest));
   const gated = Boolean(rush?.rushed && rush.state?.available && !rush.state.seen);
@@ -150,6 +151,8 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const words = rush?.rushed && rush.state && v2.status === "found" ? rushPresentation(v2.report.view.childName, rush.state) : null;
   const notice = words && <ReportRushNotice words={ctx.paused ? { ...words, retake: null } : words} retake={startReportRetake.bind(null, id)} seeAnyway={acknowledgeRushedReport.bind(null, id)} />;
   const card = !gated && v2.status === "found" ? v2.report.card : undefined;
+  const waitlist = !gated && !ctx.paused && v2.status === "found" && v2.report.purchase.kind === "waitlist"
+    ? await v2WaitlistStep(db, v2.report, ctx.src, ctx.step !== null) : null;
   const track = admin && showRedesign && card && !isReportPrefetch(await headers());
   const [preview, reportKey] = await Promise.all([
     admin && card && v2.status === "found"
@@ -169,12 +172,20 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
       {gated && notice ? <div className="report-v2-card">{notice}</div>
         : v2.status === "found"
           ? v2.report.card
-            ? <PlacementReportCard view={v2.report.card} notice={notice} previewPages={preview} reading={{ status: v2.report.view.status }}
+            ? <PlacementReportCard view={v2.report.card} notice={notice} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist}
                 reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
-            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : await v2CardStep(db, parent, v2.report, ctx)} /></>
+            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : waitlist ?? await v2CardStep(db, parent, v2.report, { ...ctx, asked: ctx.step !== null })} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
   );
+}
+
+async function v2WaitlistStep(db: Awaited<ReturnType<typeof sessionClient>>, report: LoadedV2Report, src: ReportSrc, asked: boolean) {
+  const name = report.view.childName ?? "your child";
+  const province = curriculumOf(report.province);
+  const joined = await waitlistJoined(db, report.childId);
+  return <ReportNextActions reportId={report.attemptId} step={waitlistStep(name, province)} childName={name}
+    province={province} src={src} asked={asked} start={{ saved: null, joined, cancelled: false }} />;
 }
 
 /**
@@ -217,7 +228,12 @@ async function learningStart(db: Awaited<ReturnType<typeof sessionClient>>, chil
 async function nextStepStart(db: Awaited<ReturnType<typeof sessionClient>>, childId: string): Promise<Omit<NextStepStart, "cancelled">> {
   const [card, wait] = await Promise.all([
     db.from("card_setups").select("plan, card_saved_at").eq("child_id", childId).maybeSingle(),
-    db.from("waitlist_joins").select("child_id").eq("child_id", childId).maybeSingle(),
+    waitlistJoined(db, childId),
   ]);
-  return { saved: card.data?.card_saved_at ? card.data.plan : null, joined: !!wait.data };
+  return { saved: card.data?.card_saved_at ? card.data.plan : null, joined: wait };
+}
+
+async function waitlistJoined(db: Awaited<ReturnType<typeof sessionClient>>, childId: string) {
+  const { data } = await db.from("waitlist_joins").select("child_id").eq("child_id", childId).maybeSingle();
+  return Boolean(data);
 }

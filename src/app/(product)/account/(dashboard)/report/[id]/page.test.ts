@@ -802,6 +802,25 @@ describe("a v2 attempt id", () => {
     expect(output).toContain(`id="${location.hash.slice(1)}"`);
   });
 
+  it.each([false, true])("uses the existing next-step waitlist and confirmation (redesigned: %s)", async (redesigned) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    vi.stubEnv("REPORT_V2_ENABLED", redesigned ? "on" : "");
+    state.testAccount = redesigned;
+    const query = { src: "email", step: "waitlist" };
+    const first = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, redesigned, query);
+    expect(first).toContain('id="rpt-next"');
+    expect(first).toContain("Books for the British Columbia curriculum are coming");
+    expect(first).toContain("Join the waitlist");
+    if (redesigned) expect(first).toContain('data-report-section="next"');
+    expect(planOffer).not.toHaveBeenCalled();
+
+    state.joined = true;
+    const returned = await open(query);
+    expect(returned).toContain("You are on the waitlist.");
+    expect(returned).not.toContain("Join the waitlist");
+    expect(returned).not.toContain("payment page");
+  });
+
   it("names a child with no first name \"your child\" on the card step", async () => {
     const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", null);
     expect(out).toContain('id="rpt-next"');
