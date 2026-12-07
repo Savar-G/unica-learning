@@ -116,6 +116,7 @@ import { factorSubstitution } from "./factor-substitution";
 import { factorCompletely } from "./factor-completely";
 import { factorMonic, factorQuadratic } from "./factor-quadratic";
 import { polynomialQuotient } from "./polynomial-quotient";
+import { polynomialDivision } from "./polynomial-division";
 
 export type { Item, Shape } from "./shape";
 
@@ -254,6 +255,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   decimalRoot,
   commonBaseEquation,
   polynomialQuotient,
+  polynomialDivision,
   linearIntegral,
   quotientLimit,
   logarithmDomain,
