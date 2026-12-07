@@ -118,6 +118,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "root.rationalize": "write a radical quotient with a rational denominator",
   "graph.line-grid": "graph two lines and write their intersection",
   "eq.rational-roots": "solve a scaled square equation with opposite unit-fraction roots",
+  "poly.factor-completely": "take out a common integer factor and factor the remaining difference of squares",
   "poly.factor-quadratic": "factor a quadratic into primitive integer binomials, with a common number or letter when present",
   "poly.factor-monic": "factor a monic trinomial by sum and product, or rewrite a difference of two squares and factor it",
   "eq.quadratic": "solve a monic quadratic with one repeated or two distinct integer roots",
