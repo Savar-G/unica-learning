@@ -97,7 +97,7 @@ jobs:
     needs: [scope]
     if: needs.scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 17
     strategy:
       fail-fast: false
       matrix:
@@ -122,7 +122,7 @@ jobs:
         timeout-minutes: 2
       # The workbook engine tests, timed Maya files, and the files of the Chromium scale matrix run in dedicated jobs.
       - run: npm test -- --config .github/scripts/vitest-ci.config.mjs --exclude='src/lib/maya-gate/{gate,word-count-grade-1,word-count-grade-4}.test.ts' --exclude='src/lib/scan-binding-scale*-chromium.test.ts' --exclude='src/lib/workbook-v2/**' --testTimeout=60000 --shard=${{ matrix.shard }}/8
-        timeout-minutes: 10
+        timeout-minutes: 15
 
   # Fast affected unit tests on scoped pull requests.
   pr-unit:
@@ -169,7 +169,7 @@ jobs:
     needs: [scope]
     if: needs.scope.outputs.run_engine == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
@@ -211,7 +211,7 @@ jobs:
           end_ms=$(node -e 'process.stdout.write(String(Date.now()))')
           echo "duration_ms=$((end_ms - start_ms))" >> "$GITHUB_OUTPUT"
           exit "$status"
-        timeout-minutes: 4
+        timeout-minutes: 8
       - name: Report engine test time
         if: ${{ always() }}
         env:

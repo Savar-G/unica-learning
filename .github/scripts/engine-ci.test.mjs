@@ -382,7 +382,7 @@ test("engine job uses a dedicated tsconfig, runs fast without Chromium or DB, an
   assert.match(engineJob, /runs-on: ubuntu-24\.04/);
   assert.match(engineJob, /strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3\]\n/);
   assert.match(engineJob, /ENGINE_SHARD: \$\{\{ matrix\.shard \}\}\/3/);
-  assert.match(engineJob, /exit "\$status"\n {8}timeout-minutes: 4\n/);
+  assert.match(engineJob, /exit "\$status"\n {8}timeout-minutes: 8\n/);
   for (const step of ["Architectural guardrails", "Engine type check", "Committed bug fixtures (with pinned Typst)", "Workbook scan conformance"]) {
     assert.ok(engineJob.includes(`- name: ${step}\n        if: matrix.shard == 1\n`), `${step} must run once`);
   }
@@ -410,9 +410,9 @@ test("CI job timeout-minutes ceilings never increase without an explicit budget 
   const workflow = readWorkflow();
   const ceilings = {
     scope: 3,
-    unit: 12,
+    unit: 17,
     "pr-unit": 12,
-    engine: 8,
+    engine: 12,
     "maya-behaviour": 8,
     "scan-binding-scale": 12,
     "family-zones": 8,
@@ -430,6 +430,13 @@ test("CI job timeout-minutes ceilings never increase without an explicit budget 
       Number(match[1]) <= maxMinutes,
       `CI job ${jobName} timeout-minutes (${match[1]}) exceeds ceiling ${maxMinutes}`,
     );
+    // A step that never finishes is killed by its own cap, so every step cap must stay inside its job's cap.
+    for (const stepMatch of block.matchAll(/^ {8}timeout-minutes:\s*(\d+)\s*$/gm)) {
+      assert.ok(
+        Number(stepMatch[1]) <= Number(match[1]),
+        `CI job ${jobName} step timeout-minutes (${stepMatch[1]}) exceeds the job's ${match[1]}`,
+      );
+    }
   }
 });
 

@@ -913,6 +913,7 @@
   "src/lib/workbook-template-comments.test.ts": 572,
   "src/lib/workbook-template.test.ts": 3061,
   "src/lib/workbook-titles.test.ts": 324,
+  "src/lib/workbook-v2-bank/freeze-level.test.ts": 265000,
   "src/lib/workbook-why.test.ts": 327,
   "src/lib/workbook-wording.test.ts": 33,
   "src/lib/workbook-work-space.test.ts": 57,
