@@ -1,3 +1,4 @@
+import { signupPauseAt, signupPauseCutoff } from "@/lib/signup-pause-server";
 import { savedSignupPromoCode, type SignupPromoCode } from "@/lib/signup-promo";
 import { formatCalendarDate, formatInZone, localDay, PACIFIC_ZONE } from "@/lib/family-time";
 import { familyPlanWords } from "@/lib/family-plan-words";
@@ -402,6 +403,7 @@ export function teamEmails(rows: DashboardRows): EmailEvent[] {
 }
 
 export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
+  const cutoff = signupPauseCutoff();
   const testIds = new Set(rows.testIds);
   const childName = new Map(rows.children.map((c) => [c.id, c.first_name]));
   const testById = new Map(rows.tests.map((t) => [t.id, t]));
@@ -489,7 +491,7 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
     const card = cards[0] ?? null;
     const unsubscribed = emails.some((e) => e.kind === "unsubscribe");
     const logOf = mine(rows.emails);
-    const nextReminders = unsubscribed || !canGetEmail(p.email) ? [] : children.flatMap((c) => {
+    const nextReminders = signupPauseAt(cutoff, p.created_at) !== "open" || unsubscribed || !canGetEmail(p.email) ? [] : children.flatMap((c) => {
       if (tests.some((t) => t.child_id === c.id)) return [];
       const first = logOf.find((e) => e.kind === "start" && e.child_id === c.id);
       const followup = logOf.some((e) => e.kind === "start_followup" && e.child_id === c.id);

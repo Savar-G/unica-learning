@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LOG_KINDS } from "@/lib/email-log-kinds";
 import { PARENT_SEND_KINDS, SEND_KINDS, TEAM_SEND_KINDS } from "@/lib/email-send-kinds";
 import { familyPlanWords } from "@/lib/family-plan-words";
@@ -363,6 +363,19 @@ describe("next start reminder", () => {
 
   it("is the first one, 24 hours after the child was added, until it is logged", () => {
     expect(next(family())).toEqual([{ childName: "Kid k1", kind: "start", at: new Date(Date.parse(added) + 24 * H).toISOString() }]);
+  });
+
+  it("shows the same eligible cohort as the reminder job", () => {
+    try {
+      vi.stubEnv("SIGNUP_PAUSE_FROM", added);
+      expect(next(family())).toEqual([]);
+      vi.stubEnv("SIGNUP_PAUSE_FROM", new Date(Date.parse(added) + 1).toISOString());
+      expect(next(family())).toMatchObject([{ kind: "start" }]);
+      vi.stubEnv("SIGNUP_PAUSE_FROM", "malformed");
+      expect(next(family())).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("is the last one on day 3 once the first is logged, and none once both are", () => {

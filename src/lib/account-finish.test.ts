@@ -58,6 +58,7 @@ const WEAK = "password123";
 
 interface World {
   createdAt?: string;
+  pauseReadDown?: boolean;
   /** A parent row already exists for this user. */
   existing?: boolean;
   /** The parent read fails. */
@@ -162,7 +163,10 @@ function supabase(world: World) {
     }
     if (url.pathname === "/rest/v1/rpc/create_family") {
       const admission = familyMade ? { status: "exists" } : (world.admission ?? { status: "created", child: "child-1" });
-      if (admission.status === "created") familyMade = true;
+      if (admission.status === "created") {
+        familyMade = true;
+        return json({ ...admission, created_at: world.createdAt ?? "2026-12-07T20:00:00Z" });
+      }
       return json(admission);
     }
     if (url.pathname === "/rest/v1/assessment_v2_attempts") {
@@ -202,9 +206,12 @@ function supabase(world: World) {
     if (url.pathname === "/rest/v1/rpc/issue_sign_in_link") return json("created");
     if (url.pathname === "/rest/v1/parents") {
       // The phone link step reads the new parent back by name; the existing-account check reads only the id.
-      if (url.searchParams.get("select")?.includes("name")) return json([{ name: "Priya Shah", email: "priya@family.ca" }]);
+      if (url.searchParams.get("select")?.includes("name")) {
+        return json([{ name: "Priya Shah", email: "priya@family.ca", created_at: world.createdAt ?? "2026-12-07T20:00:00Z" }]);
+      }
       if (world.readDown) return json({ code: "XX000", message: "down" }, 500);
       if (url.searchParams.get("select") === "created_at") {
+        if (world.pauseReadDown) return json({ code: "XX000", message: "down" }, 500);
         return json(world.existing || familyMade ? [{ created_at: world.createdAt ?? "2026-12-07T20:00:00Z" }] : []);
       }
       return json(world.existing || familyMade ? [{ id: ID }] : []);
@@ -771,6 +778,28 @@ describe("finishing during the signup pause", () => {
     } finally {
       clock.mockRestore();
     }
+  });
+
+  it("rejects malformed cutoff configuration before a password change or family claim", async () => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00");
+    supabase({});
+    expect((await finish(details)).status).toBe(503);
+    expect(calls.every(({ method }) => method === "GET")).toBe(true);
+    expect(familyMade).toBe(false);
+    expect(afterResponse).toEqual([]);
+  });
+
+  it.each([
+    { createdAt: "2026-12-07T19:59:59.999Z", paused: false },
+    { createdAt: cutoff, paused: true },
+  ])("uses the committed creation time even when a second read would fail ($createdAt)", async ({ createdAt, paused }) => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
+    supabase({ createdAt, pauseReadDown: true });
+    const response = await finish(details, LAPTOP);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(paused ? { ok: true, paused: true } : { ok: true, linkSent: false });
+    expect(familyMade).toBe(true);
+    expect(afterResponse).toHaveLength(paused ? 0 : 1);
   });
 
   it("keeps the existing-family finish and refuses an unconfirmed new signup", async () => {

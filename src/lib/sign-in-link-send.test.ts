@@ -24,7 +24,7 @@ const CHILD = "7d9f3c4e-2222-4a2b-9c3d-000000000002";
 
 let links: { parent: string; child: string; hash: string; expiresInSeconds: number }[];
 let rpcCalls: Record<string, unknown>[];
-let world: { rpcDown?: boolean; otherFamily?: boolean };
+let world: { rpcDown?: boolean; otherFamily?: boolean; parentRead?: "failed" | "missing" };
 
 const pause = () => new Promise((r) => setTimeout(r, Math.random() * 8));
 
@@ -36,7 +36,11 @@ function admin(): SupabaseClient<Database> {
     const json = (value: unknown, status = 200, headers: Record<string, string> = {}) =>
       new Response(method === "HEAD" ? null : JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } });
     await pause();
-    if (url.pathname === "/rest/v1/parents") return json([{ name: "Priya Shah", email: "priya@family.ca", created_at: "2026-12-07T20:00:00Z" }]);
+    if (url.pathname === "/rest/v1/parents") {
+      if (world.parentRead === "failed") return json({ code: "XX000", message: "down" }, 500);
+      if (world.parentRead === "missing") return json([]);
+      return json([{ name: "Priya Shah", email: "priya@family.ca", created_at: "2026-12-07T20:00:00Z" }]);
+    }
     if (url.pathname === "/rest/v1/children") return json([{ first_name: "Asha" }]);
     if (url.pathname === "/rest/v1/sign_in_links" && (method === "GET" || method === "HEAD")) {
       const n = links.filter((l) => l.parent === PARENT).length;
@@ -100,6 +104,17 @@ afterEach(() => vi.unstubAllEnvs());
 it("does not issue a resend link or contact mail for a paused family", async () => {
   vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00Z");
   expect(await sendSignInLink(admin(), PARENT, CHILD, "https://example.invalid")).toBe("not_found");
+  expect(rpcCalls).toEqual([]);
+  expect(sent).toEqual([]);
+});
+
+it.each([
+  ["failed", "failed"],
+  ["missing", "not_found"],
+] as const)("handles a %s family read before issuing a link", async (parentRead, outcome) => {
+  vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T21:00:00Z");
+  world.parentRead = parentRead;
+  expect(await sendSignInLink(admin(), PARENT, CHILD, "https://example.invalid")).toBe(outcome);
   expect(rpcCalls).toEqual([]);
   expect(sent).toEqual([]);
 });

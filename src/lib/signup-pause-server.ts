@@ -13,8 +13,9 @@ export function signupPauseCutoff(env: Readonly<Record<string, string | undefine
   return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === canonical ? timestamp : NaN;
 }
 
-export function signupPauseAt(cutoff: number | null, createdAt: string): PauseState {
+export function signupPauseAt(cutoff: number | null, createdAt: string | null): PauseState {
   if (cutoff === null) return "open";
+  if (createdAt === null) return "unavailable";
   const created = Date.parse(createdAt);
   if (!Number.isFinite(cutoff) || !Number.isFinite(created)) return "unavailable";
   return created >= cutoff ? "paused" : "open";
