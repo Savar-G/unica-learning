@@ -91,6 +91,11 @@ describe("findUnknownKeysDeep", () => {
     expect(findUnknownKeysDeep({ parent: "p1", weeks: [1, 2] }, SCALAR_SHAPE)).toEqual([]);
     expect(findUnknownKeysDeep({ parent: "p1", weeks: { extra: 1 } }, SCALAR_SHAPE)).toEqual(["weeks.extra"]);
     expect(findUnknownKeysDeep({ parent: "p1", weeks: {} }, SCALAR_SHAPE)).toEqual(["weeks"]);
+    expect(findUnknownKeysDeep({ parent: "p1", weeks: [{ extra: 1 }, {}] }, SCALAR_SHAPE)).toEqual(["weeks[0].extra", "weeks[1]"]);
+
+    const wide: Record<string, number> = {};
+    for (let i = 0; i < 20_000; i++) wide[`k${i}`] = i;
+    expect(findUnknownKeysDeep({ parent: "p1", weeks: wide }, SCALAR_SHAPE)).toHaveLength(20_000);
 
     fc.assert(
       fc.property(

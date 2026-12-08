@@ -23,6 +23,25 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function collectDisallowedObjects(value: unknown, path: string, out: string[]): void {
+  if (isPlainObject(value)) {
+    const keys = Object.keys(value);
+    if (keys.length === 0) {
+      out.push(path);
+      return;
+    }
+    for (const k of keys) {
+      out.push(`${path}.${k}`);
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      collectDisallowedObjects(value[i], `${path}[${i}]`, out);
+    }
+  }
+}
+
 /**
  * Returns sorted dotted paths (e.g. `["goals.note", "region.firstName"]`) for every key in `value`
  * that is not permitted by `shape`, checking nested objects recursively.
@@ -38,12 +57,11 @@ export function findUnknownKeysDeep(value: unknown, shape: AllowedKeyShape, pref
     }
     const rule = shape[key];
     if (rule === "primitive") {
-      if (isPlainObject(value[key])) {
-        const nested = findUnknownKeysDeep(value[key], {}, path);
-        unknown.push(...(nested.length > 0 ? nested : [path]));
-      }
+      collectDisallowedObjects(value[key], path, unknown);
     } else if (rule !== true && isPlainObject(value[key])) {
-      unknown.push(...findUnknownKeysDeep(value[key], rule, path));
+      for (const item of findUnknownKeysDeep(value[key], rule, path)) {
+        unknown.push(item);
+      }
     }
   }
   return unknown.sort();

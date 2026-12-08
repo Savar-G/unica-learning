@@ -330,18 +330,34 @@ describe("a stop while Chromium starts", () => {
     await expect(stoppableStart(async () => browser)).resolves.toBe(browser);
   });
 
-  it("skips Chromium discovery in Vitest when SKIP_CHROMIUM_TESTS=1", async () => {
+  it("skips Chromium discovery only in non-production Vitest when SKIP_CHROMIUM_TESTS=1", async () => {
     const prevSkip = process.env.SKIP_CHROMIUM_TESTS;
     const prevPath = process.env.CHROMIUM_PATH;
+    const prevVitest = process.env.VITEST;
+    const prevNodeEnv = process.env.NODE_ENV;
     try {
       process.env.SKIP_CHROMIUM_TESTS = "1";
       process.env.CHROMIUM_PATH = "/nonexistent/chrome";
+      process.env.VITEST = "true";
+      (process.env as Record<string, string | undefined>).NODE_ENV = "test";
       await expect(findChromium()).resolves.toBeNull();
+
+      // Falsifier: VITEST="false" or NODE_ENV="production" must NEVER disable Chromium discovery
+      process.env.VITEST = "false";
+      await expect(findChromium()).resolves.toEqual({ executablePath: "/nonexistent/chrome", args: [] });
+
+      process.env.VITEST = "true";
+      (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+      await expect(findChromium()).resolves.toEqual({ executablePath: "/nonexistent/chrome", args: [] });
     } finally {
       if (prevSkip === undefined) delete process.env.SKIP_CHROMIUM_TESTS;
       else process.env.SKIP_CHROMIUM_TESTS = prevSkip;
       if (prevPath === undefined) delete process.env.CHROMIUM_PATH;
       else process.env.CHROMIUM_PATH = prevPath;
+      if (prevVitest === undefined) delete process.env.VITEST;
+      else process.env.VITEST = prevVitest;
+      if (prevNodeEnv === undefined) delete (process.env as Record<string, string | undefined>).NODE_ENV;
+      else (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;
     }
   });
 });
