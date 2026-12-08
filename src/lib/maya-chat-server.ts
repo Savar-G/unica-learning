@@ -19,6 +19,9 @@ import { weekOf, type FamilyZone } from "@/lib/family-time";
 import { mayaSpendLedger } from "@/lib/maya-spend-server";
 import type { ChatSpend } from "@/lib/maya-chat";
 import type { WorkbookQuestionRef } from "@/lib/question-package";
+import { supabaseV2ItemReader } from "@/lib/maya-workbook-v2";
+import { v2TeachingPackage } from "@/lib/maya-v2-teaching";
+import { serverMethodSources } from "@/lib/maya-v2-teaching-server";
 import { familyWorkbookIsShipped, selectFamilyWorkbookQuestion, type FamilyWorkbookReader } from "@/lib/maya-workbook-question";
 import type { ExchangeTarget } from "@/lib/maya/checked-exchange";
 
@@ -194,7 +197,7 @@ export async function runChat(ctx: ChatContext, action: ChatAction, options: { s
     const { data, error } = await db.from("workbook_pages").select("id").eq("workbook_id", workbookId).eq("page_number", page).maybeSingle();
     if (error) throw Error("Chat page could not be read");
     return data !== null;
-  } };
+  }, v2: supabaseV2ItemReader(db) };
   // The route rechecks plan and feature access before every request. The module keeps that authorization explicit.
   const calls = mayaCalls({ ...seams, canChat: async (p, c) => p === parent && c === child });
   const usage = () => readChatUsage(db, parent, child, zone);
@@ -255,7 +258,7 @@ export async function runChat(ctx: ChatContext, action: ChatAction, options: { s
     }
     if ((await usage()).left === 0) return reply(null, "cap");
     if (!await familyWorkbookIsShipped(parent, child, ref.workbookId, workbookReader)) return reply(null, "not_found", "refused");
-    const result = await calls.start({ id: action.id, kind: "chat", parentId: parent, childId: child, childName: name, grade: ctx.grade, startedBy: parent, package: selected.package, confirmWorkbook: true });
+    const result = await calls.start({ id: action.id, kind: "chat", parentId: parent, childId: child, childName: name, grade: ctx.grade, startedBy: parent, package: await v2TeachingPackage(selected.package, selected.v2, serverMethodSources(db)), confirmWorkbook: true });
     return result.ok ? reply(await store.get(result.view.id)) : reply(null, result.error);
   }
   if (!owned(record)) return reply(null, "not_found", "refused");
