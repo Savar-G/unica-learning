@@ -1,5 +1,7 @@
+import Image from "next/image";
 import Link from "next/link";
 import { bankLevelPath, bankTopicPath } from "@/lib/admin-bank";
+import { CHART_WIDTH, chartHeight, chartPath } from "@/lib/admin-bank-chart";
 import { bankLevelsView, type BankLevelsView } from "@/lib/admin-bank-load";
 import { adminBankDeps } from "@/lib/admin-bank-server";
 import { requireAdmin } from "@/lib/admin-store";
@@ -19,7 +21,7 @@ export const metadata = pageMetadata({ path: "/admin/bank", title: "Admin: bank"
 // only, so they are read with the secret key after the admin check.
 export default async function BankPage({ searchParams }: PageProps<"/admin/bank">) {
   const admin = await requireAdmin();
-  const level = (await searchParams).level;
+  const { level, chart } = await searchParams;
   const asked = typeof level === "string" ? level : undefined;
   const deps = adminBankDeps();
   let view: BankLevelsView | "unknown-level" | null = null;
@@ -70,7 +72,28 @@ export default async function BankPage({ searchParams }: PageProps<"/admin/bank"
                 ))}
               </Table>
             </section>}
+            {view.picked && view.chartSources.length > 0 ? <LadderChart levelId={view.picked.id} levelName={view.picked.name} sources={view.chartSources} asked={typeof chart === "string" ? chart : null} /> : null}
           </>}
     </AdminFrame>
+  );
+}
+
+/**
+ * The level ladder chart (UNI-272): the level's topics with their codes, titles and pages, from the working copy or a
+ * chosen snapshot (?chart=<snapshot id>), drawn as one image by the chart route, which an admin can save to share.
+ */
+function LadderChart({ levelId, levelName, sources, asked }: { levelId: string; levelName: string; sources: { id: string | null; label: string }[]; asked: string | null }) {
+  const shown = sources.find((s) => s.id === asked) ?? sources[0];
+  const href = (id: string | null) => `${bankLevelPath(levelId)}${id ? `&chart=${encodeURIComponent(id)}` : ""}#ab-chart`;
+  return (
+    <section className="rec-sec" aria-labelledby="ab-chart">
+      <SectionHead id="ab-chart" title={`Ladder chart of ${levelName}`}>
+        <a href={chartPath(levelId, shown.id, true)} download>Save the chart (SVG image)</a>
+      </SectionHead>
+      <nav className="ab-chart-sources" aria-label="Build the chart from">
+        {sources.map((s) => <Link key={s.id ?? "working"} href={href(s.id)} prefetch={false} aria-current={s.id === shown.id ? "true" : undefined}>{s.label}</Link>)}
+      </nav>
+      <Image unoptimized className="ab-chart" width={CHART_WIDTH} height={chartHeight(20)} src={chartPath(levelId, shown.id)} alt={`${levelName} ladder chart, ${shown.label}: each topic's code, title and pages.`} />
+    </section>
   );
 }
