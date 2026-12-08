@@ -1,0 +1,1893 @@
+{
+  "kind": "level_shape_map",
+  "source": "kumon",
+  "level": "D",
+  "unicaLevel": "4",
+  "shapes": [
+    "add.column",
+    "mul.column",
+    "sub.column",
+    "fact.add",
+    "fact.sub",
+    "fact.mul",
+    "add.repeated",
+    "count.skip",
+    "missing.factor",
+    "missing.addend",
+    "div.fact",
+    "div.remainder",
+    "div.long",
+    "place.value",
+    "figure.bar",
+    "story"
+  ],
+  "totalItems": 345,
+  "mappedItems": 55,
+  "missingItems": 290,
+  "forms": [
+    {
+      "form": "arith div 2x2 bracket remainder=no",
+      "features": {
+        "expr_kind": "arith",
+        "form": "bracket",
+        "operation": "div",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "remainder": false
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. div.fact prints a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines). div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines). div.remainder prints a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines).",
+      "items": 2,
+      "pages": [
+        "kumon:D:130a"
+      ],
+      "examples": [
+        "130a item 4",
+        "130a item 7"
+      ],
+      "tried": [
+        {
+          "shape": "div.fact",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.long",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.remainder",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith div 2x2 bracket remainder=yes",
+      "features": {
+        "expr_kind": "arith",
+        "form": "bracket",
+        "operation": "div",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "remainder": true
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. div.fact prints a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines). div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines). div.remainder prints a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines).",
+      "items": 25,
+      "pages": [
+        "kumon:D:81a",
+        "kumon:D:85a",
+        "kumon:D:95a",
+        "kumon:D:120a"
+      ],
+      "examples": [
+        "81a item 1",
+        "81a item 2",
+        "81a item 3"
+      ],
+      "tried": [
+        {
+          "shape": "div.fact",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.long",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.remainder",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith div 3x2 bracket remainder=no",
+      "features": {
+        "expr_kind": "arith",
+        "form": "bracket",
+        "operation": "div",
+        "operand_digits": [
+          3,
+          2
+        ],
+        "remainder": false
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. div.fact prints a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines). div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines). div.remainder prints a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines).",
+      "items": 6,
+      "pages": [
+        "kumon:D:105a",
+        "kumon:D:110a",
+        "kumon:D:115a"
+      ],
+      "examples": [
+        "105a item 3",
+        "105a item 6",
+        "110a item 2"
+      ],
+      "tried": [
+        {
+          "shape": "div.fact",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.long",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.remainder",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith div 3x2 bracket remainder=yes",
+      "features": {
+        "expr_kind": "arith",
+        "form": "bracket",
+        "operation": "div",
+        "operand_digits": [
+          3,
+          2
+        ],
+        "remainder": true
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. div.fact prints a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines). div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines). div.remainder prints a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines).",
+      "items": 61,
+      "pages": [
+        "kumon:D:90a",
+        "kumon:D:95a",
+        "kumon:D:100a",
+        "kumon:D:105a",
+        "kumon:D:110a",
+        "kumon:D:115a",
+        "kumon:D:120a",
+        "kumon:D:125a",
+        "kumon:D:130a",
+        "kumon:D:131a",
+        "kumon:D:135a"
+      ],
+      "examples": [
+        "90a item 1",
+        "90a item 2",
+        "90a item 3"
+      ],
+      "tried": [
+        {
+          "shape": "div.fact",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.long",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.remainder",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith div 4x2 bracket remainder=yes",
+      "features": {
+        "expr_kind": "arith",
+        "form": "bracket",
+        "operation": "div",
+        "operand_digits": [
+          4,
+          2
+        ],
+        "remainder": true
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. div.fact prints a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines). div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines). div.remainder prints a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines).",
+      "items": 9,
+      "pages": [
+        "kumon:D:135a",
+        "kumon:D:140a",
+        "kumon:D:145a"
+      ],
+      "examples": [
+        "135a item 3",
+        "135a item 4",
+        "140a item 1"
+      ],
+      "tried": [
+        {
+          "shape": "div.fact",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.long",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.remainder",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith div 6x2 bracket remainder=no",
+      "features": {
+        "expr_kind": "arith",
+        "form": "bracket",
+        "operation": "div",
+        "operand_digits": [
+          6,
+          2
+        ],
+        "remainder": false
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. div.fact prints a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines). div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines). div.remainder prints a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines).",
+      "items": 2,
+      "pages": [
+        "kumon:D:150a"
+      ],
+      "examples": [
+        "150a item 1",
+        "150a item 3"
+      ],
+      "tried": [
+        {
+          "shape": "div.fact",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.long",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.remainder",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith div 6x2 bracket remainder=yes",
+      "features": {
+        "expr_kind": "arith",
+        "form": "bracket",
+        "operation": "div",
+        "operand_digits": [
+          6,
+          2
+        ],
+        "remainder": true
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. div.fact prints a ÷ b = □ with nothing left, a divisor of 2 to 10 and a quotient up to 10, in a line or a bracket (0 work lines). div.long prints a dividend of 10 to 999 divided by 2 to 9, in a line or a bracket (bracket adds written work lines). div.remainder prints a dividend up to 89 divided by 2 to 9 with a quotient of one digit, in a line or a bracket (bracket adds written work lines).",
+      "items": 1,
+      "pages": [
+        "kumon:D:150a"
+      ],
+      "examples": [
+        "150a item 2"
+      ],
+      "tried": [
+        {
+          "shape": "div.fact",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.long",
+          "result": "refuses"
+        },
+        {
+          "shape": "div.remainder",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x1 horizontal",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          1
+        ],
+        "carries": []
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "mul.column solves these numbers, but its face is column, while the reference prints on one line. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:D:75a"
+      ],
+      "examples": [
+        "75a item 9"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x1 horizontal carries=ones_to_tens+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          1
+        ],
+        "carries": [
+          "ones_to_tens",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "mul.column solves these numbers, but its face is column, while the reference prints on one line. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 11,
+      "pages": [
+        "kumon:D:75a",
+        "kumon:D:80a"
+      ],
+      "examples": [
+        "75a item 1",
+        "75a item 2",
+        "75a item 3"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x2 horizontal",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "carries": []
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. fact.mul prints a × b = □ on one line, each number up to 10. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:D:75a"
+      ],
+      "examples": [
+        "75a item 10"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x2 horizontal carries=hundreds_to_thousands",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "carries": [
+          "hundreds_to_thousands"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. fact.mul prints a × b = □ on one line, each number up to 10. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:D:75a"
+      ],
+      "examples": [
+        "75a item 11"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x2 horizontal carries=hundreds_to_thousands+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "carries": [
+          "hundreds_to_thousands",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. fact.mul prints a × b = □ on one line, each number up to 10. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 3,
+      "pages": [
+        "kumon:D:75a",
+        "kumon:D:80a"
+      ],
+      "examples": [
+        "75a item 12",
+        "80a item 8",
+        "80a item 9"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x2 horizontal carries=tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "carries": [
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. fact.mul prints a × b = □ on one line, each number up to 10. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:D:80a"
+      ],
+      "examples": [
+        "80a item 7"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x2 vertical carries=hundreds_to_thousands",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "carries": [
+          "hundreds_to_thousands"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns. fact.mul prints a × b = □ on one line, each number up to 10.",
+      "items": 3,
+      "pages": [
+        "kumon:D:45a",
+        "kumon:D:70a"
+      ],
+      "examples": [
+        "45a item 8",
+        "70a item 2",
+        "70a item 5"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x2 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "carries": [
+          "hundreds_to_thousands",
+          "ones_to_tens",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns. fact.mul prints a × b = □ on one line, each number up to 10.",
+      "items": 27,
+      "pages": [
+        "kumon:D:15a",
+        "kumon:D:20a",
+        "kumon:D:25a",
+        "kumon:D:30a",
+        "kumon:D:35a",
+        "kumon:D:40a",
+        "kumon:D:45a",
+        "kumon:D:65a",
+        "kumon:D:70a"
+      ],
+      "examples": [
+        "15a item 1",
+        "20a item 4",
+        "25a item 1"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x2 vertical carries=hundreds_to_thousands+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "carries": [
+          "hundreds_to_thousands",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns. fact.mul prints a × b = □ on one line, each number up to 10.",
+      "items": 9,
+      "pages": [
+        "kumon:D:15a",
+        "kumon:D:20a",
+        "kumon:D:35a",
+        "kumon:D:45a"
+      ],
+      "examples": [
+        "15a item 2",
+        "20a item 1",
+        "20a item 2"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x2 vertical carries=ones_to_tens+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "carries": [
+          "ones_to_tens",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns. fact.mul prints a × b = □ on one line, each number up to 10.",
+      "items": 2,
+      "pages": [
+        "kumon:D:30a",
+        "kumon:D:35a"
+      ],
+      "examples": [
+        "30a item 4",
+        "35a item 1"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x2 vertical carries=tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "carries": [
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns. fact.mul prints a × b = □ on one line, each number up to 10.",
+      "items": 4,
+      "pages": [
+        "kumon:D:15a",
+        "kumon:D:40a",
+        "kumon:D:45a"
+      ],
+      "examples": [
+        "15a item 3",
+        "15a item 4",
+        "40a item 1"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x1 horizontal",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "carries": []
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "mul.column solves these numbers, but its face is column, while the reference prints on one line. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:D:75a"
+      ],
+      "examples": [
+        "75a item 4"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x1 horizontal carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "carries": [
+          "hundreds_to_thousands",
+          "ones_to_tens",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "mul.column solves these numbers, but its face is column, while the reference prints on one line. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:D:75a"
+      ],
+      "examples": [
+        "75a item 6"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x1 horizontal carries=tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "carries": [
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "mul.column solves these numbers, but its face is column, while the reference prints on one line. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:D:75a"
+      ],
+      "examples": [
+        "75a item 5"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x2 horizontal",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          2
+        ],
+        "carries": []
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. fact.mul prints a × b = □ on one line, each number up to 10. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 2,
+      "pages": [
+        "kumon:D:80a"
+      ],
+      "examples": [
+        "80a item 10",
+        "80a item 11"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x2 horizontal carries=higher_place_carry+hundreds_to_thousands",
+      "features": {
+        "expr_kind": "arith",
+        "form": "horizontal",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          2
+        ],
+        "carries": [
+          "higher_place_carry",
+          "hundreds_to_thousands"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. fact.mul prints a × b = □ on one line, each number up to 10. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:D:80a"
+      ],
+      "examples": [
+        "80a item 12"
+      ],
+      "tried": [
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        },
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x2 vertical",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          2
+        ],
+        "carries": []
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns. fact.mul prints a × b = □ on one line, each number up to 10.",
+      "items": 1,
+      "pages": [
+        "kumon:D:50a"
+      ],
+      "examples": [
+        "50a item 1"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x2 vertical carries=higher_place_carry",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          2
+        ],
+        "carries": [
+          "higher_place_carry"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns. fact.mul prints a × b = □ on one line, each number up to 10.",
+      "items": 1,
+      "pages": [
+        "kumon:D:65a"
+      ],
+      "examples": [
+        "65a item 8"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x2 vertical carries=higher_place_carry+hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          2
+        ],
+        "carries": [
+          "higher_place_carry",
+          "hundreds_to_thousands",
+          "ones_to_tens",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns. fact.mul prints a × b = □ on one line, each number up to 10.",
+      "items": 4,
+      "pages": [
+        "kumon:D:50a",
+        "kumon:D:70a"
+      ],
+      "examples": [
+        "50a item 2",
+        "50a item 3",
+        "50a item 4"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x2 vertical carries=higher_place_carry+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          2
+        ],
+        "carries": [
+          "higher_place_carry",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "No candidate shape can reproduce this form and its answer. mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns. fact.mul prints a × b = □ on one line, each number up to 10.",
+      "items": 1,
+      "pages": [
+        "kumon:D:70a"
+      ],
+      "examples": [
+        "70a item 8"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "refuses"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "word div 2x2 horizontal remainder=yes",
+      "features": {
+        "expr_kind": "word",
+        "form": "horizontal",
+        "operation": "div",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "remainder": true
+      },
+      "status": "capability_gap",
+      "shape": null,
+      "reason": "The story row cannot work out this formula with the same answer: a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank.",
+      "items": 2,
+      "pages": [
+        "kumon:D:129a"
+      ],
+      "examples": [
+        "129a item 1",
+        "129a item 2"
+      ],
+      "tried": [
+        {
+          "shape": "story",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith add 2x2 vertical",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "add",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "carries": []
+      },
+      "status": "mapped",
+      "shape": "add.column",
+      "reason": "add.column prints two numbers of 1 to 4 digits in columns, the top one not shorter than the other.",
+      "items": 5,
+      "pages": [
+        "kumon:D:1a"
+      ],
+      "examples": [
+        "1a item 1",
+        "1a item 2",
+        "1a item 3"
+      ],
+      "tried": [
+        {
+          "shape": "add.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.add",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith add 2x2 vertical carries=ones_to_tens",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "add",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "carries": [
+          "ones_to_tens"
+        ]
+      },
+      "status": "mapped",
+      "shape": "add.column",
+      "reason": "add.column prints two numbers of 1 to 4 digits in columns, the top one not shorter than the other.",
+      "items": 5,
+      "pages": [
+        "kumon:D:1a"
+      ],
+      "examples": [
+        "1a item 6",
+        "1a item 7",
+        "1a item 8"
+      ],
+      "tried": [
+        {
+          "shape": "add.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.add",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith add 3x3 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "add",
+        "operand_digits": [
+          3,
+          3
+        ],
+        "carries": [
+          "hundreds_to_thousands",
+          "ones_to_tens",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "mapped",
+      "shape": "add.column",
+      "reason": "add.column prints two numbers of 1 to 4 digits in columns, the top one not shorter than the other.",
+      "items": 2,
+      "pages": [
+        "kumon:D:60a"
+      ],
+      "examples": [
+        "60a item 4",
+        "60a item 5"
+      ],
+      "tried": [
+        {
+          "shape": "add.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.add",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith add 3x3 vertical carries=ones_to_tens+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "add",
+        "operand_digits": [
+          3,
+          3
+        ],
+        "carries": [
+          "ones_to_tens",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "mapped",
+      "shape": "add.column",
+      "reason": "add.column prints two numbers of 1 to 4 digits in columns, the top one not shorter than the other.",
+      "items": 3,
+      "pages": [
+        "kumon:D:60a"
+      ],
+      "examples": [
+        "60a item 1",
+        "60a item 2",
+        "60a item 3"
+      ],
+      "tried": [
+        {
+          "shape": "add.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.add",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          1
+        ],
+        "carries": [
+          "ones_to_tens",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "mapped",
+      "shape": "mul.column",
+      "reason": "mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 11,
+      "pages": [
+        "kumon:D:5a"
+      ],
+      "examples": [
+        "5a item 1",
+        "5a item 3",
+        "5a item 4"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          2,
+          1
+        ],
+        "carries": [
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "mapped",
+      "shape": "mul.column",
+      "reason": "mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:D:5a"
+      ],
+      "examples": [
+        "5a item 2"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 3x1 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          3,
+          1
+        ],
+        "carries": [
+          "hundreds_to_thousands",
+          "ones_to_tens",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "mapped",
+      "shape": "mul.column",
+      "reason": "mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 4,
+      "pages": [
+        "kumon:D:65a"
+      ],
+      "examples": [
+        "65a item 1",
+        "65a item 2",
+        "65a item 3"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 4x1 vertical",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          4,
+          1
+        ],
+        "carries": []
+      },
+      "status": "mapped",
+      "shape": "mul.column",
+      "reason": "mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:D:10a"
+      ],
+      "examples": [
+        "10a item 1"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 4x1 vertical carries=hundreds_to_thousands+ones_to_tens",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          4,
+          1
+        ],
+        "carries": [
+          "hundreds_to_thousands",
+          "ones_to_tens"
+        ]
+      },
+      "status": "mapped",
+      "shape": "mul.column",
+      "reason": "mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 2,
+      "pages": [
+        "kumon:D:10a"
+      ],
+      "examples": [
+        "10a item 7",
+        "10a item 8"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 4x1 vertical carries=ones_to_tens",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          4,
+          1
+        ],
+        "carries": [
+          "ones_to_tens"
+        ]
+      },
+      "status": "mapped",
+      "shape": "mul.column",
+      "reason": "mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 4,
+      "pages": [
+        "kumon:D:10a"
+      ],
+      "examples": [
+        "10a item 2",
+        "10a item 3",
+        "10a item 5"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith mul 4x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "mul",
+        "operand_digits": [
+          4,
+          1
+        ],
+        "carries": [
+          "ones_to_tens",
+          "tens_to_hundreds"
+        ]
+      },
+      "status": "mapped",
+      "shape": "mul.column",
+      "reason": "mul.column prints a first number of 2 to 4 digits times 2 to 9, in columns.",
+      "items": 1,
+      "pages": [
+        "kumon:D:10a"
+      ],
+      "examples": [
+        "10a item 4"
+      ],
+      "tried": [
+        {
+          "shape": "mul.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.mul",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith sub 3x2 vertical borrows=borrow_across_zero+hundreds_to_tens+tens_to_ones",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "sub",
+        "operand_digits": [
+          3,
+          2
+        ],
+        "borrows": [
+          "borrow_across_zero",
+          "hundreds_to_tens",
+          "tens_to_ones"
+        ]
+      },
+      "status": "mapped",
+      "shape": "sub.column",
+      "reason": "sub.column prints two numbers of 1 to 4 digits in columns, with a difference of 0 or more.",
+      "items": 1,
+      "pages": [
+        "kumon:D:55a"
+      ],
+      "examples": [
+        "55a item 8"
+      ],
+      "tried": [
+        {
+          "shape": "sub.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.sub",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith sub 3x2 vertical borrows=hundreds_to_tens",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "sub",
+        "operand_digits": [
+          3,
+          2
+        ],
+        "borrows": [
+          "hundreds_to_tens"
+        ]
+      },
+      "status": "mapped",
+      "shape": "sub.column",
+      "reason": "sub.column prints two numbers of 1 to 4 digits in columns, with a difference of 0 or more.",
+      "items": 1,
+      "pages": [
+        "kumon:D:55a"
+      ],
+      "examples": [
+        "55a item 7"
+      ],
+      "tried": [
+        {
+          "shape": "sub.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.sub",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith sub 3x2 vertical borrows=hundreds_to_tens+tens_to_ones",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "sub",
+        "operand_digits": [
+          3,
+          2
+        ],
+        "borrows": [
+          "hundreds_to_tens",
+          "tens_to_ones"
+        ]
+      },
+      "status": "mapped",
+      "shape": "sub.column",
+      "reason": "sub.column prints two numbers of 1 to 4 digits in columns, with a difference of 0 or more.",
+      "items": 1,
+      "pages": [
+        "kumon:D:60a"
+      ],
+      "examples": [
+        "60a item 6"
+      ],
+      "tried": [
+        {
+          "shape": "sub.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.sub",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith sub 3x3 vertical",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "sub",
+        "operand_digits": [
+          3,
+          3
+        ],
+        "borrows": []
+      },
+      "status": "mapped",
+      "shape": "sub.column",
+      "reason": "sub.column prints two numbers of 1 to 4 digits in columns, with a difference of 0 or more.",
+      "items": 2,
+      "pages": [
+        "kumon:D:55a",
+        "kumon:D:60a"
+      ],
+      "examples": [
+        "55a item 5",
+        "60a item 8"
+      ],
+      "tried": [
+        {
+          "shape": "sub.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.sub",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith sub 3x3 vertical borrows=borrow_across_zero+hundreds_to_tens+tens_to_ones",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "sub",
+        "operand_digits": [
+          3,
+          3
+        ],
+        "borrows": [
+          "borrow_across_zero",
+          "hundreds_to_tens",
+          "tens_to_ones"
+        ]
+      },
+      "status": "mapped",
+      "shape": "sub.column",
+      "reason": "sub.column prints two numbers of 1 to 4 digits in columns, with a difference of 0 or more.",
+      "items": 2,
+      "pages": [
+        "kumon:D:55a"
+      ],
+      "examples": [
+        "55a item 9",
+        "55a item 10"
+      ],
+      "tried": [
+        {
+          "shape": "sub.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.sub",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith sub 3x3 vertical borrows=hundreds_to_tens",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "sub",
+        "operand_digits": [
+          3,
+          3
+        ],
+        "borrows": [
+          "hundreds_to_tens"
+        ]
+      },
+      "status": "mapped",
+      "shape": "sub.column",
+      "reason": "sub.column prints two numbers of 1 to 4 digits in columns, with a difference of 0 or more.",
+      "items": 2,
+      "pages": [
+        "kumon:D:55a"
+      ],
+      "examples": [
+        "55a item 1",
+        "55a item 6"
+      ],
+      "tried": [
+        {
+          "shape": "sub.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.sub",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith sub 3x3 vertical borrows=hundreds_to_tens+tens_to_ones",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "sub",
+        "operand_digits": [
+          3,
+          3
+        ],
+        "borrows": [
+          "hundreds_to_tens",
+          "tens_to_ones"
+        ]
+      },
+      "status": "mapped",
+      "shape": "sub.column",
+      "reason": "sub.column prints two numbers of 1 to 4 digits in columns, with a difference of 0 or more.",
+      "items": 4,
+      "pages": [
+        "kumon:D:55a",
+        "kumon:D:60a"
+      ],
+      "examples": [
+        "55a item 2",
+        "55a item 3",
+        "60a item 7"
+      ],
+      "tried": [
+        {
+          "shape": "sub.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.sub",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "arith sub 3x3 vertical borrows=tens_to_ones",
+      "features": {
+        "expr_kind": "arith",
+        "form": "vertical",
+        "operation": "sub",
+        "operand_digits": [
+          3,
+          3
+        ],
+        "borrows": [
+          "tens_to_ones"
+        ]
+      },
+      "status": "mapped",
+      "shape": "sub.column",
+      "reason": "sub.column prints two numbers of 1 to 4 digits in columns, with a difference of 0 or more.",
+      "items": 2,
+      "pages": [
+        "kumon:D:55a",
+        "kumon:D:60a"
+      ],
+      "examples": [
+        "55a item 4",
+        "60a item 10"
+      ],
+      "tried": [
+        {
+          "shape": "sub.column",
+          "result": "prints"
+        },
+        {
+          "shape": "fact.sub",
+          "result": "refuses"
+        }
+      ]
+    },
+    {
+      "form": "word div 2x2 horizontal remainder=no",
+      "features": {
+        "expr_kind": "word",
+        "form": "horizontal",
+        "operation": "div",
+        "operand_digits": [
+          2,
+          2
+        ],
+        "remainder": false
+      },
+      "status": "mapped",
+      "shape": "story",
+      "reason": "story prints a word problem with flow text, a work area, and one unit answer blank whose formula has whole numbers up to 1,000 and at most 4 operations; requires a bound same-topic defined question in the bank.",
+      "items": 1,
+      "pages": [
+        "kumon:D:129a"
+      ],
+      "examples": [
+        "129a item 3"
+      ],
+      "tried": [
+        {
+          "shape": "story",
+          "result": "prints"
+        }
+      ]
+    },
+    {
+      "form": "step not known",
+      "features": "not_stated",
+      "status": "missing_shape",
+      "shape": null,
+      "reason": "Code cannot tell the step of this question (notation, an unclear value or a number that is not whole), so no shape is matched. Check the record.",
+      "items": 106,
+      "pages": [
+        "kumon:D:155a",
+        "kumon:D:160a",
+        "kumon:D:165a",
+        "kumon:D:170a",
+        "kumon:D:175a",
+        "kumon:D:180a",
+        "kumon:D:185a",
+        "kumon:D:190a"
+      ],
+      "examples": [
+        "155a item 1",
+        "155a item 2",
+        "155a item 3"
+      ],
+      "tried": []
+    }
+  ],
+  "pageFeatures": [
+    {
+      "kind": "other",
+      "what": "scaffold",
+      "pages": [
+        "kumon:D:80a",
+        "kumon:D:135a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "answer_boxes",
+      "what": "scaffold",
+      "pages": [
+        "kumon:D:81a",
+        "kumon:D:129a",
+        "kumon:D:131a",
+        "kumon:D:135a",
+        "kumon:D:150a",
+        "kumon:D:160a"
+      ],
+      "reason": "B2 prints one answer area for each part of an answer. It has no box for each digit (a place guide)."
+    },
+    {
+      "kind": "partial_working",
+      "what": "scaffold",
+      "pages": [
+        "kumon:D:81a",
+        "kumon:D:129a",
+        "kumon:D:131a",
+        "kumon:D:135a",
+        "kumon:D:160a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "arrow",
+      "what": "scaffold",
+      "pages": [
+        "kumon:D:81a",
+        "kumon:D:131a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "caption",
+      "what": "scaffold",
+      "pages": [
+        "kumon:D:129a",
+        "kumon:D:131a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    },
+    {
+      "kind": "equation_frame",
+      "what": "scaffold",
+      "pages": [
+        "kumon:D:129a"
+      ],
+      "reason": "No B2 face (column, equation, sequence, bracket, fields, figure and story) has a field for a scaffold of this kind, so a page cannot print it."
+    }
+  ]
+}

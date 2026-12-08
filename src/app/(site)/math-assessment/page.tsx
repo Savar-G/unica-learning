@@ -4,8 +4,8 @@ import { Eyebrow } from "@/ds";
 import { pageMetadata } from "@/lib/metadata";
 import { pageJsonLd } from "@/lib/structured-data";
 
-const title = "Free online math assessment for K to Grade 9";
-const PAGE = { path: "/math-assessment", title, description: "Find your child's math level and gaps with a free online assessment for Kindergarten to Grade 9 in Canada. Get a parent report. No card needed." };
+const title = "Free online math assessment for Grades 3 to 12";
+const PAGE = { path: "/math-assessment", title, description: "Find your child's math level and gaps with a free online assessment for Grades 3 to 12 in Canada. Get a parent report. No card needed." };
 export const metadata = pageMetadata(PAGE);
 
 export default function MathAssessmentPage() {
@@ -15,7 +15,7 @@ export default function MathAssessmentPage() {
         <header className="res-head">
           <Eyebrow>Free math assessment</Eyebrow>
           <h1>Find your child&apos;s math level and gaps.</h1>
-          <p className="res-lead">A free online math assessment for children from Kindergarten to Grade 9 in Canada. Your child answers the questions. You get a report with their math level and gaps.</p>
+          <p className="res-lead">A free online math assessment for children in Grades 3 to 12 in Canada. Your child answers the questions. You get a report with their math level and gaps.</p>
         </header>
         <div className="res-body">
           <KeyFacts items={["No card is needed for the assessment or report.", "Use a laptop or tablet. Your child takes the test alone. They can pause and return to their saved answers.", "The questions adapt to how your child does.", "The report arrives by email and stays in your parent account."]} />

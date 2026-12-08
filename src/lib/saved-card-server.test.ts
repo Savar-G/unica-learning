@@ -15,7 +15,7 @@ type Fake = Record<string, unknown>;
 const session = (over: Fake = {}, intent: Fake = {}) => ({
   id: "cs_1", object: "checkout.session", mode: "setup", status: "complete", created: CREATED, customer: "cus_1",
   client_reference_id: "card-a", metadata: { ref: "card-a", plan: "one", price: "99", source: "report" },
-  setup_intent: { id: "seti_1", status: "succeeded", customer: "cus_1", ...intent }, ...over,
+  setup_intent: { id: "seti_1", status: "succeeded", customer: "cus_1", payment_method: "pm_1", ...intent }, ...over,
 }) as unknown as Stripe.Checkout.Session;
 
 /** A Stripe client whose session list answers these pages in turn; every page after the last repeats it. */
@@ -34,7 +34,7 @@ describe("a Checkout Session as proof of a saved card", () => {
   it("is a finished setup whose SetupIntent succeeded, on the plan and price of its metadata, at its start", () => {
     expect(checkoutEvidence(session())).toEqual({
       ref: "card-a", customer: "cus_1", savedFor: { plan: "one", price: 99 }, savedAt: "2026-10-15T18:00:00.000Z",
-      metadata: { ref: "card-a", plan: "one", price: "99", source: "report" },
+      metadata: { ref: "card-a", plan: "one", price: "99", source: "report" }, session: "cs_1", setupIntent: "seti_1", paymentMethod: "pm_1",
     });
   });
 
@@ -77,6 +77,8 @@ describe("Stripe as the card provider", () => {
     ]);
     const answer = await findSavedCard(ROW, stripeCardProvider(stripe.client));
     expect(answer).toMatchObject({ state: "saved", evidence: { savedAt: "2026-10-15T18:00:00.000Z" } });
+    // UNI-360: every card saved for the row, oldest first, so recovery can pass a refused one for a later one.
+    expect(answer.state === "saved" && answer.all.map((e) => e.session)).toEqual(["cs_old", "cs_new"]);
     expect(stripe.list).toHaveBeenCalledTimes(2);
     expect(stripe.list.mock.calls[0][0]).toEqual({ customer: "cus_1", limit: 100, expand: ["data.setup_intent"] });
     expect(stripe.list.mock.calls[1][0]).toMatchObject({ starting_after: "cs_new" });
@@ -122,7 +124,8 @@ describe("Stripe as the card provider", () => {
     expect(stripe.update).toHaveBeenCalledTimes(1);
     expect(stripe.update.mock.calls[0]).toEqual(["cus_1", {
       description: expect.stringMatching(/^Math, grade 4, /),
-      metadata: { plan: "one", price: "99", first_month_price: "69.30", subject: "Math", grade: "4", report_id: "r", assessment_id: "t" },
+      // R8 (UNI-324): a v1 setup's record, and no stale v2 attempt ("" removes the key in Stripe).
+      metadata: { plan: "one", price: "99", first_month_price: "69.30", subject: "Math", grade: "4", report_id: "r", assessment_id: "t", v2_attempt_id: "" },
     }]);
   });
 });

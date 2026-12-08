@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/admin-store";
 import { adminClient } from "@/lib/supabase-auth";
 import { markingCommand, scanMarkChanges } from "@/lib/scan-marking-store";
 import { readScanMarking } from "@/lib/scan-marking-server";
+import type { ScanRejectReason } from "@/lib/scan-states";
 import { waitsForTeam } from "@/lib/scan-marking";
 import { readingIssueText, READING_ISSUES, type ReadingIssue } from "@/lib/scan-observation";
 import { AdminTeamMark } from "@/components/admin-team-mark";
@@ -13,6 +14,7 @@ import { when } from "@/lib/admin-view";
 import { Table } from "@/components/admin";
 import { AdminFrame } from "@/components/admin-frame";
 import { MarkHead, ResultChip, actorText, readText } from "@/components/admin-marking";
+import type { ScanCalibrationResult } from "@/lib/scan-crops";
 import { ScanPrivateImages } from "@/components/scan-private-images";
 import { PHOTO_CHECK_THRESHOLDS, PHOTO_PROBLEMS, readPhotoCheck, type PhotoCheck } from "@/lib/scan-photo-check";
 
@@ -30,20 +32,80 @@ function photoCheckText(check: PhotoCheck | null): string {
 
 const resultText = (r: string | null | undefined) => r === "right" ? "Right" : r === "wrong" ? "Wrong" : r === "blank" ? "Blank" : r === "unscored" ? "Not scored" : "Not marked";
 
+const REJECT_REASON_TEXT: Record<ScanRejectReason, string> = {
+  qr: "The page code could not be read.",
+  size: "The image was too large.",
+  image: "The image could not be read.",
+  flat: "The page was not flat enough.",
+  page: "The page could not be matched to an open workbook.",
+  duplicate: "This page already had a photo.",
+  refused: "The upload was refused.",
+  expired: "The upload expired.",
+  busy: "The upload could not start because other scans were in progress.",
+  unavailable: "The upload service was temporarily unavailable.",
+  unexpected: "An unexpected error interrupted the upload.",
+};
+
+const CORNERS = ["top left", "top right", "bottom right", "bottom left"];
+const corners = (indices: number[]) => indices.map(i => CORNERS[i]).join(", ") || "None";
+
+function PageCheckDetails({ result }: { result: ScanCalibrationResult }) {
+  const { details, reason, review } = result;
+  if (!details) return null;
+  const { marks, markCandidates, qrRead, qrCorners, placement, qrPatches, pageFit, covered } = details;
+  const partialFit = pageFit && pageFit.examined < pageFit.visible;
+  const fitScore = pageFit && (partialFit ? Math.ceil(pageFit.score * 1000) / 1000 : pageFit.score);
+  return <>
+    <h3>Page alignment check</h3>
+    <dl>
+      {(reason || review) && <><dt>Reason</dt><dd>{reason ?? review}</dd></>}
+      {markCandidates !== undefined && <><dt>Possible marks</dt><dd>{markCandidates}</dd></>}
+      {marks && <>
+        <dt>Marks found</dt><dd>{corners(marks.found)}</dd>
+        <dt>Marks hidden</dt><dd>{corners(marks.hidden)}</dd>
+        <dt>Marks outside the photo</dt><dd>{corners(marks.missing)}</dd>
+      </>}
+      <dt>QR code</dt><dd>{qrRead === 2 ? "This page's code" : qrRead === 1 ? "Another code" : "No code read"}</dd>
+      {qrCorners && <><dt>QR corners in photo pixels</dt><dd>{qrCorners.map(({ x, y }) => `(${x}, ${y})`).join(", ")}</dd></>}
+      {placement !== undefined && <><dt>Placement method</dt><dd>{placement === 2 ? "QR code and print" : "Corner marks"}</dd></>}
+      {qrPatches !== undefined && <><dt>Matched print patches for QR placement</dt><dd>{qrPatches}</dd></>}
+      {pageFit && fitScore !== undefined && Number.isFinite(fitScore) && <>
+        <dt>Page fit using {pageFit.placement === 2 ? "QR placement" : "corner marks"}</dt>
+        <dd>{partialFit ? "At most " : ""}{fitScore.toFixed(3)} ({pageFit.examined} of {pageFit.visible} visible cells checked)</dd>
+      </>}
+    </dl>
+    {covered?.length ? <Table label="Covered answer regions" head={["Question", "Region", "Ring cells visible", "Ring cells checked", "Minimum visible"]} empty="No covered regions.">
+      {covered.map(({ question, region, shown, examined, required }) => <tr key={`${question}-${region}`}>
+        <td>{question}</td><td>{region}</td><td>{shown}</td><td>{examined}</td><td>{required}</td>
+      </tr>)}
+    </Table> : null}
+  </>;
+}
+
 // One marked page (D-313, D-315): the photo large, the answers for our team to mark beside it, every answer's reading as
 // a compact list, the mark changes as a timeline, and the raw data in a closed "Technical details" section.
 export default async function AdminScanPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ after?: string }> }) {
   const admin = await requireAdmin(), { id } = await params;
   if (!isUuid(id)) notFound();
   // Ownership comes from an RLS read with the verified admin session, before the server-only detail read.
-  const row = await admin.db.from("scan_photos").select("parent_id").eq("id", id).maybeSingle();
+  const row = await admin.db.from("scan_photos").select("parent_id,state").eq("id", id).maybeSingle();
   const db = adminClient();
   if (row.error || !row.data || !db) notFound();
   const result = await readScanMarking(db, row.data.parent_id, id);
   if (!result) notFound();
   const after = (await searchParams).after ?? "0";
   if (!/^\d{1,15}$/.test(after)) notFound();
-  const checkRow = await db.from("scan_photos").select("photo_check").eq("id", id).eq("parent_id", row.data.parent_id).maybeSingle();
+  const { parent_id: parent, state } = row.data;
+  const rejected = state === "rejected";
+  // Fetch separately so a missing reason column during rollout cannot hide existing photo details.
+  const [checkRow, rejection, pageCheck] = await Promise.all([
+    db.from("scan_photos").select("photo_check").eq("id", id).eq("parent_id", parent).maybeSingle(),
+    rejected
+      ? db.from("scan_photos").select("reject_reason").eq("id", id).eq("parent_id", parent).maybeSingle()
+      : null,
+    admin.db.from("scan_calibrations").select("result").eq("photo_id", id).eq("parent_id", parent).maybeSingle(),
+  ]);
+  const rejectReason = rejection?.data?.reject_reason;
   const photoCheck = checkRow.error || !checkRow.data ? null : readPhotoCheck(checkRow.data.photo_check);
   const history = await scanMarkChanges(markingCommand(db), row.data.parent_id, id, Number(after));
   const waiting = result.marks.filter(waitsForTeam);
@@ -65,6 +127,7 @@ export default async function AdminScanPage({ params, searchParams }: { params: 
     <div className="adm-mk-page">
       <section className="adm-mk-photo" aria-label="The scanned page">
         {result.photoAvailable ? <ScanPrivateImages photo={id} numbers={[]} /> : <p className="adm-mk-empty">Photo no longer available</p>}
+        {rejected && <p className="adm-mk-empty">Upload rejected. {rejectReason ? REJECT_REASON_TEXT[rejectReason] : "No reason was recorded."}</p>}
       </section>
       <section className="adm-mk-side" aria-labelledby="mk-mark">
         <MarkHead id="mk-mark" title="Answers for our team to mark" count={waiting.length}>The AI was not sure of these answers. Look at the photo, then set the mark. The family sees it at once and can still change it.</MarkHead>
@@ -116,6 +179,7 @@ export default async function AdminScanPage({ params, searchParams }: { params: 
     </section>
     <details className="adm-tech">
       <summary>Technical details</summary>
+      {pageCheck.data?.result && <PageCheckDetails result={pageCheck.data.result} />}
       <Table label="What the AI read and the result of each question" head={["Question", "What the AI read", "Result", "By / time", "Counts toward progress", "Learning event"]} empty="No readings yet.">
         {result.marks.map((m) => <tr key={m.expected.identity.itemId}>
           <td>{m.expected.number}</td><td>{m.observation.readAnswerText ?? "Not read"}</td>

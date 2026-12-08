@@ -5,7 +5,8 @@ import { normalizeTimeZone } from "@/lib/family-time";
 import { isUuid } from "@/lib/workbook-content";
 import type { DeliveryReceipt, DeliveryStore } from "@/lib/workbook-delivery";
 import { workbookDeliveryStore } from "@/lib/workbook-delivery-store";
-import { isPrintedRevision, manifestProblem, SNAPSHOT_DAY } from "@/lib/workbook-print-contract";
+import { isPrintedRevision, manifestProblem } from "@/lib/workbook-print-contract";
+import { snapshotDayProblem } from "@/lib/workbook-snapshot-day";
 import type { AcceptedScanReceipt, AdmittedScanProgressEvent, ScanProgressBook } from "@/lib/workbook-scan-progress";
 import type { ScanDeliveryCalendar, ScanProgressScope, ScanProgressStore, ScanTriggerClaim } from "@/lib/workbook-scan-progress-reader";
 
@@ -125,9 +126,9 @@ export function workbookScanProgressStore(db: SupabaseClient<Database>,
         dayLabel: p.day_label, questions: byPage.get(p.id)! }));
       const m = b.print_manifest;
       if (!object(m) || !object(m.curriculum) || !text(m.curriculum.key) || !text(m.curriculum.version)
-        || typeof m.testWorkbook !== "boolean" || !Array.isArray(m.days) || m.snapshotDay !== SNAPSHOT_DAY
+        || typeof m.testWorkbook !== "boolean" || !Array.isArray(m.days)
         || new Set(pages.map(p => p.number)).size !== pages.length || manifestProblem(m, pages)
-        || new Set(m.days.map(d => d.day)).size !== m.days.length || !m.days.some(d => d.day === SNAPSHOT_DAY)) return null;
+        || new Set(m.days.map(d => d.day)).size !== m.days.length || snapshotDayProblem(m)) return null;
       const delivery = checkedDelivery(await deliveries.receipt(scope.workbookId), scope, b.number);
       const book: ScanProgressBook = { ...scope, number: b.number, printedRevision: revision, manifest: m, pages, delivery };
       const receiptRows = await all(after => {

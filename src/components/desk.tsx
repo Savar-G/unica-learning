@@ -16,6 +16,7 @@ import { OurBoard } from "@/components/our-board";
 import { PaperContext } from "@/components/lesson-paper";
 import { useDeskChat, ChatControls, ChatBoard } from "@/components/desk-chat";
 import { useDeskVoice, VoiceBoard, VoiceControls, VoiceLimit, VoiceTranscript } from "@/components/desk-voice";
+import { useClosePickers } from "@/hooks/use-close-pickers";
 import { chatLimitLabel, type ChatUsage } from "@/lib/maya-chat";
 import type { VoiceUsage } from "@/lib/maya-voice-desk";
 import "./desk.css";
@@ -154,11 +155,7 @@ export function Desk(props: DeskProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (!voice.engaged) return;
-    if (picker.current?.open) picker.current.close();
-    if (books.current?.open) books.current.close();
-  }, [voice.engaged]);
+  useClosePickers(voice.engaged, picker, books);
 
   // A new card goes to the end of the conversation: show it there (the column scrolls on a laptop or tablet only).
   // #1107: also as Maya's streamed message grows.

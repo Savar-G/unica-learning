@@ -6,6 +6,8 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase-public";
 import { DESK_COOKIE, DESK_HOME, deskGate } from "@/lib/desk";
 import { FAMILY_DELETED_PATH, FAMILY_DELETED_STATUS, familyPath } from "@/lib/family-delete";
 import { scanPagesAccess } from "@/lib/scan-pages-access";
+import { SIGNUP_PAUSE_PATH } from "@/lib/signup-pause-path";
+import { signupPauseCutoff, signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient } from "@/lib/supabase-auth";
 
 // Refreshes an expired Supabase session before account pages render, because Server Components cannot set cookies.
@@ -42,8 +44,25 @@ export async function proxy(request: NextRequest) {
       return gone;
     }
   }
-  // An Auth error (not a signed-out visitor) keeps an open desk closed to the account.
+  // A claim error is different from a signed-out visitor.
   const known = !error || error.name === "AuthSessionMissingError";
+  const path = request.nextUrl.pathname;
+  const sub = data?.claims.sub;
+  const pausePage = path === "/account" || path === "/account/"
+    || /^(?:\/account\/(?:start|test|goals)|\/start\/(?:test|resume))(?:\/|$)/.test(path);
+  const pauseApi = /^\/api\/account\/assessments(?:\/|$)/.test(path);
+  const cutoff = signupPauseCutoff();
+  if (cutoff !== null && (pausePage || pauseApi)) {
+    const pause = known ? await signupPauseState(sub ?? null, { db: supabase, cutoff, requireFamily: false }) : "unavailable";
+    if (pause !== "open") {
+      const answer = pause === "unavailable" ? tryAgain(pauseApi ? "api" : "page")
+        : pauseApi ? NextResponse.json({ ok: false, error: "signup_paused" }, { status: 403 })
+        : NextResponse.redirect(new URL(SIGNUP_PAUSE_PATH, request.url));
+      answer.headers.set("Cache-Control", "private, no-store, max-age=0");
+      for (const cookie of response.cookies.getAll()) answer.cookies.set(cookie);
+      return answer;
+    }
+  }
   const gate = deskGate(request.nextUrl.pathname, request.cookies.get(DESK_COOKIE)?.value, data?.claims.sub ?? null, known);
   // A disabled scan route must reach its server not-found check even when the desk is open.
   // Permitted scanners still use the desk lock. The scan handler independently verifies the live session and release.
@@ -104,7 +123,7 @@ const TRY_AGAIN_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-
 
 export const config = {
   matcher: [
-    "/start", "/sign-in", "/sign-in/:path*", "/auth/:path*", "/account/:path*", "/api/account/:path*", "/admin/:path*", "/api/admin/:path*",
+    "/start", "/start/test", "/start/resume", "/signup/thanks", "/sign-in", "/sign-in/:path*", "/auth/:path*", "/account/:path*", "/api/account/:path*", "/admin/:path*", "/api/admin/:path*",
     "/tutor", "/tutor/:path*", "/api/desk/:path*",
   ],
 };

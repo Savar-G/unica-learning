@@ -74,6 +74,8 @@ export interface ReportModel {
   /** Against the school grade; for a Grade 9 test from before D-158, against grade 8, the highest level it checked. */
   howWeHelp: "behind" | "on-grade" | "ahead";
   callToAction: "card" | "waitlist";
+  /** The v2 workbook starting point, when the assessment recorded one. */
+  workbookStart?: Placement["workbookStart"];
   /**
    * Up to REPORT_WORK_MAX pieces of shown work (#67, D-087), in test order: show-your-work questions first, and among
    * them those with a sure comment; optional work fills up. Each shows its work; the comment only when the review is sure.
@@ -160,6 +162,7 @@ export function reportModel(placement: Placement, context: ReportContext): Repor
     howWeHelp: workingLevel === null || workingLevel === tested ? "on-grade" : workingLevel < tested ? "behind" : "ahead",
     // Card for the curricula we make books for today (D-053); every other province joins the waitlist.
     callToAction: statusFor(placement.province) === "reserved" ? "card" : "waitlist",
+    ...(workingLevel !== null && placement.workbookStart && { workbookStart: placement.workbookStart }),
     work: workingLevel === null ? [] : workFor(context),
     // Older placements were stored before the facts section existed and have no facts field.
     facts: workingLevel !== null && placement.facts ? factsReport(placement.facts) : null,
@@ -173,14 +176,16 @@ export function reportModel(placement: Placement, context: ReportContext): Repor
 }
 
 /**
- * A stored report model (public.reports.model) as a report shows it today (#242): an estimated working level is an
- * early sign, also when it was stored as clear, and an AI summary that breaks a rule of today (parentTextProblem) is
- * left out, so the plain sentences stand alone. The stored row is not changed. Every report is read through it
- * (loadReportView): the parent's report, the admin's report view and the report email.
+ * Apply current display rules to stored reports. Estimates are early signs (#242), and adaptive v2 results are clear
+ * only after a pass at the test ceiling. The page, admin view and email use this model through loadReportView.
+ * Summaries that fail the current copy rules are omitted.
  */
 export function storedReportModel(model: ReportModel): ReportModel {
   const { summary, ...rest } = model;
-  const certainty = storedLevelCertainty(model.level);
-  const keep = summary !== undefined && !parentTextProblem(summary, model.level.grade, "summary");
-  return { ...rest, level: { ...model.level, ...(certainty ? { certainty } : {}) }, ...(keep ? { summary } : {}) };
+  const { level } = model;
+  const certainty = level.adaptiveVersion === 2 && level.certainty
+    ? (level.mastered && level.atCeiling && level.confidence === "normal" ? "clear" : "early-sign")
+    : storedLevelCertainty(level);
+  const keep = summary !== undefined && !parentTextProblem(summary, level.grade, "summary");
+  return { ...rest, level: { ...level, ...(certainty ? { certainty } : {}) }, ...(keep ? { summary } : {}) };
 }

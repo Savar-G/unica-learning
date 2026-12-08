@@ -80,13 +80,13 @@ export function ParentReport({ view, child, next, newTest, learning, alerts, tra
             </div>
           )}
           <div className="pd-rail-more">
-            {card && <div className="pd-after"><p className="pd-k">What happens next</p><Steps steps={whatHappensNext(name, view.planOffer)} /></div>}
+            {card && <div className="pd-after"><p className="eyebrow">What happens next</p><Steps steps={whatHappensNext(name, view.planOffer)} /></div>}
             {!child.readOnly && <div className="pd-after"><LearnLink path={learningPath(child.id)} answered={learning !== null} name={name} forWorkbook={card} /></div>}
             {(tests.length > 0 || startable) && (
               <div className="pd-after">
                 {tests.length > 0 && (
                   <>
-                    <p className="pd-k">Tests</p>
+                    <p className="eyebrow">Tests</p>
                     <ul className="pd-tests">
                       {tests.map((t) => <li key={t.href}><Link href={t.href} aria-current={t.current ? "page" : undefined}>{t.date}{t.current && <span>Shown</span>}</Link></li>)}
                     </ul>
