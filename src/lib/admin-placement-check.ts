@@ -69,17 +69,39 @@ export interface CheckAttemptRow {
   completedAt: string;
   start: { levelId: string; topicId: string } | null;
   workingLevel: string | null;
+  /** A retake of a child who already had a v2 book (assessment_v2_attempts.report_only): it only makes a report. */
+  reportOnly: boolean;
+  /**
+   * assessment_v2_attempts.committed_start (migration 20261205230338_workbook_start_once): true only for the attempt
+   * that wrote the child's start row (child_bank_state), which Workbook 1 is built from. Null while undecided.
+   */
+  committedStart: boolean | null;
 }
-/** One answer of a placement attempt: ids only, never the question's words. */
-export interface CheckAnswerRow { attemptId: string; questionId: string; levelId: string; topicId: string; right: boolean }
+/**
+ * One answer of a placement attempt: ids only, never the question's words. `topicId` is the topic code the test used
+ * ("3-11"), which is a place in its level and can mean another topic after a later freeze. `topicKey` is the topic's
+ * stable id, resolved from the snapshot the attempt pinned for the level (`snapshotName`); null when it cannot be resolved.
+ */
+export interface CheckAnswerRow {
+  attemptId: string;
+  questionId: string;
+  levelId: string;
+  topicId: string;
+  right: boolean;
+  topicKey: string | null;
+  snapshotName: string | null;
+}
 /** A child's v2 Workbook 1 (workbooks: generator v2, number 1). */
 export interface CheckWorkbookRow { workbookId: string; parentId: string; childId: string; createdAt: string }
 /** One issued sheet attempt of a book (workbook_sheets). `snapshotId` is the frozen level's name. */
 export interface CheckSheetRow { workbookId: string; parentId: string; childId: string; sheetId: string; attempt: number; day: number; snapshotId: string }
 /** A stored sheet result (child_sheet_results). */
 export interface CheckResultRow { workbookId: string; parentId: string; childId: string; sheetId: string; attempt: number; result: "mastered" | "repeat" | "unknown" }
-/** The topic of a sheet in a frozen level, by the snapshot's name. `topicId` is the topic code, as the test names it ("3-11"). */
-export interface CheckSheetTopicRow { snapshotId: string; sheetId: string; levelId: string; topicId: string }
+/**
+ * The topic of a sheet in a frozen level, by the snapshot's name. `topicId` is the topic code in that snapshot ("3-11");
+ * `topicKey` is the topic's stable id (the snapshot item's key, bank_topics.id), the same in every freeze of the level.
+ */
+export interface CheckSheetTopicRow { snapshotId: string; sheetId: string; levelId: string; topicId: string; topicKey: string }
 
 export interface PlacementCheckInput {
   /** Test and team families (testAccountIds): left out of every count, row and question. */
@@ -128,7 +150,10 @@ export interface LevelRollup {
 export interface QuestionDisagreement {
   questionId: string;
   levelId: string;
+  /** The topic code the test used (the first in code order when freezes renumbered it). */
   topicId: string;
+  /** The topic's stable id, or null when only same-snapshot code matches were compared. */
+  topicKey: string | null;
   /** Children whose answer could be compared with their Week 1 marks on the topic. */
   compared: number;
   disagreements: number;
@@ -163,17 +188,46 @@ function ladderOf(topicId: string): number {
   return (parts && ladderPosition(parts.levelName)) ?? Number.MAX_SAFE_INTEGER;
 }
 
+type Started = CheckAttemptRow & { start: NonNullable<CheckAttemptRow["start"]> };
+
+/** A child the check follows: the attempt that wrote the child's start and, once it is made, the Workbook 1 built from it. */
+export interface PlacementAttribution { child: CheckChildRow; attempt: Started; book: CheckWorkbookRow | null }
+
 /**
- * The attempt whose start Workbook 1 was built from: the newest finished attempt with a start that finished before the
- * book was made, else the newest one with a start.
+ * Who placed which Workbook 1, from the persisted start decision (migration 20261205230338_workbook_start_once): the
+ * child's start row (child_bank_state) is written once, by the attempt whose `committedStart` is true, and Workbook 1 is
+ * built from that row. So a child's attempt is the committed one, never a report-only retake and never an attempt that
+ * finished after the book was made. A child with no committed attempt, or whose Workbook 1 no committed attempt placed
+ * (an unlinked book: a legacy start, or a start written another way), is left out: it moves no band and no question count.
+ * The loader uses this to read answers and Week 1 sheets only for these children. Test and team families never count.
  */
-function chosenAttempt(attempts: readonly CheckAttemptRow[], book: CheckWorkbookRow | undefined): CheckAttemptRow | null {
-  const started = attempts.filter((a) => a.start !== null).sort((a, b) => cmp(b.completedAt, a.completedAt) || cmp(a.attemptId, b.attemptId));
-  if (book) {
-    const before = started.find((a) => a.completedAt <= book.createdAt);
-    if (before) return before;
+export function placementAttributions(input: Pick<PlacementCheckInput, "excludedParentIds" | "children" | "attempts" | "workbooks">): Map<string, PlacementAttribution> {
+  const excluded = new Set(input.excludedParentIds);
+  const children = new Map(input.children.filter((c) => !excluded.has(c.parentId)).map((c) => [c.childId, c]));
+  // The committed attempt of each child and family. There is at most one (the first write wins); the earliest wins if not.
+  const committed = new Map<string, Started>();
+  for (const a of input.attempts) {
+    const child = children.get(a.childId);
+    if (!child || excluded.has(a.parentId) || a.parentId !== child.parentId || a.committedStart !== true || a.reportOnly || !a.start) continue;
+    const seen = committed.get(a.childId);
+    if (!seen || cmp(a.completedAt, seen.completedAt) < 0 || (a.completedAt === seen.completedAt && cmp(a.attemptId, seen.attemptId) < 0)) {
+      committed.set(a.childId, a as Started);
+    }
   }
-  return started[0] ?? null;
+  // A child's Workbook 1: the oldest v2 book number 1 of that child and family (there is one; the oldest wins if not).
+  const books = new Map<string, CheckWorkbookRow>();
+  for (const w of input.workbooks.filter((b) => !excluded.has(b.parentId)).sort((a, b) => cmp(a.createdAt, b.createdAt) || cmp(a.workbookId, b.workbookId))) {
+    const child = children.get(w.childId);
+    if (child && child.parentId === w.parentId && !books.has(w.childId)) books.set(w.childId, w);
+  }
+  const out = new Map<string, PlacementAttribution>();
+  for (const [childId, attempt] of [...committed].sort(([a], [b]) => cmp(a, b))) {
+    const book = books.get(childId) ?? null;
+    // A book made before the committed attempt finished was not built from its start: unlinked, left out.
+    if (book && cmp(attempt.completedAt, book.createdAt) > 0) continue;
+    out.set(childId, { child: children.get(childId)!, attempt, book });
+  }
+  return out;
 }
 
 /** The whole check. Order-independent: every list is sorted on its own keys, whatever order the rows came in. */
@@ -181,18 +235,6 @@ export function buildPlacementCheck(input: PlacementCheckInput, config: Placemen
   const excluded = new Set(input.excludedParentIds);
   const real = <T extends { parentId: string }>(rows: readonly T[]) => rows.filter((r) => !excluded.has(r.parentId));
 
-  const children = new Map(real(input.children).map((c) => [c.childId, c]));
-  const attemptsByChild = new Map<string, CheckAttemptRow[]>();
-  for (const a of real(input.attempts)) {
-    if (!children.has(a.childId)) continue;
-    attemptsByChild.set(a.childId, [...(attemptsByChild.get(a.childId) ?? []), a]);
-  }
-  // A child's Workbook 1: the oldest v2 book number 1 of that child and family (there is one; the oldest wins if not).
-  const books = new Map<string, CheckWorkbookRow>();
-  for (const w of [...real(input.workbooks)].sort((a, b) => cmp(a.createdAt, b.createdAt) || cmp(a.workbookId, b.workbookId))) {
-    const child = children.get(w.childId);
-    if (child && child.parentId === w.parentId && !books.has(w.childId)) books.set(w.childId, w);
-  }
   const results = new Map(real(input.results).map((r) => [key(r.workbookId, r.sheetId, r.attempt), r]));
   const topics = new Map(input.sheetTopics.map((t) => [key(t.snapshotId, t.sheetId), t]));
   const sheetsByBook = new Map<string, CheckSheetRow[]>();
@@ -205,15 +247,18 @@ export function buildPlacementCheck(input: PlacementCheckInput, config: Placemen
 
   const rows: ChildPlacementCheck[] = [];
   const questions = new Map<string, QuestionDisagreement>();
-  for (const [childId, attempts] of attemptsByChild) {
-    const child = children.get(childId)!;
-    const book = books.get(childId);
-    const attempt = chosenAttempt(attempts.filter((a) => a.parentId === child.parentId), book);
-    if (!attempt || !attempt.start) continue;
-    const week1 = book && book.parentId === child.parentId ? (sheetsByBook.get(book.workbookId) ?? []).filter((s) => s.childId === childId && s.parentId === child.parentId) : [];
+  for (const [childId, { child, attempt, book }] of placementAttributions(input)) {
+    const week1 = book ? (sheetsByBook.get(book.workbookId) ?? []).filter((s) => s.childId === childId && s.parentId === child.parentId) : [];
     let marked = 0, mastered = 0;
-    // Per topic: the marked and mastered Week 1 sheets, by "level id, topic code".
+    // Per topic, the marked and mastered Week 1 sheets: by the topic's stable id ("level id, topic key"), which every
+    // freeze of the level keeps, and by the code within one snapshot ("snapshot, level id, topic code") for the fallback.
     const byTopic = new Map<string, { marked: number; mastered: number }>();
+    const add = (k: string, isMastered: boolean) => {
+      const t = byTopic.get(k) ?? { marked: 0, mastered: 0 };
+      t.marked += 1;
+      if (isMastered) t.mastered += 1;
+      byTopic.set(k, t);
+    };
     for (const s of week1) {
       const r = results.get(key(s.workbookId, s.sheetId, 1));
       if (!r || r.result === "unknown" || r.childId !== childId || r.parentId !== child.parentId) continue;
@@ -221,10 +266,8 @@ export function buildPlacementCheck(input: PlacementCheckInput, config: Placemen
       if (r.result === "mastered") mastered += 1;
       const topic = topics.get(key(s.snapshotId, s.sheetId));
       if (!topic) continue;
-      const t = byTopic.get(key(topic.levelId, topic.topicId)) ?? { marked: 0, mastered: 0 };
-      t.marked += 1;
-      if (r.result === "mastered") t.mastered += 1;
-      byTopic.set(key(topic.levelId, topic.topicId), t);
+      add(key("id", topic.levelId, topic.topicKey), r.result === "mastered");
+      add(key("code", topic.snapshotId, topic.levelId, topic.topicId), r.result === "mastered");
     }
     const band = book ? placementBand(mastered, marked, config) : "pending";
     rows.push({
@@ -234,14 +277,22 @@ export function buildPlacementCheck(input: PlacementCheckInput, config: Placemen
       band, pending: band !== "pending" ? null : book ? "few_marks" : "no_workbook",
     });
 
-    // The test's answers against the child's own Week 1 marks on the same topic.
+    // The test's answers against the child's own Week 1 marks on the same topic: by stable topic id when the attempt's
+    // pinned snapshot resolved it, else by code only against sheets of that very snapshot. A code alone never matches
+    // across freezes, where it can name another topic.
+    if (!book) continue;
     for (const answer of answersByAttempt.get(attempt.attemptId) ?? []) {
-      const t = byTopic.get(key(answer.levelId, answer.topicId));
+      const t = answer.topicKey !== null ? byTopic.get(key("id", answer.levelId, answer.topicKey))
+        : answer.snapshotName !== null ? byTopic.get(key("code", answer.snapshotName, answer.levelId, answer.topicId)) : undefined;
       if (!t || t.marked < config.minMarkedTopicSheets) continue;
       const topicBand = bandOf(t.mastered, t.marked, config);
       const q = questions.get(key(answer.levelId, answer.questionId)) ?? {
-        questionId: answer.questionId, levelId: answer.levelId, topicId: answer.topicId, compared: 0, disagreements: 0, wrongButBreezed: 0, rightButStruggled: 0, rate: 0,
+        questionId: answer.questionId, levelId: answer.levelId, topicId: answer.topicId, topicKey: answer.topicKey,
+        compared: 0, disagreements: 0, wrongButBreezed: 0, rightButStruggled: 0, rate: 0,
       };
+      // Whatever order the rows came in: the first code in code order, and a stable id once any answer had one.
+      if (cmp(answer.topicId, q.topicId) < 0) q.topicId = answer.topicId;
+      if (answer.topicKey !== null && (q.topicKey === null || cmp(answer.topicKey, q.topicKey) < 0)) q.topicKey = answer.topicKey;
       q.compared += 1;
       if (!answer.right && topicBand === "too_low") { q.disagreements += 1; q.wrongButBreezed += 1; }
       if (answer.right && topicBand === "too_high") { q.disagreements += 1; q.rightButStruggled += 1; }

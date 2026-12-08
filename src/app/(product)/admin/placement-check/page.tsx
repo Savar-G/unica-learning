@@ -14,6 +14,9 @@ export default async function PlacementCheckPage() {
   const load = await loadPlacementCheck(admin);
   return <AdminFrame email={admin.email} title="Placement check"
     lead="Did the placement test start each child in the right place? Each child's start against their first tries on Workbook 1's first week. Test and team families are left out.">
-    {load.ok ? <PlacementCheckView check={load.check} /> : <p role="alert" className="adm-empty">The placement check cannot be read right now. Try again later.</p>}
+    {load.ok ? <PlacementCheckView check={load.check} />
+      : load.reason === "exclusions_unverified"
+        ? <p role="alert" className="adm-empty">The placement check is not shown: the list of team families could not be checked, so team families might be counted. Try again later.</p>
+        : <p role="alert" className="adm-empty">The placement check cannot be read right now. Try again later.</p>}
   </AdminFrame>;
 }

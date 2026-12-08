@@ -66,6 +66,7 @@ export function PlacementCheckView({ check }: { check: PlacementCheck }) {
             <td><details className="adm-tech"><summary>Technical details</summary>
               <p>Question: {q.questionId}</p>
               <p>Level: {q.levelId}</p>
+              {q.topicKey && <p>Topic id: {q.topicKey}</p>}
             </details></td>
           </tr>)}
         </Table>

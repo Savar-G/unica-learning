@@ -33,18 +33,18 @@ function populated(): Input {
   const kids = [["c1", "Ava", 4, 0], ["c2", "Ben", 1, 3], ["c3", "Cy", 3, 1]] as const;
   for (const [childId, name, mastered, repeat] of kids) {
     input.children.push({ childId, parentId: REAL, name });
-    input.attempts.push({ attemptId: `att-${childId}`, parentId: REAL, childId, completedAt: "2026-11-20T18:00:00.000Z", start: { levelId: "lvl-3", topicId: "3-4" }, workingLevel: "3" });
+    input.attempts.push({ attemptId: `att-${childId}`, parentId: REAL, childId, completedAt: "2026-11-20T18:00:00.000Z", start: { levelId: "lvl-3", topicId: "3-4" }, workingLevel: "3", reportOnly: false, committedStart: true });
     input.workbooks.push({ workbookId: `wb-${childId}`, parentId: REAL, childId, createdAt: "2026-11-21T00:00:00.000Z" });
     for (let i = 0; i < mastered + repeat; i++) {
       const sheetId = `${childId}-s${i}`;
       input.sheets.push({ workbookId: `wb-${childId}`, parentId: REAL, childId, sheetId, attempt: 1, day: 1 + (i % 5), snapshotId: "level-3-v1" });
       input.results.push({ workbookId: `wb-${childId}`, parentId: REAL, childId, sheetId, attempt: 1, result: i < mastered ? "mastered" : "repeat" });
-      input.sheetTopics.push({ snapshotId: "level-3-v1", sheetId, levelId: "lvl-3", topicId: "3-4" });
+      input.sheetTopics.push({ snapshotId: "level-3-v1", sheetId, levelId: "lvl-3", topicId: "3-4", topicKey: "topic-fractions" });
     }
   }
-  input.answers.push({ attemptId: "att-c1", questionId: "q-secret-id-17", levelId: "lvl-3", topicId: "3-4", right: false });
+  input.answers.push({ attemptId: "att-c1", questionId: "q-secret-id-17", levelId: "lvl-3", topicId: "3-4", right: false, topicKey: "topic-fractions", snapshotName: "level-3-test-v1" });
   input.children.push({ childId: "c4", parentId: REAL, name: "Di" });
-  input.attempts.push({ attemptId: "att-c4", parentId: REAL, childId: "c4", completedAt: "2026-11-25T18:00:00.000Z", start: { levelId: "lvl-5", topicId: "5-2" }, workingLevel: null });
+  input.attempts.push({ attemptId: "att-c4", parentId: REAL, childId: "c4", completedAt: "2026-11-25T18:00:00.000Z", start: { levelId: "lvl-5", topicId: "5-2" }, workingLevel: null, reportOnly: false, committedStart: true });
   return input;
 }
 
@@ -80,12 +80,20 @@ describe("the placement check page", () => {
     expect(t).toContain("Test questions that disagree with Workbook 1");
     // The question id sits in the closed technical details, beside its topic and counts.
     expect(html).toMatch(/<details class="adm-tech"><summary>Technical details<\/summary><p>Question: q-secret-id-17<\/p>/);
+    expect(html).toContain("<p>Topic id: topic-fractions</p>");
     expect(html).toContain('href="/admin/children/c1"');
   });
 
   it("says so when the check cannot be read", async () => {
     state.load = { ok: false, reason: "unavailable" };
     expect(text(await render())).toContain("The placement check cannot be read right now.");
+  });
+
+  it("refuses to show numbers when the team family list fails its check", async () => {
+    state.load = { ok: false, reason: "exclusions_unverified" };
+    const html = await render();
+    expect(text(html)).toContain("The placement check is not shown: the list of team families could not be checked");
+    expect(html).not.toContain("<table");
   });
 
   it("never polls: no client code, timers or refreshes", () => {
