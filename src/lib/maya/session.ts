@@ -83,6 +83,7 @@ import { exactSafe, mathOnly, wordsOf } from "./math-vocab";
 import { answersOwnQuestion, askedStep, doneReply, yesReply } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
 import { transferPackage } from "./transfer";
+import type { StepEntryTarget } from "./step-entry";
 import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
 import { checkedExchangePlan, childExchangePlan, deliverExchange, exchangeDelivery, helpUnconfirmed, leadsWithBoard, matchesRegroupingInstruction, recordRegroupingSupport, regroupingReversal, sessionScopeReason, transferNow, transferOutcome } from "./checked-exchange-turns";
 import { asksWriteTotal, checkColumnClaims, claimPlaces, columnClaims, writesTotal } from "./column-claims";
@@ -592,6 +593,8 @@ export interface Session {
    */
   tutor?: { help: number; drawn: string[]; sent?: { batch: string; keys: string[] }[]; offer?: true; childFirst?: string[] };
   checkedExchange?: CheckedExchangeLesson;
+  /** The answer step cell the screen offers for the child's entry (UNI-392). No session plan sets it yet. */
+  stepEntry?: { offered: StepEntryTarget };
   checkedRoutine?: true;
   sensitiveHold?: true;
   unsafeRequestAt?: number;
