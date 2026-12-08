@@ -72,11 +72,14 @@ import type { TalkReviewResult } from "./talk-review";
 import { exactSafe, mathOnly, wordsOf } from "./math-vocab";
 import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type AskedRead } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
+import { pointedFollowUp, type SelectionProposal } from "./board-selection";
 import { transferPackage } from "./transfer";
 import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
 import { checkedExchangePlan, childExchangePlan, deliverExchange, exchangeDelivery, helpUnconfirmed, leadsWithBoard, matchesRegroupingInstruction, recordRegroupingSupport, regroupingReversal, sessionScopeReason, transferNow, transferOutcome } from "./checked-exchange-turns";
 import { asksWriteTotal, checkColumnClaims, claimPlaces, columnClaims, writesTotal } from "./column-claims";
 import { copiesStep } from "./copy-step";
+import { checkSelection, deliverSelection, pointedObject, rememberSelection, selectionRepeat, type BoardSelection } from "./board-selection-turns";
+export { boardSelectionProposal, pointedObject, selectedObject, selectionOffer, selectionRepeat, selectionSeen, type BoardSelection } from "./board-selection-turns";
 import { agreementClause, askedStep as askedOperationStep, bindingReview, checkedSubtractionQuestion, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
 import { placeDigitsSaid } from "./tutor-math";
 import { MATH_REVIEW_PROMPT_VERSION, mathReviewsOf, type MathReview, type MathReviewInput } from "./math-review";
@@ -201,6 +204,7 @@ export type SessionEvent =
    * starts REPAIR_MAYA.
    */
   | { type: "maya_said"; at: number; text: string; approvedTurn?: number }
+  | { type: "selection_repeat"; at: number; proposal: SelectionProposal }
   /** The question's math turned out not to be trustworthy during the call. */
   | { type: "content_problem"; at: number; detail: string }
   /** The connection or a service failed: the call ends. */
@@ -584,6 +588,10 @@ export interface Session {
    */
   tutor?: { help: number; drawn: string[]; sent?: { batch: string; keys: string[] }[]; offer?: true; childFirst?: string[] };
   checkedExchange?: CheckedExchangeLesson;
+  /** #1152: the child's recent board selections, newest last. Selection is context only and never earns credit. */
+  boardSelections?: BoardSelection[];
+  /** #1152: every handled tap id, including silent repeats, for the life of the call. */
+  boardSelectionIds?: string[];
   checkedRoutine?: true;
   sensitiveHold?: true;
   unsafeRequestAt?: number;
@@ -1852,6 +1860,12 @@ export function step(session: Session, event: SessionEvent): StepResult {
       break;
     case "safety":
       break;
+    case "selection_repeat": {
+      const checked = checkSelection(s, event.proposal);
+      if (!checked || !selectionRepeat(s, checked)) return refuse(session, "invalid_event", "No repeated stale selection is due.");
+      rememberSelection(s, checked.target.selectionId);
+      break;
+    }
     case "help":
       if (!ASSISTANCE.includes(event.assistance)) return refuse(session, "invalid_event", "A help event needs a known help kind.");
       if (!s.outcome && !s.assistance.includes(event.assistance)) s.assistance.push(event.assistance);
@@ -1904,6 +1918,10 @@ export function step(session: Session, event: SessionEvent): StepResult {
           return refuse(s, "act_not_allowed", "No matching checked exchange is due.");
         }
         return deliverExchange(s, plan, effects);
+      }
+      if (event.fallback && isObject(event.proposal) && event.proposal.boardSelection === 1) {
+        const checked = checkSelection(s, event.proposal);
+        return checked ? deliverSelection(s, checked, effects) : refuse(s, "act_not_allowed", "No matching board selection is due.");
       }
       if (shape) return { session: s, effects, refusal: { code: "invalid_proposal", reason: shape, allowed: (gate(s, {}) ?? actsNow(s, {}, false)).acts } };
       {
@@ -5961,8 +5979,11 @@ function proposeTutor(base: Session, out: ModelOutput, effects: Effect[], review
   // After streamed words tell a step, ask the next open step. Otherwise preserve the question the child missed.
   const stated = sent.length ? stepsStated(pkg, sent) : [];
   const done = [...new Set([...s.done, ...stated])];
+  const pointed = base.checkedRoutine && stance === "none" && !progress && base.turn && !base.turn.uncertain &&
+    !hasTranscriptAlternatives(base) ? pointedObject(base) : undefined;
+  const aboutPointed = pointed && base.turn ? pointedFollowUp(pointed, base.turn.text).join(" ") : "";
   const honest = endNow === "yes" ? TUTOR_GOODBYE_YES : endNow === "no" ? TUTOR_GOODBYE : base.checkedRoutine && s.solved === null
-    ? checkedSubtractionQuestion(pkg, done, stance === "wrong" ? "Not quite." : progress ? "That's right." : null,
+    ? (aboutPointed ? `${aboutPointed} ` : "") + checkedSubtractionQuestion(pkg, done, stance === "wrong" ? "Not quite." : progress ? "That's right." : null,
       !!base.turn && (ASKS_TUTOR.test(base.turn.text) || /\b(?:regroup|borrow|exchange|trade)\b/i.test(base.turn.text) || saysStuck(base.turn.text)))
     : tutorFallbackText(pkg, done, s.solved !== null, stated.length ? null : openAsked(base));
   // A continuation supplies only the rest; its checks still read the fixed sentences and the rest together.

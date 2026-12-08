@@ -23,16 +23,18 @@ import type { Batch } from "@/lib/board";
 import type { FinishOptions } from "@/lib/maya-text";
 import type { VoiceCall, VoiceSay, VoiceTurn } from "@/lib/maya-call";
 import { sameExchangeTarget, type ExchangeTarget } from "@/lib/maya/checked-exchange";
+import type { SelectionTarget } from "@/lib/maya/board-selection";
 import { childExchangeTarget } from "@/lib/maya/session";
 import { speechWords, type SpeechScope } from "@/lib/board-speech";
 import { CuePlaybackOutput } from "./cue-playback";
-import { earlyRest, type EarlyRest } from "./early-speech";
+import { unsaid, unsaidRest } from "./unsaid";
+import { BoardTaps } from "./board-taps";
 import { voiceDisconnectReason } from "@/lib/maya-voice-close-reason";
 import { telemetry, type CloseEntry, type CloseProbe, type UtteranceKind } from "./telemetry";
 import type { SilentSpeech } from "./speech-audio";
 import { VOICE_METER_TICK_MS } from "@/lib/maya-spend";
 import { monitorProduct } from "@/lib/product-monitoring";
-import { limitsOf, sentencesOf } from "@/lib/maya";
+import { limitsOf } from "@/lib/maya";
 import { asksForNumber, BOARD_CLOSE_SETTLE_MS, CONNECTION_RENEW_MS, endsInOpenNumber, GREETING_ID, nextTickAt, openingAsksForNumber, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS } from "@/lib/maya-voice";
 import { ACK_HOLD_LIMIT_MS, ACK_LIMIT_MS, ACK_NOT_STREAMED_MS, nextAcknowledgement } from "@/lib/maya-voice-ack";
 import { heardMarks, TurnClock, type AckSkip, type FinalMark, type TurnOutcome } from "./turn-timing";
@@ -94,6 +96,7 @@ export class VoiceCallRun {
   private owedBatches: Batch[] = [];
   /** Words (transcripts, interim or final) the speech-to-text gave so far, and who waits for the next one. */
   private wordCount = 0;
+  private readonly taps: BoardTaps;
   private wordWaiter: (() => void) | null = null;
   /** The speech-to-text now waits the longer limit, because Maya asked for a number. */
   private numberWait = false;
@@ -123,6 +126,12 @@ export class VoiceCallRun {
     this.agent.requireSpokenCues = scope => this.exchangeScope?.scope.generation === scope.generation;
     this.agent.utteranceOwner = () => this.speeches.owner();
     call.onGuidance(turn => this.guidanceNow(turn));
+    this.taps = new BoardTaps({ call, session, open: () => this.childHere && !this.finishing && !this.deadlineFinish,
+      board: () => this.options.board, speech: () => this.speech, busy: () => !!(this.exchangeAdmission || this.exchangeBoard),
+      marks: () => ({ generation: this.generation, replies: this.replies, words: this.wordCount }),
+      admit: () => this.admitTap(), promptStop: () => this.promptStop(),
+      sayFirst: (turns, current) => this.sayFirst(null, turns, { current }),
+      notify: () => this.options.notify({ revision: this.call.revision, segment: this.segment, ended: false }) });
     // The controller's prepared-reply decisions (optional: an older call has no setter, and selection stays unreported).
     // The registry is captured now, so a late callback never logs into a replacement call's registry. A failing setter,
     // listener or log never reaches the call.
@@ -398,7 +407,7 @@ export class VoiceCallRun {
     // The finished turn is the accepted output of a reply that did not stream: its first sentence (streamed ones came earlier).
     if (turns.some(t => t.say.length)) telemetry().sentence(pace.turnId, 0, "turn_end");
     // The guidance went out on its own, and this turn's marks with it. What is left is the close.
-    if (pace.guided) return this.sayFirst(null, this.unsaid(pace, turns));
+    if (pace.guided) return this.sayFirst(null, unsaid(this.call, pace, turns));
     pace.clock.ready(timeOf(turns));
     // Sentences went out before the turn was done: the rest follows them (D-341).
     if (pace.early.said.length) return this.finishEarly(pace, turns);
@@ -547,26 +556,6 @@ export class VoiceCallRun {
   }
 
   /**
-   * The turns with the sentences already said left out, and their cues moved (./early-speech.ts). A finished turn that
-   * does not start with them is logged, with counts only (logs hold no words), and the rest is said from where they
-   * differ. Each sentence said early is matched once.
-   */
-  private unsaidRest(pace: TurnPace | null, turns: VoiceTurn[]): EarlyRest {
-    const early = pace?.early;
-    if (!early?.unmatched.length) return earlyRest(turns, []);
-    const rest = earlyRest(turns, early.unmatched);
-    if ((rest.differ || rest.unmatched.length) && !this.call.lost) {
-      console.warn("[maya voice] streamed words differ from the saved turn", this.call.id, { said: early.said.length, unmatched: rest.unmatched.length, turnSentences: turns.flatMap(t => t.say.flatMap(sentencesOf)).length });
-    }
-    early.unmatched.length = 0;
-    return rest;
-  }
-
-  private unsaid(pace: TurnPace | null, turns: VoiceTurn[]): VoiceTurn[] {
-    return pace?.early.unmatched.length ? this.unsaidRest(pace, turns).turns : turns;
-  }
-
-  /**
    * The rest of a turn whose first sentences were said early. With no board batch it joins their speech (the same empty
    * plan), so there is no gap. With batches, a new plan would take their audio, so the rest is speech B of its own after
    * they have played: its plan holds the turn's batches, each cue moved back by the words already said (a cue inside
@@ -575,7 +564,7 @@ export class VoiceCallRun {
    */
   private async finishEarly(pace: TurnPace, all: VoiceTurn[]) {
     const early = pace.early;
-    const { turns, cues: shifted } = this.unsaidRest(pace, all);
+    const { turns, cues: shifted } = unsaidRest(this.call, pace, all);
     const rest = turns.flatMap(t => t.say).join(" ");
     const owns = () => this.pace === pace && pace.generation === this.generation && this.childHere && !this.finishing && !early.speech?.interrupted && !pace.guided;
     const done = () => { early.open = false; if (pace.measured) this.closeTurn(pace, "answered"); };
@@ -636,7 +625,7 @@ export class VoiceCallRun {
       pace.early.waiting.length = 0;
       pace.early.open = false;
     }
-    void this.sayFirst(pace, this.unsaid(pace, [turn])).catch(() => this.finish({ detail: "the safety guidance failed" }));
+    void this.sayFirst(pace, unsaid(this.call, pace, [turn])).catch(() => this.finish({ detail: "the safety guidance failed" }));
     // The reply is stopped, and its stream must not stay open for the close call.
     pace?.end();
   }
@@ -647,6 +636,10 @@ export class VoiceCallRun {
    * marks of this turn are already taken.
    */
   private async sayFirst(pace: TurnPace | null, turns: VoiceTurn[], options: { current?: () => boolean; repeatedGuidance?: boolean } = {}) {
+    return this.taps.counted(() => this.sayFirstCounted(pace, turns, options));
+  }
+
+  private async sayFirstCounted(pace: TurnPace | null, turns: VoiceTurn[], options: { current?: () => boolean; repeatedGuidance?: boolean }) {
     const guidance = turns.findLast(t => t.guidance)?.guidance;
     const repeated = options.repeatedGuidance ?? false;
     if (guidance && this.call.guidancePlayback) {
@@ -1266,14 +1259,8 @@ export class VoiceCallRun {
     const generation = this.generation;
     const replies = this.replies;
     const words = this.wordCount;
-    const prompt = { scope: this.boardScope, speech: this.speech, pace: this.pace };
-    let settled!: () => void;
-    const admission = new Promise<void>((resolve) => { settled = resolve; });
-    this.exchangeAdmission = admission;
-    const release = () => {
-      if (this.exchangeAdmission === admission) this.exchangeAdmission = null;
-      settled();
-    };
+    const stopPrompt = this.promptStop();
+    const release = this.admitTap();
     try {
       const state = this.call.session;
       if (sameExchangeTarget(childExchangeTarget(state), target) &&
@@ -1281,14 +1268,7 @@ export class VoiceCallRun {
         await this.options.board.settled();
       }
       if (this.finishing || this.deadlineFinish || !this.childHere || generation !== this.generation) return "stale";
-      const turn = await this.call.exchange(target, () => {
-        if (prompt.scope) this.stopBoard(prompt.scope);
-        prompt.pace?.handle?.interrupt(true);
-        prompt.pace?.early.speech?.interrupt(true);
-        prompt.pace?.end();
-        this.closeTurn(prompt.pace);
-        if (prompt.speech && !prompt.speech.interrupted) prompt.speech.interrupt(true);
-      });
+      const turn = await this.call.exchange(target, stopPrompt);
       if (!turn || this.finishing || this.deadlineFinish || !this.childHere || generation !== this.generation) return "stale";
       const batch = turn.exchangeTurnId ? turn.boardCues?.[0]?.batch : undefined;
       if (batch && !this.call.session.safety.flagged) {
@@ -1309,6 +1289,33 @@ export class VoiceCallRun {
       release();
     }
   }
+
+  /** A child's board action is admitted alone: holds `exchangeAdmission` until the returned release. */
+  private admitTap(): () => void {
+    let settled!: () => void;
+    const admission = new Promise<void>((resolve) => { settled = resolve; });
+    this.exchangeAdmission = admission;
+    return () => {
+      if (this.exchangeAdmission === admission) this.exchangeAdmission = null;
+      settled();
+    };
+  }
+
+  /** Captures what Maya says or draws now; the returned stop ends it (an admitted board action replaces it). */
+  private promptStop(): () => void {
+    const prompt = { scope: this.boardScope, speech: this.speech, pace: this.pace };
+    return () => {
+      if (prompt.scope) this.stopBoard(prompt.scope);
+      prompt.pace?.handle?.interrupt(true);
+      prompt.pace?.early.speech?.interrupt(true);
+      prompt.pace?.end();
+      this.closeTurn(prompt.pace);
+      if (prompt.speech && !prompt.speech.interrupted) prompt.speech.interrupt(true);
+    };
+  }
+
+  /** #1152: the child pointed to a board object (./board-taps.ts; it also counts sayFirst, which a stale tap waits out). */
+  select(target: SelectionTarget) { return this.taps.select(target); }
 
   workerShutdown() { return this.finish({ detail: "the voice worker stopped" }, false, "worker_shutdown"); }
 

@@ -396,9 +396,11 @@ function transferFor(s: Session): TransferOperands | null {
 }
 
 function transferOfferPending(s: Session): boolean {
-  // A patient line ("Take your time.") or a silence check-in keeps the offer open: neither asks anything new.
-  const last = s.turns.findLast((turn) => turn.speaker === "maya" && turn.act !== "wait" && turn.act !== "check_in");
-  return s.checkedExchange?.transfer?.state === "offered" && s.lastResult === "right" && !!last?.text.endsWith(TRANSFER_OFFER);
+  if (s.checkedExchange?.transfer?.state !== "offered" || s.lastResult !== "right") return false;
+  // Patient lines, check-ins and stale taps keep the last teaching question open.
+  const last = s.turns.findLast((turn, index) => turn.speaker === "maya" && turn.act !== "wait" && turn.act !== "check_in" &&
+    !s.boardSelections?.some((selection) => selection.mayaTurn === index && selection.result !== "answer"));
+  return !!last?.text.endsWith(TRANSFER_OFFER);
 }
 
 /** A yes starts the related question; a no closes the call as before. Any other reply keeps the existing path. */
