@@ -161,6 +161,8 @@ const MAX_TYPED = 999;
 export const MAX_FACT_ANSWERS = 600;
 const MAX_SECONDS = 600;
 const MAX_LATE_MS = 10_000;
+/** The longest facts step a stored result can hold (factsResultOf: elapsedMs <= seconds * 1000). The timing summary's SQL cap. */
+export const MAX_FACTS_ELAPSED_MS = MAX_SECONDS * 1000;
 /** A rules version: short plain text (no quote or backslash, so a stored step's text holds no key inside a string). */
 const VERSION = /^[0-9A-Za-z.-]{1,32}$/;
 

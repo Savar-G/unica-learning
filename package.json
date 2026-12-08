@@ -26,6 +26,7 @@
     "area-levels:check": "node scripts/area-level-check.mjs",
     "assessment:bars": "node scripts/assessment-bars.mjs",
     "assessment:bars:export": "node scripts/assessment-bars-export-ladder.mjs",
+    "assessment:timing": "node scripts/assessment-timing.mjs",
     "maya:text": "node scripts/maya-text.mjs",
     "maya:demo-child": "node scripts/maya-demo-child.mjs",
     "maya:practice": "node scripts/maya-practice.mjs",
