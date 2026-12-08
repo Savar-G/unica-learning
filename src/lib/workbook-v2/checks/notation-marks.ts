@@ -50,12 +50,33 @@ type Place =
   | { kind: "power"; part: "base" | "exponent" }
   | { kind: "limit" | "integral"; part: "all" };
 type Part = Place & { node: number; text: string };
-interface Mark { mark: string; in: readonly Part[] }
+/** A mark, the nodes that it is a part of, and the math style that Typst sets it in. */
+interface Mark { mark: string; in: readonly Part[]; style: MathStyle }
 
-/** The marks that the notation must draw, in their order, each with the nodes that it is a part of. */
-function marksOf(n: Notation, around: readonly Part[], count = { nodes: 0 }): Mark[] {
-  const within = (at: readonly Part[], ...parts: (Notation | string | null)[]) => parts.flatMap((p) => (p === null ? [] : typeof p === "string" ? plain(p).map((mark) => ({ mark, in: at })) : marksOf(p, at, count)));
-  const all = (...parts: (Notation | string | null)[]) => within(around, ...parts);
+/**
+ * The math styles of TeX and Typst, from the largest: display, text, script and script of script. Notation alone on its
+ * line (math ink) starts in display, and notation in the line of a flow in text.
+ */
+export type MathStyle = 0 | 1 | 2 | 3;
+export const DISPLAY: MathStyle = 0;
+export const TEXT: MathStyle = 1;
+/**
+ * The size of a character of each style, as a part of the size of its role: the ScriptPercentScaleDown (70) and the
+ * ScriptScriptPercentScaleDown (55) of the MATH table of STIX Two Math. The pinned Typst sets an exponent of 18 points in
+ * 12.6 points and the index of a root in 9.9.
+ */
+const STYLE_SCALE: Readonly<Record<MathStyle, number>> = { 0: 1, 1: 1, 2: 0.7, 3: 0.55 };
+/** The style of the top and the bottom of a stacked fraction: one step smaller, so display gives text. */
+const fractionStyle = (style: MathStyle): MathStyle => (style === 0 ? 1 : style === 1 ? 2 : 3);
+/** The style of what is above or below a mark (an exponent, a limit): script, or script of script inside a script. */
+const scriptStyle = (style: MathStyle): MathStyle => (style <= 1 ? 2 : 3);
+/** The index of a root is always in the script of script. */
+const INDEX_STYLE: MathStyle = 3;
+
+/** The marks that the notation must draw, in their order, each with the nodes that it is a part of and its style. */
+function marksOf(n: Notation, around: readonly Part[], style: MathStyle, count = { nodes: 0 }): Mark[] {
+  const within = (at: readonly Part[], as: MathStyle, ...parts: (Notation | string | null)[]) => parts.flatMap((p) => (p === null ? [] : typeof p === "string" ? plain(p).map((mark) => ({ mark, in: at, style: as })) : marksOf(p, at, as, count)));
+  const all = (...parts: (Notation | string | null)[]) => within(around, style, ...parts);
   /** A function that gives the parts of this node, which gets its number here. */
   const parts = () => {
     const node = count.nodes++;
@@ -63,7 +84,8 @@ function marksOf(n: Notation, around: readonly Part[], count = { nodes: 0 }): Ma
   };
   const stacked = (top: Notation, bottom: Notation): Mark[] => {
     const of = parts();
-    return [...marksOf(top, of({ kind: "fraction", part: "top" }), count), ...marksOf(bottom, of({ kind: "fraction", part: "bottom" }), count), { mark: BAR, in: of({ kind: "fraction", part: "bar" }) }];
+    const smaller = fractionStyle(style);
+    return [...marksOf(top, of({ kind: "fraction", part: "top" }), smaller, count), ...marksOf(bottom, of({ kind: "fraction", part: "bottom" }), smaller, count), { mark: BAR, in: of({ kind: "fraction", part: "bar" }), style }];
   };
   switch (n.kind) {
     case "num": return all(n.text);
@@ -75,21 +97,27 @@ function marksOf(n: Notation, around: readonly Part[], count = { nodes: 0 }): Ma
     case "mixed": return [...all(n.whole), ...stacked(n.num, n.den)];
     case "power": {
       const of = parts();
-      return [...marksOf(n.base, of({ kind: "power", part: "base" }), count), ...marksOf(n.exponent, of({ kind: "power", part: "exponent" }), count)];
+      return [...marksOf(n.base, of({ kind: "power", part: "base" }), style, count), ...marksOf(n.exponent, of({ kind: "power", part: "exponent" }), scriptStyle(style), count)];
     }
     case "root": {
       const of = parts();
-      return [...within(of({ kind: "root", part: "index" }), n.index), ...within(of({ kind: "root", part: "sign" }), "√"), { mark: BAR, in: of({ kind: "root", part: "bar" }) }, ...marksOf(n.radicand, of({ kind: "root", part: "under" }), count)];
+      return [...within(of({ kind: "root", part: "index" }), INDEX_STYLE, n.index), ...within(of({ kind: "root", part: "sign" }), style, "√"), { mark: BAR, in: of({ kind: "root", part: "bar" }), style }, ...marksOf(n.radicand, of({ kind: "root", part: "under" }), style, count)];
     }
     case "abs": return all("|", n.body, "|");
     case "apply": return all(n.name, "(", ...n.args.flatMap((arg, i) => (i === 0 ? [arg] : [",", arg])), ")");
-    case "limit": return [...within(parts()({ kind: "limit", part: "all" }), "lim", n.variable, "→", n.to), ...all(n.body)];
-    case "integral": return [...within(parts()({ kind: "integral", part: "all" }), "∫", n.upper, n.lower), ...all(n.body, "d", n.variable)];
+    case "limit": {
+      const at = parts()({ kind: "limit", part: "all" });
+      return [...within(at, style, "lim"), ...within(at, scriptStyle(style), n.variable, "→", n.to), ...all(n.body)];
+    }
+    case "integral": {
+      const at = parts()({ kind: "integral", part: "all" });
+      return [...within(at, style, "∫"), ...within(at, scriptStyle(style), n.upper, n.lower), ...all(n.body, "d", n.variable)];
+    }
   }
 }
 
 /** The marks that the notation must draw, in their order. */
-export const notationMarks = (n: Notation): string[] => marksOf(n, []).map((m) => m.mark);
+export const notationMarks = (n: Notation): string[] => marksOf(n, [], DISPLAY).map((m) => m.mark);
 
 /** Signs that Typst makes taller by drawing pieces of them, one above the other, at one place on the line. */
 const PIECES = new Set(["|", "(", ")", "√"]);
@@ -348,8 +376,28 @@ function placeProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string |
  * What is wrong with a group of the PDF for its notation, as the end of a sentence that starts with the notation: other
  * marks, or parts of a fraction, a root or a power out of their places. Null when nothing is wrong.
  */
-export function notationProblem(notation: Notation, inks: readonly PdfInk[]): string | null {
-  const [asked, drawn] = [marksOf(notation, []), drawnOf(inks)];
+export function notationProblem(notation: Notation, inks: readonly PdfInk[], { size, style }: { size: number; style: MathStyle }): string | null {
+  const [asked, drawn] = [marksOf(notation, [], style), drawnOf(inks)];
   if (drawn.map((m) => m.mark).join("\n") !== asked.map((m) => m.mark).join("\n")) return `as ${showMarks(drawn.map((m) => m.mark))} and it must draw ${showMarks(asked.map((m) => m.mark))}`;
-  return placeProblem(asked, drawn);
+  return sizeProblem(asked, drawn, size) ?? placeProblem(asked, drawn);
+}
+
+/**
+ * How far the size of a character of the math font may be from the size of its style. Typst writes the size of a font as
+ * a float of 32 bits: 0.7 of 16.5 points is 11.55 to within 0.000001 points.
+ */
+const SIZE_ROOM = 0.001;
+
+/**
+ * The first character that is not in the size of its style: the size of the role for a character on the line of the
+ * notation, 0.7 of it in a script (an exponent, a limit) and 0.55 in the script of a script (the index of a root). Each
+ * piece of a tall sign is in the size of the sign.
+ */
+function sizeProblem(asked: readonly Mark[], drawn: readonly Drawn[], size: number): string | null {
+  for (const [i, { mark, style }] of asked.entries()) {
+    const wanted = size * STYLE_SCALE[style];
+    const wrong = drawn[i].inks.find((ink) => ink.kind === "text" && !(Math.abs(ink.size - wanted) <= SIZE_ROOM));
+    if (wrong?.kind === "text") return `with "${mark}" in ${Math.round(wrong.size * 100) / 100} points where it must be ${Math.round(wanted * 100) / 100}`;
+  }
+  return null;
 }

@@ -1,5 +1,5 @@
 // The contract writer (UNI-141, architecture 10.5): turns a built v2 book into the rows that today's readers accept. Each
-// page gets its print contract (scan marks in image pixels at 150 dpi), each question its box, its printed regions and a
+// page gets its print contract (the four points of its scan layout in image pixels at 150 dpi), each question its box, its printed regions and a
 // copied question package, and each printed question its item answer row, the one authority for its answer. The
 // workbook's printed revision joins all of it, as for a v1 book. workbookProblem (the v1 store's check) checks the result,
 // with a larger cap on questions: the store pages its reads (src/lib/workbook-store.ts).
@@ -21,7 +21,7 @@ import { snapshotDayOf } from "@/lib/workbook-snapshot-day";
 import { ladderPosition, levelNumber } from "@/lib/workbook-v2-bank/level-names";
 import { allocationLevelName, itemsPerBookFor } from "./input";
 import type { BuiltBook } from "@/lib/workbook-v2/build/build-book";
-import { IMAGE_PIXELS_PER_INCH, PAPER, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, type BookItem, type PageModel, type Rect } from "@/lib/workbook-v2/contract";
+import { IMAGE_PIXELS_PER_INCH, PAPER, SCAN_LAYOUT_VERSION, SCAN_LAYOUTS, type BookItem, type PageModel, type Rect } from "@/lib/workbook-v2/contract";
 import { acceptedAnswerForms, ANSWER_RULES, storedAnswerValue } from "@/lib/workbook-v2/answer-kinds";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { answerKindOf, copiedPackage, promptOf } from "./package-copy";
@@ -52,15 +52,15 @@ export function boxOf(r: Rect) {
   return { x, y, width: right - x, height: bottom - y };
 }
 
+/**
+ * The four points of a page's contract, in image pixels. Layout 3 prints no marks (FigJam section 09): its points are the
+ * corners of its content box, where a calibration says the page stands. The scanner looks for no L shape there.
+ */
 function scanMarks(model: PageModel): PagePrintContract["marks"]["points"] {
-  const rect = (corner: string) => {
-    const region = model.regions.find((r) => r.role === "scan-mark" && r.id === `${model.id}/mark-${corner}`);
-    if (!region) throw new Error(`page ${model.id} has no scan mark ${corner}`);
-    return region.rect;
-  };
   const point = (x: number, y: number) => ({ x: milli(x * SCALE), y: milli(y * SCALE) });
-  const [tl, tr, br, bl] = SCAN_MARKS.map(rect);
-  return { tl: point(tl.x, tl.y), tr: point(tr.x + tr.w, tr.y), br: point(br.x + br.w, br.y + br.h), bl: point(bl.x, bl.y + bl.h) };
+  const { content: c } = SCAN_LAYOUTS[SCAN_LAYOUT_VERSION][model.side];
+  if (model.regions.some((r) => r.role === "scan-mark")) throw new Error(`page ${model.id} prints scan marks, and layout ${SCAN_LAYOUT_VERSION} has none`);
+  return { tl: point(c.x, c.y), tr: point(c.x + c.w, c.y), br: point(c.x + c.w, c.y + c.h), bl: point(c.x, c.y + c.h) };
 }
 
 /** The answer areas of a question, named by part, in image pixels. */
@@ -159,11 +159,11 @@ export function writeBook(built: BuiltBook, a: Allocation): WrittenBook {
     const dayStart = allocation.days.findIndex((d) => d === day) * 2;
     const printContract: PagePrintContract = {
       version: PRINT_CONTRACT_VERSION, workbookId, page: number, label: model.id, day, pageOfDay: i - dayStart + 1,
-      layout: { version: V2_SCAN_LAYOUT_VERSION, side: model.side },
+      layout: { version: SCAN_LAYOUT_VERSION, side: model.side },
       captures: model.captures.map((capture) => printedCapture(capture, model.size, size)),
       coordinates: {
         units: "image-px", origin: "top-left", x: "right", y: "down", orientation: "portrait", image: size,
-        content: printedPixels(SCAN_LAYOUTS[V2_SCAN_LAYOUT_VERSION][model.side].content, model.size, size),
+        content: printedPixels(SCAN_LAYOUTS[SCAN_LAYOUT_VERSION][model.side].content, model.size, size),
         cssPage: { width: PAPER.w, height: PAPER.h }, scale: { x: SCALE, y: SCALE },
       },
       marks: { anchor: "outer-corner", order: [...SCAN_MARKS], points: scanMarks(model) },

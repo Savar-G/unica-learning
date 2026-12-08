@@ -198,8 +198,8 @@ function levelBranch(source) {
   return found && found.getText(source).slice(0, 80);
 }
 
-/** What a drawing file may take from outside: its pages, the version that it is pinned to, and whether it reports. */
-const TYPST_GIVEN = ['json("pages.json")', "str(sys.version)", '"report" in sys.inputs'];
+/** What a drawing file may take from outside: its pages, the type tokens, the version that it is pinned to, and whether it reports. */
+const TYPST_GIVEN = ['json("pages.json")', 'json("tokens.json")', "str(sys.version)", '"report" in sys.inputs'];
 /** What depends on the time or the computer, or reads another file, or can make any of these from a text. */
 const TYPST_BANNED = /(?<![\w-])(datetime|sys|random|eval|read|json|csv|yaml|toml|xml|cbor|image|plugin|bibliography|import|include)(?![\w-])/;
 

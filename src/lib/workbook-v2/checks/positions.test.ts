@@ -56,7 +56,7 @@ describe("the text that the typesetter reports", () => {
     expect(checkTexts(pages, texts).join("\n")).toMatch(problem);
   });
 
-  const flow: PageModel = { ...pages[0], regions: [pages[0].regions[4], { ...pages[0].regions[5], ink: [{ kind: "flow", rect: pages[0].regions[5].rect, color: "black", tokens: [wordToken("Mia"), wordToken("hand-woven"), mathToken("5 + 5")], size: 12, weight: 400, leading: 4 }] }] };
+  const flow: PageModel = { ...pages[0], regions: [pages[0].regions[0], { ...pages[0].regions[1], ink: [{ kind: "flow", rect: pages[0].regions[1].rect, role: "body-large", tokens: [wordToken("Mia"), wordToken("hand-woven"), mathToken("5 + 5")] }] }] };
   it.each<[string, (all: DrawnText[]) => unknown, boolean]>([
     ["as the model says", () => {}, true],
     ["with a piece left out", (all) => all.splice(2, 1), false],

@@ -32,6 +32,19 @@ describe("a good snapshot", () => {
     expect(result.snapshot.sheets.get("column-multiplication-1")?.front.rows.map((r) => [r.id, r.items])).toEqual([["no-carry", 4], ["one-carry", 4]]);
   });
 
+  it("keeps the note of a side, with or without the row it comes after, and a side with none has none", () => {
+    const s = copy();
+    put(front(s), "note", { text: "Line up the ones first.", afterRow: 1 });
+    put(back(s), "note", { text: "Check each answer." });
+    const result = validateSnapshot(s);
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const sheet = result.snapshot.sheets.get("column-multiplication-1")!;
+    expect([sheet.front.note, sheet.back.note]).toEqual([{ text: "Line up the ones first.", afterRow: 1 }, { text: "Check each answer." }]);
+    const plain = validateSnapshot(copy());
+    if (!plain.ok) throw new Error(plain.problems.join("\n"));
+    expect(Object.hasOwn(plain.snapshot.sheets.get("column-multiplication-1")!.front, "note")).toBe(false);
+  });
+
   it("keeps the groups of its level and the builds-on links of its topics", () => {
     const s = copy();
     put(s.level, "groups", [{ keyTopic: 7 }, { keyTopic: 14 }, { keyTopic: 20 }]);
@@ -113,7 +126,8 @@ describe("a bad snapshot is refused, and the problem names the place", () => {
     ["a level name that is a word", (s) => { put(s.level, "name", "Mars"); put(s.topics[0], "code", "Mars-20"); }, 'The level: name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "Mars".'],
     ["a level name with a zero in front", (s) => { put(s.level, "name", "03"); put(s.topics[0], "code", "03-20"); }, 'The level: name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "03".'],
     ["a level name that is level 0", (s) => { put(s.level, "name", "0"); put(s.topics[0], "code", "0-20"); }, 'The level: name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "0".'],
-    ["an instruction that is too long", (s) => put(front(s), "instruction", "x".repeat(61)), 'Sheet "column-multiplication-1", front side: instruction has 61 characters and the limit is 60.'],
+    ["an instruction that is too long", (s) => put(front(s), "instruction", "x".repeat(81)), 'Sheet "column-multiplication-1", front side: instruction has 81 characters and the limit is 80.'],
+    ["an instruction wider than the content", (s) => put(front(s), "instruction", "W".repeat(60)), 'Sheet "column-multiplication-1", front side: the instruction does not fit on one line of the content.'],
     ["an empty instruction", (s) => put(front(s), "instruction", "  "), 'Sheet "column-multiplication-1", front side: instruction must be text with no space at its ends.'],
     ["an instruction on two lines", (s) => put(front(s), "instruction", "Multiply.\nThen check."), 'Sheet "column-multiplication-1", front side: instruction has a character that the fonts cannot print.'],
     ["a character that the fonts do not hold", (s) => put(s.topics[0], "title", "Multiplying 二"), 'Topic "topic-20": title has a character that the fonts cannot print.'],
@@ -122,6 +136,13 @@ describe("a bad snapshot is refused, and the problem names the place", () => {
     ["an id with a slash", (s) => put(s.sheets[0], "id", "a/b"), 'Sheet 1: id must use only small letters, digits and dashes.'],
     ["an unknown field on a sheet", (s) => put(s.sheets[0], "basis", "a made-up source"), 'Sheet "column-multiplication-1": unknown field "basis".'],
     ["an unknown field on a row", (s) => put(front(s).rows[0], "note", "x"), `${ROW}: unknown field "note".`],
+    ["a note that is too long", (s) => put(front(s), "note", { text: "x".repeat(201) }), 'Sheet "column-multiplication-1", front side, note: text has 201 characters and the limit is 200.'],
+    ["a note of three lines", (s) => put(front(s), "note", { text: "Look at the ones digit first and write it in the box. Then look at the tens digit, add any carry to it, and write the tens. Check the whole answer." }), 'Sheet "column-multiplication-1", front side, note: the words take more than 2 lines of the note panel of the template "columns-2x4".'],
+    ["a note with a word wider than its panel", (s) => put(front(s), "note", { text: "x".repeat(120) }), 'Sheet "column-multiplication-1", front side, note: the words take more than 2 lines of the note panel of the template "columns-2x4".'],
+    ["a note with no text", (s) => put(front(s), "note", { afterRow: 1 }), 'Sheet "column-multiplication-1", front side, note: text is missing.'],
+    ["a note after row 0", (s) => put(front(s), "note", { text: "Check.", afterRow: 0 }), 'Sheet "column-multiplication-1", front side, note: afterRow must be a whole number, 1 or more.'],
+    ["an unknown field on a note", (s) => put(front(s), "note", { text: "Check.", colour: "red" }), 'Sheet "column-multiplication-1", front side, note: unknown field "colour".'],
+    ["a note that is only text", (s) => put(front(s), "note", "Check."), 'Sheet "column-multiplication-1", front side, note: this must be an object.'],
     ["an unknown field at the top", (s) => put(s, "extra", 1), 'The snapshot: unknown field "extra".'],
     ["another format", (s) => put(s, "format", 2), "The snapshot: format must be 1."],
     ["no level", (s) => drop(s, "level"), "The snapshot: level is missing."],

@@ -44,8 +44,8 @@ const realLooking = () => {
   return input;
 };
 const request = (outDir: string, change: Partial<BugFixtureRequest> = {}): BugFixtureRequest => ({
-  name: "missing-level-name", failure: "The footer does not print the level name.", renderer: "fake",
-  input: invented(), expect: { kind: "page-text", page: 1, text: "Level Nine", present: true }, outDir, ...change,
+  name: "missing-page-number", failure: "The footer does not print the page number.", renderer: "fake",
+  input: invented(), expect: { kind: "page-text", page: 1, text: "Page Nine", present: true }, outDir, ...change,
 });
 async function expectedOf(input: ReturnType<typeof invented>): Promise<ReplayExpected> {
   const renderer = fakeRenderer();
@@ -62,19 +62,19 @@ describe("a bug fixture", () => {
   it("is written for an invented book, as one file that reproduces the failure", async () => {
     const { fixtures } = places();
     const { file, actual } = await createBugFixture(request(fixtures), fakeRenderer());
-    expect(file).toBe(join(fixtures, "missing-level-name.json"));
-    expect(actual).toBe("page 1 does not print \"Level Nine\"");
+    expect(file).toBe(join(fixtures, "missing-page-number.json"));
+    expect(actual).toBe("page 1 does not print \"Page Nine\"");
     const fixture = readBugFixture(JSON.parse(readFileSync(file, "utf8")));
     if (typeof fixture === "string") throw new Error(fixture);
-    expect(fixture).toMatchObject({ format: 1, name: "missing-level-name", failure: "The footer does not print the level name.", input: { format: 1 } });
+    expect(fixture).toMatchObject({ format: 1, name: "missing-page-number", failure: "The footer does not print the page number.", input: { format: 1 } });
     expect(await runBugFixture(fixture, fakeRenderer())).toEqual({ ok: false, actual });
     // Once the page prints what the fixture expects, the fixture passes.
-    expect(await runBugFixture({ ...fixture, expect: { kind: "page-text", page: 1, text: "Level 2", present: true } }, fakeRenderer())).toMatchObject({ ok: true });
+    expect(await runBugFixture({ ...fixture, expect: { kind: "page-text", page: 1, text: "Page 123", present: true } }, fakeRenderer())).toMatchObject({ ok: true });
   });
 
   it.each([
     ["a book that must be refused", { expect: { kind: "refused", problem: "too many questions" } }, "the book builds, and it must be refused"],
-    ["a text that must not print", { expect: { kind: "page-text", page: 1, text: "Level 2", present: false } }, "page 1 prints \"Level 2\""],
+    ["a text that must not print", { expect: { kind: "page-text", page: 1, text: "Page 123", present: false } }, "page 1 prints \"Page 123\""],
     ["a page the book does not have", { expect: { kind: "page-text", page: 99, text: "x", present: true } }, "the book has 4 pages, and no page 99"],
   ] as [string, Partial<BugFixtureRequest>, string][])("reproduces %s", async (_case, change, actual) => {
     const { fixtures } = places();
@@ -144,12 +144,12 @@ describe("a bug fixture", () => {
     await expect(createBugFixture(request(fixtures, { expect: { kind: "builds" } }), fakeRenderer())).rejects.toThrow(/passes today \(the book builds\), so it does not reproduce the bug\. Nothing was written\./);
     expect(allFiles(fixtures)).toEqual([]);
     await createBugFixture(request(fixtures), fakeRenderer());
-    const before = readFileSync(join(fixtures, "missing-level-name.json"), "utf8");
+    const before = readFileSync(join(fixtures, "missing-page-number.json"), "utf8");
     await expect(createBugFixture(request(fixtures, { failure: "another" }), fakeRenderer())).rejects.toThrow(/exists: choose another name/);
-    expect(readFileSync(join(fixtures, "missing-level-name.json"), "utf8")).toBe(before);
+    expect(readFileSync(join(fixtures, "missing-page-number.json"), "utf8")).toBe(before);
     await expect(createBugFixture(request(fixtures, { name: "Bad Name" }), fakeRenderer())).rejects.toThrow(/fixture name/);
     await expect(createBugFixture(request(fixtures, { name: "no-book", input: { snapshot: {} } }), fakeRenderer())).rejects.toThrow(/not a book input/);
-    expect(allFiles(fixtures)).toEqual(["missing-level-name.json"]);
+    expect(allFiles(fixtures)).toEqual(["missing-page-number.json"]);
   });
 });
 
@@ -233,14 +233,14 @@ describe("the fixture command", () => {
     const [good, real] = [join(outside, "invented.json"), join(outside, "real.json")];
     writeFileSync(good, JSON.stringify(invented()));
     writeFileSync(real, JSON.stringify(realLooking()));
-    const made = await run(["--name", "no-level-nine", "--failure", "The footer misses the level.", "--expect", "page-text=1:Level Nine", "--input", good, "--out", fixtures]);
-    expect(made.output).toMatch(/Wrote .*no-level-nine\.json\. It fails today: page 1 does not print "Level Nine"\./);
+    const made = await run(["--name", "no-page-nine", "--failure", "The footer misses the page number.", "--expect", "page-text=1:Page Nine", "--input", good, "--out", fixtures]);
+    expect(made.output).toMatch(/Wrote .*no-page-nine\.json\. It fails today: page 1 does not print "Page Nine"\./);
     expect(made.output).toContain("WORKBOOK_V2_FIXTURE=");
     expect(made.code).toBe(0);
-    const refused = await run(["--name", "real-book", "--failure", "x", "--expect", "page-text=1:Level Nine", "--input", real, "--out", fixtures]);
+    const refused = await run(["--name", "real-book", "--failure", "x", "--expect", "page-text=1:Page Nine", "--input", real, "--out", fixtures]);
     expect(refused.code).toBe(1);
     expect(refused.output).toMatch(/Refused: .* is inside the git repository/);
-    expect(allFiles(repo)).toEqual([".git", "fixtures", join("fixtures", "no-level-nine.json")]);
+    expect(allFiles(repo)).toEqual([".git", "fixtures", join("fixtures", "no-page-nine.json")]);
   });
 });
 
