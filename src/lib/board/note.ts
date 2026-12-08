@@ -2,6 +2,8 @@
 // by index, so a repeated word or number stays distinct.
 import { glyphStrokes, missingGlyphs, refuse, type Representation } from "@/lib/board/representation";
 import type { Ink, Rect, WriteCommand } from "@/lib/board/types";
+// Lines of working are notes too: the scene takes both from here (its import list is at its line ceiling).
+export { working } from "@/lib/board/working";
 
 export interface NoteState {
   text: string;

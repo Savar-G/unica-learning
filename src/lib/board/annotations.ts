@@ -102,7 +102,7 @@ function routeIsClear(route: ArrowRoute, a: Rect, b: Rect, obstacles: ArrowObsta
 }
 
 /** The pen a mark uses when the model names none. */
-export const MARK_INK: Record<MarkStyle, Ink> = { highlight: "yellow", circle: "red", underline: "red", strike: "red", check: "green" };
+export const MARK_INK: Record<MarkStyle, Ink> = { highlight: "yellow", circle: "red", underline: "red", strike: "red", check: "green", cancel: "red" };
 
 /** The strokes of a mark or an arrow. `rectOf` gives a mark target's rectangle on the page. */
 export function annotationStrokes(glyphs: GlyphSet, o: MarkObject | ArrowObject, rectOf: (t: Target) => Rect): LocalStroke[] {
@@ -123,10 +123,18 @@ export function annotationStrokes(glyphs: GlyphSet, o: MarkObject | ArrowObject,
       return [{ ...base, key: "0", kind: "underline", layer: "annotation", width: 0.06, pts: [[r.x, r.y + r.h + 0.08], [r.x + r.w, r.y + r.h + 0.08]] }];
     case "strike":
       return [{ ...base, key: "0", kind: "strike", layer: "annotation", width: 0.06, pts: [[r.x + 0.1, r.y + r.h - 0.1], [r.x + r.w - 0.1, r.y + 0.1]] }];
+    case "cancel":
+      return [{ ...base, key: "0", kind: "slash", layer: "annotation", width: 0.05, pts: cancelSlash(r) }];
     case "check":
       return glyphStrokes(glyphs, "✓", { x: r.x + r.w, y: r.y, w: 1, h: 1 }, { ...base, layer: "annotation", width: 0.07 }, "check").map((p) => ({ ...p, kind: "check" }));
   }
 }
+
+/**
+ * The cancellation slash (UNI-392): one straight stroke from below the target's bottom left to above its top right, past
+ * its edges, so it reads as "cancelled" and never as a crossed-out digit (a strike stays inside its cell).
+ */
+export const cancelSlash = (r: Rect): Point[] => [[r.x - 0.15, r.y + r.h + 0.15], [r.x + r.w + 0.15, r.y - 0.15]];
 
 /** The middle of the side of a rectangle that faces a point. */
 function edgeToward(r: Rect, p: Point): Point {
