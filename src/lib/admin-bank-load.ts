@@ -3,6 +3,7 @@
 // The topic page draws nothing: a sheet's thumbnail is the cached front page of seed 1 from the sheet review (UNI-268),
 // shown only when the review has drawn it; the check of the climb is the content check of the freeze, which draws nothing.
 import type { SignoffRow } from "@/lib/admin-curriculum";
+import { chartSources } from "@/lib/admin-bank-chart";
 import { ShapeFault } from "@/lib/workbook-v2/bank/snapshot";
 import { freezeContent } from "@/lib/workbook-v2/build/freeze-bank";
 import { draftPart, levelDraft } from "@/lib/workbook-v2-bank/bank-check";
@@ -28,6 +29,8 @@ export interface BankLevelsView {
   /** The level whose topics are listed: ?level=, else the first that is not retired. */
   picked: LevelSummary | null;
   topics: TopicListEntry[];
+  /** The sources the picked level's ladder chart can be built from (UNI-272): the working copy, then each snapshot. */
+  chartSources: { id: string | null; label: string }[];
 }
 
 /** Every level with its counts, and the topics of the picked one; "unknown-level" when ?level= names no level. */
@@ -39,15 +42,16 @@ export async function bankLevelsView(deps: AdminBankDeps, asked: string | undefi
     const [rows, reviews, open, snapshots] = await Promise.all([
       deps.bank.readLevel(listing.id), deps.bank.readReviews(listing.id), deps.comments.openCounts(listing.id), deps.bank.readSnapshots(listing.id),
     ]);
-    return { listing, rows, reviews, open, summary: levelSummary(listing, rows, reviews, open, snapshots) };
+    return { listing, rows, reviews, open, snapshots, summary: levelSummary(listing, rows, reviews, open, snapshots) };
   }));
   const picked = read.find((r) => r.listing.id === asked) ?? read[0];
-  if (!picked?.rows.level) return { levels: read.map((r) => r.summary), picked: picked?.summary ?? null, topics: [] };
+  if (!picked?.rows.level) return { levels: read.map((r) => r.summary), picked: picked?.summary ?? null, topics: [], chartSources: [] };
   const name = picked.rows.level.display_name;
   const signoffs = await deps.signoffs(name);
   return {
     levels: read.map((r) => r.summary), picked: picked.summary,
     topics: topicList(picked.rows, picked.reviews, picked.open, signoffs, deps.ladder(name)),
+    chartSources: chartSources(picked.snapshots),
   };
 }
 

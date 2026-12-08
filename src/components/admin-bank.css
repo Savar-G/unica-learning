@@ -26,3 +26,7 @@
 .ab-plan { font-size: 13px; }
 @media (max-width: 900px) { .ab-sides { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .ab-sheet { grid-template-columns: minmax(0, 1fr); } .ab-thumb { max-width: 180px; } }
+/* The level ladder chart (UNI-272): the sources to build it from, then the image as the route draws it. */
+.ab-chart-sources { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s3); font-size: 14px; }
+.ab-chart-sources a[aria-current="true"] { font-weight: 700; text-decoration: none; }
+.ab-chart { display: block; width: 100%; max-width: 760px; height: auto; border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
