@@ -34,6 +34,7 @@ export const TIMING_LIMITS = {
   maxGrade: 12,
   maxDurationMs: 6 * 60 * 60 * 1000,
   maxQuestions: 500,
+  minMeasuredAtMs: Date.parse("2020-01-01T00:00:00Z"),
   futureSkewMs: 5 * 60 * 1000,
 } as const;
 export const LEVEL_ID_PATTERN = /^level-([1-9]|1[0-2])$/;
@@ -135,6 +136,7 @@ export function checkTimingBenchmark(raw: unknown, nowMs: number = Date.now()): 
   if (!absent(measuredAt)) {
     const at = typeof measuredAt === "string" && /^\d{4}-\d{2}-\d{2}T/.test(measuredAt) ? Date.parse(measuredAt) : Number.NaN;
     if (!Number.isFinite(at)) problems.push("measuredAt must be an ISO time such as 2026-12-07T18:30:00Z.");
+    else if (at < TIMING_LIMITS.minMeasuredAtMs) problems.push("measuredAt must be on or after 2020-01-01.");
     else if (at > nowMs + TIMING_LIMITS.futureSkewMs) problems.push("measuredAt cannot be in the future.");
     else measured = new Date(at).toISOString();
   }
@@ -284,15 +286,20 @@ export function parseBenchmarkTimingRows(data: unknown): BenchmarkTimingRow[] {
     || TIMING_SOURCES.indexOf(a.source) - TIMING_SOURCES.indexOf(b.source));
 }
 
+const DB_CODE_PATTERN = /^[0-9A-Z]{5}$|^PGRST\d{3}$/;
+function safeDbCode(error: { code?: unknown } | null | undefined): string {
+  return typeof error?.code === "string" && DB_CODE_PATTERN.test(error.code) ? ` (${error.code})` : "";
+}
+
 export async function readGradeTimingSummary(db: TimingDb): Promise<GradeTimingRow[]> {
   const { data, error } = await db.from(GRADE_TIMING_VIEW).select(GRADE_COLUMNS);
-  if (error) throw new Error(`Could not read ${GRADE_TIMING_VIEW}: ${error.message}`);
+  if (error) throw new Error(`Could not read ${GRADE_TIMING_VIEW}${safeDbCode(error)}.`);
   return parseGradeTimingRows(data);
 }
 
 export async function readBenchmarkTimingSummary(db: TimingDb): Promise<BenchmarkTimingRow[]> {
   const { data, error } = await db.from(BENCHMARK_TIMING_VIEW).select(BENCHMARK_COLUMNS);
-  if (error) throw new Error(`Could not read ${BENCHMARK_TIMING_VIEW}: ${error.message}`);
+  if (error) throw new Error(`Could not read ${BENCHMARK_TIMING_VIEW}${safeDbCode(error)}.`);
   return parseBenchmarkTimingRows(data);
 }
 
@@ -303,7 +310,7 @@ export async function recordTimingBenchmark(db: TimingDb, input: unknown, nowMs:
   const checked = checkTimingBenchmark(input, nowMs);
   if (!checked.ok) return checked;
   const { data, error } = await db.from(TIMING_BENCHMARKS_TABLE).insert(checked.value).select("id").single();
-  if (error) return { ok: false, problems: [`Supabase refused the benchmark: ${error.message}`] };
+  if (error) return { ok: false, problems: [`Supabase refused the benchmark${safeDbCode(error)}.`] };
   const id = isRecord(data) ? data.id : undefined;
   if (typeof id !== "string" || !UUID_PATTERN.test(id)) throw new TimingShapeError(TIMING_BENCHMARKS_TABLE, "the insert gave no id");
   return { ok: true, id, row: checked.value };

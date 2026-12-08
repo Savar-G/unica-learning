@@ -52,7 +52,7 @@ function benchmarkRow(over: Record<string, unknown> = {}) {
   };
 }
 
-type Answer = { data: unknown; error: { message: string } | null };
+type Answer = { data: unknown; error: { code?: string; message: string } | null };
 
 /** The `from` seam of a Supabase client: records each call and answers `answer`. */
 function fakeDb(answer: Answer) {
@@ -201,6 +201,7 @@ describe("checkTimingBenchmark", () => {
     ["runTag that is not text", { runTag: 5 }, "runTag must be a slug"],
     ["the old notes field", { notes: "anything" }, "Unknown field: notes."],
     ["measuredAt that is not ISO", { measuredAt: "yesterday" }, "measuredAt must be an ISO time"],
+    ["measuredAt before 2020 (e.g. year 0000 rejected by Postgres)", { measuredAt: "0000-01-01T00:00:00.000Z" }, "measuredAt must be on or after 2020-01-01."],
     ["measuredAt in the future", { measuredAt: "2026-12-07T20:10:00Z" }, "measuredAt cannot be in the future."],
     ["unknown field", { childName: "Kai" }, "Unknown field: childName."],
   ])("refuses %s", (_, change, problem) => {
@@ -288,8 +289,8 @@ describe("reading and recording through Supabase", () => {
     expect(bench.calls[0]).toEqual(["from", BENCHMARK_TIMING_VIEW]);
   });
 
-  it("throws on a failed read instead of printing nothing", async () => {
-    await expect(readGradeTimingSummary(fakeDb({ data: null, error: { message: "permission denied" } }).db)).rejects.toThrow("permission denied");
+  it("throws on a failed read instead of printing nothing, without echoing raw DB error text", async () => {
+    await expect(readGradeTimingSummary(fakeDb({ data: null, error: { code: "42501", message: "permission denied" } }).db)).rejects.toThrow("Could not read assessment_v2_grade_timing_summary (42501).");
     await expect(readBenchmarkTimingSummary(fakeDb({ data: { not: "a list" }, error: null }).db)).rejects.toThrow(TimingShapeError);
   });
 
@@ -309,9 +310,12 @@ describe("reading and recording through Supabase", () => {
     expect(calls).toEqual([]);
   });
 
-  it("answers a refused insert with its message, and an answer with no id as a shape error", async () => {
-    const refused = await recordTimingBenchmark(fakeDb({ data: null, error: { message: "violates foreign key constraint" } }).db, valid, NOW);
-    expect(refused).toEqual({ ok: false, problems: ["Supabase refused the benchmark: violates foreign key constraint"] });
+  it("answers a refused insert with only an allowlisted database code (never raw DB error text), and an answer with no id as a shape error", async () => {
+    const withCode = await recordTimingBenchmark(fakeDb({ data: null, error: { code: "23503", message: "violates foreign key constraint with value 0000-01-01" } }).db, valid, NOW);
+    expect(withCode).toEqual({ ok: false, problems: ["Supabase refused the benchmark (23503)."] });
+    const withoutCode = await recordTimingBenchmark(fakeDb({ data: null, error: { code: "not-a-code", message: "raw secret value leaked here" } }).db, valid, NOW);
+    expect(withoutCode).toEqual({ ok: false, problems: ["Supabase refused the benchmark."] });
+    await expect(readGradeTimingSummary(fakeDb({ data: null, error: { code: "42501", message: "raw postgres detail" } }).db)).rejects.toThrow("Could not read assessment_v2_grade_timing_summary (42501).");
     await expect(recordTimingBenchmark(fakeDb({ data: {}, error: null }).db, valid, NOW)).rejects.toThrow(TimingShapeError);
   });
 });
