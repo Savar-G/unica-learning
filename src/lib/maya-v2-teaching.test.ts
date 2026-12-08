@@ -25,6 +25,10 @@ import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { fakeMathReviewer } from "@/lib/maya-math-review";
+import { mulColumn } from "@/lib/workbook-v2/shapes/mul-column";
+import { divisionSteps } from "@/lib/workbook-v2/shapes/division";
+import { v2BoardFrame, v2BoardSafeSteps } from "@/lib/maya-v2-board";
+import { V2_METHOD_LEVELS } from "@/lib/maya-v2-teaching-server";
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
@@ -220,5 +224,49 @@ describe("a whole v2 call", () => {
     expect(await v2ItemOfEvent(event, reader)).toBeNull();
     const v2 = memoryV2ItemReader(new Map([[V2, { parentId: PARENT, childId: CHILD, generator: "v2", printedRevision: REV }]]), [row]);
     expect(await v2ItemOfEvent({ ...event, childId: "33333333-3333-4333-8333-333333333333" }, v2)).toBeNull();
+  });
+});
+
+describe("Levels 3-4 (UNI-395)", () => {
+  it("reads the topic maps of Levels 3 to 8, so each level's records are used once they are approved", () => {
+    const codes = V2_METHOD_LEVELS.flatMap(l => l.map.topics.map(t => t.code));
+    for (const level of [3, 4, 5, 6, 7, 8]) for (const topic of [1, 20]) expect(codes).toContain(`${level}-${topic}`);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(V2_METHOD_LEVELS.map(l => l.map.level)).toEqual(["C", "D", "E", "F", "G", "H"]);
+    expect(V2_METHOD_LEVELS.slice(1).every(l => l.examples.examples.length === 0)).toBe(true);
+  });
+
+  it("gives the brief the board of a column multiplication, checked against the package's operation", async () => {
+    const column = { ...item, workedSteps: mulColumn.steps({ a: 47, b: 6 }) };
+    const b = await methodBrief(column, sources(), { kind: "multiply", operands: [47, 6] });
+    expect(b.board?.layout).toEqual({ kind: "column", op: "×", top: "47", bottom: "6" });
+    expect(v2BoardSafeSteps(b.board!)).toBe(1);
+    expect(v2BoardFrame(b.board!, 2)).toBeNull();
+    expect((await methodBrief(column, sources(), { kind: "multiply", operands: [47, 7] })).board).toBeNull();
+    // The board is for the board only: the model notes never list its marks.
+    expect(methodNotes(withMethodBrief(pkg, b)).join("\n")).not.toContain("carry\"");
+  });
+
+  it("gives the brief the division bracket with a remainder held back", async () => {
+    const steps = divisionSteps({ dividend: 157, divisor: 4, form: "bracket", parts: 2 }, "39 R 1");
+    const b = await methodBrief({ ...item, workedSteps: steps, parts: [{ name: "quotient", kind: "whole-number", value: "39" }, { name: "remainder", kind: "whole-number", value: "1" }] }, sources(), { kind: "divide", operands: [157, 4] });
+    expect(b.board?.layout).toEqual({ kind: "bracket", divisor: "4", dividend: "157" });
+    expect(b.board?.answer).toHaveLength(2);
+  });
+
+  it("has no board for a fact with no marks, and the package still passes every check", async () => {
+    const taught = await v2TeachingPackage(pkg, item, sources());
+    expect(methodBriefOf(taught)?.board).toBeNull();
+    expect(mayaPackageCheck(taught).ok).toBe(true);
+  });
+
+  it("teaches an amount with a unit (a word problem, an area) from the question to the answer with its unit", async () => {
+    const story = withMethodBrief(pkg, await methodBrief({ ...item, answerKind: "quantity", unit: "apples" }, sources({ approved: false })));
+    const notes = methodNotes(story).join("\n");
+    expect(notes).toContain("asks for an amount with a unit");
+    expect(notes).toContain("which operation joins them and why");
+    expect(notes).toContain("with its unit");
+    expect(notes).toContain("The unit (apples) is printed");
+    expect(methodNotes(withMethodBrief(pkg, await methodBrief(item, sources()))).join("\n")).not.toContain("amount with a unit");
   });
 });
