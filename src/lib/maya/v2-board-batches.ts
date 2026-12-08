@@ -10,13 +10,19 @@
 import { PLACE_NAMES } from "@/lib/board/types";
 import { v2BoardFrame, v2BoardSafeSteps, type V2BoardCell, type V2BoardPlan } from "@/lib/maya-v2-board";
 import { methodBriefOf } from "@/lib/maya-v2-teaching";
+import type { OperationPackage } from "@/lib/question-package";
 import type { BoardRead, TiedDrawing } from "./board-ties";
+import { tutorKindOf } from "./tutor-kinds";
 import type { TutorCommand } from "./tutor-kind";
 
 /** The key of a worked step of the plan on the board (1 for the first). */
 export const v2Key = (k: number) => `v2:${k}`;
-/** How many worked steps the keys show. */
-export const v2Shown = (keys: readonly string[]) => Math.max(0, ...keys.map((k) => (/^v2:(\d+)$/.exec(k) ? Number(k.slice(3)) : 0)));
+/** How many worked steps the keys show: steps 1, 2... while each is there (a step whose batch was skipped is not). */
+export const v2Shown = (keys: readonly string[]) => {
+  let n = 0;
+  while (keys.includes(v2Key(n + 1))) n++;
+  return n;
+};
 
 /** The same ids the kinds use: the opening's columns ("question") and the division kind's bracket. */
 const COLUMNS_ID = "question";
@@ -55,10 +61,27 @@ function drawable(plan: V2BoardPlan): boolean {
   return quotient.length === places.length && quotient.every((c, i) => c.place === places[i] && c.digit !== "0");
 }
 
+/**
+ * Whether the kind teaching the package draws on the objects the plan draws on, for the same numbers: the opening's
+ * "question" columns (the column kind, or the multiply kind's single-row product) or the division kind's bracket. A
+ * claim, a trial factor or any other kind keeps its own drawing.
+ */
+function kindDraws(pkg: unknown, plan: V2BoardPlan): boolean {
+  const op = (pkg as Partial<OperationPackage> | null)?.operation;
+  if (!op || !Array.isArray(op.operands)) return false;
+  const L = plan.layout;
+  const numbers = L.kind === "column" ? [L.top, L.bottom] : [L.dividend, L.divisor];
+  if (op.operands.length !== 2 || !op.operands.every((n, i) => String(n) === numbers[i])) return false;
+  const kind = tutorKindOf(pkg as OperationPackage);
+  const offers = kind ? kind.drawings(pkg as OperationPackage).map((d) => d.id) : [];
+  if (L.kind === "bracket") return kind?.id === "multiply" && offers.includes("division");
+  return (kind?.id === "column" || kind?.id === "multiply") && offers.includes("digit") && !offers.includes("row") && !offers.includes("division");
+}
+
 /** The plan Maya's board draws for this package, or null: not a v2 question, no plan, or one the core cannot draw 1:1. */
 export function v2BoardOf(pkg: unknown): V2BoardPlan | null {
   const plan = methodBriefOf(pkg)?.board ?? null;
-  return plan && plan.version === 1 && drawable(plan) ? plan : null;
+  return plan && plan.version === 1 && drawable(plan) && kindDraws(pkg, plan) ? plan : null;
 }
 
 /** The last step (counted from 1) holding a cell that matches, or null. */
@@ -152,7 +175,7 @@ export function v2Derive(
   const cap = solved ? plan.steps.length : v2BoardSafeSteps(plan);
   const out: TiedDrawing[] = result.drawings.slice(0, from);
   const index = new Map<number, number>(out.map((_, i) => [i, i]));
-  let shown = Math.max(shownIn(drawn), ...out.map((d) => shownIn(d.keys)));
+  let shown = shownIn([...drawn, ...out.flatMap((d) => d.keys)]);
   const reads = result.reads.map((r) => ({ ...r }));
   result.drawings.slice(from).forEach((d, j) => {
     const at = from + j;
@@ -182,13 +205,13 @@ export function v2Derive(
 
 /**
  * When the child's right answer first stands: the plan's steps not drawn yet, the answer's included, with the bracket's
- * layout when it is not on the board. Null: not a v2 question, or nothing left to draw.
+ * layout when it is not on the board (no commands: all drawn). Null: not a v2 question, so the kind's own final drawing.
  */
 export function v2Final(pkg: unknown, drawn: readonly string[]): { commands: TutorCommand[]; keys: string[] } | null {
   const plan = v2BoardOf(pkg);
   if (!plan) return null;
   const steps = stepsBetween(plan, v2Shown(drawn), plan.steps.length, true);
-  if (!steps.commands.length) return null;
+  if (!steps.commands.length) return { commands: [], keys: steps.keys };
   const layout = plan.layout.kind === "bracket" && !drawn.includes("division")
     ? [{ op: "division", id: DIVISION_ID, dividend: plan.layout.dividend, divisor: plan.layout.divisor, place: { region: "main" } }] : [];
   return { commands: [...layout, ...steps.commands], keys: [...(layout.length ? ["division"] : []), ...steps.keys] };

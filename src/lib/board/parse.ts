@@ -209,7 +209,7 @@ function parse(raw: unknown): Command {
       };
     }
     case "place_chart": {
-      const c = object(raw, "place_chart", ["op", "id", "place"], ["number", "parts", "blank", "rows"]);
+      const c = object(raw, "place_chart", ["op", "id", "place"], ["number", "parts", "blank"]);
       if (c.blank !== undefined && (c.blank !== true || c.number === undefined)) fail('place_chart.blank is true, with "number".');
       if ((c.number === undefined) === (c.parts === undefined)) fail('place_chart needs exactly one of "number" or "parts".');
       const base = { op, id: id(c.id, "place_chart.id"), place: placement(c.place) };

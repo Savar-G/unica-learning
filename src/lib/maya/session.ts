@@ -5441,8 +5441,9 @@ function proposeTutor(base: Session, out: ModelOutput, effects: Effect[], review
   // first sentence). Code's own line may draw (B2).
   const solvedNow = base.solved === null && s.solved === "child" && s.lastResult === "right";
   // UNI-392: a v2 question's board shows the workbook's steps left to draw, the answer's included.
+  // Only that: a digit the kind would add may sit in a step the plan drew whole ("28" of 47 × 6).
   const v2 = solvedNow && !s.noBoard ? v2Final(pkg, [...tutor.drawn, ...batches.flatMap((b) => b.keys)]) : null;
-  if (v2) batches.push({ ...v2, sentence: 0 });
+  if (v2) { if (v2.commands.length) batches.push({ ...v2, sentence: 0 }); }
   else if (solvedNow && !s.noBoard && tutorKind(pkg).drawings(pkg).some((d) => d.id === "digit")) {
     const drawnNow = [...tutor.drawn, ...batches.flatMap((b) => b.keys)];
     const digits = stepFacts(pkg).flatMap((st) => (st.place && !drawnNow.includes(`digit:${st.place}`) ? [{ offer: "digit", place: st.place }] : []));

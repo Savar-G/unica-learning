@@ -59,6 +59,11 @@ describe("lines of working", () => {
     expect(refusal(scene, put(line(2), "x = 4"))).toBeNull();
   });
 
+  it("\"rows\" belongs to lines of working only: a place chart with it is refused, as before", () => {
+    expect(refusal(createScene(), { op: "place_chart", id: "pc", number: "48", place: { region: "main" } })).toBeNull();
+    expect(refusal(createScene(), { op: "place_chart", id: "pc", number: "48", rows: 2, place: { region: "main" } })).toBe("invalid_command");
+  });
+
   it("never writes over the child's ink", () => {
     let scene = ok(createScene(), working("20 − 5 = 15"));
     const pts = boardPaths(scene).flatMap((p) => p.pts);
