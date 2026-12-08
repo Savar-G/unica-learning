@@ -103,6 +103,15 @@ export interface VoiceCall {
   /** Saved last words and unplayed guidance when this handle restored a safety close. */
   readonly pendingFinal: VoiceTurn | null;
   readonly boardSnapshot: BoardSnapshot;
+  /**
+   * #1200: the call holds a chat's lesson that has not moved here yet. The worker then calls `resume` when the child is
+   * there, instead of the opening: the chat ends handed on and the call's own time starts. Absent on older handles.
+   */
+  readonly resumed?: boolean;
+  /** The lesson moved here on an earlier worker; its continuation cue can still be pending. */
+  readonly continuedFromChat?: boolean;
+  /** Takes the chat's lesson over (see `resumed`); safe to call again. False: this handle no longer owns the call. */
+  resume?(): Promise<boolean>;
   /** The acknowledgement phrases this call has said (#532), kept across a worker replacement. */
   readonly acknowledged: readonly string[];
   /**

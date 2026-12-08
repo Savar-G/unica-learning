@@ -148,6 +148,11 @@ export interface VoiceCallRunOptions {
   opening?: string;
   openingMark?: (name: string) => void;
   /**
+   * #1200: a call that goes on with a chat's lesson (`call.resumed`): it takes the lesson over when the child is here,
+   * and says these words (./opening.ts `voiceContinuation`) instead of the opening. Said once per call.
+   */
+  continuation?: string;
+  /**
    * The speech-to-text's silence limits for the one child turn after Maya asks for a number (`number`) and for every
    * other turn (`normal`), set through `set` while the call runs. Absent: the limits set at the start stay.
    */
