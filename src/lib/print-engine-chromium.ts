@@ -33,8 +33,9 @@ const MAC_BROWSERS = [
   "/Applications/Chromium.app/Contents/MacOS/Chromium",
 ];
 
-/** Where Chromium is and how to start it, or null when there is none here. */
+/** Where Chromium is and how to start it, or null when there is none here (or skipped in non-prod Vitest via SKIP_CHROMIUM_TESTS=1). */
 export async function findChromium(): Promise<{ executablePath: string; args: string[] } | null> {
+  if (process.env.VITEST === "true" && process.env.NODE_ENV !== "production" && process.env.SKIP_CHROMIUM_TESTS === "1") return null;
   if (process.env.CHROMIUM_PATH) return { executablePath: process.env.CHROMIUM_PATH, args: [] };
   if (process.platform === "linux") {
     const chromium = (await import("@sparticuz/chromium")).default;
