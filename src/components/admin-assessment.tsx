@@ -16,9 +16,10 @@ export const ASSESSMENT_LIST_PAGE = 10;
 
 const n = (v: number) => v.toLocaleString("en-CA");
 
-/** A placement's colour: the floor, then the levels up the ladder in turn, Clear in green, no result grey. */
+/** A placement's colour: a floor (any level's), then the levels up the ladder in turn, Clear in green, no result grey. */
 export function placementTone(key: string, keys: readonly string[]): string {
-  if (key === "floor" || key === "clear" || key === "unknown") return key;
+  if (key.startsWith("floor:")) return "floor";
+  if (key === "clear" || key === "unknown") return key;
   const levels = keys.filter((k) => k.startsWith("level:"));
   return `l${(Math.max(0, levels.indexOf(key)) % 4) + 1}`;
 }
@@ -54,10 +55,10 @@ export function AssessmentOverviewView({ overview: o, pages }: { overview: Asses
       <SectionHead title="By grade" count={`${cards.length} ${cards.length === 1 ? "grade" : "grades"}`}
         actions={o.placementKeys.length > 0 && (
           <span className="aa-legend" aria-label="Placement colours">
-            {o.placementKeys.map((k) => <span key={k}><i className={`aa-c-${tone(k)}`} />{placementBucketLabel(k, o.floorTopic)}</span>)}
+            {o.placementKeys.map((k) => <span key={k}><i className={`aa-c-${tone(k)}`} />{placementBucketLabel(k)}</span>)}
           </span>
         )} />
-      <ul className="aa-grades" aria-label="Tests by grade">
+      {cards.length === 0 ? <Empty>No tests started in this range.</Empty> : <ul className="aa-grades" aria-label="Tests by grade">
         {cards.map((c) => (
           <li key={c.grade} className="aa-grade">
             <div className="aa-grade-head"><h3>{c.label}</h3><span className="adm-sub">{c.finished}</span></div>
@@ -73,7 +74,7 @@ export function AssessmentOverviewView({ overview: o, pages }: { overview: Asses
             </>}
           </li>
         ))}
-      </ul>
+      </ul>}
 
       <div className="aa-lists">
         <RecentTests overview={o} pages={pages} />
@@ -83,6 +84,11 @@ export function AssessmentOverviewView({ overview: o, pages }: { overview: Asses
     </>
   );
 }
+
+/** A join from before joins kept their attempt: its test is the child's latest one that offered the waitlist. */
+const Inferred = () => (
+  <span className="adm-sub" title="Joined before sign-ups kept their test: this is the child's latest test whose report offered the waitlist.">inferred</span>
+);
 
 function Pager({ label, page, more, total, href }: { label: string; page: number; more: boolean; total: number; href: (page: number) => string }) {
   if (page === 1 && !more) return null;
@@ -113,7 +119,7 @@ function RecentTests({ overview: o, pages }: { overview: AssessmentOverview; pag
             </td>
             <td className="aa-placed">{placementText(placementOf(r))}</td>
             <td className="adm-num adm-nowrap">{r.rushed ? <span className="adm-sub aa-inline">Rushed</span> : minutes(r.activeMs)}<span className="adm-sub">wall {minutes(r.wallMs)}</span></td>
-            <td>{r.waitlistAt ? <Chip tone="info">Joined</Chip> : <span className="adm-sub aa-inline">-</span>}</td>
+            <td>{r.waitlistAt ? <><Chip tone="info">Joined</Chip>{r.waitlistInferred && <Inferred />}</> : <span className="adm-sub aa-inline">-</span>}</td>
           </tr>
         ))}
       </Table>
@@ -126,7 +132,7 @@ function WaitlistJoins({ overview: o, pages }: { overview: AssessmentOverview; p
   const list = pageOf(o.joins, pages.joins, ASSESSMENT_LIST_PAGE);
   return (
     <section aria-labelledby="aa-joins">
-      <SectionHead id="aa-joins" title="Waitlist sign-ups" count={n(o.joins.length)} />
+      <SectionHead id="aa-joins" title="Waitlist sign-ups" count={n(o.joins.length)} line="By the date they joined, so a sign-up can come from a test started before the range." />
       <Table label="Waitlist sign-ups" head={["Joined", "Family", "Placed"]} empty="No waitlist sign-ups from new test reports in this range.">
         {list.rows.map((j) => {
           const province = curriculumOf(j.province);
@@ -137,7 +143,7 @@ function WaitlistJoins({ overview: o, pages }: { overview: AssessmentOverview; p
                 <Link prefetch={false} href={`/admin/parents/${j.parentId}`}>{j.parentName ?? "Family"}</Link><TestTag test={j.isTest} />
                 <span className="adm-sub">{j.childName ?? "Child"}, {gradeLabel(j.grade)} · {province === "other" ? "Other" : CURRICULA[province]}</span>
               </td>
-              <td className="aa-placed">{placementText(placementOf(j))}</td>
+              <td className="aa-placed">{placementText(placementOf(j))}{j.inferred && <Inferred />}</td>
             </tr>
           );
         })}

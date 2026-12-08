@@ -87,3 +87,14 @@ it("says when the read stopped before the end of the range", async () => {
   state.load.mockResolvedValue({ ok: true, cut: true, attempts: [row({})], waitlist: [] });
   expect(await render({ range: "all" })).toContain("count only its newest tests");
 });
+
+it("marks an inferred credit in both lists and says the sign-ups are by join date", async () => {
+  state.load.mockResolvedValue({
+    ok: true, cut: false,
+    attempts: [row({ id: "a1", waitlistAt: "2026-12-07T11:00:00Z", waitlistInferred: true })],
+    waitlist: [{ id: "w1", createdAt: "2026-12-07T11:00:00Z", parentId: "p1", childId: "c1", parentName: "R. Singh", childName: "Leah", province: "ON", isTest: false, attemptId: "a1", inferred: true, grade: 4, resultStatus: "placed", startLevelId: "level-4", startTopicId: "4-3", liveLower: 3 }],
+  });
+  const html = await render();
+  expect(html.match(/>inferred</g)).toHaveLength(2);
+  expect(html).toContain("By the date they joined");
+});

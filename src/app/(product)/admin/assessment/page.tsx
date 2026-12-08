@@ -23,7 +23,8 @@ export default async function AssessmentPage({ searchParams }: PageProps<"/admin
   const withTests = demo ? false : await showTestFamilies();
   const range = parseRange(query.range);
   const now = new Date();
-  const load = admin ? await loadAssessment(admin, rangeStart(range, now), withTests) : { ok: true as const, ...demoAssessmentRows(now), cut: false };
+  const from = rangeStart(range, now);
+  const load = admin ? await loadAssessment(admin, from, withTests) : { ok: true as const, ...demoAssessmentRows(now, from), cut: false };
   const href = (r: AssessmentRange, pages: { recent?: number; joins?: number } = {}) => {
     const q = new URLSearchParams({ range: r });
     if (pages.recent && pages.recent > 1) q.set("recent", String(pages.recent));
@@ -47,4 +48,3 @@ export default async function AssessmentPage({ searchParams }: PageProps<"/admin
     </AdminFrame>
   );
 }
-

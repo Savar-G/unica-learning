@@ -42,7 +42,9 @@
 .aa-grade-places b { font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* ---------- the two lists: side by side on a wide screen, stacked below ---------- */
-.aa-lists { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 var(--s5); align-items: start; }
+.aa-lists { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 var(--s5); align-items: start; margin-top: var(--s6); }
+/* stacked, the second list keeps a section gap above its head (the head is its section's first child, so it has none) */
+.aa-lists > section + section { margin-top: 0; }
 .aa-lists .adm-table td .adm-sub.aa-inline, .aa-inline { display: inline; }
 .aa-lists .aa-placed { min-width: 11em; }
 .aa-lists .aa-who { min-width: 9em; }
@@ -52,6 +54,7 @@
 
 @media (max-width: 1279.98px) {
   .aa-lists { grid-template-columns: minmax(0, 1fr); }
+  .aa-lists > section + section { margin-top: var(--s6); }
 }
 @media (max-width: 699.98px) {
   .aa-funnel { padding: var(--s4); }

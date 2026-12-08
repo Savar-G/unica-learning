@@ -1,9 +1,23 @@
 -- Assessment > Overview (/admin/assessment): the v2 placement tests and the workbook waitlist joins their reports made.
--- Additive only: two new admin-only read functions; no table, view or existing function changes.
+-- Additive only: one new nullable column and two partial indexes on existing tables, and two new admin-only read
+-- functions; no existing column, view or function changes.
 --
---   * admin_assessment_v2_attempts(p_from, p_to, p_with_tests): one row per v2 attempt started in [p_from, p_to) (a null
---     bound is open), newest first. The page summarizes the rows (src/lib/admin-assessment.ts): started, completed,
---     still in progress or abandoned, time taken and where each child placed, by grade.
+--   * waitlist_joins.v2_attempt_id: the v2 attempt whose report showed the waitlist offer the parent took. joinWaitlist
+--     (src/lib/next-step-server.ts) writes it with the row, from the report the parent joined from (a v2 report's id is
+--     its attempt's), so a report saved later can never take the credit. The row is still one per child and the first
+--     click's row stays (on conflict do nothing), so the write is idempotent. No foreign key, on purpose: the insert
+--     then takes no lock on assessment_v2_attempts (LOCK_ORDER.md rank 5) after its child key check (rank 6), and an
+--     attempt deleted later leaves the id, which the functions below read as "no attempt" rather than guess another.
+--     Rows written before this column have it null; the functions infer their attempt (see "Credit" below) and say so.
+--   * Credit, the attempt a v2 waitlist join belongs to. A v2 join has report_id null (a v1 join keeps its report row's
+--     id). With v2_attempt_id set, it is that attempt (exact). Without it (rows from before this column), it is the
+--     child's latest finished attempt, finished at or before the join, whose report could offer the waitlist: a result
+--     with a start topic, not Clear, not report only (attemptPurchase in src/lib/assessment-v2-report/purchase.ts);
+--     those rows come back with inferred = true. A join with no such attempt is no v2 join.
+--   * admin_assessment_v2_attempts(p_from, p_to, p_with_tests, p_limit): the newest p_limit v2 attempts started in
+--     [p_from, p_to) (a null bound is open), newest first. The page summarizes the rows (src/lib/admin-assessment.ts):
+--     started, completed, still in progress or abandoned, time taken, where each child placed and whether its report
+--     led to a waitlist join, by grade. The limit applies before the answers are read, so one call's work is bounded.
 --       - Timing follows public.assessment_v2_grade_timing (migration 20261208040000_assessment_v2_timing.sql) per
 --         attempt, so the page's medians and p90s match assessment_v2_grade_timing_summary on the same attempts (the
 --         hosted probe supabase/tests/admin_assessment_v2_overview_hosted.sql checks that they agree):
@@ -11,22 +25,31 @@
 --         number from 0 to 600000 in result.facts.elapsedMs, else 0); wall_ms = completed_at - started_at; rushed = the
 --         result is an object, its status is not 'clear', at least 15 answers and at least half of them wrong in under
 --         4000 ms. Both times and rushed are null/false until the attempt is completed.
---       - waitlist_at: the child's v2 waitlist join that this attempt's report made (see below), or null.
---   * admin_assessment_v2_waitlist(p_from, p_to, p_with_tests): one row per v2 waitlist join created in [p_from, p_to),
---     newest first, with the attempt whose report made it.
---       - A v2 report writes waitlist_joins with report_id null (joinWaitlist in src/lib/next-step-server.ts: a v2
---         report's id is its attempt's, not a reports row). A join is a v2 join when report_id is null and the child has a
---         completed v2 attempt finished at or before the join; its attempt is the child's latest such attempt. A v1 join
---         keeps its report_id (set null only if that report row is deleted, which happens with the child).
+--       - waitlist_at, waitlist_inferred: the v2 waitlist join credited to this attempt (at any time so far), or null.
+--   * admin_assessment_v2_waitlist(p_from, p_to, p_with_tests, p_limit): the newest p_limit v2 waitlist joins created
+--     in [p_from, p_to), newest first, with the credited attempt and whether the credit is inferred.
 --   * Test families: a parent in public.test_accounts or an admin (public.admin_users, the table behind
 --     public.admin_team_ids()), the same set as admin_health_v1 and the timing view's test_account cohort. p_with_tests
 --     false leaves their rows out; true returns them with is_test set, so the page can tag them.
 --   * Unclaimed attempts (parent_id null: the report was never saved) are included; a daily job deletes them after seven
 --     days, and family or child deletion removes saved ones, so older ranges hold only what still exists.
 --   * Admins only (is_admin() inside, 42501 otherwise), read only, security definer with an empty search_path. Granted to
---     authenticated only; anon and public get nothing. One call per page load; no locks.
+--     authenticated only; anon and public get nothing. One call of each per page load; no row locks.
 
-create function public.admin_assessment_v2_attempts(p_from timestamptz, p_to timestamptz, p_with_tests boolean)
+set local lock_timeout = '5s';
+set local statement_timeout = '60s';
+
+alter table public.waitlist_joins add column v2_attempt_id uuid;
+comment on column public.waitlist_joins.v2_attempt_id is
+  'The v2 attempt whose report showed the waitlist offer this join took (joinWaitlist). Null for v1 joins and for v2 joins made before the column existed.';
+
+-- The attempts read finds the join credited to an attempt by this id.
+create index waitlist_joins_v2_attempt_id_idx on public.waitlist_joins (v2_attempt_id) where v2_attempt_id is not null;
+-- The inferred credit: a child's latest finished attempt at or before a join.
+create index assessment_v2_attempts_child_completed_idx on public.assessment_v2_attempts (child_id, completed_at desc, id desc)
+  where status = 'completed' and child_id is not null;
+
+create function public.admin_assessment_v2_attempts(p_from timestamptz, p_to timestamptz, p_with_tests boolean, p_limit integer)
 returns table (
   id uuid,
   grade integer,
@@ -48,23 +71,51 @@ returns table (
   active_ms bigint,
   wall_ms bigint,
   rushed boolean,
-  waitlist_at timestamptz
+  waitlist_at timestamptz,
+  waitlist_inferred boolean
 )
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if not public.is_admin() then raise exception 'not_admin' using errcode = '42501'; end if;
   if p_with_tests is null then raise exception 'assessment_tests' using errcode = '22004'; end if;
+  if p_limit is null or p_limit < 1 or p_limit > 5000 then raise exception 'assessment_limit' using errcode = '22023'; end if;
   return query
   with team as (
     select ta.parent_id as tid from public.test_accounts ta
     union select au.user_id from public.admin_users au
   ),
   picked as (
-    select t.*, (t.parent_id is not null and t.parent_id in (select team.tid from team)) as test_family,
-      (jsonb_typeof(t.result) is not distinct from 'object') as has_result
-    from public.assessment_v2_attempts t
-    where (p_from is null or t.started_at >= p_from)
-      and (p_to is null or t.started_at < p_to)
+    -- The newest p_limit attempts in the range, test families already left out, so the answer reads below run on these
+    -- rows only.
+    select s.* from (
+      select t.*, (t.parent_id is not null and exists (select 1 from team where team.tid = t.parent_id)) as test_family,
+        (jsonb_typeof(t.result) is not distinct from 'object') as has_result
+      from public.assessment_v2_attempts t
+      where (p_from is null or t.started_at >= p_from)
+        and (p_to is null or t.started_at < p_to)
+    ) s
+    where p_with_tests or not s.test_family
+    order by s.started_at desc, s.id
+    limit p_limit
+  ),
+  credit as (
+    -- Each v2 waitlist join of these children and the attempt it is credited to (see "Credit" in the header).
+    select j.created_at, j.v2_attempt_id is null as inferred,
+      case when j.v2_attempt_id is not null then j.v2_attempt_id else i.id end as attempt_id
+    from public.waitlist_joins j
+    left join lateral (
+      select o.id
+      from public.assessment_v2_attempts o
+      where j.v2_attempt_id is null
+        and o.child_id = j.child_id and o.status = 'completed' and o.completed_at <= j.created_at
+        and not o.report_only
+        and jsonb_typeof(o.result) = 'object' and o.result->>'status' is distinct from 'clear'
+        and jsonb_typeof(o.result->'start') = 'object' and coalesce(o.result->'start'->>'topicId', '') <> ''
+      order by o.completed_at desc, o.id desc
+      limit 1
+    ) i on true
+    where j.report_id is null
+      and j.child_id in (select picked.child_id from picked where picked.child_id is not null)
   )
   select
     p.id,
@@ -93,7 +144,8 @@ begin
       and p.result->>'status' is distinct from 'clear'
       and x.questions >= 15
       and x.wrong_fast >= x.questions * 0.5, false),
-    w.created_at
+    w.created_at,
+    coalesce(w.inferred, false)
   from picked p
   left join public.parents pa on pa.id = p.parent_id
   left join public.children c on c.id = p.child_id
@@ -119,24 +171,12 @@ begin
       else 0
     end as facts_ms
   ) f
-  left join lateral (
-    -- The v2 waitlist join this attempt's report made: the child's join with no report row, made at or after this
-    -- attempt finished, with no later finished attempt of the child before it.
-    select j.created_at
-    from public.waitlist_joins j
-    where p.status = 'completed' and p.child_id is not null
-      and j.child_id = p.child_id and j.report_id is null and j.created_at >= p.completed_at
-      and not exists (
-        select 1 from public.assessment_v2_attempts o
-        where o.child_id = p.child_id and o.status = 'completed'
-          and (o.completed_at, o.id) > (p.completed_at, p.id) and o.completed_at <= j.created_at
-      )
-  ) w on true
-  where p_with_tests or not p.test_family
+  -- One join per child (waitlist_joins.child_id is unique), so at most one credit per attempt.
+  left join credit w on p.status = 'completed' and w.attempt_id = p.id
   order by p.started_at desc, p.id;
 end $$;
 
-create function public.admin_assessment_v2_waitlist(p_from timestamptz, p_to timestamptz, p_with_tests boolean)
+create function public.admin_assessment_v2_waitlist(p_from timestamptz, p_to timestamptz, p_with_tests boolean, p_limit integer)
 returns table (
   id uuid,
   created_at timestamptz,
@@ -147,6 +187,7 @@ returns table (
   province text,
   is_test boolean,
   attempt_id uuid,
+  inferred boolean,
   grade integer,
   result_status text,
   start_level_id text,
@@ -157,6 +198,7 @@ language plpgsql stable security definer set search_path = '' as $$
 begin
   if not public.is_admin() then raise exception 'not_admin' using errcode = '42501'; end if;
   if p_with_tests is null then raise exception 'assessment_tests' using errcode = '22004'; end if;
+  if p_limit is null or p_limit < 1 or p_limit > 5000 then raise exception 'assessment_limit' using errcode = '22023'; end if;
   return query
   with team as (
     select ta.parent_id as tid from public.test_accounts ta
@@ -170,8 +212,9 @@ begin
     pa.name,
     c.first_name,
     j.province,
-    (j.parent_id in (select team.tid from team)),
+    exists (select 1 from team where team.tid = j.parent_id),
     a.id,
+    j.v2_attempt_id is null,
     a.grade,
     case when jsonb_typeof(a.result) = 'object' then a.result->>'status' end,
     case when jsonb_typeof(a.result) = 'object' and jsonb_typeof(a.result->'start') = 'object' then a.result->'start'->>'levelId' end,
@@ -179,23 +222,36 @@ begin
     case when jsonb_typeof(a.rules) = 'object' and jsonb_typeof(a.rules->'liveLevels') = 'object'
       and (a.rules->'liveLevels'->>'lower') ~ '^[1-9][0-9]?$' then (a.rules->'liveLevels'->>'lower')::integer end
   from public.waitlist_joins j
+  -- The credited attempt (see "Credit" in the header): exact when the row names it, else inferred from attempts whose
+  -- report could offer the waitlist.
   join lateral (
     select o.id, o.grade, o.result, o.rules
     from public.assessment_v2_attempts o
-    where o.child_id = j.child_id and o.status = 'completed' and o.completed_at <= j.created_at
-    order by o.completed_at desc, o.id desc
-    limit 1
+    where j.v2_attempt_id is not null and o.id = j.v2_attempt_id
+    union all
+    select q.id, q.grade, q.result, q.rules from (
+      select o.id, o.grade, o.result, o.rules
+      from public.assessment_v2_attempts o
+      where j.v2_attempt_id is null
+        and o.child_id = j.child_id and o.status = 'completed' and o.completed_at <= j.created_at
+        and not o.report_only
+        and jsonb_typeof(o.result) = 'object' and o.result->>'status' is distinct from 'clear'
+        and jsonb_typeof(o.result->'start') = 'object' and coalesce(o.result->'start'->>'topicId', '') <> ''
+      order by o.completed_at desc, o.id desc
+      limit 1
+    ) q
   ) a on true
   left join public.parents pa on pa.id = j.parent_id
   left join public.children c on c.id = j.child_id
   where j.report_id is null
     and (p_from is null or j.created_at >= p_from)
     and (p_to is null or j.created_at < p_to)
-    and (p_with_tests or j.parent_id not in (select team.tid from team))
-  order by j.created_at desc, j.id;
+    and (p_with_tests or not exists (select 1 from team where team.tid = j.parent_id))
+  order by j.created_at desc, j.id
+  limit p_limit;
 end $$;
 
-revoke all on function public.admin_assessment_v2_attempts(timestamptz, timestamptz, boolean) from public, anon;
-revoke all on function public.admin_assessment_v2_waitlist(timestamptz, timestamptz, boolean) from public, anon;
-grant execute on function public.admin_assessment_v2_attempts(timestamptz, timestamptz, boolean) to authenticated;
-grant execute on function public.admin_assessment_v2_waitlist(timestamptz, timestamptz, boolean) to authenticated;
+revoke all on function public.admin_assessment_v2_attempts(timestamptz, timestamptz, boolean, integer) from public, anon;
+revoke all on function public.admin_assessment_v2_waitlist(timestamptz, timestamptz, boolean, integer) from public, anon;
+grant execute on function public.admin_assessment_v2_attempts(timestamptz, timestamptz, boolean, integer) to authenticated;
+grant execute on function public.admin_assessment_v2_waitlist(timestamptz, timestamptz, boolean, integer) to authenticated;

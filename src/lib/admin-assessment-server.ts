@@ -3,48 +3,45 @@ import type { AdminSession } from "@/lib/admin-store";
 import { readAttemptRow, readWaitlistRow, type AttemptRow, type WaitlistRow } from "@/lib/admin-assessment";
 
 // Assessment > Overview: the rows of one page load, read with the admin's own session through the two admin-only
-// functions of migration 20261208181151_admin_assessment_v2_overview.sql. No polling. Until that migration is applied,
-// PostgREST answers PGRST202 (no such function) and the page says the numbers are not ready instead of failing.
+// functions of migration 20261208181151_admin_assessment_v2_overview.sql. One call of each per load, newest first and
+// capped in SQL (p_limit), so a load's database work is bounded and the two lists page in memory from the same rows
+// (no offset paging over rows that change between clicks). No polling. Until that migration is applied, PostgREST
+// answers PGRST202 (no such function) and the page says the numbers are not ready instead of failing.
 
-/** Rows per request; PostgREST caps each response, so a short page means the end. */
-export const ASSESSMENT_PAGE = 500;
-/** Pages read at most per list, so one load stays bounded. */
-export const ASSESSMENT_MAX_PAGES = 40;
+/** The newest rows one load reads from each function. One more is asked for, to tell whether the range had more. */
+export const ASSESSMENT_CAP = 999;
+// CAP + 1 stays within PostgREST's default response cap (1000 rows), which would otherwise hide the extra row.
 
 export type AssessmentLoad =
   | { ok: true; attempts: AttemptRow[]; waitlist: WaitlistRow[]; cut: boolean }
   | { ok: false; reason: "not_ready" | "unavailable" };
 
-type RpcPage = PromiseLike<{ data: unknown[] | null; error: { code?: string; message: string } | null }>;
-type Ranged = { range: (from: number, to: number) => RpcPage };
+type RpcAnswer = { data: unknown[] | null; error: { code?: string; message: string } | null };
 
 class Missing extends Error {}
 
-async function allRows<R>(read: () => Ranged, parse: (r: Record<string, unknown>) => R | null, what: string): Promise<{ rows: R[]; cut: boolean }> {
-  const rows: R[] = [];
-  for (let page = 0; page < ASSESSMENT_MAX_PAGES; page++) {
-    const from = page * ASSESSMENT_PAGE;
-    const { data, error } = await read().range(from, from + ASSESSMENT_PAGE - 1);
-    if (error) {
-      if (error.code === "PGRST202") throw new Missing(what);
-      throw new Error(`[admin] assessment ${what}: ${error.message}`);
-    }
-    for (const r of data ?? []) {
-      const row = typeof r === "object" && r !== null ? parse(r as Record<string, unknown>) : null;
-      if (row) rows.push(row);
-    }
-    if ((data ?? []).length < ASSESSMENT_PAGE) return { rows, cut: false };
+async function capped<R>(read: PromiseLike<RpcAnswer>, parse: (r: Record<string, unknown>) => R | null, what: string): Promise<{ rows: R[]; cut: boolean }> {
+  const { data, error } = await read;
+  if (error) {
+    if (error.code === "PGRST202") throw new Missing(what);
+    throw new Error(`[admin] assessment ${what}: ${error.message}`);
   }
-  return { rows, cut: true };
+  const all = data ?? [];
+  const rows: R[] = [];
+  for (const r of all.slice(0, ASSESSMENT_CAP)) {
+    const row = typeof r === "object" && r !== null ? parse(r as Record<string, unknown>) : null;
+    if (row) rows.push(row);
+  }
+  return { rows, cut: all.length > ASSESSMENT_CAP };
 }
 
 /** The v2 attempts started and the v2 waitlist joins made since `from` (null: all time). Call only after requireAdmin. */
 export async function loadAssessment(a: AdminSession, from: Date | null, withTests: boolean): Promise<AssessmentLoad> {
-  const args = { p_from: from?.toISOString() ?? null, p_to: null, p_with_tests: withTests };
+  const args = { p_from: from?.toISOString() ?? null, p_to: null, p_with_tests: withTests, p_limit: ASSESSMENT_CAP + 1 };
   try {
     const [attempts, waitlist] = await Promise.all([
-      allRows(() => a.db.rpc("admin_assessment_v2_attempts", args) as unknown as Ranged, readAttemptRow, "attempts"),
-      allRows(() => a.db.rpc("admin_assessment_v2_waitlist", args) as unknown as Ranged, readWaitlistRow, "waitlist"),
+      capped(a.db.rpc("admin_assessment_v2_attempts", args) as unknown as PromiseLike<RpcAnswer>, readAttemptRow, "attempts"),
+      capped(a.db.rpc("admin_assessment_v2_waitlist", args) as unknown as PromiseLike<RpcAnswer>, readWaitlistRow, "waitlist"),
     ]);
     return { ok: true, attempts: attempts.rows, waitlist: waitlist.rows, cut: attempts.cut || waitlist.cut };
   } catch (e) {

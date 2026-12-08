@@ -297,7 +297,8 @@ describe("the card step of a v2 report", () => {
     v2("placed", region, { id: newer });
     expect(await postWaitlist(newer)).toEqual({ status: 200, body: { ok: true, state: "already" } });
     expect(waitlistRows.size).toBe(1);
-    expect(waitlistRows.get("child-9")).toEqual({ parent_id: PARENT, child_id: "child-9", report_id: null, province: region.province });
+    // The row keeps the attempt whose report showed the offer; a newer report's click finds it and changes nothing.
+    expect(waitlistRows.get("child-9")).toEqual({ parent_id: PARENT, child_id: "child-9", report_id: null, v2_attempt_id: ATTEMPT, province: region.province });
     expect(afterResponse).toHaveLength(2);
     expect((await routes(newer)).card.status).toBe(409);
     expect(cardWrites).toEqual([]);

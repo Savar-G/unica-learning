@@ -17,14 +17,14 @@ function attempt(over: Partial<AttemptRow> = {}): AttemptRow {
     id: `a-${String(seq).padStart(3, "0")}`, grade: 4, status: "completed", startedAt: "2026-12-07T10:00:00Z", completedAt: "2026-12-07T10:20:00Z",
     resumeUntil: "2026-12-14T10:00:00Z", parentId: `p-${seq}`, childId: `c-${seq}`, parentName: "Parent", childName: "Child", isTest: false,
     reportOnly: false, resultStatus: "placed", startLevelId: "level-4", startTopicId: "4-3", liveLower: 3, questionCount: 24,
-    activeMs: 18 * MIN, wallMs: 20 * MIN, rushed: false, waitlistAt: null, ...over,
+    activeMs: 18 * MIN, wallMs: 20 * MIN, rushed: false, waitlistAt: null, waitlistInferred: false, ...over,
   };
 }
 function join(over: Partial<WaitlistRow> = {}): WaitlistRow {
   seq++;
   return {
     id: `w-${String(seq).padStart(3, "0")}`, createdAt: "2026-12-07T11:00:00Z", parentId: `p-${seq}`, childId: `c-${seq}`, parentName: "Parent",
-    childName: "Child", province: "ON", isTest: false, attemptId: `a-${seq}`, grade: 4, resultStatus: "placed", startLevelId: "level-4",
+    childName: "Child", province: "ON", isTest: false, attemptId: `a-${seq}`, inferred: false, grade: 4, resultStatus: "placed", startLevelId: "level-4",
     startTopicId: "4-3", liveLower: 3, ...over,
   };
 }
@@ -82,10 +82,14 @@ describe("where a child placed", () => {
     expect(placementText({ kind: "floor", levelName: "3", topicId: "3-1" })).toBe("Below Level 3: starts at 3-1");
     expect(placementText({ kind: "clear" })).toBe("Clear");
     expect(placementKey({ kind: "level", levelName: "10", topicId: "10-1" })).toBe("level:10");
-    expect(orderPlacementKeys(["clear", "level:10", "unknown", "level:4", "floor", "level:4"])).toEqual(["floor", "level:4", "level:10", "clear", "unknown"]);
-    expect(placementBucketLabel("floor", "3-1")).toBe("Below Level 3 (3-1)");
-    expect(placementBucketLabel("level:5", null)).toBe("Level 5");
-    expect(placementBucketLabel("unknown", null)).toBe("No result");
+    expect(placementKey({ kind: "floor", levelName: "4", topicId: "4-1" })).toBe("floor:4");
+    expect(orderPlacementKeys(["clear", "level:10", "unknown", "floor:4", "level:4", "floor:3", "level:4"]))
+      .toEqual(["floor:3", "floor:4", "level:4", "level:10", "clear", "unknown"]);
+    // Each floor names its own level, as each report does.
+    expect(placementBucketLabel("floor:3")).toBe("Below Level 3 (3-1)");
+    expect(placementBucketLabel("floor:4")).toBe("Below Level 4 (4-1)");
+    expect(placementBucketLabel("level:5")).toBe("Level 5");
+    expect(placementBucketLabel("unknown")).toBe("No result");
   });
 });
 
@@ -119,33 +123,33 @@ describe("the overview", () => {
     attempt({ grade: 5, resultStatus: "clear", startTopicId: null, startLevelId: null, completedAt: "2026-12-06T09:00:00Z", parentId: null, childId: null }),
     attempt({ grade: 5, status: "expired", completedAt: null, activeMs: null, wallMs: null, resultStatus: null, startTopicId: null, parentId: null, childId: null }),
     attempt({ grade: 5, startTopicId: "4-15", startLevelId: "level-4", rushed: true, completedAt: "2026-12-05T09:00:00Z" }),
-    attempt({ grade: 4, isTest: true, startTopicId: "4-2", completedAt: "2026-12-08T09:00:00Z" }),
+    attempt({ grade: 4, isTest: true, startTopicId: "4-2", completedAt: "2026-12-08T09:00:00Z", waitlistAt: "2026-12-08T10:00:00Z" }),
   ];
   const joins = [join({ grade: 3, createdAt: "2026-12-07T12:05:00Z" }), join({ grade: 5, createdAt: "2026-12-08T01:00:00Z" }), join({ grade: 4, isTest: true })];
 
   it("counts starts, finishes, open and abandoned tests, unsaved reports and waitlist joins, without test families", () => {
     const o = assessmentOverview(rows, joins, NOW, false);
-    expect({ started: o.started, completed: o.completed, inProgress: o.inProgress, abandoned: o.abandoned, rate: o.completionRate, unsaved: o.unsaved, waitlist: o.waitlist })
-      .toEqual({ started: 6, completed: 4, inProgress: 1, abandoned: 1, rate: 67, unsaved: 2, waitlist: 2 });
+    expect({ started: o.started, completed: o.completed, inProgress: o.inProgress, abandoned: o.abandoned, rate: o.completionRate, unsaved: o.unsaved, converted: o.converted, waitlist: o.waitlist })
+      .toEqual({ started: 6, completed: 4, inProgress: 1, abandoned: 1, rate: 67, unsaved: 2, converted: 1, waitlist: 2 });
     expect(o.time.timed).toBe(3);
     expect(o.time.rushed).toBe(1);
     expect(o.grades.map((g) => g.grade)).toEqual([3, 5]);
-    expect(o.placementKeys).toEqual(["floor", "level:3", "level:4", "clear"]);
-    expect(o.floorTopic).toBe("3-1");
+    expect(o.placementKeys).toEqual(["floor:3", "level:3", "level:4", "clear"]);
     expect(o.recent.map((r) => r.completedAt)).toEqual(["2026-12-07T12:00:00Z", "2026-12-07T10:20:00Z", "2026-12-06T09:00:00Z", "2026-12-05T09:00:00Z"]);
     expect(o.joins.map((j) => j.createdAt)).toEqual(["2026-12-08T01:00:00Z", "2026-12-07T12:05:00Z"]);
   });
 
-  it("breaks each grade down: counts, rate, placements of completed tests, times and waitlist joins", () => {
+  it("breaks each grade down: counts, rate, placements of completed tests, times and the tests whose report led to a join", () => {
     const [g3, g5] = assessmentOverview(rows, joins, NOW, false).grades;
-    expect(g3).toMatchObject({ grade: 3, label: "Grade 3", started: 3, completed: 2, inProgress: 1, abandoned: 0, completionRate: 67, placements: { floor: 1, "level:3": 1 }, waitlist: 1, timed: 2, rushed: 0 });
-    expect(g5).toMatchObject({ grade: 5, started: 3, completed: 2, inProgress: 0, abandoned: 1, completionRate: 67, placements: { clear: 1, "level:4": 1 }, waitlist: 1, timed: 1, rushed: 1 });
+    expect(g3).toMatchObject({ grade: 3, label: "Grade 3", started: 3, completed: 2, inProgress: 1, abandoned: 0, completionRate: 67, placements: { "floor:3": 1, "level:3": 1 }, waitlist: 1, timed: 2, rushed: 0 });
+    // Grade 5's join by date came from a test outside these rows: it is a sign-up, not one of these tests' conversions.
+    expect(g5).toMatchObject({ grade: 5, started: 3, completed: 2, inProgress: 0, abandoned: 1, completionRate: 67, placements: { clear: 1, "level:4": 1 }, waitlist: 0, timed: 1, rushed: 1 });
     expect(g5.medianActiveMs).toBe(18 * MIN);
   });
 
   it("counts test families only while the switch is on", () => {
     const o = assessmentOverview(rows, joins, NOW, true);
-    expect([o.started, o.completed, o.waitlist]).toEqual([7, 5, 3]);
+    expect([o.started, o.completed, o.converted, o.waitlist]).toEqual([7, 5, 2, 3]);
     expect(o.grades.map((g) => g.grade)).toEqual([3, 4, 5]);
     expect(o.recent[0].isTest).toBe(true);
   });
@@ -159,23 +163,37 @@ describe("the overview", () => {
     const { attempts, waitlist } = demoAssessmentRows(NOW);
     const o = assessmentOverview(attempts, waitlist, NOW, false);
     expect(o.grades.map((g) => g.grade)).toEqual([3, 4, 5, 6]);
-    expect(o.placementKeys).toEqual(expect.arrayContaining(["floor", "clear", "level:4"]));
+    expect(o.placementKeys).toEqual(expect.arrayContaining(["floor:3", "clear", "level:4"]));
     expect(o.inProgress).toBeGreaterThan(0);
     expect(o.abandoned).toBeGreaterThan(0);
     expect(o.time.rushed).toBeGreaterThan(0);
     expect(o.waitlist).toBe(attempts.filter((a) => a.waitlistAt).length);
+    expect(o.converted).toBe(o.waitlist);
+    expect(waitlist.filter((w) => w.inferred)).toHaveLength(1);
     expect(attempts.every((a) => !a.isTest) && waitlist.every((w) => w.parentId.startsWith("00000000-"))).toBe(true);
+  });
+
+  it("keeps the demo inside the range, as the real read does", () => {
+    const from = new Date(NOW.getTime() - 7 * 86_400_000);
+    const all = demoAssessmentRows(NOW);
+    const week = demoAssessmentRows(NOW, from);
+    expect(week.attempts.length).toBeLessThan(all.attempts.length);
+    expect(week.attempts.every((a) => Date.parse(a.startedAt) >= from.getTime())).toBe(true);
+    expect(week.waitlist.every((w) => Date.parse(w.createdAt) >= from.getTime())).toBe(true);
   });
 });
 
 describe("the funnel (option B)", () => {
-  it("reads Started -> Completed -> Waitlist, each bar a share of the starts and each note a share of the step before", () => {
+  it("reads Started -> Completed -> Waitlist of one cohort, each bar a share of the starts and each note a share of the step before", () => {
     const rows = [
-      ...Array.from({ length: 8 }, () => attempt()),
+      ...Array.from({ length: 5 }, () => attempt()),
+      ...Array.from({ length: 3 }, () => attempt({ waitlistAt: "2026-12-07T11:00:00Z" })),
       attempt({ status: "in_progress", completedAt: null, resumeUntil: "2026-12-10T00:00:00Z" }),
       attempt({ status: "expired", completedAt: null }),
     ];
-    const o = assessmentOverview(rows, [join(), join(), join()], NOW, false);
+    // Five sign-ups in the range, two of them from tests started before it: they are not this cohort's conversions.
+    const o = assessmentOverview(rows, Array.from({ length: 5 }, () => join()), NOW, false);
+    expect(o.waitlist).toBe(5);
     expect(assessmentFunnel(o)).toEqual([
       { key: "started", label: "Started", value: 10, bar: 100, note: "every test begun" },
       { key: "completed", label: "Completed", value: 8, bar: 80, note: "80% of started" },
@@ -183,46 +201,62 @@ describe("the funnel (option B)", () => {
     ]);
   });
 
-  it("never divides by zero on an empty range, and caps a bar at the starts", () => {
-    expect(assessmentFunnel({ started: 0, completed: 0, waitlist: 0 })).toEqual([
+  it("never divides by zero on an empty range", () => {
+    expect(assessmentFunnel({ started: 0, completed: 0, converted: 0 })).toEqual([
       { key: "started", label: "Started", value: 0, bar: 0, note: "no tests begun" },
       { key: "completed", label: "Completed", value: 0, bar: 0, note: "none started" },
       { key: "waitlist", label: "Joined the waitlist", value: 0, bar: 0, note: "none completed" },
     ]);
-    // joins made in the range from tests started before it
-    const [, , w] = assessmentFunnel({ started: 2, completed: 1, waitlist: 3 });
-    expect(w).toMatchObject({ bar: 100, note: "300% of completed" });
+  });
+
+  it("never reads more than 100% of completed, however many sign-ups the range has by join date", () => {
+    // One completed test whose report led to a join, and three joins in the range from older tests (the review's case).
+    const rows = [attempt({ waitlistAt: "2026-12-07T11:00:00Z" })];
+    const o = assessmentOverview(rows, [join(), join(), join()], NOW, false);
+    const [, , w] = assessmentFunnel(o);
+    expect(w).toMatchObject({ value: 1, bar: 100, note: "100% of completed" });
+    // A join credited to an unfinished attempt never counts (the SQL credits completed attempts only).
+    const open = assessmentOverview([attempt({ status: "in_progress", completedAt: null, waitlistAt: "2026-12-07T11:00:00Z", resumeUntil: "2026-12-10T00:00:00Z" })], [], NOW, false);
+    expect(open.converted).toBe(0);
   });
 });
 
 describe("the grade cards (option B)", () => {
   it("writes each grade's funnel, times and placement split, the floor first and Clear last", () => {
     const rows = [
-      attempt({ grade: 3, startTopicId: "3-1", startLevelId: "level-3", activeMs: 15 * MIN, wallMs: 18 * MIN }),
+      attempt({ grade: 3, startTopicId: "3-1", startLevelId: "level-3", activeMs: 15 * MIN, wallMs: 18 * MIN, waitlistAt: "2026-12-07T11:00:00Z" }),
       attempt({ grade: 3, startTopicId: "3-6", startLevelId: "level-3", activeMs: 19 * MIN, wallMs: 24 * MIN }),
       attempt({ grade: 3, startTopicId: "3-1", startLevelId: "level-3", activeMs: 17 * MIN, wallMs: 21 * MIN }),
       attempt({ grade: 3, resultStatus: "clear", startTopicId: null, startLevelId: null, activeMs: 25 * MIN, wallMs: 30 * MIN }),
       attempt({ grade: 3, status: "in_progress", completedAt: null, resumeUntil: "2026-12-10T00:00:00Z" }),
       attempt({ grade: 3, status: "expired", completedAt: null }),
     ];
-    const [card] = gradeCards(assessmentOverview(rows, [join({ grade: 3 })], NOW, false));
+    const [card] = gradeCards(assessmentOverview(rows, [join({ grade: 3 }), join({ grade: 3 })], NOW, false));
     expect(card).toEqual({
       grade: 3, label: "Grade 3", finished: "4 of 6 finished", active: "18 / 23 min", wall: "23 / 28 min",
       waitlist: "1 joined", open: "1 open, 1 abandoned",
       segments: [
-        { key: "floor", label: "Below Level 3 (3-1)", count: 2, percent: 50 },
+        { key: "floor:3", label: "Below Level 3 (3-1)", count: 2, percent: 50 },
         { key: "level:3", label: "Level 3", count: 1, percent: 25 },
         { key: "clear", label: "Clear", count: 1, percent: 25 },
       ],
     });
   });
 
-  it("shows a grade with no completions, and a grade seen only through a waitlist join, without a split or times", () => {
+  it("shows a grade with no completions without a split or times; a sign-up alone makes no card", () => {
     const rows = [attempt({ grade: 4 }), attempt({ grade: 5, status: "in_progress", completedAt: null, resumeUntil: "2026-12-10T00:00:00Z" })];
     const cards = gradeCards(assessmentOverview(rows, [join({ grade: 6 })], NOW, false));
-    expect(cards.map((c) => c.grade)).toEqual([4, 5, 6]);
+    expect(cards.map((c) => c.grade)).toEqual([4, 5]);
     expect(cards[1]).toEqual({ grade: 5, label: "Grade 5", finished: "0 of 1 finished", active: "-", wall: "-", waitlist: "0 joined", open: "1 open, 0 abandoned", segments: [] });
-    expect(cards[2]).toMatchObject({ finished: "No tests started in this range", active: "-", waitlist: "1 joined", segments: [] });
+  });
+
+  it("splits floors by their own level, as each report names its own", () => {
+    const rows = [
+      attempt({ grade: 4, startTopicId: "3-1", startLevelId: "level-3", liveLower: 3 }),
+      attempt({ grade: 4, startTopicId: "4-1", startLevelId: "level-4", liveLower: 4 }),
+    ];
+    const [card] = gradeCards(assessmentOverview(rows, [], NOW, false));
+    expect(card.segments.map((s) => s.label)).toEqual(["Below Level 3 (3-1)", "Below Level 4 (4-1)"]);
   });
 
   it("has no cards for an empty range", () => {
@@ -252,16 +286,18 @@ describe("reading the rows", () => {
     const row = readAttemptRow({
       id: "a", grade: 4, status: "completed", started_at: "2026-12-07T10:00:00Z", completed_at: "2026-12-07T10:20:00Z", resume_until: "2026-12-14T10:00:00Z",
       parent_id: "p", child_id: "c", parent_name: "P", child_name: "C", is_test: false, report_only: false, result_status: "placed",
-      start_level_id: "level-4", start_topic_id: "4-3", live_lower: 3, question_count: 24, active_ms: "1080000", wall_ms: 1200000, rushed: false, waitlist_at: null,
+      start_level_id: "level-4", start_topic_id: "4-3", live_lower: 3, question_count: 24, active_ms: "1080000", wall_ms: 1200000, rushed: false, waitlist_at: "2026-12-07T11:00:00Z",
+      waitlist_inferred: true,
     });
-    expect(row).toMatchObject({ activeMs: 1080000, wallMs: 1200000, liveLower: 3, waitlistAt: null, isTest: false });
+    expect(row).toMatchObject({ activeMs: 1080000, wallMs: 1200000, liveLower: 3, waitlistAt: "2026-12-07T11:00:00Z", waitlistInferred: true, isTest: false });
     expect(readAttemptRow({ id: "a", grade: 4, status: "paused", started_at: "x", resume_until: "y" })).toBeNull();
     expect(readAttemptRow({ id: null })).toBeNull();
   });
 
   it("reads a waitlist row and refuses one without its attempt", () => {
-    const base = { id: "w", created_at: "2026-12-07T11:00:00Z", parent_id: "p", child_id: "c", parent_name: "P", child_name: "C", province: "ON", is_test: true, attempt_id: "a", grade: 5, result_status: "clear", start_level_id: null, start_topic_id: null, live_lower: null };
-    expect(readWaitlistRow(base)).toMatchObject({ isTest: true, grade: 5, resultStatus: "clear" });
+    const base = { id: "w", created_at: "2026-12-07T11:00:00Z", parent_id: "p", child_id: "c", parent_name: "P", child_name: "C", province: "ON", is_test: true, attempt_id: "a", inferred: false, grade: 5, result_status: "placed", start_level_id: "level-5", start_topic_id: "5-2", live_lower: 3 };
+    expect(readWaitlistRow(base)).toMatchObject({ isTest: true, grade: 5, resultStatus: "placed", inferred: false });
+    expect(readWaitlistRow({ ...base, inferred: true })?.inferred).toBe(true);
     expect(readWaitlistRow({ ...base, attempt_id: null })).toBeNull();
   });
 });

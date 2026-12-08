@@ -113,10 +113,18 @@ type Fits<T, Column> = Json extends Column ? T
   : (null extends T ? 1 : 0) extends (null extends Column ? 1 : 0) ? (NonNullable<T> extends NonNullable<Column> ? T : never) : never;
 type KnownColumns<T extends { [N in keyof T]: N extends keyof Tbls ? { [C in keyof T[N]]: C extends keyof Tbls[N]["Row"] ? Fits<T[N][C], Tbls[N]["Row"][C]> : never } : never }> = T;
 type ApplyColumnTypes<T, C> = { [K in keyof T]: K extends keyof C ? C[K] : T[K] };
+// TODO(admin-assessment): migration 20261208181151_admin_assessment_v2_overview.sql adds waitlist_joins.v2_attempt_id and
+// is not applied yet. Once it is, run `npm run db:types` and drop PendingColumns (the generated types then have it).
+type PendingColumns = {
+  waitlist_joins: { Row: { v2_attempt_id: string | null }; Insert: { v2_attempt_id?: string | null }; Update: { v2_attempt_id?: string | null } };
+};
+type WithPending<N, T> = N extends keyof PendingColumns
+  ? { [P in keyof T]: P extends keyof PendingColumns[N] ? Omit<T[P], keyof PendingColumns[N][P]> & PendingColumns[N][P] : T[P] }
+  : T;
 type DbTables = {
-  [N in keyof Tbls]: N extends keyof ColumnTypes
+  [N in keyof Tbls]: WithPending<N, N extends keyof ColumnTypes
     ? { [P in keyof Tbls[N]]: P extends "Row" | "Insert" | "Update" ? ApplyColumnTypes<Tbls[N][P], ColumnTypes[N]> : Tbls[N][P] }
-    : Tbls[N];
+    : Tbls[N]>;
 };
 
 // 2. The generator types every function argument as not null, because Postgres cannot mark one NOT NULL. NullArgs
@@ -240,20 +248,20 @@ type Functions = {
   // TODO(admin-assessment): migration 20261208181151_admin_assessment_v2_overview.sql is not applied yet. Once it is,
   // run `npm run db:types`, drop these two and list "p_from" | "p_to" for both in NullArgs (a null bound is open).
   admin_assessment_v2_attempts: {
-    Args: { p_from: string | null; p_to: string | null; p_with_tests: boolean };
+    Args: { p_from: string | null; p_to: string | null; p_with_tests: boolean; p_limit: number };
     Returns: {
       id: string; grade: number; status: string; started_at: string; completed_at: string | null; resume_until: string;
       parent_id: string | null; child_id: string | null; parent_name: string | null; child_name: string | null;
       is_test: boolean; report_only: boolean; result_status: string | null; start_level_id: string | null;
       start_topic_id: string | null; live_lower: number | null; question_count: number; active_ms: number | null;
-      wall_ms: number | null; rushed: boolean; waitlist_at: string | null;
+      wall_ms: number | null; rushed: boolean; waitlist_at: string | null; waitlist_inferred: boolean;
     }[];
   };
   admin_assessment_v2_waitlist: {
-    Args: { p_from: string | null; p_to: string | null; p_with_tests: boolean };
+    Args: { p_from: string | null; p_to: string | null; p_with_tests: boolean; p_limit: number };
     Returns: {
       id: string; created_at: string; parent_id: string; child_id: string; parent_name: string | null; child_name: string | null;
-      province: string; is_test: boolean; attempt_id: string; grade: number; result_status: string | null;
+      province: string; is_test: boolean; attempt_id: string; inferred: boolean; grade: number; result_status: string | null;
       start_level_id: string | null; start_topic_id: string | null; live_lower: number | null;
     }[];
   };

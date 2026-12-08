@@ -48,7 +48,10 @@ export interface AttemptRow {
   activeMs: number | null;
   wallMs: number | null;
   rushed: boolean;
+  /** When the v2 waitlist join credited to this attempt's report was made (at any time so far), or null. */
   waitlistAt: string | null;
+  /** The credit is inferred (a join made before joins kept their attempt), not recorded with the join. */
+  waitlistInferred: boolean;
 }
 
 /** One row of admin_assessment_v2_waitlist: a waitlist join made from a v2 report, with that report's attempt. */
@@ -62,6 +65,8 @@ export interface WaitlistRow {
   province: string;
   isTest: boolean;
   attemptId: string;
+  /** The attempt was inferred (a join made before joins kept their attempt), not recorded with the join. */
+  inferred: boolean;
   grade: number;
   resultStatus: string | null;
   startLevelId: string | null;
@@ -101,9 +106,14 @@ export function placementOf(row: Placed): Placement {
   return { kind: "level", levelName, topicId: row.startTopicId };
 }
 
-/** The key a placement is counted under: "floor", "level:4", "clear" or "unknown". */
+/**
+ * The key a placement is counted under: "floor:3" (below Level 3, starting at 3-1; each floor its own, as each report
+ * names its own), "level:4", "clear" or "unknown".
+ */
 export function placementKey(p: Placement): string {
-  return p.kind === "level" ? `level:${p.levelName}` : p.kind;
+  if (p.kind === "level") return `level:${p.levelName}`;
+  if (p.kind === "floor") return `floor:${p.levelName}`;
+  return p.kind;
 }
 
 /** How the page names a placement: "Level 4, topic 4-7", "Below Level 3: starts at 3-1", "Clear" or "No result". */
@@ -116,17 +126,17 @@ export function placementText(p: Placement): string {
   }
 }
 
-/** A placement column's head: "Level 4", "Below Level 3 (3-1)", "Clear", "No result". */
-export function placementBucketLabel(key: string, floorTopic: string | null): string {
+/** A placement bucket's name: "Level 4", "Below Level 3 (3-1)", "Clear", "No result". */
+export function placementBucketLabel(key: string): string {
   if (key.startsWith("level:")) return levelLabel(key.slice(6));
-  if (key === "floor") return floorTopic ? `Below ${levelLabel(floorTopic.split("-")[0])} (${floorTopic})` : "Below the lowest level";
+  if (key.startsWith("floor:")) return `Below ${levelLabel(key.slice(6))} (${key.slice(6)}-1)`;
   return key === "clear" ? "Clear" : "No result";
 }
 
-/** Placement keys in reading order: the floor, then the levels up the ladder, then Clear, then no result. */
+/** Placement keys in reading order: the floors, then the levels up the ladder, then Clear, then no result. */
 export function orderPlacementKeys(keys: Iterable<string>): string[] {
   const rank = (k: string) => {
-    if (k === "floor") return -1;
+    if (k.startsWith("floor:")) return -1000 + (ladderPosition(k.slice(6)) ?? 999);
     if (k === "clear") return 1000;
     if (k === "unknown") return 1001;
     return ladderPosition(k.slice(6)) ?? 999;
@@ -201,7 +211,7 @@ export interface GradeRow extends TimeSummary {
   completionRate: number | null;
   /** Completed tests by placement key (placementKey). */
   placements: Record<string, number>;
-  /** Waitlist joins in the range whose report came from a test in this grade. */
+  /** Completed tests in this grade whose report led to a waitlist join (at any time so far). */
   waitlist: number;
 }
 
@@ -213,13 +223,14 @@ export interface AssessmentOverview {
   completionRate: number | null;
   /** Tests whose report was never saved to a family (they are deleted after seven days). */
   unsaved: number;
+  /** Completed tests in the range whose report led to a waitlist join (at any time so far): the funnel's last step. */
+  converted: number;
+  /** Waitlist joins made in the range (by join date, whichever test they came from): the sign-ups list. */
   waitlist: number;
   time: TimeSummary;
   grades: GradeRow[];
   /** Every placement key seen, in reading order: the by-grade placement columns. */
   placementKeys: string[];
-  /** The floor's topic code (for example "3-1"), when one was seen. */
-  floorTopic: string | null;
   /** Completed tests, newest first. */
   recent: AttemptRow[];
   /** Waitlist joins, newest first. */
@@ -238,17 +249,15 @@ export function assessmentOverview(attemptRows: readonly AttemptRow[], waitlistR
   const states = attempts.map((r) => attemptState(r, now));
   const count = (s: string) => states.filter((x) => x === s).length;
   const keys = new Set<string>();
-  let floorTopic: string | null = null;
+  const converted = (r: AttemptRow, state: string) => state === "completed" && r.waitlistAt !== null;
 
-  const grades = [...new Set([...attempts.map((r) => r.grade), ...joins.map((j) => j.grade)])].sort((a, b) => a - b).map((grade): GradeRow => {
+  const grades = [...new Set(attempts.map((r) => r.grade))].sort((a, b) => a - b).map((grade): GradeRow => {
     const rows = attempts.filter((r) => r.grade === grade);
     const rowStates = rows.map((r) => attemptState(r, now));
     const placements: Record<string, number> = {};
     for (const r of rows) {
       if (r.status !== "completed") continue;
-      const p = placementOf(r);
-      const key = placementKey(p);
-      if (p.kind === "floor") floorTopic ??= p.topicId;
+      const key = placementKey(placementOf(r));
       keys.add(key);
       placements[key] = (placements[key] ?? 0) + 1;
     }
@@ -258,7 +267,7 @@ export function assessmentOverview(attemptRows: readonly AttemptRow[], waitlistR
       inProgress: rowStates.filter((s) => s === "in_progress").length,
       abandoned: rowStates.filter((s) => s === "abandoned").length,
       completionRate: percentOf(completed, rows.length),
-      placements, waitlist: joins.filter((j) => j.grade === grade).length,
+      placements, waitlist: rows.filter((r, i) => converted(r, rowStates[i])).length,
       ...timeSummary(rows),
     };
   });
@@ -270,11 +279,11 @@ export function assessmentOverview(attemptRows: readonly AttemptRow[], waitlistR
     abandoned: count("abandoned"),
     completionRate: percentOf(count("completed"), attempts.length),
     unsaved: attempts.filter((r) => r.parentId === null).length,
+    converted: attempts.filter((r, i) => converted(r, states[i])).length,
     waitlist: joins.length,
     time: timeSummary(attempts),
     grades,
     placementKeys: orderPlacementKeys(keys),
-    floorTopic,
     recent: attempts.filter((r) => r.status === "completed" && r.completedAt)
       .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? "") || a.id.localeCompare(b.id)),
     joins,
@@ -304,10 +313,11 @@ export interface FunnelStep {
 }
 
 /**
- * Started -> Completed -> Joined the waitlist. Each bar is its share of the tests started; each note is the share of the
- * step before. A waitlist join counts in the range it was made, so it can come from a test started before the range.
+ * Started -> Completed -> Joined the waitlist, all of one cohort: the tests started in the range. The last step counts
+ * the completed ones whose report led to a waitlist join (at any time so far), so it never passes the step before.
+ * Each bar is its share of the tests started; each note is the share of the step before.
  */
-export function assessmentFunnel(o: Pick<AssessmentOverview, "started" | "completed" | "waitlist">): FunnelStep[] {
+export function assessmentFunnel(o: Pick<AssessmentOverview, "started" | "completed" | "converted">): FunnelStep[] {
   const bar = (v: number) => (o.started > 0 ? Math.min(100, Math.round((v * 1000) / o.started) / 10) : 0);
   const share = (part: number, whole: number, of: string, none: string) => {
     const p = percentOf(part, whole);
@@ -316,7 +326,7 @@ export function assessmentFunnel(o: Pick<AssessmentOverview, "started" | "comple
   return [
     { key: "started", label: "Started", value: o.started, bar: o.started > 0 ? 100 : 0, note: o.started > 0 ? "every test begun" : "no tests begun" },
     { key: "completed", label: "Completed", value: o.completed, bar: bar(o.completed), note: share(o.completed, o.started, "started", "none started") },
-    { key: "waitlist", label: "Joined the waitlist", value: o.waitlist, bar: bar(o.waitlist), note: share(o.waitlist, o.completed, "completed", "none completed") },
+    { key: "waitlist", label: "Joined the waitlist", value: o.converted, bar: bar(o.converted), note: share(o.converted, o.completed, "completed", "none completed") },
   ];
 }
 
@@ -345,11 +355,11 @@ export interface GradeCard {
 }
 
 /** One card per grade: its funnel in words, its times and where its finished tests placed. */
-export function gradeCards(o: Pick<AssessmentOverview, "grades" | "placementKeys" | "floorTopic">): GradeCard[] {
+export function gradeCards(o: Pick<AssessmentOverview, "grades" | "placementKeys">): GradeCard[] {
   return o.grades.map((g) => ({
     grade: g.grade,
     label: g.label,
-    finished: g.started === 0 ? "No tests started in this range" : `${g.completed} of ${g.started} finished`,
+    finished: `${g.completed} of ${g.started} finished`,
     active: minutePair(g.medianActiveMs, g.p90ActiveMs),
     wall: minutePair(g.medianWallMs, g.p90WallMs),
     waitlist: `${g.waitlist} joined`,
@@ -357,7 +367,7 @@ export function gradeCards(o: Pick<AssessmentOverview, "grades" | "placementKeys
     segments: o.placementKeys.flatMap((key) => {
       const count = g.placements[key] ?? 0;
       return count > 0 && g.completed > 0
-        ? [{ key, label: placementBucketLabel(key, o.floorTopic), count, percent: Math.round((count * 1000) / g.completed) / 10 }]
+        ? [{ key, label: placementBucketLabel(key), count, percent: Math.round((count * 1000) / g.completed) / 10 }]
         : [];
     }),
   }));
@@ -396,7 +406,7 @@ export function readAttemptRow(r: Record<string, unknown>): AttemptRow | null {
     isTest: r.is_test === true, reportOnly: r.report_only === true, resultStatus: text(r.result_status),
     startLevelId: text(r.start_level_id), startTopicId: text(r.start_topic_id), liveLower: num(r.live_lower),
     questionCount: num(r.question_count) ?? 0, activeMs: num(r.active_ms), wallMs: num(r.wall_ms), rushed: r.rushed === true,
-    waitlistAt: text(r.waitlist_at),
+    waitlistAt: text(r.waitlist_at), waitlistInferred: r.waitlist_inferred === true,
   };
 }
 
@@ -410,7 +420,7 @@ export function readWaitlistRow(r: Record<string, unknown>): WaitlistRow | null 
   if (!id || !createdAt || !parentId || !childId || !attemptId || grade === null) return null;
   return {
     id, createdAt, parentId, childId, parentName: text(r.parent_name), childName: text(r.child_name), province: text(r.province) ?? "other",
-    isTest: r.is_test === true, attemptId, grade, resultStatus: text(r.result_status), startLevelId: text(r.start_level_id),
+    isTest: r.is_test === true, attemptId, inferred: r.inferred === true, grade, resultStatus: text(r.result_status), startLevelId: text(r.start_level_id),
     startTopicId: text(r.start_topic_id), liveLower: num(r.live_lower),
   };
 }
