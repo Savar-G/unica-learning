@@ -21,6 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Room as LkRoom } from "livekit-client";
 import { createBoardReceiver, type BoardSnapshot } from "@/lib/board-protocol";
 import { BOARD_RPC, boardRpcHandler } from "@/lib/board-rpc";
+import { createVoicePen, INK_RPC, PEN_ATTRIBUTE } from "@/lib/voice-pen";
 import { EXCHANGE_RPC, type ExchangeTarget } from "@/lib/maya/checked-exchange";
 import { sendStepEntry, type StepEntryTarget } from "@/lib/maya/step-entry";
 import { voiceDisconnectReason } from "@/lib/maya-voice-close-reason";
@@ -86,6 +87,8 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
   const [error, setError] = useState<VoiceErrorCode | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [fakeSpeech, setFakeSpeech] = useState(false);
+  /** The child's pen on Maya's board (UNI-392, src/lib/voice-pen.ts): it draws through this call's receiver. */
+  const [pen] = useState(createVoicePen);
   const [sending, setSending] = useState(false);
   const exchanging = useRef(false);
   // The child's words as Maya hears them (src/lib/maya-voice-hearing.ts): on this screen only, never saved, and cleared
@@ -307,11 +310,13 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     let receiver: ReturnType<typeof createBoardReceiver>;
     try { receiver = createBoardReceiver({ sessionId: callId, epoch: saved.epoch, snapshot: saved.snapshot, clock: () => Date.now() }); }
     catch { receiver = createBoardReceiver({ sessionId: callId, clock: () => Date.now() }); }
-    const changed = (restored = false) => {
+    const changed = pen.attach(receiver, (restored = false) => {
       const snapshot = receiver.snapshot();
       try { sessionStorage.setItem(storageKey, JSON.stringify({ epoch: receiver.epoch(), snapshot })); } catch {}
       latest.current.onBoard?.(snapshot, restored);
-    };
+    }, { live: () => room.current === r && !terminal && !frozen && liveSince.current !== null,
+      offered: () => r.remoteParticipants.get(agent.current ?? "")?.attributes[PEN_ATTRIBUTE] === "1",
+      kept: n => void (agent.current && r.localParticipant.performRpc({ destinationIdentity: agent.current, method: INK_RPC, payload: String(n), responseTimeout: 5000 }).catch(() => {})) });
     const handleBoard = boardRpcHandler(receiver, {
       changed,
       readOnly: () => terminal || frozen,
@@ -446,7 +451,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
         }, MAYA_JOIN_MS);
       },
     };
-  }, [callId, setLine, dropPrepared, invalidate]);
+  }, [callId, setLine, dropPrepared, invalidate, pen]);
 
   /**
    * Joins the call's room before the Connect tap, with the microphone off and no sound: Maya's voice track is then
@@ -720,11 +725,9 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     finally { exchanging.current = false; }
   }, [callId, phase]);
 
-  /** The child's step entry (UNI-392): the worker's verdict, never the cell's value; null when it did not get there. */
-  const entry = useCallback((target: StepEntryTarget, value: string) => phase !== "live" || !room.current || roomCall.current !== callId || !agent.current ? Promise.resolve(null)
-    : sendStepEntry(room.current, agent.current, target, value).finally(() => latest.current.onUpdate().catch(() => undefined)), [callId, phase]);
+  const entry = useCallback((target: StepEntryTarget, value: string) => phase !== "live" || !room.current || roomCall.current !== callId || !agent.current ? Promise.resolve(null) : sendStepEntry(room.current, agent.current, target, value).finally(() => latest.current.onUpdate().catch(() => undefined)), [callId, phase]);
 
   /** The child's words Maya is hearing now, for the child's last bubble in light text; null when there are none. */
   const hearing = heardText(heard);
-  return { phase, maya, error, seconds, fakeSpeech, sending, hearing, audioHost, prepare, leave, connect, hangUp, say, exchange, entry, markTap };
+  return { phase, maya, error, seconds, fakeSpeech, sending, hearing, audioHost, prepare, leave, connect, hangUp, say, exchange, entry, markTap, pen };
 }

@@ -88,7 +88,7 @@ export function readStepEntryRequest(payload: string): { target: StepEntryTarget
 
 const RESULTS: readonly StepEntryResult[] = ["correct", "different", "unreadable", "stale"];
 
-/** The screen sends one entry to Maya's worker and reads its verdict; null when it did not reach the worker. */
+/** The screen sends one entry to Maya's worker (the room hook's `entry`) and reads its verdict, never the cell's value; null when it did not reach the worker. */
 export async function sendStepEntry(
   room: { localParticipant: { performRpc(params: { destinationIdentity: string; method: string; payload: string; responseTimeout?: number }): Promise<string> } },
   worker: string, target: StepEntryTarget, value: string,

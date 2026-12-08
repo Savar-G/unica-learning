@@ -80,6 +80,7 @@ import { ACTS, PART_LIMITS, PROPOSAL_VERSION, TUTOR_GATES, isModelOutput, readMo
 import { checkSay, checkSentence, columnSentenceTruth, equationHolds, heardColumnOf, revealsOpenStep, endsWithAsk, INSTRUCTION, MATH_WORD, PRAISE_WORDS, trimSay, equationKeysOf, equationsOf, sentencesOf, fractionValue, numberValue, timeValue, valuesOf, sameSayValue, unreadNumberRuns, type SayReason, type SayRules, type SayValue } from "./say-check";
 import type { TalkReviewResult } from "./talk-review";
 import { exactSafe, mathOnly, wordsOf } from "./math-vocab";
+import { MAX_PLACES } from "./child-ink-places";
 import { answersOwnQuestion, askedStep, doneReply, yesReply } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
 import { transferPackage } from "./transfer";
@@ -224,7 +225,12 @@ export type SessionEvent =
    * "shown": it is on the board. "skipped": the board refused it (it would cover the child's ink). "cancelled": a voice
    * call stopped it before its cue (the child talked first). It changes only what the tutor counts as drawn.
    */
-  | { type: "board_fate"; at: number; batch: string; fate: BoardFate };
+  | { type: "board_fate"; at: number; batch: string; fate: BoardFate }
+  /**
+   * UNI-392: the child drew on the board in a voice call. `count`: the ink events the board log holds now; `places`: where
+   * the new strokes are (child-ink-places.ts). Only a count past the one read changes anything. Says and draws nothing.
+   */
+  | { type: "child_ink"; at: number; count: number; places: string[] };
 
 /** What the child's screen did with one of Maya's board batches (B1). */
 export type BoardFate = "shown" | "skipped" | "cancelled";
@@ -399,6 +405,15 @@ export interface Session {
   conversational?: boolean;
   /** D-341: the child's thinking turns in a row ("um", "wait"), answered by code's patient line at most twice. */
   thinking?: number;
+  /**
+   * UNI-392: where the child drew on the board in a voice call (child-ink-places.ts), never what they drew. `inkPlaces`:
+   * read since the child's last turn; the child's next turn moves them to `inkBriefed`, the places this turn's brief
+   * shows, which Maya's reply clears. Places read while she thinks wait for the next turn. `inkSeen`: the ink events of
+   * the board log already read, so a place is told once.
+   */
+  inkPlaces?: string[];
+  inkBriefed?: string[];
+  inkSeen?: number;
   grade?: number;
   noBoard?: boolean;
   shorter?: boolean;
@@ -1550,6 +1565,7 @@ export function step(session: Session, event: SessionEvent): StepResult {
   if (session.outcome) return refuse(session, "ended", "The call has ended.");
   if (event.type !== "start" && session.startedAt === null) return refuse(session, "invalid_event", "The call has not started.");
   if (event.type === "board_fate") return boardFate(session, event);
+  if (event.type === "child_ink") return childInk(session, event);
   if (event.type === "streamed_board") return streamedBoard(session, event);
   if (event.type === "exchange_sent" || event.type === "exchange_playback" || event.type === "exchange_presented") return exchangeDelivery(session, event);
 
@@ -1559,6 +1575,10 @@ export function step(session: Session, event: SessionEvent): StepResult {
   Reflect.deleteProperty(s, "scopeCurrent");
   s.now = event.at;
   const effects: Effect[] = [];
+  if (event.type === "child_turn" && event.final !== false && s.inkPlaces) {
+    s.inkBriefed = [...new Set([...(s.inkBriefed ?? []), ...s.inkPlaces])].slice(-MAX_PLACES);
+    delete s.inkPlaces;
+  }
 
   // Safety first: a safety signal is taken before the clock and before anything else in the same event.
   // Structured output sends null for an unused field: it reads as a missing one.
@@ -5501,6 +5521,7 @@ function proposeTutor(base: Session, out: ModelOutput, effects: Effect[], review
   s.turn = null;
   delete s.mathClaim;
   delete s.thinking;
+  delete s.inkBriefed;
   delete s.scopeDue;
   if (act === "close") end(s, closeCause(base), effects, false);
   else waitForChild(s);
@@ -5629,6 +5650,21 @@ function boardFate(session: Session, e: Extract<SessionEvent, { type: "board_fat
   if (rest.length) s.tutor.sent = rest;
   else delete s.tutor.sent;
   if (e.fate !== "shown") s.tutor.drawn = s.tutor.drawn.filter((k) => !sent.keys.includes(k));
+  return { session: s, effects: [], refusal: null };
+}
+
+/**
+ * UNI-392: where the child drew, kept for the child's next turn's brief (at most MAX_PLACES, each once). Only ink
+ * past what the session read counts: the same board read twice tells nothing twice. The clock and the turn do not move.
+ */
+function childInk(session: Session, e: Extract<SessionEvent, { type: "child_ink" }>): StepResult {
+  if (!Number.isSafeInteger(e.count) || e.count <= (session.inkSeen ?? 0) || !Array.isArray(e.places) || !e.places.every((p) => typeof p === "string")) {
+    return { session, effects: [], refusal: null };
+  }
+  const s: Session = structuredClone(session);
+  s.inkSeen = e.count;
+  const places = [...new Set([...(s.inkPlaces ?? []), ...e.places])].slice(-MAX_PLACES);
+  if (places.length) s.inkPlaces = places;
   return { session: s, effects: [], refusal: null };
 }
 
