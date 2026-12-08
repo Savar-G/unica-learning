@@ -17,7 +17,7 @@ const view = async () => sheetReviewView(await world.bank.readLevel(SYNTH_LEVEL)
 describe("sheetReviewView", () => {
   it("names the sheet by level, topic code, place and pages", async () => {
     expect((await view())!.header).toEqual({
-      levelId: SYNTH_LEVEL, levelName: "99", sheetId: SYNTH_SHEETS.bars, topicCode: "99-1", topicTitle: "Invented topic for the sheet review check",
+      levelId: SYNTH_LEVEL, levelName: "99", sheetId: SYNTH_SHEETS.bars, topicCode: "99-1", topicTitle: "Invented review topic",
       number: 2, firstPage: 3, revision: 1, retired: false, inputsHash: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
   });

@@ -6,7 +6,7 @@ import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({ path: "/admin/placement-check", title: "Admin: placement check", description: "Admin area.", index: false });
 
-// Families > Placement check (UNI-334): the start each v2 placement test chose against the child's first tries on the
+// Assessment > Placement check (UNI-334): the start each v2 placement test chose against the child's first tries on the
 // first week of Workbook 1 (src/lib/admin-placement-check.ts holds the bands). Admins only: everyone else gets the site's
 // 404 (requireAdmin). One read per page load, no polling. Test and team families are never counted or listed.
 export default async function PlacementCheckPage() {

@@ -3,7 +3,7 @@
 // labels and the grouping changed (emails and the analytics filter link to the old addresses).
 
 export type AdminNavKey =
-  | "home" | "health" | "customer-activity" | "families" | "tests" | "placement-check" | "feedback" | "production" | "curriculum" | "bankcheck" | "delivery" | "marking" | "calls"
+  | "home" | "health" | "customer-activity" | "families" | "assessment" | "tests" | "placement-check" | "feedback" | "production" | "curriculum" | "bankcheck" | "delivery" | "marking" | "calls"
   | "traffic" | "flyers" | "emails" | "templates" | "skillmap" | "reviews" | "ai" | "preview" | "budget" | "export";
 
 export interface AdminNavItem {
@@ -29,9 +29,13 @@ export const ADMIN_NAV: readonly AdminNavEntry[] = [
   { folder: "Families", items: [
     { key: "families", label: "Families", href: "/admin/parents" },
     { key: "customer-activity", label: "Customer activity", href: "/admin/customer-activity" },
-    { key: "tests", label: "Tests", href: "/admin/tests" },
-    { key: "placement-check", label: "Placement check", href: "/admin/placement-check" },
     { key: "feedback", label: "Feedback", href: "/admin/feedback" },
+  ] },
+  // The placement test (2026-12-08): the new test's overview and placement check, then the old test's list.
+  { folder: "Assessment", items: [
+    { key: "assessment", label: "Overview", href: "/admin/assessment" },
+    { key: "placement-check", label: "Placement check", href: "/admin/placement-check" },
+    { key: "tests", label: "Old tests (v1)", href: "/admin/tests" },
   ] },
   { folder: "Workbooks", items: [
     { key: "production", label: "Production", href: "/admin/workbooks" },
@@ -68,8 +72,8 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = ADMIN_NAV.flatMap((e) =>
 
 /**
  * The first path segment after /admin, and the item it belongs to. Pages that left the sidebar keep their address and
- * highlight the item they now live under: Activity under Home, Children and the chat list under Families, one test, its
- * report and profile under Tests, scan pages under Marking.
+ * highlight the item they now live under: Activity under Home, Children and the chat list under Families, one old (v1) test,
+ * its report and profile under Old tests (v1), scan pages under Marking.
  */
 const SEGMENT: Record<string, AdminNavKey> = {
   activity: "home",
@@ -80,6 +84,7 @@ const SEGMENT: Record<string, AdminNavKey> = {
   "customer-activity": "customer-activity",
   children: "families",
   "maya-chat": "families",
+  assessment: "assessment",
   tests: "tests",
   assessments: "tests",
   reports: "tests",

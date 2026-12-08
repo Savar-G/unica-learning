@@ -200,6 +200,9 @@ type NullArgs = KnownArgs<{
   assessment_v2_commit_start: "p_start_sheet" | "p_snapshot_hash";
   // UNI-360: a card record names its plan, price, SetupIntent, refusal detail, v2 attempt and region only when it has them.
   record_report_card_v1: "p_plan" | "p_price" | "p_setup_intent" | "p_detail" | "p_attempt" | "p_report_only" | "p_country" | "p_province";
+  // Admin Assessment overview: a null bound is open.
+  admin_assessment_v2_attempts: "p_from" | "p_to";
+  admin_assessment_v2_waitlist: "p_from" | "p_to";
 }>;
 type WithNullArgs<Fn, K> = Fn extends unknown
   ? { [P in keyof Fn]: P extends "Args" ? { [A in keyof Fn[P]]: A extends K ? Fn[P][A] | null : Fn[P][A] } : Fn[P] }

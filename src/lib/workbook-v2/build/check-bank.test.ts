@@ -20,7 +20,9 @@ import { drawPage, paint, toColourPng, toPng } from "../testing/raster";
 import { exampleSheetInput, stackOf } from "../testing/sample";
 import { quickRenderer, skipTypstTests, testAssets } from "../testing/typst";
 import { BANK_SEEDS, checkBank, FIGURE_SAMPLE_SEEDS } from "./check-bank";
-import { capacityOf, contentOf, freezeBank, FULL_LEVEL, UNSEEN_ATTEMPTS } from "./freeze-bank";
+import { capacityOf, contentOf, freezeBank, freezeContent, FULL_LEVEL, TITLE_ESTIMATE_BAND, titleFit, UNSEEN_ATTEMPTS } from "./freeze-bank";
+import { frame, headingTexts } from "../layout/page-frame";
+import { roleAdvanceWidth, roleTextWidth } from "../layout/text-width";
 import { validateSnapshot } from "../bank/snapshot";
 import { eachDigit, storyCombos } from "./story-combos";
 import { buildBook, PART_OF_BOOK, planBook } from "./build-book";
@@ -28,7 +30,7 @@ import inventedDraft from "../fixtures/draft-invented-topic.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import { canonicalJson, sha256 } from "../hash";
 import { rowTexts } from "./row-texts";
-import { STACK_DIGIT_PITCH } from "../type-roles";
+import { PRINTED_ROLES, STACK_DIGIT_PITCH } from "../type-roles";
 import { STACK } from "../checks/face-print";
 import { checkImages } from "../checks/images";
 
@@ -965,6 +967,8 @@ describe("the freeze of a draft", () => {
     ["a template that a row does not fit", (d) => { d.sheets[1].front.template = "places-2x2"; }, /Sheet "equal-groups-1", front side, row "two-or-three-bars": the template "places-2x2" has no place for a figure question/],
     ["a row that asks for more questions than its limits allow", (d) => { d.sheets[1].front.rows[0].limits = { groups: { min: 2, max: 2 }, size: { min: 2, max: 2 }, product: { min: 4, max: 4 } }; }, /row "two-or-three-bars": the row asks for 2 different questions and its limits allow 1/],
     ["a level of one topic when a full level is asked for", (d) => { Object.assign(d, { full: true }); }, /^The level has 1 topic and a full level has 20\.\nTopic "topic-20" has 3 sheets and a topic of a full level has 10\.$/],
+    // The approved title of 3-12 before the heading of section 09 left it less room: Typst drew it 228.85 points wide.
+    ["a title that is clearly wider than its place on a first page of a day", (d) => { d.topics[0].title = "Starting division: missing factors"; }, /^Topic "3-20": the title "Starting division: missing factors" is 233\.77 points wide by the advances of its letters and its place on a first page of a day is 213\.75, more than 3% less\.$/],
   ])("refuses %s and gives no snapshot", async (_name, change, problem) => {
     const draft = draftWith((d) => { cut(d); change(d); });
     const full = Reflect.get(draft, "full") === true;
@@ -978,6 +982,70 @@ describe("the freeze of a draft", () => {
   });
 
   it("asks for 20 topics of 10 sheets only for a full level", () => expect(FULL_LEVEL).toEqual({ topics: 20, sheets: 10 }));
+
+  it("measures each title before the drawings, against the place that the heading leaves it beside the time field", () => {
+    // A code of 4 characters leaves 213.75 points, one of 3 leaves 222.75.
+    expect(headingTexts(frame("front").heading, "3-12", true).title.w).toBe(213.75);
+    expect(headingTexts(frame("front").heading, "3-1", true).title.w).toBe(222.75);
+    expect(titleFit({ topics: [{ code: "3-1", title: "Adding and subtracting warm-up" }] })).toEqual({ problems: ['Topic "3-1": the title "Adding and subtracting warm-up" is 231.87 points wide by the advances of its letters and its place on a first page of a day is 222.75, more than 3% less.'], warnings: [] });
+    // One problem for each topic whose title is clearly too wide.
+    const topics = [{ code: "3-1", title: "Add and subtract warm-up" }, { code: "3-12", title: "Starting division: missing factors" }, { code: "3-13", title: "Division with remainders: ÷2 and ÷3" }];
+    expect(titleFit({ topics }).problems.map((p) => p.slice(0, 12))).toEqual(['Topic "3-12"', 'Topic "3-13"']);
+    // The advances of the letters in Geist SemiBold, with no room for kerning.
+    expect(roleAdvanceWidth("Add and subtract warm-up", PRINTED_ROLES.heading)).toBeCloseTo(roleTextWidth("Add and subtract warm-up", PRINTED_ROLES.heading) / 1.02, 9);
+  });
+
+  describe("a title whose estimate is within 3% of its place", () => {
+    // The estimate sums advances and Typst shapes the line, so it is wrong both ways near the place (213.75 points beside a
+    // code of 4 characters). The approved titles of 4-13 and 8-12 sum to 214.66 and 214.63 and draw at 211.11 and 209.35:
+    // they fit. "Count each value in 3 -> 7 -> 11" sums to 212.74 and draws at 217.14: it does not.
+    const near: [string, string, number][] = [["4-13", "Dividing by any 2-digit number", 214.66], ["8-12", "Multiplying terms with powers", 214.63], ["3-20", "Count each value in 3 -> 7 -> 11", 212.74]];
+
+    it.each(near)("%s \"%s\" is not refused before the drawings: a warning names it and says that the drawn check decides", (code, title, width) => {
+      expect(TITLE_ESTIMATE_BAND).toBe(0.03);
+      expect(Math.round(roleAdvanceWidth(title, PRINTED_ROLES.heading) * 100) / 100).toBe(width);
+      expect(titleFit({ topics: [{ code, title }] })).toEqual({ problems: [], warnings: [`Topic "${code}": the title "${title}" is ${width} points wide by the advances of its letters and its place on a first page of a day is 213.75, within 3%: the drawn check of the freeze decides whether it fits.`] });
+    });
+
+    it("is refused only more than 3% over its place, and passes with no warning more than 3% under it", () => {
+      const code = "3-20";
+      const at = (title: string) => roleAdvanceWidth(title, PRINTED_ROLES.heading) / 213.75;
+      // 4.2% and 9.4% over: refused. 5.7% under: no warning.
+      expect([at("Dividing by any 2-digit numbers"), at("Starting division: missing factors"), at("Divide by any 2-digit number")].map((r) => Math.round(r * 1000) / 1000)).toEqual([1.042, 1.094, 0.943]);
+      expect(titleFit({ topics: [{ code, title: "Dividing by any 2-digit numbers" }] }).problems).toHaveLength(1);
+      expect(titleFit({ topics: [{ code, title: "Divide by any 2-digit number" }] })).toEqual({ problems: [], warnings: [] });
+    });
+
+    it("freezes with the warning when the drawings pass, and a refusal of the drawings gives no snapshot", async () => {
+      const draft = draftWith((d) => { cut(d); d.topics[0].title = "Dividing by any 2-digit number"; });
+      const warning = 'Topic "3-20": the title "Dividing by any 2-digit number" is 214.66 points wide by the advances of its letters and its place on a first page of a day is 213.75, within 3%: the drawn check of the freeze decides whether it fits.';
+      expect(freezeContent(draft, QUICK)).toMatchObject({ problems: [], warnings: [warning] });
+      expect(await freezeBank(draft, fakeRenderer(), QUICK)).toMatchObject({ ok: true, warnings: [warning] });
+      expect(await freezeBank(draftWith(cut), fakeRenderer(), QUICK)).toMatchObject({ ok: true, warnings: [] });
+    });
+
+    describe.skipIf(skipTypstTests())("with the real Typst, which decides", () => {
+      let folder = "";
+      beforeAll(() => { folder = mkdtempSync(join(tmpdir(), "workbook-v2-title-")); });
+      afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
+      it("refuses a title that the estimate passes and Typst draws wider than its place, and gives no snapshot", async () => {
+        const draft = draftWith((d) => { cut(d); d.topics[0].title = "Count each value in 3 -> 7 -> 11"; });
+        expect(freezeContent(draft, QUICK).problems).toEqual([]);
+        const result = await freezeBank(draft, await quickRenderer(folder), QUICK);
+        expect(result.ok).toBe(false);
+        expect("snapshot" in result).toBe(false);
+        if (!result.ok) expect(result.problems.join("\n")).toMatch(/: Page \d+: the text "Count each value in 3 -> 7 -> 11" of "heading" is 21[4-9]\.\d+ points wide and its place is 213\.75\./);
+      });
+
+      it("freezes an approved title that the estimate puts over its place and Typst draws inside it", async () => {
+        const draft = draftWith((d) => { cut(d); d.topics[0].title = "Dividing by any 2-digit number"; });
+        const result = await freezeBank(draft, await quickRenderer(folder), QUICK);
+        expect(result.ok ? [] : result.problems).toEqual([]);
+        expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining('Topic "3-20"')] });
+      });
+    });
+  });
 
   it("refuses a row of an answer kind that marking cannot read", async () => {
     const shapes = shapeLibrary([...SHAPES.values()].map((shape) => (shape.id === "figure.bar" ? { ...shape, answerKind: "time" as "whole-number" } : shape)));

@@ -9,7 +9,7 @@ import {
   type PlacementCheck, type PlacementCheckInput,
 } from "@/lib/admin-placement-check";
 
-// Families > Placement check (UNI-334): the rows the page compares, read once per page load (no polling). Call it only
+// Assessment > Placement check (UNI-334): the rows the page compares, read once per page load (no polling). Call it only
 // after requireAdmin. Workbooks, Week 1 sheets, sheet results and child names are read with the admin's own session (the
 // admin policies); the v2 placement attempts and the frozen levels are service-role only, so they are read with the
 // secret key. Test and team families (test_accounts and admin_team_ids()) are left out of every row as soon as it is
