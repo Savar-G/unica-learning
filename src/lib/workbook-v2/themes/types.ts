@@ -1,7 +1,7 @@
 import type { Notation } from "../notation";
 // The content of word problems in a snapshot: defined questions, the scenarios that fill them, and the region packs. A
 // person approves all of it at bank time; code only fills it in. Nothing here is AI text at book time.
-import type { Expr } from "./solver";
+import type { StoryExpr } from "./fraction-story";
 
 /**
  * A word in its two forms: one box, two boxes. A word of a scenario may name the article of its one form ("an" for
@@ -62,7 +62,7 @@ export interface DefinedQuestion {
   slots: Readonly<Record<string, SlotRange>>;
   /** The unit of the answer: "[unit]" of the scenario or "[unit.<name>]" of the region pack. It prints in its plural form. */
   unit: string;
-  solver: Expr;
+  solver: StoryExpr;
   difficulty: number;
   phrasings: readonly Phrasing[];
 }

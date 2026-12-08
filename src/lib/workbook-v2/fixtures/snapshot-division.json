@@ -3,7 +3,7 @@
   "id": "invented-division-v1",
   "level": { "id": "level-3", "name": "3" },
   "topics": [
-    { "id": "topic-1", "code": "3-1", "title": "Division facts", "sheets": ["exact-lines", "facts-in-brackets"] },
+    { "id": "topic-1", "code": "3-1", "title": "Division facts", "sheets": ["exact-lines", "facts-in-brackets", "exact-sixteen"] },
     { "id": "topic-2", "code": "3-2", "title": "Dividing with something left", "sheets": ["remainder-lines", "remainders-in-brackets", "exact-in-brackets"] },
     { "id": "topic-3", "code": "3-3", "title": "Dividing larger numbers", "sheets": ["long-exact-in-brackets", "long-in-brackets"] }
   ],
@@ -173,6 +173,26 @@
             "limits": { "dividendDigits": { "min": 3, "max": 3 }, "dividend": { "min": 10, "max": 999 }, "divisor": { "min": 2, "max": 9 }, "quotient": { "min": 1, "max": 499 }, "quotientDigits": { "min": 1, "max": 3 }, "remainder": "some", "start": "two", "bringDownZero": "never", "zeroInside": "never", "zeroAtEnd": "never", "leftOver": { "min": 0, "max": 2 }, "form": "bracket" } },
           { "id": "back-largest", "shape": "div.long", "items": 1,
             "limits": { "dividendDigits": { "min": 3, "max": 3 }, "dividend": { "min": 900, "max": 999 }, "divisor": { "min": 2, "max": 9 }, "quotient": { "min": 1, "max": 499 }, "quotientDigits": { "min": 1, "max": 3 }, "remainder": "some", "start": "one", "bringDownZero": "allowed", "zeroInside": "allowed", "zeroAtEnd": "allowed", "leftOver": { "min": 0, "max": 2 }, "form": "bracket" } }
+        ]
+      }
+    },
+    {
+      "id": "exact-sixteen",
+      "firstPage": 15,
+      "front": {
+        "instruction": "Divide.",
+        "template": "facts-2x8",
+        "rows": [
+          { "id": "front-easy-tables", "shape": "div.fact", "items": 16,
+            "limits": { "divisors": [2, 10], "quotient": { "min": 1, "max": 9 }, "order": "mixed", "form": "line" } }
+        ]
+      },
+      "back": {
+        "instruction": "Divide.",
+        "template": "facts-2x8",
+        "rows": [
+          { "id": "back-threes-and-fours", "shape": "div.fact", "items": 16,
+            "limits": { "divisors": [3, 4], "quotient": { "min": 1, "max": 10 }, "order": "up", "form": "line" } }
         ]
       }
     }

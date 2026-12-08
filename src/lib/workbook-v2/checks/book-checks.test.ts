@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES } from "../assemble/plan-book";
 import { bookCheckInput, buildBook, PART_OF_BOOK, planBook, wholeBook, type BookPlan, type BuildInput } from "../build/build-book";
-import { exampleInk } from "../layout/build-pages";
+import { exampleInk } from "../layout/example";
 import { TEMPLATES } from "../layout/templates";
 import { ANSWER_KINDS, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Rect, type Region } from "../contract";
 import inventedBookFixture from "../fixtures/book-invented-topic.json";
+import carrySnapshot from "../fixtures/snapshot.json";
+import carryRequest from "../fixtures/book.json";
 import inventedSnapshotFixture from "../fixtures/snapshot-invented-topic.json";
 import { openRenderer } from "../render/typst";
 import type { Renderer, Rendering } from "../renderer";
@@ -529,7 +531,7 @@ describe("the order of the pages and the place of a typesetter's page", () => {
     it("stops an example sheet of stacks drawn with the wider answer boxes of another template under its own id", async () => {
       const planned = plannedOf(exampleSheetInput("example-columns-2x3"));
       expect(await checked(planned)).toEqual([]);
-      // The stacks of example-columns-wide-2x3 have 120-point answer boxes in the same slots; the page keeps the planned id.
+      // The stacks of example-columns-wide-2x3 have wider answer boxes in the same slots; the page keeps the planned id.
       const wide = plannedOf(exampleSheetInput("example-columns-wide-2x3"));
       const pages = wide.pages.map((page) => ({ ...page, template: planned.pages.find((p) => p.id === page.id)?.template ?? page.template }));
       const [front] = pages;
@@ -537,8 +539,8 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       const findings = await checked(planned, pages);
       expect(places(findings)).toEqual(numbers.map((n) => ["level", "page-template", front.page, `slot-${n}`]));
       const [answer] = front.regions.filter((r) => r.role === "answer");
-      expect(answer.rect.w).toBe(120);
-      expect(findings[0].message).toMatch(/^question \d+ has "answer-\d+" at \([\d.]+, [\d.]+, 120 by [\d.]+\), and its place on the template "example-columns-2x3" puts it at \([\d.]+, [\d.]+, 72 by [\d.]+\)$/);
+      expect(answer.rect.w).toBeCloseTo(115.4125, 4);
+      expect(findings[0].message).toMatch(/^question \d+ has "answer-\d+" at \([\d.]+, [\d.]+, 115\.41\d* by [\d.]+\), and its place on the template "example-columns-2x3" puts it at \([\d.]+, [\d.]+, 80\.2075 by [\d.]+\)$/);
     });
 
     it.each(["front", "back"] as const)("stops two facts of example-facts-2x7-open read out of order on the %s: question 1 on the right, question 2 on the left", async (side) => {
@@ -596,11 +598,12 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       const planned = plannedOf(shortFactsInput("example-facts-2x7-open"));
       const [front, back] = planned.pages;
       const panelOf = (page: PageModel) => page.regions.find((r) => r.role === "example")!;
-      expect([panelOf(front).rect.y, panelOf(back).rect.y]).toEqual([82, 82]);
+      expect([panelOf(front).rect.y, panelOf(back).rect.y]).toEqual([96, 96]);
       const low = { ...front, regions: front.regions.map((r) => (r.role === "example" ? moveRegion(r, 0, 60) : r)) };
       const findings = await checked(planned, [low, back]);
-      expect(places(findings)).toEqual([["level", "page-template", front.page, "example"]]);
-      expect(findings[0].message).toMatch(/^the example panel is at \([\d.]+, 142, [\d.]+ by [\d.]+\), and the template "example-facts-2x7-open" puts it at \([\d.]+, 82, [\d.]+ by [\d.]+\)$/);
+      // Moved down, the box also stands over the first questions, which the rules of a page find too.
+      expect(places(findings)).toEqual([["layout", "page-rule", front.page, "example"], ["level", "page-template", front.page, "example"]]);
+      expect(findings[1].message).toMatch(/^the example panel is at \([\d.]+, 156, [\d.]+ by [\d.]+\), and the template "example-facts-2x7-open" puts it at \([\d.]+, 96, [\d.]+ by [\d.]+\)$/);
     });
 
     /**
@@ -623,14 +626,15 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       const input = shortFactsInput("example-facts-2x7-open");
       const [front] = plannedOf(input).pages;
       const built = await builtPlaces(input, changingInPlace((pages) => pages[0].regions.filter((r) => r.role === "example"), (rect) => { rect.y += 60; }));
-      expect(built.places).toEqual([["level", "page-template", front.page, "example"]]);
-      expect(built.findings[0].message).toMatch(/^the example panel is at \([\d.]+, 142, [\d.]+ by [\d.]+\), and the template "example-facts-2x7-open" puts it at \([\d.]+, 82, [\d.]+ by [\d.]+\)$/);
+      // Moved down, the box also stands over the first questions, which the rules of a page find too.
+      expect(built.places).toEqual([["layout", "page-rule", front.page, "example"], ["level", "page-template", front.page, "example"]]);
+      expect(built.findings[1].message).toMatch(/^the example panel is at \([\d.]+, 156, [\d.]+ by [\d.]+\), and the template "example-facts-2x7-open" puts it at \([\d.]+, 96, [\d.]+ by [\d.]+\)$/);
       // The template, and the boxed sheet that it comes from, keep their panel.
-      for (const id of ["example-facts-2x7-open", "example-facts-2x7"]) expect(TEMPLATES.get(id)!.sides.front.example!.y, id).toBe(82);
+      for (const id of ["example-facts-2x7-open", "example-facts-2x7"]) expect(TEMPLATES.get(id)!.sides.front.example!.y, id).toBe(96);
     });
 
     it.each([
-      ["a slot 1 point taller (140 to 141)", ["slot"], (rect: Rect) => { rect.h += 1; }],
+      ["a slot 1 point taller (130 to 131)", ["slot"], (rect: Rect) => { rect.h += 1; }],
       ["an answer area and its reach 4 points wider", ["answer", "reach"], (rect: Rect) => { rect.w += 4; }],
     ] as const)("stops a stack of example-columns-2x3 with %s in place on the page model", async (_name, roles, change) => {
       const input = exampleSheetInput("example-columns-2x3");
@@ -638,19 +642,21 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       const first = (page: PageModel) => page.regions.find((r) => r.role === "slot")!.item;
       const pick = (pages: readonly PageModel[]) => pages[0].regions.filter((r) => r.item === first(pages[0]) && (roles as readonly string[]).includes(r.role));
       const number = plannedOf(input).items.find((item) => item.id === first(front))!.number;
-      if (roles[0] === "slot") expect(pick([front])[0].rect.h).toBe(140);
+      if (roles[0] === "slot") expect(pick([front])[0].rect.h).toBe(130);
       const built = await builtPlaces(input, changingInPlace(pick, change));
-      expect(built.places).toEqual([["level", "page-template", front.page, `slot-${number}`]]);
+      expect(built.places).toContainEqual(["level", "page-template", front.page, `slot-${number}`]);
+      // A wider reach also enters the work area beside it, which the rules of a page find too.
+      expect(built.places.filter(([check]) => check !== "level")).toEqual(roles[0] === "slot" ? [] : [["layout", "page-rule", front.page, `work-${number}`]]);
     });
 
     it("finds the worked example of each side of every example template only in its planned place", () => {
       const [page] = plannedOf(shortFactsInput("facts-2x10")).pages;
       const examples = [...TEMPLATES.values()].filter((t) => t.sides.front.example);
-      expect(examples).toHaveLength(20);
+      expect(examples).toHaveLength(22);
       for (const template of examples) {
         for (const side of ["front", "back"] as const) {
           const rect = template.sides[side].example!;
-          const panel: Region = { id: `${page.id}/example`, role: "example", rect, item: null, part: null, ink: exampleInk(rect) };
+          const panel: Region = { id: `${page.id}/example`, role: "example", rect, item: null, part: null, ink: exampleInk(rect, null) };
           const problems = (regions: Region[]) => placeProblems({ ...page, side, template: template.id, regions }, template, []).map((p) => p.slot);
           const label = `${template.id} ${side}`;
           expect(problems([panel]), label).toEqual([]);
@@ -664,7 +670,7 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       const plain = TEMPLATES.get("facts-2x10")!;
       const rect = TEMPLATES.get("example-facts-2x7")!.sides.front.example!;
       expect(placeProblems(page, plain, []).length).toBe(0);
-      expect(placeProblems({ ...page, regions: [{ id: `${page.id}/example`, role: "example", rect, item: null, part: null, ink: exampleInk(rect) }] }, plain, []).map((p) => p.slot)).toEqual(["example"]);
+      expect(placeProblems({ ...page, regions: [{ id: `${page.id}/example`, role: "example", rect, item: null, part: null, ink: exampleInk(rect, null) }] }, plain, []).map((p) => p.slot)).toEqual(["example"]);
     });
   });
 
@@ -738,4 +744,58 @@ describe("a full-size book of 120 pages", () => {
     console.info(`120-page book, Typst: ${JSON.stringify({ ...ms, totalMs, cpuMs })} ms`);
     expectWithinBudget(input, cpuMs, MS_A_PAGE.typst);
   }, 120_000);
+});
+
+describe("the level check of a note", () => {
+  // Six stacks in three rows with a note after row 2: the side gives the note its place.
+  const plan = () => {
+    const snapshot = structuredClone(carrySnapshot);
+    for (const row of snapshot.sheets[0].front.rows) row.items = 3;
+    Object.assign(snapshot.sheets[0].front, { note: { text: "Line up the ones first.", afterRow: 2 } });
+    const planned = planBook({ snapshot, book: carryRequest });
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const [page] = planned.pages;
+    return { page, template: TEMPLATES.get(page.template)!, items: planned.items.filter((i) => i.id.startsWith(`${page.id}/`)) };
+  };
+  const NOTE = { text: "Line up the ones first.", afterRow: 2 };
+
+  it("holds the panel at the place its side gives it", () => {
+    const { page, template, items } = plan();
+    expect(placeProblems(page, template, items, NOTE)).toEqual([]);
+  });
+
+  it("refuses a panel on a side with no note, a panel moved from its place and a note with no room", () => {
+    const { page, template, items } = plan();
+    expect(placeProblems(page, template, items, null).map((p) => p.message)).toContain("the note prints 1 times, and the side has 0");
+    // The note after row 1 instead: the side puts the panel higher, and the questions below it lower.
+    expect(placeProblems(page, template, items, { ...NOTE, afterRow: 1 }).map((p) => p.message).join("\n")).toMatch(/the note is at .*, and its side puts it at|the note has no room/);
+    const moved = { ...page, regions: page.regions.map((r) => (r.role === "note" ? { ...r, rect: { ...r.rect, y: r.rect.y + 5 } } : r)) };
+    expect(placeProblems(moved, template, items, NOTE).map((p) => p.message).join("\n")).toMatch(/the note is at .*, and its side puts it at/);
+    const full = TEMPLATES.get("facts-2x8")!;
+    expect(placeProblems({ ...page, template: full.id }, full, Array.from({ length: 16 }, () => items[0]), NOTE)).toEqual([{ slot: "note", message: expect.stringMatching(/^the note has no room: /) }]);
+  });
+
+  // The words after "Note:" are the planned words of the side, every one of them, and the lead is "Note:".
+  it("refuses a panel whose words are not the planned words of its side", () => {
+    const { page, template, items } = plan();
+    const withWords = (change: (tokens: FlowToken[]) => FlowToken[]) => ({
+      ...page,
+      regions: page.regions.map((r) => (r.role === "note" ? { ...r, ink: r.ink.map((ink) => (ink.kind === "flow" ? { ...ink, tokens: change(ink.tokens) } : ink)) } : r)),
+    });
+    const message = (p: typeof page) => placeProblems(p, template, items, NOTE).map((x) => x.message).join("\n");
+    expect(message(withWords((t) => [...t.slice(0, -1), wordToken("last.")]))).toBe('the note prints "Note: Line up the ones last.", and its side has "Note: Line up the ones first."');
+    expect(message(withWords((t) => t.slice(0, -1)))).toMatch(/^the note prints "Note: Line up the ones", and its side has/);
+    expect(message(withWords((t) => [wordToken("Tip:"), ...t.slice(1)]))).toMatch(/^the note prints "Tip: Line up the ones first\.", and its side has/);
+    expect(placeProblems(page, template, items, { ...NOTE, text: "Line up the tens first." }).map((x) => x.message)).toEqual(['the note prints "Note: Line up the ones first.", and its side has "Note: Line up the tens first."']);
+  });
+
+  it("refuses a note after a row that the side does not have, and never moves it to the last row", () => {
+    const { page, template, items } = plan();
+    expect(placeProblems(page, template, items, { ...NOTE, afterRow: 999 })).toEqual([{ slot: "note", message: "the note has no room: the note comes after row 999, and the side has 3 rows of questions" }]);
+    const snapshot = structuredClone(carrySnapshot);
+    for (const row of snapshot.sheets[0].front.rows) row.items = 3;
+    Object.assign(snapshot.sheets[0].front, { note: { text: "Line up the ones first.", afterRow: 4 } });
+    const planned = planBook({ snapshot, book: carryRequest });
+    expect(planned.ok ? [] : planned.problems.join("\n")).toMatch(/the note comes after row 4, and the side has 3 rows of questions/);
+  });
 });

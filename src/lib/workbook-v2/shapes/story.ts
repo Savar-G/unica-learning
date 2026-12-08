@@ -5,7 +5,7 @@ import { answerLine, type Answer, type FlowToken, type StoryFace, type Step } fr
 import { pick, seedFrom } from "../hash";
 import { choosePhrasing, fill, PLACEHOLDER } from "../themes/fill";
 import { eachChoice, rangeCount, rangeValue, widestValues } from "../themes/ranges";
-import { solve, type Expr } from "../themes/solver";
+import { solveStory, type StoryExpr } from "../themes/fraction-story";
 import type { DefinedQuestion, RegionPack, Scenario, SlotRange } from "../themes/types";
 import { isExactly, isRecord, type Item, type Shape } from "./shape";
 
@@ -34,7 +34,7 @@ export interface StoryQuestion {
   difficulty: number;
   /** The numbers in the order that the phrasing prints them. */
   slots: { name: string; value: number }[];
-  solver: Expr;
+  solver: StoryExpr;
   tokens: FlowToken[];
   unit: string;
 }
@@ -42,9 +42,11 @@ export interface StoryQuestion {
 const valuesOf = (question: StoryQuestion): Record<string, number> => Object.fromEntries(question.slots.map(({ name, value }) => [name, value]));
 
 function answerOf(question: StoryQuestion): Answer {
-  const solved = solve(question.solver, valuesOf(question));
+  const solved = solveStory(question.solver, valuesOf(question));
   if (!solved.ok) throw new Error(`the question "${question.question}" cannot be solved: ${solved.problem}`);
-  return { parts: [{ name: "answer", kind: "quantity", value: String(solved.value), unit: question.unit }] };
+  const fractionQuantity = "fractionSum" in question.solver;
+  return { parts: [{ name: "answer", kind: "quantity", value: solved.value, unit: question.unit,
+    ...(fractionQuantity ? { fractionQuantity: true as const } : {}) }] };
 }
 
 /** The word problem of a bound question with one phrasing and these numbers. A question that cannot fill is a fault: the snapshot was checked. */
@@ -65,8 +67,8 @@ export function longestAnswer(bound: BoundQuestion): Record<string, number> {
   let best = widestValues(bound.ranges);
   let length = 0;
   eachChoice(bound.ranges, (values) => {
-    const solved = solve(bound.question.solver, values);
-    if (solved.ok && String(solved.value).length > length) [best, length] = [values, String(solved.value).length];
+    const solved = solveStory(bound.question.solver, values);
+    if (solved.ok && solved.value.length > length) [best, length] = [values, solved.value.length];
     return true;
   });
   return best;
@@ -131,7 +133,7 @@ export const storyShape: Shape<StoryLimits, StoryQuestion> = {
   // A story is read again from its page by checks/story-answers.ts, which compares its numbers, its unit and its formula.
   solveAgain: () => null,
   steps(question) {
-    const solved = solve(question.solver, valuesOf(question));
+    const solved = solveStory(question.solver, valuesOf(question));
     if (!solved.ok) throw new Error(`the question "${question.question}" cannot be solved: ${solved.problem}`);
     const lines: Step[] = solved.lines.map((text) => ({ text, marks: [] }));
     return [...lines, { text: answerLine(answerOf(question)), marks: [] }];

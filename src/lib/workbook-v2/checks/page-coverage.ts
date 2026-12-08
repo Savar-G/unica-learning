@@ -1,4 +1,4 @@
-import { PRINT_RULES, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, type Ink, type PageModel, type Rect } from "../contract";
+import { CONTENT_WIDTH, contentLeft, PRINT_RULES, SCAN_LAYOUT_VERSION, SCAN_LAYOUTS, type Ink, type PageModel, type Rect } from "../contract";
 import { bottom, EPSILON, right } from "./rects";
 
 /** Count the guaranteed anchor of text. The model does not know how far its glyphs extend. */
@@ -13,10 +13,9 @@ function inkExtent(ink: Ink): Rect {
 /** Questions should reach both outer quarters of the usable width and the question band of the page. */
 export function pageCoverageProblems(page: PageModel): string[] {
   if (page.regions.filter(region => region.role === "slot").length < 2) return [];
-  const scan = SCAN_LAYOUTS[V2_SCAN_LAYOUT_VERSION][page.side];
-  const { x, w } = scan.content;
-  const top = PRINT_RULES.outerMargin + PRINT_RULES.frame.instruction.top + PRINT_RULES.frame.instruction.h;
-  const bandBottom = scan.qr.y;
+  const [x, w] = [contentLeft(page.side), CONTENT_WIDTH];
+  const top = PRINT_RULES.frame.instruction.top + PRINT_RULES.frame.instruction.h;
+  const bandBottom = SCAN_LAYOUTS[SCAN_LAYOUT_VERSION][page.side].qr.y;
   const used = page.regions.flatMap(({ role, rect, ink }) => {
     if (role === "answer" || role === "work" || role === "graph") return [rect];
     return role === "question" ? ink.filter(part => part.kind !== "fill").map(inkExtent) : [];

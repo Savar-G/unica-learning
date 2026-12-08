@@ -1,0 +1,74 @@
+// Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
+import { answerLine, BRACKET_SIGN, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { needsOf, type Needs } from "./template-needs";
+import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
+import { unitFits } from "./story-unit";
+import { runCells } from "./text-run";
+
+/** The cells of the form of a place that has a text cell for each text of the question, and an area for each blank. */
+export function cellsFor({ forms, from }: TokenPlace, tokens: readonly FaceToken[]): TokenCell[] | null {
+  for (const form of forms) {
+    const cells = from === "first" ? form.slice(0, tokens.length) : form.slice(Math.max(0, form.length - tokens.length));
+    if (cells.length === tokens.length && tokens.every((token, i) => isAt(cells[i], token))) return cells;
+  }
+  return null;
+}
+
+const isAt = (cell: TokenCell, token: FaceToken): boolean => ("blank" in token ? cell.area : cell.text) !== null;
+
+/** The tokens of a face: of its line, of what stands above its bracket, or its prompt and each label with its blank. A stack has none. */
+export function tokensOf(face: Face): readonly FaceToken[] {
+  if (face.kind === "story") return [{ text: face.tokens.map(tokenText).join(" ") }, ...(face.unit === undefined ? [] : [{ text: face.unit }]), { blank: face.blank }];
+  if (face.kind === "figure") return [...face.figure.parts.map((text) => ({ text })), { text: face.figure.totalLabel }, { text: face.prompt }, { blank: face.blank }];
+  if (face.kind === "fields") return [{ text: face.prompt }, ...face.rows.flatMap((row): FaceToken[] => [{ text: row.label }, { blank: row.blank }])];
+  return face.kind === "column" ? [] : face.kind === "bracket" ? face.above : face.tokens;
+}
+
+/** Whether a place has a text cell for each text of the question, and an area for each blank. */
+function hasCells(place: ItemPlace, face: Face): boolean {
+  const tokens = tokensOf(face);
+  if (face.kind === "column") return "topCells" in place;
+  if (face.kind === "fields") return "fields" in place && face.rows.length <= place.fields.length;
+  if (face.kind === "figure") return "frame" in place;
+  if (face.kind === "story") return "flow" in place;
+  if (face.kind === "bracket") return "above" in place && place.above.length === tokens.length && tokens.every((token, i) => isAt(place.above[i], token));
+  return "forms" in place && cellsFor(place, tokens) !== null;
+}
+
+/** A question with its answer, as a problem shows it. */
+export function questionText(face: Face, answer: Answer): string {
+  if (face.kind === "column") return `${face.top} ${face.sign} ${face.bottom} = ${answerLine(answer)}`;
+  const value = (blank: string) => answer.parts.find((p) => p.name === blank)?.value ?? "?";
+  const tokens = tokensOf(face).map((t) => ("blank" in t ? `[${value(t.blank)}]` : faceTokenText(t))).join(" ");
+  return face.kind === "bracket" ? `${face.outside}${BRACKET_SIGN}${face.inside} = ${tokens}` : tokens;
+}
+
+/** Why a question of this size does not fit a template, or null. */
+function needsProblem(template: PageTemplate, needs: Needs): string | null {
+  const name = Object.keys(needs).find((n) => !(needs[n] <= template.holds[n]));
+  return name === undefined ? null : `needs ${needs[name]} ${name} and the template "${template.id}" has ${template.holds[name]}`;
+}
+
+/** Why a question does not fit one place of a template, or null. */
+export function placeProblem(template: PageTemplate, place: ItemPlace, face: Face, answer: Answer): string | null {
+  if (!template.faces.includes(face.kind)) return `is ${face.kind === "equation" ? "an" : "a"} ${face.kind} question and the template "${template.id}" has no place for one`;
+  const problem = needsProblem(template, needsOf(face, answer, template.holds));
+  if (problem) return problem;
+  if (face.kind === "column" && answer.parts.length !== 1) return `has ${answer.parts.length} answer parts and a stack has one answer area`;
+  if (face.kind === "story" && "flow" in place && !unitFits(place, face.unit)) return `has the unit "${face.unit}", which is too wide to stand right of its answer box`;
+  if ("forms" in place && place.run) {
+    const cells = cellsFor(place, tokensOf(face));
+    const line = cells && runCells(cells, tokensOf(face));
+    if (line && "problem" in line) return line.problem;
+  }
+  return hasCells(place, face) ? null : `has its blanks where the template "${template.id}" has no answer area`;
+}
+
+/** Why a question does not fit some place of a template, on any side, or null. */
+export function fitProblem(template: PageTemplate, face: Face, answer: Answer): string | null {
+  for (const place of [...template.sides.front.places, ...template.sides.back.places]) {
+    const problem = placeProblem(template, place, face, answer);
+    if (problem) return problem;
+  }
+  return null;
+}
