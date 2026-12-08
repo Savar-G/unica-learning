@@ -81,7 +81,7 @@ import { modelInput, type MayaModel } from "@/lib/maya-model";
 import type { TalkReviewer } from "@/lib/maya-talk-review";
 import type { MathReviewer } from "@/lib/maya-math-review";
 import { snapshotFates } from "@/lib/board-fate";
-import { checkedExchangeProposal, childExchangeProposal, childExchangeTarget, fixedSafetyDisclosure } from "@/lib/maya/session";
+import { checkedExchangeProposal, checkedLessonTurns, childExchangeProposal, childExchangeTarget, fixedSafetyDisclosure, hasCheckedLesson } from "@/lib/maya/session";
 import { needsSafetyRead, SAFETY_PAUSE, sensitiveHearing, type ChildHearing } from "@/lib/maya/sensitive-input";
 import { readExchangeTarget, sameExchangeTarget, type ExchangeTarget } from "@/lib/maya/checked-exchange";
 import { createTextSession, readFateReports, withHelpLedger, type BoardFateReport, type FinishOptions, type SavedTextSession, type TextOutput, type TextSession, type TextSessionOptions } from "@/lib/maya-text";
@@ -94,7 +94,7 @@ import { BLOCK_DRAIN_MS, type CallBudget, type Handle } from "@/lib/maya-spend-b
 import { SpendRefused } from "@/lib/maya-spend-ai";
 export type { SpendCall } from "@/lib/maya-spend";
 import { flagOf, readsUnsafe, risen, UNSAFE_REQUEST_FLAG, type AlertState, type CallAlerts, type CallFlag, type FlagLevel } from "@/lib/maya-call-flag";
-import { batchesOf, boardHistoryOf, callView, FAKE_MODEL_ID, type CallView } from "@/lib/maya-call-view";
+import { batchesOf, boardHistoryOf, callView, FAKE_MODEL_ID, traceLessonTurns, type CallView } from "@/lib/maya-call-view";
 import type { AdmissionSample, OpenVoiceResult, VoiceCall, VoiceSay, VoiceTurn } from "@/lib/maya-call-voice";
 export { FLAG_LEVELS, shownAlert, STALE_ALERT_MS, UNSAFE_REQUEST_FLAG } from "@/lib/maya-call-flag";
 export type { AlertCall, AlertState, AlertStatus, CallAlerts, CallFlag, FlagLevel } from "@/lib/maya-call-flag";
@@ -1048,7 +1048,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       // durable session, so an in-flight request or an output that has yet to pass its save cannot leak into storage.
       const saveExchangeEvidence = async (observe: (saved: TextSession) => void): Promise<CallChange> => {
         const live = record.live;
-        if (!live?.text.session.checkedExchange) return {};
+        if (!live || !hasCheckedLesson(live.text.session)) return {};
         const saved = textSession(record, pkg, idleModel(record), name, live.text);
         observe(saved);
         return { live: { ...live, text: await saved.saved() } };
@@ -1220,7 +1220,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         const codeStop = s.conversational === true && s.stopRequested && !s.safety.flagged && !!s.turn && clearStop(s.turn.text);
         const codeClose = codeStop || (s.checkedRoutine && s.safety.flagged) || (s.sensitiveHold && s.silence === "close_due");
         const asks = s.outcome === null && nextActs(s).expect === "maya" && !codeClose && !checkedExchangeProposal(s);
-        return { model: asks, conversational: model.output === 3, streams: asks && !s.checkedRoutine && !s.checkedExchange && model.output === 3 && streamPlan(s) !== null };
+        return { model: asks, conversational: model.output === 3, streams: asks && !s.checkedRoutine && !hasCheckedLesson(s) && model.output === 3 && streamPlan(s) !== null };
       };
       /**
        * One input. `need`: free model attempts the gate asks for, 2 for a turn with no child words (a check-in), so the
@@ -1430,9 +1430,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         get pendingExchange() {
           const saved = record.live?.text;
           if (inactive() || !saved) return undefined;
-          // The child's exchange, then the related question's board (#1144): a saved batch the board never confirmed.
-          const turns = saved.session.checkedExchange?.turns ?? [];
-          const pending = [turns.find((t) => t.childAction)?.actions[0], turns.flatMap((t) => t.actions).findLast((a) => a.kind === "question")]
+          // The child's exchange/group move, then the related question's board (#1144): a saved batch the board never confirmed.
+          const turns = checkedLessonTurns(saved.session);
+          const pending = [turns.findLast((t) => t.childAction)?.actions[0], turns.flatMap((t) => t.actions).findLast((a) => a.kind === "question")]
             .find((action) => action && action.fate !== "shown" && !record.boardHistory?.delivery?.events.some(e => e.kind === "batch" && e.batchId === action.batchId));
           return pending ? batchesOf(saved.board.filter((b) => b.transactionId === pending.batchId))[0] : undefined;
         },
@@ -1453,8 +1453,8 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         },
         async observeBoard(snapshot) {
           const copy = structuredClone(snapshot);
-          const childBatch = session.session.checkedExchange?.turns.find((t) => t.childAction)?.actions[0]?.batchId;
-          const fates = snapshotFates(copy).filter((f) => f.fate === "shown" || f.batchId !== childBatch).slice(-32);
+          const childBatches = new Set(checkedLessonTurns(session.session).filter((t) => t.childAction).map((t) => t.actions[0]?.batchId));
+          const fates = snapshotFates(copy).filter((f) => f.fate === "shown" || !childBatches.has(f.batchId)).slice(-32);
           const presented = copy.events.flatMap((e) => e.kind === "presented" ? [e.batchId] : []);
           const observe = (s: TextSession) => { s.boardFates(fates); s.exchangePresented(presented); };
           // B1: the screen's word on each batch reaches the session at once (the next turn's brief reads it).
@@ -1487,7 +1487,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           if (inactive() || session.ended) return;
           const fates = batchIds.slice(-32).map((batchId) => ({ batchId, fate: "skipped" as const }));
           session.boardFates(fates);
-          if (session.session.checkedExchange?.turns.some((turn) => turn.actions.some((a) => batchIds.includes(a.batchId)))) {
+          if (checkedLessonTurns(session.session).some((turn) => turn.actions.some((a) => batchIds.includes(a.batchId)))) {
             later(() => persistExchangeEvidence((s) => s.boardFates(fates)));
           }
         },
@@ -1500,12 +1500,12 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           if (inactive() || !retiredTurns.length) return;
           later(async () => {
             if (inactive()) return;
-            const waitingTurns = session.session.checkedExchange?.turns.filter(turn =>
+            const waitingTurns = checkedLessonTurns(session.session).filter(turn =>
               retiredTurns.includes(turn.id) && (!turn.playback || (!turn.childAction && turn.actions.some(action => !action.fate)))
             );
-            if (!waitingTurns?.length) return;
+            if (!waitingTurns.length) return;
             const reconcile = (text: TextSession) => {
-              for (const turn of text.session.checkedExchange?.turns ?? []) {
+              for (const turn of checkedLessonTurns(text.session)) {
                 if (!waitingTurns.some(waiting => waiting.id === turn.id)) continue;
                 if (!turn.childAction) text.boardFates(turn.actions.filter(a => !a.fate).map(a => ({ batchId: a.batchId, fate: "cancelled" })));
                 text.exchangePlayback(turn.id, "interrupted");
@@ -1627,7 +1627,8 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const record = await store.get(id);
       if (!record) return { ok: false, error: "not_found" };
       if (input.type === "exchange" && record.mode === "text" && record.kind === "chat" &&
-        (record.live?.text.session.checkedExchange ?? record.trace?.checkedExchange)?.turns.some((t) => sameExchangeTarget(t.childAction, input.target))) {
+        (record.live ? checkedLessonTurns(record.live.text.session) : (record.trace ? traceLessonTurns(record.trace) ?? [] : []))
+          .some((t) => sameExchangeTarget(t.childAction, input.target))) {
         const view = recordView(record);
         if (view) return { ok: true, view, output: { say: [], newBatches: 0, safetyMessage: null } };
       }

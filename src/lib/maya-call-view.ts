@@ -8,6 +8,7 @@ import type { AlertState, CallFlag } from "@/lib/maya-call-flag";
 import type { CallKind, CallRecord, CallStatus } from "@/lib/maya-call";
 import { childExchangeTarget } from "@/lib/maya/session";
 import type { ExchangeTarget } from "@/lib/maya/checked-exchange";
+import { readCheckedMultiplyLesson } from "@/lib/maya/checked-multiply";
 import { SPEND_CLOSE, spendCloseOf } from "@/lib/maya-spend";
 import type { MayaTrace } from "@/lib/maya-trace";
 import type { QuestionRef } from "@/lib/question-package";
@@ -86,9 +87,15 @@ export const FAKE_MODEL_ID = "fake";
 // B2: `after` goes with a batch, so the desk can skip a batch whose earlier batch it skipped.
 export const batchesOf = (board: readonly { transactionId: string; commands: readonly unknown[]; after?: readonly string[] }[]): Batch[] => board.map((b) => ({ transactionId: b.transactionId, commands: b.commands, ...(b.after?.length ? { after: [...b.after] } : {}) }));
 
+/** A saved checked lesson's turns; a malformed multiplication record replays as no lesson. */
+export function traceLessonTurns(trace: MayaTrace): readonly { actions: readonly { batchId: string; fate?: string }[]; childAction?: ExchangeTarget }[] | undefined {
+  return trace.checkedExchange?.turns ?? readCheckedMultiplyLesson(trace.checkedMultiply)?.turns;
+}
+
 function replayableBoard(trace: MayaTrace): MayaTrace["board"] {
-  if (!trace.checkedExchange) return trace.board;
-  const excluded = new Set(trace.checkedExchange.turns.flatMap((turn) => turn.actions)
+  const turns = traceLessonTurns(trace);
+  if (!turns) return trace.board;
+  const excluded = new Set(turns.flatMap((turn) => turn.actions)
     .filter((action) => action.fate === "skipped" || action.fate === "cancelled").map((action) => action.batchId));
   for (const batch of trace.board) {
     if (batch.after?.some((id) => excluded.has(id))) excluded.add(batch.transactionId);
@@ -173,7 +180,7 @@ export function callView(record: CallRecord, trace: MayaTrace, alerts: AlertStat
   const window = { endMs: inkWindowEnd(trace) };
   const history = record.mode !== "text" ? recorded : ink.length > 0 ? withInkLog(recorded, ink, window) : withChildInk(recorded, record.childInk ?? null, window);
   const exchange = record.status === "live" && record.live ? childExchangeTarget(record.live.text.session) : undefined;
-  const exchangeResult = trace.checkedExchange?.turns.find((t) => t.childAction)?.actions[0]?.batchId;
+  const exchangeResult = traceLessonTurns(trace)?.findLast((t) => t.childAction)?.actions[0]?.batchId;
   return {
     id: record.id,
     kind: record.kind,

@@ -117,6 +117,21 @@ describe("the board-led lesson (#1151)", () => {
     expect(nav.textContent).toContain("Workbooks");
   });
 
+  it("announces Maya's latest whole line from a live region that is not the visible cue, and the paper note from a region mounted empty", async () => {
+    // Falsifier: the visible cue is the live region (streamed chunks re-read the sentence), or the paper note mounts with its words.
+    await render();
+    const says = host.querySelector('[aria-label="Maya says"]')!;
+    expect(says.querySelector(".desk-cue")!.getAttribute("aria-hidden")).toBe("true");
+    const live = says.querySelectorAll('[aria-live="polite"]');
+    expect(live).toHaveLength(1);
+    expect(live[0].textContent).toContain("Which question are you on?");
+    const note = host.querySelector('.desk-main [role="status"]')!;
+    expect(note.textContent).toBe("");
+    await act(async () => button("Use paper")!.click());
+    expect(host.querySelector('.desk-main [role="status"]')).toBe(note);
+    expect(note.textContent).toBe("Write this step in your workbook. You can still ask Maya for help.");
+  });
+
   it("shows Leave desk in the top bar, before the lesson", async () => {
     await render();
     const leave = button("Leave desk")!;
