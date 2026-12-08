@@ -28,6 +28,7 @@ import {
 } from "@/lib/maya";
 import { stepText, valueText } from "@/lib/question-package";
 import type { TraceRefusal } from "@/lib/maya-trace";
+import { methodNotes, methodTurnNotes } from "@/lib/maya-v2-teaching";
 import { evaluateModelSteps } from "@/lib/maya/evaluate";
 import { isTutorBrief, tutorBriefParts, TUTOR_OUTPUT_SCHEMA, TUTOR_PROMPT } from "@/lib/maya/tutor-prompt";
 
@@ -348,7 +349,7 @@ export function turnBrief(session: Session, repair: TurnBrief["repair"] = null):
     acts: nextActs(session).acts.filter((a) => a !== "give_answer"),
     help: { step: help.step, levelNow: help.level, levels: help.levels },
     draw,
-    notes: turnNotes(session),
+    notes: [...turnNotes(session), ...methodNotes(session.package), ...(session.solved === null && session.turns.at(-1)?.speaker === "child" ? methodTurnNotes(session.package, session.turn?.text ?? null) : [])],
     numbers: numbersBrief(session),
     facts: [...codeVerdicts(session), ...turnFacts(session).map((f) => f.text)],
     repair,

@@ -6,6 +6,7 @@ import { saysGuess } from "./numbers";
 import { FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, tutorKind, stepFacts, TUTOR_WORD_LIMIT } from "./tutor";
 import type { TutorDrawing, TutorStepFact } from "./tutor-kind";
 import { valueText } from "@/lib/question-package";
+import { methodNotes, methodTurnNotes } from "@/lib/maya-v2-teaching";
 
 // Version 12 combines the first-time teaching rules and the streamed continuation repair.
 // Version 13 (#1107): "noDraw" comes before "say" (same meaning), so chat can draw each sentence as it streams.
@@ -84,12 +85,13 @@ export function tutorBrief(s: Session, repair: TutorBrief["repair"] = null): Tut
     notes.push("The child's right answer sounded like a guess (code's read): ask once how they got it.");
   }
   if (s.state === "TIME_CLOSE") notes.push("Time is almost up: finish kindly.");
+  if (s.solved === null && s.turns.at(-1)?.speaker === "child") notes.push(...methodTurnNotes(pkg, s.turn?.text ?? null));
   return {
     promptVersion: TUTOR_PROMPT_VERSION,
     mode: "tutor",
     child: { name: name ? "{name}" : null, grade: s.grade ?? null },
     question: pkg && s.tutor
-      ? { text: pkg.text, answer: valueText(pkg.answer.value), kind: tutorKind(pkg).id, steps: stepFacts(pkg), notes: tutorKind(pkg).notes?.(pkg) ?? [] }
+      ? { text: pkg.text, answer: valueText(pkg.answer.value), kind: tutorKind(pkg).id, steps: stepFacts(pkg), notes: [...(tutorKind(pkg).notes?.(pkg) ?? []), ...methodNotes(pkg)] }
       : null,
     progress: { done: [...done], solved: s.solved !== null, helpGiven: s.tutor?.help ?? 0 },
     childTurn: s.turn ? hide(s.turn.text, name) : null,

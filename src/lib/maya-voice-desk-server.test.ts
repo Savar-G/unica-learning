@@ -15,6 +15,7 @@ import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { voiceRoom } from "@/lib/maya-voice";
 import type { QuestionPackage } from "@/lib/question-package";
 import type { ChatContext } from "@/lib/maya-chat-server";
+import { memoryMethodSources } from "@/lib/maya-v2-teaching";
 
 vi.mock("server-only", () => ({}));
 const state = vi.hoisted(() => ({ statuses: [] as string[], customers: [] as string[], db: null as unknown }));
@@ -204,6 +205,7 @@ function setup(over: { used?: number; accepted?: boolean; project?: typeof PROJE
       question: async () => (over.found === false ? { status: "not-found" as const } : { status: "found" as const, package: PKG }),
     },
     v2: memoryV2ItemReader(new Map([[REF.workbookId, { parentId: PARENT, childId: CHILD, generator: "v1", printedRevision: null }]]), []),
+    methods: memoryMethodSources({}),
     notice: { accepted: async () => accepted.value },
     project: over.project === undefined ? PROJECT : over.project,
     usedSeconds: async () => used.seconds,
