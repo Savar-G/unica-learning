@@ -8,7 +8,8 @@ import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 import { signupPauseCutoff, signupPauseState } from "@/lib/signup-pause-server";
 import { assessmentV2Mode, assessmentV2Open } from "./switch";
 
-export interface AssessmentV2Access { open: boolean; parentId: string | null }
+/** `paused`: closed by a signup pause (SIGNUP_PAUSE_FROM), not by the switch, so a page can send the visitor to /start. */
+export interface AssessmentV2Access { open: boolean; parentId: string | null; paused?: true }
 
 /** Whether this request may use the v2 test, and the signed-in parent (if any). */
 export async function assessmentV2Access(
@@ -21,7 +22,7 @@ export async function assessmentV2Access(
   // A guest attempt can become a first signup at claim. During the pause v2 needs a saved, pre-cutoff family.
   const cutoff = signupPauseCutoff(env);
   if (cutoff !== null && await signupPauseState(parent, { db: deps.db === undefined ? adminClient() : deps.db, cutoff }) !== "open") {
-    return { open: false, parentId: null };
+    return { open: false, parentId: null, paused: true };
   }
   if (mode === "on") return { open: true, parentId: parent };
   const marked = parent ? await markedFamily(parent, deps.db === undefined ? adminClient() : deps.db) : false;

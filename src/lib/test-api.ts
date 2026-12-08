@@ -25,6 +25,8 @@ export type TestError =
   | "retake_closed"
   /** The drawing or the typed working is over its size limit (#67). A `message` says which. */
   | "work_too_big"
+  /** UNI-333: the child's new test is the v2 test now; the start screen reopens /account/test/<child>, which opens it. */
+  | "use_v2"
   | "store_failed";
 
 export type StartResult = { ok: true; id: string; resumed: boolean } | { ok: false; error: TestError };
@@ -83,6 +85,8 @@ export function refusalResponse(refusal: Refusal | FactsRefusal): Response {
       return testFail("store_failed", 503);
     case "retake_closed":
       return testFail("retake_closed", 409, { opensAt: new Date(refusal.opensAt).toISOString() });
+    case "use_v2":
+      return testFail("use_v2", 409);
     case "store_failed":
       return testFail("store_failed", refusal.unreadable ? 500 : 502);
   }

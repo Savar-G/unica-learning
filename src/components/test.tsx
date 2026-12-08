@@ -131,6 +131,7 @@ export function TakeTest({ childId, name, breakAfter, ready, done, mode: firstMo
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<TestError | null>(null);
   const [mode, setMode] = useState<StartMode>(firstMode);
+  const router = useRouter();
   const testId = useRef<string | null>(null);
   // Set once the facts section is over (or was over before a resume), so it never shows twice.
   const factsDone = useRef(false);
@@ -333,6 +334,8 @@ export function TakeTest({ childId, name, breakAfter, ready, done, mode: firstMo
     const started = await call<StartResult>("/api/account/assessments", post({ childId, restart: mode === "restart" }));
     if (!started.ok) {
       track("test_error", { code: started.error, status: "start" });
+      // UNI-333: this screen was opened before the cut-over; reloaded, the test page opens the child's v2 test.
+      if (started.error === "use_v2") return router.refresh();
       if (started.error === "expired") setMode("restart");
       setFailure(started.error);
       setBusy(false);

@@ -10,6 +10,7 @@ import { gradeLabel } from "@/lib/assessment/grades";
 import type { StartState } from "@/lib/assessment";
 import { stateFor } from "@/lib/test-attempt";
 import { parentStartStates } from "@/lib/test-attempt-server";
+import { accountTestStates, prefetchV2ChildAttempts } from "@/lib/assessment-v2-attempt/account-state-server";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { isPhone } from "@/lib/account-server";
 import { reportPath } from "@/lib/report-view";
@@ -52,28 +53,45 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   const query = await searchParams;
   // A link to one child's Overview (the monthly email, #563) comes back to that child after sign-in.
   if (!parentUser) redirect(signInPath(typeof query.child === "string" ? query.child : null));
-  // The dashboard (#551), for the families its switch opens to. A child whose stage opens on the report goes there (#552).
+  // The dashboard (#551), for the families its switch opens to. A child whose stage opens on the report goes there (#552),
+  // after v2 attempt state is folded in below so an open v2 test or newer v2 report is never skipped (UNI-333).
   const dashboard = await parentDashboard();
   const addressed = typeof query.child === "string" ? query.child : null;
   const opening = dashboard && pickChild(dashboard.children, addressed, dashboard.remembered);
-  const report = opening && openingPath(opening, query);
-  if (report) redirect(report);
-  const [{ data: parent }, { data: kids }, states, { data: reports }, { data: cards }] = await Promise.all([
-    db.from("parents").select("name, email, postal, time_zone").maybeSingle(),
+  const [{ data: kids }, v1States, { data: reports }, v2Prefetched] = await Promise.all([
     db.from("children").select(`id, created_at, first_name, grade, province, country, subdivision, ${LEARNING_COLUMNS}`).order("created_at").order("id"),
     // Start, continue, start again after 24 hours, or wait 30 days after a completed test (#72).
     parentStartStates(parentUser),
     // Reports (#65), oldest first, each with the time its test finished.
     db.from("reports").select("id, child_id, adaptive_version:model->level->adaptiveVersion, assessment:assessments(completed_at)").order("created_at"),
+    prefetchV2ChildAttempts(parentUser),
+  ]);
+  // UNI-333: each child's own v2 attempts join the v1 states, so after the cut-over an open v2 test says Continue, a
+  // completed one starts the 30-day wait with its report, and Start test never opens a second v2 attempt.
+  const { states, v2Reports } = await accountTestStates(parentUser, (kids ?? []).map((c) => c.id), v1States, undefined, v2Prefetched);
+  // While a child waits for the next test, the link opens the report of the test just done (none while it is built).
+  // In every other state it opens the child's newest report, v1 or v2, by when its test finished.
+  const testReport = new Map((reports ?? []).map((r) => [`${r.child_id}@${Date.parse(r.assessment?.completed_at ?? "")}`, reportPath(r.id)]));
+  for (const [id, v2] of v2Reports) testReport.set(`${id}@${v2.completedAt}`, v2.path);
+  const newestV1 = new Map((reports ?? []).map((r) => [r.child_id, { path: reportPath(r.id), at: Date.parse(r.assessment?.completed_at ?? "") }]));
+  const report = opening && openingPath(opening, query, {
+    state: stateFor(states, opening.id),
+    report: v2Reports.get(opening.id),
+    v1CompletedAt: newestV1.get(opening.id)?.at,
+  });
+  if (report) redirect(report);
+  const [{ data: parent }, { data: cards }] = await Promise.all([
+    db.from("parents").select("name, email, postal, time_zone").maybeSingle(),
     // A saved card opens the plan page, where the parent can see or cancel the plan.
     db.from("card_setups").select("card_saved_at"),
   ]);
   if (!parent) redirect("/account/finish");
-  // While a child waits for the next test, the link opens the report of the test just done (none while it is built).
-  // In every other state it opens the child's newest report.
-  const testReport = new Map((reports ?? []).map((r) => [`${r.child_id}@${Date.parse(r.assessment?.completed_at ?? "")}`, reportPath(r.id)]));
-  const newestReport = new Map((reports ?? []).map((r) => [r.child_id, reportPath(r.id)]));
-  const reportFor = (id: string, state: StartState) => (state.kind === "wait" ? testReport.get(`${id}@${state.completedAt}`) : newestReport.get(id));
+  const newestReport = (id: string) => {
+    const v1 = newestV1.get(id);
+    const v2 = v2Reports.get(id);
+    return v2 && !(v1 && v1.at >= v2.completedAt) ? v2.path : v1?.path;
+  };
+  const reportFor = (id: string, state: StartState) => (state.kind === "wait" ? testReport.get(`${id}@${state.completedAt}`) : newestReport(id));
   // #771: with no report an hour after the test, the line under the button says it is late.
   const lateFor = (id: string, state: StartState) => reportLateNow(state, reportFor(id, state));
   const phone = isPhone(await headers());

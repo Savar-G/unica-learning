@@ -68,7 +68,7 @@ describe("durable assessment block locks",()=>{
     expect(m.tests[0].status).toBe("completed");
     expect(m.tests[0].placement).toMatchObject({ workingLevel: null, adaptiveVersion: 2, pace: { unreliable: true } });
     const restartAt = now + 121_000;
-    expect(stateFor(await startStates(m.store, "p1", restartAt), "c1")).toEqual({ kind: "start", retake: true });
+    expect(stateFor((await startStates(m.store, "p1", restartAt))!, "c1")).toEqual({ kind: "start", retake: true });
     expect(await retakeState(m.store, "p1", "c1", restartAt)).toEqual({ kind: "open", resume: false });
     const replacement = await startTest(m.store, "p1", "c1", restartAt, { restart: false, newSeed: () => 2 });
     expect(replacement).toMatchObject({ ok: true, resumed: false });

@@ -1,4 +1,8 @@
 import { isUuid, newSeed } from "@/lib/assessment-store";
+import { assessmentV2Access } from "@/lib/assessment-v2-attempt/access-server";
+import { hasOpenV2 } from "@/lib/assessment-v2-attempt/account-state";
+import { readV2ChildAttempts } from "@/lib/assessment-v2-attempt/account-state-server";
+import { newV1Refused } from "@/lib/assessment-v2-attempt/cutover";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 import { refusalResponse, testFail, type StartResult } from "@/lib/test-api";
 import { startTest } from "@/lib/test-attempt";
@@ -9,6 +13,8 @@ import { attemptStore } from "@/lib/test-attempt-server";
 // `restart`: the family pressed "Start again" after the test expired. Without it, an expired test is refused, not
 // replaced, so a family who pressed "Continue" learns that the time ran out. A new test opens 30 days after the last
 // completed one. The test attempt module (src/lib/test-attempt.ts, #146) runs the rules; this route only translates.
+// UNI-333: a brand-new v1 test is refused ("use_v2", 409) while v2 is the child's test (newV1Refused in cutover.ts), so a
+// v1 start screen left open from before the cut-over cannot open one; an open v1 test still continues.
 export async function POST(request: Request) {
   const parent = await parentId(await sessionClient());
   if (!parent) return testFail("signed_out", 401);
@@ -24,7 +30,13 @@ export async function POST(request: Request) {
   const { childId } = body;
   if (!isUuid(childId)) return testFail("invalid", 400);
 
-  const outcome = await startTest(attemptStore(admin), parent, childId, Date.now(), { restart: body.restart === true, newSeed });
+  const now = Date.now();
+  const refuseNew = (child: { grade: number }) => newV1Refused({
+    env: process.env, grade: child.grade,
+    gate: () => assessmentV2Access(process.env, { signedIn: async () => parent, db: admin }),
+    openV2: async () => hasOpenV2(await readV2ChildAttempts(admin, parent, childId), now),
+  });
+  const outcome = await startTest(attemptStore(admin), parent, childId, now, { restart: body.restart === true, newSeed, refuseNew });
   if (!outcome.ok) return refusalResponse(outcome);
   return Response.json({ ok: true, id: outcome.id, resumed: outcome.resumed } satisfies StartResult);
 }

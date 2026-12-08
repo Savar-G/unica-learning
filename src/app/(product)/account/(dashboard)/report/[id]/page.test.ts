@@ -285,6 +285,12 @@ describe("a family the switch does not open to", () => {
     expect(out.indexOf("Have a referral code?")).toBeLessThan(out.indexOf("Start Leah&#x27;s plan"));
   });
 
+  it("still opens an old v1 report, byte for byte, once ASSESSMENT_V2_ENABLED is on (UNI-333)", async () => {
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
+    await expect(await open()).toMatchFileSnapshot("./report-bc.golden.html");
+    expect(loadV2).not.toHaveBeenCalled();
+  });
+
   it("gets today's report from the email's plan link, with a saved card, byte for byte", async () => {
     state.saved = true;
     await expect(await open({ src: "email", step: "plan" })).toMatchFileSnapshot("./report-bc-saved.golden.html");

@@ -312,6 +312,17 @@ export async function parentStartStates(parent: string, childId?: string): Promi
   if (childId !== undefined && !isUuid(childId)) return new Map();
   const admin = adminClient();
   if (!admin) return new Map();
+  return (await startStates(attemptStore(admin), parent, Date.now(), childId)) ?? new Map();
+}
+
+/**
+ * `parentStartStates` that tells a failed read apart (UNI-333): null when the tests cannot be read, or without the secret
+ * key. The test page uses it before the v2 cut-over, which must never start a v2 test over a v1 state it could not read.
+ */
+export async function parentStartStatesOrNull(parent: string, childId: string): Promise<Map<string, StartState> | null> {
+  if (!isUuid(childId)) return new Map();
+  const admin = adminClient();
+  if (!admin) return null;
   return startStates(attemptStore(admin), parent, Date.now(), childId);
 }
 
