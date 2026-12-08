@@ -7,6 +7,7 @@ import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import type { SheetCommentStore } from "./comments";
 import { drawReview, type DrawnReview, type RenderCache } from "./render-cache";
 import { planReview, type SeedPlan } from "./render-plan";
+import { sheetEditView, type SheetEditView } from "./sheet-edit";
 import { sheetReviewView, type SheetReviewView } from "./view";
 
 export interface SheetReviewDeps {
@@ -24,7 +25,7 @@ export interface SheetReviewTiming {
 }
 
 export type SheetReviewLoad =
-  | { status: "ok"; view: SheetReviewView; seeds: SeedPlan[]; drawn: DrawnReview; timing: SheetReviewTiming }
+  | { status: "ok"; view: SheetReviewView; edit: SheetEditView | null; seeds: SeedPlan[]; drawn: DrawnReview; timing: SheetReviewTiming }
   | { status: "not-found" };
 
 export async function loadSheetReview(deps: SheetReviewDeps, sheetId: string): Promise<SheetReviewLoad> {
@@ -37,12 +38,14 @@ export async function loadSheetReview(deps: SheetReviewDeps, sheetId: string): P
   if (!view) return { status: "not-found" };
   // A retired sheet keeps its comments and history, and has no pages to draw.
   const plan = view.header.retired ? null : planReview(rows, sheetId);
+  // The edit form (UNI-269): none for a retired sheet.
+  const edit = view.header.retired ? null : sheetEditView(rows, sheetId);
   const planned = deps.now();
   const drawn: DrawnReview = plan
     ? await drawReview(plan, deps.cache, deps.renderer, deps.now)
     : { cache: "none", pages: [], problem: view.header.retired ? "This sheet is retired, so it has no pages to draw." : "The level's working copy could not be read as a snapshot, so no page was drawn.", ms: { cache: 0, render: 0, store: 0, sign: 0 } };
   const end = deps.now();
-  return { status: "ok", view, seeds: plan?.seeds ?? [], drawn, timing: timingOf(end - start, { readMs: read - start, planMs: planned - read, cacheMs: drawn.ms.cache, renderMs: drawn.ms.render, storeMs: drawn.ms.store, signMs: drawn.ms.sign }) };
+  return { status: "ok", view, edit, seeds: plan?.seeds ?? [], drawn, timing: timingOf(end - start, { readMs: read - start, planMs: planned - read, cacheMs: drawn.ms.cache, renderMs: drawn.ms.render, storeMs: drawn.ms.store, signMs: drawn.ms.sign }) };
 }
 
 type Parts = Omit<SheetReviewTiming["parts"], "otherMs">;
