@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { StepEntryResult, StepEntryTarget } from "@/lib/maya/step-entry";
 import { VoiceBoard } from "./desk-voice";
 import { StepEntry } from "./maya-step-entry";
+import { createVoicePen } from "@/lib/voice-pen";
 
 // The child's step entry cell (UNI-392) on its own and on the voice board: what the field takes, how Enter and Escape
 // work, and that the words shown never hold the cell's value.
@@ -64,7 +65,7 @@ it("clears the entry on Escape and sends nothing empty", async () => {
 
 it("shows on the voice board only for the batch the cell names", () => {
   const state = (boardBatch: string, entry?: StepEntryTarget) => ({
-    board: { steps: [], viewBox: "0 0 10 10" }, shown: 0, boardBatch, screen: "live", exchange: vi.fn(), entry: vi.fn(),
+    board: { steps: [], viewBox: "0 0 10 10" }, shown: 0, boardBatch, screen: "live", exchange: vi.fn(), entry: vi.fn(), pen: createVoicePen(),
     call: { ...(entry ? { entry } : {}) },
   }) as never;
   act(() => root.render(createElement(VoiceBoard, { state: state(target.batchId), still: true })));
