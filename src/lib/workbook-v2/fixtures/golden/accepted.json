@@ -2,128 +2,128 @@
   {
     "book": "invented-level-2-facts-v1/strong",
     "page": 1,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "257c3d44e2369dd5b18f26f5762bc913fe3ca349e282b16a1a5403fed34856b4",
     "imageSha256": "fdb997c31b23ca86e3c5148a4ccc048c6e0b63b986db5eecfa53e28a28e49fee"
   },
   {
     "book": "invented-level-2-facts-v1/strong",
     "page": 2,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "f6f764f52884c1793e179dbadfbb9ac6f58440d88001fba88e476f8967609398",
     "imageSha256": "c851897908f1bdb18931315f02d14ee2a2b79d7cdf946bd71e60341dd9814918"
   },
   {
     "book": "invented-level-2-facts-v1/strong",
     "page": 3,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "e90190e5bf3c3a0b844557aed873bec2949684ae8cdec8975b4c87c182e61eb6",
     "imageSha256": "3b720fddccbc9567e9157655118e5b9bb9225796c73b02fddf2c1928d255a262"
   },
   {
     "book": "invented-level-2-facts-v1/strong",
     "page": 4,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "247761f8c4dc6cc9ae8010052a10637ce9044a55fe42176109507e13f85f2b96",
     "imageSha256": "79c881ec90e3da5ff25b2e5a80f25cb6498c511943860d8d3fec784c1446b67e"
   },
   {
     "book": "invented-level-2-facts-v1/weak",
     "page": 1,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "1c786429cc0aeb6c5338ffa2e09e6b844760bd9f225a10c09b6cf2f785ef6765",
     "imageSha256": "08475dde04f570f4d6a5904554aa4c3fd5cb7b4f26e6564823647ac107ce60b8"
   },
   {
     "book": "invented-level-2-facts-v1/weak",
     "page": 2,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "05e443089bb68f3c47a7c7c6605e295ccb4f5327acdaa906780566586224fb1e",
     "imageSha256": "448b59022e46fc2249aa1613c42b6eb3db888e968bcaff0a0ffde91838aef6f6"
   },
   {
     "book": "invented-level-2-facts-v1/weak",
     "page": 3,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "4a8ba0cf106c86f8cc29f5e549d344e616a1b1c84389b729037e121a45530083",
     "imageSha256": "9a8abc9e84253cf8075d6412d13aa50ef6ca4dd22ff6a08382d7e9a179b3c4b0"
   },
   {
     "book": "invented-level-2-facts-v1/weak",
     "page": 4,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "f5476f61818519dbb3a026531a10069ac8015cfc0d1dec9eb3bf69fa6129dc86",
     "imageSha256": "f01289121de16d9ffb19d1dc87bc238cc4aa1823fbd67b860dc80804ae17ac09"
   },
   {
     "book": "invented-division-v1/strong",
     "page": 1,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "0489ca249f8b4e5edb0e50ab465dab94f022dced8f127bd6fcb42c719eac9531",
     "imageSha256": "69c3d16cc109f45a45b9348190e0e7ec2cfe73e20c0ace9fe036f59b3bb8f602"
   },
   {
     "book": "invented-division-v1/strong",
     "page": 2,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "e564634410526392ed82ec6d594e8b7af988625c90fcb087e9ce27fa064cd01c",
     "imageSha256": "4255ad10215591f6ed87ca7c5dbb840e037f932ec0c48f35f1e127ffed3e2bec"
   },
   {
     "book": "invented-division-v1/strong",
     "page": 3,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "7c23d312d89dbf367edf29d7f08f3b32a3b6a689014ac0be9be591a8592d4e72",
     "imageSha256": "10757d6fdce593c1241f0acfe4c8c983ae6e1c2dc41fa3941848978e63939037"
   },
   {
     "book": "invented-division-v1/strong",
     "page": 4,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "46662edcd8e5428d604aad88b1a8ed7b7c5953fa2dfe9c75149ac749c60c1bcb",
     "imageSha256": "7e98ae583571da92a4f9991f8daf837f36c6568c5fe2e6bba8154b9929647bd5"
   },
   {
     "book": "invented-division-v1/weak",
     "page": 1,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "d9a5b68d27476f42a2d8e3a7c7d7200eb763012c996845ab2d2e84a38eee385d",
     "imageSha256": "6a1dfd1359542004b4b4a7c8f261bf00a0a3c95780aa7a965772979e05432d07"
   },
   {
     "book": "invented-division-v1/weak",
     "page": 2,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "b3c573858f617f925ce3cfafd5e4dbfdeb99641a91323441ae6de3025e822050",
     "imageSha256": "ddf00c88442ac3e0cbec5b074ac6b1180202dfb31edcba75e160edc19f14f3a9"
   },
   {
     "book": "invented-division-v1/weak",
     "page": 3,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "5ccc3eb4c45598a3f23367f38160f81906e6f9a11d864783cd91dcdc5a6504eb",
     "imageSha256": "35bf08e5a28db5c3e20685b1f5b4920f8f8b549540166b7132300bb7521d3b20"
   },
   {
     "book": "invented-division-v1/weak",
     "page": 4,
-    "approver": "pending",
-    "reason": "PENDING founder review. UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. The founders have not approved these renders; they review them on the compare page of the PR.",
+    "approver": "cedric",
+    "reason": "UNI-181: the Level 3 pages of FigJam section 09 (engine 2.0.0-s29), on invented content. Cedric approved these renders on the compare page; Savar relayed the approval on 2026-12-07.",
     "modelSha256": "3ef03b9276f2f5c02cd7453abbd7bcffdf8c2e4d954e2853932f15915dac1db5",
     "imageSha256": "03a51d853bde23e43672b2edcdfb0ab54a1f0ac8114f2a96495c011e9e188098"
   }
