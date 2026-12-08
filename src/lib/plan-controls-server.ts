@@ -137,6 +137,7 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
     const result = await startPlan(client, {
       cardSetup: card, customer: data.stripe_customer_id, price, deliveryConfirmed: false,
       purpose: "restart", restartRevision: revision, excludedMethods, recoverOnly: billing.status === "refused",
+      checkLegacyReportSave: billing.status === "legacy" && !billing.explicit,
     }, undefined, rows, liveReferralStarts(client));
     // Before anything else that can throw: the plan is running, so access reopens now, with no webhook wait.
     const access = result.ok ? await openRestartedPlan(db, client, { customer: data.stripe_customer_id, cardSetup: card, generation: result.generation, startedAt }) : null;

@@ -1011,6 +1011,16 @@ describe("a v2 attempt id", () => {
     expect(out).not.toContain("Card saved");
   });
 
+  it.each([false, true])("skips checkout on a Clear report even if the plan panel is requested (%s)", async (askForPlan) => {
+    checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
+    const query: Record<string, string> = askForPlan ? { step: "plan" } : {};
+    const out = await v2Report("clear", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, false, query);
+
+    expect(checkoutRpc).not.toHaveBeenCalled();
+    expect(out).not.toContain("Try again");
+    expect(out.includes("This report does not offer a plan right now.")).toBe(askForPlan);
+  });
+
   it("offers a retry, and no plan step, when the checkout status read fails", async () => {
     checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
     const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");

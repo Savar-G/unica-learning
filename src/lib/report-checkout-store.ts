@@ -1,4 +1,6 @@
 import "server-only";
+import type Stripe from "stripe";
+import { CARD_READ } from "@/lib/stripe-subscriptions";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
 
@@ -35,6 +37,13 @@ export async function registerReportCheckout(db: SupabaseClient<Database>, check
     throw typeof error.code === "string" && error.code !== "" ? new ReportCheckoutRefused(message) : new Error(message);
   }
   return checkoutStatus(data);
+}
+
+/** An old unversioned save may be a v2 Checkout that was never registered. */
+export async function legacyReportCardStatus(client: Stripe, customerId: string) {
+  const customer = await client.customers.retrieve(customerId, {}, CARD_READ);
+  if (customer.deleted) return "no_card";
+  return customer.metadata.v2_attempt_id ? "report_acceptance_required" : "allowed";
 }
 
 export async function reportCheckoutBilling(db: SupabaseClient<Database>, cardId: string): Promise<

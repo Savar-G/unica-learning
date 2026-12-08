@@ -195,6 +195,10 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   );
 }
 
+function checkoutUnavailable() {
+  return <p role="status">This report does not offer a plan right now.</p>;
+}
+
 function checkoutRetry(id: string, ctx: { src: ReportSrc; step: NextStepKey | null }) {
   return <p role="status">We could not check your plan options right now. <a href={reportReturnPath(id, ctx)}>Try again</a></p>;
 }
@@ -215,7 +219,10 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
     const name = report.view.childName ?? "your child";
     return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
   }
-  if (report.purchase.kind === "none" && report.purchase.reason === "report-only") return null;
+  if (report.purchase.kind === "none") {
+    if (report.purchase.reason === "report-only") return null;
+    if (report.purchase.reason === "clear") return ctx.step === "plan" ? checkoutUnavailable() : null;
+  }
   const admin = adminClient();
   if (!admin) return null;
   const details = () => Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
@@ -231,7 +238,7 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
     if (status.status === "redirect" && status.reportId !== report.attemptId) {
       redirect(reportPath(status.reportId));
     }
-    return <p role="status">This report does not offer a plan right now.</p>;
+    return checkoutUnavailable();
   }
   const [start, offer] = await (prefetched ?? details());
   const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does

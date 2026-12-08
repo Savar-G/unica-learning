@@ -6,6 +6,7 @@ import Stripe from "stripe";
 import { gradeName } from "@/lib/assessment/grades";
 import { PLAN_KEY_MS, PLAN_RETRY_MS, planNotOver, pressStep, settleNewestCard, startedOutcome, writeWindow, type CardRow, type CardRows, type PlanCard, type PlanStartOutcome } from "@/lib/card-reconcile";
 import { liveCardRows } from "@/lib/card-reconcile-server";
+import { legacyReportCardStatus } from "@/lib/report-checkout-store";
 import { RUNNING_PLAN } from "@/lib/parent-plan";
 import { ADDITIONAL_CHILD_PRICE, PLANS, cad, priceWithOffer } from "@/lib/site";
 import { CARD_READ, CARD_WRITE, cancelSubscriptionNow, customerSubscriptions, planCancelTerms, planCard as planCardOf, refusedByStripe, stripeCards } from "@/lib/stripe-subscriptions";
@@ -266,7 +267,7 @@ async function planCard(s: Stripe, customer: string, excluded: ReadonlySet<strin
  * finds. A card update during the start is corrected right after it and, for a late creation, by the webhook or the sweep. When that
  * last step fails the plan has still started, so the answer says so.
  */
-export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string; excludedMethods?: readonly string[]; recoverOnly?: boolean; acceptance?: { id: string; paymentMethod: string } }, now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral): Promise<StartPlanOutcome> {
+export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string; excludedMethods?: readonly string[]; recoverOnly?: boolean; checkLegacyReportSave?: boolean; acceptance?: { id: string; paymentMethod: string } }, now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral): Promise<StartPlanOutcome> {
   const purpose = p.purpose ?? "initial";
   if (purpose === "initial" && p.deliveryConfirmed !== true) return { ok: false, error: "not_delivered" };
   if (!rows) throw new Error("No card rows");
@@ -304,6 +305,11 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   if (purpose === "restart" && !current.some((plan) => !planNotOver(plan.status))) return { ok: false, error: "not_ended" };
   // An older open record has no frozen price. Only matching-key recovery can resolve it safely.
   if (row?.planStart?.state === "open" && (row.planStart.monthlyCents == null || row.planStart.familyTerms !== true)) return { ok: false, error: "unconfirmed" };
+  // Matching-key recovery above settles an already-landed restart without reading legacy customer metadata.
+  if (p.checkLegacyReportSave) {
+    const legacy = await legacyReportCardStatus(s, p.customer);
+    if (legacy !== "allowed") return { ok: false, error: legacy === "no_card" ? "no_card" : "unconfirmed" };
+  }
   const acceptance = purpose === "initial" ? p.acceptance : undefined;
   // An accepted report checkout names its own method: it already includes a signed-in card update made after the acceptance. A saved row from before it must not override it.
   const excluded = new Set(p.excludedMethods);

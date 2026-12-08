@@ -12,6 +12,7 @@ const { Client } = require("pg");
 const dir = mkdtempSync("/tmp/uni367-pg-");
 const bin = process.env.PG_BIN ?? "/opt/homebrew/bin";
 const data = path.join(dir, "data");
+const port = 5432;
 const pg = (cmd, args) => {
   const result = spawnSync(path.join(bin, cmd), args, { encoding: "utf8", timeout: 20000 });
   assert.equal(result.status, 0, result.stderr || result.error?.message);
@@ -19,7 +20,7 @@ const pg = (cmd, args) => {
 const migration = (name) => readFileSync(path.join(__dirname, "../migrations", name), "utf8");
 const clients = [];
 const connect = async () => {
-  const db = new Client({ host: dir, port: 5432, database: "postgres", user: "fixture_owner" });
+  const db = new Client({ host: dir, port, database: "postgres", user: "fixture_owner" });
   clients.push(db);
   await db.connect();
   await db.query("set statement_timeout = '5s'");
@@ -36,11 +37,15 @@ const fixture = `
   create table family_deletions (parent_id uuid primary key);
   create table reports (id uuid primary key, parent_id uuid, child_id uuid);
   create table workbooks (id uuid default gen_random_uuid() primary key, parent_id uuid, child_id uuid, generator text, number int);
-  create table child_plan_states (child_id uuid primary key, parent_id uuid, kind text);
+  create table child_plan_states (child_id uuid primary key, parent_id uuid, kind text, event_at timestamptz, monthly_cents int);
   create table card_setups (id uuid primary key, parent_id uuid, child_id uuid unique, stripe_customer_id text unique,
     report_id uuid, card_saved_at timestamptz, plan text default 'one', price numeric default 79.99,
     updated_at timestamptz, workbook_email_checked_at timestamptz);
-  create table plan_starts (card_setup_id uuid, generation int, purpose text, state text, payment_method_id text, start_key text);
+  create table plan_starts (card_setup_id uuid, generation int, purpose text, state text default 'open',
+    payment_method_id text, start_key text, parent_id uuid, monthly_cents int, started_at timestamptz default now(),
+    first_charge_at timestamptz, subscription_id text, finished_at timestamptz, email_state text, team_alert_state text,
+    family_terms boolean default false, trial_end timestamptz);
+  create table family_delete_holds (parent_id uuid, lease_until timestamptz);
   create table child_card_updates (child_id uuid primary key, parent_id uuid, session_id text, session_created_at timestamptz,
     payment_method_id text, applied_at timestamptz, needs_repair boolean not null default false, updated_at timestamptz not null default now());
   create table bank_levels (id text primary key, status text);
@@ -61,7 +66,7 @@ let startAttempted = false;
 async function run() {
   pg("initdb", ["-D", data, "-A", "trust", "--no-locale", "-U", "fixture_owner"]);
   startAttempted = true;
-  pg("pg_ctl", ["-D", data, "-l", path.join(dir, "pg.log"), "-o", `-F -k ${dir} -c listen_addresses=''`, "-w", "start"]);
+  pg("pg_ctl", ["-D", data, "-l", path.join(dir, "pg.log"), "-o", `-F -k ${dir} -p ${port} -c listen_addresses=''`, "-w", "start"]);
   const db = await connect();
   const other = await connect();
   await db.query(fixture);
@@ -119,6 +124,29 @@ async function run() {
     assert(sql, `missing UNI-360 fixture: ${expression}`);
     await db.query(sql);
   }
+  const emailTable = migration("20261101_add_workbook_emails.sql").match(/create table public\.workbook_emails \([\s\S]*?\n\);/)?.[0];
+  const familyFence = migration("20261011_add_family_deletion.sql").match(/create function public\.assert_family_writable\([\s\S]*?\nend \$\$;/)?.[0];
+  assert(emailTable);
+  assert(familyFence);
+  await db.query(emailTable);
+  await db.query(familyFence);
+  // Load the real admission, its lock-taking helper and the tables it writes.
+  const controls = migration("20261105234500_plan_controls.sql");
+  const pricing = migration("20261109032547_family_plan_pricing.sql");
+  const legacy = migration("20261109040516_family_plan_legacy_shape.sql");
+  for (const [source, expression] of [
+    [controls, /create table public\.child_plan_controls \([\s\S]*?\n\);/],
+    [controls, /create table public\.plan_control_operations \([\s\S]*?\n\);/],
+    [controls, /create function public\.plan_control_owner\([\s\S]*?\nend \$\$;/],
+    [pricing, /create table public\.family_plan_windows \([\s\S]*?\n\);/],
+    [pricing, /create table public\.child_plan_prices \([\s\S]*?\n\);/],
+    [legacy, /create or replace function public\.family_plan_start_answer\([\s\S]*?\n\$\$;/],
+  ]) {
+    const sql = source.match(expression)?.[0];
+    assert(sql, `missing admission fixture: ${expression}`);
+    await db.query(sql);
+  }
+  await db.query(migration("20261109041204_family_plan_history_admission.sql"));
   const historical = await family();
   await db.query("update card_setups set card_saved_at = now() where id = $1", [historical.card]);
   await db.query(migration("20261207192154_report_checkout_acceptance.sql"));
@@ -141,6 +169,9 @@ async function run() {
   assert.deepEqual(await billing(shared), { status: "legacy", explicit: true });
   assert.equal((await record(shared, "shared-v2", "pm_loser")).status, "refused");
   assert.equal((await record(shared, "shared-v2", "pm_loser")).alerted, false);
+  assert.deepEqual(await billing(shared), { status: "legacy", explicit: true, excludedMethods: ["pm_loser"] });
+  await assert.rejects(db.query("insert into plan_starts values ($1,1,'initial','open','pm_loser','refused-v2')", [shared.card]),
+    /report_checkout_payment_method_changed/);
   assert.equal(await read("select count(*)::int as value from card_setup_alerts where checkout_session_id = 'shared-v2'"), 1);
   console.log("PASS UNI-360 and R7 handle registered v1 and v2 sessions without a legacy bypass");
 
@@ -273,9 +304,14 @@ async function run() {
   const observer = await connect();
   const primaryPid = await pid(db);
   const otherPid = await pid(other);
+  const admitRestart = (generation, paymentMethod, client) => read(
+    "select admit_family_plan_start($1,$2,$3,$4,'restart',7999,'') as value",
+    [f.card, generation, `restart-${generation}`, paymentMethod], client);
+  await db.query("update plan_starts set parent_id = $2, monthly_cents = 7999 where card_setup_id = $1 and generation = 1", [f.card, f.parent]);
   await db.query("begin");
-  await db.query("select 1 from parents where id = $1 for update", [f.parent]);
-  await db.query("insert into plan_starts values ($1,2,'restart','open','pm_later','restart-two')", [f.card]);
+  const admitted = await admitRestart(2, "pm_later", db);
+  assert.equal(admitted.admitted, true);
+  assert.equal(admitted.card, "pm_later");
   const updateDuringStart = tracked(assert.rejects(read(
     "select record_card_update($1,$2,'cs_during_restart',now()+interval '2 minutes','pm_latest') as value", [f.parent, f.card], other),
   /report_checkout_plan_start_pending/));
@@ -289,15 +325,12 @@ async function run() {
   const retry = await read("select record_card_update($1,$2,'cs_during_restart',now()+interval '2 minutes','pm_latest') as value", [f.parent, f.card]);
   assert.equal(retry.recorded, true);
   await other.query("begin");
-  const startAfterUpdate = tracked(assert.rejects(other.query(
-    "select 1 from parents where id = $1 for update", [f.parent],
-  ).then(() => other.query("insert into plan_starts values ($1,3,'restart','open','pm_later','restart-three')", [f.card])),
-  /report_checkout_payment_method_changed/));
+  const startAfterUpdate = tracked(assert.rejects(admitRestart(3, "pm_later", other), /report_checkout_payment_method_changed/));
   await waitForBlock(observer, otherPid, primaryPid);
   await db.query("commit");
   await startAfterUpdate;
   await other.query("rollback");
-  console.log("PASS admission fences conflicting card changes until settlement and refuses a method that lost the race");
+  console.log("PASS the production admission RPC fences conflicting card updates and refuses a method that lost the race");
   console.log("PASS two tabs, duplicate completion, atomic R2 start, final acceptance and winning billing method");
 
   // The comparison (#554) follows the card row, so acceptance makes the accepted card the row's newest card.
@@ -487,6 +520,23 @@ async function run() {
   assert.equal((await billing(g)).status, "final");
   console.log("PASS a family deletion request voids pending checkout before the write fence and keeps finalized evidence");
 
+  const emailRace = await family();
+  await register(emailRace, "email-race");
+  await record(emailRace, "email-race", "pm_email_race");
+  await db.query("begin");
+  await db.query("select id from parents where id = $1 for update", [emailRace.parent]);
+  await other.query("set role service_role");
+  const claim = tracked(assert.rejects(other.query(
+    "select * from claim_workbook_email($1,'welcome',0,'{}','{}',$2)", [emailRace.card, randomUUID()]), /family_unavailable/));
+  await waitForBlock(observer, otherPid, primaryPid);
+  await db.query("update parents set deletion_requested_at = now() where id = $1", [emailRace.parent]);
+  await db.query("commit");
+  await claim;
+  await other.query("reset role");
+  assert.equal(await read("select count(*)::int as value from workbook_emails where card_setup_id = $1", [emailRace.card]), 0);
+  assert.equal(await read("select card_saved_at as value from card_setups where id = $1", [emailRace.card]), null);
+  console.log("PASS a welcome claim takes the family lock before the card, so deletion wins without a deadlock");
+
   const ineligible = await family();
   await register(ineligible, "ineligible");
   await record(ineligible, "ineligible", "pm_was_saved");
@@ -502,14 +552,15 @@ async function run() {
     await register(mixed, `mixed-${first}-v1`, "v1", report);
     await register(mixed, `mixed-${first}-v2`);
     for (const version of [first, first === "v1" ? "v2" : "v1"]) {
-      await record(mixed, `mixed-${first}-${version}`, "pm_mixed", db, version, version === "v1" ? report : mixed.attempt);
+      await record(mixed, `mixed-${first}-${version}`, `pm_mixed_${version}`, db, version, version === "v1" ? report : mixed.attempt);
     }
     assert.equal(await read("select checkout_version as value from card_setups where id=$1", [mixed.card]), first);
     // A recorded v1 save is authoritative: billing needs no Stripe metadata check. An unversioned save still does (above).
-    assert.deepEqual(await billing(mixed), first === "v1" ? { status: "legacy", explicit: true } : { status: "refused" });
+    const legacy = { status: "legacy", explicit: true, excludedMethods: ["pm_mixed_v2"] };
+    assert.deepEqual(await billing(mixed), first === "v1" ? legacy : { status: "refused" });
     await book(mixed);
     if (first === "v1") {
-      assert.deepEqual(await billing(mixed), { status: "legacy", explicit: true });
+      assert.deepEqual(await billing(mixed), legacy);
     } else {
       assert.equal((await billing(mixed)).status, "final");
     }

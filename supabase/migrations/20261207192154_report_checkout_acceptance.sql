@@ -23,6 +23,7 @@ create table public.report_checkout_sessions (
   card_setup_id uuid not null references public.card_setups(id) on delete cascade,
   version text not null check (version in ('v1', 'v2')),
   report_key uuid not null,
+  refused_payment_method_id text,
   created_at timestamptz not null default now()
 );
 create index report_checkout_sessions_card_idx on public.report_checkout_sessions(card_setup_id);
@@ -235,6 +236,7 @@ begin
     -- completion path could already have detached. A winning session was handled above.
     offer_available := a.id is not distinct from latest.id and not a.report_only and public.report_checkout_placement(a)
       and public.report_checkout_eligible(c.child_id) and c.card_saved_at is null
+      and session.refused_payment_method_id is null
       and not exists (select 1 from public.card_setup_alerts where checkout_session_id = p_session);
     if offer_available then
       -- Same advisory order as R2. Hold the bank while resolving the live sheet
@@ -245,6 +247,9 @@ begin
       offer_available := found;
     end if;
     if not offer_available then
+      -- Save trusted refusal evidence before returning to the app to detach the method.
+      update public.report_checkout_sessions set refused_payment_method_id = p_payment_method
+      where session_id = p_session and refused_payment_method_id is null;
       insert into public.card_setup_alerts (parent_id, child_id, card_setup_id, checkout_session_id, setup_intent_id, v2_attempt_id, reason, detail)
       values (c.parent_id, c.child_id, c.id, p_session, p_setup_intent, a.id, 'offer_ended', 'checkout-ineligible')
       on conflict (checkout_session_id) do nothing;
@@ -301,6 +306,76 @@ begin
 end $$;
 create trigger guard_report_card_saved before update of card_saved_at on public.card_setups
 for each row execute function public.guard_report_card_saved();
+
+-- The welcome claim shares the parent before locking the card the deletion trigger may clear.
+-- The other email kinds use the same claim and lock order.
+create or replace function public.claim_workbook_email(p_card_setup_id uuid, p_kind text, p_workbook_number integer,
+  p_delivery jsonb, p_message jsonb, p_token uuid)
+returns table(id uuid, claim_token uuid) language plpgsql security definer set search_path = '' as $$
+declare c public.card_setups; e public.workbook_emails; family_owner uuid;
+begin
+  -- Family deletion locks the parent before clearing the saved card.
+  select parent_id into family_owner from public.card_setups where card_setups.id = p_card_setup_id;
+  if not found then raise exception 'card_not_saved'; end if;
+  perform public.assert_family_writable(family_owner);
+  select * into c from public.card_setups
+    where card_setups.id = p_card_setup_id and parent_id = family_owner for update;
+  if not found or c.card_saved_at is null then raise exception 'card_not_saved'; end if;
+  if p_kind not in ('welcome', 'ready', 'dispatch', 'plan_start') or p_kind is null then raise exception 'invalid_kind'; end if;
+  if p_workbook_number is null or not (
+    (p_kind in ('welcome', 'plan_start') and p_workbook_number = 0)
+    or (p_kind in ('ready', 'dispatch') and p_workbook_number between 1 and 10000)
+  ) then raise check_violation using message = 'invalid_workbook_number'; end if;
+
+  if p_kind = 'welcome' and exists (select 1 from public.workbook_emails where card_setup_id = c.id and kind in ('ready', 'dispatch')) then
+    update public.workbook_emails set status = 'skipped', updated_at = now()
+      where card_setup_id = c.id and kind = 'welcome' and status in ('pending', 'failed');
+    return;
+  end if;
+  if p_kind = 'ready' and exists (select 1 from public.workbook_emails where card_setup_id = c.id and kind = 'dispatch' and workbook_number = p_workbook_number) then
+    update public.workbook_emails set status = 'skipped', updated_at = now()
+      where card_setup_id = c.id and kind = 'ready' and workbook_number = p_workbook_number and status in ('pending', 'failed');
+    return;
+  end if;
+
+  if p_kind in ('ready', 'dispatch') then
+    update public.workbook_emails set status = 'unknown', error = 'The welcome send stopped without a confirmed outcome.', updated_at = now()
+      where card_setup_id = c.id and kind = 'welcome' and status = 'sending' and claimed_at < now() - interval '10 minutes';
+    if exists (select 1 from public.workbook_emails where card_setup_id = c.id and kind = 'welcome' and status = 'sending') then
+      raise exception 'welcome_sending';
+    end if;
+    update public.workbook_emails set status = 'skipped', updated_at = now()
+      where card_setup_id = c.id and kind = 'welcome' and status in ('pending', 'failed');
+  end if;
+  if p_kind = 'dispatch' then
+    update public.workbook_emails set status = 'unknown', error = 'The ready send stopped without a confirmed outcome.', updated_at = now()
+      where card_setup_id = c.id and kind = 'ready' and workbook_number = p_workbook_number and status = 'sending' and claimed_at < now() - interval '10 minutes';
+    if exists (select 1 from public.workbook_emails where card_setup_id = c.id and kind = 'ready' and workbook_number = p_workbook_number and status = 'sending') then
+      raise exception 'ready_sending';
+    end if;
+    if p_delivery->>'method' = 'mail' then
+      if coalesce(length(trim(p_delivery->>'carrier')), 0) = 0 or coalesce(length(trim(p_delivery->>'trackingNumber')), 0) = 0 then
+        raise exception 'tracking_required';
+      end if;
+    elsif p_delivery->>'method' is distinct from 'hand' then raise exception 'invalid_delivery';
+    end if;
+    update public.workbook_emails set status = 'skipped', updated_at = now()
+      where card_setup_id = c.id and kind = 'ready' and workbook_number = p_workbook_number and status in ('pending', 'failed');
+  end if;
+  if p_kind = 'ready' then p_delivery := '{}'::jsonb; end if;
+  insert into public.workbook_emails(card_setup_id, parent_id, child_id, kind, workbook_number)
+    values (c.id, c.parent_id, c.child_id, p_kind, p_workbook_number) on conflict do nothing;
+  select * into e from public.workbook_emails where card_setup_id = c.id and kind = p_kind and workbook_number = p_workbook_number for update;
+  if e.status not in ('pending', 'failed') then return; end if;
+  update public.workbook_emails set status = 'sending', claim_token = p_token, claimed_at = now(),
+    attempts = attempts + 1, error = null, delivery = p_delivery, to_address = p_message->>'to',
+    subject = p_message->>'subject', text_body = p_message->>'text', html_body = p_message->>'html', updated_at = now()
+    where workbook_emails.id = e.id;
+  return query select e.id, p_token;
+end;
+$$;
+revoke all on function public.claim_workbook_email(uuid, text, integer, jsonb, jsonb, uuid) from public, anon, authenticated;
+grant execute on function public.claim_workbook_email(uuid, text, integer, jsonb, jsonb, uuid) to service_role;
 
 create function public.void_report_checkout(p_child uuid)
 returns void language plpgsql security definer set search_path = '' as $$
@@ -443,7 +518,7 @@ create function public.report_checkout_billing(p_card uuid)
 returns jsonb language sql security definer set search_path = '' as $$
   select case
     -- A registered v2 session is enough to require acceptance for an unversioned row.
-    -- The admin route checks Stripe for older saves with no registered session. A recorded v1 version is authoritative
+    -- The app checks Stripe for older saves with no registered session. A recorded v1 version is authoritative
     -- (explicit): a refused v2 attempt can leave its marker on the shared Stripe customer, and that proves nothing.
     when c.checkout_version is distinct from 'v2' and not (
       c.checkout_version is null and exists (
@@ -452,10 +527,15 @@ returns jsonb language sql security definer set search_path = '' as $$
     ) then (case when c.checkout_version = 'v1' then jsonb_build_object('status', 'legacy', 'explicit', true)
       else jsonb_build_object('status', 'legacy') end)
       || coalesce((select jsonb_build_object('excludedMethods', jsonb_agg(distinct v.payment_method_id))
-        from public.report_checkout_acceptance v
-        where v.child_id = c.child_id and v.voided_at is not null
-          and not exists (select 1 from public.child_card_updates u
-            where u.child_id = c.child_id and u.payment_method_id = v.payment_method_id)
+        from (
+          select payment_method_id from public.report_checkout_acceptance
+          where child_id = c.child_id and voided_at is not null
+          union all
+          select refused_payment_method_id from public.report_checkout_sessions
+          where card_setup_id = c.id and refused_payment_method_id is not null
+        ) v
+        where not exists (select 1 from public.child_card_updates u
+          where u.child_id = c.child_id and u.payment_method_id = v.payment_method_id)
         having count(*) > 0), '{}'::jsonb)
     when a.id is null then jsonb_build_object('status', 'refused')
     -- The accepted method, unless a signed-in card update began after the acceptance.

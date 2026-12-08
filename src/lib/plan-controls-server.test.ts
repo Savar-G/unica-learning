@@ -14,10 +14,11 @@ import {adjustedPlan,restartFamilyPlan,supabasePauses} from "@/lib/plan-controls
 import {sweepPlanReads} from "@/lib/card-reconcile";
 import {stripePlanProvider,supabasePlanReads,supabasePlanStore} from "@/lib/plan-state-server";
 const card="11111111-1111-4111-8111-111111111111";
-function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[] } = {}){
+function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[], explicitLegacy = false } = {}){
  let price=99,generation=0,state="none",revision="",blocked=false,cancelled=false;
  const pauses: unknown[] = [];
  const holds = new Set<string>();
+ let legacyV2Marked = false;
  let loseCreate=false, failRead=false, billingRefused=false, startKey="", startCard="pm", firstCharge: string | null = null;
  const providerWrites:URLSearchParams[]=[],rpcs:{name:string;body:Record<string,unknown>}[]=[];
  const items={data:[{current_period_end:1_900_000_000,price:{unit_amount:7999}}]};
@@ -28,7 +29,11 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[] } =
   if(method==="GET"&&u.pathname==="/v1/subscriptions"){subscriptionReads++;if(failRead)throw Error("Synthetic read failure");return Response.json({data:plans,has_more:false});}
     if (u.pathname === "/v1/prices") return Response.json({data:[{id:"price_7999",active:true,currency:"cad",product:"unica_math",unit_amount:7999,recurring:{interval:"month",interval_count:1,usage_type:"licensed"}}],has_more:false});
   if(method==="GET"&&u.pathname.startsWith("/v1/products/"))return Response.json({id:"unica_math"});
-  if(method==="GET"&&u.pathname==="/v1/customers/cus")return Response.json({id:"cus",invoice_settings:{default_payment_method:{id:paymentMethods[0],type:"card"}}});
+  if(method==="GET"&&u.pathname==="/v1/customers/cus")return Response.json({
+    id: "cus",
+    invoice_settings: { default_payment_method: { id: paymentMethods[0], type: "card" } },
+    metadata: legacyV2Marked ? { v2_attempt_id: "fixture-attempt" } : {},
+  });
   if(method==="GET"&&u.pathname==="/v1/payment_methods")return Response.json({data:paymentMethods.map(id=>({id,type:"card"})),has_more:false});
   if(method==="POST"&&u.pathname==="/v1/subscriptions"){providerWrites.push(body);if(loseCreate)throw Error('Synthetic lost response');const made={id:"new",status:"active",default_payment_method:body.get("default_payment_method"),trial_end:null,cancel_at_period_end:false,created:2,ended_at:null,items,metadata:{start_key:body.get("metadata[start_key]")}};plans.push(made);return Response.json(made);}
   throw Error('Unexpected provider request '+u.pathname);
@@ -37,7 +42,7 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[] } =
   const u=new URL(String(input)),name=u.pathname.split('/').at(-1)!,body=JSON.parse(String(init?.body??'{}'));
   if(u.pathname.includes('/rpc/')){
    rpcs.push({name,body});
-   if(name==='report_checkout_billing')return Response.json(billingRefused ? {status:'refused'} : {status:'legacy',excludedMethods});
+   if(name==='report_checkout_billing')return Response.json(billingRefused ? {status:'refused'} : {status:'legacy',explicit:explicitLegacy,excludedMethods});
    if(name==='family_plan_price')return Response.json(Math.min(Number(body.p_agreed_cents),7999));
    if(name==='take_plan_read_order')return Response.json(++takes);
    if(name==='save_child_plan_state'){if(saveFails)return Response.json({message:'database down'},{status:500});planRow={kind:body.p_kind,event_at:body.p_event_at,event_id:body.p_event_id};return Response.json('stored');}
@@ -62,7 +67,7 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[] } =
   throw Error('Unexpected database read '+u.pathname);
  }}});
  f.db=db;f.client=client;
- return {db,client,pauses,holds,providerWrites,rpcs,plans,firstCharge:(at:string)=>{firstCharge=at;},startState:()=>state, startKey:()=>startKey,planState:()=>planRow,subscriptionReads:()=>subscriptionReads,failSave:()=>{saveFails=true;},saveWorks:()=>{saveFails=false;},loseCreate:()=>{loseCreate=true;},failRead:()=>{failRead=true;},refuseBilling:()=>{billingRefused=true;},cancel:()=>{cancelled=true;},price:(p:number)=>{price=p;},revision:(r:string)=>{revision=r;},block:()=>{blocked=true;},end:()=>{plans[1].status='canceled';}};
+ return {db,client,pauses,holds,providerWrites,rpcs,plans,markLegacyV2:()=>{legacyV2Marked=true;},firstCharge:(at:string)=>{firstCharge=at;},startState:()=>state, startKey:()=>startKey,planState:()=>planRow,subscriptionReads:()=>subscriptionReads,failSave:()=>{saveFails=true;},saveWorks:()=>{saveFails=false;},loseCreate:()=>{loseCreate=true;},failRead:()=>{failRead=true;},refuseBilling:()=>{billingRefused=true;},cancel:()=>{cancelled=true;},price:(p:number)=>{price=p;},revision:(r:string)=>{revision=r;},block:()=>{blocked=true;},end:()=>{plans[1].status='canceled';}};
 }
 beforeEach(()=>vi.restoreAllMocks());
 it("reads the saved price and owner, starts without a trial and releases only the route hold",async()=>{
@@ -101,6 +106,35 @@ it("keeps an open restart pinned and recovers its matching subscription when its
   expect(b.startKey()).toBe(key);
 
   b.plans.push({ ...b.plans[0], id: "new", status: "active", default_payment_method: "pm", metadata: { start_key: key } });
+  expect(await restartFamilyPlan("parent", card)).toMatchObject({ ok: true, state: "started" });
+  expect(b.providerWrites).toHaveLength(1);
+  expect(b.rpcs.filter(rpc => rpc.name === "admit_family_plan_start")).toHaveLength(1);
+});
+
+it.each([false, true])("uses a marked Stripe customer for a paid restart only with an explicit legacy save (%s)", async (explicitLegacy) => {
+  const b = fixture({ explicitLegacy });
+  b.markLegacyV2();
+  const quote = await restartFamilyPlan("parent", card);
+  if (!quote.ok || !("token" in quote)) throw Error("missing quote");
+
+  const result = await restartFamilyPlan("parent", card, quote.token);
+  expect(result).toMatchObject(explicitLegacy ? { ok: true, state: "started" } : { ok: false, error: "unconfirmed" });
+  expect(b.providerWrites).toHaveLength(explicitLegacy ? 1 : 0);
+  expect(b.rpcs.some(rpc => rpc.name === "admit_family_plan_start")).toBe(explicitLegacy);
+});
+
+it("recovers a matching open restart after discovering the older report marker", async () => {
+  const b = fixture();
+  const quote = await restartFamilyPlan("parent", card);
+  if (!quote.ok || !("token" in quote)) throw Error("missing quote");
+  b.loseCreate();
+  expect(await restartFamilyPlan("parent", card, quote.token)).toEqual({ ok: false, error: "unconfirmed" });
+  const key = b.startKey();
+
+  b.markLegacyV2();
+  expect(await restartFamilyPlan("parent", card)).toEqual({ ok: false, error: "unconfirmed" });
+  b.plans.push({ ...b.plans[0], id: "new", status: "active", default_payment_method: "pm", metadata: { start_key: key } });
+
   expect(await restartFamilyPlan("parent", card)).toMatchObject({ ok: true, state: "started" });
   expect(b.providerWrites).toHaveLength(1);
   expect(b.rpcs.filter(rpc => rpc.name === "admit_family_plan_start")).toHaveLength(1);

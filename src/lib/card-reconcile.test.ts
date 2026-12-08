@@ -34,7 +34,7 @@ type StripeWrite = { kind: "customer" | "subscription"; card: string; subscripti
  * `land()`. Each subscription change that lands raises an event, as Stripe does; a write to the Customer raises none we listen to.
  * The same key always answers the same subscription, as Stripe's idempotency does, until `forgetKeys()`.
  */
-function stripeFake({ customerDefault = "pm_old", plans = [] as string[], lose, refuse, decline }: { customerDefault?: string; plans?: string[]; lose?: (write: StripeWrite) => boolean; refuse?: (write: StripeWrite) => boolean; decline?: (write: StripeWrite) => boolean } = {}) {
+function stripeFake({ customerDefault = "pm_old", newestMethod, plans = [] as string[], lose, refuse, decline }: { customerDefault?: string | null; newestMethod?: string | null; plans?: string[]; lose?: (write: StripeWrite) => boolean; refuse?: (write: StripeWrite) => boolean; decline?: (write: StripeWrite) => boolean } = {}) {
   const state = { customerDefault, plans: Object.fromEntries(plans.map((id) => [id, { default: "pm_old", status: "active", startKey: null as string | null }])) };
   const events: { type: string; customer: string }[] = [];
   const log: StripeWrite[] = [];
@@ -61,9 +61,9 @@ function stripeFake({ customerDefault = "pm_old", plans = [] as string[], lose, 
     if (url.pathname.startsWith("/v1/products/")) return json({ id: "unica_math" });
     if (method === "GET" && url.pathname === "/v1/subscriptions") return json({ object: "list", has_more: false, data: Object.keys(state.plans).map(planBody) });
     if (method === "GET" && url.pathname === "/v1/payment_methods") {
-      return json({ object: "list", has_more: false, data: [state.customerDefault, "pm_allowed"].map(id => ({ id, type: "card" })) });
+      return json({ object: "list", has_more: false, data: [newestMethod ?? state.customerDefault, "pm_allowed"].filter(id => id !== null).map(id => ({ id, type: "card" })) });
     }
-    if (method === "GET" && url.pathname.startsWith("/v1/customers/")) return json({ id, invoice_settings: { default_payment_method: url.search.includes("expand") ? { id: state.customerDefault, type: "card" } : state.customerDefault } });
+    if (method === "GET" && url.pathname.startsWith("/v1/customers/")) return json({ id, invoice_settings: { default_payment_method: state.customerDefault && url.search.includes("expand") ? { id: state.customerDefault, type: "card" } : state.customerDefault } });
     if (method !== "POST") throw new Error(`Unexpected ${method} ${url.pathname}`);
     let write: StripeWrite;
     let land: () => Response;
@@ -1071,10 +1071,10 @@ describe("initial billing for an accepted report", () => {
 });
 
 
-it("skips a voided report method in the legacy Stripe default and fallback list", async () => {
-  const f = family({ stripe: stripeFake({ customerDefault: "pm_voided" }) });
+it.each(["pm_excluded", null])("skips an excluded report card even when Stripe lists it first (default %s)", async (customerDefault) => {
+  const f = family({ stripe: stripeFake({ customerDefault, newestMethod: "pm_excluded" }) });
   const result = await startPlan(f.stripe.client, {
-    cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true, excludedMethods: ["pm_voided"],
+    cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true, excludedMethods: ["pm_excluded"],
   }, undefined, f.b.store);
   expect(result).toMatchObject({ ok: true });
   expect(f.stripe.creates()).toEqual([expect.objectContaining({ card: "pm_allowed" })]);
