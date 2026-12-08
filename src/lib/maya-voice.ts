@@ -13,8 +13,9 @@
 //   time both were in the room, counted on the server's clock.
 // - When the worker gives the session a tick (`nextTickAt`): only when the session can act on it (the pause policy or
 //   the time limits), never while Maya is still speaking.
-import { limitsOf, PAUSES, TIME_LIMITS, type Session } from "@/lib/maya";
+import { TIME_LIMITS, type Session } from "@/lib/maya";
 import type { AnswerValue, QuestionPackage } from "@/lib/question-package";
+export { nextTickAt } from "@/lib/maya-voice-ticks";
 
 /** The worker's agent name: LiveKit sends a job to this worker only when the token's room asks for it. */
 export const VOICE_AGENT_NAME = "maya-voice";
@@ -641,28 +642,4 @@ export function connectedSeconds(events: readonly ConnectionEvent[], endAt: numb
   }
   if (child) total += Math.max(0, Math.min(endAt, agentUntil) - previous);
   return Math.round(total / 1000);
-}
-
-// ---------- ticks ----------
-
-/**
- * When the worker should next give the session a tick (ms since 1970), or null when no tick can change anything. The
- * pause policy counts the child's silence from when Maya started waiting; in a voice call, Maya may still be speaking
- * then, so the silence counts from the end of her speech (`speechEndedAt`) when that is later. The time limits come at
- * their fixed times from the start. A time at or before the last tick (`lastTickAt`) is left out: that tick covered it.
- */
-export function nextTickAt(
-  session: Pick<Session, "outcome" | "startedAt" | "expect" | "waitingSince" | "silence" | "state" | "limits">,
-  at: { speechEndedAt: number | null; lastTickAt: number | null },
-): number | null {
-  if (session.outcome || session.startedAt === null) return null;
-  const limits = limitsOf(session);
-  const times: number[] = [session.startedAt + limits.closingAtMs, session.startedAt + limits.endAtMs];
-  if (session.expect === "child" && session.waitingSince !== null) {
-    const quietFrom = Math.max(session.waitingSince, at.speechEndedAt ?? 0);
-    if (session.silence === "none") times.push(quietFrom + (session.state === "WAIT_WRITE" ? PAUSES.writeCheckMs : PAUSES.thinkCheckMs));
-    else if (session.silence === "checked") times.push(quietFrom + PAUSES.noResponseMs);
-  }
-  const ahead = times.filter((t) => at.lastTickAt === null || t > at.lastTickAt);
-  return ahead.length ? Math.min(...ahead) : null;
 }

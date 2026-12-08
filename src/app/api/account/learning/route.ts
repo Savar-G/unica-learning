@@ -28,8 +28,11 @@ export async function POST(request: Request) {
   const answers = parseLearning(body);
   if (typeof child !== "string" || !isUuid(child) || !answers) return fail("invalid", 400);
 
+  const updates = toRow(answers);
+  const preserve = (body as { preserveInterests?: unknown }).preserveInterests === true;
+  const { interests, ...others } = updates;
   const { data, error } = await db.from("children")
-    .update({ ...toRow(answers), learning_updated_at: new Date().toISOString() })
+    .update({ ...others, ...(preserve ? {} : { interests }), learning_updated_at: new Date().toISOString() })
     .eq("id", child).select("id");
   if (error) return fail("store_failed", 500);
   if (!data?.length) return fail("not_found", 404);

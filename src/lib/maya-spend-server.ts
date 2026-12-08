@@ -7,7 +7,7 @@ import type { AiUsageTag } from "@/lib/ai-usage";
 import { resendTransport } from "@/lib/email-resend";
 import { sendEmail, type MailTransport } from "@/lib/email-delivery";
 import { familyZone, formatInZone, type FamilyZone } from "@/lib/family-time";
-import { loadFamilyProvince } from "@/lib/family-time-server";
+import { loadFamilyRegion } from "@/lib/family-time-server";
 import { callSpend, createSpendLedger, spendConfig, MICROS_PER_CAD, SPEND_MONTH_ZONE, type CallSpend, type Charge, type SpendLedger } from "@/lib/maya-spend";
 import { meteredAi } from "@/lib/maya-spend-ai";
 import { preparedAi } from "@/lib/maya-prepared-ai";
@@ -21,19 +21,19 @@ import { mayaSpendStore } from "@/lib/maya-spend-store";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** The family's time zone: parents.time_zone, else the postal code, else the oldest child's province, else Pacific. */
+/** The family's time zone: parents.time_zone, else the postal code, else the oldest child's region, then province, else Pacific. */
 export function familyZoneLookup(db: SupabaseClient<Database>): (parentId: string) => Promise<FamilyZone> {
   const known = new Map<string, Promise<FamilyZone>>();
   return (parentId) => {
     let zone = known.get(parentId);
     if (!zone) {
       zone = (async () => {
-        const [{ data, error }, province] = await Promise.all([
+        const [{ data, error }, region] = await Promise.all([
           db.from("parents").select("time_zone, postal").eq("id", parentId).maybeSingle(),
-          loadFamilyProvince(db, parentId),
+          loadFamilyRegion(db, parentId),
         ]);
         if (error) throw new Error(`family time zone: ${error.message}`);
-        return familyZone({ timeZone: data?.time_zone, postal: data?.postal, province });
+        return familyZone({ timeZone: data?.time_zone, postal: data?.postal, ...region });
       })();
       zone.catch(() => known.delete(parentId));
       known.set(parentId, zone);

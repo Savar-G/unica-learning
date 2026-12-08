@@ -1,0 +1,320 @@
+{
+  "kind": "level_shape_list",
+  "unicaLevel": "6",
+  "source": "kumon",
+  "level": "F",
+  "verifiedItems": 133,
+  "mappedItems": 0,
+  "answerKindsNeeded": {
+    "mixed-number": 52,
+    "fraction": 55,
+    "whole-number": 9,
+    "decimal": 17
+  },
+  "missingShapes": [
+    {
+      "family": "improper-to-mixed",
+      "topics": [
+        "6-1"
+      ],
+      "pages": [
+        "5a"
+      ],
+      "itemCount": 6,
+      "answerKinds": {
+        "mixed-number": 6
+      },
+      "need": "Show a conversion with space for the quotient, remainder and mixed result."
+    },
+    {
+      "family": "simplify-fraction",
+      "topics": [
+        "6-1"
+      ],
+      "pages": [
+        "10a"
+      ],
+      "itemCount": 14,
+      "answerKinds": {
+        "fraction": 14
+      },
+      "need": "Allow fraction input and answer with an optional cancellation guide."
+    },
+    {
+      "family": "fraction-pair",
+      "topics": [
+        "6-2"
+      ],
+      "pages": [
+        "20a"
+      ],
+      "itemCount": 7,
+      "answerKinds": {
+        "mixed-number": 5,
+        "fraction": 2
+      },
+      "need": "Print a fraction operation with work space and an exact numeric answer."
+    },
+    {
+      "family": "fraction-product-chain",
+      "topics": [
+        "6-3"
+      ],
+      "pages": [
+        "25a",
+        "30a"
+      ],
+      "itemCount": 11,
+      "answerKinds": {
+        "fraction": 10,
+        "mixed-number": 1
+      },
+      "need": "Support fraction factors and divisors in left-to-right chains."
+    },
+    {
+      "family": "fraction-sum-chain",
+      "topics": [
+        "6-4",
+        "6-5"
+      ],
+      "pages": [
+        "40a",
+        "50a"
+      ],
+      "itemCount": 10,
+      "answerKinds": {
+        "fraction": 6,
+        "mixed-number": 4
+      },
+      "need": "Support several renamings over a shared denominator and regrouping a whole."
+    },
+    {
+      "family": "fraction-add-subtract-chain",
+      "topics": [
+        "6-6"
+      ],
+      "pages": [
+        "60a"
+      ],
+      "itemCount": 4,
+      "answerKinds": {
+        "fraction": 1,
+        "mixed-number": 3
+      },
+      "need": "Allow signed operations between terms, with room to regroup."
+    },
+    {
+      "family": "fraction-precedence-ungrouped",
+      "topics": [
+        "6-8",
+        "6-10",
+        "6-12",
+        "6-13"
+      ],
+      "pages": [
+        "75a",
+        "80a",
+        "100a",
+        "115a",
+        "120a",
+        "125a"
+      ],
+      "itemCount": 16,
+      "answerKinds": {
+        "mixed-number": 11,
+        "fraction": 4,
+        "whole-number": 1
+      },
+      "need": "Support products or quotients beside sums or differences."
+    },
+    {
+      "family": "fraction-precedence-grouped",
+      "topics": [
+        "6-10",
+        "6-11",
+        "6-12",
+        "6-13"
+      ],
+      "pages": [
+        "95a",
+        "100a",
+        "105a",
+        "110a",
+        "115a",
+        "120a",
+        "125a",
+        "130a"
+      ],
+      "itemCount": 23,
+      "answerKinds": {
+        "mixed-number": 11,
+        "fraction": 11,
+        "whole-number": 1
+      },
+      "need": "Support single, paired and nested groups with space for intermediate lines."
+    },
+    {
+      "family": "decimal-to-fraction",
+      "topics": [
+        "6-14"
+      ],
+      "pages": [
+        "135a"
+      ],
+      "itemCount": 7,
+      "answerKinds": {
+        "mixed-number": 7
+      },
+      "need": "Read the decimal exactly and accept a fraction or mixed number."
+    },
+    {
+      "family": "fraction-decimal-expression",
+      "topics": [
+        "6-14",
+        "6-16"
+      ],
+      "pages": [
+        "140a",
+        "155a",
+        "160a"
+      ],
+      "itemCount": 9,
+      "answerKinds": {
+        "mixed-number": 4,
+        "fraction": 5
+      },
+      "need": "Preserve the printed decimal, then evaluate the equivalent fraction expression exactly."
+    },
+    {
+      "family": "fraction-missing-value",
+      "topics": [
+        "6-18"
+      ],
+      "pages": [
+        "175a"
+      ],
+      "itemCount": 5,
+      "answerKinds": {
+        "whole-number": 3,
+        "fraction": 2
+      },
+      "need": "Print the unknown in different positions and mark its exact numeric value."
+    },
+    {
+      "family": "decimal-arithmetic-horizontal",
+      "topics": [
+        "6-19",
+        "6-20"
+      ],
+      "pages": [
+        "185a",
+        "200a"
+      ],
+      "itemCount": 15,
+      "answerKinds": {
+        "whole-number": 3,
+        "decimal": 12
+      },
+      "need": "Provide a decimal result field and optional work area for place-value alignment."
+    },
+    {
+      "family": "decimal-multiply-column",
+      "topics": [
+        "6-19"
+      ],
+      "pages": [
+        "190a"
+      ],
+      "itemCount": 6,
+      "answerKinds": {
+        "decimal": 5,
+        "whole-number": 1
+      },
+      "need": "Align column factors and provide space for the product and decimal point."
+    }
+  ],
+  "draftOnlyForms": [
+    {
+      "family": "Whole-number column multiplication with two partial products",
+      "topics": [
+        "6-1"
+      ],
+      "answerKinds": [
+        "whole-number"
+      ]
+    },
+    {
+      "family": "Common multiple of several numbers",
+      "topics": [
+        "6-4"
+      ],
+      "answerKinds": [
+        "whole-number"
+      ]
+    },
+    {
+      "family": "Grouped fractions with one sum or difference before a product or quotient",
+      "topics": [
+        "6-7"
+      ],
+      "answerKinds": [
+        "fraction",
+        "mixed-number",
+        "whole-number"
+      ]
+    },
+    {
+      "family": "Choosing precedence across grouped and ungrouped fraction expressions",
+      "topics": [
+        "6-9"
+      ],
+      "answerKinds": [
+        "fraction",
+        "mixed-number",
+        "whole-number"
+      ]
+    },
+    {
+      "family": "Mixed-decimal fraction chains without grouping",
+      "topics": [
+        "6-15"
+      ],
+      "answerKinds": [
+        "fraction",
+        "mixed-number",
+        "whole-number"
+      ]
+    },
+    {
+      "family": "Linked fractional-share stories",
+      "topics": [
+        "6-17"
+      ],
+      "answerKinds": [
+        "fraction",
+        "mixed-number",
+        "whole-number"
+      ]
+    },
+    {
+      "family": "Terminating fraction-to-decimal conversion",
+      "topics": [
+        "6-20"
+      ],
+      "answerKinds": [
+        "decimal"
+      ]
+    },
+    {
+      "family": "Grouped missing-value equations",
+      "topics": [
+        "6-18"
+      ],
+      "answerKinds": [
+        "fraction",
+        "mixed-number",
+        "whole-number"
+      ]
+    }
+  ]
+}

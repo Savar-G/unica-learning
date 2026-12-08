@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { resultCopy } from "@/lib/booking-result";
+import { resultCopy, type CardResult } from "@/lib/booking-result";
 import { track } from "@/lib/track";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 
 /** path "report": the parent chose a plan on the child's report (#66), so the assessment is done and they have an account. */
-export function BookingResult({ card, confirmationRef, path = "signup" }: { card: "saved" | "unconfirmed" | "cancelled" | null; confirmationRef: string | null; path?: "report" | "signup" }) {
+export function BookingResult({ card, confirmationRef, path = "signup" }: { card: CardResult; confirmationRef: string | null; path?: "report" | "signup" }) {
   const fromReport = path === "report" && card !== null;
   const reported = useRef(false);
   useEffect(() => {
@@ -29,6 +29,7 @@ export function BookingResult({ card, confirmationRef, path = "signup" }: { card
   return <>
     <h1>{copy.title}</h1>
     <p className="lead">{copy.lead}</p>
+    {copy.notice && <p>{copy.notice}</p>}
     {copy.support && <p>Email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a> for help.</p>}
     <Link className="btn" href={copy.next.href}>{copy.next.label} <span aria-hidden="true">→</span></Link>
   </>;

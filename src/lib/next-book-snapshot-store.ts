@@ -4,6 +4,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "./database";
+import { readCountedPages } from "./supabase-counted-pages";
 import type { AdmitAnswer, FrozenPayload, HoldAnswer, NextBookSnapshotRecord, NextBookSnapshotStore, SavedPlan, SnapshotEvidence,
   SnapshotReason, StoreAnswer } from "./next-book-snapshot";
 import { itemKey, plainJson } from "./next-book-snapshot";
@@ -53,15 +54,15 @@ function stored(a: Answer): StoreAnswer {
   return shape();
 }
 
-async function paged<T>(load: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
-  const rows: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await load(from, from + PAGE - 1);
-    if (error || !Array.isArray(data)) throw new Error("next_book_snapshot_read");
-    rows.push(...data);
-    if (rows.length > MAX_ROWS) throw new Error("next_book_snapshot_read_bound");
-    if (data.length < PAGE) return rows;
-  }
+async function paged<T>(load: (from: number, to: number) => PromiseLike<{ data: T[] | null; count: number | null; error: { message: string } | null }>): Promise<T[]> {
+  return readCountedPages(async (from, to) => {
+    const result = await load(from, to);
+    if (result.count !== null && result.count > MAX_ROWS) throw new Error("next_book_snapshot_read_bound");
+    return result;
+  }, PAGE).catch((cause: Error) => {
+    if (cause.message === "next_book_snapshot_read_bound") throw cause;
+    throw new Error("next_book_snapshot_read", { cause });
+  });
 }
 const chunks = <T>(list: readonly T[]) => Array.from({ length: Math.ceil(list.length / CHUNK) }, (_, i) => list.slice(i * CHUNK, (i + 1) * CHUNK));
 
@@ -143,15 +144,16 @@ export function nextBookSnapshotStore(db: SupabaseClient<Database>): NextBookSna
     async evidence(id): Promise<SnapshotEvidence[]> {
       const s = await read(id);
       if (!s) return [];
-      const pages = await paged((from, to) => db.from("workbook_pages").select("id,print_contract")
+      const pages = await paged((from, to) => db.from("workbook_pages").select("id,print_contract", { count: "exact" })
         .eq("parent_id", s.parentId).eq("workbook_id", s.workbookId).order("id").range(from, to));
       const days = new Map<string, number>();
       for (const p of pages) {
         const day = (p.print_contract as { day?: unknown } | null)?.day;
         if (typeof day === "number" && Number.isSafeInteger(day)) days.set(p.id, day);
       }
-      const items = await paged((from, to) => db.from("scan_marking_items").select("id,page_id,item_id,printed_revision,result_version,observation")
-        .eq("parent_id", s.parentId).eq("workbook_id", s.workbookId).eq("printed_revision", s.printedRevision).order("id").range(from, to));
+      const items = await paged((from, to) => db.from("scan_marking_items").select("id,page_id,item_id,printed_revision,result_version,observation", { count: "exact" })
+        .eq("parent_id", s.parentId).eq("child_id", s.childId).eq("workbook_id", s.workbookId).eq("printed_revision", s.printedRevision)
+        .order("id").range(from, to));
       return items.flatMap(m => {
         const state = (m.observation as { state?: unknown } | null)?.state, day = days.get(m.page_id);
         if (day === undefined || state === "pending" || state === "parent-pending") return [];

@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
-import { sampleWorkbook } from "@/lib/workbook-sample";
+import { frozenPrintedBook } from "@/lib/printed-book.fixture";
 import { pageExplanationItem } from "@/lib/parent-problem-explanation-page";
 import type { ExplanationContext } from "@/lib/parent-problem-explanation";
 const parent = "11111111-1111-4111-8111-111111111111", child = "22222222-2222-4222-8222-222222222222", workbook = "33333333-3333-4333-8333-333333333333";
-const pkg = sampleWorkbook({ parentId: parent, childId: child, workbookId: workbook, qrTokens: ["sample-token-00000001", "sample-token-00000002", "sample-token-00000003"] }).pages[1].questions[0].package;
+const pkg = frozenPrintedBook({ parentId: parent, childId: child, workbookId: workbook, qrTokens: ["sample-token-00000001", "sample-token-00000002", "sample-token-00000003"] }).pages[1].questions[0].package;
 const context: ExplanationContext = { parent, child, workbook, page: "page", revision: "print", pageNumber: 2, number: 1, itemId: pkg.id, version: 2,
   context: "", package: pkg, schemaVersion: 2, teaching: null, regions: null, readAnswer: "415" };
 const item = { number: 1, itemId: pkg.id, version: 2, state: "scored" as const, result: "wrong" as const, readAnswerText: "415", canChange: true,

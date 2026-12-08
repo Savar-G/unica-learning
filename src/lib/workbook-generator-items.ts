@@ -1,3 +1,10 @@
+import { isCodeWorded } from "./workbook-printed-wording";
+export { isCodeWorded } from "./workbook-printed-wording";
+import { GENERATED_FORMATS, type GeneratedFormat, FIGURE_KINDS, type FigureKind, type BuiltQuestion } from "./workbook-item-data";
+export {
+  GENERATED_FORMATS, type GeneratedFormat, FIGURE_KINDS, type FigureKind, type AiValue, type AiOperation,
+  type AiItem, type QuestionCheck, type BuiltQuestion,
+} from "./workbook-item-data";
 // The generator's items (#311, spec #296): what the AI writes for one question slot, its JSON schema, and how code turns
 // it into a question package (#298). The AI writes content only: the words, the numbers of the operation, the expected
 // wrong answers with their causes, an easier example of the same operation, the skill (one the plan names) and an item
@@ -26,7 +33,7 @@
 // key goes to the solve check (src/lib/workbook-solve-check.ts) in the generator.
 // Pure TypeScript: no Next.js, React, network, database, clock or randomness.
 import { BC_SKILL_MAP } from "@/lib/assessment";
-import type { StepDeclaration, StepReference } from "@/lib/workbook-print-contract";
+import type { StepReference } from "@/lib/workbook-print-contract";
 import { isNumberStory } from "@/lib/workbook-code-story";
 import { readNumbers } from "@/lib/number-words";
 import { defaultItem, figureCount } from "@/lib/question-package-items";
@@ -58,20 +65,8 @@ import {
 
 // ---------- What the AI writes ----------
 
-/** The item formats the generator builds. */
-export const GENERATED_FORMATS = [
-  "write-number", "show-work", "two-ways", "tick-and-number", "spot-the-error", "number-line",
-  "places", "order", "compare", "sequence", "count", "pattern", "relation",
-  "written-reason", "draw",
-] as const;
-export type GeneratedFormat = (typeof GENERATED_FORMATS)[number];
-
 /** Formats that need an operation code can compute: the answer and the steps come from it. */
 const OPERATION_FORMATS: readonly GeneratedFormat[] = ["write-number", "show-work", "two-ways", "tick-and-number", "spot-the-error", "number-line"];
-
-/** The figure kinds the AI may name; code draws each from numbers (a pattern figure comes with the pattern format). */
-export const FIGURE_KINDS = ["dots", "ten-frame", "number-line", "base-ten", "array"] as const;
-export type FigureKind = (typeof FIGURE_KINDS)[number];
 
 /**
  * Every operation kind the question package computes (a kind missing here fails the build), but for MayaOnlyKind:
@@ -91,80 +86,6 @@ void ALL_KINDS;
 const NUMBER_KINDS: readonly string[] = ["add", "subtract", "missing-addend", "multiply", "divide", "decimal-add", "decimal-subtract", "decimal-multiply"];
 /** Kinds whose one operand is an expression or an equation. */
 const EXPRESSION_KINDS: readonly string[] = ["evaluate", "solve"];
-
-/** A value as the AI writes it: every field present, null where it does not apply. */
-export interface AiValue {
-  type: "number" | "fraction" | "mixed" | "quantity" | "compound" | "time" | "text";
-  value: number | null;
-  numerator: number | null;
-  denominator: number | null;
-  whole: number | null;
-  unit: string | null;
-  hours: number | null;
-  minutes: number | null;
-  period: "a.m." | "p.m." | null;
-  parts: { value: number; unit: string }[];
-  text: string | null;
-}
-
-/** An operation as the AI writes it. */
-export interface AiOperation {
-  kind: OperationKind;
-  /** The numbers or amounts, in order; empty for evaluate and solve. */
-  operands: AiValue[];
-  /** The expression (evaluate) or equation (solve); else null. */
-  expression: string | null;
-  /** The unit the answer must be in (convert; amounts and elapsed time when the question asks for one), else null. */
-  unit: string | null;
-  /** The new denominator of fraction-equivalent, else null. */
-  denominator: number | null;
-  /** The values of the unknowns of evaluate; else empty. */
-  values: { name: string; value: number }[];
-}
-
-/** One question slot as the AI fills it. */
-export interface AiItem {
-  /** The slot id the plan gave. */
-  slot: string;
-  /** One of the slot's skill ids. */
-  skill: string;
-  difficulty: 1 | 2 | 3;
-  /** The question as the child reads it. */
-  text: string;
-  format: GeneratedFormat;
-  operation: AiOperation | null;
-  wrongAnswers: { value: AiValue; cause: string; description: string; step: string | null }[];
-  easier: { text: string; operation: AiOperation } | null;
-  /** Spot the error: the index of the wrong answer the page shows as Sam's work; else null. */
-  shownWrong: number | null;
-  /** The picture the child reads, as a kind only: code draws its numbers. Null: no picture. */
-  figure: FigureKind | null;
-  /**
-   * The numbers of a format with no operation: places, the one number; order, the numbers; compare, the two numbers;
-   * count, the picture's counts (dots: each group; ten-frame: each part; base-ten: hundreds, tens, ones; array: rows,
-   * columns). Else empty.
-   */
-  numbers: AiValue[];
-  /** Places: the places to ask, or null for every place of the number. */
-  places: Place[] | null;
-  /** Order: up (least to greatest) or down; else null. */
-  direction: "up" | "down" | null;
-  /** Sequence: the first term, the step, how many terms, and which terms (from 0) are blanks; else null. */
-  sequence: { start: AiValue; step: AiValue; terms: number; blanks: number[] } | null;
-  /** Pattern: the core that repeats, how many shapes are shown, and which one (from 0) is the blank; else null. */
-  pattern: { core: PatternShape[]; shapes: number; blank: number } | null;
-  /**
-   * Relation (#380): which relation in words the child circles, its benchmarks and, for more and fewer, a label for each
-   * of the two numbers (in `numbers`); code writes the choices and the answer. Else null.
-   */
-  relation: { kind: Relation; to: number[]; labels: string[] } | null;
-  /** A picture of a missing part shows the part given or the total (#380); null for any other picture. */
-  figureShows: "part" | "total" | null;
-  /** The person code's wording names, one of the names code offers (round 7); null for code's choice. */
-  name: string | null;
-  /** The thing code's wording counts, one of the things code offers (round 7); null for code's choice. */
-  thing: string | null;
-}
 
 const nullable = (schema: Record<string, unknown>) => ({ anyOf: [schema, { type: "null" }] });
 const object = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
@@ -611,29 +532,6 @@ function parentItem(format: "written-reason" | "draw"): Item {
   return { format, scorable: false, parentChecked: true, regions, checks: [], error: null };
 }
 
-/** Code's verdict on one question: checked, "not checked by code" with why, or failed with why. */
-export type QuestionCheck =
-  | { status: "checked" }
-  | { status: "not-checked"; reason: string }
-  | { status: "failed"; reason: string };
-
-export interface BuiltQuestion {
-  check: QuestionCheck;
-  /** The package, when code could build one (also for a failed check, for the reviewer); else null. */
-  package: QuestionPackage | null;
-  /** The worked step ids of the AI's operation, when it is valid: the names a wrong answer's step may use. */
-  stepIds: string[];
-  /** Only a step-specific builder can declare the step it was asked to build. */
-  stepDeclaration?: StepDeclaration;
-  itemStep?: StepReference | null;
-  itemStepReason?: string | null;
-  /**
-   * Code's sound wordings of the question, when code writes its text (round 7): the printed one first, then the others
-   * the generator may print instead (so a page never asks one shape twice).
-   */
-  wordings?: string[];
-}
-
 /** Keep code's selected reference only on a package for the same skill. Raw writer fields are never a source. */
 export function selectedItemStep(pkg: QuestionPackage | null, selected: StepReference | null | undefined): StepReference | null {
   return selected && pkg?.skill.skills.includes(selected.skill) ? { ...selected } : null;
@@ -688,9 +586,6 @@ export interface SlotWording {
 /** People code names when the plan gives none: never Sam (Spot the error's child). */
 const DEFAULT_NAMES = ["Mia", "Ben", "Ava", "Leo", "Lia", "Tom"];
 const DEFAULT_THINGS = ["shells", "apples", "cars", "stickers", "hats", "cups"];
-
-/** A question whose printed text code writes (round 7): a whole-number +, -, missing part, × or ÷ at U1 to U9. */
-export const isCodeWorded = (p: QuestionPackage) => (p.textSource === "code" || (p.textSource !== "human" && p.textSource !== "ai" && p.level <= 9 && isWorded(p.operation)));
 
 const fail = (reason: string, pkg: QuestionPackage | null = null, stepIds: string[] = []): BuiltQuestion => ({ check: { status: "failed", reason }, package: pkg, stepIds });
 

@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { DESK_COOKIE, deskAccess } from "@/lib/desk";
 import { parentId, sessionClient, adminClient } from "@/lib/supabase-auth";
 import { familyZone } from "@/lib/family-time";
-import { loadFamilyProvince } from "@/lib/family-time-server";
+import { loadFamilyRegion } from "@/lib/family-time-server";
 import { chatGate, type ChatContext } from "@/lib/maya-chat-server";
 
 /**
@@ -20,12 +20,12 @@ export async function deskChatContext(request: Request, options: { sameSite?: bo
   const access = deskAccess((await cookies()).get(DESK_COOKIE)?.value, parent);
   if (access.state !== "open") return { ok: false, error: "forbidden", status: 403 };
   const { lock } = access;
-  const [{ data: child }, { data: family }, province] = await Promise.all([
+  const [{ data: child }, { data: family }, region] = await Promise.all([
     session.from("children").select("first_name, grade").eq("id", lock.childId).eq("parent_id", parent).maybeSingle(),
-    session.from("parents").select("time_zone, postal").eq("id", parent).maybeSingle(), loadFamilyProvince(session, parent),
+    session.from("parents").select("time_zone, postal").eq("id", parent).maybeSingle(), loadFamilyRegion(session, parent),
   ]);
   const db = adminClient();
   // Family (test, or listed with the switch and a plan), then Grade 3 and up (#530).
   if (!child || !family || !db || await chatGate(db, parent, child.grade, lock.childId) !== "open") return { ok: false, error: "unavailable", status: 403 };
-  return { ok: true, ctx: { db, parent, child: lock.childId, name: child.first_name, grade: child.grade, zone: familyZone({ timeZone: family.time_zone, postal: family.postal, province }) } };
+  return { ok: true, ctx: { db, parent, child: lock.childId, name: child.first_name, grade: child.grade, zone: familyZone({ timeZone: family.time_zone, postal: family.postal, ...region }) } };
 }

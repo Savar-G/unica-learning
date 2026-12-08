@@ -1,0 +1,300 @@
+{
+  "unicaLevel": "11",
+  "forms": [
+    {
+      "topics": [
+        "11-1",
+        "11-2",
+        "11-3",
+        "11-18",
+        "11-19"
+      ],
+      "form": "Value table from a function rule",
+      "answerKinds": "Exact values in multiple cells",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-1"
+      ],
+      "form": "Linear graph or rule from points, slope and intercepts",
+      "answerKinds": "Coordinate graph, exact slope, function or line equation",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-1"
+      ],
+      "form": "Simultaneous linear equations",
+      "answerKinds": "Ordered pair or intersection classification",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-2",
+        "11-3",
+        "11-4",
+        "11-8"
+      ],
+      "form": "Quadratic graph with labeled features",
+      "answerKinds": "Coordinate graph, vertex, axis and intercepts",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-2",
+        "11-3",
+        "11-4"
+      ],
+      "form": "Quadratic converted between vertex, standard and factored forms",
+      "answerKinds": "Equivalent equation in the specified form",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-2",
+        "11-8"
+      ],
+      "form": "Line and parabola intersections",
+      "answerKinds": "Exact ordered pairs and intersection count",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-3"
+      ],
+      "form": "Parabola translation from a rule or graph",
+      "answerKinds": "Signed shift in each direction or resulting equation",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-4"
+      ],
+      "form": "Quadratic equation from graph features or point constraints",
+      "answerKinds": "Function equation and exact coefficients",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-5"
+      ],
+      "form": "Quadratic rule or coefficients from an extremum and point constraints",
+      "answerKinds": "Function equation or valid coefficient set",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-5",
+        "11-14",
+        "11-19",
+        "11-20"
+      ],
+      "form": "Function extrema on a specified domain",
+      "answerKinds": "Exact values and attaining inputs, or an absent extremum",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-6",
+        "11-7"
+      ],
+      "form": "Quadratic extrema with a moving endpoint or vertex",
+      "answerKinds": "Parameter intervals, formulas and attaining inputs",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-8"
+      ],
+      "form": "Discriminant and graph classification",
+      "answerKinds": "Discriminant sign, count and graph choice",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-8",
+        "11-10"
+      ],
+      "form": "Parameter constraints on intersection count or root locations",
+      "answerKinds": "Exact parameter set with open or closed endpoints",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-9",
+        "11-12"
+      ],
+      "form": "Polynomial inequality from graph or factored expression",
+      "answerKinds": "Union of exact intervals and isolated equality points",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-11",
+        "11-12"
+      ],
+      "form": "Polynomial real roots and their multiplicities",
+      "answerKinds": "Set of exact zeros and multiplicity",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-11"
+      ],
+      "form": "Cubic or quartic sketch with end and crossing behavior",
+      "answerKinds": "Coordinate graph with intercepts, crossings and touches",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-13",
+        "11-14"
+      ],
+      "form": "Reciprocal or rational graph with asymptotes",
+      "answerKinds": "Coordinate graph, asymptote equations and intercepts",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-13",
+        "11-14"
+      ],
+      "form": "Rational graph or translation matching",
+      "answerKinds": "Graph choice or exact horizontal and vertical shifts",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-14",
+        "11-16"
+      ],
+      "form": "Restricted or transformed function domain and range",
+      "answerKinds": "Exact intervals and exclusions",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-15"
+      ],
+      "form": "Rational equation with excluded inputs",
+      "answerKinds": "Filtered exact solution set and domain restrictions",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-15"
+      ],
+      "form": "Intersection count for rational functions or a line",
+      "answerKinds": "Count of valid intersections",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-15"
+      ],
+      "form": "Rational inequality with poles and zeros",
+      "answerKinds": "Exact intervals and excluded inputs",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-16"
+      ],
+      "form": "Square-root sketch from a transformed rule",
+      "answerKinds": "Coordinate graph, endpoint and branch direction",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-16"
+      ],
+      "form": "Square-root transformation description",
+      "answerKinds": "Signed shifts, reflection and scale",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-17"
+      ],
+      "form": "Radical equation with a sign restriction and candidate check",
+      "answerKinds": "Filtered exact solution set or intersection coordinates",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-17"
+      ],
+      "form": "Radical inequality or chained comparison",
+      "answerKinds": "Exact intervals with endpoint inclusion",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-18"
+      ],
+      "form": "Simplifying and converting exact powers and radicals",
+      "answerKinds": "Exact numeric value, radical or power expression in the requested form",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-19"
+      ],
+      "form": "Exponential sketch or translation",
+      "answerKinds": "Coordinate graph, asymptote and description of transformation",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-19"
+      ],
+      "form": "Comparison of exact powers and roots",
+      "answerKinds": "Ordering relation",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-20"
+      ],
+      "form": "Common-base or substitution exponential equation",
+      "answerKinds": "Exact exponents or filtered solution set",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-20"
+      ],
+      "form": "Exponential inequality with increasing or decreasing base",
+      "answerKinds": "Exact intervals in the original variable",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "11-1",
+        "11-2",
+        "11-3",
+        "11-4",
+        "11-5",
+        "11-6",
+        "11-7",
+        "11-8",
+        "11-9",
+        "11-10",
+        "11-11",
+        "11-12",
+        "11-13",
+        "11-14",
+        "11-15",
+        "11-16",
+        "11-17",
+        "11-18",
+        "11-19",
+        "11-20"
+      ],
+      "form": "Same-topic story with a graph, model or interpreted result",
+      "answerKinds": "Typed numeric, set, equation or graph answer, with units where applicable",
+      "status": "missing"
+    }
+  ]
+}

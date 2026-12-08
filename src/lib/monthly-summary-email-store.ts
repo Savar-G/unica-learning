@@ -105,7 +105,7 @@ export function monthlySummaryEmailStore(
       signal.throwIfAborted();
       return {
         parents: parents.map((p) => ({ id: p.id, name: p.name, email: p.email, postal: p.postal, timeZone: p.time_zone, dashboardOpen: open.has(p.id) })),
-        children: children.map((c) => ({ id: c.id, parentId: c.parent_id, firstName: c.first_name, province: c.province, created_at: c.created_at })),
+        children: children.map((c) => ({ id: c.id, parentId: c.parent_id, firstName: c.first_name, province: c.province, country: c.country, subdivision: c.subdivision, created_at: c.created_at })),
         deliveries: receipts.map((r) => ({ childId: r.child_id, workbookId: r.workbook_id, deliveredAt: r.delivered_at })),
         corrections: corrections.map((c) => ({ workbookId: c.workbook_id, deliveredAt: c.delivered_at, auditId: c.audit_id })),
         log: log.map((e) => ({ id: e.id, kind: e.kind as MonthlyLogEntry["kind"], parentId: e.parent_id, month: e.summary_month?.slice(0, 7) ?? null, status: e.status, attempts: e.attempts })),

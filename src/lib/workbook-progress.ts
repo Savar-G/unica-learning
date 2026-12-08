@@ -1,7 +1,7 @@
 // Pure, normalized evidence contract for #472. This does not call or change the planner.
 import type { ExpectedItem, HelpState, ItemIdentity, MarkResult, Observation, TeachingReference } from "./scan-observation";
 import type { CurriculumKey, CurriculumSkill, CurriculumStep } from "./workbook-curriculum/types";
-import type { SpacedReview, StepRef, UnresolvedMiss } from "./workbook-plan";
+import type { SpacedReview, StepRef, UnresolvedMiss } from "./workbook-plan-data";
 import type { WorkbookQuestionRef } from "./question-package";
 
 export const WORKBOOK_PROGRESS_VERSION = 1;

@@ -1,8 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-
 // Standalone workers have no observer until their host registers one.
+import { SCAN_REJECT_REASONS } from "@/lib/scan-states";
+
 export const PRODUCT_EVENTS = {
   "scan.upload_committed": { failure: false, alert: true },
+  "scan.upload_refused": { failure: false, alert: false },
   "scan.upload_failed": { failure: true, alert: true },
   "scan.send_accepted": { failure: false, alert: true },
   "scan.send_failed": { failure: true, alert: true },
@@ -30,6 +32,16 @@ export const PRODUCT_EVENTS = {
   "workbook.job_stalled": { failure: false, alert: true },
   "workbook.job_waiting": { failure: false, alert: true },
   "workbook.alert_check_failed": { failure: true, alert: false },
+  // The next v2 book of a test family (UNI-260) stopped: the step only, never the child or the family.
+  "workbook.v2_book_failed": { failure: true, alert: true },
+  // Where Workbook 1 starts could not be written for a finished test (UNI-364): the step only, never the child or the family.
+  "workbook.v2_start_failed": { failure: true, alert: true },
+  "report_plan_busy": { failure: false, alert: false },
+  "report_text_missing": { failure: true, alert: false },
+  "report_preview_failed": { failure: true, alert: false },
+  "report_plan_failed": { failure: true, alert: false },
+  "report_rushed_retake": { failure: false, alert: true },
+  "report_start_mismatch": { failure: true, alert: false },
 } as const;
 export type ProductCode = keyof typeof PRODUCT_EVENTS;
 export interface ProductEvent { code: ProductCode; attributes: Record<string, string | number> }
@@ -41,7 +53,8 @@ const ENUMS: Record<string, readonly string[]> = {
   mode: ["text", "voice"], kind: ["chat", "family", "admin_test"],
   flag: ["unsafe_request", "safety_concern", "safety_immediate"],
   status: ["pending", "busy", "off", "budget", "price-unverified", "attempts", "unfinished", "terminal", "unavailable"],
-  step: ["upload", "send", "check", "marking", "profile", "learning", "note", "history", "safety", "stream", "chat", "voice", "usage", "stack", "schedule", "recovery", "model"],
+  step: ["upload", "send", "check", "marking", "profile", "learning", "note", "history", "safety", "stream", "chat", "voice", "usage", "stack", "schedule", "recovery", "model", "sheet_results", "sheet_results_lookup",
+    "family", "books", "level", "snapshot", "position", "publish", "notice", "claims", "phase", "start", "read"],
   product: ["workbook", "parent_dashboard", "marking", "maya", "other"],
 };
 
@@ -59,6 +72,10 @@ export function productEvent(code: ProductCode, input: Record<string, unknown> =
   for (const [key, values] of Object.entries(ENUMS)) {
     const value = input[key];
     if (typeof value === "string" && values.includes(value)) attributes[key] = value;
+  }
+  if (code === "scan.upload_refused") {
+    const reason = SCAN_REJECT_REASONS.find((value) => value === input.reason);
+    if (reason) attributes.reason = reason;
   }
   return { code, attributes };
 }

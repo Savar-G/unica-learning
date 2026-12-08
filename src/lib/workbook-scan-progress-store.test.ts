@@ -154,6 +154,18 @@ describe("typed scan progress store through the real Supabase client", () => {
     expect(await s.store.read(scope)).toBeNull();
   });
 
+  it("reads a book shorter than 7 days, whose last day claims the next book, and refuses one that names Day 7", async () => {
+    const s = setup(), manifest = (snapshotDay: number) => ({ version: 1, curriculum: { key: "synthetic", version: "fixed" }, testWorkbook: false,
+      snapshotDay, days: [{ day: 1, pages: [1] }], levelTest: null });
+    s.tables.workbook_scan_receipts = [receipt(0, id(100))];
+    s.tables.workbooks[0].print_manifest = manifest(1);
+    const result = await readWorkbookScanProgress(s.store, scope, now);
+    if (result.status !== "available") throw new Error("expected progress");
+    expect(result.progress).toMatchObject({ day7Ready: true, candidate: "day7_scanned" });
+    s.tables.workbooks[0].print_manifest = manifest(7);
+    expect(await s.store.read(scope)).toBeNull();
+  });
+
   it.each(["missing-count", "empty-partial", "repeated-key", "count-drift", "nonarray", "http-error"])("fails on incomplete pagination: %s", async kind => {
     const s = setup({ cap: 1, hook: (call, rows, count, calls) => {
       if (call.table !== "workbook_pages") return;

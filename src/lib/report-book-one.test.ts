@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookOne } from "@/lib/report-book-one";
+import { bookOne } from "@/lib/report-book-one-v1";
 import { sampleLearnerProfile, sampleReportView } from "@/lib/sample-children";
 
 // The sample child (Leah, Grade 3, working at grade 2, misses regrouping) through the real planner: U9, unit 2.4.
