@@ -141,7 +141,7 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
           db.from("card_setups").select("child_id").eq("child_id", childId).not("card_saved_at", "is", null).limit(1),
         ]);
         if (v1Books.error || v2Books.error || cards.error || !v1Books.data || !v2Books.data || !cards.data) throw new Error("next v2 book: v1 facts read");
-        return v2Books.data.length === 0 && (v1Books.data.length > 0 || cards.data.length > 0);
+        return { v1: v1Books.data.length > 0 || cards.data.length > 0, v2: v2Books.data.length > 0 };
       });
     },
   };

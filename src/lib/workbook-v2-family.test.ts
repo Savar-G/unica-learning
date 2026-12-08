@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
-import { FAMILIES_PAGE, isV2Family, onV2List, setV2List, V2_BOOKS_OUTSTANDING, v2GroupParentIds } from "@/lib/workbook-v2-family";
+import { FAMILIES_PAGE, isTestAccount, isV2Family, onV2List, setV2List, V2_BOOKS_OUTSTANDING, v2GroupParentIds } from "@/lib/workbook-v2-family";
 
 // UNI-408: the v2 group's calls check every answer before it is used: the generated types do not know them yet.
 type Answer = { data: unknown; error: { message: string } | null; count?: number | null };
@@ -76,6 +76,15 @@ describe("the v2 group's calls", () => {
     expect(await setV2List(set.db, "p1", true)).toEqual({ status: "set" });
     expect(set.calls).toEqual([["rpc", "admin_set_v2_family", { p_parent: "p1", p_on: true }, undefined]]);
     await expect(setV2List(fake({ data: null, error: { message: "admin_required" } }).db, "p1", false)).rejects.toThrow("admin_required");
+  });
+
+  // UNI-408 review round 3: the v2 tag's test half is test_accounts itself, never a read that also holds team families.
+  it("says whether a family is in test_accounts, reading that table only", async () => {
+    const yes = fake({ data: { parent_id: "p1" }, error: null });
+    expect(await isTestAccount(yes.db, "p1")).toBe(true);
+    expect(yes.calls).toEqual([["from", "test_accounts"], ["select", "parent_id"], ["eq", "parent_id", "p1"]]);
+    expect(await isTestAccount(fake({ data: null, error: null }).db, "p1")).toBe(false);
+    await expect(isTestAccount(fake({ data: null, error: { message: "down" } }).db, "p1")).rejects.toThrow("test family read: down");
   });
 
   // UNI-408 review round 2: a family with a v2 book still to go out is not turned off, and the admin is told why.

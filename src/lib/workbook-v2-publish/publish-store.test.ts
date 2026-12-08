@@ -508,6 +508,18 @@ describe("the Supabase v2 publish store", () => {
     expect(fake.calls.some((c) => c.includes("test_accounts"))).toBe(false);
   });
 
+  it("with testFamiliesOnly, lets only a test family through, not a real family on the v2 list (UNI-408 review round 3)", async () => {
+    const fake = fakeSupabase();
+    fake.v2List.add(REAL_PARENT);
+    const store = v2PublishStore(fake.db, { testFamiliesOnly: true });
+    expect(await store.family(CHILD)).toEqual({ status: "test", parentId: PARENT });
+    expect(await store.family(REAL_CHILD)).toEqual({ status: "not-test" });
+    expect(fake.calls.filter((c) => c === "GET /rest/v1/test_accounts")).toHaveLength(2);
+    expect(fake.calls.some((c) => c.includes("is_v2_family"))).toBe(false);
+    // The same family, without the option: the v2 group lets it through.
+    expect(await v2PublishStore(fake.db).family(REAL_CHILD)).toEqual({ status: "test", parentId: REAL_PARENT });
+  });
+
   it("checks the answers of its functions", () => {
     expect(() => publishAnswer({ status: "published" })).toThrow(/unexpected answer/);
     expect(() => allocateAnswer({ status: "allocated", workbookId: 3 })).toThrow(/unexpected answer/);

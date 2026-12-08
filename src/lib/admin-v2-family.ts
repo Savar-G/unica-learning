@@ -1,6 +1,6 @@
 import "server-only";
 import type { AdminSession } from "@/lib/admin-store";
-import { onV2List, setV2List, type SetV2Answer } from "@/lib/workbook-v2-family";
+import { isTestAccount, onV2List, setV2List, type SetV2Answer } from "@/lib/workbook-v2-family";
 
 // The v2 workbook group on the admin pages (UNI-408): the family page's "v2 workbooks" switch and the "v2" tag on the
 // family, child and workbook pages. Read and changed with the admin's own session; row-level security allows admins only.
@@ -9,18 +9,20 @@ import { onV2List, setV2List, type SetV2Answer } from "@/lib/workbook-v2-family"
 export interface V2FamilyState {
   /** On the v2 list (public.workbook_v2_families). */
   listed: boolean;
-  /** A test family, as the page already knows it (the family page: public.test_accounts). */
+  /** A test family: in public.test_accounts (never an admin's team family that is not marked as a test). */
   test: boolean;
   /** Either: the family may get v2 workbooks (public.is_v2_family). */
   v2: boolean;
 }
 
 /**
- * One family's place in the v2 group. `test` is the test-family answer the page already reads (or is reading), so only
- * the v2 list is read here. The id is lowercased first: the database answers UUIDs in lowercase.
+ * One family's place in the v2 group. `test`: the family's public.test_accounts answer when the page already reads it
+ * (the family page); without it, test_accounts is read here. Never a read that also holds the team families (UNI-408
+ * review round 3). The id is lowercased first: the database answers UUIDs in lowercase.
  */
-export async function v2FamilyState(a: AdminSession, parentId: string, test: boolean | PromiseLike<boolean>): Promise<V2FamilyState> {
-  const [listed, isTest] = await Promise.all([onV2List(a.db, parentId.toLowerCase()), test]);
+export async function v2FamilyState(a: AdminSession, parentId: string, test?: boolean | PromiseLike<boolean>): Promise<V2FamilyState> {
+  const id = parentId.toLowerCase();
+  const [listed, isTest] = await Promise.all([onV2List(a.db, id), test ?? isTestAccount(a.db, id)]);
   return { listed, test: isTest, v2: listed || isTest };
 }
 

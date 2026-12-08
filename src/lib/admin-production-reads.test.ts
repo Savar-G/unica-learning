@@ -144,6 +144,29 @@ describe("complete rows per child (review #835 finding 1, #837 finding 2)", () =
   });
 });
 
+describe("earlier v2 volumes (UNI-408 review round 3)", () => {
+  it("surfaces volume 1 when volumes 1 and 2 are both drafts, though admin_production_books gives only volume 2", async () => {
+    const v1 = book(1, { number: 1, status: "draft", generator: "v2", approved_at: null, printed_at: null, shipped_at: null });
+    const v2 = book(2, { child_id: v1.child_id, parent_id: v1.parent_id, number: 2, status: "draft", generator: "v2", approved_at: null, printed_at: null, shipped_at: null });
+    const { admin, count } = server({ workbooks: [v1, v2] });
+    const base = await readProductionBase(admin, []);
+    expect(base.workbooks.map((w) => w.number).sort()).toEqual([1, 2]);
+    expect(count().workbooks).toBe(1);
+    expect(buildBooks(asInput(base), now)).toEqual([expect.objectContaining({ childId: v1.child_id, stage: "review", number: 1 })]);
+  });
+
+  it("reads no extra rows for a child with only v1 books, nor a shipped v2 volume", async () => {
+    const old = book(1, { number: 1, status: "shipped", generator: "v2" });
+    const next = book(2, { child_id: old.child_id, parent_id: old.parent_id, number: 2, status: "draft", generator: "v2", approved_at: null, printed_at: null, shipped_at: null });
+    const v1Only = book(3, { number: 1 });
+    const { admin, count } = server({ workbooks: [old, next, v1Only] });
+    const base = await readProductionBase(admin, []);
+    expect(base.workbooks.map((w) => w.id).sort()).toEqual([next.id, v1Only.id].sort());
+    expect(count().workbooks).toBe(1);
+    expect(buildBooks(asInput(base), now).find((b) => b.childId === old.child_id)).toMatchObject({ stage: "review", number: 2 });
+  });
+});
+
 describe("delivery times (review #835 finding 2)", () => {
   it("uses the corrected delivery time in Production, like the workbook detail reader", async () => {
     const w = book(1, { created_at: days(62), approved_at: days(62), printed_at: days(61), shipped_at: days(61) });

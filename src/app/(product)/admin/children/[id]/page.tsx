@@ -44,11 +44,10 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
   const mix = bookMix(learning);
   const shipped = workbooks.filter(w => w.status === "shipped");
   // Every read below needs only the child and its workbooks, so they run at once (2026-11-10: one after another).
-  const testsRead = loadTestFamilies(admin);
   const [requests, production, tests, instructions, nextBook, scanViews, firstPages, v2] = await Promise.all([
     adminClient()?.from("workbook_restart_requests").select("generation,requested_at").eq("child_id", c.id).is("run_id", null),
     familyProduction(admin, c.parent_id, now),
-    testsRead,
+    loadTestFamilies(admin),
     loadBookInstructions(admin, c, workbooks),
     // #476: "Prepare from snapshot" for the child's delivered book 1. With no planner nothing is read for it; a failed read
     // shows a note and never breaks this page.
@@ -64,8 +63,8 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
     Promise.all(shipped.map(w => loadAdminScanProgress(admin, { parentId: c.parent_id, childId: c.id, workbookId: w.id }))),
     // The first pages of Workbook 1 (docs/first-pages.md); a failed read shows none and never breaks this page.
     loadAdminFirstPages(c.id).catch(() => ({ sets: [], newestTest: null })),
-    // UNI-408: the family gets v2 workbooks (on the v2 list, or a test family, from the test families read above).
-    v2FamilyState(admin, c.parent_id, testsRead.then((t) => t.isTest(c.parent_id))),
+    // UNI-408: the family gets v2 workbooks (on the v2 list, or in test_accounts; a team family alone is not v2).
+    v2FamilyState(admin, c.parent_id),
   ]);
   if (requests?.error) throw new Error(`Restart requests: ${requests.error.message}`);
   const scans = new Map<string, ReactNode>(shipped.map((w, i) => [w.id, <AdminScanProgress key={w.id} workbookId={w.id} view={scanViews[i].view} missingDelivery={scanViews[i].missingDelivery} />]));

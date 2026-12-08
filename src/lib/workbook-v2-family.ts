@@ -24,6 +24,16 @@ export async function isV2Family(db: SupabaseClient<Database>, parentId: string,
   return data;
 }
 
+/**
+ * Whether the family is in public.test_accounts: a test family marked as one, not an admin's own (team) family, which
+ * the admin pages' test reads also hold. The v2 group's test half (UNI-408 review round 3). Admin session or service key.
+ */
+export async function isTestAccount(db: SupabaseClient<Database>, parentId: string): Promise<boolean> {
+  const { data, error } = await db.from("test_accounts").select("parent_id").eq("parent_id", parentId).maybeSingle();
+  if (error) throw new Error(`test family read: ${error.message}`);
+  return data !== null;
+}
+
 /** Rows per page of a family list (PostgREST answers at most 1,000), and the most pages one read takes. */
 export const FAMILIES_PAGE = 1000;
 export const FAMILY_PAGES_MAX = 100;

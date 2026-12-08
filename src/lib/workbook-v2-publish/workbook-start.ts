@@ -154,25 +154,35 @@ const NO_START: Readonly<Record<Exclude<StartOutcome, "written" | "has-start" | 
   "has-v2-book": "The child has a v2 book but no level in the bank.",
 };
 
+/** The child's books now: v1, a v1 book or a saved card (a v1 card); v2, a v2 book. */
+export interface ChildBooks { v1: boolean; v2: boolean }
+
 /**
  * The child's start for Prepare. A stored 'not-test-family' decision (the child was placed before the family joined the
  * v2 group) is decided again with the same rule (recordWorkbookStart), so the v1-child, v1-card and has-v2-book
  * safeguards still hold. An undecided attempt is left to its own read (it may wait for a retake or for its level to go
- * live). `staysOnV1` (a v1 book or a saved card, and no v2 book) is asked before any "none", whatever the attempts: a
- * child already on v1 books whose test was a Clear, or decided before its v1 history was read, keeps the v1 run. A v2
- * start ("started") never asks it.
+ * live). `books` (read at most once) is asked before a stored v1-child or v1-card is honored, as the start rule puts
+ * has-v2-book first: a child with a v2 book now stays on v2 (UNI-408 review round 3). It is asked before any "none" too,
+ * whatever the attempts: a child with a v1 book or a saved card and no v2 book, whose test was a Clear or decided before
+ * its v1 history was read, keeps the v1 run. A v2 start ("started") never asks it.
  */
-export async function placementStart(store: WorkbookStartStore, attempts: readonly ChildAttempt[], staysOnV1: () => Promise<boolean>): Promise<PlacementStart> {
-  const found = await placementStartOf(store, attempts);
-  return found.status === "none" && await staysOnV1() ? { status: "v1" } : found;
+export async function placementStart(store: WorkbookStartStore, attempts: readonly ChildAttempt[], books: () => Promise<ChildBooks>): Promise<PlacementStart> {
+  let read: Promise<ChildBooks> | undefined;
+  const once = () => (read ??= books());
+  const found = await placementStartOf(store, attempts, once);
+  if (found.status !== "none") return found;
+  const now = await once();
+  return now.v1 && !now.v2 ? { status: "v1" } : found;
 }
 
-async function placementStartOf(store: WorkbookStartStore, attempts: readonly ChildAttempt[]): Promise<PlacementStart> {
+async function placementStartOf(store: WorkbookStartStore, attempts: readonly ChildAttempt[], books: () => Promise<ChildBooks>): Promise<PlacementStart> {
   const none = (problem: string): PlacementStart => ({ status: "none", problem });
   const fromOutcome = (outcome: StartOutcome): PlacementStart =>
     outcome === "written" || outcome === "has-start" ? { status: "started" }
       : outcome === "v1-child" || outcome === "v1-card" ? { status: "v1" } : none(NO_START[outcome]);
-  if (attempts.some((a) => a.outcome === "v1-child" || a.outcome === "v1-card")) return { status: "v1" };
+  if (attempts.some((a) => a.outcome === "v1-child" || a.outcome === "v1-card")) {
+    return (await books()).v2 ? none(NO_START["has-v2-book"]) : { status: "v1" };
+  }
   const stale = attempts.find((a) => a.outcome === "not-test-family");
   if (stale) {
     const done = await recordWorkbookStart(store, stale);

@@ -220,7 +220,7 @@ describe("refusals before the job", () => {
     w.books = [];
     w.levels = [];
     w.placement = async () => {
-      const done = await placementStart(start, [{ id: "early", result, outcome: start.attempts.get("early")?.decision?.outcome ?? null }], async () => false);
+      const done = await placementStart(start, [{ id: "early", result, outcome: start.attempts.get("early")?.decision?.outcome ?? null }], async () => ({ v1: false, v2: false }));
       w.levels = start.rows.map((r) => ({ levelId: r.levelId, startSheetId: r.startSheetId, levelTestState: r.levelTestState, pagesRequest: r.pagesRequest }));
       return done;
     };

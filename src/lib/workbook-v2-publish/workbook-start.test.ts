@@ -353,7 +353,7 @@ describe("placementStart", () => {
     await recordWorkbookStart(db, { id, result });
     return { id, result, outcome: db.attempts.get(id)?.decision?.outcome ?? null };
   };
-  const noV1 = async () => false;
+  const noV1 = async () => ({ v1: false, v2: false });
 
   it("writes the start of a child placed before the family joined the v2 group", async () => {
     const early = await finished("early", placed("3-7"));
@@ -378,7 +378,7 @@ describe("placementStart", () => {
 
   // UNI-408 review round 2: a child already on v1 books keeps the v1 run whatever its tests said; a v2 start keeps v2.
   it("keeps a child with a v1 workbook and a finished test on v1 once the family joins the v2 group", async () => {
-    const v1 = async () => true;
+    const v1 = async () => ({ v1: true, v2: false });
     const clear = await finished("clear", CLEAR);
     db.testFamilies.add(PARENT);
     expect(clear.outcome).toBe("clear");
@@ -394,12 +394,30 @@ describe("placementStart", () => {
   });
 
   it("asks about v1 before any none, and reads the other decisions as they are", async () => {
-    expect(await placementStart(db, [], async () => true)).toEqual({ status: "v1" });
+    expect(await placementStart(db, [], async () => ({ v1: true, v2: false }))).toEqual({ status: "v1" });
     expect(await placementStart(db, [], noV1)).toEqual({ status: "none", problem: "The child has no finished placement test." });
     db.testFamilies.add(PARENT);
     const clear = await finished("clear", CLEAR);
     expect(await placementStart(db, [clear], noV1)).toEqual({ status: "none", problem: "The child's placement test found no start topic." });
     expect(await placementStart(db, [{ id: "waiting", result: placed("3-7"), outcome: null }], noV1)).toEqual({ status: "none", problem: "The child's placement start is not written yet." });
     expect(await placementStart(db, [clear, { id: "v1", result: placed("3-7"), outcome: "v1-child" }], noV1)).toEqual({ status: "v1" });
+  });
+
+  // UNI-408 review round 3: the start rule puts has-v2-book before v1-child and v1-card, so a stored v1 decision is
+  // honored only while the child has no v2 book; a child given a v2 book since stays on v2.
+  it("keeps a child with a v2 book on v2 though an old test decided v1-card or v1-child, and reads its books once", async () => {
+    db.testFamilies.add(PARENT);
+    let reads = 0;
+    const books = (now: { v1: boolean; v2: boolean }) => async () => { reads++; return now; };
+    for (const outcome of ["v1-card", "v1-child"] as const) {
+      const old = { id: "old", result: placed("3-7"), outcome };
+      reads = 0;
+      expect(await placementStart(db, [old], books({ v1: true, v2: true }))).toEqual({ status: "none", problem: "The child has a v2 book but no level in the bank." });
+      expect(reads).toBe(1);
+      expect(await placementStart(db, [old], books({ v1: false, v2: true }))).toEqual({ status: "none", problem: "The child has a v2 book but no level in the bank." });
+      // Only v1 history: the v1 result holds.
+      expect(await placementStart(db, [old], books({ v1: true, v2: false }))).toEqual({ status: "v1" });
+    }
+    expect(db.rows).toEqual([]);
   });
 });

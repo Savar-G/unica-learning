@@ -43,6 +43,7 @@ import { firstDelivery, type DeliveryReceipt } from "@/lib/workbook-delivery";
 import { deliveredTimes, workbookDeliveryStore } from "@/lib/workbook-delivery-store";
 import { notIn } from "@/lib/admin-test-families";
 import { buildBooks, STARTED_PLAN_KINDS, type ProductionInput } from "@/lib/admin-production";
+import { earlierV2Volumes } from "@/lib/admin-production-v2";
 
 // The admin area's data (#77). The gate and every read are here, so no admin page reads the database on its own; the
 // report view is read by the report-loading module with the admin's session (src/lib/report-loading-server.ts, #161).
@@ -990,9 +991,10 @@ async function readProductionSetNow(a: AdminSession, f: { out?: string | null; o
   const cuts = [r.cut, b.cut, c.cut, p.cut].filter((x): x is string => !!x).sort();
   const cut = cuts[0] ?? null;
   const whole = <T extends { child_id: string }>(rows: T[]) => (cut ? rows.filter((x) => x.child_id < cut) : rows);
+  const bookRows = whole(b.rows);
   return {
     runs: whole(r.rows).map(runFromRow),
-    workbooks: whole(b.rows).map(bookSummary),
+    workbooks: [...bookRows, ...await earlierV2Volumes(a.db, bookRows, BOOK_COLUMNS)].map(bookSummary),
     cards: whole(c.rows).flatMap((x) => (x.card_saved_at ? [{ childId: x.child_id, parentId: x.parent_id, savedAt: x.card_saved_at }] : [])),
     plans: whole(p.rows).map((x) => ({ childId: x.child_id, parentId: x.parent_id, kind: x.kind })),
     cut: !!cut,

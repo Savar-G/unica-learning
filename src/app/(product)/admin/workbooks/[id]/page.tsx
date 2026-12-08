@@ -2,7 +2,6 @@ import { walkthroughUrl } from "@/lib/getting-started";
 import { notFound } from "next/navigation";
 import { getWorkbook, requireAdmin } from "@/lib/admin-store";
 import { v2FamilyState } from "@/lib/admin-v2-family";
-import { testIdsFor } from "@/lib/admin-test-families-server";
 import { AdminWorkbook } from "@/components/admin-workbook";
 import { savedWorkbookInstructions, savedWorkbookWhy } from "./saved-why";
 import { InstructionsUsed } from "./instructions-used";
@@ -23,9 +22,9 @@ export default async function AdminWorkbookPage({ params }: PageProps<"/admin/wo
     savedWorkbookInstructions(admin, detail.runId),
     printed ? getWorkbookEmailPanel(admin, detail.workbook) : Promise.resolve(null),
     loadWorkbookGenerator(admin, detail.workbook.id),
-    // UNI-408: the family gets v2 workbooks (on the v2 list, or a test family, from the per-request test ids): the v2 tag
-    // beside the title, and whether a v2 draft can be approved.
-    v2FamilyState(admin, detail.workbook.parentId, testIdsFor(admin).then((ids) => ids.includes(detail.workbook.parentId))),
+    // UNI-408: the family gets v2 workbooks (on the v2 list, or in test_accounts; a team family alone is not v2): the v2
+    // tag beside the title, and whether a v2 draft can be approved.
+    v2FamilyState(admin, detail.workbook.parentId),
   ]);
   const emails = printed ? panel
     ? <WorkbookEmails walkthrough={walkthroughUrl()} key={`${panel.cardId}:${detail.workbook.number}`} {...panel} workbookNumber={detail.workbook.number} allowReady={detail.workbook.status === "printed"} />
