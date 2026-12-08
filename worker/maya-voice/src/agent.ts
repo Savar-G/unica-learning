@@ -20,7 +20,7 @@
 // REJOIN_AFTER_LEAVE_MS after a leave the screen sent, #992), and the end. It
 // takes its clock and timers, so a test drives it without waiting.
 import { ReadableStream, TransformStream } from "node:stream/web";
-import { FlushSentinel, stt, voice, type llm, type tts, type VAD } from "@livekit/agents";
+import { FlushSentinel, stt, voice, type llm, type VAD } from "@livekit/agents";
 import type { AudioFrame } from "@livekit/rtc-node";
 import type { Batch } from "@/lib/board";
 import type { FinishOptions } from "@/lib/maya-text";
@@ -36,7 +36,7 @@ import { boardAudio, countedSynthesis, type SilentSpeech } from "./speech-audio"
 import { VOICE_METER_TICK_MS } from "@/lib/maya-spend";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { limitsOf, sentencesOf } from "@/lib/maya";
-import { asksForNumber, CONNECTION_RENEW_MS, childTurnFrom, endsInOpenNumber, GREETING_ID, GREETING_TEXT, nextTickAt, openingAsksForNumber, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS, type Heard, type TurnSilence, type VoiceTuning } from "@/lib/maya-voice";
+import { asksForNumber, CONNECTION_RENEW_MS, childTurnFrom, endsInOpenNumber, GREETING_ID, GREETING_TEXT, nextTickAt, openingAsksForNumber, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS, type Heard, type TurnSilence } from "@/lib/maya-voice";
 import { ACK_HOLD_LIMIT_MS, ACK_LIMIT_MS, ACK_NOT_STREAMED_MS, ACK_PHRASES, nextAcknowledgement } from "@/lib/maya-voice-ack";
 import { finalMark, heardMarks, TurnClock, type AckSkip, type FinalMark, type TurnOutcome, type VoiceTurnSample } from "./turn-timing";
 
@@ -48,38 +48,7 @@ const stoppedSpeakingAt = (ctx: llm.ChatContext) => {
   return last?.type === "message" ? last.metrics?.stoppedSpeakingAt : undefined;
 };
 
-/** The turn and interruption settings a real call sets (src/lib/maya-voice.ts `VoiceTuning`). */
-export type TurnTuning = Pick<VoiceTuning, "turnMinDelayMs" | "interruptMinMs" | "interruptMinWords">;
-
-/**
- * A session for a voice call: LiveKit's pipeline with Maya's agent. `fake` turns off voice activity detection. `tuning`
- * is for tests (shorter endpointing, no echo warm-up) and for a real call's `turn` settings: the endpointing `minDelay`
- * LiveKit adds after the speech-to-text end of turn (its default is 500 ms), and when the child's speech stops Maya
- * (`minDuration`, `minWords`). A test's `endpointingMs` wins over `turn.turnMinDelayMs`.
- */
-export function voiceSession(providers: { stt: stt.STT; tts: tts.TTS; fake: boolean }, tuning: { endpointingMs?: number; aecWarmupDuration?: number; turn?: TurnTuning } = {}) {
-  return new voice.AgentSession({
-    stt: providers.stt,
-    tts: providers.tts,
-    // Never asked: MayaVoiceAgent.llmNode answers every turn.
-    llm: new voice.testing.FakeLLM([]),
-    // The fakes need no voice activity detection; the real speech-to-text gets LiveKit's local Silero model.
-    ...(providers.fake ? { vad: null } : {}),
-    // The speech-to-text says when the child's turn ends (AssemblyAI's end of turn; the fake's end of speech).
-    turnHandling: {
-      turnDetection: "stt",
-      preemptiveGeneration: { enabled: false },
-      ...(tuning.endpointingMs !== undefined ? { endpointing: { minDelay: tuning.endpointingMs, maxDelay: tuning.endpointingMs } }
-        : tuning.turn ? { endpointing: { minDelay: tuning.turn.turnMinDelayMs } } : {}),
-      // Speech this long stops Maya, and (with `minWords` above 0) only once the speech-to-text has heard that many words.
-      // The other options (the false interruption timeout and its resume) keep LiveKit's defaults.
-      ...(tuning.turn ? { interruption: { minDuration: tuning.turn.interruptMinMs, minWords: tuning.turn.interruptMinWords } } : {}),
-    },
-    ...(tuning.aecWarmupDuration !== undefined ? { aecWarmupDuration: tuning.aecWarmupDuration } : {}),
-    // The session's own pause policy (src/lib/maya) decides about silence, not LiveKit's away timer.
-    userAwayTimeout: null,
-  });
-}
+export { voiceSession, type TurnTuning } from "./voice-session";
 
 /** What the run gives the agent around a turn: the greeting to wait for, and the wait for a number that may go on. */
 interface AgentHooks {
@@ -236,7 +205,7 @@ export class MayaVoiceAgent extends voice.Agent {
 
   /** One-shot: the next speech's audio does not wait for its (empty) board plan to be sent (the worker's own opening). */
   ungatedNext = false;
-  /** The Inworld steering tag at the start of each speech request (MAYA_VOICE_STYLE, D-348). Null: none. */
+  /** The Inworld steering tag at the start of each speech request (MAYA_VOICE_STYLE, D-351). Null: none. */
   voiceStyle: string | null = null;
   /** Who owns the speech whose voice stream starts now (the run knows its turns). Absent: the speech is not attributed. */
   utteranceOwner: (() => UtteranceOwner) | null = null;
@@ -480,7 +449,7 @@ export class VoiceCallRun {
       heardVad?: VAD;
       /** The worker's detector's minimum silence (VoiceTuning.detectorMinSilenceMs). Absent: the session's VAD as it is. */
       detectorMinSilenceMs?: number;
-      /** The Inworld steering tag for every speech request (VoiceConfig.style, D-348). Absent: none. */
+      /** The Inworld steering tag for every speech request (VoiceConfig.style, D-351). Absent: none. */
       voiceStyle?: string;
     },
   ) {

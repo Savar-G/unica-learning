@@ -235,7 +235,7 @@ describe("the turn and interruption settings of a session", () => {
   });
 });
 
-describe("an Inworld steering tag (MAYA_VOICE_STYLE, D-348)", () => {
+describe("an Inworld steering tag (MAYA_VOICE_STYLE, D-351)", () => {
   it("starts every speech request of the call with the tag, and keeps it out of what Maya said", async () => {
     const c = await voiceCall({ greeting: true, voiceStyle: "[warm]" });
     await waitFor(() => heard(c.said()).includes(GREETING_TEXT), "the greeting");

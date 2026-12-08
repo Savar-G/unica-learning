@@ -351,7 +351,7 @@ describe("math is spoken as words", () => {
     expect(p.received).toEqual(["Find it: what", "minus 28 equals 24."]);
   });
 
-  describe("an Inworld steering tag (D-348)", () => {
+  describe("an Inworld steering tag (D-351)", () => {
     const TAG = "[speak like a warm friendly and upbeat tutor who is happily teaching a young child]";
     /**
      * Inworld through LiveKit Inference, as the 2026-11-20 runs measured it: the tag at the start of a request is not

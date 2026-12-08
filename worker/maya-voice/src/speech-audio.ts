@@ -14,7 +14,7 @@ import { delivery, deliveryLog, LeadTrim } from "./voice-delivery";
  * time): "52 − 28" goes to the provider as "52 minus 28". `count` gets that spoken text, which is what the provider
  * receives and bills. Text that is already spoken (from `boardAudio`) does not change again.
  *
- * `style` (an Inworld voice with MAYA_VOICE_STYLE, D-348) is a bracketed steering tag put at the start of this request.
+ * `style` (an Inworld voice with MAYA_VOICE_STYLE, D-351) is a bracketed steering tag put at the start of this request.
  * Inworld bills the tag and can echo it in the audio's timed transcript. Remove the echo before the transcript and
  * board cues read the timings.
  */
