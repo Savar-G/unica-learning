@@ -8,7 +8,7 @@ import { fromRow, LEARNING_COLUMNS, type LearningAnswers } from "@/lib/learning-
 import { pageMetadata } from "@/lib/metadata";
 import { loadReportView } from "@/lib/report-loading";
 import { parentReportReader } from "@/lib/report-loading-server";
-import { reportPath, reportReturnPath } from "@/lib/report-view";
+import { reportPath, reportReturnPath, type NextStepKey } from "@/lib/report-view";
 import { signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 import { recordReportEmailClick } from "@/lib/email-clicks";
@@ -28,10 +28,11 @@ import { regionHint } from "@/components/child-region-fields";
 import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-report/server";
 import { previewRequestable, queueWorkbookPreview, workbookPreviewFor } from "@/lib/assessment-v2-report/preview-server";
 import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
+import { reportCheckoutStatus } from "@/lib/report-checkout-store";
 import { isReportPrefetch } from "@/lib/report-events";
 import { recordReportEvent, reportEventKey } from "@/lib/report-events-server";
 import type { ReportSrc } from "@/lib/next-step";
-import { cardStep, waitlistStep, type NextStepKey } from "@/lib/report-view";
+import { cardStep, waitlistStep } from "@/lib/report-view";
 import { curriculumOf } from "@/lib/signup";
 import { parentDashboard } from "@/lib/parent-dashboard-server";
 import { startPath } from "@/lib/sign-in-link";
@@ -152,16 +153,22 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   if (v2.status === "not_found") notFound();
   const words = rush?.rushed && rush.state && v2.status === "found" ? rushPresentation(v2.report.view.childName, rush.state) : null;
   const notice = words && <ReportRushNotice words={ctx.paused ? { ...words, retake: null } : words} retake={startReportRetake.bind(null, id)} seeAnyway={acknowledgeRushedReport.bind(null, id)} />;
-  const card = !gated && v2.status === "found" ? v2.report.card : undefined;
+  const candidateCard = !gated && v2.status === "found" ? v2.report.card : undefined;
   const waitlistReport = !gated && !ctx.paused && v2.status === "found" && v2.report.purchase.kind === "waitlist" ? v2.report : null;
-  const track = admin && testFamily && showRedesign && card && !isReportPrefetch(await headers());
-  const [preview, reportKey, joined] = await Promise.all([
-    admin && testFamily && card && v2.status === "found"
+  const checkout = admin && candidateCard?.next.plan && !waitlistReport
+    ? reportCheckoutStatus(admin, parent, id).catch(() => null) : null;
+  const track = admin && testFamily && showRedesign && candidateCard && !isReportPrefetch(await headers());
+  const [preview, reportKey, checkoutStatus, joined] = await Promise.all([
+    admin && testFamily && candidateCard && v2.status === "found"
       ? workbookPreviewFor(admin, parent, id, v2.report.planning?.plan ?? null) : null,
     admin && track ? reportEventKey(admin, parent, id) : null,
+    checkout,
     waitlistReport ? waitlistJoined(db, waitlistReport.childId) : false,
   ]);
   const waitlist = waitlistReport ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined) : null;
+  const card = candidateCard?.next.plan && checkoutStatus?.status !== "eligible"
+    ? { ...candidateCard, next: { ...candidateCard.next, plan: null } }
+    : candidateCard;
   // No planning or dispatch while a failed set waits for its retry delay or the account is at the limit.
   const requestPreview = admin && testFamily && card && !preview && await previewRequestable(admin, parent, id);
   if (admin && reportKey) {
@@ -175,10 +182,10 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
       {v2.status === "found" && ctx.ready && !ctx.paused && !gated && <V2ReportReady childName={v2.report.view.childName} />}
       {gated && notice ? <div className="report-v2-card">{notice}</div>
         : v2.status === "found"
-          ? v2.report.card
-            ? <PlacementReportCard view={v2.report.card} notice={notice} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist}
+          ? card
+            ? <PlacementReportCard view={card} notice={notice} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist}
                 reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
-            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : waitlist ?? await v2CardStep(db, parent, v2.report, { ...ctx, asked: ctx.step !== null })} /></>
+            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : waitlist ?? await v2CardStep(db, parent, v2.report, ctx)} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
   );
@@ -192,20 +199,39 @@ function v2WaitlistStep(report: LoadedV2Report, src: ReportSrc, asked: boolean, 
 }
 
 /**
- * The next step of a v2 report: the region form while the child's region is not known (apart from the purchase step,
- * which stays as it is); else the card step, or nothing when the report offers no Workbook 1 (or no card page for its
- * currency).
+ * Ask for a region independently of purchase eligibility. With a known region, checkout
+ * decides whether the report can offer a card step or show an already-saved card.
  */
-async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; asked: boolean; cancelled: boolean }) {
+async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean }) {
   if (!report.regionKnown) {
     const name = report.view.childName ?? "your child";
     return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
   }
-  if (!opensCardPage(report.purchase)) return null;
-  const [start, offer] = await Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
+  const admin = adminClient();
+  if (!admin) return null;
+  const details = () => Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
+  // A failed read is not a refusal: Checkout stays off, and the parent can ask again.
+  const checkout = reportCheckoutStatus(admin, parent, report.attemptId).catch(() => "failed" as const);
+  const prefetched = opensCardPage(report.purchase) ? details() : null;
+  // The checkout decision can leave the speculative read unused.
+  void prefetched?.catch(() => undefined);
+  const status = await checkout;
+  if (status === "failed") {
+    return <p role="status">We could not check your plan options right now. <a href={reportReturnPath(report.attemptId, { src: ctx.src, step: ctx.step })}>Try again</a></p>;
+  }
+  if (status.status !== "eligible" && status.status !== "saved") {
+    if (ctx.step !== "plan") return null;
+    if (status.status === "redirect" && status.reportId !== report.attemptId) {
+      redirect(reportPath(status.reportId));
+    }
+    return <p role="status">This report does not offer a plan right now.</p>;
+  }
+  const [start, offer] = await (prefetched ?? details());
   const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does
-  return <ReportNextActions reportId={report.attemptId} step={cardStep(name, offer)} childName={name} province={curriculumOf(report.province)}
-    src={ctx.src} asked={ctx.asked} start={{ ...start, cancelled: ctx.cancelled }} />;
+  const step = cardStep(name, offer);
+  return <ReportNextActions reportId={report.attemptId}
+    step={{ ...step, plans: step.plans.map((plan) => ({ ...plan, label: `Start ${name}'s plan` })) }} childName={name} province={curriculumOf(report.province)}
+    src={ctx.src} asked={ctx.step !== null} start={{ ...start, saved: status.status === "saved" ? start.saved : null, cancelled: ctx.cancelled }} />;
 }
 
 /**

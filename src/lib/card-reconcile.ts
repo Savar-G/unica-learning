@@ -3,8 +3,7 @@ import { rereadPlan, type PlanRead, type PlanStates } from "@/lib/plan-state";
 
 // Stripe follows the row (#554, public.child_card_updates). A client timeout leaves a Stripe request's outcome unknown, and the
 // request can land later, so no lock can order the writes. So nothing here tries to. The row holds the child's newest card, and
-// each path compares Stripe with the row and writes only what differs:
-//   - a card update's return, at once (billing.ts);
+// each path writes only what differs. A card update compares the row on return (billing.ts). The other paths are:
 //   - the webhook, on a subscription created or updated event, so a late subscription write corrects itself in seconds;
 //   - the sweep in the /api/reminders run, every 15 minutes, for what no event shows: a missed event, or a late write to the Customer.
 // A corrective write raises one more event, and that event's comparison finds nothing to change, so this cannot loop.
@@ -49,6 +48,7 @@ export interface RecordedCard {
   parentId: string;
   session: string;
   created: number;
+  issuedAt?: string;
   paymentMethod: string;
 }
 

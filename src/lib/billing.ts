@@ -72,6 +72,7 @@ export interface CardUpdateSession {
   ref: string;
   customer: string;
   created: number;
+  issuedAt?: string;
   paymentMethod: string | null;
 }
 
@@ -199,6 +200,9 @@ export async function startCardUpdate(parentId: string, cardId: string, urls: { 
  * "unconfirmed": a write's outcome is unknown. The card is recorded, and the sweep writes it.
  * "failed": nothing was recorded, or Stripe refused the card.
  */
+/** A pending plan start still owns its payment method. */
+export class CardUpdateDeferred extends Error {}
+
 export type CardUpdateFinish = "updated" | "stale" | "unconfirmed" | "incomplete" | "not_found" | "failed";
 
 /**
@@ -219,13 +223,14 @@ export async function finishCardUpdate(parentId: string, sessionId: string, { st
     const card = await store.card(parentId, session.ref);
     if (!card?.customer || card.customer !== session.customer) return "not_found";
     if (!session.paymentMethod) return "incomplete";
-    const recorded = await store.recordCard(card.cardId, { parentId, session: session.id, created: session.created, paymentMethod: session.paymentMethod });
+    const recorded = await store.recordCard(card.cardId, { parentId, session: session.id, created: session.created, ...(session.issuedAt && { issuedAt: session.issuedAt }), paymentMethod: session.paymentMethod });
     if (recorded.state === "no_match") return "not_found";
     if (!recorded.needsRepair) return "stale";
     cardId = card.cardId;
     customer = card.customer;
     first = recorded;
   } catch (e) {
+    if (e instanceof CardUpdateDeferred) return "unconfirmed";
     console.error("[billing] card update finish failed", e instanceof Error ? e.message : "failed");
     return "failed";
   }

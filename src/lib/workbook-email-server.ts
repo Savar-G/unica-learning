@@ -6,7 +6,7 @@ import type { Database } from "@/lib/database";
 import { sendEmailOnce, sendEmailOnceInTime, type DeliveryOutcome, type EmailMessage, type MailTransport, type ReleasableLedger, type SendLedger, type TimedDeliveryOutcome } from "@/lib/email-delivery";
 import { planReminderDue } from "@/lib/plan-reminder";
 import { SUPPORT_EMAIL } from "@/lib/contact";
-import { findSavedCard, recordFoundCards, type SavedCards, type StripeAnswer } from "@/lib/saved-card";
+import { recoverSavedCard, type SavedCards } from "@/lib/saved-card";
 import { savedCards } from "@/lib/saved-card-server";
 import { familyZone, formatInZone } from "@/lib/family-time";
 import { loadFamilyRegion } from "@/lib/family-time-server";
@@ -221,14 +221,6 @@ export async function sendQueuedWorkbookWelcome(db: SupabaseClient<Database>, ca
   return sendWorkbookNotice(db, { cardId, kind: "welcome", workbookNumber: 0, delivery: null }, transport);
 }
 
-/** A bounded Stripe read. A late read cannot record a card or send an email after this returns unknown. */
-async function boundedCheck(work: Promise<StripeAnswer>): Promise<StripeAnswer> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([work, new Promise<StripeAnswer>((resolve) => { timer = setTimeout(() => resolve({ state: "unknown" }), 6000); })]);
-  } finally { clearTimeout(timer); }
-}
-
 /** Recovers a closed Checkout tab and pending welcomes. Old signups are excluded until an admin acts explicitly. */
 export async function runWorkbookWelcomes(db: SupabaseClient<Database>, { transport, dry = false, cards: suppliedCards }: { transport?: MailTransport; dry?: boolean; cards?: SavedCards } = {}) {
   // Test families are left out before the batch limit, so their rows cannot hold up a real family's welcome.
@@ -249,17 +241,20 @@ export async function runWorkbookWelcomes(db: SupabaseClient<Database>, { transp
   if (cards) {
     const scan = db.from("card_setups").select("id, stripe_customer_id, parent:parents!inner(deletion_requested_at)").eq("workbook_welcome_enabled", true)
       .is("card_saved_at", null).not("stripe_customer_id", "is", null).is("parent.deletion_requested_at", null);
-    // (Test families' cards are not checked either, so they cannot take this run's two Stripe reads.)
+    // Legacy test-family cards stay out of the welcome sweep. V2 sessions have a separate recovery query.
     const candidates = await (tests.length ? scan.not("parent_id", "in", `(${tests.join(",")})`) : scan)
       .order("workbook_email_checked_at", { nullsFirst: true }).order("id").limit(2);
     if (candidates.error) throw Error("store_failed");
-    for (const row of candidates.data ?? []) {
+    const v2 = await db.rpc("due_report_checkouts", { p_limit: 2 });
+    if (v2.error) throw Error("store_failed");
+    const v1 = candidates.data ?? [];
+    const [firstV2, ...otherV2] = v2.data ?? [];
+    const rows = [...new Map([...(firstV2 ? [firstV2] : []), ...v1, ...otherV2].map((row) => [row.id, row])).values()].slice(0, 2);
+    for (const row of rows) {
       const touched = await db.from("card_setups").update({ workbook_email_checked_at: new Date().toISOString() }).eq("id", row.id);
       if (touched.error) continue;
-      const answer = await boundedCheck(findSavedCard(row, cards.provider));
+      await recoverSavedCard(row, cards, 6000);
       checked++;
-      // Every card saved for the row, oldest first: a refused older session cannot strand a newer one (UNI-360).
-      if (answer.state === "saved") await recordFoundCards(answer.all, cards);
     }
   }
   const queued = await eligible().order("created_at").order("id").limit(2);

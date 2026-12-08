@@ -20,7 +20,9 @@ Deploy step: the webhook endpoint in the Stripe Dashboard must send `checkout.se
 
 A child's region can change in another tab while Stripe's page is open (the Account form, the report's region form, a v2 claim). The report may then stop offering the plan, for example for a US state with no price yet.
 
-Every record:
+V2 report Checkout uses `record_report_checkout` (UNI-367). The database verifies the registered session and current offer, then commits acceptance with any new start. A verified ineligible session writes its alert in the same transaction. A return to an older accepted report opens the current report without removing the winning card.
+
+The UNI-360 writer is retained for legacy and v1 completion:
 
 1. reads the report's purchase decision now (`cardDecision` in `src/lib/card-offer-server.ts`, which uses `attemptPurchase` and `opensCardPage`, the one source), with the inputs it read: the v2 attempt and the child's country and province;
 2. calls `record_report_card_v1` (migration `20261207180000_card_offer_recheck.sql`) with those inputs and the answer. The function locks the parent (`FOR SHARE`), the attempt (`FOR SHARE`) and the child (`FOR NO KEY UPDATE`), in the order of `supabase/migrations/LOCK_ORDER.md`, and compares the inputs with the rows. When they differ it writes nothing and answers `changed`, and the store decides again (up to 3 times, then the result is unknown). Otherwise it writes the saved mark when the plan is offered, or one `card_setup_alerts` row when it is not.
@@ -33,7 +35,7 @@ Rows saved before the column existed have no session (three rows at the time of 
 
 Stripe attaches the card to the customer when Checkout finishes, before the site checks the offer. A plan start charges the customer's default card, else the newest card on the customer (`planCard` in `src/lib/stripe.ts`). So a refused card would stay attached and could become the card a later plan start charges.
 
-When `record_report_card_v1` answers `refused` (a first card, or a second card on a saved row), every path removes that session's card from the customer (`paymentMethods.detach`, `CardProvider.release` in `src/lib/saved-card-server.ts`, called from `recordConfirmedCard` in `src/lib/saved-card.ts`). It removes only the payment method of that session's SetupIntent. It keeps the card, and says nothing about removing it, when it is the customer's default, the default of a subscription that is not canceled, or a card the site recorded for a plan (a plan start in `plan_starts` or a card update in `child_card_updates`, read with `report_card_methods_in_use_v1`). The page then shows "We are still checking your card." and the alert stays for the team.
+When either report Checkout writer answers `refused` (a first card, or a second card on a saved row), every path removes that session's card from the customer (`paymentMethods.detach`, `CardProvider.release` in `src/lib/saved-card-server.ts`, called from `recordConfirmedCard` in `src/lib/saved-card.ts`). It removes only the payment method of that session's SetupIntent. It keeps the card, and says nothing about removing it, when it is the customer's default, the default of a subscription that is not canceled, or a card the site recorded for a plan (a plan start in `plan_starts` or a card update in `child_card_updates`, read with `report_card_methods_in_use_v1`). The page then shows "We are still checking your card." and the alert stays for the team.
 
 A card already removed counts as done, so the webhook, the thank-you page and the sweep can all meet the same session. A removal that fails for another reason gives an unknown result: the webhook answers 500, so Stripe sends the event again, and the thank-you page shows "We are still checking your card."
 
@@ -43,7 +45,7 @@ Recovery (the report's check, the plan click, the sweep) tries every card Stripe
 
 ## What the parent sees
 
-- Recorded: "Your card is saved."
+- Recorded: "Your card is saved." A stale v2 return can open the current report.
 - Refused: "Your plan has not started." The page says that the report does not offer a plan right now, that no plan was started and that the card was removed and not charged, with the support email. It does not guess at the cause.
 - Refused, for a second card when the first card stays saved: "This card was not added." The page says that this card was removed and not charged and that the card added before stays saved, with the support email.
 - Unknown (the record or the removal did not finish), or a refused card that a plan uses, so it stays: "We are still checking your card." It says nothing was charged, asks the parent not to add the card again, and gives the support email. An unknown result never says the card is saved or removed.

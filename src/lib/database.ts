@@ -8,7 +8,7 @@ import type { AnonymousTestCopy, AttemptStatus, FactsTest, HelpAnswer, Placement
 import type { KnownPlan } from "@/lib/parent-plan";
 import type { LogKind, LogStatus } from "@/lib/reminders";
 import type { SendKind, SendOutcome } from "@/lib/email-send-kinds";
-import type { PlanId } from "@/lib/site";
+import type { SavedPlanId } from "@/lib/site";
 import type { SheetHelpEmailState } from "@/lib/sheet-help-state";
 import type { ScanCalibrationResult } from "@/lib/scan-crops";
 import type { ScanBlockedReason, ScanCalibrationState, ScanJobState, ScanPhotoState, ScanRejectReason } from "@/lib/scan-states";
@@ -63,7 +63,7 @@ type ColumnTypes = KnownColumns<{
   bank_curriculum_signoffs: { scope: CurriculumSignoffScope; founder: CurriculumFounder };
   bank_curriculum_missing_sheets: { status: CurriculumSheetStatus };
   bank_region_packs: { status: BankItemStatus; units: JsonObject; coins: JsonObject; spelling: JsonObject; grade_names: JsonObject | null; basis: JsonObject | null };
-  card_setups: { plan: PlanId };
+  card_setups: { plan: SavedPlanId };
   child_plan_states: { kind: KnownPlan["kind"] };
   children: { province: Province; math_help: MathHelp | null };
   email_log: { kind: LogKind; status: LogStatus | null };
@@ -229,6 +229,21 @@ type Functions = {
       ? Omit<Fns[F], "Returns"> & { Returns: RpcReturns<F> }
       : Fns[F]
 } & {
+  // TODO(UNI-367): Deferred regeneration. Generated types cannot include a migration that is not applied yet. After the live apply
+  // of 20261207192154_report_checkout_acceptance.sql, run npm run db:types and delete the checkout RPC signatures below.
+  report_checkout_status: { Args: { p_parent: string; p_attempt: string }; Returns: Json };
+  register_report_checkout: {
+    Args: { p_card: string; p_customer: string; p_session: string; p_version: string; p_report: string };
+    Returns: Json;
+  };
+  record_report_checkout: {
+    Args: { p_card: string; p_customer: string; p_session: string; p_metadata: Json; p_payment_method: string;
+      p_saved_at: string; p_plan: string; p_price: number; p_setup_intent?: string };
+    Returns: Json;
+  };
+  report_checkout_billing: { Args: { p_card: string }; Returns: Json };
+  card_update_issued_at: { Args: { p_parent: string; p_card: string }; Returns: string | null };
+  due_report_checkouts: { Args: { p_limit: number }; Returns: { id: string; stripe_customer_id: string }[] };
   assessment_v2_report_email: { Args: { p_attempt_id: string; p_parent_id: string }; Returns: string | null };
   assessment_v2_hold_report_email: { Args: { p_attempt_id: string; p_parent_id: string; p_child_id: string }; Returns: string | null };
   assessment_v2_save_report: {
