@@ -2,10 +2,11 @@
 // level check proves that each question stands in the place that its planned template gives it.
 import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isPracticeFacts, labelInset, isPrintable, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
+import { FRACTION_STORY_TEMPLATE } from "../layout/story-place";
 import { faceText, printProblems } from "./face-print";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
-import { pageCoverageProblems } from "./page-coverage";
+import { checkFactWidth, pageCoverageProblems } from "./page-coverage";
 import { bottom, EPSILON, inside, near, outlineLines, overlaps, regionName, right } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
 import { graphInk } from "../layout/graph-ink";
@@ -301,7 +302,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   if (item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }
-  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template) })) tell(`question ${item.number} ${problem}`);
+  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: page.template === FRACTION_STORY_TEMPLATE })) tell(`question ${item.number} ${problem}`);
   const work = parts.get("work");
   if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell, pairedDivision);
 }
@@ -351,20 +352,6 @@ function checkColumns(page: PageModel, onPage: readonly BookItem[], tell: Tell):
   }
   const limit = onPage.some((i) => i.face.kind === "figure" || i.face.kind === "story") ? 1 : PRINT_RULES.maxAnswerColumns;
   checkAnswerColumns(answers, isDivisionContinuation(page.template) ? 6 : isDivisionReviewTemplate(page.template) ? 4 : limit, tell);
-}
-
-/**
- * Short facts with at least two questions can reach both outer quarters of the printable width. This holds for every
- * template of the fact grid: with or without answer boxes, and on an example sheet. A question uses what it prints and
- * its answer areas, which print nothing on a page with no answer boxes.
- */
-function checkFactWidth(page: PageModel, live: Rect, count: number, tell: Tell): void {
-  if (templateFamily(page.template) !== "facts" || count < 2) return;
-  const used = page.regions.filter((r) => r.item !== null).flatMap((r) => [...r.ink.map((ink) => ink.rect), ...(r.role === "answer" ? [r.rect] : [])]);
-  const quarter = live.w / 4;
-  if (!used.some((r) => r.x < live.x + quarter) || !used.some((r) => right(r) > right(live) - quarter)) {
-    tell("the facts leave a large unused side margin");
-  }
 }
 
 const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);

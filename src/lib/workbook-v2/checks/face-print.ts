@@ -1,6 +1,7 @@
 // What a question must print: each text and each line of its face, at its place and in its role of the type table. The places follow from the
 // answer areas of the question and the print rules, never from a template, so a template that leaves a part out fails.
 // The image check looks for all that the model prints, so a part of a face is on the paper too.
+import { storyUnitRect } from "../layout/story-place";
 import { BRACKET_SIGN, faceTokenText, PRINT_RULES, tokenText, type BracketFace, type ColumnFace, type Face, type FaceToken, type FieldsFace, type FigureFace, type FlowToken, type Ink, type Notation, type Rect, type Region, type StoryFace } from "../contract";
 import { canonicalJson } from "../hash";
 import { DIVISION_REVIEW } from "../layout/division-continuations";
@@ -33,7 +34,7 @@ export const faceBlanks = (face: Face): string[] | null => (face.kind === "colum
 interface Print { text: string | null; role?: TypeRoleName; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
 export interface Area { answer: Rect; reach: Rect }
 /** `line`: a page of practice facts, which prints each fact in one line (linePrint). */
-export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; divisionReview?: boolean }
+export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; divisionReview?: boolean; fractionStory?: boolean }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, role: TypeRoleName, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, role, rect: { x, y, w, h }, align });
@@ -214,13 +215,12 @@ const STORY = PRINT_RULES.story;
  * The flow text across the top of the question, and the unit `unit.gap` right of the answer box, `unit.drop` below its
  * middle (Word-final), whatever its length: a wide unit moves the box left (story-unit.ts).
  */
-function storyPrint({ tokens, unit, blank }: StoryFace, areas: ReadonlyMap<string, Area>, question: Rect): Print[] {
+function storyPrint({ tokens, unit, blank }: StoryFace, areas: ReadonlyMap<string, Area>, question: Rect, fraction: boolean): Print[] {
   const area = areas.get(blank);
   if (!area) return [];
   const { answer } = area;
   const unitPrint = (value: string): Print => {
-    const left = right(answer) + STORY.unit.gap;
-    return text(value, ROLE.unit, left, answer.y + STORY.unit.drop, right(question) - left, answer.h, "left");
+    return { text: value, role: ROLE.unit, rect: storyUnitRect(question, answer, fraction), align: "left" };
   };
   return [
     { text: null, role: ROLE.story, rect: { x: question.x, y: question.y + STORY.top, w: question.w, h: STORY.flow.h }, flow: tokens },
@@ -229,7 +229,7 @@ function storyPrint({ tokens, unit, blank }: StoryFace, areas: ReadonlyMap<strin
 }
 
 function facePrint(face: Face, question: Region, areas: ReadonlyMap<string, Area>, isBelow: boolean, room: EquationRoom): Print[] {
-  if (face.kind === "story") return storyPrint(face, areas, question.rect);
+  if (face.kind === "story") return storyPrint(face, areas, question.rect, room.fractionStory === true);
   if (face.kind === "column") return columnPrint(face, question.rect);
   if (face.kind === "fields") return fieldsPrint(face, areas, question.rect, isBelow);
   if (face.kind === "bracket") return bracketPrint(face, areas, room.divisionReview === true);

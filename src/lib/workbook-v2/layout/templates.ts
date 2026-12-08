@@ -9,11 +9,12 @@ import { divisionReview } from "./division-review";
 import { deepFrozen } from "./copies";
 import { divisionContinuationTemplates, divisionReviewPlaces } from "./division-continuations";
 import { fractionPlaces } from "./fraction-places";
-import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, StoryPlace, TokenCell, TokenPlace } from "./template-types";
+import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
 import type { Needs } from "./template-needs";
 import { frame, onBaseline } from "./page-frame";
 import { openVariant, withExample } from "./variants";
 import { storyPlaces } from "./story-unit";
+import { FRACTION_STORY_TEMPLATE, storiesTemplate } from "./story-place";
 import { besideFrame, ROWS_BOTTOM } from "./beside-frame";
 
 export { needsOf, type Needs } from "./template-needs";
@@ -498,38 +499,6 @@ function figuresTemplate(id: string, rows: number): PageTemplate<FigurePlace> {
   return { id, faces: ["figure"], holds: { bars: 6 }, sides: bothSides(rows, place) };
 }
 
-/** Where the word problems start, their pitch and the height of each (Word-final). Three of them end above the QR code. */
-const STORIES = { top: 113.43, pitch: 198, h: 190 };
-const STORY = PRINT_RULES.story;
-const STORY_SIZE = TYPE_ROLES[PRINTED_ROLES.story].size;
-
-/**
- * Word problems down the page, one in each row: the number at the left on the line of the first line of the text, the text
- * across the page, the work area below it, and the answer area at the right with the unit after it. So a side has one
- * column of answer areas.
- */
-function storiesTemplate(id: string, rows: number): PageTemplate<StoryPlace> {
-  const place = (s: Side, i: number): StoryPlace => {
-    const x = liveLeft(s);
-    const y = STORIES.top + i * STORIES.pitch;
-    const left = x + LABEL_WIDTH;
-    const flow = rect(left, y + STORY.top, x + LIVE - left, STORY.flow.h);
-    const { answer: A, unit: U } = STORY;
-    const area = areaAt(rect(x + A.x, flow.y + A.top, A.w, A.h), A.reach, A.above);
-    const work = rect(left, flow.y + flow.h + STORY.gap, area.reach.x - 4 - left, PRINT_RULES.storyWork.h);
-    const unitLeft = right(area.answer) + U.gap;
-    // The letters of the first line of the text stand the ascender of its font below the top of the flow.
-    const firstLine = flow.y + 1.005 * STORY_SIZE;
-    return {
-      slot: rect(x, y, LIVE, STORIES.h), label: labelOn(x, firstLine, STORY.label), flow, work,
-      question: rect(left, y, x + LIVE - left, STORIES.h),
-      unit: rect(unitLeft, area.answer.y + U.drop, x + LIVE - unitLeft, A.h),
-      ...area,
-    };
-  };
-  return { id, faces: ["story"], holds: { "characters in an answer": Math.floor((STORY.answer.w - PRINT_RULES.answer.extra) / PRINT_RULES.answer.perCharacter) }, sides: bothSides(rows, place) };
-}
-
 /** Every template of the bank before the example sheets, in the order the shape harness tries them. */
 const BASE: readonly PageTemplate[] = [
   columns2x4, columns2x4Wide,
@@ -548,7 +517,7 @@ const BASE: readonly PageTemplate[] = [
   brackets("brackets-1x4", 1, 4), brackets("brackets-1x3", 1, 3),
   divisionReview(), fieldsTemplate("places-2x2", 2), fieldsTemplate("places-2x3", 3),
   figuresTemplate("figures-1x4", 4),
-  storiesTemplate("stories-1x3", 3),
+  storiesTemplate("stories-1x3"), storiesTemplate(FRACTION_STORY_TEMPLATE),
 ];
 const baseTemplate = (id: string): PageTemplate => {
   const found = BASE.find((t) => t.id === id);

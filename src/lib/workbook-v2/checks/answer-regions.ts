@@ -1,3 +1,4 @@
+import { FRACTION_STORY_BOX, FRACTION_STORY_TEMPLATE } from "../layout/story-place";
 import { DIVISION_REVIEW, PRINT_RULES, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
 import { tokenRole } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
@@ -100,9 +101,12 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
       return found.length === 1 ? found[0] : null;
     });
     if (!answer || !reach) continue;
+    if (page.template === FRACTION_STORY_TEMPLATE && (!near(answer.rect.w, FRACTION_STORY_BOX.w) || !near(answer.rect.h, FRACTION_STORY_BOX.h))) {
+      tell(`${regionName(answer)} must fit a mixed-number answer`);
+    }
     areas.push(answer);
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
-    const rightClear = pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? PRINT_RULES.story.answer.reach : CLEAR.right;
+    const rightClear = pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? page.template === FRACTION_STORY_TEMPLATE ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
     const topClear = item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
     checkArea(answer, reach, part, isOpenTemplate(page.template), tell, rightClear, topClear, pairedDivision);
     if (question && item.face.kind === "column") checkBelow(answer, question, tell);

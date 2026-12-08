@@ -338,7 +338,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
       region("instruction", "instruction", instructionRect, divisionReview
         ? divisionReviewInstruction(instructionRect, instruction).map(line => text(line.rect, line.text, ROLE.instruction, "left"))
         : [text(instructionRect, instruction, ROLE.instruction, "left")]),
-        ...(example ? [region("example", "example", example, exampleInk(example, worked, method))] : []),
+      ...(example ? [region("example", "example", example, exampleInk(example, worked, method))] : []),
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => itemRegions(places[i], item, at, !template.open)),
       ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text, note.pair))] : []),
