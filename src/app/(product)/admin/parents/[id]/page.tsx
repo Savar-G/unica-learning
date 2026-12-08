@@ -38,7 +38,9 @@ export default async function ParentPage({ params, searchParams }: PageProps<"/a
   // run at once, but the family decides first: an unknown family is a 404 even when another read failed.
   if (!isUuid(id)) notFound();
   const now = new Date();
-  const others = Promise.all([familyDashboardRows(admin, [id]), testAccountState(admin, id), chatFamilyState(admin, id), openFamilyCancels(admin, id), familyProduction(admin, id, now), v2FamilyState(admin, id)]);
+  const testRead = testAccountState(admin, id);
+  // UNI-408: the v2 list is read beside the test state, which the v2 state takes as it is (no second test_accounts read).
+  const others = Promise.all([familyDashboardRows(admin, [id]), testRead, chatFamilyState(admin, id), openFamilyCancels(admin, id), familyProduction(admin, id, now), v2FamilyState(admin, id, testRead.then((t) => t.marked))]);
   others.catch(() => {});
   const family = await getParent(admin, id);
   if (!family) notFound();

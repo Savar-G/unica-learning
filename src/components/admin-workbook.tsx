@@ -6,7 +6,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { WorkbookDetail } from "@/lib/admin-store";
-import { ADMIN_PATH, adminWorkbookRunPath, when, workbookPdfPath } from "@/lib/admin-view";
+import { ADMIN_PATH, adminParentPath, adminWorkbookRunPath, when, workbookPdfPath } from "@/lib/admin-view";
+import { V2_FAMILY_LEFT } from "@/lib/workbook-ship";
 import { checkQuestionPackage, hasOperation, packageItem, stepText, valueText, type AnswerRegion, type QuestionPackage } from "@/lib/question-package";
 import { workbookLevelsText, type WorkbookPage, type WorkbookQuestion, type WorkbookStatus } from "@/lib/workbook-content";
 import { curriculumFor } from "@/lib/workbook-curriculum";
@@ -170,9 +171,10 @@ function Step({ state, n, title, children }: { state: StepState; n: number; titl
  * #314: print and ship, as steps. Approve (on the draft's page), then download the PDF for the print partner and "Mark
  * printed" (approved), then "Mark shipped" (printed), then confirm the delivery (shipped). The child's first shipped
  * workbook leads to "Workbook delivered: start plan" (D-140); no plan starts here.
- * UNI-408: a v2 book has no run, so its draft is approved here ("Approve for print"), after checking its PDF.
+ * UNI-408: a v2 book has no run, so its draft is approved here ("Approve for print"), after checking its PDF. A family
+ * switched off the v2 group (`v2Family` false) cannot approve it: the step says why instead of offering the button.
  */
-export function PrintAndShip({ detail, generator = "v1", child = "Child" }: { detail: WorkbookDetail; generator?: Generator; child?: string }) {
+export function PrintAndShip({ detail, generator = "v1", child = "Child", v2Family = true }: { detail: WorkbookDetail; generator?: Generator; child?: string; v2Family?: boolean }) {
   const { workbook: w, audit } = detail;
   const steps = printSteps(w.status, !!detail.delivery);
   const state = (k: PrintStep) => steps.find((s) => s.step === k)!.state;
@@ -181,7 +183,9 @@ export function PrintAndShip({ detail, generator = "v1", child = "Child" }: { de
     <h2 id="print-and-ship">Print and ship</h2>
     <ol className="bk-steps">
       <Step state={state("approve")} n={1} title="Approve the draft">
-        {v2Draft
+        {v2Draft && !v2Family
+          ? <p className="adm-note">This v2 book is a draft, and it cannot be approved: {V2_FAMILY_LEFT}. <Link href={`${adminParentPath(w.parentId)}#v2-workbooks`}>Open the family</Link></p>
+          : v2Draft
           ? <><p className="adm-note">This v2 book is a draft. Open the PDF and check it, then approve it for print.</p>
             <div className="adm-row"><ApproveV2Book workbookId={w.id} number={w.number} child={child} /></div></>
           : <p className="adm-note">{w.status === "draft"
@@ -246,7 +250,7 @@ export function AdminWorkbook({ email, detail, why, emails, generator = "v1", v2
         <BookStageTrack stage={stage} />
       </section>
       <ScanCoverageNotice audit={audit} />
-      <PrintAndShip detail={detail} generator={generator} child={name} />
+      <PrintAndShip detail={detail} generator={generator} child={name} v2Family={v2Family} />
       {emails}
       <p className="adm-note"><Link href={`${ADMIN_PATH}/maya?workbook=${w.id}`}>Try Maya on a workbook question</Link>. Only printed workbooks from test families can start a session.</p>
       <section className="bk-pages" aria-labelledby="bk-pages-h">

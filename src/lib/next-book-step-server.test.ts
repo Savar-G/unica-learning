@@ -69,12 +69,14 @@ it("the same stall on a client that keeps the SDK's retries sends the read again
 
 // UNI-260: with WORKBOOK_V2_NEXT_BOOK on, the step skips a test family's child only when it has a row of child_bank_state
 // (the v2 book is made for it); a test child with no bank row is not in the v2 program and goes on to the v1 prepare call.
+// UNI-408: the v2 side asks public.is_v2_family (a test family or one on the v2 list), not test_accounts.
 it("skips a seeded test child for the v2 book and gives an unseeded test child the v1 step", async () => {
   const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   const parent = id(1), seeded = id(2), unseeded = id(3);
   const claim = (n: number, childId: string) => ({ id: id(10 + n), workbook_id: id(20 + n), parent_id: parent, child_id: childId, claimed_at: `2026-11-08T17:0${n}:00.000Z`, next_book_snapshots: [] });
   const asked: string[] = [];
   const preparedTriggers: string[] = [];
+  const v2Asked: string[] = [];
   const answer = (table: string, url: URL): unknown[] => {
     if (table === "workbook_scan_trigger_claims") return url.searchParams.has("workbook_id") ? [] : [claim(1, seeded), claim(2, unseeded)];
     if (table === "test_accounts") return [{ parent_id: parent }];
@@ -91,6 +93,10 @@ it("skips a seeded test child for the v2 book and gives an unseeded test child t
       if (url.pathname.endsWith("/rpc/claim_next_book_snapshot") && typeof init?.body === "string") {
         preparedTriggers.push(String((JSON.parse(init.body) as { p_trigger?: unknown }).p_trigger));
       }
+      if (url.pathname.endsWith("/rpc/is_v2_family")) {
+        v2Asked.push(url.searchParams.get("p")!);
+        return Response.json(url.searchParams.get("p") === parent);
+      }
       const rows = answer(url.pathname.split("/").pop()!, url);
       const single = url.pathname.includes("/rpc/") ? {} : null;
       return Response.json(single ?? rows, { headers: { "content-range": rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0" } });
@@ -104,4 +110,5 @@ it("skips a seeded test child for the v2 book and gives an unseeded test child t
   expect(result.prepared + result.errors).toBe(1);
   expect(asked.sort()).toEqual([`eq.${seeded}`, `eq.${unseeded}`].sort());
   expect(preparedTriggers).toEqual([id(12)]);
+  expect(v2Asked).toEqual([parent, parent]);
 });

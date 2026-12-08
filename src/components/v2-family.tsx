@@ -26,7 +26,8 @@ export function V2Family({ parentId, listed, test }: { parentId: string; listed:
     }
   }
   const state = listed
-    ? "On: this family gets v2 workbooks. It is still a real family: every number counts it."
+    ? test ? "On: this family gets v2 workbooks. It is also a test family, so it stays hidden and out of every number until it is unmarked as a test."
+      : "On: this family gets v2 workbooks. It is still a real family: every number counts it."
     : test ? "Off, but this is a test family, so it gets v2 workbooks anyway." : "Off: this family gets v1 workbooks.";
   return (
     <div className="adm-row">

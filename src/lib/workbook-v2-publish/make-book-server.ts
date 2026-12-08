@@ -13,16 +13,16 @@ import { supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
 import { LEVEL_TEST_STATES, PAGES_REQUESTS, type LevelTestState, type PagesRequest } from "@/lib/workbook-v2-results/types";
 import { makeBook, nextBookKeys, v2NextBookEnabled, type LevelSnapshot, type MakeBookResult, type NextBookSource, type NextBookStep, type TeamNotices } from "./make-book";
 import type { V2ClaimItem, V2ClaimReader } from "./next-book-claims";
-import { listedV2Families } from "@/lib/workbook-v2-family";
+import { isV2Family, v2GroupParentIds } from "@/lib/workbook-v2-family";
 import { serverDeps } from "./server";
-import { START_OUTCOMES, type LiveSnapshot, type StartDecision, type StartOutcome, type WorkbookStartStore } from "./workbook-start";
+import { placementStart, START_OUTCOMES, type ChildAttempt, type LiveSnapshot, type StartDecision, type StartOutcome, type WorkbookStartStore } from "./workbook-start";
 
-/** The most families one read of each v2 group source takes (test families, the v2 list). More is a fault, never a silent cut. */
-const TEST_FAMILIES_MAX = 200;
 /** Claims are read in pages under PostgREST's 1,000-row cap, by id, so old claims never stop the read. */
 const CLAIMS_PAGE = 1000;
 const CLAIM_PAGES_MAX = 100;
-/** Request keys and workbook ids per `in` filter: each answer stays under the row cap and each URL short. */
+/** The most finished attempts of one child Prepare reads: a child takes the test a few times at most. */
+const ATTEMPTS_MAX = 50;
+/** Parent ids, request keys and workbook ids per `in` filter: each answer stays under the row cap and each URL short. */
 const IN_CHUNK = 200;
 
 const chunks = <T>(list: readonly T[]): T[][] => Array.from({ length: Math.ceil(list.length / IN_CHUNK) }, (_, i) => list.slice(i * IN_CHUNK, (i + 1) * IN_CHUNK));
@@ -124,7 +124,35 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
       if (error) throw new Error("next v2 book: marks revision read");
       return !data || data.sheet_results_revision >= data.revision;
     },
+    async placement(childId, parentId) {
+      const { data, error } = await db.from("assessment_v2_attempts").select("id, result, start_outcome")
+        .eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed").order("completed_at").limit(ATTEMPTS_MAX);
+      if (error || !data) throw new Error("next v2 book: placement read");
+      const attempts = data.flatMap((a): ChildAttempt[] => {
+        const result = placementOf(a.result);
+        const outcome = a.start_outcome === null ? null : oneOf<StartOutcome>(START_OUTCOMES, a.start_outcome, "start outcome");
+        return result ? [{ id: a.id, result, outcome }] : [];
+      });
+      // With no finished placement test, a child with a v1 book or a saved card stays on v1, as the start rule says.
+      return placementStart(workbookStartStore(db), attempts, async () => {
+        const [books, cards] = await Promise.all([
+          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).limit(1),
+          db.from("card_setups").select("child_id").eq("child_id", childId).not("card_saved_at", "is", null).limit(1),
+        ]);
+        if (books.error || cards.error || !books.data || !cards.data) throw new Error("next v2 book: v1 facts read");
+        return books.data.length > 0 || cards.data.length > 0;
+      });
+    },
   };
+}
+
+/** The status and start of a stored placement result, or null when it has neither (an older or damaged row). */
+function placementOf(result: unknown): ChildAttempt["result"] | null {
+  if (!isRow(result) || (result.status !== "placed" && result.status !== "early-sign" && result.status !== "clear")) return null;
+  const start = result.start;
+  if (start === null) return { status: result.status, start: null };
+  if (!isRow(start) || typeof start.levelId !== "string" || typeof start.topicId !== "string") return null;
+  return { status: result.status, start: { levelId: start.levelId, topicId: start.topicId } };
 }
 
 /** The team notice: one workbook_audit entry on the new book (note_v2_scan_coverage), shown on its admin page. */
@@ -143,29 +171,26 @@ export function scanCoverageNotices(db: SupabaseClient<Database>): TeamNotices {
 /** Monitoring: the code and the step. No id, name, email or problem text. */
 export const reportNextBookFailure = (step: NextBookStep): void => monitorProduct("workbook.v2_book_failed", { step });
 
-/** The day-7 claims of test families whose next v2 book is not published yet. */
+/** The day-7 claims of the v2 group's families whose next v2 book is not published yet. */
 export function v2ClaimReader(db: SupabaseClient<Database>): V2ClaimReader {
   return {
     async due() {
-      // The v2 group (UNI-408): the test families and the families on the v2 list, each read whole or not at all.
-      const [families, listed] = await Promise.all([
-        db.from("test_accounts").select("parent_id", { count: "exact" }).limit(TEST_FAMILIES_MAX),
-        listedV2Families(db, TEST_FAMILIES_MAX).catch(() => { throw new Error("next v2 book: v2 families read"); }),
-      ]);
-      if (families.error || !families.data || (families.count ?? 0) > families.data.length) throw new Error("next v2 book: test families read");
-      const parents = [...new Set([...families.data.map((f) => f.parent_id), ...listed])];
+      // The v2 group (UNI-408): the test families and the families on the v2 list, each read whole, in pages, or not at all.
+      const parents = await v2GroupParentIds(db).catch(() => { throw new Error("next v2 book: v2 families read"); });
       if (parents.length === 0) return [];
       type Claim = { id: string; workbook_id: string; parent_id: string; child_id: string; number: number; claimed_at: string };
       const newest = new Map<string, Claim>();
-      for (let page = 0, after: string | null = null; ; page++) {
-        if (page >= CLAIM_PAGES_MAX) throw new Error("next v2 book: claims read");
-        let query = db.from("workbook_scan_trigger_claims").select("id, workbook_id, parent_id, child_id, number, claimed_at").in("parent_id", parents);
-        if (after !== null) query = query.gt("id", after);
-        const { data, error }: { data: Claim[] | null; error: unknown } = await query.order("id").limit(CLAIMS_PAGE);
-        if (error || !data) throw new Error("next v2 book: claims read");
-        for (const c of data) if ((newest.get(c.child_id)?.number ?? 0) < c.number) newest.set(c.child_id, c);
-        if (data.length < CLAIMS_PAGE) break;
-        after = data[data.length - 1].id;
+      for (const part of chunks(parents)) {
+        for (let page = 0, after: string | null = null; ; page++) {
+          if (page >= CLAIM_PAGES_MAX) throw new Error("next v2 book: claims read");
+          let query = db.from("workbook_scan_trigger_claims").select("id, workbook_id, parent_id, child_id, number, claimed_at").in("parent_id", part);
+          if (after !== null) query = query.gt("id", after);
+          const { data, error }: { data: Claim[] | null; error: unknown } = await query.order("id").limit(CLAIMS_PAGE);
+          if (error || !data) throw new Error("next v2 book: claims read");
+          for (const c of data) if ((newest.get(c.child_id)?.number ?? 0) < c.number) newest.set(c.child_id, c);
+          if (data.length < CLAIMS_PAGE) break;
+          after = data[data.length - 1].id;
+        }
       }
       const keyed = [...newest.values()].map((c) => ({ claim: c, keys: nextBookKeys(c.child_id, { workbookId: c.workbook_id }) }));
       if (keyed.length === 0) return [];
@@ -211,9 +236,12 @@ function startDecisionOf(committed: unknown, outcome: unknown): StartDecision | 
 export function workbookStartStore(db: SupabaseClient<Database>): WorkbookStartStore {
   return {
     async decision(attemptId) {
-      const { data, error } = await db.from("assessment_v2_attempts").select("committed_start, start_outcome").eq("id", attemptId).maybeSingle();
+      const { data, error } = await db.from("assessment_v2_attempts").select("committed_start, start_outcome, parent_id").eq("id", attemptId).maybeSingle();
       if (error) throw new Error("workbook start: decision read");
-      return data ? startDecisionOf(data.committed_start, data.start_outcome) : null;
+      const decision = data ? startDecisionOf(data.committed_start, data.start_outcome) : null;
+      // UNI-408: a child placed before the family joined the v2 group is decided again (assessment_v2_commit_start does too).
+      if (decision?.outcome === "not-test-family" && data?.parent_id && await isV2Family(db, data.parent_id)) return null;
+      return decision;
     },
     liveSnapshot: (levelId) => liveLevelSnapshot(db, levelId),
     async commit(attemptId, sheet) {

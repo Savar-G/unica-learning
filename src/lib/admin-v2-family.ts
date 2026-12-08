@@ -9,20 +9,19 @@ import { onV2List, setV2List } from "@/lib/workbook-v2-family";
 export interface V2FamilyState {
   /** On the v2 list (public.workbook_v2_families). */
   listed: boolean;
-  /** Marked as a test family (public.test_accounts). */
+  /** A test family, as the page already knows it (the family page: public.test_accounts). */
   test: boolean;
   /** Either: the family may get v2 workbooks (public.is_v2_family). */
   v2: boolean;
 }
 
-/** One family's place in the v2 group. */
-export async function v2FamilyState(a: AdminSession, parentId: string): Promise<V2FamilyState> {
-  const [listed, test] = await Promise.all([
-    onV2List(a.db, parentId),
-    a.db.from("test_accounts").select("parent_id").eq("parent_id", parentId).maybeSingle(),
-  ]);
-  if (test.error) throw new Error(`[admin] test account: ${test.error.message}`);
-  return { listed, test: !!test.data, v2: listed || !!test.data };
+/**
+ * One family's place in the v2 group. `test` is the test-family answer the page already reads (or is reading), so only
+ * the v2 list is read here. The id is lowercased first: the database answers UUIDs in lowercase.
+ */
+export async function v2FamilyState(a: AdminSession, parentId: string, test: boolean | PromiseLike<boolean>): Promise<V2FamilyState> {
+  const [listed, isTest] = await Promise.all([onV2List(a.db, parentId.toLowerCase()), test]);
+  return { listed, test: isTest, v2: listed || isTest };
 }
 
 /** Adds a family to the v2 list or removes it. The admin-session function takes the parent lock first, as the test switch does. */

@@ -10,7 +10,13 @@
 --      assessment_v2_commit_start. The newest body of each is read from the database (pg_get_functiondef) and the one
 --      gate line is replaced, as 20261202125654 and 20261202140240 patch these functions, so no later patch is lost;
 --   5. adds public.approve_v2_workbook: approves a v2 draft (draft -> approved, approved_at, a 'workbook-approved'
---      audit entry, as approve_workbook_draft writes for v1). Print, ship and delivery already take any generator.
+--      audit entry, as approve_workbook_draft writes for v1). It refuses a family that is no longer in the v2 group, and
+--      a book while a lower-numbered book of the child is still a draft;
+--   6. lets assessment_v2_commit_start decide again an attempt whose stored decision is 'not-test-family' once its
+--      family is in the v2 group (a child placed before the family was switched on). The rest of the rule runs as before,
+--      so has-v2-book, has-start, v1-child and v1-card still hold; every other stored decision stays final;
+--   7. keeps v2 books in order in mark_workbook: a v2 book is not printed or shipped while a lower-numbered book of the
+--      child is behind it (a split book's volume 2 never goes out before volume 1). v1 books mark as before.
 -- test_accounts keeps its meaning everywhere else (metrics, admin hiding, Maya, retention, the scan team queue).
 --
 -- compat: every status, reason and column the live site reads stays the same. The patched functions keep their
@@ -24,6 +30,9 @@
 -- passed the gate when the family leaves the group still finishes as a draft; an admin does not approve it.
 -- approve_v2_workbook takes the parent FOR SHARE, then the child FOR NO KEY UPDATE, then the workbook FOR UPDATE: the
 -- order of mark_workbook and confirm_workbook_delivery.
+--
+-- mark_workbook keeps its lock order (the child, the draft, then the workbook) and reads the child's other books under
+-- the child lock, which approve_v2_workbook also takes.
 --
 -- Safe to apply twice: if not exists / or replace / drop policy if exists, and each gate swap is skipped once done.
 
@@ -76,7 +85,9 @@ end $$;
 revoke all on function public.admin_set_v2_family(uuid, boolean) from public, anon, authenticated, service_role;
 grant execute on function public.admin_set_v2_family(uuid, boolean) to authenticated;
 
--- The gate swap: one exact gate in each function's newest body, replaced by is_v2_family. Anything else fails loudly.
+-- The gate swap: one exact gate in each function's newest body, replaced by its new text (is_v2_family, the stored
+-- decision of a family now in the v2 group, the v2 book order). Anything else fails loudly. A body that already has the
+-- new text is skipped first, since the order check's new text keeps the old line at its end.
 do $migration$
 declare
   g record;
@@ -98,13 +109,34 @@ begin
       $n$if not public.is_v2_family(w.parent_id) then$n$),
     ('public.assessment_v2_commit_start(uuid, text, text)',
       $o$when not exists (select 1 from public.test_accounts where parent_id = v_parent) then 'not-test-family'$o$,
-      $n$when not public.is_v2_family(v_parent) then 'not-test-family'$n$)
+      $n$when not public.is_v2_family(v_parent) then 'not-test-family'$n$),
+    -- A 'not-test-family' decision is decided again once the family is in the v2 group; every other decision is final.
+    ('public.assessment_v2_commit_start(uuid, text, text)',
+      $o$if v_attempt.start_outcome is not null then$o$,
+      $n$if v_attempt.start_outcome is not null and not (v_attempt.start_outcome = 'not-test-family' and public.is_v2_family(v_parent)) then$n$),
+    -- A v2 book goes out in order: not printed or shipped while a lower-numbered book of the child is behind it.
+    ('public.mark_workbook(uuid, text, uuid, text)',
+      $o$if p_to = 'printed' then$o$,
+      $n$if exists (select 1 from public.workbooks v where v.id = p_workbook and v.generator = 'v2') then
+    declare behind record;
+    begin
+      select b.number, b.status into behind from public.workbooks b
+        where b.child_id = w.child_id and b.number < w.number
+          and b.status = any (case p_to when 'printed' then array['draft', 'approved'] else array['draft', 'approved', 'printed'] end)
+        order by b.number limit 1;
+      if found then
+        return jsonb_build_object('status', 'refused', 'reason',
+          format('workbook %s is still %s: move it to %s first', behind.number, behind.status, p_to));
+      end if;
+    end;
+  end if;
+  if p_to = 'printed' then$n$)
   ) as gates(fn, old_gate, new_gate) loop
     definition := pg_get_functiondef(g.fn::regprocedure);
-    at_gate := strpos(definition, g.old_gate);
-    if at_gate = 0 and strpos(definition, g.new_gate) > 0 then
+    if strpos(definition, g.new_gate) > 0 then
       continue;
     end if;
+    at_gate := strpos(definition, g.old_gate);
     if at_gate = 0 or strpos(substr(definition, at_gate + length(g.old_gate)), g.old_gate) > 0 then
       raise exception 'Expected exactly one v2 family gate in %', g.fn;
     end if;
@@ -115,10 +147,12 @@ $migration$;
 
 -- Approve a v2 draft. A v2 book is published as a draft with its PDF and has no workbook run, so the v1 approval
 -- (approve_workbook_draft, on a run's draft revision) never applies to it. Service-only: the admin route checks the
--- admin and the origin. Refuses anything that is not a v2 draft with a PDF, and a book that has a run.
+-- admin and the origin. Refuses anything that is not a v2 draft with a PDF, a book that has a run, a family that is no
+-- longer in the v2 group (switched off after the book was made), and a book while a lower-numbered book of the child is
+-- still a draft (volume 2 of a split book waits for volume 1).
 create or replace function public.approve_v2_workbook(p_workbook uuid, p_by uuid, p_by_email text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare w record; v_deleting timestamptz; v_at timestamptz := now();
+declare w record; behind record; v_deleting timestamptz; v_at timestamptz := now();
 begin
   if p_workbook is null or p_by is null or p_by_email is null then
     return jsonb_build_object('status', 'refused', 'reason', 'the request is incomplete');
@@ -143,6 +177,15 @@ begin
   if w.pdf_path is null then return jsonb_build_object('status', 'refused', 'reason', 'the workbook has no PDF'); end if;
   if exists (select 1 from public.workbook_runs where draft_id = p_workbook) then
     return jsonb_build_object('status', 'refused', 'reason', 'the workbook has a run: approve its draft on the run page');
+  end if;
+  if not public.is_v2_family(w.parent_id) then
+    return jsonb_build_object('status', 'refused', 'reason',
+      'the family no longer gets v2 workbooks: turn v2 workbooks on for the family to approve this book');
+  end if;
+  select b.number into behind from public.workbooks b
+    where b.child_id = w.child_id and b.number < w.number and b.status = 'draft' order by b.number limit 1;
+  if found then
+    return jsonb_build_object('status', 'refused', 'reason', format('workbook %s is still a draft: approve it first', behind.number));
   end if;
   update public.workbooks set status = 'approved', approved_at = v_at where id = p_workbook;
   insert into public.workbook_audit (parent_id, child_id, workbook_id, actor_id, actor_email, action, detail)

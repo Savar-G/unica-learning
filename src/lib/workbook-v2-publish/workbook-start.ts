@@ -8,7 +8,9 @@
 // attempt's row lock, then the per-child lock (the child's row), the order the claim takes them, it applies startRule,
 // and to write it takes the bank lock of bank_freeze_level last and checks that the sheet came from the level's newest
 // live snapshot. A partial unique index keeps one open start row per child, so the first write wins and a later test
-// never moves the start. A retry after a lost response reads the attempt's decision and never decides again. A freeze
+// never moves the start. A retry after a lost response reads the attempt's decision and never decides again, except a
+// 'not-test-family' decision once the family is in the v2 group (UNI-408): a child placed before the family was switched
+// on is decided again by the same rule, so has-v2-book, has-start, v1-child and v1-card still hold. A freeze
 // that would drop an open start sheet (one its current snapshot holds) is refused. A start on a level that is not live
 // yet (one frozen for the placement test only, UNI-330, until its full workbook freeze) is deferred: the attempt stays
 // undecided, quietly, and a later read of it writes the start once the level is live.
@@ -79,7 +81,7 @@ export type StartCommit =
 
 /** What recordWorkbookStart reads and writes. The Supabase adapter is workbookStartStore (make-book-server.ts). */
 export interface WorkbookStartStore {
-  /** The attempt's stored decision, or null when it has none yet. */
+  /** The attempt's stored decision, or null when it has none yet or it is a 'not-test-family' of a family now in the v2 group. */
   decision(attemptId: string): Promise<StartDecision | null>;
   liveSnapshot(levelId: string): Promise<LiveSnapshot>;
   /** One transaction under the per-child lock: the rule, the row when it says write, and the attempt's decision. */
@@ -134,4 +136,47 @@ export async function recordWorkbookStart(store: WorkbookStartStore, attempt: { 
     if (done.status === "no-sheet") return { status: "refused", problem: sheet ? "The start sheet is not the first sheet of the start topic." : problem };
   }
   return { status: "refused", problem };
+}
+
+/** A finished, claimed attempt of a child as Prepare reads it: its result and its stored start decision. Oldest first. */
+export interface ChildAttempt { id: string; result: Pick<PlacementResult, "status" | "start">; outcome: StartOutcome | null }
+
+/**
+ * UNI-408: what "Prepare next workbook" can start a v2 family's child from when the child has no level in the bank yet.
+ * started: the child has a start row now. v1: the child stays on v1 books (the start rule's v1-child or v1-card, or no
+ * placement test and a v1 book or a saved card): the v1 run starts, as before. none: no v2 start can be made now, and why.
+ */
+export type PlacementStart = { status: "started" } | { status: "v1" } | { status: "none"; problem: string };
+
+const NO_START: Readonly<Record<Exclude<StartOutcome, "written" | "has-start" | "v1-child" | "v1-card">, string>> = {
+  clear: "The child's placement test found no start topic.",
+  "not-test-family": "The family is not in the v2 group.",
+  "has-v2-book": "The child has a v2 book but no level in the bank.",
+};
+
+/**
+ * The child's start for Prepare. A stored 'not-test-family' decision (the child was placed before the family joined the
+ * v2 group) is decided again with the same rule (recordWorkbookStart), so the v1-child, v1-card and has-v2-book
+ * safeguards still hold. An undecided attempt is left to its own read (it may wait for a retake or for its level to go
+ * live). `staysOnV1` is asked only when the child has no finished placement test.
+ */
+export async function placementStart(store: WorkbookStartStore, attempts: readonly ChildAttempt[], staysOnV1: () => Promise<boolean>): Promise<PlacementStart> {
+  const none = (problem: string): PlacementStart => ({ status: "none", problem });
+  const fromOutcome = (outcome: StartOutcome): PlacementStart =>
+    outcome === "written" || outcome === "has-start" ? { status: "started" }
+      : outcome === "v1-child" || outcome === "v1-card" ? { status: "v1" } : none(NO_START[outcome]);
+  if (attempts.some((a) => a.outcome === "v1-child" || a.outcome === "v1-card")) return { status: "v1" };
+  const stale = attempts.find((a) => a.outcome === "not-test-family");
+  if (stale) {
+    const done = await recordWorkbookStart(store, stale);
+    if (done.status === "decided") return fromOutcome(done.outcome);
+    if (done.status === "deferred") return none("The child's start level is not live yet.");
+    if (done.status === "refused") return none(done.problem);
+    return none("The child's placement test is not finished and claimed.");
+  }
+  if (attempts.length === 0) return await staysOnV1() ? { status: "v1" } : none("The child has no finished placement test.");
+  const decided = attempts.filter((a) => a.outcome !== null);
+  if (decided.some((a) => a.outcome === "written" || a.outcome === "has-start")) return { status: "started" };
+  const newest = decided.at(-1)?.outcome;
+  return newest ? fromOutcome(newest) : none("The child's placement start is not written yet.");
 }

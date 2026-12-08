@@ -74,7 +74,16 @@ export type MarkResult =
   | { status: "refused"; reason: string }
   | { status: "not-found" };
 
-/** UNI-408: approving a v2 draft. A refusal names why: not a v2 book, not a draft, no PDF, or a book with a run. */
+/**
+ * UNI-408: approve_v2_workbook's refusal for a family no longer in the v2 group (switched off after its book was made).
+ * The workbook page shows it before the button too.
+ */
+export const V2_FAMILY_LEFT = "the family no longer gets v2 workbooks: turn v2 workbooks on for the family to approve this book";
+
+/**
+ * UNI-408: approving a v2 draft. A refusal names why: not a v2 book, not a draft, no PDF, a book with a run, a family no
+ * longer in the v2 group, or a lower-numbered book of the child still a draft.
+ */
 export type ApproveV2Result =
   | { status: "approved"; workbookId: string; at: string }
   | { status: "refused"; reason: string }
@@ -88,7 +97,10 @@ export interface WorkbookShipStore {
    * the draft's current revision, the workbook is not the draft, or the workbook store refuses it.
    */
   approve(o: { draftId: string; revision: number; workbook: WorkbookInput; actor: ShipActor }): Promise<{ status: "approved"; workbookId: string } | { status: "refused"; reason: string }>;
-  /** Moves a workbook approved -> printed or printed -> shipped, with an audit entry. */
+  /**
+   * Moves a workbook approved -> printed or printed -> shipped, with an audit entry. A v2 book (UNI-408) is refused while a
+   * lower-numbered book of the child is behind it, so a split book goes out in order.
+   */
   mark(o: { workbookId: string; to: "printed" | "shipped"; actor: ShipActor }): Promise<MarkResult>;
   /**
    * UNI-408: moves a v2 book draft -> approved, with the same 'workbook-approved' audit entry as a v1 approval, in one

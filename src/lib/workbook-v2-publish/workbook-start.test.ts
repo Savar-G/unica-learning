@@ -6,7 +6,7 @@ import { levelOrder } from "@/lib/workbook-v2/assemble/position";
 import { FULL_BOOK_SNAPSHOT } from "./full-book";
 import { CHILD, PARENT } from "./publish.fixtures";
 import { memoryWorkbookStartStore, type MemoryWorkbookStartStore } from "./workbook-start-memory";
-import { recordWorkbookStart, START_TRIES, startRule, startSheetOf, type RecordStartResult, type StartFacts, type WorkbookStartStore } from "./workbook-start";
+import { placementStart, recordWorkbookStart, START_TRIES, startRule, startSheetOf, type ChildAttempt, type RecordStartResult, type StartFacts, type WorkbookStartStore } from "./workbook-start";
 
 // Where Workbook 1 starts, once per child (UNI-325, UNI-364): the attempt that finishes first writes the first sheet of
 // its start topic and records that it did; a later test, a v1 family, a Clear and a family outside the test group write
@@ -143,6 +143,43 @@ describe("recordWorkbookStart", () => {
   it("writes nothing for a family outside the v2 test group", async () => {
     expect(outcome(await recordWorkbookStart(store(), attempt(placed("3-7"), CHILD, OTHER_PARENT)))).toBe("not-test-family");
     expect(db.rows).toEqual([]);
+  });
+
+  // UNI-408: a child placed while the family was outside the v2 group is decided again once the family is in it.
+  it("decides a stored 'not-test-family' again once the family joins the v2 group, and writes the start", async () => {
+    const placedEarly = attempt(placed("3-7"), CHILD, OTHER_PARENT);
+    expect(outcome(await recordWorkbookStart(store(), placedEarly))).toBe("not-test-family");
+    // Still outside: the stored decision is final, read back as a retry with no commit.
+    commits = 0;
+    expect(await recordWorkbookStart(store(), placedEarly)).toEqual({ status: "decided", retry: true, committed: false, outcome: "not-test-family" });
+    expect(commits).toBe(0);
+    db.testFamilies.add(OTHER_PARENT);
+    expect(await recordWorkbookStart(store(), placedEarly)).toEqual({ status: "decided", retry: false, committed: true, outcome: "written" });
+    expect(rowsOf()).toEqual([`${LEVEL} ${firstSheetOf("3-7")}`]);
+    // Now final: a later read is a retry of the written decision.
+    expect(await recordWorkbookStart(store(), placedEarly)).toEqual({ status: "decided", retry: true, committed: true, outcome: "written" });
+  });
+
+  it.each<[string, () => void]>([
+    ["has-v2-book", () => db.books.set(CHILD, { v1: 0, v2: 1 })],
+    ["v1-child", () => db.books.set(CHILD, { v1: 2, v2: 0 })],
+    ["v1-card", () => db.savedCards.add(CHILD)],
+  ])("keeps the %s safeguard when a stored 'not-test-family' is decided again", async (reason, given) => {
+    const placedEarly = attempt(placed("3-7"), CHILD, OTHER_PARENT);
+    await recordWorkbookStart(store(), placedEarly);
+    given();
+    db.testFamilies.add(OTHER_PARENT);
+    expect(outcome(await recordWorkbookStart(store(), placedEarly))).toBe(reason);
+    expect(db.rows).toEqual([]);
+  });
+
+  it("decides no other stored decision again when the family joins the v2 group", async () => {
+    const clear = attempt(CLEAR, CHILD, OTHER_PARENT);
+    await recordWorkbookStart(store(), clear);
+    db.testFamilies.add(OTHER_PARENT);
+    commits = 0;
+    expect(await recordWorkbookStart(store(), clear)).toEqual({ status: "decided", retry: true, committed: false, outcome: "clear" });
+    expect(commits).toBe(0);
   });
 
   it("writes nothing for a Clear and reads no snapshot", async () => {
@@ -299,5 +336,53 @@ describe("recordWorkbookStart", () => {
       expect(db.setStatus(LEVEL, "retired")).toEqual({ ok: true });
       expect(await db.liveSnapshot(LEVEL)).toEqual({ ok: false, problem: "The child's level has no live snapshot.", notLive: true });
     });
+  });
+});
+
+// UNI-408: "Prepare next workbook" for a v2 family's child with no level in the bank: a child placed before the family
+// joined the v2 group gets its start now; a child that stays on v1 keeps the v1 run; any other child gets why not.
+describe("placementStart", () => {
+  let db: MemoryWorkbookStartStore;
+  beforeEach(() => {
+    db = memoryWorkbookStartStore();
+    db.snapshots.set(LEVEL, [levelSnapshot(LEVEL)]);
+    db.live.add(LEVEL);
+  });
+  const finished = async (id: string, result: Result): Promise<ChildAttempt> => {
+    db.attempts.set(id, { completed: true, childId: CHILD, parentId: PARENT, result, decision: null });
+    await recordWorkbookStart(db, { id, result });
+    return { id, result, outcome: db.attempts.get(id)?.decision?.outcome ?? null };
+  };
+  const noV1 = async () => false;
+
+  it("writes the start of a child placed before the family joined the v2 group", async () => {
+    const early = await finished("early", placed("3-7"));
+    expect(early.outcome).toBe("not-test-family");
+    db.testFamilies.add(PARENT);
+    expect(await placementStart(db, [early], noV1)).toEqual({ status: "started" });
+    expect(db.rows.map((r) => r.startSheetId)).toEqual([firstSheetOf("3-7")]);
+  });
+
+  it("keeps a v1 child and a saved v1 card on v1, and says why when no start can be made", async () => {
+    const early = await finished("early", placed("3-7"));
+    db.testFamilies.add(PARENT);
+    db.savedCards.add(CHILD);
+    expect(await placementStart(db, [early], noV1)).toEqual({ status: "v1" });
+    db.savedCards.delete(CHILD);
+    // Not live yet: nothing is decided and nothing is written.
+    db.attempts.get("early")!.decision = { committed: false, outcome: "not-test-family" };
+    db.live.delete(LEVEL);
+    expect(await placementStart(db, [early], noV1)).toEqual({ status: "none", problem: "The child's start level is not live yet." });
+    expect(db.rows).toEqual([]);
+  });
+
+  it("asks about v1 only with no finished placement test, and reads the other decisions as they are", async () => {
+    expect(await placementStart(db, [], async () => true)).toEqual({ status: "v1" });
+    expect(await placementStart(db, [], noV1)).toEqual({ status: "none", problem: "The child has no finished placement test." });
+    db.testFamilies.add(PARENT);
+    const clear = await finished("clear", CLEAR);
+    expect(await placementStart(db, [clear], noV1)).toEqual({ status: "none", problem: "The child's placement test found no start topic." });
+    expect(await placementStart(db, [{ id: "waiting", result: placed("3-7"), outcome: null }], noV1)).toEqual({ status: "none", problem: "The child's placement start is not written yet." });
+    expect(await placementStart(db, [clear, { id: "v1", result: placed("3-7"), outcome: "v1-child" }], noV1)).toEqual({ status: "v1" });
   });
 });

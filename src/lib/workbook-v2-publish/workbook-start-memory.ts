@@ -2,7 +2,8 @@
 // runs to its end without an await, as one transaction under the per-child and bank locks; at most one open start row per
 // child; the attempt's decision is stored with the row and read back by a retry; and a freeze that drops an open start
 // sheet of its level is refused (bank_snapshot_keeps_open_starts), and so is taking a level an open start depends on out
-// of live (bank_level_keeps_open_starts). Tests use it through the WorkbookStartStore seam.
+// of live (bank_level_keeps_open_starts). A stored 'not-test-family' decision is decided again once the family is in the
+// v2 group (UNI-408). Tests use it through the WorkbookStartStore seam.
 import type { PlacementResult } from "@/lib/assessment-v2";
 import { hashOf } from "@/lib/workbook-v2-bank/snapshot-items";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
@@ -49,6 +50,8 @@ export function memoryWorkbookStartStore(): MemoryWorkbookStartStore {
   const snapshots = new Map<string, Record<string, unknown>[]>();
   const live = new Set<string>();
   const newest = (levelId: string) => snapshots.get(levelId)?.at(-1);
+  // UNI-408: a 'not-test-family' decision is decided again once the family is in the v2 group; every other one is final.
+  const stale = (attempt: MemoryStartAttempt) => attempt.decision?.outcome === "not-test-family" && !!attempt.parentId && testFamilies.has(attempt.parentId);
   const decide = (attempt: MemoryStartAttempt, outcome: StartOutcome): StartCommit => {
     attempt.decision = { committed: outcome === "written", outcome };
     return { status: "decided", already: false, ...attempt.decision };
@@ -58,8 +61,9 @@ export function memoryWorkbookStartStore(): MemoryWorkbookStartStore {
     attempts, testFamilies, books, savedCards, rows, snapshots, live,
 
     async decision(attemptId) {
-      const decision = attempts.get(attemptId)?.decision;
-      return decision ? { ...decision } : null;
+      const attempt = attempts.get(attemptId);
+      if (!attempt?.decision || stale(attempt)) return null;
+      return { ...attempt.decision };
     },
 
     async liveSnapshot(levelId) {
@@ -72,7 +76,7 @@ export function memoryWorkbookStartStore(): MemoryWorkbookStartStore {
     async commit(attemptId, sheet) {
       const attempt = attempts.get(attemptId);
       if (!attempt || !attempt.completed || !attempt.childId || !attempt.parentId || !attempt.result) return { status: "not-ready" };
-      if (attempt.decision) return { status: "decided", already: true, ...attempt.decision };
+      if (attempt.decision && !stale(attempt)) return { status: "decided", already: true, ...attempt.decision };
       const { childId, parentId, result } = attempt;
       const own = books.get(childId) ?? { v1: 0, v2: 0 };
       const skip = startRule({

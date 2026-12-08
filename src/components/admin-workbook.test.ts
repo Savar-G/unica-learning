@@ -5,6 +5,7 @@ import type { WorkbookDetail } from "@/lib/admin-store";
 import type { Workbook, WorkbookStatus } from "@/lib/workbook-content";
 import { V2Tag } from "@/components/admin";
 import { PrintAndShip } from "@/components/admin-workbook";
+import { V2Family } from "@/components/v2-family";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
@@ -26,7 +27,7 @@ function detail(o: { status?: WorkbookStatus; runId?: string | null; pdf?: boole
   return { workbook, delivery: null, deliveryZone: "America/Toronto", child: null, images: {}, audit: [], runId: o.runId ?? null, firstShipped: false } as unknown as WorkbookDetail;
 }
 const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
-const render = (d: WorkbookDetail, generator: "v1" | "v2") => renderToStaticMarkup(createElement(PrintAndShip, { detail: d, generator, child: "Vera" }));
+const render = (d: WorkbookDetail, generator: "v1" | "v2", v2Family = true) => renderToStaticMarkup(createElement(PrintAndShip, { detail: d, generator, child: "Vera", v2Family }));
 
 describe("print and ship for a v2 book", () => {
   it("approves a v2 draft on this page, after its PDF is checked", () => {
@@ -34,6 +35,15 @@ describe("print and ship for a v2 book", () => {
     expect(t).toContain("This v2 book is a draft. Open the PDF and check it, then approve it for print.");
     expect(t).toContain("Approve for print");
     expect(t).not.toContain("Open the draft");
+  });
+
+  // UNI-408 review: a family switched off the v2 group after its book was made cannot approve it (approve_v2_workbook
+  // refuses it too): the step says why and leads to the family's v2 switch.
+  it("says why a v2 draft cannot be approved once the family is no longer in the v2 group, with no button", () => {
+    const h = render(detail(), "v2", false);
+    expect(text(h)).toContain("This v2 book is a draft, and it cannot be approved: the family no longer gets v2 workbooks: turn v2 workbooks on for the family to approve this book.");
+    expect(text(h)).not.toContain("Approve for print");
+    expect(h).toContain(`href="/admin/parents/${PARENT}#v2-workbooks"`);
   });
 
   it("offers no approval for a v2 draft without its PDF, nor for a v1 draft, which leads to its run", () => {
@@ -53,5 +63,13 @@ describe("print and ship for a v2 book", () => {
   it("tags a family that gets v2 workbooks, and no other", () => {
     expect(text(renderToStaticMarkup(createElement(V2Tag, { v2: true })))).toContain("v2");
     expect(renderToStaticMarkup(createElement(V2Tag, { v2: false }))).toBe("");
+  });
+
+  it("says on the family's v2 switch that a listed test family still stays out of every number", () => {
+    const state = (listed: boolean, test: boolean) => text(renderToStaticMarkup(createElement(V2Family, { parentId: PARENT, listed, test })));
+    expect(state(true, true)).toContain("It is also a test family, so it stays hidden and out of every number");
+    expect(state(true, true)).not.toContain("every number counts it");
+    expect(state(true, false)).toContain("It is still a real family: every number counts it.");
+    expect(state(false, true)).toContain("Off, but this is a test family");
   });
 });

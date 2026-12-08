@@ -24,23 +24,40 @@ export async function isV2Family(db: SupabaseClient<Database>, parentId: string,
   return data;
 }
 
-/** The parent ids in the v2 group's own list (not the test families), at most `max`; more than `max` is a fault. */
-export async function listedV2Families(db: SupabaseClient<Database>, max: number): Promise<string[]> {
-  const { data, error, count } = await untyped(db).from(V2_FAMILIES_TABLE).select("parent_id", { count: "exact" }).order("parent_id").limit(max);
-  if (error || !Array.isArray(data)) throw new Error("v2 families read");
-  if ((count ?? 0) > data.length) throw new Error("v2 families read: more families than one read takes");
-  return data.map((row: unknown) => {
-    const id = (row as { parent_id?: unknown } | null)?.parent_id;
-    if (typeof id !== "string") throw new Error("v2 families read: unexpected row");
-    return id;
-  });
+/** Rows per page of a family list (PostgREST answers at most 1,000), and the most pages one read takes. */
+export const FAMILIES_PAGE = 1000;
+export const FAMILY_PAGES_MAX = 100;
+
+/** Every parent id of one family list, read in pages by parent id: the whole list, never a silent cut. */
+async function allParentIds(db: SupabaseClient<Database>, table: "test_accounts" | typeof V2_FAMILIES_TABLE): Promise<string[]> {
+  const ids: string[] = [];
+  for (let page = 0, after: string | null = null; ; page++) {
+    if (page >= FAMILY_PAGES_MAX) throw new Error("v2 families read: more families than the read takes");
+    let query = untyped(db).from(table).select("parent_id");
+    if (after !== null) query = query.gt("parent_id", after);
+    const { data, error } = await query.order("parent_id").limit(FAMILIES_PAGE);
+    if (error || !Array.isArray(data)) throw new Error("v2 families read");
+    for (const row of data as unknown[]) {
+      const id = (row as { parent_id?: unknown } | null)?.parent_id;
+      if (typeof id !== "string") throw new Error("v2 families read: unexpected row");
+      ids.push(id);
+    }
+    if (data.length < FAMILIES_PAGE) return ids;
+    after = ids[ids.length - 1];
+  }
+}
+
+/** The parent ids of the whole v2 group (public.is_v2_family): the test families and the v2 list, once each. Service key. */
+export async function v2GroupParentIds(db: SupabaseClient<Database>): Promise<string[]> {
+  const [tests, listed] = await Promise.all([allParentIds(db, "test_accounts"), allParentIds(db, V2_FAMILIES_TABLE)]);
+  return [...new Set([...tests, ...listed])];
 }
 
 /** Whether the family is on the v2 group's own list. Read with the admin's session (an admin-only policy). */
 export async function onV2List(db: SupabaseClient<Database>, parentId: string): Promise<boolean> {
   const { data, error } = await untyped(db).from(V2_FAMILIES_TABLE).select("parent_id").eq("parent_id", parentId).maybeSingle();
   if (error) throw new Error(`v2 family read: ${error.message}`);
-  if (data !== null && (data as { parent_id?: unknown }).parent_id !== parentId) throw new Error("v2 family read: unexpected row");
+  if (data !== null && String((data as { parent_id?: unknown }).parent_id).toLowerCase() !== parentId.toLowerCase()) throw new Error("v2 family read: unexpected row");
   return data !== null;
 }
 
