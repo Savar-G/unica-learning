@@ -7,15 +7,16 @@ import { twoBoxAnsweredOf } from "./replay";
 import {
   ARROW_STEP, BOX_NAMES, BOX_RULES, MAX_BOX_DIGITS, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, applyPadKey, boxHintVisible, doneDots, emptyBoxes,
   PARENT_QUESTION_COUNT, endHeading, goalQuestionText, isTwoBox, moveFocus, parentEyebrow, pressBox, progressLabel, serverBoxes,
-  type AnswerForm, type Boxes, type PadKey,
+  type NumericAnswerForm as AnswerForm, type Boxes, type PadKey,
 } from "./test-screen";
 import { GOAL_QUESTIONS } from "@/lib/child-goals";
 
-const FORMS: readonly AnswerForm[] = ["number", "fraction", "quotient_remainder"];
-const KEYS: Record<AnswerForm, QuestionAnswer> = {
+const FORMS = ["number", "fraction", "quotient_remainder", "mixed_number"] as const;
+const KEYS: Record<(typeof FORMS)[number], QuestionAnswer> = {
   number: { levelId: "l", topicId: "3-1", form: "number", boxes: ["1"], lowestTerms: false },
   fraction: { levelId: "l", topicId: "3-1", form: "fraction", boxes: ["1", "2"], lowestTerms: false },
   quotient_remainder: { levelId: "l", topicId: "3-1", form: "quotient_remainder", boxes: ["3", "1"], lowestTerms: false },
+  mixed_number: { levelId: "l", topicId: "3-1", form: "mixed_number", boxes: ["2", "1", "4"], lowestTerms: true },
 };
 
 /** The boxes after typing each box's keys in turn, moving to the next box between them, as the pad and keyboard do. */
@@ -32,7 +33,7 @@ const keys = (text: string): PadKey[] => [...text].map((c) => c as PadKey);
 describe("the answer pad (D13)", () => {
   // Keystrokes -> what the box shows -> whether Submit is on -> what the marking stores. The reviewer's rows are ".", "-.",
   // "1.2" in an integer box and the keyboard's infix "1-2".
-  it.each<[AnswerForm, string[], string[], boolean, string[] | null]>([
+  it.each<[(typeof FORMS)[number], string[], string[], boolean, string[] | null]>([
     ["number", [""], [""], false, null],
     ["number", ["."], ["."], false, null],
     ["number", ["-"], ["-"], false, null],
@@ -60,6 +61,9 @@ describe("the answer pad (D13)", () => {
     ["quotient_remainder", ["7", "-"], ["7", ""], false, null],
     ["quotient_remainder", ["1.", "2."], ["1", "2"], true, ["1", "2"]],
     ["quotient_remainder", ["7", ""], ["7", ""], false, null],
+    ["mixed_number", ["2", "1", "4"], ["2", "1", "4"], true, ["2", "1", "4"]],
+    ["mixed_number", ["-2", ".2", "8"], ["2", "2", "8"], true, ["2", "2", "8"]],
+    ["mixed_number", ["2", "4", "4"], ["2", "4", "4"], false, null],
   ])("%s %j shows %j, Submit %s, stores %j", (form, typed, shown, ready, stored) => {
     const boxes = typeBoxes(form, typed.map(keys));
     expect(boxes.values).toEqual(shown);
@@ -76,7 +80,7 @@ describe("the answer pad (D13)", () => {
 
   it("lets Submit on exactly when the marking accepts the boxes, keeps only typed characters, and never adds a digit", () => {
     const presses = fc.array(fc.constantFrom<PadKey>(...PAD_KEYS), { maxLength: 14 });
-    fc.assert(fc.property(fc.constantFrom(...FORMS), fc.tuple(presses, presses), (form, perBox) => {
+    fc.assert(fc.property(fc.constantFrom(...FORMS), fc.tuple(presses, presses, presses), (form, perBox) => {
       const typed = perBox.slice(0, BOX_NAMES[form].length);
       const boxes = typeBoxes(form, typed);
       expect(answerReady(boxes)).toBe(markAnswerV2(serverBoxes(boxes.values), KEYS[form]).ok);
@@ -123,7 +127,7 @@ describe("what the question screen says", () => {
   });
 
   it("counts the attempt's answered two-box questions from the stored answers and the pinned forms, with one-box questions between (D7)", () => {
-    const forms: AnswerForm[] = ["number", "fraction", "number", "number", "quotient_remainder", "number", "fraction", "number", "quotient_remainder", "number"];
+    const forms = ["number", "fraction", "number", "number", "quotient_remainder", "number", "fraction", "number", "quotient_remainder", "number"] as const;
     const read = { answers: Object.fromEntries(forms.map((form, i) => [`q${i}`, { ...KEYS[form] }])) };
     const rows = forms.map((_, i) => ({ questionId: `q${i}` }));
     const counts = rows.map((_, n) => twoBoxAnsweredOf(read, rows.slice(0, n)));

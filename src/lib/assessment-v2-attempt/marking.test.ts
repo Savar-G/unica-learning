@@ -99,3 +99,89 @@ describe("markAnswerV2: quotient and remainder", () => {
     }));
   });
 });
+
+describe("markAnswerV2: mixed number", () => {
+  const boxes = ["2", "1", "4"];
+  it.each([
+    [["02", "01", "04"], true, true, true, ["2", "1", "4"]],
+    [["2", "2", "8"], true, true, false, ["2", "2", "8"]],
+    [["2", "2", "8"], false, true, false, ["2", "2", "8"]],
+    [["3", "1", "4"], false, false, true, ["3", "1", "4"]],
+    [["2", "3", "8"], true, false, true, ["2", "3", "8"]],
+  ])("tracks value and form for %j with lowest terms %s", (answer, lowestTerms, valueRight, formRight, normalized) => {
+    expect(markAnswerV2(answer, key("mixed_number", boxes, lowestTerms))).toEqual({
+      ok: true, right: valueRight && (!lowestTerms || formRight), valueRight, formRight, normalized,
+    });
+  });
+
+  it.each([["2", "1"], ["2", "1", "0"], ["2", "0", "4"], ["2", "4", "4"], ["2", "5", "4"], ["-2", "1", "4"], ["2", "1.0", "4"]].map((answer) => [answer]))("refuses invalid boxes %j", (answer) => {
+    expect(markAnswerV2(answer, key("mixed_number", boxes)).ok).toBe(false);
+  });
+});
+
+describe("markAnswerV2: systems of equations", () => {
+  it("compares both coordinates exactly and in order", () => {
+    const answer = key("solution_pair", ["-2", "1/2"]);
+    expect(markAnswerV2(["-02", "0.5"], answer)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2(["1/2", "-2"], answer)).toMatchObject({ ok: true, right: false });
+    expect(markAnswerV2(["-2", "1/0"], answer).ok).toBe(false);
+  });
+
+  it("normalizes signed bottoms and leading zeros, and refuses a zero bottom", () => {
+    const answer = key("solution_pair", ["-1/3", "1"]);
+    expect(markAnswerV2(["1/-3", "01/01"], answer)).toMatchObject({ ok: true, right: true, normalized: ["-1/3", "1"] });
+    expect(markAnswerV2(["-1/-3", "003"], answer)).toMatchObject({ ok: true, right: false, normalized: ["1/3", "3"] });
+    expect(markAnswerV2(["1/-0", "1"], answer).ok).toBe(false);
+  });
+
+  it("requires and marks all three coordinates", () => {
+    const answer = key("solution_triple", ["1", "2", "3"]);
+    expect(markAnswerV2(["1", "2", "3"], answer)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2(["1", "2", "4"], answer)).toMatchObject({ ok: true, right: false });
+    expect(markAnswerV2(["1", "2"], answer).ok).toBe(false);
+  });
+});
+
+describe("markAnswerV2: algebraic expressions", () => {
+  it("checks that an equivalent polynomial is collected", () => {
+    const answer = key("collected_polynomial", ["3x^2+2x"]);
+    expect(markAnswerV2(["2x+3x^2"], answer)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2(["x^2+2x^2+2x"], answer)).toMatchObject({ ok: true, right: false });
+  });
+
+  it("credits a collected answer with decimal coefficients", () => {
+    const answer = key("collected_polynomial", ["1/2x+1"]);
+    expect(markAnswerV2(["0.5x+1"], answer)).toMatchObject({ ok: true, right: true, normalized: ["0.5x+1"] });
+    expect(markAnswerV2(["0.25x+0.25x+1"], answer)).toMatchObject({ ok: true, right: false });
+    expect(markAnswerV2(["1.2.3x+1"], answer)).toMatchObject({ ok: true, right: false });
+  });
+
+  it("refuses an expression with an unpaired surrogate", () => {
+    expect(markAnswerV2(["0.5x+1\uD800"], key("collected_polynomial", ["1/2x+1"]))).toMatchObject({ ok: false });
+    expect(markAnswerV2(["2(x+1)\uDC00"], key("complete_factorization", ["2(x+1)"]))).toMatchObject({ ok: false });
+  });
+
+  it("marks an unreduced factor wrong and keeps equivalent factor orders right", () => {
+    const answer = key("complete_factorization", ["2(x+1)"]);
+    expect(markAnswerV2(["2(x+2/2)"], answer)).toMatchObject({ ok: true, right: false });
+    expect(markAnswerV2(["2(1+x)"], answer)).toMatchObject({ ok: true, right: true });
+  });
+
+  it("accepts reordered factors and requires a factorization", () => {
+    const answer = key("complete_factorization", ["(x+2)(x+3)"]);
+    expect(markAnswerV2(["(x+3)(x+2)"], answer)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2(["x^2+5x+6"], answer)).toMatchObject({ ok: true, right: false });
+  });
+
+  it("refuses reducible bracket keys and accepts primitive factors", () => {
+    const bad = key("complete_factorization", ["2(x^2-1)"]);
+    expect(markAnswerV2(["2(x-1)(x+1)"], bad)).toMatchObject({ ok: false });
+    const complete = key("complete_factorization", ["2(x-1)(x+1)"]);
+    expect(markAnswerV2(["2(x-1)(x+1)"], complete)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2(["2(x^2-1)"], complete)).toMatchObject({ ok: true, right: false });
+    const irreducible = key("complete_factorization", ["2(x^2+1)"]);
+    expect(markAnswerV2(["2(x^2+1)"], irreducible)).toMatchObject({ ok: true, right: true });
+    const linear = key("complete_factorization", ["2(x+1)"]);
+    expect(markAnswerV2(["2(x+1)"], linear)).toMatchObject({ ok: true, right: true });
+  });
+});

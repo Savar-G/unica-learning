@@ -6,6 +6,7 @@ import { boxesProblem } from "./marking";
 import type { PublicQuestionV2 } from "./types";
 
 export type AnswerForm = PublicQuestionV2["form"];
+export type NumericAnswerForm = Exclude<AnswerForm, "collected_polynomial" | "complete_factorization">;
 export type PadKey = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "-" | "del";
 
 /** The pad, in the order it is drawn: digits, then the decimal point, minus and delete. Submit sits after them. */
@@ -14,8 +15,13 @@ export const PAD_KEYS: readonly PadKey[] = ["1", "2", "3", "4", "5", "6", "7", "
 /** What each box of an answer form is called on screen and to a screen reader. */
 export const BOX_NAMES: Readonly<Record<AnswerForm, readonly string[]>> = {
   number: ["answer"],
+  collected_polynomial: ["collected expression"],
+  complete_factorization: ["complete factorization"],
   fraction: ["top number", "bottom number"],
   quotient_remainder: ["quotient", "remainder"],
+  mixed_number: ["whole number", "numerator", "denominator"],
+  solution_pair: ["x", "y"],
+  solution_triple: ["x", "y", "z"],
 };
 
 /** The most digits one box takes. */
@@ -29,10 +35,13 @@ export interface BoxRule { decimal: boolean; minus: boolean }
  * one-box number has a decimal point, and the remainder has no minus. The marking accepts a negative bottom number (it
  * marks 3/−4, and lowest terms need a positive one), so the bottom box keeps its minus.
  */
-export const BOX_RULES: Readonly<Record<AnswerForm, readonly BoxRule[]>> = {
+export const BOX_RULES: Readonly<Record<NumericAnswerForm, readonly BoxRule[]>> = {
   number: [{ decimal: true, minus: true }],
   fraction: [{ decimal: false, minus: true }, { decimal: false, minus: true }],
   quotient_remainder: [{ decimal: false, minus: true }, { decimal: false, minus: false }],
+  mixed_number: Array.from({ length: 3 }, () => ({ decimal: false, minus: false })),
+  solution_pair: [{ decimal: true, minus: true }, { decimal: true, minus: true }],
+  solution_triple: Array.from({ length: 3 }, () => ({ decimal: true, minus: true })),
 };
 
 /** Whether a pad key does anything in a box with this rule: the decimal point and minus are off where the form has none. */
@@ -55,9 +64,9 @@ export function applyPadKey(value: string, key: PadKey, rule: BoxRule = BOX_RULE
 }
 
 /** The boxes of the question on screen, its answer form, and the box that takes the next key. */
-export interface Boxes { form: AnswerForm; focus: number; values: string[] }
+export interface Boxes { form: NumericAnswerForm; focus: number; values: string[] }
 
-export const emptyBoxes = (form: AnswerForm): Boxes => ({ form, focus: 0, values: BOX_NAMES[form].map(() => "") });
+export const emptyBoxes = (form: NumericAnswerForm): Boxes => ({ form, focus: 0, values: BOX_NAMES[form].map(() => "") });
 /** The rule of the box that takes the next key. */
 export const focusRule = (boxes: Boxes): BoxRule => BOX_RULES[boxes.form][boxes.focus] ?? BOX_RULES.number[0];
 export const pressBox = (boxes: Boxes, key: PadKey): Boxes => ({
@@ -69,7 +78,8 @@ export const moveFocus = (boxes: Boxes, step: 1 | -1): Boxes => ({ ...boxes, foc
 export const focusBox = (boxes: Boxes, focus: number): Boxes => (boxes.focus === focus ? boxes : { ...boxes, focus });
 
 /** The boxes as the server marks them: a trailing decimal point ("3.") is dropped. */
-export const serverBoxes = (values: readonly string[]): string[] => values.map((v) => v.replace(/\.$/, ""));
+export const serverBoxes = (values: readonly string[], form?: AnswerForm): string[] =>
+  form === "collected_polynomial" || form === "complete_factorization" ? [...values] : values.map((v) => v.replace(/\.$/, ""));
 
 /** Submit is allowed only when the marking of the form accepts the boxes: a lone ".", "-" or "-." never counts (D5, D13). */
 export const answerReady = (boxes: Boxes): boolean => boxesProblem(boxes.form, serverBoxes(boxes.values)) === null;
@@ -77,7 +87,7 @@ export const answerReady = (boxes: Boxes): boolean => boxesProblem(boxes.form, s
 /** Why Submit stays off although every box holds a digit (a bottom number of 0), in the marking's own words; else null. */
 export const answerProblem = (boxes: Boxes): string | null => (boxes.values.every((v) => /\d/.test(v)) ? boxesProblem(boxes.form, serverBoxes(boxes.values)) : null);
 
-/** On a two-box question every arrow key switches boxes, except while focus is in a text field: down or right to the next, up or left to the previous (D6). */
+/** On a question with multiple boxes, down or right goes to the next box and up or left goes to the previous one (D6). */
 export const ARROW_STEP: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
 
 export const isTwoBox = (form: AnswerForm): boolean => BOX_NAMES[form].length === 2;
