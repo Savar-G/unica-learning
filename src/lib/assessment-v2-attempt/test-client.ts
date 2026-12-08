@@ -1,6 +1,7 @@
 // The browser side of the v2 attempt routes (UNI-321): start, read, answer, the facts warm-up, "email me a link to finish
 // later" and the parent's report preview and account save (UNI-345). Every request has a time limit. Saves are never
 // retried automatically: a failure goes back to the screen. No server imports: safe for the browser and for tests.
+import type { PlacementStatus } from "@/lib/assessment-v2";
 import type { ChildGoals } from "@/lib/child-goals";
 import type { V2PreviewInput } from "@/lib/assessment-v2-report/view";
 import type { ClaimV2ErrorCode } from "./claim";
@@ -32,8 +33,16 @@ export type StartReply = InProgressView & { token: string };
  */
 export type ResumeOpening =
   | { kind: "test"; attemptId: string; token: string | null; view: InProgressView }
-  | { kind: "end"; attemptId: string; token: string | null }
+  | { kind: "end"; attemptId: string; token: string | null; finished: FinishedTest }
   | { kind: "tab"; attemptId: string };
+
+/**
+ * A finished test as the launch funnel counts it (UNI-332): its status and how many placement questions it asked. Both
+ * are already in the finished attempt's reply (AttemptV2View); never a grade, level or name.
+ */
+export interface FinishedTest { status: PlacementStatus; answeredCount: number }
+
+export const finishedTestOf = (view: Extract<AttemptV2View, { status: "completed" }>): FinishedTest => ({ status: view.result.status, answeredCount: view.answeredCount });
 
 /**
  * `signal` replaces the time limit with the caller's own; `cancel` ends the request early and keeps the time limit.

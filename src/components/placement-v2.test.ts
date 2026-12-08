@@ -8,8 +8,10 @@ import type { RunningFactsV2View } from "@/lib/assessment-v2-attempt/facts-step"
 import type { ResumeOpening } from "@/lib/assessment-v2-attempt/test-client";
 import { goalOptionLabel, isTwoBox } from "@/lib/assessment-v2-attempt/test-screen";
 import type { AttemptV2View, PublicQuestionV2 } from "@/lib/assessment-v2-attempt/types";
+import { placementFunnel, PLACEMENT_FUNNEL_EVENTS } from "@/lib/assessment-v2-attempt/funnel";
 import { OPEN_FAILED, PlacementTestV2, SAVE_FAILED, TAB_NOT_KEPT, type PlacementTestProps } from "@/components/placement-v2";
 import { childChoiceLabels, preselectedChild, REPORT_READ_FAILED } from "@/components/placement-v2-parent";
+import { PlacementFlaggedOnce } from "@/components/placement-funnel-flagged";
 import { FACTS_READ_BACKOFF_MS, FACTS_RECOVERY_LIMIT_MS } from "./placement-v2-facts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -19,6 +21,10 @@ vi.mock("@/lib/supabase-browser", () => ({ browserClient: () => ({ auth }) }));
 
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: nav.push }) }));
+
+/** Every track() call; the consent gate behind it has its own tests (analytics.test.ts). */
+const tracked = vi.hoisted(() => vi.fn<(event: string, props?: Record<string, unknown>) => void>());
+vi.mock("@/lib/track", () => ({ track: tracked }));
 
 const ID = "11111111-2222-4333-8444-555555555555";
 const TOKEN = "t".repeat(43);
@@ -35,6 +41,8 @@ const asking = (n: number, form: Form = "number", twoBoxAnswered = 0): InProgres
 });
 const finished = { status: "completed", attemptId: ID, grade: 5, answeredCount: 20, completedAt: "2026-12-04T18:00:00.000Z", result: {} } as unknown as AttemptV2View;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+/** A finished test as the server's End opening carries it (UNI-332): the status and the question count only. */
+const FINISHED = { status: "placed", answeredCount: 20 } as const;
 
 interface Call { url: string; method: string; body: unknown; auth: string | null; signal?: AbortSignal | null }
 let calls: Call[];
@@ -152,6 +160,8 @@ async function startTest(options?: Parameters<typeof startWarmup>[0]) {
 
 beforeEach(() => {
   nav.push.mockReset();
+  tracked.mockReset();
+  placementFunnel.reset();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   localStorage.clear();
   sessionStorage.clear();
@@ -1382,7 +1392,7 @@ describe("the end", () => {
   });
 
   it("celebrates without a name when this device has none", async () => {
-    await resume({ kind: "end", attemptId: ID, token: TOKEN });
+    await resume({ kind: "end", attemptId: ID, token: TOKEN, finished: FINISHED });
     expect(host.querySelector(".pv2-end-title")?.textContent).toBe("Great job. You did it!");
   });
 });
@@ -1854,7 +1864,7 @@ describe("the parent after the test (UNI-345)", () => {
 
   it("asks for the child's first name on a new device", async () => {
     window.history.replaceState(null, "", `/start/resume?attempt=${ID}&token=${TOKEN}`);
-    await resume({ kind: "end", attemptId: ID, token: TOKEN });
+    await resume({ kind: "end", attemptId: ID, token: TOKEN, finished: FINISHED });
     expect(host.querySelector('[data-part="parent-details"] h2')?.textContent).toBe("Where should we send your child's placement report?");
     await signIn();
     expect(heading()).toBeUndefined();
@@ -1921,7 +1931,7 @@ describe("the parent after the test (UNI-345)", () => {
   // D11: a signed-in parent's own attempt already belongs to the child, so there is no card and no claim.
   it("offers a signed-in parent's own finished attempt only its report, with no email card and no claim", async () => {
     localStorage.setItem(localChildNameKey(ID), "Asha");
-    await resume({ kind: "end", attemptId: ID, token: null });
+    await resume({ kind: "end", attemptId: ID, token: null, finished: FINISHED });
     expect(host.querySelector('[data-part="parent-details"]')).toBeNull();
     expect(host.querySelector('input[type="email"]')).toBeNull();
     const card = host.querySelector('[data-part="parent-report"]')!;
@@ -1955,5 +1965,250 @@ describe("the save screen's child chooser (UNI-345)", () => {
     // A same-name child queued for deletion still makes the name ambiguous: the parent chooses explicitly.
     expect(preselectedChild([{ ...kai, unavailable: true }, child("kai-2", " kai ", "2026-09-03T12:00:00Z")], "Kai")).toBe("");
     expect(preselectedChild([], "Kai")).toBe("new");
+  });
+});
+
+describe("the launch funnel (UNI-332)", () => {
+  const FUNNEL = new Set<string>(Object.values(PLACEMENT_FUNNEL_EVENTS));
+  /** The funnel events sent, in order, with their props. */
+  const funnel = () => tracked.mock.calls.filter(([event]) => FUNNEL.has(event)).map(([event, props]) => [event, props]);
+  const done = (status: "placed" | "early-sign" | "clear", answeredCount = 20) =>
+    ({ status: "completed", attemptId: ID, grade: 5, answeredCount, completedAt: "2026-12-04T18:00:00.000Z", result: { status, start: null } }) as unknown as AttemptV2View;
+  const emailInput = () => host.querySelector<HTMLInputElement>('input[type="email"]')!;
+  const codeInput = () => host.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')!;
+  const select = () => host.querySelector<HTMLSelectElement>("select")!;
+  const choose = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select(), value);
+    select().dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const answer = async () => {
+    await press("5");
+    await act(async () => submit().click());
+  };
+
+  /** No funnel event names the parent's email, the child's name or grade, the attempt or its token. */
+  function expectNoPersonalData() {
+    const sent = JSON.stringify(funnel());
+    for (const secret of ["parent@example.com", "Parent@example.com", "Asha", "grade", ID, TOKEN, "BC", "British Columbia", "catch_up", "level"]) {
+      expect(sent).not.toContain(secret);
+    }
+    for (const [, props] of funnel()) {
+      expect(Object.keys(props ?? {}).every((key) => ["channel", "status", "count", "src"].includes(key))).toBe(true);
+      expect(Object.values(props ?? {})).not.toContain(5);
+    }
+  }
+
+  it.each([
+    { phone: false, channel: "computer" },
+    { phone: true, channel: "phone" },
+  ])("sends each event once from Start to the saved report on a $channel", async ({ phone, channel }) => {
+    await startTest({ phone });
+    expect(funnel()).toEqual([["placement_test_started", { channel }]]);
+    answers.push(() => json(done("early-sign", 20)));
+    await answer();
+    expect(host.querySelector(".pv2-end-title")).not.toBeNull();
+    expect(funnel()).toEqual([
+      ["placement_test_started", { channel }],
+      ["placement_test_finished", { channel, status: "early-sign" }],
+      ["placement_questions_asked", { channel, count: 20 }],
+      ["placement_early_sign", { channel }],
+    ]);
+    await type(emailInput(), "Parent@example.com");
+    await click(/Email me a code/);
+    expect(funnel().at(-1)).toEqual(["placement_email_entered", { channel, src: "code" }]);
+    // A second code, a wrong code and another address are still one email entered.
+    await click(/Use a different email/);
+    await type(emailInput(), "parent@example.com");
+    await click(/Email me a code/);
+    await type(codeInput(), "123456");
+    await click(/^Sign in/);
+    await choose("BC");
+    await click("Next →");
+    for (const label of ["Catch up to grade level", "Finds it hard", "Only school"]) await click(label);
+    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+    expect(funnel().map(([event]) => event)).toEqual([
+      "placement_test_started", "placement_test_finished", "placement_questions_asked", "placement_early_sign", "placement_email_entered",
+    ]);
+    expectNoPersonalData();
+  });
+
+  it("sends no early sign for a placed or a Clear test", async () => {
+    for (const status of ["placed", "clear"] as const) {
+      tracked.mockReset();
+      placementFunnel.reset();
+      sessionStorage.clear();
+      await act(async () => root.unmount());
+      root = createRoot(host);
+      server();
+      await startTest();
+      answers.push(() => json(done(status, 31)));
+      await answer();
+      expect(funnel().map(([event, props]) => [event, props])).toEqual([
+        ["placement_test_started", { channel: "computer" }],
+        ["placement_test_finished", { channel: "computer", status }],
+        ["placement_questions_asked", { channel: "computer", count: 31 }],
+      ]);
+    }
+  });
+
+  it("sends nothing for an answer that does not finish the test, and nothing twice for a finish settled by a read", async () => {
+    await startTest();
+    await answer();
+    expect(funnel().map(([event]) => event)).toEqual(["placement_test_started"]);
+    // The last answer's reply is lost: one read finds the finished test.
+    answers.push(() => offline());
+    reads.push(done("placed", 2));
+    await answer();
+    expect(host.querySelector(".pv2-end-title")).not.toBeNull();
+    expect(funnel().map(([event]) => event)).toEqual(["placement_test_started", "placement_test_finished", "placement_questions_asked"]);
+  });
+
+  it("sends finished once in a tab, even when the page opens the same test again", async () => {
+    await startTest();
+    answers.push(() => json(done("placed")));
+    await answer();
+    placementFunnel.reset();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await startTest();
+    answers.push(() => json(done("placed")));
+    await answer();
+    expect(funnel().filter(([event]) => event === "placement_test_finished")).toHaveLength(1);
+    expect(funnel().filter(([event]) => event === "placement_test_started")).toHaveLength(1);
+  });
+
+  it("sends no start and no finish for a test resumed mid-way", async () => {
+    await resume({ kind: "test", attemptId: ID, token: TOKEN, view: asking(3) });
+    await resume({ kind: "tab", attemptId: ID });
+    expect(funnel()).toEqual([]);
+  });
+
+  /** The page reloads: a new page (its in-memory sends forgotten) in the same tab (its sessionStorage kept). */
+  async function reload() {
+    placementFunnel.reset();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+  }
+
+  it.each([
+    { status: "placed", events: ["placement_test_finished", "placement_questions_asked"] },
+    { status: "early-sign", events: ["placement_test_finished", "placement_questions_asked", "placement_early_sign"] },
+  ] as const)("sends a $status test's finish once when the page reloads after the server stored the last answer", async ({ status, events }) => {
+    await startTest({ phone: true });
+    // The last answer is stored, but its reply never reaches this page: the tab reloads first and reads the finished test.
+    await reload();
+    reads.push(done(status, 17));
+    await resume({ kind: "tab", attemptId: ID }, true);
+    expect(host.querySelector(".pv2-end-title")).not.toBeNull();
+    expect(funnel()).toEqual([
+      ["placement_test_started", { channel: "phone" }],
+      ["placement_test_finished", { channel: "phone", status }],
+      ["placement_questions_asked", { channel: "phone", count: 17 }],
+      ...(status === "early-sign" ? [["placement_early_sign", { channel: "phone" }]] : []),
+    ]);
+    // Reloading the End screen again sends nothing more.
+    await reload();
+    reads.push(done(status, 17));
+    await resume({ kind: "tab", attemptId: ID }, true);
+    expect(funnel().slice(1).map(([event]) => event)).toEqual(events);
+    expectNoPersonalData();
+  });
+
+  it.each([
+    { status: "placed", token: null, events: ["placement_test_finished", "placement_questions_asked"] },
+    { status: "early-sign", token: TOKEN, events: ["placement_test_finished", "placement_questions_asked", "placement_early_sign"] },
+  ] as const)("sends a $status test's finish once when the server opens its End screen after a reload", async ({ status, token, events }) => {
+    await resume({ kind: "end", attemptId: ID, token, finished: { status, answeredCount: 23 } });
+    expect(host.querySelector(".pv2-end-title")).not.toBeNull();
+    expect(funnel()).toEqual([
+      ["placement_test_finished", { channel: "computer", status }],
+      ["placement_questions_asked", { channel: "computer", count: 23 }],
+      ...(status === "early-sign" ? [["placement_early_sign", { channel: "computer" }]] : []),
+    ]);
+    await reload();
+    await resume({ kind: "end", attemptId: ID, token, finished: { status, answeredCount: 23 } });
+    expect(funnel().map(([event]) => event)).toEqual(events);
+    expectNoPersonalData();
+  });
+
+  it("sends nothing again when a test finished in this tab is reloaded at its End screen", async () => {
+    await startTest();
+    answers.push(() => json(done("early-sign", 20)));
+    await answer();
+    await reload();
+    reads.push(done("early-sign", 20));
+    await resume({ kind: "tab", attemptId: ID });
+    await reload();
+    await resume({ kind: "end", attemptId: ID, token: TOKEN, finished: { status: "early-sign", answeredCount: 20 } });
+    expect(funnel().map(([event]) => event)).toEqual(["placement_test_started", "placement_test_finished", "placement_questions_asked", "placement_early_sign"]);
+  });
+
+  it("counts no email entered for a code request that failed, then once for the retry the server sent", async () => {
+    await startTest();
+    answers.push(() => json(done("placed")));
+    await answer();
+    const entered = () => funnel().filter(([event]) => event === "placement_email_entered");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    auth.signInWithOtp.mockResolvedValueOnce({ error: { status: 500, code: "unexpected_failure" } });
+    await type(emailInput(), "parent@example.com");
+    await click(/Email me a code/);
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
+    expect(codeInput()).toBeNull();
+    expect(entered()).toEqual([]);
+    // A rate-limited request sent no code either.
+    auth.signInWithOtp.mockResolvedValueOnce({ error: { status: 429, code: "over_email_send_rate_limit" } });
+    await click(/Email me a code/);
+    expect(entered()).toEqual([]);
+    await click(/Use a different email/);
+    await click(/Email me a code/);
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(3);
+    expect(entered()).toEqual([["placement_email_entered", { channel: "computer", src: "code" }]]);
+    expectNoPersonalData();
+  });
+
+  it("sends a signed-in parent's email entered once, with the account source", async () => {
+    await render({ mode: "new", phone: true, account: { parentId: ID, email: "parent@example.com" } });
+    await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Asha");
+    await click("5");
+    await click(/^Continue/);
+    await click(/I understand/);
+    await click("Continue →");
+    answers.push(() => json(done("placed")));
+    await answer();
+    await click("Continue →");
+    await click(/Back/);
+    await click("Continue →");
+    expect(funnel().filter(([event]) => event === "placement_email_entered")).toEqual([["placement_email_entered", { channel: "phone", src: "account" }]]);
+    expectNoPersonalData();
+  });
+
+  it("sends no email entered for an address that cannot get a code", async () => {
+    await startTest();
+    answers.push(() => json(done("placed")));
+    await answer();
+    await type(emailInput(), "not-an-email");
+    expect(button(/Email me a code/).disabled).toBe(true);
+    expect(funnel().filter(([event]) => event === "placement_email_entered")).toEqual([]);
+  });
+
+  it("sends the report's flagged test once, with its status only, however often the page renders it", async () => {
+    const flagged = (status: "gated" | "noted") => createElement(StrictMode, null, createElement(PlacementFlaggedOnce, { reportId: ID, status }));
+    await act(async () => root.render(flagged("gated")));
+    await act(async () => root.render(flagged("gated")));
+    await act(async () => root.render(flagged("noted")));
+    expect(funnel()).toEqual([["placement_test_flagged", { status: "gated" }]]);
+    expect(host.querySelector("span[hidden]")?.textContent).toBe("");
+  });
+
+  it("sends once under StrictMode's double render", async () => {
+    await act(async () => root.render(createElement(StrictMode, null, createElement(PlacementTestV2, { mode: "new", phone: false }))));
+    await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Asha");
+    await click("5");
+    await click(/^Continue/);
+    await click(/I understand/);
+    await click("Continue →");
+    answers.push(() => json(done("early-sign")));
+    await answer();
+    expect(funnel().map(([event]) => event)).toEqual(["placement_test_started", "placement_test_finished", "placement_questions_asked", "placement_early_sign"]);
   });
 });

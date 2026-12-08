@@ -1484,8 +1484,12 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     // A finished attempt opens its End screen with its id and the link's token, which the parent's claim needs (UNI-345).
     const done = await startAnonymousAttempt({ grade: 4, ...linkDeps() });
     if (!done.ok) throw new Error(done.message);
-    await finishTest(done.attemptId, done.token, () => true);
-    expect(await resumePageState(new URLSearchParams({ attempt: done.attemptId, token: done.token }), gate(null), linkDeps)).toEqual({ kind: "end", attemptId: done.attemptId, token: done.token });
+    const last = (await finishTest(done.attemptId, done.token, () => true)).at(-1);
+    if (last?.status !== "completed") throw new Error("the test did not finish");
+    // With the finished test's status and question count only (UNI-332): a reload after the last answer still counts it.
+    const end = await resumePageState(new URLSearchParams({ attempt: done.attemptId, token: done.token }), gate(null), linkDeps);
+    expect(end).toEqual({ kind: "end", attemptId: done.attemptId, token: done.token, finished: { status: last.result.status, answeredCount: last.answeredCount } });
+    expect(JSON.stringify(end && "finished" in end ? end.finished : null)).not.toMatch(/grade|level|start/i);
 
     // Past its window: the expired notice, still only for a matching token or the owner.
     state.clock += 25 * HOUR;

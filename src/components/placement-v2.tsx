@@ -10,9 +10,11 @@ import dynamic from "next/dynamic";
 import { hasContinuedFacts, readTabToken, resolveResumeState, saveLocalChildName, saveTabToken, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
 import { serverBoxes } from "@/lib/assessment-v2-attempt/test-screen";
 import {
-  attemptPath, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type InProgressView, type ReportAccount, type ResumeOpening, type V2Reply,
+  attemptPath, finishedTestOf, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type FinishedTest, type InProgressView, type ReportAccount,
+  type ResumeOpening, type V2Reply,
 } from "@/lib/assessment-v2-attempt/test-client";
 import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
+import { channelOf, placementFunnel } from "@/lib/assessment-v2-attempt/funnel";
 import { NameScreen, NoticeScreen, OpenFailedScreen, PlacementFrame, RulesScreen, StartScreen } from "@/components/placement-v2-desk";
 import { PlacementFacts, type ClosedStage } from "@/components/placement-v2-facts";
 import { FINISH_LATER, FinishLater } from "@/components/placement-v2-later";
@@ -103,7 +105,18 @@ export function PlacementTestV2(props: PlacementTestProps) {
   const [tabKept, setTabKept] = useState(true);
   const name = nameDone || !opening ? typedName.trim() : storedName;
 
-  const show = useCallback((view: AttemptV2View) => setStage(stageOf(view)), []);
+  /**
+   * The test is finished (UNI-332): its last answer's reply, a read that settled a lost reply, or a reload that opens the
+   * End screen (the tab's read, or the server's End opening) all send the funnel's finished events through this one
+   * handler, once per test in this tab, so a reload after the server stored the last answer still counts the test.
+   */
+  const phone = props.phone;
+  const finishedHere = useCallback((attemptId: string, done: FinishedTest) => placementFunnel.finished(attemptId, channelOf(phone), done), [phone]);
+
+  const show = useCallback((view: AttemptV2View) => {
+    if (view.status === "completed") finishedHere(view.attemptId, finishedTestOf(view));
+    setStage(stageOf(view));
+  }, [finishedHere]);
 
   /** Opens a reloaded attempt with the token this tab keeps; with none, the link opens no test. One read, no retry by itself. */
   const openFromTab = async (attemptId: string) => {
@@ -117,6 +130,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (read.ok) {
       setAttempt(ref);
       setGrade(read.body.grade);
+      if (read.body.status === "completed") finishedHere(ref.attemptId, finishedTestOf(read.body));
       return setStage(resumedStage(read.body));
     }
     if (read.error === "expired") return setStage({ name: "expired" });
@@ -133,6 +147,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (opening.kind !== "tab" && opening.token && !saveTabToken(opening.attemptId, opening.token, browserStorage("sessionStorage"))) setTabKept(false);
     if (new URLSearchParams(window.location.search).has("token")) window.history.replaceState(window.history.state, "", attemptPath(opening.attemptId));
     if (opening.kind === "tab") void openFromTab(opening.attemptId);
+    else if (opening.kind === "end") finishedHere(opening.attemptId, opening.finished);
     else if (opening.kind === "test" && opening.view.answeredCount === 0) setStage(resumedStage(opening.view));
   };
 
@@ -150,6 +165,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     setTabKept(saveTabToken(ref.attemptId, token, browserStorage("sessionStorage")));
     window.history.replaceState(window.history.state, "", attemptPath(ref.attemptId));
     setAttempt(ref);
+    placementFunnel.started(ref.attemptId, channelOf(props.phone));
     setStage({ name: "facts", mode: "start" });
   };
 
@@ -202,7 +218,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (stage.name === "rules") {
       return <RulesScreen name={typedName.trim()} grade={grade ?? 0} phone={props.phone} busy={busy} error={error} onBack={() => { setError(null); setStage({ name: "start" }); }} onStart={() => void begin()} />;
     }
-    if (stage.name === "end") return <ParentFinish attempt={attempt} name={name} account={props.account ?? null} />;
+    if (stage.name === "end") return <ParentFinish attempt={attempt} name={name} account={props.account ?? null} phone={props.phone} />;
     if (stage.name === "facts") {
       return attempt && <PlacementFacts attempt={attempt} mode={stage.mode} onPlacement={show} onClosed={setStage} />;
     }
