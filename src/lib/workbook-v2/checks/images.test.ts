@@ -335,5 +335,7 @@ describe("the panel of a note in a page image", () => {
   it.each<[string, (c: Canvas, panel: PageModel["regions"][number]["rect"]) => void, RegExp]>([
     ["a panel that is not drawn", (c, p) => paint(c, { x: p.x - 1, y: p.y - 1, w: p.w + 2, h: p.h + 2 }, 255), /the image has no ink for a part of "note"/],
     ["a panel in another grey", (c, p) => paint(c, { x: p.x + 20, y: p.y + 1, w: 20, h: p.h - 2 }, 230), /the image has no ink for a part of "note"/],
+    // The grey of the panel is allowed in the panel only: a patch of it elsewhere on the page is ink the model does not have.
+    ["a patch of the panel's grey away from the panel", (c, p) => paint(c, { x: p.x + 40, y: p.y - 60, w: 18, h: 12 }, 245), /the image has the grey 245, which the model does not use/],
   ])("%s stops the book", (_name, change, problem) => expect(drawn(change)).toMatch(problem));
 });

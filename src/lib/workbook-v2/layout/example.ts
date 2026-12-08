@@ -4,7 +4,7 @@
 // child sees the same example, and it is never one of the questions of the page nor shows the answer of one. A carry place and the crossing out of a
 // borrow are not drawn here (UNI-250).
 import type { SnapshotSheet } from "../bank/snapshot";
-import { PRINT_RULES, type Answer, type Face, type Ink, type Rect, type Side, type Step } from "../contract";
+import { answerLine, PRINT_RULES, type Answer, type Face, type Ink, type Rect, type Side, type Step } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { onBaseline, questionText } from "./templates";
@@ -22,13 +22,14 @@ const EXAMPLE_TRIES = 20;
 export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = []): Worked | null {
   const [row] = sheet[side].rows;
   if (!row) return null;
-  const faces = new Set(asked.map((a) => canonicalJson(a.face))), answers = new Set(asked.map((a) => canonicalJson(a.answer)));
+  // An answer is compared as it prints: 4 stored as a fraction and 4 stored as a whole number read the same.
+  const faces = new Set(asked.map((a) => canonicalJson(a.face))), answers = new Set(asked.map((a) => answerLine(a.answer)));
   for (let k = 0; k < EXAMPLE_TRIES; k++) {
     try {
       const { question, answer } = row.shape.generate(row.limits, k === 0 ? seedFrom(sheet.id, side, "example") : seedFrom(sheet.id, side, "example", k));
       const face = row.shape.face(question);
       if (face.kind === "story") return null;
-      if (faces.has(canonicalJson(face)) || answers.has(canonicalJson(answer))) continue;
+      if (faces.has(canonicalJson(face)) || answers.has(answerLine(answer))) continue;
       return { face, answer, steps: row.shape.steps(question) };
     } catch {
       // A row whose questions need more than their limits (a word problem binds its story) has no example question.

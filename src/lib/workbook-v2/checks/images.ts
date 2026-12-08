@@ -213,10 +213,13 @@ function textAreas(image: PageImage, page: PageModel): (grey: number, at: number
 function checkColours(image: PageImage, page: PageModel, tell: Tell): void {
   if (image.colour) tell(`the image has a colour that is not a grey, at ${points({ x: image.colour.x / SCALE, y: image.colour.y / SCALE })}`, "page", "colour");
   checkTextGreys(image, page, tell);
-  // The flat greys of the page: black, paper, the grey of a graph, and the colour of each fill that the page has (the panel of a note).
-  const fillGreys = page.regions.flatMap((r) => r.ink).flatMap((ink) => (ink.kind === "fill" ? [INK_GREYS[ink.color]] : []));
-  const allowed = [...new Set([0, PAPER_WHITE, ...(page.regions.some(r => r.role === "graph") ? [GRAPH_GREY] : []), ...fillGreys])];
-  const grey = flatGrey(image, allowed, textAreas(image, page));
+  const allowed = page.regions.some(r => r.role === "graph") ? [0, PAPER_WHITE, GRAPH_GREY] : [0, PAPER_WHITE];
+  // The colour of a fill (the panel of a note) is a flat grey of the page only inside that fill: the same grey anywhere else
+  // is ink that the model does not have.
+  const fillAreas = page.regions.flatMap((r) => r.ink).flatMap((ink) => (ink.kind === "fill" ? [{ box: inImage(ink.rect, image), grey: INK_GREYS[ink.color] }] : []));
+  const inText = textAreas(image, page);
+  const inFill = (grey: number, at: number) => fillAreas.some((f) => Math.abs(grey - f.grey) <= GREY_ROOM && holds(f.box, at % image.width, Math.floor(at / image.width)));
+  const grey = flatGrey(image, allowed, (g, at) => inText(g, at) || inFill(g, at));
   if (grey) tell(`the image has the grey ${grey.grey}, which the model does not use, at ${points(grey)}`, "page", "colour");
 }
 

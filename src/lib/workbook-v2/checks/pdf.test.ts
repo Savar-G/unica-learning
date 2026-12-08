@@ -266,6 +266,21 @@ describe("the round corners in the PDF", () => {
     expect(checkPdf([page], reportedTexts([page]), pdfFile([drawn])).join("\n")).toMatch(/has a shape that is not a rectangle/);
     expect(checkPdf([page], reportedTexts([page]), pdfFile([pdfPageOf(page)])).join("\n")).toBe("");
   });
+
+  // The control points stand at a quarter-circle distance from the ends, but each along the other edge: the corner bends
+  // inward, though its ends, its radius and the distances of its control points read the same.
+  it("stops the book for a corner whose tangents are swapped", () => {
+    const page = notePage();
+    const drawn = pdfPageOf(page);
+    const at = drawn.commands.findIndex((c) => c.includes(` ${244 / 255} scn`) && c.includes(" c"));
+    const before = drawn.commands[at];
+    drawn.commands[at] = before.replace(/(\S+) (\S+) l (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) c/, (_all, fx, fy, x1, _y1, _x2, _y2, tx, ty) => {
+      const k = Number(x1) - Number(fx);
+      return `${fx} ${fy} l ${fx} ${Number(fy) + k} ${Number(tx) - k} ${ty} ${tx} ${ty} c`;
+    });
+    expect(drawn.commands[at]).not.toBe(before);
+    expect(checkPdf([page], reportedTexts([page]), pdfFile([drawn])).join("\n")).toMatch(/has a shape that is not a rectangle/);
+  });
 });
 
 describe("the strokes of notation in the PDF", () => {

@@ -249,7 +249,7 @@ function roundRectOf(path: readonly (readonly [number, number])[], curves: reado
   const ends = closed || (first !== undefined && Math.abs(first[0] - last[0]) < CLOSE && Math.abs(first[1] - last[1]) < CLOSE);
   const isRound = ends && curves.length === 4 && path.every(onEdge) && curves.every(([from, , , to]) => onEdge(from) && onEdge(to))
     && radii.every(([w, h]) => Math.abs(w - radius) < CLOSE && Math.abs(h - radius) < CLOSE) && radius > 0 && 2 * radius <= Math.min(r - x, b - y) + CLOSE
-    && curves.every(isQuarterCircle);
+    && curves.every((curve) => isQuarterCircle(curve, { x, y, r, b }));
   return isRound ? { rect: { x, y, w: r - x, h: b - y }, radius } : refuse("has a shape that is not a rectangle");
 }
 
@@ -259,7 +259,7 @@ function roundRectOf(path: readonly (readonly [number, number])[], curves: reado
  * between the same ends.
  */
 const QUARTER = 0.5523;
-function isQuarterCircle([from, c1, c2, to]: readonly (readonly [number, number])[]): boolean {
+function isQuarterCircle([from, c1, c2, to]: readonly (readonly [number, number])[], box: { x: number; y: number; r: number; b: number }): boolean {
   const radius = Math.abs(to[0] - from[0]);
   // The tangent at `from` runs along one axis and the tangent at `to` along the other.
   const along = (end: readonly [number, number], c: readonly [number, number], other: readonly [number, number]) => {
@@ -269,8 +269,11 @@ function isQuarterCircle([from, c1, c2, to]: readonly (readonly [number, number]
     const d = onX ? dx : dy, toward = onX ? other[0] - end[0] : other[1] - end[1];
     return Math.sign(d) === Math.sign(toward) && Math.abs(Math.abs(d) / radius - QUARTER) < 0.01 ? (onX ? "x" : "y") : null;
   };
+  // The tangent at each end runs along the edge that the end stands on: along x on the top or the bottom edge, along y on
+  // a side. Swapped tangents draw the corner hollow, inward.
+  const edge = ([px, py]: readonly [number, number]) => (Math.abs(py - box.y) < CLOSE || Math.abs(py - box.b) < CLOSE ? "x" : Math.abs(px - box.x) < CLOSE || Math.abs(px - box.r) < CLOSE ? "y" : null);
   const a = along(from, c1, to), b = along(to, c2, from);
-  return a !== null && b !== null && a !== b;
+  return a !== null && b !== null && a !== b && a === edge(from) && b === edge(to);
 }
 
 const IGNORED = new Set(["BMC", "BDC", "EMC"]);

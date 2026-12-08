@@ -16,7 +16,8 @@ import factsRequest from "../fixtures/book-facts.json";
 import carrySnapshot from "../fixtures/snapshot.json";
 import carryRequest from "../fixtures/book.json";
 import { buildPages } from "./build-pages";
-import { exampleInk } from "./example";
+import { answerLine as printedLine, ANSWER_KINDS } from "../contract";
+import { exampleInk, workedExample } from "./example";
 import { fitProblem, LAYOUTS, needsOf, questionText, TEMPLATES, type ItemPlace } from "./templates";
 import { LINE_BOX_EMS, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 
@@ -817,6 +818,19 @@ describe("the worked example of a side", () => {
     expect(asked.some((i) => canonicalJson(i.answer).includes("22"))).toBe(true);
     const example = front.regions.find((r) => r.role === "example")!;
     expect(example.ink).toEqual(exampleInk(example.rect, null));
+  });
+
+  it("compares an answer as it prints: the same value stored as another kind is the same answer", () => {
+    const read = validateSnapshot(structuredClone(exampleSheetInput().snapshot));
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    const sheet = [...read.snapshot.sheets.values()][0];
+    const first = workedExample(sheet, "front")!;
+    const [part] = first.answer.parts;
+    const other = ANSWER_KINDS.find((k) => k !== part.kind && k !== "quantity")!;
+    // Another question of the page whose answer prints as the example's answer, stored as another kind.
+    const asked = [{ face: { ...first.face, kind: "other" } as unknown as Face, answer: { parts: [{ ...part, kind: other }] } }];
+    const next = workedExample(sheet, "front", asked);
+    expect(next === null || printedLine(next.answer) !== printedLine(first.answer)).toBe(true);
   });
 
   it("keeps the example of every earlier book when it is not on the page", () => {
