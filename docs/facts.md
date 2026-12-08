@@ -144,6 +144,7 @@ Use the pricing page wording. Keep the full rules on `/terms#referrals`. Do not 
 | Unica counts visits to public pages with no cookie and no IP address. | `src/app/(site)/privacy/page.tsx:59` | 2026-11-14 |
 | Unica does not send account names, email addresses or account identifiers to the AI that reviews a child's work. | `src/app/(site)/privacy/page.tsx:39` | 2026-11-14 |
 | For Maya's voice, LiveKit sends Maya's words to Inworld or Cartesia, depending on the voice in use. Those words can include the child's first name. Use this claim only in the privacy disclosure. | `src/app/(site)/privacy/page.tsx` (In a call), D-336, D-338, D-351 | 2026-11-20 |
+| When enabled for Maya's turn model, LiveKit sends requests to the company that runs the selected model. LiveKit says that it and its model providers do not log, store or train on these requests. | `src/app/(site)/privacy/page.tsx` (Companies that help us), LiveKit Inference docs (zero data retention, read 2026-11-20), D-352 | 2026-11-20 |
 
 Name no provider outside `/privacy`. Write "our payment provider" and "an AI service", not the company names.
 
