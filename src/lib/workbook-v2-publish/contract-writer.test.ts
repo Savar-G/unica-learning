@@ -198,7 +198,7 @@ describe("the contract writer", () => {
       .toEqual({ ok: false, problems: ["the level of the snapshot is not a level from 1 to 30, Calc 1 or Calc 2"] });
   });
 
-  // recover_scan_time_log (supabase/migrations/20261207235951) saves a read time only from a contract of this shape: a
+  // recover_scan_time_log (supabase/migrations/20261208004215) saves a read time only from a contract of this shape: a
   // front page of layout 2 or 3 with one time-log capture whose fields are start and finish.
   it("writes the time field of a first page of a day in the shape that the database saves its times from", () => {
     const { payload } = writeBook(built, allocation);
