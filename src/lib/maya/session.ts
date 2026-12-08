@@ -1160,7 +1160,9 @@ function gate(s: Session, reading: Reading): Allowed | null {
   // with the 20?") has no number to confirm, whatever "unclear" says: the tutor prompt says a question or a request for
   // help is not an answer. The model's message teaches, as for any help request. Code's own unclear reading still holds.
   const helpOnly = !!s.tutor && reading.help !== undefined && !reading.answers?.length;
-  if (s.opened && !hasTranscriptAlternatives(s) && (s.turn?.uncertain || (reading.unclear && s.solved === null && !helpOnly))) {
+  // Readings added for a sound-alike number that agree on the result need no confirm; a turn the speech-to-text itself
+  // marked uncertain still does, since every reading of it may be wrong (#1146).
+  if (s.opened && (s.turn?.uncertain || (!hasTranscriptAlternatives(s) && reading.unclear && s.solved === null && !helpOnly))) {
     if (s.turn && s.package && outsideConfirmation(s.package, s.turn.text, s.exampleIntroduced === true || s.exampleShown > 0)) {
       return { acts: ["clarify"], code: "confirm_first", reason: "This turn contains outside arithmetic. Read the stored question instead of confirming any number from the turn." };
     }
