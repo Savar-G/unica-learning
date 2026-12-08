@@ -5,7 +5,7 @@
 -- of admin_assessment_v2_attempts and admin_assessment_v2_waitlist; the row cap; test and team families left out unless
 -- p_with_tests; the per-attempt times agree with assessment_v2_grade_timing on the same attempts; v2 waitlist credit:
 -- exact from waitlist_joins.v2_attempt_id (a newer report never takes it), inferred only from an attempt that could offer
--- the waitlist (never a Clear), and a v1 join (a report row) never counted.
+-- the waitlist (never a Clear, never one saved to the child after the join), and a v1 join (a report row) never counted.
 begin;
 set local statement_timeout = '15s';
 do $$
@@ -18,6 +18,7 @@ declare
   v_c1 uuid := gen_random_uuid();
   v_c2 uuid := gen_random_uuid();
   v_c3 uuid := gen_random_uuid();
+  v_late uuid := gen_random_uuid();
   v_c4 uuid := gen_random_uuid();
   v_c5 uuid := gen_random_uuid();
   v_c6 uuid := gen_random_uuid();
@@ -86,11 +87,12 @@ begin
   -- Attempts: started at 2001-01-01 10:00 plus an offset in minutes; wall = completion minus start.
   insert into public.assessment_v2_attempts
     (id, access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, started_at, resume_until,
-     completed_at, result, parent_id, child_id)
+     completed_at, result, parent_id, child_id, claimed_at)
   select a.id, md5(a.id::text) || md5(a.id::text), a.status, a.grade, 1, 'probe', a.rules, '[]',
     v_from + interval '10 hours' + make_interval(mins => a.start_min), a.resume_until,
     case when a.status = 'completed' then v_from + interval '10 hours' + make_interval(mins => a.start_min) + make_interval(secs => a.wall_ms / 1000.0) end,
-    case when a.status = 'completed' then a.result end, a.parent_id, a.child_id
+    case when a.status = 'completed' then a.result end, a.parent_id, a.child_id,
+    case when a.parent_id is not null then v_from + interval '10 hours' + make_interval(mins => a.start_min) end
   from (values
     -- grade 3: the floor start (3-1 with Levels 3 to 6 live), with facts time; and a Level 3 start.
     (v_r1, 'completed', 3, 0, 600000, '{"liveLevels":{"lower":3,"upper":6}}'::jsonb,
@@ -121,10 +123,19 @@ begin
     (v_outside, 'completed', 3, 1500, 300000, '{}'::jsonb, '{"status":"clear"}'::jsonb, v_real, v_c2, v_to + interval '1 day')
   ) as a(id, status, grade, start_min, wall_ms, rules, result, parent_id, child_id, resume_until);
 
+  -- c4's late claim: a test that finished (11:15) after r4 and before the join (11:45), but was saved to c4 only at
+  -- 12:00, after the join. The parent could not have joined from it, so it must not take the credit.
+  insert into public.assessment_v2_attempts
+    (id, access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, started_at, resume_until,
+     completed_at, result, parent_id, child_id, claimed_at)
+  values (v_late, md5(v_late::text) || md5(v_late::text), 'completed', 5, 1, 'probe', '{"liveLevels":{"lower":3,"upper":6}}'::jsonb, '[]',
+    v_from + interval '10 hours 45 minutes', v_to, v_from + interval '11 hours 15 minutes',
+    '{"status":"placed","start":{"levelId":"level-6","topicId":"6-2"}}'::jsonb, v_real, v_c4, v_from + interval '12 hours');
+
   insert into public.assessment_v2_answers (attempt_id, position, level_id, topic_id, question_id, boxes, "right", time_ms, away_count, away_ms)
   select q.attempt_id, q.position, 'level-3', 'probe', 'probe-' || q.position, '["1"]', q.is_right, q.time_ms, case when q.away_ms > 0 then 1 else 0 end, q.away_ms
   from (
-    values (v_r1, 0, true, 200000, 0), (v_r2, 0, true, 600000, 100000), (v_r3, 0, true, 700000, 0), (v_r4, 0, true, 900000, 0),
+    values (v_r1, 0, true, 200000, 0), (v_late, 0, true, 500000, 0), (v_r2, 0, true, 600000, 100000), (v_r3, 0, true, 700000, 0), (v_r4, 0, true, 900000, 0),
       (v_unsaved, 0, true, 400000, 0), (v_open, 0, true, 5000, 0), (v_t1, 0, true, 120000, 0), (v_a1, 0, true, 120000, 0)
     union all
     -- Rushed: 8 of 15 wrong in under 4000 ms.
@@ -172,7 +183,7 @@ begin
   -- 4. As an admin, without test families.
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
   select count(*) into v_count from public.admin_assessment_v2_attempts(v_from, v_to, false, 100);
-  if v_count is distinct from 11 then raise exception 'expected 11 real attempts in the window, found %', v_count; end if;
+  if v_count is distinct from 12 then raise exception 'expected 12 real attempts in the window, found %', v_count; end if;
   if exists (select 1 from public.admin_assessment_v2_attempts(v_from, v_to, false, 100) where id in (v_t1, v_a1, v_outside) or is_test) then
     raise exception 'a test family or an attempt outside the window was listed';
   end if;
@@ -235,6 +246,9 @@ begin
   if v_row.waitlist_at is distinct from v_from + interval '11 hours 45 minutes' or not v_row.waitlist_inferred then
     raise exception 'the inferred credit is wrong: %', row_to_json(v_row);
   end if;
+  if (select waitlist_at from public.admin_assessment_v2_attempts(v_from, v_to, false, 100) where id = v_late) is not null then
+    raise exception 'a test saved after the join took its credit';
+  end if;
   if (select waitlist_at from public.admin_assessment_v2_attempts(v_from, v_to, false, 100) where id = v_rushed) is not null then
     raise exception 'one join was credited twice';
   end if;
@@ -258,7 +272,7 @@ begin
   for v_row in
     select g.grade, g.median_active_ms, g.p90_active_ms, g.median_wall_ms, g.p90_wall_ms, g.attempt_count, g.rushed_excluded_count,
       m.med_a, m.p90_a, m.med_w, m.p90_w, m.timed, m.rushed_n
-    from public.assessment_v2_grade_timing(array[v_r1, v_r2, v_r3, v_r4, v_rushed, v_unsaved]) g
+    from public.assessment_v2_grade_timing(array[v_r1, v_r2, v_r3, v_r4, v_late, v_rushed, v_unsaved]) g
     join (
       select o.grade,
         round(percentile_cont(0.5) within group (order by o.active_ms) filter (where not o.rushed))::bigint as med_a,
@@ -278,7 +292,7 @@ begin
       raise exception 'times disagree with assessment_v2_grade_timing: %', row_to_json(v_row);
     end if;
   end loop;
-  if (select count(*) from public.assessment_v2_grade_timing(array[v_r1, v_r2, v_r3, v_r4, v_rushed, v_unsaved]) where cohort = 'real_child') is distinct from 2 then
+  if (select count(*) from public.assessment_v2_grade_timing(array[v_r1, v_r2, v_r3, v_r4, v_late, v_rushed, v_unsaved]) where cohort = 'real_child') is distinct from 2 then
     raise exception 'expected two graded timing rows to compare';
   end if;
 
@@ -302,7 +316,7 @@ begin
 
   -- 7. With test families: they come back, tagged.
   select count(*) into v_count from public.admin_assessment_v2_attempts(v_from, v_to, true, 100);
-  if v_count is distinct from 13 then raise exception 'expected 13 attempts with test families, found %', v_count; end if;
+  if v_count is distinct from 14 then raise exception 'expected 14 attempts with test families, found %', v_count; end if;
   if (select count(*) from public.admin_assessment_v2_attempts(v_from, v_to, true, 100) where is_test) is distinct from 2 then
     raise exception 'test and team families must be tagged';
   end if;

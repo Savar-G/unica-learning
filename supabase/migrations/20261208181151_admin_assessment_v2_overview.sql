@@ -108,6 +108,7 @@ begin
       from public.assessment_v2_attempts o
       where j.v2_attempt_id is null
         and o.child_id = j.child_id and o.status = 'completed' and o.completed_at <= j.created_at
+        and o.claimed_at <= j.created_at
         and not o.report_only
         and jsonb_typeof(o.result) = 'object' and o.result->>'status' is distinct from 'clear'
         and jsonb_typeof(o.result->'start') = 'object' and coalesce(o.result->'start'->>'topicId', '') <> ''
@@ -234,6 +235,7 @@ begin
       from public.assessment_v2_attempts o
       where j.v2_attempt_id is null
         and o.child_id = j.child_id and o.status = 'completed' and o.completed_at <= j.created_at
+        and o.claimed_at <= j.created_at
         and not o.report_only
         and jsonb_typeof(o.result) = 'object' and o.result->>'status' is distinct from 'clear'
         and jsonb_typeof(o.result->'start') = 'object' and coalesce(o.result->'start'->>'topicId', '') <> ''
