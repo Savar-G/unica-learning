@@ -1,6 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { PRINT_RULES, type PageModel, type Rect, type Region } from "../contract";
+import { PRINT_RULES, wordToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { roleOverhang } from "../layout/text-width";
+import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { drawPage as draw, paint, paintSmooth, toColourPng, toPng, type Canvas } from "../testing/raster";
 import { divisionBook, factsBook, goodPages, inventedBook } from "../testing/sample";
 import { flatGrey, inkOutside, strayInk } from "./blank";
@@ -205,6 +207,51 @@ describe("an edge of a zone in the middle of a pixel, beside print of the model"
     expect(line(end - 0.42, 0.4)).toEqual([]);
     // A stroke of 1 point covers a whole pixel of the zone, wherever its edge is.
     for (const x of [end - 1, end - 1.2, end - 1.6]) expect(line(x, 1)).toEqual(['"reach-1"']);
+  });
+});
+
+describe("a letter that prints a little outside the rectangle of its text", () => {
+  // The "j" of Geist Regular starts 5 font units left of its advance box. A word problem whose line starts with "juice"
+  // prints that far left of its flow: in the pixel before the flow when the flow starts at the edge of a pixel.
+  const pixel = 72 / 150;
+  const x = 271 * pixel;
+  const story = PRINTED_ROLES.story;
+  const size = TYPE_ROLES[story].size;
+  const flow: Ink = { kind: "flow", rect: { x, y: 300, w: 166 * pixel, h: 60 }, role: story, tokens: [wordToken("juice"), wordToken("boxes")] };
+  const page: PageModel = { ...front, regions: [...front.regions.filter((r) => r.role === "qr"), { id: `${front.id}/slot-1`, role: "slot", rect: flow.rect, item: null, part: null, ink: [flow] }] };
+  const reach = roleOverhang(story);
+  const end = flow.rect.x + flow.rect.w;
+
+  it("is ink of the model, as far out as a letter of its role can print", () => {
+    expect(TYPE_ROLES[story].font).toBe("Geist-Regular");
+    expect(placesWith(page, { x: x - (5 / 1000) * size, y: 310, w: 1, h: 4 })).toEqual([]);
+    expect(placesWith(page, { x: x - reach, y: 310, w: 1, h: 4 })).toEqual([]);
+    expect(placesWith(page, { x: end - 1, y: 310, w: 1 + reach, h: 4 })).toEqual([]);
+  });
+
+  it("is found one pixel farther out, on both sides", () => {
+    expect(placesWith(page, { x: x - reach - 0.5, y: 310, w: 0.4, h: 4 })).toEqual(["no rectangle of the page"]);
+    expect(placesWith(page, { x: end + reach + 0.1, y: 310, w: 0.4, h: 4 })).toEqual(["no rectangle of the page"]);
+  });
+
+  const zoneRoles: (RegionRole | "capture")[] = ["answer", "work", "reach", "capture"];
+  it.each(zoneRoles.flatMap((role) => [0, 0.8].map((part): [RegionRole | "capture", number] => [role, part])))("does not hide ink in a %s zone right beside the text, with its edge at %f of a pixel", (role, part) => {
+    // A text ends where the zone starts, so the letters of the text may reach into the first whole pixel of the zone. The
+    // check clears that pixel with the text, and gives it back to the zone: ink there is still found. (An answer area has
+    // its border there, which the check clears again after.)
+    const edge = (300 + part) * pixel;
+    const text: Ink = { kind: "text", rect: { x: edge - 40, y: 300, w: 40, h: 20 }, role: story, text: "4 + 5", align: "right" };
+    const zone = { x: edge, y: 290, w: 40, h: 40 };
+    const question: Region = { id: `${front.id}/question-1`, role: "question", rect: text.rect, item: null, part: null, ink: [text] };
+    const qr = front.regions.filter((r) => r.role === "qr");
+    // A field of a time log is a zone of the page, with no region of its own.
+    const near: PageModel = role === "capture"
+      ? { ...front, regions: [...qr, question], captures: [{ id: `${front.id}/time-log`, kind: "time-log", rect: zone, fields: [{ name: "start", rect: zone, reach: zone }] }] }
+      : { ...front, regions: [...qr, question, { id: `${front.id}/${role}-1`, role, rect: zone, item: null, part: null, ink: [] }] };
+    expect(strayInk(near, imageOf(drawPage(near)))).toEqual([]);
+    const first = Math.ceil(edge / pixel - 1e-9) * pixel;
+    expect(first).toBeLessThan(edge + reach);
+    expect(placesWith(near, { x: first, y: 305, w: pixel, h: 4 })).toEqual([role === "capture" ? 'the box "start" of the time-log' : `"${role}-1"`]);
   });
 });
 

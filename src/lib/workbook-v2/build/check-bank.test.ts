@@ -20,7 +20,9 @@ import { drawPage, paint, toColourPng, toPng } from "../testing/raster";
 import { exampleSheetInput, stackOf } from "../testing/sample";
 import { quickRenderer, skipTypstTests, testAssets } from "../testing/typst";
 import { BANK_SEEDS, checkBank, FIGURE_SAMPLE_SEEDS } from "./check-bank";
-import { capacityOf, contentOf, freezeBank, FULL_LEVEL, UNSEEN_ATTEMPTS } from "./freeze-bank";
+import { capacityOf, contentOf, freezeBank, FULL_LEVEL, titleProblems, UNSEEN_ATTEMPTS } from "./freeze-bank";
+import { frame, headingTexts } from "../layout/page-frame";
+import { roleAdvanceWidth, roleTextWidth } from "../layout/text-width";
 import { validateSnapshot } from "../bank/snapshot";
 import { eachDigit, storyCombos } from "./story-combos";
 import { buildBook, PART_OF_BOOK, planBook } from "./build-book";
@@ -28,7 +30,7 @@ import inventedDraft from "../fixtures/draft-invented-topic.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import { canonicalJson, sha256 } from "../hash";
 import { rowTexts } from "./row-texts";
-import { STACK_DIGIT_PITCH } from "../type-roles";
+import { PRINTED_ROLES, STACK_DIGIT_PITCH } from "../type-roles";
 import { STACK } from "../checks/face-print";
 import { checkImages } from "../checks/images";
 
@@ -965,6 +967,8 @@ describe("the freeze of a draft", () => {
     ["a template that a row does not fit", (d) => { d.sheets[1].front.template = "places-2x2"; }, /Sheet "equal-groups-1", front side, row "two-or-three-bars": the template "places-2x2" has no place for a figure question/],
     ["a row that asks for more questions than its limits allow", (d) => { d.sheets[1].front.rows[0].limits = { groups: { min: 2, max: 2 }, size: { min: 2, max: 2 }, product: { min: 4, max: 4 } }; }, /row "two-or-three-bars": the row asks for 2 different questions and its limits allow 1/],
     ["a level of one topic when a full level is asked for", (d) => { Object.assign(d, { full: true }); }, /^The level has 1 topic and a full level has 20\.\nTopic "topic-20" has 3 sheets and a topic of a full level has 10\.$/],
+    // The approved title of 3-12 before the heading of section 09 left it less room: Typst drew it 228.85 points wide.
+    ["a title that is wider than its place on a first page of a day", (d) => { d.topics[0].title = "Starting division: missing factors"; }, /^Topic "3-20": the title "Starting division: missing factors" is 233\.77 points wide and its place on a first page of a day is 213\.75\.$/],
   ])("refuses %s and gives no snapshot", async (_name, change, problem) => {
     const draft = draftWith((d) => { cut(d); change(d); });
     const full = Reflect.get(draft, "full") === true;
@@ -978,6 +982,18 @@ describe("the freeze of a draft", () => {
   });
 
   it("asks for 20 topics of 10 sheets only for a full level", () => expect(FULL_LEVEL).toEqual({ topics: 20, sheets: 10 }));
+
+  it("measures each title before the drawings, against the place that the heading leaves it beside the time field", () => {
+    // A code of 4 characters leaves 213.75 points, one of 3 leaves 222.75.
+    expect(headingTexts(frame("front").heading, "3-12", true).title.w).toBe(213.75);
+    expect(headingTexts(frame("front").heading, "3-1", true).title.w).toBe(222.75);
+    expect(titleProblems({ topics: [{ code: "3-1", title: "Adding and subtracting warm-up" }] })).toEqual(['Topic "3-1": the title "Adding and subtracting warm-up" is 231.87 points wide and its place on a first page of a day is 222.75.']);
+    // One problem for each topic whose title is too wide.
+    const topics = [{ code: "3-1", title: "Add and subtract warm-up" }, { code: "3-12", title: "Starting division: missing factors" }, { code: "3-13", title: "Division with remainders: ÷2 and ÷3" }];
+    expect(titleProblems({ topics }).map((p) => p.slice(0, 12))).toEqual(['Topic "3-12"', 'Topic "3-13"']);
+    // The advances of the letters in Geist SemiBold, with no room for kerning.
+    expect(roleAdvanceWidth("Add and subtract warm-up", PRINTED_ROLES.heading)).toBeCloseTo(roleTextWidth("Add and subtract warm-up", PRINTED_ROLES.heading) / 1.02, 9);
+  });
 
   it("refuses a row of an answer kind that marking cannot read", async () => {
     const shapes = shapeLibrary([...SHAPES.values()].map((shape) => (shape.id === "figure.bar" ? { ...shape, answerKind: "time" as "whole-number" } : shape)));

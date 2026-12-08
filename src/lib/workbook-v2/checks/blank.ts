@@ -1,6 +1,7 @@
 // Layers 2 and 3 of the fit checks: a page image has ink only where the model prints it, and only in the greys of the model.
 // It knows no face, part or template: the model says where ink may be, and the paper and the print rules say where not.
 import { IMAGE_PIXELS_PER_INCH, PRINT_RULES, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { roleOverhang } from "../layout/text-width";
 import type { PageImage } from "./page-image";
 import { regionName } from "./page-rules";
 import { outlineLines } from "./rects";
@@ -43,6 +44,18 @@ export const inkRects = (ink: Ink): Rect[] => {
   const side = r + ink.width;
   const corners = [[x, y], [x + w - r, y], [x, y + h - r], [x + w - r, y + h - r]].map(([cx, cy]) => ({ x: cx - ink.width / 2, y: cy - ink.width / 2, w: side, h: side }));
   return [...lines, ...corners];
+};
+
+/**
+ * The rectangles where an ink prints. A letter of Geist may print a little outside its advance box, as the "j" that starts a
+ * line does, so a text or a flow prints as far left and right of its rectangle as a letter of its roles can reach
+ * (layout/text-width.ts, GLYPH_OVERHANGS). Notation is drawn in the math font, which that table does not measure.
+ */
+const printedRects = (ink: Ink): Rect[] => {
+  if (ink.kind !== "text" && ink.kind !== "flow") return inkRects(ink);
+  const roles = ink.kind === "flow" ? [ink.role, ...ink.tokens.flatMap((t) => t.role ?? [])] : [ink.role];
+  const reach = Math.max(...roles.map(roleOverhang));
+  return [{ ...ink.rect, x: ink.rect.x - reach, w: ink.rect.w + 2 * reach }];
 };
 
 interface Zone { name: string; slot: string; rect: Rect; region: Region | null }
@@ -134,9 +147,10 @@ class Remains {
 /** Each part of the page that has ink that the model does not have, one time, from the top. */
 export function strayInk(page: PageModel, image: PageImage): Stray[] {
   const left = new Remains(image);
-  const clearInk = (inks: readonly Ink[]) => inks.flatMap(inkRects).forEach((rect) => left.clear(outer(rect)));
+  const clearInk = (inks: readonly Ink[]) => inks.flatMap(printedRects).forEach((rect) => left.clear(outer(rect)));
   clearInk(page.regions.flatMap((r) => r.ink));
   const zones = zonesOf(page);
+  // Each zone gets its pixels back, also those that the letters of a text beside it could reach.
   for (const { rect } of zones) left.restore(inner(rect));
   // A zone holds only its own print: the border of an answer area, the squares of a QR code, and the colon that a field of
   // the time field stands round.

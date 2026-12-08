@@ -529,6 +529,20 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       expect([checkTexts(pages, out.texts), checkFit(pages, out.texts), checkImages(pages, out.images), checkPdf(pages, out.texts, out.pdf)]).toEqual([[], [], [], []]);
     });
 
+    it("in a flow whose line starts with a \"j\" passes the image check, though the \"j\" prints left of its rectangle", async () => {
+      // The "j" of Geist Regular starts 5 font units left of its advance box. A flow that starts at the left edge of a pixel
+      // printed ink in the pixel before it, which the image check took for ink that the model does not have.
+      const [page] = goodPages();
+      const flows = [271, 272, 273].map((pixel, i): Region => {
+        const ink = flow(words("juice boxes for the class"), { x: (pixel * 72) / 150, y: 200 + i * 150, w: 80, h: 100 });
+        return { id: `${page.id}/question-${i + 1}`, role: "question", rect: ink.rect, item: null, part: null, ink: [ink] };
+      });
+      const pages = [{ ...page, regions: [...page.regions.filter((r) => r.role === "qr"), ...flows] }];
+      const out = await renderDrawing(assets(), pages);
+      expect(out.texts.filter((run) => run.text === "juice")).toHaveLength(3);
+      expect([checkTexts(pages, out.texts), checkFit(pages, out.texts), checkImages(pages, out.images)]).toEqual([[], [], []]);
+    });
+
     const TEXT = "text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text)";
     it.each<[string, (s: string) => string, RegExp]>([
       ["puts each text at the left", (s) => s.replace("sides.at(ink.align) + horizon", "left + horizon"), /"2" of "question-1" starts at/],

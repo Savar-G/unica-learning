@@ -13,6 +13,9 @@ import { STORY_SHAPE_ID } from "../shapes/story";
 import { bindSheet } from "../themes/sheets";
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import { TEMPLATES } from "../layout/templates";
+import { frame, headingTexts } from "../layout/page-frame";
+import { roleAdvanceWidth } from "../layout/text-width";
+import { PRINTED_ROLES } from "../type-roles";
 import { checkBank, type BankOptions, type BankReport } from "./check-bank";
 import { launchPackProblems, packConventionProblems, PACK_CONVENTIONS } from "../themes/pack-conventions";
 
@@ -114,6 +117,23 @@ function levelProblems(content: Record<string, unknown>): string[] {
     if (count !== FULL_LEVEL.sheets) problems.push(`Topic "${String(topic.id)}" has ${count} ${count === 1 ? "sheet" : "sheets"} and a topic of a full level has ${FULL_LEVEL.sheets}.`);
   }
   return problems;
+}
+
+const points = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The title of each topic fits its place in the heading on the first page of a day, where it ends before the time field:
+ * the narrowest place that it has. The typesetter measures it again on every drawn page; this finds a long title before
+ * the drawings, in one problem for the topic and not one for each page. The width is the sum of the advances of its letters
+ * (layout/text-width.ts, `roleAdvanceWidth`).
+ */
+export function titleProblems(content: Record<string, unknown>): string[] {
+  const topics = Array.isArray(content.topics) ? content.topics.filter(isRecord) : [];
+  return topics.flatMap(({ code, title }) => {
+    if (typeof code !== "string" || typeof title !== "string") return [];
+    const [width, place] = [roleAdvanceWidth(title, PRINTED_ROLES.heading), headingTexts(frame("front").heading, code, true).title.w];
+    return width <= place ? [] : [`Topic "${code}": the title "${title}" is ${points(width)} points wide and its place on a first page of a day is ${points(place)}.`];
+  });
 }
 
 /** Marking reads only the kinds of answer that it knows: a row of another kind could print a question that nobody can mark. */
@@ -404,7 +424,7 @@ export function freezeContent(draft: unknown, options: FreezeOptions = {}): Cont
   if (!valid.ok) return { problems: valid.problems, content, bank: null };
   const bank = { snapshot: valid.snapshot, hash: valid.hash };
   const { sheets, stories } = bank.snapshot;
-  const problems = [...kindProblems(sheets), ...pageProblems(content, sheets), ...(requireFullLevel ? levelProblems(content) : [])];
+  const problems = [...titleProblems(content), ...kindProblems(sheets), ...pageProblems(content, sheets), ...(requireFullLevel ? levelProblems(content) : [])];
   if (problems.length > 0) return { problems, content, bank };
   return { problems: requireFullLevel ? launchPackProblems(stories, copied.regionPacks) : [], content, bank };
 }

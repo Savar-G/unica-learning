@@ -1,11 +1,20 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { isPrintable } from "../contract";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
-import { ADVANCE_TABLES, GEIST_REGULAR_ADVANCES, geistRegularWidth, roleTextWidth } from "./text-width";
+import { ADVANCE_TABLES, GEIST_REGULAR_ADVANCES, GLYPH_OVERHANGS, geistRegularWidth, roleOverhang, roleTextWidth } from "./text-width";
 
-/** The advance of each letter in a TrueType font, from its cmap (format 4 or 12) and hmtx tables, in font units. */
-function advances(file: string): { unitsPerEm: number; advance: (letter: string) => number | null } {
+const FONTS = join(__dirname, "../render/fonts");
+
+/** The box of the outline of a letter, from the start of its advance box, in font units. */
+interface Bounds { xMin: number; xMax: number }
+
+/**
+ * The advance of each letter in a TrueType font, from its cmap (format 4 or 12) and hmtx tables, and the box of its outline
+ * from its loca and glyf tables (null for a letter with no outline, such as a space), in font units.
+ */
+function advances(file: string): { unitsPerEm: number; advance: (letter: string) => number | null; bounds: (letter: string) => Bounds | null } {
   const bytes = readFileSync(file);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const tables: Record<string, number> = {};
@@ -37,14 +46,25 @@ function advances(file: string): { unitsPerEm: number; advance: (letter: string)
     }
     return 0;
   };
+  const longOffsets = view.getInt16(tables.head + 50) === 1;
+  const offset = (id: number) => (longOffsets ? view.getUint32(tables.loca + id * 4) : view.getUint16(tables.loca + id * 2) * 2);
   return {
     unitsPerEm: view.getUint16(tables.head + 18),
     advance: (letter) => {
       const id = glyph(letter.codePointAt(0)!);
       return id === 0 ? null : view.getUint16(tables.hmtx + Math.min(id, metrics - 1) * 4);
     },
+    bounds: (letter) => {
+      const id = glyph(letter.codePointAt(0)!);
+      if (id === 0 || offset(id) === offset(id + 1)) return null;
+      const at = tables.glyf + offset(id);
+      return { xMin: view.getInt16(at + 2), xMax: view.getInt16(at + 6) };
+    },
   };
 }
+
+/** Every character that the fonts can print (contract.ts, `isPrintable`), of the Basic Multilingual Plane. */
+const PRINTABLE_LETTERS = Array.from({ length: 0x10000 - 32 }, (_, i) => String.fromCharCode(i + 32)).filter(isPrintable);
 
 describe("the width of a line of Geist", () => {
   it.each(Object.keys(ADVANCE_TABLES))("has the advance of each letter as the bundled %s has it", (file) => {
@@ -58,7 +78,14 @@ describe("the width of a line of Geist", () => {
     const unit = TYPE_ROLES[PRINTED_ROLES.unit];
     expect(unit.font).toBe("Geist-Medium");
     expect(roleTextWidth("mm", PRINTED_ROLES.unit)).toBeCloseTo(((2 * ADVANCE_TABLES["Geist-Medium.ttf"].m) / 1000) * unit.size * 1.02, 6);
-    expect(roleTextWidth("Ab", PRINTED_ROLES.heading)).toBe(Infinity);
+    // The title of a topic is in Geist SemiBold, which has a table.
+    const heading = TYPE_ROLES[PRINTED_ROLES.heading];
+    expect(heading.font).toBe("Geist-SemiBold");
+    const semibold = ADVANCE_TABLES["Geist-SemiBold.ttf"];
+    expect(roleTextWidth("Ab", PRINTED_ROLES.heading)).toBeCloseTo(((semibold.A + semibold.b) / 1000) * heading.size * 1.02, 6);
+    // Geist Light is not bundled: this engine draws no cover.
+    expect(TYPE_ROLES["cover-topic"].font).toBe("Geist-Light");
+    expect(roleTextWidth("Ab", "cover-topic")).toBe(Infinity);
   });
 
   it("holds every printable ASCII letter, and counts a letter it does not hold as one em", () => {
@@ -71,5 +98,36 @@ describe("the width of a line of Geist", () => {
     const width = geistRegularWidth("9 × 9 = 81, plus 8 is 89, write 9, carry 8", 10.5);
     expect(width).toBeGreaterThanOrEqual(179.5);
     expect(width).toBeLessThan(179.5 * 1.04);
+  });
+});
+
+describe("how far a letter prints outside its advance box", () => {
+  const bundled = readdirSync(FONTS).filter((file) => file.endsWith(".ttf")).sort();
+
+  it("is known for each bundled text font", () => {
+    expect(Object.keys(GLYPH_OVERHANGS).sort()).toEqual(bundled);
+  });
+
+  it.each(bundled)("is the farthest that a printable letter of the bundled %s reaches, to the left or to the right", (file) => {
+    const font = advances(join(FONTS, file));
+    expect(font.unitsPerEm).toBe(1000);
+    let farthest = 0;
+    for (const letter of PRINTABLE_LETTERS) {
+      const advance = font.advance(letter);
+      expect([letter, advance]).not.toEqual([letter, null]);
+      const box = font.bounds(letter);
+      if (box && advance !== null) farthest = Math.max(farthest, -box.xMin, box.xMax - advance);
+    }
+    expect(GLYPH_OVERHANGS[file]).toBe(farthest);
+  });
+
+  it("holds the left bearing of a \"j\" that starts a line of a word problem", () => {
+    expect(advances(join(FONTS, "Geist-Regular.ttf")).bounds("j")?.xMin).toBe(-5);
+    const story = TYPE_ROLES[PRINTED_ROLES.story];
+    expect(story.font).toBe("Geist-Regular");
+    expect(roleOverhang(PRINTED_ROLES.story)).toBeCloseTo((GLYPH_OVERHANGS["Geist-Regular.ttf"] / 1000) * story.size, 9);
+    expect(roleOverhang(PRINTED_ROLES.story)).toBeGreaterThanOrEqual((5 / 1000) * story.size);
+    // Geist Light is not bundled, so a role in it counts as the widest.
+    expect(roleOverhang("cover-topic")).toBeCloseTo((Math.max(...Object.values(GLYPH_OVERHANGS)) / 1000) * TYPE_ROLES["cover-topic"].size, 9);
   });
 });

@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import level3Approvals from "../../../docs/workbook-v2-levels/level-3/approvals.json";
+import { titleProblems } from "@/lib/workbook-v2/build/freeze-bank";
 import { checkDraft, draftFromRows } from "./draft";
 import { assertOutsideGitRepo, importDraft, planImport, runBankImport } from "./import-draft";
 import { memoryBankStore } from "./memory-store";
@@ -102,7 +104,11 @@ describe("level names of a draft", () => {
   const named = (name: string) => {
     const draft = synthDraft("names");
     (draft.level as Rec).name = name;
-    for (const topic of draft.topics as Rec[]) topic.code = `${name}-${String(topic.code).split("-")[1]}`;
+    for (const topic of draft.topics as Rec[]) {
+      topic.code = `${name}-${String(topic.code).split("-")[1]}`;
+      // A longer code leaves the title less room in the heading: "Calc 1-20" leaves 168.75 points.
+      topic.title = "Column multiplication";
+    }
     return checkDraft(draft);
   };
 
@@ -119,6 +125,24 @@ describe("level names of a draft", () => {
     const long = synthDraft("names");
     (long.topics as Rec[])[0].code = "Calc 1-1-xyz";
     expect(checkDraft(long)).toMatchObject({ ok: false });
+  });
+
+  it("refuses a title that is wider than its place on a first page of a day, before it writes anything", async () => {
+    // The synthetic topic is "Multiplying 2 digits by 1 digit", which fits beside "3-20" and not beside "Calc 1-20".
+    const draft = synthDraft("title");
+    (draft.level as Rec).name = "Calc 1";
+    for (const topic of draft.topics as Rec[]) topic.code = `Calc 1-${String(topic.code).split("-")[1]}`;
+    const title = String((draft.topics as Rec[])[0].title);
+    expect(checkDraft(draft)).toEqual({ ok: false, problems: [`Topic "Calc 1-20": the title "${title}" is 201.19 points wide and its place on a first page of a day is 168.75.`] });
+    const store = memoryBankStore();
+    expect(await importDraft(draft, store)).toMatchObject({ ok: false });
+    expect(store.tables.levels.size + store.tables.topics.size).toBe(0);
+  });
+
+  it("finds that every approved title of Level 3 fits its place", () => {
+    const titles = Object.entries(level3Approvals.topics).map(([code, { title }]) => ({ code, title }));
+    expect(titles).toHaveLength(20);
+    expect(titleProblems({ topics: titles })).toEqual([]);
   });
 });
 

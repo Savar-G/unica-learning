@@ -7,7 +7,7 @@ import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { TOPIC_CODE_LENGTH, validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { TEMPLATES } from "@/lib/workbook-v2/layout/templates";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
-import { BASIS, contentOf, misplacedNotes } from "@/lib/workbook-v2/build/freeze-bank";
+import { BASIS, contentOf, misplacedNotes, titleProblems } from "@/lib/workbook-v2/build/freeze-bank";
 import { STORY_SHAPE_ID } from "@/lib/workbook-v2/shapes/story";
 import { packConventionProblems } from "@/lib/workbook-v2/themes/pack-conventions";
 import { groupsField, ladderOfDraft, linksField } from "./ladder";
@@ -235,7 +235,7 @@ export function checkDraft(given: unknown): DraftCheck {
   const testOnly = Array.isArray(draft.sheets) && draft.sheets.length === 0;
   const snapshot = validateSnapshot(content, SHAPES, TEMPLATES, { allowEmptySheets: testOnly });
   if (!snapshot.ok) return snapshot;
-  const problems = [...notesThatAreNotObjects(draft), ...orderProblems(draft), ...columnProblems(draft), ...testedFlags(draft)];
+  const problems = [...titleProblems(content), ...notesThatAreNotObjects(draft), ...orderProblems(draft), ...columnProblems(draft), ...testedFlags(draft)];
   return problems.length > 0 ? { ok: false, problems } : { ok: true, draft, rows: rowsOf(draft) };
 }
 
