@@ -3,14 +3,14 @@ import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { ANSWER_RULES, matchAnswer } from "../answer-kinds";
 import { buildBook, PART_OF_BOOK } from "../build/build-book";
-import { ANSWER_KINDS, FACE_KINDS, faceTokenText, REGION_ROLES } from "../contract";
+import { ANSWER_KINDS, FACE_KINDS, faceTokenText, REGION_ROLES, type Rect } from "../contract";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import rawSnapshot from "../fixtures/snapshot.json";
 import { canonicalJson, pick, seedFrom } from "../hash";
-import { fitProblem, TEMPLATES } from "../layout/templates";
+import { fitProblem, TEMPLATES, type PageTemplate, type TokenPlace } from "../layout/templates";
 import { oversizedEquationAnswer } from "../layout/template-needs";
 import { openRenderer } from "../render/typst";
 import { FINGERPRINTS_DIR, readShapeFingerprints } from "../testing/shape-fingerprints";
@@ -30,12 +30,14 @@ const finiteLimitCounts = new Map([
   ["eq.fraction", 28], // All nonempty ranges of seven right sides.
 ]);
 const expansionId = "poly.expand-forms";
+const rewriteId = "frac.rewrite";
+const diagnosticIds = new Set([expansionId, rewriteId]);
 
 describe("registered shapes", () => {
   const fingerprints = readShapeFingerprints();
   const { problems, reports } = checkShapes(
-    new Map([...SHAPES].filter(([id]) => id !== expansionId)),
-    SHAPE_REGISTRATIONS.filter(({ id }) => id !== expansionId),
+    new Map([...SHAPES].filter(([id]) => !diagnosticIds.has(id))),
+    SHAPE_REGISTRATIONS.filter(({ id }) => !diagnosticIds.has(id)),
     { fingerprints },
   );
   const expansion = SHAPES.get(expansionId)!;
@@ -43,6 +45,25 @@ describe("registered shapes", () => {
   const wide = TEMPLATES.get("expressions-wide-1x10")!;
   const diagnosticReadback = { ...wide, id: "diagnostic-expansion-readback", holds: { ...wide.holds, "characters in an answer": 64 } };
   reports.push(checkShape(expansion, registration, { fingerprints, diagnosticReadback }));
+  const rewrite = SHAPES.get(rewriteId)!;
+  const rewriteRegistration = SHAPE_REGISTRATIONS.find(({ id }) => id === rewriteId)!;
+  const blanks = TEMPLATES.get("blanks-1x10")! as PageTemplate<TokenPlace>;
+  // Read two equations in one item before the production pair layout lands.
+  const rewriteSide = ({ frame, places }: PageTemplate<TokenPlace>["sides"]["front"]) => {
+    const base = places[0];
+    const one = base.forms[1];
+    const down = (rect: Rect): Rect => ({ ...rect, y: rect.y + base.slot.h });
+    const two = one.map(({ text, area }) => ({
+      text: text && down(text),
+      area: area && { answer: down(area.answer), reach: down(area.reach) },
+    }));
+    return { frame, places: [{ ...base, forms: [one, [...one, ...two]],
+      question: { ...base.question, h: base.question.h * 2 } }] };
+  };
+  const rewriteReadback = { ...blanks, id: "diagnostic-rewrite-readback",
+    holds: { "places in its line": 10, "characters in a number": 5, "characters in an answer": 3 },
+    sides: { front: rewriteSide(blanks.sides.front), back: rewriteSide(blanks.sides.back) } };
+  reports.push(checkShape(rewrite, rewriteRegistration, { fingerprints, diagnosticReadback: rewriteReadback }));
 
   it("marks collected expansions exactly and keeps oversized answers out of the production slot", () => {
     const limits = { form: "cube", n: { min: 6, max: 6 } };
@@ -127,7 +148,10 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
         );
       return { instruction: "Work it out.", template: template?.id, rows: [{ id: name, shape, limits, items: Math.min(template?.sides.front.places.length ?? 0, found.count(limits)) }] };
     };
-    const sides = SHAPE_REGISTRATIONS.filter(({ id }) => !drawn.has(id)).flatMap(({ id, cases }) => [cases[0], cases[cases.length - 1]].map(({ limits }, i) => side(`${id.replaceAll(".", "-")}-${i}`, id, limits)))
+    const sides = SHAPE_REGISTRATIONS.filter(({ id }) => !drawn.has(id)).flatMap(({ id, cases }) => {
+      const examples = id === rewriteId ? [cases[0]] : [cases[0], cases[cases.length - 1]];
+      return examples.map(({ limits }, i) => side(`${id.replaceAll(".", "-")}-${i}`, id, limits));
+    })
       .filter(({ template, rows: [{ shape }] }, i, all) => all.findIndex((s) => s.rows[0].shape === shape) === i || all.findIndex((s) => s.template === template) === i);
     const own = sides.flatMap((front, i) => (i % 2 === 0 ? [{ id: `sheet-${i}`, front, back: sides[i + 1] ?? { ...front, rows: front.rows.map((row) => ({ ...row, id: "again" })) } }] : []));
     const sheets = [...own, ...examples].map((sheet, i) => ({ ...sheet, firstPage: 2 * i + 1 }));

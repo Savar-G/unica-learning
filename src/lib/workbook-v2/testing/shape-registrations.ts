@@ -92,6 +92,7 @@ import { divRemainderRegistration } from "./registrations/div-remainder";
 import { divLongRegistration } from "./registrations/div-long";
 import { divMentalBracketRegistration } from "./registrations/div-mental-bracket";
 import { divCheckRegistration } from "./registrations/div-check";
+import { fracRewriteRegistration } from "./registrations/frac-rewrite";
 import { divTwoDigitRegistration } from "./registrations/div-two-digit-bracket";
 import { placeValueRegistration } from "./registrations/place-value";
 import { figureBarRegistration } from "./registrations/figure-bar";
@@ -168,6 +169,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   divLongRegistration,
   divMentalBracketRegistration,
   divCheckRegistration,
+  fracRewriteRegistration,
   divTwoDigitRegistration,
   placeValueRegistration,
   figureBarRegistration,
