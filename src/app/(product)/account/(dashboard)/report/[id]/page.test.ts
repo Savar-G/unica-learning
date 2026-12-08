@@ -936,6 +936,7 @@ describe("a v2 attempt id", () => {
     checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
     const denied = await v2Report("placed", region, "British Columbia", "Kai", false, true);
     expect(denied).not.toContain("?step=plan");
+    expect(denied).not.toContain("Try again");
     expect(denied).toContain("https://cal.com/unicalearning/15min");
 
     checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
@@ -1002,6 +1003,17 @@ describe("a v2 attempt id", () => {
     checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
     const refused = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
     expect(refused).not.toContain("Try again");
+  });
+
+  it("offers a retry on the redesigned landing page when checkout status is unavailable", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.testAccount = true;
+    checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, true, { src: "email" });
+    expect(out).toContain('class="report-v2-card"');
+    expect(out).toContain("We could not check your plan options right now.");
+    expect(out).toContain(`href="/account/report/${ID}?src=email">Try again</a>`);
+    expect(out).not.toContain("step=plan");
   });
 
   it("retries the requested plan step when the Checkout read fails on a redesigned report", async () => {

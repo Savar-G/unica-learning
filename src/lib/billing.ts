@@ -194,15 +194,16 @@ export async function startCardUpdate(parentId: string, cardId: string, urls: { 
   }
 }
 
-/**
- * "updated": our own writes to Stripe answered, and this return's card is the row's newest.
- * "stale": this return changed nothing for this card, because this update or a newer one already took effect. It is not a failure.
- * "unconfirmed": a write's outcome is unknown. The card is recorded, and the sweep writes it.
- * "failed": nothing was recorded, or Stripe refused the card.
- */
 /** A pending plan start still owns its payment method. */
 export class CardUpdateDeferred extends Error {}
 
+/**
+ * "updated": our own writes to Stripe answered, and this return's card is the row's newest.
+ * "stale": this return changed nothing for this card because this update or a newer one already took effect.
+ * "unconfirmed": after an uncertain Stripe write, the recorded card is available to the sweep. If CardUpdateDeferred
+ * prevented recording, the parent must retry the same session after the open generation settles.
+ * "failed": nothing was recorded, or Stripe refused the card.
+ */
 export type CardUpdateFinish = "updated" | "stale" | "unconfirmed" | "incomplete" | "not_found" | "failed";
 
 /**

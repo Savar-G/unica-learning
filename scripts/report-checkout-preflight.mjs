@@ -88,16 +88,14 @@ function hasV2References(m) {
     && (m.report_key ? m.report_key === m.v2_attempt_id : !m.checkout_version);
 }
 
-function matchesCard(m, card) {
-  return m.source === "report" && m.ref === card.id && m.parent_id === card.parent_id && m.child_id === card.child_id;
-}
+const matchesFamily = (m, card) => m.ref === card.id && m.parent_id === card.parent_id && m.child_id === card.child_id;
+const matchesCard = (m, card) => m.source === "report" && matchesFamily(m, card);
 
 // A signed-in card update reuses the saved customer and writes its own source. It is billing history, not report acceptance:
 // it never counts as report evidence, and a link still open does not block the cutover.
 const cardUpdateShape = (m, session) => m.source === "card_update" && !isV2(m) && uuid(m.ref) && uuid(m.parent_id)
   && uuid(m.child_id) && session.client_reference_id === m.ref;
-const cardUpdateMatches = (m, session, card) => cardUpdateShape(m, session)
-  && m.ref === card.id && m.parent_id === card.parent_id && m.child_id === card.child_id;
+const cardUpdateMatches = (m, session, card) => cardUpdateShape(m, session) && matchesFamily(m, card);
 
 async function cardHistory(stripe, card) {
   if (!/^cus_[A-Za-z0-9]+$/.test(card.stripe_customer_id ?? "")) return "unverified";
@@ -124,7 +122,7 @@ async function cardHistory(stripe, card) {
     }
     const refs = matchesCard(m, card) && session.client_reference_id === card.id;
     if (!refs || !(isV2(m) ? hasV2References(m) : hasV1References(m))) {
-      if (session.status === "complete" || isV2(m)) return "unverified";
+      if (session.status === "complete" || isV2(m) || (session.status === "open" && m.source === "report")) return "unverified";
       continue;
     }
     hasHistory = true;
@@ -151,30 +149,32 @@ export async function preflightReportCheckout(db, stripe, expectedAccountId) {
 
     // Scan open links before card history. A link that completes before this scan can still be found on its tracked customer.
     phase = "open-session-scan-unverified";
-    const openUpdates = [];
+    const openFamilySessions = [];
     for await (const session of checkoutSessions(stripe, { status: "open" })) {
       if (session.status !== "open") throw new Error();
       const m = session.metadata ?? {};
       if (m.source === "card_update") {
         // Only a well-formed signed-in update is harmless. Anything else, with or without references, holds.
         if (session.mode !== "setup" || !cardUpdateShape(m, session)) result.openUnverified++;
-        else openUpdates.push({ m, session });
+        else openFamilySessions.push({ m, session });
         continue;
       }
       if (session.mode === "setup" && isV2(m)) result.openV2Sessions++;
-      else if (isV2(m) || (m.source === "report" && (session.mode !== "setup" || !hasV1References(m)
-        || !uuid(m.ref) || !uuid(m.parent_id) || !uuid(m.child_id) || session.client_reference_id !== m.ref))
-        || (session.mode === "setup" && m.source !== "report" && (uuid(m.ref) || uuid(session.client_reference_id)))) result.openUnverified++;
+      else if (m.source === "report") {
+        if (session.mode !== "setup" || !hasV1References(m) || !uuid(m.ref) || !uuid(m.parent_id)
+          || !uuid(m.child_id) || session.client_reference_id !== m.ref) result.openUnverified++;
+        else openFamilySessions.push({ m, session });
+      } else if (isV2(m) || (session.mode === "setup" && (uuid(m.ref) || uuid(session.client_reference_id)))) result.openUnverified++;
     }
 
     phase = "database-enumeration-unverified";
     result.expectedCards = await exactCount(db);
     const cards = await cardRows(db, result.expectedCards);
     result.candidates = cards.length;
-    // A well-formed open update is harmless only when it names a tracked card, its family and its Stripe customer.
-    for (const { m, session } of openUpdates) {
+    // Exempt a well-formed open v1 report or update only when its card, family and Stripe customer match.
+    for (const { m, session } of openFamilySessions) {
       const customer = typeof session.customer === "string" ? session.customer : session.customer?.id;
-      if (!cards.some((card) => cardUpdateMatches(m, session, card) && customer === card.stripe_customer_id)) result.openUnverified++;
+      if (!cards.some((card) => customer === card.stripe_customer_id && matchesFamily(m, card))) result.openUnverified++;
     }
     for (const card of cards) {
       const history = await cardHistory(stripe, card).catch(() => "unverified");

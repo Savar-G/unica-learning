@@ -14,11 +14,11 @@ import {adjustedPlan,restartFamilyPlan,supabasePauses} from "@/lib/plan-controls
 import {sweepPlanReads} from "@/lib/card-reconcile";
 import {stripePlanProvider,supabasePlanReads,supabasePlanStore} from "@/lib/plan-state-server";
 const card="11111111-1111-4111-8111-111111111111";
-function fixture(){
+function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[] } = {}){
  let price=99,generation=0,state="none",revision="",blocked=false,cancelled=false;
  const pauses: unknown[] = [];
  const holds = new Set<string>();
- let loseCreate=false, failRead=false, startKey="", firstCharge: string | null = null;
+ let loseCreate=false, failRead=false, startKey="", startCard="pm", firstCharge: string | null = null;
  const providerWrites:URLSearchParams[]=[],rpcs:{name:string;body:Record<string,unknown>}[]=[];
  const items={data:[{current_period_end:1_900_000_000,price:{unit_amount:7999}}]};
  const plans:Record<string,unknown>[]=[{id:"old",status:"canceled",customer:"cus",metadata:{},cancel_at_period_end:false,created:1,ended_at:1_700_000_000,items}];
@@ -28,20 +28,22 @@ function fixture(){
   if(method==="GET"&&u.pathname==="/v1/subscriptions"){subscriptionReads++;if(failRead)throw Error("Synthetic read failure");return Response.json({data:plans,has_more:false});}
     if (u.pathname === "/v1/prices") return Response.json({data:[{id:"price_7999",active:true,currency:"cad",product:"unica_math",unit_amount:7999,recurring:{interval:"month",interval_count:1,usage_type:"licensed"}}],has_more:false});
   if(method==="GET"&&u.pathname.startsWith("/v1/products/"))return Response.json({id:"unica_math"});
-  if(method==="GET"&&u.pathname==="/v1/customers/cus")return Response.json({id:"cus",invoice_settings:{default_payment_method:{id:"pm",type:"card"}}});
-  if(method==="POST"&&u.pathname==="/v1/subscriptions"){providerWrites.push(body);if(loseCreate)throw Error('Synthetic lost response');const made={id:"new",status:"active",default_payment_method:"pm",trial_end:null,cancel_at_period_end:false,created:2,ended_at:null,items,metadata:{start_key:body.get("metadata[start_key]")}};plans.push(made);return Response.json(made);}
+  if(method==="GET"&&u.pathname==="/v1/customers/cus")return Response.json({id:"cus",invoice_settings:{default_payment_method:{id:paymentMethods[0],type:"card"}}});
+  if(method==="GET"&&u.pathname==="/v1/payment_methods")return Response.json({data:paymentMethods.map(id=>({id,type:"card"})),has_more:false});
+  if(method==="POST"&&u.pathname==="/v1/subscriptions"){providerWrites.push(body);if(loseCreate)throw Error('Synthetic lost response');const made={id:"new",status:"active",default_payment_method:body.get("default_payment_method"),trial_end:null,cancel_at_period_end:false,created:2,ended_at:null,items,metadata:{start_key:body.get("metadata[start_key]")}};plans.push(made);return Response.json(made);}
   throw Error('Unexpected provider request '+u.pathname);
  })});
  const db=createClient<Database>("https://synthetic.invalid","synthetic",{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async(input,init)=>{
   const u=new URL(String(input)),name=u.pathname.split('/').at(-1)!,body=JSON.parse(String(init?.body??'{}'));
   if(u.pathname.includes('/rpc/')){
    rpcs.push({name,body});
+   if(name==='report_checkout_billing')return Response.json({status:'legacy',excludedMethods});
    if(name==='family_plan_price')return Response.json(Math.min(Number(body.p_agreed_cents),7999));
    if(name==='take_plan_read_order')return Response.json(++takes);
    if(name==='save_child_plan_state'){if(saveFails)return Response.json({message:'database down'},{status:500});planRow={kind:body.p_kind,event_at:body.p_event_at,event_id:body.p_event_id};return Response.json('stored');}
    if(name==='plan_control_context')return Response.json({revision,blocked,cancelled,pauses,child:'child'});
-   if(name==='card_recovery_rows')return Response.json(generation?[{card_id:card,customer:'cus',session_id:null,payment_method_id:null,needs_repair:false,start_generation:generation,start_key:startKey,start_card:'pm',start_at:new Date().toISOString(),start_state:state,start_subscription:state==='started'?'new':null,start_first_charge:null,start_finished_at:state==='started'?new Date().toISOString():null,start_email:'none',start_alert:null}]:[]);
-   if(name==='admit_family_plan_start'){generation=Number(body.p_generation);startKey=String(body.p_key);state='open';return Response.json({generation,key:body.p_key,card:'pm',at:new Date().toISOString(),state,family_terms:true,trial_end:null,purpose:'restart',monthly_cents:body.p_monthly_cents,subscription:null,first_charge:null,finished_at:null,email:'none',alert:null});}
+   if(name==='card_recovery_rows')return Response.json(generation?[{card_id:card,customer:'cus',session_id:null,payment_method_id:null,needs_repair:false,start_generation:generation,start_key:startKey,start_card:startCard,start_at:new Date().toISOString(),start_state:state,start_subscription:state==='started'?'new':null,start_first_charge:null,start_finished_at:state==='started'?new Date().toISOString():null,start_email:'none',start_alert:null}]:[]);
+   if(name==='admit_family_plan_start'){generation=Number(body.p_generation);startKey=String(body.p_key);startCard=String(body.p_payment_method);state='open';return Response.json({generation,key:body.p_key,card:startCard,at:new Date().toISOString(),state,family_terms:true,trial_end:null,purpose:'restart',monthly_cents:body.p_monthly_cents,subscription:null,first_charge:null,finished_at:null,email:'none',alert:null});}
    if(name==='finish_plan_start'){state='started';return Response.json(true);}
    if(name==='team_end_plan_start'){state='team_ended';return Response.json(true);}
    if(name==='begin_family_card_operation'){holds.add(String(body.token));return Response.json(null);}
@@ -71,6 +73,39 @@ it("reads the saved price and owner, starts without a trial and releases only th
  expect(b.rpcs.some(r=>r.name==='admit_family_plan_start'&&r.body.p_purpose==='restart')).toBe(true);expect(b.rpcs.some(r=>r.name==='end_family_card_operation')).toBe(true);
  b.end();expect(await restartFamilyPlan('parent',card,q.token)).toMatchObject({ok:false,error:'stale'});expect(b.providerWrites).toHaveLength(1);
 });
+it("selects the next eligible method for a paid restart when the default was voided", async () => {
+  const b = fixture({ paymentMethods: ["pm_voided", "pm_eligible"], excludedMethods: ["pm_voided"] });
+  const quote = await restartFamilyPlan("parent", card);
+  if (!quote.ok || !("token" in quote)) throw Error("missing quote");
+
+  expect(await restartFamilyPlan("parent", card, quote.token)).toMatchObject({ ok: true, state: "started" });
+  expect(b.rpcs).toContainEqual(expect.objectContaining({
+    name: "admit_family_plan_start",
+    body: expect.objectContaining({ p_payment_method: "pm_eligible", p_purpose: "restart" }),
+  }));
+  expect(b.providerWrites[0].get("default_payment_method")).toBe("pm_eligible");
+});
+
+it("keeps an open restart pinned and recovers its matching subscription when its method becomes excluded", async () => {
+  const excludedMethods: string[] = [];
+  const b = fixture({ paymentMethods: ["pm", "pm_eligible"], excludedMethods });
+  const quote = await restartFamilyPlan("parent", card);
+  if (!quote.ok || !("token" in quote)) throw Error("missing quote");
+
+  b.loseCreate();
+  expect(await restartFamilyPlan("parent", card, quote.token)).toEqual({ ok: false, error: "unconfirmed" });
+  const key = b.startKey();
+  excludedMethods.push("pm");
+  expect(await restartFamilyPlan("parent", card)).toEqual({ ok: false, error: "unconfirmed" });
+  expect(b.startState()).toBe("open");
+  expect(b.startKey()).toBe(key);
+
+  b.plans.push({ ...b.plans[0], id: "new", status: "active", default_payment_method: "pm", metadata: { start_key: key } });
+  expect(await restartFamilyPlan("parent", card)).toMatchObject({ ok: true, state: "started" });
+  expect(b.providerWrites).toHaveLength(1);
+  expect(b.rpcs.filter(rpc => rpc.name === "admit_family_plan_start")).toHaveLength(1);
+});
+
 it("a started restart writes the plan state at once, so access reopens with no webhook",async()=>{
  const b=fixture();const q=await restartFamilyPlan('parent',card);if(!q.ok||!('token'in q))throw Error('missing quote');
  const before=Date.now();expect(await restartFamilyPlan('parent',card,q.token)).toMatchObject({ok:true,state:'started',access:'open'});

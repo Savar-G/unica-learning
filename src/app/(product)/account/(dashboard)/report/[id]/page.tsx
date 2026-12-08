@@ -156,7 +156,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const candidateCard = !gated && v2.status === "found" ? v2.report.card : undefined;
   const waitlistReport = !gated && !ctx.paused && v2.status === "found" && v2.report.purchase.kind === "waitlist" ? v2.report : null;
   const checkout = admin && candidateCard?.next.plan && !waitlistReport
-    ? reportCheckoutStatus(admin, parent, id).catch(() => null) : null;
+    ? reportCheckoutStatus(admin, parent, id).catch(() => "failed" as const) : null;
   const track = admin && testFamily && showRedesign && candidateCard && !isReportPrefetch(await headers());
   const [preview, reportKey, checkoutStatus, joined] = await Promise.all([
     admin && testFamily && candidateCard && v2.status === "found"
@@ -166,7 +166,8 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     waitlistReport ? waitlistJoined(db, waitlistReport.childId) : false,
   ]);
   const waitlist = waitlistReport ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined) : null;
-  const card = candidateCard?.next.plan && checkoutStatus?.status !== "eligible"
+  const checkoutFailed = checkoutStatus === "failed";
+  const card = candidateCard?.next.plan && (checkoutFailed || checkoutStatus?.status !== "eligible")
     ? { ...candidateCard, next: { ...candidateCard.next, plan: null } }
     : candidateCard;
   // No planning or dispatch while a failed set waits for its retry delay or the account is at the limit.
@@ -183,12 +184,16 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
       {gated && notice ? <div className="report-v2-card">{notice}</div>
         : v2.status === "found"
           ? card
-            ? <PlacementReportCard view={card} notice={notice} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist}
+            ? <PlacementReportCard view={card} notice={<>{notice}{checkoutFailed && checkoutRetry(id, ctx)}</>} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist}
                 reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
             : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : waitlist ?? await v2CardStep(db, parent, v2.report, ctx)} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
   );
+}
+
+function checkoutRetry(id: string, ctx: { src: ReportSrc; step: NextStepKey | null }) {
+  return <p role="status">We could not check your plan options right now. <a href={reportReturnPath(id, ctx)}>Try again</a></p>;
 }
 
 function v2WaitlistStep(report: LoadedV2Report, src: ReportSrc, asked: boolean, joined: boolean) {
@@ -216,9 +221,7 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
   // The checkout decision can leave the speculative read unused.
   void prefetched?.catch(() => undefined);
   const status = await checkout;
-  if (status === "failed") {
-    return <p role="status">We could not check your plan options right now. <a href={reportReturnPath(report.attemptId, { src: ctx.src, step: ctx.step })}>Try again</a></p>;
-  }
+  if (status === "failed") return checkoutRetry(report.attemptId, ctx);
   if (status.status !== "eligible" && status.status !== "saved") {
     if (ctx.step !== "plan") return null;
     if (status.status === "redirect" && status.reportId !== report.attemptId) {

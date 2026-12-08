@@ -200,6 +200,29 @@ for (const field of ["parent_id", "child_id"]) {
   });
 }
 
+test("exempts a well-formed open v1 link for the matching tracked card, family and customer", async () => {
+  const link = session(V1, { id: "cs_live_OpenV1", status: "open" });
+  const result = await fixture({ open: [link], customers: [session(), link] }).run();
+  assert.equal(result.clear, true);
+});
+
+for (const [label, metadata, fields] of [
+  ["a different parent", { ...V1, parent_id: uuid(9) }, {}],
+  ["a different child", { ...V1, child_id: uuid(9) }, {}],
+  ["a different card", { ...V1, ref: uuid(9) }, { client_reference_id: uuid(9) }],
+  ["a different customer", V1, { customer: "cus_Foreign" }],
+]) {
+  test(`an open v1 report link for ${label} holds rollout in either scan`, async () => {
+    const link = session(metadata, { id: "cs_live_OpenV1", status: "open", ...fields });
+    const globallyOpen = await fixture({ open: [link] }).run();
+    assert.equal(globallyOpen.clear, false);
+    assert.equal(globallyOpen.openUnverified, 1);
+    const seenInHistory = await fixture({ customers: [session(), link] }).run();
+    assert.equal(seenInHistory.clear, false);
+    assert.equal(seenInHistory.stripeUnverified, 1);
+  });
+}
+
 test("an ambiguous open report link or incomplete open enumeration holds rollout", async () => {
   const ambiguous = await fixture({ open: [session({ source: "report", ref: CARD.id }, { status: "open" })] }).run();
   assert.equal(ambiguous.clear, false);

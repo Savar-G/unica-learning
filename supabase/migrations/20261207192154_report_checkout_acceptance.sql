@@ -183,6 +183,7 @@ declare
   acceptance public.report_checkout_acceptance;
   start record;
   committed jsonb;
+  offer_available boolean;
   accepted_time timestamptz;
   result jsonb;
   version text := coalesce(p_metadata->>'checkout_version', case when p_metadata ? 'v2_attempt_id' then 'v2' else 'v1' end);
@@ -234,22 +235,24 @@ begin
     then return result; end if;
     -- UNI-360 refusals are permanent for the session. Never accept a card another
     -- completion path could already have detached. A winning session was handled above.
-    if a.id is distinct from latest.id or not public.report_checkout_placement(a)
-      or not public.report_checkout_eligible(c.child_id) or c.card_saved_at is not null
-      or exists (select 1 from public.card_setup_alerts where checkout_session_id = p_session)
-    then
+    offer_available := a.id is not distinct from latest.id and public.report_checkout_placement(a)
+      and public.report_checkout_eligible(c.child_id) and c.card_saved_at is null
+      and not exists (select 1 from public.card_setup_alerts where checkout_session_id = p_session);
+    if offer_available then
+      -- Same advisory order as R2. Hold the bank while resolving the live sheet
+      -- and committing it. A snapshot-only change can use the current sheet.
+      perform pg_advisory_xact_lock(hashtextextended('child-bank-state:' || c.child_id::text, 0));
+      perform pg_advisory_xact_lock(hashtext('unica.bank_freeze_level'));
+      select * into start from public.report_checkout_start(a);
+      offer_available := found;
+    end if;
+    if not offer_available then
       insert into public.card_setup_alerts (parent_id, child_id, card_setup_id, checkout_session_id, setup_intent_id, v2_attempt_id, reason, detail)
       values (c.parent_id, c.child_id, c.id, p_session, p_setup_intent, a.id, 'offer_ended', 'checkout-ineligible')
       on conflict (checkout_session_id) do nothing;
       return jsonb_build_object('status', 'refused', 'reportId', latest.id, 'alerted', found, 'saved_before', c.card_saved_at is not null);
     end if;
 
-    -- Same advisory order as R2. Hold the bank while resolving the live sheet
-    -- and committing it. A snapshot-only change can use the current sheet.
-    perform pg_advisory_xact_lock(hashtextextended('child-bank-state:' || c.child_id::text, 0));
-    perform pg_advisory_xact_lock(hashtext('unica.bank_freeze_level'));
-    select * into start from public.report_checkout_start(a);
-    if not found then return result; end if;
     if not exists (select 1 from public.child_bank_state where child_id = c.child_id
       and start_sheet_id is not null and level_test_state <> 'passed') then
       committed := public.assessment_v2_commit_start(a.id, start.sheet_id, start.snapshot_hash);

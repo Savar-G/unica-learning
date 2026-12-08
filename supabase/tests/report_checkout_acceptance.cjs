@@ -57,11 +57,11 @@ const fixture = `
     ('00000000-0000-4000-8000-000000000001', 'sheet1', 'sheet', '{}');
 `;
 
-let started = false;
+let startAttempted = false;
 async function run() {
   pg("initdb", ["-D", data, "-A", "trust", "--no-locale", "-U", "fixture_owner"]);
+  startAttempted = true;
   pg("pg_ctl", ["-D", data, "-l", path.join(dir, "pg.log"), "-o", `-F -k ${dir} -c listen_addresses=''`, "-w", "start"]);
-  started = true;
   const db = await connect();
   const other = await connect();
   await db.query(fixture);
@@ -182,9 +182,23 @@ async function run() {
   // Even a stale registered session cannot reopen the immutable start decision.
   await db.query("insert into report_checkout_sessions (session_id, card_setup_id, version, report_key) values ('marked-later',$1,'v2',$2)",
     [markedLater.card, markedLater.attempt]);
-  assert.deepEqual(await record(markedLater, "marked-later", "pm_late"), { status: "rejected", reportId: markedLater.attempt });
+  assert.deepEqual(await record(markedLater, "marked-later", "pm_late"), {
+    status: "refused", reportId: markedLater.attempt, alerted: true, saved_before: false,
+  });
   assert.equal(await read("select card_saved_at as value from card_setups where id=$1", [markedLater.card]), null);
   console.log("PASS marking a family as test cannot reopen the saved start decision");
+
+  const retired = await family();
+  assert.deepEqual(await register(retired, "retired-level"), { status: "eligible" });
+  await db.query("update bank_levels set status = 'retired' where id = 'level1'");
+  const ended = { status: "refused", reportId: retired.attempt, alerted: true, saved_before: false };
+  assert.deepEqual(await record(retired, "retired-level", "pm_retired"), ended);
+  assert.equal(await read("select reason as value from card_setup_alerts where checkout_session_id='retired-level'"), "offer_ended");
+  assert.equal(await read("select card_saved_at as value from card_setups where id=$1", [retired.card]), null);
+  assert.equal(await read("select exists(select from report_checkout_acceptance where child_id=$1) as value", [retired.child]), false);
+  await db.query("update bank_levels set status = 'live' where id = 'level1'");
+  assert.deepEqual(await record(retired, "retired-level", "pm_retired"), { ...ended, alerted: false });
+  console.log("PASS a missing live start refuses the registered checkout and records the ended offer once");
 
   const moved = await family();
   await register(moved, "moved-session");
@@ -305,15 +319,16 @@ async function run() {
     [race.child, race.parent]);
   await register(race, "tab-race");
   await db.query("begin");
-  // The report's Checkout was saved two hours ago, so an update that began an hour ago passes the row's own newest-wins
-  // comparison and only the acceptance check can refuse it.
+  // The acceptance stores its decision time on the card row. The ordinary newest-wins check would also refuse the older
+  // update, but only the acceptance cutoff returns needs_repair false.
   assert.deepEqual(await record(race, "tab-race", "pm_race", db, "v2", race.attempt, 2), { status: "saved", plan: "one", recorded: true });
   const early = tracked(read("select record_card_update($1,$2,'cs_race_early',$3,'pm_race_early') as value",
     [race.parent, race.card, new Date(Date.now() - 3600_000).toISOString()], other));
   await waitForBlock(observer, otherPid, primaryPid);
   await db.query("commit");
   const refused = await early;
-  assert.deepEqual({ recorded: refused.recorded, card: refused.payment_method }, { recorded: false, card: "pm_race" });
+  assert.deepEqual({ recorded: refused.recorded, card: refused.payment_method, repair: refused.needs_repair },
+    { recorded: false, card: "pm_race", repair: false });
   assert.equal(await read("select payment_method_id as value from child_card_updates where child_id=$1", [race.child]), "pm_race");
   console.log("PASS a card update that started earlier cannot overwrite an acceptance that was in flight");
 
@@ -485,8 +500,21 @@ async function run() {
   console.log("PASS mixed v1/v2 sessions keep the winning version in either order");
 }
 
-run().catch((error) => { console.error(error); process.exitCode = 1; }).finally(async () => {
-  await Promise.all(clients.map((db) => db.end()));
-  if (started) pg("pg_ctl", ["-D", data, "-m", "immediate", "-w", "stop"]);
-  rmSync(dir, { recursive: true, force: true });
-});
+let cleanupPromise;
+function cleanup() {
+  return cleanupPromise ??= (async () => {
+    await Promise.allSettled(clients.map((db) => db.end()));
+    if (startAttempted) {
+      const status = spawnSync(path.join(bin, "pg_ctl"), ["-D", data, "status"], { timeout: 5000 });
+      if (status.status === 0) pg("pg_ctl", ["-D", data, "-m", "immediate", "-w", "-t", "10", "stop"]);
+      else assert.equal(status.status, 3, `Unable to confirm the cluster stopped in ${dir}`);
+    }
+    rmSync(dir, { recursive: true, force: true });
+  })();
+}
+
+const failed = (error) => { console.error(error); process.exitCode = 1; };
+for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
+  process.on(signal, () => { void cleanup().catch(failed).finally(() => process.exit(code)); });
+}
+run().catch(failed).finally(cleanup).catch(failed);

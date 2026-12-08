@@ -14,6 +14,7 @@ import { applyPlanStart } from "@/lib/plan-state";
 import { stripePlanProvider, supabasePlanStore } from "@/lib/plan-state-server";
 import { endCardOperation, holdPlanStart } from "@/lib/family-deletion-store";
 import { supabaseCardRows } from "@/lib/card-reconcile-server";
+import { reportCheckoutBilling } from "@/lib/report-checkout-store";
 import { startPlan, stripe } from "@/lib/stripe";
 import { adminClient } from "@/lib/supabase-auth";
 
@@ -129,8 +130,13 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
   // the family's deletion until matching-key recovery or a team check closes it, so every exit lets go of the hold.
   if (await holdPlanStart(db, parent, card) === "fenced") return { ok: false as const, error: "pending" };
   try {
+    const billing = await reportCheckoutBilling(db, card);
+    const excludedMethods = billing.status === "legacy" ? billing.excludedMethods : undefined;
     const startedAt = Date.now();
-    const result = await startPlan(client, { cardSetup: card, customer: data.stripe_customer_id, price, deliveryConfirmed: false, purpose: "restart", restartRevision: revision }, undefined, rows, liveReferralStarts(client));
+    const result = await startPlan(client, {
+      cardSetup: card, customer: data.stripe_customer_id, price, deliveryConfirmed: false,
+      purpose: "restart", restartRevision: revision, excludedMethods,
+    }, undefined, rows, liveReferralStarts(client));
     // Before anything else that can throw: the plan is running, so access reopens now, with no webhook wait.
     const access = result.ok ? await openRestartedPlan(db, client, { customer: data.stripe_customer_id, cardSetup: card, generation: result.generation, startedAt }) : null;
     return result.ok ? { ok: true as const, state: "started" as const, price: result.monthlyPrice ?? price, access: access ?? "pending" } : result;
