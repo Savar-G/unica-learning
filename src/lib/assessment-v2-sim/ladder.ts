@@ -4,7 +4,11 @@
 // real-ladder.json on it: that level's groups, topic codes, tested flags and builds-on links replace the invented ones,
 // and every other level stays invented until it is frozen. A topic is a line number, lowest level first.
 import type { Ladder, LadderTopic } from "@/lib/assessment-v2";
-import { REAL_LADDER, SIM_LEVELS, type RealLadder, type RealLevel } from "./real-ladder";
+import committed from "./real-ladder.json";
+import { SIM_LEVELS, parseRealLadder, type RealLadder, type RealLevel } from "./real-ladder";
+
+/** The committed manifest (real-ladder.json), checked when the simulation loader loads (never imported by the exporter). */
+export const REAL_LADDER: RealLadder = parseRealLadder(committed);
 
 export const LEVELS = SIM_LEVELS;
 export const TOPICS_PER_LEVEL = 20;

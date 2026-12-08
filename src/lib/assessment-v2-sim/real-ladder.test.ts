@@ -10,8 +10,9 @@ import { memoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { named } from "@/lib/workbook-v2-bank/store.fixtures";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { exportRealLadder } from "./export-ladder";
+import { REAL_LADDER } from "./ladder";
 import {
-  PRIVATE_FIELDS, REAL_LADDER, extractLadderStructure, parseRealLadder, realLadderProblems, serializeRealLadder, type RealLevel,
+  PRIVATE_FIELDS, extractLadderStructure, parseRealLadder, realLadderProblems, serializeRealLadder, type RealLevel,
 } from "./real-ladder";
 import { realLevel } from "./real-ladder.fixtures";
 

@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_PLACEMENT_RULES } from "@/lib/assessment-v2";
 import { Random, drawChild, levelsOf, rightChance, scaledTopics, trueStart } from "./child";
 import { fixedSequenceFailures, fuzzFailures } from "./checks";
-import { INVENTED, LEVELS, SimLadder, TOP, buildsOn, launchLadder, topicId } from "./ladder";
-import { REAL_LADDER } from "./real-ladder";
+import { INVENTED, LEVELS, REAL_LADDER, SimLadder, TOP, buildsOn, launchLadder, topicId } from "./ladder";
 import { realLevel } from "./real-ladder.fixtures";
 import { runCell, simSetup, takeTest } from "./simulate";
 

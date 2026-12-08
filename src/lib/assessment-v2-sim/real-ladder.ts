@@ -7,7 +7,6 @@
 // (scripts/assessment-bars-export-ladder.ts); the simulation (sim-ladder.ts) overlays these levels on the invented one.
 import { DEFAULT_PLACEMENT_RULES, type Ladder } from "@/lib/assessment-v2";
 import { findUnknownKeysDeep } from "@/lib/input-validation";
-import committed from "./real-ladder.json";
 
 /** The simulation ladder's levels: "1" to "12". */
 export const SIM_LEVELS = 12;
@@ -201,6 +200,3 @@ export function extractLadderStructure(ladder: Ladder, versions: readonly Ladder
   });
   return parseRealLadder({ version: MANIFEST_VERSION, levels });
 }
-
-/** The committed manifest (real-ladder.json), checked when the module loads. */
-export const REAL_LADDER: RealLadder = parseRealLadder(committed);
