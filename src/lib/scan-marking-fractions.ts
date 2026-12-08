@@ -1,6 +1,6 @@
 // Exact fraction and mixed-number response checking. No decimal extraction.
 import { equivalent, isRightAnswer, valueText, type NumberValue, type Operation, type PackageAnswer } from "@/lib/question-package";
-import { exactNumber } from "@/lib/scan-marking-numbers";
+import { exactNumber } from "@/lib/workbook-v2/contract";
 
 export interface FractionRule {
   answer: NumberValue;

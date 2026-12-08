@@ -1,4 +1,4 @@
-import { loadFamilyProvince } from "@/lib/family-time-server";
+import { loadFamilyRegion } from "@/lib/family-time-server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { pageMetadata } from "@/lib/metadata";
@@ -46,7 +46,7 @@ export default async function DeskPage({ searchParams }: PageProps<"/tutor">) {
   if (!lock || lock.parentId !== parent) redirect("/account");
 
   const { w, p, q, pick, from } = await searchParams;
-  const [{ data: child }, { data: family }, view, province] = await Promise.all([
+  const [{ data: child }, { data: family }, view, region] = await Promise.all([
     db.from("children").select("id, first_name, grade, province").eq("id", lock.childId).maybeSingle(),
     db.from("parents").select("postal, time_zone").maybeSingle(),
     // A failed read still shows the desk, with Leave, and says the workbook cannot be shown.
@@ -56,10 +56,10 @@ export default async function DeskPage({ searchParams }: PageProps<"/tutor">) {
       console.error("[desk] workbook load failed", error instanceof Error ? error.message : error);
       return null;
     }),
-    loadFamilyProvince(db, parent),
+    loadFamilyRegion(db, parent),
   ]);
   const name = child?.first_name ?? null;
-  const timeZone = familyZone({ timeZone: family?.time_zone, postal: family?.postal, province });
+  const timeZone = familyZone({ timeZone: family?.time_zone, postal: family?.postal, ...region });
 
   // Without a parent's agreement (#529), the desk shows chat as off and says who can turn it on.
   const noticeDue = child ? await mayaNoticeDue(parent, child.grade, child.id) : false;

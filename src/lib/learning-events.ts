@@ -254,3 +254,10 @@ function observationsProblem(e: NewLearningEvent): string | null {
     (o.result === "correct" || o.result === "incorrect") && TRANSFER_ASSISTANCE.includes(o.assistance) && typeof o.board === "boolean");
   return fine ? null : "each observation needs a known skill, its result, its help and whether the board showed the blocks";
 }
+
+/**
+ * The help a child had on a call's checked answer (learning_events.assistance). The column and its check are live from
+ * the board-led lesson work (migration 20261120211057_learning_events_lesson_observations); this list keeps the state
+ * list test in step with the live check.
+ */
+export const LEARNING_EVENT_ASSISTANCE = ["independent", "hinted", "demonstrated", "uncertain"] as const;

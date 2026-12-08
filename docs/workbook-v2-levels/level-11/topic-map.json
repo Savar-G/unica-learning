@@ -1,0 +1,703 @@
+{
+  "kind": "level_topic_map",
+  "source": "kumon",
+  "level": "K",
+  "unicaLevel": "11",
+  "topics": [
+    {
+      "topic": 1,
+      "code": "11-1",
+      "title": "Review of Linear Functions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        1,
+        20
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        1,
+        10
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:1a",
+        "kumon:K:4a",
+        "kumon:K:5a",
+        "kumon:K:8a",
+        "kumon:K:9a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-1",
+        "status": "drafted",
+        "digest": "42e8e7112714b58b0ee0dc0d2adf20a4d13e48b5686940305a258f67873bf5e1"
+      }
+    },
+    {
+      "topic": 2,
+      "code": "11-2",
+      "title": "Review of Quadratic Functions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        21,
+        40
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        11,
+        20
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:11a",
+        "kumon:K:13a",
+        "kumon:K:16a",
+        "kumon:K:19b",
+        "kumon:K:20a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-2",
+        "status": "drafted",
+        "digest": "3e9801759cfb897d5be9cd7592bc0007de499c66487036e091afc6c3b66c2d8c"
+      }
+    },
+    {
+      "topic": 3,
+      "code": "11-3",
+      "title": "Quadratic Functions and Graphs",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        41,
+        60
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        21,
+        30
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:21a",
+        "kumon:K:24a",
+        "kumon:K:25a",
+        "kumon:K:27a",
+        "kumon:K:29a",
+        "kumon:K:29b",
+        "kumon:K:30a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-3",
+        "status": "drafted",
+        "digest": "571f416e61660415af62cdb1d64f056e823fc22b86ee5ed13925401a2838ad39"
+      }
+    },
+    {
+      "topic": 4,
+      "code": "11-4",
+      "title": "Determining Equations of Quadratic Functions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        61,
+        80
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        31,
+        40
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:31a",
+        "kumon:K:32a",
+        "kumon:K:34b",
+        "kumon:K:35a",
+        "kumon:K:36a",
+        "kumon:K:38a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-4",
+        "status": "drafted",
+        "digest": "73d8f6cddc8c7c6d76bf476327c3629bcb143671d3d40815a4c8cbfe098c1c72"
+      }
+    },
+    {
+      "topic": 5,
+      "code": "11-5",
+      "title": "Maxima and Minima of Quadratic Functions 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        81,
+        100
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        41,
+        50
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:46a",
+        "kumon:K:50a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-5",
+        "status": "drafted",
+        "digest": "ddbbd8010175d2e9638da5192aa0ff61a6cbe24c98619895eaa2c99d3c80816d"
+      }
+    },
+    {
+      "topic": 6,
+      "code": "11-6",
+      "title": "Maxima and Minima of Quadratic Functions 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        101,
+        120
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        51,
+        60
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:51a",
+        "kumon:K:52a",
+        "kumon:K:55a",
+        "kumon:K:56a",
+        "kumon:K:60a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-6",
+        "status": "drafted",
+        "digest": "a7f30982a5b0546f6af21fd4985ebbc31e921a922607f2d916bd423928aacb85"
+      }
+    },
+    {
+      "topic": 7,
+      "code": "11-7",
+      "title": "Maxima and Minima of Quadratic Functions 3",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        121,
+        140
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        61,
+        70
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:63a",
+        "kumon:K:65a",
+        "kumon:K:69b",
+        "kumon:K:70a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-7",
+        "status": "drafted",
+        "digest": "df6c22207869bef7c8ee90b490672b620bee05394d606a0cc16069caf1310622"
+      }
+    },
+    {
+      "topic": 8,
+      "code": "11-8",
+      "title": "Quadratic Functions and Equations",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        141,
+        160
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        71,
+        80
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:71a",
+        "kumon:K:75a",
+        "kumon:K:79a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-8",
+        "status": "drafted",
+        "digest": "e65dabfa82367ebe9c94d1c52259a5005edb6ba94543c8626f9378f40687b3a2"
+      }
+    },
+    {
+      "topic": 9,
+      "code": "11-9",
+      "title": "Quadratic Functions and Inequalities",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        161,
+        180
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        81,
+        90
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:81a",
+        "kumon:K:84a",
+        "kumon:K:86a",
+        "kumon:K:90a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-9",
+        "status": "drafted",
+        "digest": "095dbc3b481149d05666dbea496913524e05fd3fcde1b956fcde08cb73a900ae"
+      }
+    },
+    {
+      "topic": 10,
+      "code": "11-10",
+      "title": "Quadratic Functions and Solutions of Quadratic Equations",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        181,
+        200
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        91,
+        100
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:91a",
+        "kumon:K:97a",
+        "kumon:K:98b",
+        "kumon:K:100b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-10",
+        "status": "drafted",
+        "digest": "71a916f517c45791d640cca8e9b19d25e5655dab109ef5ada5d60672c28fbfd6"
+      }
+    },
+    {
+      "topic": 11,
+      "code": "11-11",
+      "title": "Higher Degree Functions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        201,
+        220
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        101,
+        110
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:101a",
+        "kumon:K:102a",
+        "kumon:K:103b",
+        "kumon:K:104a",
+        "kumon:K:106a",
+        "kumon:K:108a",
+        "kumon:K:108b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-11",
+        "status": "drafted",
+        "digest": "1a465101089e63530e348a12106cdde47c361b808dee9863cc81bc228cb27c52"
+      }
+    },
+    {
+      "topic": 12,
+      "code": "11-12",
+      "title": "Higher Degree Equations and Inequalities",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        221,
+        240
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        111,
+        120
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:111a",
+        "kumon:K:112a",
+        "kumon:K:114a",
+        "kumon:K:115b",
+        "kumon:K:116a",
+        "kumon:K:118a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-12",
+        "status": "drafted",
+        "digest": "fcd96783923b1e8fd1e1c60200d30f9917837c8c0455c09872783a5bdaa8af1e"
+      }
+    },
+    {
+      "topic": 13,
+      "code": "11-13",
+      "title": "Graphs of Fractional Functions 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        241,
+        260
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        121,
+        130
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:121a",
+        "kumon:K:122a",
+        "kumon:K:122b",
+        "kumon:K:123a",
+        "kumon:K:126a",
+        "kumon:K:128a",
+        "kumon:K:130a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-13",
+        "status": "drafted",
+        "digest": "30edcacca017f49b43bf02f3d59cb2efaa5883c51d11b8226688298dffd7d3f6"
+      }
+    },
+    {
+      "topic": 14,
+      "code": "11-14",
+      "title": "Graphs of Fractional Functions 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        261,
+        280
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        131,
+        140
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:131a",
+        "kumon:K:134a",
+        "kumon:K:137a",
+        "kumon:K:140a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-14",
+        "status": "drafted",
+        "digest": "be766deb4beb3b427c8ff8fafb3db5b24ebf14b6a887d534d0720d0e22f67246"
+      }
+    },
+    {
+      "topic": 15,
+      "code": "11-15",
+      "title": "Fractional Equations and Inequalities",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        281,
+        300
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        141,
+        150
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:141a",
+        "kumon:K:143a",
+        "kumon:K:145a",
+        "kumon:K:147a",
+        "kumon:K:149a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-15",
+        "status": "drafted",
+        "digest": "feaba245684df44ddf6f59ad0fb1ecf66bab733b6011104f3ee094112b0418c5"
+      }
+    },
+    {
+      "topic": 16,
+      "code": "11-16",
+      "title": "Graphs of Irrational Functions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        301,
+        320
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        151,
+        160
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:151a",
+        "kumon:K:154a",
+        "kumon:K:158a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-16",
+        "status": "drafted",
+        "digest": "41e75bcb3f0216641e3040ec712353656b3ed8c0d5164affd09679e496d52354"
+      }
+    },
+    {
+      "topic": 17,
+      "code": "11-17",
+      "title": "Irrational Equations and Inequalities",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        321,
+        340
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        161,
+        170
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:161a",
+        "kumon:K:163a",
+        "kumon:K:164a",
+        "kumon:K:168a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-17",
+        "status": "drafted",
+        "digest": "0144bb3e14f94d64c1521487c5aa9c7d61b1b8ca1655dfff9f1f55f87a031de9"
+      }
+    },
+    {
+      "topic": 18,
+      "code": "11-18",
+      "title": "Exponential Functions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        341,
+        360
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        171,
+        180
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:171a",
+        "kumon:K:172a",
+        "kumon:K:175a",
+        "kumon:K:178a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-18",
+        "status": "drafted",
+        "digest": "a12e7e470ad5aeeb003162d7ba7d09a00826b7625aa7d5f234ec8b31be687e5e"
+      }
+    },
+    {
+      "topic": 19,
+      "code": "11-19",
+      "title": "Graphs of Exponential Functions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        361,
+        380
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        181,
+        190
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:181a",
+        "kumon:K:185a",
+        "kumon:K:186a",
+        "kumon:K:187a",
+        "kumon:K:187b",
+        "kumon:K:188a",
+        "kumon:K:189a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-19",
+        "status": "drafted",
+        "digest": "395ba916186a7e760c5e079a216001bcb000f9213cf46276eba6de87feba1763"
+      }
+    },
+    {
+      "topic": 20,
+      "code": "11-20",
+      "title": "Exponential Equations and Inequalities",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        381,
+        400
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        191,
+        200
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:K:192a",
+        "kumon:K:197a",
+        "kumon:K:199a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:K:topic-20",
+        "status": "drafted",
+        "digest": "d22ea2fb44338139d9a0f9db35e656938e3df6daf3bed1e13ad9cec411e45a7e"
+      }
+    }
+  ]
+}

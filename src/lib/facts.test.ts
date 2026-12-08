@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BUSINESS_NAME, MAILING_ADDRESS, SUPPORT_EMAIL, WEBSITE } from "@/lib/contact";
 import { PAUSE_WEEKS_PER_YEAR } from "@/lib/plan-pause";
-import { ADDITIONAL_CHILD_PRICE, BRAND, OFFER_ENDS, PLANS, TRIAL_DAYS, cad } from "@/lib/site";
+import { ADDITIONAL_CHILD_PRICE, BRAND, PLANS, TRIAL_DAYS, cad } from "@/lib/site";
 import { PLAN_REMINDER_DAYS } from "@/lib/plan-reminder";
 import { planTerms } from "@/lib/subscription-plan";
 
@@ -22,7 +22,7 @@ const OTHER_CAD_AMOUNTS = ["170"];
 describe("docs/facts.md", () => {
   it("has a claims part and a Never say part that points to the copy rules", () => {
     expect(facts.indexOf(NEVER_SAY)).toBeGreaterThan(0);
-    expect(facts.slice(facts.indexOf(NEVER_SAY))).toContain("DESIGN.md");
+    expect(facts.slice(facts.indexOf(NEVER_SAY))).toContain("scripts/policy-guard.mjs");
   });
 
   it("states the monthly prices from the code", () => {
@@ -46,7 +46,6 @@ describe("docs/facts.md", () => {
     expect(facts).toContain(`The ${TRIAL_DAYS} days start when the first workbook arrives`);
     expect(facts).toContain(`emails the parent ${PLAN_REMINDER_DAYS} days before the first charge`);
     expect(facts).toContain(`at least ${PLAN_REMINDER_DAYS} days of free time left`);
-    expect(facts).toContain(`ends ${OFFER_ENDS}`);
   });
 
   it("states the pause limit from the code", () => {
@@ -77,7 +76,7 @@ describe("docs/facts.md", () => {
   });
 
   it("cites only file lines that exist", () => {
-    const refs = [...facts.matchAll(/`((?:src|docs)\/[^`:]+|DESIGN\.md|AGENTS\.md):(\d+)`/g)];
+    const refs = [...facts.matchAll(/`((?:src|docs|scripts)\/[^`:]+|AGENTS\.md):(\d+)`/g)];
     expect(refs.length).toBeGreaterThan(20);
     for (const [, path, line] of refs) {
       const file = join(ROOT, path);

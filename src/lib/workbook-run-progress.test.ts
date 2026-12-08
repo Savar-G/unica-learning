@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STALE_SECONDS } from "@/lib/workbook-job";
+import { STALE_SECONDS } from "@/lib/workbook-run-record";
 import { plainRunError, runProgress, WARN_SECONDS } from "@/lib/workbook-run-progress";
 
 const NOW = new Date("2026-11-05T12:00:00Z");

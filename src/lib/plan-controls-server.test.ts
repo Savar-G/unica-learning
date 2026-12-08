@@ -10,7 +10,7 @@ vi.mock("@/lib/stripe",async original=>({...await original<typeof import("@/lib/
 import {checkCardRow} from "@/lib/card-reconcile";
 import {supabaseCardRows} from "@/lib/card-reconcile-server";
 import {endStuckPlanStart} from "@/lib/stripe";
-import {adjustedPlan,restartFamilyPlan} from "@/lib/plan-controls-server";
+import {adjustedPlan,restartFamilyPlan,supabasePauses} from "@/lib/plan-controls-server";
 import {sweepPlanReads} from "@/lib/card-reconcile";
 import {stripePlanProvider,supabasePlanReads,supabasePlanStore} from "@/lib/plan-state-server";
 const card="11111111-1111-4111-8111-111111111111";
@@ -127,15 +127,18 @@ it("refuses foreign ownership, changed price, changed cancellation revision and 
 });
 
 it("shows confirmed pause dates beside a stored plan, without moving a later renewal or a cancelled plan",async()=>{
- const b=fixture();
- b.pauses.push({state:"applied",quote:{weeks:2,year:2026,used:0,subscription:"sub",kind:"paid",previousCharge:"2026-12-01T18:00:00.000Z",chargeAt:"2026-12-15T18:00:00.000Z",bookId:"book",targetNumber:2,late:false,earliest:null,latest:null,shippedAt:"2026-11-01",deliveredAt:"2026-11-03",today:"2026-11-05"}});
- const plan={kind:"paying" as const,nextCharge:"2026-12-01T18:00:00.000Z",monthly:79.99};
- expect(await adjustedPlan(b.db,"parent",card,plan)).toMatchObject({nextCharge:"2026-12-15T18:00:00.000Z"});
- expect(await adjustedPlan(b.db,"parent",card,{...plan,nextCharge:"2027-01-15T18:00:00.000Z"})).toMatchObject({nextCharge:"2027-01-15T18:00:00.000Z"});
- // An applied Cancel of a paid plan ends it at the period end, which a scheduled pause does not move: the schedule is released first.
- b.cancel();expect(await adjustedPlan(b.db,"parent",card,plan)).toEqual({kind:"ending",endsOn:"2026-12-01T18:00:00.000Z",free:false});
- expect(await adjustedPlan(b.db,"parent",card,{...plan,nextCharge:"2026-12-15T18:00:00.000Z"})).toEqual({kind:"ending",endsOn:"2026-12-01T18:00:00.000Z",free:false});
- b.block();expect(await adjustedPlan(b.db,"parent",card,plan)).toEqual({kind:"unknown"});
+ const clock=vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-11-15T12:00:00Z"));
+ try {
+  const b=fixture();
+  b.pauses.push({state:"applied",quote:{weeks:2,year:2026,used:0,subscription:"sub",kind:"paid",previousCharge:"2026-12-01T18:00:00.000Z",chargeAt:"2026-12-15T18:00:00.000Z",bookId:"book",targetNumber:2,late:false,earliest:null,latest:null,shippedAt:"2026-11-01",deliveredAt:"2026-11-03",today:"2026-11-05"}});
+  const plan={kind:"paying" as const,nextCharge:"2026-12-01T18:00:00.000Z",monthly:79.99};
+  expect(await adjustedPlan(b.db,"parent",card,plan)).toMatchObject({nextCharge:"2026-12-15T18:00:00.000Z"});
+  expect(await adjustedPlan(b.db,"parent",card,{...plan,nextCharge:"2027-01-15T18:00:00.000Z"})).toMatchObject({nextCharge:"2027-01-15T18:00:00.000Z"});
+  // An applied Cancel of a paid plan ends it at the period end, which a scheduled pause does not move: the schedule is released first.
+  b.cancel();expect(await adjustedPlan(b.db,"parent",card,plan)).toEqual({kind:"ending",endsOn:"2026-12-01T18:00:00.000Z",free:false});
+  expect(await adjustedPlan(b.db,"parent",card,{...plan,nextCharge:"2026-12-15T18:00:00.000Z"})).toEqual({kind:"ending",endsOn:"2026-12-01T18:00:00.000Z",free:false});
+  b.block();expect(await adjustedPlan(b.db,"parent",card,plan)).toEqual({kind:"unknown"});
+ } finally { clock.mockRestore(); }
 });
 
 it("a paid plan cancelled after its pause began shows no date rather than a past one (#750 review)",async()=>{
@@ -153,17 +156,23 @@ it("a paid plan cancelled after its pause began shows no date rather than a past
 const trialPause=(retired=false)=>({state:"applied",retired,quote:{weeks:2,year:2026,used:0,subscription:"sub",kind:"trial",previousCharge:"2026-12-08T20:42:20.000Z",chargeAt:"2026-12-22T20:42:20.000Z",bookId:"book",targetNumber:2,late:false,earliest:null,latest:null,shippedAt:"2026-11-01",deliveredAt:"2026-11-03",today:"2026-11-08"}});
 const freeMonth={kind:"free_month" as const,firstCharge:"2026-12-08T20:42:20+00:00",monthly:79.99};
 it("moves a stored first charge written in the database's form to the free-month pause's new date",async()=>{
- const b=fixture();b.pauses.push(trialPause());
- expect(await adjustedPlan(b.db,"parent",card,freeMonth)).toEqual({...freeMonth,firstCharge:"2026-12-22T20:42:20.000Z"});
- expect(await adjustedPlan(b.db,"parent",card,{...freeMonth,firstCharge:"2026-12-09T20:42:20+00:00"})).toEqual({...freeMonth,firstCharge:"2026-12-09T20:42:20+00:00"});
+ const clock=vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-11-15T12:00:00Z"));
+ try {
+  const b=fixture();b.pauses.push(trialPause());
+  expect(await adjustedPlan(b.db,"parent",card,freeMonth)).toEqual({...freeMonth,firstCharge:"2026-12-22T20:42:20.000Z"});
+  expect(await adjustedPlan(b.db,"parent",card,{...freeMonth,firstCharge:"2026-12-09T20:42:20+00:00"})).toEqual({...freeMonth,firstCharge:"2026-12-09T20:42:20+00:00"});
+ } finally { clock.mockRestore(); }
 });
 it("shows a free month cancelled after its pause as ending on the paused trial end",async()=>{
- // The applied Cancel retires the pause's mailing effect, but the trial end it moved in Stripe stays.
- const b=fixture();b.pauses.push(trialPause(true));b.cancel();
- expect(await adjustedPlan(b.db,"parent",card,freeMonth)).toEqual({kind:"ending",endsOn:"2026-12-22T20:42:20.000Z",free:true});
- const plain=fixture();plain.cancel();
- expect(await adjustedPlan(plain.db,"parent",card,freeMonth)).toEqual({kind:"ending",endsOn:"2026-12-08T20:42:20+00:00",free:true});
- plain.block();expect(await adjustedPlan(plain.db,"parent",card,freeMonth)).toEqual({kind:"unknown"});
+ const clock=vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-11-15T12:00:00Z"));
+ try {
+  // The applied Cancel retires the pause's mailing effect, but the trial end it moved in Stripe stays.
+  const b=fixture();b.pauses.push(trialPause(true));b.cancel();
+  expect(await adjustedPlan(b.db,"parent",card,freeMonth)).toEqual({kind:"ending",endsOn:"2026-12-22T20:42:20.000Z",free:true});
+  const plain=fixture();plain.cancel();
+  expect(await adjustedPlan(plain.db,"parent",card,freeMonth)).toEqual({kind:"ending",endsOn:"2026-12-08T20:42:20+00:00",free:true});
+  plain.block();expect(await adjustedPlan(plain.db,"parent",card,freeMonth)).toEqual({kind:"unknown"});
+ } finally { clock.mockRestore(); }
 });
 
 it("releases the route hold when the provider read fails before admission",async()=>{
@@ -230,4 +239,45 @@ it("keeps a confirmed end from the provider plan", async () => {
  const ended={kind:"ended" as const,endedOn:"2026-11-09T00:01:00Z"};
  expect(await adjustedPlan(b.db,"parent",card,ending)).toEqual(ending);
  expect(await adjustedPlan(b.db,"parent",card,ended)).toEqual(ended);
+});
+it("UNI-361: the pause context takes the oldest child's region before its v1 province, like _maya_family_window",async()=>{
+ const contexts:Record<string,unknown>[]=[];
+ const db=createClient<Database>("https://synthetic.invalid","synthetic",{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async(input)=>{
+  const name=new URL(String(input)).pathname.split('/').at(-1);
+  if(name==='plan_control_context')return Response.json(contexts.shift());
+  if(name==='plan_mailing_weeks')return Response.json(0);
+  throw Error('Unexpected request '+name);
+ }}});
+ const store=supabasePauses(db,new Stripe("sk_test_region",{maxNetworkRetries:0})).store;
+ const ctx=(region:Record<string,unknown>)=>({family:{timeZone:null,postal:null},province:'other',...region,child:'child',book:null,pauses:[],firstDelivered:true,blocked:false,cancelled:false});
+ contexts.push(ctx({country:'CA',subdivision:'QC'}),ctx({country:'US',subdivision:'CA'}),ctx({}));
+ const now=Date.parse("2026-11-09T05:30:00Z");
+ const quebec=await store.context('parent',card,now);
+ expect(quebec?.zone).toBe("America/Toronto");
+ // The region keys tell admit_plan_pause to check this quote with the region window, not the v1 province one.
+ expect(quebec?.location).toEqual({timeZone:null,postal:null,province:'other',country:'CA',subdivision:'QC'});
+ expect((await store.context('parent',card,now))?.zone).toBe("America/Los_Angeles");
+ // An origin/main context without the region keys still reads, with the province fallback.
+ expect((await store.context('parent',card,now))?.zone).toBe("America/Vancouver");
+});
+it("UNI-361: reads 5-key region quotes and keeps 3-key quotes stored before the region without region keys",async()=>{
+ const base={weeks:2,year:2026,used:0,subscription:'sub',kind:'trial',previousCharge:'2027-01-01T12:00:00.000Z',chargeAt:'2027-01-15T12:00:00.000Z',bookId:'book',targetNumber:2,late:false,earliest:null,latest:null,shippedAt:'2026-12-07T06:00:00Z',deliveredAt:'2026-12-09T18:00:00Z',today:'2026-12-16'};
+ const region={...base,location:{timeZone:null,postal:null,province:'other',country:'CA',subdivision:'QC'}};
+ const legacy={...base,targetNumber:3,late:true,location:{timeZone:null,postal:null,province:'other'}};
+ const stored:unknown[]=[region,legacy];
+ const admitted:unknown[]=[];
+ const db=createClient<Database>("https://synthetic.invalid","synthetic",{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async(input,init)=>{
+  const name=new URL(String(input)).pathname.split('/').at(-1);
+  if(name==='plan_control_operation')return Response.json({id:'op',state:'open',quote:stored.shift(),send:false});
+  if(name==='admit_plan_pause'){const body=JSON.parse(String(init?.body));admitted.push(body.p_quote);return Response.json({id:'op',state:'open',quote:body.p_quote,send:true});}
+  throw Error('Unexpected request '+name);
+ }}});
+ const pauses=supabasePauses(db,new Stripe("sk_test_region_quote",{maxNetworkRetries:0}));
+ const fresh=await pauses.store.operation('parent',card,'t1');
+ expect(fresh?.quote).toEqual(region);
+ const old=await pauses.store.operation('parent',card,'t2');
+ expect(old?.quote).toEqual(legacy);
+ expect(Object.keys(old!.quote.location!)).toEqual(['timeZone','postal','province']);
+ await pauses.store.admit('parent',card,'t3',fresh!.quote);
+ expect((admitted[0] as {location:unknown}).location).toEqual(region.location);
 });

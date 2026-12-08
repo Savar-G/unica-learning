@@ -37,3 +37,5 @@
 @media (max-width: 599px) {
   .lrn-actions .btn { flex: 1 1 100%; }
 }
+
+.acct-form .lrn-q legend { text-transform: none; letter-spacing: normal; }

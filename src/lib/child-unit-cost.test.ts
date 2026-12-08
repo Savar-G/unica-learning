@@ -197,6 +197,9 @@ describe("months and parsing", () => {
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ isTest: true, children: [{ firstName: "Ann", plan: { kind: "paying", monthlyCents: 7999, agreedCents: null } }] });
     expect(parseFamilies([{ parent_id: "p", children: [{ id: "c", plan_kind: "ending", agreed_cents: "5999" }] }])[0].children[0].plan.agreedCents).toBe(5999);
+    // UNI-361: the region keys, read for the family's zone; absent keys read as null.
+    expect(parseFamilies([{ parent_id: "p", children: [{ id: "c", province: "other", country: "CA", subdivision: "QC" }] }])[0].children[0]).toMatchObject({ province: "other", country: "CA", subdivision: "QC" });
+    expect(parseFamilies([{ parent_id: "p", children: [{ id: "c", province: "BC" }] }])[0].children[0]).toMatchObject({ province: "BC", country: null, subdivision: null });
     const s = parseSums({ sums: [{ parent_id: "p", child_id: null, ai_usd: "0.5089", voice_micros: 10 }], budget: [{ name: "Printing", cents: 6045, entries: 4 }] });
     expect(s.sums[0]).toMatchObject({ childId: null, aiUsd: 0.5089, voiceMicros: 10, calls: 0 });
     expect(s.budget).toEqual([{ name: "Printing", cents: 6045, entries: 4 }]);

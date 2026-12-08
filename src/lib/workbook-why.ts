@@ -10,7 +10,7 @@ const PLAN_FEELING_WORDS: Partial<Record<Parameters<typeof feelingLabel>[0], str
 const PLAN_GOAL_WORDS: Partial<Record<Parameters<typeof goalLabel>[0], string>> = { catch_up: "Catch up", keep_up: "Keep up", get_ahead: "Get ahead" };
 const planFeelingLabel = (id: Parameters<typeof feelingLabel>[0]) => PLAN_FEELING_WORDS[id] ?? feelingLabel(id);
 const planGoalLabel = (id: Parameters<typeof goalLabel>[0]) => PLAN_GOAL_WORDS[id] ?? goalLabel(id);
-import type { WorkbookPlan } from "@/lib/workbook-plan";
+import type { WorkbookPlan } from "@/lib/workbook-plan-data";
 import type { BookSignals, BookSoftSource, SignalId, SignalTrace } from "@/lib/workbook-signals";
 import { bookSignals } from "@/lib/workbook-signals";
 import { childProfileFacts, type ChildProfileInput, type ChildLearnerProfile } from "@/lib/child-profile";

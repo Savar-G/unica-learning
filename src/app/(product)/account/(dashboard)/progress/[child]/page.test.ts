@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { adsBlockedPath } from "@/lib/ad-tags";
 import { deskGate } from "@/lib/desk";
+import type { ParentViewReader } from "@/lib/parent-view";
 import { memoryParentViewReaders, type MemoryParentViewTables } from "@/lib/parent-view-memory";
 import Progress from "./page";
 
@@ -40,8 +41,8 @@ const tables = (over: Partial<MemoryParentViewTables> = {}): MemoryParentViewTab
   history: [{ parentId: "p1", childId: "c1", standard: "3.1", state: "mastered", changedAt: "2026-11-02T18:00:00Z" }],
   ...over,
 });
-const render = async (over: Partial<MemoryParentViewTables> = {}, id = "c1") => {
-  state.reader = memoryParentViewReaders(tables(over)).parent("p1");
+const render = async (over: Partial<MemoryParentViewTables> = {}, id = "c1", sheetProgress?: ParentViewReader["sheetProgress"]) => {
+  state.reader = { ...memoryParentViewReaders(tables(over)).parent("p1"), sheetProgress };
   return renderToStaticMarkup((await Progress({ params: Promise.resolve({ child: id }) } as never)) as ReactElement);
 };
 
@@ -68,6 +69,24 @@ describe("who gets the page", () => {
 });
 
 describe("what a parent reads", () => {
+  it("renders the sheet view and the existing lesson link for the selected child", async () => {
+    const html = await render({}, "c1", async () => ({
+      level: "Level 3", topic: { code: "3-2", title: "Addition" }, mastered: 18,
+      pages: ["Pages 21–22"], notices: [{ id: "notice", child_id: "c1", skill: "addition", child: { first_name: "Learner" } }],
+    }));
+    for (const detail of ["Level 3", "3-2 · Addition", "18 of 200 sheets mastered", "Pages 21–22", 'href="/account/sheet-help/notice"']) {
+      expect(html).toContain(detail);
+    }
+    expect(html).not.toContain("Skills mastered over time");
+  });
+
+  it("distinguishes a legacy workbook from an unreadable sheet position", async () => {
+    expect(await render({}, "c1", async () => null)).toContain("Skills mastered over time");
+    const html = await render({}, "c1", async () => { throw new Error("snapshot unavailable"); });
+    expect(html).toContain("Progress can&#x27;t load right now.");
+    expect(html).not.toContain("sheets mastered");
+  });
+
   it("shows Week, Month and All time, the four tiles, the line, and the math topics, naming the child", async () => {
     const html = await render();
     expect(html).toContain("Leah&#x27;s progress");

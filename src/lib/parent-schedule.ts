@@ -1,5 +1,4 @@
-import type { GeneratedWorkbook } from "@/lib/workbook-generator";
-import type { DraftRendering } from "@/lib/workbook-job";
+import type { DraftRendering, StoredWorkbook } from "@/lib/stored-workbook";
 import { isPrintedRevision, manifestProblem, pageContentFingerprint, printedRevision, type PagePrintContract, type RevisionSource, type ScanManifest } from "@/lib/workbook-print-contract";
 import { savedScheduleV1, type SavedScheduleRow } from "@/lib/parent-schedule-v1";
 import { canonical } from "@/lib/workbook-digest";
@@ -13,7 +12,7 @@ export interface ScheduleBook {
   printedRevision: string | null; pdfPath: string | null; pdfSha256: string | null; manifest: ScanManifest | null;
 }
 export interface ScheduleApproval { parentId: string; childId: string; draftId: string | null; workbookId: string | null; revision: number; number: number; printedRevision: string | null }
-export interface ScheduleRevision { parentId: string; childId: string; number: number; draft: GeneratedWorkbook; rendering: DraftRendering | null }
+export interface ScheduleRevision { parentId: string; childId: string; number: number; draft: StoredWorkbook; rendering: DraftRendering | null }
 export interface SchedulePage { id: string; number: number; contract: PagePrintContract | null; qrToken: string; questions: RevisionSource["pages"][number]["questions"] }
 export interface ScheduleReceipt {
   parentId: string; childId: string; workbookId: string; pageId: string;

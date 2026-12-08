@@ -1,0 +1,174 @@
+// Check 3 of each book, the level (architecture 11.3): every sheet belongs to the child's level (its snapshot); the pages
+// print the planned sheets in their order, front then back, each side in its planned template with each question in the
+// place that the planner gives it, and only the first page of a day has a time log; in a whole planned book the sheets are in the order of the snapshot with repeats first, and
+// each day has the pages a day set for this book (product spec 7.2), except a short last day of a book that ends its
+// level. The order is the place of a sheet in the snapshot: no level is named or compared.
+import { volumeSchedule } from "../assemble/physical-schedule";
+import { dayLengths, endsSnapshot, isWholeDay } from "../assemble/plan-book";
+import type { BookItem, PageModel, Rect, RegionRole, Side } from "../contract";
+import { exampleInk, itemRegions } from "../layout/build-pages";
+import { placeProblem, placesForPage, type PageTemplate } from "../layout/templates";
+import { pagesPerDayOf, type BookCheckData, type BookCheckOptions, type CheckedSheet } from "./book-input";
+import { tailOf } from "./blank";
+import { finder, BOOK_PLACE, NONE, pagePlace, type BookFinding, type Place } from "./findings";
+import { near } from "./rects";
+
+const SIDES: readonly Side[] = ["front", "back"];
+const timeLogOf = (page: PageModel) => page.captures.find((c) => c.kind === "time-log");
+
+type LevelInput = Pick<BookCheckData, "snapshot" | "sheets" | "pages" | "items"> & BookCheckOptions;
+
+/** What the level check finds wrong with a book. */
+export function checkLevel(input: LevelInput): BookFinding[] {
+  const { snapshot, sheets, pages, items } = input;
+  const pagesPerDay = pagesPerDayOf(input);
+  const found: BookFinding[] = [];
+  const tell = finder("level", found);
+  const rank = new Map([...snapshot.sheets.keys()].map((id, i) => [id, i]));
+  // The front page of each planned sheet, found by its sheet and attempt (`pageOrder` checks that it is in its place).
+  const frontAt = (k: number): PageModel | undefined => pages.find((p) => p.sheetId === sheets[k]?.sheet.id && p.attempt === sheets[k]?.attempt && p.side === "front");
+  const placeAt = (k: number, slot = "page"): Place => {
+    const page = frontAt(k);
+    return page ? pagePlace(page, slot) : { sheet: sheets[k]?.sheet.id ?? NONE, page: NONE, slot };
+  };
+  const outside = `is not a sheet of the snapshot "${snapshot.id}" of the child's level`;
+
+  sheets.forEach(({ sheet }, k) => { if (!rank.has(sheet.id)) tell("in-level", placeAt(k), `the sheet ${outside}`); });
+  const told = new Set(sheets.map((s) => s.sheet.id));
+  for (const page of pages) {
+    if (rank.has(page.sheetId) || told.has(page.sheetId)) continue;
+    told.add(page.sheetId);
+    tell("in-level", pagePlace(page), `the page's sheet ${outside}`);
+  }
+  for (const item of items) {
+    if (rank.has(item.sheetId) || told.has(item.sheetId)) continue;
+    told.add(item.sheetId);
+    tell("in-level", { sheet: item.sheetId, page: NONE, slot: `slot-${item.number}` }, `the question's sheet ${outside}`);
+  }
+  pageOrder(sheets, pages, items, tell);
+  if (pagesPerDay === undefined) return found;
+
+  // Repeats first, each part in the order of the snapshot.
+  let newSeen = false;
+  let lastRepeat = -1;
+  let lastNew = -1;
+  sheets.forEach(({ sheet, attempt }, k) => {
+    const at = rank.get(sheet.id);
+    if (at === undefined) return;
+    if (attempt >= 2) {
+      if (newSeen) tell("repeats-first", placeAt(k), `attempt ${attempt} of this sheet comes after a new sheet, and repeats come first`);
+      if (at <= lastRepeat) tell("order", placeAt(k), "this repeat comes after a repeat of a sheet that is later in the level");
+      lastRepeat = Math.max(lastRepeat, at);
+    } else {
+      newSeen = true;
+      if (at <= lastNew) tell("order", placeAt(k), "this new sheet comes after a new sheet that is later in the level");
+      lastNew = Math.max(lastNew, at);
+    }
+  });
+
+  if (!Number.isSafeInteger(pagesPerDay) || pagesPerDay < 2) {
+    tell("pages-a-day", BOOK_PLACE, `pages a day must be a whole number, 2 or more, and it is ${pagesPerDay}`);
+    return found;
+  }
+  sheets.forEach((one, k) => { if (k === 0 && !one.startsDay) tell("pages-a-day", placeAt(k), "the first sheet of the book must start a day"); });
+  const lengths = dayLengths(sheets.map((s) => s.startsDay));
+  if (input.book === "whole" && input.volume !== undefined) {
+    const expected = volumeSchedule(pagesPerDay, input.volume)?.lengths;
+    if (!expected || expected.length !== lengths.length || lengths.some((n, i) => n !== expected[i]))
+      tell("pages-a-day", BOOK_PLACE, "the days do not match this volume of the schedule");
+    return found;
+  }
+  const ends = endsSnapshot(sheets[sheets.length - 1]?.sheet.id, snapshot);
+  let start = 0;
+  lengths.forEach((length, d) => {
+    const first = start;
+    start += length;
+    // The rule of a day is the planner's (assemble/plan-book.ts).
+    if (isWholeDay(length, d === lengths.length - 1, sheets.length, pagesPerDay, d, ends)) return;
+    const front = frontAt(first);
+    const log = front ? timeLogOf(front) : undefined;
+    tell("pages-a-day", placeAt(first, log ? tailOf(log.id) : "page"), `day ${d + 1} has ${2 * length} pages, and this book has ${pagesPerDay} pages a day`);
+  });
+  return found;
+}
+
+/** The rectangles of a question that its place decides: where it stands, and where each answer is written. */
+const PLACED: ReadonlySet<RegionRole> = new Set(["slot", "answer", "reach"]);
+const show = ({ x, y, w, h }: Rect) => `(${x}, ${y}, ${w} by ${h})`;
+const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
+
+/** The panel of a worked example is where the planned side puts it: its rectangle, its border and its label, or no panel. */
+function panelProblems(page: PageModel, template: PageTemplate): { slot: string; message: string }[] {
+  const example = template.sides[page.side].example;
+  const panels = page.regions.filter((r) => r.role === "example");
+  const problem = (message: string) => [{ slot: "example", message: `the example panel ${message}` }];
+  if (panels.length !== (example ? 1 : 0)) return problem(`prints ${panels.length} times, and the ${page.side} of the template "${template.id}" has ${example ? 1 : 0}`);
+  const [panel] = panels;
+  if (!panel || !example) return [];
+  if (!sameRect(panel.rect, example)) return problem(`is at ${show(panel.rect)}, and the template "${template.id}" puts it at ${show(example)}`);
+  const wanted = exampleInk(example);
+  const inPlace = panel.ink.length === wanted.length && panel.ink.every((ink, i) => ink.kind === wanted[i].kind && sameRect(ink.rect, wanted[i].rect));
+  return inPlace ? [] : problem(`does not print its border and its label where the template "${template.id}" puts them`);
+}
+
+/**
+ * Where the questions of a page are not: the planner gives the questions of a side, in order, the places of its template
+ * for that count (`placesForPage`), and each question's slot, answer areas and reaches must be those rectangles. The
+ * example panel must be the side's `example` rectangle, with its border and label, and a side with none has no panel. The
+ * template is the plan's, from the library that the planner read, so a supplied template is judged by its own places.
+ */
+export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[]): { slot: string; message: string }[] {
+  const places = placesForPage(template, page.side, onPage.length);
+  const at = (name: string) => `${page.id}/${name}`;
+  return [...panelProblems(page, template), ...onPage.flatMap((item, i) => {
+    const problem = (message: string) => [{ slot: `slot-${item.number}`, message: `question ${item.number} ${message}` }];
+    const place = places[i];
+    if (!place) return problem(`has no place on the template "${template.id}"`);
+    const misfit = placeProblem(template, place, item.face, item.answer);
+    if (misfit) return problem(misfit);
+    let wanted;
+    try {
+      wanted = itemRegions(place, item, at).filter((r) => PLACED.has(r.role));
+    } catch (error) {
+      return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const printed = page.regions.filter((r) => r.item === item.id && PLACED.has(r.role));
+    for (const want of wanted) {
+      const got = printed.find((r) => r.id === want.id && r.role === want.role);
+      const name = tailOf(want.id);
+      if (!got) return problem(`has no ${want.role} "${name}", and its place on the template "${template.id}" has one`);
+      const { rect: a } = got, { rect: b } = want;
+      if (!sameRect(a, b)) return problem(`has "${name}" at ${show(a)}, and its place on the template "${template.id}" puts it at ${show(b)}`);
+    }
+    return printed.length === wanted.length ? [] : problem(`has ${printed.length} slots, answer areas and reaches, and its place on the template "${template.id}" has ${wanted.length}`);
+  })];
+}
+
+/**
+ * The pages print the planned sheets in their order, the front then the back of each, each side in the template of the
+ * plan with each question in its place, and only the front of a sheet that starts a day has a time log. The days and the
+ * order of the plan are only true of the book when its pages follow them.
+ */
+function pageOrder(sheets: readonly CheckedSheet[], pages: readonly PageModel[], items: readonly BookItem[], tell: ReturnType<typeof finder>): void {
+  const wanted = sheets.flatMap((one) => SIDES.map((side) => ({ ...one, side })));
+  if (pages.length !== wanted.length) tell("page-order", BOOK_PLACE, `the book has ${pages.length} pages, and its ${sheets.length} planned sheets have ${wanted.length}`);
+  pages.forEach((page, i) => {
+    const plan = wanted[i];
+    if (!plan) return;
+    if (page.sheetId !== plan.sheet.id || page.attempt !== plan.attempt || page.side !== plan.side) {
+      tell("page-order", pagePlace(page), `page ${i + 1} of the book prints the ${page.side} of attempt ${page.attempt} of "${page.sheetId}", and the plan has the ${plan.side} of attempt ${plan.attempt} of "${plan.sheet.id}" there`);
+      return;
+    }
+    // Each page prints the template that the plan gives its side, so the page rules judge it by the template of the plan.
+    const { template } = plan.sheet[plan.side];
+    if (page.template !== template.id) tell("page-template", pagePlace(page), `page ${i + 1} of the book prints the template "${page.template}", and the plan has the template "${template.id}" for the ${plan.side} of "${plan.sheet.id}"`);
+    else {
+      const onPage = items.filter((item) => item.sheetId === page.sheetId && item.side === page.side && item.id.startsWith(`${page.id}/`));
+      for (const { slot, message } of placeProblems(page, template, onPage)) tell("page-template", pagePlace(page, slot), message);
+    }
+    const log = timeLogOf(page);
+    const starts = plan.side === "front" && plan.startsDay;
+    if (starts && !log) tell("day-start", pagePlace(page), "the first page of a day has no time log");
+    if (!starts && log) tell("day-start", pagePlace(page, tailOf(log.id)), "a page that does not start a day has a time log");
+  });
+}

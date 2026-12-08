@@ -1,3 +1,5 @@
+import type { PlacementTrace } from "./workbook-plan-data";
+export type { PlacementTrace } from "./workbook-plan-data";
 // Workbook personalization P0-P9 (D-233). Pure TypeScript: no network, database, clock or randomness.
 import type { Grade } from "@/lib/assessment";
 import type { ChildLearnerProfile } from "@/lib/child-profile";
@@ -18,15 +20,6 @@ export interface PlacementInput {
   workbooks: readonly { number: number; levels: readonly number[] }[];
   /** The admin's book instructions for the child (workbook-instructions.ts); absent or empty: placement as without. */
   instructions?: WorkbookInstructions | null;
-}
-export interface PlacementTrace {
-  /** I1: the admin's start level. */
-  rule: "P0" | "P1" | "P2" | "P3" | "P4" | "P5" | "P9" | "I1";
-  reason: string;
-  level: string;
-  home: string;
-  support: string | null;
-  rules: string[];
 }
 interface PlacedChild {
   level: CurriculumLevel;

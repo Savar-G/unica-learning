@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { SIGNUP_PAUSE_PATH } from "@/lib/signup-pause-path";
+import { signupPauseState } from "@/lib/signup-pause-server";
 import { hashToken, startPath } from "@/lib/sign-in-link";
 import { adminClient, sessionClient } from "@/lib/supabase-auth";
 
@@ -37,5 +39,7 @@ export async function POST(request: Request) {
     return back(true);
   }
   // ?via=link lets the start screen count sign-ins by link.
-  return NextResponse.redirect(new URL(`${startPath(link.child_id)}?via=link`, request.url), 303);
+  const pause = await signupPauseState(link.parent_id, { db: admin });
+  const destination = pause === "paused" ? SIGNUP_PAUSE_PATH : `${startPath(link.child_id)}?via=link`;
+  return NextResponse.redirect(new URL(destination, request.url), 303);
 }

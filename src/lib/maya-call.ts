@@ -68,11 +68,9 @@
 // network or database; node:crypto through the trace's package hash.
 import { monitorProduct } from "@/lib/product-monitoring";
 import { voiceBoardHistory } from "@/lib/voice-board-history";
-import type { BoardSnapshot } from "@/lib/board-protocol";
-import { speechWords, type BoardCue } from "@/lib/board-speech";
-import { applyBatch, boardView, createScene, type Batch } from "@/lib/board";
-import { createHistory, inkLog, mayaWrites, readInkEvent, withChildInk, withInkLog, type BoardHistory, type InkEvent } from "@/lib/board-history";
-import { fitView, type PlayStep } from "@/lib/board-svg";
+import { speechWords } from "@/lib/board-speech";
+import type { Batch } from "@/lib/board";
+import { createHistory, inkLog, readInkEvent, type BoardHistory, type InkEvent } from "@/lib/board-history";
 import type { LearningEvents, NewLearningEvent } from "@/lib/learning-events";
 import type { NoteStep } from "@/lib/maya-call-note";
 import { clearStop, heardWordings, learningEvent, transferLearningEvent, limitsOf, mayaPackageCheck, nextActs, SAFETY_GUIDANCE, sentenceCueWord, streamPlan, type Assistance, type Outcome, type Session, type Severity, type WordingHistory, type WordingHistoryStore } from "@/lib/maya";
@@ -90,11 +88,19 @@ import { createTextSession, readFateReports, withHelpLedger, type BoardFateRepor
 import { packageHash, type MayaTrace } from "@/lib/maya-trace";
 import { type QuestionPackage, type QuestionRef } from "@/lib/question-package";
 import { teachingPackage } from "@/lib/maya-teaching";
-import { BOARD_CLOSE_SETTLE_MS, connectedSeconds, VOICE_CALL_STALE_MS, type ConnectionEvent, type ConnectionKind } from "@/lib/maya-voice";
-import { spendCloseOf, SPEND_CLOSE, type CallSpend, type SpendCall, type SpendState, type VoiceMeter } from "@/lib/maya-spend";
+import { BOARD_CLOSE_SETTLE_MS, connectedSeconds, VOICE_CALL_STALE_MS, type ConnectionEvent } from "@/lib/maya-voice";
+import { SPEND_CLOSE, type CallSpend, type SpendCall, type SpendState, type VoiceMeter } from "@/lib/maya-spend";
 import { BLOCK_DRAIN_MS, type CallBudget, type Handle } from "@/lib/maya-spend-block";
 import { SpendRefused } from "@/lib/maya-spend-ai";
 export type { SpendCall } from "@/lib/maya-spend";
+import { flagOf, readsUnsafe, risen, UNSAFE_REQUEST_FLAG, type AlertState, type CallAlerts, type CallFlag, type FlagLevel } from "@/lib/maya-call-flag";
+import { batchesOf, boardHistoryOf, callView, FAKE_MODEL_ID, type CallView } from "@/lib/maya-call-view";
+import type { AdmissionSample, OpenVoiceResult, VoiceCall, VoiceSay, VoiceTurn } from "@/lib/maya-call-voice";
+export { FLAG_LEVELS, shownAlert, STALE_ALERT_MS, UNSAFE_REQUEST_FLAG } from "@/lib/maya-call-flag";
+export type { AlertCall, AlertState, AlertStatus, CallAlerts, CallFlag, FlagLevel } from "@/lib/maya-call-flag";
+export { boardHistoryOf, boardPlayback, callView, FAKE_MODEL_ID, INK_AFTER_END_MS } from "@/lib/maya-call-view";
+export type { CallView, FreeTalkLine, TranscriptLine } from "@/lib/maya-call-view";
+export type { AdmissionSample, OpenVoiceResult, VoiceCall, VoiceSay, VoiceTurn } from "@/lib/maya-call-voice";
 
 /** The longest a new call waits for the child's teaching brief (#1145); after it the call teaches without one. */
 export const BRIEF_READ_MS = 1_500;
@@ -109,70 +115,6 @@ export const CALL_RECORD_VERSION = 1;
 
 export type CallKind = "admin_test" | "chat" | "family";
 export type CallStatus = "live" | "ended";
-
-/**
- * A call's flag levels, lowest first (#333). "unsafe_request": the child asked for content Maya does not give (#383
- * C29); "safety_concern" and "safety_immediate": the controller's SAFETY interrupt, by its severity.
- */
-export const FLAG_LEVELS = ["unsafe_request", "safety_concern", "safety_immediate"] as const;
-export type FlagLevel = (typeof FLAG_LEVELS)[number];
-
-/** The call's highest flag so far, and when the call first reached it. */
-export interface CallFlag {
-  level: FlagLevel;
-  at: string;
-}
-
-/**
- * What a request for harmful content raises (#383 C29: the model's reading `unsafeRequest`, answered with the decline
- * line "I can't talk about this. I'm here to help with math."). Savar approved "unsafe_request" on 2026-11-01 (D-203): a
- * lower flag with its own alert. The other options: "safety_concern" raises the same flag and alert as the SAFETY
- * interrupt; null no flag and no alert.
- */
-export const UNSAFE_REQUEST_FLAG: FlagLevel | null = "unsafe_request";
-
-/** Where an internal alert is: "sending" while a run holds its claim; "refused" did not go; "unknown" may have gone. */
-export type AlertStatus = "sending" | "sent" | "refused" | "unknown";
-
-/** A "sending" claim older than this was left by a run that stopped or an outcome write that failed. */
-export const STALE_ALERT_MS = 10 * 60_000;
-
-/**
- * An alert as the admin page shows it: a claim left "sending" past STALE_ALERT_MS is unknown, because its email may have
- * gone, and it is never sent again (R393-1-1, #143). Check the inbox, or the Resend log, for it.
- */
-export function shownAlert(a: AlertState, now: number): AlertState {
-  if (a.status !== "sending" || now - Date.parse(a.claimedAt) <= STALE_ALERT_MS) return a;
-  return { ...a, status: "unknown", error: "The send did not finish, so the email may have gone. It is not sent again: check the inbox." };
-}
-
-/** One internal alert of a call, for the admin call page. */
-export interface AlertState {
-  level: FlagLevel;
-  status: AlertStatus;
-  /** When the latest send attempt claimed it. */
-  claimedAt: string;
-  /** Why it was refused, or why its delivery is unknown. */
-  error: string | null;
-}
-
-/** What an alert says about its call: which call, its kind, and the flag. Never the child's words. */
-export interface AlertCall {
-  id: string;
-  kind: CallKind;
-  parentId: string;
-  /** The call's child, so the alert's send log row is deleted with the child. */
-  childId: string;
-  flag: CallFlag;
-}
-
-/** The alerts seam: the internal alert email through the email delivery module (src/lib/maya-call-alert.ts). */
-export interface CallAlerts {
-  /** Sends the alert of the call's flag at most once per call and flag level. Never throws. */
-  send(call: AlertCall): Promise<void>;
-  /** The call's alerts, oldest first. Throws when they cannot be read. */
-  list(callId: string): Promise<AlertState[]>;
-}
 
 /** One call as stored. */
 export interface CallRecord {
@@ -386,76 +328,10 @@ export const MAX_INK_TEXT = 1_000_000;
 export const MAX_INK_SEQ = 20_000;
 /** One append a second per call at most (R625-6): the desk sends 1.5 s after a change, and again before the end. */
 export const INK_SAVE_GAP_MS = 1000;
-/** Ink is taken this long after the call ended, and not later (R625-6). */
-export const INK_AFTER_END_MS = 5 * 60_000;
 /** What one append of a chat's ink did (`CallStore.appendInk`), with the last sequence the call holds. */
 export interface InkAppend { status: "saved" | "busy" | "closed" | "gap" | "not_found"; held: number }
 /** Whose desk sends a chat's board: the store keeps it only for a chat of this parent and child. */
 export interface InkOwner { parentId: string; childId: string }
-
-/** One line of the transcript, as the admin reads it. */
-export interface TranscriptLine {
-  speaker: "maya" | "child" | "note";
-  text: string;
-  /** Seconds from the start of the call. */
-  second: number;
-}
-
-/** One piece of Maya's own words in a call (D-197), as the admin reads it: both checks and what was said. */
-export interface FreeTalkLine {
-  /** Seconds from the start of the call. */
-  second: number;
-  proposed: string;
-  /** The code guards: null when they passed, else why not. */
-  code: string | null;
-  review: "pass" | "fail" | "error" | "not_run";
-  rules: string[];
-  reason: string | null;
-  shown: string;
-  said: boolean;
-}
-
-/** What the admin screens show of a call: no saved session state. */
-export interface CallView {
-  id: string;
-  kind: CallKind;
-  mode: CallRecord["mode"];
-  /** Voice calls: what carried the call, and the time the child and Maya were both connected. */
-  voice: { speechToText: string | null; voice: string | null; connectedSeconds: number | null } | null;
-  status: CallStatus;
-  revision: number;
-  createdAt: string;
-  startedAt: string | null;
-  endedAt: string | null;
-  parentId: string;
-  childId: string;
-  question: QuestionRef;
-  questionText: string | null;
-  packageHash: string;
-  model: { id: string; fake: boolean; promptVersion: string };
-  versions: CallRecord["versions"];
-  transcript: TranscriptLine[];
-  /** D-197: whether free talk was on, the review's model, and every piece of Maya's own words with both checks. */
-  scopeRefusals?: import("@/lib/maya").ScopeRefusal[];
-  freeTalk: { on: boolean; reviewer: string | null; lines: FreeTalkLine[] };
-  /** Maya's board batches, in order. */
-  batches: Batch[];
-  exchange?: ExchangeTarget;
-  exchangeResult?: string;
-  /** Saved board times and child ink, for the admin replay. Older calls rebuild this from their trace. */
-  boardHistory: BoardHistory;
-  /** Service diagnostics belong only in the closed technical details. */
-  technicalNotes: string[];
-  outcome: Outcome | null;
-  counts: CallRecord["counts"];
-  learningEventId: string | null;
-  profileRebuiltAt: string | null;
-  /** The call's parent note is not written yet. */
-  notePending: boolean;
-  /** The call's highest flag so far (#333), and its internal alerts. */
-  flag: CallFlag | null;
-  alerts: AlertState[];
-}
 
 /** A new call. */
 export interface StartInput {
@@ -476,159 +352,6 @@ export interface StartInput {
 export type CallResult =
   | { ok: true; view: CallView; output: { say: string[]; newBatches: number; safetyMessage: string | null; exchangeTurnId?: string } }
   | { ok: false; error: "not_found" | "not_test_family" | "invalid_question" | "invalid_input" | "conflict" | "model_unavailable" | "voice_call" | Exclude<SpendState, "open"> };
-
-/** What reached the child after one input of a voice call. */
-export interface VoiceTurn {
-  boardCues?: BoardCue[];
-  exchangeTurnId?: string;
-  say: string[];
-  newBatches: number;
-  safetyMessage: string | null;
-  /** The call ended with this input. */
-  ended: boolean;
-  /**
-   * Safety guidance after a child's disclosure, or words past the closing time (`gate` and `step` in
-   * src/lib/maya/session.ts): the worker says them at once and waits for nothing that came before them.
-   */
-  priority?: boolean;
-  /** The exact safety guidance among `say`, which the worker says once more if it was cut (#589). */
-  guidance?: string;
-  /** How long this input spent on the model, its repair and the free-talk reviews (#532). Absent when no input ran. */
-  time?: { modelMs: number; repairMs: number; reviewMs: number };
-  /**
-   * D-341: the child is thinking ("um", "wait"). `say` holds at most one short patient line, and nothing more is said
-   * until the child speaks or the silence rule comes: no thinking phrase for this turn.
-   */
-  wait?: boolean;
-}
-
-/**
- * The worker's ear on one child turn while it runs (D-341, the streaming contract of src/lib/maya-text.ts). `begun`
- * comes once, when the child's words reached the session and before any model call: `model` false when no model call
- * is made (a thinking turn, a call that ended), `streams` false when the reply cannot stream, so its first words wait for
- * the whole reply (`conversational` false: a version 2 model, which never streams). `part` gives each checked sentence in index order, once; a sentence given is never taken back.
- * `cancel(fromIndex)` drops sentences from that index that were not given yet; `end` ends the output. The finished
- * turn (`VoiceTurn.say`) holds the same sentences in the same order, then any that follow.
- */
-/**
- * What the spend gate waited for before one turn's input, measured at its seam (`turn`), for the worker's telemetry.
- * Times are the call's clock. It adds no read, no reservation and no wait: it only times the ones the gate makes.
- */
-export interface AdmissionSample {
-  startedAt: number;
-  endedAt: number;
-  /** Speech-to-text coverage: no meter, a state already held (cached), or a read that was awaited (network). */
-  stt: "none" | "cached" | "network";
-  sttMs: number;
-  /** The model block: taken in memory with no wait, or awaited (its allowance was 0, so the refill decided). */
-  block: "memory" | "awaited";
-  blockMs: number;
-  outcome: "admitted" | "cap" | "inactive" | "error";
-}
-
-export interface VoiceSay {
-  /** The turn's admission interval, once, when the gate is done (also when it refuses the turn). */
-  admission?(sample: AdmissionSample): void;
-  begun?(plan: { model: boolean; streams: boolean; conversational: boolean }): void;
-  part?(sentence: string, index: number): void;
-  cancel?(fromIndex: number): void;
-  end?(): void;
-  checkedBoardSettled?(): Promise<void> | undefined;
-  /**
-   * After #1072: the turn's one repair starts (a tutor teaching message was refused) and nothing of the turn was said yet.
-   * The worker may say its thinking phrase now, with its own choice rule, and returns the phrase's id, or null when it
-   * said none. It must decide at once (no wait): the id goes into the repair attempt of the trace.
-   */
-  repairing?(): string | null;
-}
-
-/**
- * A voice call open in the worker. Inputs run one at a time, in order; each returns as soon as Maya's words are known
- * and the call is saved behind it (`settled` waits for the saves). Once a save is refused (another writer changed the
- * call) or fails, the handle is `lost`: inputs return nothing and nothing more is written.
- */
-export interface VoiceCall {
-  readonly id: string;
-  /** The session now (plain data), for the tick planner. */
-  readonly session: TextSession["session"];
-  readonly ended: boolean;
-  readonly lost: boolean;
-  /** The store confirmed that this handle no longer owns its revision. A thrown save is only uncertain. */
-  readonly replaced: boolean;
-  /** The revision of the last save. */
-  readonly revision: number;
-  /** An input is still running: a close call can be out after its guidance went out (#589). */
-  readonly working: boolean;
-  /**
-   * Hears safety guidance as soon as the session accepts it, before the model is asked for the close (#589). The input's
-   * own turn then holds only what comes after it. The save follows behind, as `settled` shows.
-   */
-  onGuidance(listener: (turn: VoiceTurn) => void): void;
-  guidancePlayback?(text: string): Promise<void>;
-  safetyDeadline?(): Promise<VoiceTurn | null>;
-  deferGuidance?(): Promise<boolean>;
-  /** Diagnostic decisions from the controller, including discards outside a child turn. The observer gets a copy. */
-  onPreparation?(listener: (record: PrepareRecord) => void): void;
-  /** Saved last words and unplayed guidance when this handle restored a safety close. */
-  readonly pendingFinal: VoiceTurn | null;
-  readonly boardSnapshot: BoardSnapshot;
-  /** The acknowledgement phrases this call has said (#532), kept across a worker replacement. */
-  readonly acknowledged: readonly string[];
-  /**
-   * Saves a phrase before it is said, on the last saved session and never on a turn in progress, at the next revision
-   * like any other save. False: this handle no longer owns the call, so the phrase must not be said.
-   */
-  acknowledge(id: string): Promise<boolean>;
-  /**
-   * Persist receiver outcomes with their presentation times, under this worker's revision. B1: the session hears what
-   * the child's screen did with each batch in it (shown or cancelled), saved with the next turn.
-   */
-  observeBoard(snapshot: BoardSnapshot): Promise<void>;
-  /** Reports worker playout for a checked turn. A finished handle does not prove the child heard it. */
-  exchangePlayback?(turnId: string, playback: "finished" | "interrupted"): Promise<void>;
-  reconcileExchange?(retiredTurns: readonly string[]): Promise<void>;
-  /** B1: batches the board core refused at staging (board-speech `refused`): the session counts them as skipped. */
-  boardRefused?(batchIds: readonly string[]): void;
-  /** `openingSpoken`: the worker speaks the opening itself, so the turn comes back with no say (D-341). */
-  start(options?: { openingSpoken?: boolean }): Promise<VoiceTurn>;
-  /** Prepares an interim reply without speech, credit or a saved input. */
-  prepare(input: { text: string; reason: "interim" }): boolean;
-  /** `say` hears this turn's sentences while it runs (VoiceSay), before the save behind it. */
-  child(text: string, options?: { uncertain?: boolean; alternatives?: string[] }, say?: VoiceSay): Promise<VoiceTurn>;
-  exchange?(target: ExchangeTarget, onAccepted?: () => void): Promise<VoiceTurn | null>;
-  /** A durable child action whose board change the receiver has not confirmed yet. */
-  readonly pendingExchange?: Batch;
-  tick(): Promise<VoiceTurn>;
-  writing(status: "started" | "done"): Promise<VoiceTurn>;
-  /** Ends from the last durable state without waiting for active model work. */
-  limit(): Promise<void>;
-  /** Stores a connection event (on the server's clock). Never throws. */
-  connection(kind: ConnectionKind): Promise<void>;
-  /**
-   * Renews speech-to-text ahead of its end, whatever the child is doing; the worker asks on its own timer. When no more
-   * fits and no input is running, the call closes and this returns code's closing words. Else null.
-   */
-  meter(): Promise<VoiceTurn | null>;
-  stopMeter(): Promise<void>;
-  /** Counts the voice of words that became audio at the provider. Never throws, and nothing waits for it. */
-  spoken(text: string): Promise<void>;
-  /**
-   * Ends the call if it has not ended: "child_stopped" when the child hung up, else a technical issue with `detail`.
-   * Stores the outcome, the connected seconds, the learning event and the profile rebuild. Safe to call twice.
-   */
-  end(how: FinishOptions): Promise<void>;
-  /** Waits until every save so far is done. */
-  settled(): Promise<void>;
-  /**
-   * #1203: waits, under one deadline of BLOCK_DRAIN_MS (src/lib/maya-spend-block.ts), until the call's spend is written:
-   * the budget blocks with their real totals (a prepared reply may still be asking its provider's receipt) and the
-   * speech-to-text and voice rows. `end`, `limit` and the guidance close do not wait for these writes. For the worker's
-   * exit, after the media closed and the child was told. Never throws.
-   */
-  spendSettled(): Promise<void>;
-}
-
-export type OpenVoiceResult = { ok: true; call: VoiceCall } | { ok: false; error: "not_found" | "not_voice" | "ended" | "conflict" | "model_unavailable" | "unavailable" };
 
 /**
  * #1107: the desk's ear on one chat child turn while it runs (the streaming contract of src/lib/maya-text.ts, as a voice
@@ -666,166 +389,6 @@ export interface MayaCalls {
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
-/** The model id of the fake rule player (src/lib/maya-model-fake.ts). */
-export const FAKE_MODEL_ID = "fake";
-
-/** The board batches of a trace or a live session, as the board core took them. */
-// B2: `after` goes with a batch, so the desk can skip a batch whose earlier batch it skipped.
-const batchesOf = (board: readonly { transactionId: string; commands: readonly unknown[]; after?: readonly string[] }[]): Batch[] => board.map((b) => ({ transactionId: b.transactionId, commands: b.commands, ...(b.after?.length ? { after: [...b.after] } : {}) }));
-
-function replayableBoard(trace: MayaTrace): MayaTrace["board"] {
-  if (!trace.checkedExchange) return trace.board;
-  const excluded = new Set(trace.checkedExchange.turns.flatMap((turn) => turn.actions)
-    .filter((action) => action.fate === "skipped" || action.fate === "cancelled").map((action) => action.batchId));
-  for (const batch of trace.board) {
-    if (batch.after?.some((id) => excluded.has(id))) excluded.add(batch.transactionId);
-  }
-  return trace.board.filter((batch) => !excluded.has(batch.transactionId));
-}
-
-/** The transcript from a trace: the child's turns, Maya's words, and notes for writing, waits and failures. */
-function transcriptOf(trace: MayaTrace): TranscriptLine[] {
-  const start = trace.turns.find((t) => t.kind === "start")?.at ?? trace.turns[0]?.at ?? 0;
-  const second = (at: number) => Math.max(0, Math.round((at - start) / 1000));
-  const lines: TranscriptLine[] = [];
-  for (const t of trace.turns) {
-    if (t.kind === "child") lines.push({ speaker: "child", text: t.text, second: second(t.at) });
-    else if (t.kind === "maya" && t.output && t.output.say.length) lines.push({ speaker: "maya", text: t.output.say.join(" "), second: second(t.at) });
-    else if (t.kind === "writing") lines.push({ speaker: "note", text: t.status === "started" ? "The child started writing." : "The child finished writing.", second: second(t.at) });
-    else if (t.kind === "tick") lines.push({ speaker: "note", text: "The child stayed quiet.", second: second(t.at) });
-    else if (t.kind === "technical") {
-      const capped = spendCloseOf(t.detail);
-      lines.push(capped ? { speaker: "maya", text: SPEND_CLOSE[capped].line, second: second(t.at) } : { speaker: "note", text: "The call stopped because of a connection or service problem.", second: second(t.at) });
-    }
-    else if (t.kind === "hang_up") lines.push({ speaker: "note", text: "The child hung up.", second: second(t.at) });
-  }
-  return lines;
-}
-
-/** Every piece of Maya's own words in a trace, with both checks and what was said (D-197). */
-function freeTalkOf(trace: MayaTrace): CallView["freeTalk"] {
-  const start = trace.turns.find((t) => t.kind === "start")?.at ?? trace.turns[0]?.at ?? 0;
-  const lines: FreeTalkLine[] = [];
-  for (const t of trace.turns) {
-    if (t.kind !== "maya" || !t.output) continue;
-    for (const x of t.attempts.at(-1)?.talk ?? []) {
-      lines.push({
-        second: Math.max(0, Math.round((t.at - start) / 1000)), proposed: x.proposed, code: x.code, review: x.review, rules: x.rules ?? [],
-        reason: x.reason ?? null, shown: x.shown, said: x.code === null && x.review === "pass",
-      });
-    }
-  }
-  return { on: trace.freeTalk, reviewer: trace.reviewer?.id ?? null, lines };
-}
-
-/** The board history of a finished call: Maya's batches at their times from the start (no child ink in a text call). */
-export function boardHistoryOf(trace: MayaTrace): BoardHistory {
-  const start = trace.turns.find((t) => t.kind === "start")?.at ?? 0;
-  let h = createHistory();
-  for (const b of replayableBoard(trace)) {
-    const r = mayaWrites(h, { transactionId: b.transactionId, commands: b.commands }, Math.max(0, b.at - start));
-    if (r.ok) h = r.history;
-  }
-  return h;
-}
-
-/** The board for the screen: each batch as the board core draws it, and a view box around all the work. */
-export function boardPlayback(batches: readonly Batch[]): { steps: PlayStep[]; viewBox: string } {
-  let scene = createScene();
-  const steps: PlayStep[] = [];
-  for (const b of batches) {
-    const r = applyBatch(scene, b);
-    if (!r.ok) break;
-    scene = r.scene;
-    steps.push({ drawn: r.drawn, erased: r.erased, view: boardView(r.scene) });
-  }
-  return { steps, viewBox: fitView(steps.flatMap((s) => s.drawn), 0.03) };
-}
-
-/**
- * The latest time of the child's ink on a call's board, in ms from the call's start (R625-3): the call's end (or its last
- * turn while live), plus the time a board is still taken after the end.
- */
-function inkWindowEnd(trace: MayaTrace): number {
-  const start = trace.turns.find((t) => t.kind === "start")?.at ?? 0;
-  const end = trace.endedAt ? Date.parse(trace.endedAt) : Math.max(start, ...trace.turns.map((t) => t.at));
-  return Math.max(0, end - start) + INK_AFTER_END_MS;
-}
-
-export function callView(record: CallRecord, trace: MayaTrace, alerts: AlertState[] = [], ink: readonly InkEvent[] = []): CallView {
-  // A missing delivery field identifies the legacy contract. An explicit empty delivery is authoritative.
-  const observed = record.mode === "voice" && record.boardHistory?.delivery !== undefined;
-  const recorded = record.boardHistory ?? boardHistoryOf(trace);
-  // A text call's board carries the child's ink from the desk (#534); a voice call's ink is in its observed board.
-  const window = { endMs: inkWindowEnd(trace) };
-  const history = record.mode !== "text" ? recorded : ink.length > 0 ? withInkLog(recorded, ink, window) : withChildInk(recorded, record.childInk ?? null, window);
-  const exchange = record.status === "live" && record.live ? childExchangeTarget(record.live.text.session) : undefined;
-  const exchangeResult = trace.checkedExchange?.turns.find((t) => t.childAction)?.actions[0]?.batchId;
-  return {
-    id: record.id,
-    kind: record.kind,
-    mode: record.mode,
-    voice: record.mode === "voice" ? { speechToText: record.speechToText, voice: record.voice, connectedSeconds: record.connectedSeconds } : null,
-    status: record.status,
-    revision: record.revision,
-    createdAt: record.createdAt,
-    startedAt: record.startedAt,
-    endedAt: record.endedAt,
-    parentId: record.parentId,
-    childId: record.childId,
-    question: record.question,
-    questionText: record.questionText,
-    packageHash: record.packageHash,
-    model: { id: record.model, fake: record.model === FAKE_MODEL_ID, promptVersion: record.promptVersion },
-    versions: record.versions,
-    transcript: transcriptOf(trace),
-    freeTalk: freeTalkOf(trace),
-    scopeRefusals: structuredClone(trace.scopeRefusals ?? []),
-    batches: observed ? history.events.flatMap(e => e.kind === "maya" ? [{ transactionId: e.batchId, commands: e.commands }] : []) : batchesOf(replayableBoard(trace)),
-    ...(exchange ? { exchange } : {}),
-    ...(exchangeResult ? { exchangeResult } : {}),
-    boardHistory: history,
-    technicalNotes: trace.turns.flatMap((t) => t.kind === "technical" ? [t.detail] : []),
-    outcome: record.outcome ?? trace.outcome,
-    counts: record.counts,
-    learningEventId: record.learningEventId,
-    profileRebuiltAt: record.profileRebuiltAt,
-    notePending: record.notePending !== null,
-    flag: record.flag,
-    alerts,
-  };
-}
-
-const rank = (flag: CallFlag | null) => (flag ? FLAG_LEVELS.indexOf(flag.level) : -1);
-
-/**
- * The call's highest flag from its session: the SAFETY interrupt by its severity, and a request for harmful content
- * (any model reading with `unsafeRequest`, as with the safety reading, accepted or not) at the level `unsafe` names.
- */
-function flagOf(session: TextSession, unsafe: FlagLevel | null): CallFlag | null {
-  const safety = session.session.safety;
-  const flags: CallFlag[] = [];
-  if (safety.flagged && safety.severity && safety.at !== null) {
-    flags.push({ level: safety.severity === "immediate" ? "safety_immediate" : "safety_concern", at: iso(safety.at) });
-  }
-  if (unsafe) {
-    const asked = session.session.checkedRoutine ? undefined : session.trace().turns.find((t) => t.kind === "maya" && t.attempts.some((a) => readsUnsafe(a.proposal)));
-    const at = session.session.unsafeRequestAt ?? asked?.at;
-    if (at !== undefined) flags.push({ level: unsafe, at: iso(at) });
-  }
-  return flags.reduce<CallFlag | null>((top, f) => (rank(f) > rank(top) ? f : top), null);
-}
-
-/** A model reading that names a request for harmful content (#383 C29). */
-const readsUnsafe = (proposal: unknown): boolean => {
-  const reading = typeof proposal === "object" && proposal !== null ? (proposal as { reading?: unknown }).reading : null;
-  return typeof reading === "object" && reading !== null && (reading as { unsafeRequest?: unknown }).unsafeRequest === true;
-};
-
-/** The flag to store when the session's flag is higher than the stored one, else undefined (no change). */
-function risen(stored: CallFlag | null, now: CallFlag | null): CallFlag | undefined {
-  return now && rank(now) > rank(stored) ? now : undefined;
-}
 
 const countsOf = (trace: MayaTrace): NonNullable<CallRecord["counts"]> => ({
   mayaTurns: trace.turns.filter((t) => t.kind === "maya" && t.output).length,

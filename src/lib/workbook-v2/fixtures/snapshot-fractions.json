@@ -1,0 +1,194 @@
+{
+  "format": 1,
+  "id": "invented-level-4-fractions-v1",
+  "level": {
+    "id": "level-4",
+    "name": "4"
+  },
+  "topics": [
+    {
+      "id": "topic-16",
+      "code": "4-16",
+      "title": "Fractions in other forms",
+      "sheets": [
+        "fractions-forms",
+        "fractions-reduce"
+      ]
+    }
+  ],
+  "sheets": [
+    {
+      "id": "fractions-forms",
+      "firstPage": 161,
+      "front": {
+        "instruction": "Write each as a mixed number or a whole number.",
+        "template": "expressions-1x10",
+        "rows": [
+          {
+            "id": "small-bottoms",
+            "shape": "frac.to-mixed",
+            "items": 4,
+            "limits": {
+              "bottom": {
+                "min": 2,
+                "max": 6
+              },
+              "whole": {
+                "min": 1,
+                "max": 4
+              },
+              "wholeAnswer": "allowed",
+              "reduces": "never"
+            }
+          },
+          {
+            "id": "larger-bottoms",
+            "shape": "frac.to-mixed",
+            "items": 4,
+            "limits": {
+              "bottom": {
+                "min": 5,
+                "max": 12
+              },
+              "whole": {
+                "min": 1,
+                "max": 9
+              },
+              "wholeAnswer": "never",
+              "reduces": "allowed"
+            }
+          },
+          {
+            "id": "largest-to-reduce",
+            "shape": "frac.to-mixed",
+            "items": 2,
+            "limits": {
+              "bottom": {
+                "min": 13,
+                "max": 16
+              },
+              "whole": {
+                "min": 10,
+                "max": 12
+              },
+              "wholeAnswer": "never",
+              "reduces": "only"
+            }
+          }
+        ]
+      },
+      "back": {
+        "instruction": "Write each as an improper fraction.",
+        "template": "expressions-1x10",
+        "rows": [
+          {
+            "id": "small",
+            "shape": "frac.to-improper",
+            "items": 5,
+            "limits": {
+              "bottom": {
+                "min": 2,
+                "max": 6
+              },
+              "whole": {
+                "min": 1,
+                "max": 5
+              }
+            }
+          },
+          {
+            "id": "larger",
+            "shape": "frac.to-improper",
+            "items": 5,
+            "limits": {
+              "bottom": {
+                "min": 5,
+                "max": 16
+              },
+              "whole": {
+                "min": 1,
+                "max": 12
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "fractions-reduce",
+      "firstPage": 163,
+      "front": {
+        "instruction": "Reduce. Divide by a common factor until none is left.",
+        "template": "expressions-1x10",
+        "rows": [
+          {
+            "id": "factor-up-to-6",
+            "shape": "frac.reduce",
+            "items": 6,
+            "limits": {
+              "bottom": {
+                "min": 4,
+                "max": 60
+              },
+              "factor": {
+                "min": 2,
+                "max": 6
+              }
+            }
+          },
+          {
+            "id": "factor-7-to-12",
+            "shape": "frac.reduce",
+            "items": 4,
+            "limits": {
+              "bottom": {
+                "min": 14,
+                "max": 100
+              },
+              "factor": {
+                "min": 7,
+                "max": 12
+              }
+            }
+          }
+        ]
+      },
+      "back": {
+        "instruction": "Reduce in one step: divide by the largest common factor.",
+        "template": "expressions-1x10",
+        "rows": [
+          {
+            "id": "factor-up-to-12",
+            "shape": "frac.reduce-once",
+            "items": 6,
+            "limits": {
+              "bottom": {
+                "min": 4,
+                "max": 100
+              },
+              "factor": {
+                "min": 2,
+                "max": 12
+              }
+            }
+          },
+          {
+            "id": "factor-over-12",
+            "shape": "frac.reduce-once",
+            "items": 4,
+            "limits": {
+              "bottom": {
+                "min": 26,
+                "max": 100
+              },
+              "factor": {
+                "min": 13,
+                "max": 50
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

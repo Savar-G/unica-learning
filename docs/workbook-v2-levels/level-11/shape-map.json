@@ -1,0 +1,29 @@
+{
+  "kind": "level_shape_map",
+  "source": "kumon",
+  "level": "K",
+  "unicaLevel": "11",
+  "shapes": [
+    "add.column",
+    "mul.column",
+    "sub.column",
+    "fact.add",
+    "fact.sub",
+    "fact.mul",
+    "add.repeated",
+    "count.skip",
+    "missing.factor",
+    "missing.addend",
+    "div.fact",
+    "div.remainder",
+    "div.long",
+    "place.value",
+    "figure.bar",
+    "story"
+  ],
+  "totalItems": 0,
+  "mappedItems": 0,
+  "missingItems": 0,
+  "forms": [],
+  "pageFeatures": []
+}

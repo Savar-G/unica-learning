@@ -1,8 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAdaptiveSession, createSession, lockAdaptiveBlock, nextQuestion, storedTest, submitAnswer, REPORTED_STRAND, startState, type Route, type Session, type StoredTest } from "@/lib/assessment";
 import { reminderMessage, reminderStore } from "@/lib/reminder-store";
-import { dueReminders } from "@/lib/reminders";
+import { dueReminders, runReminders } from "@/lib/reminders";
 
 vi.mock("server-only", () => ({}));
 
@@ -98,6 +98,17 @@ describe("a stopped test, as the reminder job reads it", () => {
     expect(due).toMatchObject([{ kind: "continue" }]);
     expect(reminderMessage(due[0], "tok", state, ORIGIN)?.text).toContain("answered 10 questions");
   });
+
+  it("uses the existing older-grade band for an upper-grade reminder", async () => {
+    for (const answered of [41, 42]) {
+      const tables = mayaTables(null, answered);
+      tables.children[0].grade = 12;
+      tables.assessments[0].grade = 12;
+      const { due } = await remindersFor(tables);
+      if (answered === 41) expect(due).toMatchObject([{ kind: "continue" }]);
+      else expect(due).toEqual([]);
+    }
+  });
 });
 
 it("R425M-3: a younger child's reminder uses the older inactive sibling's province", async () => {
@@ -170,4 +181,39 @@ it("offers restart for an unscorable terminal test and waits until the usual rem
   expect((await remindersFor(tables)).due).toEqual([]);
   const now = lastAnswer + 25 * HOUR;
   expect(dueReminders(await reminderStore(fakeAdmin(tables)).load(now), now)).toMatchObject([{ kind: "come_back", assessmentId: "a1" }]);
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+it.each([[24, "start"], [72, "start_followup"]])("skips the paused cohort before the %ih reminder claim", async (hours, kind) => {
+  const now = T0 + hours * HOUR;
+  const tables = {
+    parents: [
+      { id: "new", name: "Test Parent", email: "parent@fixture.unica-learning.com", created_at: iso(T0) },
+      { id: "before", name: "Fixture Parent", email: "previous@fixture.unica-learning.com", created_at: iso(T0 - HOUR) },
+    ],
+    children: ["new", "before"].map((parent_id) => ({
+      id: `child-${parent_id}`, parent_id, first_name: "Sam", grade: 4, province: "BC", created_at: iso(T0),
+    })),
+  };
+  // The delivery fake is the only transport. Use addresses that pass canGetEmail so the schedule is exercised.
+  const store = reminderStore(fakeAdmin(tables));
+  vi.stubEnv("SIGNUP_PAUSE_FROM", "");
+  expect(dueReminders(await store.load(now), now)).toMatchObject([
+    { kind, parentId: "new" }, { kind, parentId: "before" },
+  ]);
+
+  vi.stubEnv("SIGNUP_PAUSE_FROM", iso(T0));
+  const claim = vi.fn(async () => "synthetic-claim");
+  const sent = vi.fn(async () => {});
+  const transport = vi.fn(async () => ({ status: "sent" as const, emailId: "synthetic-email" }));
+  const result = await runReminders({ ...store, ledger: { claim, sent, refused: vi.fn(), unknown: vi.fn() } }, now, {
+    newToken: () => ({ token: "synthetic", hash: "synthetic" }),
+    message: (due, token, state) => reminderMessage(due, token, state, ORIGIN),
+    transport: { send: transport },
+  });
+  expect(result).toMatchObject({ due: 1, sent: 1 });
+  expect(claim).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind, parentId: "before" }), { unsubscribe_hash: "synthetic" });
+  expect(transport).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ to: "previous@fixture.unica-learning.com" }));
+  expect(sent).toHaveBeenCalledExactlyOnceWith("synthetic-claim", "synthetic-email");
 });
