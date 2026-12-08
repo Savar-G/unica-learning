@@ -5,7 +5,7 @@ import { roleOverhang } from "../layout/text-width";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { drawPage as draw, paint, paintSmooth, toColourPng, toPng, type Canvas } from "../testing/raster";
 import { divisionBook, factsBook, goodPages, inventedBook } from "../testing/sample";
-import { flatGrey, inkOutside, strayInk } from "./blank";
+import { flatGrey, inkOutside, outer, strayInk } from "./blank";
 import { checkImages } from "./images";
 import { readPageImage, type PageImage } from "./page-image";
 
@@ -39,6 +39,19 @@ const middle = ({ x, y, w, h }: Rect): Rect => square(x + w / 2, y + h / 2);
 
 it("the example pages have no ink but that of their models", () => {
   for (const page of [...pages, ...facts, ...divisions, ...invented]) expect(strayInk(page, imageOf(drawPage(page)))).toEqual([]);
+});
+
+it("allows the story font’s left bearing and still checks the rest of the label gutter", () => {
+  const page = invented[4];
+  const flow = named(page, "question-1").ink.find(ink => ink.kind === "flow");
+  if (!flow) throw new Error("a word problem must have flow text");
+  const { left, top } = outer(flow.rect);
+  const canvas = drawPage(page);
+  const row = (top + 45) * canvas.width;
+  canvas.grey[row + left - 1] = 0;
+  expect(strayInk(page, imageOf(canvas))).toEqual([]);
+  canvas.grey[row + left - 2] = 0;
+  expect(strayInk(page, imageOf(canvas))).toEqual([expect.objectContaining({ slot: "slot-1" })]);
 });
 
 describe("a black square of one point", () => {
