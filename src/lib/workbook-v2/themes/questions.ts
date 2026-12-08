@@ -121,9 +121,9 @@ function solverProblem(question: Omit<DefinedQuestion, "phrasings">): string | n
   eachChoice(question.slots, (values) => {
     const solved = solveStory(question.solver, values);
     const shown = Object.entries(values).map(([name, value]) => `${name} ${value}`).join(", ");
-    if (!solved.ok) problem = `with ${shown}: ${solved.problem}`;
+    if (!solved.ok) problem = shown ? `with ${shown}: ${solved.problem}` : solved.problem;
     // The unit beside the answer area is plural, so the answer must never be 1.
-    else if (solved.value === "1") problem = `with ${shown} the answer is 1, and the unit beside the answer area is plural`;
+    else if (solved.value === "1") problem = `${shown ? `with ${shown} ` : ""}the answer is 1, and the unit beside the answer area is plural`;
     return problem === null;
   });
   return problem;

@@ -29,6 +29,15 @@ describe("native fractional addition stories", () => {
     expect(readQuestion(invalid, swapped, 0)).toBeNull();
     expect(invalid.problems).toEqual([expect.stringContaining("fractional addend in formula order")]);
     expect(readStoryExpr(question.solver, ["amount"]).ok).toBe(false);
+    const exactlyOne = {
+      ...question,
+      solver: { fractionSum: ["1/3", "2/3"] },
+      phrasings: phrasings.map(p => ({ ...p, tokens: [...p.tokens.slice(0, 3), { math: "2/3" }] })),
+    };
+    const singular = new FieldReader();
+    expect(readQuestion(singular, exactlyOne, 0)).toBeNull();
+    expect(singular.problems).toEqual([expect.stringMatching(/solver: the answer is 1, and the unit beside the answer area is plural/)]);
+
   });
 
   it("reads equivalent quantities while preserving the old whole-number marking", () => {
@@ -38,6 +47,7 @@ describe("native fractional addition stories", () => {
     expect(answerPartProblem({ ...fractional, value: "3/4" }, "quantity")).toBeNull();
     expect(matchAnswer("4/2 litres", amount)).toBeNull();
     expect(matchAnswer("4/2 litres", fractional)).toMatchObject({ result: "right", note: "whole" });
+    expect(matchAnswer("  4/2 LITRES  ", fractional)).toMatchObject({ result: "right", note: "whole" });
     expect(matchAnswer("4/2 metres", fractional)).toBeNull();
     expect(matchAnswer("4/6", { ...fractional, value: "2/3" })).toMatchObject({ result: "right", note: "reduce" });
   });

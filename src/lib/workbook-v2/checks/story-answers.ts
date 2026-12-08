@@ -118,9 +118,11 @@ export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): 
   const units = textsOf(question.ink).map((t) => t.text);
   if (units.length !== 1 || units[0] !== part?.unit) return `the unit beside the answer area is ${units.map((u) => `"${u}"`).join(", ") || "missing"} and the answer is in ${JSON.stringify(part?.unit)}`;
   const solver = isRecord(item.question) ? item.question.solver : undefined;
-  if (isRecord(solver) && Array.isArray(solver.fractionSum)) {
+  if (isRecord(solver) && Object.hasOwn(solver, "fractionSum")) {
+    if (Object.keys(solver).length !== 1 || !Array.isArray(solver.fractionSum)) return "the fractional story formula is malformed";
     return slots.length === 0 ? fractionStoryProblem(item, flow, solver.fractionSum) : "a fixed fractional story has unexpected slots";
   }
+  if (part?.fractionQuantity !== undefined) return "a whole-number story must not set fractionQuantity";
   const printed = flow.tokens.map(tokenText).join(" ").match(/\d+/g) ?? [];
   const held = slots.map((s) => String(s.value));
   if (printed.join(", ") !== held.join(", ")) return `the text prints the numbers ${printed.join(", ") || "none"} and the question has ${held.join(", ") || "none"}`;

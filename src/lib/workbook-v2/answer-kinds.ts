@@ -209,9 +209,10 @@ function radicalRule(simplestRequired: boolean): AnswerRule {
 function matchQuantity(text: string, part: AnswerPart): Matched | null {
   const unit = part.unit ?? "";
   if (!part.fractionQuantity) return exactly(whole(exactAmount(text, unit)), part);
-  const bare = unit && text.toLowerCase().endsWith(unit.toLowerCase())
-    ? text.slice(0, -unit.length).replace(/ $/, "")
-    : text;
+  const trimmed = text.trim();
+  const bare = unit && trimmed.toLowerCase().endsWith(unit.toLowerCase())
+    ? trimmed.slice(0, -unit.length)
+    : trimmed;
   return matchSimplest(bare, part.value);
 }
 
