@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // The launch gate's automated end-to-end runs (UNI-332, A27): one synthetic test family per grade from 3 to 12, on a
 // computer and on a phone, from the start of the test to the parent's report, through the real attempt service, facts
 // step, claim, Workbook 1 start, report planning and report view. Each run must end with a completed result record, an
@@ -5,12 +6,22 @@
 // for the placement test only defers the start quietly, and a Clear result writes none. The funnel events of each run
 // are checked too: each sent once, with no parent detail and no child grade.
 //
+// The report step mounts the production report page (/account/report/[id], REPORT_V2_ENABLED "on", the family a test
+// family) in a browser DOM: its real rush read (rush-server.ts over the run's stored answers, isClearlyRushed) decides
+// the rushed notice, and its real <PlacementFlaggedOnce> sends the flagged event through the real funnel to track().
+// Only the edges are stand-ins: the session, the retake RPC, the v1 report lookup, the workbook preview and track().
+//
+// Every test is self-contained: each makes its own runs and checks them, so any order (vitest --sequence.shuffle) passes.
+// The synthetic bank is built once before all and only read after.
+//
 // Everything is invented and in memory: a synthetic bank, a fake PostgREST for the attempt tables (attempt.fixtures.ts),
 // invented families marked as test families. No real family is touched and no request leaves the process.
 //
 // What this does not replace: the human timing of each level's test rows (UNI-332) before docs/facts.md and the start
 // page name a test length.
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PlacementStatus } from "@/lib/assessment-v2";
 import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
 import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
@@ -23,11 +34,51 @@ import { hashOf } from "@/lib/workbook-v2-bank/snapshot-items";
 import { named } from "@/lib/workbook-v2-bank/store.fixtures";
 import type { Workbook1Plan } from "@/lib/assessment-v2-report/workbook-plan";
 import type { LiveReportLevel, ReportPlanEvent, ReportPlanningStore } from "@/lib/assessment-v2-report/planning";
+import { fixedWording } from "@/lib/report-wording";
 import { memoryWorkbookStartStore, type MemoryWorkbookStartStore } from "@/lib/workbook-v2-publish/workbook-start-memory";
 import type { WorkbookStartStore } from "@/lib/workbook-v2-publish/workbook-start";
-import { createPlacementFunnel, PLACEMENT_FUNNEL_EVENTS, type FunnelChannel } from "./funnel";
+import { createPlacementFunnel, PLACEMENT_FUNNEL_EVENTS, placementFunnel, type FunnelChannel } from "./funnel";
 
 vi.mock("server-only", () => ({}));
+
+/**
+ * The report page's edges for the run being mounted: the parent's session, the secret-key client (the run's fake
+ * PostgREST, plus the test_accounts row and the retake RPC), and the run's own report stores. Set by mountReportPage only.
+ */
+const page = vi.hoisted(() => ({
+  parentId: null as string | null,
+  admin: null as unknown,
+  loadV2: null as null | ((...args: unknown[]) => Promise<unknown>),
+  tracked: [] as [string, Record<string, unknown>][],
+}));
+vi.mock("next/navigation", () => ({
+  notFound: () => { throw new Error("NOT FOUND"); },
+  redirect: (path: string) => { throw new Error(`REDIRECT ${path}`); },
+  useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined, prefetch: () => undefined, back: () => undefined }),
+  usePathname: () => "/account/report",
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ getAll: () => [], get: () => undefined }) }));
+vi.mock("next/server", () => ({ after: () => undefined }));
+vi.mock("@/lib/supabase-auth", () => ({
+  adminClient: () => page.admin,
+  sessionClient: async () => page.admin,
+  parentId: async () => page.parentId,
+}));
+// No v1 report has this id, so the page reads it as a v2 attempt.
+vi.mock("@/lib/report-loading", () => ({ loadReportView: async () => null }));
+vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}), adminReportReader: () => ({}) }));
+vi.mock("@/lib/assessment-v2-report/server", async (original) => ({
+  ...await original<typeof import("@/lib/assessment-v2-report/server")>(),
+  loadV2ReportView: (...args: unknown[]) => page.loadV2!(...args),
+}));
+vi.mock("@/lib/assessment-v2-report/preview-server", () => ({
+  workbookPreviewFor: async () => null, previewRequestable: async () => false, queueWorkbookPreview: async () => undefined,
+}));
+vi.mock("@/lib/report-events-server", () => ({ reportEventKey: async () => null, recordReportEvent: async () => undefined }));
+vi.mock("@/lib/family-plan-offer-server", () => ({ loadFamilyPlanOffer: async () => null }));
+// track() is the edge: its consent gate and PostHog's last gate have their own tests (analytics.test.ts).
+vi.mock("@/lib/track", () => ({ track: (event: string, props: Record<string, unknown> = {}) => void page.tracked.push([event, props]) }));
 
 const { fakeAttemptsDb, importAndFreeze, levelDraft, levelIdOf } = await import("./attempt.fixtures");
 const { claimAttemptV2 } = await import("./claim");
@@ -37,6 +88,7 @@ const { readAttempt, startAnonymousAttempt, submitAttemptAnswer } = await import
 const { isClearlyRushed } = await import("./report-reliability");
 const { supabaseAssessmentV2Store } = await import("./supabase-store");
 const { buildV2ReportFromStore } = await import("@/lib/assessment-v2-report/server");
+const { default: ReportPage } = await import("@/app/(product)/account/(dashboard)/report/[id]/page");
 type AttemptV2View = import("./types").AttemptV2View;
 type AssessmentV2Store = import("./types").AssessmentV2Store;
 
@@ -195,35 +247,109 @@ interface RunResult {
   asked: number;
   forms: Set<string>;
   start: string;
+  /** The run's funnel events: the test's, then the report page's own (sent by its real component through track()). */
   funnel: [string, Record<string, unknown>][];
+  /** The rushed notice was on the mounted report page. */
+  rushNotice: boolean;
 }
 
+/** The synthetic bank: built once, then only read by the runs. Every other piece of state belongs to one run. */
 let gate: Bank;
-const results: RunResult[] = [];
-const productEvents: ProductEvent[] = [];
-let fetchCalls = 0;
+/** No request may leave the process: the fake PostgREST passes its own fetch to supabase-js. */
+const noNetwork = vi.fn(async () => {
+  throw new Error("No network in the launch gate runs.");
+});
 
 beforeAll(async () => {
   vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", `${PHASE_ONE.lower}-${PHASE_ONE.upper}`);
   vi.stubEnv("REPORT_V2_ENABLED", "off");
-  // No request may leave the process: the fake PostgREST passes its own fetch to supabase-js.
-  vi.stubGlobal("fetch", vi.fn(async () => {
-    fetchCalls++;
-    throw new Error("No network in the launch gate runs.");
-  }));
-  setProductObserver((event) => { productEvents.push(event); });
+  vi.stubEnv("SIGNUP_PAUSE_FROM", "");
+  vi.stubGlobal("fetch", noNetwork);
   gate = await launchBank();
 }, 600_000);
 
-afterEach(() => {
-  productEvents.length = 0;
-});
-
 afterAll(() => {
-  setProductObserver(null);
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
+
+type FakeDb = ReturnType<typeof fakeAttemptsDb>;
+
+/** A run's family, as the report page reads it. */
+interface ReportFamily { fake: FakeDb; store: AssessmentV2Store; startDb: MemoryWorkbookStartStore; parentId: string; attemptId: string }
+
+/** The family's child, as the report reads it from the children table. */
+function childReaderOver(fake: FakeDb) {
+  return async (owner: string, childId: string) => {
+    const child = fake.children.find((c) => c.id === childId && c.parent_id === owner);
+    return child ? { firstName: String(child.first_name), province: (child.province as string) ?? null, country: (child.country as string) ?? null, subdivision: (child.subdivision as string) ?? null, postal: null, timeZone: null } : null;
+  };
+}
+
+/**
+ * The secret-key client the report page reads with: the run's fake PostgREST (the attempt and its answers, which the
+ * page's rush read decides on), the family's test_accounts row, and report_retake_status: this report is the child's
+ * latest, a retake is available and the parent has not chosen to see the result anyway.
+ */
+function reportAdmin({ fake, parentId, attemptId }: ReportFamily) {
+  const testAccount = {
+    select: () => ({ eq: (_column: string, value: unknown) => ({ maybeSingle: async () => ({ data: value === parentId ? { parent_id: parentId } : null, error: null }) }) }),
+  };
+  return {
+    from: (table: string) => (table === "test_accounts" ? testAccount : fake.db.from(table)),
+    rpc: async (fn: string, args: Rec) => {
+      if (fn !== "report_retake_status") throw new Error(`The report page called ${fn}`);
+      expect(args).toEqual({ p_parent: parentId, p_attempt: attemptId });
+      return { data: { latest: attemptId, openId: null, available: true, seen: false }, error: null };
+    },
+  };
+}
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const RUSHED_TITLE = fixedWording("rushed.title");
+
+/**
+ * Mounts the production report page for the family in a browser DOM, twice (a refresh of the server tree), with the
+ * report switch on as for a test family. Returns the page's text and the funnel events it sent through track().
+ */
+async function mountReportPage(family: ReportFamily): Promise<{ text: string; events: [string, Record<string, unknown>][] }> {
+  const planEvents: ReportPlanEvent[] = [];
+  page.parentId = family.parentId;
+  page.admin = reportAdmin(family);
+  page.loadV2 = async (_admin, parent, id, card, options) => {
+    const plan = (options as { plan?: boolean | "saved-start" } | undefined)?.plan;
+    return buildV2ReportFromStore({
+      attemptStore: family.store, bankStore: gate.bank, parentId: parent as string, attemptId: id as string, childReader: childReaderOver(family.fake),
+      ...(plan === "saved-start" && { savedStartOnly: true }),
+      ...(plan !== false && { planningStore: planningStoreOver(gate, family.startDb, planEvents) }),
+      isLatestResult: async () => true, card: card as never,
+    });
+  };
+  page.tracked = [];
+  // A new tab for this report: the funnel's once-markers of other runs are not in it.
+  placementFunnel.reset();
+  sessionStorage.clear();
+  vi.stubEnv("REPORT_V2_ENABLED", "on");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const open = () => ReportPage({ params: Promise.resolve({ id: family.attemptId }), searchParams: Promise.resolve({}) } as never);
+  try {
+    const first = await open();
+    await act(async () => root.render(first));
+    const again = await open();
+    await act(async () => root.render(again));
+    expect(planEvents).toEqual([]);
+    return { text: host.textContent ?? "", events: page.tracked.filter(([event]) => event.startsWith("placement_")) };
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.stubEnv("REPORT_V2_ENABLED", "off");
+    page.admin = null;
+    page.loadV2 = null;
+    page.parentId = null;
+  }
+}
 
 /** The pinned ladder of an attempt, to look up the scripted child's answers. */
 async function pinnedLadder(store: AssessmentV2Store, attemptId: string): Promise<LadderInput> {
@@ -247,6 +373,17 @@ function boxesFor(ladder: LadderInput, questionId: string, knows: number): strin
  * in about a second, so most wrong answers are fast; the report flags the test (REPORT_RUSH_RULE) and no start is written.
  */
 async function launchRun(grade: (typeof GRADES)[number], device: FunnelChannel, { rushed = false } = {}): Promise<RunResult> {
+  // This run's product events only: the observer is set for the run and removed after it.
+  const productEvents: ProductEvent[] = [];
+  setProductObserver((event) => { productEvents.push(event); });
+  try {
+    return await runFamily(grade, device, rushed, productEvents);
+  } finally {
+    setProductObserver(null);
+  }
+}
+
+async function runFamily(grade: (typeof GRADES)[number], device: FunnelChannel, rushed: boolean, productEvents: ProductEvent[]): Promise<RunResult> {
   const fake = fakeAttemptsDb();
   const store = supabaseAssessmentV2Store(fake.db);
   const startDb = memoryWorkbookStartStore();
@@ -348,10 +485,7 @@ async function launchRun(grade: (typeof GRADES)[number], device: FunnelChannel, 
   const planEvents: ReportPlanEvent[] = [];
   const loaded = await buildV2ReportFromStore({
     attemptStore: store, bankStore: gate.bank, parentId, attemptId,
-    childReader: async (owner, childId) => {
-      const child = fake.children.find((c) => c.id === childId && c.parent_id === owner);
-      return child ? { firstName: String(child.first_name), province: (child.province as string) ?? null, country: (child.country as string) ?? null, subdivision: (child.subdivision as string) ?? null, postal: null, timeZone: null } : null;
-    },
+    childReader: childReaderOver(fake),
     planningStore: planningStoreOver(gate, startDb, planEvents),
     card: { src: "account" },
   });
@@ -369,63 +503,69 @@ async function launchRun(grade: (typeof GRADES)[number], device: FunnelChannel, 
     expect(report.planning?.plan?.books[0]?.sheets[0]?.sheetId).toBe(startDb.rows[0].startSheetId);
   }
   if (expected.start === "deferred") expect(report.planning?.plan ?? null).toBeNull();
-  // The flagged test: the report page shows the rushed notice (and the funnel's flagged event) exactly when the
-  // finished test is clearly rushed; a run at a steady pace never is.
-  const stored = await store.readAttempt(attemptId);
-  expect(isClearlyRushed(stored!)).toBe(rushed);
-  if (isClearlyRushed(stored!)) funnel.flagged(attemptId, "gated");
+  // The flagged test, as production decides and sends it: the report page itself, mounted for this family, reads the
+  // stored answers, shows the rushed notice exactly when the finished test is clearly rushed (a run at a steady pace
+  // never is), and its own component sends the flagged event once.
+  const mounted = await mountReportPage({ fake, store, startDb, parentId, attemptId });
+  const rushNotice = Boolean(RUSHED_TITLE && mounted.text.includes(RUSHED_TITLE));
+  expect(rushNotice).toBe(rushed);
+  expect(mounted.text).not.toMatch(/undefined|NaN|\[object Object\]/);
+  if (!rushed) expect(mounted.text).toContain("Testchild");
+  expect(noNetwork).not.toHaveBeenCalled();
 
-  return { grade, device, status: view.result.status, asked: view.answeredCount, forms, start: startOutcome, funnel: sent };
+  return { grade, device, status: view.result.status, asked: view.answeredCount, forms, start: startOutcome, funnel: [...sent, ...mounted.events], rushNotice };
+}
+
+/** Each funnel event of a run sent once, in order, with its own fields only: no parent detail and no child grade. */
+function expectRunFunnel(run: RunResult) {
+  const events = run.funnel.map(([event]) => event);
+  expect(events).toEqual([
+    PLACEMENT_FUNNEL_EVENTS.testStarted, PLACEMENT_FUNNEL_EVENTS.testFinished, PLACEMENT_FUNNEL_EVENTS.questionsAsked,
+    ...(run.status === "early-sign" ? [PLACEMENT_FUNNEL_EVENTS.earlySign] : []), PLACEMENT_FUNNEL_EVENTS.emailEntered,
+    ...(run.rushNotice ? [PLACEMENT_FUNNEL_EVENTS.testFlagged] : []),
+  ]);
+  for (const [event, props] of run.funnel) {
+    expect(Object.keys(props).every((key) => ["channel", "status", "count", "src"].includes(key))).toBe(true);
+    if (event !== PLACEMENT_FUNNEL_EVENTS.testFlagged) expect(props.channel).toBe(run.device);
+  }
+  const sent = JSON.stringify(run.funnel);
+  expect(sent).not.toMatch(/example\.invalid|Testchild|BC|grade|level/i);
+  expect(run.funnel.find(([event]) => event === PLACEMENT_FUNNEL_EVENTS.questionsAsked)?.[1]).toEqual({ channel: run.device, count: run.asked });
 }
 
 describe("the launch gate: one run per grade from 3 to 12, on a computer and on a phone (UNI-332)", () => {
   for (const grade of GRADES) {
     for (const device of DEVICES) {
-      it(`Grade ${grade} on a ${device}: start page to report, with a result record, an open report and the right Workbook 1 start`, async () => {
+      it(`Grade ${grade} on a ${device}: start page to report, with a result record, an open report, the right Workbook 1 start and its funnel`, async () => {
         const run = await launchRun(grade, device);
         const expected = expectedOf(grade);
         expect(expected.status).toContain(run.status);
         expect(run.start).toBe(expected.start);
         expect(run.asked).toBeGreaterThan(0);
-        results.push(run);
+        expect(run.rushNotice).toBe(false);
+        expectRunFunnel(run);
       }, 120_000);
     }
   }
 
-  it.each(DEVICES)("a rushed Grade 6 test on a %s is flagged, writes no start, and still opens its report", async (device) => {
+  it.each(DEVICES)("a rushed Grade 6 test on a %s is flagged on its report page, writes no start, and still opens its report", async (device) => {
     const run = await launchRun(6, device, { rushed: true });
     expect(run.start).toBe("rushed");
-    expect(run.funnel.map(([event]) => event)).toContain(PLACEMENT_FUNNEL_EVENTS.testFlagged);
-    expect(run.funnel.find(([event]) => event === PLACEMENT_FUNNEL_EVENTS.testFlagged)?.[1]).toEqual({ status: "gated" });
-    results.push(run);
+    expect(run.rushNotice).toBe(true);
+    expect(run.funnel.filter(([event]) => event === PLACEMENT_FUNNEL_EVENTS.testFlagged)).toEqual([[PLACEMENT_FUNNEL_EVENTS.testFlagged, { status: "gated" }]]);
+    expectRunFunnel(run);
   }, 120_000);
 
-  it("sent each funnel event once per run, with no parent detail and no child grade", () => {
-    expect(results).toHaveLength(GRADES.length * DEVICES.length + DEVICES.length);
-    for (const run of results) {
-      const events = run.funnel.map(([event]) => event);
-      expect(events).toEqual([
-        PLACEMENT_FUNNEL_EVENTS.testStarted, PLACEMENT_FUNNEL_EVENTS.testFinished, PLACEMENT_FUNNEL_EVENTS.questionsAsked,
-        ...(run.status === "early-sign" ? [PLACEMENT_FUNNEL_EVENTS.earlySign] : []), PLACEMENT_FUNNEL_EVENTS.emailEntered,
-        ...(run.start === "rushed" ? [PLACEMENT_FUNNEL_EVENTS.testFlagged] : []),
-      ]);
-      for (const [event, props] of run.funnel) {
-        expect(Object.keys(props).every((key) => ["channel", "status", "count", "src"].includes(key))).toBe(true);
-        if (event !== PLACEMENT_FUNNEL_EVENTS.testFlagged) expect(props.channel).toBe(run.device);
-      }
-      const sent = JSON.stringify(run.funnel);
-      expect(sent).not.toMatch(/example\.invalid|Testchild|BC|grade|level/i);
-      expect(run.funnel.find(([event]) => event === PLACEMENT_FUNNEL_EVENTS.questionsAsked)?.[1]).toEqual({ channel: run.device, count: run.asked });
-    }
+  it("plans runs that cover placed, Clear, written, deferred and rushed", () => {
+    const planned = GRADES.map(expectedOf);
+    expect(new Set([...planned.map(({ start }) => start), "rushed"])).toEqual(new Set(["written", "deferred", "clear", "rushed"]));
+    expect(planned.some(({ status }) => status.includes("clear"))).toBe(true);
+    expect(planned.some(({ status }) => status.includes("placed"))).toBe(true);
   });
 
-  it("covered placed, Clear, written, deferred and the new answer forms across the runs, with no request out", () => {
-    const outcomes = new Set(results.map(({ start }) => start));
-    expect(outcomes).toEqual(new Set(["written", "deferred", "clear", "rushed"]));
-    expect(results.some(({ status }) => status === "clear")).toBe(true);
-    expect(results.some(({ status }) => status !== "clear")).toBe(true);
-    const forms = new Set(results.flatMap((run) => [...run.forms]));
-    for (const form of ["number", ...MIXED_FORMS]) expect(forms).toContain(form);
-    expect(fetchCalls).toBe(0);
-  });
+  it("asks every new answer form in a run that reaches the mixed-forms level, with no request out", async () => {
+    const run = await launchRun(Number(MIXED_FORMS_LEVEL) as (typeof GRADES)[number], "computer");
+    for (const form of ["number", ...MIXED_FORMS]) expect(run.forms).toContain(form);
+    expect(noNetwork).not.toHaveBeenCalled();
+  }, 120_000);
 });

@@ -61,6 +61,9 @@ const SCHEMA: { readonly [E in PlacementFunnelEvent]: { readonly [K in keyof Pla
   placement_test_flagged: { status: oneOf("gated", "noted") },
 };
 
+/** Each event's field names, as analytics.ts's last gate keeps them (FUNNEL_EVENT_PROPS; funnel.test.ts checks they match). */
+export const PLACEMENT_FUNNEL_FIELDS = Object.fromEntries(Object.entries(SCHEMA).map(([event, fields]) => [event, Object.keys(fields)])) as Record<PlacementFunnelEvent, string[]>;
+
 /**
  * Keys that name a parent or a child detail. The schema already leaves them out; they are listed so the tests can show
  * that no event schema ever names one, and so a future field with one of these names is refused outright.

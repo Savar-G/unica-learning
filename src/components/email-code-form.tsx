@@ -57,7 +57,7 @@ interface EmailCodeProps {
   focusOnShow?: boolean;
   /** "Email me a code" stays disabled until the email is valid (the placement parent steps, P2). */
   requireValidEmail?: boolean;
-  /** A valid email was submitted for its first code (the placement funnel, UNI-332). Never given the address. */
+  /** The server sent a code to the email, first or again (the placement funnel, UNI-332). Never given the address. */
   onCodeRequested?: () => void;
 }
 
@@ -93,12 +93,13 @@ export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = fa
       return;
     }
     setEmailBad(false);
-    if (!again) onCodeRequested?.();
     setBusy(true);
     lastSent.current = Date.now();
     const sent = await sendEmailCode(cleanEmail, allowNewAccount).catch(() => "failed" as const);
     setBusy(false);
     track(sent === "failed" ? "sign_in_code_failed" : "sign_in_code_sent", sent === "failed" ? { code: "send" } : { status: sent === "sent" && again ? "again" : sent });
+    // Only a code the server sent counts (UNI-332): a failed or refused request is no email entered, so a retry can still count.
+    if (sent === "sent") onCodeRequested?.();
     if (sent === "failed") setNote("send_failed");
     else {
       setNote(sent === "wait" ? "wait" : again ? "sent_again" : null);

@@ -1,8 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import { sanitizeProps } from "@/lib/analytics";
+import { FUNNEL_EVENT_PROPS, sanitizeProps } from "@/lib/analytics";
 import {
-  createPlacementFunnel, FUNNEL_FORBIDDEN_KEYS, isPlacementFunnelEvent, MAX_FUNNEL_QUESTIONS, PLACEMENT_FUNNEL_EVENTS, placementFunnelProps,
+  createPlacementFunnel, FUNNEL_FORBIDDEN_KEYS, isPlacementFunnelEvent, MAX_FUNNEL_QUESTIONS, PLACEMENT_FUNNEL_EVENTS, PLACEMENT_FUNNEL_FIELDS, placementFunnelProps,
   type FunnelMarks, type PlacementFunnelEvent,
 } from "./funnel";
 
@@ -45,6 +45,10 @@ describe("the funnel's six events", () => {
     ]);
     // Never the v1 test's events, so the two funnels never mix.
     for (const event of ["test_start", "test_finish", "test_pace", "report_open"]) expect(isPlacementFunnelEvent(event)).toBe(false);
+  });
+
+  it("are the events analytics.ts's last gate knows, each with the same fields (PostHog drops anything else, UNI-332)", () => {
+    expect(FUNNEL_EVENT_PROPS).toEqual(PLACEMENT_FUNNEL_FIELDS);
   });
 
   it.each(ALL)("keeps only the schema fields of %s, whatever else is passed", (event) => {

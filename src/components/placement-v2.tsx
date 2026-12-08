@@ -10,7 +10,8 @@ import dynamic from "next/dynamic";
 import { hasContinuedFacts, readTabToken, resolveResumeState, saveLocalChildName, saveTabToken, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
 import { serverBoxes } from "@/lib/assessment-v2-attempt/test-screen";
 import {
-  attemptPath, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type InProgressView, type ReportAccount, type ResumeOpening, type V2Reply,
+  attemptPath, finishedTestOf, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type FinishedTest, type InProgressView, type ReportAccount,
+  type ResumeOpening, type V2Reply,
 } from "@/lib/assessment-v2-attempt/test-client";
 import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
 import { channelOf, placementFunnel } from "@/lib/assessment-v2-attempt/funnel";
@@ -104,7 +105,18 @@ export function PlacementTestV2(props: PlacementTestProps) {
   const [tabKept, setTabKept] = useState(true);
   const name = nameDone || !opening ? typedName.trim() : storedName;
 
-  const show = useCallback((view: AttemptV2View) => setStage(stageOf(view)), []);
+  /**
+   * The test is finished (UNI-332): its last answer's reply, a read that settled a lost reply, or a reload that opens the
+   * End screen (the tab's read, or the server's End opening) all send the funnel's finished events through this one
+   * handler, once per test in this tab, so a reload after the server stored the last answer still counts the test.
+   */
+  const phone = props.phone;
+  const finishedHere = useCallback((attemptId: string, done: FinishedTest) => placementFunnel.finished(attemptId, channelOf(phone), done), [phone]);
+
+  const show = useCallback((view: AttemptV2View) => {
+    if (view.status === "completed") finishedHere(view.attemptId, finishedTestOf(view));
+    setStage(stageOf(view));
+  }, [finishedHere]);
 
   /** Opens a reloaded attempt with the token this tab keeps; with none, the link opens no test. One read, no retry by itself. */
   const openFromTab = async (attemptId: string) => {
@@ -118,6 +130,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (read.ok) {
       setAttempt(ref);
       setGrade(read.body.grade);
+      if (read.body.status === "completed") finishedHere(ref.attemptId, finishedTestOf(read.body));
       return setStage(resumedStage(read.body));
     }
     if (read.error === "expired") return setStage({ name: "expired" });
@@ -134,6 +147,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (opening.kind !== "tab" && opening.token && !saveTabToken(opening.attemptId, opening.token, browserStorage("sessionStorage"))) setTabKept(false);
     if (new URLSearchParams(window.location.search).has("token")) window.history.replaceState(window.history.state, "", attemptPath(opening.attemptId));
     if (opening.kind === "tab") void openFromTab(opening.attemptId);
+    else if (opening.kind === "end") finishedHere(opening.attemptId, opening.finished);
     else if (opening.kind === "test" && opening.view.answeredCount === 0) setStage(resumedStage(opening.view));
   };
 
@@ -174,10 +188,6 @@ export function PlacementTestV2(props: PlacementTestProps) {
       const stillHere = reply.body.status === "in_progress" && reply.body.question.question.id === questionId;
       if (stillHere) setError(SAVE_FAILED);
       else setPending(null);
-      // The last answer finished the test in this tab (UNI-332): sent once per test, whatever retry or read settled it.
-      if (reply.body.status === "completed") {
-        placementFunnel.finished(attempt.attemptId, channelOf(props.phone), { status: reply.body.result.status, answeredCount: reply.body.answeredCount });
-      }
       return show(reply.body);
     }
     if (reply.error === "expired") return setStage({ name: "expired" });

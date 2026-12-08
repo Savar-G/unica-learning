@@ -4,7 +4,7 @@ import { attemptTokenOf, isAttemptId, parseStartBody, readJsonBody, v2Closed, v2
 import type { AssessmentV2Access } from "./access-server";
 import { readResumeAddress } from "./resume-client";
 import { readAttempt, startAnonymousAttempt, submitAttemptAnswer, type StartDeps } from "./service";
-import type { ResumeOpening } from "./test-client";
+import { finishedTestOf, type ResumeOpening } from "./test-client";
 
 export type V2Gate = () => Promise<AssessmentV2Access>;
 export type V2Deps = () => StartDeps | null;
@@ -86,6 +86,8 @@ export async function resumePageState(params: { get(key: string): string | null 
   }
   if (read.view.status === "expired") return { kind: "expired" };
   // The End screen keeps the address's token: the parent's claim after the test needs it (UNI-345). The owner's is null.
-  if (read.view.status === "completed") return { kind: "end", attemptId, token };
+  // `finished` (the status and question count the read already gives) lets a reload after the last answer still count
+  // the finished test in the launch funnel (UNI-332).
+  if (read.view.status === "completed") return { kind: "end", attemptId, token, finished: finishedTestOf(read.view) };
   return { kind: "test", attemptId, token, view: read.view };
 }

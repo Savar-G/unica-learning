@@ -41,6 +41,8 @@ const asking = (n: number, form: Form = "number", twoBoxAnswered = 0): InProgres
 });
 const finished = { status: "completed", attemptId: ID, grade: 5, answeredCount: 20, completedAt: "2026-12-04T18:00:00.000Z", result: {} } as unknown as AttemptV2View;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+/** A finished test as the server's End opening carries it (UNI-332): the status and the question count only. */
+const FINISHED = { status: "placed", answeredCount: 20 } as const;
 
 interface Call { url: string; method: string; body: unknown; auth: string | null; signal?: AbortSignal | null }
 let calls: Call[];
@@ -1390,7 +1392,7 @@ describe("the end", () => {
   });
 
   it("celebrates without a name when this device has none", async () => {
-    await resume({ kind: "end", attemptId: ID, token: TOKEN });
+    await resume({ kind: "end", attemptId: ID, token: TOKEN, finished: FINISHED });
     expect(host.querySelector(".pv2-end-title")?.textContent).toBe("Great job. You did it!");
   });
 });
@@ -1862,7 +1864,7 @@ describe("the parent after the test (UNI-345)", () => {
 
   it("asks for the child's first name on a new device", async () => {
     window.history.replaceState(null, "", `/start/resume?attempt=${ID}&token=${TOKEN}`);
-    await resume({ kind: "end", attemptId: ID, token: TOKEN });
+    await resume({ kind: "end", attemptId: ID, token: TOKEN, finished: FINISHED });
     expect(host.querySelector('[data-part="parent-details"] h2')?.textContent).toBe("Where should we send your child's placement report?");
     await signIn();
     expect(heading()).toBeUndefined();
@@ -1929,7 +1931,7 @@ describe("the parent after the test (UNI-345)", () => {
   // D11: a signed-in parent's own attempt already belongs to the child, so there is no card and no claim.
   it("offers a signed-in parent's own finished attempt only its report, with no email card and no claim", async () => {
     localStorage.setItem(localChildNameKey(ID), "Asha");
-    await resume({ kind: "end", attemptId: ID, token: null });
+    await resume({ kind: "end", attemptId: ID, token: null, finished: FINISHED });
     expect(host.querySelector('[data-part="parent-details"]')).toBeNull();
     expect(host.querySelector('input[type="email"]')).toBeNull();
     const card = host.querySelector('[data-part="parent-report"]')!;
@@ -2075,10 +2077,93 @@ describe("the launch funnel (UNI-332)", () => {
     expect(funnel().filter(([event]) => event === "placement_test_started")).toHaveLength(1);
   });
 
-  it("sends no start and no finish for a test opened at its End screen or resumed mid-way", async () => {
-    await resume({ kind: "end", attemptId: ID, token: TOKEN });
+  it("sends no start and no finish for a test resumed mid-way", async () => {
     await resume({ kind: "test", attemptId: ID, token: TOKEN, view: asking(3) });
+    await resume({ kind: "tab", attemptId: ID });
     expect(funnel()).toEqual([]);
+  });
+
+  /** The page reloads: a new page (its in-memory sends forgotten) in the same tab (its sessionStorage kept). */
+  async function reload() {
+    placementFunnel.reset();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+  }
+
+  it.each([
+    { status: "placed", events: ["placement_test_finished", "placement_questions_asked"] },
+    { status: "early-sign", events: ["placement_test_finished", "placement_questions_asked", "placement_early_sign"] },
+  ] as const)("sends a $status test's finish once when the page reloads after the server stored the last answer", async ({ status, events }) => {
+    await startTest({ phone: true });
+    // The last answer is stored, but its reply never reaches this page: the tab reloads first and reads the finished test.
+    await reload();
+    reads.push(done(status, 17));
+    await resume({ kind: "tab", attemptId: ID }, true);
+    expect(host.querySelector(".pv2-end-title")).not.toBeNull();
+    expect(funnel()).toEqual([
+      ["placement_test_started", { channel: "phone" }],
+      ["placement_test_finished", { channel: "phone", status }],
+      ["placement_questions_asked", { channel: "phone", count: 17 }],
+      ...(status === "early-sign" ? [["placement_early_sign", { channel: "phone" }]] : []),
+    ]);
+    // Reloading the End screen again sends nothing more.
+    await reload();
+    reads.push(done(status, 17));
+    await resume({ kind: "tab", attemptId: ID }, true);
+    expect(funnel().slice(1).map(([event]) => event)).toEqual(events);
+    expectNoPersonalData();
+  });
+
+  it.each([
+    { status: "placed", token: null, events: ["placement_test_finished", "placement_questions_asked"] },
+    { status: "early-sign", token: TOKEN, events: ["placement_test_finished", "placement_questions_asked", "placement_early_sign"] },
+  ] as const)("sends a $status test's finish once when the server opens its End screen after a reload", async ({ status, token, events }) => {
+    await resume({ kind: "end", attemptId: ID, token, finished: { status, answeredCount: 23 } });
+    expect(host.querySelector(".pv2-end-title")).not.toBeNull();
+    expect(funnel()).toEqual([
+      ["placement_test_finished", { channel: "computer", status }],
+      ["placement_questions_asked", { channel: "computer", count: 23 }],
+      ...(status === "early-sign" ? [["placement_early_sign", { channel: "computer" }]] : []),
+    ]);
+    await reload();
+    await resume({ kind: "end", attemptId: ID, token, finished: { status, answeredCount: 23 } });
+    expect(funnel().map(([event]) => event)).toEqual(events);
+    expectNoPersonalData();
+  });
+
+  it("sends nothing again when a test finished in this tab is reloaded at its End screen", async () => {
+    await startTest();
+    answers.push(() => json(done("early-sign", 20)));
+    await answer();
+    await reload();
+    reads.push(done("early-sign", 20));
+    await resume({ kind: "tab", attemptId: ID });
+    await reload();
+    await resume({ kind: "end", attemptId: ID, token: TOKEN, finished: { status: "early-sign", answeredCount: 20 } });
+    expect(funnel().map(([event]) => event)).toEqual(["placement_test_started", "placement_test_finished", "placement_questions_asked", "placement_early_sign"]);
+  });
+
+  it("counts no email entered for a code request that failed, then once for the retry the server sent", async () => {
+    await startTest();
+    answers.push(() => json(done("placed")));
+    await answer();
+    const entered = () => funnel().filter(([event]) => event === "placement_email_entered");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    auth.signInWithOtp.mockResolvedValueOnce({ error: { status: 500, code: "unexpected_failure" } });
+    await type(emailInput(), "parent@example.com");
+    await click(/Email me a code/);
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
+    expect(codeInput()).toBeNull();
+    expect(entered()).toEqual([]);
+    // A rate-limited request sent no code either.
+    auth.signInWithOtp.mockResolvedValueOnce({ error: { status: 429, code: "over_email_send_rate_limit" } });
+    await click(/Email me a code/);
+    expect(entered()).toEqual([]);
+    await click(/Use a different email/);
+    await click(/Email me a code/);
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(3);
+    expect(entered()).toEqual([["placement_email_entered", { channel: "computer", src: "code" }]]);
+    expectNoPersonalData();
   });
 
   it("sends a signed-in parent's email entered once, with the account source", async () => {
