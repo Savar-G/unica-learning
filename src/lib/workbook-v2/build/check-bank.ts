@@ -15,6 +15,7 @@ import { RenderError, type Renderer } from "../renderer";
 import { SHAPES, type Item, type ShapeLibrary } from "../shapes";
 import { formsOf, questionKey } from "../shapes/shape";
 import { seedFrom } from "../hash";
+import { TYPE_ROLES } from "../type-roles";
 import { planPages } from "./build-book";
 import { itemRegions } from "../layout/build-pages";
 import { STORY_SHAPE_ID } from "../shapes/story";
@@ -136,7 +137,7 @@ class BankCheck {
   private measure(owner: string, ink: Ink, name: string, side: Side): void {
     if (ink.kind !== "text" && ink.kind !== "flow" && ink.kind !== "math") return;
     const { w, h } = ink.rect;
-    const key = ink.kind === "text" ? `${ink.text}|${ink.size}|${ink.weight}|${ink.align}|${w}|${h}` : JSON.stringify({ ...ink, rect: { w, h } });
+    const key = ink.kind === "text" ? `${ink.text}|${ink.role}|${ink.align}|${w}|${h}` : JSON.stringify({ ...ink, rect: { w, h } });
     const known = this.texts.get(key);
     if (!known) this.texts.set(key, { ink, owners: new Map([[owner, { name, side }]]) });
     else if (!known.owners.has(owner)) known.owners.set(owner, { name, side });
@@ -180,23 +181,48 @@ class BankCheck {
     }
   }
 
-  /** One question at every place of both sides of its template: the widest question of a form, or one of a sampled seed. */
-  private everywhere(sheet: SnapshotSheet, side: Side, row: SnapshotRow, { question, answer }: Item<unknown>, label = ""): void {
+  /**
+   * One question at every place of both sides of its template: the widest question of a form, or one of a sampled seed.
+   * A side with fewer questions than places prints its note under its own last row, not under the last place of the
+   * template: so that drawing leaves the note out, and one more drawing puts the question at the places that the side
+   * prints, with its note. A note prints only on its own side (a row that it moves runs beside the QR code of that side,
+   * beside-frame.ts), so the drawing on the other side of the template has the questions and no note.
+   */
+  private everywhere(sheet: SnapshotSheet, side: Side, row: SnapshotRow, item: Item<unknown>, label = ""): void {
     const owner = `${rowPlace(sheet, side, [row])}${label}`;
+    const { template, note } = sheet[side];
+    const count = sheet[side].rows.reduce((n, r) => n + r.items, 0);
+    const short = (s: Side) => count < template.sides[s].places.length;
+    const at = (s: Side): SnapshotSheet[Side] => {
+      const copy = { ...sheet[side] };
+      if (short(s) || s !== side) delete copy.note;
+      return copy;
+    };
+    const drawn = this.drawAt(owner, { ...sheet, front: at("front"), back: at("back") }, side, row, item, Infinity);
+    const own = (s: Side): SnapshotSheet[Side] => (s === side ? sheet[side] : at(s));
+    if (drawn && note && short(side)) this.drawAt(owner, { ...sheet, front: own("front"), back: own("back") }, side, row, item, count);
+  }
+
+  /** `item` at the first `count` places of both sides of `both`, each of them a copy of `side`. Whether it was planned. */
+  private drawAt(owner: string, both: SnapshotSheet, side: Side, row: SnapshotRow, { question, answer }: Item<unknown>, count: number): boolean {
     const run = ++this.runs;
     const { shape } = row;
-    const { template } = sheet[side];
-    const both: SnapshotSheet = { ...sheet, front: sheet[side], back: sheet[side] };
+    const { template } = both[side];
     const made = attempt("the widest question cannot be printed", () => {
-      const item = { sheetId: sheet.id, rowId: row.id, shape: shape.id, shapeVersion: shape.version, question, answer, face: shape.face(question), steps: shape.steps(question), difficulty: shape.difficulty(question) };
-      const items = SIDES.flatMap((s) => template.sides[s].places.map((_, i): BookItem => ({ ...item, id: `${sheet.id}/${run}/${s}/${i + 1}`, side: s, number: i + 1 })));
+      const item = { sheetId: both.id, rowId: row.id, shape: shape.id, shapeVersion: shape.version, question, answer, face: shape.face(question), steps: shape.steps(question), difficulty: shape.difficulty(question) };
+      const items = SIDES.flatMap((s) => template.sides[s].places.slice(0, count).map((_, i): BookItem => ({ ...item, id: `${both.id}/${run}/${s}/${i + 1}`, side: s, number: i + 1 })));
       return { items, plan: planPages([planned(both, this.levelName, items, run)], this.shapes) };
     });
-    if (!made.ok) return this.tell(owner, made.problems);
+    const problems = !made.ok ? made.problems : made.value.plan.ok ? [] : made.value.plan.problems;
+    if (!made.ok || !made.value.plan.ok) {
+      this.tell(owner, problems);
+      return false;
+    }
     const { items, plan } = made.value;
-    if (!plan.ok) return this.tell(owner, plan.problems);
     this.groups.push({ owner, pages: plan.pages, items });
-    for (const page of plan.pages) for (const item of items) if (item.side === page.side) this.drawAlone(owner, page, item, template.id);
+    // A question alone is drawn from the drawing at every place: the drawing with the note has the same questions.
+    if (count === Infinity) for (const page of plan.pages) for (const one of items) if (one.side === page.side) this.drawAlone(owner, page, one, template.id);
+    return true;
   }
 
   private drawAlone(owner: string, page: PageModel, item: BookItem, template: string): void {
@@ -227,7 +253,7 @@ class BankCheck {
           for (const region of itemRegions(place, { id: "", number: i + 1, face, answer: item.answer }, (name) => name)) {
             for (const ink of region.ink) {
               if (ink.kind !== "flow") continue;
-              for (const { tokens, room } of eachDigit(ink.tokens, ink.size)) this.measure(`${owner}, ${label}`, { ...ink, tokens, rect: { ...ink.rect, w: ink.rect.w - room } }, region.id, at);
+              for (const { tokens, room } of eachDigit(ink.tokens, TYPE_ROLES[ink.role].size)) this.measure(`${owner}, ${label}`, { ...ink, tokens, rect: { ...ink.rect, w: ink.rect.w - room } }, region.id, at);
             }
           }
         });

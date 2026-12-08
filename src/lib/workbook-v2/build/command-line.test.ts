@@ -198,14 +198,20 @@ describe.skipIf(skipTypstTests()).concurrent("the bank check command, with the r
 
   it("reports legacy layout findings and fails the command when full-page coverage is required", async () => {
     const file = join(folder, "sequence-coverage.json");
-    writeFileSync(file, JSON.stringify(snapshotOf(2)));
+    // Two short counts in a template of four places do not reach both outer quarters of the page.
+    const snapshot = snapshotOf(2);
+    for (const side of [snapshot.sheets[0].front, snapshot.sheets[0].back]) {
+      side.template = "sequences-2x2";
+      side.rows = side.rows.map((row) => ({ ...row, limits: { ...row.limits, terms: { min: 5, max: 5 } } }));
+    }
+    writeFileSync(file, JSON.stringify(snapshot));
 
     const audit = await command(["--snapshot", file], {}, "", bundledCheck);
     expect(audit).toMatchObject({ code: 0, output: expect.stringContaining("Model-based page coverage findings") });
-    expect(audit.output).toMatch(/template "sequences-2x1".*unused side margin/);
+    expect(audit.output).toMatch(/template "sequences-2x2".*unused side margin/);
 
     const strict = await command(["--snapshot", file, "--require-full-page"], {}, "", bundledCheck);
-    expect(strict).toMatchObject({ code: 1, output: expect.stringMatching(/template "sequences-2x1".*unused side margin/) });
+    expect(strict).toMatchObject({ code: 1, output: expect.stringMatching(/template "sequences-2x2".*unused side margin/) });
   });
 });
 
@@ -237,7 +243,7 @@ describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst",
     expect(answers).toHaveLength(16);
     expect(answers.every((item) => typeof item.shapeVersion === "number" && item.shapeVersion === SHAPES.get(item.shape)?.version)).toBe(true);
     for (const { answer, steps } of answers) expect(steps.at(-1)).toEqual({ text: answerLine(answer), marks: [] });
-    expect(json(ONE, "positions.json")).toEqual(expect.arrayContaining([{ id: "column-multiplication-1/1/front/answer-1", sheet: 1, rect: { x: 134, y: 178, w: 72, h: 42 } }]));
+    expect(json(ONE, "positions.json")).toEqual(expect.arrayContaining([{ id: "column-multiplication-1/1/front/answer-1", sheet: 1, rect: { x: 148, y: 173, w: 80.2075, h: 40 } }]));
     expect(json(ONE, "record.json")).toMatchObject({ bookId: "example-book", typst: "0.15.1", program: hash, template: hash, fonts: { "Geist-Regular.ttf": hash, "Geist-SemiBold.ttf": hash } });
   });
 

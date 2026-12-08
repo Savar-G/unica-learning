@@ -1,6 +1,7 @@
 // The only module that calls Typst, behind the `Renderer` interface. It is not pure: it reads files, writes a new private
-// folder and starts a program. None of that reaches the result: the same pages, program, drawing file and fonts give the
-// same bytes. The drawing file and the fonts are read and checked once; each drawing uses that copy and nothing else.
+// folder and starts a program. None of that reaches the result: the same pages, program, drawing file, type tokens and fonts
+// give the same bytes. The drawing file and the fonts are read and checked once; each drawing uses that copy and nothing
+// else. The drawing file reads the type tokens (design/tokens.json) as the file tokens.json beside it.
 import { execFile } from "node:child_process";
 import { access, chmod, constants, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,6 +12,7 @@ import { sha256 } from "../hash";
 import { INK_GREYS } from "../line-graph";
 import { RenderError, type Renderer, type Rendering, type Report } from "../renderer";
 import { isRecord } from "../shapes/shape";
+import { tokensFile } from "../type-roles";
 import { PINS, type Pins } from "./pins";
 import { readRegularFile } from "./regular-file";
 
@@ -133,7 +135,7 @@ function typst(program: string, folder: string, args: readonly string[], timeout
 
 const REPORT = "(positions: query(<position>), texts: query(<drawn>), starts: query(<start>), ends: query(<end>)).pairs().map(((name, all)) => (name, all.map(it => it.value))).to-dict()";
 /** How Typst names the weights of the fonts. */
-const WEIGHTS: Readonly<Record<string, number>> = { regular: 400, semibold: 600 };
+const WEIGHTS: Readonly<Record<string, number>> = { light: 300, regular: 400, medium: 500, semibold: 600, bold: 700 };
 
 /** What Typst says that it drew. A number that cannot be read becomes NaN, which matches no place in the model. */
 function readReport(json: string): Report {
@@ -152,7 +154,8 @@ function readReport(json: string): Report {
     texts: list("texts").map((t, i): DrawnText => {
       const [start, end] = [point(starts[i]), point(ends[i])];
       const base = {
-        sheet: number(t.sheet), x: number(t.x), y: number(t.y), size: number(t.size), weight: number(WEIGHTS[String(t.weight)]), start, end,
+        sheet: number(t.sheet), x: number(t.x), y: number(t.y), font: String(t.font), size: number(t.size), weight: number(WEIGHTS[String(t.weight)]),
+        tracking: number(t.appliedTracking), start, end,
         flow: isRecord(t.flow) ? { space: number(t.flow.space), rise: number(t.flow.rise), fall: number(t.flow.fall) } : null,
       };
       if (!("notation" in t)) return { ...base, text: String(t.text), natural: { w: number(t.width), capitals: number(t.capitals), above: number(t.above), below: number(t.below) } };
@@ -204,10 +207,14 @@ async function fillFolder({ pins, program, template, fonts }: DrawingKit, folder
   }
   await writeFile(join(folder, "page.typ"), template);
   await writeFile(join(folder, "pages.json"), JSON.stringify({ typst: pins.version, greys: INK_GREYS, pages }));
+  await writeFile(join(folder, "tokens.json"), tokensFile());
   await mkdir(join(folder, "fonts"));
   for (const { file, bytes } of fonts) await writeFile(join(folder, "fonts", file), bytes);
   return executable;
 }
+
+/** The hash of what the drawing file draws with: its own bytes, then the type tokens that it reads. */
+export const drawingHash = (template: Uint8Array): string => sha256(Buffer.concat([template, Buffer.from(tokensFile(), "utf8")]));
 
 /** Checks the program and the fonts against their pins, reads the drawing file, and gives the renderer that uses them. */
 export async function openRenderer(assets: RenderAssets, pins: Pins = PINS, options: OpenRendererOptions = {}): Promise<Renderer> {
@@ -227,7 +234,7 @@ export async function openRenderer(assets: RenderAssets, pins: Pins = PINS, opti
     }
   };
   return {
-    identity: { typst: pins.version, program: kit.programSha256, template: sha256(kit.template), fonts: { ...pins.fonts } },
+    identity: { typst: pins.version, program: kit.programSha256, template: drawingHash(kit.template), fonts: { ...pins.fonts } },
     render: (pages) => inFolder(pages, drawAll),
     images: (pages) => inFolder(pages, drawImages),
     report: (pages) => inFolder(pages, drawReport),

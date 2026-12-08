@@ -240,7 +240,7 @@ describe("the example book of divisions", () => {
   const taken = [...LAYOUTS.values()].filter((t) => !old.has(t.id)).map((t) => [t.id, t, every.filter((q) => fitProblem(t, q.face, q.answer) === null)] as const).filter(([, , questions]) => questions.length > 0);
 
   it("has a sheet for each template that no other example book has and that takes a division", () => {
-    expect(taken.map(([id]) => id)).toEqual(["remainders-1x10", "brackets-2x6", "brackets-2x4", "brackets-2x3", "brackets-1x4", "brackets-1x3"]);
+    expect(taken.map(([id]) => id)).toEqual(["facts-2x8", "remainders-1x10", "brackets-2x6", "brackets-2x4", "brackets-2x3", "brackets-1x4", "brackets-1x3"]);
     const shapesAndForms = new Set(divisionBook().items.map((i) => `${i.shape} ${(i.question as DivisionQuestion).form}`));
     expect(shapesAndForms).toEqual(new Set(["div.fact", "div.remainder", "div.long"].flatMap((id) => FORMS.map((form) => `${id} ${form}`))));
   });

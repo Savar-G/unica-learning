@@ -1,12 +1,13 @@
 // The contract of the workbook engine: types and print facts only. The engine fills it, and later the scan code reads
-// it, so it imports only the notation types, which import nothing. All lengths are points (72 to the inch) from the top
-// left corner of the page.
+// it, so it imports only the notation types, the names of the type roles and the readers of written numbers, from modules that import nothing. All
+// lengths are points (72 to the inch) from the top left corner of the page.
 import { notationText, type Notation } from "./notation";
+import type { TypeRoleName } from "./type-roles";
 
 export type { Notation } from "./notation";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s27";
+export const ENGINE_VERSION = "2.0.0-s30";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -14,7 +15,7 @@ export type Side = "front" | "back";
 
 /**
  * The answer kinds that marking can read. A shape may use only one of these. A "digit" is one digit, 0 to 9: the digit of
- * one place of a number. A "quantity" is a whole number with the unit that prints below its answer area (24 muffins).
+ * one place of a number. A "quantity" is a whole number or an opted-in fraction with the unit printed below its answer area.
  * A "fraction" is a value in its simplest form: a whole number, a proper fraction in lowest terms, or a mixed number whose
  * fraction is proper and in lowest terms (3, -3/4, 2 1/3). An "improper-fraction" is a fraction in lowest terms whose top is
  * more than its bottom (11/4): the answer of a question that teaches that form. A "signed-number" is a whole number that
@@ -24,7 +25,11 @@ export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "i
 export type AnswerKind = (typeof ANSWER_KINDS)[number];
 
 /** What one answer area must hold. The name is unique in its question: "answer", "blank-1", "quotient", "remainder". Only a quantity has a unit. */
-export interface AnswerPart { name: string; kind: AnswerKind; value: string; unit?: string }
+export interface AnswerPart {
+  name: string; kind: AnswerKind; value: string; unit?: string;
+  /** A quantity that uses exact fractional values and the Level 5 form feedback, even when the result happens to be whole. */
+  fractionQuantity?: true;
+}
 /** The parts of an answer in reading order, each with an answer area of its own. A question with one area has one part. */
 export interface Answer { parts: AnswerPart[] }
 
@@ -33,89 +38,7 @@ const partValue = (part: AnswerPart): string => (part.kind === "quantity" ? `${p
 /** The line that ends the worked steps: the value of each part (20, 30). A remainder says that it is one: 9 R1. */
 export const answerLine = ({ parts }: Answer): string => parts.map((p, i) => (i === 0 ? partValue(p) : p.name === "remainder" ? ` R${p.value}` : `, ${partValue(p)}`)).join("");
 
-/**
- * Thousands groups (scan edge sweep, 2026-11-14): "2,520", "2 520" and "12,345,678" are one whole number. The first group
- * has 1 to 3 digits with no leading zero, every later group exactly 3, and one kind of separator (one comma or one
- * space) throughout. A decimal point never mixes with groups, so "1,5", "1,234.5", "12 13", "1,23" and "12 or 13" stay
- * unread and go to our team.
- */
-const GROUPED = /^([+-]?)([1-9]\d{0,2})((?:,\d{3})+|(?: \d{3})+)$/;
-
-/**
- * The one reader of a written number, for v1 marking and every v2 answer kind. Never let floating-point rounding turn a
- * different written number into the key: a number past the safe integer limit, or one whose digits do not survive, is null.
- * The caller keeps the raw text.
- */
-export function exactNumber(text: string, wholeOnly: boolean): number | null {
-  const grouped = text.match(GROUPED);
-  if (grouped && wholeOnly && grouped[1]) return null;
-  if (grouped) text = `${grouped[1]}${grouped[2]}${grouped[3].replace(/[, ]/g, "")}`;
-  if (!(wholeOnly ? /^\d+$/ : /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/).test(text)) return null;
-  const value = Number(text);
-  if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER) return null;
-  const normalize = (raw: string) => {
-    const [integer, fraction = ""] = raw.replace(/^[+-]/, "").split(".");
-    const digits = `${(integer || "0").replace(/^0+(?=\d)/, "")}${fraction.replace(/0+$/, "") ? `.${fraction.replace(/0+$/, "")}` : ""}`;
-    return `${raw.startsWith("-") && digits !== "0" ? "-" : ""}${digits}`;
-  };
-  return normalize(text) === normalize(String(value)) ? value : null;
-}
-
-/**
- * A written amount: a whole number with the printed unit, or with no unit (24 muffins, 24muffins, 24 Muffins, 24). A valid
- * bare number is read first, so a unit is never cut out of a number. The case of the unit does not count, and one space or
- * none stands before it. Any other word, or a second space, is null.
- */
-export function exactAmount(text: string, unit: string): number | null {
-  const bare = exactNumber(text, true);
-  if (bare !== null) return bare;
-  const tail = text.slice(text.length - unit.length);
-  if (!unit || text.length <= unit.length || tail.toLowerCase() !== unit.toLowerCase()) return null;
-  const number = text.slice(0, text.length - unit.length);
-  return exactNumber(number.endsWith(" ") ? number.slice(0, -1) : number, true);
-}
-
-/** A fraction as a child writes it: a whole number, a fraction, or a whole number and a fraction. Its value is `top/bottom` of the whole. */
-export interface WrittenFraction {
-  /** The written form with one space after the whole number, and none around the bar: 2 3/4, 6/8, 3. */
-  text: string;
-  whole: number | null;
-  fraction: { top: number; bottom: number } | null;
-  /** The value in lowest terms, with a bottom of 1 or more. */
-  value: { top: number; bottom: number };
-}
-
-const WRITTEN_FRACTION = /^(?:(0|[1-9]\d*)|(?:([1-9]\d*) )?(0|[1-9]\d*)\/([1-9]\d*))$/;
-
-/**
- * The one reader of a written fraction or mixed number. A slash, the fraction slash of print (⁄) and the division slash
- * (∕) are one bar; spaces around the bar do not count, and the whole number stands one or more spaces before the fraction.
- * A sign, a decimal point, a leading zero, a bottom of 0, a whole number of 0 before a fraction and any other word are
- * null, as is a number past the safe integer limit. The fraction may be improper or not in lowest terms: the answer kind
- * decides whether that form is right.
- */
-export function writtenFraction(raw: string): WrittenFraction | null {
-  const text = raw.trim().replace(/[⁄∕]/g, "/").replace(/\s*\/\s*/g, "/").replace(/\s+/g, " ");
-  const found = WRITTEN_FRACTION.exec(text);
-  if (!found) return null;
-  const [, alone, before, top, bottom] = found;
-  const numbers = [alone, before, top, bottom].map((n) => (n === undefined ? null : Number(n)));
-  if (numbers.some((n) => n !== null && !Number.isSafeInteger(n))) return null;
-  const [whole, , t, b] = numbers;
-  if (whole !== null) return { text, whole, fraction: null, value: { top: whole, bottom: 1 } };
-  const [w, fractionTop, fractionBottom] = [numbers[1] ?? 0, t!, b!];
-  const valueTop = w * fractionBottom + fractionTop;
-  if (!Number.isSafeInteger(valueTop)) return null;
-  const common = greatestCommonDivisor(valueTop, fractionBottom);
-  return { text, whole: numbers[1], fraction: { top: fractionTop, bottom: fractionBottom }, value: { top: valueTop / common, bottom: fractionBottom / common } };
-}
-
-/** The greatest common divisor of two whole numbers that are not both 0. */
-export function greatestCommonDivisor(a: number, b: number): number {
-  let [x, y] = [Math.abs(a), Math.abs(b)];
-  while (y !== 0) [x, y] = [y, x % y];
-  return x;
-}
+export { exactAmount, exactNumber, greatestCommonDivisor, writtenFraction, type WrittenFraction } from "./written-numbers";
 
 /** What a question looks like, with no knowledge of its math: the layout draws it, and nothing else reads it. */
 export const FACE_KINDS = ["column", "equation", "sequence", "bracket", "fields", "figure", "story"] as const;
@@ -186,30 +109,42 @@ export interface BookItem {
 /**
  * Every role a printed rectangle can have. `slot` holds the other rectangles of one item; `reach` holds one of its answers.
  * `example` is the panel of the worked example on the first page of a topic: it belongs to no question and is never marked.
+ * `note` is the grey panel of a note that a side of the bank has: it belongs to no question and is never marked. `carry`
+ * holds the carry places above the first row of stacks below a worked example that carries (Carry-final): it belongs to no
+ * question and is never marked. A page of scan layout 3 has no `scan-mark`; the role stays so that a page of an older book
+ * can still be read.
  */
-export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph", "example"] as const;
+export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph", "example", "note", "carry"] as const;
 export type RegionRole = (typeof REGION_ROLES)[number];
 
 /**
  * A token of flow text. A line may end between two pieces of a word and between two tokens, and nowhere else. Math is one
  * piece. Math with `notation` is drawn as notation from those nodes, and its piece is their text; math without it prints its
- * piece as plain text.
+ * piece as plain text. A token with a `role` prints in that role and not in the role of its flow: the bold "Note:" that starts
+ * a note. Its role has the line height of the flow.
  */
-export interface FlowToken { kind: "word" | "math"; pieces: string[]; notation?: Notation }
+export interface FlowToken { kind: "word" | "math"; pieces: string[]; notation?: Notation; role?: TypeRoleName }
 /** A word may be split after each hyphen. */
 export const wordToken = (word: string): FlowToken => ({ kind: "word", pieces: word.split(/(?<=-)/) });
 export const mathToken = (math: string): FlowToken => ({ kind: "math", pieces: [math] });
 export const notationToken = (notation: Notation): FlowToken => ({ kind: "math", pieces: [notationText(notation)], notation });
 export const tokenText = ({ pieces }: FlowToken): string => pieces.join("");
 
-/** What the typesetter draws. A text is one line in the middle of the height of its rectangle; a flow is lines from its top. Each rectangle is on the page, not inside its region. */
+/**
+ * What the typesetter draws. A text is one line in the middle of the height of its rectangle; a flow is lines from its top.
+ * A text has its font, size, line height and ink from its role in the type table (type-roles.ts), and from nothing else.
+ * Fills and outlines have a colour of the page model (INK_GREYS). Only a note panel, a worked example box and its carry
+ * boxes, and an answer box have round corners (`radius`, ROUND_CORNERS); only the carry box of step 1 and the carry places
+ * have dashed outlines (`dash`: each dash and gap). Each rectangle is on the page, not inside its region.
+ */
 export type Ink =
-  | { kind: "fill"; rect: Rect; color: string }
-  | { kind: "outline"; rect: Rect; color: string; width: number }
-  | { kind: "text"; rect: Rect; color: string; text: string; size: number; weight: number; align: "left" | "center" | "right" }
-  | { kind: "flow"; rect: Rect; color: string; tokens: FlowToken[]; size: number; weight: number; leading: number }
-  /** Notation on one line, drawn as large as for display, in the middle of the height of its rectangle. */
-  | { kind: "math"; rect: Rect; color: string; notation: Notation; size: number; align: "left" | "center" | "right" };
+  | { kind: "fill"; rect: Rect; color: string; radius?: number }
+  | { kind: "outline"; rect: Rect; color: string; width: number; radius?: number; dash?: readonly [number, number] }
+  | { kind: "text"; rect: Rect; role: TypeRoleName; text: string; align: "left" | "center" | "right" }
+  /** `middle` puts the lines in the middle of the height of the rectangle, and not at its top. */
+  | { kind: "flow"; rect: Rect; role: TypeRoleName; tokens: FlowToken[]; middle?: true }
+  /** Notation on one line, drawn as large as for display, in the middle of the height of its rectangle, in the size and ink of its role. */
+  | { kind: "math"; rect: Rect; role: TypeRoleName; notation: Notation; align: "left" | "center" | "right" };
 
 export interface Region {
   id: string;
@@ -263,8 +198,12 @@ export interface DrawnText {
   x: number;
   y: number;
   text: string;
+  /** The family of its font, as the typesetter names it, its size and its weight. */
+  font: string;
   size: number;
   weight: number;
+  /** The tracking that the typesetter applied, in points. */
+  tracking: number;
   /** Where the text starts and ends, on the line that its letters stand on. */
   start: { x: number; y: number };
   end: { x: number; y: number };
@@ -282,69 +221,130 @@ export const IMAGE_PIXELS_PER_INCH = 150;
 /** The paper and the space rules of every v2 page (product rules; a template must obey them). */
 export const PAPER = { w: 612, h: 792 } as const;
 export const PRINT_RULES = {
-  /** Clear space next to the binding edge. */
-  spineZone: 90,
-  /** Clear space at each other edge. */
-  outerMargin: 36,
+  /** Clear space next to the binding edge: the content of a page starts here (FigJam section 09, 2026-12-01). */
+  spineZone: 112,
+  /** Clear space at each other edge of the paper. Only the quiet zone of the QR code comes nearer than the content edges. */
+  outerMargin: 30,
+  /** The content edges of a page: from the edge away from the binding, and from the top of the paper. */
+  content: { outer: 58, top: 34.5 },
   /** The smallest QR code, with its quiet zone, and the smallest square in it. */
   qrMin: 43.2,
   qrModuleMin: 1.2,
-  /** Clear space around an answer area. */
-  reach: { left: 19.2, right: 28.8, top: 9.6, bottom: 9.6 },
-  /** The smallest answer area: a width for each character, plus room, and never less than the minimum. Its outline is a line. */
-  answer: { perCharacter: 14.4, extra: 14.4, minWidth: 72, minHeight: 42, outline: 0.75 },
-  /** The smallest height of a line of work that a child writes, the smallest work area beside a stack, and below a word problem. */
+  /**
+   * Clear space around an answer area. A reach may cross the content edge into the spine zone or the margin, which are
+   * clear too, but never comes nearer to the edge of the paper than `outerMargin`. The rule of a stack stands 6 points above
+   * its answer box (Intro-final), so the reach of a stack ends `stackTop` above the box, below the rule.
+   */
+  reach: { left: 7.5, right: 18, top: 9.6, bottom: 9.6, stackTop: 4.5 },
+  /**
+   * The smallest answer area: a width for each character, plus room, and never less than the minimum. Its outline is a line
+   * with round corners of `radius` (the approved sheets draw 4 pixels of 816).
+   */
+  answer: { perCharacter: 14.4, extra: 14.4, minWidth: 72, minHeight: 40, outline: 1, radius: 3 },
+  /**
+   * The smallest height of a line of work that a child writes, the smallest work area beside a stack (narrower where it
+   * stops at the QR code), and below a word problem: the room that a story of five lines leaves in its slot (Word-final).
+   */
   workLine: 18,
-  stackWork: { w: 38, h: 140 },
-  storyWork: { w: 220, h: 104 },
-  /** The place of one digit of a stack or inside a bracket, and the height of a text that stands in a line. */
+  stackWork: { w: 38, h: 120, besideQr: 24 },
+  storyWork: { w: 220, h: 88 },
+  /** The place of one digit inside a bracket, and the height of a text that stands in a line. */
   cell: { w: 24, h: 28 },
   textHeight: 28,
-  /** Display notation uses its natural Typst height at this size, within the equation's row. */
-  equationNotationSize: 16,
-  /** The smallest and the largest size of a text of a question. */
-  questionSize: { min: 16, max: 30 },
   /** A line of a question, and its distance to the digits that it belongs to. */
-  line: { height: 1.2, gap: 2 },
+  line: { height: 1, gap: 2 },
   /** The most space between the texts of an equation and the reach of the area after them. */
   equationGap: 2,
   /** The widths of the number outside a bracket and of its sign. */
   bracket: { outside: 28, sign: 12 },
-  /** The frame of a page: the space beside its scan marks and its QR code, the marks and their lines, and its texts. */
+  /**
+   * The frame of a page. The heading is the unit code and the title on one line that its letters stand on (`baseline`); the
+   * title starts `title.from` right of the code, or `title.gap` after a longer code. The footer says the page; the QR code
+   * stands in the outer bottom corner with its middle `qr.middle.outer` inside the outer content edge.
+   */
   frame: {
     gap: 8,
-    mark: { size: 13.5, line: 2 },
-    heading: { h: 20, size: 15, weight: 600 },
-    instruction: { top: 26, h: 18, size: 12, weight: 400 },
-    footer: { h: 16, size: 11, weight: 400 },
+    heading: { top: 34.5, h: 22.5, baseline: 51, text: 20, title: { from: 35.25, gap: 8.25 } },
+    instruction: { top: 63.5, h: 18 },
+    footer: { top: 727.7, h: 15, w: 200 },
+    qr: { size: 57.6, middle: { outer: 20, y: 732.75 } },
   },
-  /** The number of a question, at the left end of its slot. The one of a stack has the width of a digit place. */
-  label: { w: 20, size: 11, weight: 600 },
+  /** The number of a question, "(16)", at the left end of its slot. */
+  label: { w: 29.6 },
   /**
    * A bar model: the frame of its bars, their height, the room between a bar and its text, and their outline; below them
    * the bracket of the total (a line with a tick at each end, `gap` below the bars), and the width of the label of the total.
    */
-  figure: { width: 288, bar: 36, inset: 4, outline: 1, tick: 10, gap: 4, totalLabel: 40, size: 18 },
+  figure: { width: 288, bar: 36, inset: 4, outline: 1, tick: 10, gap: 4, totalLabel: 40 },
   /**
-   * The time log on the first page of a day: a band above the footer, beside the QR code, from the left end of the footer.
-   * Each field is a label, `labelGap`, and a box with `reach` of clear space round it; `gap` is the room between the fields.
+   * A word problem: its flow text starts `top` below the top of its slot and is `flow.h` high; its number stands at the left
+   * of the first line, on the same line that the letters stand on. The flow holds `flow.lines` lines of the story role
+   * (Body large, 13 points: four line heights of 18.75 and a line box of 16.9, 91.9 points): the approved page is narrower
+   * than the page of engine s28, so a long story of a frozen bank takes a fifth line. The answer area is `answer.x` right of
+   * the slot and `answer.top` below the flow, with a reach of `answer.reach` on its right and `answer.above` above it, which
+   * ends below a fifth line of the story; the unit stands `unit.gap` right of the area with its letters `unit.drop` lower
+   * than its middle, always: a unit wider than the room to the content edge moves the area left (story-unit.ts). The work
+   * area starts `gap` below the text.
    */
+  story: { top: 2, flow: { h: 91.9, lines: 5 }, label: 15, answer: { x: 282, top: 101.57, w: 83, h: 51, reach: 8, above: 9 }, unit: { gap: 9, drop: 2.5 }, gap: 6 },
   /**
-   * A word problem: its flow text starts `top` below the top of its question and has room for `lines` lines; its number
-   * stands at the left of the first line in a box of `label` points; the unit stands right of the reach of the answer
-   * area, in the middle of its height; the work area starts `gap` below the text.
+   * The time field of the first page of a day: right of the heading on its line, `w` wide at the right content edge, with a
+   * rule under it. The child writes each time in a field round a printed colon. `texts` are the printed words and colons, at
+   * a distance from the left end of the field (`at`); a text that is not "Time" has its middle there.
    */
-  story: { top: 8, flow: { h: 68, size: 12, weight: 400, leading: 5 }, label: 15, answerOffset: 267.2, unit: { top: 146, size: 16, weight: 400 }, gap: 6 },
-  timeLog: { top: 700, h: 36, label: { w: 40, size: 11, weight: 600 }, box: { w: 72, h: 26, outline: 0.75 }, reach: 5, labelGap: 2, gap: 8, fields: ["start", "finish"], labels: ["Start", "Finish"] },
+  timeLog: {
+    w: 176,
+    rule: { y: 55.5, h: 1 },
+    field: { w: 56, top: 38, h: 17.5 },
+    reach: 2,
+    /** The texts are in the time-log role, a font whose every letter has the advance of 0.6 of its size: each is as wide as its letters. */
+    text: { h: 12, size: 9.5 },
+    fields: ["start", "finish"],
+    texts: [{ text: "Time", at: 0, w: 23 }, { text: ":", at: 53.6, w: 9 }, { text: "to", at: 96.4, w: 12 }, { text: ":", at: 133.9, w: 9 }],
+  },
   /**
-   * The panel of a worked example: as high as a row of stacks, across the live width, above the questions of its side. Its
-   * label stands `inset` inside its top left corner. The look is a stand-in until the page design is chosen.
+   * A note: a grey panel `h` high with round corners and its text `pad` inside its sides, two lines at most. It stands across
+   * the answer areas of a page of stacks or the content width. After the last row it stands in the middle between the last
+   * answer area and the QR code; after another row it starts `after` below that row's answer areas, and the rows below it
+   * move down by its height and `shift`.
    */
-  example: { h: 140, inset: 6, label: { text: "Solution", h: 18, size: 12, weight: 600 }, outline: 0.75 },
+  note: {
+    h: 39, pad: 9.75, radius: 4.5, after: 28.25, shift: 14, lead: "Note:",
+    /** A note with a worked pair (Intro-final): its words on one line, then two stacks `w` wide with "=" between them and a caption above each. Baselines and rules from the top of the panel. */
+    pair: { h: 120.75, words: 16.5, caption: 36.75, top: 61.5, bottom: 81.75, rule: 87.75, result: 109.5, w: 60, sign: 4.5, ones: 7.2, between: 52.5 },
+  },
+  /**
+   * The box of a worked example below the instruction, across the content width, with round corners. Its caption is the
+   * method of its side, or "Solution"; each step of the working stands in a column with its label above it, and its lines
+   * of text on the right. A stack that makes a carry shows it in a white box with a dashed border (`carry`) above its place;
+   * a stack that adds a carry shows it as "+4" in a solid grey box. A line starts with its number and its place in bold
+   * ("1. Ones:"); a line that a step breaks goes on under its words (`wrap`); the last line ends `last` above the bottom.
+   */
+  example: {
+    top: 96, h: 130, radius: 2.25, outline: 1,
+    caption: { text: "Solution", x: 16.25, baseline: 17.25 },
+    step: { label: 35, top: 75, bottom: 96.75, rule: 100.5, result: 123, arrow: 90, left: 15, gap: 12, sign: 2, ones: 7.9, w: 54 },
+    carry: { top: 38.25, w: 22.5, h: 18, outline: 1, dash: [4.5, 2.25] },
+    lines: { gap: 17.75, first: 61.5, pitch: 21, lead: 12, wrap: 15.75, last: 8 },
+    line: { question: 54, first: 82 },
+  },
+  /**
+   * The carry places above the first row of stacks below a worked example that carries (Carry-final): a square of `size`
+   * over the tens of each stack, dashed grey, its top `above` its top line, then the label `gap` right of the first one.
+   */
+  carry: { size: 18, above: 45, outline: 1, gap: 7.5, label: "← carry", dash: [4.5, 2.25] },
   maxAnswerColumns: 2,
-  maxInstructionCharacters: 60,
+  /** The longest instruction that the reader takes before it measures it: it must also fit on one line of the content. */
+  maxInstructionCharacters: 80,
   maxTitleCharacters: 44,
 } as const;
+
+/** The round corners that a page may print, by the role of the region that has them. Every other rectangle is square. */
+export const ROUND_CORNERS: Readonly<Partial<Record<RegionRole, number>>> = { note: PRINT_RULES.note.radius, example: PRINT_RULES.example.radius, answer: PRINT_RULES.answer.radius };
+
+/** The left content edge of a side, and its width. */
+export const contentLeft = (side: Side): number => (side === "front" ? PRINT_RULES.spineZone : PRINT_RULES.content.outer);
+export const CONTENT_WIDTH = PAPER.w - PRINT_RULES.spineZone - PRINT_RULES.content.outer;
 
 /** A template whose answer areas print with no box ends in this, so that the page rules know it from the page model alone. */
 export const OPEN_TEMPLATE_SUFFIX = "-open";
@@ -361,13 +361,41 @@ export function templateFamily(id: string): string {
   return (isExampleTemplate(boxed) ? boxed.slice(EXAMPLE_TEMPLATE_PREFIX.length) : boxed).replace(/-\d+x\d+/, "");
 }
 
+/**
+ * The practice facts of the approved sheets (Practice-final): a template of 16 places and its example sheet, which set the
+ * number of a question `label` points into its slot, and print each fact in one line (layout/text-run.ts).
+ */
+export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], label: 6 } as const;
+export const isPracticeFacts = (id: string): boolean => (PRACTICE_FACTS.templates as readonly string[]).includes(isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id);
+export const labelInset = (id: string): number => (isPracticeFacts(id) ? PRACTICE_FACTS.label : 0);
+
+/** The scan layout of the books printed before engine s29: four L marks in the corners and a time log above the footer. */
 export const V2_SCAN_LAYOUT_VERSION = 2;
+/** The scan layout of engine s29 on (FigJam section 09): no marks; the QR code and the printed ink place the page. */
+export const V3_SCAN_LAYOUT_VERSION = 3;
+export const SCAN_LAYOUT_VERSIONS = [V2_SCAN_LAYOUT_VERSION, V3_SCAN_LAYOUT_VERSION] as const;
+export type ScanLayoutVersion = (typeof SCAN_LAYOUT_VERSIONS)[number];
+/** The layout that the engine prints now. */
+export const SCAN_LAYOUT_VERSION: ScanLayoutVersion = V3_SCAN_LAYOUT_VERSION;
 export const SCAN_QR_QUIET_MODULES = 4;
 
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
-function timeLogAt(left: number) {
-  const log = PRINT_RULES.timeLog;
+/** One field of a time log: the box that a child writes the time in, and the clear space round it. */
+export interface TimeLogField { name: string; box: Rect; reach: Rect }
+export interface TimeLogPlace { rect: Rect; fields: TimeLogField[] }
+
+/**
+ * The print of layout 2, frozen: the books printed with it are still scanned with these numbers, whatever the print rules
+ * of the engine say now. Its time log is a band above the footer with a label and a box for each field.
+ */
+const V2_PRINT = {
+  spineZone: 90, outerMargin: 36, gap: 8, mark: { size: 13.5, line: 2 }, qr: 57.6,
+  timeLog: { top: 700, h: 36, label: { w: 40 }, box: { w: 72, h: 26 }, reach: 5, labelGap: 2, gap: 8, fields: ["start", "finish"], labels: ["Start", "Finish"] },
+} as const;
+
+function v2TimeLogAt(left: number) {
+  const log = V2_PRINT.timeLog;
   const reach = { w: log.box.w + 2 * log.reach, h: log.box.h + 2 * log.reach };
   const pitch = log.label.w + log.labelGap + reach.w + log.gap;
   const fields = log.fields.map((name, i) => {
@@ -381,39 +409,107 @@ function timeLogAt(left: number) {
   return { rect: rect(left, log.top, log.fields.length * pitch - log.gap, log.h), fields };
 }
 
-export type TimeLogPlace = ReturnType<typeof timeLogAt>;
+/** The print geometry of layout 2, shared by the scanner and the books printed with it. Lengths are points. The QR box includes its quiet zone. */
+function v2ScanLayout(side: Side) {
+  const left = side === "front" ? V2_PRINT.spineZone : V2_PRINT.outerMargin;
+  const right = PAPER.w - (side === "front" ? V2_PRINT.outerMargin : V2_PRINT.spineZone);
+  const top = V2_PRINT.outerMargin, bottom = PAPER.h - top;
+  const { gap, mark, qr: size } = V2_PRINT;
+  return {
+    paper: PAPER,
+    content: { x: left, y: top, w: right - left, h: bottom - top },
+    qr: { x: side === "front" ? right - mark.size - gap - size : left + mark.size + gap, y: bottom - size, w: size, h: size },
+    marks: [
+      { x: left, y: top, w: mark.size, h: mark.size },
+      { x: right - mark.size, y: top, w: mark.size, h: mark.size },
+      { x: right - mark.size, y: bottom - mark.size, w: mark.size, h: mark.size },
+      { x: left, y: bottom - mark.size, w: mark.size, h: mark.size },
+    ] as Rect[],
+    markStroke: mark.line as number,
+    timeLog: side === "front" ? v2TimeLogAt(left + mark.size + gap) : null,
+    // (Its four marks place it: no far anchors.)
+    anchors: [] as ScanAnchorCorner[],
+  };
+}
+
+/** The time field of layout 3 at the right content edge `right`: its fields, its rule and its printed texts. */
+function v3TimeLogAt(right: number) {
+  const log = PRINT_RULES.timeLog;
+  const left = right - log.w;
+  const { baseline } = PRINT_RULES.frame.heading;
+  const fields = log.fields.map((name, i) => {
+    // The fields stand round the two colons, the second and the fourth text.
+    const middle = left + log.texts[1 + 2 * i].at;
+    const box = rect(middle - log.field.w / 2, log.field.top, log.field.w, log.field.h);
+    return { name, box, reach: rect(box.x - log.reach, box.y - log.reach, box.w + 2 * log.reach, box.h + 2 * log.reach) };
+  });
+  return {
+    // The band holds the clear space of each field, which reaches past the foot of the rule.
+    rect: rect(left, log.field.top - log.reach, log.w, Math.max(log.rule.y + log.rule.h, log.field.top + log.field.h + log.reach) - (log.field.top - log.reach)),
+    fields,
+    rule: rect(left, log.rule.y, log.w, log.rule.h),
+    /** Each text with its letters on the baseline of the heading, in the middle of the height of a rectangle `text.h` high. */
+    texts: log.texts.map(({ text, at, w }, i) => ({ text, align: i === 0 ? "left" as const : "center" as const, rect: rect(i === 0 ? left + at : left + at - w / 2, baseline - 0.355 * log.text.size - log.text.h / 2, w, log.text.h) })),
+  };
+}
+
+/**
+ * Where a layout 3 page prints the far anchors that place it with its QR code: one corner of the page each, the three
+ * corners that the code is not in. Each corner lists the places to look, in order: the first with enough print is used.
+ * A front page has its unit code at the top left, its Time field (on the first page of a day) at the top right and
+ * "Page N" at the bottom left; a back page has the unit code at the top left and "Page N" at the bottom right. Where a page
+ * does not print its first place (the Time field, a short title), the heading, the instruction, then the first questions
+ * near that corner stand in. Lengths are points.
+ */
+export interface ScanAnchorCorner { corner: "top-left" | "top-right" | "bottom-left" | "bottom-right"; zones: Rect[] }
+
+function v3Anchors(side: Side, left: number, right: number, timeLog: TimeLogPlace & { rule: Rect } | null): ScanAnchorCorner[] {
+  const { heading, instruction, footer } = PRINT_RULES.frame;
+  const part = CONTENT_WIDTH * 0.4;
+  const band = (y: number, h: number, atLeft: boolean) => rect(atLeft ? left : right - part, y, part, h);
+  const questions = (atTop: boolean, atLeft: boolean) => band(atTop ? instruction.top + instruction.h : footer.top - 150, 150, atLeft);
+  const page = rect(side === "front" ? left : right - footer.w, footer.top, footer.w, footer.h);
+  const top = (atLeft: boolean) => [band(heading.top, heading.h, atLeft), band(instruction.top, instruction.h, atLeft), questions(true, atLeft)];
+  return [
+    { corner: "top-left", zones: top(true) },
+    { corner: "top-right", zones: [...(timeLog ? [rect(timeLog.rule.x, timeLog.rect.y, timeLog.rule.w, timeLog.rule.y + timeLog.rule.h - timeLog.rect.y)] : []), ...top(false)] },
+    { corner: side === "front" ? "bottom-left" : "bottom-right", zones: [page, questions(false, side === "front")] },
+  ];
+}
+
+/** The print geometry of layout 3. The content box holds the content edges and the QR code with its quiet zone. */
+function v3ScanLayout(side: Side) {
+  const left = contentLeft(side), right = left + CONTENT_WIDTH;
+  const { top } = PRINT_RULES.content;
+  const { size, middle } = PRINT_RULES.frame.qr;
+  const qr = rect((side === "front" ? right - middle.outer : left + middle.outer) - size / 2, middle.y - size / 2, size, size);
+  const x = Math.min(left, qr.x), w = Math.max(right, qr.x + qr.w) - x;
+  const timeLog = side === "front" ? v3TimeLogAt(right) : null;
+  return {
+    paper: PAPER,
+    content: rect(x, top, w, qr.y + qr.h - top),
+    qr,
+    marks: [] as Rect[],
+    markStroke: 0,
+    timeLog,
+    anchors: v3Anchors(side, left, right, timeLog),
+  };
+}
+
+export const SCAN_LAYOUTS = {
+  [V2_SCAN_LAYOUT_VERSION]: { front: v2ScanLayout("front"), back: v2ScanLayout("back") },
+  [V3_SCAN_LAYOUT_VERSION]: { front: v3ScanLayout("front"), back: v3ScanLayout("back") },
+} as const;
+
+/** The time field that the engine prints now, on a front page. */
+export const TIME_FIELD = v3TimeLogAt(contentLeft("front") + CONTENT_WIDTH);
+export type TimeField = typeof TIME_FIELD;
 
 export function timeLogCapture(place: TimeLogPlace, id: string): Capture {
   return { id, kind: "time-log", rect: place.rect, fields: place.fields.map(({ name, box, reach }) => ({ name, rect: box, reach })) };
 }
 
-/** The print geometry shared by the engine and the scanner. Lengths are points. The QR box includes its quiet zone. */
-function scanLayout(side: Side) {
-  const left = side === "front" ? PRINT_RULES.spineZone : PRINT_RULES.outerMargin;
-  const right = PAPER.w - (side === "front" ? PRINT_RULES.outerMargin : PRINT_RULES.spineZone);
-  const top = PRINT_RULES.outerMargin, bottom = PAPER.h - top;
-  const { gap, mark } = PRINT_RULES.frame;
-  const size = 57.6;
-  return {
-    paper: PAPER,
-    content: { x: left, y: top, w: right - left, h: bottom - top },
-    qr: { x: side === "front" ? right - mark.size - gap - size : left + mark.size + gap, y: bottom - size, w: size, h: size },
-    marks: {
-      tl: { x: left, y: top, w: mark.size, h: mark.size },
-      tr: { x: right - mark.size, y: top, w: mark.size, h: mark.size },
-      br: { x: right - mark.size, y: bottom - mark.size, w: mark.size, h: mark.size },
-      bl: { x: left, y: bottom - mark.size, w: mark.size, h: mark.size },
-    },
-    markStroke: mark.line,
-    timeLog: side === "front" ? timeLogAt(left + mark.size + gap) : null,
-  };
-}
-
-export const SCAN_LAYOUTS = {
-  [V2_SCAN_LAYOUT_VERSION]: { front: scanLayout("front"), back: scanLayout("back") },
-} as const;
-
-export interface ScanLayoutId { version: typeof V2_SCAN_LAYOUT_VERSION; side: Side }
+export interface ScanLayoutId { version: ScanLayoutVersion; side: Side }
 
 export function pagePixels(rect: Rect, paper: { w: number; h: number }, image: { width: number; height: number }) {
   const x = image.width / paper.w, y = image.height / paper.h;
@@ -421,5 +517,5 @@ export function pagePixels(rect: Rect, paper: { w: number; h: number }, image: {
 }
 
 /** The characters that every bundled font holds. The typesetter prints an empty box, with no warning, for any other. */
-const PRINTABLE = /^[ -~×÷·–‘’“”°½¼¾①②]*$/;
+const PRINTABLE = /^[ -~×÷·–‘’“”°½¼¾①②←→]*$/;
 export const isPrintable = (text: string): boolean => PRINTABLE.test(text);

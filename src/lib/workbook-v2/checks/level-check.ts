@@ -5,9 +5,13 @@
 // level. The order is the place of a sheet in the snapshot: no level is named or compared.
 import { volumeSchedule } from "../assemble/physical-schedule";
 import { dayLengths, endsSnapshot, isWholeDay } from "../assemble/plan-book";
-import type { BookItem, PageModel, Rect, RegionRole, Side } from "../contract";
-import { exampleInk, itemRegions } from "../layout/build-pages";
-import { placeProblem, placesForPage, type PageTemplate } from "../layout/templates";
+import { PRINT_RULES, tokenText, type BookItem, type PageModel, type Rect, type RegionRole, type Side } from "../contract";
+import type { SnapshotNote } from "../bank/snapshot";
+import { carryInk, itemRegions, noteInk } from "../layout/build-pages";
+import { exampleInk, workedExample, type Worked } from "../layout/example";
+import { canonicalJson } from "../hash";
+import { carryPlaceOf } from "../layout/carry-place";
+import { placeProblem, sidePlaces, type ColumnPlace, type ItemPlace, type PageTemplate } from "../layout/templates";
 import { pagesPerDayOf, type BookCheckData, type BookCheckOptions, type CheckedSheet } from "./book-input";
 import { tailOf } from "./blank";
 import { finder, BOOK_PLACE, NONE, pagePlace, type BookFinding, type Place } from "./findings";
@@ -97,8 +101,12 @@ const PLACED: ReadonlySet<RegionRole> = new Set(["slot", "answer", "reach"]);
 const show = ({ x, y, w, h }: Rect) => `(${x}, ${y}, ${w} by ${h})`;
 const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
 
-/** The panel of a worked example is where the planned side puts it: its rectangle, its border and its label, or no panel. */
-function panelProblems(page: PageModel, template: PageTemplate): { slot: string; message: string }[] {
+/**
+ * The panel of a worked example is where the planned side puts it: its rectangle, its border and its caption (the method of
+ * the side, or "Solution"), or no panel. With the worked question of the side (`worked`), every ink of its working too: the
+ * digits, the carry boxes and the words of each step.
+ */
+function panelProblems(page: PageModel, template: PageTemplate, method: string | null, worked?: Worked | null): { slot: string; message: string }[] {
   const example = template.sides[page.side].example;
   const panels = page.regions.filter((r) => r.role === "example");
   const problem = (message: string) => [{ slot: "example", message: `the example panel ${message}` }];
@@ -106,9 +114,57 @@ function panelProblems(page: PageModel, template: PageTemplate): { slot: string;
   const [panel] = panels;
   if (!panel || !example) return [];
   if (!sameRect(panel.rect, example)) return problem(`is at ${show(panel.rect)}, and the template "${template.id}" puts it at ${show(example)}`);
-  const wanted = exampleInk(example);
-  const inPlace = panel.ink.length === wanted.length && panel.ink.every((ink, i) => ink.kind === wanted[i].kind && sameRect(ink.rect, wanted[i].rect));
-  return inPlace ? [] : problem(`does not print its border and its label where the template "${template.id}" puts them`);
+  // The border and the caption are the template's; the working below them follows the question of the example.
+  const wanted = method === null ? exampleInk(example, null) : exampleInk(example, null, method);
+  const inPlace = panel.ink.length >= wanted.length && wanted.every((want, i) => panel.ink[i].kind === want.kind && sameRect(panel.ink[i].rect, want.rect));
+  if (!inPlace) return problem(`does not print its border and its label where the template "${template.id}" puts them`);
+  const caption = panel.ink[1], want = wanted[1];
+  const said = (ink: typeof caption) => (ink?.kind === "text" ? ink.text : "");
+  if (said(caption) !== said(want)) return problem(`has the caption "${said(caption)}", and its side has "${said(want)}"`);
+  if (worked === undefined) return [];
+  const all = method === null ? exampleInk(example, worked) : exampleInk(example, worked, method);
+  return canonicalJson(panel.ink) === canonicalJson(all) ? [] : problem("does not print the working of the worked question of its side");
+}
+
+/**
+ * The panel of a note is where the side puts it: one panel for a side with a note, at its place, and none for a side with
+ * none. It prints the lead "Note:" and then the planned words of the side, each of them and nothing else.
+ */
+function noteProblems(page: PageModel, at: Rect | null, note: SnapshotNote | null): { slot: string; message: string }[] {
+  const words = note?.text ?? null;
+  const panels = page.regions.filter((r) => r.role === "note");
+  const problem = (message: string) => [{ slot: "note", message: `the note ${message}` }];
+  if (panels.length !== (at ? 1 : 0)) return problem(`prints ${panels.length} times, and the side has ${at ? 1 : 0}`);
+  const [panel] = panels;
+  if (!panel || !at) return [];
+  if (!sameRect(panel.rect, at)) return problem(`is at ${show(panel.rect)}, and its side puts it at ${show(at)}`);
+  const printed = panel.ink.flatMap((ink) => (ink.kind === "flow" ? ink.tokens.map(tokenText) : [])).join(" ");
+  const wanted = [PRINT_RULES.note.lead, ...(words ?? "").split(/\s+/).filter(Boolean)].join(" ");
+  if (printed !== wanted) return problem(`prints "${printed}", and its side has "${wanted}"`);
+  // A worked pair: each ink where the side's note puts it, with its text.
+  const want = noteInk(at, words ?? "", note?.pair);
+  const textOf = (ink: (typeof want)[number] | undefined) => (ink?.kind === "text" ? ink.text : null);
+  const same = panel.ink.length === want.length && want.every((w, i) => panel.ink[i].kind === w.kind && sameRect(panel.ink[i].rect, w.rect) && textOf(panel.ink[i]) === textOf(w));
+  return same ? [] : problem(note?.pair ? "does not print its worked pair as its side has it" : "prints more than its words");
+}
+
+/**
+ * The carry places stand over the tens of the stacks of a row of the page (`carryPlaceOf`), or there are none. With the
+ * worked question of the side (`worked`), they are exactly the places and the label that its carry asks for.
+ */
+function carryProblems(page: PageModel, places: readonly ItemPlace[], worked?: Worked | null): { slot: string; message: string }[] {
+  const regions = page.regions.filter((r) => r.role === "carry");
+  if (worked !== undefined) {
+    const want = carryInk(worked, places);
+    const have = regions.flatMap((r) => r.ink);
+    if (regions.length > 1 || canonicalJson(have) !== canonicalJson(want)) {
+      return [{ slot: "carry", message: want.length === 0 ? "the page prints carry places, and the worked question of its side makes no carry" : "the carry places are not the places and the label that the worked question of its side asks for" }];
+    }
+  }
+  const squares = regions.flatMap((r) => r.ink.filter((ink) => ink.kind === "fill"));
+  const wanted = places.filter((p): p is ColumnPlace => typeof p === "object" && p !== null && "topCells" in p).flatMap((p) => carryPlaceOf(p) ?? []);
+  const stray = squares.find((s) => !wanted.some((w) => sameRect(s.rect, w)));
+  return stray ? [{ slot: "carry", message: `the carry place at ${show(stray.rect)} is over the tens of no stack of the page` }] : [];
 }
 
 /**
@@ -117,10 +173,13 @@ function panelProblems(page: PageModel, template: PageTemplate): { slot: string;
  * example panel must be the side's `example` rectangle, with its border and label, and a side with none has no panel. The
  * template is the plan's, from the library that the planner read, so a supplied template is judged by its own places.
  */
-export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[]): { slot: string; message: string }[] {
-  const places = placesForPage(template, page.side, onPage.length);
+export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null): { slot: string; message: string }[] {
+  const laid = sidePlaces(template, page.side, onPage.length, note, onPage.map((item) => item.face));
+  if (typeof laid.note === "string") return [{ slot: "note", message: `the note has no room: ${laid.note}` }];
+  const { places } = laid;
   const at = (name: string) => `${page.id}/${name}`;
-  return [...panelProblems(page, template), ...onPage.flatMap((item, i) => {
+  const used = places.slice(0, onPage.length);
+  return [...panelProblems(page, template, method, worked), ...noteProblems(page, laid.note, note), ...carryProblems(page, used, worked), ...onPage.flatMap((item, i) => {
     const problem = (message: string) => [{ slot: `slot-${item.number}`, message: `question ${item.number} ${message}` }];
     const place = places[i];
     if (!place) return problem(`has no place on the template "${template.id}"`);
@@ -164,7 +223,10 @@ function pageOrder(sheets: readonly CheckedSheet[], pages: readonly PageModel[],
     if (page.template !== template.id) tell("page-template", pagePlace(page), `page ${i + 1} of the book prints the template "${page.template}", and the plan has the template "${template.id}" for the ${plan.side} of "${plan.sheet.id}"`);
     else {
       const onPage = items.filter((item) => item.sheetId === page.sheetId && item.side === page.side && item.id.startsWith(`${page.id}/`));
-      for (const { slot, message } of placeProblems(page, template, onPage)) tell("page-template", pagePlace(page, slot), message);
+      const { note, method } = plan.sheet[plan.side];
+      // The worked question is the one the planner shows: the same seed, never a question or an answer of the page.
+      const worked = template.sides[plan.side].example ? workedExample(plan.sheet, plan.side, onPage) : null;
+      for (const { slot, message } of placeProblems(page, template, onPage, note ?? null, method ?? null, worked)) tell("page-template", pagePlace(page, slot), message);
     }
     const log = timeLogOf(page);
     const starts = plan.side === "front" && plan.startsDay;
