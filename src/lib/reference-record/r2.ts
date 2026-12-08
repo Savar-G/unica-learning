@@ -97,6 +97,38 @@ function signR2Request(args: {
   return out;
 }
 
+/** The longest a photo link made for the admin tool stays valid (UNI-271): five minutes. */
+export const PHOTO_LINK_SECONDS = 300;
+
+/**
+ * A short-lived GET link to one private photo (UNI-271): a SigV4 query-string signature that signs only the host, so a
+ * browser can open it with no header. The admin tool makes it on the server, after the admin check, for the photos a
+ * sheet cites; it never leaves R2 open and it expires after `seconds` (at most PHOTO_LINK_SECONDS).
+ */
+export function presignR2Get(config: R2Config, path: string, opts: { now?: Date; seconds?: number } = {}): string {
+  const seconds = Math.min(PHOTO_LINK_SECONDS, Math.max(1, Math.floor(opts.seconds ?? PHOTO_LINK_SECONDS)));
+  const url = new URL(`${config.endpoint}${encodeObjectPath(config.bucket, path)}`);
+  const { amzDate, dateStamp } = amzDateStrings(opts.now ?? new Date());
+  const credentialScope = `${dateStamp}/auto/s3/aws4_request`;
+  const query: [string, string][] = [
+    ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
+    ["X-Amz-Credential", `${config.accessKeyId}/${credentialScope}`],
+    ["X-Amz-Date", amzDate],
+    ["X-Amz-Expires", String(seconds)],
+    ["X-Amz-SignedHeaders", "host"],
+  ];
+  const canonicalQuery = query
+    .map(([k, v]) => [encodeRfc3986(k), encodeRfc3986(v)] as const)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`)
+    .join("&");
+  const canonicalRequest = ["GET", url.pathname, canonicalQuery, `host:${url.host}\n`, "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, credentialScope, sha256Text(canonicalRequest)].join("\n");
+  const kSigning = hmac(hmac(hmac(hmac(`AWS4${config.secretAccessKey}`, dateStamp), "auto"), "s3"), "aws4_request");
+  const signature = hmac(kSigning, stringToSign).toString("hex");
+  return `${url.origin}${url.pathname}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+}
+
 /**
  * Cloudflare R2 (S3-compatible) photo storage for curriculum reference pages.
  * Stores each photo's SHA-256 in `x-amz-meta-sha256` on upload so existence and

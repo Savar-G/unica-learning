@@ -6,6 +6,7 @@ import type { Renderer } from "@/lib/workbook-v2/renderer";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import type { SheetCommentStore } from "./comments";
 import { drawReview, type DrawnReview, type RenderCache } from "./render-cache";
+import { referencePanel, type ReferencePanel, type ReferenceReader } from "./reference-panel";
 import { planReview, type SeedPlan } from "./render-plan";
 import { sheetReviewView, type SheetReviewView } from "./view";
 
@@ -16,6 +17,8 @@ export interface SheetReviewDeps {
   renderer: () => Promise<Renderer>;
   /** A clock in milliseconds, for the timing only. */
   now: () => number;
+  /** The reference panel's reads (UNI-271); without it the page shows no panel. */
+  references?: ReferenceReader;
 }
 
 export interface SheetReviewTiming {
@@ -24,7 +27,7 @@ export interface SheetReviewTiming {
 }
 
 export type SheetReviewLoad =
-  | { status: "ok"; view: SheetReviewView; seeds: SeedPlan[]; drawn: DrawnReview; timing: SheetReviewTiming }
+  | { status: "ok"; view: SheetReviewView; seeds: SeedPlan[]; drawn: DrawnReview; timing: SheetReviewTiming; reference: ReferencePanel | null }
   | { status: "not-found" };
 
 export async function loadSheetReview(deps: SheetReviewDeps, sheetId: string): Promise<SheetReviewLoad> {
@@ -38,11 +41,25 @@ export async function loadSheetReview(deps: SheetReviewDeps, sheetId: string): P
   // A retired sheet keeps its comments and history, and has no pages to draw.
   const plan = view.header.retired ? null : planReview(rows, sheetId);
   const planned = deps.now();
+  // The reference panel reads alongside the drawing; it is not part of the timing's parts (it shows in otherMs).
+  const panel = readPanel(deps, rows.sheets.find((s) => s.sheet_id === sheetId));
   const drawn: DrawnReview = plan
     ? await drawReview(plan, deps.cache, deps.renderer, deps.now)
     : { cache: "none", pages: [], problem: view.header.retired ? "This sheet is retired, so it has no pages to draw." : "The level's working copy could not be read as a snapshot, so no page was drawn.", ms: { cache: 0, render: 0, store: 0, sign: 0 } };
+  const reference = await panel;
   const end = deps.now();
-  return { status: "ok", view, seeds: plan?.seeds ?? [], drawn, timing: timingOf(end - start, { readMs: read - start, planMs: planned - read, cacheMs: drawn.ms.cache, renderMs: drawn.ms.render, storeMs: drawn.ms.store, signMs: drawn.ms.sign }) };
+  return { status: "ok", view, seeds: plan?.seeds ?? [], drawn, reference, timing: timingOf(end - start, { readMs: read - start, planMs: planned - read, cacheMs: drawn.ms.cache, renderMs: drawn.ms.render, storeMs: drawn.ms.store, signMs: drawn.ms.sign }) };
+}
+
+/** The reference panel is advice: a failed read is logged and the page shows it as not loaded, never as an error. */
+async function readPanel(deps: SheetReviewDeps, sheet: Parameters<typeof referencePanel>[0] | undefined): Promise<ReferencePanel | null> {
+  if (!deps.references || !sheet) return null;
+  try {
+    return await referencePanel(sheet, deps.references);
+  } catch (error) {
+    console.error("[sheet review] reference panel", error instanceof Error ? error.message : error);
+    return null;
+  }
 }
 
 type Parts = Omit<SheetReviewTiming["parts"], "otherMs">;

@@ -5,6 +5,7 @@ import { loadSheetReview } from "@/lib/workbook-v2-review/load";
 import { sheetReviewDeps } from "@/lib/workbook-v2-review/server";
 import { levelTitle, sheetListPath } from "@/lib/workbook-v2-review/view";
 import { AdminFrame } from "@/components/admin-frame";
+import { SheetReferencePanel } from "@/components/admin-sheet-reference";
 import { SheetReview, StateChip } from "@/components/admin-sheet-review";
 import { notFound } from "next/navigation";
 
@@ -29,7 +30,7 @@ export default async function SheetReviewPage({ params }: PageProps<"/admin/bank
   return (
     <AdminFrame email={admin.email} title={title} lead={lead} wide actions={loaded?.status === "ok" ? <StateChip state={loaded.view.state} /> : undefined}>
       {loaded?.status === "ok"
-        ? <SheetReview view={loaded.view} seeds={loaded.seeds} drawn={loaded.drawn} />
+        ? <><SheetReview view={loaded.view} seeds={loaded.seeds} drawn={loaded.drawn} /><SheetReferencePanel panel={loaded.reference} /></>
         : <p className="adm-empty" role="status">The bank could not be loaded right now. Reload the page in a minute.</p>}
     </AdminFrame>
   );
