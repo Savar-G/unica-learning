@@ -73,7 +73,9 @@ import { exactSafe, mathOnly, wordsOf } from "./math-vocab";
 import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type AskedRead } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
 import { transferPackage } from "./transfer";
-import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
+import { divisionMisconception, divisionTransferPackage, supportsCheckedDivision } from "./checked-division";
+import { divisionSharedBefore } from "./checked-division-session";
+import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type LessonInstruction, type RegroupingObservation } from "./checked-exchange";
 import { checkedExchangePlan, childExchangePlan, deliverExchange, exchangeDelivery, helpUnconfirmed, leadsWithBoard, matchesRegroupingInstruction, recordRegroupingSupport, regroupingReversal, sessionScopeReason, transferNow, transferOutcome } from "./checked-exchange-turns";
 import { asksWriteTotal, checkColumnClaims, claimPlaces, columnClaims, writesTotal } from "./column-claims";
 import { copiesStep } from "./copy-step";
@@ -673,7 +675,9 @@ export function createSession(input: {
     outcome: null,
     ...shorterLimits(input.limitMs),
     ...(tutor ? { tutor: { help: 0, drawn: [] } } : {}),
-    ...(input.checkedExchange === true && tutor && pkg && supportsCheckedExchange(pkg) ? { checkedExchange: { version: 1, progression: 1, transfers: 1, id: `${input.callId}:regrouping`, turns: [] } } : {}),
+    ...(input.checkedExchange === true && tutor && pkg && (supportsCheckedExchange(pkg) || supportsCheckedDivision(pkg))
+      ? { checkedExchange: { version: 1, ...(supportsCheckedDivision(pkg) ? { kind: "divide" as const } : {}), progression: 1, transfers: 1, id: `${input.callId}:${supportsCheckedDivision(pkg) ? "division" : "regrouping"}`, turns: [] } }
+      : {}),
     ...(input.checkedRoutine === true && tutor && pkg && supportsCheckedExchange(pkg) ? { checkedRoutine: true } : {}),
   };
 }
@@ -891,14 +895,20 @@ export function transferLearningEvent(session: Session, family: { parentId: stri
   const turns = session.checkedExchange!.turns.filter((turn) => turn.transfer);
   const outcome = transferOutcome(session).transfer!;
   const result = outcome.result === "unfinished" ? "blank" : outcome.assistance === "independent" ? "right" : "right_with_help";
-  const column = (step: RegroupingInstruction["step"] | undefined) => step === "tens" ? "tens" : step === "combine" ? "result" : "ones";
+  const isDivide = session.checkedExchange?.kind === "divide";
+  const column = (step: LessonInstruction["step"] | undefined) => isDivide
+    ? (step === "div_ones" || step === "div_connect_share" || step === "div_connect_exchange" ? "ones" : step === "div_combine" ? "result" : "tens")
+    : (step === "tens" ? "tens" : step === "combine" ? "result" : "ones");
   const helped = turns.find((turn) => turn.support);
-  const open = !transfer.done.includes("ones") ? "ones" : !transfer.done.includes("tens") ? "tens" : "result";
+  const open = isDivide
+    ? (!transfer.done.includes("tens") ? "tens" : !transfer.done.includes("ones") ? "ones" : "result")
+    : (!transfer.done.includes("ones") ? "ones" : !transfer.done.includes("tens") ? "tens" : "result");
   const started = transfer.startedAt ?? session.startedAt!;
+  const relatedPkg = isDivide ? divisionTransferPackage(session.package!, transfer.operands) : transferPackage(session.package!, transfer.operands);
   return {
     ...original,
     key: transferEventKey(session.callId),
-    question: { source: "transfer", relatedEventId, text: transferPackage(session.package!, transfer.operands).text },
+    question: { source: "transfer", relatedEventId, text: relatedPkg.text },
     result,
     stuckStep: result === "right" ? null : result === "blank" ? open : column(helped?.instruction?.step),
     hints: Math.min(turns.filter((turn) => turn.support === "hinted").length, MAX_HINTS),
@@ -1897,8 +1907,11 @@ export function step(session: Session, event: SessionEvent): StepResult {
       if (event.fallback && isObject(event.proposal) && event.proposal.checkedExchange === 1) {
         const target = readExchangeTarget(event.proposal.childAction);
         const plan = target ? childExchangePlan(s, target) : checkedExchangePlan(s, event.proposal.afterFailure === true);
+        const sharedBefore = plan?.facts.divisor !== undefined && divisionSharedBefore(s.checkedExchange!.turns);
         if (!plan || event.proposal.noDraw === "all" || event.proposal.value !== plan.facts.value ||
+          event.proposal.divisor !== plan.facts.divisor ||
           event.proposal.example !== plan.facts.example || event.proposal.show !== leadsWithBoard(plan) ||
+          (event.proposal.shared === true) !== sharedBefore ||
           (event.proposal.prompt === true) !== !!plan.prompt ||
           !matchesRegroupingInstruction(event.proposal.instruction, plan.instruction)) {
           return refuse(s, "act_not_allowed", "No matching checked exchange is due.");
@@ -4532,6 +4545,8 @@ export function heardAnswers(session: Session): ChildAnswer[] {
   if (!pkg || !session.turn || session.scopeDue) return [];
   if (session.checkedExchange?.progression && pkg.operation.kind === "subtract" &&
     regroupingReversal(session.turn.text, ...pkg.operation.operands)) return [];
+  if (session.checkedExchange?.kind === "divide" && pkg.operation.kind === "divide" &&
+    divisionMisconception(wholeTurn(session.turn.text), session.turn.text, ...pkg.operation.operands, plainNumber, saysGuess) !== null) return [];
   const read = turnRead(session);
   if (read.choice) return [];
   const found: ChildAnswer[] = [];
