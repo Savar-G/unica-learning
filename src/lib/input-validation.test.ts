@@ -79,4 +79,27 @@ describe("findUnknownKeysDeep", () => {
       { numRuns: 200 },
     );
   });
+
+  it("rejects plain objects and nested keys on primitive leaf rules while allowing scalars and arrays", () => {
+    const SCALAR_SHAPE: AllowedKeyShape = {
+      parent: "primitive",
+      weeks: "primitive",
+      opaque: true,
+    };
+    expect(findUnknownKeysDeep({ parent: "p1", weeks: 2, opaque: { any: 1 } }, SCALAR_SHAPE)).toEqual([]);
+    expect(findUnknownKeysDeep({ parent: "p1", weeks: null }, SCALAR_SHAPE)).toEqual([]);
+    expect(findUnknownKeysDeep({ parent: "p1", weeks: [1, 2] }, SCALAR_SHAPE)).toEqual([]);
+    expect(findUnknownKeysDeep({ parent: "p1", weeks: { extra: 1 } }, SCALAR_SHAPE)).toEqual(["weeks.extra"]);
+    expect(findUnknownKeysDeep({ parent: "p1", weeks: {} }, SCALAR_SHAPE)).toEqual(["weeks"]);
+
+    fc.assert(
+      fc.property(
+        fc.string({ minLength: 1, maxLength: 16 }).filter((k) => k !== "__proto__"),
+        (badKey) => {
+          expect(findUnknownKeysDeep({ parent: "p1", weeks: { [badKey]: 1 } }, SCALAR_SHAPE)).toEqual([`weeks.${badKey}`]);
+        },
+      ),
+      { numRuns: 150 },
+    );
+  });
 });

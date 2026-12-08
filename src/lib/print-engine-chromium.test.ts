@@ -329,4 +329,19 @@ describe("a stop while Chromium starts", () => {
     const browser = { close: async () => undefined };
     await expect(stoppableStart(async () => browser)).resolves.toBe(browser);
   });
+
+  it("skips Chromium discovery in Vitest when SKIP_CHROMIUM_TESTS=1", async () => {
+    const prevSkip = process.env.SKIP_CHROMIUM_TESTS;
+    const prevPath = process.env.CHROMIUM_PATH;
+    try {
+      process.env.SKIP_CHROMIUM_TESTS = "1";
+      process.env.CHROMIUM_PATH = "/nonexistent/chrome";
+      await expect(findChromium()).resolves.toBeNull();
+    } finally {
+      if (prevSkip === undefined) delete process.env.SKIP_CHROMIUM_TESTS;
+      else process.env.SKIP_CHROMIUM_TESTS = prevSkip;
+      if (prevPath === undefined) delete process.env.CHROMIUM_PATH;
+      else process.env.CHROMIUM_PATH = prevPath;
+    }
+  });
 });

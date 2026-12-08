@@ -11,10 +11,13 @@ export function isValidEmail(raw: string): boolean {
 }
 
 /**
- * Recursive schema of allowed object keys: `true` marks a leaf value (primitive/array/opaque);
- * a nested record marks an object whose own keys are also checked recursively.
+ * Recursive schema of allowed object keys:
+ * - `"primitive"`: rejects plain-object values (flagging any nested keys, or the field path for `{}`),
+ *   preventing nested-object key smuggling on scalar fields.
+ * - `true`: marks an opaque leaf value (primitive, array, or intentionally unconstrained object).
+ * - a nested record: marks an object whose own keys are also checked recursively.
  */
-export type AllowedKeyShape = { readonly [key: string]: true | AllowedKeyShape };
+export type AllowedKeyShape = { readonly [key: string]: true | "primitive" | AllowedKeyShape };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -34,7 +37,12 @@ export function findUnknownKeysDeep(value: unknown, shape: AllowedKeyShape, pref
       continue;
     }
     const rule = shape[key];
-    if (rule !== true && isPlainObject(value[key])) {
+    if (rule === "primitive") {
+      if (isPlainObject(value[key])) {
+        const nested = findUnknownKeysDeep(value[key], {}, path);
+        unknown.push(...(nested.length > 0 ? nested : [path]));
+      }
+    } else if (rule !== true && isPlainObject(value[key])) {
       unknown.push(...findUnknownKeysDeep(value[key], rule, path));
     }
   }
