@@ -7,7 +7,7 @@ import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { TOPIC_CODE_LENGTH, validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { TEMPLATES } from "@/lib/workbook-v2/layout/templates";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
-import { BASIS, contentOf, misplacedNotes, titleProblems } from "@/lib/workbook-v2/build/freeze-bank";
+import { BASIS, contentOf, misplacedNotes, titleFit } from "@/lib/workbook-v2/build/freeze-bank";
 import { STORY_SHAPE_ID } from "@/lib/workbook-v2/shapes/story";
 import { packConventionProblems } from "@/lib/workbook-v2/themes/pack-conventions";
 import { groupsField, ladderOfDraft, linksField } from "./ladder";
@@ -38,7 +38,7 @@ export interface DraftRows {
   regionPacks: (Kept<Fresh<RegionPackRow>, "regionPacks"> & Partial<Pick<RegionPackRow, keyof (typeof KEPT_FIELDS)["regionPacks"]>>)[];
 }
 
-export type DraftCheck = { ok: true; draft: Rec; rows: DraftRows } | { ok: false; problems: string[] };
+export type DraftCheck = { ok: true; draft: Rec; rows: DraftRows; warnings: string[] } | { ok: false; problems: string[] };
 
 const SIDES = ["front", "back"] as const;
 const MAX_WALK_DEPTH = 32;
@@ -235,8 +235,10 @@ export function checkDraft(given: unknown): DraftCheck {
   const testOnly = Array.isArray(draft.sheets) && draft.sheets.length === 0;
   const snapshot = validateSnapshot(content, SHAPES, TEMPLATES, { allowEmptySheets: testOnly });
   if (!snapshot.ok) return snapshot;
-  const problems = [...titleProblems(content), ...notesThatAreNotObjects(draft), ...orderProblems(draft), ...columnProblems(draft), ...testedFlags(draft)];
-  return problems.length > 0 ? { ok: false, problems } : { ok: true, draft, rows: rowsOf(draft) };
+  // A title prints only in the heading of a workbook page: a test-only draft draws none, as freezeTestLevel draws none.
+  const titles = testOnly ? { problems: [], warnings: [] } : titleFit(content);
+  const problems = [...titles.problems, ...notesThatAreNotObjects(draft), ...orderProblems(draft), ...columnProblems(draft), ...testedFlags(draft)];
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, draft, rows: rowsOf(draft), warnings: titles.warnings };
 }
 
 const byPosition = <T extends { position: number }>(rows: readonly T[]): T[] => [...rows].sort((a, b) => a.position - b.position);

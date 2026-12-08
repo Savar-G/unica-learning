@@ -5,9 +5,10 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import level3Approvals from "../../../docs/workbook-v2-levels/level-3/approvals.json";
-import { titleProblems } from "@/lib/workbook-v2/build/freeze-bank";
+import { titleFit } from "@/lib/workbook-v2/build/freeze-bank";
 import { checkDraft, draftFromRows } from "./draft";
-import { assertOutsideGitRepo, importDraft, planImport, runBankImport } from "./import-draft";
+import { testOnlyDraft } from "./freeze.fixtures";
+import { assertOutsideGitRepo, formatImport, importDraft, planImport, runBankImport } from "./import-draft";
 import { memoryBankStore } from "./memory-store";
 import { synthDraft } from "./store.fixtures";
 
@@ -133,7 +134,7 @@ describe("level names of a draft", () => {
     (draft.level as Rec).name = "Calc 1";
     for (const topic of draft.topics as Rec[]) topic.code = `Calc 1-${String(topic.code).split("-")[1]}`;
     const title = String((draft.topics as Rec[])[0].title);
-    expect(checkDraft(draft)).toEqual({ ok: false, problems: [`Topic "Calc 1-20": the title "${title}" is 201.19 points wide and its place on a first page of a day is 168.75.`] });
+    expect(checkDraft(draft)).toEqual({ ok: false, problems: [`Topic "Calc 1-20": the title "${title}" is 201.19 points wide by the advances of its letters and its place on a first page of a day is 168.75, more than 3% less.`] });
     const store = memoryBankStore();
     expect(await importDraft(draft, store)).toMatchObject({ ok: false });
     expect(store.tables.levels.size + store.tables.topics.size).toBe(0);
@@ -142,7 +143,29 @@ describe("level names of a draft", () => {
   it("finds that every approved title of Level 3 fits its place", () => {
     const titles = Object.entries(level3Approvals.topics).map(([code, { title }]) => ({ code, title }));
     expect(titles).toHaveLength(20);
-    expect(titleProblems({ topics: titles })).toEqual([]);
+    expect(titleFit({ topics: titles }).problems).toEqual([]);
+  });
+
+  it("imports a title within 3% of its place with a warning that the drawn check of the freeze decides", async () => {
+    // The approved title of 4-13 sums to 214.66 points for a place of 213.75, and Typst draws it at 211.11.
+    const draft = synthDraft("near");
+    (draft.topics as Rec[])[0].title = "Dividing by any 2-digit number";
+    const warning = `Topic "${String((draft.topics as Rec[])[0].code)}": the title "Dividing by any 2-digit number" is 214.66 points wide by the advances of its letters and its place on a first page of a day is 213.75, within 3%: the drawn check of the freeze decides whether it fits.`;
+    expect(checkDraft(draft)).toMatchObject({ ok: true, warnings: [warning] });
+    const result = await importDraft(draft, memoryBankStore());
+    expect(result).toMatchObject({ ok: true, warnings: [warning] });
+    expect(formatImport(result)).toContain(`
+Warning: ${warning}`);
+  });
+
+  it("takes a draft with no sheet whatever its titles: it prints no workbook page, as freezeTestLevel draws none", async () => {
+    const draft = testOnlyDraft("titles");
+    for (const topic of draft.topics as Rec[]) topic.title = "Starting division: missing factors";
+    expect(titleFit(draft).problems).not.toEqual([]);
+    expect(checkDraft(draft)).toMatchObject({ ok: true, warnings: [] });
+    const store = memoryBankStore();
+    expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+    expect(store.tables.topics.size).toBe((draft.topics as Rec[]).length);
   });
 });
 

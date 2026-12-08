@@ -47,18 +47,22 @@ export const inkRects = (ink: Ink): Rect[] => {
 };
 
 /**
- * The rectangles where an ink prints. A letter of Geist may print a little outside its advance box, as the "j" that starts a
- * line does, so a text or a flow prints as far left and right of its rectangle as a letter of its roles can reach
- * (layout/text-width.ts, GLYPH_OVERHANGS). Notation is drawn in the math font, which that table does not measure.
+ * The strips beside a text or a flow where its letters may print outside its rectangle. A letter of Geist may print a
+ * little outside its advance box, as the "j" that starts a line does, so a text or a flow may print as far left and right
+ * of its rectangle as a letter of its roles can reach (layout/text-width.ts, GLYPH_OVERHANGS). Notation is drawn in the
+ * math font, which that table does not measure.
  */
-const printedRects = (ink: Ink): Rect[] => {
-  if (ink.kind !== "text" && ink.kind !== "flow") return inkRects(ink);
+const overhangRects = (ink: Ink): Rect[] => {
+  if (ink.kind !== "text" && ink.kind !== "flow") return [];
   const roles = ink.kind === "flow" ? [ink.role, ...ink.tokens.flatMap((t) => t.role ?? [])] : [ink.role];
   const reach = Math.max(...roles.map(roleOverhang));
-  return [{ ...ink.rect, x: ink.rect.x - reach, w: ink.rect.w + 2 * reach }];
+  if (!(reach > 0)) return [];
+  const { x, y, w, h } = ink.rect;
+  return [{ x: x - reach, y, w: reach, h }, { x: x + w, y, w: reach, h }];
 };
 
-interface Zone { name: string; slot: string; rect: Rect; region: Region | null }
+/** `written` is a zone that a child writes in: an answer area, a work area, the reach of one, a field of the time field. */
+interface Zone { name: string; slot: string; rect: Rect; region: Region | null; written?: boolean }
 
 const ZONE_ROLES: readonly Region["role"][] = ["answer", "reach", "work", "qr"];
 
@@ -69,13 +73,14 @@ function zonesOf(page: PageModel): Zone[] {
   const front = page.side === "front";
   const edge = (name: string, slot: string, rect: Rect): Zone => ({ name, slot, rect, region: null });
   const own = ZONE_ROLES.flatMap((role) => page.regions.filter((r) => r.role === role));
+  const written = (region: Region) => region.role === "answer" || region.role === "work" || region.role === "reach";
   // A child writes a time in each field of a capture: the field and its reach are blank but for the colon it stands round.
   const captured = page.captures.flatMap((capture) => capture.fields.flatMap(({ name, rect, reach }): Zone[] => [
-    { name: `the box "${name}" of the ${capture.kind}`, slot: `${tailOf(capture.id)}-${name}`, rect, region: null },
-    { name: `the reach of the box "${name}" of the ${capture.kind}`, slot: `${tailOf(capture.id)}-${name}`, rect: reach, region: null },
+    { name: `the box "${name}" of the ${capture.kind}`, slot: `${tailOf(capture.id)}-${name}`, rect, region: null, written: true },
+    { name: `the reach of the box "${name}" of the ${capture.kind}`, slot: `${tailOf(capture.id)}-${name}`, rect: reach, region: null, written: true },
   ]));
   return [
-    ...own.map((region) => ({ name: regionName(region), slot: tailOf(region.id), rect: region.rect, region })),
+    ...own.map((region) => ({ name: regionName(region), slot: tailOf(region.id), rect: region.rect, region, written: written(region) })),
     ...captured,
     edge("the spine zone", "spine-zone", { x: front ? 0 : w - spine, y: 0, w: spine, h }),
     edge("the margin", "margin", { x: front ? w - margin : 0, y: 0, w: margin, h }),
@@ -108,6 +113,22 @@ class Remains {
   clear(box: Box): void {
     const { left, top, right, bottom } = inImage(box, this.image);
     for (let y = top; y < bottom && left < right; y++) this.low.fill(WHITE, y * this.image.width + left, y * this.image.width + right);
+  }
+
+  /** Clears the pixels of a part of the image that are in none of the boxes of `kept`. */
+  clearBesides(box: Box, kept: readonly Box[]): void {
+    const { left, top, right, bottom } = inImage(box, this.image);
+    const near = kept.filter((k) => k.left < right && k.right > left && k.top < bottom && k.bottom > top);
+    for (let y = top; y < bottom && left < right; y++) {
+      const spans = near.filter((k) => k.top <= y && y < k.bottom).sort((a, b) => a.left - b.left);
+      let x = left;
+      for (const span of spans) {
+        if (span.left > x) this.low.fill(WHITE, y * this.image.width + x, y * this.image.width + Math.min(span.left, right));
+        x = Math.max(x, span.right);
+        if (x >= right) break;
+      }
+      if (x < right) this.low.fill(WHITE, y * this.image.width + x, y * this.image.width + right);
+    }
   }
 
   restore(box: Box): void {
@@ -147,11 +168,16 @@ class Remains {
 /** Each part of the page that has ink that the model does not have, one time, from the top. */
 export function strayInk(page: PageModel, image: PageImage): Stray[] {
   const left = new Remains(image);
-  const clearInk = (inks: readonly Ink[]) => inks.flatMap(printedRects).forEach((rect) => left.clear(outer(rect)));
-  clearInk(page.regions.flatMap((r) => r.ink));
+  const clearInk = (inks: readonly Ink[]) => inks.flatMap(inkRects).forEach((rect) => left.clear(outer(rect)));
+  const inks = page.regions.flatMap((r) => r.ink);
+  clearInk(inks);
   const zones = zonesOf(page);
-  // Each zone gets its pixels back, also those that the letters of a text beside it could reach.
   for (const { rect } of zones) left.restore(inner(rect));
+  // The letters of a text may print a little beside its rectangle. Those strips are cleared too, but for each pixel whose
+  // middle is in a zone that a child writes in (it is checked as if the text had no letter that reaches out) and each pixel
+  // that is all in a zone.
+  const kept = [...zones.filter((z) => z.written).map((z) => middles(z.rect)), ...zones.map((z) => inner(z.rect))];
+  for (const rect of inks.flatMap(overhangRects)) left.clearBesides(outer(rect), kept);
   // A zone holds only its own print: the border of an answer area, the squares of a QR code, and the colon that a field of
   // the time field stands round.
   for (const region of page.regions) if (region.role === "answer" || region.role === "qr") clearInk(region.role === "qr" ? region.ink : region.ink.filter((i) => i.kind === "outline"));

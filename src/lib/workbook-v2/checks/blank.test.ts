@@ -253,6 +253,32 @@ describe("a letter that prints a little outside the rectangle of its text", () =
     expect(first).toBeLessThan(edge + reach);
     expect(placesWith(near, { x: first, y: 305, w: pixel, h: 4 })).toEqual([role === "capture" ? 'the box "start" of the time-log' : `"${role}-1"`]);
   });
+
+  it.each(zoneRoles)("finds a stroke in the first pixel of the %s zone that starts 0.2 of a pixel after the text, as without the reach of its letters", (role) => {
+    // The text ends at the edge of a pixel and the zone starts 0.2 of a pixel later: the middle of that pixel is in the
+    // zone, though not all of the pixel is. The letters of the text could reach into it, and it is still checked: a stroke
+    // of a child there is the zone's.
+    const end = 300 * pixel;
+    const text: Ink = { kind: "text", rect: { x: end - 40, y: 300, w: 40, h: 20 }, role: story, text: "4 + 5", align: "right" };
+    const zone = { x: end + 0.2 * pixel, y: 290, w: 40, h: 40 };
+    expect(reach).toBeGreaterThan(0.2 * pixel);
+    const question: Region = { id: `${front.id}/question-1`, role: "question", rect: text.rect, item: null, part: null, ink: [text] };
+    const qr = front.regions.filter((r) => r.role === "qr");
+    const near: PageModel = role === "capture"
+      ? { ...front, regions: [...qr, question], captures: [{ id: `${front.id}/time-log`, kind: "time-log", rect: zone, fields: [{ name: "start", rect: zone, reach: zone }] }] }
+      : { ...front, regions: [...qr, question, { id: `${front.id}/${role}-1`, role, rect: zone, item: null, part: null, ink: [] }] };
+    expect(strayInk(near, imageOf(drawPage(near)))).toEqual([]);
+    expect(placesWith(near, { x: end, y: 305, w: pixel, h: 4 })).toEqual([role === "capture" ? 'the box "start" of the time-log' : `"${role}-1"`]);
+  });
+
+  it("still lets a letter reach a pixel beside its text whose middle is in no zone that a child writes in", () => {
+    // The same text with the zone starting 0.6 of a pixel later: the middle of the pixel after the text is outside it.
+    const end = 300 * pixel;
+    const text: Ink = { kind: "text", rect: { x: end - 40, y: 300, w: 40, h: 20 }, role: story, text: "4 + 5", align: "right" };
+    const question: Region = { id: `${front.id}/question-1`, role: "question", rect: text.rect, item: null, part: null, ink: [text] };
+    const near: PageModel = { ...front, regions: [...front.regions.filter((r) => r.role === "qr"), question, { id: `${front.id}/work-1`, role: "work", rect: { x: end + 0.6 * pixel, y: 290, w: 40, h: 40 }, item: null, part: null, ink: [] }] };
+    expect(placesWith(near, { x: end, y: 305, w: reach, h: 4 })).toEqual([]);
+  });
 });
 
 describe("ink outside one rectangle", () => {

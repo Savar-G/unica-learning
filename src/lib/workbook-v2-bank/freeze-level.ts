@@ -264,7 +264,7 @@ export async function freezeLevel(store: BankStore, levelId: string, options: Fr
   if (!written.ok) return written;
   return {
     ok: true, snapshotId: written.snapshotId, version: written.version, name: checked.name, hash: frozen.hash, manifestHash: written.manifestHash, snapshot: frozen.snapshot,
-    capacity: frozen.capacity, warnings: frozen.capacity.flatMap((sheet) => sheet.warnings), test: checked.report.topics,
+    capacity: frozen.capacity, warnings: [...frozen.warnings, ...frozen.capacity.flatMap((sheet) => sheet.warnings)], test: checked.report.topics,
   };
 }
 
