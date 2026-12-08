@@ -3,10 +3,11 @@
 // The child points to a board object to ask Maya about it (#1152). Two equal ways: tap the object on the board in
 // pointing mode, or choose it from the list of native buttons (keyboard, switch access and screen readers). The
 // object of the last answered tap keeps an outline while the board is the one the child pointed at.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import type { Batch, Rect } from "@/lib/board";
 import type { PlayStep } from "@/lib/board-svg";
 import { selectableObjects, type SelectedObject, type SelectionOffer, type SelectionTarget } from "@/lib/maya/board-selection";
+import { useEscapeKey } from "@/hooks/use-escape-key";
 import "./maya-board-selection.css";
 
 export interface SelectionControl {
@@ -43,6 +44,7 @@ export function useBoardSelection(control: SelectionControl | undefined): {
   panel: ReactNode;
 } {
   const [pointing, setPointing] = useState(false);
+  const stopPointing = useCallback(() => setPointing(false), []);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<"error" | "changed" | null>(null);
   const objects = useMemo(() => {
@@ -57,12 +59,7 @@ export function useBoardSelection(control: SelectionControl | undefined): {
   const selected = control?.selected && objects.find((o) => o.objectId === control.selected!.objectId && o.batchId === control.selected!.batchId);
   const pointingNow = pointing && active;
 
-  useEffect(() => {
-    if (!pointingNow) return;
-    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") setPointing(false); };
-    window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
-  }, [pointingNow]);
+  useEscapeKey(pointingNow, stopPointing);
 
   if (!control || (!active && !selected)) return { pointing: false, panel: null };
   const blocked = busy || control.disabled === true;
