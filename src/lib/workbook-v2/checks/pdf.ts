@@ -32,17 +32,17 @@ const same = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w,
 /** What a page must draw: the shapes of the model, and the texts where the typesetter reports them. */
 type Wanted =
   | { kind: "fill"; rect: Rect; grey: number; radius: number }
-  | { kind: "outline"; rect: Rect; grey: number; width: number; radius: number }
+  | { kind: "outline"; rect: Rect; grey: number; width: number; radius: number; dash: readonly number[] }
   | { kind: "text"; drawn: DrawnText; role: TypeRoleName }
   | { kind: "math"; drawn: DrawnText; notation: Notation; role: TypeRoleName; style: MathStyle };
-type Shown = { kind: "fill"; rect: Rect; radius: number } | { kind: "outline"; rect: Rect; width: number; radius: number } | { kind: "text"; x: number; y: number; text: string; family: string; size: number; weight: number };
+type Shown = { kind: "fill"; rect: Rect; radius: number } | { kind: "outline"; rect: Rect; width: number; radius: number; dash: readonly number[] } | { kind: "text"; x: number; y: number; text: string; family: string; size: number; weight: number };
 
 /** A wanted text is in the font of its role, at the size of its role. */
 function shownText({ start, text }: DrawnText, role: TypeRoleName): Shown {
   const style = isTypeRole(role) ? { size: TYPE_ROLES[role].size, ...FONTS[TYPE_ROLES[role].font] } : { size: Number.NaN, family: role, weight: Number.NaN };
   return { kind: "text", x: start.x, y: start.y, text, ...style };
 }
-const shownWanted = (wanted: Exclude<Wanted, { kind: "math" }>): Shown => (wanted.kind === "text" ? shownText(wanted.drawn, wanted.role) : wanted.kind === "fill" ? { kind: "fill", rect: wanted.rect, radius: wanted.radius } : { kind: "outline", rect: wanted.rect, width: wanted.width, radius: wanted.radius });
+const shownWanted = (wanted: Exclude<Wanted, { kind: "math" }>): Shown => (wanted.kind === "text" ? shownText(wanted.drawn, wanted.role) : wanted.kind === "fill" ? { kind: "fill", rect: wanted.rect, radius: wanted.radius } : { kind: "outline", rect: wanted.rect, width: wanted.width, radius: wanted.radius, dash: wanted.dash });
 /** The grey of an ink colour as the PDF writes it, from 0 (black) to 1 (paper). */
 const pdfGrey = (color: string) => (INK_GREYS[color] ?? Number.NaN) / 255;
 /** The model gives the outer radius of an outline; the PDF draws the middle of its line, half its width further in. */
@@ -90,14 +90,15 @@ function name(ink: Shown | undefined): string {
   if (!ink) return "nothing";
   const round = (r: number) => (r > 0 ? ` with round corners of ${show(r)}` : "");
   if (ink.kind === "fill") return `a fill ${at(ink.rect)}${round(ink.radius)}`;
-  if (ink.kind === "outline") return `an outline of ${show(ink.width)} ${at(ink.rect)}${round(ink.radius)}`;
+  if (ink.kind === "outline") return `${ink.dash.length > 0 ? `a dashed outline (${ink.dash.map(show).join(", ")})` : "an outline"} of ${show(ink.width)} ${at(ink.rect)}${round(ink.radius)}`;
   return `the text "${ink.text}" at (${show(ink.x)}, ${show(ink.y)}) in ${ink.family} of ${show(ink.size)} points and weight ${ink.weight}`;
 }
 
 function matches(a: Shown, b: Shown): boolean {
   // A round corner is drawn only where the model has one, with its radius.
   if (a.kind === "fill") return b.kind === "fill" && same(a.rect, b.rect) && near(a.radius, b.radius);
-  if (a.kind === "outline") return b.kind === "outline" && same(a.rect, b.rect) && near(a.width, b.width) && near(a.radius, b.radius);
+  // An outline is dashed only where the model dashes it, with its dashes and gaps.
+  if (a.kind === "outline") return b.kind === "outline" && same(a.rect, b.rect) && near(a.width, b.width) && near(a.radius, b.radius) && a.dash.length === b.dash.length && a.dash.every((n, i) => near(n, b.dash[i]));
   return b.kind === "text" && a.text === b.text && near(a.x, b.x) && near(a.y, b.y) && a.family === b.family && near(a.size, b.size) && a.weight === b.weight;
 }
 
@@ -142,7 +143,7 @@ function wantedInk(pages: readonly PageModel[], { texts, flows, maths }: PlacedT
   for (const { ink, drawn } of texts) reported.set(ink, [{ kind: "text", drawn, role: ink.role }]);
   for (const { ink, pieces } of flows) reported.set(ink, pieces.map(({ token, drawn }): Wanted => (token.notation ? { kind: "math", drawn, notation: token.notation, role: ink.role, style: TEXT } : { kind: "text", drawn, role: token.role ?? ink.role })));
   for (const { ink, drawn } of maths) reported.set(ink, [{ kind: "math", drawn, notation: ink.notation, role: ink.role, style: DISPLAY }]);
-  return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color), radius: ink.radius ?? 0 }] : ink.kind === "outline" ? [{ kind: "outline", rect: ink.rect, grey: pdfGrey(ink.color), width: ink.width, radius: ink.radius ?? 0 }] : reported.get(ink) ?? [])));
+  return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color), radius: ink.radius ?? 0 }] : ink.kind === "outline" ? [{ kind: "outline", rect: ink.rect, grey: pdfGrey(ink.color), width: ink.width, radius: ink.radius ?? 0, dash: ink.dash ?? [] }] : reported.get(ink) ?? [])));
 }
 
 /** Where the PDF is not what the model says, in plain words. `placed` is what the typesetter reports of its texts. */

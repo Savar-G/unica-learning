@@ -11,6 +11,7 @@ import { placeForFace } from "./fraction-places";
 import { lineGraphOf } from "../line-graph";
 import { graphInk } from "./graph-ink";
 import { roleTextWidth } from "./text-width";
+import { runCells } from "./text-run";
 
 export interface PlannedSheet {
   sheet: SnapshotSheet;
@@ -90,7 +91,9 @@ function tokenRegions(make: MakeRegion, place: TokenPlace | GraphPlace, { face }
   // Typst centers the natural math box in this room. The fit check measures it against the row's limit.
   const row = "graph" in place ? { ...place.slot, h: place.graph.y - place.slot.y } : place.slot;
   const mathRoom = face.kind === "equation" && tokens.some((token) => "notation" in token) ? row : undefined;
-  const { ink, areas } = tokenInk(make, cellsFor(place, tokens) ?? [], tokens, mathRoom);
+  const cells = cellsFor(place, tokens) ?? [];
+  const line = "run" in place && place.run ? runCells(cells, tokens) : null;
+  const { ink, areas } = tokenInk(make, line && "cells" in line ? line.cells : cells, tokens, mathRoom);
   const question = mathRoom ? { ...place.question, y: mathRoom.y, h: mathRoom.h } : place.question;
   return [make("question", question, [...(place.rule ? [fill(place.rule)] : []), ...ink]), ...areas];
 }
@@ -271,7 +274,7 @@ export function carryInk(worked: Worked | null, places: readonly ItemPlace[]): I
   const C = PRINT_RULES.carry;
   const label = boxes[0] && { x: boxes[0].x + boxes[0].w + C.gap, y: boxes[0].y + boxes[0].h / 2 - 6, w: roleTextWidth(C.label, ROLE.exampleLabel), h: 12 };
   return [
-    ...boxes.flatMap((box): Ink[] => [{ kind: "fill", rect: box, color: "carry-paper" }, { kind: "outline", rect: box, color: "carry-grey", width: C.outline }]),
+    ...boxes.flatMap((box): Ink[] => [{ kind: "fill", rect: box, color: "carry-paper" }, { kind: "outline", rect: box, color: "carry-grey", width: C.outline, dash: C.dash }]),
     ...(label ? [text(label, C.label, ROLE.exampleLabel, "left")] : []),
   ];
 }

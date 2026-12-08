@@ -45,7 +45,7 @@ describe("replay", () => {
     expect(result.record.inputHash).toBe("7469b862adfbe5fc81ba5e7475380d96adf00fecb840e1270d08cde7b05597dd");
     expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("a459cf8fecff479bdac9666a645585ccaa19807a8150376863a58c625b31cea4");
     expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("0bb7a32fc47d750ba570824bb5c77fcdfd4223b931a1633f9f849b1aa9f7f6a2");
-    expect(sha256(result.pdf)).toBe("f30df8958e14b715d6076dd3427f6faf99e7445409f5c335f3a9d7e964d5bad5");
+    expect(sha256(result.pdf)).toBe("942b970cb1a23537f31ca2c710612d347ad690c54db9cfcb401cb2224399d3bc");
   });
 
   it("replays a published book that ends its level on a short last day, checked as the whole book it was saved as", async () => {

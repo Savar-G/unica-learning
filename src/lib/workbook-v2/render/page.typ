@@ -159,7 +159,8 @@
     width: points(ink.rect.w),
     height: points(ink.rect.h),
     fill: none,
-    stroke: points(ink.width) + colors.at(ink.color),
+    // A dashed outline (a carry box) has the length of each dash and of each gap.
+    stroke: if "dash" in ink { (paint: colors.at(ink.color), thickness: points(ink.width), dash: ink.dash.map(points)) } else { points(ink.width) + colors.at(ink.color) },
     radius: radius-of(ink),
   ),
   text: ink => {

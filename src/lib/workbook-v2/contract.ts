@@ -211,13 +211,13 @@ export const tokenText = ({ pieces }: FlowToken): string => pieces.join("");
 /**
  * What the typesetter draws. A text is one line in the middle of the height of its rectangle; a flow is lines from its top.
  * A text has its font, size, line height and ink from its role in the type table (type-roles.ts), and from nothing else.
- * Fills and outlines have a colour of the page model (INK_GREYS: black, the grey of a graph, of a rule, of a note or of a
- * carry place). Only the panel of a note, the box of a worked example and its carry boxes, and an answer box have round
- * corners (`radius`, ROUND_CORNERS). Each rectangle is on the page, not inside its region.
+ * Fills and outlines have a colour of the page model (INK_GREYS). Only a note panel, a worked example box and its carry
+ * boxes, and an answer box have round corners (`radius`, ROUND_CORNERS); only the carry box of step 1 and the carry places
+ * have dashed outlines (`dash`: each dash and gap). Each rectangle is on the page, not inside its region.
  */
 export type Ink =
   | { kind: "fill"; rect: Rect; color: string; radius?: number }
-  | { kind: "outline"; rect: Rect; color: string; width: number; radius?: number }
+  | { kind: "outline"; rect: Rect; color: string; width: number; radius?: number; dash?: readonly [number, number] }
   | { kind: "text"; rect: Rect; role: TypeRoleName; text: string; align: "left" | "center" | "right" }
   /** `middle` puts the lines in the middle of the height of the rectangle, and not at its top. */
   | { kind: "flow"; rect: Rect; role: TypeRoleName; tokens: FlowToken[]; middle?: true }
@@ -320,11 +320,11 @@ export const PRINT_RULES = {
    */
   answer: { perCharacter: 14.4, extra: 14.4, minWidth: 72, minHeight: 40, outline: 1, radius: 3 },
   /**
-   * The smallest height of a line of work that a child writes, the smallest work area beside a stack, and below a word
-   * problem: the room that a story of five lines leaves in its slot (Word-final).
+   * The smallest height of a line of work that a child writes, the smallest work area beside a stack (narrower where it
+   * stops at the QR code), and below a word problem: the room that a story of five lines leaves in its slot (Word-final).
    */
   workLine: 18,
-  stackWork: { w: 38, h: 120 },
+  stackWork: { w: 38, h: 120, besideQr: 24 },
   storyWork: { w: 220, h: 88 },
   /** The place of one digit inside a bracket, and the height of a text that stands in a line. */
   cell: { w: 24, h: 28 },
@@ -394,23 +394,23 @@ export const PRINT_RULES = {
   /**
    * The box of a worked example below the instruction, across the content width, with round corners. Its caption is the
    * method of its side, or "Solution"; each step of the working stands in a column with its label above it, and its lines
-   * of text on the right. A stack that makes a carry shows it in a white box (`carry`) above its place; a stack that adds a
-   * carry shows it as "+4" in a grey box. A line starts with its number and the place it writes in bold ("1. Ones:"); a
-   * line that a step breaks goes on under its words (`wrap`), and the last line ends `last` above the bottom of the box.
+   * of text on the right. A stack that makes a carry shows it in a white box with a dashed border (`carry`) above its place;
+   * a stack that adds a carry shows it as "+4" in a solid grey box. A line starts with its number and its place in bold
+   * ("1. Ones:"); a line that a step breaks goes on under its words (`wrap`); the last line ends `last` above the bottom.
    */
   example: {
     top: 96, h: 130, radius: 2.25, outline: 1,
     caption: { text: "Solution", x: 16.25, baseline: 17.25 },
     step: { label: 35, top: 75, bottom: 96.75, rule: 100.5, result: 123, arrow: 90, left: 15, gap: 12, sign: 2, ones: 7.9, w: 54 },
-    carry: { top: 38.25, w: 22.5, h: 18, outline: 1 },
+    carry: { top: 38.25, w: 22.5, h: 18, outline: 1, dash: [4.5, 2.25] },
     lines: { gap: 17.75, first: 61.5, pitch: 21, lead: 12, wrap: 15.75, last: 8 },
     line: { question: 54, first: 82 },
   },
   /**
    * The carry places above the first row of stacks below a worked example that carries (Carry-final): a square of `size`
-   * over the tens of each stack, its top `above` its top line, and after the first one the label, `gap` to its right.
+   * over the tens of each stack, dashed grey, its top `above` its top line, then the label `gap` right of the first one.
    */
-  carry: { size: 18, above: 45, outline: 1, gap: 7.5, label: "← carry" },
+  carry: { size: 18, above: 45, outline: 1, gap: 7.5, label: "← carry", dash: [4.5, 2.25] },
   maxAnswerColumns: 2,
   /** The longest instruction that the reader takes before it measures it: it must also fit on one line of the content. */
   maxInstructionCharacters: 80,
@@ -441,10 +441,11 @@ export function templateFamily(id: string): string {
 
 /**
  * The practice facts of the approved sheets (Practice-final): a template of 16 places and its example sheet, which set the
- * number of a question `label` points into its slot. Every other line of facts has its number at the left of its slot.
+ * number of a question `label` points into its slot, and print each fact in one line (layout/text-run.ts).
  */
 export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], label: 6 } as const;
-export const labelInset = (id: string): number => ((PRACTICE_FACTS.templates as readonly string[]).includes(isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id) ? PRACTICE_FACTS.label : 0);
+export const isPracticeFacts = (id: string): boolean => (PRACTICE_FACTS.templates as readonly string[]).includes(isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id);
+export const labelInset = (id: string): number => (isPracticeFacts(id) ? PRACTICE_FACTS.label : 0);
 
 /** The scan layout of the books printed before engine s29: four L marks in the corners and a time log above the footer. */
 export const V2_SCAN_LAYOUT_VERSION = 2;

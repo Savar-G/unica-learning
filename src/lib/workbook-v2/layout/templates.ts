@@ -12,6 +12,7 @@ import type { Needs } from "./template-needs";
 import { frame, onBaseline } from "./page-frame";
 import { openVariant, withExample } from "./variants";
 import { storyPlaces } from "./story-unit";
+import { besideFrame, ROWS_BOTTOM } from "./beside-frame";
 
 export { needsOf, type Needs } from "./template-needs";
 export { headingTexts, onBaseline } from "./page-frame";
@@ -24,7 +25,6 @@ const LIVE = CONTENT_WIDTH;
 const liveLeft = contentLeft;
 /** Where the questions of a grid start, and the line that they end above: the QR code and the footer stand below it. */
 const ROWS_TOP = 90;
-const ROWS_BOTTOM = 700;
 const { cell: CELL, line: PRINTED_LINE, textHeight: TEXT_HEIGHT } = PRINT_RULES;
 /** The number of a question: "(16)" fits. */
 const LABEL_WIDTH = PRINT_RULES.label.w;
@@ -136,7 +136,7 @@ const SUM_LINE = Array.from({ length: SUM_NUMBERS }, () => [SUM.number, SUM.sign
 
 
 /** One equation ending in its answer box. `gap` is the space before the box's reach. */
-function endBlankPlace({ texts, gap, width, rows, area: wide, label = 0 }: EndBlankLayout, x: number, y: number): TokenPlace {
+function endBlankPlace({ texts, gap, width, rows, area: wide, label = 0, run }: EndBlankLayout, x: number, y: number): TokenPlace {
   const pitch = rows?.pitch ?? LINE.pitch;
   const [areaWidth, areaHeight] = wide ? [wide.w, wide.h] : [AREA.w, AREA.h];
   const reachLeft = wide ? x + wide.x - PRINT_RULES.reach.left : x + width - CLEAR_WIDTH;
@@ -155,7 +155,7 @@ function endBlankPlace({ texts, gap, width, rows, area: wide, label = 0 }: EndBl
   const textLeft = first.text?.x ?? x;
   return {
     slot: rect(x, y, width, pitch), label: rect(x + label, middle - TEXT_HEIGHT / 2, LABEL_WIDTH, TEXT_HEIGHT), forms: [form], from: "last", rule: null,
-    question: rect(textLeft, middle - TEXT_HEIGHT / 2, reachLeft - textLeft, TEXT_HEIGHT),
+    question: rect(textLeft, middle - TEXT_HEIGHT / 2, reachLeft - textLeft, TEXT_HEIGHT), ...(run ? { run } : {}),
   };
 }
 
@@ -181,7 +181,7 @@ function practiceFacts(id: string): PageTemplate<TokenPlace> {
   const layout: EndBlankLayout = {
     columns: 2, texts: PRACTICE_LINE, gap: PRACTICE.gap, width: PRACTICE.slotW,
     rows: { top: PRACTICE.top - PRACTICE.above, pitch: PRACTICE.pitch, count: PRACTICE.rows },
-    area: { w: PRACTICE.box.w, h: PRACTICE.box.h, x: PRACTICE.box.x }, label: PRACTICE.label,
+    area: { w: PRACTICE.box.w, h: PRACTICE.box.h, x: PRACTICE.box.x }, label: PRACTICE.label, run: true,
   };
   return {
     id, faces: ["equation"], holds: { "places in its line": PRACTICE_LINE.length + 1, "characters in a number": 2 },
@@ -231,11 +231,13 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
   }
   const cut = rows[afterRow - 1];
   const above = used.filter((p) => p.slot.y <= cut);
-  const moved = places.map((p) => (p.slot.y > cut ? movedDown(p, h + shift) : p));
-  const last = Math.max(...moved.slice(0, count).map((p) => bottom(p.slot)));
+  const lowered = places.map((p) => (p.slot.y > cut ? movedDown(p, h + shift) : p));
+  const fitted = lowered.slice(0, count).map((p) => besideFrame(p, side)); // a moved row may run beside the QR code
+  const moved = [...fitted.map((f, i) => ("place" in f ? f.place : lowered[i])), ...lowered.slice(count)];
   // Below the answers of the rows above it by its room, and never over a slot of theirs (the slot of a stack reaches below its box).
   const noteRect = rect(span.x, Math.max(lowest(above) + after, ...above.map((p) => bottom(p.slot))), span.w, h);
-  if (last > ROWS_BOTTOM + 1e-6) return { places: moved, note: `the note after row ${afterRow} moves the questions below it past the bottom of the page` };
+  const stuck = fitted.findIndex((f) => "problem" in f);
+  if (stuck >= 0) return { places: moved, note: `the note after row ${afterRow} moves question ${stuck + 1}, which ${(fitted[stuck] as { problem: string }).problem}` };
   // The shift is a fixed print rule: when the rows of the two columns stand at other heights (an end-blank side), a
   // question below the cut can still stand in the note after it moves. Such a note is refused, and no row moves further.
   const underNote = moved.slice(0, count).filter((p) => p.slot.y > cut + h + shift - 1e-6).some((p) => rectsOf(p).some((r) => overlapsRect(r, noteRect)));

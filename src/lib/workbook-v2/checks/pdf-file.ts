@@ -17,7 +17,8 @@ export const UNNAMED = "\uFFFD";
 export type PdfInk =
   /** `radius` is the radius of the round corners of a rectangle, and 0 for square corners. */
   | { kind: "fill"; rect: Rect; grey: number; radius: number }
-  | { kind: "outline"; rect: Rect; grey: number; width: number; radius: number }
+  /** `dash` is the length of each dash and of each gap of a dashed outline, and empty for a solid one. */
+  | { kind: "outline"; rect: Rect; grey: number; width: number; radius: number; dash: readonly number[] }
   | { kind: "text"; x: number; y: number; w: number; glyphs: number; text: string; size: number; font: string; grey: number }
   /** A straight stroke between two points: the bar of a fraction or the top of a root. */
   | { kind: "line"; from: { x: number; y: number }; to: { x: number; y: number }; grey: number; width: number };
@@ -218,7 +219,7 @@ function readFont(file: PdfFile, given: Value | undefined): Font {
 }
 
 /** What q saves and Q gives back: the place, the colours, the line, and the font and its size. A text matrix is not in it. */
-interface Graphics { x: number; y: number; flipped: boolean; fill: number; stroke: number; width: number; font: Font | null; size: number }
+interface Graphics { x: number; y: number; flipped: boolean; fill: number; stroke: number; width: number; dash: readonly number[]; font: Font | null; size: number }
 
 const CLOSE = 0.001;
 
@@ -278,7 +279,7 @@ function isQuarterCircle([from, c1, c2, to]: readonly (readonly [number, number]
 
 const IGNORED = new Set(["BMC", "BDC", "EMC"]);
 /** Commands that a page has, and that may not come between a path and its paint. */
-const BETWEEN = new Set(["q", "Q", "cm", "cs", "CS", "scn", "SCN", "w", "M", "BT", "ET", "Tr", "Tf", "Tm", "Tj", "TJ", "BMC", "BDC", "EMC"]);
+const BETWEEN = new Set(["q", "Q", "cm", "cs", "CS", "scn", "SCN", "w", "d", "M", "BT", "ET", "Tr", "Tf", "Tm", "Tj", "TJ", "BMC", "BDC", "EMC"]);
 
 /**
  * How far one letter may stand from the end of the one before it, in thousandths of the size of the text: the kerning of
@@ -299,7 +300,7 @@ for (const { font, size, tracking } of Object.values(TYPE_ROLES)) {
 /** What the drawing commands of a page draw, in their order. */
 function readDrawing(content: string, height: number, fonts: ReadonlyMap<string, Font>, greys: ReadonlySet<string>): PdfInk[] {
   const ink: PdfInk[] = [];
-  let now: Graphics = { x: 0, y: 0, flipped: false, fill: 0, stroke: 0, width: 1, font: null, size: 0 };
+  let now: Graphics = { x: 0, y: 0, flipped: false, fill: 0, stroke: 0, width: 1, dash: [], font: null, size: 0 };
   const saved: Graphics[] = [];
   let path: [number, number][] = [];
   /** The curves of a path, each from the point before it, through its two control points, to its end. */
@@ -377,6 +378,13 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
       case "scn": now.fill = colour(); break;
       case "SCN": now.stroke = colour(); break;
       case "w": count(1); [now.width] = numbers; break;
+      // A dashed outline starts with a dash at the start of its path.
+      case "d": {
+        const lengths = Array.isArray(first) && first.every(isNumber) ? first : refuse(CANNOT_READ);
+        if (values.length !== 2 || values[1] !== 0) refuse("moves the start of the dashes of an outline");
+        now.dash = lengths;
+        break;
+      }
       // Outlines join in a point. At a right angle the point is √2 times the line wide, and a smaller limit cuts it off.
       case "M": count(1); if (!(numbers[0] > Math.SQRT2)) refuse("cuts the corners of its outlines"); break;
       case "m": count(2); if (path.length > 0) refuse("has a shape that is not a rectangle"); path = [[numbers[0], numbers[1]]]; break;
@@ -395,10 +403,11 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
         // Notation strokes open straight lines of two points; every other stroke is the outline of a rectangle. A curve is
         // never a line: it goes to the shape check, which takes only the round corners of a rectangle.
         if (path.length === 2 && !closed && curves.length === 0) {
+          if (now.dash.length > 0) refuse("draws a dashed line, and only an outline may have dashes");
           const [from, to] = path.map(([x, y]) => point(x, y));
           path = [];
           ink.push({ kind: "line", from: { x: from[0], y: from[1] }, to: { x: to[0], y: to[1] }, grey: now.stroke, width: now.width });
-        } else ink.push({ kind: "outline", ...shape(), grey: now.stroke, width: now.width });
+        } else ink.push({ kind: "outline", ...shape(), grey: now.stroke, width: now.width, dash: now.dash });
         break;
       }
       case "BT": text = { placed: false, dx: 0, dy: 0 }; break;

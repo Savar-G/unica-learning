@@ -42,7 +42,7 @@ export function commandsOf(ink: Ink, height: number): string[] {
   if (ink.kind === "fill") return [fillOf(ink.rect, height, (INK_GREYS[ink.color] ?? 0) / 255, ink.radius ?? 0)];
   if (ink.kind === "outline") {
     const radius = ink.radius ?? 0;
-    return [`${at(ink.rect.x, height - ink.rect.y)}/c0 CS ${(INK_GREYS[ink.color] ?? 0) / 255} SCN ${ink.width} w 4 M ${radius > 0 ? roundBox(ink.rect, radius - ink.width / 2, false) : box(ink.rect)}\nS\nQ`];
+    return [`${at(ink.rect.x, height - ink.rect.y)}/c0 CS ${(INK_GREYS[ink.color] ?? 0) / 255} SCN ${ink.width} w 4 M${ink.dash ? `[${ink.dash.join(" ")}]0 d` : ""} ${radius > 0 ? roundBox(ink.rect, radius - ink.width / 2, false) : box(ink.rect)}\nS\nQ`];
   }
   if (ink.kind !== "text" && ink.kind !== "flow" && ink.kind !== "math") return [];
   const { ink: colour, size: roleSize } = TYPE_ROLES[ink.role];
@@ -70,7 +70,7 @@ export interface FakePage { w: number; h: number; commands: string[]; more?: str
 export const pdfPageOf = (page: PageModel): FakePage =>
   ({ ...page.size, commands: [`/Artifact BMC\nq 1 0 0 -1 0 ${page.size.h} cm/c0 cs 1 scn ${box({ x: 0, y: 0, ...page.size })}\nf\nQ\nEMC`, ...page.regions.flatMap((r) => r.ink.flatMap((ink) => commandsOf(ink, page.size.h)))] });
 
-const CMAP = `1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${Array.from({ length: 4 }, (_, part) => `${64} beginbfchar\n${Array.from({ length: 64 }, (_v, i) => `<${hex(part * 64 + i)}> <${hex(part * 64 + i)}>`).join("\n")}\nendbfchar`).join("\n")}\n8 beginbfchar\n${["2013", "2018", "2019", "201c", "201d", "2192", "2460", "2461"].map((c) => `<${c}> <${c}>`).join("\n")}\nendbfchar`;
+const CMAP = `1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${Array.from({ length: 4 }, (_, part) => `${64} beginbfchar\n${Array.from({ length: 64 }, (_v, i) => `<${hex(part * 64 + i)}> <${hex(part * 64 + i)}>`).join("\n")}\nendbfchar`).join("\n")}\n9 beginbfchar\n${["2013", "2018", "2019", "201c", "201d", "2190", "2192", "2460", "2461"].map((c) => `<${c}> <${c}>`).join("\n")}\nendbfchar`;
 /**
  * The math font also names the root sign, the minus sign, and a small digit 2 below the line and a wide one, which are not
  * the digit 2.

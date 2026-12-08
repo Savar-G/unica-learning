@@ -131,10 +131,15 @@ space, a word or more than 6 characters), answer unit (units and place-value lab
 label of a worked example, its "Step 1" labels and the "← carry" label), small body (the graph note, the caption of a
 worked example that names its method, the words of a note), time log (time logs and graph numbers) and footer page.
 Since engine 2.0.0-s30 it also draws the parts of FigJam section 09 (UNI-181): answer boxes with round corners of 3 pt,
-the carry boxes of a worked example that carries (step 1 white with an ink border, step 2 grey with "+4"), the carry
-places above the tens of the first row of stacks under such an example, a note with a worked pair (Intro-final), and the
-unit of a word problem always right of its box (a wide unit moves the box left). The words of a note take at most 2
-lines of its panel, and an instruction must fit on one line; the engine measures both.
+the carry boxes of a worked example that carries (step 1 white with a dashed ink border, step 2 grey with "+4" and a
+solid border), the carry places above the tens of the first row of stacks under such an example (dashed grey borders of
+4.5 pt dashes and 2.25 pt gaps), a note with a worked pair (Intro-final), and the unit of a word problem always right of
+its box (a wide unit moves the box left). A practice fact prints in one line with a space on each side of its sign and
+before "=" ("6 × 12 ="); a longer fact has narrower spaces of one width, never under half a space. A note after row 1 of
+a carry page moves row 3 below the bottom of the rows (700 pt): the row runs beside the QR code, and its slot and work
+area are cut to stay off the QR code with its quiet zone and off the page number. A part of a question goes below
+700 pt only where it does not stand over the QR code across the page. The words of a note take at most 2 lines of its
+panel, and an instruction must fit on one line; the engine measures both.
 Notation keeps the STIX Two Math font and takes the size and ink of its role. The token file names the role of each of
 these texts (`elements`). Typst applies the tracking of each text
 run. Practice stack digits use the glyph advance plus the role's digit tracking, measured from the ones position.

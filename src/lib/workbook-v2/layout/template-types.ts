@@ -38,7 +38,8 @@ export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?:
  * that all answer areas are in one column.
  * A `rule` is a line above a question that stands below another one. `longPrompt` is the full-width alternative.
  */
-export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; longPrompt?: TokenPlace }
+/** `run`: the texts stand in one line from the first text cell, a space apart (text-run.ts), and not each in its cell. */
+export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; longPrompt?: TokenPlace; run?: true }
 export interface GraphPlace extends TokenPlace { graph: Rect }
 
 /**
@@ -103,4 +104,6 @@ export interface EndBlankLayout {
   /** The answer area, when it is not the smallest one, and where the cells of the texts start in the slot. */
   area?: { w: number; h: number; x: number };
   label?: number;
+  /** The texts stand in one line, a space apart (text-run.ts). */
+  run?: true;
 }

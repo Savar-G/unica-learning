@@ -185,7 +185,8 @@ class BankCheck {
    * One question at every place of both sides of its template: the widest question of a form, or one of a sampled seed.
    * A side with fewer questions than places prints its note under its own last row, not under the last place of the
    * template: so that drawing leaves the note out, and one more drawing puts the question at the places that the side
-   * prints, with its note.
+   * prints, with its note. A note prints only on its own side (a row that it moves runs beside the QR code of that side,
+   * beside-frame.ts), so the drawing on the other side of the template has the questions and no note.
    */
   private everywhere(sheet: SnapshotSheet, side: Side, row: SnapshotRow, item: Item<unknown>, label = ""): void {
     const owner = `${rowPlace(sheet, side, [row])}${label}`;
@@ -194,11 +195,12 @@ class BankCheck {
     const short = (s: Side) => count < template.sides[s].places.length;
     const at = (s: Side): SnapshotSheet[Side] => {
       const copy = { ...sheet[side] };
-      if (short(s)) delete copy.note;
+      if (short(s) || s !== side) delete copy.note;
       return copy;
     };
     const drawn = this.drawAt(owner, { ...sheet, front: at("front"), back: at("back") }, side, row, item, Infinity);
-    if (drawn && note && SIDES.some(short)) this.drawAt(owner, { ...sheet, front: sheet[side], back: sheet[side] }, side, row, item, count);
+    const own = (s: Side): SnapshotSheet[Side] => (s === side ? sheet[side] : at(s));
+    if (drawn && note && short(side)) this.drawAt(owner, { ...sheet, front: own("front"), back: own("back") }, side, row, item, count);
   }
 
   /** `item` at the first `count` places of both sides of `both`, each of them a copy of `side`. Whether it was planned. */

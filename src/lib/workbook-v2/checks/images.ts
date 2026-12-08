@@ -34,23 +34,32 @@ function hasInk({ width, height, low }: PageImage, box: Box, grey = 0): boolean 
   return false;
 }
 
+/** Where a fill does not show its colour: its round corners are paper, and other ink of its region stands on it. */
+interface NotOfFill { corner: (x: number, y: number) => boolean; under: (x: number, y: number) => boolean }
+
 /**
  * Whether a fill is drawn in all of its area and in its colour: a part of it, or a neighbour that shares a corner, is not
- * enough. `skip` holds the pixels that other ink of the region covers (the words on the panel of a note) and the round
- * corners of a fill with a radius: those pixels are not paper of the fill's colour.
+ * enough. The round corners of a fill with a radius are not looked at. Under other ink of the region (the words on the
+ * panel of a note, the digit of a carry box) a pixel may be darker than the fill but never lighter: paper between the
+ * letters shows that the fill is not there.
  */
-function isFilled({ width, low }: PageImage, box: Box, grey: number, skip: (x: number, y: number) => boolean = () => false): boolean {
-  for (let y = box.top; y < box.bottom; y++) for (let x = box.left; x < box.right; x++) if (low[y * width + x] !== grey && !skip(x, y)) return false;
+function isFilled({ width, low }: PageImage, box: Box, grey: number, { corner, under }: NotOfFill = { corner: () => false, under: () => false }): boolean {
+  for (let y = box.top; y < box.bottom; y++) {
+    for (let x = box.left; x < box.right; x++) {
+      const pixel = low[y * width + x];
+      if (pixel !== grey && !corner(x, y) && !(under(x, y) && pixel <= grey)) return false;
+    }
+  }
   return box.right > box.left && box.bottom > box.top;
 }
 
 /** The pixels that a fill does not cover with its colour: its round corners, and the ink of `over` (each rectangle one pixel larger). */
-function notOfFill(fill: Box, radius: number, over: readonly Rect[]): (x: number, y: number) => boolean {
+function notOfFill(fill: Box, radius: number, over: readonly Rect[]): NotOfFill {
   const r = Math.ceil(radius * SCALE) + 1;
   const boxes = over.map(inner).map((b) => ({ left: b.left - 1, top: b.top - 1, right: b.right + 1, bottom: b.bottom + 1 }));
-  return (x, y) => {
-    const nearX = x < fill.left + r || x >= fill.right - r, nearY = y < fill.top + r || y >= fill.bottom - r;
-    return (radius > 0 && nearX && nearY) || boxes.some((b) => x >= b.left && x < b.right && y >= b.top && y < b.bottom);
+  return {
+    corner: (x, y) => radius > 0 && (x < fill.left + r || x >= fill.right - r) && (y < fill.top + r || y >= fill.bottom - r),
+    under: (x, y) => boxes.some((b) => x >= b.left && x < b.right && y >= b.top && y < b.bottom),
   };
 }
 
@@ -62,6 +71,29 @@ function isWholeLine(image: PageImage, box: Box, grey: number): boolean {
     for (let y = box.top; y < box.bottom; y++) if (!hasInk(image, { ...box, top: y, bottom: y + 1 }, grey)) return false;
   }
   return true;
+}
+
+/**
+ * Whether a dashed line of `grey` is drawn: ink along at least half of its length, and paper between two dashes. Each
+ * side of a carry box is longer than a dash and a gap, so it always shows a gap.
+ */
+function isDashedLine(image: PageImage, box: Box, grey: number): boolean {
+  const along = box.right - box.left > box.bottom - box.top;
+  const [from, to] = along ? [box.left, box.right] : [box.top, box.bottom];
+  let inked = 0;
+  for (let i = from; i < to; i++) if (hasInk(image, along ? { ...box, left: i, right: i + 1 } : { ...box, top: i, bottom: i + 1 }, grey)) inked++;
+  return to > from && inked < to - from && 2 * inked >= to - from;
+}
+
+/** The straight part of each side of a dashed outline: between its round corners, and clear of the line of the sides next to it. */
+function dashedSidesOf({ x, y, w, h }: Rect, line: number, radius: number): Rect[] {
+  const end = Math.max(radius, line) + line;
+  return [
+    { x: x + end, y: y - line / 2, w: w - 2 * end, h: line },
+    { x: x + end, y: y + h - line / 2, w: w - 2 * end, h: line },
+    { x: x - line / 2, y: y + end, w: line, h: h - 2 * end },
+    { x: x + w - line / 2, y: y + end, w: line, h: h - 2 * end },
+  ];
 }
 
 /** The middle of each side of an outline: at its ends the other sides have ink. */
@@ -76,6 +108,7 @@ function sidesOf({ x, y, w, h }: Rect, line: number): Rect[] {
 
 /** `over` is the other ink of the region that stands on a fill. */
 function isDrawn(image: PageImage, ink: Ink, over: readonly Rect[] = []): boolean {
+  if (ink.kind === "outline" && ink.dash) return dashedSidesOf(ink.rect, ink.width, ink.radius ?? 0).every((side) => isDashedLine(image, outer(side), INK_GREYS[ink.color]));
   if (ink.kind === "outline") return sidesOf(ink.rect, ink.width).every((side) => isWholeLine(image, outer(side), INK_GREYS[ink.color]));
   if (ink.kind !== "fill") return hasInk(image, inner(ink.rect), textGrey(ink) ?? 0);
   const box = inner(ink.rect);

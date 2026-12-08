@@ -30,6 +30,7 @@ import { canonicalJson, sha256 } from "../hash";
 import { rowTexts } from "./row-texts";
 import { STACK_DIGIT_PITCH } from "../type-roles";
 import { STACK } from "../checks/face-print";
+import { checkImages } from "../checks/images";
 
 const isWhole = (page: PageModel) => page.regions.some((r) => r.role === "qr");
 const pagesOf = (drawings: PageModel[][]) => drawings.flat();
@@ -151,12 +152,13 @@ describe("a side with fewer questions than places, and a note", () => {
 
   it("still puts the note in the drawing at every place when the side fills every place", async () => {
     // A side of 8 stacks prints its note under the last place of the template: that drawing is the page of the side, and its
-    // note does not fit above the QR code there. Each row of the front is refused with it, on both sides of the drawing.
+    // note does not fit above the QR code there. Each row of the front is refused with it on the front of the drawing; a
+    // note prints only on its own side, so the back of the drawing has the questions and no note.
     const full = structuredClone(rawSnapshot);
     Object.assign(full.sheets[0].front, { note: { text: "Write the carry above the tens." } });
     const { problems } = await checkBank(full, fakeRenderer(), { seeds: 1 });
     for (const row of ["no-carry", "one-carry"]) {
-      expect(problems.filter((p) => p.includes(`front side, row "${row}"`) && /"note" .* must be above the QR code/.test(p))).toHaveLength(2);
+      expect(problems.filter((p) => p.includes(`front side, row "${row}"`) && /"note" .* must be above the QR code/.test(p))).toHaveLength(1);
     }
   });
 });
@@ -586,12 +588,14 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
 
   it("finds the ink of carry places, carry boxes and a worked pair, each fill under its own border and rule", async () => {
     // Before engine s30, a fill was only drawn when no other ink but text stood on it: the grey border of a carry place and
-    // the rule of a stack of a worked pair made the image check say that its fill had no ink.
+    // the rule of a stack of a worked pair made the image check say that its fill had no ink. The note after row 1 moves
+    // row 3 beside the QR code (beside-frame.ts), and the dashed borders are read back from the image and the PDF.
     const input = exampleSheetInput();
     const snapshot = input.snapshot as typeof rawSnapshot;
-    const front = snapshot.sheets[0].front as { rows: { limits: unknown }[]; method?: string };
+    const front = snapshot.sheets[0].front as { rows: { limits: unknown }[]; method?: string; note?: unknown };
     for (const row of front.rows) row.limits = structuredClone(snapshot.sheets[0].front.rows[1].limits);
     front.method = "Multiply the ones, then the tens, and add the carry.";
+    front.note = { text: "Write the carry in its place above the tens.", afterRow: 1 };
     for (const row of snapshot.sheets[0].back.rows) row.items = 3;
     Object.assign(snapshot.sheets[0].back, { note: { text: "Two times a number is that number added to itself.", pair: PAIR } });
     const real = await typst();
@@ -601,6 +605,24 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     const fills = (role: string) => drawn.flatMap((p) => p.regions.filter((r) => r.role === role).flatMap((r) => r.ink.filter((i) => i.kind === "fill")));
     expect(fills("carry").length).toBeGreaterThan(0);
     expect(fills("note").some((i) => i.color === "black")).toBe(true);
+    expect(drawn.some((p) => p.regions.some((r) => r.role === "slot" && r.rect.y + r.rect.h > 700))).toBe(true);
+  });
+
+  it("finds a grey carry box of step 2 that Typst draws with its digit and its border and no grey", async () => {
+    // Disproved if the image check passes a page whose Typst image has no grey under the "+" carry of step 2: the digit and
+    // the border cover the box, and only the paper between the strokes of the digit shows that the grey is not there.
+    const input = exampleSheetInput();
+    const front = (input.snapshot as typeof rawSnapshot).sheets[0].front as { rows: { limits: unknown }[] };
+    for (const row of front.rows) row.limits = structuredClone(front.rows[1].limits);
+    const plan = planBook(input);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const [page] = plan.pages;
+    const grey = (ink: PageModel["regions"][number]["ink"][number]) => ink.kind === "fill" && ink.color === "note-grey";
+    expect(page.regions.some((r) => r.role === "example" && r.ink.some(grey))).toBe(true);
+    const noGrey = { ...page, regions: page.regions.map((r) => (r.role === "example" ? { ...r, ink: r.ink.filter((i) => !grey(i)) } : r)) };
+    const [drawn, missing] = await (await typst()).images([page, noGrey]);
+    expect(checkImages([page], [drawn])).toEqual([]);
+    expect(checkImages([page], [missing])).toEqual([expect.stringMatching(/the image has no ink for a part of "example"\.$/)]);
   });
 
   it("a level with the fifteen templates of the example levels has no problem", async () => {

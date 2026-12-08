@@ -5,7 +5,7 @@ import { notationText, type Notation } from "../notation";
 import { checkPdf } from "../testing/drawn-checks";
 import { fillOf, mathGlyphOf, pagesPdf, pdfFile, pdfPageOf, type FakePage } from "../testing/fake-pdf";
 import { reportedTexts } from "../testing/fake-typesetter";
-import { divisionBook, exampleSheetBook, factsBook, goodPages } from "../testing/sample";
+import { divisionBook, exampleSheetBook, exampleSheetInput, factsBook, goodPages } from "../testing/sample";
 import { planBook } from "../build/build-book";
 import carrySnapshot from "../fixtures/snapshot.json";
 import carryRequest from "../fixtures/book.json";
@@ -31,6 +31,46 @@ const edit = (sign: string, from: string | RegExp, to: string) => (page: FakePag
   if (changed === page.commands[i]) throw new Error("no change");
   page.commands[i] = changed;
 };
+
+// The carry boxes of a worked example and the carry places have dashed borders (engine s30): each dash and each gap of
+// the print rules, starting at the start of the path, as Typst writes them ("[4.5 2.25]0 d").
+describe("the dashed borders of a carry page in the PDF", () => {
+  const carryFront = ((): PageModel => {
+    const input = exampleSheetInput();
+    const sheetFront = (input.snapshot as typeof carrySnapshot).sheets[0].front as { rows: { limits: unknown }[] };
+    for (const row of sheetFront.rows) row.limits = structuredClone(sheetFront.rows[1].limits);
+    const plan = planBook(input);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    return plan.pages[0];
+  })();
+  const dashed = carryFront.regions.flatMap((r) => r.ink).filter((i) => i.kind === "outline" && i.dash);
+  const carryProblems = (change: (page: FakePage) => unknown) => {
+    const page = pdfPageOf(carryFront);
+    change(page);
+    return checkPdf([carryFront], reportedTexts([carryFront]), pdfFile([page]));
+  };
+  const dashCommand = (page: FakePage) => page.commands.findIndex((c) => c.includes("]0 d"));
+  const editDash = (to: string) => (page: FakePage) => { page.commands[dashCommand(page)] = page.commands[dashCommand(page)].replace("[4.5 2.25]0 d", to); };
+
+  it("draws the dashes of the model", () => {
+    expect(dashed.length).toBeGreaterThan(0);
+    expect(carryProblems(() => undefined)).toEqual([]);
+  });
+
+  it.each<[string, string, RegExp]>([
+    ["draws a dashed border solid", "", /the PDF draws an outline of 1 at .* and the model has a dashed outline \(4\.5, 2\.25\) of 1 at/],
+    ["draws other dashes", "[3 3]0 d", /the PDF draws a dashed outline \(3, 3\) of 1 at .* and the model has a dashed outline \(4\.5, 2\.25\) of 1 at/],
+    ["moves the start of its dashes", "[4.5 2.25]1 d", /^The PDF moves the start of the dashes of an outline\.$/],
+  ])("%s: the book stops", (_name, to, problem) => expect(carryProblems(editDash(to)).join("\n")).toMatch(problem));
+
+  it("draws a solid border dashed: the book stops", () => {
+    const problem = carryProblems((page) => {
+      const i = page.commands.findIndex((c, n) => n > 0 && c.includes(" w 4 M ") && !c.includes("]0 d"));
+      page.commands[i] = page.commands[i].replace(" w 4 M ", " w 4 M[4.5 2.25]0 d ");
+    });
+    expect(problem.join("\n")).toMatch(/the PDF draws a dashed outline \(4\.5, 2\.25\) of [\d.]+ at .* and the model has an outline of/);
+  });
+});
 
 describe("the PDF of a book", () => {
   it("draws exactly the model", () => {

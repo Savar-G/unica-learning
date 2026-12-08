@@ -139,12 +139,13 @@ function carryOf(steps: readonly Step[], number: number): { place: number; text:
  * stays clear of the step label above it.
  */
 function carryBox(box: Rect, center: number, { text: value, adds }: { text: string; adds: boolean }): Ink[] {
-  const { w, h, top, outline } = E.carry;
+  const { w, h, top, outline, dash } = E.carry;
   const rect = { x: center - w / 2 + outline / 2, y: box.y + top + outline / 2, w: w - outline, h: h - outline };
   const inside = { x: rect.x + outline / 2, y: rect.y + outline / 2, w: rect.w - outline, h: rect.h - outline };
   return [
     ...(adds ? [{ kind: "fill" as const, rect, color: "note-grey", radius: E.radius }] : []),
-    { kind: "outline", rect, color: adds ? "rule-grey" : "black", width: outline, radius: E.radius },
+    // The carry that a step makes is in a white box with a dashed border; the carry that a step adds has a solid one.
+    adds ? { kind: "outline", rect, color: "rule-grey", width: outline, radius: E.radius } : { kind: "outline", rect, color: "black", width: outline, radius: E.radius, dash },
     text(inside, value, ROLE.exampleCarry, "center"),
   ];
 }

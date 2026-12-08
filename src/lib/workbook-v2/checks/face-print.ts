@@ -6,6 +6,7 @@ import { canonicalJson } from "../hash";
 import { notationText } from "../notation";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, tokenRole, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { bottom, EPSILON, near, right } from "./rects";
+import { roleTextWidth } from "../layout/text-width";
 
 const { cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, bracket: BRACKET } = PRINT_RULES;
 
@@ -30,7 +31,8 @@ export const faceBlanks = (face: Face): string[] | null => (face.kind === "colum
 /** One part of a face on the page. A line has no text, an outline is a line round its rectangle with this width, and a flow has tokens. A text, a flow and notation have a role. */
 interface Print { text: string | null; role?: TypeRoleName; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
 export interface Area { answer: Rect; reach: Rect }
-export interface EquationRoom { height: number; align: "center" | "right" | "left" }
+/** `line`: a page of practice facts, which prints each fact in one line (linePrint). */
+export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, role: TypeRoleName, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, role, rect: { x, y, w, h }, align });
@@ -117,6 +119,35 @@ function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, 
   });
 }
 
+/** A whole space of the line of a practice fact: the advance of a digit of the tokens. */
+const SPACE = 0.6 * TYPE_ROLES[ROLE.tokens].size + TYPE_ROLES[ROLE.tokens].tracking;
+
+/**
+ * A practice fact in one line (layout/text-run.ts): its texts stand left-aligned one after the other, each character as
+ * wide as a digit of the tokens, and one space between each two texts. The space is a whole digit wide, or narrower but
+ * at least half of that when the line with whole spaces would come within the equation gap of the reach of its area. The
+ * line ends before that reach. A line has no notation.
+ */
+function linePrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area>, question: Region): Print[] {
+  const printed = question.ink.filter((i) => i.kind === "text" || i.kind === "math");
+  const anchor = tokens.flatMap((t) => ("blank" in t ? [areas.get(t.blank)] : [])).find((a) => a !== undefined);
+  const texts = tokens.flatMap((t) => ("text" in t ? [t.text] : []));
+  const [first, second] = printed;
+  if (!anchor || !first || texts.length !== tokens.filter((t) => !("blank" in t)).length) return [];
+  const advance = (value: string) => [...value].length * SPACE;
+  const width = texts.slice(0, -1).reduce((sum, value) => sum + advance(value), 0) + roleTextWidth(texts[texts.length - 1], tokenRole(texts[texts.length - 1]));
+  const room = anchor.reach.x - first.rect.x;
+  const found = second ? second.rect.x - first.rect.x - advance(texts[0]) : SPACE;
+  const narrow = width + (texts.length - 1) * SPACE > room - PRINT_RULES.equationGap;
+  const space = found >= SPACE / 2 - EPSILON && found < SPACE - EPSILON && narrow && width + (texts.length - 1) * found <= room ? found : SPACE;
+  let x = first.rect.x;
+  return texts.map((value) => {
+    const print = beside(value, tokenRole(value), x, roleTextWidth(value, tokenRole(value)), anchor.answer, "left");
+    x += advance(value) + space;
+    return print;
+  });
+}
+
 /** The terms go down the page in the places of areas. A sequence below another one has a line at its top. */
 function sequencePrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area>, question: Rect, isBelow: boolean): Print[] {
   const at = tokens.findIndex((t) => "blank" in t && areas.has(t.blank));
@@ -198,7 +229,8 @@ function facePrint(face: Face, question: Region, areas: ReadonlyMap<string, Area
   if (face.kind === "fields") return fieldsPrint(face, areas, question.rect, isBelow);
   if (face.kind === "bracket") return bracketPrint(face, areas);
   if (face.kind === "figure") return figurePrint(face, areas, question.rect);
-  return face.kind === "equation" ? equationPrint(face.tokens, areas, question, room) : sequencePrint(face.tokens, areas, question.rect, isBelow);
+  if (face.kind === "equation") return room.line ? linePrint(face.tokens, areas, question) : equationPrint(face.tokens, areas, question, room);
+  return sequencePrint(face.tokens, areas, question.rect, isBelow);
 }
 
 const sameTokens = (a: readonly FlowToken[], b: readonly FlowToken[]): boolean => JSON.stringify(a.map((t) => [t.kind, t.pieces])) === JSON.stringify(b.map((t) => [t.kind, t.pieces]));

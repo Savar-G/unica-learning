@@ -1,10 +1,10 @@
 import fc from "fast-check";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { PRINT_RULES, type PageModel, type RegionRole } from "../contract";
+import { PRINT_RULES, type Ink, type PageModel, type Region, type RegionRole } from "../contract";
 import { qrSquares } from "../layout/qr";
 import { blankPage, drawPage, paint, paintInk, pagePng, pngFile, toPng, type Canvas } from "../testing/raster";
-import { goodPages } from "../testing/sample";
+import { exampleSheetInput, goodPages } from "../testing/sample";
 import { planBook } from "../build/build-book";
 import carryRequest from "../fixtures/book.json";
 import carrySnapshot from "../fixtures/snapshot.json";
@@ -338,4 +338,35 @@ describe("the panel of a note in a page image", () => {
     // The grey of the panel is allowed in the panel only: a patch of it elsewhere on the page is ink the model does not have.
     ["a patch of the panel's grey away from the panel", (c, p) => paint(c, { x: p.x + 40, y: p.y - 60, w: 18, h: 12 }, 245), /the image has the grey 245, which the model does not use/],
   ])("%s stops the book", (_name, change, problem) => expect(drawn(change)).toMatch(problem));
+});
+
+// The carry boxes of a worked example and the carry places (engine s30): the box of the carry that a step makes and each
+// carry place have a dashed border; the box of the carry that a step adds is grey under its digit, with a solid border.
+describe("the carry boxes in a page image", () => {
+  const page = ((): PageModel => {
+    const input = exampleSheetInput();
+    const sheetFront = (input.snapshot as typeof carrySnapshot).sheets[0].front as { rows: { limits: unknown }[] };
+    for (const row of sheetFront.rows) row.limits = structuredClone(sheetFront.rows[1].limits);
+    const plan = planBook(input);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    return plan.pages[0];
+  })();
+  /** The problems of the page when its image draws `drawn` in place of it. */
+  const check = (drawn: PageModel) => checkImages([page], [toPng(drawPage(drawn))]).join("\n");
+  const changed = (change: (ink: Ink, region: Region) => Ink | null): PageModel => ({ ...page, regions: page.regions.map((r) => ({ ...r, ink: r.ink.flatMap((i) => change(i, r) ?? []) })) });
+  const solid = (role: RegionRole) => changed((i, r) => (r.role === role && i.kind === "outline" && i.dash ? { ...i, dash: undefined } : i));
+
+  it("passes the dashed borders and the grey box as the model has them", () => {
+    expect(page.regions.some((r) => r.role === "carry" && r.ink.some((i) => i.kind === "outline" && i.dash))).toBe(true);
+    expect(page.regions.some((r) => r.role === "example" && r.ink.some((i) => i.kind === "outline" && i.dash))).toBe(true);
+    expect(check(page)).toEqual("");
+  });
+
+  it.each<[string, PageModel, RegExp]>([
+    ["carry places with solid borders", solid("carry"), /the image has no ink for a part of "carry"/],
+    ["a carry box of step 1 with a solid border", solid("example"), /the image has no ink for a part of "example"/],
+    ["carry places with no border", changed((i, r) => (r.role === "carry" && i.kind === "outline" ? null : i)), /the image has no ink for a part of "carry"/],
+    // Its digit and its border cover the whole box but for the paper between the strokes of the digit.
+    ["the grey box of step 2 with its digit and its border and no grey", changed((i, r) => (r.role === "example" && i.kind === "fill" && i.color === "note-grey" ? null : i)), /the image has no ink for a part of "example"/],
+  ])("%s stop the book", (_name, drawn, problem) => expect(check(drawn)).toMatch(problem));
 });

@@ -1,6 +1,6 @@
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
 // level check proves that each question stands in the place that its planned template gives it.
-import { CONTENT_WIDTH, contentLeft, isExampleTemplate, labelInset, isOpenTemplate, isPrintable, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { CONTENT_WIDTH, contentLeft, isExampleTemplate, isPracticeFacts, labelInset, isOpenTemplate, isPrintable, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type AnswerPart, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { faceBlanks, faceText, printProblems, type Area } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
@@ -9,6 +9,7 @@ import { bottom, EPSILON, inside, isBefore, near, outlineLines, overlaps, right 
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
 import { graphInk } from "../layout/graph-ink";
 import { needsLongPrompt } from "../layout/fraction-places";
+import { isAcross, ROWS_BOTTOM } from "../layout/beside-frame";
 import { notationNumbers, notationText, readNotation } from "../notation";
 
 const { spineZone, outerMargin, qrMin, reach: CLEAR, answer: ANSWER } = PRINT_RULES;
@@ -105,6 +106,9 @@ function checkInk(page: PageModel, tell: Tell): void {
         || (region.role === "answer" && ink.kind === "outline" && ink.radius === ROUND_CORNERS.answer);
       if (!allowed) tell(`${regionName(region)} has a round corner, and only a note, a worked example and an answer box have them`);
     }
+    // Only the carry boxes of a worked example and the carry places have dashed outlines, with the dashes of a carry box.
+    const dashed = region.ink.filter((ink) => ink.kind === "outline" && ink.dash !== undefined);
+    if (dashed.some((ink) => (region.role !== "example" && region.role !== "carry") || !isCarryDash(ink))) tell(`${regionName(region)} has a dashed outline, and only the carry boxes of a worked example and the carry places have them, with dashes of ${PRINT_RULES.carry.dash.join(" and ")} points`);
     for (const ink of region.ink) if ((ink.kind === "text" || ink.kind === "flow" || ink.kind === "math") && !isTypeRole(ink.role)) tell(`${regionName(region)} has the text "${textOf(ink)}" in the role "${ink.role}", which is not in the type table`);
     region.ink.forEach((ink, i) => {
       const notation = ink.kind === "math" ? [ink.notation] : ink.kind === "flow" ? ink.tokens.flatMap((token) => token.notation ?? []) : [];
@@ -138,6 +142,19 @@ function isInLine(question: Region, area: Region, withWork: boolean): boolean {
 }
 
 /** Slots, reaches and their parts lie inside each other on purpose; everything else is apart. `stories` are items of word problems. */
+/**
+ * A part of a question may go below the bottom of the rows only where it does not stand over the QR code across the page:
+ * a row that a note moves runs beside the QR code (beside-frame.ts). checkOverlaps keeps it off the QR code with its quiet
+ * zone and off the page number.
+ */
+function checkBelowRows(page: PageModel, tell: Tell): void {
+  const qr = page.regions.find((r) => r.role === "qr");
+  if (!qr) return;
+  for (const region of page.regions) {
+    if (region.item !== null && bottom(region.rect) > ROWS_BOTTOM + EPSILON && isAcross(region.rect, qr.rect)) tell(`${regionName(region)} goes below the bottom of the rows at ${ROWS_BOTTOM} points over the QR code`);
+  }
+}
+
 function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stories: ReadonlySet<string | null>, tell: Tell): void {
   page.regions.forEach((a, i) => {
     for (const b of page.regions.slice(i + 1)) {
@@ -169,7 +186,6 @@ export const footerText = ({ page, attempt }: Pick<PageModel, "page" | "attempt"
 function checkFrame(page: PageModel, tell: Tell): void {
   const slots = page.regions.filter((r) => r.role === "slot");
   const firstSlot = Math.min(...slots.map((s) => s.rect.y));
-  const lastSlot = Math.max(...slots.map((s) => bottom(s.rect)));
   const heading = checkPart(page, "heading", `${page.topicCode} ${page.topicTitle}`, tell);
   const instruction = checkPart(page, "instruction", page.instruction, tell);
   const footer = checkPart(page, "footer", footerText(page), tell);
@@ -181,7 +197,8 @@ function checkFrame(page: PageModel, tell: Tell): void {
     if (instruction.rect.h > ONE_LINE_HEIGHT) tell(`the instruction must be one line in ${place}`);
     if (page.instruction.length > PRINT_RULES.maxInstructionCharacters) tell(`the instruction has ${page.instruction.length} characters and the limit is ${PRINT_RULES.maxInstructionCharacters} in ${place}`);
   }
-  if (footer && footer.rect.y < lastSlot - EPSILON) tell("the footer must be below the questions");
+  // A row that runs beside the QR code may end beside the page number, never over it (beside-frame.ts).
+  if (footer && slots.some((s) => isAcross(s.rect, footer.rect) && footer.rect.y < bottom(s.rect) - EPSILON)) tell("the footer must be below the questions");
   if (page.side === "front" ? page.page % 2 === 0 : page.page % 2 !== 0) tell(`a ${page.side} page must have an ${page.side === "front" ? "odd" : "even"} number`);
 }
 
@@ -258,10 +275,12 @@ function isBelowAnother(page: PageModel, item: BookItem): boolean {
 }
 
 /** The work area of a stack is beside it and of a fixed size. The one of a bracket is below all digits, with room for each line of work. */
-function checkWork(work: Region, { face, answer }: BookItem, question: Region, areas: ReadonlyMap<string, Area>, tell: Tell): void {
+function checkWork(work: Region, { face, answer }: BookItem, question: Region, areas: ReadonlyMap<string, Area>, qr: Rect | undefined, tell: Tell): void {
   const { rect } = work;
   if (face.kind === "column" || face.kind === "story") {
-    const least = face.kind === "column" ? PRINT_RULES.stackWork : PRINT_RULES.storyWork;
+    // The work of a stack in a row that runs beside the QR code below the bottom of the rows is cut at its edge (beside-frame.ts).
+    const cutAtQr = face.kind === "column" && qr !== undefined && bottom(rect) > ROWS_BOTTOM + EPSILON && (near(right(rect), qr.x) || near(rect.x, right(qr)));
+    const least = face.kind === "column" ? { ...PRINT_RULES.stackWork, ...(cutAtQr ? { w: PRINT_RULES.stackWork.besideQr } : {}) } : PRINT_RULES.storyWork;
     if (rect.w < least.w - EPSILON || rect.h < least.h - EPSILON) tell(`${regionName(work)} is ${size(rect.w)} by ${size(rect.h)} points and needs ${least.w} by ${least.h}`);
   }
   // The work of a word problem stands below its text, so that nothing is written over the story.
@@ -376,9 +395,9 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   if (item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }
-  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align })) tell(`question ${item.number} ${problem}`);
+  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, line: isPracticeFacts(page.template) })) tell(`question ${item.number} ${problem}`);
   const work = parts.get("work");
-  if (work) checkWork(work, item, question, areas, tell);
+  if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell);
 }
 
 const QUESTION_ROLES: readonly RegionRole[] = ["slot", "label", "question", "answer", "reach", "work", "graph"];
@@ -495,6 +514,9 @@ function checkNote(page: PageModel, live: Rect, tell: Tell): void {
  * page with an example. It prints squares of the paper of a carry place, each with its grey border on the same square, and
  * at most the one label "← carry". The level check holds each square over the tens of its stack.
  */
+/** Whether an outline has the dashes of a carry box: each dash and each gap as long as the print rules give them. */
+const isCarryDash = (ink: Ink): boolean => ink.kind === "outline" && ink.dash?.length === 2 && ink.dash.every((n, i) => n === PRINT_RULES.carry.dash[i]);
+
 function checkCarry(page: PageModel, tell: Tell): void {
   const regions = page.regions.filter((r) => r.role === "carry");
   if (regions.length > 1) tell(`the page has ${regions.length} regions of carry places and may have one`);
@@ -509,9 +531,9 @@ function checkCarry(page: PageModel, tell: Tell): void {
     const good = squares.length > 0 && squares.length === borders.length && labels.length <= 1
       && squares.length + borders.length + labels.length === region.ink.length
       && squares.every((ink, i) => ink.kind === "fill" && ink.color === "carry-paper" && ink.radius === undefined && isSquare(ink)
-        && borders[i]?.kind === "outline" && borders[i].color === "carry-grey" && borders[i].width === C.outline && borders[i].radius === undefined && sameRect(borders[i].rect, ink.rect))
+        && borders[i]?.kind === "outline" && borders[i].color === "carry-grey" && borders[i].width === C.outline && borders[i].radius === undefined && isCarryDash(borders[i]) && sameRect(borders[i].rect, ink.rect))
       && labels.every((ink) => ink.kind === "text" && ink.text === C.label && ink.role === PRINTED_ROLES.exampleLabel && inside(ink.rect, region.rect));
-    if (!good) tell(`${place} must print only squares of ${C.size} points with the grey of a carry place, each with its grey border, and at most the label "${C.label}"`);
+    if (!good) tell(`${place} must print only squares of ${C.size} points with the grey of a carry place, each with its dashed grey border, and at most the label "${C.label}"`);
   }
 }
 
@@ -563,6 +585,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
   checkColumns(page, onPage, tell);
   checkFactWidth(page, live, onPage.length, tell);
   if (requireFullPage) for (const problem of pageCoverageProblems(page)) tell(problem);
+  checkBelowRows(page, tell);
   checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story").map((i) => i.id)), tell);
   checkIds(page, new Map(onPage.map((i) => [i.id, i])), tell);
   if (onPage.length === 0) tell("the page has no question");

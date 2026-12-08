@@ -873,7 +873,8 @@ describe("the parts of FigJam section 09 (engine s30)", () => {
     const ink = one(front, "example").ink;
     // The border of a carry box stands half its width inside the outer edge of the print rules.
     const boxes = ink.filter((i) => i.kind === "outline" && near(i.rect.w, E.carry.w - E.carry.outline) && near(i.rect.h, E.carry.h - E.carry.outline));
-    expect(boxes.map((b) => b.kind === "outline" && [b.color, b.radius])).toEqual([["black", E.radius], ["rule-grey", E.radius]]);
+    // The carry that a step makes has a dashed border; the grey box of the carry that a step adds has a solid one.
+    expect(boxes.map((b) => b.kind === "outline" && [b.color, b.radius, b.dash])).toEqual([["black", E.radius, E.carry.dash], ["rule-grey", E.radius, undefined]]);
     const [made, added] = boxes;
     expect(ink.some((i) => i.kind === "fill" && i.color === "note-grey" && canonicalJson(i.rect) === canonicalJson(added.rect))).toBe(true);
     const inBox = (box: Rect) => ink.filter((i) => i.kind === "text" && i.role === PRINTED_ROLES.exampleCarry && i.rect.x >= box.x && i.rect.x + i.rect.w <= box.x + box.w).map((i) => i.kind === "text" && i.text);
@@ -893,7 +894,7 @@ describe("the parts of FigJam section 09 (engine s30)", () => {
     expect(squares).toHaveLength(firstRow.length);
     for (const square of squares) {
       expect(square).toMatchObject({ color: "carry-paper", rect: { w: PRINT_RULES.carry.size, h: PRINT_RULES.carry.size } });
-      expect(carry.ink.some((i) => i.kind === "outline" && i.color === "carry-grey" && canonicalJson(i.rect) === canonicalJson(square.rect))).toBe(true);
+      expect(carry.ink.some((i) => i.kind === "outline" && i.color === "carry-grey" && canonicalJson(i.dash) === canonicalJson(PRINT_RULES.carry.dash) && canonicalJson(i.rect) === canonicalJson(square.rect))).toBe(true);
       // Above the first row: never over a question of a lower row.
       expect(square.rect.y + square.rect.h).toBeLessThan(Math.min(...slots.filter((s) => !firstRow.includes(s)).map((s) => s.y)));
     }
@@ -910,7 +911,7 @@ describe("the parts of FigJam section 09 (engine s30)", () => {
     for (const page of goodPages()) expect(regions(page, "carry")).toEqual([]);
   });
 
-  it("is refused by the page rules when a carry place has round corners, has no border, or stands on a page with no example", () => {
+  it("is refused by the page rules when a carry place has round corners, has no border or a solid one, or stands on a page with no example", () => {
     const plan = carrying();
     const [front] = plan.pages;
     const carry = one(front, "carry");
@@ -918,7 +919,12 @@ describe("the parts of FigJam section 09 (engine s30)", () => {
     const square = carry.ink.findIndex((i) => i.kind === "fill");
     expect(withCarry(carry.ink.map((i, k) => (k === square ? { ...i, radius: 3 } : i)))).toMatch(/must print only squares of 18 points with the grey of a carry place/);
     expect(withCarry(carry.ink.filter((i) => i.kind !== "outline"))).toMatch(/must print only squares of 18 points/);
+    expect(withCarry(carry.ink.map((i) => (i.kind === "outline" ? { ...i, dash: undefined } : i)))).toMatch(/each with its dashed grey border/);
+    expect(withCarry(carry.ink.map((i) => (i.kind === "outline" ? { ...i, dash: [3, 3] as const } : i)))).toMatch(/has a dashed outline, and only the carry boxes of a worked example and the carry places have them, with dashes of 4\.5 and 2\.25 points/);
     expect(withCarry(carry.ink, front.regions.filter((r) => r.id !== carry.id && r.role !== "example"))).toMatch(/needs a worked example on its page/);
+    // Only the carry boxes and the carry places are dashed: an answer box with the dashes of a carry box is refused.
+    const answers = front.regions.map((r) => (r.role === "answer" ? { ...r, ink: r.ink.map((i) => (i.kind === "outline" ? { ...i, dash: PRINT_RULES.carry.dash } : i)) } : r));
+    expect(checkPage({ ...front, regions: answers }, plan.items).join("\n")).toMatch(/"answer-1" has a dashed outline/);
   });
 
   it("is refused by the level check when the caption is not the method of the side, or a carry place is over no tens", () => {
