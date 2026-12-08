@@ -483,7 +483,7 @@ export function VoiceBoard({ state, still }: { state: DeskVoiceState; still: boo
         </div>
       </div>
       {exchange && <ExchangeControls key={exchange.turnId} target={exchange} submit={state.exchange} />}
-      {entry && <StepEntry key={entry.turnId} target={entry} submit={state.entry} />}
+      {entry && <StepEntry key={`${entry.turnId}:${JSON.stringify(entry.cell)}`} target={entry} submit={state.entry} />}
     </section>
   );
 }

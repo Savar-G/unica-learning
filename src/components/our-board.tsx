@@ -543,7 +543,7 @@ function LiveBoard({ question, chat, onChange, restore, label, caption, still, d
           {...exchange}
           submit={(target) => tab.current?.owns() ? exchange.submit(target) : Promise.resolve(false)}
         />}
-        {chat?.entry && role === "holder" && lastMaya?.batchId === chat.entry.target.batchId && <StepEntry key={chat.entry.target.turnId} {...chat.entry}
+        {chat?.entry && role === "holder" && lastMaya?.batchId === chat.entry.target.batchId && <StepEntry key={`${chat.entry.target.turnId}:${JSON.stringify(chat.entry.target.cell)}`} {...chat.entry}
           submit={(target, value) => tab.current?.owns() ? chat.entry!.submit(target, value) : Promise.resolve(null)} />}
       </section>
 

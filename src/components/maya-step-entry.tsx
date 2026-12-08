@@ -58,7 +58,7 @@ export function StepEntry({ target, disabled, submit }: StepEntryControl) {
         />
       </label>
       <button type="submit" className="desk-exchange-go" disabled={disabled || busy || !value}>Check</button>
-      {line && <p role="status">{line}</p>}
+      <p role="status">{line ?? ""}</p>
     </form>
   );
 }
