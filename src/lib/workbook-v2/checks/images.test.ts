@@ -354,6 +354,7 @@ describe("the carry boxes in a page image", () => {
   /** The problems of the page when its image draws `drawn` in place of it. */
   const check = (drawn: PageModel) => checkImages([page], [toPng(drawPage(drawn))]).join("\n");
   const changed = (change: (ink: Ink, region: Region) => Ink | null): PageModel => ({ ...page, regions: page.regions.map((r) => ({ ...r, ink: r.ink.flatMap((i) => change(i, r) ?? []) })) });
+  const dashed = (role: RegionRole, dash: readonly [number, number]) => changed((i, r) => (r.role === role && i.kind === "outline" && i.dash ? { ...i, dash } : i));
   const solid = (role: RegionRole) => changed((i, r) => (r.role === role && i.kind === "outline" && i.dash ? { ...i, dash: undefined } : i));
 
   it("passes the dashed borders and the grey box as the model has them", () => {
@@ -365,6 +366,10 @@ describe("the carry boxes in a page image", () => {
   it.each<[string, PageModel, RegExp]>([
     ["carry places with solid borders", solid("carry"), /the image has no ink for a part of "carry"/],
     ["a carry box of step 1 with a solid border", solid("example"), /the image has no ink for a part of "example"/],
+    // The PDF has the dashes of the model; an image with other dashes is found by their lengths.
+    ["carry places with dashes of 4 points and gaps of 2", dashed("carry", [4, 2]), /the image has no ink for a part of "carry"/],
+    ["carry places with dashes of 2.25 points and gaps of 4.5", dashed("carry", [2.25, 4.5]), /the image has no ink for a part of "carry"/],
+    ["a carry box of step 1 with dashes of 4 points and gaps of 2", dashed("example", [4, 2]), /the image has no ink for a part of "example"/],
     ["carry places with no border", changed((i, r) => (r.role === "carry" && i.kind === "outline" ? null : i)), /the image has no ink for a part of "carry"/],
     // Its digit and its border cover the whole box but for the paper between the strokes of the digit.
     ["the grey box of step 2 with its digit and its border and no grey", changed((i, r) => (r.role === "example" && i.kind === "fill" && i.color === "note-grey" ? null : i)), /the image has no ink for a part of "example"/],

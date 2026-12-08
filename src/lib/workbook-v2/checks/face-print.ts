@@ -123,10 +123,11 @@ function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, 
 const SPACE = 0.6 * TYPE_ROLES[ROLE.tokens].size + TYPE_ROLES[ROLE.tokens].tracking;
 
 /**
- * A practice fact in one line (layout/text-run.ts): its texts stand left-aligned one after the other, each character as
- * wide as a digit of the tokens, and one space between each two texts. The space is a whole digit wide, or narrower but
- * at least half of that when the line with whole spaces would come within the equation gap of the reach of its area. The
- * line ends before that reach. A line has no notation.
+ * A practice fact in one line (layout/text-run.ts): its texts stand left-aligned one after the other from the left end of
+ * the question, where the first text cell of its place starts. Each character is as wide as a digit of the tokens, with one
+ * space between each two texts. The space is a whole digit wide, or narrower but at least half of that when the line with
+ * whole spaces would come within the equation gap of the reach of its area. The line ends before that reach. A line has
+ * no notation.
  */
 function linePrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area>, question: Region): Print[] {
   const printed = question.ink.filter((i) => i.kind === "text" || i.kind === "math");
@@ -136,11 +137,12 @@ function linePrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area
   if (!anchor || !first || texts.length !== tokens.filter((t) => !("blank" in t)).length) return [];
   const advance = (value: string) => [...value].length * SPACE;
   const width = texts.slice(0, -1).reduce((sum, value) => sum + advance(value), 0) + roleTextWidth(texts[texts.length - 1], tokenRole(texts[texts.length - 1]));
-  const room = anchor.reach.x - first.rect.x;
-  const found = second ? second.rect.x - first.rect.x - advance(texts[0]) : SPACE;
+  const start = question.rect.x;
+  const room = anchor.reach.x - start;
+  const found = second ? second.rect.x - start - advance(texts[0]) : SPACE;
   const narrow = width + (texts.length - 1) * SPACE > room - PRINT_RULES.equationGap;
   const space = found >= SPACE / 2 - EPSILON && found < SPACE - EPSILON && narrow && width + (texts.length - 1) * found <= room ? found : SPACE;
-  let x = first.rect.x;
+  let x = start;
   return texts.map((value) => {
     const print = beside(value, tokenRole(value), x, roleTextWidth(value, tokenRole(value)), anchor.answer, "left");
     x += advance(value) + space;

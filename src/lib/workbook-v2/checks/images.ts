@@ -28,6 +28,8 @@ const PAPER_WHITE = 255;
 
 /** Each letter and each thin line has a pixel that is at least this much darker than white less its grey, so that a lighter grey in its place is found. */
 const SOLID = 72;
+/** A pixel of a dashed line with less ink than this part of its grey is paper between two dashes. */
+const DASH_PAPER = 0.1;
 
 function hasInk({ width, height, low }: PageImage, box: Box, grey = 0): boolean {
   for (let y = Math.max(0, box.top); y < Math.min(height, box.bottom); y++) for (let x = Math.max(0, box.left); x < Math.min(width, box.right); x++) if (low[y * width + x] < grey + SOLID) return true;
@@ -73,16 +75,51 @@ function isWholeLine(image: PageImage, box: Box, grey: number): boolean {
   return true;
 }
 
+/** How far the length of a dash, and the distance between two dashes, may be from the model in a page image, in pixels. */
+const DASH_ROOM = 0.75;
+
 /**
- * Whether a dashed line of `grey` is drawn: ink along at least half of its length, and paper between two dashes. Each
- * side of a carry box is longer than a dash and a gap, so it always shows a gap.
+ * The dashes of a dashed line of `grey` that an end of the line does not cut, or null when the line has no paper between two
+ * dashes. The length of a dash is its ink, counted with the part of each pixel at its two ends that it covers.
  */
-function isDashedLine(image: PageImage, box: Box, grey: number): boolean {
+function dashesIn({ width, height, low }: PageImage, box: Box, grey: number): { length: number; middle: number }[] | null {
   const along = box.right - box.left > box.bottom - box.top;
   const [from, to] = along ? [box.left, box.right] : [box.top, box.bottom];
-  let inked = 0;
-  for (let i = from; i < to; i++) if (hasInk(image, along ? { ...box, left: i, right: i + 1 } : { ...box, top: i, bottom: i + 1 }, grey)) inked++;
-  return to > from && inked < to - from && 2 * inked >= to - from;
+  // The ink at each pixel of the length, from 0 for paper to 1 for the grey of the line: the darkest pixel across the line.
+  const ink = Array.from({ length: Math.max(0, to - from) }, (_, i) => {
+    let most = 0;
+    for (let across = along ? box.top : box.left; across < (along ? box.bottom : box.right); across++) {
+      const [x, y] = along ? [from + i, across] : [across, from + i];
+      if (x >= 0 && y >= 0 && x < width && y < height) most = Math.max(most, (PAPER_WHITE - low[y * width + x]) / (PAPER_WHITE - grey));
+    }
+    return Math.min(1, most);
+  });
+  const dashes: { length: number; middle: number }[] = [];
+  let paper = false;
+  for (let i = 0; i < ink.length; i++) {
+    if (ink[i] <= DASH_PAPER) { paper = true; continue; }
+    let end = i;
+    while (end < ink.length && ink[end] > DASH_PAPER) end++;
+    // A dash cut by an end of the side is not whole.
+    if (i > 0 && end < ink.length) {
+      const piece = ink.slice(i, end);
+      const length = piece.reduce((sum, v) => sum + v, 0);
+      dashes.push({ length, middle: i + piece.reduce((sum, v, k) => sum + v * (k + 0.5), 0) / length });
+    }
+    i = end - 1;
+  }
+  return paper ? dashes : null;
+}
+
+/**
+ * Whether a dashed outline is drawn with the dashes of the model: paper between two dashes on each side (each side of a
+ * carry box is longer than a dash and a gap), each whole dash as long as `dash`, the middles of two dashes on a side one
+ * dash and one gap apart, and at least one whole dash.
+ */
+function isDashed(image: PageImage, ink: Extract<Ink, { kind: "outline" }>, [dash, gap]: readonly [number, number]): boolean {
+  const sides = dashedSidesOf(ink.rect, ink.width, ink.radius ?? 0).map((side) => dashesIn(image, outer(side), INK_GREYS[ink.color]));
+  const near = (found: number, wanted: number) => Math.abs(found - wanted * SCALE) <= DASH_ROOM;
+  return sides.every((d) => d !== null) && sides.some((d) => d!.length > 0) && sides.every((d) => d!.every((one, k) => near(one.length, dash) && (k === 0 || near(one.middle - d![k - 1].middle, dash + gap))));
 }
 
 /** The straight part of each side of a dashed outline: between its round corners, and clear of the line of the sides next to it. */
@@ -108,7 +145,7 @@ function sidesOf({ x, y, w, h }: Rect, line: number): Rect[] {
 
 /** `over` is the other ink of the region that stands on a fill. */
 function isDrawn(image: PageImage, ink: Ink, over: readonly Rect[] = []): boolean {
-  if (ink.kind === "outline" && ink.dash) return dashedSidesOf(ink.rect, ink.width, ink.radius ?? 0).every((side) => isDashedLine(image, outer(side), INK_GREYS[ink.color]));
+  if (ink.kind === "outline" && ink.dash) return isDashed(image, ink, ink.dash);
   if (ink.kind === "outline") return sidesOf(ink.rect, ink.width).every((side) => isWholeLine(image, outer(side), INK_GREYS[ink.color]));
   if (ink.kind !== "fill") return hasInk(image, inner(ink.rect), textGrey(ink) ?? 0);
   const box = inner(ink.rect);
