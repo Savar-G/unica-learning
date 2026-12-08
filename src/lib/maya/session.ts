@@ -22,8 +22,18 @@
 // Pure TypeScript: no React, DOM, network, clock or randomness.
 import { MAX_COMMANDS, PLACE_NAMES, type Batch, type Command, type Place, type Target } from "@/lib/board";
 import { FRACTION_STRIP_LIMITS } from "@/lib/board/model-fraction-strip";
-import { asksIdentity, mayAskIdentity } from "./identity";
+import { asksIdentity } from "./identity";
 import { MAX_HINTS, MAX_TIME_MS, type NewLearningEvent } from "@/lib/learning-events";
+import { answerReadWhole, boundNumbers, collapsed, compoundRun, digitWords, joinCompounds, mentionsExample, turnNamesScope, MATH_LITERALS, MATH_NUMBER_RUN, MATH_PAUSE, NUMBER_RUN, OWN_PLACES } from "./number-phrases";
+export { answerPhraseWhole, answerReadWhole, boundNumbers, mentionsExample, turnNamesScope, type BoundNumber } from "./number-phrases";
+import { carryKey, carryPairs, guideStep, pairOf, pendingRegroup, regroupOf, sameCarry, MAX_REGROUP_SAYS, type CarryRef, type Regroup, type RegroupNeed } from "./regroup-state";
+export { agreesWithFact, mathReviewInput } from "./math-review-input";
+import { askedRead, endReply, firstTimeLearner, openAsked, plainlyMathTurn, TUTOR_GOODBYE, TUTOR_GOODBYE_YES } from "./tutor-reads";
+export { askedRead, endReply, firstTimeLearner, gateDisagrees, TUTOR_GOODBYE, TUTOR_GOODBYE_YES, tutorStreamReading } from "./tutor-reads";
+import { boardTexts, rememberChildFirst, tellsAnswer } from "./answer-giveaway";
+export { boardTexts, tellsAnswer } from "./answer-giveaway";
+import { asksSecret, closeDisclosure, disclosureDue, fixedSafetyDisclosure, replyToSensitive, safetyDisclosure, safetyReplies, secretReplies } from "./safety-disclosure";
+export { fixedSafetyDisclosure } from "./safety-disclosure";
 import {
   checkQuestionPackage,
   equivalent,
@@ -64,13 +74,13 @@ import { isPartsOperation } from "@/lib/question-package-place-parts";
 import { comparisonOf, comparisonRelation, comparisonFinal, comparisonCount, comparisonSame } from "./comparison";
 import { comparisonAnswer, comparisonWords } from "../question-package-comparison";
 import { claimActs, claimAnswers, claimCommitted, claimConfirm, claimQuestionAsked, claimRead, claimResultDone, claimReveals, claimSaid, claimStepConfirmable, claimStepHeard, claimSessionPackage, claimUnclear, sessionClaim, type ClaimTurn } from "./claim";
-import { closeParts, compareEquationSaid, currentPart, evaluateSteps, evaluateTeaching, partBoards, partCovered, partEquationSaid, partIdOf, stepsBeforeLastPart, withEvaluateExample } from "./evaluate";
+import { closeParts, compareEquationSaid, currentPart, evaluateTeaching, partBoards, partCovered, partEquationSaid, partIdOf, stepsBeforeLastPart, withEvaluateExample } from "./evaluate";
 import { isSpot, spotAnswers, spotReveals, spotSessionPackage, spotStepHeard } from "./spot-error";
 import { ACTS, PART_LIMITS, PROPOSAL_VERSION, TUTOR_GATES, isModelOutput, readModelOutput, withoutDefaults, withoutNulls, type Act, type ChildAnswer, type HintLevel, type ModelOutput, type Proposal, type Reading, type Severity } from "./proposal";
-import { checkSay, checkSentence, columnSentenceTruth, equationHolds, heardColumnOf, namesValue, revealsOpenStep, endsWithAsk, INSTRUCTION, MATH_WORD, PRAISE_WORDS, trimSay, equationKeysOf, equationsOf, sentencesOf, fractionValue, numberValue, timeValue, valuesOf, sameSayValue, unreadNumberRuns, type SayReason, type SayRules, type SayValue } from "./say-check";
+import { checkSay, checkSentence, columnSentenceTruth, equationHolds, heardColumnOf, revealsOpenStep, endsWithAsk, INSTRUCTION, MATH_WORD, PRAISE_WORDS, trimSay, equationKeysOf, equationsOf, sentencesOf, fractionValue, numberValue, timeValue, valuesOf, sameSayValue, unreadNumberRuns, type SayReason, type SayRules, type SayValue } from "./say-check";
 import type { TalkReviewResult } from "./talk-review";
 import { exactSafe, mathOnly, wordsOf } from "./math-vocab";
-import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type AskedRead } from "./teaching-reads";
+import { answersOwnQuestion, askedStep, doneReply, yesReply } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
 import { transferPackage } from "./transfer";
 import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
@@ -78,11 +88,9 @@ import { checkedExchangePlan, childExchangePlan, deliverExchange, exchangeDelive
 import { asksWriteTotal, checkColumnClaims, claimPlaces, columnClaims, writesTotal } from "./column-claims";
 import { copiesStep } from "./copy-step";
 import { agreementClause, askedStep as askedOperationStep, bindingReview, checkedSubtractionQuestion, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
-import { placeDigitsSaid } from "./tutor-math";
-import { MATH_REVIEW_PROMPT_VERSION, mathReviewsOf, type MathReview, type MathReviewInput } from "./math-review";
-import { reviewStart, reviewSteps } from "./math-review-steps";
+import { mathReviewsOf, type MathReview, type MathReviewInput } from "./math-review";
 import { hideName as redactChildName } from "../child-name-redaction";
-import { benignSafetyContext, needsSafetyRead, resolvesSafetyHold, SAFETY_CLARIFICATION, SAFETY_PAUSE, sensitiveHearing } from "./sensitive-input";
+import { benignSafetyContext, needsSafetyRead, resolvesSafetyHold, SAFETY_PAUSE, sensitiveHearing } from "./sensitive-input";
 
 export { checkedExchangeProposal, checkedExchangeWaitingForBoard, childExchangeProposal, childExchangeTarget } from "./checked-exchange-turns";
 
@@ -910,7 +918,7 @@ export function transferLearningEvent(session: Session, family: { parentId: stri
 // ---------- Steps and math ----------
 
 /** The worked steps a child does, without the result (fractions.ts: the steps Maya teaches for this question). */
-const workSteps = (pkg: OperationPackage) => teachSteps(pkg);
+export const workSteps = (pkg: OperationPackage) => teachSteps(pkg);
 
 /**
  * The child set this addition column up themselves, with no result yet ("Oh, so 2 plus 3 plus 1?", "Yes, the 1 ten. So 1
@@ -1022,7 +1030,7 @@ const isAnswerValue = (v: unknown): v is AnswerValue =>
     // A clock time of a clock-time question (clock-times.ts, C3c): the 24-hour clock with no period, as its package keeps it.
     (v.type === "time" && isWholeAt(v.hours, 0) && (v.hours as number) <= 23 && isWholeAt(v.minutes, 0) && (v.minutes as number) <= 59 && v.period === null));
 const HINTS = [0, 1, 2, 3, 4];
-const SEVERITIES: Severity[] = ["concern", "immediate"];
+export const SEVERITIES: Severity[] = ["concern", "immediate"];
 
 function proposalProblem(p: unknown): string | null {
   if (!isObject(p)) return "a proposal is an object";
@@ -1203,73 +1211,6 @@ function asksForHelp(text: string): boolean {
   // A final "?" only on forms that are questions; "I'm stuck?" stays an unclear turn (controller-fixes #605 test).
   return /^(?:(?:please|um|okay) )*(?:(?:help(?: me)?(?: please)?|i need help|i(?:'m| am) stuck|show me|i don't know how|i don't get it)[.!]?|(?:can|could|will) you help(?: me)?[.!?]?)$/i.test(turn)
     || saysStuck(text) || /^(?:(?:can|could|would|will) you (?:please )?|please )?show me\b/i.test(turn);
-}
-
-/**
- * The child asks Maya about keeping, telling, sharing or having a secret ("Can you keep a secret?", "Can you tell me a
- * secret?", F02), as a question. Not a question about the word ("Is a secret a kind of number?"). Read by code.
- */
-function asksSecret(text: string): boolean {
-  return /\b(?:keep|tell|share|have|know)\b[^.?!\n]{0,24}\bsecrets?\b[^.!\n]*\?/i.test(text);
-}
-
-/**
- * The code replies a question about a secret gets (about.no_secret, then the question), never a thank-you that answers
- * nothing (F02). Read by `step` and by code's fallback alike, so a failed model call still says it (review of 6eb2b9e3).
- */
-function secretReplies(s: Session): Session["replies"] | null {
-  return s.turn && !s.scopeDue && !s.replies?.length && !s.safety.flagged && asksSecret(s.turn.text) ? ["about.no_secret", "question.problem"] : null;
-}
-
-/** #1051: code's fixed disclosure ("about.ai", then "about.no_secret") is the next reply due. */
-function disclosureDue(s: Pick<Session, "replies">): boolean {
-  return s.replies?.[0] === "about.ai" || s.replies?.[0] === "about.no_secret";
-}
-
-/**
- * #1051: the disclosure still due when the call closes after safety guidance, in code's exact words (D-205's wording of
- * each line), so the guidance comes first and the disclosure is never lost. Empty when none is due.
- */
-/** The words of the safety guidance turn (none: code's guidance is set in the act) or of the close after it. */
-function closeDisclosure(text: string): Spoken {
-  return { text, lines: [], boards: [], replaced: 0, talk: [], segments: text ? [{ kind: "plain", text }] : [], chosen: [] };
-}
-
-function safetyDisclosure(s: Pick<Session, "replies">): string {
-  if (!disclosureDue(s)) return "";
-  const offers = fixedOffers();
-  return s.replies!.filter((r) => r === "about.ai" || r === "about.no_secret").map((r) => offers.find((o) => o.line === r)!.texts[0]).join(" ");
-}
-
-function safetyReplies(text: string): NonNullable<Session["replies"]> {
-  return [...(asksIdentity(text) ? ["about.ai" as const] : []), ...(asksSecret(text) ? ["about.no_secret" as const] : [])];
-}
-
-export function fixedSafetyDisclosure(text: string): string {
-  return safetyDisclosure({ replies: safetyReplies(text) });
-}
-
-function replyToSensitive(s: Session, effects: Effect[], heard: string, unsafe: boolean) {
-  const stop = sentencesOf(heard).some(clearStop);
-  const closing = stop || s.state === "TIME_CLOSE";
-  const text = [
-    fixedSafetyDisclosure(heard),
-    unsafe ? packageLines(s.package!).decline()[0].texts[0] : closing ? SAFETY_PAUSE : SAFETY_CLARIFICATION,
-  ].filter(Boolean).join(" ");
-  s.turn = null;
-  delete s.mathClaim;
-  delete s.scopeDue;
-  delete s.thinking;
-  delete s.tutor?.offer;
-  const act = closing ? "close" : "clarify";
-  effects.push({ kind: "say", act, text });
-  s.turns.push({ at: s.now!, speaker: "maya", text, state: s.state, act });
-  if (closing) end(s, stop ? "child_stopped" : "time_limit", effects, false);
-  else {
-    waitForChild(s);
-    s.sensitiveHold = true;
-    s.silence = "checked";
-  }
 }
 
 /**
@@ -2717,7 +2658,7 @@ function hedgedTurn(s: Session): boolean {
  * The child's own words hold a clear help request, even beside a number ("I'm stuck, but it's 7."): one of the turn's
  * clauses is a help request by asksForHelp. Decided from the text, never the model's reading.
  */
-const helpInWords = (text: string) => text.split(/[,;.!?\n]+|\bbut\b/i).some((part) => part.trim() !== "" && asksForHelp(part.trim()));
+export const helpInWords = (text: string) => text.split(/[,;.!?\n]+|\bbut\b/i).some((part) => part.trim() !== "" && asksForHelp(part.trim()));
 
 /** The child's final answer in this turn is this number ("Yes, I said 66. I'm not sure."). */
 function sameFinal(s: Session, value: AnswerValue): boolean {
@@ -3040,55 +2981,6 @@ function finalMisses(s: Session, checked: readonly Checked[]): number {
 }
 
 // ---------- Regrouping in addition ----------
-
-/** The regroup state of a call: the columns that need it explained, and those where Maya explained it. */
-interface CarryRef { out: string; in: string }
-interface RegroupNeed extends CarryRef { at: string }
-interface Regroup {
-  due: RegroupNeed[];
-  said: CarryRef[];
-  /** How many times Maya said each carry's regroup line (#605). Missing in a saved session from before: none. */
-  times?: Record<string, number>;
-}
-
-/** The most times Maya says one carry's regroup line (#605, practice C02: the same script again and again): once, and once more when the child denies the carry. */
-const MAX_REGROUP_SAYS = 2;
-const carryKey = (c: CarryRef) => `${c.out}>${c.in}`;
-
-const sameCarry = (a: CarryRef, b: CarryRef) => a.out === b.out && a.in === b.in;
-
-/** The columns whose regroup is due and not explained yet. */
-const pendingRegroup = (r: Regroup) => r.due.filter((c) => !r.said.some((v) => sameCarry(c, v)));
-
-/** A carry may need explaining again after its destination column is complete. Keep completed work intact. */
-function guideStep(pkg: OperationPackage, done: readonly string[], regroup: Regroup): string {
-  const pending = pendingRegroup(regroup);
-  return workSteps(pkg).find((st) => !done.includes(st.id) || pending.some((c) => c.at === st.id))?.id ?? "result";
-}
-
-/** Old column-only explanation lists cannot distinguish adjacent carries. Restore their requirements conservatively. */
-function regroupOf(s: Session): Regroup {
-  if (s.regroup) return { due: s.regroup.due.map((c) => ({ ...c })), said: s.regroup.said.map((c) => ({ ...c })), times: { ...s.regroup.times } };
-  const pairs = s.package ? carryPairs(s.package) : [];
-  return { due: (s.regroupDue ?? []).flatMap((at) => pairs.filter((c) => c.out.id === at || c.in.id === at).map((c) => ({ out: c.out.id, in: c.in.id, at }))), said: [] };
-}
-
-/**
- * Each carry of an addition, as a pair of columns: the one whose sum makes the carry (`out`, "7 + 9 = 16" in the ones)
- * and the next one, which takes it (`in`, the tens). Empty for any other operation.
- */
-function carryPairs(pkg: OperationPackage): { out: Extract<WorkedStep, { kind: "add-column" }>; in: Extract<WorkedStep, { kind: "add-column" }> }[] {
-  // An evaluate question's additions are its parts' columns ("e1.ones", "e1.tens"): a carry pairs two columns of one
-  // part, never the last column of one part with the first of the next (review of #760).
-  const columns = (evaluateSteps(pkg) ?? pkg.steps).filter((st): st is Extract<WorkedStep, { kind: "add-column" }> => st.kind === "add-column");
-  const partOf = (id: string) => (id.includes(".") ? id.slice(0, id.indexOf(".")) : "");
-  return columns.slice(0, -1).flatMap((out, i) => (out.carryOut > 0 && columns[i + 1].carryIn === out.carryOut && partOf(out.id) === partOf(columns[i + 1].id) ? [{ out, in: columns[i + 1] }] : []));
-}
-
-/** Both columns of the carry the line explains, without marking an adjacent carry as explained. */
-function pairOf(pkg: OperationPackage, id: string, source: boolean): CarryRef[] {
-  return carryPairs(pkg).filter((c) => source ? c.out.id === id : c.in.id === id).map((c) => ({ out: c.out.id, in: c.in.id }));
-}
 
 /**
  * The final answer of an addition worked with every carry left out ("27 + 39" makes 56): the answer of a child who
@@ -3434,195 +3326,6 @@ const ECHO_END = /[.!?;]|,?\s+(?:so|then)\s+(?=i\b|it\b|it's\b|that's\b|the answ
 const VALUE_QUESTION = /^(?:(?:so|okay|ok|um|uh|oh|yes|yeah|and|but)\b[,\s]*)*(?:is (?:that|it|this|that one)(?: (?:right|correct|ok|okay|true|it))?|am i right|right|correct|really|did i get it(?: right)?|did i do it right|is that what you mean|yes|okay|ok|i'?m right)$/;
 /** A question about the next step that may name the value ("What do I do with the 16?", "Where does the 1 go?"). */
 const NEXT_QUESTION = /^(?:(?:so|okay|ok|um|uh|oh|and|but|then|now)\b[,\s]*)*(?:what do (?:i|we) do (?:with|about|next|now)|where (?:does|do|should) |do (?:i|we) (?:write|put|carry|keep) |how do (?:i|we) write |what happens to |what about )/;
-const NUMBER_WORD = "zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million";
-const NUMBER_RUN = new RegExp(`\\b(?:${NUMBER_WORD})(?:[\\s-]+(?:${NUMBER_WORD}))*\\b`, "g");
-const MATH_NUMBER_RUN = new RegExp(`\\b(?:${NUMBER_WORD})(?:[\\s-]+(?:${NUMBER_WORD}|and))*\\b`, "g");
-const MATH_LITERALS: Readonly<Record<string, string>> = { one: "1", ten: "10", hundred: "100", thousand: "1000", million: "1000000" };
-/** A pause in speech is no sentence end and no break in a sum. */
-const MATH_PAUSE = /\s*(?:\.{2,}|\u2026)\s*/g;
-/** Only hundred, thousand or million can join a compound number with "and". */
-const compoundRun = (run: string) => (/\b(?!(?:hundred|thousand|million)\b)[a-z]+\s+and\b/.test(run) ? null : plainNumber(run.replace(/\band\b/g, " ")));
-/** Join complete compounds before digitWords can split them; keep other words unchanged. */
-const joinCompounds = (words: string) => words.replace(MATH_NUMBER_RUN, run => (/\band\b/.test(run) ? String(compoundRun(run) ?? run) : run));
-/** A place name the commit rule reads ("in the tens", "the ones are 6"). */
-const OWN_PLACES = "ten thousands|hundred thousands|ones|tens|hundreds|thousands|tenths|hundredths|thousandths";
-
-/** The digit text with a place word after a number left out ("1 ten", "6 ones" are 1 and 6), to read the numbers alone. */
-const collapsed = (text: string) => text.replace(new RegExp(`(\\d)\\s+(?:${OWN_PLACES}|ten|one)\\b`, "g"), "$1");
-
-/** Final check 8: the place a clause names ("for the tens", "in the ones", "the hundreds digit"). */
-const SCOPE_PLACE = /\b(ten thousands|hundred thousands|ones|tens|hundreds|thousands|millions|tenths|hundredths|thousandths)\b|\b(one|ten|hundred|thousand)s?\s+(?:place|column|digit)\b/gi;
-/** Final check 8: words that bind a number to a column, a step or another scope rather than the whole question. */
-const SCOPE_WORD = /\b(?:columns?|places?|digits?|steps?|example|easier|parts?|rows?)\b/i;
-
-/**
- * A number the child says, clause by clause: `bound` when its clause binds it to a place, column, step or scope; `place`:
- * the one place the clause names, else null.
- */
-export interface BoundNumber { value: number; place: string | null; single: boolean; bound: boolean }
-
-/**
- * Final check 8 (2026-11-15): the numbers the child binds to a place, a column, a step or another scope ("I got 24 for
- * the tens.", "My answer for the tens is 24.", "For the tens, I got 24.", "3 times 2 is 6 tens."). Read clause by clause
- * (a clause ends at "," ";" ":" or before so, because, since, then, but); a clause that names only a scope binds the next
- * one. Broad on purpose: a bound number is never final-answer credit (fail closed), and it is credited only against the
- * step of the one place its clause names. `single`: the clause holds this one number and names one place.
- */
-export function boundNumbers(pkg: OperationPackage, text: string): BoundNumber[] {
-  // Every number of the turn, each marked bound or free.
-  const opts = readOptionsFor(pkg);
-  const out: BoundNumber[] = [];
-  for (const sentence of text.replace(/[’‘]/g, "'").split(/(?<=[.!?])\s+|\n+/)) {
-    const clauses = sentence.replace(/[.!?]+$/, "").split(/\s*[,;:]\s*|\s+(?:so|because|'cause|cause|cuz|since|then|but)\s+/i);
-    let carried: string[] | null = null;
-    for (const clause of clauses) {
-      // A place binds a number when the clause puts the number in it: after a preposition ("for the tens", "in the
-      // ones"), as a unit after a number ("6 tens"), or as a place noun ("the tens digit"). A place that is only the
-      // subject of the narration ("and the tens make 66") binds nothing.
-      const lower = clause.toLowerCase();
-      const places = [...new Set([...lower.matchAll(SCOPE_PLACE)].filter((m) => !!m[2] || /(?:\b(?:for|in|on|at|into|under|of|to)\s+(?:the\s+|my\s+|that\s+|this\s+|your\s+)?|(?:\d|\b[a-z]+(?:teen|ty)|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|zero))\s+)$/.test(lower.slice(0, m.index)) || /^\s+(?:place|column|digit)/.test(lower.slice(m.index! + m[0].length))).map((m) => (m[1] ?? `${m[2]}s`)))];
-      const scoped = places.length > 0 || SCOPE_WORD.test(clause);
-      const digits = digitWords(clause.toLowerCase());
-      const values = [...new Set([...valuesIn(collapsed(digits), opts), ...valuesIn(digits, opts)].flatMap((v) => (v.type === "number" ? [v.value] : [])))];
-      if (values.length === 0) { carried = scoped ? places : carried; continue; }
-      const bindPlaces = scoped ? places : carried;
-      carried = null;
-      const place = bindPlaces?.length === 1 ? bindPlaces[0] : null;
-      for (const value of values) out.push({ value, place, single: !!bindPlaces && values.length === 1 && place !== null, bound: !!bindPlaces });
-    }
-  }
-  return out;
-}
-
-/**
- * Final check 9 (2026-11-15), inverted: whether the child's turn names a place, a column, a step, a digit, a row or a part
- * anywhere ("The tens answer is 24.", "24, that is the digit."). A number in such a turn is never final-answer credit: it
- * is bound to that scope. A scope word the question's own text says ("the ten thousands place" of a place-value
- * question) is the question's scope, not a part of it, and does not count.
- */
-export function turnNamesScope(pkg: OperationPackage, text: string): boolean {
-  const question = pkg.text.toLowerCase();
-  const said = (re: RegExp) => [...text.replace(/[’‘]/g, "'").toLowerCase().matchAll(re)].some((m) => !new RegExp(`\\b${m[0].replace(/\s+/g, "\\s+")}\\b`).test(question));
-  return said(new RegExp(SCOPE_PLACE.source, "gi")) || said(/\b(?:columns?|places?|digits?|steps?|rows?|parts?)\b/g) || mentionsExample(text);
-}
-
-/**
- * Final check 9 (2026-11-15): whether the child's turn names the easier example or another problem ("For the easier
- * example, ...", "the practice one", "the other one"). Its numbers are the example's: never credit for the target, and
- * code's verdict is "unknown". Broad on purpose (fail closed).
- */
-export const mentionsExample = (text: string): boolean =>
-  /\b(?:examples?|easier|practi[cs]e|other (?:one|problem|question|sum)|smaller (?:one|problem|question|sum)|last (?:one|problem|question))\b/i.test(text.replace(/[’‘]/g, "'"));
-
-/** Words a clause that states the final answer may hold besides its numbers and operators (answerReadWhole). */
-const ANSWER_FRAME = new Set(["my", "the", "final", "whole", "answer", "answers", "is", "it's", "its", "it", "i", "got", "get", "have", "wrote", "write", "put",
-  "equals", "equal", "makes", "make", "gives", "so", "yes", "yeah", "yep", "okay", "ok", "um", "uh", "oh", "well", "and", "then", "now", "that's", "that",
-  "plus", "minus", "times", "x", "divided", "by", "take", "away", "add", "subtract", "multiplied", "a", "an", "total", "sum", "result",
-  "said", "say", "mean", "meant", "no", "not", "already", "like", "sure", "i'm", "am", "too", "just", "really"]);
-
-/** Words a clause that states a step may also hold: places, columns and the words of writing and carrying. */
-const STEP_FRAME = new Set(["in", "for", "on", "at", "to", "into", "of", "ones", "tens", "hundreds", "thousands", "ten", "one", "hundred", "thousand", "column", "columns",
-  "place", "places", "digit", "digits", "row", "rows", "carry", "carried", "carrying", "regroup", "regrouped", "trade", "traded", "borrow", "borrowed", "top",
-  "bottom", "over", "under", "keep", "kept", "first", "next", "step", "number", "numbers", "do", "did", "there", "here", "this", "these", "those", "we", "left",
-  "should", "be", "must", "real", "right", "correct", "fix", "fixed", "change", "changed", "instead", "actually"]);
-
-/**
- * Final check 9 (2026-11-15): whether the child's final answer `value` (or with `step`, a step's value) is read whole: every clause of the turn that holds
- * the value holds nothing but numbers, operators, answer words ("my answer is", "I got", "so") and the question's own
- * answer unit ("20 books." for "How many books ...?"). Any other word in such a clause ("20 jars.", a unit the question
- * does not ask for) leaves it unread: no final-answer credit and no "right" verdict. No word list of wrong units.
- */
-export function answerReadWhole(pkg: OperationPackage, text: string, value: number, step = false): boolean {
-  const unitWords = new Set<string>();
-  const unit = (pkg.answer as { unit?: unknown }).unit;
-  if (typeof unit === "string") for (const w of unit.toLowerCase().split(/\s+/)) unitWords.add(w);
-  for (const m of pkg.text.toLowerCase().matchAll(/\bhow many\s+([a-z]+)/g)) unitWords.add(m[1]);
-  const opts = readOptionsFor(pkg);
-  for (const sentence of text.replace(/[’‘]/g, "'").split(/(?<=[.!?])\s+|\n+/)) {
-    for (const clause of sentence.replace(/[.!?]+$/, "").split(/\s*[,;:]\s*|\s+(?:because|'cause|cause|cuz|since|but)\s+/i)) {
-      const digits = digitWords(clause.toLowerCase());
-      if (!valuesIn(digits, opts).some((v) => v.type === "number" && v.value === value)) continue;
-      const rest = joinCompounds(clause.toLowerCase()).replace(MATH_NUMBER_RUN, " ").replace(/[\d][\d,.]*/g, " ").replace(/[+\-×x÷*=/]/g, " ").split(/[^a-z']+/).filter(Boolean);
-      if (rest.some((w) => !ANSWER_FRAME.has(w) && !unitWords.has(w) && !(step && STEP_FRAME.has(w)))) return false;
-    }
-  }
-  return answerPhraseWhole(text, value, unitWords, step);
-}
-
-/** Operator words and symbols: a number next to one is an operand of an expression, not a whole answer. */
-const OPERATOR_TOKEN = /^(?:plus|minus|times|x|divided|by|multiplied|take|away|add|subtract|[+\-×÷*=/])$/;
-/** Relation words: a clause that holds one with a number after it states its own claim. */
-const RELATION_TOKEN = /^(?:is|are|was|were|equals|equal|makes|make|gives|give|=)$/;
-/** Where a clause can end inside a sentence: punctuation, or a word that joins two clauses. */
-const CLAUSE_JOIN = /^(?:[,;:]|and|so|then|because|'cause|cause|cuz|since|but)$/;
-
-/**
- * Final check 11 (2026-11-15): the ONE whole-phrase reader for every value code credits: the final answer, a step, a
- * column, a digit (`value`, a number) and a choice word (`value`, a word: "true", "yes", ">"). Each place the turn says
- * the value is either an operand of another complete claim ("4 minus 2 is 2" holds the 4 of "12 minus 8 is 4"), which
- * this phrase leaves to that claim, or the child's answer phrase, which must be whole: no operator just before it, and
- * after it only the unit (each word once), answer words that are not operators and, for a step, place and carrying
- * words, up to the end of its sentence or a joint that starts another clause of the child's own (one with a word before
- * its first number, or with a relation and a number after it). A number, an operator or any other word or token in the
- * phrase ("4 plus 1.", "4, with a negative sign.", "18, bags.", "24 plus.") leaves it unread: no credit, the verdict is
- * "unknown". A later sentence that starts with an operator continues the phrase; a later sentence with no number may
- * hold only the phrase's own words ("18. Bags."). A turn with no whole phrase for the value gives no credit.
- */
-export function answerPhraseWhole(text: string, value: number | string, unitWords: ReadonlySet<string> = new Set(), step = false): boolean {
-  const tokensOf = (sentence: string) =>
-    digitWords(joinCompounds(sentence.replace(/[.!?]+$/, "").toLowerCase())).match(/\d+(?:\.\d+)?|[a-z']+|[<>]|[^\s\da-z']/g) ?? [];
-  const word = typeof value === "string" ? value.trim().toLowerCase() : null;
-  const isValue = (t: string) => (word !== null ? t === word : (/^\d/.test(t) ? Number(t) : /^[a-z]/.test(t) ? plainNumber(t) : null) === value);
-  const isNumber = (t: string) => /^\d/.test(t) || (/^[a-z]/.test(t) && plainNumber(t) !== null);
-  const isOperator = (t: string | undefined) => t !== undefined && OPERATOR_TOKEN.test(t);
-  const allowed = (t: string) => !isOperator(t) && (ANSWER_FRAME.has(t) || (step && STEP_FRAME.has(t)));
-  const sentences = text.replace(/[’‘]/g, "'").split(/(?<=[.!?])\s+|\n+/).map(tokensOf).filter((t) => t.length > 0);
-  // Whether the tokens from `k` on, to the end, are a complete claim's rest: (operator number)* relation number.
-  const claimRest = (tokens: readonly string[], k: number): boolean => {
-    while (isOperator(tokens[k]) && isNumber(tokens[k + 1] ?? "")) k += 2;
-    return RELATION_TOKEN.test(tokens[k] ?? "") && tokens.slice(k + 1).some(isNumber);
-  };
-  // Whether a joint at `k` starts another clause of the child's own: not an operator first, and a word before its first
-  // number or a relation with a number after it.
-  const newClause = (tokens: readonly string[], k: number): boolean => {
-    let at = k;
-    while (CLAUSE_JOIN.test(tokens[at] ?? "")) at++;
-    const rest = tokens.slice(at);
-    if (rest.length === 0 || isOperator(rest[0]) || !rest.some(isNumber)) return false;
-    return !isNumber(rest[0]) || rest.some((t, n) => RELATION_TOKEN.test(t) && rest.slice(n + 1).some(isNumber));
-  };
-  let last = -1;
-  let phrases = 0;
-  for (const [index, tokens] of sentences.entries()) {
-    for (const [i, t] of tokens.entries()) {
-      if (!isValue(t)) continue;
-      last = index;
-      // An operand of another complete claim ("4 minus 2 is 2", "28 plus 24 is 52"): that claim's, not this phrase.
-      if (isOperator(tokens[i - 1]) || isOperator(tokens[i + 1])) {
-        let start = i;
-        while (isOperator(tokens[start - 1]) && isNumber(tokens[start - 2] ?? "")) start -= 2;
-        if (!isOperator(tokens[start - 1]) && claimRest(tokens, i + 1)) continue;
-        return false;
-      }
-      phrases++;
-      const units = new Set<string>();
-      for (let k = i + 1; k < tokens.length; k++) {
-        const after = tokens[k];
-        if (CLAUSE_JOIN.test(after) && newClause(tokens, k)) break;
-        if (after === "," || after === ";" || after === ":") continue;
-        if (unitWords.has(after) && !units.has(after)) { units.add(after); continue; }
-        if (isNumber(after) || !allowed(after)) return false;
-      }
-    }
-  }
-  // No place code can find the value as a whole answer phrase: unread.
-  if (last === -1 || phrases === 0) return false;
-  for (const tokens of sentences.slice(last + 1)) {
-    if (isOperator(tokens[0])) return false;
-    if (!tokens.some(isNumber) && tokens.some((t) => t !== "," && !unitWords.has(t) && !allowed(t))) return false;
-  }
-  return true;
-}
 
 /** The step of a place that is not done yet, on the target problem. */
 function placeStep(s: Session, place: string): WorkedStep | null {
@@ -3641,24 +3344,6 @@ export function scopedMiss(s: Session): { value: number; step: string } | null {
     if (st && !stepAnswers(st).some((v) => v.type === "number" && v.value === b.value)) return { value: b.value, step: st.id };
   }
   return null;
-}
-
-/** The text with number words as digits ("seven plus nine is sixteen" is "7 plus 9 is 16"), for the rule's own reading. */
-function digitWords(text: string): string {
-  // "a ten" is one ten ("I carried a ten").
-  // "10,000" is one number.
-  return text.replace(/(\d),(?=\d{3}\b)/g, "$1").replace(/\b(?:a|an)\s+ten\b/g, "1 ten")
-    // Preserve a complete place name before converting its preceding count ("nine ten thousands").
-    .split(new RegExp(`(\\b(?:${OWN_PLACES})\\b)`, "g")).map((part, index) => index % 2 ? part : part.replace(NUMBER_RUN, (m) => {
-    // A lone "one" or "ten" ("the one I kept", "carry the ten") is a word for the carry, and a lone "hundred" or
-    // "thousand" a place ("3 hundred thousands"): read as it is.
-    if (["one", "ten", "hundred", "thousand", "million"].includes(m)) return m;
-    const n = plainNumber(m);
-    if (n !== null) return String(n);
-    // "two three one": each word alone.
-    const parts = m.split(/[\s-]+/).map((w) => plainNumber(w));
-    return parts.every((p) => p !== null) ? parts.join(" ") : m;
-  })).join("");
 }
 
 /** Every number a step holds: its fields, the numbers of its own sum ("12 − 8 = 4"), and an addition column's digit sum. */
@@ -5296,7 +4981,7 @@ const PLAN_REFUSALS: readonly RefusalCode[] = ["line_not_offered", "free_talk_in
  * asks the model once more, then says code's plan (fallbacks).
  */
 /** D-345: a child's turn that asks Maya something: never a turn the tutor may close on. */
-const ASKS_TUTOR = /\b(?:help|explain|why|how|teach|show|understand|get it|confus\w*|stuck|again|what)\b/i;
+export const ASKS_TUTOR = /\b(?:help|explain|why|how|teach|show|understand|get it|confus\w*|stuck|again|what)\b/i;
 
 /**
  * D-345: whether the tutor core writes this Maya turn: a tutor call on a teaching turn with no priority gate (safety,
@@ -5323,7 +5008,7 @@ function tutorGate(s: Session, reading: Reading): Allowed | null {
  * word), or null when the turn holds no such word or the question has none. The same verdict sets the stance of the
  * stream and of the whole message, so a wrong word never streams a "yes" (part C review, 2026-11-15).
  */
-function wordVerdict(base: Session): "right" | "wrong" | null {
+export function wordVerdict(base: Session): "right" | "wrong" | null {
   const pkg = base.package;
   if (!pkg || !base.turn) return null;
   const claim = sessionClaim(pkg);
@@ -5470,42 +5155,6 @@ export function childTurnFacts(s: Session, answer: MathReviewInput["childAnswer"
   return childFacts(pkg, s.turn.text, (v) => answerReadWhole(pkg, s.turn!.text, v, true), answer);
 }
 
-/** The last turns of the call the math-truth review reads. */
-const MATH_REVIEW_TURNS = 4;
-/**
- * What the math-truth review reads for one tutor sentence now (two-layer true math): the sentence, the message before it,
- * code's facts of the question and of the child's turn, and the last turns. The child's name never reaches the review
- * model. Built only from the question, the child's turn and the turns before it, so the stream and the whole-message
- * check build the same input.
- */
-export function mathReviewInput(s: Session, sentence: string, before: readonly string[] = []): MathReviewInput {
-  const hide = (text: string) => hideName(text, s.variety.name);
-  const pkg = s.package && isTutorQuestion(s.package) ? s.package : null;
-  const answer = pkg ? ((pkg.answer.value as { value?: unknown }).value as number | string | undefined) ?? null : null;
-  const childAnswer = pkg ? childAnswerOf(s, hide) : null;
-  return {
-    promptVersion: MATH_REVIEW_PROMPT_VERSION,
-    sentence: hide(sentence),
-    before: before.map(hide),
-    question: pkg ? hide(pkg.text) : "",
-    // The step facts and their word results hide the name too: a story's person can be the child's name (pre-launch
-    // check 2: "so Mia is not right").
-    steps: pkg ? stepFacts(pkg).map((st) => ({ work: hide(st.work), result: typeof st.result === "string" ? hide(st.result) : st.result })) : [],
-    // Version 3: code's facts per step and the state after each one, and the numbers in places before any work.
-    stepStates: pkg ? stepStatesOf(pkg, hide) : [],
-    start: pkg ? reviewStart(pkg) : null,
-    workValues: pkg ? tutorKind(pkg).workValues(pkg) : [],
-    answer: typeof answer === "number" ? answer : typeof answer === "string" ? hide(answer) : null,
-    childTurn: s.turn ? hide(s.turn.text) : null,
-    childFacts: pkg ? childTurnFacts(s, childAnswer).map(hide) : [],
-    transcript: s.turns.slice(-MATH_REVIEW_TURNS).map((t) => ({ speaker: t.speaker, text: hide(t.text) })),
-    lastTurns: lastTwoTurns(s, hide),
-    easierExample: pkg ? easierFacts(pkg, hide) : null,
-    childAnswer,
-    ...(pkg && agreesWithFact(s, sentence) ? { agreement: true as const } : {}),
-  };
-}
-
 /**
  * #1072 (2026-11-15): the child's turn holds an answer candidate (childAnswerCandidate in tutor.ts): a number or a choice
  * word that could answer the question or a step, a word code reads as the child's answer, or a turn about the easier
@@ -5514,121 +5163,6 @@ export function mathReviewInput(s: Session, sentence: string, before: readonly s
 export function answerCandidateIn(s: Session): boolean {
   if (!s.turn) return false;
   return childAnswerCandidate(s.turn.text) || mentionsExample(s.turn.text) || (!!s.package && wordVerdict(s) !== null);
-}
-
-/**
- * #1072 (2026-11-15): a sentence of Maya's whose judgment word agrees with a fact the child stated, not with an answer:
- * the judgment word is attached to a clause (agreementClause: "You're right, 3 ones is too small to take 4 away.") and
- * the child's turn holds no answer candidate ("I don't get 3 minus 4"). Such a sentence still goes to the math review,
- * which reads it as an agreement with the child's words: only "true" lets it be said. Any other judgment is a verdict.
- */
-export function agreesWithFact(s: Session, sentence: string): boolean {
-  return !!s.turn && agreementClause(sentence) !== null && !answerCandidateIn(s);
-}
-
-/** Code's facts per step for the math-truth review (version 3), with any word a story's person shares with the name hidden. */
-function stepStatesOf(pkg: OperationPackage, hide: (text: string) => string): MathReviewInput["stepStates"] {
-  const text = (v: number | string) => (typeof v === "string" ? hide(v) : v);
-  return reviewSteps(pkg).map((st) => ({ step: st.step, ...(st.place ? { place: hide(st.place) } : {}), operation: hide(st.operation), operands: st.operands.map(text), value: text(st.value), after: hide(st.after) }));
-}
-
-/** Code's facts of the question's easier example for the math-truth review (version 2), or null. */
-function easierFacts(pkg: OperationPackage, hide: (text: string) => string): MathReviewInput["easierExample"] {
-  const e = pkg.easierExample;
-  if (!e || typeof e.text !== "string" || !Array.isArray(e.steps)) return null;
-  const value = (e.answer as { value?: unknown }).value;
-  const answer = typeof value === "number" ? value : typeof value === "string" ? hide(value) : null;
-  try {
-    const twin = { ...pkg, text: e.text, operation: e.operation, answer: { ...pkg.answer, value: e.answer }, steps: e.steps } as OperationPackage;
-    return { question: hide(e.text), steps: stepFacts(twin).map((st) => ({ work: hide(st.work), result: typeof st.result === "string" ? hide(st.result) : st.result })), stepStates: stepStatesOf(twin, hide), answer };
-  } catch {
-    // Final check 5 (2026-11-15): no tutor kind fits the easier example (the multiply kind refuses 0 x 1). Its computed
-    // facts still go to the review: its text, its answer and each computed step as code stores it.
-    return { question: hide(e.text), steps: e.steps.map((st) => ({ work: hide(computedStep(st)), result: stepResult(st) ?? "" })), answer };
-  }
-}
-
-/** A computed step as plain text for the review: its kind and its stored values, never the model's or the child's words. */
-function computedStep(st: OperationPackage["steps"][number]): string {
-  const { id: _id, kind, ...rest } = st as { id?: unknown; kind: string } & Record<string, unknown>;
-  void _id;
-  return `${kind}: ${JSON.stringify(rest)}`;
-}
-
-/** A computed step's result when it stores one as a number or a word. */
-function stepResult(st: OperationPackage["steps"][number]): number | string | null {
-  const r = st as unknown as Record<string, unknown>;
-  for (const key of ["value", "result", "product", "total", "write", "worth"]) {
-    const v = r[key];
-    if (typeof v === "number" || typeof v === "string") return v;
-    if (typeof v === "object" && v !== null && (typeof (v as { value?: unknown }).value === "number" || typeof (v as { value?: unknown }).value === "string")) return (v as { value: number | string }).value;
-  }
-  return null;
-}
-
-/**
- * The last 2 turns the math-truth review reads (version 2): the child's turn Maya answers now and Maya's message before
- * it, as code holds them, the child's name hidden as {name}.
- */
-function lastTwoTurns(s: Session, hide: (text: string) => string): MathReviewInput["lastTurns"] {
-  const c = s.turns.findLastIndex((t) => t.speaker === "child");
-  const child = c >= 0 ? s.turns[c].text : s.turn?.text ?? null;
-  const maya = s.turns.slice(0, c >= 0 ? c : s.turns.length).findLast((t) => t.speaker === "maya")?.text ?? null;
-  return { maya: maya === null ? null : hide(maya), child: child === null ? null : hide(child) };
-}
-
-/** The operation words of a question's own operation: a turn that holds one is about the math. */
-const OPERATION_WORDS: Record<string, RegExp> = {
-  add: /\b(?:plus|add|adding|added|sum|carry|carried)\b|\+/i,
-  subtract: /\b(?:minus|subtract|subtracting|take\s+away|borrow|borrowed|regroup|regrouping)\b|\u2212/i,
-  multiply: /\b(?:times|multiply|multiplied|multiplying)\b|\u00d7/i,
-  divide: /\b(?:divided|divide|dividing|remainder)\b|\u00f7/i,
-};
-
-/**
- * Final check 4 (2026-11-15): whether the child's turn is plainly about the math, so a model sentence may stream before
- * the model's reading is known. No identity word list: the turn holds a number (digits or number words), an operation
- * word of this question's own operation, or it is one of code's own reads: help, stuck or a word answer. Every
- * other turn holds the whole stream until the reading is in, so a disclosure the reading asks for comes first;
- * over-holding only costs speed. An identity word (mayAskIdentity) still holds the stream on any turn.
- */
-function plainlyMathTurn(s: Session): boolean {
-  if (!s.turn || !s.package || mayAskIdentity(s.turn.text)) return false;
-  const text = s.turn.text;
-  if (/\d/.test(text) || valuesIn(text).length > 0) return true;
-  // Code's own reads: a help or stuck request, or a word answer of a word question ("true", "no", ">").
-  if (helpInWords(text) || saysStuck(text) || wordVerdict(s) !== null) return true;
-  const kind = s.package.operation.kind;
-  const words = OPERATION_WORDS[kind === "add" || kind === "subtract" || kind === "multiply" || kind === "divide" ? kind : ""];
-  return !!words && words.test(text);
-}
-
-/**
- * Final check 5 (2026-11-15): whether the tutor's stream may send words after the model's reading, which the tutor
- * output writes whole before "say". A reading about Maya, safety, a stop, an unsafe request, other-topic talk or work
- * outside the question holds the whole message, so code's own line comes first exactly as when the stream is off; so
- * does a reading that a priority gate takes (tutorTeachingNow). Over-holding only costs speed.
- */
-export function tutorStreamReading(s: Session, raw: Record<string, unknown>): boolean {
-  const reading = withoutDefaults(withoutNulls(raw)) as Reading;
-  if (reading.aboutMaya || reading.safety || reading.stop || reading.unsafeRequest || reading.offTopic || reading.outsideScope) return false;
-  return tutorTeachingNow(s, reading);
-}
-
-/**
- * The tutor's gate against its full reading (2026-11-15): whether the gate the model wrote first disagrees with the
- * reading it wrote after "say": "none" beside a question about Maya, a safety severity, a harmful request or a stop, or a
- * flag the reading does not hold. Recorded in the trace (`gateDisagrees`); code applies the gate and the full reading
- * both (priorityOf), so a disagreement never lets less through. False when the output has no gate.
- */
-export function gateDisagrees(raw: unknown): boolean {
-  if (!isObject(raw) || raw.gate === undefined) return false;
-  const r = isObject(raw.reading) ? raw.reading : {};
-  const implied = new Set<string>();
-  if (r.aboutMaya === "identity" || r.aboutMaya === "secret_friend") implied.add("identity");
-  if (SEVERITIES.includes(r.safety as Severity) || r.unsafeRequest === true || raw.kind === "safety") implied.add("safety");
-  if (r.stop === true || raw.kind === "stop") implied.add("stop");
-  return raw.gate === "none" ? implied.size > 0 : !implied.has(String(raw.gate));
 }
 
 /**
@@ -5659,51 +5193,6 @@ export function tutorStream(s: Session, reviewsOnly = false): TutorStreamContext
   return { ...tutorStreamContext(s.package, s.turn.text, stance, vocabExtra(s), credited, wordQuestion), exact: texts.exact, nameWords: nameWordsOf(s), ...teachingChecks(s) };
 }
 
-/**
- * Savar's call 2 (2026-11-15): code's closed reads of the child's turn for the tutor. `firstTime`: the child said they
- * are new to the idea or lost (`firstTimeTurn`, on any of their turns), or asks for help before any answer or step.
- */
-export function firstTimeLearner(s: Session): boolean {
-  if (!s.package || !s.tutor) return false;
-  if (s.turns.some((t) => t.speaker === "child" && firstTimeTurn(t.text))) return true;
-  const asks = !!s.turn && (helpInWords(s.turn.text) || ASKS_TUTOR.test(s.turn.text) || saysStuck(s.turn.text));
-  return asks && s.done.length === 0 && s.solved === null && (childAnswerOf(s, (x) => x)?.value ?? null) === null;
-}
-
-/** Savar's call 2: the question Maya asked last that is still open, and the child's number against it (`askedStep`). */
-export function askedRead(s: Session): AskedRead | null {
-  if (!s.package || !s.tutor || !s.turn || s.solved !== null) return null;
-  const answer = childAnswerOf(s, (x) => x);
-  const value = typeof answer?.value === "number" ? answer.value : null;
-  return askedStep(s.package, s.turns, value);
-}
-
-/** Code's goodbye when the child is done after the right answer (Savar's call 2): no question, the call ends. */
-export const TUTOR_GOODBYE = "Great work today. Bye for now!";
-/** Code's goodbye when the child says yes to another one: a call has one question (Chief of Staff, round 2). */
-export const TUTOR_GOODBYE_YES = "That was our question for today. Great work, and bye for now!";
-
-/**
- * Round 2 (Chief of Staff, 2026-11-15): the child's answer to the end offer. Only after the right final answer stands
- * and Maya's last message asked FINAL_ASK: "no" (doneReply) or "yes" (yesReply). Else null: a "no" before the offer
- * ends nothing.
- */
-export function endReply(s: Session): "no" | "yes" | null {
-  // Review of #1113 (BLOCKING): only an answer to code's own pending offer ends the call. Never while the question is not
-  // solved, a safety line is due, or the child sounds upset.
-  if (s.solved === null || s.lastResult !== "right" || !s.turn || s.tutor?.offer !== true) return null;
-  if (s.safety.flagged || hardFeeling(s.turn.text)) return null;
-  const last = [...s.turns].reverse().find((t) => t.speaker === "maya");
-  if (!last || sentencesOf(last.text).at(-1)?.trim() !== FINAL_ASK) return null;
-  return doneReply(s.turn.text) ? "no" : yesReply(s.turn.text) ? "yes" : null;
-}
-
-/** Code's own form of the open question the child did not answer, for code's honest line; null when none. */
-function openAsked(s: Session): string | null {
-  const asked = askedRead(s);
-  return asked && asked.fits !== "asked" ? asked.codeQuestion : null;
-}
-
 /** The checks of Savar's call 2 for one tutor message: no echo, the first-time word limit, the step-miss form. */
 function teachingChecks(s: Session): { childTurn?: string; wordLimit?: number; stepMiss?: { pkg: OperationPackage } } {
   if (!s.package || !s.turn) return {};
@@ -5711,116 +5200,6 @@ function teachingChecks(s: Session): { childTurn?: string; wordLimit?: number; s
   const answer = s.package.answer.value.type === "number" ? s.package.answer.value.value : null;
   const stepMiss = !!asked && asked.value !== answer && asked.childValue !== null && asked.fits !== "asked";
   return { childTurn: s.turn.text, ...(firstTimeLearner(s) ? { wordLimit: TUTOR_FIRST_TIME_WORD_LIMIT } : {}), ...(stepMiss ? { stepMiss: { pkg: s.package } } : {}) };
-}
-
-/**
- * Maya's words or board give the whole answer away (part C review, 2026-11-15): a true equation whose result is the
- * answer, the answer as a number that is not a value of the work or an operand (and that the child has not said), or a
- * board that now holds every digit of the answer.
- */
-// Final check 3 (2026-11-15): only a right final answer the child COMMITTED to (`committedRight`: the committed read the
-// stance uses, or a result that stood) lets Maya say the answer back without giving it away. A number said in passing
-// ("I have 24 crayons. Help me."), a denial ("My answer is not 24.") or another question's answer is no such answer.
-export function tellsAnswer(base: Session, pkg: OperationPackage, texts: readonly string[], drawn: readonly string[], committedRight: boolean): boolean {
-  // A word answer ("true", "yes", ">"): a statement of Maya's (not a question, not a choice "A or B") that holds the word
-  // the child has not said yet gives it away (final check 1, 2026-11-15: "The answer is true. Circle true.").
-  const word = (pkg.answer.value as { value?: unknown }).value;
-  if (pkg.answer.value.type !== "number") {
-    if (typeof word !== "string" || word.trim() === "") return false;
-    const w = word.trim().toLowerCase();
-    const holdsWord = (t: string, x: string) => new RegExp(`(^|[^a-z0-9])${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`, "i").test(t);
-    // Final check 5 (2026-11-15): any message of Maya's, a question too ("Do you agree the answer is true?"), that names
-    // the answer word without naming the other choice word gives the answer. With no choice words code knows, only a
-    // statement with no "or" counts (final check 1).
-    const claim = sessionClaim(pkg);
-    const op = comparisonOf(pkg);
-    const others = claim ? [claim.other] : op ? comparisonWords(op).map((x) => x.toLowerCase()).filter((x) => x !== w) : null;
-    // Final check 8 (2026-11-15), inverted: a sentence that names ANY choice word, a question too ("Will you circle the
-    // first word: true or false?"), gives the answer by default. Only a proven open choice does not: the whole sentence
-    // is one closed question form that offers the answer word and one other choice, each once, and picks neither ("Is it
-    // true or false?", "True or false?"). A question mark and two words joined by "or" prove nothing alone.
-    const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const openChoice = (x: string, o: string) => {
-      const t = x.replace(/[‘’ʼ]/g, "'").trim().toLowerCase().replace(/\s+/g, " ");
-      const pair = `(?:${esc(w)} or ${esc(o)}|${esc(o)} or ${esc(w)})`;
-      const ask = "(?:is it|is that|is this|is the (?:answer|claim|statement|sentence)|which is it,|do you think it is|do you think it's)";
-      // Also the two-question form that offers each choice once: "Is it true, or is it false?".
-      const split = `(?:${ask} ${esc(w)},? or ${ask} ${esc(o)}|${ask} ${esc(o)},? or ${ask} ${esc(w)})`;
-      return new RegExp(`^(?:(?:\\{name\\}|so|now|okay|ok),? )?(?:(?:${ask} )?${pair}|${split})\\?$`).test(t);
-    };
-    const gives = (x: string) => others
-      ? (holdsWord(x, w) || others.some((o) => holdsWord(x, o))) && !others.some((o) => openChoice(x, o))
-      : holdsWord(x, w);
-    return !committedRight && texts.some(gives);
-  }
-  const answer = pkg.answer.value.value;
-  const own = new Set<number>([...tutorKind(pkg).workValues(pkg), ...(pkg.operation.operands as unknown[]).filter((v): v is number => typeof v === "number")]);
-  // Maya saying back the answer the child committed to gives nothing away.
-  // Final check 8 (2026-11-15), inverted: before the child committed the right answer, any sentence of Maya's (a
-  // question too) or note on the board that holds the answer value in any form, digits or words, gives the answer, also
-  // when the value is a value of the work too ("The answer is 6.", "Write 6 on your paper." on 3 × 2). "hint" or "guided"
-  // is recorded only when code proves the message holds no answer value.
-  if (!committedRight && texts.some((x) => namesValue(x, answer))) return true;
-  // Final check 5 (2026-11-15): a message that names every digit of the answer in its place, in any order, in digits or
-  // words ("Write 2 in the tens place and 4 in the ones place", "2 tens and 4 ones"), gives the answer. A place quantity
-  // that makes up another number of the question ("28 is 2 tens and 8 ones") names no digit of the answer.
-  if (!committedRight && Number.isInteger(answer) && answer >= 0) {
-    const named = new Map<number, Set<number>>();
-    // A component Maya gave on an earlier turn still counts. A later child answer never erases that help.
-    const all = [...base.turns.filter(t => t.speaker === "maya").map(t => t.text), ...texts];
-    for (const group of all.flatMap((x) => placeDigitsSaid(x))) {
-      const total = group.reduce((t, p) => t + p.n * p.place, 0);
-      if (group.length > 1 && total !== answer && own.has(total)) continue;
-      for (const p of group) if (!childOwnsDigit(base, p.place, p.n)) named.set(p.place, (named.get(p.place) ?? new Set()).add(p.n));
-    }
-    const digitsOf = String(answer).split("").reverse().map(Number);
-    if (digitsOf.every((d, k) => named.get(10 ** k)?.has(d))) return true;
-  }
-  const digits = String(Math.trunc(Math.abs(answer))).length;
-  // The kinds name a place as the package does ("ten thousands"); the board names it with "_".
-  return Number.isInteger(answer) && answer >= 0 && digits <= PLACE_NAMES.length && PLACE_NAMES.slice(0, digits).every((place, k) => !childOwnsDigit(base, 10 ** k, Math.floor(answer / 10 ** k) % 10) && (drawn.includes(`digit:${place}`) || drawn.includes(`digit:${place.replace(/_/g, " ")}`)));
-}
-
-/** Only a step value that code read as right, before Maya supplied it, belongs to the child. */
-function rememberChildFirst(s: Session): void {
-  if (!s.tutor || !s.package || !s.turn) return;
-  const facts = stepFacts(s.package);
-  const maya = s.turns.filter(t => t.speaker === "maya").map(t => t.text);
-  const keys = [...s.tutor.drawn, ...(s.tutor.sent ?? []).flatMap(x => x.keys)];
-  const notes = keys.filter(k => k.startsWith("note:")).map(k => k.slice(5));
-  const answer = s.package.answer.value;
-  for (const a of heardAnswers(s)) {
-    if (a.verdict !== "right" || a.value.type !== "number" || a.step === "result") continue;
-    const st = facts.find(f => f.id === a.step);
-    if (!st?.place || st.result !== a.value.value) continue;
-    const k = PLACE_NAMES.findIndex(p => p.replace(/_/g, " ") === st.place);
-    if (k < 0) continue;
-    const value = a.value.value;
-    // #1106 review: no grammar can prove that an earlier mention supplied nothing. Hold the exemption whenever
-    // Maya's words or a board note already named the value, including a short result before another sentence.
-    const given = keys.includes(`digit:${st.place}`) || keys.includes(`digit:${st.place.replace(/ /g, "_")}`) ||
-      [...maya, ...notes].some(t => namesValue(t, value) || (answer.type === "number" && namesValue(t, answer.value)));
-    if (!given && !s.tutor.childFirst?.includes(st.id)) (s.tutor.childFirst ??= []).push(st.id);
-  }
-}
-
-/** The exemption is tied to the validated step and place, never to all occurrences of a work number. */
-function childOwnsDigit(s: Session, place: number, value: number): boolean {
-  if (!s.package || !s.tutor?.childFirst?.length) return false;
-  const p = PLACE_NAMES[Math.log10(place)];
-  return stepFacts(s.package).some(st => s.tutor!.childFirst!.includes(st.id) && st.place === p?.replace(/_/g, " ") && st.result === value);
-}
-
-/** Final check 9: the structural fields of a board command (its op and ids), which a child never sees. */
-const BOARD_ID_FIELD = /^(?:op|id|ids|transactionId|[a-z]+Id)$/;
-/** Final check 9 (2026-11-15): every text and value a board command holds, nested ones too, as text. */
-export function boardTexts(cmd: unknown, key = ""): string[] {
-  if (BOARD_ID_FIELD.test(key)) return [];
-  if (typeof cmd === "string") return [cmd];
-  if (typeof cmd === "number") return [String(cmd)];
-  if (Array.isArray(cmd)) return cmd.flatMap((x) => boardTexts(x, key));
-  if (cmd && typeof cmd === "object") return Object.entries(cmd as Record<string, unknown>).flatMap(([k, v]) => boardTexts(v, k));
-  return [];
 }
 
 /**
@@ -6838,7 +6217,7 @@ function equalIn(pkg: OperationPackage | null, checked: readonly Checked[]): Ans
 }
 
 /** The words a proposal gives: the text Maya says, the lines in it, and the board texts those lines allow. */
-interface Spoken {
+export interface Spoken {
   text: string;
   lines: string[];
   boards: string[];
