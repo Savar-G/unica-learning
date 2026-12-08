@@ -11,7 +11,8 @@ import { childInkNote } from "./child-ink-places";
 
 // Version 12 combines the first-time teaching rules and the streamed continuation repair.
 // Version 13 (#1107): "noDraw" comes before "say" (same meaning), so chat can draw each sentence as it streams.
-export const TUTOR_PROMPT_VERSION = "maya-tutor-13";
+// Version 14 (UNI-392): a note in the brief says where the child drew on a voice call's board, never what.
+export const TUTOR_PROMPT_VERSION = "maya-tutor-14";
 
 /** The turns of the call the brief holds. */
 const TUTOR_TRANSCRIPT_TURNS = 10;
@@ -89,7 +90,7 @@ export function tutorBrief(s: Session, repair: TutorBrief["repair"] = null): Tut
   }
   if (s.state === "TIME_CLOSE") notes.push("Time is almost up: finish kindly.");
   // UNI-392: where the child drew since Maya's last turn, never what (UNI-9: free ink is never read).
-  const ink = childInkNote(s.inkPlaces);
+  const ink = childInkNote(s.inkBriefed);
   if (ink) notes.push(ink);
   return {
     promptVersion: TUTOR_PROMPT_VERSION,

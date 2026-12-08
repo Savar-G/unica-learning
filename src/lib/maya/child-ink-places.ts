@@ -3,7 +3,7 @@
 // a stroke's shape, only at which of Maya's board objects it is near: "the tens column of "question"", "the numerator of
 // "frac"", or "an empty part of the board". A place names Maya's own objects and their parts, never a value shown in
 // them (D-326: the brief never puts the target answer in Maya's mouth through the board).
-// Pure: no clock, network or randomness. The session keeps the places until Maya's next turn (session.ts childInk).
+// Pure: no clock, network or randomness. The session keeps the places for the child's next turn (session.ts childInk).
 import { boardPaths, type BoardPath, type Target } from "@/lib/board";
 import { restoreScene, type BoardSnapshot } from "@/lib/board-protocol";
 import type { Stroke } from "@/lib/whiteboard";
@@ -66,8 +66,8 @@ function placeNear(stroke: Stroke, page: number, boardWidth: number, paths: read
 
 /**
  * The places of the child's strokes in the board log after the first `seen` ink events, and how many ink events the log
- * holds (the next `seen`). Eraser strokes (the child's clear and undo) and a stroke drawn again as it was (an undo
- * draws the strokes it keeps again) are not new drawing: they move the count on and name no place. Null when the log
+ * holds (the next `seen`). An eraser stroke, and a stroke that is the same as one before it, are not new drawing: they
+ * move the count on and name no place. (The voice pen draws no erasers; a later undo or clear may.) Null when the log
  * has no ink event after the first `seen`.
  */
 export function childInkPlaces(snapshot: BoardSnapshot, seen: number): { count: number; places: string[] } | null {

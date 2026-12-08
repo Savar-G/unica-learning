@@ -20,7 +20,8 @@ import { flushAiUsage } from "@/lib/ai-usage";
 import { BASELINE_PROFILE_PREFIX, baselineTeaching, logBaselineTurn, type BaselineGroup } from "@/lib/maya-baseline";
 import { createBoardSender } from "@/lib/board-protocol";
 import { boardRpcTransport } from "@/lib/board-rpc";
-import { penPatientSender, readChildInk } from "@/lib/board-pen-wait";
+import { childInkReader, penPatientSender } from "@/lib/board-pen-wait";
+import { INK_RPC, PEN_ATTRIBUTE } from "@/lib/voice-pen";
 import { createBoardSpeech, cueReport, type CueMeasurement } from "@/lib/board-speech";
 import { fileURLToPath } from "node:url";
 import { cli, defineAgent, ServerOptions, voice, type JobContext } from "@livekit/agents";
@@ -152,9 +153,11 @@ export default defineAgent({
     };
     // The child may draw on the board (UNI-392): Maya's batches wait for a stroke to end and read the board again after it.
     const sender = penPatientSender(createBoardSender({ sessionId: callId, senderId: randomUUID(), snapshot: opened.call.boardSnapshot, transport: boardRpcTransport(ctx.room.localParticipant!, identity, randomUUID) }));
-    // While the child talks, Maya reads where they drew, for her next turn's brief. With no new ink nothing is saved.
+    // While the child talks, Maya reads where they drew, for her next turn's brief: only after the child's screen said it
+    // kept a stroke she has not read (INK_RPC, below). With no ink there is no extra board request.
+    const inkReader = childInkReader(sender, snapshot => opened.call.observeBoard(snapshot));
     session.on(voice.AgentSessionEventTypes.UserStateChanged, ev => {
-      if (ev.newState === "speaking") void readChildInk(sender, snapshot => opened.call.observeBoard(snapshot)).catch(() => {});
+      if (ev.newState === "speaking") void inkReader.speaking().catch(() => {});
     });
     const samples: CueMeasurement[] = [];
     const board = createBoardSpeech({ sender, now: () => Date.now(), observe: snapshot => opened.call.observeBoard(snapshot), measure: sample => {
@@ -205,7 +208,13 @@ export default defineAgent({
     let live = false;
     const local = ctx.room.localParticipant!;
     // What the child's screen shows: whether to offer the typed stand-in for speech.
-    await local.setAttributes({ "maya.speech": made.fakeSpeech ? "fake" : "live", "maya.segment": String(run.segment) });
+    // The pen attribute: this worker takes the child's pen on the board (UNI-392); the screen offers it only then.
+    await local.setAttributes({ "maya.speech": made.fakeSpeech ? "fake" : "live", "maya.segment": String(run.segment), [PEN_ATTRIBUTE]: "1" });
+    local.registerRpcMethod(INK_RPC, async (data) => {
+      if (data.callerIdentity !== identity) throw new RpcError(1403, "not this call's child");
+      inkReader.reported(Number(data.payload));
+      return "ok";
+    });
     local.registerRpcMethod("maya.hang_up", async (data) => {
       if (data.callerIdentity !== identity) throw new RpcError(1403, "not this call's child");
       void run.hangUp();

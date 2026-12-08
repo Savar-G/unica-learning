@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Room as LkRoom } from "livekit-client";
 import { createBoardReceiver, type BoardSnapshot } from "@/lib/board-protocol";
 import { BOARD_RPC, boardRpcHandler } from "@/lib/board-rpc";
-import { createVoicePen } from "@/lib/voice-pen";
+import { createVoicePen, INK_RPC, PEN_ATTRIBUTE } from "@/lib/voice-pen";
 import { EXCHANGE_RPC, type ExchangeTarget } from "@/lib/maya/checked-exchange";
 import { voiceDisconnectReason } from "@/lib/maya-voice-close-reason";
 import { BOARD_CLOSE_SETTLE_MS, HANG_UP_BOARD_DRAIN, type VoiceTicket } from "@/lib/maya-voice";
@@ -313,7 +313,9 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       const snapshot = receiver.snapshot();
       try { sessionStorage.setItem(storageKey, JSON.stringify({ epoch: receiver.epoch(), snapshot })); } catch {}
       latest.current.onBoard?.(snapshot, restored);
-    }, () => room.current === r && !terminal && !frozen && liveSince.current !== null);
+    }, { live: () => room.current === r && !terminal && !frozen && liveSince.current !== null,
+      offered: () => r.remoteParticipants.get(agent.current ?? "")?.attributes[PEN_ATTRIBUTE] === "1",
+      kept: n => void (agent.current && r.localParticipant.performRpc({ destinationIdentity: agent.current, method: INK_RPC, payload: String(n), responseTimeout: 5000 }).catch(() => {})) });
     const handleBoard = boardRpcHandler(receiver, {
       changed,
       readOnly: () => terminal || frozen,

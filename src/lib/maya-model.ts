@@ -226,7 +226,8 @@ export function aiMayaModel(client: AiClient, options: { timeoutMs?: number; eff
 // ---------- Version 3: conversational Maya (D-341) ----------
 
 /** The version of the conversational prompt and of its brief. Raise it when either changes; every trace records it. */
-export const CONVERSATION_PROMPT_VERSION = "maya-conversation-8";
+// 9 (UNI-392): a note in the brief says where the child drew on a voice call's board, never what.
+export const CONVERSATION_PROMPT_VERSION = "maya-conversation-9";
 
 /**
  * The turn brief (code to model) for one conversational Maya turn. Plain JSON. The key order is part of the contract
@@ -305,7 +306,7 @@ function turnNotes(session: Session): string[] {
   if (session.replies?.length) notes.push(`Code owes a fixed reply now (${session.replies[0]}): use the act "redirect".`);
   if (session.stopRequested) notes.push("The child wants to stop: close kindly and briefly.");
   if (session.state === "TIME_CLOSE") notes.push("Time is almost up: close now.");
-  const ink = childInkNote(session.inkPlaces);
+  const ink = childInkNote(session.inkBriefed);
   if (ink) notes.push(ink);
   if (session.solved !== null) notes.push("The child's answer stands: never ask for it or confirm it again. Ask them to write it, or about how they got it.");
   if (acts.length === 1 && acts[0] === "close" && session.solved === null) notes.push("Close honestly: this one is hard, it is fine to stop here, and what to try next on paper. Never the answer.");

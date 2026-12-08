@@ -1,8 +1,8 @@
 "use client";
 
-// The child's pen on Maya's board in a voice call (UNI-392, slice A): the ink layer over her drawing and the pen tools
-// (Pen, Undo, Clear). The rules are in src/lib/voice-pen.ts (who may draw, undo and clear of the child's own ink only)
-// and the screen's part in src/hooks/use-voice-ink.ts. The ink is the child's own: nothing reads what it says (UNI-9).
+// The child's pen on Maya's board in a voice call (UNI-392, slice A): the ink layer over her drawing and the Pen toggle,
+// shown only when Maya's worker takes the pen. The rules are in src/lib/voice-pen.ts (who may draw, and when) and the
+// screen's part in src/hooks/use-voice-ink.ts. The ink is the child's own: nothing reads what it says (UNI-9).
 // Nothing here moves on its own: the ink is drawn as the child draws it, so reduced motion changes nothing here.
 import { useId, useMemo, type ReactNode } from "react";
 import { capturedPoints, eraserLine, inkLayers, inkOutline, type InkLayer } from "@/lib/child-ink-svg";
@@ -33,8 +33,8 @@ function Layer({ layer, id, depth }: { layer: InkLayer<Piece>; id: string; depth
  * Maya's board (`children`) with the child's ink over it and the pen tools beside it. `live`: the call is live, so the
  * pen works. `viewKey`: Maya's view of the board, so the child's layer is measured again when it moves.
  */
-export function VoiceInk({ pen, live, viewKey, caption, children }: { pen: VoicePen; live: boolean; viewKey: string; caption: ReactNode; children: ReactNode }) {
-  const { canvas, view, camera, stroke, on, note, down, move, up, toggle, undo, clear } = useVoiceInk(pen, live, viewKey);
+export function VoiceInk({ pen, live, viewKey, caption, children }: { pen: VoicePen; live: boolean; viewKey: string; caption: ReactNode; children?: ReactNode }) {
+  const { canvas, view, camera, stroke, on, note, down, move, up, toggle } = useVoiceInk(pen, live, viewKey);
   const maskId = useId();
   // Each kept stroke is outlined once per change of the board, never on a pointer move.
   const kept = useMemo(() => view.ink.map((s, i): Piece => {
@@ -44,11 +44,12 @@ export function VoiceInk({ pen, live, viewKey, caption, children }: { pen: Voice
   const pieces = [...kept];
   if (stroke && camera) {
     const width = VOICE_PEN_W / camera.boardWidth;
-    pieces.push({ key: "live", erase: false, width, d: inkOutline(capturedPoints(stroke.capture), width, false) });
+    pieces.push({ key: "live", erase: false, width, d: inkOutline(capturedPoints(stroke), width, false) });
   }
   const lines = view.ink.filter((s) => !s.stroke.erase).length;
   return (
-    <>
+    // With a worker that does not take the pen the board is laid out as before: no tools column.
+    <div className={`desk-board-body${view.offered ? "" : " desk-board-solo"}`}>
       <div ref={canvas} className="desk-canvas" data-pen={on ? "child" : "maya"}>
         {children}
         <svg
@@ -71,12 +72,12 @@ export function VoiceInk({ pen, live, viewKey, caption, children }: { pen: Voice
         <p className="desk-caption">{caption}</p>
         {note && <p className="desk-board-note" role="status">{note}</p>}
       </div>
-      <div className="desk-tools" role="group" aria-label="Your pen">
-        <button type="button" disabled={!live} aria-pressed={on} aria-label="Pen" onClick={toggle}><Icon name="pen" /></button>
-        <button type="button" disabled={!live || !view.own} aria-label="Undo my ink" onClick={undo}><Icon name="undo" /></button>
-        <button type="button" disabled={!live || !view.own} className="desk-clear" aria-label="Clear my ink" onClick={clear}>Clear</button>
-        <span className="desk-ink you"><i />You</span>
-      </div>
-    </>
+      {view.offered && (
+        <div className="desk-tools" role="group" aria-label="Your pen">
+          <button type="button" disabled={!live} aria-pressed={on} aria-label="Pen" onClick={toggle}><Icon name="pen" /></button>
+          <span className="desk-ink you"><i />You</span>
+        </div>
+      )}
+    </div>
   );
 }

@@ -18,9 +18,9 @@ import { voiceStartTrace } from "@/lib/maya-voice-start-trace";
 // The child's voice call with Maya on the desk (D-197 voice MVP). One call control beside chat: the child picks a
 // question, taps Call Maya, checks the microphone, and the call starts on the server (POST /api/desk/voice). The room
 // itself (LiveKit, the microphone, Maya's board over RPC) is the shared hook in maya-voice-room.ts, the same one the
-// admin test call uses. During a call Maya's board shows in the desk's board area, with the child's pen on it
-// (UNI-392, src/components/voice-ink.tsx): stroke by stroke, never while Maya draws, and Maya learns only where the child
-// drew, never what. The screen to show is decided by src/lib/desk-voice-screen.ts.
+// admin test call uses. During a call Maya's board shows in the desk's board area, with the child's pen on it when
+// Maya's worker takes it (UNI-392, src/components/voice-ink.tsx): stroke by stroke, never while Maya draws, and Maya
+// learns only where the child drew, never what. The screen to show is decided by src/lib/desk-voice-screen.ts.
 //
 // The call is made when the microphone check opens (docs/maya-voice.md, "The child joins the room before the Connect
 // tap"): its start (with the weekly check) and its ticket come while the child checks the microphone, and the room
@@ -476,12 +476,10 @@ export function VoiceBoard({ state, still }: { state: DeskVoiceState; still: boo
         <h2 id="desk-board-title">Our board</h2>
         <p><Avatar size={22} />Maya draws here</p>
       </header>
-      <div className="desk-board-body">
-        <VoiceInk pen={state.pen} live={state.screen === "live"} viewKey={board.viewBox}
-          caption={board.steps.length > 0 ? "Follow each step. Then write on your paper." : "Maya writes here while she talks."}>
-          {board.steps.length > 0 && <MayaBoard steps={board.steps} viewBox={board.viewBox} instant={still || showExchangeResult} shown={shown} label="Maya's drawing for your question" />}
-        </VoiceInk>
-      </div>
+      <VoiceInk pen={state.pen} live={state.screen === "live"} viewKey={board.viewBox}
+        caption={board.steps.length > 0 ? "Follow each step. Then write on your paper." : "Maya writes here while she talks."}>
+        {board.steps.length > 0 && <MayaBoard steps={board.steps} viewBox={board.viewBox} instant={still || showExchangeResult} shown={shown} label="Maya's drawing for your question" />}
+      </VoiceInk>
       {exchange && <ExchangeControls key={exchange.turnId} target={exchange} submit={state.exchange} />}
     </section>
   );

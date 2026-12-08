@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { Batch } from "@/lib/board";
 import { createBoardReceiver, createBoardSender, type BoardSender, type PenHolder, type SendResult } from "@/lib/board-protocol";
 import { createMemoryTransport } from "@/lib/board-protocol-memory";
-import { penPatientSender, readChildInk } from "@/lib/board-pen-wait";
+import { childInkReader, PEN_WAIT_MS, penPatientSender } from "@/lib/board-pen-wait";
 import type { SpeechScope } from "@/lib/board-speech";
 
 // The worker's sender patient with the child's pen (UNI-392): a fake sender for each answer, then the real receiver and
-// sender over the in-memory transport for a stroke between two of Maya's batches.
+// sender over the in-memory transport for strokes between two of Maya's batches.
 
 const SCOPE: SpeechScope = { utteranceId: "u1", generation: 1 };
 const BATCH: Batch = { transactionId: "b1", commands: [] };
@@ -17,64 +17,86 @@ const fail = (code: "pen_with_child" | "stale_revision" | "refused" | "unreachab
 function fakeSender(answers: SendResult[], pens: PenHolder[] = [], synced = true) {
   let pen: PenHolder = answers[0]?.ok === false && answers[0].code === "pen_with_child" ? "child" : "maya";
   const sender = {
-    send: vi.fn(async () => answers.shift()!),
+    send: vi.fn(async () => answers.shift() ?? fail("stale_revision")),
     sync: vi.fn(async () => {
       pen = pens.shift() ?? pen;
       return synced;
     }),
     pen: () => pen,
     snapshot: () => ({ events: [] }),
+    interrupt: vi.fn(async () => ({ ok: true as const })),
+    cancel: vi.fn(async () => ({ ok: true as const, cancelled: [] })),
+    connect: vi.fn(async () => ({ ok: true as const })),
   };
-  return sender as unknown as BoardSender & { send: typeof sender.send; sync: typeof sender.sync };
+  return sender as unknown as BoardSender & { send: typeof sender.send; sync: typeof sender.sync; interrupt: typeof sender.interrupt };
 }
-const noSleep = vi.fn(async () => {});
+/** A clock that moves only when the wrapper sleeps. */
+function fakeClock() {
+  let t = 0;
+  return { now: () => t, sleep: vi.fn(async (ms: number) => { t += ms; }) };
+}
 
 describe("penPatientSender", () => {
   it("passes every other answer through untouched, with no read: a lesson with no child ink is as before", async () => {
     for (const answer of [OK, fail("refused"), fail("unreachable")]) {
       const sender = fakeSender([answer]);
-      expect(await penPatientSender(sender, { sleep: noSleep }).send(BATCH, { scope: SCOPE })).toEqual(answer);
+      expect(await penPatientSender(sender, fakeClock()).send(BATCH, { scope: SCOPE })).toEqual(answer);
       expect(sender.send).toHaveBeenCalledTimes(1);
       expect(sender.sync).not.toHaveBeenCalled();
     }
   });
 
-  it("stale_revision: reads the board, then sends once more", async () => {
-    const sender = fakeSender([fail("stale_revision"), OK]);
-    expect(await penPatientSender(sender, { sleep: noSleep }).send(BATCH, { scope: SCOPE })).toEqual(OK);
-    expect(sender.sync).toHaveBeenCalledTimes(1);
-    expect(sender.send).toHaveBeenCalledTimes(2);
-  });
-
-  it("stale_revision twice: the second answer comes back as it is", async () => {
-    const sender = fakeSender([fail("stale_revision"), fail("stale_revision")]);
-    expect(await penPatientSender(sender, { sleep: noSleep }).send(BATCH, { scope: SCOPE })).toMatchObject({ ok: false, code: "stale_revision" });
-    expect(sender.send).toHaveBeenCalledTimes(2);
+  it("stale_revision again and again (the child drew several strokes): reads and sends until the batch goes on", async () => {
+    const sender = fakeSender([fail("stale_revision"), fail("stale_revision"), fail("stale_revision"), OK]);
+    expect(await penPatientSender(sender, fakeClock()).send(BATCH, { scope: SCOPE })).toEqual(OK);
+    expect(sender.sync).toHaveBeenCalledTimes(3);
+    expect(sender.send).toHaveBeenCalledTimes(4);
   });
 
   it("stale_revision with a read that fails: the refusal comes back, with no second send", async () => {
     const sender = fakeSender([fail("stale_revision"), OK], [], false);
-    expect(await penPatientSender(sender, { sleep: noSleep }).send(BATCH, { scope: SCOPE })).toMatchObject({ code: "stale_revision" });
+    expect(await penPatientSender(sender, fakeClock()).send(BATCH, { scope: SCOPE })).toMatchObject({ code: "stale_revision" });
     expect(sender.send).toHaveBeenCalledTimes(1);
   });
 
-  it("pen_with_child: waits in steps, reading the board, until the pen is Maya's, then sends again", async () => {
-    const sleep = vi.fn(async () => {});
-    const sender = fakeSender([fail("pen_with_child"), fail("stale_revision"), OK], ["child", "child", "maya"]);
-    expect(await penPatientSender(sender, { sleep, stepMs: 150, limitMs: 3000 }).send(BATCH, { scope: SCOPE })).toEqual(OK);
-    expect(sleep).toHaveBeenCalledTimes(3);
-    expect(sleep).toHaveBeenCalledWith(150);
-    // Three reads while it waited, one after the stale revision of the stroke it waited for.
-    expect(sender.sync).toHaveBeenCalledTimes(4);
-    expect(sender.send).toHaveBeenCalledTimes(3);
+  it("stale_revision that never ends: the loop stops", async () => {
+    const sender = fakeSender([]);
+    expect(await penPatientSender(sender, fakeClock()).send(BATCH, { scope: SCOPE })).toMatchObject({ code: "stale_revision" });
+    expect(sender.send.mock.calls.length).toBeLessThanOrEqual(40);
   });
 
-  it("pen_with_child past the limit: the refusal comes back", async () => {
-    const sleep = vi.fn(async () => {});
+  it("pen_with_child, then a stroke, then another: waits in steps with no send while the child holds the pen", async () => {
+    const clock = fakeClock();
+    const sender = fakeSender([fail("pen_with_child"), fail("pen_with_child"), fail("stale_revision"), OK], ["child", "maya", "child", "maya"]);
+    expect(await penPatientSender(sender, { ...clock, stepMs: 150 }).send(BATCH, { scope: SCOPE })).toEqual(OK);
+    expect(clock.sleep).toHaveBeenCalledWith(150);
+    expect(sender.send).toHaveBeenCalledTimes(4);
+  });
+
+  it("pen_with_child past PEN_WAIT_MS (4 s, above the 2 s stroke): the refusal comes back", async () => {
+    const clock = fakeClock();
     const sender = fakeSender([fail("pen_with_child"), OK]);
-    expect(await penPatientSender(sender, { sleep, stepMs: 150, limitMs: 3000 }).send(BATCH, { scope: SCOPE })).toMatchObject({ code: "pen_with_child" });
-    expect(sleep).toHaveBeenCalledTimes(20);
+    expect(PEN_WAIT_MS).toBe(4000);
+    expect(await penPatientSender(sender, { ...clock, stepMs: 150 }).send(BATCH, { scope: SCOPE })).toMatchObject({ code: "pen_with_child" });
+    expect(clock.now()).toBeGreaterThanOrEqual(4000);
+    expect(clock.now()).toBeLessThan(4300);
     expect(sender.send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["interrupt", "cancel", "connect"] as const)("%s during the wait ends it with the first refusal and sends nothing more", async (call) => {
+    let wrapped: BoardSender | null = null;
+    const sleep = vi.fn(async () => {
+      if (sleep.mock.calls.length === 2) {
+        if (call === "interrupt") await wrapped!.interrupt(SCOPE);
+        else if (call === "cancel") await wrapped!.cancel(SCOPE);
+        else await wrapped!.connect();
+      }
+    });
+    const sender = fakeSender([fail("pen_with_child"), OK], ["child", "child", "maya"]);
+    wrapped = penPatientSender(sender, { sleep, now: () => 0 });
+    expect(await wrapped.send(BATCH, { scope: SCOPE })).toMatchObject({ code: "pen_with_child" });
+    expect(sender.send).toHaveBeenCalledTimes(1);
+    expect(sender[call]).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the rest of the sender as it is", () => {
@@ -88,37 +110,46 @@ describe("penPatientSender", () => {
 describe("with the real receiver", () => {
   const ink = { page: 1, stroke: { erase: false, w: 5, pts: [[0.9, 0.9], [0.95, 0.95]] as [number, number][] }, boardWidth: 500 };
   const put = (id: string): Batch => ({ transactionId: id, commands: [{ op: "write", id: `n-${id}`, text: id, place: { region: "main" } }] });
+  const stroke = (receiver: ReturnType<typeof createBoardReceiver>) => {
+    receiver.takePen(receiver.scope());
+    expect(receiver.addInk(ink)).toMatchObject({ ok: true });
+    receiver.givePen();
+  };
 
   async function call() {
     const receiver = createBoardReceiver({ sessionId: "s1" });
-    const raw = createBoardSender({ sessionId: "s1", senderId: "w1", transport: createMemoryTransport(receiver) });
+    const transport = createMemoryTransport(receiver);
+    const raw = createBoardSender({ sessionId: "s1", senderId: "w1", transport });
     expect(await raw.connect()).toEqual({ ok: true });
-    return { receiver, raw, sender: penPatientSender(raw, { sleep: async () => {} }) };
+    return { receiver, raw, transport, sender: penPatientSender(raw, fakeClock()) };
   }
 
   it("a stroke between two batches: the plain sender is refused, the patient one gets the batch on", async () => {
     const { receiver, raw, sender } = await call();
     expect(await sender.send(put("a"), { scope: SCOPE })).toMatchObject({ ok: true, state: "accepted" });
     receiver.release("a", SCOPE);
-    receiver.takePen(receiver.scope());
-    expect(receiver.addInk(ink)).toMatchObject({ ok: true });
-    receiver.givePen();
+    stroke(receiver);
     expect(await raw.send(put("b"), { scope: SCOPE })).toMatchObject({ ok: false, code: "stale_revision" });
     expect(await sender.send(put("b"), { scope: SCOPE })).toMatchObject({ ok: true, state: "accepted" });
     expect(raw.snapshot().events.filter((e) => e.kind === "ink")).toHaveLength(1);
   });
 
-  it("readChildInk observes only when the read brought new ink", async () => {
-    const { receiver, sender } = await call();
+  it("childInkReader reads the board on speech only when the child's screen kept more strokes than Maya read", async () => {
+    const { receiver, sender, transport } = await call();
     const observe = vi.fn(async () => {});
-    await readChildInk(sender, observe);
-    expect(observe).not.toHaveBeenCalled();
-    receiver.takePen(receiver.scope());
-    receiver.addInk(ink);
-    receiver.givePen();
-    await readChildInk(sender, observe);
+    const reader = childInkReader(sender, observe);
+    const before = transport.delivered.length;
+    // A call with no ink: no extra board request, ever.
+    await reader.speaking();
+    await reader.speaking();
+    expect(transport.delivered.length).toBe(before);
+    stroke(receiver);
+    reader.reported(1);
+    await reader.speaking();
     expect(observe).toHaveBeenCalledTimes(1);
-    await readChildInk(sender, observe);
+    const after = transport.delivered.length;
+    await reader.speaking();
+    expect(transport.delivered.length).toBe(after);
     expect(observe).toHaveBeenCalledTimes(1);
   });
 });

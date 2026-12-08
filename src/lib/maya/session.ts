@@ -405,10 +405,13 @@ export interface Session {
   /** D-341: the child's thinking turns in a row ("um", "wait"), answered by code's patient line at most twice. */
   thinking?: number;
   /**
-   * UNI-392: where the child drew on the board in a voice call since Maya's last turn (child-ink-places.ts), for her
-   * next brief; never what they drew. `inkSeen`: the ink events of the board log already read, so a place is told once.
+   * UNI-392: where the child drew on the board in a voice call (child-ink-places.ts), never what they drew. `inkPlaces`:
+   * read since the child's last turn; the child's next turn moves them to `inkBriefed`, the places this turn's brief
+   * shows, which Maya's reply clears. Places read while she thinks wait for the next turn. `inkSeen`: the ink events of
+   * the board log already read, so a place is told once.
    */
   inkPlaces?: string[];
+  inkBriefed?: string[];
   inkSeen?: number;
   grade?: number;
   noBoard?: boolean;
@@ -1569,6 +1572,10 @@ export function step(session: Session, event: SessionEvent): StepResult {
   Reflect.deleteProperty(s, "scopeCurrent");
   s.now = event.at;
   const effects: Effect[] = [];
+  if (event.type === "child_turn" && event.final !== false && s.inkPlaces) {
+    s.inkBriefed = [...new Set([...(s.inkBriefed ?? []), ...s.inkPlaces])].slice(-MAX_PLACES);
+    delete s.inkPlaces;
+  }
 
   // Safety first: a safety signal is taken before the clock and before anything else in the same event.
   // Structured output sends null for an unused field: it reads as a missing one.
@@ -5511,7 +5518,7 @@ function proposeTutor(base: Session, out: ModelOutput, effects: Effect[], review
   s.turn = null;
   delete s.mathClaim;
   delete s.thinking;
-  delete s.inkPlaces;
+  delete s.inkBriefed;
   delete s.scopeDue;
   if (act === "close") end(s, closeCause(base), effects, false);
   else waitForChild(s);
@@ -5644,7 +5651,7 @@ function boardFate(session: Session, e: Extract<SessionEvent, { type: "board_fat
 }
 
 /**
- * UNI-392: where the child drew since Maya's last turn, kept for her next brief (at most MAX_PLACES, each once). Only ink
+ * UNI-392: where the child drew, kept for the child's next turn's brief (at most MAX_PLACES, each once). Only ink
  * past what the session read counts: the same board read twice tells nothing twice. The clock and the turn do not move.
  */
 function childInk(session: Session, e: Extract<SessionEvent, { type: "child_ink" }>): StepResult {

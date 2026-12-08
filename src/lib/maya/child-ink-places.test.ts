@@ -10,7 +10,6 @@ import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { createTextSession } from "@/lib/maya-text";
-import { clearStroke } from "@/lib/voice-pen";
 import type { Stroke } from "@/lib/whiteboard";
 import { childInkNote, childInkPlaces, EMPTY_PLACE, MAX_PLACES, placeOf } from "./child-ink-places";
 import { createSession, step } from "./session";
@@ -52,7 +51,7 @@ describe("childInkPlaces", () => {
 
   it("only ink after `seen`; erasers and strokes drawn again are not new drawing", () => {
     const a = dot(0.9, 1.8);
-    const log = snapshot(ink(a), ink(clearStroke(WIDTH)), ink(a));
+    const log = snapshot(ink(a), ink({ erase: true, w: 4 * WIDTH, pts: [[0.5, -1], [0.5, 8]] }), ink(a));
     expect(childInkPlaces(log, 3)).toBeNull();
     expect(childInkPlaces(log, 1)).toEqual({ count: 3, places: [] });
     expect(childInkPlaces(snapshot(), 0)).toBeNull();
@@ -81,15 +80,21 @@ describe("childInkPlaces", () => {
 describe("the session", () => {
   const PKG = SAMPLE_PACKAGES["add-27-39"];
 
-  it("keeps the places for the next brief, tells them once, and forgets them after Maya's turn", () => {
+  it("the child's next turn briefs the places; Maya's reply clears only those; ink read while she thinks waits", () => {
     let s = createSession({ callId: "ink", package: PKG, conversational: true, tutor: true });
     s = step(s, { type: "start", at: 0 }).session;
-    expect(tutorBrief(s).notes.join(" ")).not.toContain("drew on the board");
     s = step(s, { type: "child_ink", at: 1, count: 2, places: [EMPTY_PLACE] }).session;
     expect(s.inkSeen).toBe(2);
-    expect(tutorBrief(s).notes).toContain(childInkNote([EMPTY_PLACE]));
+    // Read, but not in a brief until the child's turn.
+    expect(tutorBrief(s).notes.join(" ")).not.toContain("drew on the board");
     // The same board read again changes nothing.
     expect(step(s, { type: "child_ink", at: 2, count: 2, places: ['"sum"'] }).session.inkPlaces).toEqual([EMPTY_PLACE]);
+    s = step(s, { type: "child_turn", at: 3, text: "Look at this." }).session;
+    expect(tutorBrief(s).notes).toContain(childInkNote([EMPTY_PLACE]));
+    // Ink read while Maya thinks: not in this turn's brief, kept for the next.
+    s = step(s, { type: "child_ink", at: 4, count: 3, places: ['the ones column of "sum"'] }).session;
+    expect(s.inkBriefed).toEqual([EMPTY_PLACE]);
+    expect(s.inkPlaces).toEqual(['the ones column of "sum"']);
   });
 
   it("through the text session: the next brief has the line, the one after does not", async () => {
