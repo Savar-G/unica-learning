@@ -12,6 +12,7 @@ let afterResponse: (() => unknown)[] = [];
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void afterResponse.push(task) }));
 
 const { checkReportCard, startCard } = await import("@/lib/next-step-server");
+const { readV2ReportEnrolment } = await import("@/lib/assessment-v2-report/planning-store");
 const cardRoute = await import("@/app/api/account/card/route");
 const cardCheckRoute = await import("@/app/api/account/card/check/route");
 const waitlistRoute = await import("@/app/api/account/waitlist/route");
@@ -81,7 +82,7 @@ function resendAnswers(status: number, body: unknown) {
 }
 
 async function chooseThePlan() {
-  const result = await startCard(PARENT, REPORT, "one", "email", "https://unica.test");
+  const result = await startCard(PARENT, REPORT, "one", "email", "https://unica.test", readV2ReportEnrolment);
   for (const task of afterResponse) await task();
   return result;
 }
@@ -197,7 +198,7 @@ describe("the card step of a v2 report", () => {
     ["Ontario, a child added before regions", OLD_CHILD, "placed"],
   ] as const)("records the plan for a child in %s (%s), as no v1 report", async (_place, region, status) => {
     v2(status, region);
-    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test")).toEqual({ ok: true, state: "later" });
+    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: true, state: "later" });
     expect(cardWrites[0]).toMatchObject({ parent_id: PARENT, child_id: "child-9", report_id: null, plan: "one", price: 79.99 });
   });
 
@@ -208,7 +209,7 @@ describe("the card step of a v2 report", () => {
     ["a check-in for a child who has a v2 book", BC, "placed", { report_only: true }],
   ] as const)("refuses %s (%s) before any card write", async (_case, region, status, over) => {
     v2(status, region, over);
-    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test")).toEqual({ ok: false, error: "invalid", status: 409 });
+    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: false, error: "invalid", status: 409 });
     expect(await checkReportCard(PARENT, ATTEMPT)).toEqual({ ok: false, error: "invalid", status: 409 });
     expect(cardWrites).toEqual([]);
   });
@@ -219,7 +220,7 @@ describe("the card step of a v2 report", () => {
     ["an unfinished attempt", { status: "in_progress", result: null, completed_at: null }],
   ])("finds no report for %s", async (_case, over) => {
     v2("placed", BC, over);
-    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test")).toEqual({ ok: false, error: "not_found", status: 404 });
+    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: false, error: "not_found", status: 404 });
     expect(cardWrites).toEqual([]);
   });
 
@@ -320,6 +321,31 @@ describe("the card step of a v2 report", () => {
     v2("placed", BC);
     expect((await postWaitlist(ATTEMPT)).status).toBe(404);
     expect(waitlistRows.size).toBe(0);
+  });
+
+  it("refuses the card step for a child who already has a workbook while the waitlist is off", async () => {
+    v2("placed", BC);
+    existingBook = true;
+    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: false, error: "invalid", status: 409 });
+    expect((await routes(ATTEMPT)).card).toEqual({ status: 409, body: { ok: false, error: "invalid" } });
+    expect(cardWrites).toEqual([]);
+    expect(afterResponse).toEqual([]);
+
+    existingBook = false;
+    expect((await routes(ATTEMPT)).card).toEqual({ status: 200, body: { ok: true, state: "later" } });
+    expect(cardWrites).toHaveLength(1);
+  });
+
+  it("refuses a waitlist join with any key besides the report", async () => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    v2("placed", BC);
+    const post = (body: unknown) => waitlistRoute.POST(new Request("https://unica.test/api/account/waitlist", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }));
+    const extra = await post({ report: ATTEMPT, child_id: "child-other" });
+    expect({ status: extra.status, body: await extra.json() }).toEqual({ status: 400, body: { ok: false, error: "invalid" } });
+    expect(waitlistRows.size).toBe(0);
+    expect((await post({ report: ATTEMPT })).status).toBe(200);
   });
 
   it("refuses a waitlist join if the child already has a workbook", async () => {

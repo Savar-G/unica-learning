@@ -36,6 +36,12 @@ const post = async <T,>(url: string, body: CardRequest | WaitlistRequest): Promi
   }
 };
 
+/** Only a 200 that says the child joined (or was already on) the waitlist confirms it; anything else can be retried. */
+export function waitlistAnswer(status: number, result: WaitlistResult | null): "joined" | "already" | null {
+  if (status !== 200 || result?.ok !== true) return null;
+  return result.state === "joined" || result.state === "already" ? result.state : null;
+}
+
 export interface ReportNextActionsProps {
   reportId: string;
   step: NextStep;
@@ -149,9 +155,10 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
     setBusy("waitlist");
     const { status, result } = await post<WaitlistResult>(WAITLIST_ROUTE, { report: reportId });
     if (status === 401) return signInAgain();
-    if (result?.ok) track("waitlist_join", { src, curriculum: province, status: result.state });
-    setWait(result?.ok ? "joined" : "error");
-    setAnnounce(result?.ok ? "You are on the waitlist." : "");
+    const joined = waitlistAnswer(status, result);
+    if (joined) track("waitlist_join", { src, curriculum: province, status: joined });
+    setWait(joined ? "joined" : "error");
+    setAnnounce(joined ? "You are on the waitlist." : "");
     setBusy(null);
     sending.current = false;
   };

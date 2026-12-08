@@ -2,6 +2,7 @@ import type { NextStepError, WaitlistRequest, WaitlistResult } from "@/lib/next-
 import { readV2ReportEnrolment } from "@/lib/assessment-v2-report/planning-store";
 import { joinWaitlist } from "@/lib/next-step-server";
 import { isUuid } from "@/lib/assessment-store";
+import { findUnknownKeysDeep } from "@/lib/input-validation";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 
 const fail = (error: NextStepError, status: number) => Response.json({ ok: false, error } satisfies WaitlistResult, { status });
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
   } catch {
     return fail("bad_json", 400);
   }
-  if (typeof body?.report !== "string" || !isUuid(body.report)) return fail("invalid", 400);
+  if (typeof body?.report !== "string" || !isUuid(body.report) || findUnknownKeysDeep(body, { report: true }).length) return fail("invalid", 400);
 
   const result = await joinWaitlist(id, body.report, new URL(request.url).origin, readV2ReportEnrolment);
   if (!result.ok) return fail(result.error, "status" in result ? result.status : 400);

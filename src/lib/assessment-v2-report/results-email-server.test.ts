@@ -22,7 +22,8 @@ function fixture({ clear = false, rushed = false, liveLevels, retained, firstFlo
   clear?: boolean; rushed?: boolean; liveLevels?: PlacementLevelRange; retained?: { resolved: boolean; reportOnly: boolean; saved?: "matching" | "different-sheet" }; firstFloor?: boolean;
 } = {}) {
   const state = { claimed: false, admitted: false, sent: false, deferred: false,
-    bookReadFailed: false, catalogueReadFailed: false, eventKeyReadFailed: false, unknownResult: false, generator: "v2", verified: true, retake: true, latest: owner.attemptId, plan: null as Record<string, unknown> | null };
+    bookReadFailed: false, catalogueReadFailed: false, eventKeyReadFailed: false, unknownResult: false, generator: "v2", verified: true, retake: true, latest: owner.attemptId, plan: null as Record<string, unknown> | null,
+    parentCreatedAt: "2026-12-01T00:00:00Z" };
   const calls: string[] = [];
   const floor = firstFloor || retained !== undefined;
   const firstTopic = { code: "3-1", title: "Whole numbers" };
@@ -95,7 +96,7 @@ function fixture({ clear = false, rushed = false, liveLevels, retained, firstFlo
         case "/rest/v1/assessment_v2_answers":
           return Response.json(answers);
         case "/rest/v1/parents":
-          return Response.json([{ name: "", email: "parent@example.test", deletion_requested_at: null, time_zone: "America/Vancouver" }]);
+          return Response.json([{ name: "", email: "parent@example.test", deletion_requested_at: null, time_zone: "America/Vancouver", created_at: state.parentCreatedAt }]);
         case "/rest/v1/children":
           return Response.json([{ first_name: "Sam", province: school.province, country: "CA", subdivision: school.subdivision }]);
         case "/rest/v1/child_bank_state":
@@ -282,6 +283,24 @@ describe("results email admission and recovery", () => {
     const [message] = f.delivered;
     expect(message?.text).toContain(`Join the waitlist: https://unicalearning.com/account/report/${owner.attemptId}?src=email&step=waitlist#rpt-next`);
     expect(message?.html).toContain("step=waitlist#rpt-next");
+  });
+
+  it("leaves the waitlist out for a family whose sign-up is paused, as the report and join route do", async () => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00Z");
+    const paused = fixture({ firstFloor: true, liveLevels: { lower: 3, upper: 8 } });
+    paused.state.parentCreatedAt = "2026-12-07T20:00:00Z";
+    await paused.send();
+    const [message] = paused.delivered;
+    expect(message?.text).toContain(`/account/report/${owner.attemptId}?src=email`);
+    expect(message?.text).not.toContain("Join the waitlist");
+    expect(message?.text).not.toContain("step=waitlist");
+    expect(message?.html).not.toContain("#rpt-next");
+
+    const open = fixture({ firstFloor: true, liveLevels: { lower: 3, upper: 8 } });
+    open.state.parentCreatedAt = "2026-12-07T19:59:59.999Z";
+    await open.send();
+    expect(open.delivered[0]?.text).toContain(`Join the waitlist: https://unicalearning.com/account/report/${owner.attemptId}?src=email&step=waitlist#rpt-next`);
   });
 
   it("rebuilds a rushed email when the retake is used before admission", async () => {

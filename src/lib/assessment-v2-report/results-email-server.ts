@@ -11,6 +11,7 @@ import { childPlanAccess } from "@/lib/plan-access";
 import { reportEventKey } from "@/lib/report-events-server";
 import { reportPath, reportReturnPath, waitlistStep } from "@/lib/report-view";
 import { curriculumOf } from "@/lib/signup";
+import { signupPauseState } from "@/lib/signup-pause-server";
 import { topicNames, type ReportState } from "@/lib/report-wording";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import { reportCardView, schoolGradeLabel } from "./card-view";
@@ -131,7 +132,9 @@ async function prepareResults(db: DB, owner: ResultsEmailOwner, now: () => numbe
     } : view;
     state = card.state;
     v2Book = planning.enrolment === "v2-book";
-    if (planning.enrolment === "none" && attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child).kind === "waitlist") {
+    // The report and the join route hide the waitlist from a paused family; so does the email.
+    if (planning.enrolment === "none" && attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child).kind === "waitlist"
+      && await signupPauseState(parentId, { db }) === "open") {
       const { email } = waitlistStep(child.firstName ?? "your child", curriculumOf(child.province));
       waitlist = { label: email.label, href: `${origin}${reportReturnPath(attemptId, { src: "email", step: email.step })}` };
     }

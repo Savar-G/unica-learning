@@ -151,14 +151,15 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const words = rush?.rushed && rush.state && v2.status === "found" ? rushPresentation(v2.report.view.childName, rush.state) : null;
   const notice = words && <ReportRushNotice words={ctx.paused ? { ...words, retake: null } : words} retake={startReportRetake.bind(null, id)} seeAnyway={acknowledgeRushedReport.bind(null, id)} />;
   const card = !gated && v2.status === "found" ? v2.report.card : undefined;
-  const waitlist = !gated && !ctx.paused && v2.status === "found" && v2.report.purchase.kind === "waitlist"
-    ? await v2WaitlistStep(db, v2.report, ctx.src, ctx.step !== null) : null;
+  const waitlistReport = !gated && !ctx.paused && v2.status === "found" && v2.report.purchase.kind === "waitlist" ? v2.report : null;
   const track = admin && showRedesign && card && !isReportPrefetch(await headers());
-  const [preview, reportKey] = await Promise.all([
+  const [preview, reportKey, joined] = await Promise.all([
     admin && card && v2.status === "found"
       ? workbookPreviewFor(admin, parent, id, v2.report.planning?.plan ?? null) : null,
     admin && track ? reportEventKey(admin, parent, id) : null,
+    waitlistReport ? waitlistJoined(db, waitlistReport.childId) : false,
   ]);
+  const waitlist = waitlistReport ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined) : null;
   // No planning or dispatch while a failed set waits for its retry delay or the account is at the limit.
   const requestPreview = admin && card && !preview && await previewRequestable(admin, parent, id);
   if (admin && reportKey) {
@@ -180,10 +181,9 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   );
 }
 
-async function v2WaitlistStep(db: Awaited<ReturnType<typeof sessionClient>>, report: LoadedV2Report, src: ReportSrc, asked: boolean) {
+function v2WaitlistStep(report: LoadedV2Report, src: ReportSrc, asked: boolean, joined: boolean) {
   const name = report.view.childName ?? "your child";
   const province = curriculumOf(report.province);
-  const joined = await waitlistJoined(db, report.childId);
   return <ReportNextActions reportId={report.attemptId} step={waitlistStep(name, province)} childName={name}
     province={province} src={src} asked={asked} start={{ saved: null, joined, cancelled: false }} />;
 }
