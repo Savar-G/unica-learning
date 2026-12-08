@@ -22,6 +22,7 @@ import type { Room as LkRoom } from "livekit-client";
 import { createBoardReceiver, type BoardSnapshot } from "@/lib/board-protocol";
 import { BOARD_RPC, boardRpcHandler } from "@/lib/board-rpc";
 import { EXCHANGE_RPC, type ExchangeTarget } from "@/lib/maya/checked-exchange";
+import { sendStepEntry, type StepEntryTarget } from "@/lib/maya/step-entry";
 import { voiceDisconnectReason } from "@/lib/maya-voice-close-reason";
 import { BOARD_CLOSE_SETTLE_MS, HANG_UP_BOARD_DRAIN, type VoiceTicket } from "@/lib/maya-voice";
 import { newAttemptId, voiceStartTrace, type PrejoinDropReason, type PrejoinReason, type PrejoinStage, type VoiceStartDetail, type VoiceStartEvent, type VoiceTapLabel } from "@/lib/maya-voice-start-trace";
@@ -719,7 +720,11 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     finally { exchanging.current = false; }
   }, [callId, phase]);
 
+  /** The child's step entry (UNI-392): the worker's verdict, never the cell's value; null when it did not get there. */
+  const entry = useCallback((target: StepEntryTarget, value: string) => phase !== "live" || !room.current || roomCall.current !== callId || !agent.current ? Promise.resolve(null)
+    : sendStepEntry(room.current, agent.current, target, value).finally(() => latest.current.onUpdate().catch(() => undefined)), [callId, phase]);
+
   /** The child's words Maya is hearing now, for the child's last bubble in light text; null when there are none. */
   const hearing = heardText(heard);
-  return { phase, maya, error, seconds, fakeSpeech, sending, hearing, audioHost, prepare, leave, connect, hangUp, say, exchange, markTap };
+  return { phase, maya, error, seconds, fakeSpeech, sending, hearing, audioHost, prepare, leave, connect, hangUp, say, exchange, entry, markTap };
 }

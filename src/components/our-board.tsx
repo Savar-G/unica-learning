@@ -22,6 +22,7 @@ import { newPalmGuard, pointerDown, pointerUp, type PalmGuard } from "@/lib/whit
 import { Avatar, Icon } from "@/components/desk-icons";
 import { MayaBoard } from "@/components/maya-board";
 import { ExchangeControls, type ExchangeControl } from "@/components/maya-exchange-controls";
+import { StepEntry, type StepEntryControl } from "@/components/maya-step-entry";
 
 /** The pen and the eraser, in CSS pixels. */
 const PEN_W = 5;
@@ -145,7 +146,7 @@ export interface OurBoardProps {
   /** Where the board's draft is kept: the workbook, its page and the question. */
   at: { book: string; page: number; question: number | null };
   /** A chat with Maya (#534): the board is the chat's, with her replies' batches; its draft is kept by the chat's id. */
-  chat?: { id: string; batches: readonly Batch[]; carry?: { book: string; page: number; question: number | null }; exchange?: ExchangeControl; exchangeResult?: string };
+  chat?: { id: string; batches: readonly Batch[]; carry?: { book: string; page: number; question: number | null }; exchange?: ExchangeControl; exchangeResult?: string; entry?: StepEntryControl };
   /** Hears every change of the board this tab holds (a chat sends it to the call). */
   onChange?: (history: BoardHistory) => void;
   /**
@@ -542,6 +543,8 @@ function LiveBoard({ question, chat, onChange, restore, label, caption, still, d
           {...exchange}
           submit={(target) => tab.current?.owns() ? exchange.submit(target) : Promise.resolve(false)}
         />}
+        {chat?.entry && role === "holder" && lastMaya?.batchId === chat.entry.target.batchId && <StepEntry key={chat.entry.target.turnId} {...chat.entry}
+          submit={(target, value) => tab.current?.owns() ? chat.entry!.submit(target, value) : Promise.resolve(null)} />}
       </section>
 
       {role === "reader" ? (

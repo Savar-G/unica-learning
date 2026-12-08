@@ -5,6 +5,7 @@ import type { CallView, TranscriptLine } from "@/lib/maya-call";
 import type { WorkbookQuestionRef } from "@/lib/question-package";
 import { childSpendLine, type SpendState } from "@/lib/maya-spend";
 import type { ExchangeTarget } from "@/lib/maya/checked-exchange";
+import type { StepEntryResult, StepEntryTarget } from "@/lib/maya/step-entry";
 
 export const CHAT_MESSAGES = 60;
 export interface ChatUsage {
@@ -22,9 +23,10 @@ export interface ChatView {
   pending?: boolean;
   exchange?: ExchangeTarget;
   exchangeResult?: string;
+  entry?: StepEntryTarget;
   hint: number; safetyMessage: string | null;
 }
-export interface ChatReply { usage: ChatUsage; chat: ChatView | null; error?: string; errorLine?: string; admission?: "accepted" | "refused" }
+export interface ChatReply { usage: ChatUsage; chat: ChatView | null; entry?: StepEntryResult; error?: string; errorLine?: string; admission?: "accepted" | "refused" }
 
 export function chatWindow(now: number, zone: FamilyZone) {
   const day = dayOf(now, zone);
@@ -54,6 +56,7 @@ export function childChatView(view: CallView, childName?: string | null): ChatVi
     transcript: view.transcript.filter((t) => t.speaker !== "note").map((t) => ({ ...t, text: showName(t.text, childName) })), batches: view.batches,
     ...(view.exchange ? { exchange: view.exchange } : {}),
     ...(view.exchangeResult ? { exchangeResult: view.exchangeResult } : {}),
+    ...(view.entry ? { entry: view.entry } : {}),
     hint: Math.min(3, view.outcome?.highestHint ?? 0),
     safetyMessage: view.outcome?.safetyFlag ? SAFETY_GUIDANCE[view.outcome.safetySeverity ?? "concern"] : null,
   };

@@ -29,6 +29,8 @@ import type { Database } from "@/lib/database";
 import { callSeams } from "@/lib/maya-call-seams";
 import { mayaCalls } from "@/lib/maya-call";
 import { EXCHANGE_RPC, readExchangeTarget } from "@/lib/maya/checked-exchange";
+import { readStepEntryRequest, STEP_ENTRY_RPC } from "@/lib/maya/step-entry";
+import { childStepEntryCheck } from "@/lib/maya/step-entry-turns";
 import { voiceOpening } from "./opening";
 import { mayaCallStore } from "@/lib/maya-call-store";
 import { asksWordTimings, callKeyterms, callOfRoom, childIdentity, HANG_UP_BOARD_DRAIN, turnSilences, VOICE_AGENT_NAME, voiceProviders, type TurnSilence, type VoiceCallFacts } from "@/lib/maya-voice";
@@ -211,6 +213,14 @@ export default defineAgent({
       try { if (data.payload.length <= 1000) target = readExchangeTarget(JSON.parse(data.payload)); } catch { /* Invalid JSON. */ }
       if (!target) throw new RpcError(1400, "invalid exchange target");
       return run.exchange(target);
+    });
+    // The child's step entry (UNI-392): only the verdict goes back, never the cell's value. "stale" while no cell is
+    // offered, which is always for now: no session plan offers one yet.
+    local.registerRpcMethod(STEP_ENTRY_RPC, async (data) => {
+      if (data.callerIdentity !== identity) throw new RpcError(1403, "not this call's child");
+      const entry = readStepEntryRequest(data.payload);
+      if (!entry) throw new RpcError(1400, "invalid step entry");
+      return childStepEntryCheck(opened.call.session, entry.target, entry.value);
     });
     if (made.fakeSpeech) {
       const speech = made.fakeSpeech;
