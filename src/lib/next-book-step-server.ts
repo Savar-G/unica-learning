@@ -13,6 +13,7 @@ import { nextBookRelease, runNextBookStep, type NextBookStepEnvironment, type Ne
 import { inBank, isTestAccount, nextBookDueStore } from "./next-book-step-store";
 import { childPlanAccess } from "./plan-access";
 import { adminClient } from "./supabase-auth";
+import { isV2Family } from "./workbook-v2-family";
 import { v2NextBookEnabled } from "./workbook-v2-publish/make-book";
 
 /** Null when the switch is off: the step does not run. */
@@ -42,9 +43,10 @@ export function createNextBookStepServer(env: NextBookStepEnvironment,
         reader: { page: input => nextBookDueStore(service(input.signal!)).page(input) },
         testAccount: (parentId, signal) => isTestAccount(service(signal), parentId, signal),
         openPlan: async (input, signal) => (await childPlanAccess(input, { db: service(signal) })).open,
-        // The next v2 book is only for a test family's child with a level in the bank; an unseeded test child keeps this step.
+        // The next v2 book is only for a child of the v2 group (public.is_v2_family: a test family or one on the v2 list,
+        // UNI-408) with a level in the bank; an unseeded child keeps this step. testAccount above stays the v1 rollout check.
         ...(v2NextBookEnabled(env) ? { v2Child: async (input: { parentId: string; childId: string }, signal: AbortSignal) =>
-          await isTestAccount(service(signal), input.parentId, signal) && await inBank(service(signal), input, signal) } : {}),
+          await isV2Family(service(signal), input.parentId, signal) && await inBank(service(signal), input, signal) } : {}),
       });
     },
   };

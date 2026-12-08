@@ -112,7 +112,10 @@ export type AllocatePairResult =
   | { status: "existing"; first: Allocation }
   | { status: "refused"; reason: string };
 
-/** A child's family for the job: a test family may get v2 books; any other family gets none. */
+/**
+ * A child's family for the job: "test" is a family in the v2 group (public.is_v2_family: a test family, or one on the v2
+ * list, UNI-408), which may get v2 books; "not-test" is any other family, which gets none. The names predate the list.
+ */
 export type FamilyCheck = { status: "test"; parentId: string; region?: "CA" | "US" } | { status: "not-test" } | { status: "unknown-child" };
 
 export interface PublishedRef { workbookId: string; printedRevision: string | null }

@@ -4,19 +4,21 @@ vi.mock("server-only", () => ({}));
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { nextBookKeys } from "./make-book";
-import { fitNotices, NOTICE_BYTES_MAX, NOTICES_MAX, scanCoverageNotices, v2ClaimReader, workbookStartStore } from "./make-book-server";
+import { fitNotices, nextBookSource, NOTICE_BYTES_MAX, NOTICES_MAX, scanCoverageNotices, v2ClaimReader, workbookStartStore } from "./make-book-server";
 
 // The Supabase side of the next v2 book (UNI-260): the day-7 claim reader and the team notice, over a small fake of the
 // PostgREST calls they make (select with an exact count, eq, in, gt, order, limit, rpc). Like PostgREST, one answer holds
 // at most 1,000 rows.
 type Row = Record<string, unknown>;
-function fakeDb(tables: Record<string, Row[]>, o: { capCount?: string; rpc?: (name: string, args: Row) => { data: unknown; error: unknown } } = {}) {
+function fakeDb(tables: Record<string, Row[]>, o: { rpc?: (name: string, args: Row) => { data: unknown; error: unknown } } = {}) {
   const from = (table: string) => {
     let rows = [...(tables[table] ?? [])];
     let limit = Infinity;
     const query = {
       select: () => query,
+      not: (col: string, op: string, v: unknown) => { rows = rows.filter((r) => op !== "is" || r[col] !== v); return query; },
       eq: (col: string, v: unknown) => { rows = rows.filter((r) => r[col] === v); return query; },
+      neq: (col: string, v: unknown) => { rows = rows.filter((r) => r[col] !== v); return query; },
       in: (col: string, vs: unknown[]) => { rows = rows.filter((r) => vs.includes(r[col])); return query; },
       gt: (col: string, v: unknown) => { rows = rows.filter((r) => String(r[col]) > String(v)); return query; },
       order: (col: string, opts?: { ascending?: boolean }) => {
@@ -24,7 +26,7 @@ function fakeDb(tables: Record<string, Row[]>, o: { capCount?: string; rpc?: (na
       },
       limit: (n: number) => { limit = n; return query; },
       maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
-      then: (resolve: (v: unknown) => unknown) => resolve({ data: rows.slice(0, Math.min(limit, 1000)), error: null, count: table === o.capCount ? rows.length + 1 : rows.length }),
+      then: (resolve: (v: unknown) => unknown) => resolve({ data: rows.slice(0, Math.min(limit, 1000)), error: null }),
     };
     return query;
   };
@@ -60,9 +62,37 @@ describe("the day-7 claim reader", () => {
     expect(due.map((d) => [d.childId, d.workbookId])).toEqual([["c3", "book-4"], ["c1", "book-2"]]);
   });
 
-  it("throws, never cuts silently, when there are more test families than one read", async () => {
-    const db = fakeDb({ test_accounts: [{ parent_id: "p1" }], workbook_scan_trigger_claims: [claim(1, "c1", 1, "t")] }, { capCount: "test_accounts" });
-    await expect(v2ClaimReader(db).due()).rejects.toThrow("next v2 book");
+  it("takes the claims of a real family on the v2 list (UNI-408) as well as the test families', once each", async () => {
+    const db = fakeDb({
+      test_accounts: [{ parent_id: "p1" }],
+      workbook_v2_families: [{ parent_id: "listed" }, { parent_id: "p1" }],
+      workbook_scan_trigger_claims: [
+        claim(1, "c1", 1, "2026-12-01T10:00:00Z"),
+        claim(2, "c5", 1, "2026-12-02T10:00:00Z", "listed"),
+        claim(3, "c6", 1, "2026-12-01T09:00:00Z", "real-parent"),
+      ],
+      workbook_v2_allocations: [], workbooks: [],
+    });
+    // c1: a test family; c5: a family on the v2 list; c6: in neither.
+    expect((await v2ClaimReader(db).due()).map((d) => [d.childId, d.parentId])).toEqual([["c1", "p1"], ["c5", "listed"]]);
+  });
+
+  // UNI-408 review: the v2 group is read whole, in pages, and the claims in batches of families, so a long v2 list never
+  // stops the day-7 books for everyone.
+  it("reads every family of the v2 group past the 1,000-row cap, and the claims of each batch of families", async () => {
+    const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => ({ parent_id: `${prefix}-${String(i).padStart(5, "0")}` }));
+    const db = fakeDb({
+      test_accounts: ids("test", 1500),
+      workbook_v2_families: ids("listed", 2100),
+      workbook_scan_trigger_claims: [
+        claim(1, "c-first", 1, "2026-12-01T10:00:00Z", "test-00000"),
+        claim(2, "c-test", 1, "2026-12-02T10:00:00Z", "test-01499"),
+        claim(3, "c-listed", 1, "2026-12-03T10:00:00Z", "listed-02099"),
+        claim(4, "c-out", 1, "2026-12-01T09:00:00Z", "real-parent"),
+      ],
+      workbook_v2_allocations: [], workbooks: [],
+    });
+    expect((await v2ClaimReader(db).due()).map((d) => d.childId)).toEqual(["c-first", "c-test", "c-listed"]);
   });
 
   it("reads every claim past the 1,000-row cap, so old claims never stop the day-7 books", async () => {
@@ -74,6 +104,46 @@ describe("the day-7 claim reader", () => {
       workbook_v2_allocations: [], workbooks: [],
     });
     expect((await v2ClaimReader(db).due()).map((d) => [d.childId, d.workbookId])).toEqual([["c2", "book-9002"], ["c1", "book-9001"]]);
+  });
+});
+
+// UNI-408: the start Prepare reads for a v2 family's child with no level in the bank.
+describe("the placement read", () => {
+  const attempt = (id: string, outcome: string | null, o: Row = {}) => ({
+    id, child_id: "c1", parent_id: "p1", status: "completed", completed_at: `2026-12-0${id.length}T10:00:00Z`,
+    result: { status: "placed", start: { levelId: "level-3", topicId: "3-7" } }, start_outcome: outcome, ...o,
+  });
+
+  it("keeps a child on v1 by its stored decision, or with no placement test by a v1 book or a saved card", async () => {
+    expect(await nextBookSource(fakeDb({ assessment_v2_attempts: [attempt("a", "v1-card")] })).placement("c1", "p1")).toEqual({ status: "v1" });
+    expect(await nextBookSource(fakeDb({ workbooks: [{ id: "w1", child_id: "c1", parent_id: "p1", generator: "v1" }], card_setups: [] })).placement("c1", "p1")).toEqual({ status: "v1" });
+    expect(await nextBookSource(fakeDb({ workbooks: [], card_setups: [{ child_id: "c1", card_saved_at: "2026-12-01T10:00:00Z" }] })).placement("c1", "p1")).toEqual({ status: "v1" });
+    expect(await nextBookSource(fakeDb({ workbooks: [], card_setups: [{ child_id: "c1", card_saved_at: null }] })).placement("c1", "p1"))
+      .toEqual({ status: "none", problem: "The child has no finished placement test." });
+  });
+
+  // UNI-408 review round 2: a Clear recorded before the child's v1 history was read never blocks a child on v1 books.
+  it("keeps a child with a v1 book on v1 after a finished test, and keeps a child with a v2 book or a v2 start on v2", async () => {
+    const clear = attempt("a", "clear", { result: { status: "clear", start: null } });
+    const v1Book = { id: "w1", child_id: "c1", parent_id: "p1", generator: "v1" };
+    const v2Book = { id: "w2", child_id: "c1", parent_id: "p1", generator: "v2" };
+    expect(await nextBookSource(fakeDb({ assessment_v2_attempts: [clear], workbooks: [v1Book], card_setups: [] })).placement("c1", "p1")).toEqual({ status: "v1" });
+    expect(await nextBookSource(fakeDb({ assessment_v2_attempts: [clear], workbooks: [v1Book, v2Book], card_setups: [] })).placement("c1", "p1"))
+      .toEqual({ status: "none", problem: "The child's placement test found no start topic." });
+    expect(await nextBookSource(fakeDb({ assessment_v2_attempts: [clear, attempt("bb", "written")], workbooks: [v1Book], card_setups: [] })).placement("c1", "p1"))
+      .toEqual({ status: "started" });
+  });
+
+  it("reads only the child's finished attempts, and leaves out a result it cannot read", async () => {
+    const db = fakeDb({
+      assessment_v2_attempts: [
+        attempt("a", "clear", { result: { status: "clear", start: null } }),
+        attempt("bb", "v1-child", { child_id: "other" }),
+        attempt("ccc", "v1-child", { status: "in_progress" }),
+        attempt("dddd", "v1-child", { result: { status: "placed", start: { levelId: 3 } } }),
+      ],
+    });
+    expect(await nextBookSource(db).placement("c1", "p1")).toEqual({ status: "none", problem: "The child's placement test found no start topic." });
   });
 });
 
@@ -121,6 +191,19 @@ describe("the workbook start store", () => {
     expect(await store.decision("a-missing")).toBeNull();
     expect(await store.decision("a-wrote")).toEqual({ committed: true, outcome: "written" });
     expect(await store.decision("a-later")).toEqual({ committed: false, outcome: "has-start" });
+  });
+
+  // UNI-408: a child placed while the family was outside the v2 group is decided again once the family is in it.
+  it("gives no stored decision for a 'not-test-family' of a family now in the v2 group, and keeps it otherwise", async () => {
+    const early = [{ id: "a-early", committed_start: false, start_outcome: "not-test-family", parent_id: "p-early" }];
+    const asked: Row[] = [];
+    const v2 = (on: boolean) => fakeDb({ assessment_v2_attempts: early }, { rpc: (name, args) => { asked.push({ name, ...args }); return { data: on, error: null }; } });
+    expect(await workbookStartStore(v2(true)).decision("a-early")).toBeNull();
+    expect(await workbookStartStore(v2(false)).decision("a-early")).toEqual({ committed: false, outcome: "not-test-family" });
+    expect(asked).toEqual([{ name: "is_v2_family", p: "p-early" }, { name: "is_v2_family", p: "p-early" }]);
+    // Any other decision is final and asks nothing.
+    expect(await workbookStartStore(v2(true)).decision("a-missing")).toBeNull();
+    expect(asked).toHaveLength(2);
   });
 
   it.each<[string, Row]>([

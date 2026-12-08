@@ -2,12 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { familyProduction, getChild, getChildRuns, getChildWorkbooks, getWorkbookWorker, requireAdmin } from "@/lib/admin-store";
+import { v2FamilyState } from "@/lib/admin-v2-family";
 import { workbookRunner } from "@/lib/workbook-ai";
 import { buildBooks } from "@/lib/admin-production";
 import { adminChildProfilePath, adminParentPath, when } from "@/lib/admin-view";
 import { answerFacts, bookMix, fromRow, interestLabel } from "@/lib/learning-style";
 import { goalFacts } from "@/lib/child-goals";
-import { TestTag, TestsTable, gradeAndPlace } from "@/components/admin";
+import { TestTag, TestsTable, V2Tag, gradeAndPlace } from "@/components/admin";
 import { AdminFrame } from "@/components/admin-frame";
 import { RecordFacts } from "@/components/admin-records";
 import { ChildHead, LearnsCard, WorkbookList } from "@/components/admin-child-page";
@@ -43,7 +44,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
   const mix = bookMix(learning);
   const shipped = workbooks.filter(w => w.status === "shipped");
   // Every read below needs only the child and its workbooks, so they run at once (2026-11-10: one after another).
-  const [requests, production, tests, instructions, nextBook, scanViews, firstPages] = await Promise.all([
+  const [requests, production, tests, instructions, nextBook, scanViews, firstPages, v2] = await Promise.all([
     adminClient()?.from("workbook_restart_requests").select("generation,requested_at").eq("child_id", c.id).is("run_id", null),
     familyProduction(admin, c.parent_id, now),
     loadTestFamilies(admin),
@@ -62,6 +63,8 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
     Promise.all(shipped.map(w => loadAdminScanProgress(admin, { parentId: c.parent_id, childId: c.id, workbookId: w.id }))),
     // The first pages of Workbook 1 (docs/first-pages.md); a failed read shows none and never breaks this page.
     loadAdminFirstPages(c.id).catch(() => ({ sets: [], newestTest: null })),
+    // UNI-408: the family gets v2 workbooks (on the v2 list, or in test_accounts; a team family alone is not v2).
+    v2FamilyState(admin, c.parent_id),
   ]);
   if (requests?.error) throw new Error(`Restart requests: ${requests.error.message}`);
   const scans = new Map<string, ReactNode>(shipped.map((w, i) => [w.id, <AdminScanProgress key={w.id} workbookId={w.id} view={scanViews[i].view} missingDelivery={scanViews[i].missingDelivery} />]));
@@ -72,7 +75,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
   const prepareInHead = !book || book.stage === "none";
   const restart = !!requests?.data?.length && <p role="status" className="rec-warn">Paid Restart: prepare the next workbook from the current child profile. {requests.data.length} request pending. The request stays here until a new preparation run starts.</p>;
 
-  return <AdminFrame email={admin.email} title={<>{c.first_name}<TestTag test={isTest} /></>}
+  return <AdminFrame email={admin.email} title={<>{c.first_name}<TestTag test={isTest} /><V2Tag v2={v2.v2} /></>}
     lead={<>{gradeAndPlace(c.grade, c.province)}. Family: <Link href={adminParentPath(c.parent_id)}>{family.parent.name}</Link>.</>}
     actions={<>
       <Link className="btn ghost adm-btn" href={adminParentPath(c.parent_id)} prefetch={false}>Open the family</Link>

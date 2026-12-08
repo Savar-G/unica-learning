@@ -85,6 +85,21 @@ describe("the Production board", () => {
     expect(t).toMatch(/Needs you 2 /);
   });
 
+  it("leads a v2 book's draft (no run, UNI-408) to its own page to approve, and keeps a v1 book taken back to draft as before", () => {
+    const v2 = fam(), back = fam();
+    const v2Book = book({ ...v2, status: "draft", generator: "v2", pdfPath: `${v2.parentId}/x/workbook.pdf`, approvedAt: null, printedAt: null, shippedAt: null });
+    const backBook = book({ ...back, status: "draft", approvedAt: null, printedAt: null, shippedAt: null });
+    const input: ProductionInput = { ...data, runs: [], workbooks: [v2Book, backBook], cards: [], children: [
+      { id: v2.childId, parentId: v2.parentId, firstName: "Vera" }, { id: back.childId, parentId: back.parentId, firstName: "Bram" },
+    ] };
+    const h = renderToStaticMarkup(createElement(ProductionBoard, { books: buildBooks(input, now), now, runner: "mac" as const }));
+    expect(h).toContain(`href="/admin/workbooks/${v2Book.id}#print-and-ship"`);
+    expect(text(h)).toContain("Review v2 book");
+    expect(text(h)).toContain("The v2 book is ready: check its PDF and approve it for print.");
+    expect(h).toContain(`href="/admin/workbooks/${backBook.id}"`);
+    expect(text(h)).toContain("Taken back to draft for changes.");
+  });
+
   it("shows one stage with ?stage= and a way back to all", () => {
     const t = text(html({ stage: "review" }));
     expect(t).toContain("Mira");

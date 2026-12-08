@@ -7,7 +7,7 @@ import type { MakeBookResult } from "./make-book";
 
 export interface V2ClaimItem { claimId: string; workbookId: string; parentId: string; childId: string; claimedAt: string }
 
-/** Test families' newest claim of each child that has no published next v2 book yet, oldest first. Throws on a failed read. */
+/** The v2 group's (test families and the v2 list, UNI-408) newest claim of each child that has no published next v2 book yet, oldest first. Throws on a failed read. */
 export interface V2ClaimReader { due(): Promise<V2ClaimItem[]> }
 
 /** A run builds at most this many books: one full book takes most of a function's minute. */

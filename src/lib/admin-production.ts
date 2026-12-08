@@ -12,8 +12,11 @@
 //    as a workbook (approval stores it with the draft's id). With two such drafts, the highest book number, then the
 //    newest run, is the current one; the other is an earlier try. A draft in an old format is still this stage: its
 //    run page says to prepare a new one.
-// 3. The child's highest stored book (ties: the newest), by its status: draft (taken back for changes) is review;
-//    approved, printed and shipped are their own stages; shipped with a delivery receipt is delivered.
+// 3. The child's current stored book, by its status: draft (taken back for changes, or a v2 book waiting for approval)
+//    is review; approved, printed and shipped are their own stages; shipped with a delivery receipt is delivered. The
+//    current stored book is the highest (ties: the newest), unless a v2 book not shipped yet is further behind (draft,
+//    then approved, then printed; the lowest number first): then that v2 book is, so a split book's volume 1 is never
+//    hidden behind its volume 2 (UNI-408). v1 books keep the highest.
 // 4. none (No workbook yet): no stored book, no active run, no draft waiting. Book 1.
 //
 // Earlier tries: the child's other runs for the current book number or a later one: failed or stopped runs, and
@@ -144,6 +147,9 @@ function tryText(r: ProductionRun, stored: Set<string>, now: Date): string {
   return plainTryReason(run.error);
 }
 
+/** How far behind a stored book is: a lower value goes first. */
+const BEHIND: Record<WorkbookSummary["status"], number> = { draft: 0, approved: 1, printed: 2, shipped: 3 };
+
 /** One current book per child on the journey. Test families are left out unless the switch is on. */
 export function buildBooks(input: ProductionInput, now: Date): Book[] {
   const keep = (parentId: string) => input.tests.show || !input.tests.isTest(parentId);
@@ -166,8 +172,10 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
   for (const [childId, parentId] of parentOf) {
     const mine = runs.filter((r) => r.run.childId === childId);
     const myBooks = books.filter((w) => w.childId === childId);
-    const top = [...myBooks].sort((a, b) => b.number - a.number || b.createdAt.localeCompare(a.createdAt))[0];
-    const topNumber = top?.number ?? 0;
+    const highest = [...myBooks].sort((a, b) => b.number - a.number || b.createdAt.localeCompare(a.createdAt))[0];
+    const topNumber = highest?.number ?? 0;
+    const top = myBooks.filter((w) => w === highest || (w.generator === "v2" && w.status !== "shipped"))
+      .sort((a, b) => BEHIND[a.status] - BEHIND[b.status] || a.number - b.number || b.createdAt.localeCompare(a.createdAt))[0];
     const card = earliest(cards.filter((c) => c.childId === childId).map((c) => c.savedAt));
     const planStarted = plans.some((p) => p.childId === childId);
     const base = {
@@ -204,6 +212,13 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
   }
   return out;
 }
+
+/**
+ * UNI-408: the book is a v2 book's draft. The v2 book job stores it as a draft with its PDF and no run, so it is approved
+ * on its own workbook page, not on a run page, and it was never "taken back to draft".
+ */
+export const isV2Draft = (book: Pick<Book, "stage" | "run" | "workbook">): boolean => book.stage === "review" && !book.run && book.workbook?.generator === "v2";
+export const V2_DRAFT_LINE = "The v2 book is ready: check its PDF and approve it for print.";
 
 /** The stage tracker: each stage's count of real families' books, its first faces, and whether it needs the team. */
 export function stageCounts(books: readonly Book[]): { stage: Stage; count: number; faces: Book[]; needsYou: boolean }[] {

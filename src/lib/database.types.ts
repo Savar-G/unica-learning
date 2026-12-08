@@ -10921,6 +10921,33 @@ export type Database = {
           },
         ]
       }
+      workbook_v2_families: {
+        Row: {
+          added_at: string
+          added_by: string
+          parent_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          added_at?: string
+          added_by?: string
+          parent_id: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string
+          parent_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workbook_v2_families_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: true
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workbook_workers: {
         Row: {
           build: string | null
@@ -11858,6 +11885,10 @@ export type Database = {
         Args: { p_parent: string; p_test: boolean }
         Returns: undefined
       }
+      admin_set_v2_family: {
+        Args: { p_on: boolean; p_parent: string }
+        Returns: undefined
+      }
       admin_site_traffic: {
         Args: { p_days?: number; p_with_tests?: boolean }
         Returns: Json
@@ -12131,6 +12162,10 @@ export type Database = {
       apply_workbook_print_contract: {
         Args: { p_workbook: Json }
         Returns: undefined
+      }
+      approve_v2_workbook: {
+        Args: { p_by: string; p_by_email: string; p_workbook: string }
+        Returns: Json
       }
       approve_workbook_draft: {
         Args: {
@@ -13388,6 +13423,7 @@ export type Database = {
         Returns: boolean
       }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_v2_family: { Args: { p: string }; Returns: boolean }
       issue_sign_in_link: {
         Args: {
           p_child: string

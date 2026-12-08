@@ -1,9 +1,12 @@
 // The v2 publish store and file store in Supabase (migration 20261127023500_workbook_v2_publish). Pass a client with the
 // secret key: allocate_v2_workbook and publish_v2_workbook are service-only, and parents and admins cannot write the
-// bucket. Both functions refuse a family that is not in public.test_accounts, as family() does here first.
+// bucket. Both functions refuse a family outside the v2 group (public.is_v2_family: a test family, or one on
+// public.workbook_v2_families, UNI-408), as family() does here first. With `testFamiliesOnly` (the synthetic publish check,
+// /api/workbook-v2-publish), family() lets only a test family (public.test_accounts) through, never a real v2 family.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database, type Json } from "@/lib/database";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
+import { isTestAccount, isV2Family } from "@/lib/workbook-v2-family";
 import { workbookRegionForPostal } from "./input";
 import { readPaceHistory } from "./pace-history";
 import { historyFold, issuedVersion } from "./printed-history";
@@ -85,15 +88,13 @@ function historyReadBatch(limit: number) {
   return { read, stop };
 }
 
-export function v2PublishStore(db: SupabaseClient<Database>): V2PublishStore {
+export function v2PublishStore(db: SupabaseClient<Database>, o: { testFamiliesOnly?: boolean } = {}): V2PublishStore {
   return {
     async family(childId): Promise<FamilyCheck> {
       const { data: child, error } = await db.from("children").select("parent_id").eq("id", childId).maybeSingle();
       if (error) throw new Error(`v2 family check: ${error.message}`);
       if (!child) return { status: "unknown-child" };
-      const { data: test, error: testError } = await db.from("test_accounts").select("parent_id").eq("parent_id", child.parent_id).maybeSingle();
-      if (testError) throw new Error(`v2 family check: ${testError.message}`);
-      if (!test) return { status: "not-test" };
+      if (!(await (o.testFamiliesOnly ? isTestAccount : isV2Family)(db, child.parent_id))) return { status: "not-test" };
       const { data: parent, error: parentError } = await db.from("parents").select("postal").eq("id", child.parent_id).single();
       if (parentError) throw new Error(`v2 family region: ${parentError.message}`);
       const region = workbookRegionForPostal(parent.postal);

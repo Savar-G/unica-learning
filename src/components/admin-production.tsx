@@ -6,7 +6,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { WorkerStatus } from "@/lib/admin-store";
 import {
-  NEEDS_YOU, STAGE_TEXT, checkLines, faceColor, groupBooks, makingView, shortWhen, stageCounts, type Book, type Stage,
+  NEEDS_YOU, STAGE_TEXT, V2_DRAFT_LINE, checkLines, faceColor, groupBooks, isV2Draft, makingView, shortWhen, stageCounts, type Book, type Stage,
 } from "@/lib/admin-production";
 import { ADMIN_WORKBOOKS_PATH, adminParentPath, adminWorkbookPath, adminWorkbookRunPath } from "@/lib/admin-view";
 import { Chip, TestTag, type Tone } from "@/components/admin";
@@ -66,7 +66,7 @@ function Detail({ book, now, worker }: { book: Book; now: Date; worker?: WorkerS
       </div>;
     }
     case "review": {
-      if (!book.run) return <p className="adm-pd-text">Taken back to draft for changes.</p>;
+      if (!book.run) return <p className="adm-pd-text">{isV2Draft(book) ? V2_DRAFT_LINE : "Taken back to draft for changes."}</p>;
       const c = book.run.counts;
       return <p className="adm-pd-text">{c ? `${pl(c.pages, "page", "pages")}, ${pl(c.questions, "question", "questions")}.` : "The draft is ready."}</p>;
     }
@@ -85,7 +85,9 @@ export function BookAction({ book, runner }: { book: Book; runner: "mac" | "serv
     case "none": return <PrepareWorkbook childId={book.childId} child={book.child} runner={runner} label="Prepare workbook" />;
     case "making": return go(adminWorkbookRunPath(book.run!.run.id), "Open run", false);
     case "review": return book.run ? go(adminWorkbookRunPath(book.run.run.id), "Review draft", true)
-      : book.draftRunId ? go(adminWorkbookRunPath(book.draftRunId), "Review draft", true) : w ? go(adminWorkbookPath(w.id), "Open workbook", true) : null;
+      : book.draftRunId ? go(adminWorkbookRunPath(book.draftRunId), "Review draft", true)
+      : w && isV2Draft(book) ? go(`${adminWorkbookPath(w.id)}#print-and-ship`, "Review v2 book", true)
+      : w ? go(adminWorkbookPath(w.id), "Open workbook", true) : null;
     case "approved": return w ? go(`${adminWorkbookPath(w.id)}#print-and-ship`, "Mark printed", false) : null;
     case "printed": return w ? go(`${adminWorkbookPath(w.id)}#print-and-ship`, "Mark shipped", false) : null;
     case "shipped": return w ? go(`${adminWorkbookPath(w.id)}#workbook-delivery`, "Confirm delivery", false) : null;

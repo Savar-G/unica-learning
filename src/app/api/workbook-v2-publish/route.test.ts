@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { CHILD, REAL_CHILD, deps, memory } from "@/lib/workbook-v2-publish/publish.fixtures";
+import { CHILD, REAL_CHILD, REAL_PARENT, deps, fakeSupabase, memory } from "@/lib/workbook-v2-publish/publish.fixtures";
 import type { JobDeps } from "@/lib/workbook-v2-publish/job";
+import { v2Files, v2PublishStore } from "@/lib/workbook-v2-publish/supabase-store";
 import { workbookV2TraceFiles } from "@/lib/workbook-v2/render/vercel";
 
-const f = vi.hoisted(() => ({ deps: null as JobDeps | null }));
+type ServerOptions = { testFamiliesOnly?: boolean };
+const f = vi.hoisted(() => ({ deps: null as JobDeps | null, make: null as ((o: ServerOptions) => JobDeps) | null, options: [] as ServerOptions[] }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/workbook-v2-publish/server", () => ({ serverDeps: () => f.deps }));
+vi.mock("@/lib/workbook-v2-publish/server", () => ({ serverDeps: (o: ServerOptions = {}) => { f.options.push(o); return f.make ? f.make(o) : f.deps; } }));
 import { POST } from "./route";
 
 // The v2 publish check (V1): the secret, the production switch, the body, one book at a time, test families only, and
@@ -22,6 +24,8 @@ beforeEach(() => {
   vi.stubEnv("VERCEL_ENV", "preview");
   m = memory();
   f.deps = deps(m.store, m.files);
+  f.make = null;
+  f.options = [];
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
@@ -60,6 +64,21 @@ it("answers 403 for a child of a family that is not a test family, and writes no
   expect(await res.json()).toEqual({ error: "v2 books are only for test families", reason: "not-test-family" });
   expect(m.store.tables.allocations).toHaveLength(0);
   expect(m.files.files.size).toBe(0);
+});
+
+// UNI-408 review round 3: the v2 group lets a real family on the v2 list get v2 books, but this check builds an invented
+// book, so it stays with test_accounts: the real Supabase store, asked for test families only, refuses that family.
+it("answers 403 for a real family on the v2 list that is not a test family, and writes nothing", async () => {
+  const fake = fakeSupabase();
+  fake.v2List.add(REAL_PARENT);
+  f.make = (o) => deps(v2PublishStore(fake.db, o), v2Files(fake.db));
+  const res = await call({ ...BODY, childId: REAL_CHILD });
+  expect(res.status).toBe(403);
+  expect(await res.json()).toEqual({ error: "v2 books are only for test families", reason: "not-test-family" });
+  expect(f.options).toEqual([{ testFamiliesOnly: true }]);
+  expect(fake.calls).toContain("GET /rest/v1/test_accounts");
+  expect(fake.calls.some((c) => c.includes("is_v2_family") || c.includes("/rpc/allocate"))).toBe(false);
+  expect(fake.memory.store.tables.allocations).toHaveLength(0);
 });
 
 it("publishes the book with its timing record, then gives back the same book for the same request key", async () => {

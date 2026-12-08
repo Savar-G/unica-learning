@@ -6,16 +6,17 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { WorkbookDetail } from "@/lib/admin-store";
-import { ADMIN_PATH, adminWorkbookRunPath, when, workbookPdfPath } from "@/lib/admin-view";
+import { ADMIN_PATH, adminParentPath, adminWorkbookRunPath, when, workbookPdfPath } from "@/lib/admin-view";
+import { V2_FAMILY_LEFT } from "@/lib/workbook-ship";
 import { checkQuestionPackage, hasOperation, packageItem, stepText, valueText, type AnswerRegion, type QuestionPackage } from "@/lib/question-package";
 import { workbookLevelsText, type WorkbookPage, type WorkbookQuestion, type WorkbookStatus } from "@/lib/workbook-content";
 import { curriculumFor } from "@/lib/workbook-curriculum";
-import { Chip, Table, type Tone } from "@/components/admin";
+import { Chip, Table, V2Tag, type Tone } from "@/components/admin";
 import { AdminFrame } from "@/components/admin-frame";
 import { RecordFacts, childPath } from "@/components/admin-records";
 import { AuditLog } from "@/components/admin-workbook-audit";
 import { GENERATOR_TEXT, ScanCoverageNotice, type Generator } from "@/components/admin-generator";
-import { MarkWorkbook } from "@/components/workbook-ship-actions";
+import { ApproveV2Book, MarkWorkbook } from "@/components/workbook-ship-actions";
 import { WorkbookDelivery } from "@/components/workbook-delivery";
 import { Fold } from "@/components/admin-fold";
 import { STAGE_TEXT, type Stage } from "@/lib/admin-production";
@@ -170,18 +171,26 @@ function Step({ state, n, title, children }: { state: StepState; n: number; titl
  * #314: print and ship, as steps. Approve (on the draft's page), then download the PDF for the print partner and "Mark
  * printed" (approved), then "Mark shipped" (printed), then confirm the delivery (shipped). The child's first shipped
  * workbook leads to "Workbook delivered: start plan" (D-140); no plan starts here.
+ * UNI-408: a v2 book has no run, so its draft is approved here ("Approve for print"), after checking its PDF. A family
+ * switched off the v2 group (`v2Family` false) cannot approve it: the step says why instead of offering the button.
  */
-function PrintAndShip({ detail }: { detail: WorkbookDetail }) {
+export function PrintAndShip({ detail, generator = "v1", child = "Child", v2Family = true }: { detail: WorkbookDetail; generator?: Generator; child?: string; v2Family?: boolean }) {
   const { workbook: w, audit } = detail;
   const steps = printSteps(w.status, !!detail.delivery);
   const state = (k: PrintStep) => steps.find((s) => s.step === k)!.state;
+  const v2Draft = generator === "v2" && w.status === "draft" && !detail.runId && !!w.pdfPath;
   return <section className="bk-ship" aria-labelledby="print-and-ship">
     <h2 id="print-and-ship">Print and ship</h2>
     <ol className="bk-steps">
       <Step state={state("approve")} n={1} title="Approve the draft">
-        <p className="adm-note">{w.status === "draft"
-          ? <>This workbook is not approved. Approve its draft first.{detail.runId && <> <Link href={adminWorkbookRunPath(detail.runId)}>Open the draft</Link></>}</>
-          : `Approved: ${doneText(w.approvedAt, "workbook-approved", audit)}.`}</p>
+        {v2Draft && !v2Family
+          ? <p className="adm-note">This v2 book is a draft, and it cannot be approved: {V2_FAMILY_LEFT}. <Link href={`${adminParentPath(w.parentId)}#v2-workbooks`}>Open the family</Link></p>
+          : v2Draft
+          ? <><p className="adm-note">This v2 book is a draft. Open the PDF and check it, then approve it for print.</p>
+            <div className="adm-row"><ApproveV2Book workbookId={w.id} number={w.number} child={child} /></div></>
+          : <p className="adm-note">{w.status === "draft"
+            ? <>This workbook is not approved. Approve its draft first.{detail.runId && <> <Link href={adminWorkbookRunPath(detail.runId)}>Open the draft</Link></>}</>
+            : `Approved: ${doneText(w.approvedAt, "workbook-approved", audit)}.`}</p>}
       </Step>
       <Step state={state("print")} n={2} title="Print">
         <div className="adm-row">
@@ -218,14 +227,16 @@ function PageThumb({ page, url, workbookId, printed }: { page: WorkbookPage; url
   </li>;
 }
 
-export function AdminWorkbook({ email, detail, why, emails, generator = "v1" }: { email: string; detail: WorkbookDetail; why?: ReactNode; emails?: ReactNode; generator?: Generator }) {
+export function AdminWorkbook({ email, detail, why, emails, generator = "v1", v2Family = false }: {
+  email: string; detail: WorkbookDetail; why?: ReactNode; emails?: ReactNode; generator?: Generator; v2Family?: boolean;
+}) {
   const { workbook: w, child, images, audit } = detail;
   const questions = w.pages.flatMap((p) => p.questions);
   const printed = w.status === "printed" || w.status === "shipped";
   const name = child?.first_name ?? "Child";
   const stage = workbookStage(w.status, !!detail.delivery);
   return (
-    <AdminFrame email={email} title={`${name}: workbook ${w.number}`} lead="Print it, ship it and confirm it reached the family."
+    <AdminFrame email={email} title={<>{name}: workbook {w.number}<V2Tag v2={v2Family} /></>} lead="Print it, ship it and confirm it reached the family."
       actions={<>
         {w.pdfPath && <a className="btn adm-btn ghost" href={workbookPdfPath(w.id)} target="_blank" rel="noopener">Open workbook PDF</a>}
         {detail.runId && <Link className="btn adm-btn ghost" href={adminWorkbookRunPath(detail.runId)}>Open the draft&apos;s checks</Link>}
@@ -239,7 +250,7 @@ export function AdminWorkbook({ email, detail, why, emails, generator = "v1" }: 
         <BookStageTrack stage={stage} />
       </section>
       <ScanCoverageNotice audit={audit} />
-      <PrintAndShip detail={detail} />
+      <PrintAndShip detail={detail} generator={generator} child={name} v2Family={v2Family} />
       {emails}
       <p className="adm-note"><Link href={`${ADMIN_PATH}/maya?workbook=${w.id}`}>Try Maya on a workbook question</Link>. Only printed workbooks from test families can start a session.</p>
       <section className="bk-pages" aria-labelledby="bk-pages-h">
