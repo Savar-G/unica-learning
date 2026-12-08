@@ -1,16 +1,9 @@
-// Local synthetic inputs go through the real planner and generator. No provider or hosted store is used.
-import { fakeAiClient } from "@/lib/ai-client-fake";
 import { createSession, valuesIn } from "@/lib/maya";
 import { packageHash } from "@/lib/maya-trace";
 import { checkQuestionPackage, stepText, valueText, type AnswerValue, type QuestionPackage } from "@/lib/question-package";
-import { fakeWorkbookItems } from "@/lib/workbook-ai-fake";
-import { curriculumFor } from "@/lib/workbook-curriculum";
-import { memoryDraftStore } from "@/lib/workbook-draft-memory";
-import { generateWorkbook, type GeneratedWorkbook } from "@/lib/workbook-generator";
-import { planWorkbook, type WorkbookPlan } from "@/lib/workbook-plan";
-import { reviewDays } from "@/lib/workbook-review-days";
-import { sampleChild, samplePlanInput } from "@/lib/workbook-sample-profiles";
-import { keySolver } from "@/lib/workbook-solve-check";
+import type { StoredWorkbook } from "@/lib/stored-workbook";
+import type { WorkbookPlan } from "@/lib/workbook-plan-data";
+import frozenBooks from "./generated-books.json";
 import type { PracticeCase } from "./cases";
 import { practicePackage } from "./packages";
 
@@ -25,7 +18,7 @@ export interface GeneratedPracticeBook {
   level: GeneratedLevel;
   plan: WorkbookPlan;
   planHash: string;
-  draft: GeneratedWorkbook;
+  draft: StoredWorkbook;
   draftHash: string;
   coverage: PackageCoverage[];
 }
@@ -82,35 +75,23 @@ export function casesFromGeneratedBook(book: GeneratedPracticeBook): PracticeCas
   return [...selected.values()];
 }
 
-/** Fixed local inputs make --report reproduce the same package identities without a live call. */
-export async function generatedPracticeSet(): Promise<GeneratedPracticeSet> {
-  const curriculum = curriculumFor("bc")!;
-  const books: GeneratedPracticeBook[] = [];
-  for (const level of ["U4", "U16"] as const) {
-    const child = sampleChild(curriculum, level)!;
-    const planned = planWorkbook(samplePlanInput(curriculum, child, "first"));
-    if (!planned.ok) throw new Error(planned.reason);
-    const plan = reviewDays(planned.plan, "1");
-    const workbookId = `00000000-0000-4000-8000-${level === "U4" ? "000000000004" : "000000000016"}`;
-    const childId = "00000000-0000-4000-8000-000000000531";
-    let token = 0;
-    const result = await generateWorkbook({ workbookId, childId, number: 1, profileBuild: null, plan, curriculum, book: { child: child.name }, itemPolicy: "approved-v1" }, {
-      ai: fakeAiClient({ model: "practice-synthetic-writer", answer: fakeWorkbookItems }),
-      fit: { fits: async () => ({ ok: true }) }, solver: keySolver(),
-      store: memoryDraftStore({ [childId]: "00000000-0000-4000-8000-000000000532" }),
-      qrToken: () => `practice-token-${String(++token).padStart(12, "0")}`,
-    });
-    if (result.status !== "stored") throw new Error(`practice: generator ${result.status}`);
-    const draft = result.draft;
-    const coverage = draft.pages.flatMap(p => p.questions.map(q => {
-      const pkg = q.package;
-      const checked = pkg && checkQuestionPackage(pkg).ok && q.check.status === "checked"
-        && pkg.ref.source === "workbook" && pkg.ref.workbookId === draft.id && pkg.ref.page === p.number && pkg.ref.question === q.number;
-      return { page: p.number, question: q.number, packageHash: pkg ? packageHash(pkg) : null,
-        ...(checked ? support(pkg!) : { status: "rejected" as const, reason: "question is unchecked, invalid or has a mismatched workbook reference" }),
-        kind: pkg?.operation?.kind ?? pkg?.item?.format ?? "missing" };
-    }));
-    books.push({ level, plan, planHash: packageHash(plan), draft, draftHash: packageHash(draft), coverage });
-  }
+/** Account for every slot so rejected and unsupported questions stay visible in practice evidence. */
+export function generatedBookCoverage(draft: StoredWorkbook): PackageCoverage[] {
+  return draft.pages.flatMap(p => p.questions.map(q => {
+    const pkg = q.package;
+    const checked = pkg && checkQuestionPackage(pkg).ok && q.check.status === "checked"
+      && pkg.ref.source === "workbook" && pkg.ref.workbookId === draft.id && pkg.ref.page === p.number && pkg.ref.question === q.number;
+    return { page: p.number, question: q.number, packageHash: pkg ? packageHash(pkg) : null,
+      ...(checked ? support(pkg!) : { status: "rejected" as const, reason: "question is unchecked, invalid or has a mismatched workbook reference" }),
+      kind: pkg?.operation?.kind ?? pkg?.item?.format ?? "missing" };
+  }));
+}
+
+export function practiceSetFromBooks(books: GeneratedPracticeBook[]): GeneratedPracticeSet {
   return { kind: "maya-practice-generated", version: 1, evidence: "synthetic inputs; real planner and generator; fake writer, fit and key solver; Day 1 only", books, cases: books.flatMap(casesFromGeneratedBook) };
+}
+
+/** The original synthetic generator output, frozen with its plan, hashes and coverage. */
+export function frozenPracticeSet(): GeneratedPracticeSet {
+  return practiceSetFromBooks(structuredClone(frozenBooks) as unknown as GeneratedPracticeBook[]);
 }

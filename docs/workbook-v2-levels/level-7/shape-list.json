@@ -1,0 +1,290 @@
+{
+  "unicaLevel": "7",
+  "items": 254,
+  "forms": [
+    {
+      "form": "fraction-conversion",
+      "topics": [
+        "7-1",
+        "7-2"
+      ],
+      "pages": [
+        "1a",
+        "1b",
+        "11a"
+      ],
+      "items": 32,
+      "answerKinds": {
+        "mixed number": 11,
+        "integer": 2,
+        "fraction": 19
+      },
+      "status": "missing",
+      "buildNeed": "Print improper, mixed and terminating decimal inputs. Capture the requested fraction form."
+    },
+    {
+      "form": "fraction-operation",
+      "topics": [
+        "7-1",
+        "7-2"
+      ],
+      "pages": [
+        "5a",
+        "6b",
+        "9b",
+        "10a",
+        "10b",
+        "11b",
+        "12a"
+      ],
+      "items": 52,
+      "answerKinds": {
+        "fraction": 20,
+        "mixed number": 22,
+        "integer": 10
+      },
+      "status": "missing",
+      "buildNeed": "Print a pair of fractional operands or a terminating decimal. Support conversion, common denominators and reciprocal division."
+    },
+    {
+      "form": "fraction-chain",
+      "topics": [
+        "7-2"
+      ],
+      "pages": [
+        "15b",
+        "20a"
+      ],
+      "items": 9,
+      "answerKinds": {
+        "mixed number": 6,
+        "fraction": 3
+      },
+      "status": "missing",
+      "buildNeed": "Print several fractional terms with space for intermediate calculations."
+    },
+    {
+      "form": "signed-integer-sums",
+      "topics": [
+        "7-3"
+      ],
+      "pages": [
+        "21a",
+        "24a"
+      ],
+      "items": 28,
+      "answerKinds": {
+        "integer": 28
+      },
+      "status": "missing",
+      "buildNeed": "Distinguish operand signs from operation signs and allow a signed integer answer."
+    },
+    {
+      "form": "linked-signed-sums",
+      "topics": [
+        "7-3"
+      ],
+      "pages": [
+        "27a",
+        "29a"
+      ],
+      "items": 14,
+      "answerKinds": {
+        "multiple responses": 14
+      },
+      "status": "missing",
+      "buildNeed": "Present linked integer, fraction and mixed-number exercises with separate responses."
+    },
+    {
+      "form": "signed-fraction-sums",
+      "topics": [
+        "7-4",
+        "7-5"
+      ],
+      "pages": [
+        "31a",
+        "33a",
+        "40a",
+        "50a"
+      ],
+      "items": 28,
+      "answerKinds": {
+        "mixed number": 26,
+        "fraction": 2
+      },
+      "status": "missing",
+      "buildNeed": "Preserve negative signs on proper fractions and mixed numbers throughout regrouping."
+    },
+    {
+      "form": "signed-product-and-quotient-chain",
+      "topics": [
+        "7-8"
+      ],
+      "pages": [
+        "72b",
+        "74b"
+      ],
+      "items": 10,
+      "answerKinds": {
+        "mixed number": 4,
+        "fraction": 4,
+        "integer": 2
+      },
+      "status": "missing",
+      "buildNeed": "Print signed factors and divisors, including grouped products and quotients."
+    },
+    {
+      "form": "signed-powers",
+      "topics": [
+        "7-8"
+      ],
+      "pages": [
+        "76a"
+      ],
+      "items": 7,
+      "answerKinds": {
+        "integer": 4,
+        "fraction": 3
+      },
+      "status": "missing",
+      "buildNeed": "Keep a signed base in parentheses and distinguish it from a leading opposite. Evaluate products of powers."
+    },
+    {
+      "form": "signed-operation-precedence",
+      "topics": [
+        "7-9",
+        "7-10"
+      ],
+      "pages": [
+        "81a",
+        "87a",
+        "92a",
+        "97a",
+        "100b"
+      ],
+      "items": 27,
+      "answerKinds": {
+        "integer": 9,
+        "fraction": 10,
+        "mixed number": 8
+      },
+      "status": "missing",
+      "buildNeed": "Support groups, mixed numbers, decimals, and signed products or quotients in a sum or difference."
+    },
+    {
+      "form": "collect-like-terms",
+      "topics": [
+        "7-13"
+      ],
+      "pages": [
+        "121a"
+      ],
+      "items": 9,
+      "answerKinds": {
+        "algebraic expression": 9
+      },
+      "status": "missing",
+      "buildNeed": "Print variable terms in a sum or difference and capture a simplified expression."
+    },
+    {
+      "form": "grouped-expression",
+      "topics": [
+        "7-14"
+      ],
+      "pages": [
+        "134a",
+        "135a"
+      ],
+      "items": 18,
+      "answerKinds": {
+        "algebraic expression": 17,
+        "multiple responses": 1
+      },
+      "status": "missing",
+      "buildNeed": "Print nested signs and different powers. Allow an expression response or individual coefficient fields."
+    },
+    {
+      "form": "fractional-expression",
+      "topics": [
+        "7-16"
+      ],
+      "pages": [
+        "158a"
+      ],
+      "items": 5,
+      "answerKinds": {
+        "algebraic expression": 4,
+        "integer": 1
+      },
+      "status": "missing",
+      "buildNeed": "Print complete linear numerators and a factor outside the grouped fractional expression."
+    },
+    {
+      "form": "one-step-equation",
+      "topics": [
+        "7-17"
+      ],
+      "pages": [
+        "161a"
+      ],
+      "items": 12,
+      "answerKinds": {
+        "equation solution": 12
+      },
+      "status": "missing",
+      "buildNeed": "Print the variable on either side of the equality and capture its value."
+    },
+    {
+      "form": "grouped-fraction-equation",
+      "topics": [
+        "7-20"
+      ],
+      "pages": [
+        "191a"
+      ],
+      "items": 3,
+      "answerKinds": {
+        "equation solution": 3
+      },
+      "status": "missing",
+      "buildNeed": "Print fractional factors on grouped terms. Capture the solution and allow a substitution check."
+    }
+  ],
+  "draftForms": [
+    {
+      "topics": "7-5, 7-6",
+      "form": "Nested signed groups and longer addition and subtraction chains",
+      "answerKind": "Integer, fraction or mixed number"
+    },
+    {
+      "topics": "7-7",
+      "form": "Products with several signed factors and opposite signs outside powers",
+      "answerKind": "Integer or fraction"
+    },
+    {
+      "topics": "7-11, 7-12",
+      "form": "Evaluate a variable expression with given assignments and grouped powers",
+      "answerKind": "Exact numeric value"
+    },
+    {
+      "topics": "7-15",
+      "form": "Distribute across a group and collect terms of distinct variables",
+      "answerKind": "Algebraic expression"
+    },
+    {
+      "topics": "7-18, 7-19",
+      "form": "Solve equations with grouped terms or fractional numerators",
+      "answerKind": "Equation solution"
+    },
+    {
+      "topics": "7-20",
+      "form": "Solve an equation with decimal coefficients",
+      "answerKind": "Exact equation solution"
+    },
+    {
+      "topics": "All topics",
+      "form": "Print a worked opener and original same-topic stories",
+      "answerKind": "Numeric or algebraic answer, with units or an interpreted result as needed"
+    }
+  ]
+}

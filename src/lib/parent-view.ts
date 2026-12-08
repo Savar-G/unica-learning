@@ -5,7 +5,7 @@ import {
   type AreaAnswer, type AreaLabel, type Attempt, type Grade, type Level, type ReportModel, type ReportedStrand, type SkillMark, type SkillTestResult, type StandardSkillState,
 } from "@/lib/assessment";
 import { childStage, type StageView, type TabSwitches, type TestFact } from "@/lib/child-stage";
-import { addDays, addMonths, familyZone, formatCalendarDate, localDateTime, localDay, localMonth, weekStartFor, type FamilyZone } from "@/lib/family-time";
+import { addDays, addMonths, childRegionFallback, familyZone, formatCalendarDate, localDateTime, localDay, localMonth, weekStartFor, type FamilyZone } from "@/lib/family-time";
 import { homeStory } from "@/lib/home-highlights";
 import { capitalName, plainSkillName } from "@/lib/skill-name";
 import type { LearningRow } from "@/lib/learning-style";
@@ -16,11 +16,13 @@ import { nextBook, type NextBook } from "@/lib/next-book";
 import type { ParentPlan } from "@/lib/parent-plan";
 import type { CurriculumId } from "@/lib/signup";
 import { planDayTopic } from "@/lib/workbook-days";
-import { WORKBOOK_DAYS, bookToday, dayNumber, doneStreak, earliestOpenDay, weekCircles, weekProgress, workbookDay, type WeekDay } from "@/lib/parent-week";
+import { WORKBOOK_DAYS, bookToday, dayNumber, doneStreak, earliestOpenDay, weekCircles, workbookWeek, type BookToday, type WeekDay } from "@/lib/parent-week";
 import { firstBatchAt, masteredSince, progressSummary, type ProgressSummary, type StateChange } from "@/lib/progress-series";
 import { skillMapView, topicBars, type TopicBarView } from "@/lib/skill-map-view";
 import { confirmedWorkbookDelivery } from "@/lib/workbook-delivery-access";
 import { workbookDelivery } from "@/lib/workbook-email";
+import { bookLevelLabel, type CurrentWorkbookView, type ShippedBookView, type ShippedWorkbook, type WorkbookDeliveryView } from "@/lib/parent-workbook-view";
+export type { CurrentWorkbookView, ShippedBookView, ShippedWorkbook, WorkbookDeliveryView } from "@/lib/parent-workbook-view";
 
 // The parent view module (spec #544): the one server module for the dashboard's data. One seam: the reader, which is
 // always one signed-in parent's and sees only that family's rows:
@@ -35,8 +37,9 @@ export interface ChildRecord {
   id: string;
   firstName: string;
   grade: Grade;
-  /** For the family's time zone only (src/lib/family-time.ts). */
+  /** For the family's time zone only (src/lib/family-time.ts): the v1 province and the UNI-346 region. */
   province: string | null;
+  country?: string | null; subdivision?: string | null;
 }
 /** One try at the test. `answeredAll` is needed: a test with every answer in never expires. */
 export type TestRecord = Attempt & { childId: string };
@@ -46,12 +49,6 @@ export interface ReportRecord {
   childId: string;
   assessmentId: string;
   curriculum: CurriculumId;
-}
-export interface ShippedWorkbook {
-  id: string;
-  childId: string;
-  number: number;
-  shippedAt: string | null;
 }
 /** A confirmed delivery, as first recorded. */
 export interface DeliveryRecord {
@@ -104,6 +101,7 @@ export interface ParentViewReader {
   /** The children with a confirmed delivery, one row per delivered workbook. */
   deliveries(): Promise<DeliveryRecord[]>;
   deliveryCorrections(): Promise<DeliveryCorrectionRecord[]>;
+  sheetProgress?: (child: string) => Promise<ParentSheetProgress | null>;
   shippedWorkbooks(): Promise<ShippedWorkbook[]>;
   /** The family's dispatch emails' delivery details (carrier, tracking), one row per numbered workbook. */
   dispatches(): Promise<DispatchRecord[]>;
@@ -136,8 +134,6 @@ export interface ParentViewReader {
   overviewProgress(childId: string): Promise<OverviewProgress | null>;
   /** The BC standards of one of the family's shipped workbooks. */
   workbookStandards(workbookId: string): Promise<string[]>;
-  /** The standard of each question of one of the family's shipped workbooks, with the page it is on (null: no standard). */
-  workbookQuestions(workbookId: string): Promise<{ pageId: string; standard: string | null }[]>;
   /**
    * The topic each day of one of the family's shipped workbooks has in its printed plan (the Workbooks tab's day names,
    * src/lib/parent-schedule.ts); null when the plan cannot be read (not frozen yet, or a failed check). Home says these
@@ -255,27 +251,6 @@ export async function readChild(reader: ParentViewReader, childId: string, now: 
   return (await listChildren(reader, now)).find((c) => c.id === childId) ?? null;
 }
 
-/** How a book travels. Mail always has a carrier and a tracking number; the tracking link is optional. */
-export type WorkbookDeliveryView = { method: "hand" } | { method: "mail"; carrier: string; trackingNumber: string; trackingUrl: string | null };
-
-export interface CurrentWorkbookView {
-  id: string;
-  number: number;
-  /** Calendar days in family time. */
-  shippedOn: string | null;
-  deliveredOn: string | null;
-  /** Null until the dispatch email holds checked details. */
-  delivery: WorkbookDeliveryView | null;
-}
-
-export interface ShippedBookView {
-  id: string;
-  number: number;
-  shippedOn: string | null;
-  /** A confirmed receipt, after its latest correction; null before delivery. */
-  deliveredOn: string | null;
-}
-
 export interface WorkbooksView {
   child: ChildView;
   /** Today in family time (YYYY-MM-DD): the book's calendar day is counted from it (src/lib/parent-week.ts). */
@@ -286,8 +261,8 @@ export interface WorkbooksView {
   /** Every shipped book, newest first. */
   books: ShippedBookView[];
   /**
-   * Home's count for the child's current book (the newest with a confirmed delivery), so the Workbooks cover says the same
-   * number: saved, unexpired photos over the book's day pages. Null when there is no such book or it cannot be read.
+   * Page counts for the newest delivered book's cover, using the same saved, unexpired scans that determine
+   * day completion on Home. Null when there is no delivered book or the counts cannot be read.
    */
   homeScan: { bookId: string; scanned: number; total: number } | null;
 }
@@ -307,8 +282,8 @@ export async function readWorkbooks(reader: ParentViewReader, childId: string, n
     readChild(reader, childId, now), reader.children(), reader.family(), reader.shippedWorkbooks(), reader.deliveries(), reader.deliveryCorrections(), reader.dispatches(),
   ]);
   if (!child || !child.tabs.includes("workbooks")) return null;
-  // The reader gives the children oldest first, so the first one's province is the family's fallback.
-  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, province: children[0]?.province ?? null });
+  // The reader gives the children oldest first, so the first one's region is the family's fallback.
+  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, ...childRegionFallback(children[0]) });
   const day = (at: string | null) => (at === null ? null : localDay(at, zone));
   const books = workbooks.filter((w) => w.childId === child.id).sort((a, b) => b.number - a.number);
   const newest = books[0] ?? null;
@@ -328,9 +303,11 @@ export async function readWorkbooks(reader: ParentViewReader, childId: string, n
   const next: NextBook = current && current.shippedOn === null && !child.readOnly
     ? { kind: "none" }
     : nextBook({ shippedOn: current?.shippedOn ?? null, deliveredOn: current?.deliveredOn ?? null, today: localDay(now, zone), ended: child.readOnly, pausedWeeks });
-  const shown = books.map((w) => ({ id: w.id, number: w.number, shippedOn: day(w.shippedAt), deliveredOn: day(confirmedWorkbookDelivery(deliveries, corrections, child.id, w.id, now)) }));
-  // Home's book: the newest with a confirmed delivery. Its count is Home's: day pages (a page with a "Day N" label) that have
-  // a saved photo that has not expired.
+  const shown = books.map((w) => ({
+    id: w.id, number: w.number, levelLabel: bookLevelLabel(w), historyLevelLabel: bookLevelLabel(w, true), shippedOn: day(w.shippedAt),
+    deliveredOn: day(confirmedWorkbookDelivery(deliveries, corrections, child.id, w.id, now)),
+  }));
+  // The Workbooks cover counts saved, unexpired scans of day-labeled pages in the newest delivered book.
   const home = shown.find((b) => b.deliveredOn !== null);
   let homeScan: WorkbooksView["homeScan"] = null;
   if (home) {
@@ -397,24 +374,13 @@ export interface HomeSkillsView {
 
 /** The workbook card on Home. */
 export interface WorkbookCardView {
+  levelLabel?: string;
   number: number;
-  /** The workbook day the child is on, 1 to `days`. */
-  day: number;
-  days: number;
-  /** Pages scanned of the book's day pages, as a whole percent; null before any page is scanned. */
-  percent: number | null;
-  /**
-   * The day row; null once the book's last day has passed or the plan has ended: the card then shows only the book and its
-   * percent done.
-   */
-  today: {
-    /** "Today"; "Friday" on a weekend; "Day 1 · Monday" before the book's first weekday (a weekend delivery). */
-    label: string;
-    /** The day's topic in the book's printed plan, as the Workbooks tab names it; else the skill most of the day's questions are on; null when neither can be read. */
-    topic: string | null;
-    scanned: number;
-    pages: number;
-  } | null;
+  /** Days of this book whose every page has a saved, unexpired scan. */
+  doneDays: number;
+  totalDays: number;
+  /** The scheduled day link and its printed title, when that title is available. */
+  today: (BookToday & { title: string | null }) | null;
 }
 
 export interface OverviewView {
@@ -446,6 +412,7 @@ export interface OverviewView {
 
 /** The newest delivered book's day pages and scans, for one child. */
 interface BookDays {
+  levelLabel?: string;
   id: string;
   number: number;
   /** The family-time day it was delivered. */
@@ -481,21 +448,13 @@ async function readBookDays(
   }
   const saved = new Set(scans.filter((s) => s.workbookId === book.id && Date.parse(s.expiresAt) > now).map((s) => s.pageId));
   const doneDays = new Set([...pages].filter(([, ids]) => ids.every((id) => saved.has(id))).map(([day]) => day));
-  return { id: book.id, number: book.number, start: localDay(deliveredAt, zone), pages, saved, doneDays };
+  return { id: book.id, levelLabel: bookLevelLabel(book), number: book.number, start: localDay(deliveredAt, zone), pages, saved, doneDays };
 }
 
 // One parent-facing name per standard (src/lib/skill-name.ts): the lists show it with a capital, the Home's sentences say it
 // as it is ("mastered addition and subtraction to 1000"), so a list and a sentence name a skill in the same words.
 const standardPhrase = new Map(BC_SKILL_MAP.standards.map((s) => [s.code, plainSkillName(s.text)]));
 const standardText = new Map([...standardPhrase].map(([code, name]) => [code, capitalName(name)]));
-
-/** The standard most of a day's questions are on (the first on a tie, in page order); its text from the skill map. */
-function dayTopic(pageIds: readonly string[], questions: readonly { pageId: string; standard: string | null }[]): string | null {
-  const counts = new Map<string, number>();
-  for (const id of pageIds) for (const q of questions) if (q.pageId === id && q.standard && standardText.has(q.standard)) counts.set(q.standard, (counts.get(q.standard) ?? 0) + 1);
-  const best = [...counts].reduce<[string, number] | null>((top, entry) => (!top || entry[1] > top[1] ? entry : top), null);
-  return best ? standardText.get(best[0])! : null;
-}
 
 /** "today", a weekday within the last week, else "Nov 3": a day in family time. */
 function dayWords(day: string, today: string): string {
@@ -531,7 +490,7 @@ async function readSkillStates(reader: ParentViewReader, child: ChildView, book:
  * counts) and `skill_state_history.changed_at` (the date a skill was mastered). No percent right, no count of wrong
  * answers and nothing from a raw profile, a Maya call, an AI finding or a parent's judgement (D-303).
  *
- * The workbook day is a calendar rule (src/lib/parent-week.ts): Day 1 is the delivery day (or the next Monday-to-Friday
+ * The Today link uses a calendar rule (src/lib/parent-week.ts): Day 1 is the delivery day (or the next Monday-to-Friday
  * day), and each later Monday-to-Friday day is the next. Skills show whether or not the Progress tab is
  * on (Cedric, 2026-11-14); only the tab stays behind PROGRESS_TAB_ENABLED.
  *
@@ -545,7 +504,7 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
     reader.savedScans(), reader.deliveries(), reader.deliveryCorrections(),
   ]);
   if (!child || !child.tabs.includes("overview")) return null;
-  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, province: children[0]?.province ?? null });
+  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, ...childRegionFallback(children[0]) });
   const today = localDay(now, zone);
 
   const latest = tests
@@ -555,33 +514,26 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
   const late = resultPreparing && resultLate(latest!.completedAt!, now);
 
   const days = await readBookDays(reader, child, now, zone, { workbooks, deliveries, corrections, scans });
-  let week: OverviewView["week"] = null;
+  const week = days ? workbookWeek(today, days.start, days.doneDays, { ended: child.readOnly }) : null;
   let workbook: OverviewView["workbook"] = null;
   let scanPrompt: OverviewView["scanPrompt"] = null;
   // A newer shipped book than the delivered one is in the mail: it has no confirmed delivery, or `days` would be it.
   const newest = workbooks.filter((w) => w.childId === child.id).sort((a, b) => b.number - a.number)[0];
   const onTheWay = newest && newest.id !== days?.id ? newest.number : null;
   if (days) {
-    week = weekCircles(today, days.start, days.doneDays, { ended: child.readOnly });
     const row = bookToday(days.start, today, { ended: child.readOnly });
-    // With no row (the book is over, or the plan ended) the card still shows the book at its last day.
-    const day = row?.day ?? workbookDay(days.start, today) ?? 1;
-    const dayPages = days.pages.get(day) ?? [];
-    // The printed plan's topic for the day, as the Workbooks tab names it. Only when the plan cannot be read does the topic
-    // come from the day's questions (the standard most of them are on).
     const plan = row ? await reader.planTopics(child.id, days.id).catch(() => null) : null;
-    const planned = planDayTopic(plan, day);
-    const questions = row && planned === null ? await reader.workbookQuestions(days.id).catch(() => []) : [];
-    const all = [...days.pages.values()].flat();
-    const scanned = all.filter((id) => days.saved.has(id)).length;
     workbook = {
-      number: days.number, day, days: WORKBOOK_DAYS,
-      // Floor, never round: a ring never says "100% done" with a page left.
-      percent: scanned > 0 && all.length > 0 ? Math.floor((scanned / all.length) * 100) : null,
-      today: row && { label: row.label, topic: planned ?? dayTopic(dayPages, questions), scanned: dayPages.filter((id) => days.saved.has(id)).length, pages: dayPages.length },
+      number: days.number,
+      ...(days.levelLabel ? { levelLabel: days.levelLabel } : {}),
+      doneDays: [...days.doneDays].filter((day) => day >= 1 && day <= WORKBOOK_DAYS).length,
+      totalDays: WORKBOOK_DAYS,
+      today: row && { ...row, title: planDayTopic(plan, row.day)?.trim() || null },
     };
     // The Scan tab covers scanning; only a family with no saved photo at all gets this prompt, and only where the tab is.
-    if (row && scans.length === 0 && child.tabs.includes("scan_pages")) scanPrompt = { day, pages: dayPages.length };
+    if (row && scans.length === 0 && child.tabs.includes("scan_pages")) {
+      scanPrompt = { day: row.day, pages: days.pages.get(row.day)?.length ?? 0 };
+    }
   }
 
   // Home shows the skills whether or not the Progress tab is on (Cedric, 2026-11-14); only the tab stays behind its switch.
@@ -626,7 +578,7 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
   const scanning = child.tabs.includes("scan_pages") && scanPrompt === null;
   const story = homeStory({
     name: child.firstName,
-    week: days && scanning ? weekProgress(today, days.start, days.doneDays, { ended: child.readOnly }) : null,
+    week: scanning ? week?.progress ?? null : null,
     // Every one of this child's books counts: a new book delivered mid-week must not hide the pages scanned earlier in the week.
     scansThisWeek: scans.filter((s) => childBooks.has(s.workbookId) && Date.parse(s.expiresAt) > now && localDay(s.takenAt, zone) >= monday && localDay(s.takenAt, zone) <= today).length,
     openDay: days ? earliestOpenDay(days.start, today, days.pages, days.saved, { ended: child.readOnly }) : null,
@@ -635,7 +587,7 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
   });
 
   const summaryMonth = offeredSummaryMonth(await readFirstDeliveryMonth(reader, child.id, zone), now, zone);
-  return { child, resultPreparing, resultLate: late, week, workbook, onTheWay, scanPrompt, skills, weekLine: story.line, highlights: story.highlights, summaryMonth };
+  return { child, resultPreparing, resultLate: late, week: week?.circles ?? null, workbook, onTheWay, scanPrompt, skills, weekLine: story.line, highlights: story.highlights, summaryMonth };
 }
 
 /** The three lists: every BC standard by its state now. Mastered newest first, the others in the skill map's order. */
@@ -712,8 +664,17 @@ async function readFirstDeliveryMonth(reader: ParentViewReader, childId: string,
   return firstDeliveryMonth(deliveries, corrections, childId, zone);
 }
 
+export interface ParentSheetProgress {
+  level: string;
+  topic?: { code: string; title: string };
+  pages: string[];
+  mastered: number;
+  notices: { id: string; skill: string; child: { first_name: string } }[];
+}
+
 /** The Progress tab (#561, #1004): the tiles, the weekly and monthly line, and the math topics. */
 export interface ProgressView {
+  sheets?: ParentSheetProgress;
   child: ChildView;
   /** Null before the first marked page, and when `unavailable`: the tab then shows no chart and no numbers. */
   progress: ProgressNumbers | null;
@@ -760,6 +721,14 @@ const tallies = (results: readonly SkillTestResult[]): SkillTestResult[] =>
 export async function readProgress(reader: ParentViewReader, childId: string, now: number): Promise<ProgressView | null> {
   const child = await readChild(reader, childId, now);
   if (!child || !child.tabs.includes("progress")) return null;
+  if (reader.sheetProgress) {
+    try {
+      const sheets = await reader.sheetProgress(child.id);
+      if (sheets) return { child, sheets, progress: null, unavailable: false };
+    } catch {
+      return { child, progress: null, unavailable: true };
+    }
+  }
   let markingFailed = false;
   const [children, family, tests, reports, workbooks, marking, scans, deliveries, corrections] = await Promise.all([
     reader.children(), reader.family(), reader.tests(), reader.reports(), reader.shippedWorkbooks(),
@@ -767,7 +736,7 @@ export async function readProgress(reader: ParentViewReader, childId: string, no
   ]);
   if (markingFailed) return { child, progress: null, unavailable: true };
   if (!marking || marking.skillMarks.length === 0) return { child, progress: null, unavailable: false };
-  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, province: children[0]?.province ?? null });
+  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, ...childRegionFallback(children[0]) });
   const own = tests.filter((t) => t.childId === child.id && t.status === "completed" && t.completedAt !== null);
   const latest = own.reduce<TestRecord | null>((best, t) => (!best || t.completedAt! > best.completedAt! ? t : best), null);
   const first = own.reduce<TestRecord | null>((best, t) => (!best || t.completedAt! < best.completedAt! ? t : best), null);
@@ -837,7 +806,7 @@ export async function readMonthlySummary(reader: ParentViewReader, childId: stri
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
   const [child, children, family] = await Promise.all([readChild(reader, childId, now), reader.children(), reader.family()]);
   if (!child || !child.tabs.includes("overview")) return null;
-  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, province: children[0]?.province ?? null });
+  const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, ...childRegionFallback(children[0]) });
   const first = await readFirstDeliveryMonth(reader, child.id, zone);
   if (first === null || month < first || month >= localMonth(now, zone)) return null;
   const inMonth = (at: string | number) => localMonth(at, zone) === month;

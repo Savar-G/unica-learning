@@ -1,0 +1,367 @@
+{
+  "kind": "level_shape_list",
+  "source": "kumon",
+  "level": "D",
+  "unicaLevel": "4",
+  "fractionItems": 106,
+  "unsorted": 0,
+  "answerKindsNeeded": {
+    "fraction": 84,
+    "mixed-number": 11,
+    "whole-number": 6,
+    "improper-fraction": 5
+  },
+  "fractionShapes": [
+    {
+      "shape": "frac.toImproper (mixed number or whole number to an improper fraction)",
+      "form": "mixed number",
+      "items": 5,
+      "topics": [
+        "4-16"
+      ],
+      "pages": [
+        "160a"
+      ]
+    },
+    {
+      "shape": "frac.toMixed (improper fraction to a mixed number or a whole number)",
+      "form": "improper fraction, answer mixed",
+      "items": 11,
+      "topics": [
+        "4-16"
+      ],
+      "pages": [
+        "155a",
+        "160a"
+      ]
+    },
+    {
+      "shape": "frac.toMixed (improper fraction to a mixed number or a whole number)",
+      "form": "improper fraction, answer whole",
+      "items": 4,
+      "topics": [
+        "4-16"
+      ],
+      "pages": [
+        "155a",
+        "160a"
+      ]
+    },
+    {
+      "shape": "frac.wholeAs (one whole as a fraction with a given bottom number; box for the top number)",
+      "form": "one whole, bottom number given",
+      "items": 2,
+      "topics": [
+        "4-16"
+      ],
+      "pages": [
+        "160a"
+      ]
+    },
+    {
+      "shape": "frac.reduce (reduce to lowest terms; any number of steps)",
+      "form": "common factor seven to twelve",
+      "items": 2,
+      "topics": [
+        "4-17"
+      ],
+      "pages": [
+        "170a"
+      ]
+    },
+    {
+      "shape": "frac.reduce (reduce to lowest terms; any number of steps)",
+      "form": "common factor up to six",
+      "items": 26,
+      "topics": [
+        "4-17"
+      ],
+      "pages": [
+        "165a",
+        "170a"
+      ]
+    },
+    {
+      "shape": "frac.reduce, one-step mode (divide by the greatest common factor at once)",
+      "form": "common factor seven to twelve",
+      "items": 31,
+      "topics": [
+        "4-18",
+        "4-19"
+      ],
+      "pages": [
+        "175a",
+        "180a",
+        "185a",
+        "190a"
+      ]
+    },
+    {
+      "shape": "frac.reduce, one-step mode (divide by the greatest common factor at once)",
+      "form": "common factor up to six",
+      "items": 23,
+      "topics": [
+        "4-18",
+        "4-19"
+      ],
+      "pages": [
+        "175a",
+        "180a",
+        "185a",
+        "190a"
+      ]
+    },
+    {
+      "shape": "frac.reduce, one-step mode (divide by the greatest common factor at once)",
+      "form": "common factor over twelve",
+      "items": 2,
+      "topics": [
+        "4-19"
+      ],
+      "pages": [
+        "190a"
+      ]
+    }
+  ],
+  "wholeNumberGaps": [
+    {
+      "operation": "mul",
+      "layout": "vertical",
+      "digits": "2x2",
+      "remainder": false,
+      "items": 45,
+      "topics": [
+        "4-2",
+        "4-3",
+        "4-4",
+        "4-5",
+        "4-7"
+      ],
+      "pages": [
+        "15a",
+        "20a",
+        "25a",
+        "30a",
+        "35a",
+        "40a",
+        "45a",
+        "65a",
+        "70a"
+      ],
+      "needs": "mul.column takes only a one-digit bottom number: needs a two-row (partial products) column face for a two-digit bottom number"
+    },
+    {
+      "operation": "mul",
+      "layout": "vertical",
+      "digits": "3x2",
+      "remainder": false,
+      "items": 7,
+      "topics": [
+        "4-5",
+        "4-7"
+      ],
+      "pages": [
+        "50a",
+        "65a",
+        "70a"
+      ],
+      "needs": "mul.column takes only a one-digit bottom number: needs a two-row (partial products) column face for a two-digit bottom number"
+    },
+    {
+      "operation": "mul",
+      "layout": "horizontal",
+      "digits": "2x1",
+      "remainder": false,
+      "items": 12,
+      "topics": [
+        "4-8"
+      ],
+      "pages": [
+        "75a",
+        "80a"
+      ],
+      "needs": "no one-line multiplication face for these sizes: needs mul on one line, answer only, by one digit or a number that ends in zero"
+    },
+    {
+      "operation": "mul",
+      "layout": "horizontal",
+      "digits": "2x2",
+      "remainder": false,
+      "items": 6,
+      "topics": [
+        "4-8"
+      ],
+      "pages": [
+        "75a",
+        "80a"
+      ],
+      "needs": "no one-line multiplication face for these sizes: needs mul on one line, answer only, by one digit or a number that ends in zero"
+    },
+    {
+      "operation": "mul",
+      "layout": "horizontal",
+      "digits": "3x1",
+      "remainder": false,
+      "items": 3,
+      "topics": [
+        "4-8"
+      ],
+      "pages": [
+        "75a"
+      ],
+      "needs": "no one-line multiplication face for these sizes: needs mul on one line, answer only, by one digit or a number that ends in zero"
+    },
+    {
+      "operation": "mul",
+      "layout": "horizontal",
+      "digits": "3x2",
+      "remainder": false,
+      "items": 3,
+      "topics": [
+        "4-8"
+      ],
+      "pages": [
+        "80a"
+      ],
+      "needs": "no one-line multiplication face for these sizes: needs mul on one line, answer only, by one digit or a number that ends in zero"
+    },
+    {
+      "operation": "div",
+      "layout": "bracket",
+      "digits": "2x2",
+      "remainder": true,
+      "items": 25,
+      "topics": [
+        "4-9",
+        "4-10",
+        "4-12"
+      ],
+      "pages": [
+        "81a",
+        "85a",
+        "95a",
+        "120a"
+      ],
+      "needs": "div.long and div.remainder take only a one-digit divisor: needs bracket division by a two-digit divisor (reference way, UNI-180), with remainder after R"
+    },
+    {
+      "operation": "div",
+      "layout": "bracket",
+      "digits": "3x2",
+      "remainder": true,
+      "items": 61,
+      "topics": [
+        "4-9",
+        "4-10",
+        "4-11",
+        "4-12",
+        "4-13",
+        "4-14"
+      ],
+      "pages": [
+        "90a",
+        "95a",
+        "100a",
+        "105a",
+        "110a",
+        "115a",
+        "120a",
+        "125a",
+        "130a",
+        "131a",
+        "135a"
+      ],
+      "needs": "div.long and div.remainder take only a one-digit divisor: needs bracket division by a two-digit divisor (reference way, UNI-180), with remainder after R"
+    },
+    {
+      "operation": "div",
+      "layout": "bracket",
+      "digits": "3x2",
+      "remainder": false,
+      "items": 6,
+      "topics": [
+        "4-11",
+        "4-12"
+      ],
+      "pages": [
+        "105a",
+        "110a",
+        "115a"
+      ],
+      "needs": "div.long and div.remainder take only a one-digit divisor: needs bracket division by a two-digit divisor (reference way, UNI-180), with remainder after R"
+    },
+    {
+      "operation": "div",
+      "layout": "bracket",
+      "digits": "2x2",
+      "remainder": false,
+      "items": 2,
+      "topics": [
+        "4-13"
+      ],
+      "pages": [
+        "130a"
+      ],
+      "needs": "div.long and div.remainder take only a one-digit divisor: needs bracket division by a two-digit divisor (reference way, UNI-180), with remainder after R"
+    },
+    {
+      "operation": "div",
+      "layout": "horizontal",
+      "digits": "2x2",
+      "remainder": true,
+      "items": 2,
+      "topics": [
+        "4-13"
+      ],
+      "pages": [
+        "129a"
+      ],
+      "needs": "see shape-map.md"
+    },
+    {
+      "operation": "div",
+      "layout": "bracket",
+      "digits": "4x2",
+      "remainder": true,
+      "items": 9,
+      "topics": [
+        "4-14",
+        "4-15"
+      ],
+      "pages": [
+        "135a",
+        "140a",
+        "145a"
+      ],
+      "needs": "div.long and div.remainder take only a one-digit divisor: needs bracket division by a two-digit divisor (reference way, UNI-180), with remainder after R"
+    },
+    {
+      "operation": "div",
+      "layout": "bracket",
+      "digits": "6x2",
+      "remainder": false,
+      "items": 2,
+      "topics": [
+        "4-15"
+      ],
+      "pages": [
+        "150a"
+      ],
+      "needs": "div.long and div.remainder take only a one-digit divisor: needs bracket division by a two-digit divisor (reference way, UNI-180), with remainder after R"
+    },
+    {
+      "operation": "div",
+      "layout": "bracket",
+      "digits": "6x2",
+      "remainder": true,
+      "items": 1,
+      "topics": [
+        "4-15"
+      ],
+      "pages": [
+        "150a"
+      ],
+      "needs": "div.long and div.remainder take only a one-digit divisor: needs bracket division by a two-digit divisor (reference way, UNI-180), with remainder after R"
+    }
+  ]
+}

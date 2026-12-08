@@ -81,13 +81,13 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
   const receipts = f => db.query('select * from workbook_scan_receipts where workbook_id=$1 order by accepted_at,id', [f.w]).then(x => x.rows);
   const claims = f => db.query('select * from workbook_scan_trigger_claims where workbook_id=$1', [f.w]).then(x => x.rows);
   const events = f => db.query('select * from workbook_scan_progress_events where workbook_id=$1 order by admitted_at,id', [f.w]).then(x => x.rows);
-  async function book({ parent = randomUUID(), child = randomUUID(), number = 1, testBook = false, single = false, delivered = null } = {}) {
+  async function book({ parent = randomUUID(), child = randomUUID(), number = 1, testBook = false, single = false, delivered = null, snapshotDay = 7, days = null } = {}) {
     const f = { p: parent, c: child, w: randomUUID(), pages: [], number, revision };
     await db.query('insert into auth.users values($1) on conflict do nothing', [parent]);
     await db.query('insert into parents values($1,null) on conflict do nothing', [parent]);
     await db.query('insert into children values($1,$2) on conflict do nothing', [child, parent]);
-    const manifest = { version: 1, snapshotDay: 7, curriculum: { key: 'bc', version: 'v1' }, testWorkbook: testBook,
-      days: [{ day: 1, pages: [1] }, { day: 7, pages: single ? [2] : [2, 3] }, { day: 8, pages: [4] }, { day: 10, pages: [5] }],
+    const manifest = { version: 1, snapshotDay, curriculum: { key: 'bc', version: 'v1' }, testWorkbook: testBook,
+      days: days ?? [{ day: 1, pages: [1] }, { day: 7, pages: single ? [2] : [2, 3] }, { day: 8, pages: [4] }, { day: 10, pages: [5] }],
       levelTest: testBook ? { day: 7, pages: single ? [2] : [2, 3] } : null };
     await db.query(`insert into workbooks(id,parent_id,child_id,number,status,printed_revision,print_manifest,shipped_at)
       values($1,$2,$3,$4,'shipped',$5,$6,'2024-01-01Z')`, [f.w, f.p, f.c, number, revision, manifest]);
@@ -779,6 +779,17 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
     assert.equal(metadata.length, 8); for (const m of metadata) { assert(m.prosecdef); assert.deepEqual(m.proconfig, ['search_path=""']); }
     await assert.rejects(() => rpc(service, 'reconcile_workbook_scan_progress', [Array(101).fill(f.w)]), /invalid_scan_batch/);
     await assert.rejects(() => rpc(service, 'reconcile_workbook_scan_progress', [[null]]), /invalid_scan_batch/);
+  });
+  await test('a book shorter than 7 days claims on its last day; a short book that names Day 7 cannot (UNI-327)', async () => {
+    await db.query(sql('20261203182213_workbook_scan_short_book_snapshot_day.sql'));
+    const delivered = '2026-11-01T12:00:00Z', oneDay = [{ day: 1, pages: [1] }];
+    const short = await book({ delivered, snapshotDay: 1, days: oneDay });
+    await photo(short, 1); const [claim] = await claims(short); assert.equal(claim.reason, 'day7_scanned');
+    const named7 = await book({ delivered, days: oneDay });
+    await photo(named7, 1); assert.equal((await claims(named7)).length, 0);
+    const long = await book({ delivered });
+    await photo(long, 2); assert.equal((await claims(long)).length, 0);
+    await photo(long, 3); assert.equal((await claims(long))[0].reason, 'day7_scanned');
   });
   console.log('WORKBOOK_SCAN_RECEIPTS_OK', passed);
   console.log('PROOF receipt: production hooks/RPC admission and durable rows; synthetic image quality/Storage metadata only.');

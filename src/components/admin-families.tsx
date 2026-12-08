@@ -45,6 +45,7 @@ function Card({ c }: { c: BoardCard }) {
       <p className="fam-status">{c.status}</p>
       <div className="fam-meta">
         <span className="fam-since">{c.since}</span>
+        {c.promoCode && <span className="fam-tag">Promo {c.promoCode}</span>}
         {c.stageLabel && <span className="fam-stage">{c.stageLabel}</span>}
         {c.isNew && <span className="fam-tag is-new" title="Saved a card in the last 7 days">New</span>}
         {c.live && <span className="fam-tag is-live" title="A child was taking the test when this page loaded"><span className="fam-pulse" aria-hidden="true" />In the test at {c.live}</span>}
@@ -93,6 +94,7 @@ export function FamiliesBoard({ board, path, query }: { board: Board; path: stri
                 <span className={`fam-avatar is-sm is-h${c.hue}`} aria-hidden="true">{c.initials}</span>
                 <Link href={adminParentPath(c.id)} prefetch={false}>{c.name}</Link>
                 <span className="fam-lane-note">{c.status} {c.since}</span>
+                {c.promoCode && <span className="fam-tag">Promo {c.promoCode}</span>}
                 {c.test && <span className="adm-chip is-test">test</span>}
               </li>
             ))}
@@ -128,7 +130,7 @@ export function FamiliesList({ rows, now, pager, empty }: { rows: Family[]; now:
         <tbody>
           {rows.map((f) => (
             <tr key={f.id}>
-              <td><Link href={adminParentPath(f.id)} prefetch={false}><b>{f.name}</b></Link><TestMark test={f.test} /><span className="adm-sub">{f.email}{f.postal ? ` · ${f.postal}` : ""}</span></td>
+              <td><Link href={adminParentPath(f.id)} prefetch={false}><b>{f.name}</b></Link><TestMark test={f.test} /><span className="adm-sub">{f.email}{f.postal ? ` · ${f.postal}` : ""}</span>{f.promoCode && <span className="adm-sub">Promo {f.promoCode}</span>}</td>
               <td>{f.children.map((c) => `${c.name} (gr ${gradeShort(c.grade)}, ${c.province})`).join(", ") || "-"}</td>
               <td><StageChip stage={f.stage} />{f.expired && f.stage === "started" && <span className="adm-sub">Test expired</span>}{f.unsubscribed && <span className="adm-sub">Turned reminders off</span>}</td>
               <td className="adm-nowrap">{since(f.stageAt, now)}</td>

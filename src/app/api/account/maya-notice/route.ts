@@ -19,6 +19,8 @@ export async function POST(request: Request) {
   // Where the parent was going stays in the address, so "Open the desk" comes next. The open route checks each value.
   const back = new URLSearchParams();
   const child = form?.get("child"), workbook = form?.get("w"), page = Number(form?.get("p"));
+  const sheetHelp = form?.get("sheetHelp");
+  if (isUuid(sheetHelp)) back.set("sheetHelp", sheetHelp);
   if (isUuid(child)) back.set("child", child);
   if (isUuid(workbook)) back.set("w", workbook);
   if (Number.isInteger(page) && page > 0) back.set("p", String(page));

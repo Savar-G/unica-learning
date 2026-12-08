@@ -6,7 +6,7 @@ import { SUPPORT_EMAIL } from "@/lib/contact";
 import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { sendEmailOnce, type EmailMessage, type MailTransport, type SendLedger } from "@/lib/email-delivery";
 import { NOTE_CALL_KINDS, noteSentences, noteTranscriptLines, type CallNote } from "@/lib/maya-call-note";
-import { addDays, familyTime, familyZone, familyProvince, formatCalendarDate, localDateTime, localDay, weekStartFor, type FamilyZone } from "@/lib/family-time";
+import { addDays, familyTime, familyZone, oldestChildRegion, formatCalendarDate, localDateTime, localDay, weekStartFor, type FamilyZone } from "@/lib/family-time";
 export { localDay, weekStartFor } from "@/lib/family-time";
 import { canGetEmail } from "@/lib/reminder-schedule";
 import { MAX_SEND_ATTEMPTS, type LogStatus } from "@/lib/reminders";
@@ -37,6 +37,8 @@ export interface WeeklyChild {
   parentId: string;
   firstName: string;
   province?: string | null;
+  country?: string | null;
+  subdivision?: string | null;
   created_at?: string;
 }
 
@@ -99,7 +101,7 @@ export function dueWeeklyEmails(state: WeeklyState, now: number): DueWeekly[] {
   const due: DueWeekly[] = [];
   for (const parent of state.parents) {
     if (parent.test || off.has(parent.id) || !canGetEmail(parent.email)) continue;
-    const zone = familyZone({ ...parent, province: familyProvince(state.children.filter((c) => c.parentId === parent.id)) });
+    const zone = familyZone({ ...parent, ...oldestChildRegion(state.children.filter((c) => c.parentId === parent.id)) });
     const today = localDay(now, zone);
     const monday = weekStartFor(today);
     const weekStart = addDays(monday, -7);

@@ -1,0 +1,248 @@
+{
+  "kind": "level-approvals",
+  "level": 12,
+  "approvedOn": "2026-12-01",
+  "generalApprovals": {
+    "Q1": "approved",
+    "Q2": "approved",
+    "Q3": "approved",
+    "Q4": "approved",
+    "Q5": "approved",
+    "Q6": "approved",
+    "Q7": "approved",
+    "Q8": "approved"
+  },
+  "standardsStatus": "proposed",
+  "topics": {
+    "12-1": {
+      "title": "Logarithms and their rules",
+      "bc": [
+        "Pre-calculus 12: logarithms"
+      ],
+      "us": [
+        "F-BF.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-2": {
+      "title": "Graphs of logarithms",
+      "bc": [
+        "Pre-calculus 12: logarithms"
+      ],
+      "us": [
+        "F-IF.7e"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-3": {
+      "title": "Logarithmic equations and inequalities",
+      "bc": [
+        "Pre-calculus 12: logarithms"
+      ],
+      "us": [
+        "F-BF.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      },
+      "freezeCondition": "Verify the reference block at sheets 21–30 against a contents or opener photo before freezing the level.",
+      "referenceStatus": "provisional"
+    },
+    "12-4": {
+      "title": "Absolute-value functions",
+      "bc": [
+        "Pre-calculus 12: transformations of functions and relations"
+      ],
+      "us": [
+        "F-IF.7b"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-5": {
+      "title": "Limits and first derivatives",
+      "bc": [
+        "Calculus 12: limits and differentiation"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-6": {
+      "title": "Tangent lines",
+      "bc": [
+        "Calculus 12: rate of change"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-7": {
+      "title": "Local extrema and curve sketches",
+      "bc": [
+        "Calculus 12: applications of differentiation"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-8": {
+      "title": "Local extrema with a parameter",
+      "bc": [
+        "Calculus 12: applications of differentiation"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-9": {
+      "title": "Absolute extrema on fixed intervals",
+      "bc": [
+        "Calculus 12: applications of differentiation"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-10": {
+      "title": "Absolute extrema on moving intervals",
+      "bc": [
+        "Calculus 12: applications of differentiation"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-11": {
+      "title": "Root counts and inequalities",
+      "bc": [
+        "Calculus 12: applications of differentiation"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-12": {
+      "title": "Antiderivatives",
+      "bc": [
+        "Calculus 12: antiderivatives"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-13": {
+      "title": "Definite integrals",
+      "bc": [
+        "Calculus 12: definite integrals"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-14": {
+      "title": "Integrals as functions",
+      "bc": [
+        "Calculus 12: fundamental theorem of calculus"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-15": {
+      "title": "Area between curves",
+      "bc": [
+        "Calculus 12: applications of integration"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-16": {
+      "title": "Area with an unknown parameter",
+      "bc": [
+        "Calculus 12: applications of integration"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-17": {
+      "title": "Volumes by integration",
+      "bc": [
+        "Calculus 12: applications of integration"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-18": {
+      "title": "Velocity and distance",
+      "bc": [
+        "Calculus 12: applications of integration"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-19": {
+      "title": "Recovering functions from conditions",
+      "bc": [
+        "Calculus 12: applications of differentiation and integration"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "12-20": {
+      "title": "Tangent and area optimization",
+      "bc": [
+        "Calculus 12: applications of differentiation and integration"
+      ],
+      "us": [],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    }
+  }
+}

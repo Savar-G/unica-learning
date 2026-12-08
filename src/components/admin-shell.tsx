@@ -19,6 +19,8 @@ const ICON: Record<AdminNavKey | "chev" | "side" | "menu" | "search", string> = 
   tests: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   feedback: '<path d="M4 5h16v11H9l-5 4z"/>',
   production: '<path d="M4 4h11l5 5v11H4z"/><path d="M15 4v5h5"/><path d="M8 13h8M8 17h5"/>',
+  curriculum: '<path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4z"/><path d="M20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/>',
+  bankcheck: '<path d="M5 4h14v16H5z"/><path d="M8.5 9l2 2 4-4M8.5 15h7"/>',
   delivery: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>',
   marking: '<path d="M4 12l5 5L20 6"/>',
   calls: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14c1 1.4 2.2 2 3.5 2s2.5-.6 3.5-2"/><path d="M9 9.5h.01M15 9.5h.01"/>',
@@ -97,6 +99,7 @@ function TestsSwitch({ on }: { on: boolean }) {
         type="checkbox"
         role="switch"
         checked={checked}
+        aria-checked={checked}
         aria-busy={pending || undefined}
         onChange={(e) => {
           const next = e.currentTarget.checked;

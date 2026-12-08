@@ -4,6 +4,7 @@ import type { AuditEntry } from "@/lib/admin-store";
 import { when } from "@/lib/admin-view";
 import { Table } from "@/components/admin";
 import { familyZoneName, formatInZone, type FamilyZone } from "@/lib/family-time";
+import { SCAN_COVERAGE_ACTION } from "@/components/admin-generator";
 
 const ACTION: Record<string, string> = {
   "run-started": "Started preparing", "run-retried": "Tried again after an error", "run-failed": "Failed", "run-stopped": "Stopped a run with no progress", "run-stopped-by-admin": "Stopped this run",
@@ -14,6 +15,7 @@ const ACTION: Record<string, string> = {
   "workbook-delivery-corrected": "Corrected delivery time",
   "snapshot-retaken": "Updated the plan with new marks",
   "approved-with-new-marks": "Approved for print without the new marks",
+  [SCAN_COVERAGE_ACTION]: "Planned from a book with less than half of its pages scanned",
 };
 
 /** An audit entry's details in plain words; the raw keys and values stay in the tooltip. */

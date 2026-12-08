@@ -1,8 +1,6 @@
-// Maya in a voice call (#326): LiveKit Agents for Node around Maya's controller, through the text adapter. The voice
-// agent is a thin layer: speech-to-text turns the child's speech into child turns for the call (src/lib/maya-call.ts,
-// `openVoice`), and the voice says exactly the words the call's session accepted. LiveKit never asks a model itself:
-// the agent's `llmNode` hands each finished turn to the call and returns only what it said (as the text mode does,
-// src/lib/maya-livekit-text.ts). The placeholder LLM below exists because AgentSession wants one, and is never asked.
+// Maya in a voice call (#326): LiveKit Agents for Node around Maya's controller, through the text adapter. The agent
+// itself (speech-to-text, the voice, and `llmNode`, which hands each finished child turn to the call) is
+// ./voice-agent.ts; the voice says exactly the words the call's session accepted.
 //
 // A child's turn does not hold the speech back (#532): `llmNode` returns its stream at once, so a turn that is not ready
 // within the limit can say a code-written acknowledgement first (src/lib/maya-voice-ack.ts), as a segment of its own with
@@ -19,406 +17,32 @@
 // hang-up, a dropped connection (the call ends if the child is not back within RECONNECT_GRACE_MS, or
 // REJOIN_AFTER_LEAVE_MS after a leave the screen sent, #992), and the end. It
 // takes its clock and timers, so a test drives it without waiting.
-import { ReadableStream, TransformStream } from "node:stream/web";
-import { FlushSentinel, stt, voice, type llm, type tts, type VAD } from "@livekit/agents";
-import type { AudioFrame } from "@livekit/rtc-node";
+import { ReadableStream } from "node:stream/web";
+import { FlushSentinel, voice } from "@livekit/agents";
 import type { Batch } from "@/lib/board";
 import type { FinishOptions } from "@/lib/maya-text";
 import type { VoiceCall, VoiceSay, VoiceTurn } from "@/lib/maya-call";
 import { sameExchangeTarget, type ExchangeTarget } from "@/lib/maya/checked-exchange";
 import { checkedLessonTurns, childExchangeTarget } from "@/lib/maya/session";
-import { speechWords, type BoardSpeech, type SpeechScope } from "@/lib/board-speech";
+import { speechWords, type SpeechScope } from "@/lib/board-speech";
 import { CuePlaybackOutput } from "./cue-playback";
 import { earlyRest, type EarlyRest } from "./early-speech";
-import { detectorVad, HeardSignals, PrepareSignal, silentFinal } from "./heard-signals";
 import { voiceDisconnectReason } from "@/lib/maya-voice-close-reason";
-import { telemetry, type CloseEntry, type CloseProbe, type UtteranceKind, type UtteranceOwner } from "./telemetry";
-import { withRequestContext } from "@/lib/maya-request-trace";
-import { boardAudio, countedSynthesis, type SilentSpeech } from "./speech-audio";
+import { telemetry, type CloseEntry, type CloseProbe, type UtteranceKind } from "./telemetry";
+import type { SilentSpeech } from "./speech-audio";
 import { VOICE_METER_TICK_MS } from "@/lib/maya-spend";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { limitsOf, sentencesOf } from "@/lib/maya";
-import { asksForNumber, BOARD_CLOSE_SETTLE_MS, CONNECTION_RENEW_MS, childTurnFrom, endsInOpenNumber, GREETING_ID, GREETING_TEXT, nextTickAt, openingAsksForNumber, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS, type Heard, type TurnSilence, type VoiceTuning } from "@/lib/maya-voice";
-import { ACK_HOLD_LIMIT_MS, ACK_LIMIT_MS, ACK_NOT_STREAMED_MS, ACK_PHRASES, nextAcknowledgement } from "@/lib/maya-voice-ack";
-import { finalMark, heardMarks, TurnClock, type AckSkip, type FinalMark, type TurnOutcome, type VoiceTurnSample } from "./turn-timing";
+import { asksForNumber, BOARD_CLOSE_SETTLE_MS, CONNECTION_RENEW_MS, endsInOpenNumber, GREETING_ID, nextTickAt, openingAsksForNumber, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS } from "@/lib/maya-voice";
+import { ACK_HOLD_LIMIT_MS, ACK_LIMIT_MS, ACK_NOT_STREAMED_MS, nextAcknowledgement } from "@/lib/maya-voice-ack";
+import { heardMarks, TurnClock, type AckSkip, type FinalMark, type TurnOutcome } from "./turn-timing";
+import { MayaVoiceAgent, type PreparingCall } from "./voice-agent";
+import { SpeechOwners } from "./speech-owners";
+import { DEADLINE_GUIDANCE_MS, FILLERS, GREETING_HOLD_LIMIT_MS, newTurnPace, realTimers, timeOf, type ScopedSpeech, type TurnPace, type VoiceCallRunOptions } from "./call-run-state";
 
-const userTexts = (ctx: llm.ChatContext) =>
-  ctx.items.flatMap((i) => (i.type === "message" && i.role === "user" ? [i.textContent ?? ""] : []));
-/** When the child stopped speaking by LiveKit's turn metrics (seconds, on the system clock), if it knows. */
-const stoppedSpeakingAt = (ctx: llm.ChatContext) => {
-  const last = ctx.items.findLast((i) => i.type === "message" && i.role === "user");
-  return last?.type === "message" ? last.metrics?.stoppedSpeakingAt : undefined;
-};
-
-/** The turn and interruption settings a real call sets (src/lib/maya-voice.ts `VoiceTuning`). */
-export type TurnTuning = Pick<VoiceTuning, "turnMinDelayMs" | "interruptMinMs" | "interruptMinWords">;
-
-/**
- * A session for a voice call: LiveKit's pipeline with Maya's agent. `fake` turns off voice activity detection. `tuning`
- * is for tests (shorter endpointing, no echo warm-up) and for a real call's `turn` settings: the endpointing `minDelay`
- * LiveKit adds after the speech-to-text end of turn (its default is 500 ms), and when the child's speech stops Maya
- * (`minDuration`, `minWords`). A test's `endpointingMs` wins over `turn.turnMinDelayMs`.
- */
-export function voiceSession(providers: { stt: stt.STT; tts: tts.TTS; fake: boolean }, tuning: { endpointingMs?: number; aecWarmupDuration?: number; turn?: TurnTuning } = {}) {
-  return new voice.AgentSession({
-    stt: providers.stt,
-    tts: providers.tts,
-    // Never asked: MayaVoiceAgent.llmNode answers every turn.
-    llm: new voice.testing.FakeLLM([]),
-    // The fakes need no voice activity detection; the real speech-to-text gets LiveKit's local Silero model.
-    ...(providers.fake ? { vad: null } : {}),
-    // The speech-to-text says when the child's turn ends (AssemblyAI's end of turn; the fake's end of speech).
-    turnHandling: {
-      turnDetection: "stt",
-      preemptiveGeneration: { enabled: false },
-      ...(tuning.endpointingMs !== undefined ? { endpointing: { minDelay: tuning.endpointingMs, maxDelay: tuning.endpointingMs } }
-        : tuning.turn ? { endpointing: { minDelay: tuning.turn.turnMinDelayMs } } : {}),
-      // Speech this long stops Maya, and (with `minWords` above 0) only once the speech-to-text has heard that many words.
-      // The other options (the false interruption timeout and its resume) keep LiveKit's defaults.
-      ...(tuning.turn ? { interruption: { minDuration: tuning.turn.interruptMinMs, minWords: tuning.turn.interruptMinWords } } : {}),
-    },
-    ...(tuning.aecWarmupDuration !== undefined ? { aecWarmupDuration: tuning.aecWarmupDuration } : {}),
-    // The session's own pause policy (src/lib/maya) decides about silence, not LiveKit's away timer.
-    userAwayTimeout: null,
-  });
-}
-
-/** What the run gives the agent around a turn: the greeting to wait for, and the wait for a number that may go on. */
-interface AgentHooks {
-  /** Resolves when the greeting is over (at once when there is none). The opening is staged after it. */
-  greetingOver(): Promise<void>;
-  /** True when the child went on speaking within the wait; `text` ends in a number word that can go on. */
-  childWentOn(text: string): Promise<boolean>;
-  /** Gives the call a prepare hint (`PrepareSignal`). False: dropped (no `prepare`, or a child turn runs). */
-  prepare?(text: string): boolean;
-}
-
-/** The hint the worker gives the call when the child's speech ends (V2b, agreed with the Maya lead, 2026-11-13). */
-export interface PrepareHint {
-  /** The newest partial transcript as it came, not normalized. */
-  text: string;
-  reason: "interim";
-}
-
-/**
- * The worker uses the call's synchronous prepare result. False leaves the same interim eligible for a later hint.
- * A prepare must not change the call: only a finished child turn does (D-341).
- */
-export type PreparingCall = VoiceCall;
-
+export { voiceSession, type PrepareHint, type PreparingCall, type TurnTuning } from "./voice-agent";
+export { GREETING_HOLD_LIMIT_MS, realTimers, type CallUpdate, type Timers } from "./call-run-state";
 export type { FinalMark } from "./turn-timing";
-
-export class MayaVoiceAgent extends voice.Agent {
-  private seen = 0;
-  private opened = false;
-  private finals: Heard[][] = [];
-  /** One mark per entry of `finals`, kept and joined with them. */
-  private marks: FinalMark[] = [];
-  /** The held words were already waited on once, so the turn that joins them is not waited on again. */
-  private extended = false;
-  /** The prepare signal of this call's speech (V2b). */
-  private readonly prepareSignal = new PrepareSignal(text => {
-    // The hint gets its id before the call can start a request, so that request carries it (never a turn: none is known yet).
-    const t = telemetry();
-    const prepareId = t.reserveHint();
-    const accepted = withRequestContext({ source: "prepared_interim", turnId: null, prepareId }, () => this.hooks.prepare?.(text) ?? false);
-    if (accepted) t.hintAccepted(prepareId);
-    return accepted;
-  });
-  constructor(
-    private readonly call: VoiceCall,
-    private readonly onTurn: (turn: VoiceTurn) => Promise<boolean>,
-    private readonly board: { sync: BoardSpeech; scope(): SpeechScope | null } | undefined,
-    private readonly reply: (stoppedAt: number | undefined, work: (say: VoiceSay) => Promise<VoiceTurn[]>, mark: FinalMark | null, finalIds?: readonly (string | undefined)[]) => ReadableStream<string | FlushSentinel>,
-    private readonly hooks: AgentHooks = { greetingOver: async () => {}, childWentOn: async () => false },
-  ) {
-    super({ instructions: "Maya's words come from her session through the text adapter, not from these instructions." });
-  }
-
-  /**
-   * The speech-to-text as LiveKit runs it, keeping each final transcript's confidence and alternatives, and its time
-   * marks (FinalMark). The child's last word ends at the time the first audio frame went in plus the last word's end
-   * time, as LiveKit reads it (`inputStartedAt` in voice/audio_recognition.js); the worker's own detector gives a second
-   * end of speech that uses no provider time.
-   */
-  override async sttNode(audio: ReadableStream<AudioFrame> | AsyncIterable<AudioFrame>, settings: voice.ModelSettings) {
-    let inputStartedAt: number | null = null;
-    // The signals of each final transcript, for the worker log; one rule drops a transcript on them (./heard-signals.ts).
-    let vad: VAD | undefined = this.hearing.vad;
-    if (!vad) {
-      let sessionVad: VAD | undefined;
-      try { sessionVad = this.session.vad; } catch { sessionVad = undefined; }
-      // A VAD of its own with its own minimum silence; the session's VAD (interruptions) keeps LiveKit's settings.
-      vad = detectorVad(sessionVad, this.hearing.detectorMinSilenceMs ?? null);
-    }
-    const signals = new HeardSignals(vad);
-    const prepare = this.prepareSignal;
-    signals.onSpeechEnd = end => prepare.speechEnd(end.heardAt);
-    signals.onSpeechStart = () => prepare.speechStart();
-    const limit = this.hearing.dropSilentPeakDbfs;
-    const input = "pipeThrough" in audio
-      ? audio.pipeThrough(new TransformStream<AudioFrame, AudioFrame>({
-        transform(frame, controller) {
-          inputStartedAt ??= Date.now() - (frame.samplesPerChannel / frame.sampleRate) * 1000;
-          signals.frame(frame);
-          controller.enqueue(frame);
-        },
-        flush() { signals.close(); },
-      }))
-      : audio;
-    const stream = await voice.Agent.default.sttNode(this, input, settings);
-    if (!stream) return null;
-    const finals = this.finals;
-    const marks = this.marks;
-    const callId = this.call.id;
-    /**
-     * A start of speech held back while the input is silent (no detector speech, a low peak): a phantom transcript then
-     * leaves the session's user state alone. It goes on as soon as anything of the speech is kept.
-     */
-    let heldStart: stt.SpeechEvent | null = null;
-    return stream.pipeThrough(
-      new TransformStream<stt.SpeechEvent | string, stt.SpeechEvent | string>({
-        transform(event, controller) {
-          if (typeof event === "string") return controller.enqueue(event);
-          const type = event.type;
-          // While the input is silent, the speech-to-text's start of speech and its interim words wait: a phantom
-          // transcript then never raises the child's "speaking" state, and never stops Maya's speech by its words.
-          if (type === stt.SpeechEventType.START_OF_SPEECH && signals.quiet(limit)) { heldStart = event; return; }
-          if ((type === stt.SpeechEventType.INTERIM_TRANSCRIPT || type === stt.SpeechEventType.PREFLIGHT_TRANSCRIPT) && signals.quiet(limit)) return;
-          if ((type === stt.SpeechEventType.INTERIM_TRANSCRIPT || type === stt.SpeechEventType.PREFLIGHT_TRANSCRIPT) && event.alternatives?.[0]) prepare.partial(event.alternatives[0].text);
-          if (type === stt.SpeechEventType.END_OF_SPEECH && heldStart) { heldStart = null; return; }
-          if (type === stt.SpeechEventType.FINAL_TRANSCRIPT && event.alternatives) {
-            const detectorEnd = signals.speechEnd;
-            const detectorEndAt = detectorEnd?.endAt ?? null;
-            const heard = signals.final(event.alternatives);
-            const finalAt = Date.now();
-            const prepared = prepare.final(event.alternatives[0]?.text ?? "", finalAt);
-            if (silentFinal(heard, limit)) {
-              // Words in digital silence: not a child turn, never answered. The signals go in the log, no words.
-              console.warn("[maya voice] dropped transcript", callId, heard);
-              return;
-            }
-            finals.push(event.alternatives.map((a) => ({ text: a.text, confidence: a.confidence })));
-            // The last word's end, never the transcript's own end time, which can hold the turn's end (`finalMark`).
-            // This final's marks belong to it alone, under its own id: a later final cannot reset or borrow them (./telemetry.ts).
-            // The detector's end of speech (put back by its minimum silence), when it reported it, and the last loud input
-            // frame before it: the browser's audio end lines up with `levelEnd` (docs/maya-voice.md, "Clock marks").
-            const finalId = telemetry().final({ at: finalAt, detectorEndAt: detectorEnd?.endAt ?? null, detectorHeardAt: detectorEnd?.heardAt ?? null, levelEndAt: detectorEnd?.levelEndAt ?? null, prepareAt: prepared.firstPrepareAt });
-            marks.push({ ...finalMark(event.alternatives[0], inputStartedAt, finalAt, detectorEndAt), prepare: prepared, finalId });
-            console.info("[maya voice] final transcript", callId, heard);
-          }
-          // Kept speech: a start held back goes first.
-          if (heldStart) { controller.enqueue(heldStart); heldStart = null; }
-          controller.enqueue(event);
-        },
-      }),
-    );
-  }
-
-  override async ttsNode(text: ReadableStream<string> | AsyncIterable<string>, settings: voice.ModelSettings) {
-    const ungated = this.ungatedNext;
-    this.ungatedNext = false;
-    return this.synthesizeSpeech(text, settings, this.utteranceOwner?.() ?? { turnId: null, kind: "other" }, this.board?.scope(), !ungated);
-  }
-
-  audioWithoutBoard(text: string, scope: SpeechScope, owner: UtteranceOwner) {
-    let reader: ReadableStreamDefaultReader<AudioFrame> | undefined;
-    let cancelled = false;
-    let ended = false;
-    const stream = new ReadableStream<AudioFrame>({
-      pull: async controller => {
-        reader ??= (await this.synthesizeSpeech(ReadableStream.from([text]), {}, owner, scope, false))?.getReader();
-        if (cancelled) { await reader?.cancel(); return; }
-        if (!reader) return controller.close();
-        const next = await reader.read();
-        if (cancelled) return;
-        if (next.done) {
-          ended = !!this.board?.sync.owns(scope);
-          controller.close();
-        } else controller.enqueue(next.value);
-      },
-      cancel: async reason => { cancelled = true; await reader?.cancel(reason); },
-    }, { highWaterMark: 0 });
-    return { stream, audioEnded: () => ended };
-  }
-
-  private synthesizeSpeech(text: ReadableStream<string> | AsyncIterable<string>, settings: voice.ModelSettings, owner: UtteranceOwner, scope: SpeechScope | null | undefined, gate: boolean) {
-    // Every line reaches the voice provider here: replies, acknowledgement phrases and guidance said again.
-    const sentence = telemetry().speech(owner);
-    let sentenceIndex = 0;
-    const synthesize = (input: ReadableStream<string> | AsyncIterable<string>) =>
-      countedSynthesis(input, counted => voice.Agent.default.ttsNode(this, counted, settings), said => void this.call.spoken(said), sentence(sentenceIndex++));
-    if (!this.board) return synthesize(text);
-    if (!scope || !this.board.sync.owns(scope)) return null;
-    return boardAudio(text, synthesize, this.board.sync, scope, speech => this.onSilent?.(speech), gate, this.requireSpokenCues?.(scope));
-  }
-
-  /**
-   * The silent-transcript rule (`silentFinal`): its peak limit (null: off, the default here; a call sets it from its
-   * tuning), and the detector to read, when it is not the session's own (tests).
-   */
-  hearing: { dropSilentPeakDbfs: number | null; vad?: VAD; detectorMinSilenceMs?: number | null } = { dropSilentPeakDbfs: null };
-
-  /** One-shot: the next speech's audio does not wait for its (empty) board plan to be sent (the worker's own opening). */
-  ungatedNext = false;
-  /** Who owns the speech whose voice stream starts now (the run knows its turns). Absent: the speech is not attributed. */
-  utteranceOwner: (() => UtteranceOwner) | null = null;
-  /** A speech with a board plan whose voice gave no audio (./speech-audio.ts `boardAudio`). */
-  onSilent: ((speech: SilentSpeech) => void) | null = null;
-  requireSpokenCues?: (scope: SpeechScope) => boolean;
-  private starting: Promise<unknown> | null = null;
-  /** The worker spoke the opening itself, and the call starts behind it: no opening reply, and a child turn waits for the start. */
-  openedByWorker(starting: Promise<unknown>) {
-    this.opened = true;
-    this.starting = starting;
-  }
-
-  /** Opens the call (the first reply), then answers each finished child turn with what the call's session said. */
-  override async llmNode(...[chatCtx]: Parameters<voice.Agent["llmNode"]>): ReturnType<voice.Agent["llmNode"]> {
-    const users = userTexts(chatCtx);
-    const before = this.seen;
-    const fresh = users.slice(this.seen).filter((t) => t.trim());
-    this.seen = users.length;
-    const opening = !this.opened;
-    this.opened = true;
-    if (fresh.length > 0) {
-      const held = this.finals.splice(0);
-      const heldMarks = this.marks.splice(0);
-      const heard = childTurnFrom(held) ?? { text: fresh.join(" "), uncertain: false, alternatives: [] };
-      // A transcript that ends in "fifty" may be the start of "fifty six": wait once for more words (one extension). If
-      // they come, these words are not answered: the child's next turn is read with them, as one answer.
-      if (opening === false && !this.extended && await this.hooks.childWentOn(heard.text)) {
-        this.seen = before;
-        this.finals.unshift(...held);
-        this.marks.unshift(...heldMarks);
-        this.extended = true;
-        return null;
-      }
-      this.extended = false;
-      // The reply's first sentences may stream (D-341), unless the call's own start runs in the same work.
-      return this.reply(stoppedSpeakingAt(chatCtx), async (say) => [
-        ...((await this.starting, opening) ? [await this.call.start()] : []),
-        await this.call.child(heard.text, heard.uncertain ? { uncertain: true, alternatives: heard.alternatives } : undefined, opening ? undefined : say),
-      ], heldMarks.at(-1) ?? null, heldMarks.map(m => m.finalId));
-    }
-    if (!opening) return null;
-    const turn = await this.call.start();
-    const text = (await this.onTurn(turn)) ? turn.say.join(" ") : "";
-    if (!text) return null;
-    return new ReadableStream<string>({
-      start(controller) {
-        controller.enqueue(text);
-        controller.close();
-      },
-    });
-  }
-}
-
-/** What the child's screen is told: the call changed (read it again), or it ended. */
-export interface CallUpdate {
-  revision: number;
-  segment: number;
-  ended: boolean;
-  error?: "technical_issue";
-  boardDrain?: true;
-}
-
-export interface Timers {
-  now(): number;
-  set(ms: number, run: () => void): unknown;
-  clear(handle: unknown): void;
-}
-
-export const realTimers: Timers = { now: () => Date.now(), set: (ms, run) => setTimeout(run, Math.max(0, ms)), clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) };
-
-/** One child turn on its way to the child: its marks, and the acknowledgement that may come before the answer. */
-interface TurnPace {
-  /** This turn's identity in the telemetry (./telemetry.ts): its marks, requests and speeches are kept under it. */
-  turnId: string;
-  clock: TurnClock;
-  generation: number;
-  /** The reply's stream can still take words. */
-  writable: boolean;
-  /** The controller's turn is done, so no acknowledgement starts now. */
-  ready: boolean;
-  closed: boolean;
-  /** This reply's speech. LiveKit stops reading the stream when it is interrupted, and does not cancel it. */
-  handle: voice.SpeechHandle | null;
-  /** Safety guidance of this turn already went out: its marks are taken, and only the close can follow. */
-  guided: boolean;
-  /** The phrase's end never came, so its speech was stopped at the limit. */
-  ackStopped: boolean;
-  /**
-   * A phrase went into this reply's stream. The voice provider closes a stream about 1 s after its last audio
-   * (Cartesia contexts), so words written later are lost with no sound: Savar's call of 2026-11-13 heard no answer.
-   */
-  ackWritten: boolean;
-  /** The answer goes out as speech of its own, so the end of this reply's stream does not end the turn. */
-  ownSpeech: boolean;
-  afterExchange: boolean;
-  limit: unknown;
-  hold: unknown;
-  ack: Promise<void> | null;
-  ackOver: (() => void) | null;
-  /** The repair's own phrase was asked for in this turn (`VoiceSay.repairing`): never a second one. */
-  repairAsked: boolean;
-  write(chunk: string | FlushSentinel): void;
-  /** Ends the reply's stream. Nothing more can be written to it. */
-  end(): void;
-  /** The sentences said before the turn was done (D-341). */
-  early: EarlySpeech;
-  /** This turn's sample was taken (at the answer's first sound, or when it closed). */
-  measured: boolean;
-  /** What the call said of the turn before any model call (VoiceSay.begun); null until then. */
-  plan: { model: boolean; streams: boolean; conversational: boolean } | null;
-  /** When the thinking phrase is due for a turn that can stream (the turn's clock); null: no phrase. */
-  ackLimitAt: number | null;
-}
-
-/**
- * Maya's first sentences of a child turn, said while the rest of her turn (the model's end, the save, the spend read)
- * finishes (D-341). Speech A: the sentences the session streamed, under an empty board plan whose audio does not wait for
- * the board. They go into the reply's own stream, or, after a thinking phrase, into a speech of their own.
- */
-interface EarlySpeech {
-  /** Parts given and not yet written. A part waits one microtask: parts given with the output's end are the finished turn's. */
-  waiting: { sentence: string; index: number }[];
-  /** Sentences written to the voice, in order. */
-  said: string[];
-  /** Of `said`, the ones a finished turn has not matched yet (each is said once). */
-  unmatched: string[];
-  /** No more parts are taken: the output ended, the turn finished, or it was stopped. */
-  closed: boolean;
-  /** The turn is not done yet: more words or its plan can still come, so the turn stays this run's after its first sound. */
-  open: boolean;
-  write: ((text: string) => void) | null;
-  end: (() => void) | null;
-  /** The speech that carries them: the reply's own speech, or a speech of their own after a phrase. */
-  speech: voice.SpeechHandle | null;
-  /** The speech of their own is under way. */
-  starting: Promise<void> | null;
-}
-
-const noEarly = (): EarlySpeech => ({ waiting: [], said: [], unmatched: [], closed: false, open: false, write: null, end: null, speech: null, starting: null });
-
-/** The greeting's own wait for its end of playback, if the audio never reports one (its words take about 8 s at a calm pace). */
-export const GREETING_HOLD_LIMIT_MS = 20_000;
-const DEADLINE_GUIDANCE_MS = 8_000;
-
-/** Lines with no teaching in them: when their audio does not come, they are not said again. */
-const FILLERS = new Set([GREETING_TEXT, ...ACK_PHRASES.map(p => p.text)]);
-
-const timeOf = (turns: readonly VoiceTurn[]) => ({
-  modelMs: turns.reduce((sum, t) => sum + (t.time?.modelMs ?? 0), 0),
-  repairMs: turns.reduce((sum, t) => sum + (t.time?.repairMs ?? 0), 0),
-  reviewMs: turns.reduce((sum, t) => sum + (t.time?.reviewMs ?? 0), 0),
-});
-
-interface ScopedSpeech {
-  speech: voice.SpeechHandle;
-  scope: SpeechScope | null;
-  audioEnded?: () => boolean;
-}
 
 export class VoiceCallRun {
   private lastTickAt: number | null = null;
@@ -476,6 +100,7 @@ export class VoiceCallRun {
   /** Child turns whose reply started (`reply`): a check-in that ran across one of them leaves it alone (`tick`). */
   private replies = 0;
   readonly agent: MayaVoiceAgent;
+  private readonly speeches: SpeechOwners;
   /** Immutable revision claimed when this worker opened the call. */
   readonly segment: number;
   private closeProbe?: CloseProbe;
@@ -486,59 +111,17 @@ export class VoiceCallRun {
   constructor(
     private readonly session: voice.AgentSession,
     private readonly call: VoiceCall,
-    private readonly options: {
-      timers?: Timers;
-      board?: BoardSpeech;
-      notify(update: CallUpdate): void;
-      closed?(): Promise<void>;
-      /** The turn reaching the worker to the acknowledgement, for a turn that can stream. Default ACK_LIMIT_MS; 0 turns it off. */
-      ackLimitMs?: number;
-      /** One sample per child turn (./turn-timing.ts). */
-      measureTurn?(sample: VoiceTurnSample): void;
-      /**
-       * #1139: once per child turn, when its reply's last speech has played (or stopped). A reply of two speeches (the
-       * early sentences, then the rest after its board) is done after the second.
-       */
-      replyDone?(turnId: string): void;
-      /** Associates later board cue acknowledgements with the turn that staged the batches. */
-      measureBoardPlan?(utteranceId: string, turnId: string, batchIds: readonly string[]): void;
-      /**
-       * The words said once before Maya's first line (GREETING_TEXT). Said at most once per call: it is saved under
-       * GREETING_ID in the call's acknowledged list before it is queued. Absent: no greeting.
-       */
-      greeting?: string;
-      /**
-       * The opening in the worker's own words (code-written, the same line the call's start records). With it, Maya
-       * speaks the moment the child is here, and the call starts behind the speech. Absent: the call's start gives the words.
-       */
-      opening?: string;
-      openingMark?: (name: string) => void;
-      /**
-       * The speech-to-text's silence limits for the one child turn after Maya asks for a number (`number`) and for every
-       * other turn (`normal`), set through `set` while the call runs. Absent: the limits set at the start stay.
-       */
-      patience?: { normal: TurnSilence; number: TurnSilence; set(limits: TurnSilence): void };
-      /** How long to wait once more when a transcript ends in a number word that can go on (ms). 0 or absent: no wait. */
-      numberContinueMs?: number;
-      /**
-       * A final transcript with no detector speech since the previous one and a peak below this level (dBFS) is dropped
-       * (`silentFinal`, VoiceTuning.dropSilentPeakDbfs). Absent or null: nothing is dropped.
-       */
-      dropSilentPeakDbfs?: number | null;
-      /** The detector for that rule when it is not the session's own (tests). */
-      heardVad?: VAD;
-      /** The worker's detector's minimum silence (VoiceTuning.detectorMinSilenceMs). Absent: the session's VAD as it is. */
-      detectorMinSilenceMs?: number;
-    },
+    private readonly options: VoiceCallRunOptions,
   ) {
     this.segment = call.revision;
+    this.speeches = new SpeechOwners(session, () => !!this.options.replyDone, () => this.pace);
     this.agent = new MayaVoiceAgent(call, turn => this.after(turn), options.board ? { sync: options.board, scope: () => this.boardScope } : undefined,
       (stoppedAt, work, mark, finalIds) => this.reply(stoppedAt, work, mark, finalIds),
       { greetingOver: () => this.greetingOver(), childWentOn: text => this.childWentOn(text), prepare: text => this.prepareHint(text) });
     this.agent.hearing = { dropSilentPeakDbfs: options.dropSilentPeakDbfs ?? null, ...(options.heardVad ? { vad: options.heardVad } : {}), detectorMinSilenceMs: options.detectorMinSilenceMs ?? null };
     this.agent.onSilent = speech => this.silentSpeech(speech);
     this.agent.requireSpokenCues = scope => this.exchangeScope?.scope.generation === scope.generation;
-    this.agent.utteranceOwner = () => this.utteranceOwner();
+    this.agent.utteranceOwner = () => this.speeches.owner();
     call.onGuidance(turn => this.guidanceNow(turn));
     // The controller's prepared-reply decisions (optional: an older call has no setter, and selection stays unreported).
     // The registry is captured now, so a late callback never logs into a replacement call's registry. A failing setter,
@@ -660,7 +243,7 @@ export class VoiceCallRun {
     const openingScope = this.boardScope;
     this.agent.ungatedNext = true;
     this.options.openingMark?.("say");
-    const speech = this.sayAs(text, { addToChatCtx: true }, { turnId: null, kind: "opening" });
+    const speech = this.speeches.say(text, { addToChatCtx: true }, { turnId: null, kind: "opening" });
     const generation = this.generation;
     void speech.waitForPlayout().catch(() => {}).then(() => this.options.openingMark?.(`playout:${speech.interrupted ? "interrupted" : "whole"}`));
     const starting = (async () => {
@@ -732,7 +315,7 @@ export class VoiceCallRun {
     if (stale()) return;
     if (!(await this.call.acknowledge(GREETING_ID))) return;
     if (stale()) return;
-    const speech = this.sayAs(text, { addToChatCtx: true }, { turnId: null, kind: "opening" });
+    const speech = this.speeches.say(text, { addToChatCtx: true }, { turnId: null, kind: "opening" });
     // A speech whose playback never ends holds LiveKit's queue, and the opening with it: stop it after the longest wait.
     const hold = this.timers.set(GREETING_HOLD_LIMIT_MS, () => speech.interrupt(true));
     this.greeted = speech.waitForPlayout().catch(() => {}).then(() => { this.timers.clear(hold); });
@@ -756,12 +339,8 @@ export class VoiceCallRun {
     const heard = heardMarks(mark, this.speechEndSeenAt, sinceThen);
     const turnId = telemetry().turn(finalIds ?? [mark?.finalId]);
     const afterExchange = !!(this.exchangeAdmission || this.exchangeBoard || this.exchangeRetirement);
-    const pace: TurnPace = {
-      turnId,
-      clock: new TurnClock(this.timers.now, speechEndedAt, heardAt, heard, { prepare: mark?.prepare ?? null, onMark: name => telemetry().turnMark(turnId, name) }), generation: this.generation,
-      writable: true, ready: false, closed: false, handle: this.speech, guided: false, ackStopped: false, ackWritten: false, ownSpeech: afterExchange, afterExchange, limit: null, hold: null, ack: null, ackOver: null, repairAsked: false, write: () => {}, end: () => {},
-      early: noEarly(), measured: false, plan: null, ackLimitAt: null,
-    };
+    const clock = new TurnClock(this.timers.now, speechEndedAt, heardAt, heard, { prepare: mark?.prepare ?? null, onMark: name => telemetry().turnMark(turnId, name) });
+    const pace = newTurnPace(turnId, clock, this.generation, this.speech, afterExchange);
     this.pace = pace;
     return new ReadableStream<string | FlushSentinel>({
       start: controller => {
@@ -963,7 +542,7 @@ export class VoiceCallRun {
         for (const t of queued.splice(0)) c.enqueue(t);
         if (ended) c.close();
       } });
-      early.speech = this.sayAs(text, { addToChatCtx: true }, { turnId: pace.turnId, kind: "answer" });
+      early.speech = this.speeches.say(text, { addToChatCtx: true }, { turnId: pace.turnId, kind: "answer" });
     })().catch(() => { early.closed = true; ended = true; });
   }
 
@@ -1035,7 +614,7 @@ export class VoiceCallRun {
       return this.closeTurn(pace, "interrupted");
     }
     const scope = this.boardScope;
-    const speech = rest ? this.sayAs(rest, { addToChatCtx: true }, { turnId: pace.turnId, kind: "answer" }) : null;
+    const speech = rest ? this.speeches.say(rest, { addToChatCtx: true }, { turnId: pace.turnId, kind: "answer" }) : null;
     // No words left: the batches are shown at once, once they are on the receiver.
     if (!speech && scope && this.options.board) { const board = this.options.board; this.boardTask(board.sent(scope).then(() => board.show(scope)), scope); }
     for (const turn of turns) await this.after(turn, speech ?? early.speech ?? undefined, () => false, !speech);
@@ -1147,7 +726,7 @@ export class VoiceCallRun {
       if (this.call.guidancePlayback && guidance && this.call.replaced) { void this.finish({ detail: "the call could not be saved" }); return this.closeTurn(pace); }
       pace?.clock.staged();
       const owner = { turnId: pace?.turnId ?? null, kind: guidance ? "guidance" : "answer" } as const;
-      const spoken = ungated ? this.sayWithoutBoard(text, owner) : { speech: this.sayAs(text, { addToChatCtx: true }, owner), scope: this.boardScope };
+      const spoken = ungated ? this.sayWithoutBoard(text, owner) : { speech: this.speeches.say(text, { addToChatCtx: true }, owner), scope: this.boardScope };
       speech = spoken.speech;
       if (guidance) this.followGuidance(guidance, spoken, repeatedGuidance);
     } else this.closeTurn(pace, "no_words");
@@ -1228,61 +807,25 @@ export class VoiceCallRun {
       return this.followGuidance(text, this.sayWithoutBoard(text, owner), true);
     }
     await this.stageBoard({}, false);
-    const speech = this.sayAs(text, { addToChatCtx: true }, owner);
+    const speech = this.speeches.say(text, { addToChatCtx: true }, owner);
     await this.followGuidance(text, { speech, scope: this.boardScope }, true);
-  }
-
-  /** The next speech this run asks the session for, and who owns it (one-shot, like `ungatedNext`). */
-  private nextUtterance: { turnId: string | null; kind: UtteranceKind; handle: voice.SpeechHandle | null } | null = null;
-  /** #1139: the speeches each open turn asked for by name (its phrase, its early sentences, its rest), for `replyDone`. */
-  private turnSpeeches = new Map<string, voice.SpeechHandle[]>();
-
-  private ownSpeech(turnId: string | null, speech: voice.SpeechHandle) {
-    // Only the open turn owns new speech: a closed turn's report is already on its way, and its entry is gone.
-    if (turnId === null || !this.options.replyDone || this.pace?.turnId !== turnId || this.pace.closed) return;
-    this.turnSpeeches.set(turnId, [...(this.turnSpeeches.get(turnId) ?? []), speech]);
   }
 
   private sayWithoutBoard(text: string, owner: { turnId: string | null; kind: UtteranceKind }): ScopedSpeech {
     const board = this.options.board;
-    if (!board) return { speech: this.sayAs(text, { addToChatCtx: true }, owner), scope: null };
+    if (!board) return { speech: this.speeches.say(text, { addToChatCtx: true }, owner), scope: null };
     if (this.boardScope && !this.exchangeBoard) this.stopBoard(this.boardScope);
     const audioScope = board.openAudio(`speech-${this.segment}-${++this.utterance}`);
     this.ungatedSpeech = audioScope;
     const { stream, audioEnded } = this.agent.audioWithoutBoard(text, audioScope, owner);
     const speech = this.session.say(text, { addToChatCtx: true, audio: stream });
-    this.ownSpeech(owner.turnId, speech);
+    this.speeches.own(owner.turnId, speech);
     const retire = () => {
       board.detach(audioScope);
       if (this.ungatedSpeech === audioScope) this.ungatedSpeech = null;
     };
     void speech.waitForPlayout().then(retire, retire);
     return { speech, scope: audioScope, audioEnded };
-  }
-
-  /** `session.say` with the speech's owner named for the telemetry. The speech and its words are the session's, unchanged. */
-  private sayAs(text: string | ReadableStream<string>, options: { addToChatCtx: boolean }, owner: { turnId: string | null; kind: UtteranceKind }): voice.SpeechHandle {
-    const claim = { ...owner, handle: null as voice.SpeechHandle | null };
-    this.nextUtterance = claim;
-    const speech = this.session.say(text, options);
-    claim.handle = speech;
-    this.ownSpeech(owner.turnId, speech);
-    return speech;
-  }
-
-  /**
-   * Who owns the speech whose voice stream starts now. A named speech first (unless it was cut before its voice started:
-   * its claim is then stale); else the current reply's own stream, which carries the acknowledgement when one was written
-   * into it and the answer otherwise (a reply never carries both: the answer then has a speech of its own); else nobody.
-   */
-  private utteranceOwner(): UtteranceOwner {
-    const claim = this.nextUtterance;
-    this.nextUtterance = null;
-    if (claim && !claim.handle?.interrupted) return { turnId: claim.turnId, kind: claim.kind, cancelled: () => !!claim.handle?.interrupted };
-    const pace = this.pace;
-    // Closing the text stream does not close its speech. Keep the captured owner until synthesis starts.
-    if (pace && !pace.handle?.interrupted) return { turnId: pace.turnId, kind: () => (pace.ackWritten ? "ack" : "answer"), cancelled: () => !!pace.handle?.interrupted };
-    return { turnId: null, kind: "other" };
   }
 
   /** No newer turn replaced this one, and its speech can still play. */
@@ -1309,7 +852,7 @@ export class VoiceCallRun {
     this.agent.ungatedNext = true;
     void this.call.acknowledge(phrase.id).then(saved => { if (!saved) this.acksRefused = true; }, () => { this.acksRefused = true; });
     pace.clock.ackQueued(phrase.id);
-    const speech = this.sayAs(phrase.text, { addToChatCtx: false }, { turnId: pace.turnId, kind: "ack" });
+    const speech = this.speeches.say(phrase.text, { addToChatCtx: false }, { turnId: pace.turnId, kind: "ack" });
     pace.ack = new Promise<void>(resolve => {
       pace.ackOver = resolve;
       // A speech whose playback never ends must not hold the answer (ACK_HOLD_LIMIT_MS, as for the first phrase).
@@ -1400,8 +943,7 @@ export class VoiceCallRun {
     // A closed turn makes no more speech. Its reply is done when its own speeches are: the reply's stream and each
     // speech it asked for by name. Never the session's newest speech, which can be a newer turn's.
     const replyDone = this.options.replyDone;
-    const own = [pace.handle, ...(this.turnSpeeches.get(pace.turnId) ?? [])];
-    this.turnSpeeches.delete(pace.turnId);
+    const own = [pace.handle, ...this.speeches.take(pace.turnId)];
     if (replyDone) void Promise.all(own.map(h => h?.waitForPlayout().catch(() => {}))).then(() => replyDone(pace.turnId));
   }
 
@@ -1503,7 +1045,7 @@ export class VoiceCallRun {
       await staging;
       if (!mine || this.boardScope !== mine || generation !== this.generation || !fresh()) return;
       this.resaid.add(`${mine.utteranceId}:${mine.generation}`);
-      this.sayAs(text, { addToChatCtx: false }, { turnId: null, kind: "other" });
+      this.speeches.say(text, { addToChatCtx: false }, { turnId: null, kind: "other" });
     })().catch(() => {});
   }
 
@@ -1650,7 +1192,7 @@ export class VoiceCallRun {
           }
         } else {
           await this.stageBoard(final);
-          const speech = final.say.length ? this.sayAs(final.say.join(" "), { addToChatCtx: true }, { turnId: null, kind: "answer" }) : null;
+          const speech = final.say.length ? this.speeches.say(final.say.join(" "), { addToChatCtx: true }, { turnId: null, kind: "answer" }) : null;
           await this.after(final, speech, () => false);
         }
       } catch { await this.finish({ detail: "the saved final speech failed" }); }
@@ -1806,7 +1348,7 @@ export class VoiceCallRun {
         return;
       }
       this.closeTurn();
-      const speech = turn.say.length ? this.sayAs(turn.say.join(" "), { addToChatCtx: true }, { turnId: null, kind: "answer" }) : null;
+      const speech = turn.say.length ? this.speeches.say(turn.say.join(" "), { addToChatCtx: true }, { turnId: null, kind: "answer" }) : null;
       await this.after(turn, speech, () => false);
     } catch { if (generation === this.generation && this.childHere) await this.finish({ detail: "the voice turn failed" }); }
   }
@@ -1936,7 +1478,7 @@ export class VoiceCallRun {
         if (!lines.length) return;
         await this.stageBoard({}, false);
         if (expired || this.finishing || !this.childHere || this.call.replaced) return;
-        const speech = this.sayAs(lines.join(" "), { addToChatCtx: true }, { turnId: null, kind: "answer" });
+        const speech = this.speeches.say(lines.join(" "), { addToChatCtx: true }, { turnId: null, kind: "answer" });
         await speech.waitForPlayout();
       })();
       try { await Promise.race([playback, promise]); } catch { /* Finish media even if the safety playback failed. */ }

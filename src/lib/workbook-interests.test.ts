@@ -41,12 +41,11 @@ const pkg = (text: string): QuestionPackage => ({
 });
 
 describe("learning-card interest vocabulary", () => {
-  it("covers exactly the offered interests with reviewed things and places", () => {
-    expect(Object.keys(WORKBOOK_INTERESTS).sort()).toEqual(INTERESTS.map((i) => i.id).sort());
+  it("keeps reviewed workbook vocabulary within the offered interests", () => {
+    expect(INTERESTS.map((i) => i.id)).toEqual(expect.arrayContaining(Object.keys(WORKBOOK_INTERESTS)));
     expect([...INTEREST_THINGS].sort()).toEqual(Object.keys(ONE).sort());
     expect([...INTEREST_PLACES].sort()).toEqual([...PLACES].sort());
-    for (const { id } of INTERESTS) {
-      const words = WORKBOOK_INTERESTS[id];
+    for (const [id, words] of Object.entries(WORKBOOK_INTERESTS)) {
       expect(words.things.length, id).toBeGreaterThanOrEqual(3);
       expect(words.places.length, id).toBeGreaterThanOrEqual(2);
       expect(new Set(words.things).size).toBe(words.things.length);

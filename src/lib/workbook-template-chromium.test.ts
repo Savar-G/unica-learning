@@ -8,7 +8,8 @@ import { WARM_UP_INSTRUCTION } from "@/lib/workbook-page-instructions";
 import { sampleBook } from "@/lib/workbook-sample-book";
 import { titleProblem, UNIT_TITLES } from "@/lib/workbook-titles";
 import { SKILL_TITLES } from "@/lib/workbook-skill-titles";
-import { workbookTemplate } from "@/lib/workbook-template";
+import { fullnessProblem, workbookTemplate } from "@/lib/workbook-template";
+import { ANSWER_LAYOUT_BOOK, answerLayoutPages } from "@/lib/workbook-answer-layout-fixture";
 import { fixedTemplateFonts } from "@/lib/workbook-template-fonts";
 
 // The workbook templates (#310) laid out in real Chromium: one page of each type from sample books at U2 (parent-led),
@@ -42,6 +43,13 @@ function oneOfEach(draft: WorkbookDraft): WorkbookDraft {
     return true;
   });
   return { ...draft, pages };
+}
+
+/** The first question's options row starts at or below the bottom of its stem's text, as printed: stacked under it, never beside it. */
+function expectOptionsBelowStem(measured: readonly { name: string; y: number; height: number }[]) {
+  const [stem, options] = ["question-1-content", "question-1-answer"].map((name) => measured.find((m) => m.name === name));
+  if (!stem || !options) throw new Error("the stem or the options row was not measured");
+  expect(options.y).toBeGreaterThanOrEqual(stem.y + stem.height - 1);
 }
 
 describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
@@ -393,5 +401,203 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     // The red failure banner across the top of the page.
     const { data } = await sharp(proof.png).extract({ left: 0, top: 4, width: 40, height: 10 }).raw().toBuffer({ resolveWithObject: true });
     expect([data[0], data[1], data[2]]).toEqual([0xb4, 0x23, 0x18]);
+  }, 120_000);
+  // #1215 review: lettered options sit above a calculation's work space, never beside it past the question column.
+  it("prints lettered options above the work space of a calculation", async () => {
+    const draft = book("U12", 4);
+    const found = draft.pages.find((p) => p.type === "practice" && p.content?.kind === "day")!;
+    if (found.content?.kind !== "day") throw new Error("not a day page");
+    // (The page keeps its first four questions: the taller question 1 would push the last ones off a full page.)
+    const keep = found.questions.slice(0, 4).map((q) => q.number);
+    const page = { ...found, questions: found.questions.filter((q) => keep.includes(q.number)),
+      content: { ...found.content, consistentLayout: true, blocks: found.content.blocks.map((b) => ({ ...b, items: b.items.filter((n) => keep.includes(n)) })).filter((b) => b.items.length) } };
+    const original = page.questions[0];
+    const lettered = { ...original, package: { ...original.package, text: "What is 468 + 357? A) 825  B) 815  Write A or B.", item: { format: "circle" as const, scorable: true, parentChecked: false, error: null, checks: [],
+      regions: [{ id: "answer", kind: "choice" as const, mark: "circle" as const, label: null, choices: ["A", "B"], answer: "A" }] } } };
+    const withOptions = { ...page, questions: [lettered, ...page.questions.slice(1)] };
+    const result = await renderWorkbook({ draft: { ...draft, pages: [withOptions] }, parentId: PARENT, template, engine });
+    expect(result.status, JSON.stringify(result.status === "failed" ? result.problems : null)).toBe("rendered");
+    // Measured on the page: the options row is below the stem's text and ends above the calculation's work space.
+    const drawn = (await printPage(withOptions, { ...draft, pages: [withOptions] })).measured;
+    expectOptionsBelowStem(drawn);
+    const at = (name: string) => drawn.find((m) => m.name === name)!;
+    const [options, space] = [at("question-1-answer"), at("workspace-1")];
+    expect(space.y).toBeGreaterThanOrEqual(options.y + options.height - 1);
+  }, 120_000);
+});
+
+// #1212: where the answer boxes print. Synthetic pages (src/lib/workbook-answer-layout-fixture.ts) in real Chromium.
+describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
+  const pages = (level: number, consistent: boolean) => answerLayoutPages(level, consistent);
+  const draftOf = (page: DraftPage, level: number): WorkbookDraft => ({ ...ANSWER_LAYOUT_BOOK, levels: [level], pages: [page] });
+  const measure = async (page: DraftPage, level: number) => {
+    const { measured } = await printPage(page, draftOf(page, level));
+    const byName = new Map(measured.map(m => [m.name, m]));
+    return { byName, fit: template.fit?.(page, byName, draftOf(page, level)) ?? [], get: (name: string) => byName.get(name)! };
+  };
+  const right = (m: MeasuredElement) => m.x + m.width;
+  /** The measured labels and regions (never a question's own text) that print a phrase. */
+  const printedLabels = (byName: Map<string, MeasuredElement>, phrase: RegExp) => [...byName].filter(([name, x]) => /^(?:label-|region-|question-\d+-answer)/.test(name) && phrase.test(x.text)).map(([name]) => name);
+  const bottom = (m: MeasuredElement) => m.y + m.height;
+  /** The gap between a box's edge and its card's: inside the card (a pixel of rounding allowed), and close to the edge. */
+  const edge = (gap: number, label?: string) => { expect(gap, label).toBeGreaterThanOrEqual(-1); expect(gap, label).toBeLessThan(30); };
+
+  it("fits longer numeric answers in two columns and wraps the box below a wide equation", async () => {
+    const page = pages(16, true)["long-numbers"];
+    let measured: MeasuredElement[] = [];
+    const result = await renderWorkbook({ draft: draftOf(page, 16), parentId: PARENT, template,
+      engine: { print: async job => { const output = await engine.print(job); measured = output.measured; return output; } },
+    });
+    if (result.status !== "rendered") throw new Error(JSON.stringify(result.problems));
+    expect(fullnessProblem(page, new Map(measured.map(m => [m.name, m])))).toBeNull();
+    const questions = result.workbook.pages[0].questions;
+    const widths = questions.map(q => q.regions?.find(r => r.kind === "box")?.box?.width ?? 0);
+    expect(widths.map(Math.round)).toEqual([120, 150, 181, 211]);
+    expect(questions[0].box.x).toBeLessThan(questions[1].box.x);
+    const equation = measured.find(m => m.name === "question-4-content")!;
+    const fourthBox = measured.find(m => m.name === "question-4-answer")!;
+    expect(fourthBox.y).toBeGreaterThanOrEqual(bottom(equation));
+    if (process.env.RENDER_OUT) {
+      await mkdir(process.env.RENDER_OUT, { recursive: true });
+      await writeFile(`${process.env.RENDER_OUT}/long-numbers.png`, result.files[1].bytes);
+    }
+  }, 60_000);
+
+  it("moves a stacked sum to a wider row when its answer box will not fit the legacy column", async () => {
+    const page = pages(16, false)["long-numbers"];
+    if (page.content?.kind !== "day") throw new Error("not a day page");
+    const [first, long] = [page.questions[1], page.questions[3]];
+    page.content.blocks = [{ slot: "on-your-own", items: [first.number, long.number] }];
+    page.questions = [
+      { ...first, package: { ...first.package, text: "4000 + 258 = ?", operation: { kind: "add", operands: [4000, 258] } } },
+      { ...long, package: { ...long.package, text: "100000 + 23456 = ?", operation: { kind: "add", operands: [100000, 23456] } } },
+    ];
+    const m = await measure(page, 16);
+    expect(m.fit).toEqual([]);
+    const firstColumn = m.get(`question-${first.number}`);
+    const nextRow = m.get(`question-${long.number}`);
+    const box = m.get(`question-${long.number}-answer`);
+    expect(nextRow.y).toBeGreaterThanOrEqual(bottom(firstColumn));
+    expect(box.width).toBe(135);
+    expect(right(box)).toBeLessThanOrEqual(right(nextRow));
+  }, 60_000);
+
+  it.each([[6, true], [12, true]])("puts a Challenge card's answer box at its bottom right (U%i, measured layout %s)", async (level, consistent) => {
+    const page = pages(level, consistent).challenge;
+    const m = await measure(page, level);
+    expect(m.fit).toEqual([]);
+    for (const q of page.questions) {
+      const card = m.get(`question-${q.number}`), box = m.get(`question-${q.number}-answer`);
+      edge(right(card) - right(box), `question ${q.number} right`);
+      edge(bottom(card) - bottom(box), `question ${q.number} bottom`);
+      expect(box.y - card.y, `question ${q.number} is below the question`).toBeGreaterThan(60);
+    }
+  }, 60_000);
+
+  it("puts a Challenge card's choices at the right of its question, with no label for its reason lines", async () => {
+    const page = pages(12, true)["challenge-yes-no"];
+    const m = await measure(page, 12);
+    expect(m.fit).toEqual([]);
+    for (const n of [1, 2]) {
+      const card = m.get(`question-${n}`), choices = m.get(`question-${n}-answer`), text = m.get(`question-${n}-content`);
+      expect(right(card) - right(choices)).toBeLessThan(40);
+      expect(choices.x).toBeGreaterThan(text.x + text.width / 2);
+      expect(choices.y).toBeLessThan(text.y + 40);
+    }
+    // The prompt is in the question's own text, once.
+    expect(m.get("question-1-content").text).toMatch(/How do you know\?$/);
+    expect(printedLabels(m.byName, /how do you know/i)).toEqual([]);
+  }, 60_000);
+
+  it.each([12, 6])("puts every answer box of a Show what you know page at the bottom right of its card, in line and one size (U%i)", async (level) => {
+    const page = pages(level, true)["show-what-you-know"];
+    const m = await measure(page, level);
+    expect(m.fit).toEqual([]);
+    const boxes = page.questions.map((q) => ({ q: q.number, card: m.get(`question-${q.number}`), box: m.get(`question-${q.number}-answer`) }));
+    for (const { q, card, box } of boxes) {
+      // With or without work space, every box is in the card's bottom right corner.
+      edge(right(card) - right(box), `question ${q} right`);
+      edge(bottom(card) - bottom(box), `question ${q} bottom`);
+    }
+    // The boxes of a row line up (cards share a row when their tops match), and so do the right edges of a column.
+    for (const a of boxes) for (const b of boxes) {
+      if (a.q < b.q && Math.abs(a.card.y - b.card.y) < 1) expect(Math.abs(bottom(a.box) - bottom(b.box)), `questions ${a.q} and ${b.q}`).toBeLessThan(1.5);
+    }
+    // One size: every number answer has the standard box; only the expanded form (question 3) has a wider one.
+    const standard = boxes.filter(({ q }) => q !== 3);
+    for (const { q, box } of standard) { expect(box.width, `question ${q} width`).toBeCloseTo(standard[0].box.width, 0); expect(box.height).toBeCloseTo(standard[0].box.height, 0); }
+    expect(boxes.find(({ q }) => q === 3)!.box.width).toBeGreaterThan(standard[0].box.width);
+    // The work boxes of the cards that ask for work have no label of their own.
+    expect(printedLabels(m.byName, /show your work/i)).toEqual([]);
+  }, 60_000);
+
+  it("prints a comparison's answer box between its two numbers", async () => {
+    const page = pages(12, true)["quick-check"];
+    const m = await measure(page, 12);
+    expect(m.fit).toEqual([]);
+    for (const n of [2, 4]) {
+      const box = m.get(`question-${n}-answer`), content = m.get(`question-${n}-content`);
+      expect(content.text).toMatch(/^Write < or >: \d+\s*\d+$/);
+      // The box is inside the question's own line, with a number on each side.
+      expect(box.x).toBeGreaterThan(content.x + 100);
+      expect(right(box)).toBeLessThan(right(content) - 20);
+    }
+  }, 60_000);
+
+  it.each([[6, 56], [12, 48]])("prints a comparison's box at the level's box height (U%i: %i px)", async (level, height) => {
+    const page = pages(level, true)["quick-check"];
+    const m = await measure(page, level);
+    expect(m.fit).toEqual([]);
+    for (const n of [2, 4]) expect(m.get(`question-${n}-answer`).height).toBeGreaterThanOrEqual(height - 0.5);
+  }, 60_000);
+
+  it("puts a long word answer's box at the bottom right of a card with work space", async () => {
+    const page = structuredClone(pages(12, true).challenge);
+    const q = page.questions[0], item = q.package.item!;
+    q.package = { ...q.package, item: { ...item, regions: [{ id: "answer", kind: "box", label: null, answer: { type: "text", value: "six hundred twelve" } }, ...item.regions.filter(r => r.kind === "work")] } };
+    const m = await measure(page, 12);
+    const card = m.get("question-1"), box = m.get("question-1-answer");
+    edge(right(card) - right(box));
+    edge(bottom(card) - bottom(box));
+  }, 60_000);
+
+  it.each([6, 12])("keeps a long word answer's box and its work space inside a half-width test card (U%i)", async (level) => {
+    const page = structuredClone(pages(level, true)["show-what-you-know"]);
+    const q = page.questions[0], item = q.package.item!;
+    q.package = { ...q.package, item: { ...item, regions: [{ id: "answer", kind: "box", label: null, answer: { type: "text", value: "six hundred twelve thousand" } }, ...item.regions.filter(r => r.kind === "work")] } };
+    const m = await measure(page, level);
+    expect(m.fit).toEqual([]);
+    const card = m.get("question-1"), box = m.get("question-1-answer");
+    edge(right(card) - right(box));
+    edge(bottom(card) - bottom(box));
+    // The work space beside it keeps at least its minimum width.
+    const work = [...m.byName.values()].find((x) => x.name === "region-1-work")!;
+    expect(work.width).toBeGreaterThanOrEqual(120);
+    expect(right(work)).toBeLessThanOrEqual(box.x);
+  }, 60_000);
+
+  it("puts the box of a long word answer on its own row at the right, in line with the page's other boxes", async () => {
+    const page = pages(12, true)["mixed-answers"];
+    const m = await measure(page, 12);
+    expect(m.fit).toEqual([]);
+    // Question 2 (a long text answer) and question 4 share the right column.
+    expect(Math.abs(right(m.get("question-2-answer")) - right(m.get("question-4-answer")))).toBeLessThan(1.5);
+  }, 60_000);
+  // #1215 review: long lettered options wrap below the stem in a test or Challenge card, and on a saved legacy page.
+  it.each([["show-what-you-know", true], ["show-what-you-know", false], ["challenge", true]] as const)("prints long lettered options below the stem of a %s card (measured layout: %s)", async (type, consistentLayout) => {
+    const draft = book("U12", 5);
+    const found = draft.pages.find((p) => p.type === type && p.content?.kind === "day")!;
+    if (found.content?.kind !== "day") throw new Error("not a day page");
+    const original = found.questions[0];
+    const text = "Two shops sell the same jacket. Shop A has it at 25% off a $60 price and Shop B has it $12 off a $64 price. Which shop is cheaper? A) Shop A, because 25% of 60 is 15  B) Shop B, because 12 is taken off 64  Write A or B.";
+    const lettered = { ...original, package: { ...original.package, text, item: { format: "circle" as const, scorable: true, parentChecked: false, error: null, checks: [],
+      regions: [{ id: "answer", kind: "choice" as const, mark: "circle" as const, label: null, choices: ["A", "B"], answer: "A" }] } } };
+    // (Three questions: the taller question 1 would push the later ones off a full page.)
+    const keep = found.questions.slice(0, 3).map((q) => q.number);
+    const page = { ...found, questions: [lettered, ...found.questions.slice(1, 3)], content: { ...found.content, consistentLayout,
+      blocks: found.content.blocks.map((b) => ({ ...b, items: b.items.filter((n) => keep.includes(n)) })).filter((b) => b.items.length) } };
+    const result = await renderWorkbook({ draft: { ...draft, pages: [page] }, parentId: PARENT, template, engine });
+    expect(result.status, JSON.stringify(result.status === "failed" ? result.problems : null)).toBe("rendered");
+    expectOptionsBelowStem((await printPage(page, { ...draft, pages: [page] })).measured);
   }, 120_000);
 });

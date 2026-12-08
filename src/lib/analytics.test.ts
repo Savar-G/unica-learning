@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAnalytics, scrubEvent, type Client } from "@/lib/analytics";
+import { createAnalytics, sanitizeProps, scrubEvent, type Client } from "@/lib/analytics";
 
 // PostHog is the system boundary: a fake client records what reaches it.
 function withConsent() {
@@ -139,5 +139,12 @@ describe("QR tokens in analytics", () => {
   it("leaves other paths alone", () => {
     const event = scrubEvent({ properties: { $pathname: "/tutor", $current_url: "https://unicalearning.com/account/report/abc" } });
     expect(event.properties).toEqual({ $pathname: "/tutor", $current_url: "https://unicalearning.com/account/report/abc" });
+  });
+});
+
+describe("report reading properties", () => {
+  it("lets the reading properties through and still drops personal fields", () => {
+    expect(sanitizeProps({ section: "found", depth: 75, seconds: 42, status: "placed", report_key: "0b7b2f1e-8a4c-4f0e-9d3a-5c1e2b7a9f10", email: "a@b.c", grade: 4, childName: "Sam" }))
+      .toEqual({ section: "found", depth: 75, seconds: 42, status: "placed", report_key: "0b7b2f1e-8a4c-4f0e-9d3a-5c1e2b7a9f10" });
   });
 });
