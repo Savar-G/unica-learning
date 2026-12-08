@@ -81,6 +81,23 @@ describe("a child turn's stream on the desk", () => {
     expect(state.busy).toBe(false); expect(state.uncertain).toBe(false);
   });
 
+  it("keeps the message in flight out of the saved conversation the desk announces, until the final reply saves it", async () => {
+    // Falsifier: the desk's "Maya says" live region reads the streamed message, so a screen reader starts it again on each chunk.
+    await opened();
+    let finished: Promise<boolean> = Promise.resolve(false);
+    act(() => { finished = state.act("child", "Is it 36?"); });
+    await flush();
+    pipe!.push({ type: "say", index: 0, text: "12 minus 8 is 4." });
+    await flush();
+    expect(maya()).toEqual(["12 minus 8 is 4."]);
+    expect(state.saved!.transcript).toEqual([]);
+    const saved: ChatView["transcript"] = [{ speaker: "child", text: "Is it 36?", second: 5 }, { speaker: "maya", text: "12 minus 8 is 4.", second: 5 }];
+    pipe!.push({ type: "final", reply: reply(3, { chat: view(3, saved), admission: "accepted" }) });
+    pipe!.close();
+    await act(async () => { expect(await finished).toBe(true); });
+    expect(state.saved!.transcript).toEqual(saved);
+  });
+
   it("a sentence's drawing goes on the board with it, and the final reply holds it once", async () => {
     // Falsifier: the drawing waits for the final reply, or shows twice after it.
     await opened();
