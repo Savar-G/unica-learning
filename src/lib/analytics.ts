@@ -41,7 +41,8 @@ function adminEvent(event: Scrubbable): boolean {
 }
 
 // Only anonymous offer and flow fields reach analytics. Name, email, postal code and child grade never do.
-const PROP_KEYS = new Set(["src", "plan", "subject", "curriculum", "price", "status", "code", "card", "channel", "section", "depth", "seconds", "report_key"]);
+// `count` is the number of placement questions a finished test asked (UNI-332), never a score or a grade.
+const PROP_KEYS = new Set(["src", "plan", "subject", "curriculum", "price", "status", "code", "card", "channel", "section", "depth", "seconds", "report_key", "count"]);
 
 export function sanitizeProps(props: Props = {}): Props {
   const out: Props = {};

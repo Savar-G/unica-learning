@@ -183,6 +183,10 @@ vi.mock("@/lib/assessment-v2-attempt/supabase-store", () => ({
     answers: Array.from({ length: 15 }, () => ({ timeMs: 800, right: false })),
   }) }),
 }));
+// The launch funnel's flagged event (UNI-332) is a client effect; here it marks where the page mounts it.
+vi.mock("@/components/placement-funnel-flagged", () => ({
+  PlacementFlaggedOnce: ({ status }: { status: string }) => createElement("i", { "data-funnel-flagged": status }),
+}));
 vi.mock("@/lib/assessment-v2-attempt/access-server", () => ({ assessmentV2Access: async () => ({ open: true }) }));
 vi.mock("@/lib/assessment-v2-attempt/claim-store", () => ({ supabaseClaimV2Store: () => ({}) }));
 vi.mock("@/lib/workbook-v2-publish/make-book-server", () => ({ workbookStartStore: () => ({}) }));
@@ -627,9 +631,11 @@ describe("a v2 attempt id", () => {
       expect(loadV2).toHaveBeenCalledExactlyOnceWith(expect.anything(), "p1", ID, undefined, { plan: false });
       expect(output).toContain("Retake the test");
       expect(output).not.toContain('id="rpt-next"');
+      expect(output.match(/data-funnel-flagged="gated"/g)).toHaveLength(1);
     } else {
       expect(reportRushState).not.toHaveBeenCalled();
       expect(output).not.toContain("Retake the test");
+      expect(output).not.toContain("data-funnel-flagged");
       expect(output).toContain('id="rpt-next"');
     }
   });
@@ -648,6 +654,8 @@ describe("a v2 attempt id", () => {
     reportRushState.mockResolvedValue({ state: { latest: ID, openId: null, available: true, seen }, rushed: true });
     const html = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, card);
     expect(html.includes("See this result anyway")).toBe(!seen);
+    // The flagged event marks every rushed report once: gated before the parent sees it anyway, noted after.
+    expect(html.match(/data-funnel-flagged="(gated|noted)"/g)).toEqual([`data-funnel-flagged="${seen ? "noted" : "gated"}"`]);
     expect(requestHeaders).toHaveBeenCalledTimes(seen && card ? 1 : 0);
     expect(keyFor).toHaveBeenCalledTimes(tracks ? 1 : 0);
     expect(afterResponse).toHaveBeenCalledTimes(tracks ? 1 : 0);

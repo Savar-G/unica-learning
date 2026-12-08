@@ -57,10 +57,12 @@ interface EmailCodeProps {
   focusOnShow?: boolean;
   /** "Email me a code" stays disabled until the email is valid (the placement parent steps, P2). */
   requireValidEmail?: boolean;
+  /** A valid email was submitted for its first code (the placement funnel, UNI-332). Never given the address. */
+  onCodeRequested?: () => void;
 }
 
 /** Shared by normal sign-in and report save. The code is verified on the device that requested it. */
-export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = false, intro, before, onPassword, focusOnShow = true, requireValidEmail = false }: EmailCodeProps) {
+export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = false, intro, before, onPassword, focusOnShow = true, requireValidEmail = false, onCodeRequested }: EmailCodeProps) {
   const instanceId = useId();
   const id = allowNewAccount ? instanceId : "s";
   const hint = intro ?? "We email you a code. Enter it here to sign in. No password needed.";
@@ -91,6 +93,7 @@ export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = fa
       return;
     }
     setEmailBad(false);
+    if (!again) onCodeRequested?.();
     setBusy(true);
     lastSent.current = Date.now();
     const sent = await sendEmailCode(cleanEmail, allowNewAccount).catch(() => "failed" as const);

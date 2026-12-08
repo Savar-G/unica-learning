@@ -13,6 +13,7 @@ import {
   attemptPath, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type InProgressView, type ReportAccount, type ResumeOpening, type V2Reply,
 } from "@/lib/assessment-v2-attempt/test-client";
 import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
+import { channelOf, placementFunnel } from "@/lib/assessment-v2-attempt/funnel";
 import { NameScreen, NoticeScreen, OpenFailedScreen, PlacementFrame, RulesScreen, StartScreen } from "@/components/placement-v2-desk";
 import { PlacementFacts, type ClosedStage } from "@/components/placement-v2-facts";
 import { FINISH_LATER, FinishLater } from "@/components/placement-v2-later";
@@ -150,6 +151,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     setTabKept(saveTabToken(ref.attemptId, token, browserStorage("sessionStorage")));
     window.history.replaceState(window.history.state, "", attemptPath(ref.attemptId));
     setAttempt(ref);
+    placementFunnel.started(ref.attemptId, channelOf(props.phone));
     setStage({ name: "facts", mode: "start" });
   };
 
@@ -172,6 +174,10 @@ export function PlacementTestV2(props: PlacementTestProps) {
       const stillHere = reply.body.status === "in_progress" && reply.body.question.question.id === questionId;
       if (stillHere) setError(SAVE_FAILED);
       else setPending(null);
+      // The last answer finished the test in this tab (UNI-332): sent once per test, whatever retry or read settled it.
+      if (reply.body.status === "completed") {
+        placementFunnel.finished(attempt.attemptId, channelOf(props.phone), { status: reply.body.result.status, answeredCount: reply.body.answeredCount });
+      }
       return show(reply.body);
     }
     if (reply.error === "expired") return setStage({ name: "expired" });
@@ -202,7 +208,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (stage.name === "rules") {
       return <RulesScreen name={typedName.trim()} grade={grade ?? 0} phone={props.phone} busy={busy} error={error} onBack={() => { setError(null); setStage({ name: "start" }); }} onStart={() => void begin()} />;
     }
-    if (stage.name === "end") return <ParentFinish attempt={attempt} name={name} account={props.account ?? null} />;
+    if (stage.name === "end") return <ParentFinish attempt={attempt} name={name} account={props.account ?? null} phone={props.phone} />;
     if (stage.name === "facts") {
       return attempt && <PlacementFacts attempt={attempt} mode={stage.mode} onPlacement={show} onClosed={setStage} />;
     }

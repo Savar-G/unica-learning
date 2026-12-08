@@ -19,6 +19,7 @@ import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
 import { PlacementReportCard } from "@/components/report-v2-card";
 import { ReportRushNotice } from "@/components/report-rush-notice";
+import { PlacementFlaggedOnce } from "@/components/placement-funnel-flagged";
 import { reportRushState, rushPresentation } from "@/lib/assessment-v2-report/rush-server";
 import { acknowledgeRushedReport, startReportRetake } from "./rush-actions";
 import { V2ReportCard, V2ReportReady } from "@/components/report-v2";
@@ -165,6 +166,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   return (
     <SupportPage label="" title="" wide>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
+      {words && <PlacementFlaggedOnce reportId={id} status={gated ? "gated" : "noted"} />}
       {v2.status === "found" && ctx.ready && !ctx.paused && !gated && <V2ReportReady childName={v2.report.view.childName} />}
       {gated && notice ? <div className="report-v2-card">{notice}</div>
         : v2.status === "found"

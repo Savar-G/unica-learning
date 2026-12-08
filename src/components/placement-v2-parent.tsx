@@ -11,6 +11,7 @@ import { previewReport, reportPathOf, reportReadyPath, saveReport, type AttemptR
 import { v2ReportView, type V2ReportView } from "@/lib/assessment-v2-report/view";
 import { goalOptionLabel, goalQuestionText, parentEyebrow } from "@/lib/assessment-v2-attempt/test-screen";
 import { REGION_COUNTRIES, type ClaimChildChoice, type RegionCountry } from "@/lib/assessment-v2-attempt/types";
+import { channelOf, placementFunnel } from "@/lib/assessment-v2-attempt/funnel";
 import { DeskTop, EndScreen, Eyebrow, focusOnShow } from "@/components/placement-v2-desk";
 import { V2ReportCard, V2ReportReady } from "@/components/report-v2";
 
@@ -73,7 +74,7 @@ export function preselectedChild(choices: ClaimChildChoice[], firstName: string)
  * The End screen and the parent's steps. `name`: the first name this device keeps (undefined while the server renders,
  * so the card waits for it). The region comes before the three goal questions.
  */
-export function ParentFinish({ attempt, name, account = null }: { attempt: AttemptRef | null; name: string | null | undefined; account?: ReportAccount | null }) {
+export function ParentFinish({ attempt, name, account = null, phone = false }: { attempt: AttemptRef | null; name: string | null | undefined; account?: ReportAccount | null; phone?: boolean }) {
   const router = useRouter();
   const id = useId();
   const [step, setStep] = useState(0);
@@ -95,6 +96,8 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
   const current = verified ?? account;
   if (!attempt || name === undefined) return <EndScreen name={kept} />;
   if (!attempt.token) return <EndScreen name={kept}><OwnerCard attemptId={attempt.attemptId} name={kept} /></EndScreen>;
+  /** The parent gave an email here (UNI-332): once per test, never the address. */
+  const emailEntered = (src: "code" | "account") => placementFunnel.emailEntered(attempt.attemptId, channelOf(phone), src);
 
   const claim = async (fields: ClaimFields, confirmed: ReportAccount, options: SaveOptions = {}) => {
     setSaving(true);
@@ -176,7 +179,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
             {error && <p className="pv2-error" role="alert">{error}</p>}
             {saving ? <p role="status">Saving the report…</p> : (
               saveStep.kind === "sign-in" ? (
-                <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount requireValidEmail
+                <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount requireValidEmail onCodeRequested={() => emailEntered("code")}
                   intro="Enter your email. We will send you a code to save this report."
                   onVerified={(confirmed) => { setVerified(confirmed); void claim(report.fields, confirmed); }} />
               ) : saveStep.kind === "sign-in-again" ? (
@@ -229,7 +232,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
             </div>
           )}
           {current ? (
-            <form className="pv2-parent-form" onSubmit={(e) => { e.preventDefault(); if (ready) setStep(1); }}>
+            <form className="pv2-parent-form" onSubmit={(e) => { e.preventDefault(); if (!ready) return; emailEntered("account"); setStep(1); }}>
               <div className="pv2-field">
                 <label className="pv2-label" htmlFor={`${id}-email`}>Parent email</label>
                 <input id={`${id}-email`} className="pv2-input" type="email" value={current.email} readOnly aria-describedby={`${id}-account`} />
@@ -238,7 +241,7 @@ export function ParentFinish({ attempt, name, account = null }: { attempt: Attem
               <button type="submit" className="pv2-btn pv2-btn-full" disabled={!ready}>Continue →</button>
             </form>
           ) : (
-            <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount requireValidEmail onVerified={verify} focusOnShow={false}
+            <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount requireValidEmail onVerified={verify} focusOnShow={false} onCodeRequested={() => emailEntered("code")}
               intro="Enter your email. We will send you a code. Then answer four questions to see the report." />
           )}
         </section>
