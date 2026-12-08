@@ -26,20 +26,19 @@ import { sameExchangeTarget, type ExchangeTarget } from "@/lib/maya/checked-exch
 import { childExchangeTarget } from "@/lib/maya/session";
 import { speechWords, type SpeechScope } from "@/lib/board-speech";
 import { CuePlaybackOutput } from "./cue-playback";
-import { clearBackchannel } from "./backchannel";
-import { earlyRest, type EarlyRest } from "./early-speech";
+import { BackchannelGate } from "./backchannel";
 import { voiceDisconnectReason } from "@/lib/maya-voice-close-reason";
 import { telemetry, type CloseEntry, type CloseProbe, type UtteranceKind } from "./telemetry";
 import type { SilentSpeech } from "./speech-audio";
 import { VOICE_METER_TICK_MS } from "@/lib/maya-spend";
 import { monitorProduct } from "@/lib/product-monitoring";
-import { limitsOf, sentencesOf } from "@/lib/maya";
-import { asksForNumber, BOARD_CLOSE_SETTLE_MS, CONNECTION_RENEW_MS, endsInOpenNumber, GREETING_ID, nextTickAt, openingAsksForNumber, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS, type Heard } from "@/lib/maya-voice";
+import { limitsOf } from "@/lib/maya";
+import { asksForNumber, BOARD_CLOSE_SETTLE_MS, CONNECTION_RENEW_MS, endsInOpenNumber, GREETING_ID, nextTickAt, openingAsksForNumber, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS } from "@/lib/maya-voice";
 import { ACK_HOLD_LIMIT_MS, ACK_LIMIT_MS, ACK_NOT_STREAMED_MS, nextAcknowledgement } from "@/lib/maya-voice-ack";
 import { heardMarks, TurnClock, type AckSkip, type FinalMark, type TurnOutcome } from "./turn-timing";
 import { MayaVoiceAgent, type PreparingCall } from "./voice-agent";
 import { SpeechOwners } from "./speech-owners";
-import { DEADLINE_GUIDANCE_MS, FILLERS, GREETING_HOLD_LIMIT_MS, newTurnPace, realTimers, timeOf, type ScopedSpeech, type TurnPace, type VoiceCallRunOptions } from "./call-run-state";
+import { DEADLINE_GUIDANCE_MS, FILLERS, GREETING_HOLD_LIMIT_MS, newTurnPace, realTimers, timeOf, unsaidRest, type ScopedSpeech, type TurnPace, type VoiceCallRunOptions } from "./call-run-state";
 
 export { voiceSession, type PrepareHint, type PreparingCall, type TurnTuning, type VoiceInputObservation } from "./voice-agent";
 export { GREETING_HOLD_LIMIT_MS, realTimers, type CallUpdate, type Timers } from "./call-run-state";
@@ -119,7 +118,7 @@ export class VoiceCallRun {
     this.agent = new MayaVoiceAgent(call, turn => this.after(turn), options.board ? { sync: options.board, scope: () => this.boardScope } : undefined,
       (stoppedAt, work, mark, finalIds) => this.reply(stoppedAt, work, mark, finalIds),
       { greetingOver: () => this.greetingOver(), childWentOn: text => this.childWentOn(text), prepare: text => this.prepareHint(text),
-        backchannel: alternatives => this.backchannel(alternatives), observeInput: options.observeInput });
+        backchannel: alternatives => this.overMaya.take(alternatives), observeInput: options.observeInput });
     this.agent.hearing = { dropSilentPeakDbfs: options.dropSilentPeakDbfs ?? null, ...(options.heardVad ? { vad: options.heardVad } : {}), detectorMinSilenceMs: options.detectorMinSilenceMs ?? null };
     this.agent.onSilent = speech => this.silentSpeech(speech);
     this.agent.requireSpokenCues = scope => this.exchangeScope?.scope.generation === scope.generation;
@@ -155,7 +154,7 @@ export class VoiceCallRun {
       else this.closeMark("sdk_error", "recoverable", "observation");
     });
     session.on(voice.AgentSessionEventTypes.AgentStateChanged, ev => {
-      if (ev.newState === "speaking") this.audibleSpeech = this.speech;
+      if (ev.newState === "speaking") this.overMaya.played(this.speech);
       if (ev.oldState === "speaking" && ev.newState !== "speaking") {
         this.speechEndedAt = this.timers.now();
         this.schedule();
@@ -201,27 +200,10 @@ export class VoiceCallRun {
     return false;
   }
 
+  /** Lone backchannels said over Maya's speech (#1147, ./backchannel.ts). */
+  private readonly overMaya = new BackchannelGate(text => this.call.backchannel?.(text));
   /** Backchannels said over Maya and ignored in this run (#1147). */
-  backchannels = 0;
-
-  /** The last speech whose audio played: it may be paused (LiveKit then reports "listening") and resumed. */
-  private audibleSpeech: voice.SpeechHandle | null = null;
-
-  /**
-   * Maya's speech is under way: it has played audio and is neither done nor interrupted. A pause keeps it under way.
-   * This holds with or without the board's audio adapter.
-   */
-  private mayaSpeaking() {
-    const speech = this.audibleSpeech;
-    return !!speech && !speech.done() && !speech.interrupted;
-  }
-
-  private backchannel(alternatives: readonly Heard[]) {
-    if (!clearBackchannel(alternatives) || !this.mayaSpeaking()) return false;
-    this.backchannels++;
-    void this.call.backchannel?.(alternatives[0].text).catch(() => { /* the trace record never stops Maya */ });
-    return true;
-  }
+  get backchannels() { return this.overMaya.count; }
 
   /** The speech-to-text gave words: a child who went on speaking ends the wait of `childWentOn`. */
   private wordsHeard() {
@@ -574,24 +556,8 @@ export class VoiceCallRun {
     })().catch(() => { early.closed = true; ended = true; });
   }
 
-  /**
-   * The turns with the sentences already said left out, and their cues moved (./early-speech.ts). A finished turn that
-   * does not start with them is logged, with counts only (logs hold no words), and the rest is said from where they
-   * differ. Each sentence said early is matched once.
-   */
-  private unsaidRest(pace: TurnPace | null, turns: VoiceTurn[]): EarlyRest {
-    const early = pace?.early;
-    if (!early?.unmatched.length) return earlyRest(turns, []);
-    const rest = earlyRest(turns, early.unmatched);
-    if ((rest.differ || rest.unmatched.length) && !this.call.lost) {
-      console.warn("[maya voice] streamed words differ from the saved turn", this.call.id, { said: early.said.length, unmatched: rest.unmatched.length, turnSentences: turns.flatMap(t => t.say.flatMap(sentencesOf)).length });
-    }
-    early.unmatched.length = 0;
-    return rest;
-  }
-
   private unsaid(pace: TurnPace | null, turns: VoiceTurn[]): VoiceTurn[] {
-    return pace?.early.unmatched.length ? this.unsaidRest(pace, turns).turns : turns;
+    return pace?.early.unmatched.length ? unsaidRest(pace, turns, this.call).turns : turns;
   }
 
   /**
@@ -603,7 +569,7 @@ export class VoiceCallRun {
    */
   private async finishEarly(pace: TurnPace, all: VoiceTurn[]) {
     const early = pace.early;
-    const { turns, cues: shifted } = this.unsaidRest(pace, all);
+    const { turns, cues: shifted } = unsaidRest(pace, all, this.call);
     const rest = turns.flatMap(t => t.say).join(" ");
     const owns = () => this.pace === pace && pace.generation === this.generation && this.childHere && !this.finishing && !early.speech?.interrupted && !pace.guided;
     const done = () => { early.open = false; if (pace.measured) this.closeTurn(pace, "answered"); };
