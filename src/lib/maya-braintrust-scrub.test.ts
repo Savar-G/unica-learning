@@ -20,6 +20,21 @@ describe("Braintrust trace scrubbing", () => {
     expect(text).toContain("5 cars in the park, 345 - 120 = 225.");
   });
 
+  it("removes the ten-digit phone forms and a lowercase street address", () => {
+    for (const phone of ["(555) 123-4567", "555 123 4567", "555-123-4567", "5551234567"]) expect(scrubTraceText(`call ${phone} today`)).toBe("call [phone] today");
+    expect(scrubTraceText("we live at 12 oak tree road now")).toBe("we live at [address] now");
+    expect(scrubTraceText("12 Elm Way")).toBe("[address]");
+  });
+
+  it("keeps word problems and a child's numbers", () => {
+    for (const text of ["5 cars in the park", "12 cars on the road", "7 birds sat close by", "3 kids went the long way", "345 + 120 = 465", "12345 is the answer"]) expect(scrubTraceText(text)).toBe(text);
+  });
+
+  it("drops a number or a flag under a private key", () => {
+    expect(scrubTraceValue({ phone: 5551234567, api_key: 123, has_audio: true, email: null, tokens: 9, contacts: { phone: 1 } }))
+      .toEqual({ phone: "[hidden]", api_key: "[secret]", has_audio: "[binary]", email: null, tokens: 9, contacts: { phone: "[hidden]" } });
+  });
+
   it("writes the child's name as {name}, keeps {name} tokens and our own ids", () => {
     const id = "6f1c2b9a-3d4e-4f50-8a1b-2c3d4e5f6a7b";
     expect(scrubTraceText(`Zoë said 7. {name} is right. child ${id}`, { childName: "Zoe" })).toBe(`{name} said 7. {name} is right. child ${id}`);

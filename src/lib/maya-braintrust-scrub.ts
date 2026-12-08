@@ -28,14 +28,19 @@ const DATA_URI = /data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+/gi;
 const BASE64_RUN = /[A-Za-z0-9+/]{200,}={0,2}/g;
 const ADDRESS_URL = /https?:\/\/[^\s"'<>)]+/g;
 // Phone numbers: international (+44 7700 900123), national with a leading 0 (07700 900123, (020) 7946 0958), and the
-// North American 555-123-4567 form. A bare run of digits stays: a child's answer is a number.
-const PHONE = /\+\d[\d\s().-]{7,}\d|\(?\b0\d{2,4}\)?[\s.-]?\d{3,4}[\s.-]?\d{3,4}\b|\b\d{3}[.-]\d{3}[.-]\d{4}\b/g;
-// A street address is written with capitals ("12 Oak Tree Road"), so a word problem ("5 cars in the park") stays.
-const STREET = /\b\d{1,5}[a-z]?\s+(?:[A-Z][A-Za-z'-]*\s+){1,3}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Dr|Close|Way|Court|Ct|Place|Pl|Boulevard|Blvd|Crescent|Terrace|Gardens|Grove|Square|Sq)\b\.?/g;
+// North American ten digits ((555) 123-4567, 555-123-4567, 555 123 4567, 5551234567). A shorter run of digits stays:
+// a child's answer is a number.
+const PHONE = /\+\d[\d\s().-]{7,}\d|\(?\b0\d{2,4}\)?[\s.-]?\d{3,4}[\s.-]?\d{3,4}\b|\(\d{3}\)\s?\d{3}[\s.-]?\d{4}\b|\b\d{3}[\s.-]\d{3}[\s.-]\d{4}\b|\b\d{10}\b/g;
+// A street address: a number, one to three name words, and a street word, in any case ("12 oak tree road"). A word
+// problem stays ("5 cars on the road", "5 cars in the park"): a name word is never a small word such as "the" or "on".
+// Street words that are also everyday words (way, close, place, drive) count only when written with a capital.
+const NAME_WORD = "(?!(?:the|a|an|on|in|at|to|of|by|up|down|along|across|from|into|onto|over|near|and|or|is|are|was|were|has|have|had|her|his|their|my|your)\\b)[a-z][a-z'-]*";
+const STREET = new RegExp(`\\b\\d{1,5}[a-z]?\\s+(?:${NAME_WORD}\\s+){1,3}(?:street|road|avenue|lane|boulevard|crescent|terrace|rd|ave|blvd)\\b\\.?`, "gi");
+const STREET_NAMED = /\b\d{1,5}[a-z]?\s+(?:[A-Z][A-Za-z'-]*\s+){1,3}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Dr|Close|Way|Court|Ct|Place|Pl|Boulevard|Blvd|Crescent|Terrace|Gardens|Grove|Square|Sq)\b\.?/g;
 const POSTCODE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/g;
 const QUERY_SECRET = /\b(?:api[_-]?key|access[_-]?token|token|secret|signature|sig|x-amz-signature|password)=[^\s&"'<>]+/gi;
 
-// Keys whose string value never goes, whatever it holds.
+// Keys whose value never goes, whatever it holds (a string, a number, a flag). Under an object or array the walk goes on.
 const SECRET_KEY = /api[_-]?key|secret|password|authorization|cookie|bearer|signature|^token$|_token$|qr[_-]?token|credential/i;
 const AUDIO_KEY = /audio|pcm|wav|mp3|opus|base64|blob|image|photo/i;
 const PII_KEY = /email|phone|street|postcode|zip[_-]?code|^address$|home[_-]?address|parent[_-]?name/i;
@@ -65,7 +70,7 @@ export function scrubTraceText(text: string, options: ScrubOptions = {}): string
   // An address loses its query and hash (signed URLs), and a QR or sign-in token in its path (src/lib/url-tokens.ts).
   out = out.replace(ADDRESS_URL, (url) => scrubUrl(url));
   out = scrubText(out);
-  out = out.replace(STREET, "[address]").replace(POSTCODE, "[address]").replace(PHONE, "[phone]");
+  out = out.replace(STREET_NAMED, "[address]").replace(STREET, "[address]").replace(POSTCODE, "[address]").replace(PHONE, "[phone]");
   const name = options.childName;
   if (name && (typeof name === "string" ? name.trim() : name.some((n) => n.trim()))) out = hideName(out, name, "{name}");
   return out;
@@ -75,14 +80,11 @@ export function scrubTraceText(text: string, options: ScrubOptions = {}): string
 export function scrubTraceValue(value: unknown, options: ScrubOptions = {}, key = "", depth = 0): unknown {
   const max = options.maxFieldBytes ?? MAX_FIELD_BYTES;
   if (value === null || value === undefined) return value ?? null;
+  const hidden = SECRET_KEY.test(key) ? "[secret]" : AUDIO_KEY.test(key) ? "[binary]" : PII_KEY.test(key) ? "[hidden]" : null;
+  if (hidden && typeof value !== "object") return hidden;
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value === "boolean") return value;
-  if (typeof value === "string") {
-    if (SECRET_KEY.test(key)) return "[secret]";
-    if (AUDIO_KEY.test(key)) return "[binary]";
-    if (PII_KEY.test(key)) return "[hidden]";
-    return cutBytes(scrubTraceText(value, options), max);
-  }
+  if (typeof value === "string") return cutBytes(scrubTraceText(value, options), max);
   if (typeof value === "bigint") return Number(value);
   if (typeof value !== "object") return null;
   if (value instanceof Uint8Array || value instanceof ArrayBuffer) return "[binary]";
