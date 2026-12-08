@@ -20,6 +20,7 @@ import { flushAiUsage } from "@/lib/ai-usage";
 import { BASELINE_PROFILE_PREFIX, baselineTeaching, logBaselineTurn, type BaselineGroup } from "@/lib/maya-baseline";
 import { createBoardSender } from "@/lib/board-protocol";
 import { boardRpcTransport } from "@/lib/board-rpc";
+import { penPatientSender, readChildInk } from "@/lib/board-pen-wait";
 import { createBoardSpeech, cueReport, type CueMeasurement } from "@/lib/board-speech";
 import { fileURLToPath } from "node:url";
 import { cli, defineAgent, ServerOptions, voice, type JobContext } from "@livekit/agents";
@@ -149,7 +150,12 @@ export default defineAgent({
     const notify = (update: CallUpdate) => {
       ctx.room.localParticipant?.publishData(encoder.encode(JSON.stringify(update)), { reliable: true, topic: "maya.call", destination_identities: [identity] }).catch(() => {});
     };
-    const sender = createBoardSender({ sessionId: callId, senderId: randomUUID(), snapshot: opened.call.boardSnapshot, transport: boardRpcTransport(ctx.room.localParticipant!, identity, randomUUID) });
+    // The child may draw on the board (UNI-392): Maya's batches wait for a stroke to end and read the board again after it.
+    const sender = penPatientSender(createBoardSender({ sessionId: callId, senderId: randomUUID(), snapshot: opened.call.boardSnapshot, transport: boardRpcTransport(ctx.room.localParticipant!, identity, randomUUID) }));
+    // While the child talks, Maya reads where they drew, for her next turn's brief. With no new ink nothing is saved.
+    session.on(voice.AgentSessionEventTypes.UserStateChanged, ev => {
+      if (ev.newState === "speaking") void readChildInk(sender, snapshot => opened.call.observeBoard(snapshot)).catch(() => {});
+    });
     const samples: CueMeasurement[] = [];
     const board = createBoardSpeech({ sender, now: () => Date.now(), observe: snapshot => opened.call.observeBoard(snapshot), measure: sample => {
       samples.push(sample);

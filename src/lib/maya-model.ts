@@ -30,6 +30,7 @@ import { stepText, valueText } from "@/lib/question-package";
 import type { TraceRefusal } from "@/lib/maya-trace";
 import { evaluateModelSteps } from "@/lib/maya/evaluate";
 import { isTutorBrief, tutorBriefParts, TUTOR_OUTPUT_SCHEMA, TUTOR_PROMPT } from "@/lib/maya/tutor-prompt";
+import { childInkNote } from "@/lib/maya/child-ink-places";
 
 /** The version of the prompt and of the model input below. Raise it when either changes; every trace records it. */
 export const PROMPT_VERSION = "maya-text-chat-38";
@@ -304,6 +305,8 @@ function turnNotes(session: Session): string[] {
   if (session.replies?.length) notes.push(`Code owes a fixed reply now (${session.replies[0]}): use the act "redirect".`);
   if (session.stopRequested) notes.push("The child wants to stop: close kindly and briefly.");
   if (session.state === "TIME_CLOSE") notes.push("Time is almost up: close now.");
+  const ink = childInkNote(session.inkPlaces);
+  if (ink) notes.push(ink);
   if (session.solved !== null) notes.push("The child's answer stands: never ask for it or confirm it again. Ask them to write it, or about how they got it.");
   if (acts.length === 1 && acts[0] === "close" && session.solved === null) notes.push("Close honestly: this one is hard, it is fine to stop here, and what to try next on paper. Never the answer.");
   if (acts.includes("example_step") && session.package) {

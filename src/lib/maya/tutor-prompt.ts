@@ -7,6 +7,7 @@ import { FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, tutorKind, stepFacts, TUTOR_WOR
 import type { TutorDrawing, TutorStepFact } from "./tutor-kind";
 import { valueText } from "@/lib/question-package";
 import { shareableTutorTurn } from "./sensitive-input";
+import { childInkNote } from "./child-ink-places";
 
 // Version 12 combines the first-time teaching rules and the streamed continuation repair.
 // Version 13 (#1107): "noDraw" comes before "say" (same meaning), so chat can draw each sentence as it streams.
@@ -87,6 +88,9 @@ export function tutorBrief(s: Session, repair: TutorBrief["repair"] = null): Tut
     notes.push("The child's right answer sounded like a guess (code's read): ask once how they got it.");
   }
   if (s.state === "TIME_CLOSE") notes.push("Time is almost up: finish kindly.");
+  // UNI-392: where the child drew since Maya's last turn, never what (UNI-9: free ink is never read).
+  const ink = childInkNote(s.inkPlaces);
+  if (ink) notes.push(ink);
   return {
     promptVersion: TUTOR_PROMPT_VERSION,
     mode: "tutor",

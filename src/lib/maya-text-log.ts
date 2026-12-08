@@ -54,6 +54,8 @@ export type TextLogEvent =
   | { kind: "exchange_presented"; at: number; batchId: string }
   /** B1: what the child's screen did with board batches Maya sent (boardFates), by transaction id. */
   | { kind: "fates"; at: number; fates: { batchId: string; fate: BoardFate }[] }
+  /** UNI-392: where the child drew on a voice call's board, never what (child-ink-places.ts). */
+  | { kind: "ink"; at: number; count: number; places: string[] }
   /**
    * Final check 12 (2026-11-15): the help a sentence gave, written the moment it was emitted to the child (the help
    * ledger). Cancellation, a deadline, a hang-up, a replacement turn and an error never take it back.
@@ -556,6 +558,7 @@ export function foldTextEvent(s: TextFold, e: TextLogEvent): TextFold {
     case "cancelled": s.output.cancelled = false; break;
     // A control, so a cancellation's replay keeps it.
     case "help": s.session = controllerStep(s, { type: "help", at: e.at, assistance: e.assistance }).session; break;
+    case "ink": s.session = controllerStep(s, { type: "child_ink", at: e.at, count: e.count, places: e.places }).session; break;
     case "exchange_playback": s.session = controllerStep(s, { type: "exchange_playback", at: e.at, turnId: e.turnId, playback: e.playback }).session; break;
     case "exchange_presented":
       if (s.pending.length) (s.latePresentations ??= []).push(e);
