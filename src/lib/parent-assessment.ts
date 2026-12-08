@@ -13,14 +13,25 @@ const CARRIED: Record<string, string> = { password: "1", pin: "1", existing: "1"
 
 /**
  * Where /account sends a child whose stage opens on the report; null keeps the home page. The saved messages go along,
- * because another page sends the parent to /account to show them.
+ * because another page sends the parent to /account to show them. When v2 attempt state is supplied (UNI-333), an open
+ * test keeps the home page so "Continue test" shows, and a newer completed v2 report wins over an older v1 report.
  */
-export function openingPath(child: Pick<ChildView, "opensOn" | "reportIds">, query: Readonly<Record<string, unknown>>): string | null {
+export function openingPath(
+  child: Pick<ChildView, "opensOn" | "reportIds"> & Partial<Pick<ChildView, "finishedTests">>,
+  query: Readonly<Record<string, unknown>>,
+  v2?: { state?: StartState; report?: { path: string; completedAt: number }; v1CompletedAt?: number },
+): string | null {
+  if (v2?.state?.kind === "resume" || v2?.state?.kind === "finish") return null;
   const opensOnReport = child.opensOn === "report_start_free_month" || child.opensOn === "report_waitlist";
-  if (!opensOnReport || !child.reportIds[0]) return null;
+  const v1Path = opensOnReport && child.reportIds[0] ? reportPath(child.reportIds[0]) : null;
+  const v2Path = v2?.report && (opensOnReport || child.opensOn === "start_test") ? v2.report.path : null;
+  const validAt = (n: number | undefined) => (typeof n === "number" && !Number.isNaN(n) ? n : undefined);
+  const v1At = validAt(v2?.v1CompletedAt) ?? validAt(child.finishedTests?.[0]?.finishedAt);
+  const target = v2Path && (!v1Path || !(v1At !== undefined && v1At >= v2!.report!.completedAt)) ? v2Path : v1Path;
+  if (!target) return null;
   const carried = Object.entries(CARRIED).filter(([key, value]) => query[key] === value);
   const qs = new URLSearchParams(carried).toString();
-  return `${reportPath(child.reportIds[0])}${qs ? `?${qs}` : ""}`;
+  return `${target}${qs ? `?${qs}` : ""}`;
 }
 
 /**

@@ -539,6 +539,27 @@ describe("a family the switch opens to", () => {
       expect(out).toContain("Your account");
       expect(out).not.toContain("pd-");
     });
+
+    it("redirects to a newer completed v2 report instead of an older v1 report (UNI-333)", async () => {
+      const V2 = "a2a2a2a2-0000-4000-8000-000000000002";
+      const oldV1At = Date.parse("2026-10-19T04:29:00Z");
+      const newerV2At = Date.now() - 60_000;
+      v2.attempts = [{ id: V2, childId: "c1", status: "completed", resumeUntil: newerV2At, completedAt: newerV2At }];
+      await expect(openOne(
+        withStage({ stage: "report_ready_bc", opensOn: "report_start_free_month", ...finished, finishedTests: [{ reportId: "r2", finishedAt: oldV1At }] }),
+        { password: "1" },
+      )).rejects.toThrow(`REDIRECT /account/report/${V2}?password=1`);
+    });
+
+    it("keeps the dashboard home page so Continue test surfaces when an open v2 attempt exists beside an older v1 report (UNI-333)", async () => {
+      const V2 = "a2a2a2a2-0000-4000-8000-000000000003";
+      const oldV1At = Date.parse("2026-10-19T04:29:00Z");
+      start.state = { kind: "start", retake: false };
+      v2.attempts = [{ id: V2, childId: "c1", status: "in_progress", resumeUntil: Date.now() + 86_400_000, completedAt: null }];
+      const out = await openOne(withStage({ stage: "report_ready_bc", opensOn: "report_start_free_month", ...finished, finishedTests: [{ reportId: "r2", finishedAt: oldV1At }] }));
+      expect(out).toContain("Continue test");
+      expect(out).toContain('href="/account/test/c1"');
+    });
   });
 
   describe("the Home (#560, #1003)", () => {

@@ -53,12 +53,11 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   const query = await searchParams;
   // A link to one child's Overview (the monthly email, #563) comes back to that child after sign-in.
   if (!parentUser) redirect(signInPath(typeof query.child === "string" ? query.child : null));
-  // The dashboard (#551), for the families its switch opens to. A child whose stage opens on the report goes there (#552).
+  // The dashboard (#551), for the families its switch opens to. A child whose stage opens on the report goes there (#552),
+  // after v2 attempt state is folded in below so an open v2 test or newer v2 report is never skipped (UNI-333).
   const dashboard = await parentDashboard();
   const addressed = typeof query.child === "string" ? query.child : null;
   const opening = dashboard && pickChild(dashboard.children, addressed, dashboard.remembered);
-  const report = opening && openingPath(opening, query);
-  if (report) redirect(report);
   const [{ data: parent }, { data: kids }, v1States, { data: reports }, { data: cards }] = await Promise.all([
     db.from("parents").select("name, email, postal, time_zone").maybeSingle(),
     db.from("children").select(`id, created_at, first_name, grade, province, country, subdivision, ${LEARNING_COLUMNS}`).order("created_at").order("id"),
@@ -78,6 +77,12 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   const testReport = new Map((reports ?? []).map((r) => [`${r.child_id}@${Date.parse(r.assessment?.completed_at ?? "")}`, reportPath(r.id)]));
   for (const [id, v2] of v2Reports) testReport.set(`${id}@${v2.completedAt}`, v2.path);
   const newestV1 = new Map((reports ?? []).map((r) => [r.child_id, { path: reportPath(r.id), at: Date.parse(r.assessment?.completed_at ?? "") }]));
+  const report = opening && openingPath(opening, query, {
+    state: stateFor(states, opening.id),
+    report: v2Reports.get(opening.id),
+    v1CompletedAt: newestV1.get(opening.id)?.at,
+  });
+  if (report) redirect(report);
   const newestReport = (id: string) => {
     const v1 = newestV1.get(id);
     const v2 = v2Reports.get(id);
