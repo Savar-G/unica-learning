@@ -189,6 +189,15 @@ describe("rooms and joiners", () => {
 });
 
 describe("what the child said", () => {
+  it("keeps a possible disclosure ahead of ordinary alternatives to a clear backchannel", () => {
+    expect(childTurnFrom([
+      [{ text: "Okay.", confidence: 0.95 }, { text: "Okay, he hits me." }],
+      [{ text: "Fine.", confidence: 0.4 }, ...["Find", "Five", "Time", "Line"].map(text => ({ text }))],
+    ])).toEqual({ text: "Okay. Fine.", uncertain: true, alternatives: ["Okay, he hits me.", "Find", "Five", "Time"] });
+    expect(childTurnFrom([[{ text: "Okay.", confidence: 0.95 }, { text: "Okay, he hits me." }]]))
+      .toEqual({ text: "Okay.", uncertain: false, alternatives: ["Okay, he hits me."] });
+  });
+
   it("joins the final transcripts of a turn and marks it uncertain below the confidence bar, with the alternatives", () => {
     expect(childTurnFrom([[{ text: "I got", confidence: 0.95 }], [{ text: "66.", confidence: 0.9 }]])).toEqual({ text: "I got 66.", uncertain: false, alternatives: [] });
     expect(childTurnFrom([[{ text: "fourteen", confidence: 0.4 }, { text: "forty" }, { text: "fourteen" }]])).toEqual({ text: "fourteen", uncertain: true, alternatives: ["forty", "fourteen"] });
@@ -270,7 +279,7 @@ it("R408-11: bounds a crashed worker's connection lease and starts a separate se
 
 describe("the tuning settings", () => {
   it("default to the documented values, and the providers carry them", () => {
-    expect(VOICE_TUNING_DEFAULTS).toEqual({ sttMinSilenceMs: 400, sttMaxSilenceMs: 1600, sttNumberMinSilenceMs: 512, sttNumberSilenceMs: 2500, turnMinDelayMs: 100, numberContinueMs: 1500, interruptMinMs: 300, interruptMinWords: 0, dropSilentPeakDbfs: -50, detectorMinSilenceMs: 250 });
+    expect(VOICE_TUNING_DEFAULTS).toEqual({ sttMinSilenceMs: 400, sttMaxSilenceMs: 1600, sttNumberMinSilenceMs: 512, sttNumberSilenceMs: 2500, turnMinDelayMs: 100, numberContinueMs: 1500, interruptMinMs: 30, interruptMinWords: 0, interruptMode: "vad", falseInterruptionMs: 1000, dropSilentPeakDbfs: -50, detectorMinSilenceMs: 250 });
     expect(voiceTuning({})).toEqual({ tuning: VOICE_TUNING_DEFAULTS, problems: [] });
     expect(voiceProviders({})).toMatchObject({ ok: true, tuning: VOICE_TUNING_DEFAULTS });
   });
@@ -278,10 +287,16 @@ describe("the tuning settings", () => {
   it("are read from their variables, an empty one keeping its default", () => {
     const env = { MAYA_STT_MIN_SILENCE_MS: "256", MAYA_STT_MAX_SILENCE_MS: "3500", MAYA_STT_NUMBER_MIN_SILENCE_MS: "800", MAYA_STT_NUMBER_SILENCE_MS: "5000", MAYA_TURN_MIN_DELAY_MS: "0", MAYA_NUMBER_CONTINUE_MS: "", MAYA_INTERRUPT_MIN_MS: "400", MAYA_INTERRUPT_MIN_WORDS: "1", MAYA_DROP_SILENT_PEAK_DBFS: "-60.5", MAYA_DETECTOR_MIN_SILENCE_MS: "300" };
     expect(voiceTuning(env)).toEqual({
-      tuning: { sttMinSilenceMs: 256, sttMaxSilenceMs: 3500, sttNumberMinSilenceMs: 800, sttNumberSilenceMs: 5000, turnMinDelayMs: 0, numberContinueMs: 1500, interruptMinMs: 400, interruptMinWords: 1, dropSilentPeakDbfs: -60.5, detectorMinSilenceMs: 300 },
+      tuning: { sttMinSilenceMs: 256, sttMaxSilenceMs: 3500, sttNumberMinSilenceMs: 800, sttNumberSilenceMs: 5000, turnMinDelayMs: 0, numberContinueMs: 1500, interruptMinMs: 400, interruptMinWords: 1, interruptMode: "vad", falseInterruptionMs: 1000, dropSilentPeakDbfs: -60.5, detectorMinSilenceMs: 300 },
       problems: [],
     });
     expect(voiceProviders(env)).toMatchObject({ ok: true, tuning: { sttMaxSilenceMs: 3500 } });
+  });
+
+  it("use VAD interruption by default, and adaptive with MAYA_INTERRUPT_MODE=adaptive", () => {
+    expect(voiceTuning({}).tuning.interruptMode).toBe("vad");
+    expect(voiceTuning({ MAYA_INTERRUPT_MODE: "adaptive" })).toMatchObject({ tuning: { interruptMode: "adaptive" }, problems: [] });
+    expect(voiceTuning({ MAYA_INTERRUPT_MODE: "off" }).problems).toEqual(['MAYA_INTERRUPT_MODE must be "adaptive" or "vad", not "off"']);
   });
 
   it("turn the silent-transcript rule off with MAYA_DROP_SILENT_PEAK_DBFS=off", () => {
@@ -289,7 +304,7 @@ describe("the tuning settings", () => {
   });
 
   it("refuse a value outside its bounds, or not a whole number, instead of using a default", () => {
-    for (const [name, bad] of [["MAYA_STT_MIN_SILENCE_MS", "2001"], ["MAYA_STT_NUMBER_MIN_SILENCE_MS", "2001"], ["MAYA_STT_MAX_SILENCE_MS", "99"], ["MAYA_STT_MAX_SILENCE_MS", "10001"], ["MAYA_STT_NUMBER_SILENCE_MS", "-1"], ["MAYA_TURN_MIN_DELAY_MS", "1.5"], ["MAYA_NUMBER_CONTINUE_MS", "3001"], ["MAYA_INTERRUPT_MIN_MS", "fast"], ["MAYA_INTERRUPT_MIN_WORDS", "6"], ["MAYA_DROP_SILENT_PEAK_DBFS", "5"], ["MAYA_DROP_SILENT_PEAK_DBFS", "-121"], ["MAYA_DROP_SILENT_PEAK_DBFS", "quiet"], ["MAYA_DETECTOR_MIN_SILENCE_MS", "99"], ["MAYA_DETECTOR_MIN_SILENCE_MS", "2001"]]) {
+    for (const [name, bad] of [["MAYA_STT_MIN_SILENCE_MS", "2001"], ["MAYA_STT_NUMBER_MIN_SILENCE_MS", "2001"], ["MAYA_STT_MAX_SILENCE_MS", "99"], ["MAYA_STT_MAX_SILENCE_MS", "10001"], ["MAYA_STT_NUMBER_SILENCE_MS", "-1"], ["MAYA_TURN_MIN_DELAY_MS", "1.5"], ["MAYA_NUMBER_CONTINUE_MS", "3001"], ["MAYA_INTERRUPT_MIN_MS", "fast"], ["MAYA_INTERRUPT_MIN_MS", "0"], ["MAYA_INTERRUPT_MIN_MS", "9"], ["MAYA_FALSE_INTERRUPTION_MS", "499"], ["MAYA_FALSE_INTERRUPTION_MS", "5001"], ["MAYA_INTERRUPT_MIN_WORDS", "6"], ["MAYA_DROP_SILENT_PEAK_DBFS", "5"], ["MAYA_DROP_SILENT_PEAK_DBFS", "-121"], ["MAYA_DROP_SILENT_PEAK_DBFS", "quiet"], ["MAYA_DETECTOR_MIN_SILENCE_MS", "99"], ["MAYA_DETECTOR_MIN_SILENCE_MS", "2001"]]) {
       const r = voiceProviders({ [name]: bad });
       expect(r, `${name}=${bad}`).toMatchObject({ ok: false, problems: [expect.stringContaining(name)] });
     }

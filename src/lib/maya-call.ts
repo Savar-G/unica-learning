@@ -1329,7 +1329,12 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         listener = say ?? null;
         try {
           // The input is in the session once `input` returns its promise, before any model call.
+          const turnsBefore = say?.childHeard && hearing ? session.session.turns.length : undefined;
           const running = input();
+          if (turnsBefore !== undefined) {
+            const added = session.session.turns.slice(turnsBefore).find(t => t.speaker === "child");
+            if (added) { try { say?.childHeard?.(added.text); } catch { /* Diagnostics never fail a turn. */ } }
+          }
           if (say?.begun) { try { say.begun(planOf()); } catch { /* the worker's ear never fails the turn */ } }
           out = await running;
         } finally { working--; listener = null; }
@@ -1490,6 +1495,21 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           if (session.session.checkedExchange?.turns.some((turn) => turn.actions.some((a) => batchIds.includes(a.batchId)))) {
             later(() => persistExchangeEvidence((s) => s.boardFates(fates)));
           }
+        },
+        async backchannel(text) {
+          // One id for the event in the live session and in the saved copy: a save that already holds it keeps it once.
+          const id = seams.newId();
+          if (inactive() || !session.backchannel(text, id)) return;
+          later(async () => {
+            const live = record.live;
+            if (inactive() || !live) return;
+            const saved = textSession(record, pkg, idleModel(record), name, live.text);
+            saved.backchannel(text, id);
+            const change: CallChange = { live: { ...live, text: await saved.saved() } };
+            if (!(await store.update(record.id, record.revision, change))) { lose(true); return; }
+            record = { ...record, ...change, revision: record.revision + 1 };
+          });
+          await queue;
         },
         async exchangePlayback(turnId, playback) {
           if (inactive() || !session.exchangePlayback(turnId, playback)) return;
