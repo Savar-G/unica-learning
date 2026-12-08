@@ -17,6 +17,7 @@ import { PaperContext } from "@/components/lesson-paper";
 import { useDeskChat, ChatControls, ChatBoard } from "@/components/desk-chat";
 import { useDeskVoice, VoiceBoard, VoiceControls, VoiceLimit, VoiceTranscript } from "@/components/desk-voice";
 import { useClosePickers } from "@/hooks/use-close-pickers";
+import { useRereadAfterCall } from "@/hooks/use-reread-after-call";
 import { chatLimitLabel, type ChatUsage } from "@/lib/maya-chat";
 import type { VoiceUsage } from "@/lib/maya-voice-desk";
 import "./desk.css";
@@ -128,12 +129,7 @@ export function Desk(props: DeskProps) {
   const chatQuestion = chat.chat?.question;
   const chatHere = chat.chat && !chat.chat.ended && chatQuestion && chatQuestion.workbookId === ready?.book.id && chatQuestion.page === ready?.page.number && chatQuestion.question === picked ? chat.chat.id : undefined;
   // #1200: after a call the chat may have moved into it (ended on the server): read it again so the desk shows that.
-  const wasCalling = useRef(false);
-  const readChat = chat.retry;
-  useEffect(() => {
-    if (voice.engaged) wasCalling.current = true;
-    else if (wasCalling.current) { wasCalling.current = false; void readChat(); }
-  }, [voice.engaged, readChat]);
+  useRereadAfterCall(voice.engaged, chat.retry);
   useEffect(() => {
     if (!mayaStarted) return;
     try { localStorage.setItem(tipKey(props.childId), "seen"); } catch { /* Shown again next time: no harm. */ }
