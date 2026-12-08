@@ -10,6 +10,7 @@ import { gradeLabel } from "@/lib/assessment/grades";
 import type { StartState } from "@/lib/assessment";
 import { stateFor } from "@/lib/test-attempt";
 import { parentStartStates } from "@/lib/test-attempt-server";
+import { accountTestStates } from "@/lib/assessment-v2-attempt/account-state-server";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { isPhone } from "@/lib/account-server";
 import { reportPath } from "@/lib/report-view";
@@ -58,7 +59,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   const opening = dashboard && pickChild(dashboard.children, addressed, dashboard.remembered);
   const report = opening && openingPath(opening, query);
   if (report) redirect(report);
-  const [{ data: parent }, { data: kids }, states, { data: reports }, { data: cards }] = await Promise.all([
+  const [{ data: parent }, { data: kids }, v1States, { data: reports }, { data: cards }] = await Promise.all([
     db.from("parents").select("name, email, postal, time_zone").maybeSingle(),
     db.from("children").select(`id, created_at, first_name, grade, province, country, subdivision, ${LEARNING_COLUMNS}`).order("created_at").order("id"),
     // Start, continue, start again after 24 hours, or wait 30 days after a completed test (#72).
@@ -69,11 +70,20 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
     db.from("card_setups").select("card_saved_at"),
   ]);
   if (!parent) redirect("/account/finish");
+  // UNI-333: each child's own v2 attempts join the v1 states, so after the cut-over an open v2 test says Continue, a
+  // completed one starts the 30-day wait with its report, and Start test never opens a second v2 attempt.
+  const { states, v2Reports } = await accountTestStates(parentUser, (kids ?? []).map((c) => c.id), v1States);
   // While a child waits for the next test, the link opens the report of the test just done (none while it is built).
-  // In every other state it opens the child's newest report.
+  // In every other state it opens the child's newest report, v1 or v2, by when its test finished.
   const testReport = new Map((reports ?? []).map((r) => [`${r.child_id}@${Date.parse(r.assessment?.completed_at ?? "")}`, reportPath(r.id)]));
-  const newestReport = new Map((reports ?? []).map((r) => [r.child_id, reportPath(r.id)]));
-  const reportFor = (id: string, state: StartState) => (state.kind === "wait" ? testReport.get(`${id}@${state.completedAt}`) : newestReport.get(id));
+  for (const [id, v2] of v2Reports) testReport.set(`${id}@${v2.completedAt}`, v2.path);
+  const newestV1 = new Map((reports ?? []).map((r) => [r.child_id, { path: reportPath(r.id), at: Date.parse(r.assessment?.completed_at ?? "") }]));
+  const newestReport = (id: string) => {
+    const v1 = newestV1.get(id);
+    const v2 = v2Reports.get(id);
+    return v2 && !(v1 && v1.at >= v2.completedAt) ? v2.path : v1?.path;
+  };
+  const reportFor = (id: string, state: StartState) => (state.kind === "wait" ? testReport.get(`${id}@${state.completedAt}`) : newestReport(id));
   // #771: with no report an hour after the test, the line under the button says it is late.
   const lateFor = (id: string, state: StartState) => reportLateNow(state, reportFor(id, state));
   const phone = isPhone(await headers());

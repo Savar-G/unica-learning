@@ -8,6 +8,7 @@ import { startWhen, familyZone } from "@/lib/family-time";
 import { CURRICULA } from "@/lib/signup";
 import { stateFor } from "@/lib/test-attempt";
 import { parentStartStates } from "@/lib/test-attempt-server";
+import { accountTestStates } from "@/lib/assessment-v2-attempt/account-state-server";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 import { gradeTestNote } from "@/lib/account";
 import { gradeLabel } from "@/lib/assessment/grades";
@@ -60,8 +61,12 @@ export default async function StartScreen({ params, searchParams }: PageProps<"/
       if (admin) await recordReminderClick(admin, parent, child.id, fromReminder, reminderTest);
     });
   }
-  // Start, continue, start again after 24 hours, or wait 30 days after a completed test (#72).
-  const state = stateFor(states, child.id);
+  // Start, continue, start again after 24 hours, or wait 30 days after a completed test (#72), v1 or v2 (UNI-333).
+  const { states: merged, v2Reports } = await accountTestStates(parent, [child.id], states);
+  const state = stateFor(merged, child.id);
+  // A v2 report is ready as soon as the test ends: the wait after it links to it.
+  const v2Report = v2Reports.get(child.id);
+  const report = state.kind === "wait" && v2Report?.completedAt === state.completedAt ? v2Report.path : undefined;
   const region = await loadFamilyRegion(db, parent);
   const phone = isPhone(await headers());
 
@@ -82,7 +87,7 @@ export default async function StartScreen({ params, searchParams }: PageProps<"/
       ) : (
         <>
           {state.kind !== "wait" && <p className="lead">{child.first_name} takes the test alone, on this device, in one sitting. Start when {child.first_name} is ready.</p>}
-          <div className="acct-begin"><StartTest childId={child.id} name={child.first_name} state={state} when={startWhen(state, familyZone({ timeZone: family?.time_zone, postal: family?.postal, ...region }))} /></div>
+          <div className="acct-begin"><StartTest childId={child.id} name={child.first_name} state={state} report={report} when={startWhen(state, familyZone({ timeZone: family?.time_zone, postal: family?.postal, ...region }))} /></div>
         </>
       )}
       <p className="small acct-out"><Link href="/account">Your account</Link></p>

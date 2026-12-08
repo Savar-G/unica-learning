@@ -62,6 +62,15 @@ const start = vi.hoisted(() => ({
 vi.mock("@/lib/test-attempt-server", () => ({
   parentStartStates: async () => new Map([["c1", start.state]]),
 }));
+// UNI-333: the family's own v2 attempts, folded in by the real rules (account-state.ts).
+const v2 = vi.hoisted(() => ({ attempts: [] as import("@/lib/assessment-v2-attempt/account-state").V2ChildAttempt[], resumable: true }));
+vi.mock("@/lib/assessment-v2-attempt/account-state-server", async () => {
+  const { foldV2States } = await import("@/lib/assessment-v2-attempt/account-state");
+  return {
+    accountTestStates: async (_parent: string, childIds: readonly string[], v1: ReadonlyMap<string, import("@/lib/assessment").StartState>) =>
+      foldV2States(childIds, v1, v2.attempts, Date.now(), { resumable: v2.resumable }),
+  };
+});
 vi.mock("@/lib/supabase-auth", () => {
   const client = {
     from: (table: string) => ({
@@ -95,6 +104,8 @@ vi.mock("@/lib/supabase-auth", () => {
 
 beforeEach(() => {
   start.state = { kind: "wait", completedAt: Date.parse("2026-10-19T04:29:00Z"), opensAt };
+  v2.attempts = [];
+  v2.resumable = true;
   chats.value = new Map();
   dashboard.value = null;
   overview.value = null;
@@ -323,6 +334,56 @@ it("says the report is late on today's Parent home an hour after the test, with 
   const late = await render("2026-10-19T05:29:01Z");
   expect(late).toContain("Test done. Asha&#x27;s new result is taking longer than it should.");
   expect(late).not.toContain("The report comes by email");
+});
+
+describe("a child's v2 test on the account pages (UNI-333)", () => {
+  const DAY = 24 * 60 * 60_000;
+  const V2 = "a2a2a2a2-0000-4000-8000-000000000001";
+  const render = async (page: Promise<unknown>) => renderToStaticMarkup(createElement("div", null, (await page) as never));
+  const account = () => render(Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }));
+  const startScreen = () => render(StartScreen({ params: Promise.resolve({ child: "c1" }), searchParams: Promise.resolve({}) }));
+
+  beforeEach(() => {
+    start.state = { kind: "start", retake: false };
+  });
+
+  it("links back to a completed v2 report, newer than the old v1 one, and offers no new test", async () => {
+    family.report = true;
+    v2.attempts = [{ id: V2, childId: "c1", status: "completed", resumeUntil: Date.now() - DAY, completedAt: Date.now() - 2 * DAY }];
+    for (const html of [await account(), await startScreen()]) {
+      expect(html).toContain(`href="/account/report/${V2}"`);
+      expect(html).toContain("See the report");
+      expect(html).not.toContain('href="/account/test/c1"');
+      expect(html).not.toContain('href="/account/report/r1"');
+    }
+  });
+
+  it("offers Continue test for an open v2 attempt, through the test page that resumes it", async () => {
+    family.report = true;
+    v2.attempts = [{ id: V2, childId: "c1", status: "in_progress", resumeUntil: Date.now() + DAY, completedAt: null }];
+    const html = await account();
+    expect(html).toContain("Continue test");
+    expect(html).toContain('href="/account/test/c1"');
+    // The older v1 report stays reachable under the button.
+    expect(html).toContain('href="/account/report/r1"');
+  });
+
+  it("does not offer an open v2 attempt the v2 gate would not open", async () => {
+    v2.resumable = false;
+    v2.attempts = [{ id: V2, childId: "c1", status: "in_progress", resumeUntil: Date.now() + DAY, completedAt: null }];
+    const html = await account();
+    expect(html).not.toContain("Continue test");
+    expect(html).toContain("Start test");
+  });
+
+  it("keeps an open v1 test first, with the newest report (v2) under it", async () => {
+    start.state = { kind: "resume", attemptId: "v1", resumeUntil: Date.now() + DAY };
+    family.report = true;
+    v2.attempts = [{ id: V2, childId: "c1", status: "completed", resumeUntil: Date.now() - DAY, completedAt: Date.now() - 2 * DAY }];
+    const html = await account();
+    expect(html).toContain("Continue test");
+    expect(html).toContain(`href="/account/report/${V2}"`);
+  });
 });
 
 describe("a family the switch opens to", () => {

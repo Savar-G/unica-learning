@@ -666,7 +666,7 @@ describe("what each child's start screen offers", () => {
 
   it("is read for every child of the parent, by the start request's rules, and writes nothing", async () => {
     const memory = families();
-    const states = await startStates(memory.store, P1, at);
+    const states = (await startStates(memory.store, P1, at))!;
     expect(states).toEqual(new Map<string, StartState>([
       ["child-1", { kind: "resume", attemptId: "a1", resumeUntil: T0 + HOUR + DAY, afterBreak: false }],
       ["child-2", { kind: "wait", completedAt: T0 - 3 * DAY + HOUR, opensAt: T0 - 3 * DAY + HOUR + 30 * DAY }],
@@ -692,19 +692,23 @@ describe("what each child's start screen offers", () => {
     expect(await pressStart("child-5")).toEqual({ ok: true, id: "a6", resumed: false });
   });
 
-  it("offers Start test to every child when the store fails", async () => {
+  it("answers null (the account pages offer Start test) when the store fails", async () => {
     const log = logs();
     const memory = families();
     memory.fail.attempts = new StoreError("attempts load failed", "timeout");
-    expect(await startStates(memory.store, P1, at)).toEqual(new Map());
+    expect(await startStates(memory.store, P1, at)).toBeNull();
     expect(log.mock.calls).toEqual([["[test]", "attempts load failed: timeout"]]);
   });
 
-  it("offers Start test to every child when an open test cannot be read, logged as before", async () => {
+  it("tells a failed read (null) apart from a family with no test yet, for a caller that acts on the state (UNI-333)", async () => {
+    expect(await startStates(memoryAttemptStore({ children: [] }).store, P1, at)).toEqual(new Map());
+  });
+
+  it("answers null when an open test cannot be read, logged as before", async () => {
     const log = logs();
     const memory = families();
     memory.fail.load = new StoreError("load failed", "timeout");
-    expect(await startStates(memory.store, P1, at)).toEqual(new Map());
+    expect(await startStates(memory.store, P1, at)).toBeNull();
     // One line for each of the three open tests, then the request's own.
     expect(log.mock.calls).toEqual([...Array(3).fill(["[test] load failed", "timeout"]), ["[test]", "open test read failed"]]);
   });
@@ -1161,7 +1165,7 @@ describe("a new test after a rushed one", () => {
     const last = await takeWholeTest(memory, allRight, { timeMs: (n) => (n % 3 === 0 ? 1_000 : 20_000) });
     expect(await finishTest(memory.store, P1, "a1", "no", last + 60_000)).toMatchObject({ ok: true });
     expect(memory.tests[0].placement?.pace).toMatchObject({ veryFast: 14, answers: 42, unreliable: true });
-    expect(stateFor(await startStates(memory.store, P1, last + 2 * 60_000), C1)).toEqual({ kind: "start", retake: true });
+    expect(stateFor((await startStates(memory.store, P1, last + 2 * 60_000))!, C1)).toEqual({ kind: "start", retake: true });
     expect(await start(memory.store, last + 3 * 60_000, { restart: false, newSeed: seeds(8) })).toEqual({ ok: true, id: "a2", resumed: false });
   });
 
@@ -1192,7 +1196,10 @@ describe("the retake state the report page reads", () => {
     logs();
     const twice = family(rushedDone("a1", T0), rushedDone("a2", T0 + 2 * HOUR));
     twice.fail.attempts = new StoreError("attempts load failed", "timeout");
-    expect(stateFor(await startStates(twice.store, P1, T0 + 4 * HOUR, C1), C1).kind).toBe("start");
+    // The account pages (parentStartStates) read the failed read (null) as no test, and offer Start test.
+    const states = await startStates(twice.store, P1, T0 + 4 * HOUR, C1);
+    expect(states).toBeNull();
+    expect(stateFor(states ?? new Map(), C1).kind).toBe("start");
     expect(await retakeState(twice.store, P1, C1, T0 + 4 * HOUR)).toBeNull();
   });
 });
