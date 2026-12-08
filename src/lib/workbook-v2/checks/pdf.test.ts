@@ -94,7 +94,7 @@ describe("the PDF of a book", () => {
     ["leaves the last square out", (p) => p.commands.pop(), /^Page 381: the PDF draws nothing and the model has a fill at/],
     ["draws a square more", (p) => p.commands.push(fillOf({ x: 300, y: 300, w: 1, h: 1 }, 792)), /^Page 381: the PDF draws a fill at \(300, 300, 1 by 1\) and the model has nothing\.$/],
     ["draws a thicker border", edit(" w 4 M", " 1 w", " 3 w"), /^Page 381: the PDF draws an outline of 3 at .* and the model has an outline of 1 at/],
-    ["draws a border in another place", edit(" w 4 M", /-1 148 /, "-1 149 "), /draws an outline of 1 at \(149, 173, 80\.2\d* by 40\) and the model has an outline of 1 at \(148, 173, 80\.2\d* by 40\)/],
+    ["draws a border in another place", edit(" w 4 M", /-1 148 /, "-1 149 "), /draws an outline of 1 at \(149, 173, 80\.2\d* by 40\) with round corners of 3 and the model has an outline of 1 at \(148, 173, 80\.2\d* by 40\) with round corners of 3/],
     ["draws a smaller fill", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace(/(\d+\.\d+) 0 l/, "1 0 l"); }, /the PDF draws a (fill|shape)|The PDF has a shape/],
     ["draws in grey", edit(TITLE, "0.047058823529411764 scn", "0.5 scn"), /^Page 381: the PDF draws the text "Multiplying 2 digits by 1 digit" in the grey 0\.5, and its role "page-title" has 0\.05\.$/],
     ["draws a fill in white", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace("0 scn", "1 scn"); }, /^Page 381: the PDF draws a fill .* in the grey 1, and it must be black\.$/],
@@ -244,7 +244,8 @@ describe("the round corners in the PDF", () => {
   });
 
   it.each<[string, () => [PageModel, PageModel], RegExp]>([
-    ["a round answer box", () => [front, rounded(front, "answer", 4.5)], /^Page 381: the PDF draws an outline of 1 at \(148, 173, .*\) with round corners of 4\.5 and the model has an outline of 1 at \(148, 173, [^)]*\)\.$/],
+    ["an answer box with the corners of a note", () => [front, rounded(front, "answer", 4.5)], /^Page 381: the PDF draws an outline of 1 at \(148, 173, .*\) with round corners of 4\.5 and the model has an outline of 1 at \(148, 173, [^)]*\) with round corners of 3\.$/],
+    ["a square answer box", () => [front, rounded(front, "answer", undefined)], /^Page 381: the PDF draws an outline of 1 at \(148, 173, [^)]*\) and the model has an outline of 1 at \(148, 173, [^)]*\) with round corners of 3\.$/],
     ["a worked example box with the corners of a note", () => { const [page] = exampleSheetBook().pages; return [page, rounded(page, "example", 4.5)]; }, /the PDF draws an outline of 1 at .* with round corners of 4\.5 and the model has an outline of 1 at .* with round corners of 2\.25\./],
     ["a worked example box with square corners", () => { const [page] = exampleSheetBook().pages; return [page, rounded(page, "example", undefined)]; }, /the PDF draws an outline of 1 at \([^)]*\) and the model has an outline of 1 at .* with round corners of 2\.25\./],
     ["a note panel with the corners of a worked example", () => { const page = notePage(); return [page, rounded(page, "note", 2.25)]; }, /the PDF draws a fill at .* with round corners of 2\.25 and the model has a fill at .* with round corners of 4\.5\./],

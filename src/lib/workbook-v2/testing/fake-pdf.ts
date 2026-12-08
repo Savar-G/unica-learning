@@ -42,7 +42,7 @@ export function commandsOf(ink: Ink, height: number): string[] {
   if (ink.kind === "fill") return [fillOf(ink.rect, height, (INK_GREYS[ink.color] ?? 0) / 255, ink.radius ?? 0)];
   if (ink.kind === "outline") {
     const radius = ink.radius ?? 0;
-    return [`${at(ink.rect.x, height - ink.rect.y)}/c0 CS 0 SCN ${ink.width} w 4 M ${radius > 0 ? roundBox(ink.rect, radius - ink.width / 2, false) : box(ink.rect)}\nS\nQ`];
+    return [`${at(ink.rect.x, height - ink.rect.y)}/c0 CS ${(INK_GREYS[ink.color] ?? 0) / 255} SCN ${ink.width} w 4 M ${radius > 0 ? roundBox(ink.rect, radius - ink.width / 2, false) : box(ink.rect)}\nS\nQ`];
   }
   if (ink.kind !== "text" && ink.kind !== "flow" && ink.kind !== "math") return [];
   const { ink: colour, size: roleSize } = TYPE_ROLES[ink.role];

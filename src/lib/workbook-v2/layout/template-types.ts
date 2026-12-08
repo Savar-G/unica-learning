@@ -62,10 +62,10 @@ export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; brack
 
 /**
  * A place for one word problem: the flow text across the top, the work area below it on the left, and the answer area on
- * the right of the work area. `unit` is the place of a short unit, right of the answer area; `longUnit` the place of a
- * longer one, below its reach. The question holds them all; only the text and the unit ink it.
+ * the right of the work area. `unit` is the place of the unit, right of the answer area to the content edge; a wider unit
+ * moves the answer area left (story-unit.ts). The question holds them all; only the text and the unit ink it.
  */
-export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect; longUnit: Rect }
+export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect }
 
 export type ItemPlace = ColumnPlace | TokenPlace | GraphPlace | BracketPlace | FieldsPlace | FigurePlace | StoryPlace;
 

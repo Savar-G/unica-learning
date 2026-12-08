@@ -8,7 +8,7 @@ import { flatGrey, GREY_ROOM, inkOutside, inkRects, inner, outer, strayInk, tail
 import { readQr, strayQrTexts } from "./find-qr";
 import { readPageImage, type PageImage } from "./page-image";
 import { regionName } from "./page-rules";
-import { bottom, right } from "./rects";
+import { bottom, outlineLines, right } from "./rects";
 import { GRAPH_GREY, INK_GREYS } from "../line-graph";
 
 const SCALE = IMAGE_PIXELS_PER_INCH / 72;
@@ -54,12 +54,12 @@ function notOfFill(fill: Box, radius: number, over: readonly Rect[]): (x: number
   };
 }
 
-/** Whether a thin line has ink at each pixel of its length. It can be thinner than a pixel is wide. */
-function isWholeLine(image: PageImage, box: Box): boolean {
+/** Whether a thin line of `grey` has ink at each pixel of its length. It can be thinner than a pixel is wide. */
+function isWholeLine(image: PageImage, box: Box, grey: number): boolean {
   if (box.right - box.left > box.bottom - box.top) {
-    for (let x = box.left; x < box.right; x++) if (!hasInk(image, { ...box, left: x, right: x + 1 })) return false;
+    for (let x = box.left; x < box.right; x++) if (!hasInk(image, { ...box, left: x, right: x + 1 }, grey)) return false;
   } else {
-    for (let y = box.top; y < box.bottom; y++) if (!hasInk(image, { ...box, top: y, bottom: y + 1 })) return false;
+    for (let y = box.top; y < box.bottom; y++) if (!hasInk(image, { ...box, top: y, bottom: y + 1 }, grey)) return false;
   }
   return true;
 }
@@ -76,7 +76,7 @@ function sidesOf({ x, y, w, h }: Rect, line: number): Rect[] {
 
 /** `over` is the other ink of the region that stands on a fill. */
 function isDrawn(image: PageImage, ink: Ink, over: readonly Rect[] = []): boolean {
-  if (ink.kind === "outline") return sidesOf(ink.rect, ink.width).every((side) => isWholeLine(image, outer(side)));
+  if (ink.kind === "outline") return sidesOf(ink.rect, ink.width).every((side) => isWholeLine(image, outer(side), INK_GREYS[ink.color]));
   if (ink.kind !== "fill") return hasInk(image, inner(ink.rect), textGrey(ink) ?? 0);
   const box = inner(ink.rect);
   return isFilled(image, box, INK_GREYS[ink.color], notOfFill(box, ink.radius ?? 0, over));
@@ -88,7 +88,11 @@ function checkInk(image: PageImage, region: Region, open: boolean, tell: Tell): 
   const slot = tailOf(region.id);
   if (region.role === "answer" && !open && !isDrawn(image, { kind: "outline", rect: region.rect, color: "black", width: PRINT_RULES.answer.outline })) tell(`the image has no outline of ${regionName(region)}`, slot, "drawn-ink");
   for (const ink of region.ink) {
-    if (isDrawn(image, ink, region.ink.filter((other) => other !== ink && isTextLike(other)).map((other) => other.rect))) continue;
+    // A fill under other ink of its region has those pixels in their grey: a text, the border of an outline (a carry place),
+    // or a fill drawn after it (the rule of a worked pair on the panel of a note).
+    const after = region.ink.indexOf(ink);
+    const over = region.ink.flatMap((other, i) => (other === ink ? [] : isTextLike(other) ? [other.rect] : other.kind === "outline" ? outlineLines(other.rect, other.width) : other.kind === "fill" && i > after ? [other.rect] : []));
+    if (isDrawn(image, ink, over)) continue;
     if (ink.kind === "text") tell(`${regionName(region)} must print "${ink.text}" and the image has no ink there`, slot, "drawn-ink");
     else tell(`the image has no ink for a part of ${regionName(region)}`, slot, "drawn-ink");
   }
@@ -214,9 +218,9 @@ function checkColours(image: PageImage, page: PageModel, tell: Tell): void {
   if (image.colour) tell(`the image has a colour that is not a grey, at ${points({ x: image.colour.x / SCALE, y: image.colour.y / SCALE })}`, "page", "colour");
   checkTextGreys(image, page, tell);
   const allowed = page.regions.some(r => r.role === "graph") ? [0, PAPER_WHITE, GRAPH_GREY] : [0, PAPER_WHITE];
-  // The colour of a fill (the panel of a note) is a flat grey of the page only inside that fill: the same grey anywhere else
-  // is ink that the model does not have.
-  const fillAreas = page.regions.flatMap((r) => r.ink).flatMap((ink) => (ink.kind === "fill" ? [{ box: inImage(ink.rect, image), grey: INK_GREYS[ink.color] }] : []));
+  // The colour of a fill (the panel of a note) or of a grey outline (a carry place) is a flat grey of the page only where
+  // that ink is: the same grey anywhere else is ink that the model does not have.
+  const fillAreas = page.regions.flatMap((r) => r.ink).flatMap((ink) => (ink.kind === "fill" || ink.kind === "outline" ? inkRects(ink).map((rect) => ({ box: inImage(rect, image), grey: INK_GREYS[ink.color] })) : []));
   const inText = textAreas(image, page);
   const inFill = (grey: number, at: number) => fillAreas.some((f) => Math.abs(grey - f.grey) <= GREY_ROOM && holds(f.box, at % image.width, Math.floor(at / image.width)));
   const grey = flatGrey(image, allowed, (g, at) => inText(g, at) || inFill(g, at));

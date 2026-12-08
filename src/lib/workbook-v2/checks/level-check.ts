@@ -7,9 +7,10 @@ import { volumeSchedule } from "../assemble/physical-schedule";
 import { dayLengths, endsSnapshot, isWholeDay } from "../assemble/plan-book";
 import { PRINT_RULES, tokenText, type BookItem, type PageModel, type Rect, type RegionRole, type Side } from "../contract";
 import type { SnapshotNote } from "../bank/snapshot";
-import { itemRegions } from "../layout/build-pages";
+import { itemRegions, noteInk } from "../layout/build-pages";
 import { exampleInk } from "../layout/example";
-import { placeProblem, sidePlaces, type PageTemplate } from "../layout/templates";
+import { carryPlaceOf } from "../layout/carry-place";
+import { placeProblem, sidePlaces, type ColumnPlace, type PageTemplate } from "../layout/templates";
 import { pagesPerDayOf, type BookCheckData, type BookCheckOptions, type CheckedSheet } from "./book-input";
 import { tailOf } from "./blank";
 import { finder, BOOK_PLACE, NONE, pagePlace, type BookFinding, type Place } from "./findings";
@@ -99,8 +100,11 @@ const PLACED: ReadonlySet<RegionRole> = new Set(["slot", "answer", "reach"]);
 const show = ({ x, y, w, h }: Rect) => `(${x}, ${y}, ${w} by ${h})`;
 const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
 
-/** The panel of a worked example is where the planned side puts it: its rectangle, its border and its label, or no panel. */
-function panelProblems(page: PageModel, template: PageTemplate): { slot: string; message: string }[] {
+/**
+ * The panel of a worked example is where the planned side puts it: its rectangle, its border and its caption (the method of
+ * the side, or "Solution"), or no panel.
+ */
+function panelProblems(page: PageModel, template: PageTemplate, method: string | null): { slot: string; message: string }[] {
   const example = template.sides[page.side].example;
   const panels = page.regions.filter((r) => r.role === "example");
   const problem = (message: string) => [{ slot: "example", message: `the example panel ${message}` }];
@@ -109,16 +113,20 @@ function panelProblems(page: PageModel, template: PageTemplate): { slot: string;
   if (!panel || !example) return [];
   if (!sameRect(panel.rect, example)) return problem(`is at ${show(panel.rect)}, and the template "${template.id}" puts it at ${show(example)}`);
   // The border and the caption are the template's; the working below them follows the question of the example.
-  const wanted = exampleInk(example, null);
+  const wanted = method === null ? exampleInk(example, null) : exampleInk(example, null, method);
   const inPlace = panel.ink.length >= wanted.length && wanted.every((want, i) => panel.ink[i].kind === want.kind && sameRect(panel.ink[i].rect, want.rect));
-  return inPlace ? [] : problem(`does not print its border and its label where the template "${template.id}" puts them`);
+  if (!inPlace) return problem(`does not print its border and its label where the template "${template.id}" puts them`);
+  const caption = panel.ink[1], want = wanted[1];
+  const said = (ink: typeof caption) => (ink?.kind === "text" ? ink.text : "");
+  return said(caption) === said(want) ? [] : problem(`has the caption "${said(caption)}", and its side has "${said(want)}"`);
 }
 
 /**
  * The panel of a note is where the side puts it: one panel for a side with a note, at its place, and none for a side with
  * none. It prints the lead "Note:" and then the planned words of the side, each of them and nothing else.
  */
-function noteProblems(page: PageModel, at: Rect | null, words: string | null): { slot: string; message: string }[] {
+function noteProblems(page: PageModel, at: Rect | null, note: SnapshotNote | null): { slot: string; message: string }[] {
+  const words = note?.text ?? null;
   const panels = page.regions.filter((r) => r.role === "note");
   const problem = (message: string) => [{ slot: "note", message: `the note ${message}` }];
   if (panels.length !== (at ? 1 : 0)) return problem(`prints ${panels.length} times, and the side has ${at ? 1 : 0}`);
@@ -127,7 +135,20 @@ function noteProblems(page: PageModel, at: Rect | null, words: string | null): {
   if (!sameRect(panel.rect, at)) return problem(`is at ${show(panel.rect)}, and its side puts it at ${show(at)}`);
   const printed = panel.ink.flatMap((ink) => (ink.kind === "flow" ? ink.tokens.map(tokenText) : [])).join(" ");
   const wanted = [PRINT_RULES.note.lead, ...(words ?? "").split(/\s+/).filter(Boolean)].join(" ");
-  return printed === wanted ? [] : problem(`prints "${printed}", and its side has "${wanted}"`);
+  if (printed !== wanted) return problem(`prints "${printed}", and its side has "${wanted}"`);
+  // A worked pair: each ink where the side's note puts it, with its text.
+  const want = noteInk(at, words ?? "", note?.pair);
+  const textOf = (ink: (typeof want)[number] | undefined) => (ink?.kind === "text" ? ink.text : null);
+  const same = panel.ink.length === want.length && want.every((w, i) => panel.ink[i].kind === w.kind && sameRect(panel.ink[i].rect, w.rect) && textOf(panel.ink[i]) === textOf(w));
+  return same ? [] : problem(note?.pair ? "does not print its worked pair as its side has it" : "prints more than its words");
+}
+
+/** The carry places stand over the tens of the stacks of a row of the page (`carryPlaceOf`), or there are none. */
+function carryProblems(page: PageModel, places: readonly unknown[]): { slot: string; message: string }[] {
+  const squares = page.regions.filter((r) => r.role === "carry").flatMap((r) => r.ink.filter((ink) => ink.kind === "fill"));
+  const wanted = places.filter((p): p is ColumnPlace => typeof p === "object" && p !== null && "topCells" in p).flatMap((p) => carryPlaceOf(p) ?? []);
+  const stray = squares.find((s) => !wanted.some((w) => sameRect(s.rect, w)));
+  return stray ? [{ slot: "carry", message: `the carry place at ${show(stray.rect)} is over the tens of no stack of the page` }] : [];
 }
 
 /**
@@ -136,12 +157,12 @@ function noteProblems(page: PageModel, at: Rect | null, words: string | null): {
  * example panel must be the side's `example` rectangle, with its border and label, and a side with none has no panel. The
  * template is the plan's, from the library that the planner read, so a supplied template is judged by its own places.
  */
-export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null): { slot: string; message: string }[] {
-  const laid = sidePlaces(template, page.side, onPage.length, note);
+export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null): { slot: string; message: string }[] {
+  const laid = sidePlaces(template, page.side, onPage.length, note, onPage.map((item) => item.face));
   if (typeof laid.note === "string") return [{ slot: "note", message: `the note has no room: ${laid.note}` }];
   const { places } = laid;
   const at = (name: string) => `${page.id}/${name}`;
-  return [...panelProblems(page, template), ...noteProblems(page, laid.note, note?.text ?? null), ...onPage.flatMap((item, i) => {
+  return [...panelProblems(page, template, method), ...noteProblems(page, laid.note, note), ...carryProblems(page, places), ...onPage.flatMap((item, i) => {
     const problem = (message: string) => [{ slot: `slot-${item.number}`, message: `question ${item.number} ${message}` }];
     const place = places[i];
     if (!place) return problem(`has no place on the template "${template.id}"`);
@@ -185,7 +206,7 @@ function pageOrder(sheets: readonly CheckedSheet[], pages: readonly PageModel[],
     if (page.template !== template.id) tell("page-template", pagePlace(page), `page ${i + 1} of the book prints the template "${page.template}", and the plan has the template "${template.id}" for the ${plan.side} of "${plan.sheet.id}"`);
     else {
       const onPage = items.filter((item) => item.sheetId === page.sheetId && item.side === page.side && item.id.startsWith(`${page.id}/`));
-      for (const { slot, message } of placeProblems(page, template, onPage, plan.sheet[plan.side].note ?? null)) tell("page-template", pagePlace(page, slot), message);
+      for (const { slot, message } of placeProblems(page, template, onPage, plan.sheet[plan.side].note ?? null, plan.sheet[plan.side].method ?? null)) tell("page-template", pagePlace(page, slot), message);
     }
     const log = timeLogOf(page);
     const starts = plan.side === "front" && plan.startsDay;

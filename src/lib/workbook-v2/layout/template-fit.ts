@@ -2,6 +2,7 @@
 import { answerLine, BRACKET_SIGN, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { needsOf, type Needs } from "./template-needs";
 import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
+import { unitFits } from "./story-unit";
 
 /** The cells of the form of a place that has a text cell for each text of the question, and an area for each blank. */
 export function cellsFor({ forms, from }: TokenPlace, tokens: readonly FaceToken[]): TokenCell[] | null {
@@ -53,6 +54,7 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
   const problem = needsProblem(template, needsOf(face, answer, template.holds));
   if (problem) return problem;
   if (face.kind === "column" && answer.parts.length !== 1) return `has ${answer.parts.length} answer parts and a stack has one answer area`;
+  if (face.kind === "story" && "flow" in place && !unitFits(place, face.unit)) return `has the unit "${face.unit}", which is too wide to stand right of its answer box`;
   return hasCells(place, face) ? null : `has its blanks where the template "${template.id}" has no answer area`;
 }
 

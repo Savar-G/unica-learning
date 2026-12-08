@@ -1,3 +1,4 @@
+import { roleTextWidth } from "./text-width";
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
 import { answerLine, CONTENT_WIDTH, contentLeft, PRINT_RULES, SCAN_LAYOUTS, templateFamily, tokenText, V3_SCAN_LAYOUT_VERSION, type Answer, type BracketFace, type Face, type FaceToken, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
@@ -5,6 +6,7 @@ import wideBook from "../fixtures/book-4-digits.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import { canonicalJson, sha256 } from "../hash";
 import { checkPage } from "../checks/page-rules";
+import { placeProblems } from "../checks/level-check";
 import { near } from "../checks/rects";
 import { exampleSheetBook, exampleSheetInput, factsBook, goodPages, inventedBook, placesBook, shortFactsBook } from "../testing/sample";
 import { SHAPES, shapeLibrary } from "../shapes";
@@ -18,7 +20,8 @@ import carryRequest from "../fixtures/book.json";
 import { buildPages } from "./build-pages";
 import { answerLine as printedLine, ANSWER_KINDS } from "../contract";
 import { exampleInk, workedExample } from "./example";
-import { fitProblem, LAYOUTS, needsOf, questionText, TEMPLATES, type ItemPlace } from "./templates";
+import { carryPlaceOf } from "./carry-place";
+import { fitProblem, LAYOUTS, needsOf, questionText, TEMPLATES, type ColumnPlace, type ItemPlace } from "./templates";
 import { LINE_BOX_EMS, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 
 const pages = () => goodPages();
@@ -247,9 +250,9 @@ describe("a sheet of 4 digits by 1 digit", () => {
 });
 
 describe("a question with one answer area", () => {
-  // Hashes of the approved Level 3 frame (UNI-181, engine 2.0.0-s29) with digit x and width omitted. The pitch tests above
-  // verify those fields.
-  it.each([["the example sheet", goodPages, "2af06841bd7f95c01a3501326483d746ebe3aab27ee7fce271b54cf3a8d52db5"], ["the sheet of 4 digits by 1 digit", () => { const plan = planBook({ snapshot: wideSnapshot, book: wideBook }); return plan.ok ? plan.pages : []; }, "2f29b69debafb13e316001887fe6e45a88a25090e556c38d7a289c175a738f72"]])("keeps the frozen page geometry outside the stack digit pitch: %s", (_name, made, hash) => {
+  // Hashes of the approved Level 3 frame (UNI-181, engine 2.0.0-s30: round answer boxes, the carry places and the carry
+  // boxes of the example) with digit x and width omitted. The pitch tests above verify those fields.
+  it.each([["the example sheet", goodPages, "21322adfdf2eea7d1f864ea43cce545602ae9fec65beba317d1e07a487b3083f"], ["the sheet of 4 digits by 1 digit", () => { const plan = planBook({ snapshot: wideSnapshot, book: wideBook }); return plan.ok ? plan.pages : []; }, "823fd5e6d9c9b7f3806fb39c2223ac94e343d83edbf0db9458786b41e2f7356e"]])("keeps the frozen page geometry outside the stack digit pitch: %s", (_name, made, hash) => {
     const before = made().map(({ captures, ...page }) => {
       expect(captures).toEqual([]);
       return { ...page, regions: page.regions.map(({ part, ...region }) => {
@@ -621,15 +624,17 @@ describe("the template of word problems", () => {
         expect(flowOf(page, n)).toMatchObject({ kind: "flow", role: "body-large" });
         closeTo(flowOf(page, n)?.rect, r(x + 29.6, y + 2, 412.4, 91.9));
         expect(own(page, n, "work").map((w) => w.ink)).toEqual([[]]);
-        closeTo(own(page, n, "work")[0].rect, r(x + 29.6, y + 99.9, 240.9, 88));
-        closeTo(own(page, n, "answer")[0].rect, r(x + 282, y + 103.57, 83, 51));
-        // The reach ends 8 points right of the box, before the unit, and 9 points above it, below a fifth line of the story.
-        closeTo(own(page, n, "reach")[0].rect, r(x + 274.5, y + 94.57, 98.5, 69.6));
         expect(unitOf(page, n)).toMatchObject({ kind: "text", role: "answer-unit", align: "left" });
-        // A unit of 9 characters at most stands right of the box, a longer one below the reach, aligned with the box.
+        // The unit always stands right of the box, to the content edge: a unit wider than 68 points moves the box, its
+        // reach and the end of the work area left by the difference.
+        // The boxes of a side stay in one column: the widest unit of the side moves them all.
         const unit = unitOf(page, n);
-        const beside = unit?.kind === "text" && [...unit.text].length <= PRINT_RULES.story.unit.characters;
-        closeTo(unit?.rect, beside ? r(x + 374, y + 106.07, 68, 51) : r(x + 282, y + 166.17, 160, 16));
+        const over = Math.max(0, ...[1, 2, 3].map((k) => { const u = unitOf(page, k); return roleTextWidth(u?.kind === "text" ? u.text : "", PRINTED_ROLES.unit) - 68; }));
+        closeTo(own(page, n, "work")[0].rect, r(x + 29.6, y + 99.9, 240.9 - over, 88));
+        closeTo(own(page, n, "answer")[0].rect, r(x + 282 - over, y + 103.57, 83, 51));
+        // The reach ends 8 points right of the box, before the unit, and 9 points above it, below a fifth line of the story.
+        closeTo(own(page, n, "reach")[0].rect, r(x + 274.5 - over, y + 94.57, 98.5, 69.6));
+        closeTo(unit?.rect, r(x + 374 - over, y + 106.07, 68 + over, 51));
         closeTo(own(page, n, "question")[0].rect, r(x + 29.6, y, 412.4, 190));
       });
     }
@@ -837,5 +842,184 @@ describe("the worked example of a side", () => {
     const [front] = exampleSheetBook().pages;
     const example = front.regions.find((r) => r.role === "example")!;
     expect(example.ink.length).toBeGreaterThan(exampleInk(example.rect, null).length);
+  });
+});
+
+describe("the parts of FigJam section 09 (engine s30)", () => {
+  // Disproved if a worked example that carries prints no carry box or no place names, a page prints carry places when its
+  // example makes no carry or under its first row, or a note with a worked pair prints anything but its words and stacks.
+  const METHOD = "Multiply the ones, then the tens, and add the carry.";
+  const carrying = (method?: string) => {
+    const input = exampleSheetInput();
+    const front = (input.snapshot as typeof carrySnapshot).sheets[0].front as { rows: { limits: Record<string, unknown> }[]; method?: string };
+    const carries = front.rows[1].limits;
+    for (const row of front.rows) row.limits = { ...carries };
+    if (method) front.method = method;
+    const plan = planBook(input);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    return plan;
+  };
+  const E = PRINT_RULES.example;
+
+  it("captions a worked example with the method of its side, and with \"Solution\" without one", () => {
+    const [front] = carrying(METHOD).pages;
+    expect(one(front, "example").ink[1]).toMatchObject({ kind: "text", text: METHOD, role: PRINTED_ROLES.exampleCaption });
+    expect(one(carrying().pages[0], "example").ink[1]).toMatchObject({ kind: "text", text: E.caption.text });
+  });
+
+  it("prints the carry of each step in its box: white with the carry it makes, then grey with the carry it adds, and names the place of each line", () => {
+    const plan = carrying(METHOD);
+    const [front] = plan.pages;
+    const ink = one(front, "example").ink;
+    // The border of a carry box stands half its width inside the outer edge of the print rules.
+    const boxes = ink.filter((i) => i.kind === "outline" && near(i.rect.w, E.carry.w - E.carry.outline) && near(i.rect.h, E.carry.h - E.carry.outline));
+    expect(boxes.map((b) => b.kind === "outline" && [b.color, b.radius])).toEqual([["black", E.radius], ["rule-grey", E.radius]]);
+    const [made, added] = boxes;
+    expect(ink.some((i) => i.kind === "fill" && i.color === "note-grey" && canonicalJson(i.rect) === canonicalJson(added.rect))).toBe(true);
+    const inBox = (box: Rect) => ink.filter((i) => i.kind === "text" && i.role === PRINTED_ROLES.exampleCarry && i.rect.x >= box.x && i.rect.x + i.rect.w <= box.x + box.w).map((i) => i.kind === "text" && i.text);
+    expect(inBox(made.rect)).toEqual([expect.stringMatching(/^[1-9]$/)]);
+    expect(inBox(added.rect)).toEqual([`+${inBox(made.rect)[0]}`]);
+    expect(texts(one(front, "example")).filter((t) => /^\d\. /.test(t))).toEqual(["1. Ones:", "2. Tens:"]);
+    expect(checkPage(front, plan.items)).toEqual([]);
+  });
+
+  it("prints a carry place over the tens of each stack of the first row only, and the label after the first one", () => {
+    const plan = carrying();
+    const [front, back] = plan.pages;
+    const carry = one(front, "carry");
+    const squares = carry.ink.filter((i) => i.kind === "fill");
+    const slots = regions(front, "slot").map((s) => s.rect);
+    const firstRow = slots.filter((s) => s.y === Math.min(...slots.map((t) => t.y)));
+    expect(squares).toHaveLength(firstRow.length);
+    for (const square of squares) {
+      expect(square).toMatchObject({ color: "carry-paper", rect: { w: PRINT_RULES.carry.size, h: PRINT_RULES.carry.size } });
+      expect(carry.ink.some((i) => i.kind === "outline" && i.color === "carry-grey" && canonicalJson(i.rect) === canonicalJson(square.rect))).toBe(true);
+      // Above the first row: never over a question of a lower row.
+      expect(square.rect.y + square.rect.h).toBeLessThan(Math.min(...slots.filter((s) => !firstRow.includes(s)).map((s) => s.y)));
+    }
+    const labels = carry.ink.filter((i) => i.kind === "text");
+    const first = squares.reduce((a, b) => (a.rect.x < b.rect.x ? a : b));
+    expect(labels).toEqual([expect.objectContaining({ text: PRINT_RULES.carry.label, role: PRINTED_ROLES.exampleLabel })]);
+    expect(labels[0].rect.x).toBeCloseTo(first.rect.x + first.rect.w + PRINT_RULES.carry.gap, 6);
+    // The back has no worked example: no carry places.
+    expect(regions(back, "carry")).toEqual([]);
+    expect(checkPage(front, plan.items)).toEqual([]);
+  });
+
+  it("prints no carry place when the worked example makes no carry", () => {
+    for (const page of goodPages()) expect(regions(page, "carry")).toEqual([]);
+  });
+
+  it("is refused by the page rules when a carry place has round corners, has no border, or stands on a page with no example", () => {
+    const plan = carrying();
+    const [front] = plan.pages;
+    const carry = one(front, "carry");
+    const withCarry = (ink: typeof carry.ink, others = front.regions.filter((r) => r.id !== carry.id)) => checkPage({ ...front, regions: [...others, { ...carry, ink }] }, plan.items).join("\n");
+    const square = carry.ink.findIndex((i) => i.kind === "fill");
+    expect(withCarry(carry.ink.map((i, k) => (k === square ? { ...i, radius: 3 } : i)))).toMatch(/must print only squares of 18 points with the grey of a carry place/);
+    expect(withCarry(carry.ink.filter((i) => i.kind !== "outline"))).toMatch(/must print only squares of 18 points/);
+    expect(withCarry(carry.ink, front.regions.filter((r) => r.id !== carry.id && r.role !== "example"))).toMatch(/needs a worked example on its page/);
+  });
+
+  it("is refused by the level check when the caption is not the method of the side, or a carry place is over no tens", () => {
+    const plan = carrying(METHOD);
+    const [front] = plan.pages;
+    const template = TEMPLATES.get(front.template)!;
+    const onPage = plan.items.filter((i) => i.id.startsWith(`${front.id}/`));
+    expect(placeProblems(front, template, onPage, null, METHOD)).toEqual([]);
+    expect(placeProblems(front, template, onPage, null, null).map((p) => p.message)).toEqual([`the example panel has the caption "${METHOD}", and its side has "Solution"`]);
+    const carry = one(front, "carry");
+    const moved = { ...front, regions: front.regions.map((r) => (r.id === carry.id ? { ...r, ink: r.ink.map((i) => ({ ...i, rect: { ...i.rect, x: i.rect.x + 5 } })) } : r)) };
+    expect(placeProblems(moved, template, onPage, null, METHOD).map((p) => p.slot)).toContain("carry");
+  });
+
+  it("reads the method of a side only for a side with a worked example, on one line", () => {
+    const method = (side: "front" | "back", text: string) => {
+      const snapshot = structuredClone(exampleSheetInput().snapshot) as typeof carrySnapshot;
+      Object.assign(snapshot.sheets[0][side], { method: text });
+      const read = validateSnapshot(snapshot);
+      return read.ok ? "" : read.problems.join("\n");
+    };
+    expect(method("front", METHOD)).toBe("");
+    expect(method("back", METHOD)).toMatch(/the method is the caption of a worked example, and the back of the template "columns-2x4" has none/);
+    expect(method("front", "MW".repeat(30))).toMatch(/does not fit on one line of the example box/);
+  });
+
+  it("takes a note of more than 120 characters when its words fit on two lines of the panel of its side", () => {
+    // The note of a page with a worked example stands across the example box, wider than the note of a page of stacks.
+    const text = "Write the ones of each answer in the box first. Then multiply the tens, add any carry to them, and write the tens before the ones.";
+    expect(text.length).toBeGreaterThan(120);
+    const input = exampleSheetInput();
+    // Two rows of stacks: a note between the rows of a full page takes the third row past the bottom of the rows.
+    const front = (input.snapshot as typeof carrySnapshot).sheets[0].front;
+    front.rows[0].items = 2;
+    Object.assign(front, { note: { text, afterRow: 1 } });
+    const plan = planBook(input);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    expect(one(plan.pages[0], "note").rect.h).toBe(PRINT_RULES.note.h);
+    expect(checkPage(plan.pages[0], plan.items)).toEqual([]);
+  });
+
+  it("stands each carry place over the tens cell of its stack", () => {
+    const places = TEMPLATES.get("example-columns-2x3")!.sides.front.places.filter((p): p is ColumnPlace => "topCells" in p);
+    for (const place of places) {
+      const square = carryPlaceOf(place)!;
+      const tens = place.topCells[place.topCells.length - 2];
+      expect(square.x + square.w / 2).toBeCloseTo(tens.x + tens.w / 2, 6);
+    }
+  });
+});
+
+describe("a note with a worked pair", () => {
+  const PAIR = [
+    { caption: "(Addition)", top: "23", sign: "+", bottom: "23", result: "46" },
+    { caption: "(Multiplication)", top: "23", sign: "×", bottom: "2", result: "46" },
+  ];
+  const withPair = (note: Record<string, unknown>) => {
+    const snapshot = structuredClone(carrySnapshot);
+    for (const row of snapshot.sheets[0].front.rows) row.items = 3;
+    Object.assign(snapshot.sheets[0].front, { note });
+    return planBook({ snapshot, book: carryRequest });
+  };
+
+  it("prints its words on one line at the top, then the two stacks with \"=\" between them, in a taller panel after the last row", () => {
+    const plan = withPair({ text: "Two times a number is that number added to itself.", pair: PAIR });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const [front] = plan.pages;
+    const panel = one(front, "note");
+    expect(panel.rect.h).toBe(PRINT_RULES.note.pair.h);
+    expect(texts(panel)).toEqual(["(Addition)", "2", "3", "+", "2", "3", "4", "6", "=", "(Multiplication)", "2", "3", "×", "2", "4", "6"]);
+    expect(panel.ink.filter((i) => i.kind === "text" && i.role === PRINTED_ROLES.exampleResult).map((i) => i.kind === "text" && i.text)).toEqual(["4", "6", "4", "6"]);
+    for (const ink of panel.ink) expect(ink.rect.y + ink.rect.h, ink.kind).toBeLessThanOrEqual(panel.rect.y + panel.rect.h);
+    expect(panel.rect.y).toBeGreaterThan(Math.max(...regions(front, "slot").map((s) => s.rect.y + s.rect.h)));
+    expect(panel.rect.y + panel.rect.h).toBeLessThan(one(front, "qr").rect.y);
+    expect(checkPage(front, plan.items)).toEqual([]);
+  });
+
+  it("is checked by the level check: each ink of the pair where its side puts it", () => {
+    const text = "Two times a number is that number added to itself.";
+    const plan = withPair({ text, pair: PAIR });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const [front] = plan.pages;
+    const template = TEMPLATES.get(front.template)!;
+    const onPage = plan.items.filter((i) => i.id.startsWith(`${front.id}/`));
+    const note = { text, pair: PAIR as never };
+    expect(placeProblems(front, template, onPage, note)).toEqual([]);
+    const other = { text, pair: [PAIR[0], { ...PAIR[1], caption: "(Times)" }] as never };
+    expect(placeProblems(front, template, onPage, other).map((p) => p.message)).toEqual(["the note does not print its worked pair as its side has it"]);
+  });
+
+  it.each<[string, Record<string, unknown>, RegExp]>([
+    ["a wrong result", { pair: [{ ...PAIR[0], result: "45" }, PAIR[1]] }, /23 \+ 23 is not 45/],
+    ["two results", { pair: [PAIR[0], { ...PAIR[1], bottom: "3", result: "69" }] }, /must have one result, and they have 46 and 69/],
+    ["a sign that is not + − ×", { pair: [{ ...PAIR[0], sign: "÷" }, PAIR[1]] }, /sign must be one of/],
+    ["a number that is not whole", { pair: [{ ...PAIR[0], top: "2.3" }, PAIR[1]] }, /top must be a whole number of one to four digits/],
+    ["one stack", { pair: [PAIR[0]] }, /pair must be a list of two stacks/],
+    ["a row after which it stands", { pair: PAIR, afterRow: 1 }, /a note with a worked pair stands after the last row and has no afterRow/],
+    ["words that take two lines", { text: "Two times a number is that number added to itself, so the two stacks below give the same answer.", pair: PAIR }, /must fit on one line/],
+  ])("is refused with %s", (_name, change, problem) => {
+    const plan = withPair({ text: "Two times a number is that number added to itself.", ...change });
+    expect(plan.ok).toBe(false);
+    if (!plan.ok) expect(plan.problems.join("\n")).toMatch(problem);
   });
 });

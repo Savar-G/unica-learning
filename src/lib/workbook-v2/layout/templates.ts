@@ -2,7 +2,7 @@
 // the left of a front page and on the right of a back page, and everything moves with it. The frame, the stacks, the
 // practice facts, the worked example, the notes and the word problems follow the approved Level 3 sheets (FigJam section
 // 09, 2026-12-01); the other layouts keep their own grids inside the same content edges.
-import { PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, PRINT_RULES, type Rect, type Side } from "../contract";
+import { PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { deepFrozen } from "./copies";
@@ -11,6 +11,7 @@ import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace,
 import type { Needs } from "./template-needs";
 import { frame, onBaseline } from "./page-frame";
 import { openVariant, withExample } from "./variants";
+import { storyPlaces } from "./story-unit";
 
 export { needsOf, type Needs } from "./template-needs";
 export { headingTexts, onBaseline } from "./page-frame";
@@ -49,6 +50,7 @@ const STACK = {
 };
 /** The rows of a page of stacks (Intro-final) and of the stacks below a worked example (Carry-final): the top of the first answer box and the pitch. */
 const STACK_ROWS = { top: 173, pitch: 140, rows: 4 };
+export const STACK_TOP_LINE = STACK.topLine; // the top line of a stack, above the top of its answer box (carry-place.ts)
 const EXAMPLE_STACK_ROWS = { top: 324, pitch: 144, rows: 3 };
 
 /** The width of a stack of `digits` places: as narrow as the approved one, or wide enough for its sign and digits. */
@@ -200,12 +202,15 @@ const practicePlace = (layout: EndBlankLayout, side: Side, column: number, row: 
  */
 export interface SidePlaces { places: readonly ItemPlace[]; note: Rect | null | string }
 
-export function placesForPage(template: PageTemplate, side: Side, count: number, note?: { afterRow?: number } | null): readonly ItemPlace[] {
+type NotePlace = { afterRow?: number; pair?: unknown } | null; // the row it follows, and a worked pair that makes it tall
+
+export function placesForPage(template: PageTemplate, side: Side, count: number, note?: NotePlace): readonly ItemPlace[] {
   return sidePlaces(template, side, count, note).places;
 }
 
-export function sidePlaces(template: PageTemplate, side: Side, count: number, note?: { afterRow?: number } | null): SidePlaces {
-  const places = basePlaces(template, side, count);
+/** The places of a side and of its note. `faces`, in order: a wide unit of a word problem moves the boxes left (story-unit.ts). */
+export function sidePlaces(template: PageTemplate, side: Side, count: number, note?: NotePlace, faces: readonly Face[] = []): SidePlaces {
+  const places = storyPlaces(basePlaces(template, side, count), faces);
   // (A side with fewer questions than places uses the first of them: the others print nothing and do not count.)
   const used = places.slice(0, count);
   // A side with no questions has no rows to place a note by, so it prints none: the frame check of a planned book lays
@@ -214,7 +219,8 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
   const rows = [...new Set(used.map((p) => p.slot.y))].sort((a, b) => a - b);
   const span = template.sides[side].noteSpan ?? { x: liveLeft(side), w: LIVE };
   const lowest = (from: readonly ItemPlace[]) => Math.max(...from.map((p) => ("answer" in p ? bottom(p.answer) : areasOf(p).reduce((most, a) => Math.max(most, bottom(a.answer)), bottom(p.question)))));
-  const { h, after, shift, bottom: under } = { ...PRINT_RULES.note, bottom: PRINT_RULES.frame.qr.middle.y - 21.75 };
+  const { after, shift, bottom: under } = { ...PRINT_RULES.note, bottom: PRINT_RULES.frame.qr.middle.y - 21.75 };
+  const h = note.pair ? PRINT_RULES.note.pair.h : PRINT_RULES.note.h;
   const afterRow = note.afterRow ?? rows.length;
   // A row that the side does not have is a mistake of the bank: the note is not moved to another row.
   if (afterRow > rows.length) return { places, note: `the note comes after row ${afterRow}, and the side has ${rows.length} ${rows.length === 1 ? "row" : "rows"} of questions` };
@@ -515,15 +521,11 @@ function storiesTemplate(id: string, rows: number): PageTemplate<StoryPlace> {
       slot: rect(x, y, LIVE, STORIES.h), label: labelOn(x, firstLine, STORY.label), flow, work,
       question: rect(left, y, x + LIVE - left, STORIES.h),
       unit: rect(unitLeft, area.answer.y + U.drop, x + LIVE - unitLeft, A.h),
-      longUnit: rect(area.answer.x, bottom(area.reach) + 2, x + LIVE - area.answer.x, 16),
       ...area,
     };
   };
   return { id, faces: ["story"], holds: { "characters in an answer": Math.floor((STORY.answer.w - PRINT_RULES.answer.extra) / PRINT_RULES.answer.perCharacter) }, sides: bothSides(rows, place) };
 }
-
-/** Whether a unit of a word problem stands right of its answer area: a longer one stands below the reach of the area. */
-export const unitBeside = (unit: string): boolean => [...unit].length <= STORY.unit.characters;
 
 /** Every template of the bank before the example sheets, in the order the shape harness tries them. */
 const BASE: readonly PageTemplate[] = [
@@ -585,6 +587,10 @@ const ALL: readonly PageTemplate[] = [
 ];
 /** Every template a snapshot may name: each layout, its example sheet and its variant with no answer boxes. All are frozen. */
 export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, deepFrozen(t)]));
+/** The room of a line of the words of a note on a side of a template: its panel less the padding at each side. */
+export const noteRoom = (template: PageTemplate, side: Side): number => (template.sides[side].noteSpan?.w ?? LIVE) - 2 * PRINT_RULES.note.pad;
+/** The room of the one line of words of a note with a worked pair: the narrowest note of a template, less its padding. */
+export const PAIR_WORDS_ROOM = Math.min(...ALL.flatMap((t) => (["front", "back"] as const).map((side) => t.sides[side].noteSpan?.w ?? LIVE))) - 2 * PRINT_RULES.note.pad;
 /**
  * One template for each way of laying out questions. An example sheet and a variant with no boxes take the same questions
  * in a subset of the same rectangles, so the shape checks try only these; the template test checks every one (TEMPLATES).

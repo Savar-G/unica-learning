@@ -82,18 +82,28 @@ function checkFlows(region: Region, tell: Tell): void {
   }
 }
 
+/** The grey fills and outlines that a region of each role may have: every other line, fill and outline is black. */
+const GREY_INKS: Readonly<Partial<Record<RegionRole, { fill?: readonly string[]; outline?: readonly string[] }>>> = {
+  graph: { fill: ["graph-grey"] },
+  capture: { fill: ["rule-grey"] },
+  note: { fill: ["note-grey"] },
+  carry: { fill: ["carry-paper"], outline: ["carry-grey"] },
+  example: { fill: ["note-grey"], outline: ["rule-grey"] },
+};
+
 function checkInk(page: PageModel, tell: Tell): void {
   for (const region of page.regions) {
     if (region.ink.some((i) => !inside(i.rect, region.rect))) tell(`the ink of ${regionName(region)} is outside it`);
     // A text has the ink of its role; every line, fill and outline is black, but for the grey rules of a graph, the grey
-    // rule of the time field and the grey panel of a note.
-    const isGrey = (i: Ink) => i.kind === "fill" && ((region.role === "graph" && i.color === "graph-grey") || (region.role === "capture" && i.color === "rule-grey") || (region.role === "note" && i.color === "note-grey"));
+    // rule of the time field, the grey panel of a note, the carry places above stacks, and the grey carry box of a worked example.
+    const isGrey = (i: Ink) => (i.kind === "fill" || i.kind === "outline") && (GREY_INKS[region.role]?.[i.kind] ?? []).includes(i.color);
     if (region.ink.some((i) => i.kind !== "text" && i.kind !== "flow" && i.kind !== "math" && i.color !== "black" && !isGrey(i))) tell(`${regionName(region)} has ink that is not black`);
-    // Only the panel of a note and the box of a worked example have round corners.
+    // Only the panel of a note, the box of a worked example and its carry boxes, and an answer box have round corners.
     for (const ink of region.ink) {
       if ((ink.kind !== "fill" && ink.kind !== "outline") || !ink.radius) continue;
-      const allowed = (region.role === "note" && ink.kind === "fill" && ink.radius === ROUND_CORNERS.note) || (region.role === "example" && ink.kind === "outline" && ink.radius === ROUND_CORNERS.example);
-      if (!allowed) tell(`${regionName(region)} has a round corner, and only a note and a worked example have them`);
+      const allowed = (region.role === "note" && ink.kind === "fill" && ink.radius === ROUND_CORNERS.note) || (region.role === "example" && ink.radius === ROUND_CORNERS.example)
+        || (region.role === "answer" && ink.kind === "outline" && ink.radius === ROUND_CORNERS.answer);
+      if (!allowed) tell(`${regionName(region)} has a round corner, and only a note, a worked example and an answer box have them`);
     }
     for (const ink of region.ink) if ((ink.kind === "text" || ink.kind === "flow" || ink.kind === "math") && !isTypeRole(ink.role)) tell(`${regionName(region)} has the text "${textOf(ink)}" in the role "${ink.role}", which is not in the type table`);
     region.ink.forEach((ink, i) => {
@@ -107,8 +117,8 @@ function checkInk(page: PageModel, tell: Tell): void {
       if (printed === null) return;
       if (ink.kind !== "math" && !isPrintable(geistText(ink, printed))) tell(`${regionName(region)} has the text "${printed}", which the fonts cannot print`);
       // An outline inks only its border, so a text may stand inside it, as the part of a bar does; the text of a note
-      // stands on its grey panel.
-      const isPanel = (other: Ink) => region.role === "note" && other.kind === "fill" && other.color === "note-grey";
+      // stands on its grey panel, and the carry of a worked example on its grey box.
+      const isPanel = (other: Ink) => (region.role === "note" || region.role === "example") && other.kind === "fill" && other.color === "note-grey";
       const isOver = (other: Ink) => !isPanel(other) && (other.kind === "outline" ? outlineLines(other.rect, other.width) : [other.rect]).some((rect) => overlaps(ink.rect, rect));
       if (region.ink.some((other, j) => j !== i && isOver(other))) tell(`the text "${printed}" of ${regionName(region)} is over other ink`);
     });
@@ -429,8 +439,9 @@ const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(
 /**
  * The box of a worked example. A page of an example sheet (its template id says so) has exactly one, and any other page
  * none. The box is `PRINT_RULES.example.h` high at `top`, across the content width with its border inside it, below the
- * instruction and at least the frame gap above every question. It prints first its border with round corners and the
- * caption, at the size, weight and place of the print rules, then the working of its question (example.ts).
+ * instruction and at least the frame gap above every question. It prints first its border with round corners and its
+ * caption (the method of the side, or "Solution"), at the size, weight and place of the print rules, then the working of
+ * its question (example.ts).
  */
 function checkExample(page: PageModel, tell: Tell): void {
   const panels = page.regions.filter((r) => r.role === "example");
@@ -449,9 +460,9 @@ function checkExample(page: PageModel, tell: Tell): void {
     const [border, caption] = panel.ink;
     const isBorder = border?.kind === "outline" && border.width === E.outline && border.radius === E.radius && sameRect(border.rect, panel.rect);
     const captionSize = TYPE_ROLES[PRINTED_ROLES.exampleCaption].size;
-    const isCaption = caption?.kind === "text" && caption.text === E.caption.text && caption.role === PRINTED_ROLES.exampleCaption && caption.align === "left"
+    const isCaption = caption?.kind === "text" && caption.text !== "" && caption.role === PRINTED_ROLES.exampleCaption && caption.align === "left"
       && near(caption.rect.x, panel.rect.x + E.caption.x) && near(caption.rect.y + caption.rect.h / 2 + 0.355 * captionSize, panel.rect.y + E.caption.baseline);
-    if (!isBorder || !isCaption) tell(`${place} must print first its border with round corners and the caption "${E.caption.text}" (role "${PRINTED_ROLES.exampleCaption}", left, ${E.caption.x} points inside its left side)`);
+    if (!isBorder || !isCaption) tell(`${place} must print first its border with round corners and its caption (role "${PRINTED_ROLES.exampleCaption}", left, ${E.caption.x} points inside its left side)`);
   }
 }
 
@@ -468,11 +479,39 @@ function checkNote(page: PageModel, live: Rect, tell: Tell): void {
     const [panel, words, ...more] = note.ink;
     const isPanel = panel?.kind === "fill" && panel.color === "note-grey" && panel.radius === ROUND_CORNERS.note && sameRect(panel.rect, note.rect);
     const isWords = words?.kind === "flow" && words.role === PRINTED_ROLES.note && words.middle === true && words.tokens[0] !== undefined && tokenText(words.tokens[0]) === PRINT_RULES.note.lead && words.tokens[0].role === PRINTED_ROLES.noteLead;
-    if (!isPanel || !isWords || more.length > 0) tell(`${place} must print its grey panel with round corners and its words after "${PRINT_RULES.note.lead}" only`);
-    if (!near(note.rect.h, PRINT_RULES.note.h)) tell(`${place} must be ${PRINT_RULES.note.h} points high`);
+    // A worked pair (an addition stack "=" a multiplication stack) prints under the words: text and rules, inside the panel.
+    const isPair = more.length > 0 && more.every((ink) => (ink.kind === "text" || (ink.kind === "fill" && ink.color === "black" && ink.radius === undefined)) && inside(ink.rect, note.rect));
+    if (!isPanel || !isWords || (more.length > 0 && !isPair)) tell(`${place} must print its grey panel with round corners and its words after "${PRINT_RULES.note.lead}", then only its worked pair`);
+    const high = more.length > 0 ? PRINT_RULES.note.pair.h : PRINT_RULES.note.h;
+    if (!near(note.rect.h, high)) tell(`${place} must be ${high} points high`);
     const qr = page.regions.find((r) => r.role === "qr");
     if (qr && bottom(note.rect) > qr.rect.y + EPSILON) tell(`${place} must be above the QR code`);
     if (note.rect.x < live.x - EPSILON || right(note.rect) > right(live) + EPSILON) tell(`${place} must be inside the content`);
+  }
+}
+
+/**
+ * The carry places above the first row of stacks of a page with a worked example that carries: one region at most, on a
+ * page with an example. It prints squares of the paper of a carry place, each with its grey border on the same square, and
+ * at most the one label "← carry". The level check holds each square over the tens of its stack.
+ */
+function checkCarry(page: PageModel, tell: Tell): void {
+  const regions = page.regions.filter((r) => r.role === "carry");
+  if (regions.length > 1) tell(`the page has ${regions.length} regions of carry places and may have one`);
+  const C = PRINT_RULES.carry;
+  for (const region of regions) {
+    const place = regionLocation(region);
+    if (!page.regions.some((r) => r.role === "example")) tell(`${place} needs a worked example on its page`);
+    const squares = region.ink.filter((ink) => ink.kind === "fill");
+    const borders = region.ink.filter((ink) => ink.kind === "outline");
+    const labels = region.ink.filter((ink) => ink.kind === "text");
+    const isSquare = (ink: Ink) => near(ink.rect.w, C.size) && near(ink.rect.h, C.size) && inside(ink.rect, region.rect);
+    const good = squares.length > 0 && squares.length === borders.length && labels.length <= 1
+      && squares.length + borders.length + labels.length === region.ink.length
+      && squares.every((ink, i) => ink.kind === "fill" && ink.color === "carry-paper" && ink.radius === undefined && isSquare(ink)
+        && borders[i]?.kind === "outline" && borders[i].color === "carry-grey" && borders[i].width === C.outline && borders[i].radius === undefined && sameRect(borders[i].rect, ink.rect))
+      && labels.every((ink) => ink.kind === "text" && ink.text === C.label && ink.role === PRINTED_ROLES.exampleLabel && inside(ink.rect, region.rect));
+    if (!good) tell(`${place} must print only squares of ${C.size} points with the grey of a carry place, each with its grey border, and at most the label "${C.label}"`);
   }
 }
 
@@ -484,6 +523,7 @@ function checkFrameParts(page: PageModel, live: Rect, tell: Tell): void {
   checkQr(page, live, tell);
   checkExample(page, tell);
   checkNote(page, live, tell);
+  checkCarry(page, tell);
   for (const problem of framePrintProblems(page)) tell(problem);
   for (const problem of timeLogProblems(page)) tell(problem);
 }

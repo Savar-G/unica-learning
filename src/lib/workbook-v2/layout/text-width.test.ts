@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { GEIST_REGULAR_ADVANCES, geistRegularWidth } from "./text-width";
+import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
+import { ADVANCE_TABLES, GEIST_REGULAR_ADVANCES, geistRegularWidth, roleTextWidth } from "./text-width";
 
 /** The advance of each letter in a TrueType font, from its cmap (format 4 or 12) and hmtx tables, in font units. */
 function advances(file: string): { unitsPerEm: number; advance: (letter: string) => number | null } {
@@ -45,12 +46,19 @@ function advances(file: string): { unitsPerEm: number; advance: (letter: string)
   };
 }
 
-describe("the width of a line of Geist Regular", () => {
-  const font = advances(join(__dirname, "../render/fonts/Geist-Regular.ttf"));
+describe("the width of a line of Geist", () => {
+  it.each(Object.keys(ADVANCE_TABLES))("has the advance of each letter as the bundled %s has it", (file) => {
+    const bundled = advances(join(__dirname, "../render/fonts", file));
+    expect(bundled.unitsPerEm).toBe(1000);
+    expect(Object.keys(ADVANCE_TABLES[file])).toEqual(Object.keys(GEIST_REGULAR_ADVANCES));
+    for (const [letter, advance] of Object.entries(ADVANCE_TABLES[file])) expect([letter, bundled.advance(letter)]).toEqual([letter, advance]);
+  });
 
-  it("has the advance of each letter as the bundled font has it", () => {
-    expect(font.unitsPerEm).toBe(1000);
-    for (const [letter, advance] of Object.entries(GEIST_REGULAR_ADVANCES)) expect([letter, font.advance(letter)]).toEqual([letter, advance]);
+  it("measures a role in a font of a table with its tracking, and a role in another font as too wide", () => {
+    const unit = TYPE_ROLES[PRINTED_ROLES.unit];
+    expect(unit.font).toBe("Geist-Medium");
+    expect(roleTextWidth("mm", PRINTED_ROLES.unit)).toBeCloseTo(((2 * ADVANCE_TABLES["Geist-Medium.ttf"].m) / 1000) * unit.size * 1.02, 6);
+    expect(roleTextWidth("Ab", PRINTED_ROLES.heading)).toBe(Infinity);
   });
 
   it("holds every printable ASCII letter, and counts a letter it does not hold as one em", () => {

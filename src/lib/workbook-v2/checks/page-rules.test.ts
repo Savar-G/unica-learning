@@ -97,7 +97,7 @@ describe("a page that breaks a rule", () => {
     ["a heading at the bottom", (p) => { const g = find(p, "heading"); g.rect = { ...g.rect, y: 668 }; }, /the heading must be above/],
     ["an empty instruction", (p) => { p.instruction = " "; sayInstead(find(p, "instruction"), " "); }, /the instruction must contain text in "instruction" at/],
     ["no instruction", (p) => remove(p, "instruction"), /there must be one instruction, not 0/],
-    ["a long instruction", (p) => { p.instruction = "x".repeat(61); sayInstead(find(p, "instruction"), p.instruction); }, /the instruction has 61 characters and the limit is 60/],
+    ["a long instruction", (p) => { p.instruction = "x".repeat(81); sayInstead(find(p, "instruction"), p.instruction); }, /the instruction has 81 characters and the limit is 80/],
     ["an instruction on two lines", (p) => { const g = find(p, "instruction"); g.rect = { ...g.rect, h: 26 }; }, /the instruction must be one line/],
     ["an instruction below a question", (p) => { const g = find(p, "instruction"); g.rect = { ...g.rect, y: 670 }; }, /the instruction must be above/],
     ["no footer", (p) => remove(p, "footer"), /there must be one footer, not 0/],
@@ -490,7 +490,7 @@ describe("a word problem", () => {
   });
 
   it.each<[string, 5 | 6, (page: PageModel, items: GoodBook["items"]) => unknown, RegExp]>([
-    ["a work area that is too low", 5, (p) => { const w = named(p, "work-1"); w.rect = { ...w.rect, h: 80 }; }, /^Page 385: "work-1" is 240\.9 by 80 points and needs 220 by 88\.$/m],
+    ["a work area that is too low", 5, (p) => { const w = named(p, "work-1"); w.rect = { ...w.rect, h: 80 }; }, /^Page 385: "work-1" is 229\.39 by 80 points and needs 220 by 88\.$/m],
     ["a work area that is too narrow", 6, (p) => { const w = named(p, "work-2"); w.rect = { ...w.rect, w: 200 }; }, /^Page 386: "work-2" is 200 by 88 points and needs 220 by 88\.$/m],
     ["no work area", 5, (p) => { p.regions = p.regions.filter((r) => !r.id.endsWith("/work-1")); }, /^Page 385: question 1 has no "work" rectangle\.$/m],
     ["a work area that starts in the text", 5, (p) => { const w = named(p, "work-1"); w.rect = { ...w.rect, y: w.rect.y - 10 }; }, /"question-1" and "work-1" overlap[^]*"work-1" is not below the text of its question/],
@@ -498,7 +498,7 @@ describe("a word problem", () => {
     ["ink in the work area itself", 5, (p) => { const w = named(p, "work-1"); w.ink = [{ kind: "fill", rect: { ...w.rect, w: 2, h: 2 }, color: "black" }]; }, /"work-1" must be empty/],
     ["a work area in the reach of the answer area", 5, (p) => { const w = named(p, "work-1"); w.rect = { ...w.rect, w: 250 }; }, /"work-1" enters the reach "reach-1"/],
     ["a second column of answer areas", 6, (p) => { for (const name of ["answer-2", "reach-2"]) move(named(p, name), -30, 0); }, /there are 2 answer columns and the limit is 1/],
-    ["a unit in another place", 5, (p) => { const u = unitOf(p); u.rect = { ...u.rect, y: u.rect.y + 6 }; }, /^Page 385: question 1 must print "muffins" at \(486, 219\.5, 68 by 51\)\.$/m],
+    ["a unit in another place", 5, (p) => { const u = unitOf(p); u.rect = { ...u.rect, y: u.rect.y + 6 }; }, /^Page 385: question 1 must print "muffins" at \(474\.49, 219\.5, 79\.51 by 51\)\.$/m],
     ["a unit that is not the unit of the face", 5, (p) => { unitOf(p).text = "boxes"; }, /question 1 prints ".*boxes" and must print ".*muffins"/],
     ["an empty unit", 5, (p, items) => { story(items).unit = " "; unitOf(p).text = " "; }, /^Page 385: question 1 has an empty unit\.$/m],
     ["no text", 5, (p, items) => { story(items).tokens = []; flowOf(p).tokens = []; }, /"question-1" has flow text with no token[^]*question 1 has no text/],
@@ -755,7 +755,7 @@ describe("the answer-box test and the worked example", () => {
     expect(open.pages.flatMap((p) => checkPage(p, open.items))).toEqual([]);
   });
 
-  const CAPTION = /"example" at .* must print first its border with round corners and the caption "Solution" \(role "example-caption", left, 16.25 points inside its left side\)/;
+  const CAPTION = /"example" at .* must print first its border with round corners and its caption \(role "example-caption", left, 16.25 points inside its left side\)/;
   it.each<[string, (panel: Region, page: PageModel) => PageModel | void, RegExp]>([
     ["is missing on an example sheet", (panel, page) => ({ ...page, regions: page.regions.filter((r) => r !== panel) }), /a page of the template "example-columns-2x3" must have one example, not 0/],
     ["stands on a sheet with no example", (_panel, page) => ({ ...page, template: "columns-2x4" }), /a page of the template "columns-2x4" must have no example, not 1/],
@@ -768,11 +768,11 @@ describe("the answer-box test and the worked example", () => {
     ["has a caption in another role on the right", (panel) => recaption(panel, { role: "small-label", align: "right" }), CAPTION],
     ["has a caption in the role of a step label", (panel) => recaption(panel, { role: "example-label" }), CAPTION],
     ["has its caption lower in the box", (panel) => { const caption = panel.ink[1]; recaption(panel, { rect: { ...caption.rect, y: caption.rect.y + 10 } }); }, CAPTION],
-    ["has another caption", (panel) => recaption(panel, { text: "[Sol]" }), CAPTION],
+    ["has an empty caption", (panel) => recaption(panel, { text: "" }), CAPTION],
     ["has no border", (panel) => { panel.ink = panel.ink.slice(1); }, CAPTION],
     ["prints its caption before its border", (panel) => { panel.ink = [panel.ink[1], panel.ink[0], ...panel.ink.slice(2)]; }, CAPTION],
     ["has square corners", (panel) => { panel.ink = panel.ink.map((i, at) => (at === 0 && i.kind === "outline" ? { ...i, radius: undefined } : i)); }, CAPTION],
-    ["has round corners of the note", (panel) => { panel.ink = panel.ink.map((i, at) => (at === 0 && i.kind === "outline" ? { ...i, radius: 4.5 } : i)); }, /"example" has a round corner, and only a note and a worked example have them/],
+    ["has round corners of the note", (panel) => { panel.ink = panel.ink.map((i, at) => (at === 0 && i.kind === "outline" ? { ...i, radius: 4.5 } : i)); }, /"example" has a round corner, and only a note, a worked example and an answer box have them/],
   ])("a worked example that %s is a problem", (_name, change, wanted) => expect(examplePage(change)).toMatch(wanted));
 });
 
@@ -790,14 +790,14 @@ describe("the note of a side", () => {
   const repaint = (note: Region, change: Partial<Extract<Ink, { kind: "fill" }>>) => {
     note.ink = note.ink.map((i, at): Ink => (at === 0 && i.kind === "fill" ? { ...i, ...change } : i));
   };
-  const PANEL = /"note" at .* must print its grey panel with round corners and its words after "Note:" only/;
+  const PANEL = /"note" at .* must print its grey panel with round corners and its words after "Note:", then only its worked pair/;
 
   it("breaks no rule", () => expect(notePage()).toEqual(""));
 
   it.each<[string, (note: Region, page: PageModel) => PageModel | void, RegExp]>([
     ["is black", (note) => repaint(note, { color: "black" }), PANEL],
     ["has square corners", (note) => repaint(note, { radius: undefined }), PANEL],
-    ["has the corners of a worked example", (note) => repaint(note, { radius: 2.25 }), /"note" .*has a round corner, and only a note and a worked example have them/],
+    ["has the corners of a worked example", (note) => repaint(note, { radius: 2.25 }), /"note" .*has a round corner, and only a note, a worked example and an answer box have them/],
     ["has no lead", (note) => { note.ink = note.ink.map((i): Ink => (i.kind === "flow" ? { ...i, tokens: i.tokens.slice(1) } : i)); }, PANEL],
     ["prints more than its panel and words", (note) => { note.ink = [...note.ink, { ...note.ink[0] }]; }, PANEL],
     ["is 30 points high", (note) => { note.rect = { ...note.rect, h: 30 }; note.ink = note.ink.map((i): Ink => ({ ...i, rect: { ...i.rect, h: Math.min(i.rect.h, 30) } })); }, /"note" at .* must be 39 points high/],

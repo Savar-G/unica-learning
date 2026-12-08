@@ -227,7 +227,7 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       if (!plan.ok) throw new Error(plan.problems.join("\n"));
       const pages = [plan.pages[0], exampleSheetBook().pages[0]];
       const radii = pages.flatMap((page) => page.regions).flatMap((r) => r.ink).flatMap((ink) => ("radius" in ink && ink.radius ? [ink.radius] : []));
-      expect([...new Set(radii)].sort()).toEqual([2.25, 4.5]);
+      expect([...new Set(radii)].sort()).toEqual([2.25, 3, 4.5]);
       // (Each page alone: both come from one sheet and share the names of their regions.)
       for (const page of pages) {
         const out = await (await realRenderer()).render([page]);

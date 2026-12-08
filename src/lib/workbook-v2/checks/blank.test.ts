@@ -45,8 +45,9 @@ describe("a black square of one point", () => {
   const qr = named(front, "qr").rect;
   it.each<[string, PageModel, Rect, string]>([
     ["in an answer area", front, square(x + w / 2, y + h / 2), '"answer-1"'],
-    ["in an answer area, at its border", front, square(x + PRINT_RULES.answer.outline / 2, y + PRINT_RULES.answer.outline / 2), '"answer-1"'],
-    ["in an answer area, at the other corner", front, square(x + w - PRINT_RULES.answer.outline / 2 - 1, y + h - PRINT_RULES.answer.outline / 2 - 1), '"answer-1"'],
+    // A round corner curves inside the lines of its sides: the square of its radius at each corner may hold ink.
+    ["in an answer area, at its border", front, square(x + PRINT_RULES.answer.radius + PRINT_RULES.answer.outline, y + PRINT_RULES.answer.outline / 2), '"answer-1"'],
+    ["in an answer area, at the other corner", front, square(x + w - PRINT_RULES.answer.radius - PRINT_RULES.answer.outline - 1, y + h - PRINT_RULES.answer.outline / 2 - 1), '"answer-1"'],
     ["in a reach, on the left", front, square(reach.x, y + 5), '"reach-1"'],
     ["in a reach, on the right", front, square(reach.x + reach.w - 1, y + 5), '"reach-1"'],
     ["in a reach, beside the border of the answer area", front, square(x + w + PRINT_RULES.answer.outline / 2, y + 5), '"reach-1"'],
@@ -56,7 +57,7 @@ describe("a black square of one point", () => {
     ["in the work area of a word problem", invented[4], middle(named(invented[4], "work-1").rect), '"work-1"'],
     ["in the work area of a word problem, right below its text", invented[5], square(named(invented[5], "work-3").rect.x + 2, named(invented[5], "work-3").rect.y), '"work-3"'],
     ["in the answer area of a word problem", invented[4], middle(named(invented[4], "answer-2").rect), '"answer-2"'],
-    ["between the work and the reach of a word problem", invented[4], square(named(invented[4], "work-1").rect.x + 242.5, named(invented[4], "work-1").rect.y + 50), '"question-1"'],
+    ["between the work and the reach of a word problem", invented[4], square(named(invented[4], "work-1").rect.x + named(invented[4], "work-1").rect.w + 1.6, named(invented[4], "work-1").rect.y + 50), '"question-1"'],
     ["in the spine zone of a front page", front, square(40, 400), "the spine zone"],
     ["at the inner edge of the spine zone", front, square(111, 400), "the spine zone"],
     ["in the spine zone of a back page", back, square(612 - 111, 400), "the spine zone"],

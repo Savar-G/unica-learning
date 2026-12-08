@@ -17,14 +17,13 @@ import { fractionExpression } from "../shapes/expression-shapes";
 import { expressionFace } from "../shapes/fraction";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { drawPage, paint, toColourPng, toPng } from "../testing/raster";
-import { stackOf } from "../testing/sample";
+import { exampleSheetInput, stackOf } from "../testing/sample";
 import { quickRenderer, skipTypstTests, testAssets } from "../testing/typst";
 import { BANK_SEEDS, checkBank, FIGURE_SAMPLE_SEEDS } from "./check-bank";
 import { capacityOf, contentOf, freezeBank, FULL_LEVEL, UNSEEN_ATTEMPTS } from "./freeze-bank";
 import { validateSnapshot } from "../bank/snapshot";
 import { eachDigit, storyCombos } from "./story-combos";
 import { buildBook, PART_OF_BOOK, planBook } from "./build-book";
-import { checkDrawing } from "../checks/drawn";
 import inventedDraft from "../fixtures/draft-invented-topic.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import { canonicalJson, sha256 } from "../hash";
@@ -121,6 +120,44 @@ describe("a good bank", () => {
 
   it("gives the same report for the same bank", async () => {
     expect(await checkBank(snapshotWith(), fakeRenderer(), FEW)).toEqual(await checkBank(snapshotWith(), fakeRenderer(), FEW));
+  });
+});
+/** An invented worked pair for the note of a side: the same sum as an addition and as a multiplication. */
+const PAIR = [
+  { caption: "(Addition)", top: "23", sign: "+", bottom: "23", result: "46" },
+  { caption: "(Multiplication)", top: "23", sign: "×", bottom: "2", result: "46" },
+];
+/** The example level with 6 questions and a note with a worked pair on its front: its template has 8 places. */
+const pairSnapshot = () => {
+  const snapshot = structuredClone(rawSnapshot);
+  for (const row of snapshot.sheets[0].front.rows) row.items = 3;
+  Object.assign(snapshot.sheets[0].front, { note: { text: "Two times a number is that number added to itself.", pair: PAIR } });
+  return snapshot;
+};
+
+describe("a side with fewer questions than places, and a note", () => {
+  it("draws the note under its own rows, and leaves it out of the drawing of a question at every place", async () => {
+    // The tall panel of a worked pair does not fit under 8 stacks, but the side prints 6: the note stands under them.
+    const renderer = fakeRenderer();
+    const report = await checkBank(pairSnapshot(), renderer, { seeds: 1 });
+    expect(report.problems).toEqual([]);
+    const fronts = pagesOf(renderer.drawn.render).filter((p) => p.side === "front");
+    const count = (p: PageModel, role: string) => p.regions.filter((r) => r.role === role).length;
+    expect(fronts.filter((p) => count(p, "slot") === 8).every((p) => count(p, "note") === 0)).toBe(true);
+    // The drawing with the note has the 6 questions that the side prints, under the 8 slots of its template.
+    const questions = (p: PageModel) => new Set(p.regions.map((r) => r.item).filter(Boolean)).size;
+    expect(fronts.filter((p) => count(p, "note") === 1).map(questions)).toEqual([6, 6]);
+  });
+
+  it("still puts the note in the drawing at every place when the side fills every place", async () => {
+    // A side of 8 stacks prints its note under the last place of the template: that drawing is the page of the side, and its
+    // note does not fit above the QR code there. Each row of the front is refused with it, on both sides of the drawing.
+    const full = structuredClone(rawSnapshot);
+    Object.assign(full.sheets[0].front, { note: { text: "Write the carry above the tens." } });
+    const { problems } = await checkBank(full, fakeRenderer(), { seeds: 1 });
+    for (const row of ["no-carry", "one-carry"]) {
+      expect(problems.filter((p) => p.includes(`front side, row "${row}"`) && /"note" .* must be above the QR code/.test(p))).toHaveLength(2);
+    }
   });
 });
 
@@ -547,6 +584,25 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(built.status === "built" ? [] : built.problems).toEqual([]);
   });
 
+  it("finds the ink of carry places, carry boxes and a worked pair, each fill under its own border and rule", async () => {
+    // Before engine s30, a fill was only drawn when no other ink but text stood on it: the grey border of a carry place and
+    // the rule of a stack of a worked pair made the image check say that its fill had no ink.
+    const input = exampleSheetInput();
+    const snapshot = input.snapshot as typeof rawSnapshot;
+    const front = snapshot.sheets[0].front as { rows: { limits: unknown }[]; method?: string };
+    for (const row of front.rows) row.limits = structuredClone(snapshot.sheets[0].front.rows[1].limits);
+    front.method = "Multiply the ones, then the tens, and add the carry.";
+    for (const row of snapshot.sheets[0].back.rows) row.items = 3;
+    Object.assign(snapshot.sheets[0].back, { note: { text: "Two times a number is that number added to itself.", pair: PAIR } });
+    const real = await typst();
+    const drawn: PageModel[] = [];
+    const renderer: Renderer = { ...real, render: (p) => { drawn.push(...p); return real.render(p); }, images: (p) => { drawn.push(...p); return real.images(p); }, report: (p) => real.report(p) };
+    expect((await checkBank(snapshot, renderer, { seeds: 0 })).problems).toEqual([]);
+    const fills = (role: string) => drawn.flatMap((p) => p.regions.filter((r) => r.role === role).flatMap((r) => r.ink.filter((i) => i.kind === "fill")));
+    expect(fills("carry").length).toBeGreaterThan(0);
+    expect(fills("note").some((i) => i.color === "black")).toBe(true);
+  });
+
   it("a level with the fifteen templates of the example levels has no problem", async () => {
     const snapshot = allTemplates();
     expect(new Set(snapshot.sheets.flatMap((s) => [s.front.template, s.back.template])).size).toBe(15);
@@ -555,7 +611,8 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(checked).toMatchObject({ sheets: 8, rows: 16, questions: expect.any(Number) });
   });
 
-  it("a text that is too wide is found: an instruction, a title, and a number that no seed prints but the limits admit", async () => {
+  it("a text that is too wide is found: a title, and a number that no seed prints but the limits admit", async () => {
+    // (An instruction wider than the content is refused when the snapshot is read: snapshot.test.ts.)
     // Geist Mono gives each digit 0.6 of the size: "5" fits a cell of 15 points and "20" does not. The cells stay side by side,
     // up to the area.
     const templates = templateWith("facts-2x10", (p) => {
@@ -568,15 +625,13 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
       }
     });
     const snapshot = snapshotWith((s) => {
-      const { front, back } = s.sheets[0];
+      const { front } = s.sheets[0];
       Object.assign(front, { template: "facts-2x10", rows: [{ id: "facts", shape: "fact.add", items: 1, limits: { tables: [5, 20], second: { min: 0, max: 0 }, result: { min: 0, max: 20 }, order: "mixed" } }] });
-      back.instruction = "W".repeat(58);
       s.topics[0].title = "W".repeat(44);
     });
     const problems = (await checkBank(snapshot, await typst(), { seeds: 0, templates })).problems.join("\n");
     expect(problems).toMatch(/^Sheet "column-multiplication-1", front side, row "facts": the text "20" of "question-1" of the front side is \d+(\.\d+)? points wide and its place is 15\.$/m);
     expect(problems).not.toMatch(/the text "5" of "question-1"/);
-    expect(problems).toMatch(new RegExp(`^Sheet "column-multiplication-1", back side, row "${BACK_ROW}": Page 381: the text "${"W".repeat(58)}" of "instruction" is \\d+\\.\\d+ points wide and its place is 442\\.$`, "m"));
     expect(problems).toMatch(new RegExp(`^Sheet "column-multiplication-1", front side, row "facts": Page 382: the text "${"W".repeat(44)}" of "heading" is \\d+\\.\\d+ points wide and its place is 397\\.75\\.$`, "m"));
   });
 
@@ -627,13 +682,12 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(drawnTexts.filter((t) => t.includes("½") && t !== "½")).toEqual([]);
   });
 
-  it("finds a unit that its place below the answer area cannot hold", async () => {
+  it("refuses a unit too wide to stand right of its answer box, even with the box moved left", () => {
     const snapshot = storyLevel(["ribbon-cut"], ["ribbon-cut"], (s) => { s.regionPacks[0].units.length.many = "extraordinarily long, thin centimetres"; });
     const book = { bookId: "long-unit", childId: "child", sheets: [{ sheetId: "story-problems-1", attempt: 1, qr: { front: "long-unit-front", back: "long-unit-back" } }] };
     const plan = planBook({ snapshot, book });
-    if (!plan.ok) throw new Error(plan.problems.join("\n"));
-    const problems = checkDrawing(plan.pages, plan.items, await (await typst()).render(plan.pages)).join("\n");
-    expect(problems).toMatch(/^Page 385: the text "extraordinarily long, thin centimetres" of "question-1" is \d+\.\d+ points wide and its place is 160\.$/m);
+    expect(plan.ok).toBe(false);
+    expect(plan.ok ? "" : plan.problems.join("\n")).toMatch(/has the unit "extraordinarily long, thin centimetres", which is too wide to stand right of its answer box\.$/m);
   });
 
   it("ink that a drawing puts past the slot of a question is found in the page and in the question that is drawn alone", async () => {

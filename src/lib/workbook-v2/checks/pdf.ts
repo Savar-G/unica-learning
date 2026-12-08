@@ -32,7 +32,7 @@ const same = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w,
 /** What a page must draw: the shapes of the model, and the texts where the typesetter reports them. */
 type Wanted =
   | { kind: "fill"; rect: Rect; grey: number; radius: number }
-  | { kind: "outline"; rect: Rect; width: number; radius: number }
+  | { kind: "outline"; rect: Rect; grey: number; width: number; radius: number }
   | { kind: "text"; drawn: DrawnText; role: TypeRoleName }
   | { kind: "math"; drawn: DrawnText; notation: Notation; role: TypeRoleName; style: MathStyle };
 type Shown = { kind: "fill"; rect: Rect; radius: number } | { kind: "outline"; rect: Rect; width: number; radius: number } | { kind: "text"; x: number; y: number; text: string; family: string; size: number; weight: number };
@@ -42,18 +42,17 @@ function shownText({ start, text }: DrawnText, role: TypeRoleName): Shown {
   const style = isTypeRole(role) ? { size: TYPE_ROLES[role].size, ...FONTS[TYPE_ROLES[role].font] } : { size: Number.NaN, family: role, weight: Number.NaN };
   return { kind: "text", x: start.x, y: start.y, text, ...style };
 }
-const shownWanted = (wanted: Exclude<Wanted, { kind: "math" }>): Shown => (wanted.kind === "text" ? shownText(wanted.drawn, wanted.role) : wanted.kind === "fill" ? { kind: "fill", rect: wanted.rect, radius: wanted.radius } : wanted);
-/** The grey of an ink colour as the PDF writes it, from 0 (black) to 1 (paper). Only black and the graph grey exist. */
+const shownWanted = (wanted: Exclude<Wanted, { kind: "math" }>): Shown => (wanted.kind === "text" ? shownText(wanted.drawn, wanted.role) : wanted.kind === "fill" ? { kind: "fill", rect: wanted.rect, radius: wanted.radius } : { kind: "outline", rect: wanted.rect, width: wanted.width, radius: wanted.radius });
+/** The grey of an ink colour as the PDF writes it, from 0 (black) to 1 (paper). */
 const pdfGrey = (color: string) => (INK_GREYS[color] ?? Number.NaN) / 255;
 /** The model gives the outer radius of an outline; the PDF draws the middle of its line, half its width further in. */
 const shownInk = (ink: Exclude<PdfInk, { kind: "line" }>): Shown => {
   if (ink.kind === "text") return { ...ink, ...(FONTS[ink.font] ?? { family: ink.font, weight: Number.NaN }) };
   return ink.kind === "outline" && ink.radius > 0 ? { ...ink, radius: ink.radius + ink.width / 2 } : ink;
 };
-/** The grey that an ink must have: the one of its role for a text or notation, the one of its colour for a fill, and black for an outline. */
+/** The grey that an ink must have: the one of its role for a text or notation, and the one of its colour for a fill or an outline. */
 const greyOf = (wanted: Wanted): number => {
-  if (wanted.kind === "fill") return wanted.grey;
-  if (wanted.kind === "outline") return BLACK;
+  if (wanted.kind === "fill" || wanted.kind === "outline") return wanted.grey;
   return isTypeRole(wanted.role) ? TEXT_INKS[TYPE_ROLES[wanted.role].ink] / 255 : Number.NaN;
 };
 
@@ -143,7 +142,7 @@ function wantedInk(pages: readonly PageModel[], { texts, flows, maths }: PlacedT
   for (const { ink, drawn } of texts) reported.set(ink, [{ kind: "text", drawn, role: ink.role }]);
   for (const { ink, pieces } of flows) reported.set(ink, pieces.map(({ token, drawn }): Wanted => (token.notation ? { kind: "math", drawn, notation: token.notation, role: ink.role, style: TEXT } : { kind: "text", drawn, role: token.role ?? ink.role })));
   for (const { ink, drawn } of maths) reported.set(ink, [{ kind: "math", drawn, notation: ink.notation, role: ink.role, style: DISPLAY }]);
-  return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color), radius: ink.radius ?? 0 }] : ink.kind === "outline" ? [{ kind: "outline", rect: ink.rect, width: ink.width, radius: ink.radius ?? 0 }] : reported.get(ink) ?? [])));
+  return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color), radius: ink.radius ?? 0 }] : ink.kind === "outline" ? [{ kind: "outline", rect: ink.rect, grey: pdfGrey(ink.color), width: ink.width, radius: ink.radius ?? 0 }] : reported.get(ink) ?? [])));
 }
 
 /** Where the PDF is not what the model says, in plain words. `placed` is what the typesetter reports of its texts. */

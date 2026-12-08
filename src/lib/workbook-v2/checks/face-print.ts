@@ -176,14 +176,13 @@ const STORY = PRINT_RULES.story;
 
 /**
  * The flow text across the top of the question, and the unit `unit.gap` right of the answer box, `unit.drop` below its
- * middle (Word-final). A unit of more than `unit.characters` characters stands below the reach, aligned with the box.
+ * middle (Word-final), whatever its length: a wide unit moves the box left (story-unit.ts).
  */
 function storyPrint({ tokens, unit, blank }: StoryFace, areas: ReadonlyMap<string, Area>, question: Rect): Print[] {
   const area = areas.get(blank);
   if (!area) return [];
-  const { answer, reach } = area;
+  const { answer } = area;
   const unitPrint = (value: string): Print => {
-    if ([...value].length > STORY.unit.characters) return text(value, ROLE.unit, answer.x, bottom(reach) + 2, right(question) - answer.x, 16, "left");
     const left = right(answer) + STORY.unit.gap;
     return text(value, ROLE.unit, left, answer.y + STORY.unit.drop, right(question) - left, answer.h, "left");
   };

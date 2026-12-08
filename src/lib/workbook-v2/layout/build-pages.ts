@@ -1,14 +1,16 @@
 // Puts the content of a sheet into its template rectangles. Type roles set the pitch of stack digits.
-import type { SnapshotSheet } from "../bank/snapshot";
+import type { PairStack, SnapshotSheet } from "../bank/snapshot";
 import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, TIME_FIELD, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
-import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, tokenRole, type TypeRoleName } from "../type-roles";
+import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, TYPE_ROLES, tokenRole, type TypeRoleName } from "../type-roles";
 import { ownCopy } from "./copies";
-import { exampleInk, workedExample } from "./example";
+import { exampleInk, workedExample, type Worked } from "./example";
 import { qrSquares } from "./qr";
-import { cellsFor, headingTexts, placeProblem, sidePlaces, tokensOf, unitBeside, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
+import { carryPlaceOf } from "./carry-place";
+import { cellsFor, headingTexts, onBaseline, placeProblem, sidePlaces, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
 import { placeForFace } from "./fraction-places";
 import { lineGraphOf } from "../line-graph";
 import { graphInk } from "./graph-ink";
+import { roleTextWidth } from "./text-width";
 
 export interface PlannedSheet {
   sheet: SnapshotSheet;
@@ -47,7 +49,7 @@ export type LaidOut = Pick<BookItem, "id" | "number" | "face" | "answer"> & Part
 type MakeRegion = ((role: RegionRole, rect: Rect, ink?: Ink[], part?: string | null) => Region) & { boxed?: boolean };
 
 const areaRegions = (make: MakeRegion, { answer, reach }: AnswerArea, part: string): Region[] => [
-  make("answer", answer, make.boxed === false ? [] : [{ kind: "outline", rect: answer, color: BLACK, width: PRINT_RULES.answer.outline }], part),
+  make("answer", answer, make.boxed === false ? [] : [{ kind: "outline", rect: answer, color: BLACK, width: PRINT_RULES.answer.outline, radius: PRINT_RULES.answer.radius }], part),
   make("reach", reach, [], part),
 ];
 
@@ -154,16 +156,13 @@ function figureRegions(make: MakeRegion, place: FigurePlace, { face, answer }: L
   ];
 }
 
-/**
- * The flow text of a word problem and the unit right of its answer area, or below its reach when the unit is long; the work
- * area below the text is empty.
- */
+/** The flow text of a word problem and the unit right of its answer area; the work area below the text is empty. */
 function storyRegions(make: MakeRegion, place: StoryPlace, { face }: LaidOut): Region[] {
   if (face.kind !== "story") throw new Error("a word problem has flow text");
   return [
     make("question", place.question, [
       { kind: "flow", rect: place.flow, role: ROLE.story, tokens: face.tokens },
-      ...(face.unit === undefined ? [] : [text(unitBeside(face.unit) ? place.unit : place.longUnit, face.unit, ROLE.unit, "left")]),
+      ...(face.unit === undefined ? [] : [text(place.unit, face.unit, ROLE.unit, "left")]),
     ]),
     ...areaRegions(make, place, face.blank),
     make("work", place.work),
@@ -212,18 +211,80 @@ function timeLogOf(frame: PageFrame, id: string): { region: Region; capture: Cap
 }
 
 const NOTE = PRINT_RULES.note;
+const PAIR = NOTE.pair;
+const roleSize = (role: TypeRoleName) => TYPE_ROLES[role].size;
+/** The digits of an example stack stand this far apart: the advance of a digit of its role and its digit tracking. */
+const exampleRole = TYPE_ROLES[ROLE.exampleMaths];
+const PAIR_PITCH = 0.6 * exampleRole.size + (exampleRole.digitTracking ?? exampleRole.tracking);
+const PAIR_DIGIT_H = 20;
+/** The baseline of the "=" between the stacks of a pair: its bars stand in the middle of the two lines of numbers. */
+const PAIR_EQUALS = 76;
 
-/** The grey panel of a note with round corners, and its text in the middle of its height: the bold "Note:", then the words. */
-export function noteInk(rect: Rect, words: string): Ink[] {
-  const inside = { x: rect.x + NOTE.pad, y: rect.y + 2, w: rect.w - 2 * NOTE.pad, h: rect.h - 4 };
+/** One stack of a worked pair at `x`: its caption, its numbers with the sign, the rule, and the result in bold. */
+function pairStackInk(rect: Rect, x: number, { caption, top, sign, bottom, result }: PairStack): Ink[] {
+  const ones = x + PAIR.w - PAIR.ones;
+  const line = (value: string, baseline: number, role: TypeRoleName): Ink[] => [...value].map((digit, i) =>
+    text(onBaseline(ones - (value.length - 1 - i) * PAIR_PITCH - PAIR_PITCH / 2, rect.y + baseline, PAIR_PITCH, PAIR_DIGIT_H, roleSize(role)), digit, role, "center"));
+  const room = PAIR.w + PAIR.between - 4;
   return [
-    { kind: "fill", rect, color: "note-grey", radius: NOTE.radius },
-    { kind: "flow", rect: inside, role: ROLE.note, tokens: [{ ...wordToken(NOTE.lead), role: ROLE.noteLead }, ...words.split(/\s+/).filter(Boolean).map(wordToken)], middle: true },
+    text(onBaseline(x + PAIR.w / 2 - room / 2, rect.y + PAIR.caption, room, 16, roleSize(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "center"),
+    ...line(top, PAIR.top, ROLE.exampleMaths),
+    text(onBaseline(x + PAIR.sign, rect.y + PAIR.bottom, 12, PAIR_DIGIT_H, roleSize(ROLE.exampleMaths)), sign, ROLE.exampleMaths, "left"),
+    ...line(bottom, PAIR.bottom, ROLE.exampleMaths),
+    fill({ x, y: rect.y + PAIR.rule, w: PAIR.w, h: PRINT_RULES.line.height }),
+    ...line(result, PAIR.result, ROLE.exampleResult),
   ];
 }
 
+/**
+ * The grey panel of a note with round corners, and its text: the bold "Note:", then the words, in the middle of its height.
+ * A note with a worked pair has its words on one line at its top, and the two stacks under them with "=" between them.
+ */
+export function noteInk(rect: Rect, words: string, pair?: readonly [PairStack, PairStack]): Ink[] {
+  const tokens = [{ ...wordToken(NOTE.lead), role: ROLE.noteLead }, ...words.split(/\s+/).filter(Boolean).map(wordToken)];
+  const panel: Ink = { kind: "fill", rect, color: "note-grey", radius: NOTE.radius };
+  if (!pair) return [panel, { kind: "flow", rect: { x: rect.x + NOTE.pad, y: rect.y + 2, w: rect.w - 2 * NOTE.pad, h: rect.h - 4 }, role: ROLE.note, tokens, middle: true }];
+  const line = TYPE_ROLES[ROLE.note].lineHeight;
+  const words1 = onBaseline(rect.x + NOTE.pad, rect.y + PAIR.words, rect.w - 2 * NOTE.pad, line, roleSize(ROLE.note));
+  const left = rect.x + (rect.w - 2 * PAIR.w - PAIR.between) / 2;
+  const equals = 0.6 * roleSize(ROLE.exampleConnector);
+  return [
+    panel,
+    { kind: "flow", rect: words1, role: ROLE.note, tokens, middle: true },
+    ...pairStackInk(rect, left, pair[0]),
+    text(onBaseline(left + PAIR.w + PAIR.between / 2 - equals / 2, rect.y + PAIR_EQUALS, equals, 20, roleSize(ROLE.exampleConnector)), "=", ROLE.exampleConnector, "center"),
+    ...pairStackInk(rect, left + PAIR.w + PAIR.between, pair[1]),
+  ];
+}
+
+/**
+ * The carry places above the first row of stacks below a worked example that carries (Carry-final): a square of the paper
+ * of a carry place with its grey border over the tens of each stack, and the label "← carry" after the first one. A page
+ * whose example makes no carry, or that has no stacks, has none.
+ */
+function carryInk(worked: Worked | null, places: readonly ItemPlace[]): Ink[] {
+  if (worked?.face.kind !== "column" || !worked.steps.some((step) => step.marks.some((m) => m.mark === "carry"))) return [];
+  const stacks = places.filter((p): p is ColumnPlace => "topCells" in p);
+  if (stacks.length === 0) return [];
+  const first = Math.min(...stacks.map((p) => p.slot.y));
+  const boxes = stacks.filter((p) => p.slot.y === first).map(carryPlaceOf).filter((box): box is Rect => box !== null);
+  const C = PRINT_RULES.carry;
+  const label = boxes[0] && { x: boxes[0].x + boxes[0].w + C.gap, y: boxes[0].y + boxes[0].h / 2 - 6, w: roleTextWidth(C.label, ROLE.exampleLabel), h: 12 };
+  return [
+    ...boxes.flatMap((box): Ink[] => [{ kind: "fill", rect: box, color: "carry-paper" }, { kind: "outline", rect: box, color: "carry-grey", width: C.outline }]),
+    ...(label ? [text(label, C.label, ROLE.exampleLabel, "left")] : []),
+  ];
+}
+
+/** The smallest rectangle that holds every ink. */
+function around(ink: readonly Ink[]): Rect {
+  const rects = ink.map((i) => i.rect);
+  const x = Math.min(...rects.map((r) => r.x)), y = Math.min(...rects.map((r) => r.y));
+  return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
+}
+
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: PlannedSheet, side: Side): PageModel | PageFailure {
-  const { template, instruction, note } = sheet[side];
+  const { template, instruction, note, method } = sheet[side];
   const { frame, places: fullPlaces, example } = template.sides[side];
   const page = side === "front" ? sheet.firstPage : sheet.firstPage + 1;
   const id = `${sheet.id}/${attempt}/${side}`;
@@ -234,7 +295,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   if (typeof squares === "string") return fail("qr", squares);
   const onSide = items.filter((item) => item.side === side);
   if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);
-  const laid = sidePlaces(template, side, onSide.length, note);
+  const laid = sidePlaces(template, side, onSide.length, note, onSide.map((item) => item.face));
   if (typeof laid.note === "string") return fail("note", laid.note);
   const { places } = laid;
   for (const [i, { number, face, answer, shape, question }] of onSide.entries()) {
@@ -249,6 +310,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   const heading = timeLog ? { ...frame.heading, w: TIME_FIELD.rect.x - PRINT_RULES.frame.gap - frame.heading.x } : frame.heading;
   const head = headingTexts(heading, sheet.topic.code, timeLog !== null);
   const worked = example ? workedExample(sheet, side, onSide) : null;
+  const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   // The rectangles come from the template; the page gets its own copy of each, so that a change to the page is not a
   // change to the template that the checks judge it by.
   return ownCopy<PageModel>({
@@ -257,9 +319,10 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
     regions: [
       region("heading", "heading", heading, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), text(head.title, sheet.topic.title, ROLE.heading, "left")]),
       region("instruction", "instruction", frame.instruction, [text(frame.instruction, instruction, ROLE.instruction, "left")]),
-      ...(example ? [region("example", "example", example, exampleInk(example, worked))] : []),
+      ...(example ? [region("example", "example", example, exampleInk(example, worked, method))] : []),
+      ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => itemRegions(places[i], item, at, !template.open)),
-      ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text))] : []),
+      ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text, note.pair))] : []),
       // A repeated sheet says its attempt after the page (#2); the first attempt prints as it always did.
       region("footer", "footer", footer, [text(footer, pageText(page, attempt), ROLE.footer, side === "front" ? "left" : "right")]),
       region("qr", "qr", frame.qr, squares),

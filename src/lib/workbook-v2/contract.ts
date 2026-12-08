@@ -7,7 +7,7 @@ import type { TypeRoleName } from "./type-roles";
 export type { Notation } from "./notation";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s29";
+export const ENGINE_VERSION = "2.0.0-s30";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -187,10 +187,12 @@ export interface BookItem {
 /**
  * Every role a printed rectangle can have. `slot` holds the other rectangles of one item; `reach` holds one of its answers.
  * `example` is the panel of the worked example on the first page of a topic: it belongs to no question and is never marked.
- * `note` is the grey panel of a note that a side of the bank has: it belongs to no question and is never marked. A page of
- * scan layout 3 has no `scan-mark`; the role stays so that a page of an older book can still be read.
+ * `note` is the grey panel of a note that a side of the bank has: it belongs to no question and is never marked. `carry`
+ * holds the carry places above the first row of stacks below a worked example that carries (Carry-final): it belongs to no
+ * question and is never marked. A page of scan layout 3 has no `scan-mark`; the role stays so that a page of an older book
+ * can still be read.
  */
-export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph", "example", "note"] as const;
+export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph", "example", "note", "carry"] as const;
 export type RegionRole = (typeof REGION_ROLES)[number];
 
 /**
@@ -209,9 +211,9 @@ export const tokenText = ({ pieces }: FlowToken): string => pieces.join("");
 /**
  * What the typesetter draws. A text is one line in the middle of the height of its rectangle; a flow is lines from its top.
  * A text has its font, size, line height and ink from its role in the type table (type-roles.ts), and from nothing else.
- * Fills and outlines have a colour of the page model (INK_GREYS: black, the grey of a graph, of a rule or of a note). Only the
- * panel of a note and the box of a worked example have round corners (`radius`, ROUND_CORNERS). Each rectangle is on the
- * page, not inside its region.
+ * Fills and outlines have a colour of the page model (INK_GREYS: black, the grey of a graph, of a rule, of a note or of a
+ * carry place). Only the panel of a note, the box of a worked example and its carry boxes, and an answer box have round
+ * corners (`radius`, ROUND_CORNERS). Each rectangle is on the page, not inside its region.
  */
 export type Ink =
   | { kind: "fill"; rect: Rect; color: string; radius?: number }
@@ -312,8 +314,11 @@ export const PRINT_RULES = {
    * its answer box (Intro-final), so the reach of a stack ends `stackTop` above the box, below the rule.
    */
   reach: { left: 7.5, right: 18, top: 9.6, bottom: 9.6, stackTop: 4.5 },
-  /** The smallest answer area: a width for each character, plus room, and never less than the minimum. Its outline is a line. */
-  answer: { perCharacter: 14.4, extra: 14.4, minWidth: 72, minHeight: 40, outline: 1 },
+  /**
+   * The smallest answer area: a width for each character, plus room, and never less than the minimum. Its outline is a line
+   * with round corners of `radius` (the approved sheets draw 4 pixels of 816).
+   */
+  answer: { perCharacter: 14.4, extra: 14.4, minWidth: 72, minHeight: 40, outline: 1, radius: 3 },
   /**
    * The smallest height of a line of work that a child writes, the smallest work area beside a stack, and below a word
    * problem: the room that a story of five lines leaves in its slot (Word-final).
@@ -355,11 +360,11 @@ export const PRINT_RULES = {
    * (Body large, 13 points: four line heights of 18.75 and a line box of 16.9, 91.9 points): the approved page is narrower
    * than the page of engine s28, so a long story of a frozen bank takes a fifth line. The answer area is `answer.x` right of
    * the slot and `answer.top` below the flow, with a reach of `answer.reach` on its right and `answer.above` above it, which
-   * ends below a fifth line of the story; the unit stands `unit.gap` right of
-   * the area with its letters `unit.drop` lower than its middle, when it has at most `unit.characters` characters. A longer
-   * unit stands below the reach of the area. The work area starts `gap` below the text.
+   * ends below a fifth line of the story; the unit stands `unit.gap` right of the area with its letters `unit.drop` lower
+   * than its middle, always: a unit wider than the room to the content edge moves the area left (story-unit.ts). The work
+   * area starts `gap` below the text.
    */
-  story: { top: 2, flow: { h: 91.9, lines: 5 }, label: 15, answer: { x: 282, top: 101.57, w: 83, h: 51, reach: 8, above: 9 }, unit: { gap: 9, drop: 2.5, characters: 9, below: 6 }, gap: 6 },
+  story: { top: 2, flow: { h: 91.9, lines: 5 }, label: 15, answer: { x: 282, top: 101.57, w: 83, h: 51, reach: 8, above: 9 }, unit: { gap: 9, drop: 2.5 }, gap: 6 },
   /**
    * The time field of the first page of a day: right of the heading on its line, `w` wide at the right content edge, with a
    * rule under it. The child writes each time in a field round a printed colon. `texts` are the printed words and colons, at
@@ -381,25 +386,39 @@ export const PRINT_RULES = {
    * answer area and the QR code; after another row it starts `after` below that row's answer areas, and the rows below it
    * move down by its height and `shift`.
    */
-  note: { h: 39, pad: 9.75, radius: 4.5, after: 28.25, shift: 14, lead: "Note:" },
+  note: {
+    h: 39, pad: 9.75, radius: 4.5, after: 28.25, shift: 14, lead: "Note:",
+    /** A note with a worked pair (Intro-final): its words on one line, then two stacks `w` wide with "=" between them and a caption above each. Baselines and rules from the top of the panel. */
+    pair: { h: 120.75, words: 16.5, caption: 36.75, top: 61.5, bottom: 81.75, rule: 87.75, result: 109.5, w: 60, sign: 4.5, ones: 7.2, between: 52.5 },
+  },
   /**
-   * The box of a worked example below the instruction, across the content width, with round corners. Its caption says
-   * "Solution"; each step of the working stands in a column with its label above it, and its line of text on the right.
+   * The box of a worked example below the instruction, across the content width, with round corners. Its caption is the
+   * method of its side, or "Solution"; each step of the working stands in a column with its label above it, and its lines
+   * of text on the right. A stack that makes a carry shows it in a white box (`carry`) above its place; a stack that adds a
+   * carry shows it as "+4" in a grey box. A line starts with its number and the place it writes in bold ("1. Ones:"); a
+   * line that a step breaks goes on under its words (`wrap`), and the last line ends `last` above the bottom of the box.
    */
   example: {
     top: 96, h: 130, radius: 2.25, outline: 1,
     caption: { text: "Solution", x: 16.25, baseline: 17.25 },
-    step: { label: 35, top: 75, bottom: 96.75, rule: 100.5, result: 123, arrow: 90, left: 15, gap: 12, sign: 2, ones: 7.9, w: 53 },
-    lines: { gap: 17.75, first: 61.5, pitch: 21, lead: 12 },
+    step: { label: 35, top: 75, bottom: 96.75, rule: 100.5, result: 123, arrow: 90, left: 15, gap: 12, sign: 2, ones: 7.9, w: 54 },
+    carry: { top: 38.25, w: 22.5, h: 18, outline: 1 },
+    lines: { gap: 17.75, first: 61.5, pitch: 21, lead: 12, wrap: 15.75, last: 8 },
     line: { question: 54, first: 82 },
   },
+  /**
+   * The carry places above the first row of stacks below a worked example that carries (Carry-final): a square of `size`
+   * over the tens of each stack, its top `above` its top line, and after the first one the label, `gap` to its right.
+   */
+  carry: { size: 18, above: 45, outline: 1, gap: 7.5, label: "← carry" },
   maxAnswerColumns: 2,
-  maxInstructionCharacters: 60,
+  /** The longest instruction that the reader takes before it measures it: it must also fit on one line of the content. */
+  maxInstructionCharacters: 80,
   maxTitleCharacters: 44,
 } as const;
 
 /** The round corners that a page may print, by the role of the region that has them. Every other rectangle is square. */
-export const ROUND_CORNERS: Readonly<Partial<Record<RegionRole, number>>> = { note: PRINT_RULES.note.radius, example: PRINT_RULES.example.radius };
+export const ROUND_CORNERS: Readonly<Partial<Record<RegionRole, number>>> = { note: PRINT_RULES.note.radius, example: PRINT_RULES.example.radius, answer: PRINT_RULES.answer.radius };
 
 /** The left content edge of a side, and its width. */
 export const contentLeft = (side: Side): number => (side === "front" ? PRINT_RULES.spineZone : PRINT_RULES.content.outer);
@@ -575,5 +594,5 @@ export function pagePixels(rect: Rect, paper: { w: number; h: number }, image: {
 }
 
 /** The characters that every bundled font holds. The typesetter prints an empty box, with no warning, for any other. */
-const PRINTABLE = /^[ -~×÷·–‘’“”°½¼¾①②→]*$/;
+const PRINTABLE = /^[ -~×÷·–‘’“”°½¼¾①②←→]*$/;
 export const isPrintable = (text: string): boolean => PRINTABLE.test(text);

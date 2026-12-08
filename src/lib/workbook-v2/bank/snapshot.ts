@@ -1,10 +1,12 @@
 // A bank snapshot: the frozen content of one level, as a file. `validateSnapshot` is the only way to get one, so every
 // other module can trust its ids, references, limits and item counts.
-import { PRINT_RULES, type Side } from "../contract";
+import { CONTENT_WIDTH, PRINT_RULES, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
 import { oversizedEquationAnswer } from "../layout/template-needs";
-import { fitProblem, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
+import { fitProblem, noteRoom, PAIR_WORDS_ROOM, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
+import { roleTextWidth } from "../layout/text-width";
+import { PRINTED_ROLES } from "../type-roles";
 import { SHAPES, type Shape, type ShapeLibrary } from "../shapes";
 import { formsOf, isRecord } from "../shapes/shape";
 import { STORY_SHAPE_ID, storyShape, type StoryLimits } from "../shapes/story";
@@ -18,12 +20,18 @@ import { readTestRows, type TestRow } from "./test-rows";
 export const SNAPSHOT_FORMAT = 1;
 
 export interface SnapshotRow { id: string; shape: Shape; limits: unknown; items: number }
+/** One stack of a worked pair: the caption above it, its two numbers and sign, and its result, which is right. */
+export interface PairStack { caption: string; top: string; sign: PairSign; bottom: string; result: string }
+export type PairSign = (typeof PAIR_SIGNS)[number];
+export const PAIR_SIGNS = ["+", "−", "×"] as const;
 /**
  * A note of a side: its words, printed after the bold "Note:" in a grey panel, after the row of questions `afterRow` (a
- * number from 1), or after the last row when it has none. A side with no note prints no panel.
+ * number from 1), or after the last row when it has none. A note with a worked `pair` (Intro-final) shows two stacks with
+ * the same result side by side under its words, and stands after the last row. A side with no note prints no panel.
  */
-export interface SnapshotNote { text: string; afterRow?: number }
-export interface SnapshotSide { instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; note?: SnapshotNote }
+export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
+/** `method` is the caption of the worked example of a side whose template has one: it says the method in one line. */
+export interface SnapshotSide { instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; note?: SnapshotNote; method?: string }
 /**
  * `buildsOn` names up to two topics earlier in the ladder that the topic builds on, by their codes ("3-4", "2-18"). The
  * bank freeze checks where they point (src/lib/workbook-v2-bank/ladder.ts); this file reads only their form. `test`
@@ -149,29 +157,105 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
   const { templates, stories } = libraries;
   const place = `${sheet}, ${side} side`;
-  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "note"]);
+  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "note", "method"]);
   if (!fields) return null;
   const note = Object.hasOwn(fields, "note") ? readNote(r, `${place}, note`, fields.note) : undefined;
+  const method = Object.hasOwn(fields, "method") ? r.text(place, fields, "method", MAX_METHOD_CHARACTERS) : undefined;
   const rowOrder = fields.rowOrder === "authored" ? "authored" : undefined;
   if (Object.hasOwn(fields, "rowOrder") && !rowOrder) r.problem(place, 'rowOrder must be "authored"');
   const instruction = r.text(place, fields, "instruction", PRINT_RULES.maxInstructionCharacters);
+  if (instruction !== null && roleTextWidth(instruction, PRINTED_ROLES.instruction) > CONTENT_WIDTH) r.problem(place, "the instruction does not fit on one line of the content");
   const template = typeof fields.template === "string" ? templates.get(fields.template) : undefined;
   if (!template) r.problem(place, `there is no template ${JSON.stringify(fields.template)}`);
   const rows = r.list(place, fields, "rows").map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
   if (!rowOrder) checkRowsRise(r, place, rows, stories);
   if (template) checkFit(r, place, side, template, rows, stories);
-  return instruction !== null && template && note !== null ? { instruction, template, rows, ...(rowOrder && { rowOrder }), ...(note && { note }) } : null;
+  if (method && template && !template.sides[side].example) r.problem(place, `the method is the caption of a worked example, and the ${side} of the template "${template.id}" has none`);
+  if (method && roleTextWidth(method, PRINTED_ROLES.exampleCaption) > METHOD_ROOM) r.problem(place, "the method does not fit on one line of the example box");
+  if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);
+  return instruction !== null && template && note !== null && method !== null
+    ? { instruction, template, rows, ...(rowOrder && { rowOrder }), ...(note && { note }), ...(method && { method }) }
+    : null;
 }
 
-/** The longest note: two lines of the note role across the narrowest panel. */
-export const MAX_NOTE_CHARACTERS = 120;
+/** The longest method, and the room of its one line: the example box less its border and the room of the caption at each side. */
+export const MAX_METHOD_CHARACTERS = 90;
+const METHOD_ROOM = CONTENT_WIDTH - PRINT_RULES.example.outline - 2 * PRINT_RULES.example.caption.x;
+/** The digits of a number of a worked pair: one to four, with no zero in front. */
+const PAIR_NUMBER = /^(?:0|[1-9]\d{0,3})$/;
+const PAIR_CAPTION_CHARACTERS = 20;
+
+const pairValue = (top: number, sign: PairSign, bottom: number): number => (sign === "+" ? top + bottom : sign === "−" ? top - bottom : top * bottom);
+
+function readPairStack(r: FieldReader, place: string, raw: unknown): PairStack | null {
+  const fields = r.object(place, raw, ["caption", "top", "sign", "bottom", "result"]);
+  if (!fields) return null;
+  const caption = r.text(place, fields, "caption", PAIR_CAPTION_CHARACTERS);
+  const numbers = (["top", "bottom", "result"] as const).map((name) => {
+    const value = fields[name];
+    if (typeof value === "string" && PAIR_NUMBER.test(value)) return value;
+    r.problem(place, `${name} must be a whole number of one to four digits, as text`);
+    return null;
+  });
+  const sign = PAIR_SIGNS.find((one) => one === fields.sign);
+  if (!sign) r.problem(place, `sign must be one of ${PAIR_SIGNS.map((one) => `"${one}"`).join(", ")}`);
+  const [top, bottom, result] = numbers;
+  if (caption === null || top === null || bottom === null || result === null || !sign) return null;
+  // A worked pair shows how to work: a wrong result would teach the mistake.
+  if (pairValue(Number(top), sign, Number(bottom)) !== Number(result)) {
+    r.problem(place, `${top} ${sign} ${bottom} is not ${result}`);
+    return null;
+  }
+  return { caption, top, sign, bottom, result };
+}
+
+function readPair(r: FieldReader, place: string, fields: Fields): readonly [PairStack, PairStack] | null {
+  const list = Array.isArray(fields.pair) ? fields.pair : null;
+  if (!list || list.length !== 2) {
+    r.problem(place, "pair must be a list of two stacks");
+    return null;
+  }
+  const [left, right] = list.map((raw, i) => readPairStack(r, `${place}, pair stack ${i + 1}`, raw));
+  if (!left || !right) return null;
+  if (left.result !== right.result) {
+    r.problem(place, `the two stacks of the pair must have one result, and they have ${left.result} and ${right.result}`);
+    return null;
+  }
+  return [left, right];
+}
+
+/**
+ * The longest note that the reader takes before it measures the words. Whether a note fits is a question of its width:
+ * its words must take two lines at most of its panel on its side (`noteLines`).
+ */
+export const MAX_NOTE_CHARACTERS = 200;
+/** The most lines of words that a note panel holds (PRINT_RULES.note.h). */
+const NOTE_LINES = 2;
+
+/** How many lines the words of a note take in `room` points, after the bold lead, each line broken at a space. */
+function noteLines(words: string, room: number): number {
+  const space = roleTextWidth(" ", PRINTED_ROLES.note);
+  let lines = 1, used = roleTextWidth(PRINT_RULES.note.lead, PRINTED_ROLES.noteLead);
+  for (const word of words.split(/\s+/).filter(Boolean)) {
+    const width = roleTextWidth(word, PRINTED_ROLES.note);
+    // A word wider than a line runs past the panel: no number of lines holds it.
+    if (width > room) return Infinity;
+    if (used + space + width <= room) used += space + width;
+    else { lines++; used = width; }
+  }
+  return lines;
+}
 
 function readNote(r: FieldReader, place: string, raw: unknown): SnapshotNote | null {
-  const fields = r.object(place, raw, ["text"], ["afterRow"]);
+  const fields = r.object(place, raw, ["text"], ["afterRow", "pair"]);
   if (!fields) return null;
   const text = r.text(place, fields, "text", MAX_NOTE_CHARACTERS);
   const afterRow = Object.hasOwn(fields, "afterRow") ? r.count(place, fields, "afterRow") : undefined;
-  return text === null || afterRow === null ? null : { text, ...(afterRow !== undefined && { afterRow }) };
+  const pair = Object.hasOwn(fields, "pair") ? readPair(r, place, fields) : undefined;
+  // The pair makes the panel tall: it stands in the room after the last row, and moves no row down.
+  if (pair && afterRow !== undefined) r.problem(place, "a note with a worked pair stands after the last row and has no afterRow");
+  if (pair && text !== null && roleTextWidth(text, PRINTED_ROLES.note) + roleTextWidth(`${PRINT_RULES.note.lead} `, PRINTED_ROLES.noteLead) > PAIR_WORDS_ROOM) r.problem(place, "the words of a note with a worked pair must fit on one line");
+  return text === null || afterRow === null || pair === null || (pair && afterRow !== undefined) ? null : { text, ...(afterRow !== undefined && { afterRow }), ...(pair && { pair }) };
 }
 
 type ReadSheet = Omit<SnapshotSheet, "topic">;

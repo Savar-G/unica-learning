@@ -1,8 +1,9 @@
-// The working of the worked example on the first page of a topic, as the approved sheet draws it (Carry-final): the caption
-// "Solution", the stack of each shown step with its label above it and an arrow between them, and one line of text for each
-// step at the right. The question is one more question of the first row of the side, from a seed of the sheet, so every
-// child sees the same example, and it is never one of the questions of the page nor shows the answer of one. A carry place and the crossing out of a
-// borrow are not drawn here (UNI-250).
+// The working of the worked example on the first page of a topic, as the approved sheet draws it (Carry-final): the method
+// of the side as its caption (or "Solution"), the stack of each shown step with its label above it and an arrow between
+// them, the carry that a stack makes or adds in a small box above its place, and the lines of each step at the right, each
+// after its number and place in bold. The question is one more question of the first row of the side, from a seed of the
+// sheet, so every child sees the same example, and it is never one of the questions of the page nor shows the answer of
+// one. The crossing out of a borrow is not drawn here (UNI-250).
 import type { SnapshotSheet } from "../bank/snapshot";
 import { answerLine, PRINT_RULES, type Answer, type Face, type Ink, type Rect, type Side, type Step } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
@@ -59,20 +60,93 @@ function writingSteps(steps: readonly Step[]): { step: Step; number: number }[] 
 /** The first steps and the last one, as many as there is room for. */
 const firstAndLast = <T>(list: readonly T[], most: number): T[] => (list.length <= most ? [...list] : [...list.slice(0, most - 1), list[list.length - 1]]);
 
-/** The room for the words of a step line that starts at `x`: from after its number to the right padding of the box. */
-const stepRoom = (box: Rect, x: number) => box.x + box.w - E.caption.x - x - E.lines.lead;
-/** Whether the words of every line fit their room. A role whose font cannot be measured counts as too wide. */
-const linesFit = (box: Rect, x: number, shown: readonly { step: Step }[]) => shown.every(({ step }) => roleTextWidth(step.text, ROLE.exampleStep) <= stepRoom(box, x));
+/** The names of the places of a stack, from the ones. A step line names the lowest place that its step writes. */
+const PLACE_NAMES = ["Ones", "Tens", "Hundreds", "Thousands"];
+/** The lowest place that a step writes a digit in, or null when it writes none. */
+const writtenPlace = (step: Step): number | null => {
+  const places = step.marks.flatMap((m) => (m.mark === "write" ? [m.place] : []));
+  return places.length === 0 ? null : Math.min(...places);
+};
+/** The bold start of a step line: "1. Ones:" when the step writes in a named place, else "1.". It is never empty. */
+function leadOf(step: Step, number: number, named: boolean): string {
+  const place = named ? writtenPlace(step) : null;
+  const name = place === null ? undefined : PLACE_NAMES[place];
+  return name ? `${number}. ${name}:` : `${number}.`;
+}
+/** The lines that a step prints: its text, broken where it has a line break. */
+const linesOfStep = (step: Step): string[] => step.text.split("\n").map((line) => line.trim()).filter(Boolean);
 
-/** The lines of text of the shown steps: "1." in bold, then the words of the step. */
-function stepLines(box: Rect, x: number, firstBaseline: number, shown: readonly { step: Step; number: number }[]): Ink[] {
-  return shown.flatMap(({ step, number }, i) => {
-    const baseline = firstBaseline + i * E.lines.pitch;
-    return [
-      text(onBaseline(x, baseline, E.lines.lead, 16, size(ROLE.exampleStepLead)), `${number}.`, ROLE.exampleStepLead, "left"),
-      text(onBaseline(x + E.lines.lead, baseline, stepRoom(box, x), 16, size(ROLE.exampleStep)), step.text, ROLE.exampleStep, "left"),
-    ];
+type Shown = { step: Step; number: number };
+
+/**
+ * Where the words of the step lines start, right of the widest bold start, and the baseline of each line: a step starts
+ * `pitch` below the step before it, and a broken line goes on `wrap` below.
+ */
+function lineLayout(x: number, shown: readonly Shown[], named: boolean) {
+  const space = roleTextWidth(" ", ROLE.exampleStep);
+  const leads = shown.map(({ step, number }) => leadOf(step, number, named));
+  const words = x + Math.max(E.lines.lead, ...leads.map((lead) => roleTextWidth(lead, ROLE.exampleStepLead) + space));
+  let baseline = E.lines.first - E.lines.pitch;
+  const placed = shown.map(({ step }, i) => {
+    baseline += E.lines.pitch;
+    const lines = linesOfStep(step).map((line, k) => ({ line, baseline: baseline + k * E.lines.wrap }));
+    baseline = lines[lines.length - 1]?.baseline ?? baseline;
+    return { lead: leads[i], first: lines[0]?.baseline ?? baseline, lines };
   });
+  return { words, placed, last: baseline };
+}
+
+/** The room for the words of a step line from `words` to the right padding of the box. */
+const wordsRoom = (box: Rect, words: number) => box.x + box.w - E.caption.x - words;
+/**
+ * Whether the lines of the shown steps fit the box: each line in its room (a role whose font cannot be measured counts
+ * as too wide), and the last line `last` above the bottom of the box.
+ */
+function linesFit(box: Rect, x: number, shown: readonly Shown[], named: boolean): boolean {
+  const { words, placed, last } = lineLayout(x, shown, named);
+  return last <= E.h - E.lines.last && placed.every(({ lines }) => lines.length > 0 && lines.every(({ line }) => roleTextWidth(line, ROLE.exampleStep) <= wordsRoom(box, words)));
+}
+
+/** The lines of text of the shown steps: the number and place in bold, then the words of the step, one line or more. */
+/** The height of the box of a step line: no more than the pitch of a wrapped line, so the boxes of two lines never meet. */
+const LINE_H = Math.min(16, E.lines.wrap);
+
+function stepLines(box: Rect, x: number, shown: readonly Shown[], named: boolean): Ink[] {
+  const { words, placed } = lineLayout(x, shown, named);
+  return placed.flatMap(({ lead, first, lines }) => [
+    text(onBaseline(x, box.y + first, words - x, LINE_H, size(ROLE.exampleStepLead)), lead, ROLE.exampleStepLead, "left"),
+    ...lines.map(({ line, baseline }) => text(onBaseline(words, box.y + baseline, wordsRoom(box, words), LINE_H, size(ROLE.exampleStep)), line, ROLE.exampleStep, "left")),
+  ]);
+}
+
+
+/**
+ * The carry box of the stack of a step: the carry that the step adds, from the step before it into the place it starts
+ * at, as "+4" in a grey box; or else the carry that the step makes, as "4" in a white box. A stack shows one at most.
+ */
+function carryOf(steps: readonly Step[], number: number): { place: number; text: string; adds: boolean } | null {
+  const step = steps[number - 1];
+  const start = writtenPlace(step);
+  const before = number > 1 ? steps[number - 2].marks.find((m) => m.mark === "carry" && m.place === start) : undefined;
+  if (before) return { place: before.place, text: `+${before.digit}`, adds: true };
+  const made = step.marks.find((m) => m.mark === "carry");
+  return made ? { place: made.place, text: made.digit, adds: false } : null;
+}
+
+/**
+ * A carry box over the place whose middle is `center`, with its digit in the middle. The print rules give the outer edge
+ * of its border, as the frame measures it; the border is drawn on the line half its width inside that edge, so that it
+ * stays clear of the step label above it.
+ */
+function carryBox(box: Rect, center: number, { text: value, adds }: { text: string; adds: boolean }): Ink[] {
+  const { w, h, top, outline } = E.carry;
+  const rect = { x: center - w / 2 + outline / 2, y: box.y + top + outline / 2, w: w - outline, h: h - outline };
+  const inside = { x: rect.x + outline / 2, y: rect.y + outline / 2, w: rect.w - outline, h: rect.h - outline };
+  return [
+    ...(adds ? [{ kind: "fill" as const, rect, color: "note-grey", radius: E.radius }] : []),
+    { kind: "outline", rect, color: adds ? "rule-grey" : "black", width: outline, radius: E.radius },
+    text(inside, value, ROLE.exampleCarry, "center"),
+  ];
 }
 
 /**
@@ -83,13 +157,18 @@ function stepLines(box: Rect, x: number, firstBaseline: number, shown: readonly 
 function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: Answer, steps: readonly Step[]): Ink[] | null {
   const writing = writingSteps(steps);
   if (writing.length === 0) return null;
-  const digits = Math.max(face.top.length, face.bottom.length, answer.parts[0]?.value.length ?? 0);
-  const width = Math.max(E.step.w, E.step.sign + 12 + digits * PITCH + 2);
+  // A stack is as wide as its widest row: the sign shares its row with the lower number only, so a long answer does not
+  // make room for the sign as well (Carry-final: a two-digit number times one digit, with three digits in its product, in a stack of 54 points).
+  const onesRoom = E.step.ones + PITCH / 2;
+  const digitsRow = Math.max(face.top.length, answer.parts[0]?.value.length ?? 0);
+  const width = Math.max(E.step.w, onesRoom + (digitsRow - 1) * PITCH + 2, E.step.sign + 12 + onesRoom + (face.bottom.length - 1) * PITCH);
   const between = E.step.gap + 0.6 * size(ROLE.exampleConnector) + E.step.gap;
-  const lines = firstAndLast(writing, MOST_LINES);
   const linesLeftOf = (stacks: number) => box.x + E.step.left + stacks * width + (stacks - 1) * between + E.lines.gap;
-  const stacks = [MOST_STACKS, 1].find((most) => linesFit(box, linesLeftOf(Math.min(most, writing.length)), lines));
-  if (stacks === undefined) return null;
+  // The most lines first (the first steps and the last one), beside two stacks or else one; then fewer lines.
+  const choices = Array.from({ length: MOST_LINES }, (_, i) => MOST_LINES - i).flatMap((most) => [MOST_STACKS, 1].map((stacks) => ({ stacks, lines: firstAndLast(writing, most) })));
+  const fits = choices.find(({ stacks, lines }) => linesFit(box, linesLeftOf(Math.min(stacks, writing.length)), lines, true));
+  if (!fits) return null;
+  const { stacks, lines } = fits;
   const shown = firstAndLast(writing, stacks);
   const ink: Ink[] = [];
   shown.forEach(({ number }, k) => {
@@ -109,30 +188,40 @@ function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: A
       // A digit of two figures is the last column written whole: its tens stand one place further left.
       [...digit].reverse().forEach((figure, i) => ink.push(text(at(place + i, box.y + E.step.result, ROLE.exampleResult), figure, ROLE.exampleResult, "center")));
     }
+    const carry = carryOf(steps, number);
+    if (carry) ink.push(...carryBox(box, ones - carry.place * PITCH, carry));
     if (k < shown.length - 1) {
       const arrowLeft = x + width + E.step.gap;
       ink.push(text(onBaseline(arrowLeft, box.y + E.step.arrow, 0.6 * size(ROLE.exampleConnector), 20, size(ROLE.exampleConnector)), ARROW, ROLE.exampleConnector, "center"));
     }
   });
-  ink.push(...stepLines(box, linesLeftOf(shown.length), box.y + E.lines.first, lines));
+  ink.push(...stepLines(box, linesLeftOf(shown.length), lines, true));
   return ink;
 }
 
-/** A question of another kind: the question with its answer, and its steps below it. */
+/** A question of another kind: the question with its answer, and its steps below it, each on its own line. */
 function lineInk(box: Rect, { face, answer, steps }: Worked): Ink[] {
   const left = box.x + E.step.left;
   const shown = firstAndLast(steps.slice(0, -1).map((step, i) => ({ step, number: i + 1 })), MOST_LINES);
+  const { words, placed } = lineLayout(left, shown, false);
+  const down = E.line.first - E.lines.first;
   return [
     text(onBaseline(left, box.y + E.line.question, box.w - 2 * E.step.left, DIGIT_H, size(ROLE.exampleMaths)), questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1"), ROLE.exampleMaths, "left"),
-    ...stepLines(box, left, box.y + E.line.first, shown),
+    ...placed.flatMap(({ lead, first, lines }) => [
+      text(onBaseline(left, box.y + down + first, words - left, 16, size(ROLE.exampleStepLead)), lead, ROLE.exampleStepLead, "left"),
+      ...lines.map(({ line, baseline }) => text(onBaseline(words, box.y + down + baseline, wordsRoom(box, words), 16, size(ROLE.exampleStep)), line, ROLE.exampleStep, "left")),
+    ]),
   ];
 }
 
-/** The box of a worked example: its round border, its caption, and the working of its question when it has one. */
-export function exampleInk(box: Rect, worked: Worked | null): Ink[] {
+/**
+ * The box of a worked example: its round border, its caption (the method of the side, or "Solution"), and the working of
+ * its question when it has one.
+ */
+export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text): Ink[] {
   const ink: Ink[] = [
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },
-    text(onBaseline(box.x + E.caption.x, box.y + E.caption.baseline, box.w - 2 * E.caption.x, 16, size(ROLE.exampleCaption)), E.caption.text, ROLE.exampleCaption, "left"),
+    text(onBaseline(box.x + E.caption.x, box.y + E.caption.baseline, box.w - 2 * E.caption.x, 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
   ];
   if (!worked) return ink;
   const working = worked.face.kind === "column" ? columnInk(box, worked.face, worked.answer, worked.steps) : null;

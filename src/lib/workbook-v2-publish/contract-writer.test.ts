@@ -588,12 +588,13 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     };
     for (const q of questions) {
       const { box, reach } = q.regions[0] as { box: { x: number; y: number; width: number; height: number }; reach: { x: number; y: number; width: number; height: number } };
-      // Writing out to the edges of the reach on both sides of the box, clear of its outline: a tick at each outer edge and
-      // a stroke out to the right one. (A stroke across the gap between the printed "=" and the box makes the check for
-      // covered print hold some answers for review, which is that check's work and not the reach's.)
+      // Writing out to the edges of the reach on both sides of the box, clear of its outline: a short tick at each outer edge
+      // and a stroke out to the right one. (A stroke across the gap between the printed "=" and the box, or a long tick
+      // there, makes the check for covered print hold some answers for review, which is that check's work and not the
+      // reach's: the left tick stands in the cells of print that the check compares.)
       const middle = box.y + box.height / 2;
       pencil(box.x + box.width + 3, middle, reach.x + reach.width - 2 - (box.x + box.width + 3), 3);
-      for (const x of [reach.x + 2, reach.x + reach.width - 5]) pencil(x, middle - box.height / 4, 3, box.height / 2);
+      for (const x of [reach.x + 2, reach.x + reach.width - 5]) pencil(x, middle - 4, 3, 12);
     }
     const { result, calibration, crop } = await cropFrame(i, await pagePng(written));
     if (result.status !== "ready" || !calibration?.crops) throw new Error(JSON.stringify(result));

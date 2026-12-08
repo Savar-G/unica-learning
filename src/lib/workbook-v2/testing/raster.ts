@@ -47,7 +47,7 @@ export function paintInk(canvas: Canvas, ink: Ink): void {
   }
   if (ink.kind === "fill") paint(canvas, ink.rect, INK_GREYS[ink.color] ?? 0);
   else if (ink.kind !== "outline") for (const line of linesOf(ink)) paint(canvas, barOf(line), TEXT_INKS[TYPE_ROLES[ink.role].ink]);
-  else for (const line of outlineSides(ink.rect, ink.width)) paint(canvas, line);
+  else for (const line of outlineSides(ink.rect, ink.width)) paint(canvas, line, INK_GREYS[ink.color] ?? 0);
 }
 
 export function drawPage(page: PageModel): Canvas {

@@ -128,7 +128,13 @@ and the title), instruction, number label, column maths (stack digits and signs,
 place-value question), horizontal fact (equations, sequences, the texts above a bracket, the numbers of a bar model),
 example maths (the bracket sign), body large (word problems, graph prompts, and a token of a question row that has a
 space, a word or more than 6 characters), answer unit (units and place-value labels), example label (the "Solution"
-label of a worked example), small body (the graph note), time log (time logs and graph numbers) and footer page.
+label of a worked example, its "Step 1" labels and the "← carry" label), small body (the graph note, the caption of a
+worked example that names its method, the words of a note), time log (time logs and graph numbers) and footer page.
+Since engine 2.0.0-s30 it also draws the parts of FigJam section 09 (UNI-181): answer boxes with round corners of 3 pt,
+the carry boxes of a worked example that carries (step 1 white with an ink border, step 2 grey with "+4"), the carry
+places above the tens of the first row of stacks under such an example, a note with a worked pair (Intro-final), and the
+unit of a word problem always right of its box (a wide unit moves the box left). The words of a note take at most 2
+lines of its panel, and an instruction must fit on one line; the engine measures both.
 Notation keeps the STIX Two Math font and takes the size and ink of its role. The token file names the role of each of
 these texts (`elements`). Typst applies the tracking of each text
 run. Practice stack digits use the glyph advance plus the role's digit tracking, measured from the ones position.
