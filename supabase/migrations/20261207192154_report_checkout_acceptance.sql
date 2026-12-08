@@ -246,6 +246,13 @@ begin
       select * into start from public.report_checkout_start(a);
       offer_available := found;
     end if;
+    if offer_available and not exists (select 1 from public.child_bank_state where child_id = c.child_id
+      and start_sheet_id is not null and level_test_state <> 'passed') then
+      committed := public.assessment_v2_commit_start(a.id, start.sheet_id, start.snapshot_hash);
+      -- A non-write under the held locks cannot accept this session. Record the same durable refusal as an ended offer.
+      offer_available := committed->>'outcome' is not distinct from 'written'
+        and committed->>'already' is not distinct from 'false';
+    end if;
     if not offer_available then
       -- Save trusted refusal evidence before returning to the app to detach the method.
       update public.report_checkout_sessions set refused_payment_method_id = p_payment_method
@@ -254,12 +261,6 @@ begin
       values (c.parent_id, c.child_id, c.id, p_session, p_setup_intent, a.id, 'offer_ended', 'checkout-ineligible')
       on conflict (checkout_session_id) do nothing;
       return jsonb_build_object('status', 'refused', 'reportId', latest.id, 'alerted', found, 'saved_before', c.card_saved_at is not null);
-    end if;
-
-    if not exists (select 1 from public.child_bank_state where child_id = c.child_id
-      and start_sheet_id is not null and level_test_state <> 'passed') then
-      committed := public.assessment_v2_commit_start(a.id, start.sheet_id, start.snapshot_hash);
-      if committed->>'outcome' is distinct from 'written' or committed->>'already' is distinct from 'false' then return result; end if;
     end if;
 
     accepted_time := clock_timestamp();
@@ -432,13 +433,13 @@ begin
   perform 1 from public.parents where id = new.parent_id for share;
   perform pg_advisory_xact_lock(hashtextextended('report-checkout:' || new.child_id::text, 0));
   latest := public.report_checkout_latest(new.parent_id, new.child_id);
-  if not public.report_checkout_placement(latest) or not public.report_checkout_eligible(new.child_id) then
+  if latest.report_only or not public.report_checkout_placement(latest) or not public.report_checkout_eligible(new.child_id) then
     perform public.void_report_checkout(new.child_id);
   end if;
   return new;
 end $$;
 create trigger recheck_report_checkout_after_attempt
-after insert or update of status, child_id on public.assessment_v2_attempts
+after insert or update of status, child_id, report_only on public.assessment_v2_attempts
 for each row execute function public.recheck_report_checkout_after_attempt();
 
 -- A region change or an independently activated plan also makes a pending
@@ -502,7 +503,7 @@ begin
       and (c.checkout_version is distinct from 'v1' or c.card_saved_at is null)
   ) then
     latest := public.report_checkout_latest(new.parent_id, new.child_id);
-    if not public.report_checkout_placement(latest) or not public.report_checkout_eligible(new.child_id) then
+    if latest.report_only or not public.report_checkout_placement(latest) or not public.report_checkout_eligible(new.child_id) then
       raise exception 'report_checkout_ineligible' using errcode = 'PT409';
     end if;
     update public.report_checkout_acceptance set finalized_at = now()

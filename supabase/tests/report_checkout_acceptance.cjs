@@ -89,11 +89,11 @@ async function run() {
     } while (Date.now() < deadline);
     assert.fail("the expected PostgreSQL blocker was not observed");
   };
-  const completeAttempt = ({ parent, child }, status, client = db) => read(`
+  const completeAttempt = ({ parent, child }, status, client = db, reportOnly = false) => read(`
     insert into assessment_v2_attempts(access_token_hash,status,grade,seed,rules_version,rules,ladder_versions,
-      resume_until,completed_at,result,parent_id,child_id,claimed_at)
-    values($1,'completed',4,7,'probe','{}','[]',now()+interval '1 day',clock_timestamp(),$2,$3,$4,now()) returning id as value`,
-  [randomUUID().replaceAll("-", "").repeat(2), { status, start: status === "clear" ? null : { levelId: "level1", topicId: "topic1" } }, parent, child], client);
+      resume_until,completed_at,result,parent_id,child_id,claimed_at,report_only)
+    values($1,'completed',4,7,'probe','{}','[]',now()+interval '1 day',clock_timestamp(),$2,$3,$4,now(),$5) returning id as value`,
+  [randomUUID().replaceAll("-", "").repeat(2), { status, start: status === "clear" ? null : { levelId: "level1", topicId: "topic1" } }, parent, child, reportOnly], client);
   const family = async ({ test = true } = {}) => {
     const parent = randomUUID(), child = randomUUID(), card = randomUUID(), customer = `cus_${card}`;
     await db.query("insert into parents values ($1)", [parent]);
@@ -231,6 +231,20 @@ async function run() {
   assert.deepEqual(await record(retired, "retired-level", "pm_retired"), { ...ended, alerted: false });
   console.log("PASS a missing live start refuses the registered checkout and records the ended offer once");
 
+  const noWrite = await family();
+  assert.deepEqual(await register(noWrite, "start-not-written"), { status: "eligible" });
+  // A closed start row is not an active start, but R2 will never overwrite that history.
+  await db.query("insert into child_bank_state values ($1,$2,'level1','sheet1','passed','same')", [noWrite.child, noWrite.parent]);
+  const noWriteRefusal = { status: "refused", reportId: noWrite.attempt, alerted: true, saved_before: false };
+  assert.deepEqual(await record(noWrite, "start-not-written", "pm_no_write"), noWriteRefusal);
+  assert.equal(await read("select start_outcome as value from assessment_v2_attempts where id=$1", [noWrite.attempt]), "has-start");
+  assert.equal(await read("select refused_payment_method_id as value from report_checkout_sessions where session_id='start-not-written'"), "pm_no_write");
+  assert.equal(await read("select reason as value from card_setup_alerts where checkout_session_id='start-not-written'"), "offer_ended");
+  assert.equal(await read("select card_saved_at as value from card_setups where id=$1", [noWrite.card]), null);
+  assert.equal(await read("select exists(select from report_checkout_acceptance where child_id=$1) as value", [noWrite.child]), false);
+  assert.deepEqual(await record(noWrite, "start-not-written", "pm_no_write"), { ...noWriteRefusal, alerted: false });
+  console.log("PASS a start write that declines to commit records one durable refusal without saving the card");
+
   const retake = await family();
   const committedRetakeStart = await read("select assessment_v2_commit_start($1,'sheet1','hash1') as value", [retake.attempt]);
   assert.equal(committedRetakeStart.outcome, "written");
@@ -247,6 +261,31 @@ async function run() {
     { status: "refused", reportId: reportOnly.attempt, alerted: true, saved_before: false });
   assert.equal(await read("select exists(select from report_checkout_acceptance where child_id=$1) as value", [retake.child]), false);
   console.log("PASS a report-only retake stays report-only with an existing start and no workbook");
+
+  const reportOnlyPending = await family();
+  await register(reportOnlyPending, "pending-report-only");
+  assert.equal((await record(reportOnlyPending, "pending-report-only", "pm_report_only")).status, "saved");
+  const latestReportOnly = await completeAttempt(reportOnlyPending, "placed", db, true);
+  assert.deepEqual(await status({ ...reportOnlyPending, attempt: latestReportOnly }), { status: "redirect", reportId: latestReportOnly });
+  assert.deepEqual(await billing(reportOnlyPending), { status: "refused" });
+  assert.equal(await read("select card_saved_at as value from card_setups where id=$1", [reportOnlyPending.card]), null);
+  assert.equal(await read("select voided_at is not null as value from report_checkout_acceptance where child_id=$1", [reportOnlyPending.child]), true);
+  await assert.rejects(book(reportOnlyPending), /report_checkout_ineligible/);
+
+  const staleAcceptance = await family();
+  await register(staleAcceptance, "stale-report-only");
+  assert.equal((await record(staleAcceptance, "stale-report-only", "pm_stale")).status, "saved");
+  const latestPlaced = await completeAttempt(staleAcceptance, "placed");
+  await db.query("begin");
+  // Simulate a historical pending acceptance that the recheck never saw.
+  await db.query("alter table assessment_v2_attempts disable trigger recheck_report_checkout_after_attempt");
+  await db.query("update assessment_v2_attempts set report_only = true where id=$1", [latestPlaced]);
+  assert.equal(await read("select voided_at as value from report_checkout_acceptance where child_id=$1", [staleAcceptance.child]), null);
+  await assert.rejects(book(staleAcceptance), /report_checkout_ineligible/);
+  await db.query("rollback");
+  await db.query("update assessment_v2_attempts set report_only = true where id=$1", [latestPlaced]);
+  assert.equal(await read("select voided_at is not null as value from report_checkout_acceptance where child_id=$1", [staleAcceptance.child]), true);
+  console.log("PASS a newest report-only placement voids pending consent and independently blocks Workbook 1");
 
   const moved = await family();
   await register(moved, "moved-session");
