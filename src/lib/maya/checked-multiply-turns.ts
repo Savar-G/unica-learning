@@ -1,7 +1,6 @@
 // The checked multiplication lesson's hooks into a Session (#1154): the host view multiply-lesson.ts plans from, the help
 // port its deliveries record through, and the delivery of a planned turn. checked-exchange-turns.ts and session.ts call it.
-import type { ExchangeAction, ExchangeTarget } from "./checked-exchange";
-import { asBoardActions, multiplyTransferPackage, type MultiplyTurn } from "./checked-multiply";
+import { multiplyTransferPackage, type MultiplyTurn } from "./checked-multiply";
 import { multiplyTransferFor, type MultiplySessionHost } from "./multiply-lesson";
 import { applyMultiplyTurn, multiplyCommittedNumber, multiplySessionHost, type MultiplyHelpPort } from "./multiply-session";
 import { saysGuess, wholeTurn, wholeValue } from "./numbers";
@@ -9,14 +8,6 @@ import { doneReply, yesReply } from "./teaching-reads";
 import { childSaysFalse } from "./tutor";
 import { recordExchangeHelp } from "./checked-exchange-turns";
 import { boardTexts, closeCause, end, hasTranscriptAlternatives, heardAnswers, isTeaching, limitsOf, tellsAnswer, transferEventKey, tutorTeachingNow, waitForChild, type Effect, type Session, type StepResult } from "./session";
-
-export const hasCheckedLesson = (s: Session): boolean => !!(s.checkedExchange || s.checkedMultiply);
-
-export function checkedLessonTurns(s: Session): readonly { id: string; actions: readonly ExchangeAction[]; playback?: "finished" | "interrupted"; childAction?: ExchangeTarget }[] {
-  if (s.checkedExchange) return s.checkedExchange.turns;
-  if (s.checkedMultiply) return s.checkedMultiply.turns.map((t) => ({ id: t.id, actions: asBoardActions(t.actions), playback: t.playback, childAction: t.childAction }));
-  return [];
-}
 
 export function multiplyHost(s: Session): MultiplySessionHost {
   const lesson = s.checkedMultiply;

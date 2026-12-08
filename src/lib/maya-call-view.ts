@@ -89,7 +89,7 @@ export const batchesOf = (board: readonly { transactionId: string; commands: rea
 
 /** A saved checked lesson's turns; a malformed multiplication record replays as no lesson. */
 export function traceLessonTurns(trace: MayaTrace): readonly { actions: readonly { batchId: string; fate?: string }[]; childAction?: ExchangeTarget }[] | undefined {
-  return trace.checkedExchange?.turns ?? readCheckedMultiplyLesson(trace.checkedMultiply)?.turns;
+  return trace.checkedExchange?.turns ?? readCheckedMultiplyLesson(trace.checkedMultiply)?.turns ?? trace.checkedFraction?.turns;
 }
 
 function replayableBoard(trace: MayaTrace): MayaTrace["board"] {

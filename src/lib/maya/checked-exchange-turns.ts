@@ -1,7 +1,10 @@
 // The checked exchange of a subtraction that regroups (#1144 and the teaching rebuild), and the switch to the checked
-// multiplication lesson (#1154): code's own plan for each Maya turn that trades a ten for ten ones on the board, the child's
-// regrouping steps, the optional related question, and the help each turn gave. session.ts drives it; everything here works on a Session value.
+// multiplication lesson (#1154) and the checked fraction lesson (#1156): code's own plan for each Maya turn that trades a
+// ten for ten ones on the board, the child's regrouping steps, the optional related question, and the help each turn
+// gave. session.ts drives it; everything here works on a Session value.
 import type { OperationPackage } from "@/lib/question-package";
+import { checkedFractionHost, fractionDeliveryEvent, fractionTransferOutcome } from "./checked-fraction-hooks";
+import { childFractionTarget, fractionProposalOf, fractionWaitingForBoard, hasUnconfirmedFractionHelp, planFractionChildAction, planFractionTurn, relatedPackage, type FractionProposal } from "./checked-fraction-session";
 import { EXCHANGE_OBJECT, exchangeChildWords, exchangeCommands, exchangeFacts, exchangePromptWords, exchangeWords, regroupingOffersAction, regroupingWords, sameExchangeTarget, type ExchangeAction, type ExchangeProposal, type ExchangeTarget, type ExchangeTurn, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
 import { multiplyTransferPackage, type MultiplyProposal } from "./checked-multiply";
 import { childMultiplyTarget, multiplyAssistance, multiplyProposalOf, multiplyTransferOutcome, multiplyWaitingForBoard, planMultiplyChildAction, planMultiplyTurn } from "./multiply-lesson";
@@ -12,7 +15,7 @@ import { scopeReason, type ScopeReading } from "./scope";
 import { doneReply, yesReply } from "./teaching-reads";
 import { chooseTransfer, relatedChoice, TRANSFER_MIN_MS, TRANSFER_OFFER, transferBoard, transferPackage, type RelatedStep, type TransferOperands } from "./transfer";
 import { childSaysFalse } from "./tutor";
-import { boardTexts, closeCause, end, hasTranscriptAlternatives, heardAnswers, isObject, isTeaching, limitsOf, tellsAnswer, transferEventKey, tutorTeachingNow, waitForChild, type Assistance, type Effect, type Outcome, type Session, type SessionEvent, type StepResult } from "./session";
+import { boardTexts, closeCause, end, fractionHooks, hasTranscriptAlternatives, heardAnswers, isObject, isTeaching, limitsOf, tellsAnswer, transferEventKey, tutorTeachingNow, waitForChild, type Assistance, type Effect, type Outcome, type Session, type SessionEvent, type StepResult } from "./session";
 
 const EXCHANGE_REQUEST = /^(?:(?:can|could|would) you (?:show|tell) me |(?:please )?show me )?(?:how (?:do (?:i|we) |to )?|why (?:do (?:i|we) |to )?)?(?:regroup(?:ing)?|borrow(?:ing)?|(?:trade|exchange) (?:a|one|1) ten)(?: again)?[.?!]*$/i;
 const CHILD_EXCHANGE_REQUEST = /^(?:how do (?:i|we) (?:regroup|borrow|(?:trade|exchange) (?:a|one|1) ten)|(?:can i|i want to) (?:try regrouping|(?:trade|exchange) (?:a|one|1) ten))(?: again)?[.?!]*$/i;
@@ -134,10 +137,15 @@ function regroupingChoice(s: Session, previous: ExchangeTurn | undefined, top: n
   if (!previous && REGROUPING_START.test(text)) return { step: "check_place" };
 }
 
-export function checkedExchangeProposal(s: Session, afterFailure = false): ExchangeProposal | MultiplyProposal | null {
+export function checkedExchangeProposal(s: Session, afterFailure = false): ExchangeProposal | MultiplyProposal | FractionProposal | null {
   if (s.checkedMultiply) {
     const plan = planMultiplyTurn(multiplyHost(s), afterFailure);
     return plan ? multiplyProposalOf(plan, afterFailure) : null;
+  }
+  if (s.checkedFraction) {
+    const host = checkedFractionHost(s, fractionHooks);
+    const turn = host && planFractionTurn(host);
+    return turn ? fractionProposalOf(s.checkedFraction, turn, afterFailure) : null;
   }
   const plan = checkedExchangePlan(s, afterFailure);
   if (!plan) return null;
@@ -146,6 +154,10 @@ export function checkedExchangeProposal(s: Session, afterFailure = false): Excha
 
 export function checkedExchangeWaitingForBoard(s: Session): boolean {
   if (s.checkedMultiply) return multiplyWaitingForBoard(multiplyHost(s));
+  if (s.checkedFraction) {
+    const host = checkedFractionHost(s, fractionHooks);
+    return !!host && fractionWaitingForBoard(host);
+  }
   const turn = s.turn;
   return !!turn && !turn.uncertain && tutorTeachingNow(s) &&
     !!s.checkedExchange?.turns.at(-1)?.actions.some(action => !action.fate) &&
@@ -218,6 +230,10 @@ export function checkedExchangePlan(s: Session, afterFailure: boolean): Exchange
 /** The screen offers this target once it has drawn its show batch. */
 export function childExchangeTarget(s: Session): ExchangeTarget | undefined {
   if (s.checkedMultiply) return childMultiplyTarget(multiplyHost(s));
+  if (s.checkedFraction) {
+    const host = checkedFractionHost(s, fractionHooks);
+    return host ? childFractionTarget(host) : undefined;
+  }
   const prompt = s.checkedExchange?.turns.at(-1)?.prompt;
   if (!prompt || prompt.boardRevision !== s.batches || s.outcome || s.safety.flagged || s.sensitiveHold || s.stopRequested ||
     s.solved !== null || s.done.includes("ones") || s.noBoard || !isTeaching(s.state) || s.expect !== "child" || s.turn) return;
@@ -251,11 +267,16 @@ export function childExchangePlan(s: Session, target: ExchangeTarget): ExchangeT
   };
 }
 
-export function childExchangeProposal(s: Session, target: ExchangeTarget, at: number): ExchangeProposal | MultiplyProposal | null {
+export function childExchangeProposal(s: Session, target: ExchangeTarget, at: number): ExchangeProposal | MultiplyProposal | FractionProposal | null {
   if (s.startedAt === null || at - s.startedAt >= limitsOf(s).closingAtMs) return null;
   if (s.checkedMultiply) {
     const plan = planMultiplyChildAction(multiplyHost(s), target);
     return plan ? multiplyProposalOf(plan) : null;
+  }
+  if (s.checkedFraction) {
+    const host = checkedFractionHost(s, fractionHooks);
+    const turn = host && planFractionChildAction(host, target);
+    return turn ? fractionProposalOf(s.checkedFraction, turn) : null;
   }
   const plan = childExchangePlan(s, target);
   return plan ? { checkedExchange: 1, value: plan.facts.value, example: plan.facts.example, show: false, childAction: plan.childAction, ...(plan.instruction ? { instruction: plan.instruction } : {}) } : null;
@@ -323,6 +344,10 @@ export function exchangeDelivery(session: Session, event: Extract<SessionEvent, 
   const s = structuredClone(session);
   if (s.checkedMultiply) {
     multiplyDelivery(s.checkedMultiply, event, s.channel === "chat", multiplyHelpPort(s));
+    return { session: s, effects: [], refusal: null };
+  }
+  if (s.checkedFraction) {
+    fractionDeliveryEvent(s, event, fractionHooks);
     return { session: s, effects: [], refusal: null };
   }
   if (event.type === "exchange_presented") {
@@ -394,6 +419,10 @@ function unconfirmedHelp(turn: ExchangeTurn): ExchangeTurn["support"] {
  */
 export function helpUnconfirmed(s: Session, assistance: Assistance): boolean {
   if (s.checkedMultiply) return multiplyAssistance(s.checkedMultiply, s.assistance) === "uncertain";
+  if (s.checkedFraction) {
+    return (assistance === "independent" || assistance === "hint") &&
+      hasUnconfirmedFractionHelp(s.checkedFraction, assistance === "hint");
+  }
   const unconfirmed = unconfirmedRegroupingHelp(s);
   return assistance === "independent" ? unconfirmed.length > 0 : assistance === "hint" && unconfirmed.includes("demonstrated");
 }
@@ -402,6 +431,7 @@ export function helpUnconfirmed(s: Session, assistance: Assistance): boolean {
 export function transferNow(s: Session): OperationPackage | null {
   const mTransfer = s.checkedMultiply?.transfer;
   if (mTransfer?.state === "started" && s.package) return multiplyTransferPackage(s.package, mTransfer.operands);
+  if (s.checkedFraction && s.package) return relatedPackage({ lesson: s.checkedFraction, package: s.package });
   const transfer = s.checkedExchange?.transfer;
   return transfer?.state === "started" && s.package ? transferPackage(s.package, transfer.operands) : null;
 }
@@ -513,6 +543,7 @@ function transferAssistance(s: Session): RegroupingObservation["assistance"] {
 
 export function transferOutcome(s: Session): Pick<Outcome, "transfer"> {
   if (s.checkedMultiply?.transfer) return multiplyTransferOutcome(s.checkedMultiply);
+  if (s.checkedFraction) return fractionTransferOutcome(s.checkedFraction);
   const transfer = s.checkedExchange?.transfer;
   if (transfer?.state !== "started" && transfer?.state !== "finished") return {};
   const solved = s.checkedExchange!.turns.find((turn) => turn.transfer && turn.observation?.skill === "difference" && turn.observation.result === "correct");

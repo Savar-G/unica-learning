@@ -29,6 +29,7 @@ import type { Database } from "@/lib/database";
 import { callSeams } from "@/lib/maya-call-seams";
 import { mayaCalls } from "@/lib/maya-call";
 import { EXCHANGE_RPC, readExchangeTarget } from "@/lib/maya/checked-exchange";
+import { hasCheckedLesson } from "@/lib/maya/checked-lessons";
 import { voiceOpening } from "./opening";
 import { mayaCallStore } from "@/lib/maya-call-store";
 import { asksWordTimings, callKeyterms, callOfRoom, childIdentity, HANG_UP_BOARD_DRAIN, turnSilences, VOICE_AGENT_NAME, voiceProviders, type TurnSilence, type VoiceCallFacts } from "@/lib/maya-voice";
@@ -205,7 +206,7 @@ export default defineAgent({
       void run.hangUp();
       return data.payload === HANG_UP_BOARD_DRAIN ? HANG_UP_BOARD_DRAIN : "ok";
     });
-    if (opened.call.session.checkedExchange || opened.call.session.checkedMultiply) local.registerRpcMethod(EXCHANGE_RPC, async (data) => {
+    if (hasCheckedLesson(opened.call.session)) local.registerRpcMethod(EXCHANGE_RPC, async (data) => {
       if (data.callerIdentity !== identity) throw new RpcError(1403, "not this call's child");
       let target = null;
       try { if (data.payload.length <= 1000) target = readExchangeTarget(JSON.parse(data.payload)); } catch { /* Invalid JSON. */ }

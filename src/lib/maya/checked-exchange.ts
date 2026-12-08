@@ -1,5 +1,6 @@
 import type { Command } from "@/lib/board";
 import type { OperationPackage } from "@/lib/question-package";
+import { FRACTION_OBJECT, partName } from "./checked-fraction";
 import { readTransferOperands, TRANSFER_GOODBYE, TRANSFER_OFFER, transferRetryWords, transferStartWords, type TransferOperands } from "./transfer";
 
 /** "question": the related question's board (#1144), tracked like the exchange so a lost batch is shown again. */
@@ -8,7 +9,7 @@ type ActionKind = "show" | "exchange" | "question";
 export const EXCHANGE_OBJECT = "exchange-before";
 export const GROUPS_OBJECT = "multiply-groups";
 /** Every board object a child can act on through the shared exchange transport. */
-export type ExchangeObjectId = typeof EXCHANGE_OBJECT | typeof GROUPS_OBJECT;
+export type ExchangeObjectId = typeof EXCHANGE_OBJECT | typeof GROUPS_OBJECT | typeof FRACTION_OBJECT;
 export const EXCHANGE_RPC = "maya.exchange";
 
 /** The words on the child's control for each acting object: one row per lesson, so lessons do not share branches. */
@@ -18,6 +19,11 @@ export function exchangeControlCopy(target: ExchangeTarget): { label: string; bu
     button: `Add 1 group of ${target.groupSize}`,
     paper: "Draw the equal groups on your paper. Then tell Maya how many groups you have and how many are in each.",
   };
+  // #1156: the fraction split names the parts it makes ("Split into eighths").
+  if (target.objectId === FRACTION_OBJECT && target.parts !== undefined) {
+    const split = partName(target.parts);
+    return { label: "Split the parts", button: `Split into ${split}`, paper: `Split the parts into ${split} on your paper. Then tell Maya how many you have.` };
+  }
   return { label: "Trade a ten", button: "Exchange one ten", paper: "Show the trade on your paper. Then tell Maya what changed." };
 }
 
@@ -31,22 +37,26 @@ export interface ExchangeTarget {
   /** Multiplication equal-groups action (#1154): group size and next group count. */
   groupSize?: number;
   nextGroups?: number;
+  /** #1156: the fraction split's common parts (the strip it makes), only for FRACTION_OBJECT. */
+  parts?: number;
 }
 
 export function readExchangeTarget(value: unknown): ExchangeTarget | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const { lessonId, turnId, boardRevision, objectId, batchId, groupSize, nextGroups } = value as Partial<ExchangeTarget>;
+  const { lessonId, turnId, boardRevision, objectId, batchId, groupSize, nextGroups, parts } = value as Partial<ExchangeTarget>;
   const id = (field: unknown): field is string => typeof field === "string" && field.length > 0 && field.length <= 160;
   if (!id(lessonId) || !id(turnId) || !id(batchId) || typeof boardRevision !== "number" ||
     !Number.isSafeInteger(boardRevision) || boardRevision < 1) return null;
-  if (objectId === EXCHANGE_OBJECT) {
-    if (groupSize !== undefined || nextGroups !== undefined) return null;
-    return { lessonId, turnId, boardRevision, objectId, batchId };
-  }
+  if (objectId !== GROUPS_OBJECT && (groupSize !== undefined || nextGroups !== undefined)) return null;
+  if (objectId !== FRACTION_OBJECT && parts !== undefined) return null;
+  if (objectId === EXCHANGE_OBJECT) return { lessonId, turnId, boardRevision, objectId, batchId };
   if (objectId === GROUPS_OBJECT) {
     if (typeof groupSize !== "number" || !Number.isSafeInteger(groupSize) || groupSize < 2 || groupSize > 10 ||
       typeof nextGroups !== "number" || !Number.isSafeInteger(nextGroups) || nextGroups < 2 || nextGroups > 10) return null;
     return { lessonId, turnId, boardRevision, objectId, batchId, groupSize, nextGroups };
+  }
+  if (objectId === FRACTION_OBJECT && typeof parts === "number" && Number.isSafeInteger(parts) && parts >= 2 && parts <= 12) {
+    return { lessonId, turnId, boardRevision, objectId, batchId, parts };
   }
   return null;
 }
@@ -54,7 +64,7 @@ export function readExchangeTarget(value: unknown): ExchangeTarget | null {
 export function sameExchangeTarget(a: ExchangeTarget | undefined, b: ExchangeTarget): boolean {
   return !!a && a.lessonId === b.lessonId && a.turnId === b.turnId && a.boardRevision === b.boardRevision &&
     a.objectId === b.objectId && a.batchId === b.batchId &&
-    a.groupSize === b.groupSize && a.nextGroups === b.nextGroups;
+    a.groupSize === b.groupSize && a.nextGroups === b.nextGroups && a.parts === b.parts;
 }
 
 export interface ExchangeAmounts {

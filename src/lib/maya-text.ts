@@ -1325,6 +1325,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       ...(preparations.length ? { preparations: preparationRecords() } : {}),
       ...(session.checkedExchange ? { checkedExchange: structuredClone(session.checkedExchange) } : {}),
       ...(session.checkedMultiply ? { checkedMultiply: structuredClone(session.checkedMultiply) } : {}),
+      ...(session.checkedFraction ? { checkedFraction: structuredClone(session.checkedFraction) } : {}),
       obligations: structuredClone(obligations), turns: structuredClone(turns), board: structuredClone(board), outcome, counts: { ...traceCounts(turns), boardFates: boardFateCounts(board) },
     }, options.childName ?? null);
   }

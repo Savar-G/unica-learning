@@ -70,8 +70,8 @@ export interface NoteFacts {
   safety: boolean;
   /** The optional related question after the call's question (#1144): never part of the question's own result. */
   transfer?: NonNullable<Outcome["transfer"]>;
-  /** Multiplication lessons describe equal groups rather than a base-ten trade (#1154). */
-  transferKind?: "multiply";
+  /** A multiplication lesson's related question describes equal groups (#1154), a fraction lesson's the fraction strips (#1156), not a base-ten trade. */
+  transferKind?: "multiply" | "fraction";
 }
 
 /** One line of the transcript as the parent reads it: what the child and Maya said, and a few plain notes. */
@@ -256,7 +256,7 @@ export function noteFacts(input: { outcome: Outcome; event: NewLearningEvent | n
     paper: outcome.paperStatus,
     minutes: Math.max(1, Math.round(outcome.seconds / 60)),
     safety: outcome.safetyFlag,
-    ...(outcome.transfer && !outcome.safetyFlag ? { transfer: outcome.transfer, ...(pkg?.operation?.kind === "multiply" ? { transferKind: "multiply" as const } : {}) } : {}),
+    ...(outcome.transfer && !outcome.safetyFlag ? { transfer: outcome.transfer, ...(pkg?.operation?.kind === "multiply" ? { transferKind: "multiply" as const } : pkg?.operation?.kind === "fraction-add" || pkg?.operation?.kind === "fraction-subtract" ? { transferKind: "fraction" as const } : {}) } : {}),
   };
 }
 
@@ -318,9 +318,7 @@ function transferSentence(t: NonNullable<NoteFacts["transfer"]>, kind?: NoteFact
   if (t.result === "unfinished") return `Then ${CHILD} started a related question but did not finish it.`;
   if (t.assistance === "independent") return `Then ${CHILD} tried a related question with no help and got it right.`;
   if (t.assistance === "hinted") return `Then ${CHILD} tried a related question and got it right with hints.`;
-  if (t.assistance === "demonstrated") return kind === "multiply"
-    ? `Then Maya showed the groups again, and ${CHILD} got a related question right.`
-    : `Then Maya showed the trade again, and ${CHILD} got a related question right.`;
+  if (t.assistance === "demonstrated") return `Then Maya showed the ${kind === "multiply" ? "groups" : kind === "fraction" ? "fraction strips" : "trade"} again, and ${CHILD} got a related question right.`;
   return `Then ${CHILD} gave the correct answer to a related question. The amount of help is unknown.`;
 }
 

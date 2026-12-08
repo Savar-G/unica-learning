@@ -1430,7 +1430,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         get pendingExchange() {
           const saved = record.live?.text;
           if (inactive() || !saved) return undefined;
-          // The child's exchange/group move, then the related question's board (#1144): a saved batch the board never confirmed.
+          // The child's exchange, group or split move, then the related question's board (#1144): a saved batch the board never confirmed.
           const turns = checkedLessonTurns(saved.session);
           const pending = [turns.findLast((t) => t.childAction)?.actions[0], turns.flatMap((t) => t.actions).findLast((a) => a.kind === "question")]
             .find((action) => action && action.fate !== "shown" && !record.boardHistory?.delivery?.events.some(e => e.kind === "batch" && e.batchId === action.batchId));
