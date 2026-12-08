@@ -213,11 +213,14 @@ async function run() {
   // Even a stale registered session cannot reopen the immutable start decision.
   await db.query("insert into report_checkout_sessions (session_id, card_setup_id, version, report_key) values ('marked-later',$1,'v2',$2)",
     [markedLater.card, markedLater.attempt]);
+  const isDue = () => read("select exists(select from due_report_checkouts(2) where id=$1) as value", [markedLater.card]);
+  assert.equal(await isDue(), true);
   assert.deepEqual(await record(markedLater, "marked-later", "pm_late"), {
     status: "refused", reportId: markedLater.attempt, alerted: true, saved_before: false,
   });
   assert.equal(await read("select card_saved_at as value from card_setups where id=$1", [markedLater.card]), null);
-  console.log("PASS marking a family as test cannot reopen the saved start decision");
+  assert.equal(await isDue(), false);
+  console.log("PASS a refusal preserves the saved start decision and removes the session from the recovery sweep");
 
   const retired = await family();
   assert.deepEqual(await register(retired, "retired-level"), { status: "eligible" });

@@ -597,7 +597,8 @@ returns table(id uuid, stripe_customer_id text) language sql security definer se
   join public.parents p on p.id = c.parent_id and p.deletion_requested_at is null
   where c.card_saved_at is null and c.stripe_customer_id is not null
     and exists (select 1 from public.report_checkout_sessions s where s.card_setup_id = c.id
-      and s.version = 'v2' and s.report_key = (public.report_checkout_latest(c.parent_id, c.child_id)).id)
+      and s.version = 'v2' and s.refused_payment_method_id is null
+      and s.report_key = (public.report_checkout_latest(c.parent_id, c.child_id)).id)
   order by c.workbook_email_checked_at nulls first, c.id limit least(p_limit, 2);
 $$;
 revoke all on function public.due_report_checkouts(integer) from public, anon, authenticated;
