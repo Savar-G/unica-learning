@@ -112,3 +112,36 @@ it("lists only objects the board drew, says when the board changed, and lets the
   expect(host.textContent).not.toContain("That didn't work");
   expect(button("Stop pointing")?.getAttribute("aria-pressed")).toBe("true");
 });
+
+it("keeps pointing mode on the refreshed offer after a changed tap, and not past it", async () => {
+  // The desk chat stores the refreshed view before the tap's answer comes back (desk-chat.tsx `select`).
+  let answer!: (result: "changed") => void;
+  const submit = vi.fn<SelectionControl["submit"]>(() => new Promise((resolve) => { answer = resolve; }));
+  await render({ offer, batches, steps, submit });
+  await act(async () => button("Point to a part")!.click());
+  await act(async () => button("Ask about Blocks")!.click());
+  const refreshed = { ...offer, turnId: "call:regrouping:m3", boardRevision: 3 };
+  await render({ offer: refreshed, batches, steps, submit });
+  await act(async () => answer("changed"));
+  expect(host.textContent).toContain("The board changed. Point to the part again.");
+  expect(button("Stop pointing")?.getAttribute("aria-pressed")).toBe("true");
+  await render({ offer: { ...offer, turnId: "call:regrouping:m4", boardRevision: 4 }, batches, steps, submit });
+  expect(button("Point to a part")?.getAttribute("aria-pressed")).toBe("false");
+});
+
+it("turns pointing mode off when a new offer replaces the one the child was pointing on", async () => {
+  const submit = vi.fn<SelectionControl["submit"]>(async () => false);
+  await render({ offer, batches, steps, submit });
+  await act(async () => button("Point to a part")!.click());
+  expect(button("Stop pointing")?.getAttribute("aria-pressed")).toBe("true");
+  // Maya starts her next turn: no offer while she talks, then a new one.
+  await render({ batches, steps, submit });
+  await render({ offer: { ...offer, turnId: "call:regrouping:m3", boardRevision: 3 }, batches, steps, submit });
+  expect(button("Point to a part")?.getAttribute("aria-pressed")).toBe("false");
+  expect(host.querySelectorAll(".board-pick-target")).toHaveLength(0);
+  expect(host.querySelector(".desk-canvas")!.hasAttribute("data-pointing")).toBe(false);
+  // A new offer that comes straight after the old one turns it off too.
+  await act(async () => button("Point to a part")!.click());
+  await render({ offer: { ...offer, turnId: "call:regrouping:m4", boardRevision: 4 }, batches, steps, submit });
+  expect(button("Point to a part")?.getAttribute("aria-pressed")).toBe("false");
+});

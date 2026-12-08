@@ -37,14 +37,18 @@ export type ObjectBoxes = ReadonlyMap<string, Rect>;
 
 const newTapId = () => globalThis.crypto?.randomUUID?.() ?? `tap-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const PAD = 14;
+/** Pointing mode goes on with the offer the next render shows (after a tap the board had moved past). */
+const NEXT_OFFER = "next";
+const offerKey = (offer: SelectionOffer) => JSON.stringify([offer.lessonId, offer.turnId, offer.boardRevision]);
 
 export function useBoardSelection(control: SelectionControl | undefined): {
   pointing: boolean;
   overlay?: (boxes: ObjectBoxes) => ReactNode;
   panel: ReactNode;
 } {
-  const [pointing, setPointing] = useState(false);
-  const stopPointing = useCallback(() => setPointing(false), []);
+  // Pointing mode belongs to the offer it was turned on for: a new offer (Maya's next turn, a changed board) ends it.
+  const [pointedAt, setPointedAt] = useState<string | null>(null);
+  const stopPointing = useCallback(() => setPointedAt(null), []);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<"error" | "changed" | null>(null);
   const objects = useMemo(() => {
@@ -57,7 +61,9 @@ export function useBoardSelection(control: SelectionControl | undefined): {
   const offer = control?.offer;
   const active = !!control && !!offer && objects.length > 0;
   const selected = control?.selected && objects.find((o) => o.objectId === control.selected!.objectId && o.batchId === control.selected!.batchId);
-  const pointingNow = pointing && active;
+  const key = offer ? offerKey(offer) : null;
+  if (pointedAt === NEXT_OFFER && key) setPointedAt(key);
+  const pointingNow = active && (pointedAt === key || pointedAt === NEXT_OFFER);
 
   useEscapeKey(pointingNow, stopPointing);
 
@@ -69,9 +75,10 @@ export function useBoardSelection(control: SelectionControl | undefined): {
     setProblem(null);
     try {
       const result = await control.submit({ ...offer, objectId, batchId, selectionId: newTapId() });
-      // A changed board keeps pointing mode on, so the child can point again at once.
+      // A changed board keeps pointing mode on, with the new offer, so the child can point again at once.
       setProblem(result === "changed" ? "changed" : result ? null : "error");
-      if (result === true) setPointing(false);
+      if (result === true) setPointedAt(null);
+      else if (result === "changed") setPointedAt(NEXT_OFFER);
     } catch { setProblem("error"); }
     finally { setBusy(false); }
   };
@@ -97,7 +104,7 @@ export function useBoardSelection(control: SelectionControl | undefined): {
 
   const panel = (
     <div className="board-pick-panel" role="group" aria-label="Ask about part of the board">
-      {active && <button type="button" aria-pressed={pointingNow} disabled={blocked} onClick={() => setPointing(!pointingNow)}>
+      {active && <button type="button" aria-pressed={pointingNow} disabled={blocked} onClick={() => setPointedAt(pointingNow ? null : key)}>
         {pointingNow ? "Stop pointing" : "Point to a part"}
       </button>}
       {pointingNow && <>
