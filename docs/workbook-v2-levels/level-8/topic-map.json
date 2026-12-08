@@ -1,0 +1,757 @@
+{
+  "kind": "level_topic_map",
+  "source": "kumon",
+  "level": "H",
+  "unicaLevel": "8",
+  "topics": [
+    {
+      "topic": 1,
+      "code": "8-1",
+      "title": "Review of G 1",
+      "stdTimeMin": [
+        4,
+        6
+      ],
+      "unicaPages": [
+        1,
+        20
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        1,
+        10
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:5a",
+        "kumon:H:6a",
+        "kumon:H:10a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:H:topic-1",
+        "status": "drafted",
+        "digest": "13d1dc2642fc006f9b342fa4d2fbf73b74d8717a6429ead6d5ddd3410fcd4967"
+      }
+    },
+    {
+      "topic": 2,
+      "code": "8-2",
+      "title": "Review of G 2",
+      "stdTimeMin": [
+        4,
+        6
+      ],
+      "unicaPages": [
+        21,
+        40
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        11,
+        20
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:11a",
+        "kumon:H:16a",
+        "kumon:H:18a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:H:topic-2",
+        "status": "drafted",
+        "digest": "049407356e577f2d6839fcbbb2256e04bd763019a80ba4ab7cc6b8d6d9c72248"
+      }
+    },
+    {
+      "topic": 3,
+      "code": "8-3",
+      "title": "Simultaneous Equations with Two Variables 1",
+      "stdTimeMin": [
+        5,
+        8
+      ],
+      "unicaPages": [
+        41,
+        60
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        21,
+        30
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:21a",
+        "kumon:H:22a",
+        "kumon:H:24b",
+        "kumon:H:25a",
+        "kumon:H:28a",
+        "kumon:H:30b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 6
+      },
+      "method": {
+        "ref": "kumon:H:topic-3",
+        "status": "drafted",
+        "digest": "4c343cb9fe706170c96747d24b458b91abe55755cee411de630254776d8862a6"
+      }
+    },
+    {
+      "topic": 4,
+      "code": "8-4",
+      "title": "Simultaneous Equations with Two Variables 2",
+      "stdTimeMin": [
+        5,
+        8
+      ],
+      "unicaPages": [
+        61,
+        80
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        31,
+        40
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:31a",
+        "kumon:H:36a",
+        "kumon:H:40b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:H:topic-4",
+        "status": "drafted",
+        "digest": "4b1ee5e46a3ce2e6712e868e196dcef98bc75e841f0fbfbec0416c41213c370b"
+      }
+    },
+    {
+      "topic": 5,
+      "code": "8-5",
+      "title": "Simultaneous Equations with Two Variables 3",
+      "stdTimeMin": [
+        5,
+        8
+      ],
+      "unicaPages": [
+        81,
+        100
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        41,
+        50
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:41a",
+        "kumon:H:45a",
+        "kumon:H:48a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:H:topic-5",
+        "status": "drafted",
+        "digest": "90894400992242abb809cd0011dc1eb24a75cd311fbd9c7630a69dc1426cd6b0"
+      }
+    },
+    {
+      "topic": 6,
+      "code": "8-6",
+      "title": "Simultaneous Equations with Two Variables 4",
+      "stdTimeMin": [
+        5,
+        8
+      ],
+      "unicaPages": [
+        101,
+        120
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        51,
+        60
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:51a",
+        "kumon:H:51b",
+        "kumon:H:55a",
+        "kumon:H:57a",
+        "kumon:H:59a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 5
+      },
+      "method": {
+        "ref": "kumon:H:topic-6",
+        "status": "drafted",
+        "digest": "1d03e67eb404c534ad4663bc91cc36abaf8d97e83913d5d83bf64e5a8b49f0fb"
+      }
+    },
+    {
+      "topic": 7,
+      "code": "8-7",
+      "title": "Simultaneous Equations with Two Variables 5",
+      "stdTimeMin": [
+        5,
+        8
+      ],
+      "unicaPages": [
+        121,
+        140
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        61,
+        70
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:61a",
+        "kumon:H:66a",
+        "kumon:H:69a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:H:topic-7",
+        "status": "drafted",
+        "digest": "a537aa8cf3de7f0dcde73af5df49dd067dba2c1a96bd87354e5d08bd7770b170"
+      }
+    },
+    {
+      "topic": 8,
+      "code": "8-8",
+      "title": "Simultaneous Equations with Three and Four Variables 1",
+      "stdTimeMin": [
+        6,
+        10
+      ],
+      "unicaPages": [
+        141,
+        160
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        71,
+        80
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:75a",
+        "kumon:H:79a",
+        "kumon:H:80a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:H:topic-8",
+        "status": "drafted",
+        "digest": "332d8e2a2266ca2270d1fef68883013f44bb939414278524bc2a679d4ce99b10"
+      }
+    },
+    {
+      "topic": 9,
+      "code": "8-9",
+      "title": "Simultaneous Equations with Three and Four Variables 2",
+      "stdTimeMin": [
+        6,
+        10
+      ],
+      "unicaPages": [
+        161,
+        180
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        81,
+        90
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:81a",
+        "kumon:H:84a",
+        "kumon:H:85b",
+        "kumon:H:86a",
+        "kumon:H:88a",
+        "kumon:H:89a",
+        "kumon:H:90a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 7
+      },
+      "method": {
+        "ref": "kumon:H:topic-9",
+        "status": "drafted",
+        "digest": "7a628f32f1de8f2ebd234ba0282ff722e0958a308ea452abb1620490fef5d6ef"
+      }
+    },
+    {
+      "topic": 10,
+      "code": "8-10",
+      "title": "Application of Equations 1",
+      "stdTimeMin": [
+        6,
+        8
+      ],
+      "unicaPages": [
+        181,
+        200
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        91,
+        100
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:91a",
+        "kumon:H:92a",
+        "kumon:H:92b",
+        "kumon:H:94a",
+        "kumon:H:94b",
+        "kumon:H:95a",
+        "kumon:H:96a",
+        "kumon:H:97a",
+        "kumon:H:98a",
+        "kumon:H:99a",
+        "kumon:H:100a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 2,
+        "stepNotKnown": 10
+      },
+      "method": {
+        "ref": "kumon:H:topic-10",
+        "status": "drafted",
+        "digest": "ec18b43b5349a126408b9860de51996ce7d978ab0828c7db730344b13375111a"
+      }
+    },
+    {
+      "topic": 11,
+      "code": "8-11",
+      "title": "Application of Equations 2",
+      "stdTimeMin": [
+        6,
+        8
+      ],
+      "unicaPages": [
+        201,
+        220
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        101,
+        110
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:101a",
+        "kumon:H:102a",
+        "kumon:H:103a",
+        "kumon:H:105b",
+        "kumon:H:106a",
+        "kumon:H:107a",
+        "kumon:H:108a",
+        "kumon:H:109a",
+        "kumon:H:110a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 9
+      },
+      "method": {
+        "ref": "kumon:H:topic-11",
+        "status": "drafted",
+        "digest": "d0ed131cd18f978339138e9c262e54b7e619031eec549a2449c7567caf6261ac"
+      }
+    },
+    {
+      "topic": 12,
+      "code": "8-12",
+      "title": "Simplifying Monomials and Polynomials 1",
+      "stdTimeMin": [
+        5,
+        7
+      ],
+      "unicaPages": [
+        221,
+        240
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        111,
+        120
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:111a",
+        "kumon:H:112a",
+        "kumon:H:115a",
+        "kumon:H:116a",
+        "kumon:H:120a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 5
+      },
+      "method": {
+        "ref": "kumon:H:topic-12",
+        "status": "drafted",
+        "digest": "871f7a43adfa62141070f7491630dfc92fce92520df91e1c90cef68c3e9f74a3"
+      }
+    },
+    {
+      "topic": 13,
+      "code": "8-13",
+      "title": "Simplifying Monomials and Polynomials 2",
+      "stdTimeMin": [
+        5,
+        7
+      ],
+      "unicaPages": [
+        241,
+        260
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        121,
+        130
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:121a",
+        "kumon:H:122a",
+        "kumon:H:124a",
+        "kumon:H:126a",
+        "kumon:H:128a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 5
+      },
+      "method": {
+        "ref": "kumon:H:topic-13",
+        "status": "drafted",
+        "digest": "8c144249f5cf9d36dfcb7810380e05408dcbfcd122d15484f6e9c3f462b062f2"
+      }
+    },
+    {
+      "topic": 14,
+      "code": "8-14",
+      "title": "Multiplication of Polynomials",
+      "stdTimeMin": [
+        5,
+        7
+      ],
+      "unicaPages": [
+        261,
+        280
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        131,
+        140
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:131a",
+        "kumon:H:135a",
+        "kumon:H:137a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:H:topic-14",
+        "status": "drafted",
+        "digest": "e8de8b7b68b0969d66c22c2be8a6e9d2205247e06896a8a90fb503937532be05"
+      }
+    },
+    {
+      "topic": 15,
+      "code": "8-15",
+      "title": "Multiplication Using Formulas",
+      "stdTimeMin": [
+        5,
+        7
+      ],
+      "unicaPages": [
+        281,
+        300
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        141,
+        150
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:142a",
+        "kumon:H:145a",
+        "kumon:H:148a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:H:topic-15",
+        "status": "drafted",
+        "digest": "392e02811658cc7d8ef8f9aa9a20eebaa3a7851c5d4c978779850ecd1533e467"
+      }
+    },
+    {
+      "topic": 16,
+      "code": "8-16",
+      "title": "Factorization 1",
+      "stdTimeMin": [
+        4,
+        6
+      ],
+      "unicaPages": [
+        301,
+        320
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        151,
+        160
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:151a",
+        "kumon:H:154a",
+        "kumon:H:156a",
+        "kumon:H:158a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 4
+      },
+      "method": {
+        "ref": "kumon:H:topic-16",
+        "status": "drafted",
+        "digest": "9d59f14ceaa582e7ae118b9c57ed6912ee5235b5439ea13155d69bebb8a87225"
+      }
+    },
+    {
+      "topic": 17,
+      "code": "8-17",
+      "title": "Factorization 2",
+      "stdTimeMin": [
+        5,
+        7
+      ],
+      "unicaPages": [
+        321,
+        340
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        161,
+        170
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:161a",
+        "kumon:H:164a",
+        "kumon:H:170a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:H:topic-17",
+        "status": "drafted",
+        "digest": "d76d5bdee93221511902b8192c76573379d4125c382a61158aa3f587750bb9a6"
+      }
+    },
+    {
+      "topic": 18,
+      "code": "8-18",
+      "title": "Factorization 3",
+      "stdTimeMin": [
+        5,
+        7
+      ],
+      "unicaPages": [
+        341,
+        360
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        171,
+        180
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:171a",
+        "kumon:H:175a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:H:topic-18",
+        "status": "drafted",
+        "digest": "e4ccdc714032737f3897472890cc31dec5103465dc82c53ec1cf33ae8e691251"
+      }
+    },
+    {
+      "topic": 19,
+      "code": "8-19",
+      "title": "Factorization 4",
+      "stdTimeMin": [
+        5,
+        7
+      ],
+      "unicaPages": [
+        361,
+        380
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        181,
+        190
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:181a",
+        "kumon:H:182a",
+        "kumon:H:185a",
+        "kumon:H:190a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 4
+      },
+      "method": {
+        "ref": "kumon:H:topic-19",
+        "status": "drafted",
+        "digest": "2c4311c0260371ec5c2e3da1fa493be12e892d3238fbca56996b2696160ae591"
+      }
+    },
+    {
+      "topic": 20,
+      "code": "8-20",
+      "title": "Factorization 5",
+      "stdTimeMin": [
+        5,
+        7
+      ],
+      "unicaPages": [
+        381,
+        400
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        191,
+        200
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:H:191a",
+        "kumon:H:193a",
+        "kumon:H:195a",
+        "kumon:H:198a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 4
+      },
+      "method": {
+        "ref": "kumon:H:topic-20",
+        "status": "drafted",
+        "digest": "4bfeaa77d5f844215919b01d27be558fe33382170437016b1cc190552221a4ee"
+      }
+    }
+  ]
+}

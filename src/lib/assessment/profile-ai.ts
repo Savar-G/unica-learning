@@ -14,7 +14,7 @@ import { FACT_SPEED_FROM_GRADE, factsSkills } from "./facts";
 import { comparedGrade } from "./grades";
 import { MISCONCEPTIONS, type MisconceptionId } from "./misconceptions";
 import type { LearnerProfile, PlanPart, ProfileAi, WorkbookPlan } from "./profile";
-import { BC_LEVEL_STANDARDS, BC_SKILL_MAP } from "./skill-map";
+import { ASSESSMENT_SKILL_MAP, BC_LEVEL_STANDARDS } from "./skill-map";
 
 /** The longest likely cause or way to help kept, in characters: one or two short sentences. */
 export const PROFILE_AI_TEXT_MAX = 300;
@@ -108,11 +108,11 @@ function schemaProblem(schema: JsonSchema, value: unknown, at: string): string |
 // K-8 only: a grade 9 standard is an unknown standard here, so never a next challenge (D-153 rule 2). A Grade 9
 // child's grade 9 standards are school-grade standards instead (school_grade_standards).
 const STANDARDS = new Map(BC_LEVEL_STANDARDS.map((s) => [s.code, s]));
-// Every standard of the map, for the skills of a struggle: a Grade 9 child's struggle can be a grade 9 standard (D-158).
-const ALL_STANDARDS = new Map(BC_SKILL_MAP.standards.map((s) => [s.code, s]));
+// A struggle can come from any objective the assessment measures.
+const ALL_STANDARDS = new Map(ASSESSMENT_SKILL_MAP.standards.map((s) => [s.code, s]));
 /** The result of a skill or a standard that only the quick facts round asked (#242). */
 const FACTS_TESTED = "tested in the quick facts round";
-const OWNER = new Map(BC_SKILL_MAP.standards.flatMap((s) => s.skills.map((k) => [k.id, s] as const)));
+const OWNER = new Map(ASSESSMENT_SKILL_MAP.standards.flatMap((s) => s.skills.map((k) => [k.id, s] as const)));
 
 /** The BC standards whose skills the standard's skills need directly, other than itself, in the map's order of need. */
 function prerequisiteStandards(code: string): string[] {
@@ -192,7 +192,7 @@ export function profileAiFacts(profile: LearnerProfile) {
     // says nothing about which the test measured.
     // The grade the test measured up to (D-158): grade 9's for a Grade 9 child, grade 8's for a Grade 9 test from before
     // D-158. A Grade 7 or 8 child's plan never names grade 9 (D-153 rule 2).
-    school_grade_standards: BC_SKILL_MAP.standards.filter((s) => s.grade === comparedGrade(profile.test)).map((s) => ({ code: s.code, text: s.text })),
+    school_grade_standards: ASSESSMENT_SKILL_MAP.standards.filter((s) => s.grade === comparedGrade(profile.test)).map((s) => ({ code: s.code, text: s.text })),
   };
 }
 

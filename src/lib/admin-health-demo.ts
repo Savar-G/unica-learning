@@ -15,5 +15,6 @@ export function demoHealthRows(now: Date): HealthRow[] {
     { key: "email_failed", n7: 2, d7: 90, n30: 5, d30: 400, at: ago(20) },
     { key: "report_missing", n7: 0, d7: 6, n30: 0, d30: 20, at: null },
     { key: "feedback_new", n7: 2, d7: 3, n30: 2, d30: 5, at: ago(30) },
+    { key: "card_refused", n7: 1, d7: 1, n30: 1, d30: 2, at: ago(3) },
   ];
 }

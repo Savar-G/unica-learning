@@ -5,7 +5,7 @@ import { PARENT_NOT_YOURS, PARENT_NOTE, PARENT_YOURS } from "@/lib/parent";
 import { SITE_URL } from "@/lib/metadata";
 import { resourcePath, RESOURCES } from "@/lib/resources";
 import { blogPath, BLOG_POSTS } from "@/lib/blog";
-import { ADDITIONAL_CHILD_PRICE, BRAND, OFFER_ENDS, PLANS, cad } from "@/lib/site";
+import { ADDITIONAL_CHILD_PRICE, BRAND, PLANS, cad } from "@/lib/site";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 
 const url = (path: string) => `${SITE_URL}${path}`;
@@ -18,7 +18,6 @@ Prices are in Canadian dollars. Delivery across Canada is included. There is one
 ## ${PLANS.one.name} (${PLANS.one.note})
 - Price: CAD ${cad(PLANS.one.price)} per month
 - First month: free
-- Offer ends: ${OFFER_ENDS}
 - Each additional child: CAD ${cad(ADDITIONAL_CHILD_PRICE)} per month
 - Includes: 2 personalized math workbooks a month, one every two weeks; the Unica website, where parents scan finished pages with a phone and see progress, and where children in Grade 3 and up can call Maya, the Teaching Assistant; delivery
 
@@ -38,7 +37,7 @@ export function llmsTxt(): string {
   const posts = BLOG_POSTS.map(({ meta }) => `- [${meta.title}](${url(blogPath(meta.slug))}): ${meta.published}`).join("\n");
   return `# ${BRAND}
 
-> A personalized math learning program for children aged 5 to 14 (Kindergarten to Grade 9) in Canada. Each child gets paper workbooks made for them and adapted after every book. Math is CAD ${cad(PLANS.one.price)} a month after a free first month, delivery included.
+> A personalized math learning program for children in Grades 3 to 12 in Canada. Each child gets paper workbooks made for them and adapted after every book. Math is CAD ${cad(PLANS.one.price)} a month after a free first month, delivery included.
 
 ${BRAND} is made in Vancouver, BC. A free online math assessment, taken on a laptop or tablet, finds each child's math level and gaps. The assessment is open across Canada. BC-curriculum families can choose a plan after the report. Other curricula can join the workbook waitlist without a card. A child on the program works on paper workbooks on their own for 15-30 minutes a day, 5 days a week. The parent scans finished pages with a phone on the Unica website and sees progress on the parent dashboard there; there is nothing to install. Children in Grade 3 and up can call Maya, the Teaching Assistant, for help. Each book is matched to the child's level and gaps; province-specific curriculum alignment is expanding.
 
@@ -60,7 +59,7 @@ ${PARENT_YOURS.map((t) => `- ${t}`).join("\n")}
 ${PARENT_NOTE}
 
 ## Who it is for
-Parents in Canada with a child aged 5 to 14 who want math practice on paper, at the child's own level and pace, with little screen time for the child.
+Parents in Canada with a child in Grades 3 to 12 who want math practice on paper, at the child's own level and pace, with little screen time for the child.
 
 ## Pricing
 - ${PLANS.one.name} (${PLANS.one.note}): CAD ${cad(PLANS.one.price)} per month; first month free
@@ -75,7 +74,7 @@ Parents in Canada with a child aged 5 to 14 who want math practice on paper, at 
 - [Our story](${url("/our-story")}): why we built ${BRAND}
 - [How we compare](${url("/compare")}): ${BRAND} side by side with private tutors, learning centres and online learning platforms
 - [What's included](${url("/whats-included")}): everything a child gets, in the order it happens: the free assessment, the workbook, the AI Teaching Assistant, page scanning, the parent dashboard and the next workbook
-- [Curriculum](${url("/curriculum")}): the 30 levels from Kindergarten to Grade 9 and what a child works on at each level
+- [Curriculum](${url("/curriculum")}): a guide to the math skills children practise at different levels
 - [Rewards](${url("/rewards")}): how children earn points for finished pages and full weeks of practice, and trade them for prizes their parent approves
 - [Sample report](${url("/sample-report")}): the report a parent gets after the free online math assessment, for a sample Grade 3 child working at a Grade 2 level
 - [Pricing](${url("/pricing.md")}): plans and terms in plain text

@@ -1,3 +1,5 @@
+import { type QuestionType, type ItemDayRange, type ItemPlan } from "./workbook-item-data";
+export { type QuestionType, type ItemDayRange, type ItemPlan } from "./workbook-item-data";
 // The item contract (#480). Code owns the type, the numbers, the operation and the
 // help. The writer can change only the words of a story or an explanation.
 import { framesFor, fillFrame, frameDoes, PEOPLE, THINGS, storyProblem } from "./workbook-wording";
@@ -8,21 +10,6 @@ import { checkQuestionPackage } from "./question-package";
 import { LIKELIHOOD_EVENTS } from "./workbook-likelihood-bank";
 import { STORY_FRAMES, COMPACT_STORY_FRAMES } from "./workbook-story-bank";
 import { buildStepItem, type StepTemplateRef } from "./workbook-step-items";
-
-/** An approved hand-built type, or "template": a question filled from its step's templates (#489). */
-export type QuestionType = keyof typeof approvedSkills | "template";
-export interface ItemDayRange { min: number; max: number; pictures: boolean; help: "full" | "partial" | "none" }
-export interface ItemPlan {
-  type: QuestionType;
-  source: "code" | "story" | "explain";
-  item: AiItem;
-  /** The exact multiset of numbers that the story must print, including duplicates. */
-  numbers: number[];
-  dayRange: ItemDayRange;
-  textBudget?: { lines: number; perLine: number; characters: number };
-  /** #489: the step template the item was filled from; absent on a hand-built item. */
-  template?: StepTemplateRef;
-}
 
 export function itemTextLines(text: string, perLine: number): number {
   let lines = 1, used = 0;

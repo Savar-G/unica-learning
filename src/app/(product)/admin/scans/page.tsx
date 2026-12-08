@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { scanManualReviewEnabled } from "@/lib/scan-manual-review";
 import { requireAdmin } from "@/lib/admin-store";
 import { childrenOf, loadTestFamilies } from "@/lib/admin-test-families-server";
 import { adminClient } from "@/lib/supabase-auth";
@@ -70,7 +71,8 @@ export default async function AdminScans({ searchParams }: { searchParams: Promi
   const shownBook = q.workbook ? result.pages.find((p) => p.workbookId === q.workbook) : undefined;
   const filterLine = q.child ? `Showing only ${shownChild ? `${shownChild.childName}'s` : "one child's"} pages${shownBook ? `, Book ${shownBook.book}` : q.workbook ? ", one book" : ""}.`
     : `Showing only ${shownBook ? `${shownBook.childName}'s Book ${shownBook.book}` : "one book's pages"}.`;
-  return <AdminFrame email={admin.email} title="Marking" lead="Answers the AI was not sure of wait here for our team. Below, every scanned page." testNote={view.show}>
+  return <AdminFrame email={admin.email} title="Marking" lead="Answers the AI was not sure of wait here for our team. Below, every scanned page." testNote={view.show}
+    actions={scanManualReviewEnabled() && <Link className="btn adm-btn ghost" href="/admin/scans/manual-review">Couldn&apos;t scan</Link>}>
     <section className="adm-mk" aria-labelledby="mk-team">
       <MarkHead id="mk-team" title="Waiting for our team" count={real}>{waiting}{more && " Only the oldest are listed here."}</MarkHead>
       {real > 0 && <div className="adm-mk-sum">

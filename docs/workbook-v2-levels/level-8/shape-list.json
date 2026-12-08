@@ -1,0 +1,667 @@
+{
+  "kind": "level_shape_list",
+  "source": "kumon",
+  "level": "H",
+  "unicaLevel": "8",
+  "totalItems": 383,
+  "b2Today": {
+    "answerKinds": [
+      "whole-number",
+      "digit",
+      "quantity"
+    ],
+    "itemsPrintableToday": 1
+  },
+  "shapes": [
+    {
+      "shape": "alg.addBrackets",
+      "answerKind": "expression",
+      "prints": "add or take away bracketed expressions, one under the other",
+      "items": 5,
+      "topics": [
+        1
+      ],
+      "pages": [
+        "6a"
+      ]
+    },
+    {
+      "shape": "alg.addBrackets",
+      "answerKind": "integer",
+      "prints": "add or take away bracketed expressions, one under the other",
+      "items": 3,
+      "topics": [
+        1
+      ],
+      "pages": [
+        "6a"
+      ]
+    },
+    {
+      "shape": "alg.clearDenominators",
+      "answerKind": "expression",
+      "prints": "multiply a sum of fraction expressions by their common denominator and simplify",
+      "items": 5,
+      "topics": [
+        1
+      ],
+      "pages": [
+        "10a"
+      ]
+    },
+    {
+      "shape": "alg.collect",
+      "answerKind": "expression",
+      "prints": "collect like terms on one line (whole-number and fraction coefficients)",
+      "items": 7,
+      "topics": [
+        1
+      ],
+      "pages": [
+        "5a"
+      ]
+    },
+    {
+      "shape": "alg.collect",
+      "answerKind": "integer",
+      "prints": "collect like terms on one line (whole-number and fraction coefficients)",
+      "items": 1,
+      "topics": [
+        1
+      ],
+      "pages": [
+        "5a"
+      ]
+    },
+    {
+      "shape": "alg.substitute",
+      "answerKind": "integer",
+      "prints": "work out an expression for a given (negative) value",
+      "items": 10,
+      "topics": [
+        2
+      ],
+      "pages": [
+        "11a"
+      ]
+    },
+    {
+      "shape": "eq.linear",
+      "answerKind": "equation-solution",
+      "prints": "solve a linear equation with fractions, answer x = a value",
+      "items": 8,
+      "topics": [
+        2
+      ],
+      "pages": [
+        "16a",
+        "18a"
+      ]
+    },
+    {
+      "shape": "sys2.solve",
+      "answerKind": "solution-set",
+      "prints": "solve a pair of linear equations (modes: add or subtract, multiply first, rearrange, clear decimals or fractions, substitute)",
+      "items": 36,
+      "topics": [
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "pages": [
+        "22a",
+        "24b",
+        "28a",
+        "30b",
+        "36a",
+        "40b",
+        "41a",
+        "45a",
+        "48a",
+        "51b",
+        "51a",
+        "57a",
+        "59a",
+        "69a"
+      ]
+    },
+    {
+      "shape": "sys2.solveFramed",
+      "answerKind": "framed-working",
+      "prints": "the same with the printed working frame (boxes inside the working)",
+      "items": 3,
+      "topics": [
+        3,
+        4,
+        7
+      ],
+      "pages": [
+        "21a",
+        "31a",
+        "61a"
+      ]
+    },
+    {
+      "shape": "sys2.solveFramed",
+      "answerKind": "solution-set",
+      "prints": "the same with the printed working frame (boxes inside the working)",
+      "items": 8,
+      "topics": [
+        3,
+        6,
+        7
+      ],
+      "pages": [
+        "25a",
+        "55a",
+        "66a"
+      ]
+    },
+    {
+      "shape": "sys3.solve",
+      "answerKind": "solution-set",
+      "prints": "solve three linear equations in three letters",
+      "items": 14,
+      "topics": [
+        8,
+        9
+      ],
+      "pages": [
+        "75a",
+        "79a",
+        "80a",
+        "81a",
+        "84a",
+        "85b",
+        "86a",
+        "90a"
+      ]
+    },
+    {
+      "shape": "non-arithmetic",
+      "answerKind": "none",
+      "prints": "a question about the page itself, with no expression",
+      "items": 1,
+      "topics": [
+        9
+      ],
+      "pages": [
+        "85b"
+      ]
+    },
+    {
+      "shape": "sys4.solve",
+      "answerKind": "solution-set",
+      "prints": "solve four linear equations in four letters (frame or two ways)",
+      "items": 2,
+      "topics": [
+        9
+      ],
+      "pages": [
+        "88a",
+        "89a"
+      ]
+    },
+    {
+      "shape": "eq.literal",
+      "answerKind": "equation-solution",
+      "prints": "solve an equation for x when other letters stand for numbers",
+      "items": 22,
+      "topics": [
+        10
+      ],
+      "pages": [
+        "91a",
+        "92a",
+        "92b"
+      ]
+    },
+    {
+      "shape": "story.equation",
+      "answerKind": "quantity",
+      "prints": "story with one unknown: write one equation and solve it",
+      "items": 7,
+      "topics": [
+        10
+      ],
+      "pages": [
+        "96a",
+        "98a",
+        "99a",
+        "100a"
+      ]
+    },
+    {
+      "shape": "word.expression",
+      "answerKind": "expression",
+      "prints": "write one amount as an expression of another from words",
+      "items": 4,
+      "topics": [
+        10
+      ],
+      "pages": [
+        "97a"
+      ]
+    },
+    {
+      "shape": "word.sentenceEquation",
+      "answerKind": "equation-solution",
+      "prints": "write a sentence about a number as an equation and solve it",
+      "items": 16,
+      "topics": [
+        10
+      ],
+      "pages": [
+        "94a",
+        "94b",
+        "95a"
+      ]
+    },
+    {
+      "shape": "story.system",
+      "answerKind": "quantity",
+      "prints": "story with two unknowns: write a pair of equations and solve it",
+      "items": 16,
+      "topics": [
+        11
+      ],
+      "pages": [
+        "101a",
+        "102a",
+        "103a",
+        "105b",
+        "106a",
+        "107a",
+        "108a",
+        "109a",
+        "110a"
+      ]
+    },
+    {
+      "shape": "mono.mul",
+      "answerKind": "expression",
+      "prints": "multiply monomials (adding exponents)",
+      "items": 18,
+      "topics": [
+        12
+      ],
+      "pages": [
+        "111a",
+        "112a"
+      ]
+    },
+    {
+      "shape": "mono.power",
+      "answerKind": "expression",
+      "prints": "raise a monomial to a power, or a number times such a power",
+      "items": 23,
+      "topics": [
+        12
+      ],
+      "pages": [
+        "115a",
+        "116a",
+        "120a"
+      ]
+    },
+    {
+      "shape": "mono.div",
+      "answerKind": "expression",
+      "prints": "divide monomials (answer may be a fraction)",
+      "items": 18,
+      "topics": [
+        13
+      ],
+      "pages": [
+        "121a",
+        "122a",
+        "124a"
+      ]
+    },
+    {
+      "shape": "mono.div",
+      "answerKind": "integer",
+      "prints": "divide monomials (answer may be a fraction)",
+      "items": 1,
+      "topics": [
+        13
+      ],
+      "pages": [
+        "122a"
+      ]
+    },
+    {
+      "shape": "poly.divMono",
+      "answerKind": "expression",
+      "prints": "divide a polynomial by a monomial",
+      "items": 7,
+      "topics": [
+        13
+      ],
+      "pages": [
+        "128a"
+      ]
+    },
+    {
+      "shape": "poly.mulMono",
+      "answerKind": "expression",
+      "prints": "multiply polynomials by monomials and collect like terms",
+      "items": 7,
+      "topics": [
+        13
+      ],
+      "pages": [
+        "126a"
+      ]
+    },
+    {
+      "shape": "poly.mul",
+      "answerKind": "expression",
+      "prints": "multiply two polynomials, answer in descending order",
+      "items": 15,
+      "topics": [
+        14
+      ],
+      "pages": [
+        "131a",
+        "135a",
+        "137a"
+      ]
+    },
+    {
+      "shape": "poly.formula",
+      "answerKind": "expression",
+      "prints": "expand with the formulas (squares, sum and difference, same letter term)",
+      "items": 21,
+      "topics": [
+        15
+      ],
+      "pages": [
+        "142a",
+        "145a",
+        "148a"
+      ]
+    },
+    {
+      "shape": "poly.formula",
+      "answerKind": "integer",
+      "prints": "expand with the formulas (squares, sum and difference, same letter term)",
+      "items": 1,
+      "topics": [
+        15
+      ],
+      "pages": [
+        "142a"
+      ]
+    },
+    {
+      "shape": "fact.common",
+      "answerKind": "factored-expression",
+      "prints": "take out a common factor or a common bracket",
+      "items": 14,
+      "topics": [
+        16
+      ],
+      "pages": [
+        "151a",
+        "154a"
+      ]
+    },
+    {
+      "shape": "fact.perfectSquare",
+      "answerKind": "factored-expression",
+      "prints": "factor a perfect square trinomial (after any common factor)",
+      "items": 15,
+      "topics": [
+        16
+      ],
+      "pages": [
+        "156a",
+        "158a"
+      ]
+    },
+    {
+      "shape": "fact.diffSquares",
+      "answerKind": "factored-expression",
+      "prints": "factor a difference of squares",
+      "items": 14,
+      "topics": [
+        17
+      ],
+      "pages": [
+        "161a",
+        "170a"
+      ]
+    },
+    {
+      "shape": "fact.trinomial",
+      "answerKind": "factored-expression",
+      "prints": "factor a trinomial with leading coefficient one",
+      "items": 9,
+      "topics": [
+        17
+      ],
+      "pages": [
+        "164a",
+        "170a"
+      ]
+    },
+    {
+      "shape": "fact.trinomialA",
+      "answerKind": "factored-expression",
+      "prints": "factor a trinomial with another leading coefficient",
+      "items": 10,
+      "topics": [
+        18
+      ],
+      "pages": [
+        "171a",
+        "175a"
+      ]
+    },
+    {
+      "shape": "poly.missingCoefficient",
+      "answerKind": "integer",
+      "prints": "fill in a missing coefficient of an expanded product",
+      "items": 4,
+      "topics": [
+        18
+      ],
+      "pages": [
+        "171a"
+      ]
+    },
+    {
+      "shape": "fact.bracket",
+      "answerKind": "factored-expression",
+      "prints": "factor with a common bracket and its square, then factor what is left",
+      "items": 18,
+      "topics": [
+        19
+      ],
+      "pages": [
+        "181a",
+        "182a",
+        "185a",
+        "190a"
+      ]
+    },
+    {
+      "shape": "fact.substitute",
+      "answerKind": "factored-expression",
+      "prints": "treat a repeated bracket as one letter, factor and simplify; factor fully",
+      "items": 20,
+      "topics": [
+        20
+      ],
+      "pages": [
+        "191a",
+        "193a",
+        "195a",
+        "198a"
+      ]
+    }
+  ],
+  "answerKinds": [
+    {
+      "kind": "expression",
+      "exists": false,
+      "meaning": "A finished expression with like terms collected. Accept reordered terms and apply the reduce it rule to fractional values.",
+      "items": 130,
+      "shapes": [
+        "alg.addBrackets",
+        "alg.clearDenominators",
+        "alg.collect",
+        "mono.div",
+        "mono.mul",
+        "mono.power",
+        "poly.divMono",
+        "poly.formula",
+        "poly.mul",
+        "poly.mulMono",
+        "word.expression"
+      ],
+      "topics": [
+        1,
+        10,
+        12,
+        13,
+        14,
+        15
+      ]
+    },
+    {
+      "kind": "factored-expression",
+      "exists": false,
+      "meaning": "A fully factored expression. Accept any order of factors or terms in the factors.",
+      "items": 100,
+      "shapes": [
+        "fact.bracket",
+        "fact.common",
+        "fact.diffSquares",
+        "fact.perfectSquare",
+        "fact.substitute",
+        "fact.trinomial",
+        "fact.trinomialA"
+      ],
+      "topics": [
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "kind": "solution-set",
+      "exists": false,
+      "meaning": "Correct values for each variable. Accept reordered assignments and apply the reduce it rule to fractions.",
+      "items": 60,
+      "shapes": [
+        "sys2.solve",
+        "sys2.solveFramed",
+        "sys3.solve",
+        "sys4.solve"
+      ],
+      "topics": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "kind": "equation-solution",
+      "exists": false,
+      "meaning": "The isolated variable has the correct value or finished expression. If the box prints the assignment prefix, accept a bare value or the full assignment.",
+      "items": 46,
+      "shapes": [
+        "eq.linear",
+        "eq.literal",
+        "word.sentenceEquation"
+      ],
+      "topics": [
+        2,
+        10
+      ]
+    },
+    {
+      "kind": "quantity",
+      "exists": true,
+      "meaning": "a whole number with its unit (exists in B2)",
+      "items": 23,
+      "shapes": [
+        "story.equation",
+        "story.system"
+      ],
+      "topics": [
+        10,
+        11
+      ]
+    },
+    {
+      "kind": "integer",
+      "exists": false,
+      "meaning": "a whole number that may be negative (B2 whole-number has no minus sign)",
+      "items": 20,
+      "shapes": [
+        "alg.addBrackets",
+        "alg.collect",
+        "alg.substitute",
+        "mono.div",
+        "poly.formula",
+        "poly.missingCoefficient"
+      ],
+      "topics": [
+        1,
+        2,
+        13,
+        15,
+        18
+      ]
+    },
+    {
+      "kind": "framed-working",
+      "exists": false,
+      "meaning": "many small boxes inside printed working (a scaffold linked to its question)",
+      "items": 3,
+      "shapes": [
+        "sys2.solveFramed"
+      ],
+      "topics": [
+        3,
+        4,
+        7
+      ]
+    },
+    {
+      "kind": "none",
+      "exists": false,
+      "meaning": "no answer to mark",
+      "items": 1,
+      "shapes": [
+        "non-arithmetic"
+      ],
+      "topics": [
+        9
+      ]
+    }
+  ],
+  "algebraAnswerAcceptance": {
+    "storedForm": "Store powers with superscripts, fractions with a slash, and variable assignments with the variable and equals sign.",
+    "order": "Accept any order of terms, factors, or variable assignments that preserves the answer.",
+    "fractions": "Apply the Level 4 and up fraction rule inside algebra. Mark an equivalent unreduced fraction or an equivalent unexpected fraction form right with a reduce it note, except when the requested conversion is the skill.",
+    "completion": "An unfinished answer is wrong. Require like terms collected, all available factoring completed when requested, and the requested variable isolated. Explain the missing step.",
+    "printedLabel": "If the box prints x =, accept either the value (5) or the complete assignment (x = 5)."
+  },
+  "approvedReplacement": {
+    "reference": "H85b",
+    "answerKind": "solution-set",
+    "reason": "Change C requires a written solution set."
+  }
+}

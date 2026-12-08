@@ -2,7 +2,7 @@ import "server-only";
 // D-305: Leah's sample report with workbook 1 from the real planner, like a family's report. Server only: the planner
 // reads the whole BC curriculum, which must not reach a browser bundle (the admin preview calls sampleReportView).
 import { isGrade } from "@/lib/assessment";
-import { bookOne } from "@/lib/report-book-one";
+import { bookOne } from "@/lib/report-book-one-v1";
 import type { ReportView } from "@/lib/report-view";
 import { sampleLearnerProfile, sampleReportView } from "@/lib/sample-children";
 

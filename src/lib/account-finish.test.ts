@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { generateAttemptToken, hashAttemptToken } from "@/lib/assessment-v2-attempt/token";
 
 // POST /api/account/finish (#82): the one step that writes a family. Supabase is the system boundary. Both clients are
 // real supabase-js clients that talk to a fake Supabase: the parent's session (their cookies) and the secret-key client.
@@ -40,17 +41,24 @@ const sessionOf = (authorization: string | null) => {
 vi.mock("@/lib/supabase-auth", () => ({
   sessionClient: async () => sessionDb,
   adminClient: () => db,
+  parentId: async () => (await sessionDb.auth.getUser()).data.user?.id ?? null,
 }));
+vi.mock("@/lib/supabase-admin", () => ({ adminClient: () => db }));
 
 const { POST } = await import("@/app/api/account/finish/route");
+const { POST: saveReport } = await import("@/app/api/assessment-v2/attempts/[id]/claim/route");
 
 const ID = "7d9f3c4e-1111-4a2b-9c3d-000000000001";
+const ATTEMPT = "7d9f3c4e-1111-4a2b-9c3d-000000000002";
+const ATTEMPT_TOKEN = generateAttemptToken();
 const LAPTOP = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36";
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 /** The fake Auth server rejects this one as weak, like Supabase's leaked-password check. */
 const WEAK = "password123";
 
 interface World {
+  createdAt?: string;
+  pauseReadDown?: boolean;
   /** A parent row already exists for this user. */
   existing?: boolean;
   /** The parent read fails. */
@@ -79,6 +87,7 @@ interface World {
   claimAnswerLost?: boolean;
   /** Each request waits a random few milliseconds, so parallel finishes interleave. */
   slow?: boolean;
+  reportChildUnavailable?: boolean;
 }
 
 /** The finish claims the fake database holds (migration sign_in_races): user id to claim id. */
@@ -154,8 +163,28 @@ function supabase(world: World) {
     }
     if (url.pathname === "/rest/v1/rpc/create_family") {
       const admission = familyMade ? { status: "exists" } : (world.admission ?? { status: "created", child: "child-1" });
-      if (admission.status === "created") familyMade = true;
+      if (admission.status === "created") {
+        familyMade = true;
+        return json({ ...admission, created_at: world.createdAt ?? "2026-12-07T20:00:00Z" });
+      }
       return json(admission);
+    }
+    if (url.pathname === "/rest/v1/assessment_v2_attempts") {
+      return json([{
+        id: ATTEMPT, access_token_hash: hashAttemptToken(ATTEMPT_TOKEN), status: "completed", grade: 4,
+        seed: 1, rules_version: "r1", rules: {}, ladder_versions: [],
+        started_at: new Date().toISOString(), resume_until: new Date().toISOString(), parent_id: null, child_id: null,
+      }]);
+    }
+    if (url.pathname === "/rest/v1/rpc/assessment_v2_save_report") {
+      if (world.reportChildUnavailable) return json({ code: "55000", message: "child_unavailable" }, 500);
+      const { p_finish_claim } = body as { p_finish_claim: string | null };
+      if (!world.existing && !familyMade) {
+        if (!p_finish_claim) return json({ status: "finish_required" });
+        if (claims.get(ID) !== p_finish_claim) return json({ status: "busy" });
+        familyMade = true;
+      }
+      return json({ status: "claimed", childId: ID, reportOnly: false });
     }
     // The finish claim: one step each, as the SQL functions do under their lock.
     if (url.pathname === "/rest/v1/rpc/claim_family_finish") {
@@ -177,9 +206,15 @@ function supabase(world: World) {
     if (url.pathname === "/rest/v1/rpc/issue_sign_in_link") return json("created");
     if (url.pathname === "/rest/v1/parents") {
       // The phone link step reads the new parent back by name; the existing-account check reads only the id.
-      if (url.searchParams.get("select")?.includes("name")) return json([{ name: "Priya Shah", email: "priya@family.ca" }]);
+      if (url.searchParams.get("select")?.includes("name")) {
+        return json([{ name: "Priya Shah", email: "priya@family.ca", created_at: world.createdAt ?? "2026-12-07T20:00:00Z" }]);
+      }
       if (world.readDown) return json({ code: "XX000", message: "down" }, 500);
-      return json(world.existing ? [{ id: ID }] : []);
+      if (url.searchParams.get("select") === "created_at") {
+        if (world.pauseReadDown) return json({ code: "XX000", message: "down" }, 500);
+        return json(world.existing || familyMade ? [{ created_at: world.createdAt ?? "2026-12-07T20:00:00Z" }] : []);
+      }
+      return json(world.existing || familyMade ? [{ id: ID }] : []);
     }
     if (url.pathname === "/rest/v1/children") return json([{ first_name: "Asha" }]);
     return json([], 200, { "content-range": "*/0" });
@@ -214,6 +249,18 @@ function finish(body: unknown, ua = LAPTOP) {
   }));
 }
 
+function claimReport(child: { existingChildId: string } | { firstName: string } = { firstName: "Asha" }) {
+  vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
+  return saveReport(new Request(`https://unica.test/api/assessment-v2/attempts/${ATTEMPT}/claim`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${ATTEMPT_TOKEN}` },
+    body: JSON.stringify({
+      ...child, accountId: ID, accountEmail: user?.email, parentName: "Priya",
+      region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up", feeling: "okay", help: "parent" },
+    }),
+  }), { params: Promise.resolve({ id: ATTEMPT }) });
+}
+
 /** The session check the route makes first: the parent's own request to Auth. */
 const WHO = "GET /auth/v1/user";
 /** Every request but the two reads that come before any write: the session check and the existing-account check. */
@@ -234,9 +281,46 @@ beforeEach(() => {
   user = { id: ID, email: "Priya@Family.ca", email_confirmed_at: "2026-10-11T20:00:00Z" };
   methods = ["otp"];
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 describe("a password set before the email was proved never reaches a family account (#82)", () => {
+  it("clears the pre-verification password and revokes its session before the first report save", async () => {
+    supabase({ earlierPassword: "StrangerPassword1!" });
+    expect((await claimReport()).status).toBe(200);
+    const reportWrites = calls.filter((call) => call.path === "/rest/v1/rpc/assessment_v2_save_report");
+    expect(reportWrites.map((call) => call.body)).toEqual([
+      expect.objectContaining({ p_finish_claim: null }), expect.objectContaining({ p_finish_claim: expect.any(String) }),
+    ]);
+    expect(calls.indexOf(reportWrites[1])).toBeGreaterThan(calls.findIndex((call) => call.method === "PUT" && call.path === "/auth/v1/user"));
+    expect(auth.password).not.toBe("StrangerPassword1!");
+    expect([...auth.sessions]).toEqual([PARENT]);
+    expect(familyMade).toBe(true);
+    expect(claims.size).toBe(0);
+    expect(afterResponse).toHaveLength(1);
+  });
+
+  it("refuses the first report save when the session only proved the old password", async () => {
+    methods = ["password"];
+    supabase({ earlierPassword: "StrangerPassword1!" });
+    expect(await (await claimReport()).json()).toMatchObject({ error: "session_changed" });
+    expect(familyMade).toBe(false);
+    expect(passwordsSet()).toEqual([]);
+    expect(afterResponse).toHaveLength(0);
+  });
+
+  it("maps the child deletion fence to a choice refusal without queuing email", async () => {
+    supabase({ existing: true, reportChildUnavailable: true });
+    const response = await claimReport({ existingChildId: ID });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "child_unavailable", message: "This child is being removed from your account. Choose another child or add a new one.",
+    });
+    expect(afterResponse).toHaveLength(0);
+  });
+
   it("is replaced by a random one, then the parent's own password is set, before any family row", async () => {
     supabase({ earlierPassword: "strangers-password" });
     const res = await finish({ ...details, email: "attacker@evil.test", password: "a-long-password" });
@@ -254,6 +338,15 @@ describe("a password set before the email was proved never reaches a family acco
     expect(calls.find((c) => c.path === "/rest/v1/rpc/create_family")?.body).toMatchObject({
       p_parent: ID, p_phone: "+16045550123", p_email: "priya@family.ca", p_name: "Priya Shah", p_postal: null, p_child_name: "Asha", p_child_grade: 4, p_child_province: "BC",
     });
+  });
+
+  it("passes the selected interests to the atomic family creation call", async () => {
+    supabase({ earlierPassword: "temporary-password" });
+    const child = { ...details.child, interests: ["games", "fashion"] };
+    const response = await finish({ ...details, child, password: "a-long-password" });
+    expect(response.status).toBe(200);
+    expect(calls.find((call) => call.path === "/rest/v1/rpc/create_family")?.body)
+      .toMatchObject({ p_interests: child.interests });
   });
 
   it("ends the session of whoever signed in with the earlier password, and keeps the parent signed in", async () => {
@@ -631,5 +724,100 @@ describe("phone admission", () => {
     const response = await finish({ ...details, phone: "" });
     expect(await response.json()).toEqual({ ok: true, existing: true });
     expect(paths()).toEqual([]);
+  });
+});
+
+describe("finishing during the signup pause", () => {
+  const cutoff = "2026-12-07T20:00:00Z";
+
+  it.each([
+    ["desktop OTP", LAPTOP, "otp", "synthetic-password"],
+    ["phone OTP", PHONE, "otp", undefined],
+    ["verified Google completion", LAPTOP, "oauth", undefined],
+  ])("saves verified %s and its source once without an onboarding email", async (_, device, proof, password) => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
+    vi.stubEnv("RESEND_API_KEY", "re_synthetic");
+    vi.stubEnv("EMAIL_FROM", "fixture@example.invalid");
+    const transport = vi.fn(() => { throw new Error("Unexpected provider request"); });
+    vi.stubGlobal("fetch", transport);
+    methods = [proof];
+    user = { id: ID, email: "parent@example.invalid", email_confirmed_at: cutoff };
+    supabase({});
+    const source = { utm_source: "booth", utm_medium: "qr", utm_campaign: "synthetic-launch", referrer: "https://example.invalid/", visit_id: ID };
+    const body = { name: "Test Parent", phone: details.phone, child: { ...details.child, firstName: "Sam" }, source: { ...source, unknown: "discard" }, password };
+    expect(await (await finish(body, device)).json()).toEqual({ ok: true, paused: true });
+    expect(await (await finish({ ...body, source: { utm_source: "retry" } }, device)).json()).toEqual({ ok: true, existing: true, paused: true });
+    expect(familyMade).toBe(true);
+    expect(calls.filter((call) => call.path.endsWith("/create_family")).map((call) => call.body)).toEqual([
+      expect.objectContaining({ p_email: "parent@example.invalid", p_child_name: "Sam", p_source: source }),
+    ]);
+    expect(paths()).not.toContain(LINK);
+    expect(afterResponse).toEqual([]);
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { promoCode: " stMatthews ", at: "2027-01-01T07:59:59.999Z", saved: "STMATTHEWS" },
+    { promoCode: "STMATTHEWS", at: "2027-01-01T08:00:00Z", saved: null },
+    { promoCode: "BAD", at: "2026-12-31T23:00:00Z", saved: null },
+    { promoCode: undefined, at: "2026-12-31T23:00:00Z", saved: null },
+  ])("saves only a validated promo with the family ($promoCode at $at)", async ({ promoCode, at, saved }) => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(at));
+    try {
+      supabase({});
+      const source = { utm_source: "flyer", signup_promo_code: "STMATTHEWS" };
+      expect(await (await finish({ ...details, source, promoCode })).json()).toEqual({ ok: true, paused: true });
+      const retry = await finish({ ...details, source: { utm_source: "retry" }, promoCode: "STMATTHEWS" });
+      expect(await retry.json()).toEqual({ ok: true, existing: true, paused: true });
+      expect(calls.filter((call) => call.path.endsWith("/create_family")).map((call) => call.body)).toEqual([
+        expect.objectContaining({ p_source: { utm_source: "flyer", ...(saved && { signup_promo_code: saved }) } }),
+      ]);
+      expect(paths()).not.toContain(LINK);
+      expect(afterResponse).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("rejects malformed cutoff configuration before a password change or family claim", async () => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00");
+    supabase({});
+    expect((await finish(details)).status).toBe(503);
+    expect(calls.every(({ method }) => method === "GET")).toBe(true);
+    expect(familyMade).toBe(false);
+    expect(afterResponse).toEqual([]);
+  });
+
+  it.each([
+    { createdAt: "2026-12-07T19:59:59.999Z", paused: false },
+    { createdAt: cutoff, paused: true },
+  ])("uses the committed creation time even when a second read would fail ($createdAt)", async ({ createdAt, paused }) => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
+    supabase({ createdAt, pauseReadDown: true });
+    const response = await finish(details, LAPTOP);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(paused ? { ok: true, paused: true } : { ok: true, linkSent: false });
+    expect(familyMade).toBe(true);
+    expect(afterResponse).toHaveLength(paused ? 0 : 1);
+  });
+
+  it("keeps the existing-family finish and refuses an unconfirmed new signup", async () => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
+    supabase({ existing: true, createdAt: "2026-12-07T19:59:59.999Z" });
+    expect(await (await finish(details)).json()).toEqual({ ok: true, existing: true });
+    expect(paths()).toEqual([]);
+    supabase({});
+    user = { id: ID, email: "parent@example.invalid", email_confirmed_at: null };
+    expect((await finish(details)).status).toBe(403);
+    expect(familyMade).toBe(false);
+    expect(afterResponse).toEqual([]);
+  });
+
+  it("blocks a verified account from creating a first family via the v2 report claim", async () => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
+    supabase({});
+    expect((await claimReport({ firstName: "Sam" })).status).toBe(404);
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
   });
 });

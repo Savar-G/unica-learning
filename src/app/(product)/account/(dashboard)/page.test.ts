@@ -1,4 +1,6 @@
-import { createElement } from "react";
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Account from "./page";
@@ -10,7 +12,7 @@ import * as progressServer from "@/lib/progress-preview-server";
 import { sampleReportWithBook } from "@/lib/sample-book-one";
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/navigation", () => ({ usePathname: () => "/account", useRouter: () => ({}), redirect: (path: string) => { throw new Error(`REDIRECT ${path}`); } }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/account", useRouter: () => ({ refresh: () => undefined }), redirect: (path: string) => { throw new Error(`REDIRECT ${path}`); } }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 const chats = vi.hoisted(() => ({ value: new Map<string, import("@/lib/maya-chat").ChatUsage>() }));
 vi.mock("@/lib/maya-chat-server", () => ({ parentChatUsage: async () => chats.value }));
@@ -24,7 +26,7 @@ vi.mock("@/components/plan-closed-note", () => ({
   PlanClosedNote: ({ on, dashboardOpen }: { on: string; dashboardOpen?: boolean }) => `Your plan is closed, on ${on}${dashboardOpen ? ", dashboard open" : ""}`,
 }));
 const scanning = vi.hoisted(() => ({ enabled: false }));
-vi.mock("@/lib/scan-pages-access", () => ({ scanPagesAccess: async () => scanning.enabled }));
+vi.mock("@/lib/scan-pages-access", async (original) => ({ ...await original<typeof import("@/lib/scan-pages-access")>(), scanPagesAccess: async () => scanning.enabled }));
 vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}) }));
 vi.mock("@/lib/report-loading", () => ({
   loadReportView: async () => {
@@ -52,6 +54,7 @@ vi.mock("@/lib/parent-dashboard-server", () => ({
   dashboardOverview: async () => { overview.reads++; return overview.value; },
 }));
 const family = vi.hoisted(() => ({ postal: "V3S 1A1" as string | null, timeZone: null as string | null, olderChild: false, card: false, signedOut: false, report: false, reportVersion: null as 2 | null, retakeReport: false }));
+const plan = vi.hoisted(() => ({ ended: false }));
 const opensAt = Date.parse("2026-11-18T04:29:00Z");
 const start = vi.hoisted(() => ({
   state: { kind: "wait", completedAt: Date.parse("2026-10-19T04:29:00Z"), opensAt: Date.parse("2026-11-18T04:29:00Z") } as import("@/lib/assessment").StartState,
@@ -59,35 +62,36 @@ const start = vi.hoisted(() => ({
 vi.mock("@/lib/test-attempt-server", () => ({
   parentStartStates: async () => new Map([["c1", start.state]]),
 }));
-vi.mock("@/lib/supabase-auth", () => ({
-  adminClient: () => null,
-  parentId: async () => (family.signedOut ? null : "p1"),
-  sessionClient: async () => ({
+vi.mock("@/lib/supabase-auth", () => {
+  const client = {
     from: (table: string) => ({
       select: (columns: string) => {
         // Return only selected fields, so a missing postal projection fails this test.
         const rows: Record<string, Record<string, unknown>[]> = {
           parents: [{ name: "Alex Family", email: "alex@example.com", postal: family.postal, time_zone: family.timeZone }],
-          children: [{ id: "c1", parent_id: "p1", created_at: "2021-01-01", first_name: "Asha", grade: 3, province: "BC" }, ...(family.olderChild ? [{ id: "z-old", parent_id: "p1", created_at: "2020-01-01", first_name: "Sam", grade: 4, province: "ON" }] : [])],
+          children: [{ id: "c1", parent_id: "p1", created_at: "2021-01-01", first_name: "Asha", grade: 3, province: "BC", country: null, subdivision: null }, ...(family.olderChild ? [{ id: "z-old", parent_id: "p1", created_at: "2020-01-01", first_name: "Sam", grade: 4, province: "ON", country: null, subdivision: null }] : [])],
           reports: family.report ? [{ id: "r1", child_id: "c1", adaptive_version: family.reportVersion }] : [],
           // Both children have a test, so the goals step (D-325) does not stop the start screen.
           assessments: [{ child_id: "c1" }, { child_id: "z-old" }],
           card_setups: family.card ? [{ card_saved_at: "2026-11-01T00:00:00Z" }] : [{ card_saved_at: null }],
+          child_plan_states: plan.ended ? [{ parent_id: "p1", child_id: "c1", kind: "ended", next_charge_at: null, ends_at: null, monthly_cents: 7999, ending_free: false }] : [],
         };
-        let data = (rows[table] ?? []).map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => columns.split(/,\s*/).some(column => column === key || column.startsWith(`${key}:`)))));
+        let data = rows[table] ?? [];
+        const project = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).filter(([key]) => columns.split(/,\s*/).some(column => column === key || column.startsWith(`${key}:`))));
         const query = {
           order: (key: string) => { if (key === "created_at") data.sort((a, b) => String(a[key]).localeCompare(String(b[key]))); return query; },
-          eq: (key: string, value: string) => { if (key === "id") data = data.filter((r) => r.id === value); return query; },
+          eq: (key: string, value: string) => { if (key === "id" || key === "parent_id") data = data.filter((r) => r[key] === value); return query; },
           limit: (n: number) => { data = data.slice(0, n); return query; },
           in: (key: string, values: unknown[]) => { data = data.filter((r) => values.includes(r[key])); return query; },
-          maybeSingle: async () => ({ data: data[0] ?? null }),
-          then: (resolve: (result: { data: typeof data }) => unknown) => resolve({ data }),
+          maybeSingle: async () => ({ data: data[0] ? project(data[0]) : null }),
+          then: (resolve: (result: { data: typeof data }) => unknown) => resolve({ data: data.map(project) }),
         };
         return query;
       },
     }),
-  }),
-}));
+  };
+  return { adminClient: () => client, parentId: async () => family.signedOut ? null : "p1", sessionClient: async () => client };
+});
 
 beforeEach(() => {
   start.state = { kind: "wait", completedAt: Date.parse("2026-10-19T04:29:00Z"), opensAt };
@@ -103,10 +107,11 @@ beforeEach(() => {
   family.reportVersion = null;
   family.retakeReport = false;
   family.signedOut = false;
+  plan.ended = false;
   scanning.enabled = false;
   notes.latest = new Map();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 it("a signed-out parent signs in and comes back to the child the link named (#563)", async () => {
   family.signedOut = true;
@@ -240,6 +245,45 @@ it("links to the plan page only for a family with a saved card", async () => {
   expect(await render()).not.toContain('href="/account/plan"');
   family.card = true;
   expect(await render()).toContain('href="/account/plan"');
+});
+
+it.each([
+  { ended: true, href: "/account/settings", label: "Account tab" },
+  { ended: false, href: "mailto:contact@unicalearning.com", label: "contact@unicalearning.com" },
+])("uses the Account access gate in the Add child retry note when plan history is $ended", async ({ ended, href, label }) => {
+  plan.ended = ended;
+  family.timeZone = "America/Vancouver";
+  vi.stubEnv("PARENT_DASHBOARD_ENABLED", "off");
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+    .mockRejectedValueOnce(new TypeError("Lost reply"))
+    .mockResolvedValueOnce(Response.json({ ok: true, existing: true })));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const enter = (value: string) => act(async () => {
+    const input = host.querySelector<HTMLInputElement>("#k-first")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const submit = () => act(async () => {
+    host.querySelector(".acct-form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  try {
+    const page = await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) });
+    await act(async () => root.render(page));
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Add another child")!.click());
+    await enter("Mia");
+    await submit();
+    await enter("Maya");
+    await submit();
+    const link = host.querySelector('[role="status"] a');
+    expect(link?.getAttribute("href")).toBe(href);
+    expect(link?.textContent).toBe(label);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });
 
 // The golden file was written from the page before the dashboard existed (#551). It may change only with a change to
@@ -445,7 +489,7 @@ describe("a family the switch opens to", () => {
       resultPreparing: false,
       resultLate: false,
       week: [{ label: "Mon", state: "done" }, { label: "Tue", state: "done" }, { label: "Wed", state: "done" }, { label: "Thu", state: "today" }, { label: "Fri", state: "open" }],
-      workbook: { number: 2, day: 4, days: 10, percent: 38, today: { label: "Today", topic: "Hundreds, tens and ones", scanned: 6, pages: 8 } },
+      workbook: { number: 2, doneDays: 3, totalDays: 10, today: { day: 4, label: "Today", title: "Hundreds, tens and ones" } },
       onTheWay: null,
       scanPrompt: null,
       skills: {
@@ -467,13 +511,12 @@ describe("a family the switch opens to", () => {
       const out = await render(full());
       expect(out).toContain('<div class="pd-name-row"><h1>Asha</h1><form class="pd-desk-form" action="/api/desk/open" method="post"><input type="hidden" name="child" value="c1"/>');
       expect(out.match(/<h1/g)).toHaveLength(1);
-      expect(out).not.toContain('class="eyebrow"');
+      expect(out).toMatch(/<main[^>]*><div class="pd-name-row">/);
       for (const [i, word] of ["Mon: done", "Tue: done", "Wed: done", "Thu: today, not done yet", "Fri: coming up"].entries()) expect(out.split('class="pa-vh"')[i + 1]).toContain(word);
       expect(out).toContain("Workbook 2</p>");
-      expect(out).toMatch(/Day 4<small> of 10<\/small>/);
-      expect(out).toContain("38% of Workbook 2&#x27;s pages scanned");
+      expect(out).toContain("3 of 10<small> days done</small>");
+      expect(out).not.toContain("po-ring");
       expect(out).toContain("Hundreds, tens and ones");
-      expect(out).toContain("6 of 8 scanned");
       expect(out).toContain("Since Asha started");
       // The three counts, each number once, on its own button; the list opens on Needs help.
       expect(out).toMatch(/<b>2<\/b><span>Mastered<\/span>/);
@@ -507,8 +550,16 @@ describe("a family the switch opens to", () => {
     it("links the Today row to the Workbooks page at today's day (#1031), and leaves no link once the book's last day has passed", async () => {
       const out = await render(full());
       expect(out).toContain('<a class="po-today" href="/account/workbooks/c1?day=4#day-4">');
-      expect(out.match(/Hundreds, tens and ones[^]*6 of 8 scanned[^]*<\/a>/)).not.toBeNull();
-      expect(await render({ ...full(), workbook: { ...full().workbook!, day: 10, today: null } })).not.toContain("/account/workbooks/c1?day=");
+      expect(out).toContain("<b>Today</b><span>Hundreds, tens and ones</span>");
+      expect(await render({ ...full(), workbook: { ...full().workbook!, today: null } })).not.toContain("/account/workbooks/c1?day=");
+    });
+
+    it("omits a missing day title while keeping the Today link", async () => {
+      const value = full();
+      value.workbook!.today!.title = null;
+      const out = await render(value);
+      expect(out).toContain('<a class="po-today" href="/account/workbooks/c1?day=4#day-4"><div><b>Today</b></div>');
+      expect(out).not.toContain("Hundreds, tens and ones");
     });
 
     it("rings today when all of today's pages are scanned, as the circle says", async () => {
@@ -544,9 +595,9 @@ describe("a family the switch opens to", () => {
       expect(out).not.toContain("Since Asha started");
     });
 
-    it("before the first scan: no ring, and one prompt to scan the first pages, with the Scan button", async () => {
+    it("before the first scan: zero days done and one prompt to scan the first pages, with the Scan button", async () => {
       const value = full();
-      const out = await render({ ...value, workbook: { ...value.workbook!, percent: null, today: { ...value.workbook!.today!, scanned: 0 } }, scanPrompt: { day: 1, pages: 8 }, skills: null });
+      const out = await render({ ...value, workbook: { ...value.workbook!, doneDays: 0 }, scanPrompt: { day: 1, pages: 8 }, skills: null });
       expect(out).not.toContain("po-ring");
       expect(out).toContain("Scan the first pages when they&#x27;re done");
       expect(out).toContain("Day 1 has 8 pages. Any order is fine.");
@@ -589,10 +640,10 @@ describe("a family the switch opens to", () => {
       expect(only).toContain('id="pd-test"');
     });
 
-    it("the card after the book is over has no Today row and still shows the book and its percent", async () => {
+    it("the card after the book is over has no Today row and still shows the book and its completed days", async () => {
       const value = full();
-      const out = await render({ ...value, workbook: { ...value.workbook!, day: 10, percent: 90, today: null }, week: value.week!.map((d) => ({ ...d, state: "done" as const })) });
-      expect(out).toContain("90% of Workbook 2&#x27;s pages scanned");
+      const out = await render({ ...value, workbook: { ...value.workbook!, doneDays: 10, today: null }, week: value.week!.map((d) => ({ ...d, state: "done" as const })) });
+      expect(out).toContain("10 of 10<small> days done</small>");
       expect(out).not.toContain("po-today");
       expect(out).not.toContain("is-today");
     });

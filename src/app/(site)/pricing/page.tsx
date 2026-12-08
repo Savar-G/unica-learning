@@ -4,7 +4,7 @@ import { StartLink, StartNote } from "@/components/start-link";
 import { Eyebrow } from "@/ds";
 import { pageMetadata } from "@/lib/metadata";
 import { pageJsonLd } from "@/lib/structured-data";
-import { ADDITIONAL_CHILD_PRICE, BRAND, OFFER_ENDS, PLANS, TRIAL_DAYS, cad } from "@/lib/site";
+import { ADDITIONAL_CHILD_PRICE, BRAND, PLANS, TRIAL_DAYS, cad } from "@/lib/site";
 
 const title = "Math program pricing and free first month";
 const PAGE = { path: "/pricing", title, description: `Math is CAD ${cad(PLANS.one.price)}/month. Additional children: CAD ${cad(ADDITIONAL_CHILD_PRICE)} each. Delivery included. See the free first month, payment and cancellation terms.` };
@@ -17,7 +17,7 @@ export default function PricingPage() {
         <header className="res-head">
           <Eyebrow>Pricing</Eyebrow>
           <h1>A personalized math learning program for CAD {cad(PLANS.one.price)} a month.</h1>
-          <p className="res-lead">A personalized math learning program for {PLANS.one.note}. Delivery across Canada is included. Your first month is free. Offer ends {OFFER_ENDS}.</p>
+          <p className="res-lead">A personalized math learning program for {PLANS.one.note}. Delivery across Canada is included. Your first month is free.</p>
           <p>The free assessment is available across Canada. The paid program is currently open to families on the British Columbia curriculum. Other curricula can join the workbook waitlist after the report.</p>
         </header>
         <div className="res-body">

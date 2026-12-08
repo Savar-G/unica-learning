@@ -2,17 +2,24 @@
 # Vercel "Ignored Build Step" (vercel.json ignoreCommand).
 # Exit 0 = skip this build. Exit 1 = build.
 #
-# Skips a build only when every file changed since the branch's last
-# successful deployment is one the site never ships or type-checks:
-# design records, docs, agent config, CI config, SQL migrations, the Maya
-# voice worker (worker/: tsconfig.json excludes it and nothing in src imports
-# it) and Markdown outside src/ and public/. scripts/ and .design-sync/ still
-# build: tsconfig.json includes their .ts and .tsx files, and src tests import
-# from scripts/, so next build type-checks them. Anything else, or any doubt
-# (no earlier deployment, commit missing from the shallow clone, git
-# error), builds. Test files still build: next build type-checks them.
+# Skips a build when:
+#   - it is a Git-triggered preview deployment for a non-main branch (use
+#     manual `npx vercel@latest deploy` or VERCEL_FORCE_BUILD=1 when a preview
+#     is explicitly needed), or
+#   - every file changed since the branch's last successful deployment is one
+#     the live site never ships: design records, .design-sync/, docs, agent
+#     config, CI config, SQL migrations, standalone scripts, offline curriculum
+#     data, CLI-only reference tools, the Maya voice worker, tests/fixtures
+#     (type-checked and run by GitHub CI), and Markdown outside src/ and public/.
+# Anything else, or any doubt (no earlier deployment, commit missing from the
+# shallow clone, git error), builds.
 
 set -u
+
+if [ "${VERCEL_FORCE_BUILD:-}" != "1" ] && [ "${VERCEL_ENV:-}" = "preview" ] && [ -n "${VERCEL_GIT_COMMIT_REF:-}" ] && [ "${VERCEL_GIT_COMMIT_REF}" != "main" ]; then
+  echo "Git preview build for non-main branch ($VERCEL_GIT_COMMIT_REF): skip."
+  exit 0
+fi
 
 prev="${VERCEL_GIT_PREVIOUS_SHA:-}"
 if [ -z "$prev" ]; then
@@ -43,7 +50,10 @@ fi
 needs_build=""
 while IFS= read -r file; do
   case "$file" in
-    .design/*|docs/*|.claude/*|.github/*|supabase/*|worker/*) ;;
+    docs/workbook-v2-levels/*) needs_build="$file"; break ;;
+    .design/*|.design-sync/*|docs/*|.claude/*|.agents/*|skills-lock.json|.github/*|scripts/*|supabase/*|worker/*|data/curriculum/*) ;;
+    src/lib/reference-kit/*|src/lib/reference-method/*|src/lib/reference-record/*|src/lib/reference-level-prep/*) ;;
+    *.test.ts|*.test.tsx|*.fixtures.ts) ;;
     src/*|public/*) needs_build="$file"; break ;;
     *.md) ;;
     *) needs_build="$file"; break ;;

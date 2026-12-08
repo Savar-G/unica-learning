@@ -1,0 +1,1073 @@
+{
+  "kind": "level-approvals",
+  "level": 3,
+  "approvedOn": "2026-11-29",
+  "topics": {
+    "3-1": {
+      "bank": {
+        "status": "partial",
+        "sheets": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "pendingSheets": [10],
+        "approvedOn": "2026-11-30"
+      },
+      "title": "Adding and subtracting warm-up",
+      "bc": [
+        "3.3",
+        "3.4"
+      ],
+      "us": [
+        "3.NBT.2"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "A",
+            "sheet": 7,
+            "side": "a",
+            "reason": "Teach the easier and more common borrow from the tens before borrowing from the hundreds."
+          },
+          {
+            "change": "A",
+            "sheet": 10,
+            "side": "a",
+            "reason": "Practise column addition with a carry on the last sheet, using the more demanding addition taught in this topic."
+          },
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-2": {
+      "title": "Times tables 2 and 3",
+      "bc": [
+        "3.5",
+        "4.8"
+      ],
+      "us": [
+        "3.OA.1",
+        "3.OA.7"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "B",
+            "sheet": 9,
+            "side": "a",
+            "reason": "Use time as a fluency goal. Mastery is based on correct answers."
+          },
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-3": {
+      "title": "Times tables 4 and 5",
+      "bc": [
+        "3.5",
+        "4.8"
+      ],
+      "us": [
+        "3.OA.7"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "B",
+            "sheet": 9,
+            "side": "a",
+            "reason": "Use time as a fluency goal. Mastery is based on correct answers."
+          },
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-4": {
+      "title": "Times tables 6 and 7",
+      "bc": [
+        "3.5",
+        "4.8"
+      ],
+      "us": [
+        "3.OA.7",
+        "3.OA.9"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "B",
+            "sheet": 9,
+            "side": "a",
+            "reason": "Use time as a fluency goal. Mastery is based on correct answers."
+          },
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-5": {
+      "title": "Times tables 8 and 9",
+      "bc": [
+        "3.5",
+        "4.8"
+      ],
+      "us": [
+        "3.OA.7"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "B",
+            "sheet": 9,
+            "side": "a",
+            "reason": "Use time as a fluency goal. Mastery is based on correct answers."
+          },
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-6": {
+      "title": "Multiplying 2 digits by 1 digit: first carries",
+      "bc": [
+        "4.5"
+      ],
+      "us": [
+        "4.NBT.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-7": {
+      "title": "Multiplying 2 digits by 1 digit: ×2 to ×6",
+      "bc": [
+        "4.5"
+      ],
+      "us": [
+        "4.NBT.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-8": {
+      "title": "Multiplying 2 digits by 1 digit: up to ×7",
+      "bc": [
+        "4.5"
+      ],
+      "us": [
+        "4.NBT.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-9": {
+      "title": "Multiplying tens, and 2 digits up to ×9",
+      "bc": [
+        "4.5"
+      ],
+      "us": [
+        "3.NBT.3",
+        "4.NBT.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-10": {
+      "title": "Multiplying 2 digits by 1 digit on one line",
+      "bc": [
+        "4.5"
+      ],
+      "us": [
+        "4.NBT.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-11": {
+      "title": "Multiplying 3 and 4 digits by 1 digit",
+      "bc": [
+        "4.5"
+      ],
+      "us": [
+        "4.NBT.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-12": {
+      "title": "Starting division: missing factors",
+      "bc": [
+        "3.5",
+        "4.8"
+      ],
+      "us": [
+        "3.OA.2",
+        "3.OA.4",
+        "3.OA.6",
+        "3.OA.7"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "B",
+            "sheet": 9,
+            "side": "a",
+            "reason": "Use time as a fluency goal. Mastery is based on correct answers."
+          },
+          {
+            "change": "C",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Practise both meanings of division covered by BC 3.5 and US 3.OA.2."
+          },
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-13": {
+      "title": "Division with remainders: ÷2 and ÷3",
+      "bc": [
+        "4.5",
+        "5.6"
+      ],
+      "us": [
+        "4.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "D",
+            "sheet": 10,
+            "side": "a",
+            "reason": "The answer must be written in a form the marking system can read."
+          },
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-14": {
+      "title": "Division with remainders: numbers to 20",
+      "bc": [
+        "4.5",
+        "5.6"
+      ],
+      "us": [
+        "4.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-15": {
+      "title": "Division with remainders: numbers to 59",
+      "bc": [
+        "4.5",
+        "5.6"
+      ],
+      "us": [
+        "4.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-16": {
+      "title": "Division with remainders: numbers to 99",
+      "bc": [
+        "4.5",
+        "5.6"
+      ],
+      "us": [
+        "4.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-17": {
+      "title": "Long division: 2 digits by 1 digit",
+      "bc": [
+        "4.5"
+      ],
+      "us": [
+        "4.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-18": {
+      "title": "Long division: 2 digits with remainders",
+      "bc": [
+        "4.5",
+        "5.6"
+      ],
+      "us": [
+        "4.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-19": {
+      "title": "Long division: 3 digits by 1 digit",
+      "bc": [
+        "4.5"
+      ],
+      "us": [
+        "4.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    },
+    "3-20": {
+      "title": "Long division: 3 digits with remainders",
+      "bc": [
+        "4.5",
+        "5.6"
+      ],
+      "us": [
+        "4.NBT.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "G",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Make the last word items more demanding while keeping every step within this topic."
+          }
+        ]
+      }
+    }
+  },
+  "missingMethods": [
+    {
+      "topic": "3-1",
+      "step": "arith add 1x1 horizontal",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Review the earlier one-digit addition skill on one line. Use the opening example for the new carry method."
+    },
+    {
+      "topic": "3-1",
+      "step": "arith add 1x1 horizontal carries=ones_to_tens",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Split the second addend into the amount needed to make ten and the amount left over. Add to ten first, then add the rest."
+    },
+    {
+      "topic": "3-1",
+      "step": "arith add 2x1 vertical",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Review lining up the ones in columns. The example that introduces a carry also shows this setup."
+    },
+    {
+      "topic": "3-1",
+      "step": "arith add 2x1 vertical carries=ones_to_tens",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Add the ones. Write the ones digit and write the carry above the tens. Add the tens with the carry."
+    },
+    {
+      "topic": "3-1",
+      "step": "arith sub 3x2 vertical",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Review column subtraction with no borrowing. Subtract the ones and tens in order, then bring down the hundreds."
+    },
+    {
+      "topic": "3-1",
+      "step": "arith sub 3x2 vertical borrows=hundreds_to_tens",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "After subtracting the ones, exchange one hundred for ten tens. Rewrite the tens and hundreds before finishing the subtraction."
+    },
+    {
+      "topic": "3-1",
+      "step": "arith sub 3x2 vertical borrows=hundreds_to_tens+tens_to_ones",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "If the tens digit is zero, trade one hundred for ten tens before borrowing for the ones. Otherwise borrow from the tens for the ones first, then borrow from the hundreds for the tens if needed. Cross out each digit you borrow from and write its new value before subtracting."
+    },
+    {
+      "topic": "3-2",
+      "step": "arith add 1x1x1 horizontal",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use repeated addition as a warm-up. Count equal addends as groups, then write the multiplication fact for the groups of two."
+    },
+    {
+      "topic": "3-2",
+      "step": "arith add 1x1x1x1x1 horizontal carries=ones_to_tens",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use repeated addition as a warm-up. Count equal addends as groups, then write the multiplication fact for the groups of two."
+    },
+    {
+      "topic": "3-2",
+      "step": "arith add 1x1 horizontal",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Review an earlier one-digit addition fact as a warm-up."
+    },
+    {
+      "topic": "3-2",
+      "step": "arith add 1x1x1x1 horizontal",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use repeated addition as a warm-up. Count equal addends as groups, then write the multiplication fact for the groups of two."
+    },
+    {
+      "topic": "3-3",
+      "step": "arith add 1x1 horizontal",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Review an earlier one-digit addition fact as a warm-up."
+    },
+    {
+      "topic": "3-3",
+      "step": "arith add 1x1x1 horizontal carries=ones_to_tens",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use repeated addition of fours and fives as a warm-up for their multiplication tables."
+    },
+    {
+      "topic": "3-3",
+      "step": "arith add 1x1x1x1 horizontal carries=ones_to_tens",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use repeated addition of fours and fives as a warm-up for their multiplication tables."
+    },
+    {
+      "topic": "3-3",
+      "step": "arith add 1x1x1x1x1 horizontal carries=ones_to_tens",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use repeated addition of fours and fives as a warm-up for their multiplication tables."
+    },
+    {
+      "topic": "3-3",
+      "step": "arith add 1x1 horizontal carries=ones_to_tens",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Review an earlier one-digit addition fact as a warm-up."
+    },
+    {
+      "topic": "3-4",
+      "step": "chain step 6 horizontal",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Add six to the previous number for each new box. Use the position in the chain to check the result against the six times table."
+    },
+    {
+      "topic": "3-6",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Start with the ones. Write the ones digit of the product and carry its tens above the next column. Multiply the tens and include the carry."
+    },
+    {
+      "topic": "3-6",
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply the ones and write them. Multiply the tens, writing both digits of that product in their place values."
+    },
+    {
+      "topic": "3-6",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply from the ones. Write the ones digit and carry into the tens. Multiply the tens, add the carry and write both digits of the result."
+    },
+    {
+      "topic": "3-7",
+      "step": "arith mul 2x1 vertical",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply the ones and write that digit. Multiply the tens and write that digit. Always start at the ones."
+    },
+    {
+      "topic": "3-7",
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply the ones and write them. Multiply the tens, writing both digits of that product in their place values."
+    },
+    {
+      "topic": "3-7",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply from the ones. Write the ones digit and carry into the tens. Multiply the tens, add the carry and write both digits of the result."
+    },
+    {
+      "topic": "3-7",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Start with the ones. Write the ones digit of the product and carry its tens above the next column. Multiply the tens and include the carry."
+    },
+    {
+      "topic": "3-8",
+      "step": "arith mul 2x1 vertical",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply the ones and write that digit. Multiply the tens and write that digit. Always start at the ones."
+    },
+    {
+      "topic": "3-8",
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply the ones and write them. Multiply the tens, writing both digits of that product in their place values."
+    },
+    {
+      "topic": "3-8",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply from the ones. Write the ones digit and carry into the tens. Multiply the tens, add the carry and write both digits of the result."
+    },
+    {
+      "topic": "3-8",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Start with the ones. Write the ones digit of the product and carry its tens above the next column. Multiply the tens and include the carry."
+    },
+    {
+      "topic": "3-9",
+      "step": "arith mul 2x1 vertical",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply the number of tens by the one-digit factor. Write the product in the tens place with zero ones."
+    },
+    {
+      "topic": "3-9",
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply the ones and write them. Multiply the tens, writing both digits of that product in their place values."
+    },
+    {
+      "topic": "3-9",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Start with the ones. Write the ones digit of the product and carry its tens above the next column. Multiply the tens and include the carry."
+    },
+    {
+      "topic": "3-9",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply from the ones. Write the ones digit and carry into the tens. Multiply the tens, add the carry and write both digits of the result."
+    },
+    {
+      "topic": "3-9",
+      "step": "word mul 2x1 horizontal carries=tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Find the number of equal groups and the number in each. Write the multiplication, work in columns and include the unit in the answer."
+    },
+    {
+      "topic": "3-9",
+      "step": "word mul 2x1 horizontal carries=ones_to_tens",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Find the number of equal groups and the number in each. Write the multiplication, work in columns and include the unit in the answer."
+    },
+    {
+      "topic": "3-9",
+      "step": "word mul 2x1 horizontal carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Find the number of equal groups and the number in each. Write the multiplication, work in columns and include the unit in the answer."
+    },
+    {
+      "topic": "3-10",
+      "step": "arith mul 2x1 vertical",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply the ones and write that digit. Multiply the tens and write that digit. Always start at the ones."
+    },
+    {
+      "topic": "3-10",
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply from the ones. Write the ones digit and carry into the tens. Multiply the tens, add the carry and write both digits of the result."
+    },
+    {
+      "topic": "3-10",
+      "step": "arith mul 2x1 horizontal",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Do the column method mentally from right to left. With no carry, write the result of multiplying the tens followed by the ones."
+    },
+    {
+      "topic": "3-10",
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply the ones and write them. Multiply the tens, writing both digits of that product in their place values."
+    },
+    {
+      "topic": "3-10",
+      "step": "arith mul 2x1 horizontal carries=tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply the ones mentally, then multiply the tens. If the tens product has two digits, write both before the ones digit."
+    },
+    {
+      "topic": "3-10",
+      "step": "arith mul 2x1 horizontal carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply the ones. Keep the carry in mind or write it small above the line. Multiply the tens, add the carry, and write the finished product."
+    },
+    {
+      "topic": "3-11",
+      "step": "arith mul 3x1 vertical carries=ones_to_tens",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Start with a three-digit multiplication with no carry, then carry from the ones into the tens. Use the same column method as the two-digit example."
+    },
+    {
+      "topic": "3-11",
+      "step": "arith mul 3x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply each place starting at the ones. Carry from the ones to the tens and from the tens to the hundreds, adding each carry before writing that place."
+    },
+    {
+      "topic": "3-11",
+      "step": "arith mul 3x1 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Work from the ones and add each carry. If the hundreds product plus carry has two digits, write both in the thousands and hundreds places."
+    },
+    {
+      "topic": "3-11",
+      "step": "arith mul 4x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply a four-digit number from the ones, carrying whenever a place makes ten or more. Choose an example with two carries."
+    },
+    {
+      "topic": "3-11",
+      "step": "arith mul 4x1 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Use the same four-digit column method with a carry out of each place except the last."
+    },
+    {
+      "topic": "3-11",
+      "step": "arith mul 4x1 vertical carries=higher_place_carry+hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Multiply a four-digit number from the ones. When the highest place gives two digits, write both to make the five-digit answer."
+    },
+    {
+      "topic": "3-12",
+      "step": "missing mul 1x_=1 horizontal",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Say the known factor's multiplication facts until reaching the product. The number of equal groups is the missing factor."
+    },
+    {
+      "topic": "3-12",
+      "step": "missing mul 1x_=2 horizontal carries=ones_to_tens",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Find which multiplication fact of the known factor has the given product. Write its other factor in the box."
+    },
+    {
+      "topic": "3-12",
+      "step": "linked horizontal [missing mul 1x_=1 horizontal | arith div 1x1 horizontal remainder=no]",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Find the missing factor by multiplication. Use the same number as the quotient when dividing the product by the known factor."
+    },
+    {
+      "topic": "3-12",
+      "step": "linked horizontal [missing mul 1x_=2 horizontal carries=ones_to_tens | arith div 2x1 horizontal remainder=no]",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Find the missing factor by multiplication. Use the same number as the quotient when dividing the product by the known factor."
+    },
+    {
+      "topic": "3-12",
+      "step": "arith div 1x1 horizontal remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Ask which multiple of the divisor equals the dividend. The multiplier is the quotient."
+    },
+    {
+      "topic": "3-12",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Ask which multiple of the divisor equals the dividend. The multiplier is the quotient."
+    },
+    {
+      "topic": "3-13",
+      "step": "arith div 1x1 horizontal remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Ask which multiple of the divisor equals the dividend. The multiplier is the quotient."
+    },
+    {
+      "topic": "3-13",
+      "step": "arith div 1x1 horizontal remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Find the largest multiple of the divisor that does not exceed the dividend. Write its multiplier as the quotient, then subtract to find the remainder. The remainder is smaller than the divisor."
+    },
+    {
+      "topic": "3-13",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Ask which multiple of the divisor equals the dividend. The multiplier is the quotient."
+    },
+    {
+      "topic": "3-13",
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Find the largest multiple of the divisor that does not exceed the dividend. Write its multiplier as the quotient, then subtract to find the remainder. The remainder is smaller than the divisor."
+    },
+    {
+      "topic": "3-14",
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Use the greatest multiple that fits, then subtract to find the remainder. Multiply the quotient by the divisor and add the remainder to check."
+    },
+    {
+      "topic": "3-14",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Ask which multiple of the divisor equals the dividend. The multiplier is the quotient."
+    },
+    {
+      "topic": "3-15",
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Use the greatest multiple that fits, then subtract to find the remainder. Multiply the quotient by the divisor and add the remainder to check."
+    },
+    {
+      "topic": "3-15",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Ask which multiple of the divisor equals the dividend. The multiplier is the quotient."
+    },
+    {
+      "topic": "3-16",
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Estimate the quotient by starting from ten times the divisor. Lower the trial quotient if its product is too large. Raise it if the next multiple still fits. Write the greatest quotient that fits and subtract its product to find the remainder. Check that the remainder is smaller than the divisor and that the product plus the remainder equals the dividend."
+    },
+    {
+      "topic": "3-16",
+      "step": "arith div 2x1 horizontal remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Ask which multiple of the divisor equals the dividend. The multiplier is the quotient."
+    },
+    {
+      "topic": "3-17",
+      "step": "arith div 2x1 bracket remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Inside the division box, divide the tens mentally and write the quotient digit above the tens. Combine the remaining tens and the ones, then divide and write the next digit above the ones."
+    },
+    {
+      "topic": "3-18",
+      "step": "arith div 2x1 bracket remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Inside the division box, divide the tens mentally and write the quotient digit above the tens. Combine the remaining tens and the ones, then divide and write the next digit above the ones."
+    },
+    {
+      "topic": "3-18",
+      "step": "arith div 2x1 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Divide the tens and then the combined remaining tens and ones. Write the quotient digits above the box and the remainder after the quotient."
+    },
+    {
+      "topic": "3-19",
+      "step": "arith div 3x1 bracket remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Divide from left to right, writing each quotient digit above the last dividend digit used. If the first digit is too small, start with the first two digits and place the first quotient digit above the second digit."
+    },
+    {
+      "topic": "3-20",
+      "step": "arith div 3x1 bracket remainder=no",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Divide from left to right. When a dividend place is too small after the quotient has started, write zero in its matching place before using the next digit."
+    },
+    {
+      "topic": "3-20",
+      "step": "arith div 3x1 bracket remainder=yes",
+      "status": "closed",
+      "closure": "method_written",
+      "explanation": "Use the same mental division from left to right, writing zero for an intermediate place when needed. Record the remainder after the quotient."
+    }
+  ],
+  "missingOpeners": [
+    {
+      "topic": "3-11",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example from the same topic's ladder.",
+      "binderPhoto": "optional_open"
+    },
+    {
+      "topic": "3-13",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example from the same topic's ladder.",
+      "binderPhoto": "optional_open"
+    },
+    {
+      "topic": "3-14",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example from the same topic's ladder.",
+      "binderPhoto": "optional_open"
+    },
+    {
+      "topic": "3-15",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example from the same topic's ladder.",
+      "binderPhoto": "optional_open"
+    },
+    {
+      "topic": "3-16",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example from the same topic's ladder.",
+      "binderPhoto": "optional_open"
+    },
+    {
+      "topic": "3-17",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example from the same topic's ladder.",
+      "binderPhoto": "optional_open"
+    },
+    {
+      "topic": "3-18",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example from the same topic's ladder.",
+      "binderPhoto": "optional_open"
+    },
+    {
+      "topic": "3-19",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example from the same topic's ladder.",
+      "binderPhoto": "optional_open"
+    },
+    {
+      "topic": "3-20",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opening example from the same topic's ladder.",
+      "binderPhoto": "optional_open"
+    }
+  ],
+  "unphotographedFronts": {
+    "count": 133,
+    "status": "approved",
+    "explanation": "Use the approved ladder step for each side."
+  },
+  "unphotographedBacks": {
+    "count": 200,
+    "status": "approved",
+    "explanation": "Continue the skill from the front with less support and no example. Start with earlier steps from the same topic, in teaching order."
+  }
+}

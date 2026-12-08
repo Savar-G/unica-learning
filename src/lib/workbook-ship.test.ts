@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { GeneratedWorkbook } from "@/lib/workbook-generator";
-import type { DraftRendering } from "@/lib/workbook-job";
-import { sampleWorkbook } from "@/lib/workbook-sample";
+import type { DraftRendering, StoredWorkbook } from "@/lib/stored-workbook";
+import { frozenPrintedBook } from "@/lib/printed-book.fixture";
 import { approveDraft, markWorkbook, type DraftForApproval } from "@/lib/workbook-ship";
 import { memoryShipStore } from "@/lib/workbook-ship-memory";
 import { memoryWorkbookStore } from "@/lib/workbook-store-memory";
@@ -22,14 +21,14 @@ const NOW = "2026-11-01T18:00:00.000Z";
 /** A draft that passes every check, laid out and rendered, from the sample workbook. */
 function sound(o: { draftId?: string; runId?: string; number?: number; prefix?: string } = {}): DraftForApproval {
   const id = o.draftId ?? DRAFT;
-  const book = sampleWorkbook({ workbookId: id, childId: CHILD, parentId: PARENT, number: o.number ?? 1,
+  const book = frozenPrintedBook({ workbookId: id, childId: CHILD, parentId: PARENT, number: o.number ?? 1,
     qrTokens: [1, 2, 3].map((n) => `${o.prefix ?? "first"}-page-token-${n}`.padEnd(20, "x")) });
-  const draft: GeneratedWorkbook = {
+  const draft: StoredWorkbook = {
     id, childId: CHILD, number: book.number, levels: book.levels, profileBuild: null, model: "fake",
     pages: book.pages.map((p) => ({
-      number: p.number, type: p.type as GeneratedWorkbook["pages"][number]["type"], dayLabel: p.dayLabel, day: null, pageOfDay: null,
+      number: p.number, type: p.type as StoredWorkbook["pages"][number]["type"], dayLabel: p.dayLabel, day: null, pageOfDay: null,
       qrToken: p.qrToken, fit: { status: "fits" }, attempts: 1,
-      content: { kind: "blank", id: `UL·W·P${p.number}`, level: 10 } as unknown as GeneratedWorkbook["pages"][number]["content"],
+      content: { kind: "blank", id: `UL·W·P${p.number}`, level: 10 } as unknown as StoredWorkbook["pages"][number]["content"],
       questions: p.questions.map((q) => ({ number: q.number, slot: `1.${q.number}`, part: "practice", check: { status: "checked" }, attempts: 1, package: q.package })),
     })),
     counts: { pages: book.pages.length, questions: 0, checked: 0, notChecked: 0, failed: 0, failedPages: 0 },

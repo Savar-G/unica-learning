@@ -1,0 +1,242 @@
+// A collected polynomial with rational coefficients. Compare monomials exactly, and keep
+// form errors separate from value: a repeated like term still needs collecting.
+import { greatestCommonDivisor } from "./contract";
+import { normalizeMonomialPowers, readRationalMonomial } from "./rational-monomial";
+
+interface Polynomial { terms: Map<string, string>; collected: boolean; reduce: boolean }
+
+function commonDenominator(text: string): Polynomial | null {
+  const quotient = /^([+-]?)\s*\(([^()]+)\)\s*\/\s*([1-9]\d*)$/.exec(text);
+  if (!quotient) return null;
+  const [, sign, written, divisor] = quotient;
+  const denominator = Number(divisor);
+  const numerator = readPolynomial(written);
+  if (!numerator || !Number.isSafeInteger(denominator)) return null;
+  const terms = new Map<string, string>();
+  let common = denominator;
+  for (const [term, coefficient] of numerator.terms) {
+    const [top, bottom] = coefficient.split("/").map(Number);
+    if (bottom !== 1) return null;
+    common = greatestCommonDivisor(common, top);
+    const reduce = greatestCommonDivisor(top, denominator);
+    terms.set(term, `${(sign === "-" ? -top : top) / reduce}/${denominator / reduce}`);
+  }
+  return { terms, collected: numerator.collected, reduce: numerator.reduce || common > 1 };
+}
+
+function readPolynomial(written: string): Polynomial | null {
+  const raw = normalizeMonomialPowers(written);
+  if (raw.length > 256) return null;
+  const superscripts: Record<string, string> = { "²": "^2", "³": "^3", "⁴": "^4", "⁵": "^5", "⁶": "^6" };
+  const text = raw.trim().replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/[²³⁴⁵⁶]/g, digit => superscripts[digit])
+    // A bracketed rational coefficient such as (-3/5)x^2 is the same as -3/5x^2.
+    .replace(/(^|[+-])\s*\(([+-]?)(\d+\/\d+)\)(?=\s*[a-z])/g, (_, lead: string, inner: string, ratio: string) =>
+      ((lead === "-") !== (inner === "-") ? "-" : lead ? "+" : "") + ratio);
+  // Spaces can surround operations. A space must never join two digits into a number.
+  if (/\d\s+\d/.test(text)) return null;
+  if (text.includes("(")) return commonDenominator(text);
+  // A numeric coefficient may also be an explicit factor after one or more letters.
+  // Move only a single written coefficient; arithmetic left between numbers is unfinished.
+  const ordered = text.replace(/\s+/g, "").replace(
+    /(^|[+-])((?:[a-z](?:\^[1-9]\d?)?(?:[×·*](?=[a-z]))?)+)[×·*]([+-]?)(\d+(?:\/\d+)?)(?=[×·*][a-z]|[+-]|$)/g,
+    (_, termSign: string, letters: string, coefficientSign: string, magnitude: string, offset: number) => {
+      const negative = (termSign === "-") !== (coefficientSign === "-");
+      return (negative ? "-" : offset === 0 ? "" : "+") + magnitude + letters;
+    },
+  );
+  const compact = ordered.replace(/([a-z])(?:[×·*])(?=[a-z])/g, "$1").replace(/(\d)(?:[×·*])(?=[a-z])/g, "$1");
+  if (!compact) return null;
+  const token = /([+-]?)(?:(\d+)(?:\/(\d+))?)?((?:[a-z](?:\^[1-9]\d?)?)*)(?:\/(\d+))?/gy;
+  const terms = new Map<string, string>();
+  let collected = true, reduce = false;
+  while (token.lastIndex < compact.length) {
+    const start = token.lastIndex;
+    const match = token.exec(compact);
+    if (!match || (!match[2] && !match[4]) || (start > 0 && !match[1])) return null;
+    // A numeric denominator can follow the coefficient or the entire monomial.
+    if (match[5] && (!match[4] || match[3])) return null;
+    const numerator = Number(match[2] ?? 1), denominator = Number(match[3] ?? match[5] ?? 1);
+    if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || denominator === 0) return null;
+    const divisor = greatestCommonDivisor(numerator, denominator);
+    reduce ||= divisor > 1;
+    const powers = new Map<string, number>();
+    for (const [, letter, exponent] of match[4].matchAll(/([a-z])(?:\^([1-9]\d?))?/g)) {
+      if (powers.has(letter)) collected = false;
+      powers.set(letter, (powers.get(letter) ?? 0) + Number(exponent ?? 1));
+    }
+    const key = [...powers.keys()].sort().map(letter => letter + powers.get(letter)).join("");
+    if (terms.has(key) || (numerator === 0 && compact !== "0")) collected = false;
+    terms.set(key, String((match[1] === "-" ? -1 : 1) * numerator / divisor) + "/" + denominator / divisor);
+  }
+  return { terms, collected, reduce };
+}
+
+export function validPolynomial(value: string): boolean {
+  const polynomial = readPolynomial(value);
+  return Boolean(polynomial?.collected && !polynomial.reduce);
+}
+
+export function matchPolynomial(text: string, expected: string) {
+  const actual = readPolynomial(text), key = readPolynomial(expected);
+  if (!actual || !key) return null;
+  const right = actual.collected && actual.terms.size === key.terms.size && [...key.terms].every(([term, coefficient]) => actual.terms.get(term) === coefficient);
+  return { value: text.trim(), right, ...(right && actual.reduce ? { note: "reduce" as const } : {}) };
+}
+
+// A greatest common monomial factor times a collected primitive polynomial.
+// The same two factors can be written in either order.
+const outerFactor = String.raw`([+-]?(?:\d+(?:x(?:\^[2-9])?)?|x(?:\^[2-9])?))`;
+const leftFactor = new RegExp(String.raw`^${outerFactor}\s*[×·*]?\s*\(([^()]+)\)$`);
+// A trailing sign belongs to a factor only after an explicit times sign.
+const rightFactor = new RegExp(String.raw`^\(([^()]+)\)\s*(?:[×·*]\s*|(?![+-]))${outerFactor}$`);
+const canonicalFactor = new RegExp(String.raw`^${outerFactor}(\([^()]+\))$`);
+
+function factorization(text: string) {
+  const raw = normalizeMonomialPowers(text.trim()).replace(/[−–]/g, "-");
+  if (raw.length > 256) return null;
+  const left = leftFactor.exec(raw);
+  const right = rightFactor.exec(raw);
+  if (!left && !right) return null;
+  const outside = left ? left[1] : right![2];
+  const [digits, power = ""] = outside.split("x");
+  const variable = outside.includes("x");
+  const factor = digits === "-" ? -1 : Number(digits === "+" || !digits ? 1 : digits);
+  const polynomial = readPolynomial(left ? left[2] : right![1]);
+  if (!polynomial || !Number.isSafeInteger(factor) || !factor || (!variable && Math.abs(factor) < 2)) return null;
+  let gcd = 0;
+  const terms = new Map<string, bigint>();
+  for (const [monomial, coefficient] of polynomial.terms) {
+    const [top, bottom] = coefficient.split("/").map(Number);
+    if (bottom !== 1) return null;
+    gcd = greatestCommonDivisor(gcd, top);
+    // Keep the external power separate. A leftover common x in the bracket
+    // makes the factorization incomplete even when the product is equal.
+    terms.set((variable ? `x${power}:` : ":") + monomial, BigInt(factor) * BigInt(top));
+  }
+  return { terms, reduce: polynomial.reduce, complete: gcd === 1 && polynomial.collected && ![...polynomial.terms.keys()].every(term => term.includes("x")) };
+}
+
+interface FactoredProduct {
+  leading: string;
+  factors: string[];
+  key: string;
+  complete: boolean;
+}
+
+/** Compare primitive factors, including their multiplicity. An expanded
+ * polynomial of the same value is unfinished when the key asks for factors. */
+function factoredProduct(text: string): FactoredProduct | null {
+  if (text.length > 256 || /\d\s+\d/.test(text)) return null;
+  const compact = normalizeMonomialPowers(text.trim()).replace(/[−–]/g, "-").replace(/\s+/g, "");
+  const sign = /^[+-]/.exec(compact)?.[0] ?? "";
+  let coefficient = BigInt(sign === "-" ? -1 : 1);
+  let complete = true, previousWasGroup = false, leading = sign;
+  const monomialPowers = new Map<string, number>();
+  const factors: string[] = [], normalized: string[] = [];
+  const bareMonomial = /([1-9]\d*)?((?:[a-z](?:\^[1-9]\d?)?)*)/y;
+  let position = sign.length;
+  while (position < compact.length) {
+    const first = position === sign.length;
+    const explicitProduct = !first && /[×·*]/.test(compact[position]);
+    if (explicitProduct) position++;
+    // A sign after an explicit multiplication belongs to the next factor.
+    const factorSign = explicitProduct && /[+-]/.test(compact[position] ?? "") ? compact[position++] : "";
+    if (factorSign === "-") coefficient = -coefficient;
+    const group = /^\(([^()]+)\)(?:\^([2-9])(?!\d))?/.exec(compact.slice(position));
+    if (!group) {
+      if (!first && !previousWasGroup && !explicitProduct) return null;
+      bareMonomial.lastIndex = position;
+      const bare = bareMonomial.exec(compact);
+      if (!bare || (!bare[1] && !bare[2])) return null;
+      const monomial = bare[2] ? readPolynomial(bare[2]) : null;
+      if (monomial && !monomial.collected) return null;
+      coefficient *= BigInt(bare[1] ?? 1);
+      for (const key of monomial?.terms.keys() ?? []) addMonomialPowers(monomialPowers, key, 1);
+      if (first) leading += bare[0];
+      else factors.push(factorSign + bare[0]);
+      position = bareMonomial.lastIndex;
+      previousWasGroup = false;
+      continue;
+    }
+    position += group[0].length;
+    previousWasGroup = true;
+    factors.push(factorSign + group[0]);
+    const polynomial = readPolynomial(group[1]);
+    if (!polynomial) return null;
+    const terms = [...polynomial.terms].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    const powers = Number(group[2] ?? 1);
+    const coefficients = terms.map(([, fraction]) => fraction.split("/").map(Number));
+    if (coefficients.some(([, bottom]) => bottom !== 1)) return null;
+    if (terms.length === 1) {
+      const top = coefficients[0][0];
+      if (!top || !polynomial.collected || polynomial.reduce) return null;
+      coefficient *= BigInt(top) ** BigInt(powers);
+      addMonomialPowers(monomialPowers, terms[0][0], powers);
+      continue;
+    }
+    const common = coefficients.reduce((gcd, [top]) => greatestCommonDivisor(top, gcd), 0);
+    const letters = terms.map(([letters]) => letters.replace(/\d/g, ""));
+    const hasCommonLetter = [...letters[0]].some(letter => letters.every(term => term.includes(letter)));
+    const flipped = coefficients[0][0] < 0;
+    if (flipped && powers % 2 === 1) coefficient = -coefficient;
+    complete &&= polynomial.collected && !polynomial.reduce && common === 1 && !hasCommonLetter;
+    const key = JSON.stringify(terms.map(([name], i) => [name, coefficients[i][0] * (flipped ? -1 : 1)]));
+    for (let i = 0; i < powers; i++) normalized.push(key);
+  }
+  if (normalized.length === 0 || (normalized.length === 1 && monomialPowers.size === 0 && (coefficient === BigInt(1) || coefficient === BigInt(-1)))) return null;
+  return {
+    leading,
+    factors,
+    complete,
+    key: JSON.stringify([String(coefficient), [...monomialPowers].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), normalized.sort()]),
+  };
+}
+
+function addMonomialPowers(powers: Map<string, number>, monomial: string, multiplicity: number) {
+  for (const [, letter, exponent] of monomial.matchAll(/([a-z])(\d+)/g)) {
+    powers.set(letter, (powers.get(letter) ?? 0) + Number(exponent) * multiplicity);
+  }
+}
+
+export function validExpression(value: string): boolean {
+  const quotient = readRationalMonomial(value);
+  return validPolynomial(value) || factorization(value)?.complete === true || factoredProduct(value)?.complete === true || (quotient?.complete === true && !quotient.reduce);
+}
+
+export function matchExpression(text: string, expected: string) {
+  const quotient = readRationalMonomial(expected);
+  if (quotient) {
+    const actual = readRationalMonomial(text);
+    if (!actual && !readPolynomial(text)) return null;
+    const right = actual?.complete === true && actual.value === quotient.value;
+    return { value: text.trim(), right, ...(right && actual.reduce ? { note: "reduce" as const } : {}) };
+  }
+  const key = factorization(expected);
+  if (key) {
+    const actual = factorization(text);
+    if (actual) {
+      const right = actual.complete && actual.terms.size === key.terms.size && [...key.terms].every(([term, coefficient]) => actual.terms.get(term) === coefficient);
+      return { value: text.trim(), right, ...(right && actual.reduce ? { note: "reduce" as const } : {}) };
+    }
+  }
+  const product = factoredProduct(expected);
+  if (!product) return key && readPolynomial(text) ? { value: text.trim(), right: false } : matchPolynomial(text, expected);
+  const actual = factoredProduct(text);
+  if (!actual && !readPolynomial(text)) return null;
+  return { value: text.trim(), right: Boolean(product.complete && actual?.complete && actual.key === product.key) };
+}
+
+/** Representative alternatives for the stored key. The reader checks all term and factor orders. */
+export function expressionForms(value: string): string[] {
+  const factored = canonicalFactor.exec(value);
+  if (factored) return [value, `${factored[2]} × ${factored[1]}`];
+  const product = factoredProduct(value);
+  if (product && product.factors.length > 1 && product.factors.every(factor => factor.startsWith("("))) {
+    const reversed = product.leading + [...product.factors].reverse().join("");
+    return reversed === value ? [value] : [value, reversed];
+  }
+  const terms = value.replace(/\s+/g, "").match(/[+-]?[^+-]+/g);
+  if (!terms || terms.length < 2 || value.includes("(")) return [value];
+  const reversed = terms.map(term => /^[+-]/.test(term) ? term : "+" + term).reverse().join("").replace(/^\+/, "");
+  return reversed !== value && matchPolynomial(reversed, value)?.right ? [value, reversed] : [value];
+}
