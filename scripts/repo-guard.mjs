@@ -12,6 +12,7 @@
  *   7. feature-map-coverage: requires every (site)/(product) page.tsx route in docs/feature-map.md.
  *   8. agents-md-budget: keeps AGENTS.md <= 45 lines and <= 3,500 bytes.
  *   9. engine-imports, engine-purity, engine-level-branch, engine-asset-use: keep the workbook engine pure (scripts/engine-guard.mjs).
+ *  10. type-table-current, workbook-type-literals: one workbook type table, in design/tokens.json (scripts/workbook-type-guard.mjs).
  *
  * Usage:
  *   node scripts/repo-guard.mjs            # verify against scripts/repo-guard-baseline.json
@@ -25,6 +26,7 @@ import { checkEngine } from "./engine-guard.mjs";
 import { checkMigrations } from "./migration-guard.mjs";
 import { checkPolicy, scanPolicy } from "./policy-guard.mjs";
 import { checkPrintedBookImports } from "./printed-book-guard.mjs";
+import { checkWorkbookType } from "./workbook-type-guard.mjs";
 
 export const DEFAULT_MAX_LINES = 600;
 export const AGENTS_MD_MAX_LINES = 45;
@@ -299,6 +301,7 @@ export function checkRepo(rootDir, baseline, { maxLines = DEFAULT_MAX_LINES } = 
   violations.push(...migs.violations);
   tightenable.push(...migs.tightenable);
   violations.push(...checkEngine(rootDir));
+  violations.push(...checkWorkbookType(rootDir));
   violations.push(...checkPrintedBookImports(rootDir, [...walkFiles(rootDir, "src"), ...walkFiles(rootDir, "scripts")]));
 
   return { ok: violations.length === 0, violations, tightenable, scan };

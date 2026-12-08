@@ -5,7 +5,11 @@ import { notationText, type Notation } from "../notation";
 import { checkPdf } from "../testing/drawn-checks";
 import { fillOf, mathGlyphOf, pagesPdf, pdfFile, pdfPageOf, type FakePage } from "../testing/fake-pdf";
 import { reportedTexts } from "../testing/fake-typesetter";
-import { divisionBook, factsBook, goodPages } from "../testing/sample";
+import { divisionBook, exampleSheetBook, exampleSheetInput, factsBook, goodPages } from "../testing/sample";
+import { planBook } from "../build/build-book";
+import carrySnapshot from "../fixtures/snapshot.json";
+import carryRequest from "../fixtures/book.json";
+import { TEXT_INKS, TYPE_ROLES } from "../type-roles";
 import { EPSILON, inside } from "./rects";
 
 const pages = goodPages();
@@ -17,6 +21,8 @@ const problems = (change: (page: FakePage) => unknown, options?: Parameters<type
   change(page);
   return checkPdf([front], reportedTexts([front]), pdfFile([page], options));
 };
+/** The command that draws the title of the heading: the unit code before it is in another font. */
+const TITLE = " 14.5 Tf";
 /** The first command that draws a text, an outline or a fill of the page, after the paper. */
 const indexOf = ({ commands }: FakePage, sign: string) => commands.findIndex((c, i) => i > 0 && c.includes(sign));
 const edit = (sign: string, from: string | RegExp, to: string) => (page: FakePage) => {
@@ -25,6 +31,46 @@ const edit = (sign: string, from: string | RegExp, to: string) => (page: FakePag
   if (changed === page.commands[i]) throw new Error("no change");
   page.commands[i] = changed;
 };
+
+// The carry boxes of a worked example and the carry places have dashed borders (engine s30): each dash and each gap of
+// the print rules, starting at the start of the path, as Typst writes them ("[4.5 2.25]0 d").
+describe("the dashed borders of a carry page in the PDF", () => {
+  const carryFront = ((): PageModel => {
+    const input = exampleSheetInput();
+    const sheetFront = (input.snapshot as typeof carrySnapshot).sheets[0].front as { rows: { limits: unknown }[] };
+    for (const row of sheetFront.rows) row.limits = structuredClone(sheetFront.rows[1].limits);
+    const plan = planBook(input);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    return plan.pages[0];
+  })();
+  const dashed = carryFront.regions.flatMap((r) => r.ink).filter((i) => i.kind === "outline" && i.dash);
+  const carryProblems = (change: (page: FakePage) => unknown) => {
+    const page = pdfPageOf(carryFront);
+    change(page);
+    return checkPdf([carryFront], reportedTexts([carryFront]), pdfFile([page]));
+  };
+  const dashCommand = (page: FakePage) => page.commands.findIndex((c) => c.includes("]0 d"));
+  const editDash = (to: string) => (page: FakePage) => { page.commands[dashCommand(page)] = page.commands[dashCommand(page)].replace("[4.5 2.25]0 d", to); };
+
+  it("draws the dashes of the model", () => {
+    expect(dashed.length).toBeGreaterThan(0);
+    expect(carryProblems(() => undefined)).toEqual([]);
+  });
+
+  it.each<[string, string, RegExp]>([
+    ["draws a dashed border solid", "", /the PDF draws an outline of 1 at .* and the model has a dashed outline \(4\.5, 2\.25\) of 1 at/],
+    ["draws other dashes", "[3 3]0 d", /the PDF draws a dashed outline \(3, 3\) of 1 at .* and the model has a dashed outline \(4\.5, 2\.25\) of 1 at/],
+    ["moves the start of its dashes", "[4.5 2.25]1 d", /^The PDF moves the start of the dashes of an outline\.$/],
+  ])("%s: the book stops", (_name, to, problem) => expect(carryProblems(editDash(to)).join("\n")).toMatch(problem));
+
+  it("draws a solid border dashed: the book stops", () => {
+    const problem = carryProblems((page) => {
+      const i = page.commands.findIndex((c, n) => n > 0 && c.includes(" w 4 M ") && !c.includes("]0 d"));
+      page.commands[i] = page.commands[i].replace(" w 4 M ", " w 4 M[4.5 2.25]0 d ");
+    });
+    expect(problem.join("\n")).toMatch(/the PDF draws a dashed outline \(4\.5, 2\.25\) of [\d.]+ at .* and the model has an outline of/);
+  });
+});
 
 describe("the PDF of a book", () => {
   it("draws exactly the model", () => {
@@ -36,10 +82,10 @@ describe("the PDF of a book", () => {
   });
 
   it("draws flow text piece by piece", () => {
-    const ink: Ink = { kind: "flow", rect: { x: 100, y: 100, w: 44, h: 60 }, color: "black", tokens: [wordToken("hand-woven"), mathToken("5 + 5")], size: 12, weight: 400, leading: 4 };
-    const flow: PageModel = { ...front, regions: [{ ...front.regions[4], ink: [ink] }] };
+    const ink: Ink = { kind: "flow", rect: { x: 100, y: 100, w: 44, h: 60 }, role: "body-large", tokens: [wordToken("hand-woven"), mathToken("5 + 5")] };
+    const flow: PageModel = { ...front, regions: [{ ...front.regions[0], ink: [ink] }] };
     expect(checkPdf([flow], reportedTexts([flow]), pagesPdf([flow]))).toEqual([]);
-    const other: PageModel = { ...flow, regions: [{ ...front.regions[4], ink: [{ ...ink, tokens: [wordToken("hand-woven"), mathToken("5 + 6")] }] }] };
+    const other: PageModel = { ...flow, regions: [{ ...front.regions[0], ink: [{ ...ink, tokens: [wordToken("hand-woven"), mathToken("5 + 6")] }] }] };
     expect(checkPdf([flow], reportedTexts([flow]), pagesPdf([other]))).toEqual([expect.stringMatching(/^Page 381: the PDF draws the text "5 \+ 6" at .* and the model has the text "5 \+ 5" at/)]);
   });
 
@@ -48,7 +94,18 @@ describe("the PDF of a book", () => {
   });
 
   it("may move a letter as far as the kerning of its fonts", () => {
-    expect(problems(edit("Tm", /\[<(\w{4})(\w{4})(\w{4})(\w{4})(\w{4})(\w{4})(\w{4})/, "[<$1>160<$2>-30<$3>-30<$4>-30<$5>-30<$6>-30<$7>-10<"))).toEqual([]);
+    expect(problems(edit(TITLE, /\[<(\w{4})(\w{4})(\w{4})(\w{4})(\w{4})(\w{4})(\w{4})/, "[<$1>160<$2>-30<$3>-30<$4>-30<$5>-30<$6>-30<$7>-10<"))).toEqual([]);
+  });
+
+  it("limits letter moves relative to the fact role's tracking", () => {
+    const ink: Ink = { kind: "text", rect: { x: 100, y: 100, w: 60, h: 28 }, role: "horizontal-fact", text: "123", align: "left" };
+    const model = { ...front, regions: [{ ...front.regions[0], ink: [ink] }] };
+    const page = pdfPageOf(model);
+    // The moves cancel. A move of -30 would pass the kerning limit of an untracked role.
+    edit("Tm", "[<003100320033>]", "[<0031>-30<0032>30<0033>]")(page);
+    expect(checkPdf([model], reportedTexts([model]), pdfFile([page]))).toEqual([
+      "The PDF moves a letter -30 thousandths of its size, which no font of a book does.",
+    ]);
   });
 
   it.each<[string, (page: FakePage) => unknown, RegExp]>([
@@ -56,15 +113,15 @@ describe("the PDF of a book", () => {
     ["is turned", (p) => { p.more = "/Rotate 90"; }, /^The PDF has a page with "Rotate", which no page of a book has\.$/],
     ["has a note on it", (p) => { p.more = "/Annots[]"; }, /^The PDF has a page with "Annots"/],
     ["is cut", (p) => { p.more = "/CropBox[0 0 300 300]"; }, /^The PDF has a page with "CropBox"/],
-    ["draws a text in another place", edit("Tm", /-1 111\.5 /, "-1 112.5 "), /^Page 381: the PDF draws the text "3-20 · [^"]*" at \(112\.5, 50\) with 15 points and weight 600 and the model has the text "3-20 · [^"]*" at \(111\.5, 50\) with 15 points and weight 600\.$/],
-    ["draws a text in another size", edit("Tm", " 15 Tf", " 14 Tf"), /with 14 points and weight 600 and the model has/],
-    ["draws a text in another weight", edit("Tm", "/f1x", "/f0x"), /with 15 points and weight 400 and the model has/],
+    ["draws a text in another place", edit(TITLE, /-1 156\.25 /, "-1 157.25 "), /^Page 381: the PDF draws the text "Multiplying 2 digits by 1 digit" at \(157\.25, 49\.85\) in Geist of 14\.5 points and weight 600 and the model has the text "Multiplying 2 digits by 1 digit" at \(156\.25, 49\.85\) in Geist of 14\.5 points and weight 600\.$/],
+    ["draws a text in another size", edit(TITLE, " 14.5 Tf", " 14 Tf"), /in Geist of 14 points and weight 600 and the model has/],
+    ["draws a text in another weight", edit(TITLE, "/f3x", "/f1x"), /in Geist of 14\.5 points and weight 400 and the model has/],
     ["draws another digit", edit("<0032>", "<0032>", "<0033>"), /^Page 381: the PDF draws the text "3" at .* and the model has the text "2" at/],
-    ["draws a text wider than it wants", edit("Tm", "x38x15", "x37x15"), /^Page 381: the PDF draws the text "3-20 · .*" 8\.22 points wide and it wants 8\.$/],
-    ["moves a letter and moves it back", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>200<$2>-200<"), /^The PDF moves a letter 200 thousandths of its size, which no font of a book does\.$/],
+    ["draws a text wider than it wants", edit(TITLE, "x31x14.5", "x30x14.5"), /^Page 381: the PDF draws the text "Multiplying 2 digits by 1 digit" \d+\.\d+ points wide and it wants 8\.$/],
+    ["moves a letter and moves it back", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>400<$2>-400<"), /^The PDF moves a letter 400 thousandths of its size, which no font of a book does\.$/],
     ["moves a letter the other way and back", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>-40<$2>40<"), /^The PDF moves a letter -40 thousandths/],
-    ["moves a letter in small steps", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>100 100<$2>-30<"), /^The PDF moves a letter 200 thousandths/],
-    ["moves a letter, has an empty text and moves it again", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>100<>100<$2>-200<"), /^The PDF moves a letter 200 thousandths/],
+    ["moves a letter in small steps", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>200 200<$2>-30<"), /^The PDF moves a letter 400 thousandths/],
+    ["moves a letter, has an empty text and moves it again", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>200<>200<$2>-400<"), /^The PDF moves a letter 400 thousandths/],
     ["moves after an empty first text", edit("Tm", "Tm[<", "Tm[<>100<"), /^The PDF moves the start of a text\.$/],
     ["moves before an empty last text", edit("Tm", /\]TJ/, " 5<>]TJ"), /^The PDF moves the end of a text\.$/],
     ["chooses its colour space again before it paints", (p) => { p.commands[0] = p.commands[0].replace("/c0 cs 1 scn", "/c0 cs 1 scn /c0 cs"); }, /^Page 381: the paper of the PDF is not white\.$/],
@@ -73,14 +130,14 @@ describe("the PDF of a book", () => {
     ["moves its first letter", edit("Tm", "Tm[<", "Tm[100<"), /^The PDF moves the start of a text\.$/],
     ["moves after its last letter", edit("Tm", /\]TJ/, " 0.5]TJ"), /^The PDF moves the end of a text\.$/],
     ["moves a shape after its path", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace(/\nf\n/, "\nq 1 0 0 -1 5 5 cm f Q\n"); }, /^The PDF has a shape that is not painted at once\.$/],
-    ["leaves a text out", (p) => p.commands.splice(indexOf(p, "Tm"), 1), /^Page 381: the PDF draws the text "Multiply.*and the model has the text "3-20/],
+    ["leaves a text out", (p) => p.commands.splice(indexOf(p, "Tm"), 1), /^Page 381: the PDF draws the text "Multiplying 2 digits.*and the model has the text "3-20"/],
     ["leaves the last square out", (p) => p.commands.pop(), /^Page 381: the PDF draws nothing and the model has a fill at/],
     ["draws a square more", (p) => p.commands.push(fillOf({ x: 300, y: 300, w: 1, h: 1 }, 792)), /^Page 381: the PDF draws a fill at \(300, 300, 1 by 1\) and the model has nothing\.$/],
-    ["draws a thicker border", edit(" w 4 M", "0.75 w", "3 w"), /^Page 381: the PDF draws an outline of 3 at .* and the model has an outline of 0\.75 at/],
-    ["draws a border in another place", edit(" w 4 M", /-1 134 /, "-1 135 "), /draws an outline of 0\.75 at \(135, 178, 72 by 42\) and the model has an outline of 0\.75 at \(134, 178, 72 by 42\)/],
+    ["draws a thicker border", edit(" w 4 M", " 1 w", " 3 w"), /^Page 381: the PDF draws an outline of 3 at .* and the model has an outline of 1 at/],
+    ["draws a border in another place", edit(" w 4 M", /-1 148 /, "-1 149 "), /draws an outline of 1 at \(149, 173, 80\.2\d* by 40\) with round corners of 3 and the model has an outline of 1 at \(148, 173, 80\.2\d* by 40\) with round corners of 3/],
     ["draws a smaller fill", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace(/(\d+\.\d+) 0 l/, "1 0 l"); }, /the PDF draws a (fill|shape)|The PDF has a shape/],
-    ["draws in grey", edit("Tm", "0 scn", "0.5 scn"), /^Page 381: the PDF draws the text "3-20[^"]*" in the grey 0\.5, which the model does not use\.$/],
-    ["draws a fill in white", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace("0 scn", "1 scn"); }, /^Page 381: the PDF draws a fill .* in the grey 1, which the model does not use\.$/],
+    ["draws in grey", edit(TITLE, "0.047058823529411764 scn", "0.5 scn"), /^Page 381: the PDF draws the text "Multiplying 2 digits by 1 digit" in the grey 0\.5, and its role "page-title" has 0\.05\.$/],
+    ["draws a fill in white", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace("0 scn", "1 scn"); }, /^Page 381: the PDF draws a fill .* in the grey 1, and it must be black\.$/],
     ["draws a border in grey", edit(" w 4 M", "0 SCN", "0.9 SCN"), /in the grey 0\.9/],
     ["has grey paper", (p) => { p.commands[0] = p.commands[0].replace("1 scn", "0.98 scn"); }, /^Page 381: the paper of the PDF is not white\.$/],
     ["has no paper", (p) => p.commands.shift(), /^Page 381: the paper of the PDF is not white\.$/],
@@ -88,13 +145,19 @@ describe("the PDF of a book", () => {
     ["turns a text", edit("Tm", "q 1 0 0 -1", "q 0 1 1 0"), /^The PDF turns, tilts or scales what it draws\.$/],
     ["scales a fill", (p) => { p.commands.push(fillOf({ x: 300, y: 300, w: 1, h: 1 }, 792).replace("q 1 0 0 -1", "q 2 0 0 -2")); }, /^The PDF turns, tilts or scales what it draws\.$/],
     ["draws a shape that is no rectangle", (p) => p.commands.push("q 1 0 0 -1 0 0 cm/c0 cs 0 scn 0 0 m 5 0 l 5 5 l\nh\nf\nQ"), /^The PDF has a shape that is not a rectangle\.$/],
+    // One curve and a stroke leave two points of path: they must not read as a straight line of notation (a bowed bar).
+    ["strokes an open curve", (p) => p.commands.push("q 1 0 0 -1 0 0 cm/c0 CS 0 SCN 1 w 4 M 300 300 m 310 290 320 290 330 300 c\nS\nQ"), /^The PDF has a shape that is not a rectangle\.$/],
     ["draws text as outlines", edit("Tm", "0 Tr", "1 Tr"), /^The PDF has the drawing command "Tr" with 1, which no page of a book has\.$/],
     ["cuts what it draws", (p) => p.commands.unshift("0 0 m 5 0 l 5 5 l 0 5 l h W n"), /^The PDF has the drawing command "W", which no page of a book has\.$/],
     ["draws a picture", (p) => p.commands.push("/x0 Do"), /^The PDF has the drawing command "Do"/],
-    ["draws a colour", edit("Tm", "0 scn", "1 0 0 scn"), /^The PDF has a colour that is not a grey\.$/],
+    ["draws a colour", edit("Tm", "0.047058823529411764 scn", "1 0 0 scn"), /^The PDF has a colour that is not a grey\.$/],
+    ["draws a text in a font of another family", edit(TITLE, "/f3x", "/f6x"), /in Geist Mono of 14\.5 points and weight 600 and the model has the text "Multiplying 2 digits by 1 digit" at \(156\.25, 49\.85\) in Geist of 14\.5/],
+    ["draws a text in a font outside the type table", (p) => { p.commands[indexOf(p, TITLE)] = p.commands[indexOf(p, TITLE)].replace("/f3x", "/f8x"); }, /in GeistMono-Medium of 14\.5 points and weight NaN and the model has/],
+    ["draws a text in the grey of another role", edit(TITLE, "0.047058823529411764 scn", "0.3254902 scn"), /in the grey 0\.325\d*, and its role "page-title" has 0\.05\.$/],
+    ["draws a fill in the grey of a text", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace("0 scn", "0.3254902 scn"); }, /^Page 381: the PDF draws a fill .* in the grey 0\.325\d*, and it must be black\.$/],
     ["has see-through ink", (p) => p.commands.push("/g0 gs"), /^The PDF has the drawing command "gs"/],
     ["has a character that it does not name", edit("<0032>", "<0032>", "<4444>"), /^The PDF has a character that it does not name\.$/],
-    ["has a font that it does not name", edit("Tm", "/f1x", "/g1x"), /^The PDF has a font that it does not name\.$/],
+    ["has a font that it does not name", edit(TITLE, "/f3x", "/g3x"), /^The PDF has a font that it does not name\.$/],
     ["has a command with no end", (p) => p.commands.push("(abc"), /^The PDF cannot be read\.$/],
   ])("%s: the book stops", (_name, change, problem) => {
     const found = problems(change);
@@ -117,17 +180,17 @@ describe("the PDF of a book", () => {
   });
 
   it("keeps the size of a text from before a state that it saves", () => {
-    // A size inside q and Q is not the size after Q: drawn in 18 points, the heading must say 15 and fails.
-    const after = problems(edit("Tm", /(\/f\w+) 15 Tf 1 0 0 -1 0 0 Tm/, "$1 15 Tf q $1 18 Tf Q 1 0 0 -1 0 0 Tm"));
+    // A size inside q and Q is not the size after Q: drawn in 18 points, the heading must say 14.5 and fails.
+    const after = problems(edit(TITLE, /(\/f[\w.]+) 14\.5 Tf 1 0 0 -1 0 0 Tm/, "$1 14.5 Tf q $1 18 Tf Q 1 0 0 -1 0 0 Tm"));
     expect(after).toEqual([]);
-    const inside = problems(edit("Tm", /(\/f\w+) 15 Tf 1 0 0 -1 0 0 Tm/, " q $1 15 Tf Q $1 18 Tf 1 0 0 -1 0 0 Tm"));
-    expect(inside.join()).toMatch(/with 18 points/);
+    const inside = problems(edit(TITLE, /(\/f[\w.]+) 14\.5 Tf 1 0 0 -1 0 0 Tm/, " q $1 14.5 Tf Q $1 18 Tf 1 0 0 -1 0 0 Tm"));
+    expect(inside.join()).toMatch(/of 18 points/);
   });
 
   it("starts each colour space with black, for the lines and for the paint apart", () => {
     // A grey line, then its colour space again: the line is black. A grey paint stays grey when the lines get a space.
     expect(problems(edit(" w 4 M", "/c0 CS 0 SCN", "/c0 CS 0.9 SCN /c0 CS"))).toEqual([]);
-    expect(problems(edit("Tm", "/c0 cs 0 scn", "/c0 cs 0.5 scn /c0 CS")).join()).toMatch(/in the grey 0\.5/);
+    expect(problems(edit("Tm", "/c0 cs 0.047058823529411764 scn", "/c0 cs 0.5 scn /c0 CS")).join()).toMatch(/in the grey 0\.5/);
   });
 
   it("may have corners that the miter limit keeps", () => {
@@ -146,7 +209,7 @@ describe("the PDF of a book", () => {
     // Typst writes each width of a letter as a float of 32 bits: off by at most 0.000061 thousandths of the size, also each move.
     expect(problems(() => {}, { widthError: 0.000122 })).toEqual([]);
     expect(problems(() => {}, { widthError: -0.000122 })).toEqual([]);
-    expect(problems(() => {}, { widthError: 0.00014 })).toEqual([expect.stringMatching(/^Page 381: the PDF draws the text "3-20 · [^"]*" 8 points wide and it wants 8\.$/)]);
+    expect(problems(() => {}, { widthError: 0.00014 })).toEqual([expect.stringMatching(/^Page 381: the PDF draws the text "3-20" 8 points wide and it wants 8\.$/)]);
   });
 
   it.each<[string, Uint8Array]>([
@@ -166,9 +229,9 @@ describe("the PDF of a book", () => {
  * names the notation `reported`, which is the one of the model unless a test gives another one with the same text.
  */
 function notationPage(notation: Notation, box: Rect, reported = notation) {
-  const model: PageModel = { ...front, regions: [{ ...front.regions[4], ink: [{ kind: "math", rect: box, color: "black", notation, size: 12, align: "left" }] }] };
+  const model: PageModel = { ...front, regions: [{ ...front.regions[0], ink: [{ kind: "math", rect: box, role: NOTATION_ROLE, notation, align: "left" }] }] };
   const line = box.y + box.h - 4;
-  const report: DrawnText[] = [{ sheet: 1, x: box.x, y: box.y, text: notationText(reported), size: 12, weight: 400, start: { x: box.x, y: line }, end: { x: box.x + box.w, y: line }, natural: { w: box.w, capitals: 0, above: box.h - 4, below: 4 }, flow: null, notation: reported }];
+  const report: DrawnText[] = [{ sheet: 1, x: box.x, y: box.y, text: notationText(reported), font: "STIX Two Math", size: NOTATION_SIZE, weight: 400, tracking: 0, start: { x: box.x, y: line }, end: { x: box.x + box.w, y: line }, natural: { w: box.w, capitals: 0, above: box.h - 4, below: 4 }, flow: null, notation: reported }];
   /** What the PDF check says when the page draws these commands for the notation. */
   const check = (...commands: string[]) => {
     const page = pdfPageOf({ ...model, regions: [] });
@@ -178,8 +241,98 @@ function notationPage(notation: Notation, box: Rect, reported = notation) {
   return { model, check };
 }
 type End = readonly [number, number];
-const strokeOf = (from: End, to: End, width = 1) => `q 1 0 0 -1 0 792 cm/c0 CS 0 SCN ${width} w ${from.join(" ")} m ${to.join(" ")} l\nS\nQ`;
-const glyph = (character: string, x: number, y: number) => mathGlyphOf(character, x, y, 12, 792);
+/**
+ * The role of the notation of `notationPage`: one of 12 points, so that a mark on its line is 12 points, an exponent 8.4
+ * (0.7 of it) and the index of a root 6.6 (0.55 of it). Its grey, as the PDF writes it.
+ */
+const NOTATION_ROLE = "instruction";
+const NOTATION_SIZE = TYPE_ROLES[NOTATION_ROLE].size;
+const NOTATION_GREY = TEXT_INKS[TYPE_ROLES[NOTATION_ROLE].ink] / 255;
+const strokeOf = (from: End, to: End, width = 1) => `q 1 0 0 -1 0 792 cm/c0 CS ${NOTATION_GREY} SCN ${width} w ${from.join(" ")} m ${to.join(" ")} l\nS\nQ`;
+const glyph = (character: string, x: number, y: number, size = NOTATION_SIZE) => mathGlyphOf(character, x, y, size, 792, NOTATION_GREY);
+/** A mark of an exponent: 0.7 of the size of its base. */
+const script = (character: string, x: number, y: number) => glyph(character, x, y, 0.7 * NOTATION_SIZE);
+
+describe("the round corners in the PDF", () => {
+  // Only the note (4.5 points) and the worked example and carry boxes (2.25 points) are round: the PDF draws a round corner
+  // exactly where the model has one, with its radius, and nowhere else.
+  const notePage = (): PageModel => {
+    const snapshot = structuredClone(carrySnapshot);
+    for (const row of snapshot.sheets[0].front.rows) row.items = 3;
+    Object.assign(snapshot.sheets[0].front, { note: { text: "Line up the ones first." } });
+    const plan = planBook({ snapshot, book: carryRequest });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    return plan.pages[0];
+  };
+  /** The same page with the first ink of the first region of `role` given `radius`: what a PDF that draws it so shows. */
+  const rounded = (page: PageModel, role: string, radius: number | undefined): PageModel => {
+    const copy = structuredClone(page);
+    const region = copy.regions.find((r) => r.role === role)!;
+    const at = region.ink.findIndex((i) => i.kind === "fill" || i.kind === "outline");
+    region.ink[at] = { ...region.ink[at], radius } as Ink;
+    return copy;
+  };
+  const check = (page: PageModel, drawn: PageModel) => checkPdf([page], reportedTexts([page]), pagesPdf([drawn]));
+
+  it("passes the note panel and the worked example box with their round corners", () => {
+    const note = notePage();
+    expect(note.regions.find((r) => r.role === "note")?.ink[0]).toMatchObject({ kind: "fill", radius: 4.5 });
+    expect(check(note, note)).toEqual([]);
+    const [example] = exampleSheetBook().pages;
+    expect(example.regions.find((r) => r.role === "example")?.ink[0]).toMatchObject({ kind: "outline", radius: 2.25 });
+    expect(check(example, example)).toEqual([]);
+  });
+
+  it.each<[string, () => [PageModel, PageModel], RegExp]>([
+    ["an answer box with the corners of a note", () => [front, rounded(front, "answer", 4.5)], /^Page 381: the PDF draws an outline of 1 at \(148, 173, .*\) with round corners of 4\.5 and the model has an outline of 1 at \(148, 173, [^)]*\) with round corners of 3\.$/],
+    ["a square answer box", () => [front, rounded(front, "answer", undefined)], /^Page 381: the PDF draws an outline of 1 at \(148, 173, [^)]*\) and the model has an outline of 1 at \(148, 173, [^)]*\) with round corners of 3\.$/],
+    ["a worked example box with the corners of a note", () => { const [page] = exampleSheetBook().pages; return [page, rounded(page, "example", 4.5)]; }, /the PDF draws an outline of 1 at .* with round corners of 4\.5 and the model has an outline of 1 at .* with round corners of 2\.25\./],
+    ["a worked example box with square corners", () => { const [page] = exampleSheetBook().pages; return [page, rounded(page, "example", undefined)]; }, /the PDF draws an outline of 1 at \([^)]*\) and the model has an outline of 1 at .* with round corners of 2\.25\./],
+    ["a note panel with the corners of a worked example", () => { const page = notePage(); return [page, rounded(page, "note", 2.25)]; }, /the PDF draws a fill at .* with round corners of 2\.25 and the model has a fill at .* with round corners of 4\.5\./],
+  ])("%s: the book stops", (_name, pages, problem) => {
+    const [page, drawn] = pages();
+    const found = check(page, drawn);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(problem);
+  });
+
+  // A grid of two lines asks for the labels ① and ② (graph-ink.ts): the fake PDF names both characters, as Typst does.
+  it("reads the circled digits of a grid of two lines", () => {
+    const [page] = goodPages();
+    const rect = { x: 300, y: 690, w: 220, h: 16 };
+    page.regions.push({ id: `${page.id}/graph-note`, role: "graph", rect, item: null, part: null, ink: [{ kind: "text", rect, role: "small-body", text: "Use ① for the first and ② for the second.", align: "left" }] });
+    expect(checkPdf([page], reportedTexts([page]), pdfFile([pdfPageOf(page)]))).toEqual([]);
+  });
+
+  // The ends of each corner and the box stay where they are; only the control points of one corner move inward. The corner
+  // is then not a quarter of a circle, though its ends and its radius read the same.
+  it("stops the book for a corner whose control points do not draw a quarter of a circle", () => {
+    const page = notePage();
+    const drawn = pdfPageOf(page);
+    const at = drawn.commands.findIndex((c) => c.includes(` ${244 / 255} scn`) && c.includes(" c"));
+    expect(at).toBeGreaterThan(0);
+    const before = drawn.commands[at];
+    drawn.commands[at] = before.replace(/ l (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) c/, (_all, x1, y1, x2, y2, x3, y3) => ` l ${Number(x1) - 1} ${Number(y1) + 1} ${Number(x2) - 1} ${Number(y2) + 1} ${x3} ${y3} c`);
+    expect(drawn.commands[at]).not.toBe(before);
+    expect(checkPdf([page], reportedTexts([page]), pdfFile([drawn])).join("\n")).toMatch(/has a shape that is not a rectangle/);
+    expect(checkPdf([page], reportedTexts([page]), pdfFile([pdfPageOf(page)])).join("\n")).toBe("");
+  });
+
+  // The control points stand at a quarter-circle distance from the ends, but each along the other edge: the corner bends
+  // inward, though its ends, its radius and the distances of its control points read the same.
+  it("stops the book for a corner whose tangents are swapped", () => {
+    const page = notePage();
+    const drawn = pdfPageOf(page);
+    const at = drawn.commands.findIndex((c) => c.includes(` ${244 / 255} scn`) && c.includes(" c"));
+    const before = drawn.commands[at];
+    drawn.commands[at] = before.replace(/(\S+) (\S+) l (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) c/, (_all, fx, fy, x1, _y1, _x2, _y2, tx, ty) => {
+      const k = Number(x1) - Number(fx);
+      return `${fx} ${fy} l ${fx} ${Number(fy) + k} ${Number(tx) - k} ${ty} ${tx} ${ty} c`;
+    });
+    expect(drawn.commands[at]).not.toBe(before);
+    expect(checkPdf([page], reportedTexts([page]), pdfFile([drawn])).join("\n")).toMatch(/has a shape that is not a rectangle/);
+  });
+});
 
 describe("the strokes of notation in the PDF", () => {
   // A root whose box Typst reports at (100, 100, 20 by 20): its bar is a stroke that must be painted inside that box,
@@ -292,7 +445,7 @@ describe("the characters of notation in the PDF", () => {
     expect(notationText(grouped)).toBe(notationText(bare));
     expect(notationPage(grouped, box, bare).check(...marks("x", "2", "+", "3"))).toEqual(['Page 381: the PDF draws the notation "x^(2 + 3)" as "x", "2", "+" and "3" and it must draw "x", "(", "2", "+", "3" and ")".']);
     // The exponent stands 6 points above the line of x.
-    expect(notationPage(bare, box).check(glyph("x", 101, 126), glyph("2", 110, 120), glyph("+", 119, 120), glyph("3", 128, 120))).toEqual([]);
+    expect(notationPage(bare, box).check(glyph("x", 101, 126), script("2", 110, 120), script("+", 119, 120), script("3", 128, 120))).toEqual([]);
   });
 });
 
@@ -375,6 +528,36 @@ describe("the stacked fractions of notation in the PDF", () => {
   });
 });
 
+describe("the sizes of notation in the PDF", () => {
+  // In a box at (100, 100, 80 by 30), on the line y = 126, in a role of 12 points.
+  const box: Rect = { x: 100, y: 100, w: 80, h: 30 };
+  const num = (text: string): Notation => ({ kind: "num", text });
+  const fraction: Notation = { kind: "frac", form: "stacked", num: num("3"), den: num("4") };
+  const power: Notation = { kind: "power", base: { kind: "var", name: "x" }, exponent: num("2") };
+  const cube: Notation = { kind: "root", radicand: num("8"), index: num("3") };
+  const refused = (notation: Notation, problem: string) => [`Page 381: the PDF draws the notation "${notationText(notation)}" ${problem}.`];
+  // 3⁄4 in display: its top and its bottom are in the size of the role, not one step smaller.
+  const stacked = (size: number) => notationPage(fraction, box).check(glyph("3", 101, 108, size), glyph("4", 101, 126, size), strokeOf([101, 112], [109, 112]));
+  // x^2: the exponent is 0.7 of the role.
+  const raised = (size: number) => notationPage(power, box).check(glyph("x", 101, 126), glyph("2", 110, 120, size));
+  // ∛8: the index is 0.55 of the role, above the left of the sign at 104, whose bar reaches from 112 across the 8.
+  const rooted = (size: number) => notationPage(cube, box).check(glyph("3", 100.5, 112, size), glyph("√", 104, 126), strokeOf([112, 108], [120, 108]), glyph("8", 112, 126));
+
+  it("passes each mark in the size of its role, an exponent in 0.7 of it and the index of a root in 0.55", () => {
+    expect(stacked(12)).toEqual([]);
+    expect(raised(8.4)).toEqual([]);
+    expect(rooted(6.6)).toEqual([]);
+  });
+
+  it("refuses notation printed smaller or larger than its role, even when every mark is still inside its box", () => {
+    // The report measured the notation in its role of 12 points; the PDF prints it in 8, 11.99 or 12.01.
+    for (const size of [8, 11.99, 12.01]) expect(stacked(size)).toEqual(refused(fraction, `with "3" in ${size} points where it must be 12`));
+    // An exponent in the size of its base reads as a digit on the line, and the index of a root in the size of an exponent.
+    expect(raised(12)).toEqual(refused(power, 'with "2" in 12 points where it must be 8.4'));
+    expect(rooted(8.4)).toEqual(refused(cube, 'with "3" in 8.4 points where it must be 6.6'));
+  });
+});
+
 describe("the roots and powers of notation in the PDF", () => {
   // In a box at (100, 100, 80 by 30), on the line y = 126: each character is 8 points wide.
   const box: Rect = { x: 100, y: 100, w: 80, h: 30 };
@@ -428,7 +611,7 @@ describe("the roots and powers of notation in the PDF", () => {
     // x^3 + y^2: x at 101, 3 at 110, + at 119, y at 128 and 2 at 137, each exponent 6 points above the line.
     const y: Notation = { kind: "var", name: "y" };
     const sum: Notation = { kind: "row", items: [{ kind: "power", base: x, exponent: num("3") }, { kind: "sign", sign: "+" }, { kind: "power", base: y, exponent: num("2") }] };
-    const drawn = (three: number, two: number) => notationPage(sum, box).check(glyph("x", 101, 126), glyph("3", three, 120), glyph("+", 119, 126), glyph("y", 128, 126), glyph("2", two, 120));
+    const drawn = (three: number, two: number) => notationPage(sum, box).check(glyph("x", 101, 126), script("3", three, 120), glyph("+", 119, 126), glyph("y", 128, 126), script("2", two, 120));
     expect(drawn(110, 137)).toEqual([]);
     // The 3 and the 2 in each other's places read x^2 + y^3; the 3 after the 2 stands over the + and the y.
     expect(drawn(137, 110)).toEqual(refused(sum, 'with the exponent of the power "y^2" not to the right of its base'));
@@ -438,7 +621,7 @@ describe("the roots and powers of notation in the PDF", () => {
   it("passes a power whose exponent stands above the line of its base, and refuses one whose exponent does not", () => {
     // Typst raises the lowest mark of an exponent by 0.12 of the size of its base at the least: 1.44 points for an x of
     // 12 points. The check wants 0.03 of that size, 0.36 points.
-    const drawn = (rise: number) => notationPage(power, box).check(glyph("x", 101, 126), glyph("2", 110, 126 - rise));
+    const drawn = (rise: number) => notationPage(power, box).check(glyph("x", 101, 126), script("2", 110, 126 - rise));
     for (const rise of [6.48, 1.44, 0.4]) expect(drawn(rise)).toEqual([]);
     for (const rise of [0.3, 0, -3]) expect(drawn(rise)).toEqual(refused(power, 'with "2" of the power "x^2" not above the line of its base'));
   });

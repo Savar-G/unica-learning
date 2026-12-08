@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { SCAN_LAYOUT_VERSION, SCAN_LAYOUT_VERSIONS } from "@/lib/workbook-v2/contract";
 import { readTimeLogCapture, TIME_LOG_MINUTES, type TimeLogCapture } from "@/lib/scan-marking-time-log";
 
 const unclear = (start: string | null, finish: string | null) => ({ state: "unclear" as const, start, finish, startMinutes: null, endMinutes: null, minutes: null });
@@ -96,10 +97,27 @@ describe("readTimeLogCapture", () => {
   });
 });
 
+// The newest migration that defines recover_scan_time_log: the function that the database runs now.
+function timeLogRecoverySql() {
+  const dir = join(process.cwd(), "supabase/migrations");
+  const file = readdirSync(dir).filter((f) => /^\d{14}_.*\.sql$/.test(f)).sort().reverse()
+    .find((f) => readFileSync(join(dir, f), "utf8").includes("create or replace function public.recover_scan_time_log("));
+  if (!file) throw new Error("no migration defines recover_scan_time_log");
+  return readFileSync(join(dir, file), "utf8");
+}
+
 // The database stores a read outside the range as unclear. It copies TIME_LOG_MINUTES, so the two must not drift.
 it("the time-log recovery in the database uses TIME_LOG_MINUTES", () => {
-  const sql = readFileSync(join(process.cwd(), "supabase/migrations/20261202045436_workbook_v2_time_log_retake.sql"), "utf8");
+  const sql = timeLogRecoverySql();
   const ranges = [...sql.matchAll(/then \(reading->>'minutes'\)::integer between (\d+) and (\d+) else false end/g)];
   expect(ranges).toHaveLength(1);
   expect({ min: Number(ranges[0][1]), max: Number(ranges[0][2]) }).toEqual(TIME_LOG_MINUTES);
+});
+
+// A layout that the publisher prints and the database does not accept loses every time a child writes (UNI-181).
+it("the time-log recovery in the database accepts every scan layout that a book prints", () => {
+  const sql = timeLogRecoverySql();
+  const accepted = [...sql.matchAll(/@\.layout\.version == (\d+)/g)].map((m) => Number(m[1]));
+  expect(accepted).toContain(SCAN_LAYOUT_VERSION);
+  expect([...new Set(accepted)].sort()).toEqual([...SCAN_LAYOUT_VERSIONS].sort());
 });

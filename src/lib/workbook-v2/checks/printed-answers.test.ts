@@ -236,7 +236,7 @@ describe("an answer of a quantity, with its unit", () => {
 });
 
 describe("the printed rows", () => {
-  const text = (value: string, x: number, y: number, h = 28): Ink => ({ kind: "text", rect: { x, y, w: 24, h }, color: "black", text: value, size: 22, weight: 400, align: "center" });
+  const text = (value: string, x: number, y: number, h = 28): Ink => ({ kind: "text", rect: { x, y, w: 24, h }, role: "column-maths", text: value, align: "center" });
   it("are read from top to bottom and from left to right, whatever the order of the ink", () => {
     const ink = [text("2", 24, 0), text("4", 48, 0), text("×", 24, 28), text("3", 48, 28)];
     fc.assert(fc.property(fc.shuffledSubarray(ink, { minLength: 4 }), (shuffled) => {
@@ -393,6 +393,14 @@ describe("a word problem", () => {
 
   it.each<[string, 5 | 6, (item: BookItem, ink: Ink[]) => unknown, RegExp]>([
     ["a number of the text that is not the number of the question", 5, (_item, ink) => { const flow = flowOf(ink); const at = flow.tokens.findIndex((t) => /^\d+$/.test(t.pieces[0])); flow.tokens[at] = { kind: "word", pieces: [String(Number(flow.tokens[at].pieces[0]) + 1)] }; }, /^Sheet "story-problems-1", front side, question 1 \(\): the text prints the numbers \d+, \d+ and the question has \d+, \d+\.$/],
+    ["a fractional quantity key on a whole-number story", 5, ({ answer: { parts } }) => {
+      parts[0].fractionQuantity = true;
+    }, /a whole-number story must not set fractionQuantity/],
+    ["a fractional story formula with extra fields", 5, (item) => {
+      const held = story(item);
+      held.slots = [];
+      held.solver = { fractionSum: ["1/3", "5/12"], op: "+" };
+    }, /the fractional story formula is malformed/],
     ["the numbers of the question in another order", 5, (item) => { const { slots } = story(item); slots.reverse(); }, /the text prints the numbers [\d, ]+ and the question has [\d, ]+/],
     ["a number more in the text", 5, (_item, ink) => { flowOf(ink).tokens.push({ kind: "word", pieces: ["7"] }); }, /the text prints the numbers [\d, ]+, 7 and the question has/],
     ["a unit beside the area that is not the unit of the answer", 5, (_item, ink) => { unitOf(ink).text = "boxes"; }, /the unit beside the answer area is "boxes" and the answer is in "muffins"/],

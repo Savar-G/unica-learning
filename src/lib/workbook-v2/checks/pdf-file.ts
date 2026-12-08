@@ -3,6 +3,7 @@
 // that nothing in the printed file is passed over.
 import { inflateSync } from "node:zlib";
 import type { Rect } from "../contract";
+import { TYPE_ROLES } from "../type-roles";
 
 /** The font that draws notation. */
 export const MATH_FONT = "STIXTwoMath";
@@ -14,8 +15,10 @@ export const MATH_FONT = "STIXTwoMath";
 export const UNNAMED = "\uFFFD";
 
 export type PdfInk =
-  | { kind: "fill"; rect: Rect; grey: number }
-  | { kind: "outline"; rect: Rect; grey: number; width: number }
+  /** `radius` is the radius of the round corners of a rectangle, and 0 for square corners. */
+  | { kind: "fill"; rect: Rect; grey: number; radius: number }
+  /** `dash` is the length of each dash and of each gap of a dashed outline, and empty for a solid one. */
+  | { kind: "outline"; rect: Rect; grey: number; width: number; radius: number; dash: readonly number[] }
   | { kind: "text"; x: number; y: number; w: number; glyphs: number; text: string; size: number; font: string; grey: number }
   /** A straight stroke between two points: the bar of a fraction or the top of a root. */
   | { kind: "line"; from: { x: number; y: number }; to: { x: number; y: number }; grey: number; width: number };
@@ -216,7 +219,7 @@ function readFont(file: PdfFile, given: Value | undefined): Font {
 }
 
 /** What q saves and Q gives back: the place, the colours, the line, and the font and its size. A text matrix is not in it. */
-interface Graphics { x: number; y: number; flipped: boolean; fill: number; stroke: number; width: number; font: Font | null; size: number }
+interface Graphics { x: number; y: number; flipped: boolean; fill: number; stroke: number; width: number; dash: readonly number[]; font: Font | null; size: number }
 
 const CLOSE = 0.001;
 
@@ -230,36 +233,94 @@ function rectOf(path: readonly (readonly [number, number])[], closed: boolean): 
   return isRect ? { x, y, w: r - x, h: b - y } : refuse("has a shape that is not a rectangle");
 }
 
+/**
+ * A rectangle with round corners: four sides along the edges of its box and a quarter curve at each corner, each curve
+ * from one side to the next, as wide as it is high. Its radius is that width: for an outline, the radius of the middle of
+ * its line. Only the radii in `ROUND_CORNERS` are drawn by a page; the PDF check compares the radius with the model.
+ */
+function roundRectOf(path: readonly (readonly [number, number])[], curves: readonly (readonly [number, number])[][], closed: boolean): { rect: Rect; radius: number } {
+  const points = [...path, ...curves.flat()];
+  const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
+  const [x, y, r, b] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const onEdge = ([px, py]: readonly [number, number]) => Math.min(Math.abs(px - x), Math.abs(px - r), Math.abs(py - y), Math.abs(py - b)) < CLOSE;
+  const radii = curves.map(([from, , , to]) => [Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])]);
+  const [radius] = radii[0] ?? [Number.NaN];
+  // The outline of a round rectangle ends where it starts instead of closing.
+  const [first, last] = [path[0], path[path.length - 1]];
+  const ends = closed || (first !== undefined && Math.abs(first[0] - last[0]) < CLOSE && Math.abs(first[1] - last[1]) < CLOSE);
+  const isRound = ends && curves.length === 4 && path.every(onEdge) && curves.every(([from, , , to]) => onEdge(from) && onEdge(to))
+    && radii.every(([w, h]) => Math.abs(w - radius) < CLOSE && Math.abs(h - radius) < CLOSE) && radius > 0 && 2 * radius <= Math.min(r - x, b - y) + CLOSE
+    && curves.every((curve) => isQuarterCircle(curve, { x, y, r, b }));
+  return isRound ? { rect: { x, y, w: r - x, h: b - y }, radius } : refuse("has a shape that is not a rectangle");
+}
+
+/**
+ * A curve that draws a quarter of a circle: each control point stands on the tangent at its end, toward the corner, at
+ * QUARTER of the radius from that end. Ends alone do not fix the shape: control points moved inward draw another corner
+ * between the same ends.
+ */
+const QUARTER = 0.5523;
+function isQuarterCircle([from, c1, c2, to]: readonly (readonly [number, number])[], box: { x: number; y: number; r: number; b: number }): boolean {
+  const radius = Math.abs(to[0] - from[0]);
+  // The tangent at `from` runs along one axis and the tangent at `to` along the other.
+  const along = (end: readonly [number, number], c: readonly [number, number], other: readonly [number, number]) => {
+    const dx = c[0] - end[0], dy = c[1] - end[1];
+    const onX = Math.abs(dy) < CLOSE, onY = Math.abs(dx) < CLOSE;
+    if (onX === onY) return null;
+    const d = onX ? dx : dy, toward = onX ? other[0] - end[0] : other[1] - end[1];
+    return Math.sign(d) === Math.sign(toward) && Math.abs(Math.abs(d) / radius - QUARTER) < 0.01 ? (onX ? "x" : "y") : null;
+  };
+  // The tangent at each end runs along the edge that the end stands on: along x on the top or the bottom edge, along y on
+  // a side. Swapped tangents draw the corner hollow, inward.
+  const edge = ([px, py]: readonly [number, number]) => (Math.abs(py - box.y) < CLOSE || Math.abs(py - box.b) < CLOSE ? "x" : Math.abs(px - box.x) < CLOSE || Math.abs(px - box.r) < CLOSE ? "y" : null);
+  const a = along(from, c1, to), b = along(to, c2, from);
+  return a !== null && b !== null && a !== b && a === edge(from) && b === edge(to);
+}
+
 const IGNORED = new Set(["BMC", "BDC", "EMC"]);
 /** Commands that a page has, and that may not come between a path and its paint. */
-const BETWEEN = new Set(["q", "Q", "cm", "cs", "CS", "scn", "SCN", "w", "M", "BT", "ET", "Tr", "Tf", "Tm", "Tj", "TJ", "BMC", "BDC", "EMC"]);
+const BETWEEN = new Set(["q", "Q", "cm", "cs", "CS", "scn", "SCN", "w", "d", "M", "BT", "ET", "Tr", "Tf", "Tm", "Tj", "TJ", "BMC", "BDC", "EMC"]);
 
 /**
  * How far one letter may stand from the end of the one before it, in thousandths of the size of the text: the kerning of
- * the fonts of the engine, over all pairs of characters that may be printed, and 1 more. Every other move is refused, also
- * one that a later move takes back.
+ * the fonts of the engine, over all pairs of characters that may be printed, and 1 more. Geist Bold moves a pair 32 closer,
+ * and Geist Mono moves two middle dots 300 apart. Every other move is refused, also one that a later move takes back.
  */
-const KERNING = { least: -31, most: 161 };
+const KERNING = { least: -33, most: 301 };
+
+/** The PDF uses a negative displacement value for added space. Keep the kerning limits relative to the role's tracking. */
+const TRACKING = new Map<string, number[]>();
+for (const { font, size, tracking } of Object.values(TYPE_ROLES)) {
+  const key = `${font}:${size}`;
+  const offsets = TRACKING.get(key) ?? [];
+  offsets.push(1000 * tracking / size);
+  TRACKING.set(key, offsets);
+}
 
 /** What the drawing commands of a page draw, in their order. */
 function readDrawing(content: string, height: number, fonts: ReadonlyMap<string, Font>, greys: ReadonlySet<string>): PdfInk[] {
   const ink: PdfInk[] = [];
-  let now: Graphics = { x: 0, y: 0, flipped: false, fill: 0, stroke: 0, width: 1, font: null, size: 0 };
+  let now: Graphics = { x: 0, y: 0, flipped: false, fill: 0, stroke: 0, width: 1, dash: [], font: null, size: 0 };
   const saved: Graphics[] = [];
   let path: [number, number][] = [];
+  /** The curves of a path, each from the point before it, through its two control points, to its end. */
+  let curves: [number, number][][] = [];
   let closed = false;
   let text: { placed: boolean; dx: number; dy: number } | null = null;
   /** A point of the page, from its top left corner. */
   const point = (x: number, y: number): [number, number] => [now.x + x, height - (now.y + (now.flipped ? -y : y))];
-  const shape = (): Rect => {
-    const rect = rectOf(path.map(([x, y]) => point(x, y)), closed);
+  const shape = (): { rect: Rect; radius: number } => {
+    const corners = path.map(([x, y]) => point(x, y));
+    const found = curves.length > 0 ? roundRectOf(corners, curves.map((curve) => curve.map(([x, y]) => point(x, y))), closed) : { rect: rectOf(corners, closed), radius: 0 };
     path = [];
+    curves = [];
     closed = false;
-    return rect;
+    return found;
   };
   const write = (parts: readonly Value[]) => {
     const font = text ? now.font ?? refuse("has a font that it does not name") : refuse(CANNOT_READ);
     if (!text?.placed || !now.flipped) return refuse(TURNED);
+    const offsets = TRACKING.get(`${font.name}:${now.size}`) ?? [0];
     let written = "";
     let width = 0;
     let move = 0;
@@ -273,7 +334,7 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
       // An empty text shows no letter, so a move before it and one after it are one move.
       if (part.text === "") continue;
       if (glyphs === 0 && move !== 0) return refuse("moves the start of a text");
-      if (!(-move >= KERNING.least && -move <= KERNING.most)) return refuse(`moves a letter ${-move} thousandths of its size, which no font of a book does`);
+      if (glyphs > 0 && !offsets.some((offset) => -move + offset >= KERNING.least && -move + offset <= KERNING.most)) return refuse(`moves a letter ${-move} thousandths of its size, which no font of a book does`);
       width += move;
       move = 0;
       glyphs += part.text.length / 2;
@@ -317,19 +378,36 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
       case "scn": now.fill = colour(); break;
       case "SCN": now.stroke = colour(); break;
       case "w": count(1); [now.width] = numbers; break;
+      // A dashed outline starts with a dash at the start of its path.
+      case "d": {
+        const lengths = Array.isArray(first) && first.every(isNumber) ? first : refuse(CANNOT_READ);
+        if (values.length !== 2 || values[1] !== 0) refuse("moves the start of the dashes of an outline");
+        now.dash = lengths;
+        break;
+      }
       // Outlines join in a point. At a right angle the point is √2 times the line wide, and a smaller limit cuts it off.
       case "M": count(1); if (!(numbers[0] > Math.SQRT2)) refuse("cuts the corners of its outlines"); break;
       case "m": count(2); if (path.length > 0) refuse("has a shape that is not a rectangle"); path = [[numbers[0], numbers[1]]]; break;
       case "l": count(2); path.push([numbers[0], numbers[1]]); break;
+      case "c": {
+        count(6);
+        const from = path[path.length - 1] ?? refuse("has a shape that is not a rectangle");
+        const end: [number, number] = [numbers[4], numbers[5]];
+        curves.push([from, [numbers[0], numbers[1]], [numbers[2], numbers[3]], end]);
+        path.push(end);
+        break;
+      }
       case "h": closed = true; break;
-      case "f": ink.push({ kind: "fill", rect: shape(), grey: now.fill }); break;
+      case "f": ink.push({ kind: "fill", ...shape(), grey: now.fill }); break;
       case "S": {
-        // Notation strokes open lines of two points; every other stroke is the outline of a rectangle.
-        if (path.length === 2 && !closed) {
+        // Notation strokes open straight lines of two points; every other stroke is the outline of a rectangle. A curve is
+        // never a line: it goes to the shape check, which takes only the round corners of a rectangle.
+        if (path.length === 2 && !closed && curves.length === 0) {
+          if (now.dash.length > 0) refuse("draws a dashed line, and only an outline may have dashes");
           const [from, to] = path.map(([x, y]) => point(x, y));
           path = [];
           ink.push({ kind: "line", from: { x: from[0], y: from[1] }, to: { x: to[0], y: to[1] }, grey: now.stroke, width: now.width });
-        } else ink.push({ kind: "outline", rect: shape(), grey: now.stroke, width: now.width });
+        } else ink.push({ kind: "outline", ...shape(), grey: now.stroke, width: now.width, dash: now.dash });
         break;
       }
       case "BT": text = { placed: false, dx: 0, dy: 0 }; break;

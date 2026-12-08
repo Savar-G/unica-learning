@@ -15,6 +15,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const GOLDEN_DIR = "src/lib/workbook-v2/fixtures/golden";
 const ACCEPTED_NAME = "accepted.json";
 const APPROVERS = ["cedric", "savar"];
+/** The approver of an entry that records the hashes of a change before the founders look at it. It accepts nothing. */
+const PENDING = "pending";
 const HEX = /^[0-9a-f]{64}$/;
 const NONE = "none";
 
@@ -35,7 +37,7 @@ function readAccepted(raw) {
     }
     if (typeof entry.book !== "string" || entry.book === "") problems.push(`${at}: book must be a golden book name.`);
     if (typeof entry.page !== "number" || !Number.isSafeInteger(entry.page) || entry.page < 1) problems.push(`${at}: page must be a whole number >= 1.`);
-    if (!APPROVERS.includes(entry.approver)) problems.push(`${at}: approver must be cedric or savar.`);
+    if (!APPROVERS.includes(entry.approver) && entry.approver !== PENDING) problems.push(`${at}: approver must be cedric, savar, or pending.`);
     if (typeof entry.reason !== "string" || entry.reason.trim() === "") problems.push(`${at}: reason must not be empty.`);
     if (!isHash(entry.modelSha256) || !isHash(entry.imageSha256)) problems.push(`${at}: modelSha256 and imageSha256 must be SHA-256 hashes or "none".`);
   }
@@ -48,10 +50,15 @@ function isValidBaseline(raw) {
       && b.pages.every((p) => isObject(p) && typeof p.page === "number" && isHash(p.modelSha256) && isHash(p.imageSha256)));
 }
 
+/** Mirrors `isPending` in src/lib/workbook-v2/testing/golden.ts: a pending entry records hashes and accepts nothing. */
+const isPending = (e) => e.approver === PENDING || (typeof e.reason === "string" && /^PENDING founder review\b/i.test(e.reason.trim()));
+
+const matches = (e, book, page, modelSha256, imageSha256) =>
+  e.book === book && e.page === page && e.modelSha256 === modelSha256 && e.imageSha256 === imageSha256;
+
 function isAccepted(book, page, modelSha256, imageSha256, childVisible, accepted) {
   return accepted.some((e) =>
-    e.book === book && e.page === page
-    && e.modelSha256 === modelSha256 && e.imageSha256 === imageSha256
+    matches(e, book, page, modelSha256, imageSha256) && !isPending(e)
     && typeof e.reason === "string" && e.reason.trim() !== ""
     && (childVisible ? e.approver === "cedric" : APPROVERS.includes(e.approver)),
   );
@@ -103,6 +110,10 @@ export function compareGoldenBaselines(baseFiles, nowFiles, acceptedRaw) {
         const childVisible = !was || !now || was.imageSha256 !== nowImage;
         if (!isAccepted(baseBook.book, i + 1, nowModel, nowImage, childVisible, accepted)) {
           const who = childVisible ? "cedric" : "savar or cedric";
+          if (accepted.some((e) => matches(e, baseBook.book, i + 1, nowModel, nowImage) && isPending(e))) {
+            problems.push(`${baseBook.book} page ${i + 1} changed in the committed baseline, and its entry is pending founder review: ${who} must put their name and reason in it to accept model ${nowModel}, image ${nowImage}.`);
+            continue;
+          }
           problems.push(`${baseBook.book} page ${i + 1} changed in the committed baseline without an accepted entry by ${who} for model ${nowModel}, image ${nowImage}.`);
         }
       }
