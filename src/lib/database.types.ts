@@ -726,6 +726,63 @@ export type Database = {
         }
         Relationships: []
       }
+      assessment_v2_timing_benchmarks: {
+        Row: {
+          active_ms: number | null
+          attempt_id: string | null
+          created_at: string
+          device: string | null
+          duration_ms: number
+          grade: number | null
+          id: string
+          level_id: string | null
+          measured_at: string
+          measured_by: string
+          question_count: number | null
+          run_tag: string | null
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          active_ms?: number | null
+          attempt_id?: string | null
+          created_at?: string
+          device?: string | null
+          duration_ms: number
+          grade?: number | null
+          id?: string
+          level_id?: string | null
+          measured_at?: string
+          measured_by: string
+          question_count?: number | null
+          run_tag?: string | null
+          source: string
+        }
+        Update: {
+          active_ms?: number | null
+          attempt_id?: string | null
+          created_at?: string
+          device?: string | null
+          duration_ms?: number
+          grade?: number | null
+          id?: string
+          level_id?: string | null
+          measured_at?: string
+          measured_by?: string
+          question_count?: number | null
+          run_tag?: string | null
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assessment_v2_timing_benchmarks_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "assessment_v2_attempts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assessments: {
         Row: {
           break_ended_at: string | null
@@ -7564,6 +7621,7 @@ export type Database = {
           parent_id: string
           province: string
           report_id: string | null
+          v2_attempt_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -7573,6 +7631,7 @@ export type Database = {
           parent_id: string
           province: string
           report_id?: string | null
+          v2_attempt_id?: string | null
         }
         Update: {
           child_id?: string
@@ -7581,6 +7640,7 @@ export type Database = {
           parent_id?: string
           province?: string
           report_id?: string | null
+          v2_attempt_id?: string | null
         }
         Relationships: [
           {
@@ -11002,6 +11062,42 @@ export type Database = {
       }
     }
     Views: {
+      assessment_v2_benchmark_timing_summary: {
+        Row: {
+          avg_active_ms: number | null
+          avg_duration_ms: number | null
+          avg_question_count: number | null
+          grade: number | null
+          latest_measured_at: string | null
+          level_id: string | null
+          median_duration_ms: number | null
+          p90_duration_ms: number | null
+          sample_count: number | null
+          source: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      assessment_v2_grade_timing_summary: {
+        Row: {
+          attempt_count: number | null
+          avg_active_ms: number | null
+          avg_away_ms: number | null
+          avg_facts_ms: number | null
+          avg_questions_asked: number | null
+          avg_wall_ms: number | null
+          cohort: string | null
+          grade: number | null
+          median_active_ms: number | null
+          median_wall_ms: number | null
+          p90_active_ms: number | null
+          p90_wall_ms: number | null
+          rushed_excluded_count: number | null
+          unclaimed_count: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       customer_activity_history: {
         Row: {
           actor: string | null
@@ -11279,6 +11375,63 @@ export type Database = {
           p_with_tests?: boolean
         }
         Returns: Json
+      }
+      admin_assessment_v2_attempts: {
+        Args: {
+          p_from: string
+          p_limit: number
+          p_to: string
+          p_with_tests: boolean
+        }
+        Returns: {
+          active_ms: number
+          child_id: string
+          child_name: string
+          completed_at: string
+          grade: number
+          id: string
+          is_test: boolean
+          live_lower: number
+          parent_id: string
+          parent_name: string
+          question_count: number
+          report_only: boolean
+          result_status: string
+          resume_until: string
+          rushed: boolean
+          start_level_id: string
+          start_topic_id: string
+          started_at: string
+          status: string
+          waitlist_at: string
+          waitlist_inferred: boolean
+          wall_ms: number
+        }[]
+      }
+      admin_assessment_v2_waitlist: {
+        Args: {
+          p_from: string
+          p_limit: number
+          p_to: string
+          p_with_tests: boolean
+        }
+        Returns: {
+          attempt_id: string
+          child_id: string
+          child_name: string
+          created_at: string
+          grade: number
+          id: string
+          inferred: boolean
+          is_test: boolean
+          live_lower: number
+          parent_id: string
+          parent_name: string
+          province: string
+          result_status: string
+          start_level_id: string
+          start_topic_id: string
+        }[]
       }
       admin_assessments: {
         Args: Record<PropertyKey, never>
@@ -11841,6 +11994,7 @@ export type Database = {
           parent_id: string
           province: string
           report_id: string | null
+          v2_attempt_id: string | null
         }[]
         SetofOptions: {
           from: "*"
@@ -11999,6 +12153,21 @@ export type Database = {
         Args: { p_child: string; p_number: number; p_shipping: boolean }
         Returns: undefined
       }
+      assessment_v2_benchmark_timing: {
+        Args: { p_benchmark_ids?: string[] }
+        Returns: {
+          avg_active_ms: number
+          avg_duration_ms: number
+          avg_question_count: number
+          grade: number
+          latest_measured_at: string
+          level_id: string
+          median_duration_ms: number
+          p90_duration_ms: number
+          sample_count: number
+          source: string
+        }[]
+      }
       assessment_v2_claim_attempt: {
         Args: {
           p_attempt_id: string
@@ -12054,6 +12223,25 @@ export type Database = {
       assessment_v2_expire_if_due: {
         Args: { p_attempt_id: string; p_now: string }
         Returns: boolean
+      }
+      assessment_v2_grade_timing: {
+        Args: { p_attempt_ids?: string[] }
+        Returns: {
+          attempt_count: number
+          avg_active_ms: number
+          avg_away_ms: number
+          avg_facts_ms: number
+          avg_questions_asked: number
+          avg_wall_ms: number
+          cohort: string
+          grade: number
+          median_active_ms: number
+          median_wall_ms: number
+          p90_active_ms: number
+          p90_wall_ms: number
+          rushed_excluded_count: number
+          unclaimed_count: number
+        }[]
       }
       assessment_v2_hold_report_email: {
         Args: { p_attempt_id: string; p_child_id: string; p_parent_id: string }
