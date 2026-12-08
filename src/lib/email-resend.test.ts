@@ -68,6 +68,12 @@ describe("a 2xx answer", () => {
       expect(await resendTransport({ fetch: net.fetch }).send(toParent), JSON.stringify(body)).toEqual({ status: "sent", emailId: "sent" });
     }
   });
+
+  it("passes the caller's stable request key in the API header", async () => {
+    const net = network(answer(200, { id: "invented-send" }));
+    await resendTransport({ fetch: net.fetch }).send({ ...toParent, to: "parent@example.invalid", idempotencyKey: "sheet-help/invented-notice" });
+    expect(new Headers(net.seen[0].init.headers).get("idempotency-key")).toBe("sheet-help/invented-notice");
+  });
 });
 
 describe("a 4xx answer", () => {

@@ -33,6 +33,14 @@ describe("trusted frozen workbook sources", () => {
     expect(result.requiredSample).toHaveLength(123);
     expect(result.scope.find(b => b.workbookId === older.book.id)?.days).toEqual([8]);
   });
+  it("reads a book shorter than 7 days whose snapshot day is its last day, and refuses another snapshot day", async () => {
+    const f = previewSourceFixture(), older = f.frozen.books[1];
+    expect(older.book.print_manifest!.days.map(d => d.day)).toEqual([1]);
+    older.book.print_manifest!.snapshotDay = 1;
+    expect(evaluateWorkbookProgressSources(f.request, f.frozen).scope.find(b => b.workbookId === older.book.id)?.days).toEqual([1]);
+    older.book.print_manifest!.snapshotDay = 2;
+    expect(await loadWorkbookProgressSources({ capture: async () => structuredClone(f.frozen) }, f.request)).toMatchObject({ ok: false });
+  });
   it("excludes optional printed pages from the required manifest sample", () => {
     const f = previewSourceFixture(), b = f.frozen.books[0];
     b.book.print_manifest!.days[0].pages = b.book.print_manifest!.days[0].pages.slice(1);

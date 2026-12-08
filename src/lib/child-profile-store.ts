@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { reportCallsUnreliable, type Grade, type SkillState } from "@/lib/assessment";
 import type { ChildProfileStore } from "@/lib/child-profile";
 import { toJson, type Database } from "@/lib/database";
+import { workbookStandardsFor } from "@/lib/workbook-store";
 import { LEARNING_COLUMNS, fromRow } from "@/lib/learning-style";
 
 // The child profile's store (src/lib/child-profile.ts, #303) in Supabase, with the secret key: the service role may
@@ -147,7 +148,7 @@ export function childProfileStore(admin: SupabaseClient<Database>): ChildProfile
         admin.from("assessments").select("id, completed_at").eq("child_id", childId).eq("status", "completed"),
         admin.from("learner_profiles").select("assessment_id, profile").eq("child_id", childId),
         admin.from("reports").select("assessment_id, reliability:model->reliability").eq("child_id", childId),
-        admin.from("workbooks").select("id").eq("child_id", childId).eq("status", "shipped").order("number", { ascending: false }).limit(1).maybeSingle(),
+        admin.from("workbooks").select("id,parent_id").eq("child_id", childId).eq("status", "shipped").order("number", { ascending: false }).limit(1).maybeSingle(),
         historyOf(childId),
       ]);
       for (const [read, r] of [["tests", tests], ["learner profiles", profiles], ["reports", reports], ["workbook", book]] as const) {
@@ -160,9 +161,8 @@ export function childProfileStore(admin: SupabaseClient<Database>): ChildProfile
       const unreliable = new Set((reports.data ?? []).filter(reportCallsUnreliable).map((r) => r.assessment_id));
       let workbookStandards: string[] = [];
       if (book.data) {
-        const questions = await admin.from("workbook_questions").select("standard:package->skill->>standard").eq("workbook_id", book.data.id);
-        if (questions.error) throw new Error(`skill state workbook questions load: ${message(questions.error)}`);
-        workbookStandards = [...new Set(questions.data.flatMap((q) => q.standard ?? []))];
+        try { workbookStandards = await workbookStandardsFor(admin, book.data.parent_id, book.data.id); }
+        catch (error) { throw new Error(`skill state workbook questions load: ${error instanceof Error ? error.message : "failed"}`); }
       }
       return {
         tests: (profiles.data ?? []).flatMap((p) => {

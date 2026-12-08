@@ -15,7 +15,7 @@
 // title and fails a page whose title takes more than one line, so a title that breaks the rule is never printed.
 // Pure TypeScript: no Next.js, React, network, database, clock or randomness.
 import type { Curriculum } from "@/lib/workbook-curriculum";
-import type { PartKind, PlannedPage } from "@/lib/workbook-plan";
+import type { PartKind, PlannedPage } from "@/lib/workbook-plan-data";
 import { SKILL_TITLES } from "@/lib/workbook-skill-titles";
 import { skillTitleProblems } from "@/lib/workbook-skill-title-check";
 import { UNIT_TITLES } from "@/lib/workbook-unit-titles";

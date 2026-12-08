@@ -58,6 +58,13 @@ describe("the learning route and the learner profile", () => {
     expect(rebuilt).toEqual([CHILD, `child profile ${CHILD}`]);
   });
 
+  it("can save other answers without replacing a legacy interest list", async () => {
+    expect((await save({ child: CHILD, styles: ["stories"], preserveInterests: true })).status).toBe(200);
+    expect(updates[0].row).not.toHaveProperty("interests");
+    expect((await save({ child: CHILD, interests: [] })).status).toBe(200);
+    expect(updates[1].row.interests).toBeNull();
+  });
+
   it("builds nothing when nothing was saved: another family's child, or answers that are not offered", async () => {
     expect((await save({ child: OTHER, ...ANSWERS })).status).toBe(404);
     expect((await save({ child: CHILD, ...ANSWERS, goal: "win" })).status).toBe(400);

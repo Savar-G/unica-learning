@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BANKS, BC_SKILL_MAP, type Level, type Strand, type Template } from "@/lib/assessment";
+import { BANKS, ASSESSMENT_SKILL_MAP, type Level, type Strand, type Template } from "@/lib/assessment";
 import { WRONG_SHOWN, adminTemplatePath, parseTemplateFilters, skillMapStandardPath, templateReview, templateStats, templateTable, type AnswerFact, type TemplateStat } from "@/lib/admin-templates";
 
 const answer = (over: Partial<AnswerFact> = {}): AnswerFact => ({
@@ -152,7 +152,7 @@ describe("templateTable", () => {
     const bank = Object.values(BANKS).flat();
     const lines = templateTable([], bank).grades.flatMap((g) => g.lines);
     expect(lines.map((l) => l.id).sort()).toEqual([...new Set(bank.map((t) => t.id))].sort());
-    const onTheMap = new Set(BC_SKILL_MAP.standards.map((s) => skillMapStandardPath(s.code)));
+    const onTheMap = new Set(ASSESSMENT_SKILL_MAP.standards.map((s) => skillMapStandardPath(s.code)));
     expect(lines.filter((l) => !l.standardHref || !onTheMap.has(l.standardHref)).map((l) => l.id)).toEqual([]);
   });
 
@@ -167,6 +167,7 @@ describe("parseTemplateFilters", () => {
   it("reads the grade, the curriculum and the test families choice, and ignores anything else", () => {
     expect(parseTemplateFilters({})).toEqual({ withTests: false, grade: null, province: null });
     expect(parseTemplateFilters({ grade: "3", province: "BC", tests: "1" })).toEqual({ withTests: true, grade: 3, province: "BC" });
-    expect(parseTemplateFilters({ grade: "10", province: "XX", tests: "yes" })).toEqual({ withTests: false, grade: null, province: null });
+    expect(parseTemplateFilters({ grade: "12" })).toEqual({ withTests: false, grade: 12, province: null });
+    expect(parseTemplateFilters({ grade: "13", province: "XX", tests: "yes" })).toEqual({ withTests: false, grade: null, province: null });
   });
 });

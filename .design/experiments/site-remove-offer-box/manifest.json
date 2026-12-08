@@ -1,0 +1,13 @@
+{
+  "round": "site-remove-offer-box",
+  "status": "Draft implementation for review; not merged",
+  "base": "origin/main",
+  "component": "src/components/sections.tsx",
+  "route": "Home page pricing section and /pricing intro line",
+  "screenshots": [
+    "before-pricing-390.jpg",
+    "after-pricing-390.jpg",
+    "before-pricing-1440.jpg",
+    "after-pricing-1440.jpg"
+  ]
+}

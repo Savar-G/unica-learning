@@ -13,7 +13,7 @@ export { capProblem, checkCredits, DEFAULT_CONCURRENCY, inFlightNeed, OPENROUTER
 export { aiValidityJudge, fakeValidityJudge, readValidity, VALIDITY_PROMPT_VERSION, VALIDITY_SYSTEM, type ValidityInput, type ValidityJudge } from "./validity-judge";
 export { timedTurns, turnTimeMarkdown, type CallTimes, type TurnTimeReport } from "./turn-time";
 
-export { generatedPracticeSet, casesFromGeneratedBook, type GeneratedPracticeSet, type GeneratedPracticeBook } from "./generated";
+export { frozenPracticeSet, casesFromGeneratedBook, type GeneratedPracticeSet, type GeneratedPracticeBook } from "./generated";
 export { practicePackage } from "./packages";
 export { practiceExecution, suiteHash, type ExecutionOptions, type PracticeExecution } from "./practice";
 

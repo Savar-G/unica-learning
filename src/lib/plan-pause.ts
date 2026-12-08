@@ -3,7 +3,8 @@ import { nextBook } from "@/lib/next-book";
 
 export interface PauseBook { id: string; number: number; shippedAt: string; deliveredAt: string | null }
 export interface PausePlan { id: string; kind: "trial" | "paid"; chargeAt: string }
-export interface PauseLocation { timeZone: string | null; postal: string | null; province: string | null }
+/** country and subdivision are absent from quotes built before UNI-361; admit_plan_pause then uses the v1 province rule. */
+export interface PauseLocation { timeZone: string | null; postal: string | null; province: string | null; country?: string | null; subdivision?: string | null }
 export interface PauseQuote {
   location?: PauseLocation;
   weeks: number; year: number; used: number; subscription: string; kind: "trial" | "paid";
@@ -14,6 +15,16 @@ export interface PauseQuote {
 }
 /** A family may pause its plan this many weeks in a calendar year. The SQL side holds the same number. */
 export const PAUSE_WEEKS_PER_YEAR = 8;
+
+/** Whole pause weeks still available this year, matching `pauseQuote`'s `used + weeks <= PAUSE_WEEKS_PER_YEAR` rule. */
+export function pauseWeeksRemaining(used: number): number {
+  if (!Number.isFinite(used)) return 0;
+  const clamped = Math.max(0, used);
+  for (let w = PAUSE_WEEKS_PER_YEAR; w >= 1; w--) {
+    if (clamped + w <= PAUSE_WEEKS_PER_YEAR) return w;
+  }
+  return 0;
+}
 
 export type PauseRefusal = "invalid_weeks" | "allowance" | "not_delivered" | "unavailable" | "stale" | "pending" | "unsupported" | "not_found";
 

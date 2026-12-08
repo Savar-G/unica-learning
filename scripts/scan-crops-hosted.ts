@@ -22,8 +22,8 @@ import { cropPlan, type CropItem } from "@/lib/scan-calibration";
 import { cropCut, drawDigit, fillBox, greyRaster, photoJpeg, photographed, readDigit } from "@/lib/scan-synthetic";
 import { workbookProblem, type WorkbookInput } from "@/lib/workbook-content";
 import { printedRevision, SCAN_MANIFEST_VERSION } from "@/lib/workbook-print-contract";
-import { renderWorkbook, type DraftPage } from "@/lib/workbook-render";
-import { sampleBook } from "@/lib/workbook-sample-book";
+import { renderWorkbook } from "@/lib/workbook-render";
+import { frozenDraftPageBook } from "@/lib/printed-book.fixture";
 import { workbookTemplate } from "@/lib/workbook-template";
 import { fixedTemplateFonts } from "@/lib/workbook-template-fonts";
 
@@ -63,11 +63,18 @@ async function prepare() {
   const book = randomUUID();
   // Saved now, so `cleanup` can remove the families even if a later step fails.
   save({ families, book, pages: [], legacyToken: "", revision: "", photos: {} });
-  const { draft } = sampleBook({ level: "U16", workbookId: book, childId: owner.child, child: "Alex", number: 1 });
+  const draft = frozenDraftPageBook("hostedU16");
   const render = async () => {
-    const pages = draft.pages.filter((p: DraftPage) => p.dayLabel === "Day 1" && p.questions.length > 0)
-      .map((p: DraftPage) => ({ ...p, qrToken: `scan455${randomUUID().replaceAll("-", "")}` }));
-    return renderWorkbook({ draft: { ...draft, pages }, parentId: owner.id, template: workbookTemplate(await fixedTemplateFonts()), engine: chromiumPrintEngine(), fileKey: "qa455" });
+    const pages = draft.pages.map(page => ({
+      ...page,
+      qrToken: `scan455${randomUUID().replaceAll("-", "")}`,
+      questions: page.questions.map(question => {
+        const pkg = question.package;
+        if (pkg.ref.source !== "workbook" || pkg.ref.workbookId !== draft.id) throw new Error("The frozen crop fixture has a mismatched question.");
+        return { ...question, package: { ...pkg, id: `${book}${pkg.id.slice(draft.id.length)}`, ref: { ...pkg.ref, workbookId: book } } };
+      }),
+    }));
+    return renderWorkbook({ draft: { ...draft, id: book, childId: owner.child, pages }, parentId: owner.id, template: workbookTemplate(await fixedTemplateFonts()), engine: chromiumPrintEngine(), fileKey: "qa455" });
   };
   // (The renderer refuses a printed QR code that it cannot read back. New random tokens print a different code.)
   let result = await render();

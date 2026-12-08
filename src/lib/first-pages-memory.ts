@@ -3,14 +3,14 @@
 // the lease; the first value stored at a key stays; a claim counts an attempt; a set past its last attempt fails. It also
 // answers what a Workbook 1 run keeps (`forRuns`, as adopt_workbook_first_pages) and the ready set a run's source reads
 // (`ready`, as the Supabase source).
-import type { GeneratedPage, StoredCall } from "@/lib/workbook-generator";
+import type { StoredPage, StoredCall } from "@/lib/stored-workbook";
 import { FIRST_PAGES_ATTEMPTS, type AiCallCost, type FirstPagesRow, type FirstPagesStore } from "@/lib/first-pages";
 import type { ReadyFirstPages, RunSolve, WorkbookRun } from "@/lib/workbook-job";
 import type { SolveVerdict } from "@/lib/workbook-solve-check";
 
 interface Held extends FirstPagesRow {
   lease: string | null;
-  pagesMap: Map<number, GeneratedPage>;
+  pagesMap: Map<number, StoredPage>;
   callsMap: Map<string, { page: number; seq: number; call: StoredCall }>;
   attemptsMap: Map<string, number>;
   solvesMap: Map<string, RunSolve>;

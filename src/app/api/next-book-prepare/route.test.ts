@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   admin: vi.fn(),
   after: vi.fn<(work: () => Promise<unknown>) => void>(),
   claimAlerts: vi.fn(),
+  v2Server: vi.fn(),
 }));
 vi.mock("next/server", async (importOriginal) => ({
   ...await importOriginal<typeof import("next/server")>(),
@@ -50,6 +51,7 @@ vi.mock("@/lib/next-book-step-server", async (importOriginal) => {
   return { createNextBookStepServer: (env: Parameters<typeof real.createNextBookStepServer>[0]) => h.real ? real.createNextBookStepServer(env) : h.create(env) };
 });
 vi.mock("@/lib/email-resend", () => ({ resendTransport: h.send }));
+vi.mock("@/lib/workbook-v2-publish/make-book-server", () => ({ v2NextBookServer: (env: unknown) => h.v2Server(env) }));
 import { POST } from "./route";
 
 const post = (query = "", auth: string | null = "Bearer cron") =>
@@ -106,6 +108,82 @@ describe("the next-book cron route", () => {
     const res = await post();
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toContain("private family diagnostic");
+  });
+
+  // UNI-260: the day-7 v2 phase runs after the v1 step only while WORKBOOK_V2_NEXT_BOOK is "test-only".
+  it("runs the v1 step first and then the day-7 v2 phase when its switch is on, inside the step's budget, and answers counts only", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 10, 9, 18) });
+    const order: string[] = [];
+    const answer = { status: "ran", due: 0, prepared: 0, skipped: 0, errors: 0, outOfTime: false, timedOut: false, readFailed: false, outcomes: {} };
+    h.create.mockReturnValue({ run: h.run.mockImplementation(async () => { order.push("v1"); return answer; }) });
+    const make = vi.fn(async () => { order.push("v2 book"); return { status: "published", requestKey: "v2-next:x", workbookIds: ["private-book"], notice: "none" }; });
+    const due = async () => { order.push("v2 claims"); return [{ claimId: "c", workbookId: "w", parentId: "p", childId: "private-child", claimedAt: "t" }]; };
+    h.v2Server.mockReturnValue({ claims: { due }, make });
+    expect(await (await post()).json()).toEqual({ ok: true, ...answer });
+    expect(h.v2Server).not.toHaveBeenCalled();
+    vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "test-only");
+    order.length = 0;
+    const body = await (await post()).json();
+    expect(body).toEqual({ ok: true, ...answer, v2: { status: "ran", due: 1, built: 1, outOfTime: false, readFailed: false, outcomes: { published: 1 } } });
+    expect(order).toEqual(["v1", "v2 claims", "v2 book"]);
+    expect(make).toHaveBeenCalledWith("private-child", { sourceWorkbookId: "w" });
+    expect(h.create).toHaveBeenLastCalledWith(expect.objectContaining({ WORKBOOK_V2_NEXT_BOOK: "test-only" }));
+    expect(h.run.mock.calls.at(-1)![0].endAt).toBe(Date.UTC(2026, 10, 9, 18) + 55_000);
+    expect(JSON.stringify(body)).not.toMatch(/private/);
+  });
+
+  it("gives the v1 step its whole budget: a slow v1 step leaves the v2 phase out of time, and a stopped v1 step still lets it run", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 10, 9, 18) });
+    vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "test-only");
+    const answer = { status: "ran", due: 3, prepared: 3, skipped: 0, errors: 0, outOfTime: false, timedOut: false, readFailed: false, outcomes: { queued: 3 } };
+    // The v1 step uses 15 of the 55 seconds: 40 are left, under the v2 reserve of 45.
+    h.create.mockReturnValue({ run: h.run.mockImplementation(async () => { vi.setSystemTime(Date.now() + 15_000); return answer; }) });
+    const due = vi.fn(async () => []);
+    const make = vi.fn();
+    h.v2Server.mockReturnValue({ claims: { due }, make });
+    expect(await (await post()).json()).toEqual({ ok: true, ...answer, v2: { status: "ran", due: 0, built: 0, outOfTime: true, readFailed: false, outcomes: {} } });
+    expect(due).not.toHaveBeenCalled();
+    expect(make).not.toHaveBeenCalled();
+    h.create.mockReturnValue({ run: async () => { throw new Error("private family diagnostic"); } });
+    const res = await post();
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await res.json())).not.toContain("private");
+    expect(due).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a failed claim read of the v2 phase with its step only, and the v1 step still runs", async () => {
+    const seen: unknown[] = [];
+    setProductObserver((event) => { seen.push(event); });
+    vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "test-only");
+    h.create.mockReturnValue(null);
+    h.v2Server.mockReturnValue({ claims: { due: async () => { throw new Error("private read"); } }, make: vi.fn() });
+    expect(await (await post()).json()).toMatchObject({ ok: true, status: "off", v2: { readFailed: true } });
+    expect(seen).toEqual([{ code: "workbook.v2_book_failed", attributes: { step: "claims" } }]);
+  });
+
+  it.each<[string, () => void, boolean, unknown]>([
+    ["the v2 server cannot be made", () => { h.v2Server.mockReturnValue(null); }, false, { status: "off" }],
+    ["making the v2 server throws", () => { h.v2Server.mockImplementation(() => { throw new Error("private import"); }); }, false, { status: "failed" }],
+    ["a v2 book throws after the server was made", () => {
+      h.v2Server.mockReturnValue({ claims: { due: async () => [{ claimId: "c", workbookId: "w", parentId: "p", childId: "private-child", claimedAt: "t" }] },
+        make: async () => { throw new Error("private book"); } });
+    }, true, { status: "failed" }],
+  ])("when %s, reports a stopped phase with its step only, and the v1 step runs and skips test families only with a v2 server", async (_, arrange, skips, v2) => {
+    const seen: { code: string; attributes: unknown }[] = [];
+    setProductObserver((event) => { seen.push(event); });
+    vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "test-only");
+    const answer = { status: "ran", due: 0, prepared: 0, skipped: 0, errors: 0, outOfTime: false, timedOut: false, readFailed: false, outcomes: {} };
+    h.create.mockReturnValue({ run: h.run.mockResolvedValue(answer) });
+    arrange();
+    const res = await post();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({ ok: true, ...answer, v2 });
+    expect(h.run).toHaveBeenCalledTimes(1);
+    expect(h.create.mock.calls[0][0].WORKBOOK_V2_NEXT_BOOK).toBe(skips ? "test-only" : undefined);
+    const failed = (v2 as { status: string }).status === "failed";
+    expect(seen.filter((e) => e.code === "workbook.v2_book_failed")).toEqual(failed ? [{ code: "workbook.v2_book_failed", attributes: { step: "phase" } }] : []);
+    expect(JSON.stringify(body)).not.toMatch(/private/);
   });
 
   it("answers before its 60-second limit when the real step's candidate read stalls, with no request sent again", async () => {

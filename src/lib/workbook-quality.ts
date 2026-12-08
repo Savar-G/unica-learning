@@ -1,5 +1,8 @@
+import { type BookIssue, type DayQuality, type BookQuality } from "./stored-workbook";
+export { type BookIssue, type DayQuality, type BookQuality } from "./stored-workbook";
 import { printedInstruction, workbookWorkLine } from "@/lib/workbook-page-instructions";
 import { mixedTemplateSign, stepTemplateOf } from "./workbook-step-items";
+import { warmUpProgressionProblem } from "./workbook-warm-up";
 import { checkQuestionPackage } from "./question-package";
 import { bcStepProgressions } from "./workbook-curriculum";
 import { reviewMasteryStep } from "./workbook-review-level";
@@ -19,24 +22,7 @@ import { storyFrame, wordedTask, taskType, reasoningSteps, taskIdentity, printed
 import { printedWorkbookQuestion } from "./workbook-maya-operation";
 import { dayDifficulty } from "./workbook-plan";
 import { circleProblem, repeatedInstruction } from "./workbook-layout-check";
-
-export interface BookIssue { page: number; kind: "repeat" | "progress" | "variety" | "time" | "coverage" | "challenge" | "step" | "range"; reason: string }
-export interface DayQuality { day: number; minutes: number; formats: number; largestNumber: number; requiredMinutes?: number; requiredTimeTarget?: number }
-export interface BookQuality {
-  /**
-   * #489: the average step rank of each day's step template questions (the progression check: the last day above the
-   * first), and where the book's questions come from: step templates, #482's hand-built builders, the existing writer.
-   */
-  steps?: { day: number; average: number }[];
-  sources?: { template: number; handBuilt: number; existing: number; total: number };
-  /** Extra practice questions that ask a task of the book once more (the U4 to U9 rule, D-226). */
-  extraRepeats?: number;
-  failedRate: number;
-  dropped: number;
-  days: DayQuality[];
-  issues: BookIssue[];
-  ready: boolean;
-}
+import { introIssues } from "./workbook-taught";
 
 /** Planning estimate, not a claim about a child's measured completion time. */
 /** A Challenge page whose step keeps fewer than 3 templates for it: it may repeat their forms and frames (#489). */
@@ -91,7 +77,7 @@ export function workbookQuality(pages: readonly GeneratedPage[]): BookQuality {
     return subtitle !== null && printed.content?.kind === "day"
       ? { ...printed, content: { ...printed.content, subtitle } } : printed;
   });
-  const issues: BookIssue[] = [];
+  const issues: BookIssue[] = [...introIssues(pages)];
   const days: DayQuality[] = [];
   const seen = new Map<string, number[]>();
   let extraRepeats = 0;
@@ -489,6 +475,8 @@ export function workbookQuality(pages: readonly GeneratedPage[]): BookQuality {
     return ranks.length ? [{ day, average: Math.round(ranks.reduce((a, b) => a + b, 0) / ranks.length * 10) / 10 }] : [];
   });
   if (steps.length >= 2 && steps.at(-1)!.average <= steps[0].average) for (const p of pages.filter(p => p.day === steps.at(-1)!.day)) issues.push({ page: p.number, kind: "progress", reason: `Day ${steps.at(-1)!.day}'s steps (average ${steps.at(-1)!.average}) are not above Day ${steps[0].day}'s (${steps[0].average})` });
+  const warmUpIssue = warmUpProgressionProblem(pages);
+  if (warmUpIssue) issues.push({ page: warmUpIssue.page, kind: "progress", reason: warmUpIssue.reason });
   const counted = pages.flatMap(p => p.questions.filter(q => q.package && q.place !== "warm-up"));
   const sources = { template: counted.filter(q => q.itemPlan?.template).length, handBuilt: counted.filter(q => q.itemPlan && !q.itemPlan.template).length, existing: counted.filter(q => q.existing).length, total: counted.length };
   const questions = pages.flatMap(p => p.questions);
@@ -505,7 +493,8 @@ export async function checkWholeBook(pages: GeneratedPage[], rewrite: (page: Gen
   for (const number of [...new Set(first.issues.map(i => i.page))]) {
     const index = result.findIndex(p => p.number === number);
     const fresh = await rewrite(result[index], first.issues.filter(i => i.page === number));
-    if (!fresh || fresh.fit.status === "failed" || fresh.questions.length !== result[index].questions.length || fresh.questions.some((q, i) => q.slot !== result[index].questions[i].slot)) continue;
+    // (A rewrite with room left is refused, as when room left failed a page's fit, #1248.)
+    if (!fresh || fresh.fit.status === "failed" || fresh.fit.status === "fits" && !!fresh.fit.warnings?.length || fresh.questions.length !== result[index].questions.length || fresh.questions.some((q, i) => q.slot !== result[index].questions[i].slot)) continue;
     const candidate = result.map((p, i) => i === index ? fresh : p);
     const next = workbookQuality(candidate);
     const oldFailures = result[index].questions.filter(q => q.check.status === "failed").length;

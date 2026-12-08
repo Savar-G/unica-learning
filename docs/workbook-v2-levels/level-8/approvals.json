@@ -1,0 +1,3791 @@
+{
+  "kind": "level-approvals",
+  "level": 8,
+  "approvedOn": "2026-11-30",
+  "topics": {
+    "8-1": {
+      "title": "Like terms and brackets (review)",
+      "bc": [
+        "8.7",
+        "9.3"
+      ],
+      "us": [
+        "7.EE.1"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      },
+      "methodPolicy": "Keep the review topic and teach the written Level 8 method."
+    },
+    "8-2": {
+      "title": "Substituting and solving equations with fractions (review)",
+      "bc": [
+        "8.7",
+        "9.5"
+      ],
+      "us": [
+        "6.EE.2c",
+        "8.EE.7b"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      },
+      "methodPolicy": "Keep the review topic and teach the written Level 8 method."
+    },
+    "8-3": {
+      "title": "Pairs of equations: adding or subtracting",
+      "bc": [
+        "FMPC 10"
+      ],
+      "us": [
+        "8.EE.8b",
+        "A-REI.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "8-4": {
+      "title": "Pairs of equations: multiplying first",
+      "bc": [
+        "FMPC 10"
+      ],
+      "us": [
+        "8.EE.8b",
+        "A-REI.5",
+        "A-REI.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "8-5": {
+      "title": "Pairs of equations with brackets and decimals",
+      "bc": [
+        "FMPC 10"
+      ],
+      "us": [
+        "8.EE.8b",
+        "A-REI.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "8-6": {
+      "title": "Pairs of equations with fractions",
+      "bc": [
+        "FMPC 10"
+      ],
+      "us": [
+        "8.EE.8b",
+        "A-REI.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "A",
+            "sheet": 4,
+            "side": "a",
+            "reason": "Practise elimination after clearing fractions. Substitution first appears in 8-7."
+          },
+          {
+            "change": "A",
+            "sheet": 4,
+            "side": "b",
+            "reason": "Practise elimination after clearing fractions. Substitution first appears in 8-7."
+          },
+          {
+            "change": "A",
+            "sheet": 5,
+            "side": "a",
+            "reason": "Practise elimination after clearing fractions. Substitution first appears in 8-7."
+          },
+          {
+            "change": "A",
+            "sheet": 5,
+            "side": "b",
+            "reason": "Practise elimination after clearing fractions. Substitution first appears in 8-7."
+          }
+        ]
+      }
+    },
+    "8-7": {
+      "title": "Pairs of equations: substitution",
+      "bc": [
+        "FMPC 10"
+      ],
+      "us": [
+        "8.EE.8b",
+        "A-REI.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      },
+      "methodPolicy": "On sheets 5a and 6a, two solution methods produce one marked solution set."
+    },
+    "8-8": {
+      "title": "Three equations, three letters",
+      "bc": [],
+      "us": [],
+      "standardsNote": "This topic goes beyond the listed BC and US standards for pairs of equations.",
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "B",
+            "sheet": 8,
+            "side": "a",
+            "reason": "Build elimination fluency before introducing an equation with a missing variable in 8-9."
+          },
+          {
+            "change": "B",
+            "sheet": 8,
+            "side": "b",
+            "reason": "Continue the front. Save shortcuts for equations with missing variables for 8-9."
+          },
+          {
+            "change": "B",
+            "sheet": 9,
+            "side": "b",
+            "reason": "Review the larger-coefficient elimination from sheet 8. Reserve the missing-variable shortcut for 8-9."
+          },
+          {
+            "change": "B",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Keep the original word problems on elimination with three variables in every equation. Equations with a missing variable come in 8-9."
+          }
+        ]
+      }
+    },
+    "8-9": {
+      "title": "Three and four equations: shortcuts",
+      "bc": [],
+      "us": [],
+      "standardsNote": "This topic goes beyond the listed BC and US standards for pairs of equations.",
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "C",
+            "sheet": 5,
+            "side": "b",
+            "reason": "The changed system needs a written solution set that can be marked."
+          }
+        ]
+      }
+    },
+    "8-10": {
+      "title": "Writing equations from words",
+      "bc": [
+        "9.5"
+      ],
+      "us": [
+        "7.EE.4a",
+        "A-REI.3",
+        "A-CED.1",
+        "A-CED.4"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "8-11": {
+      "title": "Word problems with two unknowns",
+      "bc": [
+        "FMPC 10"
+      ],
+      "us": [
+        "8.EE.8c",
+        "A-CED.3"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "8-12": {
+      "title": "Multiplying terms with powers",
+      "bc": [
+        "9.2"
+      ],
+      "us": [
+        "8.EE.1"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "8-13": {
+      "title": "Dividing terms, and one term times a bracket",
+      "bc": [
+        "9.2",
+        "9.3"
+      ],
+      "us": [
+        "8.EE.1",
+        "A-APR.1"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "8-14": {
+      "title": "Multiplying polynomials",
+      "bc": [
+        "FMPC 10"
+      ],
+      "us": [
+        "A-APR.1"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "8-15": {
+      "title": "Expanding with formulas",
+      "bc": [
+        "FMPC 10"
+      ],
+      "us": [
+        "A-APR.1",
+        "A-SSE.2"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "8-16": {
+      "title": "Factoring: common factors and perfect squares",
+      "bc": [
+        "FMPC 10"
+      ],
+      "us": [
+        "A-SSE.2",
+        "A-SSE.3a"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "D",
+            "sheet": 5,
+            "side": "a",
+            "reason": "Use written numeric answers to introduce the perfect-square pattern before factoring it."
+          },
+          {
+            "change": "D",
+            "sheet": 5,
+            "side": "b",
+            "reason": "Keep the back on the same skill with less scaffolding."
+          },
+          {
+            "change": "E",
+            "sheet": 10,
+            "side": "a",
+            "reason": "Use an original same-topic word problem. Give one factor or ask for full factorization so the required answer is determined."
+          },
+          {
+            "change": "E",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Use an original same-topic word problem. Give one factor or ask for full factorization so the required answer is determined."
+          }
+        ]
+      }
+    },
+    "8-17": {
+      "title": "Factoring: difference of squares and x² trinomials",
+      "bc": [
+        "FMPC 10"
+      ],
+      "us": [
+        "A-SSE.2",
+        "A-SSE.3a"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "E",
+            "sheet": 10,
+            "side": "a",
+            "reason": "Use an original same-topic word problem. Give one factor or ask for full factorization so the required answer is determined."
+          },
+          {
+            "change": "E",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Use an original same-topic word problem. Give one factor or ask for full factorization so the required answer is determined."
+          }
+        ]
+      }
+    },
+    "8-18": {
+      "title": "Factoring trinomials with a number before x²",
+      "bc": [
+        "FMPC 10"
+      ],
+      "us": [
+        "A-SSE.2",
+        "A-SSE.3a"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "E",
+            "sheet": 10,
+            "side": "a",
+            "reason": "Use an original same-topic word problem. Give one factor or ask for full factorization so the required answer is determined."
+          },
+          {
+            "change": "E",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Use an original same-topic word problem. Give one factor or ask for full factorization so the required answer is determined."
+          }
+        ]
+      }
+    },
+    "8-19": {
+      "title": "Factoring with a common bracket",
+      "bc": [
+        "FMPC 10"
+      ],
+      "us": [
+        "A-SSE.2"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "E",
+            "sheet": 10,
+            "side": "a",
+            "reason": "Use an original same-topic word problem. Give one factor or ask for full factorization so the required answer is determined."
+          },
+          {
+            "change": "E",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Use an original same-topic word problem. Give one factor or ask for full factorization so the required answer is determined."
+          }
+        ]
+      }
+    },
+    "8-20": {
+      "title": "Factoring by treating a bracket as one letter",
+      "bc": [
+        "FMPC 10"
+      ],
+      "us": [
+        "A-SSE.2"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": [
+          {
+            "change": "E",
+            "sheet": 10,
+            "side": "a",
+            "reason": "Use an original same-topic word problem. Give one factor or ask for full factorization so the required answer is determined."
+          },
+          {
+            "change": "E",
+            "sheet": 10,
+            "side": "b",
+            "reason": "Use an original same-topic word problem. Give one factor or ask for full factorization so the required answer is determined."
+          }
+        ]
+      }
+    }
+  },
+  "methods": {
+    "8-1": {
+      "key": "M1",
+      "status": "approved",
+      "method": "Collect terms that have the same variable and power. Distribute a minus sign to every term in parentheses. Add fractional coefficients as fractions. To clear denominators, multiply each term by a common multiple of the denominators."
+    },
+    "8-2": {
+      "key": "M2",
+      "status": "approved",
+      "method": "Put a substituted negative value in parentheses before using powers or multiplication. Clear fractions in an equation by multiplying both sides by the same common denominator. Expand, collect, and isolate the unknown."
+    },
+    "8-3": {
+      "key": "M3",
+      "status": "approved",
+      "method": "Line up the equations. Subtract to remove equal coefficients or add to remove opposite coefficients. Solve for the remaining variable, substitute it into either equation, and check the values in the other equation."
+    },
+    "8-4": {
+      "key": "M4",
+      "status": "approved",
+      "method": "Multiply one or both equations by whole numbers so one variable has equal or opposite coefficients. Eliminate it, solve, and put the result back to find the other value."
+    },
+    "8-5": {
+      "key": "M5",
+      "status": "approved",
+      "method": "Expand brackets and collect variable terms on the left. Multiply through by a power of ten to clear decimals or by a common denominator to clear fractions. Solve the resulting equations by elimination."
+    },
+    "8-6": {
+      "key": "M6",
+      "status": "approved",
+      "method": "Clear fractional terms on both sides of each equation. When one variable is given as a fraction of another, clear that denominator and move both variables to the left. Eliminate as in the earlier topics. Introduce substitution in 8-7."
+    },
+    "8-7": {
+      "key": "M7",
+      "status": "approved",
+      "method": "When one equation gives a variable in terms of the other, put the entire expression in parentheses in the second equation. Solve and substitute back. Compare elimination with substitution on the same pair and record one set of values."
+    },
+    "8-8": {
+      "key": "M8",
+      "status": "approved",
+      "method": "Number the three equations. Eliminate the same variable from two different pairs. Solve the two resulting equations for the other variables, then substitute into an original equation to find the third."
+    },
+    "8-9": {
+      "key": "M9",
+      "status": "approved",
+      "method": "If an equation already leaves out a variable, eliminate that variable from the other two equations to make a pair. When the variables occur equally often overall, add the equations to find the total, then use a shorter equation to find each omitted value. Extend to four unknowns."
+    },
+    "8-10": {
+      "key": "M10",
+      "status": "approved",
+      "method": "Treat the other letters as known numbers and isolate the requested variable. For a sentence or short story, name the unknown first, turn the relationship into one equation, solve, and give an answer in the units or words requested."
+    },
+    "8-11": {
+      "key": "M11",
+      "status": "approved",
+      "method": "Name two unknown quantities and use one equation for each fact. Solve the pair and interpret both values. Convert percentages to fractions, write a two-digit number using tens and ones, and connect distance, time and speed with consistent units."
+    },
+    "8-12": {
+      "key": "M12",
+      "status": "approved",
+      "method": "Multiply the coefficients and add the exponents of each matching variable. When raising a term to a power, raise the coefficient and multiply each variable exponent. Keep the sign consistent with the power."
+    },
+    "8-13": {
+      "key": "M13",
+      "status": "approved",
+      "method": "Divide coefficients and subtract exponents of matching variables. Keep a factor in the denominator if more copies of that variable were below. Distribute one term over a sum, or divide each term of a sum by the same monomial, then collect like terms."
+    },
+    "8-14": {
+      "key": "M14",
+      "status": "approved",
+      "method": "Multiply every term of one polynomial by every term of the other. Collect like terms. Teach descending powers as a way to present the result and accept any term order."
+    },
+    "8-15": {
+      "key": "M15",
+      "status": "approved",
+      "method": "For a squared sum or difference, expand to the two squares and the signed double product. Use the difference of squares when multiplying a sum and difference. Multiply two binomials with the same variable term by adding their constants for the linear coefficient and multiplying the constants for the constant term."
+    },
+    "8-16": {
+      "key": "M16",
+      "status": "approved",
+      "method": "Take out the greatest common factor, which may be a whole bracket. For a perfect square, complete the missing coefficient or constant and check the match by expanding. Take out a common factor before factoring the remaining perfect square."
+    },
+    "8-17": {
+      "key": "M17",
+      "status": "approved",
+      "method": "Write a difference of squares as the product of a sum and a difference. For a monic trinomial, find two numbers whose product is the constant and whose sum is the linear coefficient. Multiply to check."
+    },
+    "8-18": {
+      "key": "M18",
+      "status": "approved",
+      "method": "Try factor pairs of the leading and constant coefficients in two binomials. Choose signs and pairings whose cross-products add to the middle coefficient, and check by expanding."
+    },
+    "8-19": {
+      "key": "M19",
+      "status": "approved",
+      "method": "Take out the common bracket as one factor. Collect like terms inside the remaining factor, then factor further wherever possible."
+    },
+    "8-20": {
+      "key": "M20",
+      "status": "approved",
+      "method": "Name the repeated bracket with a temporary letter, factor in that letter, put the bracket back, and factor fully. Apply a difference of squares again if a fourth-power expression leaves a square difference after the first factorization."
+    },
+    "8-10-division": {
+      "status": "approved",
+      "method": "Write one equation for the unknown. Divide both sides by its coefficient and interpret the quotient. Choose numbers with an exact quotient and a one- or two-digit divisor."
+    }
+  },
+  "missingMethods": [
+    {
+      "topic": "8-1",
+      "step": "page kumon:H:5a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-1"
+    },
+    {
+      "topic": "8-1",
+      "step": "page kumon:H:6a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-1"
+    },
+    {
+      "topic": "8-1",
+      "step": "page kumon:H:10a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-1"
+    },
+    {
+      "topic": "8-2",
+      "step": "page kumon:H:11a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-2"
+    },
+    {
+      "topic": "8-2",
+      "step": "page kumon:H:16a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-2"
+    },
+    {
+      "topic": "8-2",
+      "step": "page kumon:H:18a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-2"
+    },
+    {
+      "topic": "8-3",
+      "step": "page kumon:H:21a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-3"
+    },
+    {
+      "topic": "8-3",
+      "step": "page kumon:H:22a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-3"
+    },
+    {
+      "topic": "8-3",
+      "step": "page kumon:H:24b",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-3"
+    },
+    {
+      "topic": "8-3",
+      "step": "page kumon:H:25a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-3"
+    },
+    {
+      "topic": "8-3",
+      "step": "page kumon:H:28a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-3"
+    },
+    {
+      "topic": "8-3",
+      "step": "page kumon:H:30b",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-3"
+    },
+    {
+      "topic": "8-4",
+      "step": "page kumon:H:31a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-4"
+    },
+    {
+      "topic": "8-4",
+      "step": "page kumon:H:36a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-4"
+    },
+    {
+      "topic": "8-4",
+      "step": "page kumon:H:40b",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-4"
+    },
+    {
+      "topic": "8-5",
+      "step": "page kumon:H:41a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-5"
+    },
+    {
+      "topic": "8-5",
+      "step": "page kumon:H:45a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-5"
+    },
+    {
+      "topic": "8-5",
+      "step": "page kumon:H:48a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-5"
+    },
+    {
+      "topic": "8-6",
+      "step": "page kumon:H:51a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-6"
+    },
+    {
+      "topic": "8-6",
+      "step": "page kumon:H:51b",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-6"
+    },
+    {
+      "topic": "8-6",
+      "step": "page kumon:H:55a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-6"
+    },
+    {
+      "topic": "8-6",
+      "step": "page kumon:H:57a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-6"
+    },
+    {
+      "topic": "8-6",
+      "step": "page kumon:H:59a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-6"
+    },
+    {
+      "topic": "8-7",
+      "step": "page kumon:H:61a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-7"
+    },
+    {
+      "topic": "8-7",
+      "step": "page kumon:H:66a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-7"
+    },
+    {
+      "topic": "8-7",
+      "step": "page kumon:H:69a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-7"
+    },
+    {
+      "topic": "8-8",
+      "step": "page kumon:H:75a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-8"
+    },
+    {
+      "topic": "8-8",
+      "step": "page kumon:H:79a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-8"
+    },
+    {
+      "topic": "8-8",
+      "step": "page kumon:H:80a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-8"
+    },
+    {
+      "topic": "8-9",
+      "step": "page kumon:H:81a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-9"
+    },
+    {
+      "topic": "8-9",
+      "step": "page kumon:H:84a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-9"
+    },
+    {
+      "topic": "8-9",
+      "step": "page kumon:H:85b",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-9"
+    },
+    {
+      "topic": "8-9",
+      "step": "page kumon:H:86a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-9"
+    },
+    {
+      "topic": "8-9",
+      "step": "page kumon:H:88a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-9"
+    },
+    {
+      "topic": "8-9",
+      "step": "page kumon:H:89a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-9"
+    },
+    {
+      "topic": "8-9",
+      "step": "page kumon:H:90a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-9"
+    },
+    {
+      "topic": "8-10",
+      "step": "page kumon:H:91a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-10"
+    },
+    {
+      "topic": "8-10",
+      "step": "page kumon:H:92a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-10"
+    },
+    {
+      "topic": "8-10",
+      "step": "page kumon:H:92b",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-10"
+    },
+    {
+      "topic": "8-10",
+      "step": "page kumon:H:94a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-10"
+    },
+    {
+      "topic": "8-10",
+      "step": "page kumon:H:94b",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-10"
+    },
+    {
+      "topic": "8-10",
+      "step": "page kumon:H:95a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-10"
+    },
+    {
+      "topic": "8-10",
+      "step": "word div 4x3 horizontal remainder=no",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-10-division"
+    },
+    {
+      "topic": "8-10",
+      "step": "word div 3x1 horizontal remainder=no",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-10-division"
+    },
+    {
+      "topic": "8-10",
+      "step": "page kumon:H:97a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-10"
+    },
+    {
+      "topic": "8-10",
+      "step": "page kumon:H:98a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-10"
+    },
+    {
+      "topic": "8-10",
+      "step": "page kumon:H:99a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-10"
+    },
+    {
+      "topic": "8-10",
+      "step": "page kumon:H:100a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-10"
+    },
+    {
+      "topic": "8-11",
+      "step": "page kumon:H:101a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-11"
+    },
+    {
+      "topic": "8-11",
+      "step": "page kumon:H:102a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-11"
+    },
+    {
+      "topic": "8-11",
+      "step": "page kumon:H:103a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-11"
+    },
+    {
+      "topic": "8-11",
+      "step": "page kumon:H:105b",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-11"
+    },
+    {
+      "topic": "8-11",
+      "step": "page kumon:H:106a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-11"
+    },
+    {
+      "topic": "8-11",
+      "step": "page kumon:H:107a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-11"
+    },
+    {
+      "topic": "8-11",
+      "step": "page kumon:H:108a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-11"
+    },
+    {
+      "topic": "8-11",
+      "step": "page kumon:H:109a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-11"
+    },
+    {
+      "topic": "8-11",
+      "step": "page kumon:H:110a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-11"
+    },
+    {
+      "topic": "8-12",
+      "step": "page kumon:H:111a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-12"
+    },
+    {
+      "topic": "8-12",
+      "step": "page kumon:H:112a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-12"
+    },
+    {
+      "topic": "8-12",
+      "step": "page kumon:H:115a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-12"
+    },
+    {
+      "topic": "8-12",
+      "step": "page kumon:H:116a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-12"
+    },
+    {
+      "topic": "8-12",
+      "step": "page kumon:H:120a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-12"
+    },
+    {
+      "topic": "8-13",
+      "step": "page kumon:H:121a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-13"
+    },
+    {
+      "topic": "8-13",
+      "step": "page kumon:H:122a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-13"
+    },
+    {
+      "topic": "8-13",
+      "step": "page kumon:H:124a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-13"
+    },
+    {
+      "topic": "8-13",
+      "step": "page kumon:H:126a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-13"
+    },
+    {
+      "topic": "8-13",
+      "step": "page kumon:H:128a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-13"
+    },
+    {
+      "topic": "8-14",
+      "step": "page kumon:H:131a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-14"
+    },
+    {
+      "topic": "8-14",
+      "step": "page kumon:H:135a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-14"
+    },
+    {
+      "topic": "8-14",
+      "step": "page kumon:H:137a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-14"
+    },
+    {
+      "topic": "8-15",
+      "step": "page kumon:H:142a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-15"
+    },
+    {
+      "topic": "8-15",
+      "step": "page kumon:H:145a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-15"
+    },
+    {
+      "topic": "8-15",
+      "step": "page kumon:H:148a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-15"
+    },
+    {
+      "topic": "8-16",
+      "step": "page kumon:H:151a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-16"
+    },
+    {
+      "topic": "8-16",
+      "step": "page kumon:H:154a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-16"
+    },
+    {
+      "topic": "8-16",
+      "step": "page kumon:H:156a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-16"
+    },
+    {
+      "topic": "8-16",
+      "step": "page kumon:H:158a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-16"
+    },
+    {
+      "topic": "8-17",
+      "step": "page kumon:H:161a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-17"
+    },
+    {
+      "topic": "8-17",
+      "step": "page kumon:H:164a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-17"
+    },
+    {
+      "topic": "8-17",
+      "step": "page kumon:H:170a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-17"
+    },
+    {
+      "topic": "8-18",
+      "step": "page kumon:H:171a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-18"
+    },
+    {
+      "topic": "8-18",
+      "step": "page kumon:H:175a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-18"
+    },
+    {
+      "topic": "8-19",
+      "step": "page kumon:H:181a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-19"
+    },
+    {
+      "topic": "8-19",
+      "step": "page kumon:H:182a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-19"
+    },
+    {
+      "topic": "8-19",
+      "step": "page kumon:H:185a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-19"
+    },
+    {
+      "topic": "8-19",
+      "step": "page kumon:H:190a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-19"
+    },
+    {
+      "topic": "8-20",
+      "step": "page kumon:H:191a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-20"
+    },
+    {
+      "topic": "8-20",
+      "step": "page kumon:H:193a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-20"
+    },
+    {
+      "topic": "8-20",
+      "step": "page kumon:H:195a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-20"
+    },
+    {
+      "topic": "8-20",
+      "step": "page kumon:H:198a",
+      "status": "closed",
+      "closure": "written_method",
+      "method": "8-20"
+    }
+  ],
+  "missingOpeners": [
+    {
+      "topic": "8-1",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": "H1a"
+    },
+    {
+      "topic": "8-2",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-3",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-4",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-5",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-6",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-7",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-8",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": "H71a"
+    },
+    {
+      "topic": "8-9",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-10",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-11",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-12",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-13",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-14",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-15",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": "H141a"
+    },
+    {
+      "topic": "8-16",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-17",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-18",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-19",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    },
+    {
+      "topic": "8-20",
+      "sheet": 1,
+      "side": "a",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use the approved opener on sheet 1a and the written method. Check the reference placement if the contents chart is verified.",
+      "binderPhoto": null
+    }
+  ],
+  "unphotographedFronts": [
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:1a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:2a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:3a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:4a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:5a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:6a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:7a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:8a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:9a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:10a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:11a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:12a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:13a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:14a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:15a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:16a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:17a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:18a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:19a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:20a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:21a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:22a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:23a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:24a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:25a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:26a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:27a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:28a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:29a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:30a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:31a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:32a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:33a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:34a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:35a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:36a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:37a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:38a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:39a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:40a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:41a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:42a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:43a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:44a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:45a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:46a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:47a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:48a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:49a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:50a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:51a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:52a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:53a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:54a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:55a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:56a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:57a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:58a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:59a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:60a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:61a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:62a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:63a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:64a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:65a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:66a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:67a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:68a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:69a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:70a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:71a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:72a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:73a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:74a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:75a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:76a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:77a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:78a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:79a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:80a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:81a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:82a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:83a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:84a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:85a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:86a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:87a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:88a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:89a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:90a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:91a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:92a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:93a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:94a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:95a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:96a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:97a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:98a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:99a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:100a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:101a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:102a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:103a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:104a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:105a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:106a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:107a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:108a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:109a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:110a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:111a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:112a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:113a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:114a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:115a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:116a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:117a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:118a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:119a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:120a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:121a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:122a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:123a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:124a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:125a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:126a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:127a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:128a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:129a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:130a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:131a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:132a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:133a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:134a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:135a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:136a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:137a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:138a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:139a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:140a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:141a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:142a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:143a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:144a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:145a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:146a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:147a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:148a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:149a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:150a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:151a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:152a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:153a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:154a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:155a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:156a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:157a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:158a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:159a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:160a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:161a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:162a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:163a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:164a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:165a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:166a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:167a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:168a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:169a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:170a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:171a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:172a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:173a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:174a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:175a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:176a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:177a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:178a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:179a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:180a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:181a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:182a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:183a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:184a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:185a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:186a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:187a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:188a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:189a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:190a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:191a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:192a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:193a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:194a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:195a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:196a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:197a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:198a",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:199a",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:200a",
+      "status": "closed",
+      "closure": "own_choice"
+    }
+  ],
+  "unphotographedBacks": [
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:1b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:2b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:3b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:4b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:5b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:6b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:7b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:8b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:9b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-1",
+      "reference": "kumon:H:10b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:11b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:12b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:13b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:14b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:15b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:16b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:17b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:18b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:19b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-2",
+      "reference": "kumon:H:20b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:21b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:22b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:23b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:24b",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:25b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:26b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:27b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:28b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:29b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-3",
+      "reference": "kumon:H:30b",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:31b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:32b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:33b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:34b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:35b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:36b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:37b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:38b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:39b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-4",
+      "reference": "kumon:H:40b",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:41b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:42b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:43b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:44b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:45b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:46b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:47b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:48b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:49b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-5",
+      "reference": "kumon:H:50b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:51b",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:52b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:53b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:54b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:55b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:56b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:57b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:58b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:59b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-6",
+      "reference": "kumon:H:60b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:61b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:62b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:63b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:64b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:65b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:66b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:67b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:68b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:69b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-7",
+      "reference": "kumon:H:70b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:71b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:72b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:73b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:74b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:75b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:76b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:77b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:78b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:79b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-8",
+      "reference": "kumon:H:80b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:81b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:82b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:83b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:84b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:85b",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:86b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:87b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:88b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:89b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-9",
+      "reference": "kumon:H:90b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:91b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:92b",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:93b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:94b",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:95b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:96b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:97b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:98b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:99b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-10",
+      "reference": "kumon:H:100b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:101b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:102b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:103b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:104b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:105b",
+      "status": "closed",
+      "closure": "approved_fallback_pending_chart"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:106b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:107b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:108b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:109b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-11",
+      "reference": "kumon:H:110b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:111b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:112b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:113b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:114b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:115b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:116b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:117b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:118b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:119b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-12",
+      "reference": "kumon:H:120b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:121b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:122b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:123b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:124b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:125b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:126b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:127b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:128b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:129b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-13",
+      "reference": "kumon:H:130b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:131b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:132b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:133b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:134b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:135b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:136b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:137b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:138b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:139b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-14",
+      "reference": "kumon:H:140b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:141b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:142b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:143b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:144b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:145b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:146b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:147b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:148b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:149b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-15",
+      "reference": "kumon:H:150b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:151b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:152b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:153b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:154b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:155b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:156b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:157b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:158b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:159b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-16",
+      "reference": "kumon:H:160b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:161b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:162b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:163b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:164b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:165b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:166b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:167b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:168b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:169b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-17",
+      "reference": "kumon:H:170b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:171b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:172b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:173b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:174b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:175b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:176b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:177b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:178b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:179b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-18",
+      "reference": "kumon:H:180b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:181b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:182b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:183b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:184b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:185b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:186b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:187b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:188b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:189b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-19",
+      "reference": "kumon:H:190b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:191b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:192b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:193b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:194b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:195b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:196b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:197b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:198b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:199b",
+      "status": "closed",
+      "closure": "own_choice"
+    },
+    {
+      "topic": "8-20",
+      "reference": "kumon:H:200b",
+      "status": "closed",
+      "closure": "own_choice"
+    }
+  ],
+  "otherResolutions": [
+    {
+      "item": "Contents chart",
+      "status": "fallback-approved",
+      "closure": "own_choice",
+      "explanation": "Use the approved uncited ladder. The stand-in is machine_read. Verify the full chart before treating any reported page placement as evidence. Reopen only affected approvals if topic boundaries change."
+    },
+    {
+      "item": "Algebra notation",
+      "status": "closed",
+      "closure": "written_method",
+      "explanation": "Normalize caret powers, fractional notation and bare equation answers when building the bank."
+    },
+    {
+      "item": "Unwritten answer on H85b",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Change C requires written values for the changed system."
+    },
+    {
+      "item": "Equation story topics",
+      "status": "closed",
+      "closure": "own_choice",
+      "explanation": "Use one-unknown stories in 8-10 and two-unknown stories in 8-11. Write original stories throughout and keep sheet 10 within its own topic."
+    }
+  ],
+  "optionalBinderPhotos": [
+    {
+      "reference": "H1a",
+      "topic": "8-1",
+      "fallback": "Open with collecting like terms in one variable."
+    },
+    {
+      "reference": "H71a",
+      "topic": "8-8",
+      "fallback": "Show how to remove the same variable from two pairs of equations."
+    },
+    {
+      "reference": "H141a",
+      "topic": "8-15",
+      "fallback": "Show expansion of a squared sum before using the formula."
+    }
+  ],
+  "algebraAnswerAcceptance": {
+    "storedForm": "Store powers with superscripts, fractions with a slash, and variable assignments with the variable and equals sign.",
+    "order": "Accept any order of terms, factors, or variable assignments that preserves the answer.",
+    "fractions": "Apply the Level 4 and up fraction rule inside algebra. Mark an equivalent unreduced fraction or an equivalent unexpected fraction form right with a reduce it note, except when the requested conversion is the skill.",
+    "completion": "An unfinished answer is wrong. Require like terms collected, all available factoring completed when requested, and the requested variable isolated. Explain the missing step.",
+    "printedLabel": "If the box prints x =, accept either the value (5) or the complete assignment (x = 5)."
+  }
+}

@@ -1,3 +1,4 @@
+import { interestPickerOpen } from "@/lib/learning-style";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { SendLink, StartTest, TrackOnce } from "@/components/account";
@@ -11,7 +12,7 @@ import { SupportPage } from "@/components/support-page";
 import type { StartState } from "@/lib/assessment";
 import { gradeLabel } from "@/lib/assessment/grades";
 import { startWhen, type FamilyZone } from "@/lib/family-time";
-import { cardAnswered, fromRow, learningPath, type LearningRow } from "@/lib/learning-style";
+import { cardAnswered, fromRow, interestPath, INTEREST_QUESTION, learningPath, type LearningRow } from "@/lib/learning-style";
 import type { ChatUsage } from "@/lib/maya-chat";
 import type { ParentNote } from "@/lib/parent-maya-notes";
 import type { ParentDashboard } from "@/lib/parent-dashboard-server";
@@ -70,10 +71,12 @@ export function ParentDashboardHome({ dashboard, overview, kids, addressChild, p
   const goal = kid && progress?.get(kid.id);
   const progressCard = goal && <ProgressCard progress={goal} />;
   const scanLink = scansEnabled && !links.some((l) => l.tab === "scan_pages") && <p><Link className="btn" href="/account/scan">Scan pages <span aria-hidden="true">→</span></Link></p>;
+  const interestPrompt = interestPickerOpen() && kid && !view?.readOnly && <p><Link href={interestPath(kid.id)}>{INTEREST_QUESTION}</Link></p>;
   if (kid && state && view && (view.opensOn === "start_test" || view.opensOn === "continue_or_wait")) {
     return (
       <ParentTestStart childId={kid.id} name={kid.first_name} state={state} when={startWhen(state, timeZone)} report={reportFor(kid.id, state)} late={lateFor(kid.id, state)} phone={phone} sent={sentHere} parentEmail={parentEmail} alerts={alerts} learning={view.reportIds.length > 0 ? { path: learningPath(kid.id), answered: cardAnswered(fromRow(kid)) } : null}>
         {note}
+        {interestPrompt}
         {progressCard}
         {noticeDue && current.size > 0 && <MayaNoticeCard />}
         {mayaHere && chats.has(kid.id) && <MayaChatRow name={kid.first_name} chat={chats.get(kid.id)!} />}
@@ -91,6 +94,7 @@ export function ParentDashboardHome({ dashboard, overview, kids, addressChild, p
   return (
     <SupportPage label={label} title={kid?.first_name ?? "Your account"} titleAction={kid ? (view && overviewDesk("/account", view) ? <DeskButton child={view} pinSet={dashboard.pinSet} /> : null) : undefined}>
       {note}
+      {interestPrompt}
       <ParentAlerts {...alerts} />
       {noticeDue && current.size > 0 && <MayaNoticeCard />}
       {!kid && <p className="lead">Add a child on the <Link href="/account/settings">Account</Link> page to start.</p>}

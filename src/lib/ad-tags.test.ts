@@ -108,10 +108,11 @@ describe("ad tags and consent", () => {
 
 describe("ad tags on a child's pages", () => {
   it("block the test, the start screen, and token or admin pages", () => {
-    for (const path of ["/account/test/abc", "/account/start/abc", "/account/start", "/account/Test/x", "/account/%74est/x", "//account/test/x", "/admin", "/sign-in/reset", "/unsubscribe", "/%E0%A4%A"]) {
+    for (const path of ["/account/test/abc", "/account/start/abc", "/account/start", "/account/Test/x", "/account/%74est/x", "//account/test/x", "/admin", "/sign-in/reset", "/unsubscribe", "/%E0%A4%A",
+      "/start/test", "/start/resume", "/start/Resume", "/start/%72esume", "//start/test"]) {
       expect(adsBlockedPath(path), path).toBe(true);
     }
-    for (const path of ["/", "/our-story", "/start", "/account", "/account/report/abc", "/account/finish", "/thank-you", "/account/testing"]) {
+    for (const path of ["/", "/our-story", "/start", "/start/", "/account", "/account/report/abc", "/account/finish", "/thank-you", "/account/testing", "/start/testing"]) {
       expect(adsBlockedPath(path), path).toBe(false);
     }
   });

@@ -27,8 +27,10 @@ import { voiceDisconnectReason } from "@/lib/maya-voice-close-reason";
 import { BOARD_CLOSE_SETTLE_MS, HANG_UP_BOARD_DRAIN, type VoiceTicket } from "@/lib/maya-voice";
 import { newAttemptId, voiceStartTrace, type PrejoinDropReason, type PrejoinReason, type PrejoinStage, type VoiceStartDetail, type VoiceStartEvent, type VoiceTapLabel } from "@/lib/maya-voice-start-trace";
 import { addHeard, childTranscription, clearHeard, heardFinals, heardSegment, heardText, TRANSCRIPTION_TOPIC, type HeardSegment } from "@/lib/maya-voice-hearing";
+import type { BuiltRoom, LiveKit, Prepared } from "@/lib/maya-voice-room-state";
 
-export type MicState = "idle" | "asking" | "working" | "blocked" | "none" | "failed";
+export { micError, useMicCheck, type MicState } from "@/hooks/use-mic-check";
+
 export type CallPhase = "ready" | "connecting" | "waiting" | "live" | "ending" | "ended" | "failed";
 export type MayaState = "listening" | "thinking" | "speaking" | null;
 
@@ -56,88 +58,7 @@ export const PREJOIN_WAIT_MS = 10_000;
 
 const MIC_OPTIONS = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 
-type LiveKit = typeof import("livekit-client");
-/** A room with every handler on it. `use` makes it the call's room; until then its handlers do nothing. */
-interface BuiltRoom { room: LkRoom; use(): void; readMaya(): void; watchJoin(): void; closed(): boolean }
-/**
- * A room joined before the Connect tap, for one call id. `stage` is how far the join is; `state` is who owns it: the
- * join itself (`pending`, then `ready`), the tap (`claimed`: the join goes on and hands its room to the tap), or nobody
- * (`dropped`: the join leaves its room when it ends). `settled` gives the joined room, or null when the join failed or
- * was dropped.
- */
-interface Prepared {
-  callId: string;
-  attempt: string;
-  built: BuiltRoom | null;
-  stage: Exclude<PrejoinStage, "none">;
-  state: "pending" | "ready" | "claimed" | "dropped";
-  timer: ReturnType<typeof setTimeout> | null;
-  settled: Promise<BuiltRoom | null>;
-}
-
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-
-export function micError(e: unknown): MicState {
-  const name = e instanceof DOMException ? e.name : "";
-  if (name === "NotAllowedError" || name === "SecurityError") return "blocked";
-  if (name === "NotFoundError" || name === "OverconstrainedError") return "none";
-  return "failed";
-}
-
-/** The microphone check: asks for the microphone and shows how loud it hears, until stopped. */
-export function useMicCheck() {
-  const [state, setState] = useState<MicState>("idle");
-  const [level, setLevel] = useState(0);
-  const stop = useRef<(() => void) | null>(null);
-  // Each check and each release takes a new number. A check whose permission answer comes after a release (the child
-  // tapped "Not now" or left the page) stops the tracks it got and starts nothing.
-  const generation = useRef(0);
-
-  const check = useCallback(async () => {
-    stop.current?.();
-    const mine = ++generation.current;
-    if (!navigator.mediaDevices?.getUserMedia) return setState("failed");
-    setState("asking");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      if (mine !== generation.current) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      const audio = new AudioContext();
-      const analyser = audio.createAnalyser();
-      analyser.fftSize = 512;
-      audio.createMediaStreamSource(stream).connect(analyser);
-      const data = new Uint8Array(analyser.fftSize);
-      let frame = 0;
-      const read = () => {
-        analyser.getByteTimeDomainData(data);
-        let peak = 0;
-        for (const v of data) peak = Math.max(peak, Math.abs(v - 128) / 128);
-        setLevel(Math.min(1, peak * 2.5));
-        frame = requestAnimationFrame(read);
-      };
-      read();
-      stop.current = () => {
-        cancelAnimationFrame(frame);
-        stream.getTracks().forEach((t) => t.stop());
-        void audio.close();
-        setLevel(0);
-      };
-      setState("working");
-    } catch (e) {
-      if (mine === generation.current) setState(micError(e));
-    }
-  }, []);
-
-  const release = useCallback(() => {
-    generation.current++;
-    stop.current?.();
-    stop.current = null;
-  }, []);
-  useEffect(() => release, [release]);
-  return { state, level, check, release };
-}
 
 export interface MayaVoiceRoomOptions {
   callId: string;
