@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setProductObserver } from "@/lib/product-monitoring";
+import { memoryV2ItemReader } from "@/lib/maya-workbook-v2";
 import { createClient } from "@supabase/supabase-js";
 import { TokenVerifier } from "livekit-server-sdk";
 import type { Database } from "@/lib/database";
@@ -202,6 +203,7 @@ function setup(over: { used?: number; accepted?: boolean; project?: typeof PROJE
       workbook: async () => (over.book === undefined ? { childId: CHILD, parentId: PARENT, status: "shipped" } : over.book) as never,
       question: async () => (over.found === false ? { status: "not-found" as const } : { status: "found" as const, package: PKG }),
     },
+    v2: memoryV2ItemReader(new Map([[REF.workbookId, { parentId: PARENT, childId: CHILD, generator: "v1", printedRevision: null }]]), []),
     notice: { accepted: async () => accepted.value },
     project: over.project === undefined ? PROJECT : over.project,
     usedSeconds: async () => used.seconds,
@@ -247,6 +249,17 @@ describe("a desk voice request", () => {
       expect(s.store.rows()).toHaveLength(0);
     }
     const s = setup({ found: false });
+    expect(await s.run(start())).toMatchObject({ call: null, error: "invalid_question" });
+    expect(s.store.rows()).toHaveLength(0);
+  });
+
+  it("starts a Workbook v2 question only when it is the copy of its printed answer row (UNI-393)", async () => {
+    const s = setup();
+    // A v2 book with no answer row for the question, at its printed revision: refused before any call or ticket.
+    s.deps.v2 = memoryV2ItemReader(new Map([[REF.workbookId, { parentId: PARENT, childId: CHILD, generator: "v2", printedRevision: "a".repeat(28) }]]), []);
+    expect(await s.run(start())).toMatchObject({ call: null, error: "invalid_question" });
+    // A v2 book taken back to draft has no printed revision.
+    s.deps.v2 = memoryV2ItemReader(new Map([[REF.workbookId, { parentId: PARENT, childId: CHILD, generator: "v2", printedRevision: null }]]), []);
     expect(await s.run(start())).toMatchObject({ call: null, error: "invalid_question" });
     expect(s.store.rows()).toHaveLength(0);
   });
