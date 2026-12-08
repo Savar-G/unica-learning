@@ -130,8 +130,8 @@ export const WORDING = {
   "header.schoolGrade": entry("School grade: [S], [region]", "header", EVERY, "v11"),
   "header.resultsFrom": entry("Results from: [testDate]", "header", EVERY, "v11", "The only date on the report."),
   "header.print": entry("Print or save as PDF", "header", REPORT, "v11"),
-  "header.printShort": entry("Report (2 pages)", "header", REPORT, "v11"),
-  "header.printFull": entry("Report with every topic and full results (about 4 pages)", "header", REPORT, "v11"),
+  "header.printShort": entry("Report", "header", REPORT, "spec"),
+  "header.printFull": entry("Report with every topic and full results", "header", REPORT, "spec"),
   "header.topReport": entry("[child]'s report", "header", EVERY, "spec"),
   "header.topHelp": entry("Help", "header", EVERY, "spec"),
 

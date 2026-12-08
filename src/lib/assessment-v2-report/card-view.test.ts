@@ -137,7 +137,7 @@ describe("at-grade report view", () => {
     expect(view?.included?.items).toHaveLength(4);
   });
 
-  it("offers both print lengths and uses an authenticated report return link on paper", () => {
+  it("offers both print choices and uses an authenticated report return link on paper", () => {
     const input = testData();
     input.questions = new Map([["6-2", [{ id: "1", prompt: "Write an equivalent fraction", wrote: "1/3", answer: "2/4", right: false, note: null }]]]);
     const view = reportCardView(input);
@@ -146,8 +146,8 @@ describe("at-grade report view", () => {
     }));
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view: view!, previewPages }));
     expect(html).toContain("Print or save as PDF");
-    expect(html).toContain("Report (2 pages)");
-    expect(html).toContain("Report with every topic and full results (about 4 pages)");
+    expect(html).toContain('<button type="button">Report</button>');
+    expect(html).toContain('<button type="button">Report with every topic and full results</button>');
     expect(html).toContain("Scan or visit unicalearning.com/account/report/test?step=plan#rpt-next");
     expect(html).toMatch(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" fill="black"/);
     expect(html).toContain("cal.com/unicalearning/15min</a>");
