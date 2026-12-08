@@ -7,6 +7,7 @@ import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { divisionReview } from "./division-review";
 import { deepFrozen } from "./copies";
+import { divisionContinuationTemplates, divisionReviewPlaces } from "./division-continuations";
 import { fractionPlaces } from "./fraction-places";
 import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, StoryPlace, TokenCell, TokenPlace } from "./template-types";
 import type { Needs } from "./template-needs";
@@ -582,7 +583,11 @@ export const LEVEL_3_LAYOUTS: readonly string[] = [
   ...LEVEL_3_EXAMPLES.map((t) => t.id),
 ];
 
-const WITH_EXAMPLES = [...BASE, ...LEVEL_3_EXAMPLES];
+const mixedDivisionReview = divisionReviewPlaces(bothSides, (x, y, answerOffset) => endBlankPlace({
+  columns: 1, texts: [30, 13, 30, 13], gap: PRINT_RULES.equationGap,
+  width: answerOffset + CLEAR_WIDTH - PRINT_RULES.reach.left,
+}, x, y));
+const WITH_EXAMPLES = [...BASE, mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),

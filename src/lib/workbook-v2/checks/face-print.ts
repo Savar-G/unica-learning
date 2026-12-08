@@ -3,6 +3,7 @@
 // The image check looks for all that the model prints, so a part of a face is on the paper too.
 import { BRACKET_SIGN, faceTokenText, PRINT_RULES, tokenText, type BracketFace, type ColumnFace, type Face, type FaceToken, type FieldsFace, type FigureFace, type FlowToken, type Ink, type Notation, type Rect, type Region, type StoryFace } from "../contract";
 import { canonicalJson } from "../hash";
+import { DIVISION_REVIEW } from "../layout/division-continuations";
 import { notationText } from "../notation";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, tokenRole, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { bottom, EPSILON, near, right } from "./rects";
@@ -32,7 +33,7 @@ export const faceBlanks = (face: Face): string[] | null => (face.kind === "colum
 interface Print { text: string | null; role?: TypeRoleName; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
 export interface Area { answer: Rect; reach: Rect }
 /** `line`: a page of practice facts, which prints each fact in one line (linePrint). */
-export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean }
+export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; divisionReview?: boolean }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, role: TypeRoleName, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, role, rect: { x, y, w, h }, align });
@@ -72,22 +73,24 @@ function columnPrint({ top, sign, bottom: low }: ColumnFace, question: Rect): Pr
 }
 
 /** The number inside starts at the left end of its area, below its reach; the bar is over the sign and the whole area. */
-function bracketPrint({ above, outside, inside }: BracketFace, areas: ReadonlyMap<string, Area>): Print[] {
+function bracketPrint({ above, outside, inside }: BracketFace, areas: ReadonlyMap<string, Area>, divisionReview: boolean): Print[] {
   const row = above.map((t) => ("blank" in t ? areas.get(t.blank) : undefined));
   const [first] = row;
   if (!first) return [];
   const { answer, reach } = first;
   const bar = bottom(reach);
   const digits = bar + LINE.height + LINE.gap;
+  const divisorWidth = divisionReview ? DIVISION_REVIEW.divisorWidth : BRACKET.outside;
+  const digitWidth = divisionReview ? answer.w / inside.length : CELL.w;
   const texts = above.flatMap((t, i): Print[] => {
     const [left, next] = [row[i - 1], row[i + 1]];
     return !("blank" in t) && left && next ? [tokenBeside(t, right(left.reach), next.reach.x - right(left.reach), answer)] : [];
   });
   return [
     ...texts,
-    text(outside, ROLE.bracketNumber, answer.x - BRACKET.sign - BRACKET.outside, digits, BRACKET.outside, CELL.h),
+    text(outside, ROLE.bracketNumber, answer.x - BRACKET.sign - divisorWidth, digits, divisorWidth, CELL.h),
     text(BRACKET_SIGN, ROLE.bracketSign, answer.x - BRACKET.sign, bar + LINE.height, BRACKET.sign, LINE.gap + CELL.h),
-    ...[...inside].map((digit, i) => text(digit, ROLE.bracketNumber, answer.x + i * CELL.w, digits, CELL.w, CELL.h)),
+    ...[...inside].map((digit, i) => text(digit, ROLE.bracketNumber, answer.x + i * digitWidth, digits, digitWidth, CELL.h)),
     line(answer.x - BRACKET.sign, bar, BRACKET.sign + answer.w),
   ];
 }
@@ -229,7 +232,7 @@ function facePrint(face: Face, question: Region, areas: ReadonlyMap<string, Area
   if (face.kind === "story") return storyPrint(face, areas, question.rect);
   if (face.kind === "column") return columnPrint(face, question.rect);
   if (face.kind === "fields") return fieldsPrint(face, areas, question.rect, isBelow);
-  if (face.kind === "bracket") return bracketPrint(face, areas);
+  if (face.kind === "bracket") return bracketPrint(face, areas, room.divisionReview === true);
   if (face.kind === "figure") return figurePrint(face, areas, question.rect);
   if (face.kind === "equation") return room.line ? linePrint(face.tokens, areas, question) : equationPrint(face.tokens, areas, question, room);
   return sequencePrint(face.tokens, areas, question.rect, isBelow);

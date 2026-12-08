@@ -1,5 +1,6 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
 import { answerLine, BRACKET_SIGN, DIVISION_REVIEW, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { divisionContinuationTokensFit } from "./division-continuations";
 import { needsOf, type Needs } from "./template-needs";
 import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
 import { unitFits } from "./story-unit";
@@ -31,7 +32,7 @@ function hasCells(place: ItemPlace, face: Face): boolean {
   if (face.kind === "fields") return "fields" in place && face.rows.length <= place.fields.length;
   if (face.kind === "figure") return "frame" in place;
   if (face.kind === "story") return "flow" in place;
-  if (face.kind === "bracket") return "above" in place && place.above.length === tokens.length && tokens.every((token, i) => isAt(place.above[i], token));
+  if (face.kind === "bracket") return "above" in place && (!place.alignedQuotient || face.inside.length >= 2) && place.above.length === tokens.length && tokens.every((token, i) => isAt(place.above[i], token));
   return "forms" in place && cellsFor(place, tokens) !== null;
 }
 
@@ -70,12 +71,12 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
     const line = cells && runCells(cells, tokensOf(face));
     if (line && "problem" in line) return line.problem;
   }
-  return hasCells(place, face) ? null : `has its blanks where the template "${template.id}" has no answer area`;
+  return hasCells(place, face) && divisionContinuationTokensFit(template.id, face) ? null : `has its blanks where the template "${template.id}" has no answer area`;
 }
 
 /** Why a question does not fit some place of a template, on any side, or null. */
-export function fitProblem(template: PageTemplate, face: Face, answer: Answer): string | null {
-  for (const place of [...template.sides.front.places, ...template.sides.back.places]) {
+export function fitProblem(template: PageTemplate, face: Face, answer: Answer, places = [...template.sides.front.places, ...template.sides.back.places]): string | null {
+  for (const place of places) {
     const problem = placeProblem(template, place, face, answer);
     if (problem) return problem;
   }

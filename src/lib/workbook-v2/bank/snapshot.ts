@@ -3,6 +3,7 @@
 import { DIVISION_REVIEW, CONTENT_WIDTH, PRINT_RULES, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
+import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { oversizedEquationAnswer } from "../layout/template-needs";
 import { fitProblem, noteRoom, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
 import { roleTextWidth } from "../layout/text-width";
@@ -142,10 +143,16 @@ function checkRowsRise(r: FieldReader, place: string, rows: readonly SnapshotRow
 
 function checkFit(r: FieldReader, place: string, side: Side, template: PageTemplate, rows: readonly SnapshotRow[], stories: StoryBank | null | undefined): void {
   const asked = rows.reduce((sum, row) => sum + row.items, 0);
-  const places = template.sides[side].places.length;
+  const places = template.sides[side].places;
   if (template.id === DIVISION_REVIEW.template && asked % 2 !== 0) r.problem(place, "long-division review questions must come in pairs");
-  if (asked > places) r.problem(place, `${asked} questions do not fit the template "${template.id}", which has ${places} places`);
+  if (asked > places.length) r.problem(place, `${asked} questions do not fit the template "${template.id}", which has ${places.length} places`);
+  if (isDivisionReviewTemplate(template.id) && template.id !== DIVISION_CONTINUATIONS.brackets && asked < places.length) {
+    r.problem(place, `the template "${template.id}" requires all ${places.length} places`);
+  }
+  let start = 0;
   for (const row of rows) {
+    const rowPlaces = isDivisionReviewTemplate(template.id) ? places.slice(start, start + row.items) : undefined;
+    start += row.items;
     const at = `${place}, row "${row.id}"`;
     if (!supportsGraphTemplate(template, row.shape.id)) {
       r.problem(at, "the graph template requires a supported line shape");
@@ -156,7 +163,7 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
     const oversized = ofShape(at, () => oversizedEquationAnswer(template, row.shape, row.limits));
     for (const { question, answer } of oversized ? [...forms, oversized] : forms) {
       const face = ofShape(at, () => row.shape.face(question));
-      const problem = fitProblem(template, face, answer);
+      const problem = fitProblem(template, face, answer, rowPlaces);
       if (problem) r.problem(at, template.faces.includes(face.kind) ? `the widest question, ${questionText(face, answer)}, ${problem}` : `the template "${template.id}" has no place for ${face.kind === "equation" ? "an" : "a"} ${face.kind} question`);
       // One form says what is wrong: a template that is too small is too small for many of them.
       if (problem) break;
@@ -189,9 +196,10 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   const method = Object.hasOwn(fields, "method") ? r.text(place, fields, "method", MAX_METHOD_CHARACTERS) : undefined;
   const rowOrder = fields.rowOrder === "authored" ? "authored" : undefined;
   if (Object.hasOwn(fields, "rowOrder") && !rowOrder) r.problem(place, 'rowOrder must be "authored"');
-  const instruction = r.text(place, fields, "instruction", PRINT_RULES.maxInstructionCharacters);
-  if (instruction !== null && roleTextWidth(instruction, PRINTED_ROLES.instruction) > CONTENT_WIDTH) r.problem(place, "the instruction does not fit on one line of the content");
   const template = typeof fields.template === "string" ? templates.get(fields.template) : undefined;
+  const maxInstruction = template && isDivisionReviewTemplate(template.id) ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
+  const instruction = r.text(place, fields, "instruction", maxInstruction);
+  if (maxInstruction === PRINT_RULES.maxInstructionCharacters && instruction !== null && roleTextWidth(instruction, PRINTED_ROLES.instruction) > CONTENT_WIDTH) r.problem(place, "the instruction does not fit on one line of the content");
   if (!template) r.problem(place, `there is no template ${JSON.stringify(fields.template)}`);
   const rows = r.list(place, fields, "rows").map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
   if (!rowOrder) checkRowsRise(r, place, rows, stories);

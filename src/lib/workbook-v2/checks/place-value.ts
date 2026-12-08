@@ -5,6 +5,7 @@ import { BRACKET_SIGN, PRINT_RULES, type BookItem, type BracketFace, type Column
 import { STACK_DIGIT_PITCH } from "../type-roles";
 import { faceBlanks, STACK } from "./face-print";
 import { EPSILON, near, right } from "./rects";
+import { isDivisionReviewTemplate } from "../layout/division-continuations";
 import type { PlacedText, PlacedTexts } from "./texts";
 
 const PLACES = ["ones", "tens", "hundreds", "thousands", "ten thousands", "hundred thousands", "millions"];
@@ -55,12 +56,13 @@ function checkStack({ top, sign, bottom }: ColumnFace, texts: readonly PlacedTex
  * The digits inside a bracket stand in the first places of the area above, which begins over the first one. The number
  * outside and the sign stand left of them. The sign is a larger letter, so it has a line of its own.
  */
-function checkBracket(face: BracketFace, texts: readonly PlacedText[], area: Region | undefined, tell: Tell): void {
+function checkBracket(face: BracketFace, texts: readonly PlacedText[], area: Region | undefined, tell: Tell, divisionReview = false): void {
   const inside = texts.slice(texts.length - face.inside.length);
   const [outside, sign] = texts.slice(texts.length - face.inside.length - 2);
   const isWhole = isLine(inside, [...face.inside]) && outside?.drawn.text === face.outside && sign?.drawn.text === BRACKET_SIGN && isLevel([outside, ...inside]);
   if (!isWhole || !area) return tell(`must have "${face.outside}" and the ${face.inside.length} digits of "${face.inside}" in one line below its answer area`);
-  const { cell: { w: width }, bracket } = PRINT_RULES;
+  const { cell, bracket } = PRINT_RULES;
+  const width = divisionReview ? area.rect.w / face.inside.length : cell.w;
   const left = area.rect.x;
   checkLine(inside, left + (face.inside.length - 0.5) * width, width, "its number inside", tell);
   const [signStart, signEnd] = [left - bracket.sign, left];
@@ -85,7 +87,7 @@ export function checkPlaces(pages: readonly PageModel[], items: readonly BookIte
       const tell: Tell = (problem) => problems.push(`Page ${page.page}: question ${item.number} ${problem}.`);
       const texts = ofItem.get(id) ?? [];
       if (item.face.kind === "column") checkStack(item.face, texts, tell);
-      if (item.face.kind === "bracket") checkBracket(item.face, texts, areaOf(page, item), tell);
+      if (item.face.kind === "bracket") checkBracket(item.face, texts, areaOf(page, item), tell, isDivisionReviewTemplate(page.template));
     }
   }
   return problems;
