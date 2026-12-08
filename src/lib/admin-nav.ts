@@ -3,7 +3,7 @@
 // labels and the grouping changed (emails and the analytics filter link to the old addresses).
 
 export type AdminNavKey =
-  | "home" | "health" | "customer-activity" | "families" | "tests" | "feedback" | "production" | "curriculum" | "bankcheck" | "delivery" | "marking" | "calls"
+  | "home" | "health" | "customer-activity" | "families" | "tests" | "placement-check" | "feedback" | "production" | "curriculum" | "bankcheck" | "delivery" | "marking" | "calls"
   | "traffic" | "flyers" | "emails" | "templates" | "skillmap" | "reviews" | "ai" | "preview" | "budget" | "export";
 
 export interface AdminNavItem {
@@ -30,6 +30,7 @@ export const ADMIN_NAV: readonly AdminNavEntry[] = [
     { key: "families", label: "Families", href: "/admin/parents" },
     { key: "customer-activity", label: "Customer activity", href: "/admin/customer-activity" },
     { key: "tests", label: "Tests", href: "/admin/tests" },
+    { key: "placement-check", label: "Placement check", href: "/admin/placement-check" },
     { key: "feedback", label: "Feedback", href: "/admin/feedback" },
   ] },
   { folder: "Workbooks", items: [
@@ -82,6 +83,7 @@ const SEGMENT: Record<string, AdminNavKey> = {
   tests: "tests",
   assessments: "tests",
   reports: "tests",
+  "placement-check": "placement-check",
   feedback: "feedback",
   workbooks: "production",
   curriculum: "curriculum",
