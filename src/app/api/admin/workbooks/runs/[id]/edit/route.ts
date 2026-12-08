@@ -6,7 +6,8 @@ import { workbookRunner } from "@/lib/workbook-ai";
 import { isUuid } from "@/lib/workbook-content";
 import { runWorkbookJobNow } from "@/lib/workbook-job-server";
 import { workbookEditProgress } from "@/lib/workbook-edit-progress";
-import { commentFromRow, workbookEditStore } from "@/lib/workbook-edit-store";
+import { commentFromRow } from "@/lib/workbook-edit-record";
+import { workbookEditStore } from "@/lib/workbook-edit-store";
 import { layoutEditPlan } from "@/lib/workbook-layout-edit";
 import { toJson } from "@/lib/database";
 

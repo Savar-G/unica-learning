@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { renderToStaticMarkup } from "react-dom/server.browser";
@@ -45,7 +46,7 @@ import type { ParentPlan } from "@/lib/parent-plan";
 import type { ChildView, OverviewView, ProgressNumbers, SkillItemView, WorkbooksView } from "@/lib/parent-view";
 import type { HelpMark } from "@/lib/needs-help";
 import { skillSentence, type MistakeFact, type SkillGroup } from "@/lib/skill-sentences";
-import type { WeekDayState, WeekProgress } from "@/lib/parent-week";
+import { WORKBOOK_DAYS, type WeekDayState, type WeekProgress } from "@/lib/parent-week";
 import { freeMonthWords } from "@/lib/parent-assessment";
 import { homeStory, type HomeStoryFacts } from "@/lib/home-highlights";
 import { overviewDesk, tabLinks } from "@/lib/parent-shell";
@@ -58,6 +59,8 @@ import "@/ds/styles/support.css";
 import "./parent-progress.css";
 
 const zone = familyZone({ timeZone: "America/Vancouver" });
+/** The sample family lives in British Columbia. */
+const PREVIEW_REGION = { country: "CA", subdivision: "BC" } as const;
 const noAction = () => { throw new Error("Static preview cannot run an action"); };
 // Next hooks need a router context during static rendering. Every method fails closed. No router is attached to the HTML.
 const staticRouter: AppRouterInstance = { bfcacheId: "static-parent-preview", back: noAction, forward: noAction, refresh: noAction, push: noAction, replace: noAction, prefetch: noAction };
@@ -175,18 +178,21 @@ function overview(child: ChildView, state: string): OverviewView {
   const preparing = state === "preparing" || state === "late";
   const empty = state === "first_book_coming";
   const first = state === "first_scan";
-  const notStarted = state === "day_not_started";
   // Book 2 is in the mail: Book 1 is still the card. Over: Book 1's last day has passed, so there is no Today row.
   const mailed = state === "book_2_mailed" || state === "book_over";
   const over = state === "book_over";
-  const behind = state === "behind";
   const quiet = state === "nothing_to_say";
-  const states = sampleCircles(state, child.stage === "ended");
+  const states = sampleCircles(state, child.readOnly);
+  const day = quiet ? 1 : 4;
+  const doneDays = over ? 9 : states.filter((state) => state === "done" || state === "today_done").length;
   const week: OverviewView["week"] = empty ? null : (["Mon", "Tue", "Wed", "Thu", "Fri"] as const).map((label, i) => ({ label, state: states[i] }));
   return { child, resultPreparing: preparing, resultLate: state === "late", week, onTheWay: mailed ? 2 : null,
-    workbook: empty ? null : over ? { number: 1, day: 10, days: 10, percent: 90, today: null }
-      : quiet ? { number: 1, day: 1, days: 10, percent: null, today: { label: "Today", topic: "Hundreds, tens and ones", scanned: 0, pages: 8 } }
-      : { number: mailed ? 1 : 3, day: 4, days: 10, percent: first ? null : behind ? 20 : 38, today: { label: "Today", topic: "Hundreds, tens and ones", scanned: first || notStarted ? 0 : sampleTodayScanned(state), pages: 8 } },
+    workbook: empty ? null : {
+      number: mailed || quiet ? 1 : 3,
+      doneDays,
+      totalDays: WORKBOOK_DAYS,
+      today: over || child.readOnly ? null : { day, label: "Today", title: SAMPLE_TOPICS[day - 1] },
+    },
     scanPrompt: first ? { day: 1, pages: 8 } : null, skills: sampleSkillFacts(state).skills, weekLine: story.line, highlights: story.highlights, summaryMonth: child.stage === "active" || child.stage === "ended" ? "2026-10" : null };
 }
 
@@ -309,7 +315,7 @@ function scanResult(state: string): Parameters<typeof ScanMarkingResults>[0]["re
 
 function previewContent(selection: PreviewSelection, child: ChildView | undefined, kids: ChildView[]) {
   const state = selection.scenario;
-  if (!child && selection.view === "account") return <ParentAccountSettings card={state} hasCard={false} province="BC" billing={<AccountBilling billing={billing([], "empty")} zone={zone} />} details={null} />;
+  if (!child && selection.view === "account") return <ParentAccountSettings card={state} hasCard={false} region={PREVIEW_REGION} snapshot="preview" billing={<AccountBilling billing={billing([], "empty")} zone={zone} />} details={null} />;
   if (!child && selection.view === "plan") return <ParentPlanView plans={[]} zone={zone} controls />;
   if (!child && selection.view === "scan") return <SupportPage label="Your account" title="Scan pages"><ScanPages childrenList={[]} parent="sample-parent" noticeAcknowledged initial={{ listing: scanListing("empty") }} /></SupportPage>;
   if (selection.view === "feedback") {
@@ -323,7 +329,7 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
         busy={false} result={state === "sent" ? { ok: true } : error ? { ok: false, error } : null} />
     </SupportPage>;
   }
-  if (!child) return <SupportPage label="Your account" title="Your account"><p className="lead">Add a child on the <a href="/account/settings">Account</a> page to start.</p></SupportPage>;
+  if (!child) return <SupportPage label="Your account" title="Your account"><p className="lead">Add a child on the <Link href="/account/settings">Account</Link> page to start.</p></SupportPage>;
   switch (selection.view) {
     case "assessment": {
       const start: StartState = state === "test_running" ? { kind: "resume", attemptId: "sample-test", resumeUntil: SAMPLE_NOW + 3600000 }
@@ -351,7 +357,7 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
       return <SupportPage label="Maya" title={child.firstName}>{child.stage !== "ended" && state !== "closed" && <div className="maya-tab-week"><MayaChatRow name={child.firstName} chat={state === "used" ? { ...chatUsage, used: 60, left: 0 } : chatUsage} /></div>}<h2 className="maya-tab-notes">Notes from Maya</h2>
         {state === "empty" ? <p>There are no notes from Maya yet.</p> : <ul className="maya-notes-list">{[note, sampleNote(child, true)].map(n => <li key={n.channel}><NoteCard note={n} name={child.firstName} zone={zone} /></li>)}</ul>}</SupportPage>;
     }
-    case "account": return <ParentAccountSettings card={state} hasCard={state !== "empty"} province="BC" billing={state === "loading" ? <p role="status">Loading billing...</p> : <AccountBilling billing={billing(kids, state)} zone={zone} />} details={<ChildDetailsView kids={kids.map(k => ({ id: k.id, first_name: k.firstName, grade: k.schoolGrade, ...learning }))} />} />;
+    case "account": return <ParentAccountSettings card={state} hasCard={state !== "empty"} region={PREVIEW_REGION} snapshot="preview" billing={state === "loading" ? <p role="status">Loading billing...</p> : <AccountBilling billing={billing(kids, state)} zone={zone} />} details={<ChildDetailsView snapshot="preview" kids={kids.map(k => ({ id: k.id, first_name: k.firstName, grade: k.schoolGrade, province: "BC", ...PREVIEW_REGION, ...learning }))} />} />;
     case "plan": {
       const control = state.startsWith("pause") && state !== "paused" || state.startsWith("restart");
       const plan: ParentPlan = Object.hasOwn(SAMPLE_PLANS, state) ? SAMPLE_PLANS[state as keyof typeof SAMPLE_PLANS] : state.startsWith("restart") ? SAMPLE_PLANS.ended : SAMPLE_PLANS.paying;
@@ -359,7 +365,7 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
         cancellation={state.startsWith("cancel_") ? row => <CancelPlanView name={row.childName} consequence="The plan ends on November 26, 2026. We will not charge your card again." asking busy={false} failed={state === "cancel_pending"} cancel={noAction} keep={noAction} ask={noAction} /> : undefined} />;
     }
     case "scan": return <SupportPage label="Your account" title="Scan pages"><ScanPages childrenList={[child, ...kids.filter(k => k.id !== child.id)].map(k => ({ id: k.id, first_name: k.firstName }))} parent="sample-parent" noticeAcknowledged mode={selection.size === "desktop" ? "desktop" : "phone"} initial={{ listing: scanListing(state), loadFailed: state === "unavailable" }} /></SupportPage>;
-    case "scan_results": return <SupportPage label="Your account" title="Page results"><div className="scan-pages"><a href="/account/scan">Back to Scan pages</a><ScanMarkingResults result={scanResult(state)} showHeading={false} itemExplanation={state.startsWith("explain_") ? item => <ScanProblemExplanationView number={item.number} state={state.slice(8) as ExplanationState} result={state === "explain_ready" ? { status: "ready", context: "synthetic", correctAnswer: "42", explanation: { steps: ["Add the ones: 4 plus 8 is 12. Write 2 and carry 1 ten.", "Add the tens and the carried ten: 2 plus 1 plus 1 is 4."], say: "Let us add one column at a time." } } : undefined} /> : undefined} /></div></SupportPage>;
+    case "scan_results": return <SupportPage label="Your account" title="Page results"><div className="scan-pages"><Link href="/account/scan">Back to Scan pages</Link><ScanMarkingResults result={scanResult(state)} showHeading={false} itemExplanation={state.startsWith("explain_") ? item => <ScanProblemExplanationView number={item.number} state={state.slice(8) as ExplanationState} result={state === "explain_ready" ? { status: "ready", context: "synthetic", correctAnswer: "42", explanation: { steps: ["Add the ones: 4 plus 8 is 12. Write 2 and carry 1 ten.", "Add the tens and the carried ten: 2 plus 1 plus 1 is 4."], say: "Let us add one column at a time." } } : undefined} /> : undefined} /></div></SupportPage>;
   }
 }
 

@@ -1,0 +1,445 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { mathToken, wordToken, type DrawnText, type Ink, type PageModel, type Rect } from "../contract";
+import { notationText, type Notation } from "../notation";
+import { checkPdf } from "../testing/drawn-checks";
+import { fillOf, mathGlyphOf, pagesPdf, pdfFile, pdfPageOf, type FakePage } from "../testing/fake-pdf";
+import { reportedTexts } from "../testing/fake-typesetter";
+import { divisionBook, factsBook, goodPages } from "../testing/sample";
+import { EPSILON, inside } from "./rects";
+
+const pages = goodPages();
+const [front] = pages;
+const texts = reportedTexts(pages);
+/** The problems of the front page alone, when its part of the PDF is another one. */
+const problems = (change: (page: FakePage) => unknown, options?: Parameters<typeof pdfFile>[1]) => {
+  const page = pdfPageOf(front);
+  change(page);
+  return checkPdf([front], reportedTexts([front]), pdfFile([page], options));
+};
+/** The first command that draws a text, an outline or a fill of the page, after the paper. */
+const indexOf = ({ commands }: FakePage, sign: string) => commands.findIndex((c, i) => i > 0 && c.includes(sign));
+const edit = (sign: string, from: string | RegExp, to: string) => (page: FakePage) => {
+  const i = indexOf(page, sign);
+  const changed = page.commands[i].replace(from, to);
+  if (changed === page.commands[i]) throw new Error("no change");
+  page.commands[i] = changed;
+};
+
+describe("the PDF of a book", () => {
+  it("draws exactly the model", () => {
+    expect(checkPdf(pages, texts, pagesPdf(pages))).toEqual([]);
+    const { pages: facts } = factsBook();
+    expect(checkPdf(facts, reportedTexts(facts), pagesPdf(facts))).toEqual([]);
+    const { pages: divisions } = divisionBook();
+    expect(checkPdf(divisions, reportedTexts(divisions), pagesPdf(divisions))).toEqual([]);
+  });
+
+  it("draws flow text piece by piece", () => {
+    const ink: Ink = { kind: "flow", rect: { x: 100, y: 100, w: 44, h: 60 }, color: "black", tokens: [wordToken("hand-woven"), mathToken("5 + 5")], size: 12, weight: 400, leading: 4 };
+    const flow: PageModel = { ...front, regions: [{ ...front.regions[4], ink: [ink] }] };
+    expect(checkPdf([flow], reportedTexts([flow]), pagesPdf([flow]))).toEqual([]);
+    const other: PageModel = { ...flow, regions: [{ ...front.regions[4], ink: [{ ...ink, tokens: [wordToken("hand-woven"), mathToken("5 + 6")] }] }] };
+    expect(checkPdf([flow], reportedTexts([flow]), pagesPdf([other]))).toEqual([expect.stringMatching(/^Page 381: the PDF draws the text "5 \+ 6" at .* and the model has the text "5 \+ 5" at/)]);
+  });
+
+  it("may hold its drawing commands packed, and kerning", () => {
+    expect(problems(edit("Tm", /\[<(\w{4})(\w{4})(\w{4})/, "[<$1>20<$2>-25<$3>5<"), { packed: true })).toEqual([]);
+  });
+
+  it("may move a letter as far as the kerning of its fonts", () => {
+    expect(problems(edit("Tm", /\[<(\w{4})(\w{4})(\w{4})(\w{4})(\w{4})(\w{4})(\w{4})/, "[<$1>160<$2>-30<$3>-30<$4>-30<$5>-30<$6>-30<$7>-10<"))).toEqual([]);
+  });
+
+  it.each<[string, (page: FakePage) => unknown, RegExp]>([
+    ["has a page of another size", (p) => { p.w = 611; }, /^Page 381: the page of the PDF is 611 by 792 points and must be 612 by 792\.$/],
+    ["is turned", (p) => { p.more = "/Rotate 90"; }, /^The PDF has a page with "Rotate", which no page of a book has\.$/],
+    ["has a note on it", (p) => { p.more = "/Annots[]"; }, /^The PDF has a page with "Annots"/],
+    ["is cut", (p) => { p.more = "/CropBox[0 0 300 300]"; }, /^The PDF has a page with "CropBox"/],
+    ["draws a text in another place", edit("Tm", /-1 111\.5 /, "-1 112.5 "), /^Page 381: the PDF draws the text "3-20 · [^"]*" at \(112\.5, 50\) with 15 points and weight 600 and the model has the text "3-20 · [^"]*" at \(111\.5, 50\) with 15 points and weight 600\.$/],
+    ["draws a text in another size", edit("Tm", " 15 Tf", " 14 Tf"), /with 14 points and weight 600 and the model has/],
+    ["draws a text in another weight", edit("Tm", "/f1x", "/f0x"), /with 15 points and weight 400 and the model has/],
+    ["draws another digit", edit("<0032>", "<0032>", "<0033>"), /^Page 381: the PDF draws the text "3" at .* and the model has the text "2" at/],
+    ["draws a text wider than it wants", edit("Tm", "x38x15", "x37x15"), /^Page 381: the PDF draws the text "3-20 · .*" 8\.22 points wide and it wants 8\.$/],
+    ["moves a letter and moves it back", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>200<$2>-200<"), /^The PDF moves a letter 200 thousandths of its size, which no font of a book does\.$/],
+    ["moves a letter the other way and back", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>-40<$2>40<"), /^The PDF moves a letter -40 thousandths/],
+    ["moves a letter in small steps", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>100 100<$2>-30<"), /^The PDF moves a letter 200 thousandths/],
+    ["moves a letter, has an empty text and moves it again", edit("Tm", /\[<(\w{4})(\w{4})/, "[<$1>100<>100<$2>-200<"), /^The PDF moves a letter 200 thousandths/],
+    ["moves after an empty first text", edit("Tm", "Tm[<", "Tm[<>100<"), /^The PDF moves the start of a text\.$/],
+    ["moves before an empty last text", edit("Tm", /\]TJ/, " 5<>]TJ"), /^The PDF moves the end of a text\.$/],
+    ["chooses its colour space again before it paints", (p) => { p.commands[0] = p.commands[0].replace("/c0 cs 1 scn", "/c0 cs 1 scn /c0 cs"); }, /^Page 381: the paper of the PDF is not white\.$/],
+    ["cuts the corners of its outlines", edit(" w 4 M", " w 4 M", " w 1 M"), /^The PDF cuts the corners of its outlines\.$/],
+    ["cuts the corners at the limit", edit(" w 4 M", " w 4 M", " w 1.41421 M"), /^The PDF cuts the corners of its outlines\.$/],
+    ["moves its first letter", edit("Tm", "Tm[<", "Tm[100<"), /^The PDF moves the start of a text\.$/],
+    ["moves after its last letter", edit("Tm", /\]TJ/, " 0.5]TJ"), /^The PDF moves the end of a text\.$/],
+    ["moves a shape after its path", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace(/\nf\n/, "\nq 1 0 0 -1 5 5 cm f Q\n"); }, /^The PDF has a shape that is not painted at once\.$/],
+    ["leaves a text out", (p) => p.commands.splice(indexOf(p, "Tm"), 1), /^Page 381: the PDF draws the text "Multiply.*and the model has the text "3-20/],
+    ["leaves the last square out", (p) => p.commands.pop(), /^Page 381: the PDF draws nothing and the model has a fill at/],
+    ["draws a square more", (p) => p.commands.push(fillOf({ x: 300, y: 300, w: 1, h: 1 }, 792)), /^Page 381: the PDF draws a fill at \(300, 300, 1 by 1\) and the model has nothing\.$/],
+    ["draws a thicker border", edit(" w 4 M", "0.75 w", "3 w"), /^Page 381: the PDF draws an outline of 3 at .* and the model has an outline of 0\.75 at/],
+    ["draws a border in another place", edit(" w 4 M", /-1 134 /, "-1 135 "), /draws an outline of 0\.75 at \(135, 178, 72 by 42\) and the model has an outline of 0\.75 at \(134, 178, 72 by 42\)/],
+    ["draws a smaller fill", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace(/(\d+\.\d+) 0 l/, "1 0 l"); }, /the PDF draws a (fill|shape)|The PDF has a shape/],
+    ["draws in grey", edit("Tm", "0 scn", "0.5 scn"), /^Page 381: the PDF draws the text "3-20[^"]*" in the grey 0\.5, which the model does not use\.$/],
+    ["draws a fill in white", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace("0 scn", "1 scn"); }, /^Page 381: the PDF draws a fill .* in the grey 1, which the model does not use\.$/],
+    ["draws a border in grey", edit(" w 4 M", "0 SCN", "0.9 SCN"), /in the grey 0\.9/],
+    ["has grey paper", (p) => { p.commands[0] = p.commands[0].replace("1 scn", "0.98 scn"); }, /^Page 381: the paper of the PDF is not white\.$/],
+    ["has no paper", (p) => p.commands.shift(), /^Page 381: the paper of the PDF is not white\.$/],
+    ["draws nothing", (p) => { p.commands = []; }, /^Page 381: the paper of the PDF is not white\.$/],
+    ["turns a text", edit("Tm", "q 1 0 0 -1", "q 0 1 1 0"), /^The PDF turns, tilts or scales what it draws\.$/],
+    ["scales a fill", (p) => { p.commands.push(fillOf({ x: 300, y: 300, w: 1, h: 1 }, 792).replace("q 1 0 0 -1", "q 2 0 0 -2")); }, /^The PDF turns, tilts or scales what it draws\.$/],
+    ["draws a shape that is no rectangle", (p) => p.commands.push("q 1 0 0 -1 0 0 cm/c0 cs 0 scn 0 0 m 5 0 l 5 5 l\nh\nf\nQ"), /^The PDF has a shape that is not a rectangle\.$/],
+    ["draws text as outlines", edit("Tm", "0 Tr", "1 Tr"), /^The PDF has the drawing command "Tr" with 1, which no page of a book has\.$/],
+    ["cuts what it draws", (p) => p.commands.unshift("0 0 m 5 0 l 5 5 l 0 5 l h W n"), /^The PDF has the drawing command "W", which no page of a book has\.$/],
+    ["draws a picture", (p) => p.commands.push("/x0 Do"), /^The PDF has the drawing command "Do"/],
+    ["draws a colour", edit("Tm", "0 scn", "1 0 0 scn"), /^The PDF has a colour that is not a grey\.$/],
+    ["has see-through ink", (p) => p.commands.push("/g0 gs"), /^The PDF has the drawing command "gs"/],
+    ["has a character that it does not name", edit("<0032>", "<0032>", "<4444>"), /^The PDF has a character that it does not name\.$/],
+    ["has a font that it does not name", edit("Tm", "/f1x", "/g1x"), /^The PDF has a font that it does not name\.$/],
+    ["has a command with no end", (p) => p.commands.push("(abc"), /^The PDF cannot be read\.$/],
+  ])("%s: the book stops", (_name, change, problem) => {
+    const found = problems(change);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(problem);
+  });
+
+  it("has a colour space of more than grey: the book stops", () => {
+    expect(problems(() => {}, { colours: 3 })).toEqual(["The PDF has a colour that is not a grey."]);
+  });
+
+  it("does something when it is opened: the book stops", () => {
+    expect(problems(() => {}, { catalog: "/OpenAction 2 0 R" })).toEqual(['The PDF has a catalog with "OpenAction", which no page of a book has.']);
+  });
+
+  it("has pages too few, too many or in another order: the book stops", () => {
+    expect(checkPdf(pages, texts, pagesPdf([front]))).toEqual(["The PDF has 1 pages and the book has 2."]);
+    expect(checkPdf(pages, texts, pagesPdf([...pages, front]))).toEqual(["The PDF has 3 pages and the book has 2."]);
+    expect(checkPdf(pages, texts, pagesPdf([...pages].reverse()))).toHaveLength(2);
+  });
+
+  it("keeps the size of a text from before a state that it saves", () => {
+    // A size inside q and Q is not the size after Q: drawn in 18 points, the heading must say 15 and fails.
+    const after = problems(edit("Tm", /(\/f\w+) 15 Tf 1 0 0 -1 0 0 Tm/, "$1 15 Tf q $1 18 Tf Q 1 0 0 -1 0 0 Tm"));
+    expect(after).toEqual([]);
+    const inside = problems(edit("Tm", /(\/f\w+) 15 Tf 1 0 0 -1 0 0 Tm/, " q $1 15 Tf Q $1 18 Tf 1 0 0 -1 0 0 Tm"));
+    expect(inside.join()).toMatch(/with 18 points/);
+  });
+
+  it("starts each colour space with black, for the lines and for the paint apart", () => {
+    // A grey line, then its colour space again: the line is black. A grey paint stays grey when the lines get a space.
+    expect(problems(edit(" w 4 M", "/c0 CS 0 SCN", "/c0 CS 0.9 SCN /c0 CS"))).toEqual([]);
+    expect(problems(edit("Tm", "/c0 cs 0 scn", "/c0 cs 0.5 scn /c0 CS")).join()).toMatch(/in the grey 0\.5/);
+  });
+
+  it("may have corners that the miter limit keeps", () => {
+    expect(problems(edit(" w 4 M", " w 4 M", " w 1.42 M"))).toEqual([]);
+  });
+
+  it("names each page in its list one time", () => {
+    const file = Buffer.from(pagesPdf(pages)).toString("latin1");
+    // The second page is the first one again: the file keeps its length, so its table stays right.
+    const twice = file.replace(/\/Kids\[(\d+) 0 R (\d+) 0 R\]/, (all, one: string, two: string) => (one.length === two.length ? `/Kids[${one} 0 R ${one} 0 R]` : all));
+    expect(twice).not.toBe(file);
+    expect(checkPdf(pages, texts, Buffer.from(twice, "latin1"))).toEqual(["The PDF names a page more than one time."]);
+  });
+
+  it("has letters as wide as the fonts of Typst make them, and no wider", () => {
+    // Typst writes each width of a letter as a float of 32 bits: off by at most 0.000061 thousandths of the size, also each move.
+    expect(problems(() => {}, { widthError: 0.000122 })).toEqual([]);
+    expect(problems(() => {}, { widthError: -0.000122 })).toEqual([]);
+    expect(problems(() => {}, { widthError: 0.00014 })).toEqual([expect.stringMatching(/^Page 381: the PDF draws the text "3-20 · [^"]*" 8 points wide and it wants 8\.$/)]);
+  });
+
+  it.each<[string, Uint8Array]>([
+    ["no bytes", new Uint8Array()],
+    ["text", Buffer.from("%PDF-1.7 nothing")],
+    ["half of a file", pagesPdf(pages).subarray(0, 9000)],
+    ["a table in another place", Buffer.from(Buffer.from(pagesPdf(pages)).toString("latin1").replace(/startxref\n\d+/, "startxref\n17"), "latin1")],
+    ["a page tree with no end", Buffer.from(Buffer.from(pagesPdf(pages)).toString("latin1").replace(/Kids\[\d+ 0 R/, "Kids[2 0 R"), "latin1")],
+    ["an object that is not there", Buffer.from(Buffer.from(pagesPdf(pages)).toString("latin1").replace(/Kids\[\d+ 0 R/, "Kids[999 0 R"), "latin1")],
+  ])("%s is no PDF of a book", (_name, pdf) => {
+    expect(checkPdf(pages, texts, pdf)).toEqual(["The PDF cannot be read."]);
+  });
+});
+
+/**
+ * A page with one notation, whose box Typst reports at `box`: its line is 4 points above the bottom of the box. The report
+ * names the notation `reported`, which is the one of the model unless a test gives another one with the same text.
+ */
+function notationPage(notation: Notation, box: Rect, reported = notation) {
+  const model: PageModel = { ...front, regions: [{ ...front.regions[4], ink: [{ kind: "math", rect: box, color: "black", notation, size: 12, align: "left" }] }] };
+  const line = box.y + box.h - 4;
+  const report: DrawnText[] = [{ sheet: 1, x: box.x, y: box.y, text: notationText(reported), size: 12, weight: 400, start: { x: box.x, y: line }, end: { x: box.x + box.w, y: line }, natural: { w: box.w, capitals: 0, above: box.h - 4, below: 4 }, flow: null, notation: reported }];
+  /** What the PDF check says when the page draws these commands for the notation. */
+  const check = (...commands: string[]) => {
+    const page = pdfPageOf({ ...model, regions: [] });
+    page.commands.push(...commands);
+    return checkPdf([model], report, pdfFile([page]));
+  };
+  return { model, check };
+}
+type End = readonly [number, number];
+const strokeOf = (from: End, to: End, width = 1) => `q 1 0 0 -1 0 792 cm/c0 CS 0 SCN ${width} w ${from.join(" ")} m ${to.join(" ")} l\nS\nQ`;
+const glyph = (character: string, x: number, y: number) => mathGlyphOf(character, x, y, 12, 792);
+
+describe("the strokes of notation in the PDF", () => {
+  // A root whose box Typst reports at (100, 100, 20 by 20): its bar is a stroke that must be painted inside that box,
+  // from the right side of its sign (at 110) across its digit. A root does not say where its bar is, so any stroke inside the box is its bar.
+  const notation: Notation = { kind: "root", radicand: { kind: "num", text: "2" }, index: null };
+  const box: Rect = { x: 100, y: 100, w: 20, h: 20 };
+  const { check } = notationPage(notation, box);
+  const stroked = (from: End, to: End, width: number) => check(glyph("√", 102, 118), strokeOf(from, to, width), glyph("2", 110, 118));
+  // A stroke outside the box is not a part of the notation, which then has no bar.
+  const outside = /^Page 381: the PDF draws the notation "√\(2\)" as "√" and it must draw "√", a bar and "2"\.$/;
+  // A stroke inside the box that is not level is the bar of the root, in the wrong place.
+  const slanted = 'Page 381: the PDF draws the notation "√(2)" with the bar of the root "√(2)" not level.';
+
+  it.each<[string, End, End, number, RegExp | string | null]>([
+    ["a bar in the middle", [110, 110], [118, 110], 1, null],
+    ["a bar whose paint touches the top", [110, 100.5], [118, 100.5], 1, null],
+    ["a bar whose middle is inside and whose paint is above the box", [102, 99.5], [118, 99.5], 1, outside],
+    ["a bar whose paint is below the box", [102, 119.6], [118, 119.6], 1, outside],
+    ["a bar whose flat end is past the left side", [99.6, 110], [118, 110], 1, outside],
+    ["a stroke down the right side, painted inside", [119.5, 102], [119.5, 118], 1, slanted],
+    ["a stroke down the right side, painted past it", [119.8, 102], [119.8, 118], 1, outside],
+    ["a slanted stroke inside", [101, 101], [119, 119], 1, slanted],
+    ["a slanted stroke whose corner is outside", [100.2, 100.2], [119.8, 119.8], 1, outside],
+  ])("%s", (_name, from, to, width, problem) => {
+    const found = stroked(from, to, width);
+    if (problem === null) expect(found).toEqual([]);
+    else expect(found).toEqual([typeof problem === "string" ? problem : expect.stringMatching(problem)]);
+  });
+
+  it("passes a straight stroke exactly when the rectangle it paints is inside the box", () => {
+    const at = fc.integer({ min: 9000, max: 13000 }).map((n) => n / 100);
+    fc.assert(fc.property(at, at, at, fc.integer({ min: 1, max: 300 }).map((n) => n / 100), fc.boolean(), (along1, along2, across, width, flat) => {
+      // A stroke of no length paints nothing: a PDF of a book sets no line caps.
+      fc.pre(along1 !== along2);
+      const [low, high] = [Math.min(along1, along2), Math.max(along1, along2)];
+      const painted: Rect = flat ? { x: low, y: across - width / 2, w: high - low, h: width } : { x: across - width / 2, y: low, w: width, h: high - low };
+      // Away from the edge of what is allowed, so that the rounding of the reader cannot decide it.
+      const edges = [painted.x - box.x, painted.y - box.y, box.x + box.w - painted.x - painted.w, box.y + box.h - painted.y - painted.h];
+      fc.pre(edges.every((e) => Math.abs(e + EPSILON) > 1e-6));
+      const ends: [End, End] = flat ? [[along1, across], [along2, across]] : [[across, along1], [across, along2]];
+      // A stroke inside the box can still be a bar in the wrong place: this property is only about the paint.
+      expect(stroked(...ends, width).some((found) => outside.test(found))).toBe(!inside(painted, box));
+    }));
+  });
+});
+
+describe("the characters of notation in the PDF", () => {
+  // Each mark is drawn 9 points after the one before it, on the line of a box at (100, 100, 80 by 30): a character in the
+  // math font, or a bar across the middle of the box.
+  const box: Rect = { x: 100, y: 100, w: 80, h: 30 };
+  const marks = (...drawn: string[]) => drawn.map((m, i) => (m === "bar" ? strokeOf([101 + 9 * i, 110], [109 + 9 * i, 110]) : glyph(m, 101 + 9 * i, 126)));
+  const num = (text: string): Notation => ({ kind: "num", text });
+  const stacked = (n: string, d: string): Notation => ({ kind: "frac", form: "stacked", num: num(n), den: num(d) });
+  const root: Notation = { kind: "root", radicand: num("2"), index: null };
+
+  it("passes a root that draws its characters and strokes in the order of Typst", () => {
+    // The bar starts at the right side of the sign and reaches across the 2: each is 8 points wide.
+    expect(notationPage(root, box).check(glyph("√", 101, 126), strokeOf([109, 110], [127, 110]), glyph("2", 119, 126))).toEqual([]);
+  });
+
+  it.each<[string, Notation, string[], string]>([
+    ["the bar of a fraction and no numbers", stacked("3", "4"), ["bar"], 'the PDF draws the notation "3⁄4" as a bar and it must draw "3", "4" and a bar'],
+    ["a fraction with one digit missing", stacked("12", "34"), ["1", "2", "3", "bar"], 'the PDF draws the notation "12⁄34" as "1", "2", "3" and a bar and it must draw "1", "2", "3", "4" and a bar'],
+    ["a fraction with a wrong digit", stacked("3", "4"), ["3", "5", "bar"], 'the PDF draws the notation "3⁄4" as "3", "5" and a bar and it must draw "3", "4" and a bar'],
+    ["a fraction upside down", stacked("3", "4"), ["4", "3", "bar"], 'the PDF draws the notation "3⁄4" as "4", "3" and a bar and it must draw "3", "4" and a bar'],
+    ["a fraction with no bar", stacked("3", "4"), ["3", "4"], 'the PDF draws the notation "3⁄4" as "3" and "4" and it must draw "3", "4" and a bar'],
+    ["a fraction with a bar more", stacked("3", "4"), ["3", "4", "bar", "bar"], 'the PDF draws the notation "3⁄4" as "3", "4", a bar and a bar and it must draw "3", "4" and a bar'],
+    ["a root with no root sign", root, ["bar", "2"], 'the PDF draws the notation "√(2)" as a bar and "2" and it must draw "√", a bar and "2"'],
+    ["a small digit 2 below the line for the digit 2", num("123"), ["1", "₂", "3"], 'the PDF draws the notation "123" as "1", "₂" and "3" and it must draw "1", "2" and "3"'],
+    ["a wide digit 2 for the digit 2", num("123"), ["1", "２", "3"], 'the PDF draws the notation "123" as "1", "２" and "3" and it must draw "1", "2" and "3"'],
+  ])("refuses %s", (_name, notation, drawn, problem) => {
+    expect(notationPage(notation, box).check(...marks(...drawn))).toEqual([`Page 381: ${problem}.`]);
+  });
+
+  it("takes the pieces of a tall sign, one above the other at one place, as one sign, and two signs side by side as two", () => {
+    const { check } = notationPage({ kind: "abs", body: num("7") }, box);
+    const bar = (x: number, y: number) => glyph("|", x, y);
+    // Typst draws the pieces from the bottom up.
+    expect(check(bar(101, 126), bar(101, 114), glyph("7", 110, 126), bar(119, 126), bar(119, 114))).toEqual([]);
+    expect(check(bar(101, 126), bar(105, 126), glyph("7", 110, 126), bar(119, 126))).toEqual(['Page 381: the PDF draws the notation "|7|" as "|", "|", "7" and "|" and it must draw "|", "7" and "|".']);
+  });
+
+  // A glyph of the math font that its font does not name: Typst leaves the later pieces of a tall sign so.
+  const unnamed = (x: number, y: number) => glyph("\u4444", x, y);
+  const absolute: Notation = { kind: "abs", body: num("7") };
+
+  it("takes pieces with no name above the first piece of a tall sign as that sign", () => {
+    expect(notationPage(absolute, box).check(glyph("|", 101, 126), unnamed(101, 114), unnamed(101, 103), glyph("7", 110, 126), glyph("|", 119, 126), unnamed(119, 114))).toEqual([]);
+    expect(notationPage(root, box).check(glyph("√", 101, 126), unnamed(101, 114), strokeOf([109, 102], [118, 102]), glyph("2", 110, 126))).toEqual([]);
+  });
+
+  it.each<[string, Notation, string[]]>([
+    ["in the place of a digit", num("123"), [glyph("1", 101, 126), unnamed(110, 126), glyph("3", 119, 126)]],
+    ["above a digit, in its column", num("1"), [glyph("1", 101, 126), unnamed(101, 114)]],
+    ["with no named piece below it", absolute, [unnamed(101, 126), glyph("|", 101, 114), glyph("7", 110, 126), glyph("|", 119, 126)]],
+    ["below the first piece of a tall sign", absolute, [glyph("|", 101, 114), unnamed(101, 126), glyph("7", 110, 126), glyph("|", 119, 126)]],
+    ["in the column of a tall sign after another mark", absolute, [glyph("|", 101, 126), glyph("7", 110, 126), unnamed(101, 114), glyph("|", 119, 126)]],
+    ["more than twice its size above the piece before it", absolute, [glyph("|", 101, 126), unnamed(101, 101), glyph("7", 110, 126), glyph("|", 119, 126)]],
+    ["in another column than the tall sign", absolute, [glyph("|", 101, 126), unnamed(104, 114), glyph("7", 110, 126), glyph("|", 119, 126)]],
+  ])("refuses a glyph with no name %s", (_name, notation, commands) => {
+    expect(notationPage(notation, box).check(...commands)).toEqual([expect.stringMatching(new RegExp(`^Page 381: the PDF draws the notation "${notationText(notation).replace(/\|/g, "\\|")}" as .*"\uFFFD"`))]);
+  });
+
+  it("wants the characters of the notation of the model, not of the report, when both have one text", () => {
+    // x^(2 + 3) with its brackets, and the same text for a bare sum in the power: the PDF draws the bare one.
+    const sum: Notation = { kind: "row", items: [num("2"), { kind: "sign", sign: "+" }, num("3")] };
+    const x: Notation = { kind: "var", name: "x" };
+    const grouped: Notation = { kind: "power", base: x, exponent: { kind: "group", body: sum } };
+    const bare: Notation = { kind: "power", base: x, exponent: sum };
+    expect(notationText(grouped)).toBe(notationText(bare));
+    expect(notationPage(grouped, box, bare).check(...marks("x", "2", "+", "3"))).toEqual(['Page 381: the PDF draws the notation "x^(2 + 3)" as "x", "2", "+" and "3" and it must draw "x", "(", "2", "+", "3" and ")".']);
+    // The exponent stands 6 points above the line of x.
+    expect(notationPage(bare, box).check(glyph("x", 101, 126), glyph("2", 110, 120), glyph("+", 119, 120), glyph("3", 128, 120))).toEqual([]);
+  });
+});
+
+describe("the stacked fractions of notation in the PDF", () => {
+  // 3⁄4 in a box at (100, 100, 80 by 30): each digit is 8 points wide, and the bar is a stroke on the line y = 112.
+  const box: Rect = { x: 100, y: 100, w: 80, h: 30 };
+  const num = (text: string): Notation => ({ kind: "num", text });
+  const fraction: Notation = { kind: "frac", form: "stacked", num: num("3"), den: num("4") };
+  const mixed: Notation = { kind: "mixed", whole: { kind: "num", text: "1" }, num: { kind: "num", text: "3" }, den: { kind: "num", text: "4" } };
+  type At = readonly [number, number];
+  const drawn = (notation: Notation, top: At, bottom: At, bar: readonly [End, End], before: string[] = []) => notationPage(notation, box).check(...before, glyph("3", ...top), glyph("4", ...bottom), strokeOf(...bar));
+  const bar: [End, End] = [[101, 112], [109, 112]];
+  const refused = (notation: Notation, problem: string) => [`Page 381: the PDF draws the notation "${notationText(notation)}" ${problem}.`];
+
+  it("passes a fraction whose top is above its bar, whose bottom is below it, and whose bar reaches across both", () => {
+    expect(drawn(fraction, [101, 108], [101, 126], bar)).toEqual([]);
+    expect(drawn(mixed, [110, 108], [110, 126], [[110, 112], [118, 112]], [glyph("1", 101, 120)])).toEqual([]);
+  });
+
+  it.each<[string, Notation, At, At, readonly [End, End], string[], string]>([
+    ["the top and the bottom in each other's places, drawn in the same order", fraction, [101, 126], [101, 108], bar, [], 'with "3" of the fraction "3⁄4" on the wrong side of its bar'],
+    ["the bottom on the line of the bar", fraction, [101, 108], [101, 112], bar, [], 'with "4" of the fraction "3⁄4" on the wrong side of its bar'],
+    ["a bar 0.01 points long", fraction, [101, 108], [101, 126], [[101, 112], [101.01, 112]], [], 'with the bar of the fraction "3⁄4" too short to reach across "3"'],
+    ["a bar that does not reach across the bottom", fraction, [101, 108], [104, 126], bar, [], 'with the bar of the fraction "3⁄4" too short to reach across "4"'],
+    ["a mixed number whose fraction is upside down", mixed, [110, 126], [110, 108], [[110, 112], [118, 112]], [glyph("1", 101, 120)], 'with "3" of the fraction "1 3⁄4" on the wrong side of its bar'],
+    ["a bar with one end 6 points below the other", fraction, [101, 108], [101, 126], [[101, 112], [109, 118]], [], 'with the bar of the fraction "3⁄4" not level'],
+  ])("refuses %s", (_name, notation, top, bottom, line, before, problem) => {
+    expect(drawn(notation, top, bottom, line, before)).toEqual([`Page 381: the PDF draws the notation "${notationText(notation)}" ${problem}.`]);
+  });
+
+  it("refuses a bar that goes past the top and the bottom, or that is too thin or too thick", () => {
+    // Typst draws the bar 0.068 of the size of the digits wide: 0.82 points at 12 points. The check wants half of that.
+    expect(drawn(fraction, [110, 108], [110, 126], [[101, 112], [118, 112]])).toEqual(refused(fraction, 'with the bar of the fraction "3⁄4" too long'));
+    expect(drawn(fraction, [101, 108], [101, 126], [[101, 112], [140, 112]])).toEqual(refused(fraction, 'with the bar of the fraction "3⁄4" too long'));
+    const thin = (width: number) => notationPage(fraction, box).check(glyph("3", 101, 108), glyph("4", 101, 126), strokeOf([101, 112], [109, 112], width));
+    expect(thin(0.41)).toEqual([]);
+    for (const width of [0.4, 0.001]) expect(thin(width)).toEqual(refused(fraction, 'with the bar of the fraction "3⁄4" too thin'));
+    // And at most twice as wide as Typst draws it: 1.632 points.
+    expect(thin(1.63)).toEqual([]);
+    for (const width of [1.64, 15]) expect(thin(width)).toEqual(refused(fraction, 'with the bar of the fraction "3⁄4" too thick'));
+  });
+
+  it("refuses a bar whose paint touches the line of the top, or is less than 0.3 of the size above the line of the bottom", () => {
+    // The bar is 1 point wide on the line y = 112, so its paint is from 111.5 to 112.5; 0.3 of the size is 3.6 points.
+    expect(drawn(fraction, [101, 111.4], [101, 116.2], bar)).toEqual([]);
+    expect(drawn(fraction, [101, 111.6], [101, 126], bar)).toEqual(refused(fraction, 'with "3" of the fraction "3⁄4" on the wrong side of its bar'));
+    expect(drawn(fraction, [101, 108], [101, 116], bar)).toEqual(refused(fraction, 'with "4" of the fraction "3⁄4" on the wrong side of its bar'));
+  });
+
+  it("places a sign against the bar by its axis, 0.09 of its size from the paint, not by its baseline", () => {
+    // At 12 points the axis of − is 3.096 points above its baseline and 0.09 of the size is 1.08 points. Above the paint
+    // (111.5) the axis ends at 110.42, so the baseline at 113.516, below the paint; below the paint (112.5) the axis starts
+    // at 113.58, so the baseline at 116.676, where a digit may stand at 116.1.
+    const minus: Notation = { kind: "sign", sign: "−" };
+    const over: Notation = { kind: "frac", form: "stacked", num: minus, den: num("4") };
+    const under: Notation = { kind: "frac", form: "stacked", num: num("3"), den: minus };
+    const minusOver = (y: number) => notationPage(over, box).check(glyph("−", 101, y), glyph("4", 101, 126), strokeOf(...bar));
+    const minusUnder = (y: number) => notationPage(under, box).check(glyph("3", 101, 108), glyph("−", 101, y), strokeOf(...bar));
+    expect(minusOver(113.3)).toEqual([]);
+    expect(minusOver(113.6)).toEqual(refused(over, `with "−" of the fraction "${notationText(over)}" on the wrong side of its bar`));
+    expect(minusUnder(116.9)).toEqual([]);
+    expect(minusUnder(116.6)).toEqual(refused(under, `with "−" of the fraction "${notationText(under)}" on the wrong side of its bar`));
+  });
+
+  it("refuses digits of a fraction that stand in the reverse order, drawn in the order of the notation", () => {
+    const fraction: Notation = { kind: "frac", form: "stacked", num: num("12"), den: num("34") };
+    const drawn = (one: number, two: number) => notationPage(fraction, box).check(glyph("1", one, 108), glyph("2", two, 108), glyph("3", 101, 126), glyph("4", 109, 126), strokeOf([101, 112], [117, 112]));
+    expect(drawn(101, 109)).toEqual([]);
+    expect(drawn(109, 101)).toEqual(refused(fraction, 'with "2" not to the right of "1" in the fraction "12⁄34"'));
+  });
+
+  it("places each piece of a tall sign, not only the first, on its side of the bar", () => {
+    // 1 over |7|, whose tall bars each have a second piece 9 points above the first one, 4.5 points below the paint of
+    // the bar, or 22 points above it, past the bar.
+    const tall: Notation = { kind: "frac", form: "stacked", num: num("1"), den: { kind: "abs", body: num("7") } };
+    const unnamed = (x: number, y: number) => glyph("\u4444", x, y);
+    const at = (above: number) => notationPage(tall, box).check(glyph("1", 110, 108), glyph("|", 101, 126), unnamed(101, 126 - above), glyph("7", 110, 126), glyph("|", 119, 126), unnamed(119, 126 - above), strokeOf([101, 112], [127, 112]));
+    expect(at(9)).toEqual([]);
+    expect(at(22)).toEqual([`Page 381: the PDF draws the notation "${notationText(tall)}" with "|" of the fraction "${notationText(tall)}" on the wrong side of its bar.`]);
+  });
+});
+
+describe("the roots and powers of notation in the PDF", () => {
+  // In a box at (100, 100, 80 by 30), on the line y = 126: each character is 8 points wide.
+  const box: Rect = { x: 100, y: 100, w: 80, h: 30 };
+  const num = (text: string): Notation => ({ kind: "num", text });
+  const root: Notation = { kind: "root", radicand: num("333"), index: null };
+  const x: Notation = { kind: "var", name: "x" };
+  const power: Notation = { kind: "power", base: x, exponent: num("2") };
+  // √(333): the sign, its bar and each 3 under the bar, which reaches from the sign at 110 to 134 on the line y = 110.
+  const rooted = (from: End, to: End, y = 126, width = 1) => notationPage(root, box).check(glyph("√", 102, 126), strokeOf(from, to, width), glyph("3", 110, y), glyph("3", 118, y), glyph("3", 126, y));
+  const refused = (notation: Notation, problem: string) => [`Page 381: the PDF draws the notation "${notationText(notation)}" ${problem}.`];
+
+  it("passes a root whose bar is level above all that is under it and reaches across it", () => {
+    expect(rooted([110, 110], [134, 110])).toEqual([]);
+  });
+
+  it.each<[string, End, End, number, string]>([
+    ["a bar 0.10 points long", [110, 110], [110.1, 110], 126, 'with the bar of the root "√(333)" too short to reach across "3"'],
+    ["a bar that does not reach across the last 3", [110, 110], [130, 110], 126, 'with the bar of the root "√(333)" too short to reach across "3"'],
+    ["a bar with one end 6 points below the other", [110, 110], [134, 116], 126, 'with the bar of the root "√(333)" not level'],
+    ["what is under the bar drawn above it", [110, 110], [134, 110], 106, 'with "3" of the root "√(333)" on the wrong side of its bar'],
+    ["a bar that starts 2 points inside its sign", [108, 110], [134, 110], 126, 'with the bar of the root "√(333)" not starting at its sign'],
+    ["a bar that goes 30 points past the last 3", [110, 110], [164, 110], 126, 'with the bar of the root "√(333)" too long'],
+  ])("refuses a root with %s", (_name, from, to, y, problem) => {
+    expect(rooted(from, to, y)).toEqual(refused(root, problem));
+  });
+
+  it("passes the bar of a root that is half as wide as Typst draws it, and refuses a thinner one", () => {
+    // Typst draws the bar 0.068 of the size of the sign wide: 0.82 points at 12 points. The check wants half of that.
+    for (const width of [0.82, 0.41]) expect(rooted([110, 110], [134, 110], 126, width)).toEqual([]);
+    for (const width of [0.4, 0.001]) expect(rooted([110, 110], [134, 110], 126, width)).toEqual(refused(root, 'with the bar of the root "√(333)" too thin'));
+  });
+
+  it("refuses the bar of a root that reaches over the mark next to it", () => {
+    // √(2) + 3: the sign, its bar from 109, the 2 at 110, the + at 119 and the 3 at 128. The bar may go 0.3 of the size,
+    // 3.6 points, past the 2 when nothing is there, and not over the + however short.
+    const sum: Notation = { kind: "row", items: [{ kind: "root", radicand: num("2"), index: null }, { kind: "sign", sign: "+" }, num("3")] };
+    const drawn = (end: number) => notationPage(sum, box).check(glyph("√", 101, 126), strokeOf([109, 110], [end, 110]), glyph("2", 110, 126), glyph("+", 119, 126), glyph("3", 128, 126));
+    expect(drawn(118)).toEqual([]);
+    expect(drawn(121)).toEqual(refused(sum, 'with "+" not to the right of "√(2)"'));
+    expect(drawn(136)).toEqual(refused(sum, 'with the bar of the root "√(2)" too long'));
+  });
+
+  it("refuses digits under a root that stand in the reverse order, drawn in the order of the notation", () => {
+    const twelve: Notation = { kind: "root", radicand: num("12"), index: null };
+    const drawn = (one: number, two: number) => notationPage(twelve, box).check(glyph("√", 101, 126), strokeOf([109, 110], [126, 110]), glyph("1", one, 126), glyph("2", two, 126));
+    expect(drawn(110, 118)).toEqual([]);
+    expect(drawn(118, 110)).toEqual(refused(twelve, 'with "2" not to the right of "1" in the root "√(12)"'));
+  });
+
+  it("refuses an exponent that stands at another base", () => {
+    // x^3 + y^2: x at 101, 3 at 110, + at 119, y at 128 and 2 at 137, each exponent 6 points above the line.
+    const y: Notation = { kind: "var", name: "y" };
+    const sum: Notation = { kind: "row", items: [{ kind: "power", base: x, exponent: num("3") }, { kind: "sign", sign: "+" }, { kind: "power", base: y, exponent: num("2") }] };
+    const drawn = (three: number, two: number) => notationPage(sum, box).check(glyph("x", 101, 126), glyph("3", three, 120), glyph("+", 119, 126), glyph("y", 128, 126), glyph("2", two, 120));
+    expect(drawn(110, 137)).toEqual([]);
+    // The 3 and the 2 in each other's places read x^2 + y^3; the 3 after the 2 stands over the + and the y.
+    expect(drawn(137, 110)).toEqual(refused(sum, 'with the exponent of the power "y^2" not to the right of its base'));
+    expect(drawn(146, 137)).toEqual(refused(sum, 'with "+" not to the right of "x^3"'));
+  });
+
+  it("passes a power whose exponent stands above the line of its base, and refuses one whose exponent does not", () => {
+    // Typst raises the lowest mark of an exponent by 0.12 of the size of its base at the least: 1.44 points for an x of
+    // 12 points. The check wants 0.03 of that size, 0.36 points.
+    const drawn = (rise: number) => notationPage(power, box).check(glyph("x", 101, 126), glyph("2", 110, 126 - rise));
+    for (const rise of [6.48, 1.44, 0.4]) expect(drawn(rise)).toEqual([]);
+    for (const rise of [0.3, 0, -3]) expect(drawn(rise)).toEqual(refused(power, 'with "2" of the power "x^2" not above the line of its base'));
+  });
+});

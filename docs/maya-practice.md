@@ -22,7 +22,8 @@ npm run maya:practice -- --report traces/maya-practice/<run>          # count a 
 |---|---|
 | `--channel <mode>` | Voice through the text adapter (default), or child chat with free talk off. |
 | `--generated` | Add real-generator U4/U16 Day 1 package cases with synthetic local inputs. |
-| `--tutor` | Run the tutor core cases (`TUTOR_CASES`, D-345) with Maya on the tutor core, and add the teaching judge T01 to T10 and the trace metrics to the report. See "The tutor judge" below. Cannot be used with `--generated`. Read a saved tutor run again with `--report <dir> --tutor`. |
+| `--frozen` | Add the frozen synthetic U4/U16 Day 1 package cases without running a planner or generator. |
+| `--tutor` | Run the tutor core cases (`TUTOR_CASES`, D-345) with Maya on the tutor core, and add the teaching judge T01 to T10 and the trace metrics to the report. See "The tutor judge" below. Cannot be used with `--generated` or `--frozen`. Read a saved tutor run again with `--report <dir> --tutor`. |
 | `--fake` | Fake models only: the rule player as Maya, each case's scripted child, a fake judge. No key, no network. The rule player is not a teacher, so some fake runs fail or are invalid; that is expected. |
 | `--estimate` | Print the cost estimate and stop. |
 | `--max-usd <n>` | The spending cap. Default: twice the estimate, rounded up to a dollar. The run stops if the estimate is above the cap. |
@@ -248,6 +249,8 @@ The resumed correction work uses deterministic public tests and the scripted beh
 Use `--channel chat` to run the public text adapter with the child chat settings: `channel: "chat"` and free talk off. The default `--channel voice` preserves the voice controller path through the text adapter, with free talk on unless `--no-free-talk` is set. This is text evidence for voice. It does not test sound or a deployed worker.
 
 Use `--generated` to add checked packages from the real planner and generator. The inputs are synthetic U4 and U16 first-book profiles. The run generates Day 1 only. It uses a fake writer, an in-memory draft store, a key solver, and a fit stub. It makes no generator API call or hosted write. It does not prove page layout or generated wording quality.
+
+Use `--frozen` to replay the saved plans, packages and coverage from the same synthetic books. The practice suite verifies the saved hashes and references before selecting cases. Use the same flag when regenerating a report for a frozen run.
 
 ```sh
 npm run maya:practice -- --fake --channel chat --generated --out /tmp/maya-chat-generated

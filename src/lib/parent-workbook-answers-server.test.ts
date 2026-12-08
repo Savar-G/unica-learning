@@ -3,18 +3,18 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { parentWorkbookAnswerSource } from "@/lib/parent-workbook-answers-server";
 import { readParentWorkbookAnswers } from "@/lib/parent-workbook-answers";
-import { sampleWorkbook } from "@/lib/workbook-sample";
+import { frozenPrintedBook } from "@/lib/printed-book.fixture";
 vi.mock("server-only", () => ({}));
 const PARENT = "11111111-1111-4111-8111-111111111111", CHILD = "22222222-2222-4222-8222-222222222222", BOOK = "33333333-3333-4333-8333-333333333333", FOREIGN = "44444444-4444-4444-8444-444444444444";
 const NOW = Date.parse("2026-11-06T20:00:00Z");
 type Row = Record<string, unknown>;
 function family() {
-  const sample = sampleWorkbook({ workbookId: BOOK, childId: CHILD, parentId: PARENT, qrTokens: ["sample-token-00000001", "sample-token-00000002", "sample-token-00000003"] });
+  const sample = frozenPrintedBook({ workbookId: BOOK, childId: CHILD, parentId: PARENT, qrTokens: ["sample-token-00000001", "sample-token-00000002", "sample-token-00000003"] });
   const rows: Record<string, Row[]> = {
     children: [{ id: CHILD, parent_id: PARENT, first_name: "Leah" }, { id: FOREIGN, parent_id: FOREIGN, first_name: "Another family" }],
     workbooks: [{ id: BOOK, parent_id: PARENT, child_id: CHILD, number: 1, status: "shipped", created_at: "2026-10-01", approved_at: null, printed_at: null, shipped_at: "2026-11-01", levels: [10], pdf_path: "PRIVATE PDF", profile_build: null, printed_revision: null, pdf_sha256: null, print_manifest: null }],
     workbook_pages: sample.pages.map(p => ({ id: `page-${p.number}`, workbook_id: BOOK, page_number: p.number, day_label: p.dayLabel, page_type: p.type, image_path: p.image?.path ?? null, image_width: p.image?.width ?? null, image_height: p.image?.height ?? null, qr_token: p.qrToken, print_contract: null })),
-    workbook_questions: sample.pages.flatMap(p => p.questions.map(q => ({ page_id: `page-${p.number}`, workbook_id: BOOK, question_number: q.number, schema_version: 2, package: q.package, box_x: q.box.x, box_y: q.box.y, box_width: q.box.width, box_height: q.box.height, regions: null, teaching: null }))),
+    workbook_questions: sample.pages.flatMap(p => p.questions.map(q => ({ id: `question-${p.number}-${q.number}`, page_id: `page-${p.number}`, workbook_id: BOOK, question_number: q.number, schema_version: 2, package: q.package, box_x: q.box.x, box_y: q.box.y, box_width: q.box.width, box_height: q.box.height, regions: null, teaching: null }))),
     workbook_delivery_receipts: [{ workbook_id: BOOK, parent_id: PARENT, child_id: CHILD, number: 1, delivered_at: "2026-11-03T20:00:00Z", recorded_at: "2026-11-03T21:00:00Z", local_time: "2026-11-03T13:00", time_zone: "America/Vancouver", zone_override: true, actor_id: PARENT, audit_id: 1 }],
     workbook_delivery_corrections: [],
   };
@@ -22,15 +22,16 @@ function family() {
   const db = {
     from(table: string) {
       reads.push(table);
-      const filters: Array<[string, unknown]> = []; let order: { column: string; ascending: boolean } | null = null, limit = Infinity;
+      const filters: Array<[string, unknown]> = []; let order: { column: string; ascending: boolean } | null = null, limit = Infinity, offset = 0, count = false;
       const execute = () => {
         const values = (rows[table] ?? []).filter(row => filters.every(([key, value]) => row[key] === value));
         if (order) { const by = order; values.sort((a, b) => ((a[by.column] as number) > (b[by.column] as number) ? 1 : -1) * (by.ascending ? 1 : -1)); }
-        return { data: values.slice(0, limit), error: null };
+        return { data: values.slice(offset, offset + limit), error: null, count: count ? values.length : null };
       };
-      const query = { select: () => query, eq: (key: string, value: unknown) => { filters.push([key, value]); return query; },
+      const query = { select: (_columns: string, options?: { count?: "exact" }) => { count = options?.count === "exact"; return query; },
+        eq: (key: string, value: unknown) => { filters.push([key, value]); return query; },
         order: (column: string, options?: { ascending?: boolean }) => { order = { column, ascending: options?.ascending ?? true }; return query; },
-        limit: (n: number) => { limit = n; return query; }, maybeSingle: async () => ({ ...execute(), data: execute().data[0] ?? null }),
+        limit: (n: number) => { limit = n; return query; }, range: (from: number, to: number) => { offset = from; limit = to - from + 1; return query; }, maybeSingle: async () => ({ ...execute(), data: execute().data[0] ?? null }),
         then: (resolve: (result: ReturnType<typeof execute>) => unknown) => Promise.resolve(execute()).then(resolve),
       };
       return query;

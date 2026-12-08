@@ -18,6 +18,7 @@ import { scanMarkingReader, markingCommand } from "@/lib/scan-marking-reader";
 import { effectiveHelpMarks, effectiveSkillMarks } from "@/lib/scan-marking";
 import { itemKey, markingEvent } from "@/lib/scan-observation";
 import { scanReleased } from "@/lib/scan-pages-access";
+import { workbookStandardsFor } from "@/lib/workbook-store";
 import { withAnswers } from "@/lib/test-attempt";
 import { attemptStore } from "@/lib/test-attempt-server";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
@@ -73,10 +74,9 @@ async function markedQuestions(admin: SupabaseClient<Database>, parent: string, 
 export function parentViewReader(session: SupabaseClient<Database>, parent: string, admin: SupabaseClient<Database> | null, env: Readonly<Record<string, string | undefined>> = process.env): ParentViewReader {
   return {
     async children() {
-      const { data, error } = await session.from("children").select("id, first_name, grade, province").order("created_at").order("id");
+      const { data, error } = await session.from("children").select("id, first_name, grade, province, country, subdivision").order("created_at").order("id");
       if (error) throw new Error(`children read: ${error.message}`);
-      // A check constraint limits grade to 0-9.
-      return data.map((c) => ({ id: c.id, firstName: c.first_name, grade: c.grade as Grade, province: c.province }));
+      return data.map((c) => ({ id: c.id, firstName: c.first_name, grade: c.grade as Grade, province: c.province, country: c.country, subdivision: c.subdivision }));
     },
     async tests() {
       if (!admin) throw new Error("tests read: no secret key");
@@ -102,10 +102,15 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       if (error) throw new Error(`corrections read: ${error.message}`);
       return data.map((c) => ({ workbookId: c.workbook_id, deliveredAt: c.delivered_at, auditId: c.audit_id }));
     },
+    sheetProgress: env.PARENT_SHEET_PROGRESS === "on" ? async child => {
+      if (!admin) throw new Error("Workbook progress unavailable");
+      const { parentSheetProgress } = await import("./parent-sheet-progress");
+      return parentSheetProgress(admin, parent, child);
+    } : undefined,
     async shippedWorkbooks() {
-      const { data, error } = await session.from("workbooks").select("id, child_id, number, shipped_at").eq("status", "shipped");
+      const { data, error } = await session.from("workbooks").select("id, child_id, number, shipped_at, generator, levels, level_name").eq("status", "shipped");
       if (error) throw new Error(`workbooks read: ${error.message}`);
-      return data.map((w) => ({ id: w.id, childId: w.child_id, number: w.number, shippedAt: w.shipped_at }));
+      return data.map((w) => ({ id: w.id, childId: w.child_id, number: w.number, shippedAt: w.shipped_at, levelData: { generator: w.generator, levels: w.levels, levelName: w.level_name } }));
     },
     async pauseWeeks(child, number) {
       if (!admin) throw new Error("pause read: no secret key");
@@ -259,19 +264,12 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       throw new Error("overview progress changed");
     },
     async workbookStandards(workbookId) {
-      const { data, error } = await session.from("workbook_questions").select("standard:package->skill->>standard").eq("workbook_id", workbookId);
-      if (error) throw new Error(`workbook standards read: ${error.message}`);
-      return [...new Set(data.flatMap((q) => q.standard ?? []))];
-    },
-    async workbookQuestions(workbookId) {
-      const { data, error } = await session.from("workbook_questions").select("page_id, standard:package->skill->>standard").eq("workbook_id", workbookId)
-        .order("page_id").order("question_number").limit(2000);
-      if (error) throw new Error(`workbook questions read: ${error.message}`);
-      return data.map((q) => ({ pageId: q.page_id, standard: q.standard }));
+      try { return await workbookStandardsFor(session, parent, workbookId); }
+      catch (error) { throw new Error(`workbook standards read: ${error instanceof Error ? error.message : "failed"}`); }
     },
     async planTopics(childId, workbookId) {
       // Share the Workbooks tab's frozen-plan validation, without its scan receipts or marks. One deadline covers
-      // every request, including ownership checks. Missing, invalid or slow plans leave Home's question fallback.
+      // every request, including ownership checks. Missing, invalid or slow plans leave the title out.
       if (!admin) return null;
       return readScheduleTopics(parentScheduleStore(session, admin, parent, AbortSignal.timeout(1500)), parent, childId, workbookId);
     },

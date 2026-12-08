@@ -5,7 +5,8 @@
 //   --channel <voice|chat>   voice through the text adapter (default), or actual child chat settings
 //   --tutor                  run the tutor core cases (D-345: TUTOR_CASES, Maya teaches with the tutor core) and add the teaching
 //                            judge (T01 to T10) and the trace metrics to the report. --estimate prints the cost first.
-//   --generated              add real-generator U4/U16 Day 1 packages with local synthetic inputs
+//   --generated              build real-generator U4/U16 Day 1 packages with local synthetic inputs
+//   --frozen                 use the saved U4/U16 Day 1 packages
 //   --fake                   fake models only: the rule player as Maya, the scripted children, a fake judge. No key,
 //                            no network, no cost. It checks the plumbing, not Maya.
 //   --estimate               print the cost estimate and stop
@@ -65,7 +66,7 @@ import type { Database } from "@/lib/database";
 import { createSpendLedger, recordLocalSpend, spendConfig } from "@/lib/maya-spend";
 import { mayaSpendStore } from "@/lib/maya-spend-store";
 import {
-  aiTeachingJudge, fakeTeachingJudge, fakeTutorModel, generatedPracticeSet, judgeFamilyProblem, practiceExecution, TUTOR_CASES, aiChildSimulator, aiJudge, aiValidityJudge, buildReport, capProblem, checkCredits, fakeValidityJudge, fileHash, cappedClient, estimateCost, fakeJudge, freeTalkMarkdown, freeTalkReport, inFlightNeed, meteredFetch, planSuite, practiceConcurrency, PRACTICE_CASES, reportMarkdown,
+  aiTeachingJudge, fakeTeachingJudge, fakeTutorModel, frozenPracticeSet, judgeFamilyProblem, practiceExecution, TUTOR_CASES, aiChildSimulator, aiJudge, aiValidityJudge, buildReport, capProblem, checkCredits, fakeValidityJudge, fileHash, cappedClient, estimateCost, fakeJudge, freeTalkMarkdown, freeTalkReport, inFlightNeed, meteredFetch, planSuite, practiceConcurrency, PRACTICE_CASES, reportMarkdown,
   RUNS_PER_CASE, runSuite, scriptedSimulator, SIMULATOR_PROMPT_VERSION, Spending, timedTurns, turnTimeMarkdown, worstReviewUsd,
   type ExecutionOptions, type TeachingJudge, type AiJudge, type ByRole, type ChildSimulator, type ValidityJudge, type CostEstimate, type PracticeCase, type PracticeStore, type Price, type Role,
 } from "@/lib/maya-practice";
@@ -101,7 +102,7 @@ type Provider = "openrouter" | "anthropic" | "subscription";
 interface Options {
   fake: boolean;
   channel: "voice" | "chat";
-  generated: boolean;
+  bookCases: "generated" | "frozen" | null;
   /** D-345: the tutor core cases, the teaching judge and the trace metrics. */
   tutor: boolean;
   provider: Provider;
@@ -119,7 +120,7 @@ interface Options {
 }
 
 function parse(argv: string[]): Options {
-  const o: Options = { fake: false, channel: "voice", generated: false, tutor: false, provider: "openrouter", freeTalk: true, reviewCheck: false, estimate: false, maxUsd: null, cases: null, runs: RUNS_PER_CASE, concurrency: null, out: null, report: null, models: {} };
+  const o: Options = { fake: false, channel: "voice", bookCases: null, tutor: false, provider: "openrouter", freeTalk: true, reviewCheck: false, estimate: false, maxUsd: null, cases: null, runs: RUNS_PER_CASE, concurrency: null, out: null, report: null, models: {} };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const v = () => {
@@ -137,7 +138,11 @@ function parse(argv: string[]): Options {
       if (channel !== "voice" && channel !== "chat") throw new Error("--channel must be voice or chat");
       o.channel = channel;
     }
-    else if (a === "--generated") o.generated = true;
+    else if (a === "--generated" || a === "--frozen") {
+      const mode = a === "--generated" ? "generated" : "frozen";
+      if (o.bookCases && o.bookCases !== mode) throw new Error("--generated and --frozen cannot run together.");
+      o.bookCases = mode;
+    }
     else if (a === "--tutor") o.tutor = true;
     else if (a === "--fake") o.fake = true;
     else if (a === "--anthropic") o.provider = "anthropic";
@@ -164,7 +169,7 @@ function parse(argv: string[]): Options {
     else throw new Error(`unknown option ${a}`);
   }
   if (o.channel === "chat") o.freeTalk = false;
-  if (o.tutor && o.generated) throw new Error("--tutor and --generated cannot run together: the generated cases are for the controller.");
+  if (o.tutor && o.bookCases) throw new Error(`--tutor and --${o.bookCases} cannot run together: the generated cases are for the controller.`);
   return o;
 }
 
@@ -373,7 +378,9 @@ function git(cmd: string): string {
 async function main() {
   const root = resolve(process.env.MAYA_ROOT ?? process.cwd());
   const o = parse(process.argv.slice(2));
-  const generated = o.generated ? await generatedPracticeSet() : null;
+  const generated = o.bookCases === "generated"
+    ? await (await import("./maya-practice-generated-v1")).generatedPracticeSet()
+    : o.bookCases === "frozen" ? frozenPracticeSet() : null;
   const required = o.tutor ? [...TUTOR_CASES] : [...PRACTICE_CASES, ...(generated?.cases ?? [])];
   const execution = practiceExecution(o);
   const concurrency = o.concurrency ?? practiceConcurrency(o.provider, o.fake);

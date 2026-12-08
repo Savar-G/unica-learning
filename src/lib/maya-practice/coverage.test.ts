@@ -3,7 +3,7 @@ import { judge } from "@/lib/maya-gate/gate";
 import { FIXTURES } from "@/lib/maya-gate/fixtures";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
 import { packageHash } from "@/lib/maya-trace";
-import { generatedPracticeSet, casesFromGeneratedBook, practicePackage, fileHash, judgeRun, type GeneratedPracticeSet, type PracticeCase, buildReport, fakeJudge, fakeValidityJudge, memoryPracticeStore, planSuite, PRACTICE_CASES, runSuite, scriptedSimulator, traceFile } from "./index";
+import { frozenPracticeSet, casesFromGeneratedBook, practicePackage, fileHash, judgeRun, type GeneratedPracticeSet, type PracticeCase, buildReport, fakeJudge, fakeValidityJudge, memoryPracticeStore, planSuite, PRACTICE_CASES, runSuite, scriptedSimulator, traceFile } from "./index";
 
 const C07 = PRACTICE_CASES.find(c => c.id === "C07")!;
 async function run(channel: "voice" | "chat", c = C07, script = c.fakeScript, artifact?: string) {
@@ -48,7 +48,7 @@ describe("practice channel and checked-package coverage", () => {
 
 describe("generated packages and fraction validity through public interfaces", () => {
   let generated: GeneratedPracticeSet;
-  beforeAll(async () => { generated = await generatedPracticeSet(); });
+  beforeAll(() => { generated = frozenPracticeSet(); });
 
   it("uses the chat adapter's code close after safety guidance", async () => {
     const c = PRACTICE_CASES.find(c => c.id === "C30")!;

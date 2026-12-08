@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { ScheduleStore } from "@/lib/parent-schedule";
 import { mark } from "@/lib/scan-marking-reader";
-import type { EffectiveMark } from "@/lib/scan-marking";
+import { readCountedPages } from "@/lib/supabase-counted-pages";
 
 const MARK_PAGE = 500;
 
@@ -90,16 +90,11 @@ export function parentScheduleStore(session: SupabaseClient<Database>, service: 
       scope(parent);
       // The rows of the effective marking projection (scan_marking_command 'effective' returns these rows whole), only for
       // this book and print, validated by the same parser as page results. Only the status leaves readSchedule.
-      const result: EffectiveMark[] = [];
-      for (let after = ""; ;) {
-        let q = service.from("scan_marking_items").select("id,expected,observation,original_event,event_id,evidence_at,model,prompt").abortSignal(signal)
-          .eq("parent_id", parent).eq("child_id", child).eq("workbook_id", book).eq("printed_revision", revision);
-        if (after) q = q.gt("id", after);
-        const rows = checked(await q.order("id").limit(MARK_PAGE)) ?? [];
-        result.push(...rows.map(r => mark(r)));
-        if (rows.length < MARK_PAGE) return result;
-        after = rows[rows.length - 1].id;
-      }
+      const rows = await readCountedPages((from, to) => service.from("scan_marking_items")
+        .select("id,expected,observation,original_event,event_id,evidence_at,model,prompt", { count: "exact" }).abortSignal(signal)
+        .eq("parent_id", parent).eq("child_id", child).eq("workbook_id", book).eq("printed_revision", revision)
+        .order("id").range(from, to), MARK_PAGE).catch(cause => { throw new Error("Schedule read failed", { cause }); });
+      return rows.map(r => mark(r));
     },
   };
 }

@@ -12,8 +12,8 @@ import { markingRegions } from "@/lib/scan-marking-regions";
 import { expectedItems } from "@/lib/scan-observation";
 import publicEvidence from "../../data/scan-marking-endpoint-evidence-20261106.json";
 import routeEvidence from "../../data/scan-marking-route-evidence-20261114.json";
-import { fileJournal, refreshEvidence, rpcEvaluationBudget } from "../../scripts/scan-marking-comparison-cli";
-import { syntheticChoiceCenters, syntheticReading, syntheticTextSvg } from "../../scripts/scan-marking-synthetic-photos";
+import { fileJournal, refreshEvidence, rpcEvaluationBudget } from "@/lib/scan-marking-comparison-io";
+import { syntheticChoiceCenters, syntheticReading, syntheticTextSvg } from "@/lib/scan-marking-synthetic-photos";
 import fixtures from "./scan-marking-comparison.test-fixtures.json";
 
 const copy = <T>(v: T): T => structuredClone(v);
@@ -933,7 +933,7 @@ describe("durable clean HTTP 429 deferral", () => {
     const prior = { manifestHash: hashValue(manifest()), models: COMPARISON_MODELS, settings: COMPARISON_SETTINGS, maxAttempts: 1, approved: COMPARISON_MODELS.map(model => assessComparisonEndpoint(model, snapshot(model), publicEvidence.zdr)) };
     expect(hashValue({ ...prior, deferralPolicy: COMPARISON_DEFERRAL_POLICY })).not.toBe(hashValue(prior));
     expect(COMPARISON_DEFERRAL_POLICY).toEqual({ version: "clean429-v1", delayMs: 900_000, finalBatches: 1, globalConcurrency: 1, modelConcurrency: 1 });
-    expect(COMPARISON_SETTINGS.promptVersion).toBe("whole-page-scalar-readings-v9");
+    expect(COMPARISON_SETTINGS.promptVersion).toBe("whole-page-scalar-readings-v11");
     expect(hashValue(COMPARISON_MODELS)).toBe("1c61503c7d953b7c6427312dc88b9651a0a0647d2313a30425c81f4b886de5a2");
   });
 });

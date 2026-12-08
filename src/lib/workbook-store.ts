@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database, type Tables } from "@/lib/database";
+import { readCountedPages } from "@/lib/supabase-counted-pages";
 import { QUESTION_PACKAGE_VERSION } from "@/lib/question-package";
 import {
   isQrToken,
@@ -29,14 +30,14 @@ type BookRow = Tables<"workbooks">;
 type PageRow = Tables<"workbook_pages">;
 type QuestionRow = Tables<"workbook_questions">;
 
-const BOOK_COLUMNS = "id, created_at, parent_id, child_id, number, levels, status, pdf_path, profile_build, approved_at, printed_at, shipped_at, pdf_sha256, print_manifest, printed_revision";
+const BOOK_COLUMNS = "id, created_at, parent_id, child_id, number, levels, level_name, status, pdf_path, profile_build, approved_at, printed_at, shipped_at, pdf_sha256, print_manifest, printed_revision";
 const PAGE_COLUMNS = "id, page_number, day_label, page_type, image_path, image_width, image_height, qr_token, print_contract";
 const QUESTION_COLUMNS = "page_id, question_number, schema_version, package, box_x, box_y, box_width, box_height, regions, teaching";
 
-function summary(r: Pick<BookRow, "id" | "created_at" | "parent_id" | "child_id" | "number" | "levels" | "status" | "pdf_path" | "profile_build" | "approved_at" | "printed_at" | "shipped_at">): WorkbookSummary {
+function summary(r: Pick<BookRow, "id" | "created_at" | "parent_id" | "child_id" | "number" | "levels" | "level_name" | "status" | "pdf_path" | "profile_build" | "approved_at" | "printed_at" | "shipped_at">): WorkbookSummary {
   return {
-    id: r.id, parentId: r.parent_id, childId: r.child_id, number: r.number, levels: r.levels, status: r.status,
-    pdfPath: r.pdf_path, profileBuild: r.profile_build,
+    id: r.id, parentId: r.parent_id, childId: r.child_id, number: r.number, levels: r.levels, ...(r.level_name ? { levelName: r.level_name } : {}),
+    status: r.status, pdfPath: r.pdf_path, profileBuild: r.profile_build,
     // PostgREST writes timestamps as Postgres does; the shape here is the ISO form the rest of the site reads.
     createdAt: new Date(r.created_at).toISOString(),
     approvedAt: r.approved_at && new Date(r.approved_at).toISOString(),
@@ -70,7 +71,19 @@ function page(workbookId: string, p: Pick<PageRow, "page_number" | "day_label" |
   };
 }
 
+/** The most rows PostgREST gives in one response (the project's max rows). A longer read is cut with no error. */
+export async function workbookStandardsFor(db: SupabaseClient<Database>, parentId: string, workbookId: string): Promise<string[]> {
+  const rows = await readCountedPages((from, to) => db.from("workbook_questions").select("standard:package->skill->>standard", { count: "exact" })
+    .eq("parent_id", parentId).eq("workbook_id", workbookId).order("id").range(from, to));
+  return [...new Set(rows.flatMap(row => row.standard ?? []))];
+}
+
+const byNumber = (a: { question_number: number }, b: { question_number: number }) => a.question_number - b.question_number;
+
 export function workbookStore(db: SupabaseClient<Database>): WorkbookStore {
+  const questionsOf = (workbookId: string) =>
+    readCountedPages((from, to) => db.from("workbook_questions").select(`id, ${QUESTION_COLUMNS}`, { count: "exact" }).eq("workbook_id", workbookId).order("id", { ascending: true }).range(from, to))
+      .then((rows) => rows.sort(byNumber));
   return {
     async write(input) {
       const problem = workbookProblem(input);
@@ -92,18 +105,25 @@ export function workbookStore(db: SupabaseClient<Database>): WorkbookStore {
       if (!isUuid(id)) return null;
       const [book, pages, questions] = await Promise.all([
         db.from("workbooks").select(BOOK_COLUMNS).eq("id", id).maybeSingle(),
-        db.from("workbook_pages").select(PAGE_COLUMNS).eq("workbook_id", id).order("page_number", { ascending: true }),
-        db.from("workbook_questions").select(QUESTION_COLUMNS).eq("workbook_id", id).order("question_number", { ascending: true }),
+        readCountedPages((from, to) => db.from("workbook_pages").select(PAGE_COLUMNS, { count: "exact" })
+          .eq("workbook_id", id).order("page_number").range(from, to))
+          .catch((e: Error) => { throw new Error(`workbook load: ${e.message}`); }),
+        questionsOf(id).catch((e: Error) => { throw new Error(`workbook load: ${e.message}`); }),
       ]);
-      const error = book.error ?? pages.error ?? questions.error;
-      if (error) throw new Error(`workbook load: ${error.message}`);
+      if (book.error) throw new Error(`workbook load: ${book.error.message}`);
       if (!book.data) return null;
+      const onPage = new Map<string, typeof questions>();
+      for (const q of questions) {
+        const list = onPage.get(q.page_id);
+        if (list) list.push(q);
+        else onPage.set(q.page_id, [q]);
+      }
       return {
         ...summary(book.data),
         pdfSha256: book.data.pdf_sha256,
         printManifest: book.data.print_manifest as ScanManifest | null,
         printedRevision: book.data.printed_revision,
-        pages: (pages.data ?? []).map((p) => page(id, p, (questions.data ?? []).filter((q) => q.page_id === p.id))),
+        pages: pages.map((p) => page(id, p, onPage.get(p.id) ?? [])),
       };
     },
 
@@ -119,20 +139,24 @@ export function workbookStore(db: SupabaseClient<Database>): WorkbookStore {
       const { data: p, error } = await db.from("workbook_pages").select(PAGE_COLUMNS).eq("workbook_id", workbookId).eq("page_number", pageNumber).maybeSingle();
       if (error) throw new Error(`workbook page load: ${error.message}`);
       if (!p) return null;
-      const questions = await db.from("workbook_questions").select(QUESTION_COLUMNS).eq("page_id", p.id).order("question_number", { ascending: true });
-      if (questions.error) throw new Error(`workbook page load: ${questions.error.message}`);
-      return page(workbookId, p, questions.data);
+      const questions = await readCountedPages((from, to) => db.from("workbook_questions").select(QUESTION_COLUMNS, { count: "exact" })
+        .eq("workbook_id", workbookId).eq("page_id", p.id).order("question_number").range(from, to))
+        .catch((e: Error) => { throw new Error(`workbook page load: ${e.message}`); });
+      return page(workbookId, p, questions);
     },
 
     async pageIndex(workbookId) {
       if (!isUuid(workbookId)) return [];
       const [pages, questions] = await Promise.all([
-        db.from("workbook_pages").select("id, page_number").eq("workbook_id", workbookId).order("page_number", { ascending: true }),
-        db.from("workbook_questions").select("page_id").eq("workbook_id", workbookId),
+        readCountedPages((from, to) => db.from("workbook_pages").select("id, page_number", { count: "exact" })
+          .eq("workbook_id", workbookId).order("page_number").range(from, to))
+          .catch((e: Error) => { throw new Error(`workbook page index load: ${e.message}`); }),
+        readCountedPages((from, to) => db.from("workbook_questions").select("id, page_id", { count: "exact" }).eq("workbook_id", workbookId).order("id", { ascending: true }).range(from, to))
+          .catch((e: Error) => { throw new Error(`workbook page index load: ${e.message}`); }),
       ]);
-      const error = pages.error ?? questions.error;
-      if (error) throw new Error(`workbook page index load: ${error.message}`);
-      return (pages.data ?? []).map((p) => ({ number: p.page_number, questions: (questions.data ?? []).filter((q) => q.page_id === p.id).length }));
+      const counts = new Map<string, number>();
+      for (const q of questions) counts.set(q.page_id, (counts.get(q.page_id) ?? 0) + 1);
+      return pages.map((p) => ({ number: p.page_number, questions: counts.get(p.id) ?? 0 }));
     },
 
     async question(ref) {

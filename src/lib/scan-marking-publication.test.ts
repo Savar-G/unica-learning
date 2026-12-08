@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { sampleWorkbook } from '@/lib/workbook-sample';
+import { frozenPrintedBook } from '@/lib/printed-book.fixture';
 import { checkQuestionPackage, packageItem } from '@/lib/question-package';
 import { expectedItems, firstObservation } from '@/lib/scan-observation';
 import { runScanMarking, MARKING_MODEL, type MarkingStore, type MarkingFrame } from '@/lib/scan-marking';
@@ -7,7 +7,7 @@ import { learningEvents, type NewLearningEvent } from '@/lib/learning-events';
 import { memoryLearningEventStore } from '@/lib/learning-events-memory';
 const parent='11111111-1111-4111-8111-111111111111', child='22222222-2222-4222-8222-222222222222', workbook='33333333-3333-4333-8333-333333333333', page='44444444-4444-4444-8444-444444444444';
 it.each([50,89,90,100,200])('publishes a valid supported package with an item ID of %s characters',async length=>{
- const sample=sampleWorkbook({workbookId:workbook,childId:child,parentId:parent,qrTokens:['aaaaaaaaaaaaaaaa','bbbbbbbbbbbbbbbb','cccccccccccccccc']});
+ const sample=frozenPrintedBook({workbookId:workbook,childId:child,parentId:parent,qrTokens:['aaaaaaaaaaaaaaaa','bbbbbbbbbbbbbbbb','cccccccccccccccc']});
  const pkg=structuredClone(sample.pages[1].questions[0].package);pkg.id='q'.repeat(length);
  expect(checkQuestionPackage(pkg).ok).toBe(true);expect(pkg.id.length).toBeLessThanOrEqual(200);
  const item=packageItem(pkg), region=item.regions[0];

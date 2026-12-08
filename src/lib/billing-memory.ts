@@ -72,6 +72,16 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
   const calls: Record<Operation, number> = { family: 0, card: 0, invoices: 0, create: 0, read: 0, state: 0, setDefault: 0, record: 0, settle: 0, rows: 0, note: 0, admit: 0, finish: 0, planEmail: 0, alert: 0 };
   /** Cards whose subscription write Stripe refuses, after the Customer's write landed. */
   const refuseOnSubscription = new Set<string>();
+  /** Payment methods removed from their customer (a refused report card, UNI-360). */
+  const detached = new Set<string>();
+  /** A detach that fails: "error" answers 500; "refused" answers Stripe's 400 and the card stays; "raced" removes the method first (another path), then answers Stripe's 400. */
+  const failDetach = new Map<string, "error" | "refused" | "raced">();
+  const ownerOf = (method: string) => Object.entries(paymentMethods).find(([, list]) => list.some((m) => m.id === method))?.[0] ?? null;
+  const detach = (method: string) => {
+    const owner = ownerOf(method);
+    if (owner) paymentMethods[owner] = paymentMethods[owner].filter((m) => m.id !== method);
+    detached.add(method);
+  };
   /** Set an operation's error to make every call of it throw, as a database or Stripe error would. */
   const fail: Partial<Record<Operation, Error>> = {};
   /** Customers whose invoice read throws, as one customer's page failing would. */
@@ -310,6 +320,20 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
       const saved = chosen ? paymentMethods[customer]?.find((m) => m.id === chosen) ?? { id: chosen, type: "card" } : null;
       return answer({ id: customer, invoice_settings: { default_payment_method: saved } });
     }
+    const methodPath = /^\/v1\/payment_methods\/([^/]+)(\/detach)?$/.exec(url.pathname);
+    if (methodPath) {
+      const [, method, detaching] = methodPath;
+      const owner = ownerOf(method);
+      if (!owner && !detached.has(method)) return new Response(JSON.stringify({ error: { type: "invalid_request_error", code: "resource_missing", message: "No such PaymentMethod" } }), { status: 404 });
+      if (!detaching) return answer({ id: method, object: "payment_method", customer: owner });
+      const failure = failDetach.get(method);
+      if (failure === "error") return new Response(JSON.stringify({ error: { type: "api_error", message: "down" } }), { status: 500 });
+      if (failure === "refused") return new Response(JSON.stringify({ error: { type: "invalid_request_error", message: "This PaymentMethod cannot be detached." } }), { status: 400 });
+      if (failure === "raced") detach(method);
+      if (!ownerOf(method)) return new Response(JSON.stringify({ error: { type: "invalid_request_error", message: "The payment method you provided is not attached to a customer so detachment is impossible." } }), { status: 400 });
+      detach(method);
+      return answer({ id: method, object: "payment_method", customer: null });
+    }
     if (url.pathname === "/v1/payment_methods") {
       const of = paymentMethods[url.searchParams.get("customer")!] ?? [];
       return answer({ object: "list", has_more: false, data: of.filter((m) => m.type === url.searchParams.get("type")).slice(0, 1) });
@@ -335,6 +359,8 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
     paymentMethods,
     customerDefaults,
     refuseOnSubscription,
+    detached,
+    failDetach,
     updates,
     planStarts,
     endedBy,
