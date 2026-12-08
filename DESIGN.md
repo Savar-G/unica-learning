@@ -21,6 +21,8 @@ Irreducible visual, surface, accessibility, and copy judgment rules for **Unica 
   - `--pen` (`Caveat` 600): handwritten `"Free"` offer beside struck-out price and red teacher notes on sample pages only.
   - `--kid` (`Gochi Hand` 400): simulated child pencil answers and drawn cover names on sample workbook graphics only.
   - **Parent App weight cap:** strictly `300 / 400 / 500` everywhere inside `.pd-shell` (including buttons, `b`, `strong`, `th`); named items (`16px`, max `500`) never exceed section headings (`20px`, `500`) in size or weight.
+- **Elevation:** Marketing cards are flat and lift on hover (`-3px` cards, `-4px` feature tiles, `0 16px 30px -22px rgba(0,0,0,.35)`); product report mockups use `0 24px 48px -28px rgba(0,0,0,.5)`; Parent primary cards use `--pd-shadow`; Admin uses borders only, no shadows.
+- **Icons:** No icon library. Use the `9px` `--accent` square, typographic marks, simple drawn shapes, and real product images; never decorative AI or sparkle icons.
 - **Reuse existing UI primitives first (`src/ds/` & `src/components/`):** `UnicaRoot`, `Logo`, `Button` (`.btn` uses `--btn` `#2b2622`, `6px` radius, `--ink` + `-1px` hover; `.btn.ghost` uses `#fff` + `#d4d4d8` border), `Eyebrow`, `Chip`, `Highlight`, `Section`, `SectionHeader`, `SupportPage`, `ParentShell`, `AdminFrame`, `PageDeck`, `StartLink` / `StartNote`.
 
 ## 2. The 4 Product Surfaces (+ Email)
@@ -37,6 +39,7 @@ Never mix visual patterns across surface boundaries:
 
 - **Breakpoints:** Mobile-first `375px` to `1440px` (`<700px` phone stacks & sticky mobile bar; `<860px` admin drawer; `<900px` nav collapse, parent bottom bar, board-only Maya video, 2-col `/compare` picker; `<980px` hero stacks).
 - **Focus & targets:** Visible `2px` (`3px` on child/page-results views) `--sky` or `--ink` `:focus-visible` outlines on every interactive element; `>= 44px` tap targets on all mobile controls, child test/desk controls, carousel arrows, and page-results markers. Forms focus the first invalid field on error; real product photos carry descriptive `alt` text.
+- **Motion & states:** Ease with `--ease` (`cubic-bezier(.2,.8,.2,1)`); hero entrance `0.8s` fade-up staggered `0.1s`; grain fields drift `22s`/`26s` alternate; hover lifts stay `1-4px`. Disabled controls lower opacity (`0.35-0.45`) and keep their label; never remove a control's text to show state.
 - **LCP & reduced motion:** Keep hero entrance pure CSS (no JS wait for LCP). Under `@media (prefers-reduced-motion: reduce)`, disable all transitions/animations, show final reveal/highlight states immediately, freeze grainy field drift, and pause carousel auto-rotation.
 
 ## 4. Binding Brand, Copy & Proof Rules
