@@ -126,7 +126,7 @@ const LEGACY_UNREGISTERED_ENUM_CHECKS = new Set([
   "email_copies.outcome", "email_copies.report_email",
   "family_deletions.phase", "family_deletions.reason", "family_payment_operations.kind",
   "feedback.product", "feedback.source", "feedback.status",
-  "learning_events.evidence_kind", "learning_events.question_source", "learning_events.result", "learning_events.source",
+  "learning_events.evidence_kind", "learning_events.result", "learning_events.source",
   "maya_call_alerts.status", "maya_call_connections.kind", "maya_call_notes.writer", "maya_call_sweep_cursors.kind",
   "maya_calls.kind", "maya_calls.mode", "maya_calls.outcome_reason", "maya_calls.paper_status",
   "maya_calls.question_source", "maya_calls.safety_severity", "maya_calls.status", "maya_calls.understanding",
