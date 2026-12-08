@@ -1,4 +1,4 @@
-// Families > Placement check (UNI-334): did the v2 placement test start each child in the right place? Pure: the server
+// Assessment > Placement check (UNI-334): did the v2 placement test start each child in the right place? Pure: the server
 // loader (admin-placement-check-server.ts) reads the rows, and this file compares the start the test chose with the
 // child's first tries on the first week of Workbook 1. A child who masters almost every Week 1 sheet on the first try
 // started too low; one who masters few started too high. Test and team families never count (D-313).

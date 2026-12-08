@@ -4,7 +4,7 @@ import {
   type CheckAnswerRow, type CheckAttemptRow, type PlacementCheckInput,
 } from "@/lib/admin-placement-check";
 
-// Families > Placement check (UNI-334): the bands, the per-child comparison, the level rollup and the questions whose
+// Assessment > Placement check (UNI-334): the bands, the per-child comparison, the level rollup and the questions whose
 // test answers disagree with the Workbook 1 marks. Every test builds its own rows, so the order they run in never matters.
 
 const REAL = "33333333-3333-4333-8333-333333333333";

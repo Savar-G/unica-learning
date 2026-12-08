@@ -237,6 +237,26 @@ type Functions = {
     };
     Returns: Json;
   };
+  // TODO(admin-assessment): migration 20261208181151_admin_assessment_v2_overview.sql is not applied yet. Once it is,
+  // run `npm run db:types`, drop these two and list "p_from" | "p_to" for both in NullArgs (a null bound is open).
+  admin_assessment_v2_attempts: {
+    Args: { p_from: string | null; p_to: string | null; p_with_tests: boolean };
+    Returns: {
+      id: string; grade: number; status: string; started_at: string; completed_at: string | null; resume_until: string;
+      parent_id: string | null; child_id: string | null; parent_name: string | null; child_name: string | null;
+      is_test: boolean; report_only: boolean; result_status: string | null; start_level_id: string | null;
+      start_topic_id: string | null; live_lower: number | null; question_count: number; active_ms: number | null;
+      wall_ms: number | null; rushed: boolean; waitlist_at: string | null;
+    }[];
+  };
+  admin_assessment_v2_waitlist: {
+    Args: { p_from: string | null; p_to: string | null; p_with_tests: boolean };
+    Returns: {
+      id: string; created_at: string; parent_id: string; child_id: string; parent_name: string | null; child_name: string | null;
+      province: string; is_test: boolean; attempt_id: string; grade: number; result_status: string | null;
+      start_level_id: string | null; start_topic_id: string | null; live_lower: number | null;
+    }[];
+  };
   stage_scan_retake: { Args: { p_parent: string; p_id: string; p_old: string }; Returns: boolean };
   commit_scan_retake: {
     Args: Fns["replace_unfinished_scan_photo"]["Args"] & { p_old: string; p_page: string; p_kind: "ready" | "refused" | "unfinished" };
