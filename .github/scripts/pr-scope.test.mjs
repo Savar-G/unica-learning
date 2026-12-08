@@ -200,6 +200,17 @@ test("high-blast-radius, unknown, empty, and large PRs fall back to full suite i
   assert.equal(large.runEngine, true);
 });
 
+test("the shared workbook shape registry uses sharded CI", () => {
+  const registry = "src/lib/workbook-v2/shapes/index.ts";
+  const shape = "src/lib/workbook-v2/shapes/fraction-rewrite.ts";
+  const shared = classifyScope({ eventName: "pull_request", changedFiles: [shape, registry] });
+  assert.equal(shared.mode, "full");
+  assert.equal(shared.reason, `high-blast-radius:${registry}`);
+  assert.equal(shared.runPrUnit, false);
+  assert.equal(shared.runEngine, true);
+  assert.equal(classifyScope({ eventName: "pull_request", changedFiles: [shape] }).mode, "affected");
+});
+
 test("shared workbook marks run full CI while isolated struggle report changes stay scoped", () => {
   const marks = "src/lib/workbook-v2-results/marks.ts";
   const report = ["struggle.ts", "struggle-history.ts", "struggle-server.ts", "server.test.ts"]

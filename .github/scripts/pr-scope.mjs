@@ -42,6 +42,8 @@ const ALWAYS_FULL_PATTERNS = [
   /^src\/lib\/question-package.*\.ts$/,
   // The answer registry and its algebra readers reach both workbook publication and scan marking. Use the sharded suite.
   /^src\/lib\/workbook-v2\/(answer-kinds|advanced-answers|interval-answer|polynomial-answer)\.ts$/,
+  // Shared shape registrations pull in slow bank, publication, and assessment tests.
+  /^src\/lib\/workbook-v2\/shapes\/index\.ts$/,
   /^src\/lib\/workbook-render\.ts$/,
   /^src\/lib\/workbook-template.*\.ts$/,
   /^src\/lib\/print-engine-chromium\.ts$/,
