@@ -61,7 +61,7 @@ describe("a call's trace", () => {
   it("is a root maya.call, its turns and their steps, with the environment and the test-family mark on the root", async () => {
     const sink = memorySink();
     const t = tracer({ transport: sink.transport });
-    const call = t.startCall({ callId: "call-1", childId: "child-uuid", parentId: "parent-uuid", isTestFamily: true, channel: "voice", childName: "Iris" });
+    const call = t.startCall({ callId: "call-1", isTestFamily: true, channel: "voice", childName: "Iris" });
     const turn = call.turn({ input: { heard: "Iris says it is 7" } });
     for (const step of ["maya.llm", "maya.code_check", "maya.talk_review", "maya.math_review", "maya.repair", "maya.fallback", "maya.parent_note"] as const) turn.step(step).end();
     turn.step("maya.error").end({ error: new Error("the model refused") });
@@ -72,7 +72,9 @@ describe("a call's trace", () => {
     expect(sink.sent.every((s) => s.target.kind === "project_logs")).toBe(true);
     const [root] = named(events, "maya.call");
     const [turnEvent] = named(events, "maya.turn");
-    expect(root).toMatchObject({ span_id: root.root_span_id, tags: ["preview", "test_family"], metadata: { environment: "preview", is_test_family: true, call_id: "call-1", child_id: "child-uuid", channel: "voice" } });
+    expect(root).toMatchObject({ span_id: root.root_span_id, tags: ["preview", "test_family"], metadata: { environment: "preview", is_test_family: true, call_id: "call-1", channel: "voice" } });
+    expect(root.metadata).not.toHaveProperty("child_id");
+    expect(root.metadata).not.toHaveProperty("parent_id");
     expect(root.span_parents).toBeUndefined();
     expect(turnEvent).toMatchObject({ root_span_id: root.span_id, span_parents: [root.span_id], input: { heard: "{name} says it is 7" }, output: { say: ["Well done, {name}."] } });
     expect(events).toHaveLength(10);

@@ -47,8 +47,8 @@ describe("Braintrust trace scrubbing", () => {
   });
 
   it("empties private keys, keeps numbers and token counts", () => {
-    expect(scrubTraceValue({ apiKey: "x", authorization: "y", email: "e", phone: "p", qr_token: "q", prompt_tokens: 12, parent_id: "pid" }))
-      .toEqual({ apiKey: "[secret]", authorization: "[secret]", email: "[hidden]", phone: "[hidden]", qr_token: "[secret]", prompt_tokens: 12, parent_id: "pid" });
+    expect(scrubTraceValue({ apiKey: "x", authorization: "y", email: "e", phone: "p", qr_token: "q", prompt_tokens: 12, parent_id: "pid", childId: "cid" }))
+      .toEqual({ apiKey: "[secret]", authorization: "[secret]", email: "[hidden]", phone: "[hidden]", qr_token: "[secret]", prompt_tokens: 12, parent_id: "[hidden]", childId: "[hidden]" });
   });
 
   it("cuts each string by bytes on a whole character, and caps depth and width", () => {

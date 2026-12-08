@@ -1,7 +1,7 @@
 // What Maya's Braintrust traces may hold (docs/maya-braintrust.md). Pure TypeScript with no framework import, so the
 // voice worker can bundle it. Every value is cleaned before it is queued: secrets (configured values, API keys, bearer
 // values, signed addresses, QR tokens), a parent's email, phone number and street address, raw audio and base64
-// blobs, and the child's name (written as {name}). Our own pseudonymous ids (UUIDs) stay. Each string is cut to a byte
+// blobs, and the child's name (written as {name}). Child and parent ids are hidden too. Each string is cut to a byte
 // limit after it is cleaned, so a cut never leaves part of a key, and each event has a total size cap.
 import { hideName } from "@/lib/child-name-redaction";
 import { scrubText, scrubUrl } from "@/lib/sentry-scrub";
@@ -43,7 +43,7 @@ const QUERY_SECRET = /\b(?:api[_-]?key|access[_-]?token|token|secret|signature|s
 // Keys whose value never goes, whatever it holds (a string, a number, a flag). Under an object or array the walk goes on.
 const SECRET_KEY = /api[_-]?key|secret|password|authorization|cookie|bearer|signature|^token$|_token$|qr[_-]?token|credential/i;
 const AUDIO_KEY = /audio|pcm|wav|mp3|opus|base64|blob|image|photo/i;
-const PII_KEY = /email|phone|street|postcode|zip[_-]?code|^address$|home[_-]?address|parent[_-]?name/i;
+const PII_KEY = /email|phone|street|postcode|zip[_-]?code|^address$|home[_-]?address|parent[_-]?name|(child|parent)[_-]?id$/i;
 
 const encoder = new TextEncoder();
 const byteLength = (s: string) => encoder.encode(s).length;

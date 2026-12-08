@@ -61,10 +61,8 @@ export interface MayaSpan {
 }
 
 export interface CallMeta {
-  /** Our pseudonymous ids. */
+  /** Our call id. Child and parent ids are never sent (privacy first): the call id finds them in our own DB. */
   callId: string;
-  childId?: string | null;
-  parentId?: string | null;
   /** From the call's own seam (deps.isTestFamily in src/lib/maya-call.ts). */
   isTestFamily: boolean;
   channel?: "voice" | "chat" | "practice";
@@ -316,7 +314,7 @@ export function createMayaTracer(options: TracerOptions): MayaTracer {
         if (!sampled()) return NOOP_SPAN;
         const scrub: ScrubOptions = { childName: meta.childName ?? null, secrets: options.secrets };
         return makeSpan("maya.call", null, null, scrub, {
-          metadata: { environment: options.environment, is_test_family: meta.isTestFamily, call_id: meta.callId, child_id: meta.childId ?? null, parent_id: meta.parentId ?? null, channel: meta.channel ?? null },
+          metadata: { environment: options.environment, is_test_family: meta.isTestFamily, call_id: meta.callId, channel: meta.channel ?? null },
           tags: rootTags(meta.isTestFamily),
         });
       }, NOOP_SPAN);
