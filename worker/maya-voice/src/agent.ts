@@ -27,13 +27,13 @@ import type { SelectionTarget } from "@/lib/maya/board-selection";
 import { childExchangeTarget, selectionSeen } from "@/lib/maya/session";
 import { speechWords, type SpeechScope } from "@/lib/board-speech";
 import { CuePlaybackOutput } from "./cue-playback";
-import { earlyRest, type EarlyRest } from "./early-speech";
+import { unsaid, unsaidRest } from "./unsaid";
 import { voiceDisconnectReason } from "@/lib/maya-voice-close-reason";
 import { telemetry, type CloseEntry, type CloseProbe, type UtteranceKind } from "./telemetry";
 import type { SilentSpeech } from "./speech-audio";
 import { VOICE_METER_TICK_MS } from "@/lib/maya-spend";
 import { monitorProduct } from "@/lib/product-monitoring";
-import { limitsOf, sentencesOf } from "@/lib/maya";
+import { limitsOf } from "@/lib/maya";
 import { asksForNumber, BOARD_CLOSE_SETTLE_MS, CONNECTION_RENEW_MS, endsInOpenNumber, GREETING_ID, nextTickAt, openingAsksForNumber, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS } from "@/lib/maya-voice";
 import { ACK_HOLD_LIMIT_MS, ACK_LIMIT_MS, ACK_NOT_STREAMED_MS, nextAcknowledgement } from "@/lib/maya-voice-ack";
 import { heardMarks, TurnClock, type AckSkip, type FinalMark, type TurnOutcome } from "./turn-timing";
@@ -402,7 +402,7 @@ export class VoiceCallRun {
     // The finished turn is the accepted output of a reply that did not stream: its first sentence (streamed ones came earlier).
     if (turns.some(t => t.say.length)) telemetry().sentence(pace.turnId, 0, "turn_end");
     // The guidance went out on its own, and this turn's marks with it. What is left is the close.
-    if (pace.guided) return this.sayFirst(null, this.unsaid(pace, turns));
+    if (pace.guided) return this.sayFirst(null, unsaid(this.call, pace, turns));
     pace.clock.ready(timeOf(turns));
     // Sentences went out before the turn was done: the rest follows them (D-341).
     if (pace.early.said.length) return this.finishEarly(pace, turns);
@@ -551,26 +551,6 @@ export class VoiceCallRun {
   }
 
   /**
-   * The turns with the sentences already said left out, and their cues moved (./early-speech.ts). A finished turn that
-   * does not start with them is logged, with counts only (logs hold no words), and the rest is said from where they
-   * differ. Each sentence said early is matched once.
-   */
-  private unsaidRest(pace: TurnPace | null, turns: VoiceTurn[]): EarlyRest {
-    const early = pace?.early;
-    if (!early?.unmatched.length) return earlyRest(turns, []);
-    const rest = earlyRest(turns, early.unmatched);
-    if ((rest.differ || rest.unmatched.length) && !this.call.lost) {
-      console.warn("[maya voice] streamed words differ from the saved turn", this.call.id, { said: early.said.length, unmatched: rest.unmatched.length, turnSentences: turns.flatMap(t => t.say.flatMap(sentencesOf)).length });
-    }
-    early.unmatched.length = 0;
-    return rest;
-  }
-
-  private unsaid(pace: TurnPace | null, turns: VoiceTurn[]): VoiceTurn[] {
-    return pace?.early.unmatched.length ? this.unsaidRest(pace, turns).turns : turns;
-  }
-
-  /**
    * The rest of a turn whose first sentences were said early. With no board batch it joins their speech (the same empty
    * plan), so there is no gap. With batches, a new plan would take their audio, so the rest is speech B of its own after
    * they have played: its plan holds the turn's batches, each cue moved back by the words already said (a cue inside
@@ -579,7 +559,7 @@ export class VoiceCallRun {
    */
   private async finishEarly(pace: TurnPace, all: VoiceTurn[]) {
     const early = pace.early;
-    const { turns, cues: shifted } = this.unsaidRest(pace, all);
+    const { turns, cues: shifted } = unsaidRest(this.call, pace, all);
     const rest = turns.flatMap(t => t.say).join(" ");
     const owns = () => this.pace === pace && pace.generation === this.generation && this.childHere && !this.finishing && !early.speech?.interrupted && !pace.guided;
     const done = () => { early.open = false; if (pace.measured) this.closeTurn(pace, "answered"); };
@@ -640,7 +620,7 @@ export class VoiceCallRun {
       pace.early.waiting.length = 0;
       pace.early.open = false;
     }
-    void this.sayFirst(pace, this.unsaid(pace, [turn])).catch(() => this.finish({ detail: "the safety guidance failed" }));
+    void this.sayFirst(pace, unsaid(this.call, pace, [turn])).catch(() => this.finish({ detail: "the safety guidance failed" }));
     // The reply is stopped, and its stream must not stay open for the close call.
     pace?.end();
   }
