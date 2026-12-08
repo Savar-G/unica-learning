@@ -1469,7 +1469,7 @@
     {
       "id": "synth-review-topic-1",
       "code": "99-1",
-      "title": "Invented topic for the sheet review check",
+      "title": "Invented review topic",
       "sheets": [
         "synth-review-columns",
         "synth-review-bars",

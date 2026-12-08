@@ -11,7 +11,7 @@ import type { BankItemStatus, BankStore, LevelRows, LevelWrite } from "./types";
 
 export interface ImportCounts { added: number; changed: number; unchanged: number; retired: number }
 export type ImportResult =
-  | { ok: true; levelId: string; version: string; counts: ImportCounts }
+  | { ok: true; levelId: string; version: string; counts: ImportCounts; warnings: string[] }
   | { ok: false; problems: string[] };
 
 type Item = { status: BankItemStatus; revision?: number };
@@ -91,7 +91,7 @@ export async function importDraft(draft: unknown, store: BankStore): Promise<Imp
   const { write, counts } = planImport(current, checked.rows);
   const written = await store.writeLevel(write);
   if (!written.ok) return { ok: false, problems: [written.problem] };
-  return { ok: true, levelId: write.level.id, version: written.version, counts };
+  return { ok: true, levelId: write.level.id, version: written.version, counts, warnings: checked.warnings };
 }
 
 const MAX_LINKS = 40;
@@ -194,5 +194,5 @@ export async function runBankImport(filePath: string, store: BankStore): Promise
 export function formatImport(result: ImportResult): string {
   if (!result.ok) return `The draft was not imported. Nothing was written.\n${result.problems.map((p) => `- ${p}`).join("\n")}`;
   const { added, changed, unchanged, retired } = result.counts;
-  return `Imported level ${result.levelId}: ${added} added, ${changed} changed, ${unchanged} unchanged, ${retired} retired.`;
+  return [`Imported level ${result.levelId}: ${added} added, ${changed} changed, ${unchanged} unchanged, ${retired} retired.`, ...result.warnings.map((w) => `Warning: ${w}`)].join("\n");
 }

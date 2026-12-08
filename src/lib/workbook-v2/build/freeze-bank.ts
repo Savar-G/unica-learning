@@ -13,6 +13,9 @@ import { STORY_SHAPE_ID } from "../shapes/story";
 import { bindSheet } from "../themes/sheets";
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import { TEMPLATES } from "../layout/templates";
+import { frame, headingTexts } from "../layout/page-frame";
+import { roleAdvanceWidth } from "../layout/text-width";
+import { PRINTED_ROLES } from "../type-roles";
 import { checkBank, type BankOptions, type BankReport } from "./check-bank";
 import { launchPackProblems, packConventionProblems, PACK_CONVENTIONS } from "../themes/pack-conventions";
 
@@ -49,7 +52,7 @@ export interface SheetCapacity {
 }
 
 export type FreezeResult =
-  | { ok: true; snapshot: Record<string, unknown>; hash: string; capacity: SheetCapacity[]; checked: BankReport["checked"] }
+  | { ok: true; snapshot: Record<string, unknown>; hash: string; capacity: SheetCapacity[]; checked: BankReport["checked"]; warnings: string[] }
   | { ok: false; problems: string[] };
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -114,6 +117,39 @@ function levelProblems(content: Record<string, unknown>): string[] {
     if (count !== FULL_LEVEL.sheets) problems.push(`Topic "${String(topic.id)}" has ${count} ${count === 1 ? "sheet" : "sheets"} and a topic of a full level has ${FULL_LEVEL.sheets}.`);
   }
   return problems;
+}
+
+const points = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * How far the estimate of a title may be from its place, as a part of the place, before it decides. The estimate sums the
+ * advances of the letters and Typst shapes the line: the approved title of 4-13 sums to 214.66 points and draws at 211.11
+ * in a place of 213.75, and "Count each value in 3 -> 7 -> 11" sums to 212.74 and draws at 217.14. Within the band the
+ * drawn check of the freeze decides.
+ */
+export const TITLE_ESTIMATE_BAND = 0.03;
+
+export interface TitleFit { problems: string[]; warnings: string[] }
+
+/**
+ * The title of each topic against its place in the heading on the first page of a day, where it ends before the time
+ * field: the narrowest place that it has. Its width is estimated before the drawings from the advances of its letters
+ * (layout/text-width.ts, `roleAdvanceWidth`). A title more than TITLE_ESTIMATE_BAND over its place is refused, in one
+ * problem for the topic and not one for each page. A title within the band either way is a warning: the typesetter
+ * measures it on every drawn page (checks/fit.ts), and that check decides.
+ */
+export function titleFit(content: Record<string, unknown>): TitleFit {
+  const fit: TitleFit = { problems: [], warnings: [] };
+  const topics = Array.isArray(content.topics) ? content.topics.filter(isRecord) : [];
+  for (const { code, title } of topics) {
+    if (typeof code !== "string" || typeof title !== "string") continue;
+    const [width, place] = [roleAdvanceWidth(title, PRINTED_ROLES.heading), headingTexts(frame("front").heading, code, true).title.w];
+    const said = `Topic "${code}": the title "${title}" is ${points(width)} points wide by the advances of its letters and its place on a first page of a day is ${points(place)}`;
+    const band = `${TITLE_ESTIMATE_BAND * 100}%`;
+    if (width > place * (1 + TITLE_ESTIMATE_BAND)) fit.problems.push(`${said}, more than ${band} less.`);
+    else if (width >= place * (1 - TITLE_ESTIMATE_BAND)) fit.warnings.push(`${said}, within ${band}: the drawn check of the freeze decides whether it fits.`);
+  }
+  return fit;
 }
 
 /** Marking reads only the kinds of answer that it knows: a row of another kind could print a question that nobody can mark. */
@@ -388,33 +424,35 @@ export function capacityOf(sheets: ReadonlyMap<string, SnapshotSheet>, stories: 
  * What the freeze finds before the drawings, in plain words. `bank` is the checked snapshot once its content is valid, so
  * a caller can still read the capacity of its sheets when a later rule (a full level, say) refuses it.
  */
-export interface ContentCheck { problems: string[]; content: Record<string, unknown> | null; bank: { snapshot: Snapshot; hash: string } | null }
+export interface ContentCheck { problems: string[]; content: Record<string, unknown> | null; bank: { snapshot: Snapshot; hash: string } | null; warnings: string[] }
 
 /** Every check of `freezeBank` that draws nothing. It changes nothing, and the same draft gives the same result. */
 export function freezeContent(draft: unknown, options: FreezeOptions = {}): ContentCheck {
   const { requireFullLevel = false, shapes = SHAPES, templates = TEMPLATES } = options;
-  if (!isRecord(draft)) return { problems: ["The draft must be an object."], content: null, bank: null };
+  const refused = (problems: string[], content: Record<string, unknown> | null = null): ContentCheck => ({ problems, content, bank: null, warnings: [] });
+  if (!isRecord(draft)) return refused(["The draft must be an object."]);
   const plain = plainCopy("The draft", draft);
-  if (!plain.ok) return { problems: plain.problems, content: null, bank: null };
+  if (!plain.ok) return refused(plain.problems);
   const copied = plain.value as Record<string, unknown>;
   const content = contentOf(copied);
   const left = [...packConventionProblems(copied.regionPacks), ...misplacedNotes(content)];
-  if (left.length > 0) return { problems: left, content: null, bank: null };
+  if (left.length > 0) return refused(left);
   const valid = validateSnapshot(content, shapes, templates);
-  if (!valid.ok) return { problems: valid.problems, content, bank: null };
+  if (!valid.ok) return refused(valid.problems, content);
   const bank = { snapshot: valid.snapshot, hash: valid.hash };
   const { sheets, stories } = bank.snapshot;
-  const problems = [...kindProblems(sheets), ...pageProblems(content, sheets), ...(requireFullLevel ? levelProblems(content) : [])];
-  if (problems.length > 0) return { problems, content, bank };
-  return { problems: requireFullLevel ? launchPackProblems(stories, copied.regionPacks) : [], content, bank };
+  const titles = titleFit(content);
+  const problems = [...titles.problems, ...kindProblems(sheets), ...pageProblems(content, sheets), ...(requireFullLevel ? levelProblems(content) : [])];
+  if (problems.length > 0) return { problems, content, bank, warnings: titles.warnings };
+  return { problems: requireFullLevel ? launchPackProblems(stories, copied.regionPacks) : [], content, bank, warnings: titles.warnings };
 }
 
 /** The frozen snapshot of a draft, or every problem of it. It changes nothing, and the same draft gives the same result. */
 export async function freezeBank(draft: unknown, renderer: Renderer, options: FreezeOptions = {}): Promise<FreezeResult> {
   // The drawings take most of the time of a freeze, so they wait until the content is whole.
-  const { problems, content, bank } = freezeContent(draft, options);
+  const { problems, content, bank, warnings } = freezeContent(draft, options);
   if (problems.length > 0 || !content || !bank) return { ok: false, problems };
   const report = await checkBank(content, renderer, options);
   if (report.problems.length > 0) return { ok: false, problems: report.problems };
-  return { ok: true, snapshot: content, hash: bank.hash, capacity: capacityOf(bank.snapshot.sheets, bank.snapshot.stories), checked: report.checked };
+  return { ok: true, snapshot: content, hash: bank.hash, capacity: capacityOf(bank.snapshot.sheets, bank.snapshot.stories), checked: report.checked, warnings };
 }
