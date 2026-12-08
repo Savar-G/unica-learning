@@ -774,4 +774,14 @@ describe("the level check of a note", () => {
     const full = TEMPLATES.get("facts-2x8")!;
     expect(placeProblems({ ...page, template: full.id }, full, Array.from({ length: 16 }, () => items[0]), NOTE)).toEqual([{ slot: "note", message: expect.stringMatching(/^the note has no room: /) }]);
   });
+
+  it("refuses a note after a row that the side does not have, and never moves it to the last row", () => {
+    const { page, template, items } = plan();
+    expect(placeProblems(page, template, items, { ...NOTE, afterRow: 999 })).toEqual([{ slot: "note", message: "the note has no room: the note comes after row 999, and the side has 3 rows of questions" }]);
+    const snapshot = structuredClone(carrySnapshot);
+    for (const row of snapshot.sheets[0].front.rows) row.items = 3;
+    Object.assign(snapshot.sheets[0].front, { note: { text: "Line up the ones first.", afterRow: 4 } });
+    const planned = planBook({ snapshot, book: carryRequest });
+    expect(planned.ok ? [] : planned.problems.join("\n")).toMatch(/the note comes after row 4, and the side has 3 rows of questions/);
+  });
 });

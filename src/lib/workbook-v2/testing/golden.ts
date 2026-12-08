@@ -198,6 +198,12 @@ export function differenceImage(expected: Uint8Array, actual: Uint8Array): Uint8
   return toPng({ width: a.width, height: a.height, grey });
 }
 
+/**
+ * An entry written before the founders look at a change: its reason starts "PENDING founder review". It records the
+ * hashes to review and accepts nothing; the founders replace its reason when they accept the page.
+ */
+const isPending = (reason: string) => /^PENDING founder review\b/.test(reason.trim());
+
 /** The accepted entry for a changed page, or the reasons each entry for that page does not accept it. */
 function acceptance(change: Omit<PageChange, "accepted" | "refused">, book: string, accepted: readonly AcceptedChange[]): Pick<PageChange, "accepted" | "refused"> {
   const refused: string[] = [];
@@ -208,6 +214,7 @@ function acceptance(change: Omit<PageChange, "accepted" | "refused">, book: stri
     if (!APPROVERS.includes(entry.approver)) why.push(`the approver must be cedric or savar, not ${JSON.stringify(entry.approver)}`);
     else if (change.childVisible && entry.approver !== "cedric") why.push("a change that the child sees is accepted by cedric");
     if (typeof entry.reason !== "string" || entry.reason.trim() === "") why.push("the reason is empty");
+    else if (isPending(entry.reason)) why.push("it is pending founder review, and nobody has accepted it yet");
     if (why.length === 0) return { accepted: { approver: entry.approver, reason: entry.reason }, refused: [] };
     refused.push(`the accepted entry by ${String(entry.approver)} does not match: ${why.join("; ")}`);
   }

@@ -45,7 +45,7 @@ export function commandsOf(ink: Ink, height: number): string[] {
     return [`${at(ink.rect.x, height - ink.rect.y)}/c0 CS 0 SCN ${ink.width} w 4 M ${radius > 0 ? roundBox(ink.rect, radius - ink.width / 2, false) : box(ink.rect)}\nS\nQ`];
   }
   if (ink.kind !== "text" && ink.kind !== "flow" && ink.kind !== "math") return [];
-  const { font, ink: colour, size: roleSize } = TYPE_ROLES[ink.role];
+  const { ink: colour, size: roleSize } = TYPE_ROLES[ink.role];
   const grey = TEXT_INKS[colour] / 255;
   const fraction = ink.kind === "math" && fractionDrawing(ink);
   if (fraction) {
@@ -56,9 +56,12 @@ export function commandsOf(ink: Ink, height: number): string[] {
       `${at(bar.x, height - bar.y)}/c0 CS ${grey} SCN ${bar.stroke} w 0 0 m ${bar.w} 0 l\nS\nQ`,
     ];
   }
-  return linesOf(ink).map(({ text, start, size }) => {
+  // The role of each line: a token with a role of its own prints in it (the bold "Note:").
+  const roles = ink.kind === "flow" ? ink.tokens.flatMap((t) => t.pieces.map(() => t.role ?? ink.role)) : [ink.role];
+  return linesOf(ink).map(({ text, start, size }, i) => {
     const codes = [...text].map((c) => hex(c.charCodeAt(0))).join("");
-    return `/Span<</MCID 0>>BDC\n${at(start.x, height - start.y)}/c0 cs ${TEXT_INKS[colour] / 255} scn\nBT 0 Tr/${fontName(font, text.length, size)} ${size} Tf 1 0 0 -1 0 0 Tm[<${codes}>]TJ\nET\nQ\nEMC`;
+    const role = TYPE_ROLES[roles[i] ?? ink.role];
+    return `/Span<</MCID 0>>BDC\n${at(start.x, height - start.y)}/c0 cs ${TEXT_INKS[role.ink] / 255} scn\nBT 0 Tr/${fontName(role.font, text.length, size)} ${size} Tf 1 0 0 -1 0 0 Tm[<${codes}>]TJ\nET\nQ\nEMC`;
   });
 }
 

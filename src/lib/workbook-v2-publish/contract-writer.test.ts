@@ -198,6 +198,18 @@ describe("the contract writer", () => {
       .toEqual({ ok: false, problems: ["the level of the snapshot is not a level from 1 to 30, Calc 1 or Calc 2"] });
   });
 
+  // recover_scan_time_log (supabase/migrations/20261207235951) saves a read time only from a contract of this shape: a
+  // front page of layout 2 or 3 with one time-log capture whose fields are start and finish.
+  it("writes the time field of a first page of a day in the shape that the database saves its times from", () => {
+    const { payload } = writeBook(built, allocation);
+    const firsts = payload.pages.filter((p) => p.printContract.pageOfDay === 1);
+    expect(firsts.length).toBeGreaterThan(0);
+    for (const { printContract } of firsts) {
+      expect(printContract.layout).toEqual({ version: SCAN_LAYOUT_VERSION, side: "front" });
+      expect(printContract.captures?.map((c) => [c.kind, c.fields.map((f) => f.name)])).toEqual([["time-log", ["start", "finish"]]]);
+    }
+  });
+
   it("sends only calibrated Start and Finish crops after the page already has marks", async () => {
     const { payload } = writeBook(built, allocation);
     const contract = payload.pages[0].printContract, [capture] = contract.captures!;

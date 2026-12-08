@@ -248,8 +248,29 @@ function roundRectOf(path: readonly (readonly [number, number])[], curves: reado
   const [first, last] = [path[0], path[path.length - 1]];
   const ends = closed || (first !== undefined && Math.abs(first[0] - last[0]) < CLOSE && Math.abs(first[1] - last[1]) < CLOSE);
   const isRound = ends && curves.length === 4 && path.every(onEdge) && curves.every(([from, , , to]) => onEdge(from) && onEdge(to))
-    && radii.every(([w, h]) => Math.abs(w - radius) < CLOSE && Math.abs(h - radius) < CLOSE) && radius > 0 && 2 * radius <= Math.min(r - x, b - y) + CLOSE;
+    && radii.every(([w, h]) => Math.abs(w - radius) < CLOSE && Math.abs(h - radius) < CLOSE) && radius > 0 && 2 * radius <= Math.min(r - x, b - y) + CLOSE
+    && curves.every(isQuarterCircle);
   return isRound ? { rect: { x, y, w: r - x, h: b - y }, radius } : refuse("has a shape that is not a rectangle");
+}
+
+/**
+ * A curve that draws a quarter of a circle: each control point stands on the tangent at its end, toward the corner, at
+ * QUARTER of the radius from that end. Ends alone do not fix the shape: control points moved inward draw another corner
+ * between the same ends.
+ */
+const QUARTER = 0.5523;
+function isQuarterCircle([from, c1, c2, to]: readonly (readonly [number, number])[]): boolean {
+  const radius = Math.abs(to[0] - from[0]);
+  // The tangent at `from` runs along one axis and the tangent at `to` along the other.
+  const along = (end: readonly [number, number], c: readonly [number, number], other: readonly [number, number]) => {
+    const dx = c[0] - end[0], dy = c[1] - end[1];
+    const onX = Math.abs(dy) < CLOSE, onY = Math.abs(dx) < CLOSE;
+    if (onX === onY) return null;
+    const d = onX ? dx : dy, toward = onX ? other[0] - end[0] : other[1] - end[1];
+    return Math.sign(d) === Math.sign(toward) && Math.abs(Math.abs(d) / radius - QUARTER) < 0.01 ? (onX ? "x" : "y") : null;
+  };
+  const a = along(from, c1, to), b = along(to, c2, from);
+  return a !== null && b !== null && a !== b;
 }
 
 const IGNORED = new Set(["BMC", "BDC", "EMC"]);

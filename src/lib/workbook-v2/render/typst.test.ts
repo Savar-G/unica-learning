@@ -8,7 +8,9 @@ import { isPrintable, mathToken, wordToken, type Ink, type PageModel, type Rect,
 import { checkImages } from "../checks/images";
 import { readPdf } from "../checks/pdf-file";
 import { checkPositions } from "../checks/positions";
-import { buildBook, PART_OF_BOOK } from "../build/build-book";
+import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
+import carryRequest from "../fixtures/book.json";
+import carrySnapshot from "../fixtures/snapshot.json";
 import { DIGIT_KERNING } from "../build/row-texts";
 import stackRequest from "../fixtures/book-add-sub.json";
 import stackSnapshot from "../fixtures/snapshot-add-sub.json";
@@ -21,7 +23,7 @@ import { qrSquares } from "../layout/qr";
 import { checkFit, checkPdf, checkTexts } from "../testing/drawn-checks";
 import { darkest, isGrey, qrText, readImage } from "../testing/images";
 import { characterCodes } from "../testing/glyphs";
-import { goodPages, smallPages } from "../testing/sample";
+import { exampleSheetBook, goodPages, smallPages } from "../testing/sample";
 import { quickAssets, quickRenderer, skipTypstTests, testAssets, testFiles, typstMode } from "../testing/typst";
 import { TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { PINS } from "./pins";
@@ -211,6 +213,24 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       expect(checkFit(pages, out.texts)).toEqual([]);
       expect(checkImages(pages, out.images)).toEqual([]);
       expect(checkPdf(pages, out.texts, out.pdf)).toEqual([]);
+    });
+
+    // The PDF check reads each round corner from the drawing commands that Typst writes: a note and a worked example
+    // drawn by the real program must pass it, so the check of the control points matches how Typst draws a quarter circle.
+    it("pass every drawn check with a note and a worked example drawn by the real program", async () => {
+      const snapshot = structuredClone(carrySnapshot);
+      for (const row of snapshot.sheets[0].front.rows) row.items = 3;
+      Object.assign(snapshot.sheets[0].front, { note: { text: "Think of the times table.", afterRow: 2 } });
+      const plan = planBook({ snapshot, book: carryRequest });
+      if (!plan.ok) throw new Error(plan.problems.join("\n"));
+      const pages = [plan.pages[0], exampleSheetBook().pages[0]];
+      const radii = pages.flatMap((page) => page.regions).flatMap((r) => r.ink).flatMap((ink) => ("radius" in ink && ink.radius ? [ink.radius] : []));
+      expect([...new Set(radii)].sort()).toEqual([2.25, 4.5]);
+      // (Each page alone: both come from one sheet and share the names of their regions.)
+      for (const page of pages) {
+        const out = await (await realRenderer()).render([page]);
+        expect([checkPositions([page], out.positions), checkTexts([page], out.texts), checkFit([page], out.texts), checkImages([page], out.images), checkPdf([page], out.texts, out.pdf)]).toEqual([[], [], [], [], []]);
+      }
     });
 
     it("are black on white, at 150 pixels an inch, and each QR code reads as its own page's text", async () => {

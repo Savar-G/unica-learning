@@ -6,7 +6,7 @@ import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import { canonicalJson, sha256 } from "../hash";
 import { checkPage } from "../checks/page-rules";
 import { near } from "../checks/rects";
-import { exampleSheetBook, factsBook, goodPages, inventedBook, placesBook, shortFactsBook } from "../testing/sample";
+import { exampleSheetBook, exampleSheetInput, factsBook, goodPages, inventedBook, placesBook, shortFactsBook } from "../testing/sample";
 import { SHAPES, shapeLibrary } from "../shapes";
 import { wholeNumber } from "../shapes/shape";
 import { validateSnapshot } from "../bank/snapshot";
@@ -16,6 +16,7 @@ import factsRequest from "../fixtures/book-facts.json";
 import carrySnapshot from "../fixtures/snapshot.json";
 import carryRequest from "../fixtures/book.json";
 import { buildPages } from "./build-pages";
+import { exampleInk } from "./example";
 import { fitProblem, LAYOUTS, needsOf, questionText, TEMPLATES, type ItemPlace } from "./templates";
 import { LINE_BOX_EMS, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 
@@ -800,4 +801,27 @@ describe("the place of the time log", () => {
     }
   });
 
+});
+
+// The worked example is one more question of the first row: it must never show a question of the page or its answer.
+describe("the worked example of a side", () => {
+  it("never shows a question of the page or its answer: a row that allows only that question prints the box alone", () => {
+    const input = exampleSheetInput();
+    const [row] = (input.snapshot as typeof carrySnapshot).sheets[0].front.rows;
+    // Only 11 x 2 = 22 is possible in the first row.
+    Object.assign(row, { items: 1, limits: { ...row.limits, a: { min: 11, max: 11 }, b: { min: 2, max: 2 }, product: { min: 22, max: 22 } } });
+    const plan = planBook(input);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const [front] = plan.pages;
+    const asked = plan.items.filter((i) => i.id.startsWith(`${front.id}/`));
+    expect(asked.some((i) => canonicalJson(i.answer).includes("22"))).toBe(true);
+    const example = front.regions.find((r) => r.role === "example")!;
+    expect(example.ink).toEqual(exampleInk(example.rect, null));
+  });
+
+  it("keeps the example of every earlier book when it is not on the page", () => {
+    const [front] = exampleSheetBook().pages;
+    const example = front.regions.find((r) => r.role === "example")!;
+    expect(example.ink.length).toBeGreaterThan(exampleInk(example.rect, null).length);
+  });
 });

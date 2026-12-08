@@ -1,28 +1,41 @@
 // The working of the worked example on the first page of a topic, as the approved sheet draws it (Carry-final): the caption
 // "Solution", the stack of each shown step with its label above it and an arrow between them, and one line of text for each
 // step at the right. The question is one more question of the first row of the side, from a seed of the sheet, so every
-// child sees the same example and it is never one of the questions of the page. A carry place and the crossing out of a
+// child sees the same example, and it is never one of the questions of the page nor shows the answer of one. A carry place and the crossing out of a
 // borrow are not drawn here (UNI-250).
 import type { SnapshotSheet } from "../bank/snapshot";
 import { PRINT_RULES, type Answer, type Face, type Ink, type Rect, type Side, type Step } from "../contract";
-import { seedFrom } from "../hash";
+import { canonicalJson, seedFrom } from "../hash";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { onBaseline, questionText } from "./templates";
 
 export interface Worked { face: Face; answer: Answer; steps: Step[] }
 
-/** The worked question of a side: one more question of its first row, or null when the row has no plain question to show. */
-export function workedExample(sheet: SnapshotSheet, side: Side): Worked | null {
+/** How many seeds the example tries before a side prints its box with no worked question. */
+const EXAMPLE_TRIES = 20;
+
+/**
+ * The worked question of a side: one more question of its first row, or null when the row has no plain question to show.
+ * It never shows a question of the page, nor the answer of one (`asked`): the box would give that answer away. The first
+ * seed is the one of every earlier book; a later seed is tried only when an earlier question is on the page.
+ */
+export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = []): Worked | null {
   const [row] = sheet[side].rows;
   if (!row) return null;
-  try {
-    const { question, answer } = row.shape.generate(row.limits, seedFrom(sheet.id, side, "example"));
-    const face = row.shape.face(question);
-    return face.kind === "story" ? null : { face, answer, steps: row.shape.steps(question) };
-  } catch {
-    // A row whose questions need more than their limits (a word problem binds its story) has no example question.
-    return null;
+  const faces = new Set(asked.map((a) => canonicalJson(a.face))), answers = new Set(asked.map((a) => canonicalJson(a.answer)));
+  for (let k = 0; k < EXAMPLE_TRIES; k++) {
+    try {
+      const { question, answer } = row.shape.generate(row.limits, k === 0 ? seedFrom(sheet.id, side, "example") : seedFrom(sheet.id, side, "example", k));
+      const face = row.shape.face(question);
+      if (face.kind === "story") return null;
+      if (faces.has(canonicalJson(face)) || answers.has(canonicalJson(answer))) continue;
+      return { face, answer, steps: row.shape.steps(question) };
+    } catch {
+      // A row whose questions need more than their limits (a word problem binds its story) has no example question.
+      return null;
+    }
   }
+  return null;
 }
 
 const E = PRINT_RULES.example;

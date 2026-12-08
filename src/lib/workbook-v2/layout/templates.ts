@@ -206,15 +206,19 @@ export function placesForPage(template: PageTemplate, side: Side, count: number,
 
 export function sidePlaces(template: PageTemplate, side: Side, count: number, note?: { afterRow?: number } | null): SidePlaces {
   const places = basePlaces(template, side, count);
-  if (!note) return { places, note: null };
   // (A side with fewer questions than places uses the first of them: the others print nothing and do not count.)
   const used = places.slice(0, count);
+  // A side with no questions has no rows to place a note by, so it prints none: the frame check of a planned book lays
+  // out its pages with no items.
+  if (!note || used.length === 0) return { places, note: null };
   const rows = [...new Set(used.map((p) => p.slot.y))].sort((a, b) => a - b);
   const span = template.sides[side].noteSpan ?? { x: liveLeft(side), w: LIVE };
   const lowest = (from: readonly ItemPlace[]) => Math.max(...from.map((p) => ("answer" in p ? bottom(p.answer) : areasOf(p).reduce((most, a) => Math.max(most, bottom(a.answer)), bottom(p.question)))));
   const { h, after, shift, bottom: under } = { ...PRINT_RULES.note, bottom: PRINT_RULES.frame.qr.middle.y - 21.75 };
   const afterRow = note.afterRow ?? rows.length;
-  if (afterRow >= rows.length) {
+  // A row that the side does not have is a mistake of the bank: the note is not moved to another row.
+  if (afterRow > rows.length) return { places, note: `the note comes after row ${afterRow}, and the side has ${rows.length} ${rows.length === 1 ? "row" : "rows"} of questions` };
+  if (afterRow === rows.length) {
     const top = Math.max(lowest(used), ...used.map((p) => bottom(p.slot)));
     const y = top + (under - top - h) / 2;
     return y < top ? { places, note: `the note does not fit between the last row of questions and the QR code` } : { places, note: rect(span.x, y, span.w, h) };

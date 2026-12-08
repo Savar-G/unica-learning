@@ -5,6 +5,9 @@ import { PRINT_RULES, type PageModel, type RegionRole } from "../contract";
 import { qrSquares } from "../layout/qr";
 import { blankPage, drawPage, paint, paintInk, pagePng, pngFile, toPng, type Canvas } from "../testing/raster";
 import { goodPages } from "../testing/sample";
+import { planBook } from "../build/build-book";
+import carryRequest from "../fixtures/book.json";
+import carrySnapshot from "../fixtures/snapshot.json";
 import { TEXT_INKS } from "../type-roles";
 import { checkImages } from "./images";
 import { strayQrTexts } from "./find-qr";
@@ -307,4 +310,30 @@ describe("reading a page image", () => {
     const wanted = Array.from({ length: width * height }, (_, i) => Math.min(other[3 * i], other[3 * i + 1], other[3 * i + 2]));
     expect([...image.low]).toEqual(wanted);
   });
+});
+
+// The panel of a note is a grey fill with words on it and round corners: the words and the corners are not grey paper.
+// (render/typst.test.ts draws one with the real program; this raster draws square corners.)
+describe("the panel of a note in a page image", () => {
+  const notePage = (): PageModel => {
+    const snapshot = structuredClone(carrySnapshot);
+    for (const row of snapshot.sheets[0].front.rows) row.items = 3;
+    Object.assign(snapshot.sheets[0].front, { note: { text: "Line up the ones first.", afterRow: 2 } });
+    const plan = planBook({ snapshot, book: carryRequest });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    return plan.pages[0];
+  };
+  const drawn = (change: (canvas: Canvas, panel: PageModel["regions"][number]["rect"]) => unknown = () => undefined) => {
+    const page = notePage();
+    const canvas = drawPage(page);
+    change(canvas, page.regions.find((r) => r.role === "note")!.rect);
+    return checkImages([page], [toPng(canvas)]).join("\n");
+  };
+
+  it("passes a panel with its words on it", () => expect(drawn()).toEqual(""));
+
+  it.each<[string, (c: Canvas, panel: PageModel["regions"][number]["rect"]) => void, RegExp]>([
+    ["a panel that is not drawn", (c, p) => paint(c, { x: p.x - 1, y: p.y - 1, w: p.w + 2, h: p.h + 2 }, 255), /the image has no ink for a part of "note"/],
+    ["a panel in another grey", (c, p) => paint(c, { x: p.x + 20, y: p.y + 1, w: 20, h: p.h - 2 }, 230), /the image has no ink for a part of "note"/],
+  ])("%s stops the book", (_name, change, problem) => expect(drawn(change)).toMatch(problem));
 });

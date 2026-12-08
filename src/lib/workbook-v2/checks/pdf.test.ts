@@ -252,6 +252,20 @@ describe("the round corners in the PDF", () => {
     expect(found).toHaveLength(1);
     expect(found[0]).toMatch(problem);
   });
+
+  // The ends of each corner and the box stay where they are; only the control points of one corner move inward. The corner
+  // is then not a quarter of a circle, though its ends and its radius read the same.
+  it("stops the book for a corner whose control points do not draw a quarter of a circle", () => {
+    const page = notePage();
+    const drawn = pdfPageOf(page);
+    const at = drawn.commands.findIndex((c) => c.includes(` ${244 / 255} scn`) && c.includes(" c"));
+    expect(at).toBeGreaterThan(0);
+    const before = drawn.commands[at];
+    drawn.commands[at] = before.replace(/ l (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) c/, (_all, x1, y1, x2, y2, x3, y3) => ` l ${Number(x1) - 1} ${Number(y1) + 1} ${Number(x2) - 1} ${Number(y2) + 1} ${x3} ${y3} c`);
+    expect(drawn.commands[at]).not.toBe(before);
+    expect(checkPdf([page], reportedTexts([page]), pdfFile([drawn])).join("\n")).toMatch(/has a shape that is not a rectangle/);
+    expect(checkPdf([page], reportedTexts([page]), pdfFile([pdfPageOf(page)])).join("\n")).toBe("");
+  });
 });
 
 describe("the strokes of notation in the PDF", () => {

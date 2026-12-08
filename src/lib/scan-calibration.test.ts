@@ -762,10 +762,10 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
     expect(result.calibration.hiddenMarks ?? []).toEqual([]);
     expect(read(photo, result.calibration)).toEqual(want);
     const t = perspectiveTransform([{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }], placed)!;
-    const scale = size.width / SIZE.width;
+    // In pixels of the photo, as it was taken: a photo with more pixels is held to the same 4 px.
     const errors = boxes.flatMap(({ box: b }) => [{ x: b.x, y: b.y }, { x: b.x + b.width, y: b.y }, { x: b.x, y: b.y + b.height }, { x: b.x + b.width, y: b.y + b.height }].map((p) => {
       const truth = applyTransform(t, p), found = photoPoint(result.calibration, { width: W, height: H }, p);
-      return Math.hypot(found.x - truth.x, found.y - truth.y) / scale;
+      return Math.hypot(found.x - truth.x, found.y - truth.y);
     }));
     expect(Math.max(...errors)).toBeLessThanOrEqual(4);
   }, 40_000);

@@ -136,12 +136,12 @@ const inkName = (ink: PdfInk | undefined): string => (ink?.kind === "line" ? "a 
 /**
  * What each page must draw. A text that was not reported is a problem of `checkTexts`, and here it is not drawn. Notation
  * comes from the nodes of the model (its math ink or its flow token), never from the report: two notations can have one text.
- * A piece of a flow has the role of its flow.
+ * A piece of a flow has the role of its flow, or the role of its token when the token has one (the bold "Note:").
  */
 function wantedInk(pages: readonly PageModel[], { texts, flows, maths }: PlacedTexts): Wanted[][] {
   const reported = new Map<Ink, Wanted[]>();
   for (const { ink, drawn } of texts) reported.set(ink, [{ kind: "text", drawn, role: ink.role }]);
-  for (const { ink, pieces } of flows) reported.set(ink, pieces.map(({ token, drawn }): Wanted => (token.notation ? { kind: "math", drawn, notation: token.notation, role: ink.role, style: TEXT } : { kind: "text", drawn, role: ink.role })));
+  for (const { ink, pieces } of flows) reported.set(ink, pieces.map(({ token, drawn }): Wanted => (token.notation ? { kind: "math", drawn, notation: token.notation, role: ink.role, style: TEXT } : { kind: "text", drawn, role: token.role ?? ink.role })));
   for (const { ink, drawn } of maths) reported.set(ink, [{ kind: "math", drawn, notation: ink.notation, role: ink.role, style: DISPLAY }]);
   return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color), radius: ink.radius ?? 0 }] : ink.kind === "outline" ? [{ kind: "outline", rect: ink.rect, width: ink.width, radius: ink.radius ?? 0 }] : reported.get(ink) ?? [])));
 }

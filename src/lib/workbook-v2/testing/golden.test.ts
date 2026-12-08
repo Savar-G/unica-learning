@@ -256,6 +256,7 @@ describe("accepted changes", () => {
     ["a stale model hash", (b: GoldenBuild) => entryFor(b, 2, { modelSha256: "0".repeat(64) }), /its model hash is/],
     ["savar for a change the child sees", (b: GoldenBuild) => entryFor(b, 2, { approver: "savar" }), /accepted by cedric/],
     ["an empty reason", (b: GoldenBuild) => entryFor(b, 2, { reason: " " }), /the reason is empty/],
+    ["an entry that is pending founder review", (b: GoldenBuild) => entryFor(b, 2, { reason: "PENDING founder review. The new layout of the bar." }), /pending founder review, and nobody has accepted it yet/],
     ["an unknown approver", (b: GoldenBuild) => entryFor(b, 2, { approver: "someone" as AcceptedChange["approver"] }), /must be cedric or savar/],
   ])("fails %s", (_case, entry, why) => {
     const changed = pixelChange();

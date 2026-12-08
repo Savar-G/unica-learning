@@ -248,7 +248,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   // On the first page of a day the heading line ends before the time field.
   const heading = timeLog ? { ...frame.heading, w: TIME_FIELD.rect.x - PRINT_RULES.frame.gap - frame.heading.x } : frame.heading;
   const head = headingTexts(heading, sheet.topic.code, timeLog !== null);
-  const worked = example ? workedExample(sheet, side) : null;
+  const worked = example ? workedExample(sheet, side, onSide) : null;
   // The rectangles come from the template; the page gets its own copy of each, so that a change to the page is not a
   // change to the template that the checks judge it by.
   return ownCopy<PageModel>({

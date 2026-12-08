@@ -34,10 +34,24 @@ function hasInk({ width, height, low }: PageImage, box: Box, grey = 0): boolean 
   return false;
 }
 
-/** Whether a fill is drawn in all of its area and in its colour: a part of it, or a neighbour that shares a corner, is not enough. */
-function isFilled({ width, low }: PageImage, box: Box, grey: number): boolean {
-  for (let y = box.top; y < box.bottom; y++) for (let x = box.left; x < box.right; x++) if (low[y * width + x] !== grey) return false;
+/**
+ * Whether a fill is drawn in all of its area and in its colour: a part of it, or a neighbour that shares a corner, is not
+ * enough. `skip` holds the pixels that other ink of the region covers (the words on the panel of a note) and the round
+ * corners of a fill with a radius: those pixels are not paper of the fill's colour.
+ */
+function isFilled({ width, low }: PageImage, box: Box, grey: number, skip: (x: number, y: number) => boolean = () => false): boolean {
+  for (let y = box.top; y < box.bottom; y++) for (let x = box.left; x < box.right; x++) if (low[y * width + x] !== grey && !skip(x, y)) return false;
   return box.right > box.left && box.bottom > box.top;
+}
+
+/** The pixels that a fill does not cover with its colour: its round corners, and the ink of `over` (each rectangle one pixel larger). */
+function notOfFill(fill: Box, radius: number, over: readonly Rect[]): (x: number, y: number) => boolean {
+  const r = Math.ceil(radius * SCALE) + 1;
+  const boxes = over.map(inner).map((b) => ({ left: b.left - 1, top: b.top - 1, right: b.right + 1, bottom: b.bottom + 1 }));
+  return (x, y) => {
+    const nearX = x < fill.left + r || x >= fill.right - r, nearY = y < fill.top + r || y >= fill.bottom - r;
+    return (radius > 0 && nearX && nearY) || boxes.some((b) => x >= b.left && x < b.right && y >= b.top && y < b.bottom);
+  };
 }
 
 /** Whether a thin line has ink at each pixel of its length. It can be thinner than a pixel is wide. */
@@ -60,9 +74,12 @@ function sidesOf({ x, y, w, h }: Rect, line: number): Rect[] {
   ];
 }
 
-function isDrawn(image: PageImage, ink: Ink): boolean {
+/** `over` is the other ink of the region that stands on a fill. */
+function isDrawn(image: PageImage, ink: Ink, over: readonly Rect[] = []): boolean {
   if (ink.kind === "outline") return sidesOf(ink.rect, ink.width).every((side) => isWholeLine(image, outer(side)));
-  return ink.kind === "fill" ? isFilled(image, inner(ink.rect), INK_GREYS[ink.color]) : hasInk(image, inner(ink.rect), textGrey(ink) ?? 0);
+  if (ink.kind !== "fill") return hasInk(image, inner(ink.rect), textGrey(ink) ?? 0);
+  const box = inner(ink.rect);
+  return isFilled(image, box, INK_GREYS[ink.color], notOfFill(box, ink.radius ?? 0, over));
 }
 
 /** `open` is a page of the answer-box test, whose answer areas print with no box. */
@@ -71,7 +88,7 @@ function checkInk(image: PageImage, region: Region, open: boolean, tell: Tell): 
   const slot = tailOf(region.id);
   if (region.role === "answer" && !open && !isDrawn(image, { kind: "outline", rect: region.rect, color: "black", width: PRINT_RULES.answer.outline })) tell(`the image has no outline of ${regionName(region)}`, slot, "drawn-ink");
   for (const ink of region.ink) {
-    if (isDrawn(image, ink)) continue;
+    if (isDrawn(image, ink, region.ink.filter((other) => other !== ink && isTextLike(other)).map((other) => other.rect))) continue;
     if (ink.kind === "text") tell(`${regionName(region)} must print "${ink.text}" and the image has no ink there`, slot, "drawn-ink");
     else tell(`the image has no ink for a part of ${regionName(region)}`, slot, "drawn-ink");
   }
@@ -196,7 +213,9 @@ function textAreas(image: PageImage, page: PageModel): (grey: number, at: number
 function checkColours(image: PageImage, page: PageModel, tell: Tell): void {
   if (image.colour) tell(`the image has a colour that is not a grey, at ${points({ x: image.colour.x / SCALE, y: image.colour.y / SCALE })}`, "page", "colour");
   checkTextGreys(image, page, tell);
-  const allowed = page.regions.some(r => r.role === "graph") ? [0, PAPER_WHITE, GRAPH_GREY] : [0, PAPER_WHITE];
+  // The flat greys of the page: black, paper, the grey of a graph, and the colour of each fill that the page has (the panel of a note).
+  const fillGreys = page.regions.flatMap((r) => r.ink).flatMap((ink) => (ink.kind === "fill" ? [INK_GREYS[ink.color]] : []));
+  const allowed = [...new Set([0, PAPER_WHITE, ...(page.regions.some(r => r.role === "graph") ? [GRAPH_GREY] : []), ...fillGreys])];
   const grey = flatGrey(image, allowed, textAreas(image, page));
   if (grey) tell(`the image has the grey ${grey.grey}, which the model does not use, at ${points(grey)}`, "page", "colour");
 }
