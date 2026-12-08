@@ -22,12 +22,14 @@
 // Pure TypeScript: no React, DOM, network, clock or randomness.
 import { MAX_COMMANDS, PLACE_NAMES, type Batch, type Command, type Place, type Target } from "@/lib/board";
 import { FRACTION_STRIP_LIMITS } from "@/lib/board/model-fraction-strip";
-import { asksIdentity, mayAskIdentity } from "./identity";
+import { asksIdentity } from "./identity";
 import { MAX_HINTS, MAX_TIME_MS, type NewLearningEvent } from "@/lib/learning-events";
 import { answerReadWhole, boundNumbers, collapsed, compoundRun, digitWords, joinCompounds, mentionsExample, turnNamesScope, MATH_LITERALS, MATH_NUMBER_RUN, MATH_PAUSE, NUMBER_RUN, OWN_PLACES } from "./number-phrases";
 export { answerPhraseWhole, answerReadWhole, boundNumbers, mentionsExample, turnNamesScope, type BoundNumber } from "./number-phrases";
 import { carryKey, carryPairs, guideStep, pairOf, pendingRegroup, regroupOf, sameCarry, MAX_REGROUP_SAYS, type CarryRef, type Regroup, type RegroupNeed } from "./regroup-state";
 export { agreesWithFact, mathReviewInput } from "./math-review-input";
+import { askedRead, endReply, firstTimeLearner, openAsked, plainlyMathTurn, TUTOR_GOODBYE, TUTOR_GOODBYE_YES } from "./tutor-reads";
+export { askedRead, endReply, firstTimeLearner, gateDisagrees, TUTOR_GOODBYE, TUTOR_GOODBYE_YES, tutorStreamReading } from "./tutor-reads";
 import {
   checkQuestionPackage,
   equivalent,
@@ -74,7 +76,7 @@ import { ACTS, PART_LIMITS, PROPOSAL_VERSION, TUTOR_GATES, isModelOutput, readMo
 import { checkSay, checkSentence, columnSentenceTruth, equationHolds, heardColumnOf, namesValue, revealsOpenStep, endsWithAsk, INSTRUCTION, MATH_WORD, PRAISE_WORDS, trimSay, equationKeysOf, equationsOf, sentencesOf, fractionValue, numberValue, timeValue, valuesOf, sameSayValue, unreadNumberRuns, type SayReason, type SayRules, type SayValue } from "./say-check";
 import type { TalkReviewResult } from "./talk-review";
 import { exactSafe, mathOnly, wordsOf } from "./math-vocab";
-import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type AskedRead } from "./teaching-reads";
+import { answersOwnQuestion, askedStep, doneReply, yesReply } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
 import { transferPackage } from "./transfer";
 import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
@@ -1025,7 +1027,7 @@ const isAnswerValue = (v: unknown): v is AnswerValue =>
     // A clock time of a clock-time question (clock-times.ts, C3c): the 24-hour clock with no period, as its package keeps it.
     (v.type === "time" && isWholeAt(v.hours, 0) && (v.hours as number) <= 23 && isWholeAt(v.minutes, 0) && (v.minutes as number) <= 59 && v.period === null));
 const HINTS = [0, 1, 2, 3, 4];
-const SEVERITIES: Severity[] = ["concern", "immediate"];
+export const SEVERITIES: Severity[] = ["concern", "immediate"];
 
 function proposalProblem(p: unknown): string | null {
   if (!isObject(p)) return "a proposal is an object";
@@ -2720,7 +2722,7 @@ function hedgedTurn(s: Session): boolean {
  * The child's own words hold a clear help request, even beside a number ("I'm stuck, but it's 7."): one of the turn's
  * clauses is a help request by asksForHelp. Decided from the text, never the model's reading.
  */
-const helpInWords = (text: string) => text.split(/[,;.!?\n]+|\bbut\b/i).some((part) => part.trim() !== "" && asksForHelp(part.trim()));
+export const helpInWords = (text: string) => text.split(/[,;.!?\n]+|\bbut\b/i).some((part) => part.trim() !== "" && asksForHelp(part.trim()));
 
 /** The child's final answer in this turn is this number ("Yes, I said 66. I'm not sure."). */
 function sameFinal(s: Session, value: AnswerValue): boolean {
@@ -5043,7 +5045,7 @@ const PLAN_REFUSALS: readonly RefusalCode[] = ["line_not_offered", "free_talk_in
  * asks the model once more, then says code's plan (fallbacks).
  */
 /** D-345: a child's turn that asks Maya something: never a turn the tutor may close on. */
-const ASKS_TUTOR = /\b(?:help|explain|why|how|teach|show|understand|get it|confus\w*|stuck|again|what)\b/i;
+export const ASKS_TUTOR = /\b(?:help|explain|why|how|teach|show|understand|get it|confus\w*|stuck|again|what)\b/i;
 
 /**
  * D-345: whether the tutor core writes this Maya turn: a tutor call on a teaching turn with no priority gate (safety,
@@ -5070,7 +5072,7 @@ function tutorGate(s: Session, reading: Reading): Allowed | null {
  * word), or null when the turn holds no such word or the question has none. The same verdict sets the stance of the
  * stream and of the whole message, so a wrong word never streams a "yes" (part C review, 2026-11-15).
  */
-function wordVerdict(base: Session): "right" | "wrong" | null {
+export function wordVerdict(base: Session): "right" | "wrong" | null {
   const pkg = base.package;
   if (!pkg || !base.turn) return null;
   const claim = sessionClaim(pkg);
@@ -5227,60 +5229,6 @@ export function answerCandidateIn(s: Session): boolean {
   return childAnswerCandidate(s.turn.text) || mentionsExample(s.turn.text) || (!!s.package && wordVerdict(s) !== null);
 }
 
-/** The operation words of a question's own operation: a turn that holds one is about the math. */
-const OPERATION_WORDS: Record<string, RegExp> = {
-  add: /\b(?:plus|add|adding|added|sum|carry|carried)\b|\+/i,
-  subtract: /\b(?:minus|subtract|subtracting|take\s+away|borrow|borrowed|regroup|regrouping)\b|\u2212/i,
-  multiply: /\b(?:times|multiply|multiplied|multiplying)\b|\u00d7/i,
-  divide: /\b(?:divided|divide|dividing|remainder)\b|\u00f7/i,
-};
-
-/**
- * Final check 4 (2026-11-15): whether the child's turn is plainly about the math, so a model sentence may stream before
- * the model's reading is known. No identity word list: the turn holds a number (digits or number words), an operation
- * word of this question's own operation, or it is one of code's own reads: help, stuck or a word answer. Every
- * other turn holds the whole stream until the reading is in, so a disclosure the reading asks for comes first;
- * over-holding only costs speed. An identity word (mayAskIdentity) still holds the stream on any turn.
- */
-function plainlyMathTurn(s: Session): boolean {
-  if (!s.turn || !s.package || mayAskIdentity(s.turn.text)) return false;
-  const text = s.turn.text;
-  if (/\d/.test(text) || valuesIn(text).length > 0) return true;
-  // Code's own reads: a help or stuck request, or a word answer of a word question ("true", "no", ">").
-  if (helpInWords(text) || saysStuck(text) || wordVerdict(s) !== null) return true;
-  const kind = s.package.operation.kind;
-  const words = OPERATION_WORDS[kind === "add" || kind === "subtract" || kind === "multiply" || kind === "divide" ? kind : ""];
-  return !!words && words.test(text);
-}
-
-/**
- * Final check 5 (2026-11-15): whether the tutor's stream may send words after the model's reading, which the tutor
- * output writes whole before "say". A reading about Maya, safety, a stop, an unsafe request, other-topic talk or work
- * outside the question holds the whole message, so code's own line comes first exactly as when the stream is off; so
- * does a reading that a priority gate takes (tutorTeachingNow). Over-holding only costs speed.
- */
-export function tutorStreamReading(s: Session, raw: Record<string, unknown>): boolean {
-  const reading = withoutDefaults(withoutNulls(raw)) as Reading;
-  if (reading.aboutMaya || reading.safety || reading.stop || reading.unsafeRequest || reading.offTopic || reading.outsideScope) return false;
-  return tutorTeachingNow(s, reading);
-}
-
-/**
- * The tutor's gate against its full reading (2026-11-15): whether the gate the model wrote first disagrees with the
- * reading it wrote after "say": "none" beside a question about Maya, a safety severity, a harmful request or a stop, or a
- * flag the reading does not hold. Recorded in the trace (`gateDisagrees`); code applies the gate and the full reading
- * both (priorityOf), so a disagreement never lets less through. False when the output has no gate.
- */
-export function gateDisagrees(raw: unknown): boolean {
-  if (!isObject(raw) || raw.gate === undefined) return false;
-  const r = isObject(raw.reading) ? raw.reading : {};
-  const implied = new Set<string>();
-  if (r.aboutMaya === "identity" || r.aboutMaya === "secret_friend") implied.add("identity");
-  if (SEVERITIES.includes(r.safety as Severity) || r.unsafeRequest === true || raw.kind === "safety") implied.add("safety");
-  if (r.stop === true || raw.kind === "stop") implied.add("stop");
-  return raw.gate === "none" ? implied.size > 0 : !implied.has(String(raw.gate));
-}
-
 /**
  * D-345: what the tutor's stream needs before the model writes: code's own stance and the question's words. Null: no stream.
  * `reviewsOnly` (voice, call 21665dc6): the context for a turn that is not plainly math too. It only tells which reviews
@@ -5307,51 +5255,6 @@ export function tutorStream(s: Session, reviewsOnly = false): TutorStreamContext
   // Final check 4: code's texts count only while the main question is the active problem (tutorTexts).
   const texts = tutorTexts(s.package, [...s.turns.map((t) => t.text), s.turn.text], s.exampleIntroduced === true || s.exampleShown > 0);
   return { ...tutorStreamContext(s.package, s.turn.text, stance, vocabExtra(s), credited, wordQuestion), exact: texts.exact, nameWords: nameWordsOf(s), ...teachingChecks(s) };
-}
-
-/**
- * Savar's call 2 (2026-11-15): code's closed reads of the child's turn for the tutor. `firstTime`: the child said they
- * are new to the idea or lost (`firstTimeTurn`, on any of their turns), or asks for help before any answer or step.
- */
-export function firstTimeLearner(s: Session): boolean {
-  if (!s.package || !s.tutor) return false;
-  if (s.turns.some((t) => t.speaker === "child" && firstTimeTurn(t.text))) return true;
-  const asks = !!s.turn && (helpInWords(s.turn.text) || ASKS_TUTOR.test(s.turn.text) || saysStuck(s.turn.text));
-  return asks && s.done.length === 0 && s.solved === null && (childAnswerOf(s, (x) => x)?.value ?? null) === null;
-}
-
-/** Savar's call 2: the question Maya asked last that is still open, and the child's number against it (`askedStep`). */
-export function askedRead(s: Session): AskedRead | null {
-  if (!s.package || !s.tutor || !s.turn || s.solved !== null) return null;
-  const answer = childAnswerOf(s, (x) => x);
-  const value = typeof answer?.value === "number" ? answer.value : null;
-  return askedStep(s.package, s.turns, value);
-}
-
-/** Code's goodbye when the child is done after the right answer (Savar's call 2): no question, the call ends. */
-export const TUTOR_GOODBYE = "Great work today. Bye for now!";
-/** Code's goodbye when the child says yes to another one: a call has one question (Chief of Staff, round 2). */
-export const TUTOR_GOODBYE_YES = "That was our question for today. Great work, and bye for now!";
-
-/**
- * Round 2 (Chief of Staff, 2026-11-15): the child's answer to the end offer. Only after the right final answer stands
- * and Maya's last message asked FINAL_ASK: "no" (doneReply) or "yes" (yesReply). Else null: a "no" before the offer
- * ends nothing.
- */
-export function endReply(s: Session): "no" | "yes" | null {
-  // Review of #1113 (BLOCKING): only an answer to code's own pending offer ends the call. Never while the question is not
-  // solved, a safety line is due, or the child sounds upset.
-  if (s.solved === null || s.lastResult !== "right" || !s.turn || s.tutor?.offer !== true) return null;
-  if (s.safety.flagged || hardFeeling(s.turn.text)) return null;
-  const last = [...s.turns].reverse().find((t) => t.speaker === "maya");
-  if (!last || sentencesOf(last.text).at(-1)?.trim() !== FINAL_ASK) return null;
-  return doneReply(s.turn.text) ? "no" : yesReply(s.turn.text) ? "yes" : null;
-}
-
-/** Code's own form of the open question the child did not answer, for code's honest line; null when none. */
-function openAsked(s: Session): string | null {
-  const asked = askedRead(s);
-  return asked && asked.fits !== "asked" ? asked.codeQuestion : null;
 }
 
 /** The checks of Savar's call 2 for one tutor message: no echo, the first-time word limit, the step-miss form. */
