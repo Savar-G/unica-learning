@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import type { ReportEnrolment } from "@/lib/assessment-v2-report/planning";
 import { gradeName, withFamilyCardOperation, type Province } from "@/lib/assessment";
 import { emailConfigProblem, sendEmail } from "@/lib/email-delivery";
 import type { SendTag } from "@/lib/email-send-kinds";
@@ -27,6 +28,23 @@ import { v2Offer } from "@/lib/card-offer-server";
 
 type Fail = { ok: false; error: NextStepError; status: number };
 const fail = (error: NextStepError, status: number): Fail => ({ ok: false, error, status });
+
+/** The child's enrolment as the v2 report reads it (readV2ReportEnrolment); passed in by the routes. */
+export type ReadEnrolment = (db: SupabaseClient<Database>, owner: { parentId: string; childId: string }) => Promise<ReportEnrolment>;
+
+/**
+ * A v2 report's next step is only for a child with no workbook, saved card or plan yet, as the report reads it. Refused
+ * (409) otherwise, and a failed read stops the step (502). A v1 report keeps its stored call to action.
+ */
+async function refuseEnrolled(admin: SupabaseClient<Database>, parentId: string, report: ReportRow, readEnrolment: ReadEnrolment, step: "card" | "waitlist"): Promise<Fail | null> {
+  if (!report.v2) return null;
+  try {
+    return await readEnrolment(admin, { parentId, childId: report.child_id }) === "none" ? null : fail("invalid", 409);
+  } catch (error) {
+    console.error(`[next-step] ${step} enrolment read failed`, error instanceof Error ? error.message : String(error));
+    return fail("store_failed", 502);
+  }
+}
 
 /** The report with what the next step needs, read with the secret key for this parent only. */
 interface ReportRow {
@@ -68,23 +86,18 @@ async function load(admin: SupabaseClient<Database>, parentId: string, reportId:
     }
   }
   if (!found?.assessment || !found.child) return fail("not_found", 404);
-  // The report decides the path: a v1 report's model (card for BC, the waitlist for every other province), a v2
-  // report's purchase step (card in every province, never the waitlist).
+  // Both routes use the next step offered by this parent's report.
   if (found.cta !== cta) return fail("invalid", 409);
   return { report: found, parent };
 }
 
-/**
- * UNI-324: a finished v2 attempt this parent claimed, as the next step reads a report. Its cta is "card" only when the
- * v2 report offers Workbook 1 on a CAD card page (attemptPurchase, opensCardPage), so a "Clear" child, a check-in and a
- * US family (no USD price yet) are refused. Null for any other id. A failed read throws.
- */
+/** A finished, owned v2 attempt and the action its report offers. */
 async function v2ReportRow(admin: SupabaseClient<Database>, parentId: string, attemptId: string): Promise<ReportRow | null> {
   const offer = await v2Offer(admin, parentId, attemptId);
   if (!offer) return null;
   const { attempt, child } = offer;
   return {
-    id: attempt.id, child_id: attempt.childId, assessment_id: null, v2: true, cta: offer.card ? "card" : null,
+    id: attempt.id, child_id: attempt.childId, assessment_id: null, v2: true, cta: offer.purchase.kind === "waitlist" ? "waitlist" : offer.card ? "card" : null,
     assessment: { province: curriculumOf(child.province), grade: attempt.grade }, child: { first_name: child.firstName ?? "your child" },
   };
 }
@@ -107,7 +120,7 @@ export async function checkReportCard(parentId: string, reportId: string): Promi
  * then returns Stripe's page to save the card. Without a Stripe key, or when Stripe fails, the choice stays recorded
  * and Savar gets an alert to email a link by hand.
  */
-export async function startCard(parentId: string, reportId: string, plan: PlanId, src: ReportSrc, origin: string): Promise<CardResult | Fail> {
+export async function startCard(parentId: string, reportId: string, plan: PlanId, src: ReportSrc, origin: string, readEnrolment: ReadEnrolment): Promise<CardResult | Fail> {
   const db = adminClient();
   if (!db) return fail("store_failed", 503);
   const pause = await signupPauseState(parentId, { db });
@@ -122,14 +135,14 @@ export async function startCard(parentId: string, reportId: string, plan: PlanId
         return held;
       },
       async end() { await endCardOperation(db, token); },
-    }, () => startCardHeld(parentId, reportId, plan, src, origin));
+    }, () => startCardHeld(parentId, reportId, plan, src, origin, readEnrolment));
   } catch {
     // Keep an uncertain external result fenced until an operator reconciles it. Do not retry it here.
     return started ? { ok: true, state: "later" } : fail("store_failed", 503);
   }
 }
 
-async function startCardHeld(parentId: string, reportId: string, plan: PlanId, src: ReportSrc, origin: string): Promise<CardResult | Fail> {
+async function startCardHeld(parentId: string, reportId: string, plan: PlanId, src: ReportSrc, origin: string, readEnrolment: ReadEnrolment): Promise<CardResult | Fail> {
   const admin = adminClient();
   if (!admin) return fail("store_failed", 503);
   const loaded = await load(admin, parentId, reportId, "card");
@@ -137,6 +150,9 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   const { report, parent } = loaded;
   const option = REPORT_PLANS.find((p) => p.plan === plan);
   if (!option) return fail("invalid", 400);
+  // Before any card row or Stripe page: an enrolled child is not offered Workbook 1 again.
+  const enrolled = await refuseEnrolled(admin, parentId, report, readEnrolment, "card");
+  if (enrolled) return enrolled;
 
   // A saved card stays on the plan it was saved for, and a second card is never asked for. Stripe is the record: a
   // card saved without a visit to /thank-you is found there, before this click changes the plan. When the site cannot
@@ -219,8 +235,13 @@ export async function recordCardSaved(evidence: CardEvidence): Promise<RecordedC
   return recorded;
 }
 
-/** A parent outside BC joined the waitlist from the report. One row per child: a second click finds the first. */
-export async function joinWaitlist(parentId: string, reportId: string, origin: string): Promise<WaitlistResult | Fail> {
+/** Join from an eligible report. One row per child: a second click finds the first. */
+export async function joinWaitlist(
+  parentId: string,
+  reportId: string,
+  origin: string,
+  readEnrolment: ReadEnrolment,
+): Promise<WaitlistResult | Fail> {
   const admin = adminClient();
   if (!admin) return fail("store_failed", 503);
   const pause = await signupPauseState(parentId, { db: admin });
@@ -228,9 +249,11 @@ export async function joinWaitlist(parentId: string, reportId: string, origin: s
   const loaded = await load(admin, parentId, reportId, "waitlist");
   if ("ok" in loaded) return loaded;
   const { report, parent } = loaded;
+  const enrolled = await refuseEnrolled(admin, parentId, report, readEnrolment, "waitlist");
+  if (enrolled) return enrolled;
   const province = report.assessment!.province;
   const { data, error } = await admin.from("waitlist_joins")
-    .upsert({ parent_id: parentId, child_id: report.child_id, report_id: report.id, province }, { onConflict: "child_id", ignoreDuplicates: true })
+    .upsert({ parent_id: parentId, child_id: report.child_id, report_id: report.v2 ? null : report.id, province }, { onConflict: "child_id", ignoreDuplicates: true })
     .select("id");
   if (error) {
     console.error("[next-step] waitlist save failed", error.message);

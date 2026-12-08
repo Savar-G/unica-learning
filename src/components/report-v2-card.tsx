@@ -129,12 +129,13 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["que
 }
 
 /** `reading`: the report's status and key, for the reading events. Left out where no analytics belong (tests, previews). */
-export function PlacementReportCard({ view, notice, previewPages, reading, reportCallHref }: {
+export function PlacementReportCard({ view, notice, previewPages, reading, reportCallHref, waitlist }: {
   view: ReportCardView;
   notice?: ReactNode;
   previewPages?: readonly { href: string; title: string }[] | null;
   reading?: { status: string; reportKey?: string | null };
   reportCallHref?: string;
+  waitlist?: ReactNode;
 }) {
   const { placement, found, reach, next, included, full, question } = view;
   const booking = safeBookingUrl(BOOKING_URL);
@@ -215,7 +216,8 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
       </details>}
       <Link href="/curriculum">{reach.curriculum}</Link>
     </Section>}
-    {(next.plan || next.call || next.clearCall || next.dashboard) && <Section id={next.id} name="next" title={next.title} tone="action">
+    {(waitlist || next.plan || next.call || next.clearCall || next.dashboard) && <Section id={next.id} name="next" title={next.title} tone="action">
+      {waitlist && <div className="report-v2-waitlist">{waitlist}</div>}
       {next.plan && <div className="report-v2-next">
         <h3>{next.heading}</h3>
         <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>

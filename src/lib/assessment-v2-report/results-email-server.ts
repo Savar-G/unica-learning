@@ -9,12 +9,15 @@ import { familyZone, formatInZone } from "@/lib/family-time";
 import { childSwitchPath } from "@/lib/parent-shell";
 import { childPlanAccess } from "@/lib/plan-access";
 import { reportEventKey } from "@/lib/report-events-server";
-import { reportPath } from "@/lib/report-view";
+import { reportPath, reportReturnPath, waitlistStep } from "@/lib/report-view";
+import { curriculumOf } from "@/lib/signup";
+import { signupPauseState } from "@/lib/signup-pause-server";
 import { topicNames, type ReportState } from "@/lib/report-wording";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import { reportCardView, schoolGradeLabel } from "./card-view";
 import { supabaseV2ChildReader } from "./child-reader";
 import { buildReportPlanning, reportPlanningMode, unresolvedFloorStart } from "./planning";
+import { attemptPurchase } from "./purchase";
 import { reportPlanningData } from "./planning-data";
 import { renderResultsEmail } from "./results-email";
 import { isCurrentPlacementRange } from "@/lib/assessment-v2-attempt/live-levels";
@@ -86,6 +89,7 @@ async function prepareResults(db: DB, owner: ResultsEmailOwner, now: () => numbe
   let v2Book = false;
   let card = null;
   let strength = null;
+  let waitlist = null;
 
   if (isClearlyRushed(stored)) {
     retakeAvailable = await currentRetake(db, owner);
@@ -128,12 +132,18 @@ async function prepareResults(db: DB, owner: ResultsEmailOwner, now: () => numbe
     } : view;
     state = card.state;
     v2Book = planning.enrolment === "v2-book";
+    // The report and the join route hide the waitlist from a paused family; so does the email.
+    if (planning.enrolment === "none" && attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child).kind === "waitlist"
+      && await signupPauseState(parentId, { db }) === "open") {
+      const { email } = waitlistStep(child.firstName ?? "your child", curriculumOf(child.province));
+      waitlist = { label: email.label, href: `${origin}${reportReturnPath(attemptId, { src: "email", step: email.step })}` };
+    }
     const row = card.found.strong[0];
     if (row) strength = topicNames({ [row.id]: row.title }, { testData: false }).name(row.id);
   }
 
   const words = renderResultsEmail({ childName: child.firstName, parentName: to.firstName, state,
-    facts: { retakeAvailable: retakeAvailable === true, v2Book }, card, strength, links });
+    facts: { retakeAvailable: retakeAvailable === true, v2Book }, card, strength, links, waitlist });
   return words && {
     retakeAvailable,
     message: {

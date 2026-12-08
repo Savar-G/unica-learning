@@ -1,7 +1,5 @@
-// The purchase step of a v2 report (UNI-324): who may buy Workbook 1 from the report. A child with a start topic
-// ("placed" or "early sign") in any Canadian province or US state reaches it; a "Clear" child has no Workbook 1, so no
-// step (the team digest tells the team instead). For new tests this replaces the BC-only card path (D-053); old reports
-// keep theirs. Pure: no database, no clock. The report page and the card routes both ask this one function.
+// The Workbook 1 offer on an owned v2 report. A finished placement with a start topic can reach the
+// waitlist during launch or use the existing purchase rules. The report and its action routes share this decision.
 import type { PlacementResult, PlacementStatus } from "@/lib/assessment-v2";
 import { LEGACY_PROVINCES } from "@/lib/assessment-v2-attempt/regions";
 import { PLANS } from "@/lib/site";
@@ -27,6 +25,7 @@ export interface V2PurchaseInput {
 
 export type V2Purchase =
   | { kind: "purchase"; currency: PurchaseCurrency; monthly: number }
+  | { kind: "waitlist" }
   | { kind: "none"; reason: "clear" | "report-only" | "no-region" | "no-price" };
 
 /**
@@ -53,6 +52,9 @@ export function v2Purchase(input: V2PurchaseInput, prices: Readonly<Record<Purch
 /** The purchase step of a finished attempt: a result with no start topic reads "Clear", as the report shows it (view.ts). */
 export function attemptPurchase(attempt: { result: Pick<PlacementResult, "status" | "start">; reportOnly: boolean }, child: Pick<V2PurchaseInput, "country" | "province">): V2Purchase {
   const status = attempt.result.status !== "clear" && attempt.result.start ? attempt.result.status : "clear";
+  if (process.env.REPORT_V2_WORKBOOK_WAITLIST === "on" && status !== "clear" && !attempt.reportOnly && purchaseCurrency(child)) {
+    return { kind: "waitlist" };
+  }
   return v2Purchase({ status, reportOnly: attempt.reportOnly, country: child.country, province: child.province });
 }
 

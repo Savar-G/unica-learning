@@ -5,7 +5,7 @@ import { monitorProduct } from "@/lib/product-monitoring";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
-import type { LiveReportLevel, ReportPlanningInput, ReportPlanningStore } from "./planning";
+import type { LiveReportLevel, ReportEnrolment, ReportPlanningInput, ReportPlanningStore } from "./planning";
 import type { ReportStart, ReportTopic, Workbook1Plan } from "./workbook-plan";
 
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
@@ -70,6 +70,31 @@ async function liveReportLevels(db: SupabaseClient<Database>, bank: BankStore): 
   return levels.map((level) => ({ ...level, topics: bySnapshot.get(level.snapshotId) ?? [] }));
 }
 
+export async function readReportEnrolment(
+  db: SupabaseClient<Database>,
+  owner: { parentId: string; childId: string },
+  readPlanAccess: (owner: { parentId: string; childId: string }) => Promise<boolean>,
+): Promise<ReportEnrolment> {
+  const { parentId, childId } = owner;
+  const savedCards = () => db.from("card_setups").select("id").eq("child_id", childId)
+    .eq("parent_id", parentId).not("card_saved_at", "is", null).limit(1);
+  // Before R7 adds checkout_version, every saved setup uses the legacy path.
+  const pendingLegacy = async () => {
+    const versioned = await savedCards().or("checkout_version.is.null,checkout_version.neq.v2");
+    return versioned.error?.code === "42703" ? savedCards() : versioned;
+  };
+  const [books, card, hasPlan] = await Promise.all([
+    db.from("workbooks").select("generator").eq("child_id", childId).eq("parent_id", parentId).order("generator", { ascending: false }).limit(1),
+    pendingLegacy(),
+    readPlanAccess(owner),
+  ]);
+  if (books.error || card.error) throw new Error("v2 report plan: enrolment read");
+  if (books.data[0]?.generator === "v2") return "v2-book";
+  if (books.data.length > 0 || card.data.length > 0 || hasPlan) return "existing";
+
+  return "none";
+}
+
 export function reportPlanningData(
   db: SupabaseClient<Database>,
   bank: BankStore,
@@ -86,21 +111,8 @@ export function reportPlanningData(
   return {
     readSavedPlan: async (input) => readPlan(await saved(input)),
     async state({ childId, parentId, attemptId, result }) {
-      const savedCards = () => db.from("card_setups").select("id").eq("child_id", childId)
-        .eq("parent_id", parentId).not("card_saved_at", "is", null).limit(1);
-      // Before R7 adds checkout_version, every saved setup uses the legacy path.
-      const pendingLegacy = async () => {
-        const versioned = await savedCards().or("checkout_version.is.null,checkout_version.neq.v2");
-        return versioned.error?.code === "42703" ? savedCards() : versioned;
-      };
-      const [books, card, hasPlan] = await Promise.all([
-        db.from("workbooks").select("generator").eq("child_id", childId).eq("parent_id", parentId).order("generator", { ascending: false }).limit(1),
-        pendingLegacy(),
-        readPlanAccess({ parentId, childId }),
-      ]);
-      if (books.error || card.error) throw new Error("v2 report plan: enrolment read");
-      if (books.data[0]?.generator === "v2") return { enrolment: "v2-book", committed: null };
-      if (books.data.length > 0 || card.data.length > 0 || hasPlan) return { enrolment: "existing", committed: null };
+      const enrolment = await readReportEnrolment(db, { parentId, childId }, readPlanAccess);
+      if (enrolment !== "none") return { enrolment, committed: null };
 
       if (result.status === "clear") return { enrolment: "none", committed: null };
 

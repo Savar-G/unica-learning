@@ -9,6 +9,7 @@ interface ResultsEmailInput {
   facts: EmailFacts;
   card: Pick<ReportCardView, "placement" | "found" | "reach" | "emailHeadline" | "emailComparison" | "emailPlacementDetails"> | null;
   strength: TopicName | null;
+  waitlist?: { href: string; label: string } | null;
   links: { report: string; retake: string; dashboard: string; call: string };
 }
 
@@ -17,7 +18,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
 const textLines = (lines: readonly (string | null | undefined)[]) => lines.filter((line): line is string => Boolean(line));
 
 /** Both formats use the same lines and actions, in the approved order. */
-export function renderResultsEmail({ childName, parentName, state, facts, card, strength, links }: ResultsEmailInput) {
+export function renderResultsEmail({ childName, parentName, state, facts, card, strength, links, waitlist }: ResultsEmailInput) {
   const actions = emailActions(state, facts);
   if (!actions) return null;
 
@@ -47,6 +48,7 @@ export function renderResultsEmail({ childName, parentName, state, facts, card, 
     const item = action(key);
     return item && item.href && item.label ? [{ href: item.href, label: item.label }] : [];
   });
+  if (waitlist) buttons.push(waitlist);
   const greeting = fill("email.greeting", { parent: parentName }, { onMissing: () => {} }) ?? word("email.greetingNoName");
   const call = links.call && wordingShows("email.callLine", state, "email") ? fill("email.callLine", { callLink: links.call }) : null;
   const footer: EmailFooter = { why: fill("email.reason", { child }) ?? "", signer: "results-founders" };

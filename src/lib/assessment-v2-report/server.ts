@@ -141,6 +141,8 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   // The existing card step also respects enrolment that happened after this test finished.
   const enrolled = planning?.enrolment === "existing" || planning?.enrolment === "v2-book";
   const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
+  // A missing enrolment read cannot establish that a child needs a workbook.
+  const offer = purchase.kind === "waitlist" && planning?.enrolment !== "none" ? { kind: "none", reason: "report-only" } as const : purchase;
   const regionKnown = purchaseCurrency(child) !== null;
   let redesigned: ReportCardView | undefined;
   // A planning read that failed leaves no enrolment to go on: the card step keeps the earlier report.
@@ -166,7 +168,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
       monitorProduct("report_text_missing");
     }
   }
-  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, regionKnown, planning, card: redesigned } };
+  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase: offer, province: child.province, regionKnown, planning, card: redesigned } };
 }
 
 /**
