@@ -26,6 +26,7 @@ import { asksIdentity, mayAskIdentity } from "./identity";
 import { MAX_HINTS, MAX_TIME_MS, type NewLearningEvent } from "@/lib/learning-events";
 import { answerReadWhole, boundNumbers, collapsed, compoundRun, digitWords, joinCompounds, mentionsExample, turnNamesScope, MATH_LITERALS, MATH_NUMBER_RUN, MATH_PAUSE, NUMBER_RUN, OWN_PLACES } from "./number-phrases";
 export { answerPhraseWhole, answerReadWhole, boundNumbers, mentionsExample, turnNamesScope, type BoundNumber } from "./number-phrases";
+import { carryKey, carryPairs, guideStep, pairOf, pendingRegroup, regroupOf, sameCarry, MAX_REGROUP_SAYS, type CarryRef, type Regroup, type RegroupNeed } from "./regroup-state";
 import {
   checkQuestionPackage,
   equivalent,
@@ -66,7 +67,7 @@ import { isPartsOperation } from "@/lib/question-package-place-parts";
 import { comparisonOf, comparisonRelation, comparisonFinal, comparisonCount, comparisonSame } from "./comparison";
 import { comparisonAnswer, comparisonWords } from "../question-package-comparison";
 import { claimActs, claimAnswers, claimCommitted, claimConfirm, claimQuestionAsked, claimRead, claimResultDone, claimReveals, claimSaid, claimStepConfirmable, claimStepHeard, claimSessionPackage, claimUnclear, sessionClaim, type ClaimTurn } from "./claim";
-import { closeParts, compareEquationSaid, currentPart, evaluateSteps, evaluateTeaching, partBoards, partCovered, partEquationSaid, partIdOf, stepsBeforeLastPart, withEvaluateExample } from "./evaluate";
+import { closeParts, compareEquationSaid, currentPart, evaluateTeaching, partBoards, partCovered, partEquationSaid, partIdOf, stepsBeforeLastPart, withEvaluateExample } from "./evaluate";
 import { isSpot, spotAnswers, spotReveals, spotSessionPackage, spotStepHeard } from "./spot-error";
 import { ACTS, PART_LIMITS, PROPOSAL_VERSION, TUTOR_GATES, isModelOutput, readModelOutput, withoutDefaults, withoutNulls, type Act, type ChildAnswer, type HintLevel, type ModelOutput, type Proposal, type Reading, type Severity } from "./proposal";
 import { checkSay, checkSentence, columnSentenceTruth, equationHolds, heardColumnOf, namesValue, revealsOpenStep, endsWithAsk, INSTRUCTION, MATH_WORD, PRAISE_WORDS, trimSay, equationKeysOf, equationsOf, sentencesOf, fractionValue, numberValue, timeValue, valuesOf, sameSayValue, unreadNumberRuns, type SayReason, type SayRules, type SayValue } from "./say-check";
@@ -912,7 +913,7 @@ export function transferLearningEvent(session: Session, family: { parentId: stri
 // ---------- Steps and math ----------
 
 /** The worked steps a child does, without the result (fractions.ts: the steps Maya teaches for this question). */
-const workSteps = (pkg: OperationPackage) => teachSteps(pkg);
+export const workSteps = (pkg: OperationPackage) => teachSteps(pkg);
 
 /**
  * The child set this addition column up themselves, with no result yet ("Oh, so 2 plus 3 plus 1?", "Yes, the 1 ten. So 1
@@ -3042,55 +3043,6 @@ function finalMisses(s: Session, checked: readonly Checked[]): number {
 }
 
 // ---------- Regrouping in addition ----------
-
-/** The regroup state of a call: the columns that need it explained, and those where Maya explained it. */
-interface CarryRef { out: string; in: string }
-interface RegroupNeed extends CarryRef { at: string }
-interface Regroup {
-  due: RegroupNeed[];
-  said: CarryRef[];
-  /** How many times Maya said each carry's regroup line (#605). Missing in a saved session from before: none. */
-  times?: Record<string, number>;
-}
-
-/** The most times Maya says one carry's regroup line (#605, practice C02: the same script again and again): once, and once more when the child denies the carry. */
-const MAX_REGROUP_SAYS = 2;
-const carryKey = (c: CarryRef) => `${c.out}>${c.in}`;
-
-const sameCarry = (a: CarryRef, b: CarryRef) => a.out === b.out && a.in === b.in;
-
-/** The columns whose regroup is due and not explained yet. */
-const pendingRegroup = (r: Regroup) => r.due.filter((c) => !r.said.some((v) => sameCarry(c, v)));
-
-/** A carry may need explaining again after its destination column is complete. Keep completed work intact. */
-function guideStep(pkg: OperationPackage, done: readonly string[], regroup: Regroup): string {
-  const pending = pendingRegroup(regroup);
-  return workSteps(pkg).find((st) => !done.includes(st.id) || pending.some((c) => c.at === st.id))?.id ?? "result";
-}
-
-/** Old column-only explanation lists cannot distinguish adjacent carries. Restore their requirements conservatively. */
-function regroupOf(s: Session): Regroup {
-  if (s.regroup) return { due: s.regroup.due.map((c) => ({ ...c })), said: s.regroup.said.map((c) => ({ ...c })), times: { ...s.regroup.times } };
-  const pairs = s.package ? carryPairs(s.package) : [];
-  return { due: (s.regroupDue ?? []).flatMap((at) => pairs.filter((c) => c.out.id === at || c.in.id === at).map((c) => ({ out: c.out.id, in: c.in.id, at }))), said: [] };
-}
-
-/**
- * Each carry of an addition, as a pair of columns: the one whose sum makes the carry (`out`, "7 + 9 = 16" in the ones)
- * and the next one, which takes it (`in`, the tens). Empty for any other operation.
- */
-function carryPairs(pkg: OperationPackage): { out: Extract<WorkedStep, { kind: "add-column" }>; in: Extract<WorkedStep, { kind: "add-column" }> }[] {
-  // An evaluate question's additions are its parts' columns ("e1.ones", "e1.tens"): a carry pairs two columns of one
-  // part, never the last column of one part with the first of the next (review of #760).
-  const columns = (evaluateSteps(pkg) ?? pkg.steps).filter((st): st is Extract<WorkedStep, { kind: "add-column" }> => st.kind === "add-column");
-  const partOf = (id: string) => (id.includes(".") ? id.slice(0, id.indexOf(".")) : "");
-  return columns.slice(0, -1).flatMap((out, i) => (out.carryOut > 0 && columns[i + 1].carryIn === out.carryOut && partOf(out.id) === partOf(columns[i + 1].id) ? [{ out, in: columns[i + 1] }] : []));
-}
-
-/** Both columns of the carry the line explains, without marking an adjacent carry as explained. */
-function pairOf(pkg: OperationPackage, id: string, source: boolean): CarryRef[] {
-  return carryPairs(pkg).filter((c) => source ? c.out.id === id : c.in.id === id).map((c) => ({ out: c.out.id, in: c.in.id }));
-}
 
 /**
  * The final answer of an addition worked with every carry left out ("27 + 39" makes 56): the answer of a child who
