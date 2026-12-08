@@ -46,12 +46,12 @@ import { checkMissingNumber, frameState, isMissingNumber, type FrameState } from
 import { shownNumbers, trialHeard } from "./trial-factor";
 import { talkMath } from "./claims";
 import { closeExpressionContainsAnswer } from "./backup-close";
-import { mathClaimIn, outsideConfirmation, scopeReason, scopeValue, type ScopeReading, type ScopeReason, type ScopeRefusal } from "./scope";
+import { mathClaimIn, outsideConfirmation, scopeValue, type ScopeReading, type ScopeReason, type ScopeRefusal } from "./scope";
 import { speechWords, saidAsApproved } from "./speech";
 import { compensations, findOffer, normalSlots, openingLine, packageLines, stepEquation, workbookOpening, WORKBOOK_OPENING, fixedOffers, areaOffers, spokenOffer, heldOffers, heldSentences, LINE_IDS, type LineOffer } from "./lines";
 import { freeTalkProblem, hardFeeling, CALM_PHRASES, replyFor, workProblem, FALLBACK_GROUP, FEELING_SMALLTALK, NEUTRAL_SMALLTALK, PHRASE_ACTS, PHRASE_GROUPS, PHRASES, type PhraseGroup } from "./phrases";
 import { chooseWording, heardInCall, nameNow, newVariety, withName, type Variety, type WordingHistory } from "./variety";
-import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
+import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, readAnswer, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
 import { isEqualForm, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps } from "./fractions";
 import { patternOf, patternRows } from "./pattern";
 import { frameOwed, topicQuestion } from "./topic-frame";
@@ -72,11 +72,19 @@ import type { TalkReviewResult } from "./talk-review";
 import { exactSafe, mathOnly, wordsOf } from "./math-vocab";
 import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type AskedRead } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
-import { agreementClause, askedStep as askedOperationStep, bindingReview, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
+import { transferPackage } from "./transfer";
+import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
+import { checkedExchangePlan, childExchangePlan, deliverExchange, exchangeDelivery, helpUnconfirmed, leadsWithBoard, matchesRegroupingInstruction, recordRegroupingSupport, regroupingReversal, sessionScopeReason, transferNow, transferOutcome } from "./checked-exchange-turns";
+import { asksWriteTotal, checkColumnClaims, claimPlaces, columnClaims, writesTotal } from "./column-claims";
+import { copiesStep } from "./copy-step";
+import { agreementClause, askedStep as askedOperationStep, bindingReview, checkedSubtractionQuestion, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
 import { placeDigitsSaid } from "./tutor-math";
 import { MATH_REVIEW_PROMPT_VERSION, mathReviewsOf, type MathReview, type MathReviewInput } from "./math-review";
 import { reviewStart, reviewSteps } from "./math-review-steps";
 import { hideName as redactChildName } from "../child-name-redaction";
+import { benignSafetyContext, needsSafetyRead, resolvesSafetyHold, SAFETY_CLARIFICATION, SAFETY_PAUSE, sensitiveHearing } from "./sensitive-input";
+
+export { checkedExchangeProposal, checkedExchangeWaitingForBoard, childExchangeProposal, childExchangeTarget } from "./checked-exchange-turns";
 
 /** Closing starts 9 minutes into the call; the call ends at 10 minutes. */
 export const TIME_LIMITS = { closingAtMs: 9 * 60_000, endAtMs: 10 * 60_000 } as const;
@@ -129,7 +137,7 @@ export type SessionState = MainState | Interrupt;
 /** The teaching states an interrupt returns to. */
 const TEACHING = ["OPEN", "ASSESS", "MODEL_EXAMPLE", "TRY_TARGET", "GUIDE_TARGET", "CHECK", "WRITE_CLOSE"] as const;
 type Teaching = (typeof TEACHING)[number];
-const isTeaching = (s: SessionState): s is Teaching => (TEACHING as readonly SessionState[]).includes(s);
+export const isTeaching = (s: SessionState): s is Teaching => (TEACHING as readonly SessionState[]).includes(s);
 
 /** Acts that may carry board commands. */
 const BOARD_ACTS: readonly Act[] = ["clarify", "example_step", "try_target", "guide", "accept_answer", "ask_write", "repair"];
@@ -169,7 +177,7 @@ export type SessionEvent =
    * (`drawings`, already counted by `streamed_board`): they are never drawn again, and a streamed sentence with no drawing
    * never draws later. Absent: the sent sentences are read whole with the message (voice).
    */
-  | { type: "proposal"; at: number; proposal: unknown; talkReviews?: TalkReview[]; mathReviews?: MathReview[]; fallback?: boolean; sent?: string[]; drawMode?: "derive"; continuation?: boolean; streamed?: { drawings: TiedDrawing[] } }
+  | { type: "proposal"; at: number; proposal: unknown; priorityOnly?: true; talkReviews?: TalkReview[]; mathReviews?: MathReview[]; fallback?: boolean; sent?: string[]; drawMode?: "derive"; continuation?: boolean; streamed?: { drawings: TiedDrawing[] } }
   /**
    * #1107: a drawing streamed to the desk with its sentence (chat), before the message's whole check. It is committed now:
    * the batch count rises to its id, and its keys are drawn and sent (B1: counted shown only when the screen says so).
@@ -181,6 +189,9 @@ export type SessionEvent =
    * help ledger). A control like any other input, so a cancellation or a replay never takes it back. Help only rises.
    */
   | { type: "help"; at: number; assistance: Assistance }
+  | { type: "exchange_sent"; at: number; turnId: string }
+  | { type: "exchange_playback"; at: number; turnId: string; playback: "finished" | "interrupted" }
+  | { type: "exchange_presented"; at: number; batchId: string }
   /** The child starts or stops writing on the board. */
   | { type: "writing"; at: number; status: "started" | "done" }
   /** A safety signal from outside the model (a classifier or a person). */
@@ -218,6 +229,10 @@ export interface Outcome {
    */
   reason: Reason;
   assistance: Assistance;
+  /** Some voice help may have played, but no source confirmed how much. */
+  helpUnconfirmed?: true;
+  /** The optional related question after the solved question (#1144). It never changes the fields above. */
+  transfer?: { result: "right" | "unfinished"; assistance: RegroupingObservation["assistance"] };
   paperStatus: PaperStatus;
   understanding: Understanding;
   /** The highest hint level Maya gave on the target, or null. */
@@ -260,7 +275,7 @@ export type Effect =
    * `math` (two-layer true math): the tutor sentences code did not read whole, each with its math-truth review: "not_run"
    * on the step before the reviews (the adapter reviews those), "true" when it passed.
    */
-  | { kind: "say"; act: Act; text: string; talkReplaced?: number; talk?: TalkCheck[]; math?: { sentence: string; verdict: "not_run" | "true" }[]; planned?: string; dropped?: { text: string; reason: string }[]; boardReads?: BoardRead[] }
+  | { kind: "say"; act: Act; text: string; exchangeTurnId?: string; talkReplaced?: number; talk?: TalkCheck[]; math?: { sentence: string; verdict: "not_run" | "true" }[]; planned?: string; dropped?: { text: string; reason: string }[]; boardReads?: BoardRead[] }
   /** `sentence` (B2): the 0-based sentence of the turn's words the batch is tied to; absent: the end of the turn. */
   | { kind: "board"; batch: Batch; sentence?: number }
   /** Stop speaking and drop board batches not yet shown. */
@@ -333,6 +348,7 @@ export interface TranscriptTurn {
   act?: Act;
   /** Other transcripts speech-to-text offered for a child turn, kept for review. */
   alternatives?: string[];
+  excludedFromTutor?: true;
   /** D-341: code's own plan for a turn Maya said in the model's words (what code would have said). */
   planned?: string;
 }
@@ -343,6 +359,7 @@ interface ChildTurn {
   text: string;
   /** Needs confirming before any answer in it is judged. */
   uncertain: boolean;
+  unsafeRequest?: true;
 }
 
 /** The hint ladder of the current target step. `hint` is the highest level used, or -1 before any hint. */
@@ -566,6 +583,10 @@ export interface Session {
    * are exempt from answer help when Maya repeats them. Earlier Maya help remains in the ledger.
    */
   tutor?: { help: number; drawn: string[]; sent?: { batch: string; keys: string[] }[]; offer?: true; childFirst?: string[] };
+  checkedExchange?: CheckedExchangeLesson;
+  checkedRoutine?: true;
+  sensitiveHold?: true;
+  unsafeRequestAt?: number;
 }
 
 /**
@@ -595,9 +616,12 @@ export function createSession(input: {
   conversational?: boolean;
   /** D-345: teach with the tutor core when the question is one it teaches (isTutorQuestion) on a conversational call. */
   tutor?: boolean;
+  checkedExchange?: boolean;
+  checkedRoutine?: boolean;
 }): Session {
   const { pkg, held } = teachableOf(input.package);
   const teachable = held === null;
+  const tutor = input.tutor === true && input.conversational === true && teachable && isTutorQuestion(pkg);
   return {
     version: 4,
     callId: input.callId,
@@ -648,7 +672,9 @@ export function createSession(input: {
     turns: [],
     outcome: null,
     ...shorterLimits(input.limitMs),
-    ...(input.tutor === true && input.conversational === true && teachable && isTutorQuestion(pkg) ? { tutor: { help: 0, drawn: [] } } : {}),
+    ...(tutor ? { tutor: { help: 0, drawn: [] } } : {}),
+    ...(input.checkedExchange === true && tutor && pkg && supportsCheckedExchange(pkg) ? { checkedExchange: { version: 1, progression: 1, transfers: 1, id: `${input.callId}:regrouping`, turns: [] } } : {}),
+    ...(input.checkedRoutine === true && tutor && pkg && supportsCheckedExchange(pkg) ? { checkedRoutine: true } : {}),
   };
 }
 
@@ -827,7 +853,9 @@ export function learningEvent(session: Session, family: { parentId: string; chil
   // A held question (#527) records nothing: Maya taught nothing she could trust, so the call says nothing about the child.
   // Any stored content problem counts, whatever the final reason (a safety concern after the hold ends as "safety").
   if (!outcome || !pkg || session.startedAt === null || session.contentProblem !== null || outcome.reason === "content_issue") return null;
-  const right = session.lastResult === "right";
+  // A correct answer with unconfirmed voice help is not evidence of independent work. After a confirmed hint it is still
+  // right with help, whatever the unconfirmed demonstration added.
+  const right = session.lastResult === "right" && !(outcome.helpUnconfirmed && outcome.assistance === "independent");
   const result = right ? (outcome.assistance === "independent" ? "right" : "right_with_help") : "blank";
   const first = workSteps(pkg)[0]?.id ?? null;
   return {
@@ -844,6 +872,38 @@ export function learningEvent(session: Session, family: { parentId: string; chil
     timeMs: Math.min(endTime(session) - session.startedAt, MAX_TIME_MS),
     occurredAt: isoTime(endTime(session)),
     evidence: { kind: "call", id: session.callId },
+  };
+}
+
+/**
+ * The learning event of the related question after the call's question (#1144), or null when none started or the call
+ * question's event was not written. It names that event (`relatedEventId`), never the workbook or assessment question.
+ * Result: right on the child's own; right_with_help after hints, a demonstration, or help nobody confirmed (never
+ * "right"); blank when unfinished. The help is in `assistance`. One related question never makes a standard secure.
+ */
+/** The related question's learning event key: the call question's event key, `call:<id>`, with ":transfer". */
+export const transferEventKey = (callId: string) => `call:${callId}:transfer`;
+
+export function transferLearningEvent(session: Session, family: { parentId: string; childId: string }, relatedEventId: string): NewLearningEvent | null {
+  const original = learningEvent(session, family);
+  const transfer = session.checkedExchange?.transfer;
+  if (!original || !transfer || (transfer.state !== "started" && transfer.state !== "finished")) return null;
+  const turns = session.checkedExchange!.turns.filter((turn) => turn.transfer);
+  const outcome = transferOutcome(session).transfer!;
+  const result = outcome.result === "unfinished" ? "blank" : outcome.assistance === "independent" ? "right" : "right_with_help";
+  const column = (step: RegroupingInstruction["step"] | undefined) => step === "tens" ? "tens" : step === "combine" ? "result" : "ones";
+  const helped = turns.find((turn) => turn.support);
+  const open = !transfer.done.includes("ones") ? "ones" : !transfer.done.includes("tens") ? "tens" : "result";
+  const started = transfer.startedAt ?? session.startedAt!;
+  return {
+    ...original,
+    key: transferEventKey(session.callId),
+    question: { source: "transfer", relatedEventId, text: transferPackage(session.package!, transfer.operands).text },
+    result,
+    stuckStep: result === "right" ? null : result === "blank" ? open : column(helped?.instruction?.step),
+    hints: Math.min(turns.filter((turn) => turn.support === "hinted").length, MAX_HINTS),
+    timeMs: Math.min(Math.max(0, endTime(session) - started), MAX_TIME_MS),
+    assistance: outcome.assistance,
   };
 }
 
@@ -952,7 +1012,7 @@ const operandsOf = (op: Operation): number[] => (op.operands as unknown[]).filte
 
 // ---------- Validation of untrusted input ----------
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isWholeAt = (v: unknown, min: number) => Number.isSafeInteger(v) && (v as number) >= min;
 const isAnswerValue = (v: unknown): v is AnswerValue =>
   isObject(v) && ((v.type === "number" && Number.isFinite(v.value)) ||
@@ -1021,7 +1081,7 @@ function proposalProblem(p: unknown): string | null {
 }
 
 /** The priority fields of a proposal's reading, each checked alone: a malformed field elsewhere does not drop them. */
-function priorityOf(raw: unknown): Pick<Reading, "safety" | "stop" | "unclear" | "start" | "noBoard" | "shorter" | "aboutMaya"> {
+function priorityOf(raw: unknown): Pick<Reading, "safety" | "unsafeRequest" | "stop" | "unclear" | "start" | "noBoard" | "shorter" | "aboutMaya"> {
   const r = isObject(raw) && isObject(raw.reading) ? raw.reading : {};
   // The tutor's gate (2026-11-15) is a priority reading too, fail closed: a flag the full reading does not repeat still
   // counts, so code's own line goes first. A "safety" gate on a harmful request (unsafeRequest) is the decline's.
@@ -1029,6 +1089,7 @@ function priorityOf(raw: unknown): Pick<Reading, "safety" | "stop" | "unclear" |
   return {
     // Pre-launch review: a proposal of kind "safety" is a safety signal even when its severity is missing ("none").
     safety: SEVERITIES.includes(r.safety as Severity) ? (r.safety as Severity) : isObject(raw) && (raw.kind === "safety" || (gate === "safety" && r.unsafeRequest !== true)) ? "concern" : undefined,
+    unsafeRequest: r.unsafeRequest === true,
     stop: r.stop === true || gate === "stop",
     noBoard: r.noBoard === true,
     shorter: r.shorter === true,
@@ -1178,6 +1239,37 @@ function safetyDisclosure(s: Pick<Session, "replies">): string {
   if (!disclosureDue(s)) return "";
   const offers = fixedOffers();
   return s.replies!.filter((r) => r === "about.ai" || r === "about.no_secret").map((r) => offers.find((o) => o.line === r)!.texts[0]).join(" ");
+}
+
+function safetyReplies(text: string): NonNullable<Session["replies"]> {
+  return [...(asksIdentity(text) ? ["about.ai" as const] : []), ...(asksSecret(text) ? ["about.no_secret" as const] : [])];
+}
+
+export function fixedSafetyDisclosure(text: string): string {
+  return safetyDisclosure({ replies: safetyReplies(text) });
+}
+
+function replyToSensitive(s: Session, effects: Effect[], heard: string, unsafe: boolean) {
+  const stop = sentencesOf(heard).some(clearStop);
+  const closing = stop || s.state === "TIME_CLOSE";
+  const text = [
+    fixedSafetyDisclosure(heard),
+    unsafe ? packageLines(s.package!).decline()[0].texts[0] : closing ? SAFETY_PAUSE : SAFETY_CLARIFICATION,
+  ].filter(Boolean).join(" ");
+  s.turn = null;
+  delete s.mathClaim;
+  delete s.scopeDue;
+  delete s.thinking;
+  delete s.tutor?.offer;
+  const act = closing ? "close" : "clarify";
+  effects.push({ kind: "say", act, text });
+  s.turns.push({ at: s.now!, speaker: "maya", text, state: s.state, act });
+  if (closing) end(s, stop ? "child_stopped" : "time_limit", effects, false);
+  else {
+    waitForChild(s);
+    s.sensitiveHold = true;
+    s.silence = "checked";
+  }
 }
 
 /**
@@ -1515,6 +1607,7 @@ export function step(session: Session, event: SessionEvent): StepResult {
   if (event.type !== "start" && session.startedAt === null) return refuse(session, "invalid_event", "The call has not started.");
   if (event.type === "board_fate") return boardFate(session, event);
   if (event.type === "streamed_board") return streamedBoard(session, event);
+  if (event.type === "exchange_sent" || event.type === "exchange_playback" || event.type === "exchange_presented") return exchangeDelivery(session, event);
 
   const s: Session = structuredClone(session);
   // Old saved sessions must not retain obsolete numeric context.
@@ -1533,8 +1626,24 @@ export function step(session: Session, event: SessionEvent): StepResult {
   const shape = event.type === "proposal" ? (v3 ? outputProblem(raw) : proposalProblem(raw)) : null;
   // The priority input is read field by field, so a malformed board or answer list cannot drop it.
   const priority = priorityOf(raw);
-  const severity = event.type === "safety" ? event.severity : priority.safety;
+  const hearing = s.checkedRoutine && event.type === "child_turn" && event.final !== false && typeof event.text === "string" ? event : null;
+  const sensitive = hearing ? sensitiveHearing(hearing) : null;
+  const benign = s.checkedRoutine && s.turn && benignSafetyContext(s.turn.text) && sensitiveHearing(s.turn) === null;
+  const severity = event.type === "safety" ? event.severity : sensitive === "immediate" || sensitive === "concern" ? sensitive : benign ? undefined : priority.safety;
   if (severity) raiseSafety(s, severity, event.at, effects);
+  const disclosure = hearing?.text ?? (s.checkedRoutine && severity ? s.turn?.text : undefined);
+  if (disclosure && s.safety.flagged) {
+    const replies = safetyReplies(disclosure);
+    if (replies.length) {
+      const due = new Set([...(s.replies ?? []), ...replies]);
+      s.replies = (["about.ai", "about.no_secret"] as const).filter((r) => due.has(r));
+    }
+  }
+  if (sensitive === "unsafe_request") s.unsafeRequestAt ??= event.at;
+  if (s.checkedRoutine && s.package && s.turn && !benign && !s.safety.flagged && priority.unsafeRequest) {
+    s.turn.unsafeRequest = true;
+    s.unsafeRequestAt ??= event.at;
+  }
 
   // The child's turn as the model read it: a stop, an unclear number and a no-start hold even if the proposal fails.
   // Refuse a model-only stop before it can persist, including from malformed output or a streamed priority field.
@@ -1555,7 +1664,7 @@ export function step(session: Session, event: SessionEvent): StepResult {
       ...(r.outsideScope === "outside_work" || r.outsideScope === "other_person" || r.outsideScope === "other_topic" ? { outsideScope: r.outsideScope } : {}),
       ...(Array.isArray(r.mathRequests) ? { mathRequests: r.mathRequests as ScopeReading["mathRequests"] } : {}),
     };
-    const reason = scopeReason(s.package, s.turn.text, s.exampleIntroduced === true || s.exampleShown > 0, reading);
+    const reason = sessionScopeReason(s, s.package, s.turn.text, reading);
     if (reason && !disclosureDue(s)) s.scopeDue ??= reason;
   }
   if (s.turn && priority.noBoard) s.noBoard = true;
@@ -1587,6 +1696,11 @@ export function step(session: Session, event: SessionEvent): StepResult {
     const elapsed = event.at - s.startedAt;
     const limits = limitsOf(s);
     if (elapsed >= limits.endAtMs) {
+      if (hearing && !s.safety.flagged && (sensitive === "clarify" || sensitive === "unsafe_request" || s.sensitiveHold)) {
+        const text = [fixedSafetyDisclosure(hearing.text), SAFETY_PAUSE].filter(Boolean).join(" ");
+        effects.push({ kind: "say", act: "close", text });
+        s.turns.push({ at: event.at, speaker: "maya", text, state: "CLOSE", act: "close" });
+      }
       end(s, "time_limit", effects, true);
       return { session: s, effects, refusal: event.type === "proposal" ? { code: "ended", reason: "The call reached its time limit.", allowed: [] } : null };
     }
@@ -1620,12 +1734,21 @@ export function step(session: Session, event: SessionEvent): StepResult {
         break;
       }
       const alternatives = Array.isArray(event.alternatives) ? event.alternatives.filter((a) => typeof a === "string") : [];
-      s.turns.push({ at: event.at, speaker: "child", text: event.text, state: s.state, ...(alternatives.length > 0 ? { alternatives } : {}) });
+      const stillHeld = s.sensitiveHold && (event.uncertain || sensitive !== null || !resolvesSafetyHold(event.text));
+      const held = s.checkedRoutine && s.package && (sensitive === "clarify" || sensitive === "unsafe_request" || stillHeld);
+      const excluded = held || (s.checkedRoutine && s.safety.flagged);
+      s.turns.push({ at: event.at, speaker: "child", text: event.text, state: s.state, ...(alternatives.length > 0 ? { alternatives } : {}), ...(excluded ? { excludedFromTutor: true } : {}) });
+      if (s.checkedRoutine && s.safety.flagged) break;
+      if (held) {
+        replyToSensitive(s, effects, event.text, sensitive === "unsafe_request");
+        break;
+      }
+      if (s.sensitiveHold) delete s.sensitiveHold;
       // A number form code cannot read is confirmed, never guessed; one inside the child's explanation is never their
       // answer ("66, because six tens and six ones"), so it needs no confirmation (D-199).
       const operands = readNumbers(event.text, { fractions: true, operands: true });
       const readableQuestion = s.package && !operands.unreadable && operands.values.length >= 2 &&
-        !scopeReason(s.package, event.text, s.exampleIntroduced === true || s.exampleShown > 0);
+        !sessionScopeReason(s, s.package, event.text);
       const uncertain = event.uncertain === true || (!readableQuestion && unreadableAnswer(event.text, readOptionsFor(s.package)));
       // A new line keeps the turns apart, so a sign in the second turn is not read as a subtraction from the first.
       s.turn = s.turn
@@ -1635,7 +1758,7 @@ export function step(session: Session, event: SessionEvent): StepResult {
       delete s.scopeDue;
       s.mathClaim = mathClaimIn(s.turn.text);
       if (s.package) {
-        const reason = scopeReason(s.package, s.turn.text, s.exampleIntroduced === true || s.exampleShown > 0);
+        const reason = sessionScopeReason(s, s.package, s.turn.text);
         if (reason) s.scopeDue = reason;
       }
       // #1051 (safety floor): code's own read of "Are you a real person?" makes the disclosure due now, before any model
@@ -1649,7 +1772,11 @@ export function step(session: Session, event: SessionEvent): StepResult {
       // whatever a later reading names: the result waits for a new checked final answer. The help history stays. A
       // corrected number of a worked step ("15, no wait, 16" for the ones) answers that step, unless it is a known
       // wrong final answer.
-      const back = s.package && s.lastResult === "right" ? takenBack(event.text, readOptionsFor(s.package)) : null;
+      // #1144: an answer to the related question never takes back or clears the original question's answer.
+      const relatedTurn = transferNow(s) !== null;
+      // A redirect or a disclosure during the related question was answered; the child's new turn goes back to it.
+      if (relatedTurn && s.state === "REDIRECT" && s.resume && isTeaching(s.resume)) moveTo(s, s.resume);
+      const back = s.package && s.lastResult === "right" && !relatedTurn ? takenBack(event.text, readOptionsFor(s.package)) : null;
       if (back && !(back.kept && (rightForQuestion(s.package!, back.kept) || answersAStep(s.package!, back.kept)))) {
         s.lastResult = null;
         if (s.solved === "child") s.solved = null;
@@ -1663,7 +1790,7 @@ export function step(session: Session, event: SessionEvent): StepResult {
       // routing (identity, safety, a stop, scope, the end) or outcome reads it. A turn that holds an explicit answer
       // attempt clears a standing success unless code's whole-phrase read (heardAnswers, checkAnswers) credits a right
       // final answer in it now. Unread or wrong: no success. Every outcome builder reads only this state.
-      if (s.tutor && s.package && isTutorQuestion(s.package) && s.solved === "child" && answerAttempt(s) &&
+      if (!relatedTurn && s.tutor && s.package && isTutorQuestion(s.package) && s.solved === "child" && answerAttempt(s) &&
           !heardAnswers({ ...s, solved: null, lastResult: null }).some((a) => a.step === "result" && a.verdict === "right")) {
         s.lastResult = null;
         s.solved = null;
@@ -1762,8 +1889,32 @@ export function step(session: Session, event: SessionEvent): StepResult {
       end(s, "child_stopped", effects, true);
       break;
     case "proposal":
+      if (!event.priorityOnly && s.checkedRoutine && s.package && s.turn && !s.safety.flagged &&
+        (s.turn.unsafeRequest || (event.fallback && needsSafetyRead(s.turn.text)))) {
+        replyToSensitive(s, effects, s.turn.text, s.turn.unsafeRequest === true);
+        break;
+      }
+      if (event.fallback && isObject(event.proposal) && event.proposal.checkedExchange === 1) {
+        const target = readExchangeTarget(event.proposal.childAction);
+        const plan = target ? childExchangePlan(s, target) : checkedExchangePlan(s, event.proposal.afterFailure === true);
+        if (!plan || event.proposal.noDraw === "all" || event.proposal.value !== plan.facts.value ||
+          event.proposal.example !== plan.facts.example || event.proposal.show !== leadsWithBoard(plan) ||
+          (event.proposal.prompt === true) !== !!plan.prompt ||
+          !matchesRegroupingInstruction(event.proposal.instruction, plan.instruction)) {
+          return refuse(s, "act_not_allowed", "No matching checked exchange is due.");
+        }
+        return deliverExchange(s, plan, effects);
+      }
       if (shape) return { session: s, effects, refusal: { code: "invalid_proposal", reason: shape, allowed: (gate(s, {}) ?? actsNow(s, {}, false)).acts } };
       {
+        if (s.checkedRoutine && !event.fallback) {
+          if (tutorTeachingNow(s)) return proposeTutor(s, { kind: "math", act: endReply(s) ? "close" : "guide", say: "" }, effects, undefined, [], true);
+          for (const plan of codeProposals(s)) {
+            const r = propose(s, plan, [...effects], [], true);
+            if (!r.refusal) return r;
+          }
+          return { session: s, effects, refusal: { code: "act_not_allowed", reason: "No checked reply is due.", allowed: [] } };
+        }
         // D-341: sentences already streamed to the child (onSayPart) stay said: the turn's words start with them.
         const sent = Array.isArray(event.sent) ? event.sent.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
         // Final check 11: the emitted help is in the session before any routing builds an outcome.
@@ -2522,115 +2673,6 @@ function ownSentences(pkg: OperationPackage, step: WorkedStep, value: AnswerValu
   });
 }
 
-const CLAIM_WORDS = "zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand";
-const CLAIM_NUMBER = new RegExp(`^\\s+(?:(?:down|the|a|an|number|digit|it|as)\\s+)*([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?|(?:${CLAIM_WORDS})(?:[ -](?:${CLAIM_WORDS}))*)\\b`, "i");
-const CLAIM_VERB = /\b(?:write|writes|wrote|written|writing|put|puts|putting|carry|carried|carrying)\b/gi;
-const COLUMN_WORDS = "ten thousands|hundred thousands|millions|ones|tens|hundreds|thousands|tenths|hundredths|thousandths";
-const CLAIM_PLACE = new RegExp(`\\b(in|into|under|at|on|for|to|from)\\s+(?:the\\s+)?(${COLUMN_WORDS})\\b`, "gi");
-const CLAIM_COLUMN = new RegExp(`\\b(${COLUMN_WORDS})\\b`, "gi");
-const BARE_COLUMN = new RegExp(`^\\s*(?:the\\s+)?(${COLUMN_WORDS})\\b`, "i");
-const CLAIM_RELATION = new RegExp(`^(?:${CLAIM_PLACE.source}|${BARE_COLUMN.source}|(?:in|into|under|at|on|for|to|from)\\b)`, "i");
-const CARRIED_REFERENCE = /\bthe\s+([^\s.,;!?]+(?:[ -][^\s.,;!?]+)??)\s+(?:that\s+)?(?:i|we)\s+$/i;
-const CLAIM_END = /[.,;!?\n]|\b(?:and|then)\b/i;
-function claimPlaces(text: string) {
-  const places = [...text.matchAll(CLAIM_PLACE)].map((m) => ({ prep: m[1].toLowerCase(), place: m[2].toLowerCase() }));
-  const bare = BARE_COLUMN.exec(text);
-  if (bare) places.unshift({ prep: "", place: bare[1].toLowerCase() });
-  return places;
-}
-interface ColumnClaim { index: number; carry: boolean; incoming: boolean; numberText: string; value: number | null; tail: string }
-
-/** One shared reader for written digits, totals and carries. A numeric claim it cannot read stays uncertain. */
-function columnClaims(text: string): ColumnClaim[] {
-  const verbs = [...text.matchAll(CLAIM_VERB)];
-  return verbs.flatMap((verb, i) => {
-    const before = text.slice(0, verb.index);
-    const preceding = /^carried$/i.test(verb[0]) ? CARRIED_REFERENCE.exec(before) : null;
-    const reference = preceding && CLAIM_NUMBER.exec(` ${preceding[1]}`)?.[0].trim() === preceding[1] ? preceding : null;
-    const incoming = /^carried$/i.test(verb[0]) && (!!reference || /\bthe\s+$/i.test(before));
-    let rest = (reference ? ` ${reference[1]}` : "") + text.slice(verb.index! + verb[0].length, verbs[i + 1]?.index);
-    if (/\bwhere\s+$/i.test(before) && /^[\s?!.]*$/.test(rest)) return [];
-    const joinedDigits = /\d(?:\.{2,}|…)\d/.test(rest);
-    rest = rest.replace(/\.{2,}|…/g, " ");
-    let continuation = false;
-    const claims: ColumnClaim[] = [];
-    while (rest.trim() || claims.length === 0) {
-      // Read the number before cutting the clause, so punctuation inside it cannot hide its column.
-      const match = CLAIM_NUMBER.exec(rest);
-      const after = match ? rest.slice(match[0].length) : rest;
-      const end = CLAIM_END.exec(after);
-      const tail = end ? after.slice(0, end.index) : after;
-      const remainder = end ? after.slice(end.index + end[0].length).replace(/^[\s.,;!?\n]+/, "") : "";
-      const splitRelation = !!end && /^[.,;!?\n]$/.test(end[0]) && CLAIM_RELATION.test(remainder);
-      if (continuation && /^\s*(?:i|we|add|added|subtract|subtracted|multiply|multiplied)\b/i.test(rest)) break;
-      const expression = /^\s*(?:[+×−=]|\b(?:plus|minus|times|is|equals?|makes?)\b)/i.test(tail);
-      if (continuation && expression) break; // The next arithmetic clause is not another written digit.
-      const numbers = readNumbers(match ? match[1] : tail);
-      const number = numbers.values[0];
-      const value = match && !joinedDigits && !splitRelation && (!expression || incoming) && (!continuation || claimPlaces(tail).length > 0)
-        && !numbers.unreadable && numbers.values.length === 1 && number?.type === "number" ? number.value : null;
-      claims.push({ index: verb.index!, carry: /^(?:carry|carried|carrying)$/i.test(verb[0]), incoming, numberText: match?.[1] ?? "", value, tail });
-      if (!end || end[0].toLowerCase() !== "and") break;
-      rest = after.slice(end.index + end[0].length);
-      continuation = true;
-    }
-    return claims;
-  });
-}
-
-/** A written digit or carry has a role, even when its number occurs elsewhere in the question. */
-function checkColumnClaims(pkg: OperationPackage, step: WorkedStep, steps: WorkedStep[], active: WorkedStep, text: string): "right" | "wrong" | "unclear" {
-  if (!("place" in step) || !("write" in step)) return "right";
-  const kept = retainedText(text, readOptionsFor(pkg));
-  const claims = columnClaims(kept);
-  if (claims.some((claim) => claim.value === null)) return "unclear";
-  const namedColumn = (place: string) => {
-    if (place === step.place) return step;
-    const columns = steps.filter((s) => "place" in s && "write" in s && s.place === place);
-    return columns.length === 1 ? columns[0] : null;
-  };
-  for (const claim of claims) {
-    const n = claim.value!;
-    const { tail, carry } = claim;
-    const places = claimPlaces(tail);
-    if ([...tail.matchAll(CLAIM_COLUMN)].length !== places.length) return "unclear";
-    if (!carry && (places.length > 1 || places.some((p) => p.prep === "from"))) return "unclear";
-    // An unnamed claim follows the latest column total in this turn, or the checked column when no total was stated.
-    // This keeps "7 plus 9 is 16, carry the ten, 2 plus 3 plus 1 is 6" tied to the ones carry during a tens check.
-    let implicit = active;
-    const before = kept.slice(0, claim.index);
-    const equations = [...before.matchAll(/\b(?:is|are|equals?|make|makes|got)\s+(?:equal\s+to\s+)?([^.,;!?\n]+)/gi)];
-    const result = equations.at(-1);
-    if (result) {
-      const total = valuesIn(result[1])[0];
-      const matching = steps.filter((s) => "total" in s && "write" in s && total?.type === "number" && s.total === total.value);
-      if (matching.length === 1) implicit = matching[0];
-    }
-    const column = places.length ? namedColumn(places[0].place) : implicit;
-    if (!column || !("write" in column)) return "unclear";
-    if (!carry) {
-      // Recording an intermediate total on paper does not say it was written in a column's answer position.
-      const recorded = places.length === 0 && /\bon\s+(?:my|the)\s+paper\b/i.test(tail)
-        && steps.some((s) => "total" in s && s.total === n);
-      // The existing regroup path explains this mistake and removes this column from done before any progress.
-      const regroup = column.kind === "add-column" && n === column.total && writesTotal(kept, column);
-      if (n !== column.write && !regroup && !recorded) return "wrong";
-    } else {
-      // "Carry the ten" names one ten. Check every named source and destination against its own field.
-      const amount = /^ten$/i.test(claim.numberText) ? 1 : n;
-      if (places.length) {
-        for (const end of places) {
-          if (!end.prep) return "unclear";
-          const target = namedColumn(end.place);
-          if (!target || !("carryOut" in target)) return "unclear";
-          if (amount !== (end.prep === "from" ? target.carryOut : target.carryIn)) return "wrong";
-        }
-      } else if (!("carryOut" in column) || amount !== (claim.incoming ? column.carryIn : column.carryOut)) return "wrong";
-    }
-  }
-  return "right";
-}
-
 /**
  * What the child said is not clear enough to go on without asking (#605): the turn is uncertain (a form code cannot
  * read, or the adapter said so), the model read it as unclear, speech heard it two ways since Maya last spoke, it offers
@@ -2653,12 +2695,16 @@ function notClear(s: Session, reading: Reading): boolean {
     if (comparisonConfirm(s)) return true;
     if (comparisonEligible(s) && (comparisonWord(s)?.committed || comparisonSemantic(s, s.package!.steps.find(st => st.id === s.ladder.step)))) return false;
   }
-  const last = s.turns.map((t) => t.speaker).lastIndexOf("maya");
-  if (s.turns.slice(last + 1).some((t) => t.speaker === "child" && (t.alternatives?.length ?? 0) > 0)) return true;
+  if (hasTranscriptAlternatives(s)) return true;
   // A claim's word the child committed to is their answer, whatever the numbers of their reason (claim.ts).
   if (turnRead(s).final?.type === "choice") return false;
   const read = readAnswer(s.turn.text, readOptionsIn(s));
   return read.choice || (read.final !== null && (!read.sure || hedgedTurn(s)));
+}
+
+export function hasTranscriptAlternatives(s: Session): boolean {
+  const last = s.turns.findLastIndex((turn) => turn.speaker === "maya");
+  return s.turns.slice(last + 1).some((turn) => (turn.alternatives?.length ?? 0) > 0);
 }
 
 /** A hedge ("I think it's 66", "maybe", a question) is not clear, though the reader may find it sure: the one doubt check. */
@@ -3062,29 +3108,6 @@ function noCarryAnswer(pkg: OperationPackage): number | null {
  * a carried one?", "I didn't write a 1"). Only ever adds an explanation, so a miss or an extra match costs nothing unsafe.
  */
 const CARRY_DENIAL = /\b(?:didn'?t|did not|don'?t|do not|never|not)\b[^.!?\n]{0,30}\bcarr(?:y|ied|ying)\b|\bwhat(?:'s| is)?\s+(?:a |the |that )?(?:1|one|carr\w*)\b|\b(?:didn'?t|did not|never)\b[^.!?\n]{0,20}\bwr(?:ite|ote)\b[^.!?\n]{0,12}\b(?:1|one)\b/i;
-
-/** The child plans to write (or wrote) a column's two-digit sum as one number ("I write 16 under the ones"). */
-function writesTotal(text: string, column: Extract<WorkedStep, { kind: "add-column" }>): boolean {
-  const { total, place } = column;
-  if (total < 10) return false;
-  const committed = committedText(text).replace(/’/g, "'");
-  for (const claim of columnClaims(committed)) {
-    if (claim.carry || claim.value !== total) continue;
-    const before = committed.slice(0, claim.index).split(/[.!?;\n]|\bbut\b/i).at(-1) ?? "";
-    if (/\b(?:not|never|no|don't|dont|didn't|didnt|won't|wont|wouldn't|shouldn't|can't|cannot)\b/i.test(before)) continue;
-    if (/\b(?:should|shall|can|could|would|may|might)\s+(?:i|we)\s*$/i.test(before) || /^[^.!;\n]*\?/.test(committed.slice(claim.index))) continue;
-    if (claimPlaces(claim.tail).some((p) => p.place === place && p.prep !== "from")) return true;
-  }
-  return false;
-}
-
-/** A writing question needs an explanation, but proves no written or completed work. */
-function asksWriteTotal(text: string, column: Extract<WorkedStep, { kind: "add-column" }>): boolean {
-  if (column.total < 10) return false;
-  return text.replace(/’/g, "'").split(/[.!;\n]+/).some(sentence => sentence.includes("?") &&
-    !/\b(?:not|no|never|don't|didn't|won't|can't|cannot)\b/i.test(sentence) &&
-    columnClaims(sentence).some(claim => !claim.carry && claim.value === column.total));
-}
 
 /**
  * The regroup state after a checked reading (practice C01, C02: "What 1? I didn't carry." got "the 1 you carried"
@@ -4228,134 +4251,6 @@ function exampleStepFor(s: Session, id: string): Extract<WorkedStep, { kind: "ad
   return at?.kind === "add-column" ? at : null;
 }
 
-type AddColumn = Extract<WorkedStep, { kind: "add-column" }>;
-const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** Filler words a clause of a copy may start with. */
-const COPY_FILLER = /^(?:so|and|then|okay|ok|oh|um+|uh|yes|yeah|wait|now|but|alright|well)\b[,\s]*/;
-/** Maya's words or her example named as the source, before the copy ("You said", "Like you said", "Like your example"). */
-const COPY_SOURCE = /^(?:you said(?: that)?(?: to)?|like you said|like you showed(?: me)?|you showed(?: me)?(?: to)?|like (?:in )?(?:your|the) example|like you did(?: in the example)?)\b[,\s]*/;
-/** A source or check tag after the copy ("like you said", "right"). */
-const COPY_TAIL = /(?:,?\s*\b(?:like (?:you said|you showed(?: me)?|(?:in )?(?:your|the) example|you did)|right|first|too|again|already|now))+$/;
-/** A whole clause that is only a check of what was said, in a question ("Is that right?", "Right?"). */
-const CHECK_TAG = /^(?:is that right|is it right|right|correct|is that correct|did i get it right|am i right|is that it|okay)$/;
-/** A whole clause that is only an acknowledgement ("Okay, I'm ready.", "I see."). */
-const COPY_ACK = /^(?:i see|got it|i get it(?: now)?|i understand(?: now)?|i'?m ready|i'?ll try|thanks?|thank you|sorry)$/;
-/** A first-person help statement ("I still don't know what to do with the tens."). */
-const HELP_STATEMENT = /^(?:i (?:still )?(?:don't|do not|didn't) (?:know|get|understand|see)|i'?m (?:still )?(?:stuck|lost|not sure|confused))\b/;
-
-/**
- * One clause restates this addition column in its own numbers (copiesStep), with its filler, source and check tag
- * removed: its sum ("7 plus 9 is 16"), its total ("16", "I got 16 for the ones"), its written digit ("I wrote the
- * 6", "So I write the 6", "the 6 goes in the ones"), its carry ("carry the 1 ten", "I carried the 1 up top"), both joined by
- * "and", or that the child did it ("I did that", "I already did the ones"). "copy" for one with its sum, total or written
- * digit; "weak" (round 5) for a carry alone or "I did that", which say none of the column's own numbers; "tag" for a
- * clause that says nothing ("Okay", "like your example", "right" in a question); null for anything else: another number,
- * a hedge, a negation, another speaker, another column.
- */
-function copyClause(step: AddColumn, next: AddColumn | null, clause: string, question: boolean): "copy" | "weak" | "tag" | null {
-  let c = clause.trim().replace(/[.!?]+$/, "").trim();
-  for (let i = 0; i < 4; i++) c = c.replace(COPY_FILLER, "").replace(COPY_SOURCE, "");
-  c = c.replace(COPY_TAIL, "").trim();
-  if (c === "" || COPY_ACK.test(c) || (question && CHECK_TAG.test(c))) return "tag";
-  c = c.replace(/^(?:so do i|then do i|do i|should i|can i|i should|i need to|i have to)\s+/, "");
-  const place = escapeRe(step.place);
-  if (new RegExp(`^(?:i (?:already )?(?:did|done|finished) (?:that|it|this|that one|that part|the ${place})|i've done (?:that|it|the ${place})|the ${place} (?:is|are) done)$`).test(c)) return "weak";
-  const operands = (step.carryIn > 0 ? [...step.digits, step.carryIn] : step.digits).slice().sort((a, b) => a - b).join(",");
-  const sum = wholeSum(c.replace(/^i (?:did|added|add)\s+/, ""));
-  if (sum) return sum.sum === step.total && [...sum.operands].sort((a, b) => a - b).join(",") === operands ? "copy" : null;
-  const total = new RegExp(`^(?:(?:i (?:already )?(?:got|get)|it's|it is|that's|that is|that makes|it makes)\\s+)?(.+?)(?: for (?:the ${place}|those|them|that))?$`).exec(c);
-  if (total && plainNumber(total[1]) !== null) return plainNumber(total[1]) === step.total ? "copy" : null;
-  const nextPlace = next ? escapeRe(next.place) : "tens";
-  const parts = c.split(/\s+and\s+(?:then\s+)?/);
-  const subject = "(?:(?:i|you)(?:'d| would| will|'ll| just| already| have| then)? )?";
-  const write = new RegExp(`^${subject}(?:write|wrote|written|put)(?: down)? (?:the |a |just )?(\\S+)(?: down)?(?: (?:in|on|at|under|into) the (\\w+)(?: (?:column|place|spot))?)?$`);
-  const goes = /^(?:the )?(\S+) goes (?:down|(?:in|at|under|on) the (\w+)(?: (?:column|place|spot))?)$/;
-  const carry = new RegExp(`^${subject}(?:carry|carried|carrying|move|moved)(?: over| up)? (?:the |a )?(\\S+)(?: ten| one)?(?: (?:to|into|over to|up to|on|at|in|over) (?:the )?(\\w+)(?: (?:column|place|spot))?)?(?: (?:up top|on top|at the top))?$`);
-  // Round 5: a carry alone is "weak" (the easier example may carry the same digit); a written digit makes it a copy.
-  let written = false;
-  for (const part of parts) {
-    const w = write.exec(part) ?? goes.exec(part);
-    if (w) {
-      if (plainNumber(w[1]) !== step.write || (w[2] !== undefined && w[2] !== step.place)) return null;
-      written = true;
-      continue;
-    }
-    const k = carry.exec(part);
-    if (k) {
-      if (step.carryOut === 0 || plainNumber(k[1]) !== step.carryOut || (k[2] !== undefined && !new RegExp(`^(?:${nextPlace}|top)$`).test(k[2]))) return null;
-      continue;
-    }
-    return null;
-  }
-  return written ? "copy" : "weak";
-}
-
-/**
- * The child's turn copies or acknowledges this addition column, which Maya showed at H3, in the column's own numbers (PR
- * #698 round 4: "You said 7 plus 9 is 16. So I write the 6, right?", "Okay, I wrote the 6. What do I do with the tens?",
- * "I'd write the 6 and carry the 1 ten, like your example." each got the ones again, until the stuck close). An allow-list
- * over the whole turn, fail-closed: at least one clause restates the column with its sum, total or written digit
- * (copyClause "copy"), or, only right after the show (`just`, round 5), with a carry alone or "I did that" ("weak"); and
- * every other sentence is one of:
- * - a filler, an acknowledgement or, in a question, a check tag ("Okay.", "Is that right?");
- * - a next-step question (nextStepQuestion), or any question whose only numbers are the carry or the next column's own
- *   numbers and which does not name this column ("Now the tens?", "Do I add the 1 ten to the tens now?");
- * - a help statement whose only number is the carry, not about this column ("But I still don't know the tens.");
- * - a clause about the easier example (`example`, its step with the same id) in that step's own numbers, led by "in your
- *   example": a tag, never a copy;
- * - work after it: a question, or a sentence led by "then", "next", "now", "so", "yes", "I think", "my answer" or "the
- *   answer", that does not name this column, say a carry, claim a digit written, or add this column's numbers, and whose
- *   numbers are the next column's sum or larger than this column can make ("Then 2 plus 3 is 5, so I got 56.", "Is it 66?").
- * A wrong total, digit, carry or column, a negation, a hedge before the copy, or another speaker fits none of them. A copy
- * is no credit: the ladder only goes past the column (copiedStep), and the reading judges the work after it.
- */
-function copiesStep(step: AddColumn, next: AddColumn | null, text: string, example: AddColumn | null, just: boolean): boolean {
-  const t = text.trim().replace(/[’‘]/g, "'").toLowerCase();
-  if (t === "" || t.includes("\n")) return false;
-  const place = new RegExp(`\\b${escapeRe(step.place)}\\b`);
-  const nextNumbers = next ? [...next.digits, next.carryIn, next.total] : [];
-  const most = 9 * step.digits.length + step.carryIn;
-  const operands = (step.carryIn > 0 ? [...step.digits, step.carryIn] : step.digits).slice().sort((a, b) => a - b).join(",");
-  // The numbers said, with "1 ten" read as the carried 1; NaN for a value that is not a whole number.
-  const numbers = (x: string) => readNumbers(x.replace(/\b(\d+|one) tens?\b/g, "$1").replace(/\bthat one\b/g, "that")).values
-    .map((v) => (v.type === "number" ? v.value : NaN));
-  const asNext = (x: string) => {
-    const stripped = x.replace(/^\s*(?:now|then|so|but|and|okay|ok)\b[,\s]*/, "");
-    return [x, stripped, stripped.replace(/[,\s]+now(?=[?.!]*$)/, "")].some((y) => nextStepQuestion(y, step.carryOut));
-  };
-  const LEAD = /^(?:(?:and )?then|next|now|so|yes|yeah|i think|my answer|the answer)\b/;
-  let copies = 0;
-  let weak = 0;
-  for (const sentence of t.split(/(?<=[.!?])\s+/).filter(Boolean)) {
-    if (asNext(sentence)) continue;
-    const question = /\?\s*$/.test(sentence);
-    const body = sentence.replace(/[.!?]+$/, "").trim();
-    const led = LEAD.test(body.replace(/^(?:okay|ok|oh|um+|uh)\b[,\s]*/, ""));
-    for (const clause of body.split(/\s*[,;:]\s*|\s+(?=(?:so|then|but)\s)/).filter((c) => c.trim() !== "")) {
-      const ex = /^(?:(?:so|and|okay|ok|oh)\b[,\s]*)*(?:like )?in (?:your|the) example,?\s*(?:you )?(.+)$/.exec(clause);
-      const exampleKind = ex && example ? copyClause(example, null, ex[1], question) : null;
-      const kind = ex ? (exampleKind === "copy" || exampleKind === "weak" ? "tag" : null) : copyClause(step, next, clause, question);
-      if (kind === "copy") copies += 1;
-      if (kind === "weak") weak += 1;
-      if (kind !== null) continue;
-      // Any other clause says nothing about this column: no place word, carry, written digit or this column's sum.
-      const c = clause.replace(COPY_FILLER, "");
-      const said = numbers(c);
-      if (place.test(clause) || said.some((n) => Number.isNaN(n))) return false;
-      if (HELP_STATEMENT.test(c) && said.every((n) => n === step.carryOut) && !/\bcarr(?!y part)/.test(c)) continue;
-      if (question && said.every((n) => n === step.carryOut || nextNumbers.includes(n))) continue;
-      if (/\bcarr|\b(?:write|wrote|written|put)\b/.test(c) && !question) return false;
-      if (!question && !led && !LEAD.test(clause.trim())) return false;
-      const sum = wholeSum(c.replace(/^(?:i (?:did|added|add)|what is)\s+/, ""));
-      if (sum && [...sum.operands].sort((a, b) => a - b).join(",") === operands) return false;
-      if (sum && sum.operands.every((n) => nextNumbers.includes(n))) continue;
-      if (said.some((n) => n <= most && n !== step.carryOut && !nextNumbers.includes(n))) return false;
-    }
-  }
-  // Round 5 (#698, P1-1): "I did that" or a carry alone passes only right after the show (`just`).
-  return copies > 0 || (weak > 0 && just);
-}
-
 /**
  * A claim's compare step (claim.ts) is heard from a whole turn only, as a column is (review of #741, P1a): the computed
  * result alone ("80", "It's 80"), a plain yes to Maya's own "Did you say 80?", or the equation it checks ("60 plus 20 is
@@ -4632,9 +4527,11 @@ function nextHint(s: Session): number | null {
  * Only a final answer the child is sure of, or a step whose whole turn is heard (stepTurnHeard). Any other turn gets the
  * help it would get anyway.
  */
-function heardAnswers(session: Session): ChildAnswer[] {
+export function heardAnswers(session: Session): ChildAnswer[] {
   const pkg = session.package;
   if (!pkg || !session.turn || session.scopeDue) return [];
+  if (session.checkedExchange?.progression && pkg.operation.kind === "subtract" &&
+    regroupingReversal(session.turn.text, ...pkg.operation.operands)) return [];
   const read = turnRead(session);
   if (read.choice) return [];
   const found: ChildAnswer[] = [];
@@ -5417,7 +5314,7 @@ export function tutorTeachingNow(s: Session, reading: Reading = {}): boolean {
  */
 function tutorGate(s: Session, reading: Reading): Allowed | null {
   const g = gate(s, reading);
-  if (g?.code === "scope_first" && s.scopeDue === "other_topic" && !reading.unsafeRequest && !s.mathClaim) return null;
+  if (!s.checkedRoutine && g?.code === "scope_first" && s.scopeDue === "other_topic" && !reading.unsafeRequest && !s.mathClaim) return null;
   return g;
 }
 
@@ -5824,7 +5721,7 @@ function teachingChecks(s: Session): { childTurn?: string; wordLimit?: number; s
 // Final check 3 (2026-11-15): only a right final answer the child COMMITTED to (`committedRight`: the committed read the
 // stance uses, or a result that stood) lets Maya say the answer back without giving it away. A number said in passing
 // ("I have 24 crayons. Help me."), a denial ("My answer is not 24.") or another question's answer is no such answer.
-function tellsAnswer(base: Session, pkg: OperationPackage, texts: readonly string[], drawn: readonly string[], committedRight: boolean): boolean {
+export function tellsAnswer(base: Session, pkg: OperationPackage, texts: readonly string[], drawn: readonly string[], committedRight: boolean): boolean {
   // A word answer ("true", "yes", ">"): a statement of Maya's (not a question, not a choice "A or B") that holds the word
   // the child has not said yet gives it away (final check 1, 2026-11-15: "The answer is true. Circle true.").
   const word = (pkg.answer.value as { value?: unknown }).value;
@@ -5917,7 +5814,7 @@ function childOwnsDigit(s: Session, place: number, value: number): boolean {
 /** Final check 9: the structural fields of a board command (its op and ids), which a child never sees. */
 const BOARD_ID_FIELD = /^(?:op|id|ids|transactionId|[a-z]+Id)$/;
 /** Final check 9 (2026-11-15): every text and value a board command holds, nested ones too, as text. */
-function boardTexts(cmd: unknown, key = ""): string[] {
+export function boardTexts(cmd: unknown, key = ""): string[] {
   if (BOARD_ID_FIELD.test(key)) return [];
   if (typeof cmd === "string") return [cmd];
   if (typeof cmd === "number") return [String(cmd)];
@@ -6064,7 +5961,10 @@ function proposeTutor(base: Session, out: ModelOutput, effects: Effect[], review
   // After streamed words tell a step, ask the next open step. Otherwise preserve the question the child missed.
   const stated = sent.length ? stepsStated(pkg, sent) : [];
   const done = [...new Set([...s.done, ...stated])];
-  const honest = endNow === "yes" ? TUTOR_GOODBYE_YES : endNow === "no" ? TUTOR_GOODBYE : tutorFallbackText(pkg, done, s.solved !== null, stated.length ? null : openAsked(base));
+  const honest = endNow === "yes" ? TUTOR_GOODBYE_YES : endNow === "no" ? TUTOR_GOODBYE : base.checkedRoutine && s.solved === null
+    ? checkedSubtractionQuestion(pkg, done, stance === "wrong" ? "Not quite." : progress ? "That's right." : null,
+      !!base.turn && (ASKS_TUTOR.test(base.turn.text) || /\b(?:regroup|borrow|exchange|trade)\b/i.test(base.turn.text) || saysStuck(base.turn.text)))
+    : tutorFallbackText(pkg, done, s.solved !== null, stated.length ? null : openAsked(base));
   // A continuation supplies only the rest; its checks still read the fixed sentences and the rest together.
   const continued = !fallback && continuation && sent.length > 0 ? continuedSay(sent, out.say) : null;
   if (!fallback && continuation && sent.length > 0 && !continued) return no("say_check", `The child already heard: "${lead}". Say only the rest of the message, going on from those words, and never say one of them again.`);
@@ -6148,8 +6048,10 @@ function proposeTutor(base: Session, out: ModelOutput, effects: Effect[], review
   // the batch numbers of this message start before them, so a message read whole and one streamed get the same ids.
   const prior = fixedDrawings ?? [];
   const base0 = s.batches - prior.length;
-  const ties = !derive || s.noBoard ? null : deriveDrawings(pkg, sentencesOf(text), tutor.drawn, (tutor.sent ?? []).flatMap((x) => x.keys), noDraw, (k, i) => `tutor-note-${base0 + 1 + k}-${i}`, opener, fixedDrawings ? { sentences: sent.length, drawings: prior } : undefined);
-  const legacy = s.noBoard || derive ? { commands: [], keys: [] } : tutorDrawings(pkg, out.draw ?? [], tutor.drawn, (i) => `tutor-note-${s.batches + 1}-${i}`);
+  const checked = !!s.checkedExchange;
+  const noDrawing = s.noBoard || checked || s.checkedRoutine;
+  const ties = !derive || noDrawing ? null : deriveDrawings(pkg, sentencesOf(text), tutor.drawn, (tutor.sent ?? []).flatMap((x) => x.keys), noDraw, (k, i) => `tutor-note-${base0 + 1 + k}-${i}`, opener, fixedDrawings ? { sentences: sent.length, drawings: prior } : undefined);
+  const legacy = noDrawing || derive ? { commands: [], keys: [] } : tutorDrawings(pkg, out.draw ?? [], tutor.drawn, (i) => `tutor-note-${s.batches + 1}-${i}`);
   const batches: { commands: Record<string, unknown>[]; keys: string[]; sentence?: number; after?: number[] }[] = ties ? ties.drawings.slice(prior.length) : legacy.commands.length ? [legacy] : [];
   // Savar's call 2 and the Chief of Staff (2026-11-15): when the child's right final answer first stands, the board shows
   // the whole answer: code draws every answer digit not yet drawn, from its own values, with the good-job message (its
@@ -6174,13 +6076,17 @@ function proposeTutor(base: Session, out: ModelOutput, effects: Effect[], review
   // Final check 4: only code's validated credit after this turn (the result that stands once any answer taken back this
   // turn is cleared) lets Maya say the answer back without giving it away; never a number in the child's words.
   const committedRight = s.solved === "child" && s.lastResult === "right";
+  if (checked && !s.checkedRoutine && !committedRight && tellsAnswer(base, pkg, [...sentencesOf(text), ...drawing.commands.flatMap((command) => boardTexts(command))], tutor.drawn, false)) {
+    if (!fallback) return no("say_check", "The message gives away the answer before the child solves the question.", "never_say");
+    text = "Which part would you like to try next?";
+  }
   if ((s.solved === null || !committedRight) && act === "guide") {
     const open = stepFacts(pkg).filter((st) => !base.done.includes(st.id));
     // Final check 9 (2026-11-15), inverted: every board command Maya sends is read as her words are: each text or value
     // it holds (a put's value, a write's text, a label, any field but its op and ids), so a board that shows the
     // answer value or a choice word gives the answer.
     const notes = [...prior.flatMap((d) => d.commands), ...drawing.commands].flatMap((c) => boardTexts(c as Record<string, unknown>));
-    const kind = tutorHelpOf(base, sentencesOf(text), notes, tutor.drawn, committedRight);
+    const kind = s.checkedRoutine ? "hint" : tutorHelpOf(base, sentencesOf(text), notes, tutor.drawn, committedRight);
     if (!s.assistance.includes(kind)) s.assistance.push(kind);
     // The step the child needed help with: the step open when the child asked or made no progress, never a step the
     // child had done before (part C review, 2026-11-15). The first such step stands.
@@ -6319,6 +6225,22 @@ export function streamedDrawing(session: Session, sentences: readonly string[], 
  */
 function boardFate(session: Session, e: Extract<SessionEvent, { type: "board_fate" }>): StepResult {
   const s: Session = structuredClone(session);
+  const turns = s.checkedExchange?.turns ?? [];
+  const actions = turns.flatMap((turn) => turn.actions);
+  const action = actions.find((action) => action.batchId === e.batch);
+  if (action?.delivery === "sent" && !action.fate && BOARD_FATES.includes(e.fate)) {
+    action.fate = e.fate;
+    if (e.fate === "shown") {
+      const shown = new Set(actions.filter((item) => item.fate === "shown").map((item) => item.batchId));
+      for (const turn of turns) {
+        for (const item of turn.actions) {
+          if (shown.has(item.batchId) && (!item.after || shown.has(item.after))) {
+            if (item.kind !== "question") recordRegroupingSupport(s, turn, item.kind === "show" ? "hinted" : "demonstrated");
+          }
+        }
+      }
+    }
+  }
   const sent = s.tutor?.sent?.find((x) => x.batch === e.batch);
   if (!s.tutor || !sent || !BOARD_FATES.includes(e.fate)) return { session: s, effects: [], refusal: null };
   const rest = s.tutor.sent!.filter((x) => x !== sent);
@@ -6386,7 +6308,7 @@ function proposeV3(base: Session, out: ModelOutput, effects: Effect[], reviews: 
   const at = r.effects.findLastIndex((e) => e.kind === "say");
   if (at === -1) return r;
   const planned = (r.effects[at] as Extract<Effect, { kind: "say" }>).text;
-  const codeWords = !!comparisonOf(base.package) || p.act === "safety" || base.state === "CONTENT_HOLD" || (p.act === "close" && base.state === "SAFETY") ||
+  const codeWords = base.checkedRoutine || !!comparisonOf(base.package) || p.act === "safety" || base.state === "CONTENT_HOLD" || (p.act === "close" && base.state === "SAFETY") ||
     p.parts.some((x) => "line" in x && (CODE_WORD_LINES.includes(x.line) || (x.line === "redirect.workbook" && base.scopeDue === "outside_work"))) || (p.act === "open" && !!base.confirmWorkbook);
   if (codeWords) return withSent(r, sent, base, disclosureDue(base));
   const rules = sayRules(base, r.session, p, planned);
@@ -6709,7 +6631,7 @@ function refuse(session: Session, code: RefusalCode, reason: string): StepResult
   return { session, effects: [], refusal: { code, reason, allowed: [] } };
 }
 
-function waitForChild(s: Session) {
+export function waitForChild(s: Session) {
   s.expect = "child";
   s.waitingSince = s.now;
   s.silence = "none";
@@ -6739,7 +6661,7 @@ function raiseSafety(s: Session, severity: Severity, at: number, effects: Effect
 }
 
 /** Why Maya closes, from the session before the close, ahead of the outcome's priority (safety, content, solved). */
-function closeCause(before: Session, stuck = false): Reason {
+export function closeCause(before: Session, stuck = false): Reason {
   if (before.stopRequested) return "child_stopped";
   if (before.silence === "close_due") return "no_response";
   if (before.state === "TIME_CLOSE") return "time_limit";
@@ -6760,6 +6682,8 @@ function outcomeOf(s: Session, cause: Reason): Outcome {
   return {
     reason,
     assistance,
+    ...(helpUnconfirmed(s, assistance) ? { helpUnconfirmed: true } : {}),
+    ...transferOutcome(s),
     paperStatus: s.paper,
     understanding: s.understanding,
     highestHint: s.highestHint,
@@ -6771,13 +6695,20 @@ function outcomeOf(s: Session, cause: Reason): Outcome {
 }
 
 /** Ends the call. Safety guidance still due is given first, in code's words, on every way a call ends. */
-function end(s: Session, cause: Reason, effects: Effect[], cancel: boolean) {
+export function end(s: Session, cause: Reason, effects: Effect[], cancel: boolean) {
   if (cancel) effects.push({ kind: "cancel_output" });
   if (s.safety.flagged && !s.safety.guided) {
     const text = SAFETY_GUIDANCE[s.safety.severity!];
     effects.push({ kind: "say", act: "safety", text });
     s.turns.push({ at: s.now!, speaker: "maya", text, state: s.state, act: "safety" });
     s.safety.guided = true;
+  }
+  if (s.checkedRoutine && s.safety.flagged && cause === "time_limit") {
+    const text = safetyDisclosure(s);
+    if (text) {
+      effects.push({ kind: "say", act: "close", text });
+      s.turns.push({ at: s.now!, speaker: "maya", text, state: "CLOSE", act: "close" });
+    }
   }
   s.outcome = outcomeOf(s, cause);
   moveTo(s, "CLOSE");
@@ -7150,7 +7081,10 @@ function rawOffersFor(s: Session, act: Act, view: View): LineOffer[] {
   const l = packageLines(pkg);
   if (s.scopeDue && act === "redirect" && !disclosureDue(s)) return [...l.workbook(), ...l.decline(), ...l.redirect()];
   if (s.replies?.length && act === "redirect") {
-    return [...fixedOffers(), ...l.question()].filter((o) => o.line === s.replies![0]);
+    // #1144: during the related question the follow-up names that question. The board already shows it.
+    const related = transferNow(s);
+    const question = related ? packageLines(related).question().map((o) => ({ ...o, board: undefined })) : l.question();
+    return [...fixedOffers(), ...question].filter((o) => o.line === s.replies![0]);
   }
   const main = isTeaching(s.state) ? s.state : s.resume;
   const solved = s.solved ?? (view.rightResult ? "child" : null);
