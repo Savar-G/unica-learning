@@ -67,6 +67,7 @@ const v2 = vi.hoisted(() => ({ attempts: [] as import("@/lib/assessment-v2-attem
 vi.mock("@/lib/assessment-v2-attempt/account-state-server", async () => {
   const { foldV2States } = await import("@/lib/assessment-v2-attempt/account-state");
   return {
+    prefetchV2ChildAttempts: async () => v2.attempts,
     accountTestStates: async (_parent: string, childIds: readonly string[], v1: ReadonlyMap<string, import("@/lib/assessment").StartState>) =>
       foldV2States(childIds, v1, v2.attempts, Date.now(), { resumable: v2.resumable }),
   };

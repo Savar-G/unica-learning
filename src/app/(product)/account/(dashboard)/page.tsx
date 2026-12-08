@@ -10,7 +10,7 @@ import { gradeLabel } from "@/lib/assessment/grades";
 import type { StartState } from "@/lib/assessment";
 import { stateFor } from "@/lib/test-attempt";
 import { parentStartStates } from "@/lib/test-attempt-server";
-import { accountTestStates } from "@/lib/assessment-v2-attempt/account-state-server";
+import { accountTestStates, prefetchV2ChildAttempts } from "@/lib/assessment-v2-attempt/account-state-server";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { isPhone } from "@/lib/account-server";
 import { reportPath } from "@/lib/report-view";
@@ -58,20 +58,17 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   const dashboard = await parentDashboard();
   const addressed = typeof query.child === "string" ? query.child : null;
   const opening = dashboard && pickChild(dashboard.children, addressed, dashboard.remembered);
-  const [{ data: parent }, { data: kids }, v1States, { data: reports }, { data: cards }] = await Promise.all([
-    db.from("parents").select("name, email, postal, time_zone").maybeSingle(),
+  const [{ data: kids }, v1States, { data: reports }, v2Prefetched] = await Promise.all([
     db.from("children").select(`id, created_at, first_name, grade, province, country, subdivision, ${LEARNING_COLUMNS}`).order("created_at").order("id"),
     // Start, continue, start again after 24 hours, or wait 30 days after a completed test (#72).
     parentStartStates(parentUser),
     // Reports (#65), oldest first, each with the time its test finished.
     db.from("reports").select("id, child_id, adaptive_version:model->level->adaptiveVersion, assessment:assessments(completed_at)").order("created_at"),
-    // A saved card opens the plan page, where the parent can see or cancel the plan.
-    db.from("card_setups").select("card_saved_at"),
+    prefetchV2ChildAttempts(parentUser),
   ]);
-  if (!parent) redirect("/account/finish");
   // UNI-333: each child's own v2 attempts join the v1 states, so after the cut-over an open v2 test says Continue, a
   // completed one starts the 30-day wait with its report, and Start test never opens a second v2 attempt.
-  const { states, v2Reports } = await accountTestStates(parentUser, (kids ?? []).map((c) => c.id), v1States);
+  const { states, v2Reports } = await accountTestStates(parentUser, (kids ?? []).map((c) => c.id), v1States, undefined, v2Prefetched);
   // While a child waits for the next test, the link opens the report of the test just done (none while it is built).
   // In every other state it opens the child's newest report, v1 or v2, by when its test finished.
   const testReport = new Map((reports ?? []).map((r) => [`${r.child_id}@${Date.parse(r.assessment?.completed_at ?? "")}`, reportPath(r.id)]));
@@ -83,6 +80,12 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
     v1CompletedAt: newestV1.get(opening.id)?.at,
   });
   if (report) redirect(report);
+  const [{ data: parent }, { data: cards }] = await Promise.all([
+    db.from("parents").select("name, email, postal, time_zone").maybeSingle(),
+    // A saved card opens the plan page, where the parent can see or cancel the plan.
+    db.from("card_setups").select("card_saved_at"),
+  ]);
+  if (!parent) redirect("/account/finish");
   const newestReport = (id: string) => {
     const v1 = newestV1.get(id);
     const v2 = v2Reports.get(id);

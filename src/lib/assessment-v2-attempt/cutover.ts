@@ -1,4 +1,4 @@
-// The cut-over to the Assessment v2 test (UNI-333, D-351). Only an exact `on` (switch.ts) sends new tests to v2: a
+// The cut-over to the Assessment v2 test (UNI-333, D-352). Only an exact `on` (switch.ts) sends new tests to v2: a
 // signed-out visitor's /start opens the v2 test (/start/test) instead of the v1 signup, and a signed-in parent's
 // "Start test" (/account/test/<child>) starts or resumes the child's own v2 attempt. Unset, `test-only` and `off` change
 // nothing here: every family stays on the v1 test, and test families and admins reach v2 only at its own pages
@@ -61,7 +61,7 @@ export interface ParentTestInput {
   /** The family's own v2 attempts of the child (account-state-server.ts); throws when they cannot be read. */
   v2Attempts: () => Promise<V2ChildAttempt[]>;
   gate: () => Promise<AssessmentV2Access>;
-  deps: () => ParentStartV2Deps | null;
+  deps: () => ParentStartV2Deps | null | Promise<ParentStartV2Deps | null>;
   start?: typeof startParentAttemptV2;
   now?: number;
 }
@@ -100,7 +100,7 @@ export async function parentTestTarget(input: ParentTestInput): Promise<string |
   if (v1State && !opensNewTest(merged?.state ?? v1State)) return null;
   if (!(await gateOpen())) return null;
   if (!v1State) throw new Error("assessment v2 cut-over: the child's v1 tests cannot be read");
-  const deps = input.deps();
+  const deps = await input.deps();
   if (!deps) throw new Error("assessment v2 cut-over: the secret key is not set");
   const started = await (input.start ?? startParentAttemptV2)({ parentId: input.parentId, childId: input.childId, ...deps });
   if (!started.ok) throw new Error(`assessment v2 cut-over: ${started.code}`);
