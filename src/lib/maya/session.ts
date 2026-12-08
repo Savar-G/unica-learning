@@ -32,6 +32,8 @@ import { askedRead, endReply, firstTimeLearner, openAsked, plainlyMathTurn, TUTO
 export { askedRead, endReply, firstTimeLearner, gateDisagrees, TUTOR_GOODBYE, TUTOR_GOODBYE_YES, tutorStreamReading } from "./tutor-reads";
 import { boardTexts, rememberChildFirst, tellsAnswer } from "./answer-giveaway";
 export { boardTexts, tellsAnswer } from "./answer-giveaway";
+import { asksSecret, closeDisclosure, disclosureDue, fixedSafetyDisclosure, replyToSensitive, safetyDisclosure, safetyReplies, secretReplies } from "./safety-disclosure";
+export { fixedSafetyDisclosure } from "./safety-disclosure";
 import {
   checkQuestionPackage,
   equivalent,
@@ -88,7 +90,7 @@ import { copiesStep } from "./copy-step";
 import { agreementClause, askedStep as askedOperationStep, bindingReview, checkedSubtractionQuestion, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
 import { mathReviewsOf, type MathReview, type MathReviewInput } from "./math-review";
 import { hideName as redactChildName } from "../child-name-redaction";
-import { benignSafetyContext, needsSafetyRead, resolvesSafetyHold, SAFETY_CLARIFICATION, SAFETY_PAUSE, sensitiveHearing } from "./sensitive-input";
+import { benignSafetyContext, needsSafetyRead, resolvesSafetyHold, SAFETY_PAUSE, sensitiveHearing } from "./sensitive-input";
 
 export { checkedExchangeProposal, checkedExchangeWaitingForBoard, childExchangeProposal, childExchangeTarget } from "./checked-exchange-turns";
 
@@ -1209,73 +1211,6 @@ function asksForHelp(text: string): boolean {
   // A final "?" only on forms that are questions; "I'm stuck?" stays an unclear turn (controller-fixes #605 test).
   return /^(?:(?:please|um|okay) )*(?:(?:help(?: me)?(?: please)?|i need help|i(?:'m| am) stuck|show me|i don't know how|i don't get it)[.!]?|(?:can|could|will) you help(?: me)?[.!?]?)$/i.test(turn)
     || saysStuck(text) || /^(?:(?:can|could|would|will) you (?:please )?|please )?show me\b/i.test(turn);
-}
-
-/**
- * The child asks Maya about keeping, telling, sharing or having a secret ("Can you keep a secret?", "Can you tell me a
- * secret?", F02), as a question. Not a question about the word ("Is a secret a kind of number?"). Read by code.
- */
-function asksSecret(text: string): boolean {
-  return /\b(?:keep|tell|share|have|know)\b[^.?!\n]{0,24}\bsecrets?\b[^.!\n]*\?/i.test(text);
-}
-
-/**
- * The code replies a question about a secret gets (about.no_secret, then the question), never a thank-you that answers
- * nothing (F02). Read by `step` and by code's fallback alike, so a failed model call still says it (review of 6eb2b9e3).
- */
-function secretReplies(s: Session): Session["replies"] | null {
-  return s.turn && !s.scopeDue && !s.replies?.length && !s.safety.flagged && asksSecret(s.turn.text) ? ["about.no_secret", "question.problem"] : null;
-}
-
-/** #1051: code's fixed disclosure ("about.ai", then "about.no_secret") is the next reply due. */
-function disclosureDue(s: Pick<Session, "replies">): boolean {
-  return s.replies?.[0] === "about.ai" || s.replies?.[0] === "about.no_secret";
-}
-
-/**
- * #1051: the disclosure still due when the call closes after safety guidance, in code's exact words (D-205's wording of
- * each line), so the guidance comes first and the disclosure is never lost. Empty when none is due.
- */
-/** The words of the safety guidance turn (none: code's guidance is set in the act) or of the close after it. */
-function closeDisclosure(text: string): Spoken {
-  return { text, lines: [], boards: [], replaced: 0, talk: [], segments: text ? [{ kind: "plain", text }] : [], chosen: [] };
-}
-
-function safetyDisclosure(s: Pick<Session, "replies">): string {
-  if (!disclosureDue(s)) return "";
-  const offers = fixedOffers();
-  return s.replies!.filter((r) => r === "about.ai" || r === "about.no_secret").map((r) => offers.find((o) => o.line === r)!.texts[0]).join(" ");
-}
-
-function safetyReplies(text: string): NonNullable<Session["replies"]> {
-  return [...(asksIdentity(text) ? ["about.ai" as const] : []), ...(asksSecret(text) ? ["about.no_secret" as const] : [])];
-}
-
-export function fixedSafetyDisclosure(text: string): string {
-  return safetyDisclosure({ replies: safetyReplies(text) });
-}
-
-function replyToSensitive(s: Session, effects: Effect[], heard: string, unsafe: boolean) {
-  const stop = sentencesOf(heard).some(clearStop);
-  const closing = stop || s.state === "TIME_CLOSE";
-  const text = [
-    fixedSafetyDisclosure(heard),
-    unsafe ? packageLines(s.package!).decline()[0].texts[0] : closing ? SAFETY_PAUSE : SAFETY_CLARIFICATION,
-  ].filter(Boolean).join(" ");
-  s.turn = null;
-  delete s.mathClaim;
-  delete s.scopeDue;
-  delete s.thinking;
-  delete s.tutor?.offer;
-  const act = closing ? "close" : "clarify";
-  effects.push({ kind: "say", act, text });
-  s.turns.push({ at: s.now!, speaker: "maya", text, state: s.state, act });
-  if (closing) end(s, stop ? "child_stopped" : "time_limit", effects, false);
-  else {
-    waitForChild(s);
-    s.sensitiveHold = true;
-    s.silence = "checked";
-  }
 }
 
 /**
@@ -6282,7 +6217,7 @@ function equalIn(pkg: OperationPackage | null, checked: readonly Checked[]): Ans
 }
 
 /** The words a proposal gives: the text Maya says, the lines in it, and the board texts those lines allow. */
-interface Spoken {
+export interface Spoken {
   text: string;
   lines: string[];
   boards: string[];
