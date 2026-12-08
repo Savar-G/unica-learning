@@ -127,6 +127,13 @@ describe("markAnswerV2: systems of equations", () => {
     expect(markAnswerV2(["-2", "1/0"], answer).ok).toBe(false);
   });
 
+  it("normalizes signed bottoms and leading zeros, and refuses a zero bottom", () => {
+    const answer = key("solution_pair", ["-1/3", "1"]);
+    expect(markAnswerV2(["1/-3", "01/01"], answer)).toMatchObject({ ok: true, right: true, normalized: ["-1/3", "1"] });
+    expect(markAnswerV2(["-1/-3", "003"], answer)).toMatchObject({ ok: true, right: false, normalized: ["1/3", "3"] });
+    expect(markAnswerV2(["1/-0", "1"], answer).ok).toBe(false);
+  });
+
   it("requires and marks all three coordinates", () => {
     const answer = key("solution_triple", ["1", "2", "3"]);
     expect(markAnswerV2(["1", "2", "3"], answer)).toMatchObject({ ok: true, right: true });
@@ -140,6 +147,24 @@ describe("markAnswerV2: algebraic expressions", () => {
     const answer = key("collected_polynomial", ["3x^2+2x"]);
     expect(markAnswerV2(["2x+3x^2"], answer)).toMatchObject({ ok: true, right: true });
     expect(markAnswerV2(["x^2+2x^2+2x"], answer)).toMatchObject({ ok: true, right: false });
+  });
+
+  it("credits a collected answer with decimal coefficients", () => {
+    const answer = key("collected_polynomial", ["1/2x+1"]);
+    expect(markAnswerV2(["0.5x+1"], answer)).toMatchObject({ ok: true, right: true, normalized: ["0.5x+1"] });
+    expect(markAnswerV2(["0.25x+0.25x+1"], answer)).toMatchObject({ ok: true, right: false });
+    expect(markAnswerV2(["1.2.3x+1"], answer)).toMatchObject({ ok: true, right: false });
+  });
+
+  it("refuses an expression with an unpaired surrogate", () => {
+    expect(markAnswerV2(["0.5x+1\uD800"], key("collected_polynomial", ["1/2x+1"]))).toMatchObject({ ok: false });
+    expect(markAnswerV2(["2(x+1)\uDC00"], key("complete_factorization", ["2(x+1)"]))).toMatchObject({ ok: false });
+  });
+
+  it("marks an unreduced factor wrong and keeps equivalent factor orders right", () => {
+    const answer = key("complete_factorization", ["2(x+1)"]);
+    expect(markAnswerV2(["2(x+2/2)"], answer)).toMatchObject({ ok: true, right: false });
+    expect(markAnswerV2(["2(1+x)"], answer)).toMatchObject({ ok: true, right: true });
   });
 
   it("accepts reordered factors and requires a factorization", () => {
