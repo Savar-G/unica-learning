@@ -136,6 +136,32 @@ export function NextBookApproval(props: { runId: string; revision: number; workb
   </>;
 }
 
+/**
+ * UNI-408: "Approve" on a v2 book's draft. The v2 book job stores the book as a draft with its PDF and no run, so it
+ * has no run page to approve it on. One confirm; the server checks again that it is a v2 draft and answers why not.
+ */
+export function ApproveV2Book({ workbookId, number, child }: { workbookId: string; number: number; child: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function approve() {
+    if (busy || !window.confirm(`Approve ${child}'s workbook ${number} for print? Check the PDF first: after approval it can be printed and shipped.`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { status, result } = await post(`/api/admin/workbooks/${workbookId}/approve`, {});
+      if (!result) { setError(status === 404 ? "This workbook is unavailable or your admin access has ended." : LOST); return; }
+      if (result.ok) { router.refresh(); return; }
+      setError(typeof result.reason === "string" ? `Not approved: ${result.reason}.` : "The database is unavailable. Try again later.");
+    } catch { setError(LOST); }
+    finally { setBusy(false); }
+  }
+  return <>
+    <button type="button" className="btn adm-btn" onClick={approve} disabled={busy}>{busy ? "Approving..." : "Approve for print"}</button>
+    {error && <p role="alert" className="adm-note adm-wb-full">{error}</p>}
+  </>;
+}
+
 const MARK = {
   printed: { label: "Mark printed", busy: "Saving...", confirm: (n: number) => `Mark workbook ${n} printed? After this, the workbook cannot change.` },
   shipped: { label: "Mark shipped", busy: "Saving...", confirm: (n: number) => `Mark workbook ${n} shipped? The family sees it in their account, but their desk opens it only after you save its delivery receipt.` },

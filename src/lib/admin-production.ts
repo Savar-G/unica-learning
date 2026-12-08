@@ -205,6 +205,13 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
   return out;
 }
 
+/**
+ * UNI-408: the book is a v2 book's draft. The v2 book job stores it as a draft with its PDF and no run, so it is approved
+ * on its own workbook page, not on a run page, and it was never "taken back to draft".
+ */
+export const isV2Draft = (book: Pick<Book, "stage" | "run" | "workbook">): boolean => book.stage === "review" && !book.run && book.workbook?.generator === "v2";
+export const V2_DRAFT_LINE = "The v2 book is ready: check its PDF and approve it for print.";
+
 /** The stage tracker: each stage's count of real families' books, its first faces, and whether it needs the team. */
 export function stageCounts(books: readonly Book[]): { stage: Stage; count: number; faces: Book[]; needsYou: boolean }[] {
   return STAGES.map((stage) => {

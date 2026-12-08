@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DraftRendering, StoredWorkbook } from "@/lib/stored-workbook";
 import { frozenPrintedBook } from "@/lib/printed-book.fixture";
-import { approveDraft, markWorkbook, type DraftForApproval } from "@/lib/workbook-ship";
+import { approveDraft, approveV2Draft, markWorkbook, type DraftForApproval } from "@/lib/workbook-ship";
 import { memoryShipStore } from "@/lib/workbook-ship-memory";
 import { memoryWorkbookStore } from "@/lib/workbook-store-memory";
 
@@ -42,8 +42,22 @@ function sound(o: { draftId?: string; runId?: string; number?: number; prefix?: 
 
 function setup(...drafts: DraftForApproval[]) {
   const workbooks = memoryWorkbookStore({ children: [{ id: CHILD, parentId: PARENT }], now: () => new Date(NOW) });
-  const ship = memoryShipStore({ workbooks, drafts: new Map(drafts.map((d) => [d.runId, d])), now: () => new Date(NOW) });
-  return { workbooks, ship };
+  const v2Books = new Set<string>();
+  const ship = memoryShipStore({ workbooks, drafts: new Map(drafts.map((d) => [d.runId, d])), now: () => new Date(NOW), v2Books });
+  return { workbooks, ship, v2Books };
+}
+
+const V2 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+/** UNI-408: a v2 book as the v2 book job stores it: a draft with its PDF, no workbook run. */
+async function v2Draft(o: { id?: string; number?: number; pdf?: boolean } = {}) {
+  const s = setup();
+  const id = o.id ?? V2;
+  const book = frozenPrintedBook({ workbookId: id, childId: CHILD, parentId: PARENT, number: o.number ?? 1, qrTokens: [1, 2, 3].map((n) => `v2-page-token-${n}`.padEnd(20, "x")) });
+  const pdfPath = o.pdf === false ? null : `${PARENT}/${id}/workbook.pdf`;
+  expect(await s.workbooks.write({ ...book, pdfPath, pdfSha256: null, printManifest: null, printedRevision: null })).toEqual({ status: "written", workbookId: id });
+  s.v2Books.add(id);
+  return s;
 }
 
 describe("approval", () => {
@@ -144,5 +158,47 @@ describe("printed and shipped", () => {
     expect(await printed.addRevision(RUN)).toEqual({ status: "refused", reason: `workbook ${DRAFT} is printed: it cannot change` });
     await markWorkbook(printed, { workbookId: DRAFT, to: "shipped", actor: ADMIN });
     expect((await printed.addRevision(RUN)).status).toBe("refused");
+  });
+});
+
+describe("a v2 draft (UNI-408)", () => {
+  it("is approved, then printed, shipped and ready for its delivery receipt, with the same audit entries as a v1 book", async () => {
+    const { workbooks, ship } = await v2Draft();
+    expect(await approveV2Draft(ship, { workbookId: V2, actor: ADMIN })).toEqual({ status: "approved", workbookId: V2, at: NOW });
+    expect(await workbooks.workbook(V2)).toMatchObject({ status: "approved", approvedAt: NOW });
+    expect(await markWorkbook(ship, { workbookId: V2, to: "printed", actor: ADMIN })).toEqual({ status: "marked", to: "printed", at: NOW, firstShipped: false });
+    expect(await markWorkbook(ship, { workbookId: V2, to: "shipped", actor: ADMIN })).toEqual({ status: "marked", to: "shipped", at: NOW, firstShipped: true });
+    // Shipped is the one status the delivery receipt needs (confirm_workbook_delivery has no generator rule).
+    expect(await workbooks.workbook(V2)).toMatchObject({ status: "shipped", shippedAt: NOW });
+    expect(ship.audit.map((a) => [a.action, a.actor.email])).toEqual([["workbook-approved", ADMIN.email], ["workbook-printed", ADMIN.email], ["workbook-shipped", ADMIN.email]]);
+    expect(ship.audit[0].detail).toMatchObject({ number: 1, generator: "v2" });
+  });
+
+  it("refuses anything that is not a v2 draft with its PDF, and changes nothing", async () => {
+    // A v1 book stored from a run's draft.
+    const { ship: v1 } = setup(sound());
+    await approveDraft(v1, { runId: RUN, revision: 1, actor: ADMIN });
+    expect(await approveV2Draft(v1, { workbookId: DRAFT, actor: ADMIN })).toEqual({ status: "refused", reason: "the workbook is not a v2 book: approve its draft on the run page" });
+    // A v2 book already approved, then printed.
+    const { ship, workbooks } = await v2Draft();
+    await approveV2Draft(ship, { workbookId: V2, actor: ADMIN });
+    expect(await approveV2Draft(ship, { workbookId: V2, actor: ADMIN })).toEqual({ status: "refused", reason: "the workbook is approved, not a draft" });
+    await markWorkbook(ship, { workbookId: V2, to: "printed", actor: ADMIN });
+    expect(await approveV2Draft(ship, { workbookId: V2, actor: ADMIN })).toEqual({ status: "refused", reason: "the workbook is printed, not a draft" });
+    expect((await workbooks.workbook(V2))?.status).toBe("printed");
+    // A v2 draft with no PDF.
+    const { ship: noPdf, workbooks: noPdfBooks } = await v2Draft({ pdf: false });
+    expect(await approveV2Draft(noPdf, { workbookId: V2, actor: ADMIN })).toEqual({ status: "refused", reason: "the workbook has no PDF" });
+    expect((await noPdfBooks.workbook(V2))?.status).toBe("draft");
+    expect(noPdf.audit).toEqual([]);
+    // An unknown book, and an id that is not a UUID.
+    expect(await approveV2Draft(ship, { workbookId: SECOND, actor: ADMIN })).toEqual({ status: "not-found" });
+    expect(await approveV2Draft(ship, { workbookId: "not-a-book", actor: ADMIN })).toEqual({ status: "not-found" });
+  });
+
+  it("cannot be printed or shipped before it is approved", async () => {
+    const { ship } = await v2Draft();
+    expect(await markWorkbook(ship, { workbookId: V2, to: "printed", actor: ADMIN })).toEqual({ status: "refused", reason: "the workbook is draft, not approved" });
+    expect(await markWorkbook(ship, { workbookId: V2, to: "shipped", actor: ADMIN })).toEqual({ status: "refused", reason: "the workbook is draft, not printed" });
   });
 });

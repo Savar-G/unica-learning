@@ -30,13 +30,14 @@ type BookRow = Tables<"workbooks">;
 type PageRow = Tables<"workbook_pages">;
 type QuestionRow = Tables<"workbook_questions">;
 
-const BOOK_COLUMNS = "id, created_at, parent_id, child_id, number, levels, level_name, status, pdf_path, profile_build, approved_at, printed_at, shipped_at, pdf_sha256, print_manifest, printed_revision";
+const BOOK_COLUMNS = "id, created_at, parent_id, child_id, number, levels, level_name, generator, status, pdf_path, profile_build, approved_at, printed_at, shipped_at, pdf_sha256, print_manifest, printed_revision";
 const PAGE_COLUMNS = "id, page_number, day_label, page_type, image_path, image_width, image_height, qr_token, print_contract";
 const QUESTION_COLUMNS = "page_id, question_number, schema_version, package, box_x, box_y, box_width, box_height, regions, teaching";
 
-function summary(r: Pick<BookRow, "id" | "created_at" | "parent_id" | "child_id" | "number" | "levels" | "level_name" | "status" | "pdf_path" | "profile_build" | "approved_at" | "printed_at" | "shipped_at">): WorkbookSummary {
+function summary(r: Pick<BookRow, "id" | "created_at" | "parent_id" | "child_id" | "number" | "levels" | "level_name" | "status" | "pdf_path" | "profile_build" | "approved_at" | "printed_at" | "shipped_at"> & { generator?: string | null }): WorkbookSummary {
   return {
     id: r.id, parentId: r.parent_id, childId: r.child_id, number: r.number, levels: r.levels, ...(r.level_name ? { levelName: r.level_name } : {}),
+    ...(r.generator === "v2" ? { generator: "v2" as const } : {}),
     status: r.status, pdfPath: r.pdf_path, profileBuild: r.profile_build,
     // PostgREST writes timestamps as Postgres does; the shape here is the ISO form the rest of the site reads.
     createdAt: new Date(r.created_at).toISOString(),

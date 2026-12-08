@@ -20,7 +20,7 @@ export interface MemoryStartAttempt {
 
 export interface MemoryWorkbookStartStore extends WorkbookStartStore {
   attempts: Map<string, MemoryStartAttempt>;
-  /** Parent ids in test_accounts. */
+  /** Parent ids in the v2 group (public.is_v2_family: test_accounts or workbook_v2_families). */
   testFamilies: Set<string>;
   /** Each child's books by generator. */
   books: Map<string, { v1: number; v2: number }>;

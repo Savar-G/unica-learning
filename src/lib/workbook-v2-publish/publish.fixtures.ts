@@ -153,6 +153,8 @@ export interface FakeSupabase {
   calls: string[];
   /** Set to make the next call of this RPC write and then lose its answer (a 504 after the write). */
   loseNext: Set<string>;
+  /** Parent ids on the v2 list (public.workbook_v2_families, UNI-408): is_v2_family answers true for them too. */
+  v2List: Set<string>;
 }
 
 export function fakeSupabase(
@@ -163,10 +165,11 @@ export function fakeSupabase(
   const m = memory();
   const calls: string[] = [];
   const loseNext = new Set<string>();
+  const v2List = new Set<string>();
   const json = (status: number, body: unknown) => Response.json(body, { status });
   const tables = () => {
     const rows = { children: STORE_OPTIONS.children.map((c) => ({ id: c.id, parent_id: c.parentId })), test_accounts: STORE_OPTIONS.testParents.map((p) => ({ parent_id: p })),
-      parents: [{ id: PARENT, postal }], workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[], workbook_item_answers: [] as Row[], workbook_sheets: [] as Row[],
+      parents: [{ id: PARENT, postal }, { id: REAL_PARENT, postal: null }], workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[], workbook_item_answers: [] as Row[], workbook_sheets: [] as Row[],
       workbook_v2_allocations: m.store.tables.allocations.map(a => ({ child_id: a.childId, parent_id: a.parentId, request_key: a.requestKey,
         workbook_id: a.workbookId, workbook_number: a.workbookNumber, input_hash: a.inputHash, input_path: a.inputPath,
         allocated_at: a.allocatedAt, allocation: a.allocation })) };
@@ -195,6 +198,11 @@ export function fakeSupabase(
     const method = init?.method ?? "GET";
     const path = decodeURIComponent(url.pathname);
     calls.push(`${method} ${path}`);
+    // is_v2_family, read with GET: a test family (test_accounts) or one on the v2 list. The memory store's gate is testParents.
+    if (method === "GET" && path === "/rest/v1/rpc/is_v2_family") {
+      const p = url.searchParams.get("p") ?? "";
+      return json(200, STORE_OPTIONS.testParents.includes(p) || v2List.has(p));
+    }
     if (method === "POST" && path.startsWith("/rest/v1/rpc/")) {
       const name = path.slice("/rest/v1/rpc/".length);
       const body = JSON.parse(String(init?.body));
@@ -239,5 +247,5 @@ export function fakeSupabase(
     return tableRead ? tableRead(url, respond) : respond();
   };
   const db = createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
-  return { db, memory: m, calls, loseNext };
+  return { db, memory: m, calls, loseNext, v2List };
 }

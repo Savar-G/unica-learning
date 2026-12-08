@@ -18,7 +18,7 @@ import { levelOrder } from "@/lib/workbook-v2/assemble/position";
 
 /**
  * What one start decision found. written: this attempt wrote the child's start. clear: the result has no start topic.
- * not-test-family: outside the v2 test group. has-v2-book, has-start (an earlier test, another writer, or the legacy map
+ * not-test-family: outside the v2 group (public.is_v2_family, UNI-408). has-v2-book, has-start (an earlier test, another writer, or the legacy map
  * of UNI-264), v1-child (v1 books) and v1-card (a saved card waiting for its first workbook, which stays on v1): a later
  * test or a v1 family, which only makes a report.
  */

@@ -68,7 +68,10 @@ export type NextBookRefusal = "invalid-child" | "unknown-child" | "not-test-fami
 /** Refusals that say "not now" or "not this family": no fault, so no report to monitoring. */
 const QUIET: readonly NextBookRefusal[] = ["invalid-child", "unknown-child", "not-test-family", "not-enrolled", "newer-book", "results-behind"];
 
-/** WORKBOOK_V2_NEXT_BOOK: "test-only" turns the next v2 book on for families in public.test_accounts. Anything else is off. */
+/**
+ * WORKBOOK_V2_NEXT_BOOK: "test-only" turns the next v2 book on for the v2 group (public.is_v2_family: families in
+ * public.test_accounts or on public.workbook_v2_families, UNI-408). Anything else is off. The value's name predates the list.
+ */
 export const v2NextBookEnabled = (env: { WORKBOOK_V2_NEXT_BOOK?: string }): boolean => env.WORKBOOK_V2_NEXT_BOOK === "test-only";
 
 /** The team notice of a book: none needed, written now or before, not written (reported), or not checked on a resume. */

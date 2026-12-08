@@ -1,6 +1,7 @@
 import { walkthroughUrl } from "@/lib/getting-started";
 import { notFound } from "next/navigation";
 import { getWorkbook, requireAdmin } from "@/lib/admin-store";
+import { v2FamilyState } from "@/lib/admin-v2-family";
 import { AdminWorkbook } from "@/components/admin-workbook";
 import { savedWorkbookInstructions, savedWorkbookWhy } from "./saved-why";
 import { InstructionsUsed } from "./instructions-used";
@@ -16,15 +17,17 @@ export default async function AdminWorkbookPage({ params }: PageProps<"/admin/wo
   const detail = await getWorkbook(admin, (await params).id);
   if (!detail) notFound();
   const printed = detail.workbook.status === "printed" || detail.workbook.status === "shipped";
-  const [why, instructions, panel, generator] = await Promise.all([
+  const [why, instructions, panel, generator, v2] = await Promise.all([
     savedWorkbookWhy(admin, detail.runId),
     savedWorkbookInstructions(admin, detail.runId),
     printed ? getWorkbookEmailPanel(admin, detail.workbook) : Promise.resolve(null),
     loadWorkbookGenerator(admin, detail.workbook.id),
+    // UNI-408: the family gets v2 workbooks (on the v2 list, or a test family): the v2 tag beside the title.
+    v2FamilyState(admin, detail.workbook.parentId),
   ]);
   const emails = printed ? panel
     ? <WorkbookEmails walkthrough={walkthroughUrl()} key={`${panel.cardId}:${detail.workbook.number}`} {...panel} workbookNumber={detail.workbook.number} allowReady={detail.workbook.status === "printed"} />
     : <p className="adm-note">Workbook emails are unavailable because this child has no confirmed saved card.</p>
     : <p className="adm-note">Print this workbook before sending its ready or delivery email.</p>;
-  return <AdminWorkbook email={admin.email} detail={detail} why={<><InstructionsUsed trace={instructions} /><WhyThisBook why={why} /></>} emails={emails} generator={generator} />;
+  return <AdminWorkbook email={admin.email} detail={detail} why={<><InstructionsUsed trace={instructions} /><WhyThisBook why={why} /></>} emails={emails} generator={generator} v2Family={v2.v2} />;
 }

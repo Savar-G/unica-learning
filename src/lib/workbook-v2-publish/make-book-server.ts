@@ -1,6 +1,7 @@
 import "server-only";
 // makeBook on the server (UNI-260): the Supabase adapters of what it reads, the team notice on the new book, monitoring with
-// a fixed step only, and the day-7 claim reader. Off unless WORKBOOK_V2_NEXT_BOOK is "test-only" (docs/environment.md).
+// a fixed step only, and the day-7 claim reader. Off unless WORKBOOK_V2_NEXT_BOOK is "test-only" (docs/environment.md),
+// which turns it on for the v2 group: the test families and the families on the v2 list (UNI-408).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { monitorProduct } from "@/lib/product-monitoring";
@@ -12,10 +13,11 @@ import { supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
 import { LEVEL_TEST_STATES, PAGES_REQUESTS, type LevelTestState, type PagesRequest } from "@/lib/workbook-v2-results/types";
 import { makeBook, nextBookKeys, v2NextBookEnabled, type LevelSnapshot, type MakeBookResult, type NextBookSource, type NextBookStep, type TeamNotices } from "./make-book";
 import type { V2ClaimItem, V2ClaimReader } from "./next-book-claims";
+import { listedV2Families } from "@/lib/workbook-v2-family";
 import { serverDeps } from "./server";
 import { START_OUTCOMES, type LiveSnapshot, type StartDecision, type StartOutcome, type WorkbookStartStore } from "./workbook-start";
 
-/** The most test families one read takes. More is a fault, never a silent cut. */
+/** The most families one read of each v2 group source takes (test families, the v2 list). More is a fault, never a silent cut. */
 const TEST_FAMILIES_MAX = 200;
 /** Claims are read in pages under PostgREST's 1,000-row cap, by id, so old claims never stop the read. */
 const CLAIMS_PAGE = 1000;
@@ -145,9 +147,13 @@ export const reportNextBookFailure = (step: NextBookStep): void => monitorProduc
 export function v2ClaimReader(db: SupabaseClient<Database>): V2ClaimReader {
   return {
     async due() {
-      const families = await db.from("test_accounts").select("parent_id", { count: "exact" }).limit(TEST_FAMILIES_MAX);
+      // The v2 group (UNI-408): the test families and the families on the v2 list, each read whole or not at all.
+      const [families, listed] = await Promise.all([
+        db.from("test_accounts").select("parent_id", { count: "exact" }).limit(TEST_FAMILIES_MAX),
+        listedV2Families(db, TEST_FAMILIES_MAX).catch(() => { throw new Error("next v2 book: v2 families read"); }),
+      ]);
       if (families.error || !families.data || (families.count ?? 0) > families.data.length) throw new Error("next v2 book: test families read");
-      const parents = families.data.map((f) => f.parent_id);
+      const parents = [...new Set([...families.data.map((f) => f.parent_id), ...listed])];
       if (parents.length === 0) return [];
       type Claim = { id: string; workbook_id: string; parent_id: string; child_id: string; number: number; claimed_at: string };
       const newest = new Map<string, Claim>();
@@ -228,7 +234,7 @@ export function workbookStartStore(db: SupabaseClient<Database>): WorkbookStartS
 }
 
 export interface V2NextBookServer {
-  /** The child's family is a test family: the v2 book replaces the v1 run for it. */
+  /** The child's family is in the v2 group (a test family or on the v2 list): the v2 book replaces the v1 run for it. */
   handles(childId: string): Promise<boolean>;
   make(childId: string, options?: { sourceWorkbookId?: string }): Promise<MakeBookResult>;
   claims: V2ClaimReader;

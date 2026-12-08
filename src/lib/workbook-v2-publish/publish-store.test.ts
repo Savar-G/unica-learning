@@ -17,7 +17,7 @@ import { publishV2Book } from "./job";
 import { markPublishedPage } from "./scan.fixtures";
 import { memoryFiles, memoryPublishStore, PAIR_KEY_TAKEN } from "./memory-store";
 import { issuedVersion } from "./printed-history";
-import { CHILD, PARENT, REAL_CHILD, SECOND_CHILD, STORE_OPTIONS, deps, fakeSupabase, rowsOf, scanConformanceRequest, request } from "./publish.fixtures";
+import { CHILD, PARENT, REAL_CHILD, REAL_PARENT, SECOND_CHILD, STORE_OPTIONS, deps, fakeSupabase, rowsOf, scanConformanceRequest, request } from "./publish.fixtures";
 import { allocateAnswer, allocatePairAnswer, publishAnswer, v2Files, v2PublishStore } from "./supabase-store";
 import type { AllocationCandidate, PublishPayload, V2PublishStore, V2Storage } from "./types";
 
@@ -494,6 +494,18 @@ describe("the Supabase v2 publish store", () => {
     expect(result.status).toBe("existing");
     expect(fake.memory.store.tables.books).toHaveLength(1);
     expect(fake.calls.filter((c) => c === "POST /rest/v1/rpc/publish_v2_workbook")).toHaveLength(1);
+  });
+
+  it("lets the v2 group through, a test family or a real family on the v2 list (UNI-408), and nobody else", async () => {
+    const fake = fakeSupabase();
+    const store = v2PublishStore(fake.db);
+    expect(await store.family(CHILD)).toEqual({ status: "test", parentId: PARENT });
+    expect(await store.family(REAL_CHILD)).toEqual({ status: "not-test" });
+    fake.v2List.add(REAL_PARENT);
+    expect(await store.family(REAL_CHILD)).toEqual({ status: "test", parentId: REAL_PARENT });
+    // The one gate is is_v2_family: test_accounts is never read on its own.
+    expect(fake.calls.filter((c) => c === "GET /rest/v1/rpc/is_v2_family")).toHaveLength(3);
+    expect(fake.calls.some((c) => c.includes("test_accounts"))).toBe(false);
   });
 
   it("checks the answers of its functions", () => {

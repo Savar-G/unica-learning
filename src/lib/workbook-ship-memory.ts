@@ -5,7 +5,8 @@ import { isLocked, type DraftForApproval, type ShipActor, type WorkbookShipStore
 // stores the workbook through a workbook store (memoryWorkbookStore) and refuses a revision that is not the draft's
 // current one; marking moves approved -> printed -> shipped only; each step adds an audit entry with the actor. A
 // printed or shipped workbook is locked: `addRevision` (a stand-in for #313's edits) is refused, as the database's
-// lock trigger refuses it. `drafts`: each run's draft, by run id, as the job stored it.
+// lock trigger refuses it. `drafts`: each run's draft, by run id, as the job stored it. `v2Books`: the books the v2
+// book job stored as drafts (approve_v2_workbook approves only those, UNI-408).
 
 export interface MemoryShipAudit {
   at: string;
@@ -19,6 +20,8 @@ export function memoryShipStore(o: {
   workbooks: WorkbookStore & { setStatus(id: string, status: WorkbookStatus): void; applyPrintContract(workbook: WorkbookInput): void };
   drafts: Map<string, DraftForApproval>;
   now: () => Date;
+  /** UNI-408: the ids of the stored books the v2 book job published (generator 'v2'); every other book is a v1 book. */
+  v2Books?: ReadonlySet<string>;
 }): WorkbookShipStore & { audit: MemoryShipAudit[]; addRevision(runId: string): Promise<{ status: "added"; revision: number } | { status: "refused"; reason: string }> } {
   const audit: MemoryShipAudit[] = [];
   const statusOf = async (id: string) => (await o.workbooks.workbook(id))?.status ?? null;
@@ -61,6 +64,19 @@ export function memoryShipStore(o: {
       const at = o.now().toISOString();
       audit.push({ at, workbookId, actor, action: `workbook-${to}`, detail: { number: book.number, ...(to === "shipped" ? { firstShipped } : {}) } });
       return { status: "marked", to, at, firstShipped };
+    },
+
+    async approveV2({ workbookId, actor }) {
+      const book = await o.workbooks.workbook(workbookId);
+      if (!book) return { status: "not-found" };
+      if (!o.v2Books?.has(workbookId)) return { status: "refused", reason: "the workbook is not a v2 book: approve its draft on the run page" };
+      if (book.status !== "draft") return { status: "refused", reason: `the workbook is ${book.status}, not a draft` };
+      if (!book.pdfPath) return { status: "refused", reason: "the workbook has no PDF" };
+      if ([...o.drafts.values()].some((d) => d.draftId === workbookId)) return { status: "refused", reason: "the workbook has a run: approve its draft on the run page" };
+      o.workbooks.setStatus(workbookId, "approved");
+      const at = o.now().toISOString();
+      audit.push({ at, workbookId, actor, action: "workbook-approved", detail: { number: book.number, generator: "v2", printedRevision: book.printedRevision ?? null } });
+      return { status: "approved", workbookId, at };
     },
 
     async addRevision(runId) {

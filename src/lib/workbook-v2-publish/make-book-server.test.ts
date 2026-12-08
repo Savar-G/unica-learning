@@ -60,6 +60,26 @@ describe("the day-7 claim reader", () => {
     expect(due.map((d) => [d.childId, d.workbookId])).toEqual([["c3", "book-4"], ["c1", "book-2"]]);
   });
 
+  it("takes the claims of a real family on the v2 list (UNI-408) as well as the test families', once each", async () => {
+    const db = fakeDb({
+      test_accounts: [{ parent_id: "p1" }],
+      workbook_v2_families: [{ parent_id: "listed" }, { parent_id: "p1" }],
+      workbook_scan_trigger_claims: [
+        claim(1, "c1", 1, "2026-12-01T10:00:00Z"),
+        claim(2, "c5", 1, "2026-12-02T10:00:00Z", "listed"),
+        claim(3, "c6", 1, "2026-12-01T09:00:00Z", "real-parent"),
+      ],
+      workbook_v2_allocations: [], workbooks: [],
+    });
+    // c1: a test family; c5: a family on the v2 list; c6: in neither.
+    expect((await v2ClaimReader(db).due()).map((d) => [d.childId, d.parentId])).toEqual([["c1", "p1"], ["c5", "listed"]]);
+  });
+
+  it("throws, never cuts silently, when the v2 list holds more families than one read", async () => {
+    const db = fakeDb({ test_accounts: [], workbook_v2_families: [{ parent_id: "listed" }] }, { capCount: "workbook_v2_families" });
+    await expect(v2ClaimReader(db).due()).rejects.toThrow("next v2 book: v2 families read");
+  });
+
   it("throws, never cuts silently, when there are more test families than one read", async () => {
     const db = fakeDb({ test_accounts: [{ parent_id: "p1" }], workbook_scan_trigger_claims: [claim(1, "c1", 1, "t")] }, { capCount: "test_accounts" });
     await expect(v2ClaimReader(db).due()).rejects.toThrow("next v2 book");

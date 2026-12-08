@@ -4,7 +4,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { bookSteps } from "@/lib/admin-family-page";
-import { STAGE_TEXT, shortWhen, type Book } from "@/lib/admin-production";
+import { STAGE_TEXT, V2_DRAFT_LINE, isV2Draft, shortWhen, type Book } from "@/lib/admin-production";
 import { adminWorkbookPath, when } from "@/lib/admin-view";
 import { LEARNING_STYLES, type BookMix } from "@/lib/learning-style";
 import { workbookLevelsText, type WorkbookSummary } from "@/lib/workbook-content";
@@ -21,7 +21,7 @@ function bookLine(book: Book, now: Date): string {
   switch (book.stage) {
     case "none": return book.cardSavedAt ? `Card saved ${shortWhen(book.cardSavedAt, now)}. No workbook yet.` : book.planStarted ? "Plan started. No workbook yet." : "No card saved yet. No workbook yet.";
     case "making": return `Started ${shortWhen(book.run?.run.startedAt ?? book.run?.run.createdAt, now)}.`;
-    case "review": return book.run ? `The draft is ready: made ${shortWhen(book.run.run.finishedAt ?? book.run.run.createdAt, now)}.` : "Taken back to draft for changes.";
+    case "review": return book.run ? `The draft is ready: made ${shortWhen(book.run.run.finishedAt ?? book.run.run.createdAt, now)}.` : isV2Draft(book) ? V2_DRAFT_LINE : "Taken back to draft for changes.";
     case "approved": return `Approved ${shortWhen(w?.approvedAt, now)}. Ready to print.`;
     case "printed": return `Printed ${shortWhen(w?.printedAt, now)}. Ready to ship.`;
     case "shipped": return `Shipped ${shortWhen(w?.shippedAt, now)}. Delivery not confirmed yet.`;
@@ -89,6 +89,7 @@ function WorkbookRow({ w, scan }: { w: WorkbookSummary; scan: ReactNode }) {
     <div className="rec-book-top">
       <b><Link href={adminWorkbookPath(w.id)}>Workbook {w.number}</Link></b>
       <WorkbookStatusChip status={w.status} />
+      {w.generator === "v2" && <Chip tone="info">v2</Chip>}
       <span className="rec-quiet">Levels {workbookLevelsText(w) || "-"} · made {when(w.createdAt)}</span>
     </div>
     {scan}

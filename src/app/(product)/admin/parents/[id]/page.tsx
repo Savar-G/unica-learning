@@ -4,18 +4,20 @@ import { customerFilters } from "@/lib/customer-activity-server";
 import { notFound } from "next/navigation";
 import { isUuid } from "@/lib/assessment-store";
 import { familyDashboardRows, familyProduction, getParent, requireAdmin, testAccountState } from "@/lib/admin-store";
+import { v2FamilyState } from "@/lib/admin-v2-family";
 import { ADMIN_PATH, when } from "@/lib/admin-view";
 import { buildDashboard } from "@/lib/admin-dashboard";
 import { buildBooks } from "@/lib/admin-production";
 import { childPlan, familyJourney, familyNextSteps, latestTest } from "@/lib/admin-family-page";
 import { workbookRunner } from "@/lib/workbook-ai";
 import { AdminFrame } from "@/components/admin-frame";
-import { TestTag, TestsTable } from "@/components/admin";
+import { TestTag, TestsTable, V2Tag } from "@/components/admin";
 import { CardsTable, EmailTable, WaitlistTable } from "@/components/admin-records";
 import { goalFacts } from "@/lib/child-goals";
 import { ChildCard, FamilyHead, SectionHead } from "@/components/admin-family-page";
 import { DeleteFamily } from "@/components/delete-family";
 import { TestAccount } from "@/components/test-account";
+import { V2Family } from "@/components/v2-family";
 import { ChatFamily } from "@/components/chat-family";
 import { PlanCancelRecovery } from "@/components/plan-cancel-recovery";
 import { openFamilyCancels } from "@/lib/plan-cancel-admin-server";
@@ -36,11 +38,11 @@ export default async function ParentPage({ params, searchParams }: PageProps<"/a
   // run at once, but the family decides first: an unknown family is a 404 even when another read failed.
   if (!isUuid(id)) notFound();
   const now = new Date();
-  const others = Promise.all([familyDashboardRows(admin, [id]), testAccountState(admin, id), chatFamilyState(admin, id), openFamilyCancels(admin, id), familyProduction(admin, id, now)]);
+  const others = Promise.all([familyDashboardRows(admin, [id]), testAccountState(admin, id), chatFamilyState(admin, id), openFamilyCancels(admin, id), familyProduction(admin, id, now), v2FamilyState(admin, id)]);
   others.catch(() => {});
   const family = await getParent(admin, id);
   if (!family) notFound();
-  const [rows, test, chat, cancels, production] = await others;
+  const [rows, test, chat, cancels, production, v2] = await others;
   const p = family.parent;
   // The dashboard's own families and Needs you list: the next step uses the same rules (real families only).
   const d = buildDashboard(rows, "7d", now, { withTests: true });
@@ -58,7 +60,7 @@ export default async function ParentPage({ params, searchParams }: PageProps<"/a
   catch { activityFilters = customerFilters({ family: id }, now.getTime()); }
   const kids = [...family.children].sort((a, b) => a.created_at.localeCompare(b.created_at));
 
-  return <AdminFrame email={admin.email} title={<>{p.name}<TestTag test={isTest} /></>} lead="Where this family is, what to do next, and everything that happened."
+  return <AdminFrame email={admin.email} title={<>{p.name}<TestTag test={isTest} /><V2Tag v2={v2.v2} /></>} lead="Where this family is, what to do next, and everything that happened."
     actions={<>
       <Link className="btn ghost adm-btn" href={`${ADMIN_PATH}/customer-activity?family=${p.id}`} prefetch={false}>Customer activity and progress</Link>
       <Link className="btn ghost adm-btn" href={`${ADMIN_PATH}?family=${p.id}`} prefetch={false}>Open on Home</Link>
@@ -113,6 +115,10 @@ export default async function ParentPage({ params, searchParams }: PageProps<"/a
         <div className="adm-card">
           <h3>Test family</h3>
           <TestAccount parentId={p.id} marked={test.marked} admin={test.admin} />
+        </div>
+        <div className="adm-card">
+          <h3 id="v2-workbooks">v2 workbooks</h3>
+          <V2Family parentId={p.id} listed={v2.listed} test={v2.test} />
         </div>
         <div className="adm-card">
           <h3 id="maya-chat">Maya chat</h3>

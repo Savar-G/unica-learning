@@ -12,6 +12,9 @@
 // The store (migration workbook_ship) checks again what only the database knows (the current revision, the number and
 // ids already used) and writes the workbook, its status and the audit entry in one step.
 //
+// A v2 book (UNI-408) is published as a stored draft with its PDF and no run: approveV2Draft moves it to approved with
+// the same audit entry, and from there it is printed, shipped and delivered like any workbook.
+//
 // Status: approved -> printed -> shipped, each with its time and an audit entry with the actor. A printed or shipped
 // workbook is locked: the store refuses any change to it or to its draft (#313 edits). Shipping the child's first
 // workbook answers firstShipped, so the admin is led to the existing "Workbook delivered: start plan" step (D-140); no
@@ -24,7 +27,7 @@
 //
 // Pure TypeScript: no Next.js, React, network, database or clock. Adapters: Supabase (src/lib/workbook-ship-store.ts)
 // and in memory (src/lib/workbook-ship-memory.ts).
-import type { WorkbookInput, WorkbookStatus } from "@/lib/workbook-content";
+import { isUuid, type WorkbookInput, type WorkbookStatus } from "@/lib/workbook-content";
 import type { DraftRendering, StoredWorkbook } from "@/lib/stored-workbook";
 import { blockingFit } from "@/lib/workbook-print-rules";
 export { blockingFit, pageWarnings } from "@/lib/workbook-print-rules";
@@ -71,6 +74,12 @@ export type MarkResult =
   | { status: "refused"; reason: string }
   | { status: "not-found" };
 
+/** UNI-408: approving a v2 draft. A refusal names why: not a v2 book, not a draft, no PDF, or a book with a run. */
+export type ApproveV2Result =
+  | { status: "approved"; workbookId: string; at: string }
+  | { status: "refused"; reason: string }
+  | { status: "not-found" };
+
 export interface WorkbookShipStore {
   /** The run's draft at its current revision, or null when there is no such run or it has no draft. */
   draftForApproval(runId: string): Promise<DraftForApproval | null>;
@@ -81,6 +90,11 @@ export interface WorkbookShipStore {
   approve(o: { draftId: string; revision: number; workbook: WorkbookInput; actor: ShipActor }): Promise<{ status: "approved"; workbookId: string } | { status: "refused"; reason: string }>;
   /** Moves a workbook approved -> printed or printed -> shipped, with an audit entry. */
   mark(o: { workbookId: string; to: "printed" | "shipped"; actor: ShipActor }): Promise<MarkResult>;
+  /**
+   * UNI-408: moves a v2 book draft -> approved, with the same 'workbook-approved' audit entry as a v1 approval, in one
+   * step. Refused (nothing changes) unless it is a v2 book, a draft, has its PDF and has no workbook run.
+   */
+  approveV2(o: { workbookId: string; actor: ShipActor }): Promise<ApproveV2Result>;
 }
 
 /** A printed or shipped workbook cannot change: no edit, no new rendering, no new revision of its draft. */
@@ -171,6 +185,16 @@ export async function approveDraft(store: WorkbookShipStore, o: { runId: string;
   if (problems.length) return { status: "refused", reasons: problems };
   const done = await store.approve({ draftId: d.draftId, revision: o.revision, workbook: approvedWorkbook(d), actor: o.actor });
   return done.status === "approved" ? done : { status: "refused", reasons: [done.reason] };
+}
+
+/**
+ * UNI-408: approves a v2 draft. A v2 book is published by the v2 book job as a stored draft with its PDF and no
+ * workbook run, so there is no run draft to check (approveDraft): the v2 job checked the book before it published it.
+ * After this the book is printed, shipped and delivered like any approved workbook (markWorkbook, the delivery receipt).
+ */
+export async function approveV2Draft(store: WorkbookShipStore, o: { workbookId: string; actor: ShipActor }): Promise<ApproveV2Result> {
+  if (!isUuid(o.workbookId)) return { status: "not-found" };
+  return store.approveV2(o);
 }
 
 /** Marks a workbook printed (from approved) or shipped (from printed). */
