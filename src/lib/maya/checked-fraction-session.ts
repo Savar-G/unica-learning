@@ -288,10 +288,15 @@ function relatedPlan(h: FractionHost): FractionTurn {
   const quit = !unclear && h.done && !/^(?:no|nope|nah)[.!]*$/i.test(text);
   const demonstration = own.flatMap((t) => t.actions).findLast((a) => a.kind === "show");
   const showed = demonstration && demonstration.fate !== "cancelled" && demonstration.fate !== "skipped";
+  // After the strips ask "how many", a bare number is a count of the common parts, as in the original lesson.
+  const facts = quadFacts(l.op, l.transfer!.quad)!;
+  const counted = !unclear && !right && (previous === "transfer_show" || previous === "count_hint") ? count(final, facts.common) : null;
   let step: FractionStep;
   let observation: FractionObservation | undefined;
   if (quit) step = "decline";
   else if (right) { step = "transfer_correct"; observation = observe(h, true, "result", "correct"); }
+  else if (counted === facts.result) { step = "name_fraction"; observation = observe(h, true, "count", "correct"); }
+  else if (counted !== null) { step = "count_hint"; observation = observe(h, true, "count", "incorrect"); }
   else if (!unclear && final && isEqualForm(pkg, final)) { step = "simplify"; observation = observe(h, true, "simplify", "incorrect"); }
   else if (!unclear && final) {
     step = previous === "transfer" ? "transfer_retry" : showed ? "count_hint" : "transfer_show";

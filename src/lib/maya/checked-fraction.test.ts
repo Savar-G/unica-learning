@@ -226,6 +226,31 @@ it("states and checks the simplest-form requirement on the related question", as
   expect(view().outcome?.transfer).toEqual({ result: "right", assistance: "hinted" });
 });
 
+it("takes a right count after the related question's strips, then asks for the fraction", async () => {
+  const { say, view } = await chat();
+  await say("Seven eighths.");
+  await say("Yes.");
+  await say("2/6.");
+  const shown = await say("2/5.");
+  expect(shown.output.say.join(" ")).toContain("How many");
+  const named = await say("3");
+  expect(named.output.say.join(" ")).toBe("Yes, that many fourths. Write it as a fraction. What is the whole answer?");
+  expect(view().outcome).toBeFalsy();
+  const recount = await say("Five fourths.");
+  expect(recount.output.say.join(" ")).toContain("Count the shaded fourths on the strips again.");
+  await say("Three fourths.");
+  expect(view().outcome?.transfer).toEqual({ result: "right", assistance: "demonstrated" });
+});
+
+it("asks for a recount after a wrong count on the related question", async () => {
+  const { say } = await chat();
+  await say("Seven eighths.");
+  await say("Yes.");
+  await say("2/6.");
+  await say("2/5.");
+  expect((await say("2")).output.say.join(" ")).toContain("Count the shaded fourths on the strips again.");
+});
+
 it("closes when the child declines the related question", async () => {
   const { say, view } = await chat(fractionPackage("add", [5, 12], [2, 12], frac(7, 12)));
   const offer = await say("Seven twelfths.");
