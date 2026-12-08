@@ -143,8 +143,8 @@ export interface ChildAttempt { id: string; result: Pick<PlacementResult, "statu
 
 /**
  * UNI-408: what "Prepare next workbook" can start a v2 family's child from when the child has no level in the bank yet.
- * started: the child has a start row now. v1: the child stays on v1 books (the start rule's v1-child or v1-card, or no
- * placement test and a v1 book or a saved card): the v1 run starts, as before. none: no v2 start can be made now, and why.
+ * started: the child has a start row now. v1: the child stays on v1 books (the start rule's v1-child or v1-card, or no v2
+ * start, no v2 book and a v1 book or a saved card): the v1 run starts, as before. none: no v2 start can be made now, and why.
  */
 export type PlacementStart = { status: "started" } | { status: "v1" } | { status: "none"; problem: string };
 
@@ -158,9 +158,16 @@ const NO_START: Readonly<Record<Exclude<StartOutcome, "written" | "has-start" | 
  * The child's start for Prepare. A stored 'not-test-family' decision (the child was placed before the family joined the
  * v2 group) is decided again with the same rule (recordWorkbookStart), so the v1-child, v1-card and has-v2-book
  * safeguards still hold. An undecided attempt is left to its own read (it may wait for a retake or for its level to go
- * live). `staysOnV1` is asked only when the child has no finished placement test.
+ * live). `staysOnV1` (a v1 book or a saved card, and no v2 book) is asked before any "none", whatever the attempts: a
+ * child already on v1 books whose test was a Clear, or decided before its v1 history was read, keeps the v1 run. A v2
+ * start ("started") never asks it.
  */
 export async function placementStart(store: WorkbookStartStore, attempts: readonly ChildAttempt[], staysOnV1: () => Promise<boolean>): Promise<PlacementStart> {
+  const found = await placementStartOf(store, attempts);
+  return found.status === "none" && await staysOnV1() ? { status: "v1" } : found;
+}
+
+async function placementStartOf(store: WorkbookStartStore, attempts: readonly ChildAttempt[]): Promise<PlacementStart> {
   const none = (problem: string): PlacementStart => ({ status: "none", problem });
   const fromOutcome = (outcome: StartOutcome): PlacementStart =>
     outcome === "written" || outcome === "has-start" ? { status: "started" }
@@ -174,7 +181,7 @@ export async function placementStart(store: WorkbookStartStore, attempts: readon
     if (done.status === "refused") return none(done.problem);
     return none("The child's placement test is not finished and claimed.");
   }
-  if (attempts.length === 0) return await staysOnV1() ? { status: "v1" } : none("The child has no finished placement test.");
+  if (attempts.length === 0) return none("The child has no finished placement test.");
   const decided = attempts.filter((a) => a.outcome !== null);
   if (decided.some((a) => a.outcome === "written" || a.outcome === "has-start")) return { status: "started" };
   const newest = decided.at(-1)?.outcome;

@@ -4,7 +4,9 @@
 --   1. adds public.workbook_v2_families: real families an admin put in the v2 group (family admin page, "v2 workbooks");
 --   2. adds public.is_v2_family(p): in test_accounts OR in workbook_v2_families (test families keep v2 as today);
 --   3. adds public.admin_set_v2_family(p_parent, p_on): the admin switch, same checks as admin_set_test_account
---      (20261105211718_maya_admin_lock_order.sql), audited the same way (added_by, added_at);
+--      (20261105211718_maya_admin_lock_order.sql), audited the same way (added_by, added_at). Turning a listed family
+--      off is refused while any of its v2 books is not shipped yet (draft, approved or printed), so no later v1 book
+--      goes out ahead of them and the next-book planning never skips them;
 --   4. swaps the v2 gate of each v2 function, and only that gate, for is_v2_family: allocate_v2_workbook,
 --      publish_v2_workbook, fence_work_upload (v2 files in workbook-pages), note_v2_scan_coverage and
 --      assessment_v2_commit_start. The newest body of each is read from the database (pg_get_functiondef) and the one
@@ -16,7 +18,9 @@
 --      family is in the v2 group (a child placed before the family was switched on). The rest of the rule runs as before,
 --      so has-v2-book, has-start, v1-child and v1-card still hold; every other stored decision stays final;
 --   7. keeps v2 books in order in mark_workbook: a v2 book is not printed or shipped while a lower-numbered book of the
---      child is behind it (a split book's volume 2 never goes out before volume 1). v1 books mark as before.
+--      child is behind it (a split book's volume 2 never goes out before volume 1), and neither is a v1 book while a
+--      lower-numbered v2 book of the child is behind it (a v2 draft a publish finished after the family left the group).
+--      A child with no v2 book marks as before.
 -- test_accounts keeps its meaning everywhere else (metrics, admin hiding, Maya, retention, the scan team queue).
 --
 -- compat: every status, reason and column the live site reads stays the same. The patched functions keep their
@@ -27,7 +31,8 @@
 -- Lock order (LOCK_ORDER.md): admin_set_v2_family takes the parent FOR SHARE (rank 3; the repo forbids parents FOR UPDATE
 -- outside deletion workers, so unlike admin_set_test_account it cannot wait out an in-flight publish), then writes the
 -- group row. is_v2_family takes no lock, so it adds nothing to any caller's lock order. A book whose publish already
--- passed the gate when the family leaves the group still finishes as a draft; an admin does not approve it.
+-- passed the gate when the family leaves the group still finishes as a draft; an admin does not approve it, and
+-- mark_workbook holds the child's later books behind it until the family is turned back on and the draft goes out.
 -- approve_v2_workbook takes the parent FOR SHARE, then the child FOR NO KEY UPDATE, then the workbook FOR UPDATE: the
 -- order of mark_workbook and confirm_workbook_delivery.
 --
@@ -62,7 +67,8 @@ revoke all on function public.is_v2_family(uuid) from public, anon, authenticate
 grant execute on function public.is_v2_family(uuid) to service_role;
 
 -- The family admin page's "v2 workbooks" switch. Admins only; a missing family is refused when turning on and a
--- no-op when turning off; a family being deleted cannot be added.
+-- no-op when turning off; a family being deleted cannot be added; a listed family with a v2 book that is not shipped
+-- yet cannot be turned off ('admin_v2_family_books_outstanding': the admin page says why).
 create or replace function public.admin_set_v2_family(p_parent uuid, p_on boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -79,6 +85,12 @@ begin
     insert into public.workbook_v2_families(parent_id, added_by) values (p_parent, auth.uid())
       on conflict (parent_id) do nothing;
   else
+    -- Not while a v2 book of the family is still to go out: a later v1 book would be printed and shipped ahead of it.
+    if exists (select 1 from public.workbook_v2_families where parent_id = p_parent)
+      and exists (select 1 from public.workbooks where parent_id = p_parent and generator = 'v2'
+        and status in ('draft', 'approved', 'printed')) then
+      raise exception 'admin_v2_family_books_outstanding' using errcode = 'P0001';
+    end if;
     delete from public.workbook_v2_families where parent_id = p_parent;
   end if;
 end $$;
@@ -114,22 +126,22 @@ begin
     ('public.assessment_v2_commit_start(uuid, text, text)',
       $o$if v_attempt.start_outcome is not null then$o$,
       $n$if v_attempt.start_outcome is not null and not (v_attempt.start_outcome = 'not-test-family' and public.is_v2_family(v_parent)) then$n$),
-    -- A v2 book goes out in order: not printed or shipped while a lower-numbered book of the child is behind it.
+    -- Books go out in order: a v2 book waits for any lower-numbered book of the child, and any book waits for a
+    -- lower-numbered v2 book of the child. A child with no v2 book finds nothing here.
     ('public.mark_workbook(uuid, text, uuid, text)',
       $o$if p_to = 'printed' then$o$,
-      $n$if exists (select 1 from public.workbooks v where v.id = p_workbook and v.generator = 'v2') then
-    declare behind record;
-    begin
-      select b.number, b.status into behind from public.workbooks b
-        where b.child_id = w.child_id and b.number < w.number
-          and b.status = any (case p_to when 'printed' then array['draft', 'approved'] else array['draft', 'approved', 'printed'] end)
-        order by b.number limit 1;
-      if found then
-        return jsonb_build_object('status', 'refused', 'reason',
-          format('workbook %s is still %s: move it to %s first', behind.number, behind.status, p_to));
-      end if;
-    end;
-  end if;
+      $n$declare behind record;
+  begin
+    select b.number, b.status into behind from public.workbooks b
+      where b.child_id = w.child_id and b.number < w.number
+        and b.status = any (case p_to when 'printed' then array['draft', 'approved'] else array['draft', 'approved', 'printed'] end)
+        and (b.generator = 'v2' or exists (select 1 from public.workbooks v where v.id = p_workbook and v.generator = 'v2'))
+      order by b.number limit 1;
+    if found then
+      return jsonb_build_object('status', 'refused', 'reason',
+        format('workbook %s is still %s: move it to %s first', behind.number, behind.status, p_to));
+    end if;
+  end;
   if p_to = 'printed' then$n$)
   ) as gates(fn, old_gate, new_gate) loop
     definition := pg_get_functiondef(g.fn::regprocedure);

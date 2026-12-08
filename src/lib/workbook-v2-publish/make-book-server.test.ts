@@ -18,6 +18,7 @@ function fakeDb(tables: Record<string, Row[]>, o: { rpc?: (name: string, args: R
       select: () => query,
       not: (col: string, op: string, v: unknown) => { rows = rows.filter((r) => op !== "is" || r[col] !== v); return query; },
       eq: (col: string, v: unknown) => { rows = rows.filter((r) => r[col] === v); return query; },
+      neq: (col: string, v: unknown) => { rows = rows.filter((r) => r[col] !== v); return query; },
       in: (col: string, vs: unknown[]) => { rows = rows.filter((r) => vs.includes(r[col])); return query; },
       gt: (col: string, v: unknown) => { rows = rows.filter((r) => String(r[col]) > String(v)); return query; },
       order: (col: string, opts?: { ascending?: boolean }) => {
@@ -115,10 +116,22 @@ describe("the placement read", () => {
 
   it("keeps a child on v1 by its stored decision, or with no placement test by a v1 book or a saved card", async () => {
     expect(await nextBookSource(fakeDb({ assessment_v2_attempts: [attempt("a", "v1-card")] })).placement("c1", "p1")).toEqual({ status: "v1" });
-    expect(await nextBookSource(fakeDb({ workbooks: [{ id: "w1", child_id: "c1", parent_id: "p1" }], card_setups: [] })).placement("c1", "p1")).toEqual({ status: "v1" });
+    expect(await nextBookSource(fakeDb({ workbooks: [{ id: "w1", child_id: "c1", parent_id: "p1", generator: "v1" }], card_setups: [] })).placement("c1", "p1")).toEqual({ status: "v1" });
     expect(await nextBookSource(fakeDb({ workbooks: [], card_setups: [{ child_id: "c1", card_saved_at: "2026-12-01T10:00:00Z" }] })).placement("c1", "p1")).toEqual({ status: "v1" });
     expect(await nextBookSource(fakeDb({ workbooks: [], card_setups: [{ child_id: "c1", card_saved_at: null }] })).placement("c1", "p1"))
       .toEqual({ status: "none", problem: "The child has no finished placement test." });
+  });
+
+  // UNI-408 review round 2: a Clear recorded before the child's v1 history was read never blocks a child on v1 books.
+  it("keeps a child with a v1 book on v1 after a finished test, and keeps a child with a v2 book or a v2 start on v2", async () => {
+    const clear = attempt("a", "clear", { result: { status: "clear", start: null } });
+    const v1Book = { id: "w1", child_id: "c1", parent_id: "p1", generator: "v1" };
+    const v2Book = { id: "w2", child_id: "c1", parent_id: "p1", generator: "v2" };
+    expect(await nextBookSource(fakeDb({ assessment_v2_attempts: [clear], workbooks: [v1Book], card_setups: [] })).placement("c1", "p1")).toEqual({ status: "v1" });
+    expect(await nextBookSource(fakeDb({ assessment_v2_attempts: [clear], workbooks: [v1Book, v2Book], card_setups: [] })).placement("c1", "p1"))
+      .toEqual({ status: "none", problem: "The child's placement test found no start topic." });
+    expect(await nextBookSource(fakeDb({ assessment_v2_attempts: [clear, attempt("bb", "written")], workbooks: [v1Book], card_setups: [] })).placement("c1", "p1"))
+      .toEqual({ status: "started" });
   });
 
   it("reads only the child's finished attempts, and leaves out a result it cannot read", async () => {

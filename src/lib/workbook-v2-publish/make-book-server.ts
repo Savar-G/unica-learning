@@ -133,14 +133,15 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
         const outcome = a.start_outcome === null ? null : oneOf<StartOutcome>(START_OUTCOMES, a.start_outcome, "start outcome");
         return result ? [{ id: a.id, result, outcome }] : [];
       });
-      // With no finished placement test, a child with a v1 book or a saved card stays on v1, as the start rule says.
+      // A child with no v2 start and a v1 book or a saved card stays on v1, whatever its tests said; a v2 book keeps it on v2.
       return placementStart(workbookStartStore(db), attempts, async () => {
-        const [books, cards] = await Promise.all([
-          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).limit(1),
+        const [v1Books, v2Books, cards] = await Promise.all([
+          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).neq("generator", "v2").limit(1),
+          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).eq("generator", "v2").limit(1),
           db.from("card_setups").select("child_id").eq("child_id", childId).not("card_saved_at", "is", null).limit(1),
         ]);
-        if (books.error || cards.error || !books.data || !cards.data) throw new Error("next v2 book: v1 facts read");
-        return books.data.length > 0 || cards.data.length > 0;
+        if (v1Books.error || v2Books.error || cards.error || !v1Books.data || !v2Books.data || !cards.data) throw new Error("next v2 book: v1 facts read");
+        return v2Books.data.length === 0 && (v1Books.data.length > 0 || cards.data.length > 0);
       });
     },
   };

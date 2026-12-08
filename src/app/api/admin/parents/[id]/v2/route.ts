@@ -5,7 +5,8 @@ import { isUuid } from "@/lib/assessment-store";
 // UNI-408: puts a family on the v2 workbook list, or takes it off (public.workbook_v2_families). A family on the list
 // gets v2 workbooks and stays a real family everywhere else (shown, counted). Body { on }. Same checks as the test
 // family switch: a live admin (everyone else gets 404), the site's own origin, and JSON. The database function records
-// who added the family and when.
+// who added the family and when. Turning off a family with a v2 book that is not shipped yet is a 409 with why in
+// `error`, which the switch shows.
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/parents/[id]/v2">) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });
@@ -18,7 +19,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/paren
   catch { return Response.json({ ok: false }, { status: 400 }); }
   if (typeof on !== "boolean") return Response.json({ ok: false }, { status: 400 });
   try {
-    await setV2Family(admin, id.toLowerCase(), on);
+    const answer = await setV2Family(admin, id.toLowerCase(), on);
+    if (answer.status === "refused") return Response.json({ ok: false, error: answer.reason }, { status: 409 });
     return Response.json({ ok: true, on });
   } catch (e) {
     console.error("[admin] v2 family failed", e instanceof Error ? e.message : e);

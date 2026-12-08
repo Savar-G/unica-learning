@@ -61,10 +61,20 @@ export async function onV2List(db: SupabaseClient<Database>, parentId: string): 
   return data !== null;
 }
 
-/** Adds the family to the v2 group's list, or removes it, with the admin's session (admin_set_v2_family). */
-export async function setV2List(db: SupabaseClient<Database>, parentId: string, on: boolean): Promise<void> {
+/** Why a listed family cannot be turned off yet (admin_set_v2_family's 'admin_v2_family_books_outstanding'). */
+export const V2_BOOKS_OUTSTANDING = "This family has v2 workbooks that are not shipped yet. Ship them before turning v2 workbooks off, so no v1 workbook goes out ahead of them.";
+
+export type SetV2Answer = { status: "set" } | { status: "refused"; reason: string };
+
+/**
+ * Adds the family to the v2 group's list, or removes it, with the admin's session (admin_set_v2_family). Turning off a
+ * family with a v2 book that is not shipped yet is refused with why; any other error throws.
+ */
+export async function setV2List(db: SupabaseClient<Database>, parentId: string, on: boolean): Promise<SetV2Answer> {
   const { error } = await untyped(db).rpc("admin_set_v2_family", { p_parent: parentId, p_on: on });
+  if (error?.message === "admin_v2_family_books_outstanding") return { status: "refused", reason: V2_BOOKS_OUTSTANDING };
   if (error) throw new Error(`[admin] v2 family: ${error.message}`);
+  return { status: "set" };
 }
 
 export type ApproveV2Answer = { status: "approved"; workbookId: string; at: string } | { status: "refused"; reason: string };

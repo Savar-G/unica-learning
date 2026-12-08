@@ -314,8 +314,8 @@ const REFUSAL_TEXT: Readonly<Record<NextBookRefusal, string>> = {
 
 /**
  * The admin "Prepare next workbook" answer of a v2 book. Null when the switch is off or the child stays on v1 books (no
- * level in the bank, no reserved book, and the start rule's v1-child or v1-card): the v1 run starts instead. A child of
- * the v2 group with no v2 start ("no-start") is refused with why, never given a v1 run (UNI-408).
+ * level in the bank, no reserved book, no v2 start or v2 book, and a v1 book or a saved card): the v1 run starts
+ * instead. A child of the v2 group with no v2 start ("no-start") is refused with why, never given a v1 run (UNI-408).
  */
 export function makeBookAnswer(result: MakeBookResult): { status: number; body: Record<string, unknown> } | null {
   switch (result.status) {

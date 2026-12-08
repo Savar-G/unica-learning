@@ -214,6 +214,21 @@ describe("a v2 draft (UNI-408)", () => {
     expect(await markWorkbook(ship, { workbookId: V2_SECOND, to: "shipped", actor: ADMIN })).toMatchObject({ status: "marked", firstShipped: false });
   });
 
+  // UNI-408 review round 2: a v2 draft left behind (a family turned off, or a publish that finished after) holds the
+  // child's later v1 books, so no v1 book is printed or shipped ahead of it and the next-book planning never skips it.
+  it("holds a later v1 book behind a lower-numbered v2 book of the child until that book goes out", async () => {
+    const s = await v2Draft({ id: V2, number: 1 }, setup(sound({ number: 2 })));
+    await approveDraft(s.ship, { runId: RUN, revision: 1, actor: ADMIN });
+    expect(await markWorkbook(s.ship, { workbookId: DRAFT, to: "printed", actor: ADMIN })).toEqual({ status: "refused", reason: "workbook 1 is still draft: move it to printed first" });
+    expect((await s.workbooks.workbook(DRAFT))?.status).toBe("approved");
+    await approveV2Draft(s.ship, { workbookId: V2, actor: ADMIN });
+    await markWorkbook(s.ship, { workbookId: V2, to: "printed", actor: ADMIN });
+    expect(await markWorkbook(s.ship, { workbookId: DRAFT, to: "printed", actor: ADMIN })).toMatchObject({ status: "marked" });
+    expect(await markWorkbook(s.ship, { workbookId: DRAFT, to: "shipped", actor: ADMIN })).toEqual({ status: "refused", reason: "workbook 1 is still printed: move it to shipped first" });
+    await markWorkbook(s.ship, { workbookId: V2, to: "shipped", actor: ADMIN });
+    expect(await markWorkbook(s.ship, { workbookId: DRAFT, to: "shipped", actor: ADMIN })).toMatchObject({ status: "marked", firstShipped: false });
+  });
+
   it("keeps v1 books marking as before, whatever the order", async () => {
     const s = setup(sound(), sound({ draftId: SECOND, runId: RUN2, number: 2, prefix: "second" }));
     await approveDraft(s.ship, { runId: RUN, revision: 1, actor: ADMIN });

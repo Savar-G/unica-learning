@@ -1,6 +1,6 @@
 import "server-only";
 import type { AdminSession } from "@/lib/admin-store";
-import { onV2List, setV2List } from "@/lib/workbook-v2-family";
+import { onV2List, setV2List, type SetV2Answer } from "@/lib/workbook-v2-family";
 
 // The v2 workbook group on the admin pages (UNI-408): the family page's "v2 workbooks" switch and the "v2" tag on the
 // family, child and workbook pages. Read and changed with the admin's own session; row-level security allows admins only.
@@ -24,7 +24,10 @@ export async function v2FamilyState(a: AdminSession, parentId: string, test: boo
   return { listed, test: isTest, v2: listed || isTest };
 }
 
-/** Adds a family to the v2 list or removes it. The admin-session function takes the parent lock first, as the test switch does. */
-export async function setV2Family(a: AdminSession, parentId: string, on: boolean): Promise<void> {
-  await setV2List(a.db, parentId, on);
+/**
+ * Adds a family to the v2 list or removes it. The admin-session function takes the parent lock first, as the test switch
+ * does. Turning off a family with a v2 book that is not shipped yet is refused with why.
+ */
+export async function setV2Family(a: AdminSession, parentId: string, on: boolean): Promise<SetV2Answer> {
+  return setV2List(a.db, parentId, on);
 }

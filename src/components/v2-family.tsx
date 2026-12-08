@@ -17,6 +17,13 @@ export function V2Family({ parentId, listed, test }: { parentId: string; listed:
     setError("");
     try {
       const res = await fetch(`/api/admin/parents/${parentId}/v2`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: !listed }) });
+      if (res.status === 409) {
+        // A refusal says why (a v2 workbook still to go out); anything else is a failed save.
+        const body: unknown = await res.json().catch(() => null);
+        const reason = body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : "";
+        setError(reason || "The change did not save. Try again.");
+        return;
+      }
       if (!res.ok) { setError("The change did not save. Try again."); return; }
       router.refresh();
     } catch {

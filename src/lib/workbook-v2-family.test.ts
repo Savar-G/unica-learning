@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
-import { FAMILIES_PAGE, isV2Family, onV2List, setV2List, v2GroupParentIds } from "@/lib/workbook-v2-family";
+import { FAMILIES_PAGE, isV2Family, onV2List, setV2List, V2_BOOKS_OUTSTANDING, v2GroupParentIds } from "@/lib/workbook-v2-family";
 
 // UNI-408: the v2 group's calls check every answer before it is used: the generated types do not know them yet.
 type Answer = { data: unknown; error: { message: string } | null; count?: number | null };
@@ -73,8 +73,15 @@ describe("the v2 group's calls", () => {
     // An id typed in capitals finds the same family (the database answers UUIDs in lowercase).
     expect(await onV2List(fake({ data: { parent_id: "aa11" }, error: null }).db, "AA11")).toBe(true);
     const set = fake({ data: null, error: null });
-    await setV2List(set.db, "p1", true);
+    expect(await setV2List(set.db, "p1", true)).toEqual({ status: "set" });
     expect(set.calls).toEqual([["rpc", "admin_set_v2_family", { p_parent: "p1", p_on: true }, undefined]]);
     await expect(setV2List(fake({ data: null, error: { message: "admin_required" } }).db, "p1", false)).rejects.toThrow("admin_required");
+  });
+
+  // UNI-408 review round 2: a family with a v2 book still to go out is not turned off, and the admin is told why.
+  it("gives the plain reason when a family with a v2 book that is not shipped yet is turned off", async () => {
+    expect(await setV2List(fake({ data: null, error: { message: "admin_v2_family_books_outstanding" } }).db, "p1", false))
+      .toEqual({ status: "refused", reason: V2_BOOKS_OUTSTANDING });
+    expect(V2_BOOKS_OUTSTANDING).toMatch(/not shipped yet/);
   });
 });

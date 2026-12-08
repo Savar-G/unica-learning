@@ -7,7 +7,8 @@ import { isLocked, V2_FAMILY_LEFT, type DraftForApproval, type ShipActor, type W
 // printed or shipped workbook is locked: `addRevision` (a stand-in for #313's edits) is refused, as the database's
 // lock trigger refuses it. `drafts`: each run's draft, by run id, as the job stored it. `v2Books`: the books the v2
 // book job stored as drafts (approve_v2_workbook approves only those, UNI-408). A v2 book goes out in order: it is not
-// approved while a lower-numbered book of the child is a draft, nor printed or shipped while one is behind it.
+// approved while a lower-numbered book of the child is a draft, nor printed or shipped while one is behind it; a v1
+// book is not printed or shipped while a lower-numbered v2 book of the child is behind it.
 // `v2Families`: the families in the v2 group; approve_v2_workbook refuses a family that left it. Absent: every family.
 
 export interface MemoryShipAudit {
@@ -31,8 +32,8 @@ export function memoryShipStore(o: {
   const statusOf = async (id: string) => (await o.workbooks.workbook(id))?.status ?? null;
   const order: Record<WorkbookStatus, number> = { draft: 0, approved: 1, printed: 2, shipped: 3 };
   /** The child's lowest-numbered book below `number` that is not yet at `to`, as mark_workbook and approve_v2_workbook find it. */
-  const behind = async (childId: string, number: number, to: WorkbookStatus) => (await o.workbooks.childWorkbooks(childId))
-    .filter((w) => w.number < number && order[w.status] < order[to]).sort((a, b) => a.number - b.number)[0] ?? null;
+  const behind = async (childId: string, number: number, to: WorkbookStatus, only: (id: string) => boolean = () => true) => (await o.workbooks.childWorkbooks(childId))
+    .filter((w) => w.number < number && order[w.status] < order[to] && only(w.id)).sort((a, b) => a.number - b.number)[0] ?? null;
 
   return {
     audit,
@@ -67,7 +68,8 @@ export function memoryShipStore(o: {
       if (!book) return { status: "not-found" };
       const from = to === "printed" ? "approved" : "printed";
       if (book.status !== from) return { status: "refused", reason: `the workbook is ${book.status}, not ${from}` };
-      const late = o.v2Books?.has(workbookId) ? await behind(book.childId, book.number, to) : null;
+      const v2 = o.v2Books ?? new Set<string>();
+      const late = await behind(book.childId, book.number, to, v2.has(workbookId) ? undefined : (id) => v2.has(id));
       if (late) return { status: "refused", reason: `workbook ${late.number} is still ${late.status}: move it to ${to} first` };
       const firstShipped = to === "shipped" && !(await o.workbooks.childWorkbooks(book.childId)).some((w) => w.status === "shipped" && w.id !== workbookId);
       o.workbooks.setStatus(workbookId, to);

@@ -376,7 +376,24 @@ describe("placementStart", () => {
     expect(db.rows).toEqual([]);
   });
 
-  it("asks about v1 only with no finished placement test, and reads the other decisions as they are", async () => {
+  // UNI-408 review round 2: a child already on v1 books keeps the v1 run whatever its tests said; a v2 start keeps v2.
+  it("keeps a child with a v1 workbook and a finished test on v1 once the family joins the v2 group", async () => {
+    const v1 = async () => true;
+    const clear = await finished("clear", CLEAR);
+    db.testFamilies.add(PARENT);
+    expect(clear.outcome).toBe("clear");
+    expect(await placementStart(db, [clear], v1)).toEqual({ status: "v1" });
+    expect(await placementStart(db, [{ id: "waiting", result: placed("3-7"), outcome: null }], v1)).toEqual({ status: "v1" });
+    expect(await placementStart(db, [clear, { id: "v2", result: placed("3-7"), outcome: "written" }], v1)).toEqual({ status: "started" });
+    expect(await placementStart(db, [clear, { id: "other", result: placed("3-7"), outcome: "has-start" }], v1)).toEqual({ status: "started" });
+    db.live.delete(LEVEL);
+    const early = { id: "early", result: placed("3-7"), outcome: "not-test-family" as const };
+    db.attempts.set("early", { completed: true, childId: CHILD, parentId: PARENT, result: early.result, decision: { committed: false, outcome: "not-test-family" } });
+    expect(await placementStart(db, [early], v1)).toEqual({ status: "v1" });
+    expect(db.rows).toEqual([]);
+  });
+
+  it("asks about v1 before any none, and reads the other decisions as they are", async () => {
     expect(await placementStart(db, [], async () => true)).toEqual({ status: "v1" });
     expect(await placementStart(db, [], noV1)).toEqual({ status: "none", problem: "The child has no finished placement test." });
     db.testFamilies.add(PARENT);
