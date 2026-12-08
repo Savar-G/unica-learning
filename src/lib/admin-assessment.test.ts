@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  assessmentOverview, attemptState, minutes, orderPlacementKeys, pageOf, parsePage, parseRange, percentile, placementBucketLabel,
+  assessmentFunnel, assessmentOverview, attemptState, gradeCards, minutePair, minutes, orderPlacementKeys, pageOf, parsePage, parseRange, percentile, placementBucketLabel,
   placementKey, placementOf, placementText, rangeStart, readAttemptRow, readWaitlistRow, timeSummary, type AttemptRow, type WaitlistRow,
 } from "@/lib/admin-assessment";
 import { demoAssessmentRows } from "@/lib/admin-assessment-demo";
@@ -165,6 +165,75 @@ describe("the overview", () => {
     expect(o.time.rushed).toBeGreaterThan(0);
     expect(o.waitlist).toBe(attempts.filter((a) => a.waitlistAt).length);
     expect(attempts.every((a) => !a.isTest) && waitlist.every((w) => w.parentId.startsWith("00000000-"))).toBe(true);
+  });
+});
+
+describe("the funnel (option B)", () => {
+  it("reads Started -> Completed -> Waitlist, each bar a share of the starts and each note a share of the step before", () => {
+    const rows = [
+      ...Array.from({ length: 8 }, () => attempt()),
+      attempt({ status: "in_progress", completedAt: null, resumeUntil: "2026-12-10T00:00:00Z" }),
+      attempt({ status: "expired", completedAt: null }),
+    ];
+    const o = assessmentOverview(rows, [join(), join(), join()], NOW, false);
+    expect(assessmentFunnel(o)).toEqual([
+      { key: "started", label: "Started", value: 10, bar: 100, note: "every test begun" },
+      { key: "completed", label: "Completed", value: 8, bar: 80, note: "80% of started" },
+      { key: "waitlist", label: "Joined the waitlist", value: 3, bar: 30, note: "38% of completed" },
+    ]);
+  });
+
+  it("never divides by zero on an empty range, and caps a bar at the starts", () => {
+    expect(assessmentFunnel({ started: 0, completed: 0, waitlist: 0 })).toEqual([
+      { key: "started", label: "Started", value: 0, bar: 0, note: "no tests begun" },
+      { key: "completed", label: "Completed", value: 0, bar: 0, note: "none started" },
+      { key: "waitlist", label: "Joined the waitlist", value: 0, bar: 0, note: "none completed" },
+    ]);
+    // joins made in the range from tests started before it
+    const [, , w] = assessmentFunnel({ started: 2, completed: 1, waitlist: 3 });
+    expect(w).toMatchObject({ bar: 100, note: "300% of completed" });
+  });
+});
+
+describe("the grade cards (option B)", () => {
+  it("writes each grade's funnel, times and placement split, the floor first and Clear last", () => {
+    const rows = [
+      attempt({ grade: 3, startTopicId: "3-1", startLevelId: "level-3", activeMs: 15 * MIN, wallMs: 18 * MIN }),
+      attempt({ grade: 3, startTopicId: "3-6", startLevelId: "level-3", activeMs: 19 * MIN, wallMs: 24 * MIN }),
+      attempt({ grade: 3, startTopicId: "3-1", startLevelId: "level-3", activeMs: 17 * MIN, wallMs: 21 * MIN }),
+      attempt({ grade: 3, resultStatus: "clear", startTopicId: null, startLevelId: null, activeMs: 25 * MIN, wallMs: 30 * MIN }),
+      attempt({ grade: 3, status: "in_progress", completedAt: null, resumeUntil: "2026-12-10T00:00:00Z" }),
+      attempt({ grade: 3, status: "expired", completedAt: null }),
+    ];
+    const [card] = gradeCards(assessmentOverview(rows, [join({ grade: 3 })], NOW, false));
+    expect(card).toEqual({
+      grade: 3, label: "Grade 3", finished: "4 of 6 finished", active: "18 / 23 min", wall: "23 / 28 min",
+      waitlist: "1 joined", open: "1 open, 1 abandoned",
+      segments: [
+        { key: "floor", label: "Below Level 3 (3-1)", count: 2, percent: 50 },
+        { key: "level:3", label: "Level 3", count: 1, percent: 25 },
+        { key: "clear", label: "Clear", count: 1, percent: 25 },
+      ],
+    });
+  });
+
+  it("shows a grade with no completions, and a grade seen only through a waitlist join, without a split or times", () => {
+    const rows = [attempt({ grade: 4 }), attempt({ grade: 5, status: "in_progress", completedAt: null, resumeUntil: "2026-12-10T00:00:00Z" })];
+    const cards = gradeCards(assessmentOverview(rows, [join({ grade: 6 })], NOW, false));
+    expect(cards.map((c) => c.grade)).toEqual([4, 5, 6]);
+    expect(cards[1]).toEqual({ grade: 5, label: "Grade 5", finished: "0 of 1 finished", active: "-", wall: "-", waitlist: "0 joined", open: "1 open, 0 abandoned", segments: [] });
+    expect(cards[2]).toMatchObject({ finished: "No tests started in this range", active: "-", waitlist: "1 joined", segments: [] });
+  });
+
+  it("has no cards for an empty range", () => {
+    expect(gradeCards(assessmentOverview([], [], NOW, false))).toEqual([]);
+  });
+
+  it("writes a median and p90 pair in one unit, or each in full past an hour", () => {
+    expect(minutePair(17 * MIN, 24 * MIN)).toBe("17 / 24 min");
+    expect(minutePair(50 * MIN, 65 * MIN)).toBe("50 min / 1 h 05 min");
+    expect(minutePair(20_000, 2 * MIN)).toBe("under 1 min / 2 min");
+    expect(minutePair(null, null)).toBe("-");
   });
 });
 

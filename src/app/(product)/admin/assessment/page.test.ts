@@ -44,3 +44,46 @@ it("reads all time with the switch on, and says so truthfully when nothing is th
   expect(await render({ range: "all" })).toContain("No tests in this range.");
   expect(state.load.mock.calls[0].slice(1)).toEqual([null, true]);
 });
+
+const MIN = 60_000;
+const row = (over: Record<string, unknown>) => ({
+  id: "a", grade: 4, status: "completed", startedAt: "2026-12-07T10:00:00Z", completedAt: "2026-12-07T10:20:00Z", resumeUntil: "2099-01-01T00:00:00Z",
+  parentId: "p1", childId: "c1", parentName: "R. Singh", childName: "Leah", isTest: false, reportOnly: false, resultStatus: "placed",
+  startLevelId: "level-4", startTopicId: "4-3", liveLower: 3, questionCount: 24, activeMs: 18 * MIN, wallMs: 20 * MIN, rushed: false, waitlistAt: null, ...over,
+});
+
+it("draws the funnel, a card per grade (one with no finished test) and both lists", async () => {
+  state.load.mockResolvedValue({
+    ok: true, cut: false,
+    attempts: [row({ id: "a1", waitlistAt: "2026-12-07T11:00:00Z" }), row({ id: "a2", grade: 5, status: "in_progress", completedAt: null, activeMs: null, wallMs: null })],
+    waitlist: [{ id: "w1", createdAt: "2026-12-07T11:00:00Z", parentId: "p1", childId: "c1", parentName: "R. Singh", childName: "Leah", province: "ON", isTest: false, attemptId: "a1", grade: 4, resultStatus: "placed", startLevelId: "level-4", startTopicId: "4-3", liveLower: 3 }],
+  });
+  const html = await render({ range: "7d" });
+  expect(html).toContain("Joined the waitlist");
+  expect(html).toContain("50% of started");
+  expect(html).toContain("100% of completed");
+  expect(html).toContain("1 of 1 finished");
+  expect(html).toContain("0 of 1 finished");
+  expect(html).toContain("No finished tests yet.");
+  expect(html).toContain("Recent completed tests");
+  expect(html).toContain("Waitlist sign-ups");
+  expect(html).toContain('href="/admin/parents/p1"');
+  expect(html).toContain("Leah, Grade 4 · Ontario");
+});
+
+it("pages each list on its own and keeps the range in the links", async () => {
+  const many = Array.from({ length: 12 }, (_, i) => row({ id: `a${String(i).padStart(2, "0")}`, completedAt: `2026-12-07T10:${String(10 + i)}:00Z` }));
+  state.load.mockResolvedValue({ ok: true, cut: false, attempts: many, waitlist: [] });
+  const first = await render({ range: "30d" });
+  expect(first).toContain("1 to 10 of 12.");
+  expect(first).toContain('href="/admin/assessment?range=30d&amp;recent=2"');
+  expect(first).toContain("No waitlist sign-ups from new test reports in this range.");
+  const second = await render({ range: "30d", recent: "2" });
+  expect(second).toContain("11 to 12 of 12.");
+  expect(second).toContain('href="/admin/assessment?range=30d"');
+});
+
+it("says when the read stopped before the end of the range", async () => {
+  state.load.mockResolvedValue({ ok: true, cut: true, attempts: [row({})], waitlist: [] });
+  expect(await render({ range: "all" })).toContain("count only its newest tests");
+});

@@ -281,6 +281,88 @@ export function assessmentOverview(attemptRows: readonly AttemptRow[], waitlistR
   };
 }
 
+// The page's parts (option B, "Funnel first"): the Started -> Completed -> Waitlist funnel, then one card per grade.
+
+/** A median and p90 as "17 / 24 min" (or "1 h 05 min / 1 h 20 min" past an hour); "-" when there is no time. */
+export function minutePair(median: number | null, p90: number | null): string {
+  if (median === null && p90 === null) return "-";
+  const short = (ms: number | null) => (ms === null ? null : Math.round(ms / 60_000));
+  const a = short(median);
+  const b = short(p90);
+  if (a !== null && b !== null && a >= 1 && b >= 1 && a < 60 && b < 60) return `${a} / ${b} min`;
+  return `${minutes(median)} / ${minutes(p90)}`;
+}
+
+export interface FunnelStep {
+  key: "started" | "completed" | "waitlist";
+  label: string;
+  value: number;
+  /** The bar's length: this step as a share of the tests started, 0 to 100. */
+  bar: number;
+  /** The line under the number: the step's share of the step before it. */
+  note: string;
+}
+
+/**
+ * Started -> Completed -> Joined the waitlist. Each bar is its share of the tests started; each note is the share of the
+ * step before. A waitlist join counts in the range it was made, so it can come from a test started before the range.
+ */
+export function assessmentFunnel(o: Pick<AssessmentOverview, "started" | "completed" | "waitlist">): FunnelStep[] {
+  const bar = (v: number) => (o.started > 0 ? Math.min(100, Math.round((v * 1000) / o.started) / 10) : 0);
+  const share = (part: number, whole: number, of: string, none: string) => {
+    const p = percentOf(part, whole);
+    return p === null ? none : `${p}% of ${of}`;
+  };
+  return [
+    { key: "started", label: "Started", value: o.started, bar: o.started > 0 ? 100 : 0, note: o.started > 0 ? "every test begun" : "no tests begun" },
+    { key: "completed", label: "Completed", value: o.completed, bar: bar(o.completed), note: share(o.completed, o.started, "started", "none started") },
+    { key: "waitlist", label: "Joined the waitlist", value: o.waitlist, bar: bar(o.waitlist), note: share(o.waitlist, o.completed, "completed", "none completed") },
+  ];
+}
+
+export interface PlacementSegment {
+  key: string;
+  label: string;
+  count: number;
+  /** The share of the grade's completed tests, 0 to 100, for the bar's width. */
+  percent: number;
+}
+
+export interface GradeCard {
+  grade: number;
+  label: string;
+  /** "11 of 14 finished". */
+  finished: string;
+  /** Active time, median / p90. */
+  active: string;
+  /** Wall clock, median / p90. */
+  wall: string;
+  waitlist: string;
+  /** "1 open, 2 abandoned". */
+  open: string;
+  /** Where the completed tests placed, in reading order; empty when none finished. */
+  segments: PlacementSegment[];
+}
+
+/** One card per grade: its funnel in words, its times and where its finished tests placed. */
+export function gradeCards(o: Pick<AssessmentOverview, "grades" | "placementKeys" | "floorTopic">): GradeCard[] {
+  return o.grades.map((g) => ({
+    grade: g.grade,
+    label: g.label,
+    finished: g.started === 0 ? "No tests started in this range" : `${g.completed} of ${g.started} finished`,
+    active: minutePair(g.medianActiveMs, g.p90ActiveMs),
+    wall: minutePair(g.medianWallMs, g.p90WallMs),
+    waitlist: `${g.waitlist} joined`,
+    open: `${g.inProgress} open, ${g.abandoned} abandoned`,
+    segments: o.placementKeys.flatMap((key) => {
+      const count = g.placements[key] ?? 0;
+      return count > 0 && g.completed > 0
+        ? [{ key, label: placementBucketLabel(key, o.floorTopic), count, percent: Math.round((count * 1000) / g.completed) / 10 }]
+        : [];
+    }),
+  }));
+}
+
 /** One page of a newest-first list: `page` from 1. */
 export function pageOf<T>(rows: readonly T[], page: number, size: number): { rows: T[]; page: number; more: boolean } {
   const p = Number.isSafeInteger(page) && page >= 1 ? page : 1;
