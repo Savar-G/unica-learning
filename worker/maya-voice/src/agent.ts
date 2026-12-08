@@ -24,10 +24,11 @@ import type { FinishOptions } from "@/lib/maya-text";
 import type { VoiceCall, VoiceSay, VoiceTurn } from "@/lib/maya-call";
 import { sameExchangeTarget, type ExchangeTarget } from "@/lib/maya/checked-exchange";
 import type { SelectionTarget } from "@/lib/maya/board-selection";
-import { childExchangeTarget, selectionSeen } from "@/lib/maya/session";
+import { childExchangeTarget } from "@/lib/maya/session";
 import { speechWords, type SpeechScope } from "@/lib/board-speech";
 import { CuePlaybackOutput } from "./cue-playback";
 import { unsaid, unsaidRest } from "./unsaid";
+import { BoardTaps } from "./board-taps";
 import { voiceDisconnectReason } from "@/lib/maya-voice-close-reason";
 import { telemetry, type CloseEntry, type CloseProbe, type UtteranceKind } from "./telemetry";
 import type { SilentSpeech } from "./speech-audio";
@@ -95,9 +96,7 @@ export class VoiceCallRun {
   private owedBatches: Batch[] = [];
   /** Words (transcripts, interim or final) the speech-to-text gave so far, and who waits for the next one. */
   private wordCount = 0;
-  /** sayFirst calls in progress, and stale-tap replies waiting for them to end (#1152). */
-  private saying = 0;
-  private quietWaiters: (() => void)[] = [];
+  private readonly taps: BoardTaps;
   private wordWaiter: (() => void) | null = null;
   /** The speech-to-text now waits the longer limit, because Maya asked for a number. */
   private numberWait = false;
@@ -127,6 +126,12 @@ export class VoiceCallRun {
     this.agent.requireSpokenCues = scope => this.exchangeScope?.scope.generation === scope.generation;
     this.agent.utteranceOwner = () => this.speeches.owner();
     call.onGuidance(turn => this.guidanceNow(turn));
+    this.taps = new BoardTaps({ call, session, open: () => this.childHere && !this.finishing && !this.deadlineFinish,
+      board: () => this.options.board, speech: () => this.speech, busy: () => !!(this.exchangeAdmission || this.exchangeBoard),
+      marks: () => ({ generation: this.generation, replies: this.replies, words: this.wordCount }),
+      admit: () => this.admitTap(), promptStop: () => this.promptStop(),
+      sayFirst: (turns, current) => this.sayFirst(null, turns, { current }),
+      notify: () => this.options.notify({ revision: this.call.revision, segment: this.segment, ended: false }) });
     // The controller's prepared-reply decisions (optional: an older call has no setter, and selection stays unreported).
     // The registry is captured now, so a late callback never logs into a replacement call's registry. A failing setter,
     // listener or log never reaches the call.
@@ -631,13 +636,7 @@ export class VoiceCallRun {
    * marks of this turn are already taken.
    */
   private async sayFirst(pace: TurnPace | null, turns: VoiceTurn[], options: { current?: () => boolean; repeatedGuidance?: boolean } = {}) {
-    // #1152: a stale tap's reply waits while any sayFirst is staging or playing (`whenQuiet`).
-    this.saying++;
-    try { return await this.sayFirstCounted(pace, turns, options); }
-    finally {
-      this.saying--;
-      if (this.saying === 0) for (const resolve of this.quietWaiters.splice(0)) resolve();
-    }
+    return this.taps.counted(() => this.sayFirstCounted(pace, turns, options));
   }
 
   private async sayFirstCounted(pace: TurnPace | null, turns: VoiceTurn[], options: { current?: () => boolean; repeatedGuidance?: boolean }) {
@@ -1260,14 +1259,8 @@ export class VoiceCallRun {
     const generation = this.generation;
     const replies = this.replies;
     const words = this.wordCount;
-    const prompt = { scope: this.boardScope, speech: this.speech, pace: this.pace };
-    let settled!: () => void;
-    const admission = new Promise<void>((resolve) => { settled = resolve; });
-    this.exchangeAdmission = admission;
-    const release = () => {
-      if (this.exchangeAdmission === admission) this.exchangeAdmission = null;
-      settled();
-    };
+    const stopPrompt = this.promptStop();
+    const release = this.admitTap();
     try {
       const state = this.call.session;
       if (sameExchangeTarget(childExchangeTarget(state), target) &&
@@ -1275,14 +1268,7 @@ export class VoiceCallRun {
         await this.options.board.settled();
       }
       if (this.finishing || this.deadlineFinish || !this.childHere || generation !== this.generation) return "stale";
-      const turn = await this.call.exchange(target, () => {
-        if (prompt.scope) this.stopBoard(prompt.scope);
-        prompt.pace?.handle?.interrupt(true);
-        prompt.pace?.early.speech?.interrupt(true);
-        prompt.pace?.end();
-        this.closeTurn(prompt.pace);
-        if (prompt.speech && !prompt.speech.interrupted) prompt.speech.interrupt(true);
-      });
+      const turn = await this.call.exchange(target, stopPrompt);
       if (!turn || this.finishing || this.deadlineFinish || !this.childHere || generation !== this.generation) return "stale";
       const batch = turn.exchangeTurnId ? turn.boardCues?.[0]?.batch : undefined;
       if (batch && !this.call.session.safety.flagged) {
@@ -1304,89 +1290,32 @@ export class VoiceCallRun {
     }
   }
 
-  /**
-   * #1152: the child pointed to a board object. Like the exchange, the tap is admitted alone: it stops what Maya had
-   * left to say or draw, then Maya answers in code's checked words. A tap already answered is "done".
-   */
-  async select(target: SelectionTarget): Promise<"accepted" | "busy" | "done" | "stale"> {
-    if (!this.childHere || this.finishing || this.deadlineFinish || this.call.lost || !this.call.select) return "stale";
-    // A retry can be acknowledged once the first request has finished saving.
-    if (this.exchangeAdmission || this.exchangeBoard) return "busy";
-    if (selectionSeen(this.call.session, target.selectionId)) return "done";
-    const generation = this.generation;
-    const replies = this.replies;
-    const words = this.wordCount;
-    const prompt = { scope: this.boardScope, speech: this.speech, pace: this.pace };
+  /** A child's board action is admitted alone: holds `exchangeAdmission` until the returned release. */
+  private admitTap(): () => void {
     let settled!: () => void;
     const admission = new Promise<void>((resolve) => { settled = resolve; });
     this.exchangeAdmission = admission;
-    const release = () => {
+    return () => {
       if (this.exchangeAdmission === admission) this.exchangeAdmission = null;
       settled();
     };
-    try {
-      // The screen may have drawn the object a moment ago: read its acknowledgement before the call checks the tap.
-      if (this.options.board && !this.call.boardSnapshot.events.some((e) => e.kind === "batch" && e.batchId === target.batchId)) {
-        await this.options.board.settled();
-      }
-      if (this.finishing || this.deadlineFinish || !this.childHere || generation !== this.generation) return "stale";
-      let stops = false;
-      const turn = await this.call.select(target, (stopsSpeech) => {
-        stops = stopsSpeech;
-        // A stale tap leaves Maya's current words and drawing alone.
-        if (!stopsSpeech) return;
-        if (prompt.scope) this.stopBoard(prompt.scope);
-        prompt.pace?.handle?.interrupt(true);
-        prompt.pace?.early.speech?.interrupt(true);
-        prompt.pace?.end();
-        this.closeTurn(prompt.pace);
-        if (prompt.speech && !prompt.speech.interrupted) prompt.speech.interrupt(true);
-      });
-      if (!turn) return !this.call.lost && selectionSeen(this.call.session, target.selectionId) ? "done" : "stale";
-      // Maya already asked the child to point again: a repeated stale tap adds nothing.
-      if (!turn.say.length && !turn.ended) return "done";
-      release();
-      if (generation === this.generation && this.childHere && !this.finishing && !this.deadlineFinish) {
-        const current = () => generation === this.generation && this.childHere && !this.finishing && !this.deadlineFinish &&
-          (turn.ended || (!this.call.session.safety.flagged && replies === this.replies &&
-            words === this.wordCount && this.session.userState !== "speaking"));
-        if (!stops && !turn.ended) {
-          // A stale tap: Maya finishes what she is saying, then asks the child to point again, unless something newer
-          // was said in between.
-          const text = turn.say.join(" ");
-          const stillLast = () => current() && this.call.session.turns.findLast((t) => t.speaker === "maya")?.text === text;
-          void this.whenQuiet().then(async () => {
-            if (!(await this.sayFirst(null, [{ ...turn, boardCues: [] }], { current: stillLast }))) {
-              this.options.notify({ revision: this.call.revision, segment: this.segment, ended: false });
-            }
-          }).catch(() => {});
-          return "accepted";
-        }
-        if (!(await this.sayFirst(null, [{ ...turn, boardCues: [] }], { current }))) {
-          this.options.notify({ revision: this.call.revision, segment: this.segment, ended: false });
-        }
-      }
-      return "accepted";
-    } finally {
-      release();
-    }
   }
 
-  /** Resolves once Maya has no speech playing or being prepared, and no reply is being worked out. */
-  private async whenQuiet() {
-    for (let round = 0; round < 100; round++) {
-      if (this.finishing || this.deadlineFinish || !this.childHere) return;
-      const speech = this.speech;
-      if (speech && !speech.done()) { await speech.waitForPlayout().catch(() => {}); continue; }
-      if (this.saying > 0) { await new Promise<void>((resolve) => this.quietWaiters.push(resolve)); continue; }
-      if (this.call.working) { await this.call.settled(); continue; }
-      if (this.session.agentState === "speaking" || this.session.agentState === "thinking") {
-        await new Promise<void>((resolve) => this.session.once(voice.AgentSessionEventTypes.AgentStateChanged, () => resolve()));
-        continue;
-      }
-      return;
-    }
+  /** Captures what Maya says or draws now; the returned stop ends it (an admitted board action replaces it). */
+  private promptStop(): () => void {
+    const prompt = { scope: this.boardScope, speech: this.speech, pace: this.pace };
+    return () => {
+      if (prompt.scope) this.stopBoard(prompt.scope);
+      prompt.pace?.handle?.interrupt(true);
+      prompt.pace?.early.speech?.interrupt(true);
+      prompt.pace?.end();
+      this.closeTurn(prompt.pace);
+      if (prompt.speech && !prompt.speech.interrupted) prompt.speech.interrupt(true);
+    };
   }
+
+  /** #1152: the child pointed to a board object (./board-taps.ts; it also counts sayFirst, which a stale tap waits out). */
+  select(target: SelectionTarget) { return this.taps.select(target); }
 
   workerShutdown() { return this.finish({ detail: "the voice worker stopped" }, false, "worker_shutdown"); }
 
