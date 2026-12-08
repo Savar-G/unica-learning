@@ -2,7 +2,7 @@
 // turn that trades a ten for ten ones on the board, the child's regrouping steps, the optional related question, and the
 // help each turn gave. session.ts drives it; everything here works on a Session value.
 import type { OperationPackage } from "@/lib/question-package";
-import { EXCHANGE_OBJECT, exchangeChildWords, exchangeCommands, exchangeFacts, exchangePromptWords, exchangeWords, regroupingOffersAction, regroupingWords, sameExchangeTarget, type ExchangeAction, type ExchangeProposal, type ExchangeTarget, type ExchangeTurn, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
+import { EXCHANGE_OBJECT, stuckStart, exchangeChildWords, exchangeCommands, exchangeFacts, exchangePromptWords, exchangeWords, regroupingOffersAction, regroupingWords, sameExchangeTarget, type ExchangeAction, type ExchangeProposal, type ExchangeTarget, type ExchangeTurn, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
 import { plainNumber, saysGuess, wholeTurn, wholeValue } from "./numbers";
 import { scopeReason, type ScopeReading } from "./scope";
 import { doneReply, yesReply } from "./teaching-reads";
@@ -47,9 +47,19 @@ export function sessionScopeReason(s: Session, original: OperationPackage, text:
     regroupingReversal(text, ...operation.operands) ? null : reason;
 }
 
+/**
+ * #1145: the first ones step of the call's own question starts with the swapped-digit reminder when the brief names
+ * that mistake as open. Once per lesson; never on the related question.
+ */
+function remindOfReversal(s: Session, instruction: RegroupingInstruction): void {
+  const lesson = s.checkedExchange!;
+  if ((instruction.step === "connect" || instruction.step === "ones") && !instruction.transfer &&
+    lesson.brief?.misconceptions.includes("reversal") && !lesson.turns.some((turn) => turn.instruction?.remind)) instruction.remind = "reversal";
+}
+
 export function matchesRegroupingInstruction(value: unknown, expected: RegroupingInstruction | undefined): boolean {
   if (!expected) return value === undefined;
-  return isObject(value) && value.step === expected.step && value.usePlaceValueTerms === expected.usePlaceValueTerms &&
+  return isObject(value) && value.step === expected.step && value.usePlaceValueTerms === expected.usePlaceValueTerms && value.remind === expected.remind &&
     value.subtrahend === expected.subtrahend && JSON.stringify(value.transfer) === JSON.stringify(expected.transfer);
 }
 
@@ -126,7 +136,8 @@ function regroupingChoice(s: Session, previous: ExchangeTurn | undefined, top: n
     if (tens !== null) return observed("tens", "subtract_tens", "incorrect");
     if (stuck) return { step: "tens" };
   }
-  if (!previous && REGROUPING_START.test(text)) return { step: "check_place" };
+  // #1145: the saved teaching evidence picks the first step of a stuck child.
+  if (!previous && REGROUPING_START.test(text)) return { step: stuckStart(s.checkedExchange!.brief, s.checkedExchange!.reviewStart) };
 }
 
 export function checkedExchangeProposal(s: Session, afterFailure = false): ExchangeProposal | null {
@@ -172,6 +183,7 @@ export function checkedExchangePlan(s: Session, afterFailure: boolean): Exchange
   if (withBoard && (turns.some((t) => t.actions.some((action) => !action.fate)) || held.some((action) => action.kind === "exchange"))) return null;
   const shown = held.find((action) => action.kind === "show");
   const instruction: RegroupingInstruction | undefined = step ? { step, ...((s.grade ?? 0) >= 5 ? { usePlaceValueTerms: true } : {}) } : undefined;
+  if (instruction) remindOfReversal(s, instruction);
   // A worked example uses a different number if any speech or block quantity would disclose the target.
   const facts = (previous ? [previous.facts.value] : [before, 52, 63, 74, 85])
     .map((value) => exchangeFacts(value, value !== before))
@@ -225,6 +237,7 @@ export function childExchangePlan(s: Session, target: ExchangeTarget): ExchangeT
   const instruction: RegroupingInstruction | undefined = lesson.progression && operation.kind === "subtract"
     ? { step: "connect", ...((s.grade ?? 0) >= 5 ? { usePlaceValueTerms: true } : {}) }
     : undefined;
+  if (instruction) remindOfReversal(s, instruction);
   if (instruction && !facts.example && operation.kind === "subtract") {
     const explicit = { ...instruction, subtrahend: operation.operands[1] };
     if (!tellsAnswer(s, s.package, regroupingWords(facts, explicit, false) ?? [], [], false)) instruction.subtrahend = operation.operands[1];

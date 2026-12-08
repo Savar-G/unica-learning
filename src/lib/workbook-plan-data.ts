@@ -351,6 +351,8 @@ export interface PlanInput {
   workbook: { number: number; inLevel: number };
   /** The spaced reviews carried from earlier workbooks. */
   reviews: readonly SpacedReview[];
+  /** Standards flagged for review by the child's teaching evidence. Placement and mastery are independent of these. */
+  teachingReviews?: readonly string[];
   /** Last time's spaced reviews marked below 80%: back in Fix it (4.4). */
   missedReviews: readonly SpacedReview[];
   /** The previous workbook's unresolved misses, up to its day-7 snapshot. */
