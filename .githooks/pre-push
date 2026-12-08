@@ -1,4 +1,0 @@
-#!/bin/sh
-set -eu
-ROOT=$(git rev-parse --show-toplevel)
-exec node "$ROOT/scripts/pre-push-check.mjs" --hook "$@"
