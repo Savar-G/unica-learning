@@ -131,6 +131,16 @@ test("placement engine and simulation PRs run the assessment launch bars; full r
   assert.equal(classifyScope({ eventName: "push", changedFiles: ["docs/ci/README.md"] }).runAssessmentBars, true);
 });
 
+test("a new export of the real ladder (UNI-331) or a change to its exporter runs the assessment launch bars", () => {
+  const ladder = classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/assessment-v2-sim/real-ladder.json"] });
+  assert.equal(ladder.mode, "affected");
+  assert.equal(ladder.runAssessmentBars, true);
+  assert.equal(ladder.runChangedUnit, true);
+  for (const file of ["src/lib/assessment-v2-sim/real-ladder.ts", "src/lib/assessment-v2-sim/export-ladder.ts", "scripts/assessment-bars-export-ladder.ts", "scripts/assessment-bars-export-ladder.mjs", "scripts/assessment-bars.mjs"]) {
+    assert.equal(classifyScope({ eventName: "pull_request", changedFiles: [file] }).runAssessmentBars, true, file);
+  }
+});
+
 test("scoped Maya and family-time PRs enable their targeted suites", () => {
   const maya = classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/maya/claim.ts"] });
   assert.equal(maya.mode, "affected");

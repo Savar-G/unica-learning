@@ -415,9 +415,11 @@ jobs:
         timeout-minutes: 5
 
   # The Assessment v2 launch bars (UNI-311, docs/assessment-v2-bars.md): 2,400,000 simulated placement tests through the
-  # real engine on an invented 12-level ladder, the three fixed answer sequences and the random-child rule check. Runs on
-  # every full run and on PRs that change src/lib/assessment-v2/ or its simulation, on its own machine beside the other
-  # jobs, with one worker thread a core. It fails when any bar fails for any seed.
+  # real engine on the 12-level simulation ladder (UNI-331: the real groups, tested flags and builds-on links of every
+  # level in src/lib/assessment-v2-sim/real-ladder.json, invented structure elsewhere), the three fixed answer sequences
+  # and the random-child rule check. Runs on every full run and on PRs that change src/lib/assessment-v2/ or its
+  # simulation (real-ladder.json included), on its own machine beside the other jobs, with one worker thread a core. It
+  # fails when any bar fails for any seed.
   assessment-bars:
     name: Assessment launch bars
     needs: [scope]
