@@ -257,6 +257,7 @@ describe("accepted changes", () => {
     ["savar for a change the child sees", (b: GoldenBuild) => entryFor(b, 2, { approver: "savar" }), /accepted by cedric/],
     ["an empty reason", (b: GoldenBuild) => entryFor(b, 2, { reason: " " }), /the reason is empty/],
     ["an entry that is pending founder review", (b: GoldenBuild) => entryFor(b, 2, { reason: "PENDING founder review. The new layout of the bar." }), /pending founder review, and nobody has accepted it yet/],
+    ["an entry whose approver is pending", (b: GoldenBuild) => entryFor(b, 2, { approver: "pending" }), /pending founder review, and nobody has accepted it yet/],
     ["an unknown approver", (b: GoldenBuild) => entryFor(b, 2, { approver: "someone" as AcceptedChange["approver"] }), /must be cedric or savar/],
   ])("fails %s", (_case, entry, why) => {
     const changed = pixelChange();
@@ -282,7 +283,7 @@ describe("accepted changes", () => {
     expect(readAccepted([good])).toEqual([good]);
     expect(readAccepted({})).toEqual(["The accepted list must be a JSON list."]);
     expect(readAccepted([{ ...good, approver: "bob" }, { ...good, reason: "" }, { ...good, page: 0 }, { ...good, imageSha256: "x" }, { ...good, extra: 1 }, 5])).toEqual([
-      "Accepted entry 1: approver must be cedric or savar.", "Accepted entry 2: reason must not be empty.", "Accepted entry 3: page must be a whole number, 1 or more.",
+      "Accepted entry 1: approver must be cedric, savar, or pending.", "Accepted entry 2: reason must not be empty.", "Accepted entry 3: page must be a whole number, 1 or more.",
       "Accepted entry 4: modelSha256 and imageSha256 must be SHA-256 hashes, or \"none\" for a removed page.",
       "Accepted entry 5 must have exactly book, page, approver, reason, modelSha256 and imageSha256.", "Accepted entry 6 must be an object.",
     ]);

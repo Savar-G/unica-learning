@@ -8,6 +8,7 @@ import { answerLine, PRINT_RULES, type Answer, type Face, type Ink, type Rect, t
 import { canonicalJson, seedFrom } from "../hash";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { onBaseline, questionText } from "./templates";
+import { roleTextWidth } from "./text-width";
 
 export interface Worked { face: Face; answer: Answer; steps: Step[] }
 
@@ -58,26 +59,38 @@ function writingSteps(steps: readonly Step[]): { step: Step; number: number }[] 
 /** The first steps and the last one, as many as there is room for. */
 const firstAndLast = <T>(list: readonly T[], most: number): T[] => (list.length <= most ? [...list] : [...list.slice(0, most - 1), list[list.length - 1]]);
 
+/** The room for the words of a step line that starts at `x`: from after its number to the right padding of the box. */
+const stepRoom = (box: Rect, x: number) => box.x + box.w - E.caption.x - x - E.lines.lead;
+/** Whether the words of every line fit their room. A role whose font cannot be measured counts as too wide. */
+const linesFit = (box: Rect, x: number, shown: readonly { step: Step }[]) => shown.every(({ step }) => roleTextWidth(step.text, ROLE.exampleStep) <= stepRoom(box, x));
+
 /** The lines of text of the shown steps: "1." in bold, then the words of the step. */
 function stepLines(box: Rect, x: number, firstBaseline: number, shown: readonly { step: Step; number: number }[]): Ink[] {
-  const right = box.x + box.w - E.caption.x;
   return shown.flatMap(({ step, number }, i) => {
     const baseline = firstBaseline + i * E.lines.pitch;
     return [
       text(onBaseline(x, baseline, E.lines.lead, 16, size(ROLE.exampleStepLead)), `${number}.`, ROLE.exampleStepLead, "left"),
-      text(onBaseline(x + E.lines.lead, baseline, right - x - E.lines.lead, 16, size(ROLE.exampleStep)), step.text, ROLE.exampleStep, "left"),
+      text(onBaseline(x + E.lines.lead, baseline, stepRoom(box, x), 16, size(ROLE.exampleStep)), step.text, ROLE.exampleStep, "left"),
     ];
   });
 }
 
-/** The stacks of the shown steps, each with the digits written so far, and the lines of the steps right of them. */
+/**
+ * The stacks of the shown steps, each with the digits written so far, and the lines of the steps right of them. A wide
+ * stack leaves less room for the lines: when a line does not fit beside two stacks, the box shows the last stack alone, and
+ * when it does not fit beside one, null (the question and its lines across the box, as `lineInk` draws them).
+ */
 function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: Answer, steps: readonly Step[]): Ink[] | null {
   const writing = writingSteps(steps);
   if (writing.length === 0) return null;
-  const shown = firstAndLast(writing, MOST_STACKS);
   const digits = Math.max(face.top.length, face.bottom.length, answer.parts[0]?.value.length ?? 0);
   const width = Math.max(E.step.w, E.step.sign + 12 + digits * PITCH + 2);
   const between = E.step.gap + 0.6 * size(ROLE.exampleConnector) + E.step.gap;
+  const lines = firstAndLast(writing, MOST_LINES);
+  const linesLeftOf = (stacks: number) => box.x + E.step.left + stacks * width + (stacks - 1) * between + E.lines.gap;
+  const stacks = [MOST_STACKS, 1].find((most) => linesFit(box, linesLeftOf(Math.min(most, writing.length)), lines));
+  if (stacks === undefined) return null;
+  const shown = firstAndLast(writing, stacks);
   const ink: Ink[] = [];
   shown.forEach(({ number }, k) => {
     const x = box.x + E.step.left + k * (width + between);
@@ -101,8 +114,7 @@ function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: A
       ink.push(text(onBaseline(arrowLeft, box.y + E.step.arrow, 0.6 * size(ROLE.exampleConnector), 20, size(ROLE.exampleConnector)), ARROW, ROLE.exampleConnector, "center"));
     }
   });
-  const linesLeft = box.x + E.step.left + shown.length * width + (shown.length - 1) * between + E.lines.gap;
-  ink.push(...stepLines(box, linesLeft, box.y + E.lines.first, firstAndLast(writing, MOST_LINES)));
+  ink.push(...stepLines(box, linesLeftOf(shown.length), box.y + E.lines.first, lines));
   return ink;
 }
 

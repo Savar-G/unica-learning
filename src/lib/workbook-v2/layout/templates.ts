@@ -229,8 +229,22 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
   const last = Math.max(...moved.slice(0, count).map((p) => bottom(p.slot)));
   // Below the answers of the rows above it by its room, and never over a slot of theirs (the slot of a stack reaches below its box).
   const noteRect = rect(span.x, Math.max(lowest(above) + after, ...above.map((p) => bottom(p.slot))), span.w, h);
-  return last > ROWS_BOTTOM + 1e-6 ? { places: moved, note: `the note after row ${afterRow} moves the questions below it past the bottom of the page` } : { places: moved, note: noteRect };
+  if (last > ROWS_BOTTOM + 1e-6) return { places: moved, note: `the note after row ${afterRow} moves the questions below it past the bottom of the page` };
+  // The shift is a fixed print rule: when the rows of the two columns stand at other heights (an end-blank side), a
+  // question below the cut can still stand in the note after it moves. Such a note is refused, and no row moves further.
+  const underNote = moved.slice(0, count).filter((p) => p.slot.y > cut + h + shift - 1e-6).some((p) => rectsOf(p).some((r) => overlapsRect(r, noteRect)));
+  return underNote ? { places: moved, note: `the note after row ${afterRow} stands over a question that it moves below it` } : { places: moved, note: noteRect };
 }
+
+/** Every rectangle of a place: its slot, label, question, answer areas, reaches and cells. */
+function rectsOf(value: unknown): Rect[] {
+  if (Array.isArray(value)) return value.flatMap(rectsOf);
+  if (value === null || typeof value !== "object") return [];
+  const record = value as Record<string, unknown>;
+  if (typeof record.x === "number" && typeof record.y === "number" && typeof record.w === "number" && typeof record.h === "number") return [record as unknown as Rect];
+  return Object.values(record).flatMap(rectsOf);
+}
+const overlapsRect = (a: Rect, b: Rect) => a.x < b.x + b.w - 1e-6 && b.x < a.x + a.w - 1e-6 && a.y < b.y + b.h - 1e-6 && b.y < a.y + a.h - 1e-6;
 
 const bottom = (r: Rect) => r.y + r.h;
 const areasOf = (p: ItemPlace): AnswerArea[] => ("forms" in p ? p.forms.flat().flatMap((c) => (c.area ? [c.area] : [])) : "fields" in p ? p.fields.map((f) => f.area) : "above" in p ? p.above.flatMap((c) => (c.area ? [c.area] : [])) : []);

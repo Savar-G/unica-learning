@@ -18,7 +18,7 @@ import { inventedBook } from "../testing/sample";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { quickRenderer, skipTypstTests } from "../testing/typst";
 import { buildPages } from "./build-pages";
-import { LAYOUTS, LEVEL_3_LAYOUTS, needsOf, placeProblem, placesForPage, supportsGraphTemplate, TEMPLATES, type ItemPlace, type PageTemplate } from "./templates";
+import { LAYOUTS, LEVEL_3_LAYOUTS, needsOf, placeProblem, placesForPage, sidePlaces, supportsGraphTemplate, TEMPLATES, type ItemPlace, type PageTemplate } from "./templates";
 
 const SIDES: readonly Side[] = ["front", "back"];
 
@@ -188,5 +188,14 @@ describe("every template", () => {
       const drawn = await (await renderer).render(pages);
       expect(checkLayout({ pages, items, drawn, wholeBook: false })).toEqual([]);
     }, 120_000);
+  });
+});
+
+describe("a note after a row of a side that has fewer questions than places", () => {
+  // Five facts of facts-2x10: three rows on the left and two on the right, at other heights. A right question below
+  // the cut moves by the fixed shift and still stands in the note.
+  it("is refused when it stands over a question moved below it", () => {
+    const placed = sidePlaces(TEMPLATES.get("facts-2x10")!, "front", 5, { afterRow: 1 });
+    expect(placed.note).toBe("the note after row 1 stands over a question that it moves below it");
   });
 });

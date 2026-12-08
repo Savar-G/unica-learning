@@ -19,7 +19,9 @@ import divisionSnapshot from "../fixtures/snapshot-division.json";
 import storyRequest from "../fixtures/book-invented-topic.json";
 import storySnapshot from "../fixtures/snapshot-invented-topic.json";
 import { sha256 } from "../hash";
+import { exampleInk } from "../layout/example";
 import { qrSquares } from "../layout/qr";
+import { SHAPES } from "../shapes";
 import { checkFit, checkPdf, checkTexts } from "../testing/drawn-checks";
 import { darkest, isGrey, qrText, readImage } from "../testing/images";
 import { characterCodes } from "../testing/glyphs";
@@ -231,6 +233,23 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
         const out = await (await realRenderer()).render([page]);
         expect([checkPositions([page], out.positions), checkTexts([page], out.texts), checkFit([page], out.texts), checkImages([page], out.images), checkPdf([page], out.texts, out.pdf)]).toEqual([[], [], [], [], []]);
       }
+    });
+
+    // The widest stack that a carry book on the wide example template shows: 9999 × 9, whose steps are the longest lines.
+    it("fit the step lines of the widest worked stack in the wide example box", async () => {
+      const [page] = exampleSheetBook("example-columns-wide-2x3").pages;
+      const shape = SHAPES.get("mul.column")!;
+      const limits = { digits: { min: 4, max: 4 }, a: { min: 9999, max: 9999 }, b: { min: 9, max: 9 }, carries: { min: 3, max: 3 }, carryIntoTens: { min: 0, max: 8 }, carryIntoHundreds: { min: 0, max: 8 }, carryIntoThousands: { min: 0, max: 8 }, product: { min: 10, max: 99999 }, zeroInProduct: "allowed", wholeTens: "allowed" };
+      const { question, answer } = shape.generate(limits, "widest");
+      const worked = { face: shape.face(question), answer, steps: shape.steps(question) };
+      expect(worked.steps.map((s) => s.text)).toContain("9 × 9 = 81, plus 8 is 89, write 9, carry 8");
+      const wide = { ...page, regions: page.regions.map((r) => (r.role === "example" ? { ...r, ink: exampleInk(r.rect, worked) } : r)) };
+      const texts = wide.regions.filter((r) => r.role === "example").flatMap((r) => r.ink).flatMap((ink) => (ink.kind === "text" ? [ink.text] : []));
+      // Its lines do not fit beside two stacks of five places, so the box shows the last stack alone.
+      expect(texts.filter((t) => t.startsWith("Step "))).toHaveLength(1);
+      expect(texts).toContain("9 × 9 = 81, plus 8 is 89, write 9, carry 8");
+      const out = await (await realRenderer()).render([wide]);
+      expect([checkPositions([wide], out.positions), checkTexts([wide], out.texts), checkFit([wide], out.texts)]).toEqual([[], [], []]);
     });
 
     it("are black on white, at 150 pixels an inch, and each QR code reads as its own page's text", async () => {

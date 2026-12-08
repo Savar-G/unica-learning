@@ -36,3 +36,21 @@ test("removing a baseline file, removing a book, or downgrading renderer to fake
   assert.match(compareGoldenBaselines(base, { "invented-a.json": { format: 1, renderer: "typst@0.15.1", books: [] } }, []).join("\n"), /book invented-a\/strong was removed/);
   assert.match(compareGoldenBaselines({}, { "invented-a.json": baseline(undefined, "fake") }, []).join("\n"), /must use pinned Typst/);
 });
+
+test("a pending entry accepts nothing, even when it names cedric", () => {
+  const base = { "invented-a.json": baseline() };
+  const pixelChanged = { "invented-a.json": baseline([{ page: 1, modelSha256: H3, imageSha256: H4 }]) };
+  const entry = { book: "invented-a/strong", page: 1, modelSha256: H3, imageSha256: H4 };
+  for (const pending of [
+    { ...entry, approver: "cedric", reason: "PENDING founder review. not seen yet" },
+    { ...entry, approver: "pending", reason: "PENDING founder review. not seen yet" },
+    { ...entry, approver: "pending", reason: "a reason that does not say pending" },
+  ]) {
+    const problems = compareGoldenBaselines(base, pixelChanged, [pending]);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /invented-a\/strong page 1 changed in the committed baseline, and its entry is pending founder review: cedric must put their name/);
+  }
+  // A founder accepts the page by putting their name and reason in the same entry.
+  assert.deepEqual(compareGoldenBaselines(base, pixelChanged, [{ ...entry, approver: "cedric", reason: "Looked at the compare page; accepted." }]), []);
+  assert.match(compareGoldenBaselines(base, pixelChanged, [{ ...entry, approver: "nobody", reason: "x" }]).join("\n"), /approver must be cedric, savar, or pending/);
+});

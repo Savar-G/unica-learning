@@ -775,6 +775,20 @@ describe("the level check of a note", () => {
     expect(placeProblems({ ...page, template: full.id }, full, Array.from({ length: 16 }, () => items[0]), NOTE)).toEqual([{ slot: "note", message: expect.stringMatching(/^the note has no room: /) }]);
   });
 
+  // The words after "Note:" are the planned words of the side, every one of them, and the lead is "Note:".
+  it("refuses a panel whose words are not the planned words of its side", () => {
+    const { page, template, items } = plan();
+    const withWords = (change: (tokens: FlowToken[]) => FlowToken[]) => ({
+      ...page,
+      regions: page.regions.map((r) => (r.role === "note" ? { ...r, ink: r.ink.map((ink) => (ink.kind === "flow" ? { ...ink, tokens: change(ink.tokens) } : ink)) } : r)),
+    });
+    const message = (p: typeof page) => placeProblems(p, template, items, NOTE).map((x) => x.message).join("\n");
+    expect(message(withWords((t) => [...t.slice(0, -1), wordToken("last.")]))).toBe('the note prints "Note: Line up the ones last.", and its side has "Note: Line up the ones first."');
+    expect(message(withWords((t) => t.slice(0, -1)))).toMatch(/^the note prints "Note: Line up the ones", and its side has/);
+    expect(message(withWords((t) => [wordToken("Tip:"), ...t.slice(1)]))).toMatch(/^the note prints "Tip: Line up the ones first\.", and its side has/);
+    expect(placeProblems(page, template, items, { ...NOTE, text: "Line up the tens first." }).map((x) => x.message)).toEqual(['the note prints "Note: Line up the ones first.", and its side has "Note: Line up the tens first."']);
+  });
+
   it("refuses a note after a row that the side does not have, and never moves it to the last row", () => {
     const { page, template, items } = plan();
     expect(placeProblems(page, template, items, { ...NOTE, afterRow: 999 })).toEqual([{ slot: "note", message: "the note has no room: the note comes after row 999, and the side has 3 rows of questions" }]);

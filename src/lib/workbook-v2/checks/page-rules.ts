@@ -60,7 +60,9 @@ function checkEdges(page: PageModel, live: Rect, tell: Tell): void {
       const overRight = right(rect) > right(live) + EPSILON;
       const mayEnterSpine = BLANK_IN_SPINE.has(region.role) && region.ink.length === 0;
       if ((spineOnLeft ? overLeft : overRight) && !mayEnterSpine) tell(`${regionName(region)} enters the spine zone`);
-      if ((spineOnLeft ? overRight : overLeft) || rect.y < live.y - EPSILON || bottom(rect) > bottom(live) + EPSILON) tell(`${regionName(region)} enters the 0.5 inch outer margin`);
+      // What may enter the spine zone still keeps the outer margin from the edge of the paper on that side.
+      const overSpineEdge = spineOnLeft ? rect.x < outerMargin - EPSILON : right(rect) > PAPER.w - outerMargin + EPSILON;
+      if ((spineOnLeft ? overRight : overLeft) || (mayEnterSpine && overSpineEdge) || rect.y < live.y - EPSILON || bottom(rect) > bottom(live) + EPSILON) tell(`${regionName(region)} enters the 0.5 inch outer margin`);
     }
   }
 }

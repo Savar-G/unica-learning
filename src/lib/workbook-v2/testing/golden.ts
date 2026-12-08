@@ -9,8 +9,10 @@ import { toPng } from "./raster";
 
 export const APPROVERS = ["cedric", "savar"] as const;
 export type Approver = (typeof APPROVERS)[number];
+/** The approver of an entry that records the hashes of a change before the founders look at it. It accepts nothing. */
+export const PENDING = "pending";
 /** A page that a person read and accepted. `page` is the page in the book, from 1. A removed page has the hashes "none". */
-export interface AcceptedChange { book: string; page: number; approver: Approver; reason: string; modelSha256: string; imageSha256: string }
+export interface AcceptedChange { book: string; page: number; approver: Approver | typeof PENDING; reason: string; modelSha256: string; imageSha256: string }
 
 /** What a baseline keeps of a page: its hashes, and a short hash of each part of its model, so a change can be named. */
 export interface GoldenPageRecord {
@@ -199,10 +201,12 @@ export function differenceImage(expected: Uint8Array, actual: Uint8Array): Uint8
 }
 
 /**
- * An entry written before the founders look at a change: its reason starts "PENDING founder review". It records the
- * hashes to review and accepts nothing; the founders replace its reason when they accept the page.
+ * An entry written before the founders look at a change: its approver is "pending" (or its reason starts "PENDING
+ * founder review"). It records the hashes to review and accepts nothing; a founder puts their name and their reason in
+ * it when they accept the page. scripts/golden-baseline-base.mjs applies the same rule in CI.
  */
-const isPending = (reason: string) => /^PENDING founder review\b/.test(reason.trim());
+const isPending = (entry: AcceptedChange) =>
+  entry.approver === PENDING || (typeof entry.reason === "string" && /^PENDING founder review\b/i.test(entry.reason.trim()));
 
 /** The accepted entry for a changed page, or the reasons each entry for that page does not accept it. */
 function acceptance(change: Omit<PageChange, "accepted" | "refused">, book: string, accepted: readonly AcceptedChange[]): Pick<PageChange, "accepted" | "refused"> {
@@ -211,11 +215,11 @@ function acceptance(change: Omit<PageChange, "accepted" | "refused">, book: stri
     const why: string[] = [];
     if (entry.modelSha256 !== change.modelSha256) why.push(`its model hash is ${entry.modelSha256}, the page now has ${change.modelSha256}`);
     if (entry.imageSha256 !== change.imageSha256) why.push(`its image hash is ${entry.imageSha256}, the page now has ${change.imageSha256}`);
-    if (!APPROVERS.includes(entry.approver)) why.push(`the approver must be cedric or savar, not ${JSON.stringify(entry.approver)}`);
+    if (isPending(entry)) why.push("it is pending founder review, and nobody has accepted it yet");
+    else if (!APPROVERS.includes(entry.approver as Approver)) why.push(`the approver must be cedric or savar, not ${JSON.stringify(entry.approver)}`);
     else if (change.childVisible && entry.approver !== "cedric") why.push("a change that the child sees is accepted by cedric");
     if (typeof entry.reason !== "string" || entry.reason.trim() === "") why.push("the reason is empty");
-    else if (isPending(entry.reason)) why.push("it is pending founder review, and nobody has accepted it yet");
-    if (why.length === 0) return { accepted: { approver: entry.approver, reason: entry.reason }, refused: [] };
+    if (why.length === 0) return { accepted: { approver: entry.approver as Approver, reason: entry.reason }, refused: [] };
     refused.push(`the accepted entry by ${String(entry.approver)} does not match: ${why.join("; ")}`);
   }
   return { accepted: null, refused };
@@ -326,7 +330,7 @@ export function readAccepted(raw: unknown): AcceptedChange[] | string[] {
     if (Object.keys(entry).sort().join(",") !== "approver,book,imageSha256,modelSha256,page,reason") problems.push(`${at} must have exactly book, page, approver, reason, modelSha256 and imageSha256.`);
     if (typeof entry.book !== "string" || entry.book === "") problems.push(`${at}: book must be the name of a golden book.`);
     if (typeof entry.page !== "number" || !Number.isSafeInteger(entry.page) || entry.page < 1) problems.push(`${at}: page must be a whole number, 1 or more.`);
-    if (!APPROVERS.includes(entry.approver as Approver)) problems.push(`${at}: approver must be cedric or savar.`);
+    if (!APPROVERS.includes(entry.approver as Approver) && entry.approver !== PENDING) problems.push(`${at}: approver must be cedric, savar, or pending.`);
     if (typeof entry.reason !== "string" || entry.reason.trim() === "") problems.push(`${at}: reason must not be empty.`);
     if (!isHash(entry.modelSha256) || !isHash(entry.imageSha256)) problems.push(`${at}: modelSha256 and imageSha256 must be SHA-256 hashes, or "none" for a removed page.`);
   }

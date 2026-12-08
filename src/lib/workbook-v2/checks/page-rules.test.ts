@@ -60,6 +60,8 @@ it.each(FACT_GRIDS)("rejects a page of %s with its two facts in one column", (te
 describe("a page that breaks a rule", () => {
   it.each<[string, (p: PageModel) => unknown, RegExp]>([
     ["an answer area in the spine zone", (p) => move(find(p, "answer"), -60, 0), /"answer-1" enters the spine zone/],
+    // A blank slot and reach may enter the spine zone, and still keep 0.5 inch from the edge of the paper.
+    ["a blank slot and reach that run to the edge of the paper", (p) => { for (const role of ["slot", "reach"] as const) { const g = find(p, role); g.rect = { ...g.rect, x: 20, w: g.rect.x + g.rect.w - 20 }; } }, /"slot-1" enters the 0\.5 inch outer margin[\s\S]*"reach-1" enters the 0\.5 inch outer margin|"reach-1" enters the 0\.5 inch outer margin[\s\S]*"slot-1" enters the 0\.5 inch outer margin/],
     ["a scan mark, which the approved page does not have", (p) => { p.regions.push({ id: `${p.id}/mark-tl`, role: "scan-mark", rect: { x: 112, y: 34.5, w: 13.5, h: 13.5 }, item: null, part: null, ink: [] }); }, /the page prints 1 scan marks, and the approved page has none/],
     ["a work area in the outer margin", (p) => move(find(p, "work", 1), 29, 0), /"work-2" enters the 0.5 inch outer margin/],
     ["a heading in the top margin", (p) => move(find(p, "heading"), 0, -5), /"heading" enters the 0.5 inch outer margin/],
@@ -126,6 +128,7 @@ describe("a page that breaks a rule", () => {
 
   it.each<[string, (p: PageModel) => unknown, RegExp]>([
     ["content in the spine zone, which is on the right", (p) => move(find(p, "work", 1), 1, 0), /"work-2" enters the spine zone/],
+    ["a blank reach that runs to the edge of the paper on the spine side", (p) => { const g = p.regions.filter((r) => r.role === "reach").sort((a, b) => b.rect.x + b.rect.w - (a.rect.x + a.rect.w))[0]; g.rect = { ...g.rect, w: 600 - g.rect.x }; }, /"reach-\d+" enters the 0\.5 inch outer margin/],
     ["content in the outer margin, which is on the left", (p) => move(find(p, "label"), -33, 0), /"label-1" enters the 0.5 inch outer margin/],
     ["a QR code in the bottom right corner", (p) => move(find(p, "qr"), 380, 0), /the QR code must be in the bottom left corner/],
     ["an odd page number", (p) => { p.page = 383; }, /a back page must have an even number/],
@@ -134,6 +137,13 @@ describe("a page that breaks a rule", () => {
     breakPage(book.pages[1]);
     expect(problemsOf(book, 1).join("\n")).toMatch(problem);
   });
+});
+
+it("lets a blank slot and reach enter the spine zone while they keep 0.5 inch from the edge of the paper", () => {
+  const book = goodBook();
+  const [front] = book.pages;
+  for (const role of ["slot", "reach"] as const) { const g = find(front, role); g.rect = { ...g.rect, x: 40, w: g.rect.x + g.rect.w - 40 }; }
+  expect(problemsOf(book).filter((p) => /"(slot|reach)-1" enters/.test(p))).toEqual([]);
 });
 
 describe("a question with blanks", () => {

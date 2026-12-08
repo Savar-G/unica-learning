@@ -5,7 +5,7 @@
 // level. The order is the place of a sheet in the snapshot: no level is named or compared.
 import { volumeSchedule } from "../assemble/physical-schedule";
 import { dayLengths, endsSnapshot, isWholeDay } from "../assemble/plan-book";
-import type { BookItem, PageModel, Rect, RegionRole, Side } from "../contract";
+import { PRINT_RULES, tokenText, type BookItem, type PageModel, type Rect, type RegionRole, type Side } from "../contract";
 import type { SnapshotNote } from "../bank/snapshot";
 import { itemRegions } from "../layout/build-pages";
 import { exampleInk } from "../layout/example";
@@ -114,14 +114,20 @@ function panelProblems(page: PageModel, template: PageTemplate): { slot: string;
   return inPlace ? [] : problem(`does not print its border and its label where the template "${template.id}" puts them`);
 }
 
-/** The panel of a note is where the side puts it: one panel for a side with a note, at its place, and none for a side with none. */
-function noteProblems(page: PageModel, at: Rect | null): { slot: string; message: string }[] {
+/**
+ * The panel of a note is where the side puts it: one panel for a side with a note, at its place, and none for a side with
+ * none. It prints the lead "Note:" and then the planned words of the side, each of them and nothing else.
+ */
+function noteProblems(page: PageModel, at: Rect | null, words: string | null): { slot: string; message: string }[] {
   const panels = page.regions.filter((r) => r.role === "note");
   const problem = (message: string) => [{ slot: "note", message: `the note ${message}` }];
   if (panels.length !== (at ? 1 : 0)) return problem(`prints ${panels.length} times, and the side has ${at ? 1 : 0}`);
   const [panel] = panels;
-  if (panel && at && !sameRect(panel.rect, at)) return problem(`is at ${show(panel.rect)}, and its side puts it at ${show(at)}`);
-  return [];
+  if (!panel || !at) return [];
+  if (!sameRect(panel.rect, at)) return problem(`is at ${show(panel.rect)}, and its side puts it at ${show(at)}`);
+  const printed = panel.ink.flatMap((ink) => (ink.kind === "flow" ? ink.tokens.map(tokenText) : [])).join(" ");
+  const wanted = [PRINT_RULES.note.lead, ...(words ?? "").split(/\s+/).filter(Boolean)].join(" ");
+  return printed === wanted ? [] : problem(`prints "${printed}", and its side has "${wanted}"`);
 }
 
 /**
@@ -135,7 +141,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
   if (typeof laid.note === "string") return [{ slot: "note", message: `the note has no room: ${laid.note}` }];
   const { places } = laid;
   const at = (name: string) => `${page.id}/${name}`;
-  return [...panelProblems(page, template), ...noteProblems(page, laid.note), ...onPage.flatMap((item, i) => {
+  return [...panelProblems(page, template), ...noteProblems(page, laid.note, note?.text ?? null), ...onPage.flatMap((item, i) => {
     const problem = (message: string) => [{ slot: `slot-${item.number}`, message: `question ${item.number} ${message}` }];
     const place = places[i];
     if (!place) return problem(`has no place on the template "${template.id}"`);

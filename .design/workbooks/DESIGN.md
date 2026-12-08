@@ -20,7 +20,7 @@ value and says so in section 9.
 | Header + content | 866 px tall (header 126, gap 20, content area 720) |
 | Content area | 688 by 720 px. **Every page fills to this same bottom edge; nothing overflows** (the fit check fails a page that does) |
 | Footer | 688 by 42 px, top at y 950 (20 below the content area) |
-| Scan marks | An L-shaped corner mark, 18 by 18 px, 3 px stroke `#111111`, 22 px in from each corner, on every page |
+| Scan marks | None on scan layout 3 (engine s29 and later): the scanner places a photo from the QR code and print the page already has. Only frozen layout 2 books, printed before s29, have an L-shaped corner mark, 18 by 18 px, 3 px stroke `#111111`, 22 px in from each corner |
 | Background | `#FFFFFF` |
 
 ## 2. Type
@@ -99,7 +99,7 @@ Where and when each role is used:
 | Example caption | "(Addition)", the line under the instruction | Worked examples |
 | Lead-in label | "Note:", "1. Ones:" | Start of a note or a worked step |
 | Small body | Note text, worked-step text | Notes; worked examples |
-| Footer page | "Page 11", outer bottom corner | Every interior page |
+| Footer page | "Page 11", inner bottom corner (the QR code takes the outer bottom corner) | Every interior page |
 | Plan title | Top of the plan page | Plan page only |
 | Small label | Chip and card labels; plan table header, "How each day works", "1. Time log"; cover label ("Made from ...") | Day pages; plan page; cover child's box |
 | Table cell | Plan topic column | Plan page |
@@ -121,7 +121,7 @@ upper case where the component calls for it.
 
 **Inks.** Text uses `#0C0C0E` (main), `#27272A` (secondary) or `#52525B` (muted), and no other colour; no text is orange.
 All three print inside the book, as one grey each with black only (the grey of each is in the second table above).
-Answer areas, their outlines, scan marks, the QR code, rules and every other line stay black on white.
+Answer areas, their outlines, the QR code (and the scan marks of a layout 2 book), rules and every other line stay black on white.
 
 **The v2 renderer** draws these roles today: page title (the heading, one text until UNI-299 splits it into the unit code
 and the title), instruction, number label, column maths (stack digits and signs, bracket numbers, the number of a
@@ -334,8 +334,9 @@ the Try this first card from U19. On Days 5 and 10 the Friday 5 replaces the Mix
 1. The generator fills slots with content data; the renderer owns every position, and every font, weight, size and ink
    comes from the type table (section 2).
 2. Every answer item has a number, an answer region, and a stored box on the page image (D-187).
-3. Every day page shows the header, the footer (QR, page ID, page number, wordmark) and the four scan marks; the cover,
-   plan and back cover show the footer and the scan marks.
+3. Every day page shows the header and the footer (QR, page ID, page number, wordmark); the cover, plan and back cover
+   show the footer. A layout 3 page prints no scan marks, and its contract writer refuses a page model with a `scan-mark`
+   region. Only a frozen layout 2 book prints the four scan marks.
 4. Nothing overflows the content area; a page that does not fit is regenerated, never shrunk.
 5. Clarity comes from instructions and structure, not bigger elements: every choice names its options; every box says
    what goes in it when it is not obvious.

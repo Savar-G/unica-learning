@@ -105,6 +105,8 @@ describe("the PDF of a book", () => {
     ["turns a text", edit("Tm", "q 1 0 0 -1", "q 0 1 1 0"), /^The PDF turns, tilts or scales what it draws\.$/],
     ["scales a fill", (p) => { p.commands.push(fillOf({ x: 300, y: 300, w: 1, h: 1 }, 792).replace("q 1 0 0 -1", "q 2 0 0 -2")); }, /^The PDF turns, tilts or scales what it draws\.$/],
     ["draws a shape that is no rectangle", (p) => p.commands.push("q 1 0 0 -1 0 0 cm/c0 cs 0 scn 0 0 m 5 0 l 5 5 l\nh\nf\nQ"), /^The PDF has a shape that is not a rectangle\.$/],
+    // One curve and a stroke leave two points of path: they must not read as a straight line of notation (a bowed bar).
+    ["strokes an open curve", (p) => p.commands.push("q 1 0 0 -1 0 0 cm/c0 CS 0 SCN 1 w 4 M 300 300 m 310 290 320 290 330 300 c\nS\nQ"), /^The PDF has a shape that is not a rectangle\.$/],
     ["draws text as outlines", edit("Tm", "0 Tr", "1 Tr"), /^The PDF has the drawing command "Tr" with 1, which no page of a book has\.$/],
     ["cuts what it draws", (p) => p.commands.unshift("0 0 m 5 0 l 5 5 l 0 5 l h W n"), /^The PDF has the drawing command "W", which no page of a book has\.$/],
     ["draws a picture", (p) => p.commands.push("/x0 Do"), /^The PDF has the drawing command "Do"/],
@@ -251,6 +253,14 @@ describe("the round corners in the PDF", () => {
     const found = check(page, drawn);
     expect(found).toHaveLength(1);
     expect(found[0]).toMatch(problem);
+  });
+
+  // A grid of two lines asks for the labels ① and ② (graph-ink.ts): the fake PDF names both characters, as Typst does.
+  it("reads the circled digits of a grid of two lines", () => {
+    const [page] = goodPages();
+    const rect = { x: 300, y: 690, w: 220, h: 16 };
+    page.regions.push({ id: `${page.id}/graph-note`, role: "graph", rect, item: null, part: null, ink: [{ kind: "text", rect, role: "small-body", text: "Use ① for the first and ② for the second.", align: "left" }] });
+    expect(checkPdf([page], reportedTexts([page]), pdfFile([pdfPageOf(page)]))).toEqual([]);
   });
 
   // The ends of each corner and the box stay where they are; only the control points of one corner move inward. The corner

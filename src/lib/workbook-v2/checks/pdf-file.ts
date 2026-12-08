@@ -392,8 +392,9 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
       case "h": closed = true; break;
       case "f": ink.push({ kind: "fill", ...shape(), grey: now.fill }); break;
       case "S": {
-        // Notation strokes open lines of two points; every other stroke is the outline of a rectangle.
-        if (path.length === 2 && !closed) {
+        // Notation strokes open straight lines of two points; every other stroke is the outline of a rectangle. A curve is
+        // never a line: it goes to the shape check, which takes only the round corners of a rectangle.
+        if (path.length === 2 && !closed && curves.length === 0) {
           const [from, to] = path.map(([x, y]) => point(x, y));
           path = [];
           ink.push({ kind: "line", from: { x: from[0], y: from[1] }, to: { x: to[0], y: to[1] }, grey: now.stroke, width: now.width });

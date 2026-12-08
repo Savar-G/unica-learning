@@ -40,11 +40,12 @@ describe("replay", () => {
     const saved = { format: 1, snapshot: first.snapshot, book: bookInput(second, "legacy-second", tokens, history) };
     const result = await buildBook(saved, fakeRenderer(), wholeBook(4));
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
-    // The repeat input is unchanged. The output hashes pin the s29 pages of FigJam section 09 (UNI-181).
+    // The repeat input is unchanged. The output hashes pin the s29 pages of FigJam section 09 (UNI-181). The fake PDF
+    // also names the circled digits of a two-line grid, so its bytes differ from the page models and images alone.
     expect(result.record.inputHash).toBe("7469b862adfbe5fc81ba5e7475380d96adf00fecb840e1270d08cde7b05597dd");
     expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("a6330a357b8dc2d8507527db6b70dd7e1df6f10ca255fb66c4135ab977b23cb5");
     expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("0bb7a32fc47d750ba570824bb5c77fcdfd4223b931a1633f9f849b1aa9f7f6a2");
-    expect(sha256(result.pdf)).toBe("e84148d1028e22e0f2613bbdd1df7659f2bee0ff3c83588fe298c852e887061e");
+    expect(sha256(result.pdf)).toBe("4195a9d3be3072090d83e4915758183547b6ce553a3fde7b23fd9012f7b2cc58");
   });
 
   it("replays a published book that ends its level on a short last day, checked as the whole book it was saved as", async () => {

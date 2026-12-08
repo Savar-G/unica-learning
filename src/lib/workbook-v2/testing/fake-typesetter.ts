@@ -48,13 +48,17 @@ export function linesOf(ink: Ink): Line[] {
     return [line(ink.text, x, rect.y + (rect.h + BAR) / 2, { x: rect.x, y: rect.y })];
   }
   const at = { x: rect.x, y: rect.y + BAR };
-  return ink.tokens.flatMap(({ pieces, role }) => pieces.map((piece, i) => {
+  const lines = ink.tokens.flatMap(({ pieces, role }) => pieces.map((piece, i) => {
     if (i === 0 && at.x > rect.x) at.x += GAP;
     if (at.x + BAR > rect.x + rect.w) Object.assign(at, { x: rect.x, y: at.y + BAR + leading });
     const one = line(piece, at.x, at.y, { x: at.x, y: at.y - BAR }, role ?? ink.role);
     at.x += BAR;
     return one;
   }));
+  if (!ink.middle || lines.length === 0) return lines;
+  // A flow with `middle`: the block of its lines, from the top of the first to the baseline of the last, in the middle.
+  const down = (rect.h - (at.y - rect.y)) / 2;
+  return lines.map((l) => ({ ...l, y: l.y + down, start: { ...l.start, y: l.start.y + down }, end: { ...l.end, y: l.end.y + down } }));
 }
 
 export const barOf = ({ start }: Line): Rect => ({ x: start.x, y: start.y - BAR, w: BAR, h: BAR });
