@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
+const NOTICE = "5f5f5f5f-5f5f-4555-8555-5f5f5f5f5f5f";
 const BOOK = "33333333-3333-4333-8333-333333333333";
 const state = vi.hoisted(() => ({ due: false, cookie: undefined as string | undefined, pin: true as boolean | null }));
 
@@ -13,6 +14,10 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (state.cooki
 vi.mock("@/lib/supabase-auth", () => ({
   sessionClient: async () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: CHILD } }) }) }) }) }),
   parentId: async () => PARENT,
+}));
+vi.mock("@/lib/sheet-help-server", () => ({
+  sheetHelpCall: async (parent: string, id: string) => parent === PARENT && id === NOTICE
+    ? { id, child_id: CHILD, workbook_id: BOOK, page_number: 7, question_number: 2 } : null,
 }));
 vi.mock("@/lib/parent-pin-server", () => ({ pinIsSet: async () => state.pin }));
 vi.mock("@/lib/maya-notice-server", () => ({ mayaNoticeDue: async () => state.due }));
@@ -43,6 +48,24 @@ describe("POST /api/desk/open with the Maya notice", () => {
     const to = new URL(res.headers.get("location")!);
     expect(to.pathname).toBe("/account/maya-notice");
     expect(Object.fromEntries(to.searchParams)).toEqual({ child: CHILD, w: BOOK, p: "3", from: "qr" });
+    expect(opened(res)).toBe(false);
+  });
+
+  it("opens the failed sheet's exact workbook question after consent", async () => {
+    state.due = true;
+    const first = await post({ sheetHelp: NOTICE });
+    expect(first.headers.get("location")).toContain(`/account/maya-notice?child=${CHILD}&sheetHelp=${NOTICE}`);
+    expect(opened(first)).toBe(false);
+
+    state.due = false;
+    const next = await post({ sheetHelp: NOTICE, w: CHILD, p: "99" });
+    expect(next.headers.get("location")).toBe(`http://localhost/tutor?w=${BOOK}&p=7&q=2`);
+    expect(opened(next)).toBe(true);
+  });
+
+  it("refuses a sheet notice that cannot be read for the signed-in parent", async () => {
+    const res = await post({ sheetHelp: BOOK });
+    expect(res.headers.get("location")).toBe("http://localhost/account");
     expect(opened(res)).toBe(false);
   });
 

@@ -1,34 +1,35 @@
-// What Sentry may receive (docs/sentry.md). Pure TypeScript: no Sentry import, so the rules are tested alone.
+// What Sentry may receive. Pure TypeScript: no Sentry import, so the rules are tested alone.
 // Sentry gets errors, logs, spans and metrics from the site. None of them may hold a child's work, a name, an email
 // address, a QR or sign-in token, or a query string. The SDK options (src/lib/sentry-options.ts) turn off what Sentry
 // would collect by itself (request bodies, cookies, headers, query strings, AI prompts and answers, database queries);
 // this file is the second line: it cleans every address and every free text before it leaves.
-import { mayCarryQrToken, redactPathTokens } from "@/lib/url-tokens";
+import { CHILD_PAGES, mayCarryQrToken, redactPathTokens } from "@/lib/url-tokens";
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const ENCODED_EMAIL = /(?:[A-Z0-9._+-]|%[0-9A-F]{2})+%40[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 // Long opaque values: sign-in and unsubscribe tokens, API keys, Stripe secrets, JWTs. UUIDs stay: they are our own ids.
 const TOKEN = /\b(?:sk|pk|rk|whsec|sntry[a-z]*|eyJ)[A-Za-z0-9_.-]{12,}|\b[A-Za-z0-9_-]{40,}\b/g;
 const BEARER = /\bBearer\s+\S+/gi;
 
-/** Free text with emails, bearer values and long tokens replaced. */
+/** Free text with emails (raw or percent-encoded), bearer values and long tokens replaced. */
 export function scrubText(value: string): string {
   return value.replace(/https:\/\/hooks\.slack\.com\/services\/[^\s"'<>)]*/gi, "https://hooks.slack.com/services/[hidden]")
-    .replace(BEARER, "Bearer [hidden]").replace(EMAIL, "[email]").replace(TOKEN, "[token]");
+    .replace(BEARER, "Bearer [hidden]").replace(EMAIL, "[email]").replace(ENCODED_EMAIL, "[email]").replace(TOKEN, "[token]");
 }
 
 /**
- * An address with no query and no hash, and with the QR token, the scan page and the admin record replaced as the
- * analytics rules do (src/lib/url-tokens.ts). A bare path works too.
+ * An address with no query and no hash, and with the QR token, the scan page, the admin record, and any email/token
+ * in path segments replaced as the analytics rules do (src/lib/url-tokens.ts). A bare path works too.
  */
 export function scrubUrl(value: string): string {
   try {
     const parsed = new URL(value);
     if (!/^https?:$/.test(parsed.protocol)) return scrubText(value);
     if (parsed.hostname === "hooks.slack.com") return "https://hooks.slack.com/services/[hidden]";
-    return parsed.origin + redactPathTokens(parsed.pathname);
+    return parsed.origin + scrubText(redactPathTokens(parsed.pathname));
   } catch {
     const path = value.replace(/[?#].*$/, "");
-    return path.startsWith("/") ? redactPathTokens(path) : scrubText(path);
+    return path.startsWith("/") ? scrubText(redactPathTokens(path)) : scrubText(path);
   }
 }
 
@@ -186,9 +187,10 @@ export function scrubMetric<T extends ScrubbableMetric>(metric: T): T {
 
 // --- Session Replay ------------------------------------------------------------------------------------------------
 
-// Pages a replay never records: the child's own screens (the desk and its QR pages, the start screen, the test), the scan pages with photos
-// of a child's work, the admin area (every family's records), and the parent preview pages under /admin.
-const NO_REPLAY = [/^\/+tutor(\/|$)/i, /^\/+admin(\/|$)/i, /^\/+account\/+(scan|test|start)(\/|$)/i];
+// Pages a replay never records: the child's own screens (CHILD_PAGES: the desk and its QR pages, the start screen, the
+// tests, the scan pages with photos of a child's work), the admin area (every family's records), and the parent preview
+// pages under /admin.
+const NO_REPLAY = [CHILD_PAGES, /^\/+admin(\/|$)/i];
 
 /**
  * Whether a replay may record on this page. False on child, scan and admin pages, and on any address that may carry a

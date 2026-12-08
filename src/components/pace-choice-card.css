@@ -1,0 +1,19 @@
+/* The pages-a-day choice (UNI-225) in the Workbooks tab's Option A look (parent-option-a.css, parent-workbooks.css). */
+.pa .pc { display: grid; gap: 12px; }
+.support-page .pa .pc-note { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--pa-tx2); }
+.pc-set { margin: 0; padding: 0; border: 0; display: grid; gap: 8px; min-width: 0; }
+.pc-set legend { padding: 0; margin: 0 0 8px; font-size: var(--parent-body-size); font-weight: var(--parent-control-weight); }
+.pc-row { display: flex; align-items: flex-start; gap: 12px; min-height: 56px; padding: 12px 14px; background: #fff; border: 1px solid var(--pa-line); border-radius: 10px; cursor: pointer; }
+.pc-row.is-on { border-color: var(--pa-s); background: var(--pa-ss); }
+.pc-row:has(input:focus-visible) { outline: 2px solid var(--pa-s); outline-offset: 2px; }
+.pc-row input { margin: 3px 0 0; width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--pa-s); }
+.pc-text { display: grid; gap: 2px; min-width: 0; }
+.pc-text b { font-size: var(--parent-body-size); font-weight: var(--parent-item-weight); }
+.support-page .pa .pc-text > span { font-size: 13.5px; line-height: 1.4; color: var(--pa-tx2); }
+.support-page .pa .pc-text > .pc-warn { color: var(--pa-at); }
+.pc-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pa .pc-save { min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: var(--tang-ink, #b43d12); color: #fff; font-size: 14px; font-weight: var(--parent-control-weight); }
+.pa .pc-save:disabled { background: var(--pa-soft); color: var(--pa-tx3); border: 1px solid var(--pa-line); cursor: default; }
+.support-page .pa .pc-ok { margin: 0; font-size: 13.5px; color: var(--pa-gt); }
+.support-page .pa .pc-err { margin: 0; font-size: 13.5px; color: var(--pa-at); }
+@media (max-width: 480px) { .pa .pc-save { flex: 1 1 100%; } }

@@ -4,7 +4,8 @@ import { completedPage, type HistoryPage } from "@/lib/scan-history";
 import type { ItemIdentity } from "@/lib/scan-observation";
 import { deliveryDeadlines, type DeliveryReceipt } from "@/lib/workbook-delivery";
 import { canonical } from "@/lib/workbook-digest";
-import { isPrintedRevision, manifestProblem, SNAPSHOT_DAY, type ScanManifest } from "@/lib/workbook-print-contract";
+import { isPrintedRevision, manifestProblem, type ScanManifest } from "@/lib/workbook-print-contract";
+import { snapshotDayProblem } from "@/lib/workbook-snapshot-day";
 
 export interface ScanProgressIdentity extends Pick<ItemIdentity, "workbookId" | "printedRevision" | "pageId"> {
   parentId: string;
@@ -105,7 +106,7 @@ function validBook(book: ScanProgressBook): boolean {
   if (book.pages.some((p) => !p.id || !positive(p.number))) return false;
   if (new Set(book.pages.map((p) => p.id)).size !== book.pages.length || new Set(book.pages.map((p) => p.number)).size !== book.pages.length) return false;
   const m = book.manifest;
-  if (manifestProblem(m, book.pages) || m.snapshotDay !== SNAPSHOT_DAY || !m.days.some((d) => d.day === SNAPSHOT_DAY)) return false;
+  if (manifestProblem(m, book.pages) || snapshotDayProblem(m)) return false;
   return new Set(m.days.map((d) => d.day)).size === m.days.length;
 }
 
@@ -157,7 +158,8 @@ export function workbookScanProgress(input: ScanProgressInput): WorkbookScanProg
     return { pageId, scanned: first.has(pageId), receiptIds: receipts.filter((r) => r.pageId === pageId).map((r) => r.id),
       markingStatus: review?.status ?? null, reviewReady: review ? completedPage(review) : null };
   });
-  const day7Ready = days.find((d) => d.day === SNAPSHOT_DAY)!.complete;
+  // Day 7, or the last day of a book shorter than 7 days (snapshotDayOf).
+  const day7Ready = days.find((d) => d.day === book.manifest.snapshotDay)!.complete;
   const delivery = deliveryProgress(book, now);
   const backstopDue = delivery.status === "confirmed" && now >= instant(delivery.backstopAt);
   return { status: "available", workbookId: book.workbookId, days, pages, acceptedPageCount: first.size,

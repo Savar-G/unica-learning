@@ -1,9 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { readParentWorkbookAnswers, type ParentWorkbookAnswerSource } from "@/lib/parent-workbook-answers";
-import { sampleWorkbook } from "@/lib/workbook-sample";
+import { frozenDraftPageBook, frozenPrintedBook } from "@/lib/printed-book.fixture";
 import { storedQuestion, type Workbook, type WorkbookPage } from "@/lib/workbook-content";
 import { operationResult, valueText, workedSteps, type Item, type Operation, type QuestionPackage } from "@/lib/question-package";
-import { sampleBook } from "@/lib/workbook-sample-book";
 import { workbookTemplate } from "@/lib/workbook-template";
 import { regionNames } from "@/lib/workbook-render";
 import { storedRegions, storedTeaching, TEACHING_CONTEXT_VERSION } from "@/lib/workbook-print-contract";
@@ -11,7 +10,7 @@ import { storedRegions, storedTeaching, TEACHING_CONTEXT_VERSION } from "@/lib/w
 const PARENT = "11111111-1111-4111-8111-111111111111", CHILD = "22222222-2222-4222-8222-222222222222", BOOK = "33333333-3333-4333-8333-333333333333", OTHER = "44444444-4444-4444-8444-444444444444";
 const NOW = Date.parse("2026-11-06T20:00:00Z");
 const request = { parentId: PARENT, childId: CHILD, workbookId: BOOK };
-const original = sampleWorkbook({ workbookId: BOOK, parentId: PARENT, childId: CHILD, qrTokens: ["sample-token-00000001", "sample-token-00000002", "sample-token-00000003"] });
+const original = frozenPrintedBook({ workbookId: BOOK, parentId: PARENT, childId: CHILD, qrTokens: ["sample-token-00000001", "sample-token-00000002", "sample-token-00000003"] });
 const base = original.pages.flatMap(p => p.questions)[0].package;
 function question(page: number, number: number, operation: Operation | null = { kind: "add", operands: [24, 18] }, item?: Item) {
   const easier: Operation | null = !operation ? null : operation.kind === "divide" ? { kind: "divide", operands: [8, 3] }
@@ -144,7 +143,7 @@ for (const consistentLayout of [false, true]) {
     values: consistentLayout ? ["ten red counters", "10"] : ["10", "ten red counters"] });
 }
 it.each(layoutOrderCases)("matches the printed $name parts when stored regions have another order", async ({ name, item, values, slot, context, consistentLayout, measured }) => {
-  const draft = sampleBook({ level: "U16", workbookId: BOOK, childId: CHILD, child: "Leah" }).draft;
+  const draft = frozenDraftPageBook("answersU16");
   const day = draft.pages.find(p => p.content?.kind === "day");
   if (!day || day.content?.kind !== "day") throw new Error("Fixture needs a day page");
   const stored = question(day.number, 1, name === "Mixed set" ? { kind: "add", operands: [24, 18] } : null, item);

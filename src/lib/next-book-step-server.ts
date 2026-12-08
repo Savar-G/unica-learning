@@ -10,9 +10,10 @@ import type { Database } from "./database";
 import { NEXT_BOOK_REAL_FAMILIES, nextBookPlanner, nextBookWiring } from "./next-book-planner";
 import { nextBookSnapshotServer } from "./next-book-snapshot-server";
 import { nextBookRelease, runNextBookStep, type NextBookStepEnvironment, type NextBookStepResult } from "./next-book-step";
-import { isTestAccount, nextBookDueStore } from "./next-book-step-store";
+import { inBank, isTestAccount, nextBookDueStore } from "./next-book-step-store";
 import { childPlanAccess } from "./plan-access";
 import { adminClient } from "./supabase-auth";
+import { v2NextBookEnabled } from "./workbook-v2-publish/make-book";
 
 /** Null when the switch is off: the step does not run. */
 export function createNextBookStepServer(env: NextBookStepEnvironment,
@@ -41,6 +42,9 @@ export function createNextBookStepServer(env: NextBookStepEnvironment,
         reader: { page: input => nextBookDueStore(service(input.signal!)).page(input) },
         testAccount: (parentId, signal) => isTestAccount(service(signal), parentId, signal),
         openPlan: async (input, signal) => (await childPlanAccess(input, { db: service(signal) })).open,
+        // The next v2 book is only for a test family's child with a level in the bank; an unseeded test child keeps this step.
+        ...(v2NextBookEnabled(env) ? { v2Child: async (input: { parentId: string; childId: string }, signal: AbortSignal) =>
+          await isTestAccount(service(signal), input.parentId, signal) && await inBank(service(signal), input, signal) } : {}),
       });
     },
   };

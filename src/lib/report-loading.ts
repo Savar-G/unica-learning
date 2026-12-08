@@ -19,7 +19,7 @@ import {
   type StoredTest,
 } from "@/lib/assessment";
 import type { ReportView } from "@/lib/report-view";
-import { bookOne } from "@/lib/report-book-one";
+import { bookOne } from "@/lib/report-book-one-v1";
 import { familyZone } from "@/lib/family-time";
 import type { ReviewPiece } from "@/lib/work-review";
 
@@ -52,7 +52,10 @@ export interface ReportRecord {
   child: { firstName: string } | null;
   /** Present in database reads. Optional for older stored/demo inputs. */
   postal?: string | null;
+  /** The oldest child's v1 province, country and subdivision: the family zone fallback (UNI-361). */
   familyProvince?: string | null;
+  familyCountry?: string | null;
+  familySubdivision?: string | null;
   timeZone?: string | null;
 }
 
@@ -167,7 +170,11 @@ export async function loadReportInputs(reader: ReportReader, assessmentId: strin
   const answers = await reader.answers(a.id);
   // The question map: every question the test could ask, from every stage and path.
   const questions = new Map(everyQuestion(a.test).map((q) => [q.id, q]));
-  const withWork = answers.filter((x) => x.workPath !== null || x.workText !== null);
+  const workbookQuestionIds = new Set(a.test.adaptive?.blocks.flatMap((block) =>
+    block.purpose === "workbook-placement" ? block.questions.map((question) => question.id) : [],
+  ));
+  const scored = answers.filter((x) => !workbookQuestionIds.has(x.questionId));
+  const withWork = scored.filter((x) => x.workPath !== null || x.workText !== null);
   return {
     assessment: {
       id: a.id,
@@ -222,8 +229,8 @@ export async function loadReportInputs(reader: ReportReader, assessmentId: strin
     }),
     comparison: () => comparison(a.id),
     // Every answered question (#189): the placement's levels leave out rushed wrong answers, so they cannot count them.
-    questions: answers.length,
-    minutes: Math.max(1, Math.round(answers.reduce((ms, x) => ms + x.timeMs, 0) / 60_000)),
+    questions: scored.length,
+    minutes: Math.max(1, Math.round(scored.reduce((ms, x) => ms + x.timeMs, 0) / 60_000)),
   };
 }
 
@@ -247,7 +254,7 @@ async function findingsOf(reader: ReportReader, row: ReportRecord, model: Report
     if (!profile) return { findings: null, book: null };
     // D-305: workbook 1 from the real planner, only for a family that can start the books (BC, card).
     const grade = model.level.grade;
-    const book = model.callToAction === "card" && row.assessment && isGrade(grade)
+    const book = !model.workbookStart && model.callToAction === "card" && row.assessment && isGrade(grade)
       ? bookOne({ profile, grade, assessmentId, completedAt: row.assessment.completedAt, minutes: row.minutes, howWeHelp: model.howWeHelp })
       : null;
     return { findings: reportFindings(profile), book };
@@ -277,7 +284,7 @@ export async function loadReportView(reader: ReportReader, id: string): Promise<
       id: row.id,
       childName: row.child.firstName,
       province: row.assessment.province,
-      timeZone: familyZone({ timeZone: row.timeZone, postal: row.postal, province: row.familyProvince }),
+      timeZone: familyZone({ timeZone: row.timeZone, postal: row.postal, country: row.familyCountry, subdivision: row.familySubdivision, province: row.familyProvince }),
       completedAt: row.assessment.completedAt,
       questions: row.questions,
       minutes: row.minutes,

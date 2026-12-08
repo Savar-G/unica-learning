@@ -1,6 +1,6 @@
 import { AdminFrame } from "@/components/admin-frame";
 import { SkillMapView } from "@/components/admin-skill-map";
-import { BC_SKILL_MAP } from "@/lib/assessment";
+import { ASSESSMENT_SKILL_MAP } from "@/lib/assessment";
 import { requireAdmin } from "@/lib/admin-store";
 import { ADMIN_PATH } from "@/lib/admin-view";
 import { pageMetadata } from "@/lib/metadata";
@@ -13,8 +13,8 @@ export default async function SkillMapPage({ searchParams }: PageProps<"/admin/s
   const demo = (await searchParams).demo === "1" && process.env.NODE_ENV === "development";
   const email = demo ? "local preview" : (await requireAdmin()).email;
   return (
-    <AdminFrame email={email} title="BC skill map" lead="The BC curriculum, skill by skill.">
-      <SkillMapView map={BC_SKILL_MAP} />
+    <AdminFrame email={email} title="BC skill map" lead="BC curriculum standards through Grade 9 and placement objectives for Grades 10 to 12.">
+      <SkillMapView map={ASSESSMENT_SKILL_MAP} />
     </AdminFrame>
   );
 }

@@ -49,6 +49,17 @@ export function visitSource({ search, referrer, stored, visitId = null }: { sear
   return { ...(referrer ? { referrer } : {}), ...tags, ...(visitId && UUID.test(visitId) ? { visit_id: visitId.toLowerCase() } : {}) };
 }
 
+/** The signup's UTM source or the host that referred the parent. */
+export function signupSourceLabel(source: Record<string, string> | null): string | null {
+  if (source?.utm_source) return source.utm_source;
+  if (!source?.referrer) return null;
+  try {
+    return new URL(source.referrer).hostname.replace(/^www\./, "");
+  } catch {
+    return source.referrer;
+  }
+}
+
 /** True when tags show a visit from an ad or a tagged link: a utm_source other than a flyer, or an ad click ID. */
 export function isAdVisit(tags: Record<string, string>): boolean {
   const source = tags.utm_source?.trim().toLowerCase();

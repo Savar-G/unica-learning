@@ -46,12 +46,12 @@ import { checkMissingNumber, frameState, isMissingNumber, type FrameState } from
 import { shownNumbers, trialHeard } from "./trial-factor";
 import { talkMath } from "./claims";
 import { closeExpressionContainsAnswer } from "./backup-close";
-import { mathClaimIn, outsideConfirmation, scopeReason, scopeValue, type ScopeReading, type ScopeReason, type ScopeRefusal } from "./scope";
+import { mathClaimIn, outsideConfirmation, scopeValue, type ScopeReading, type ScopeReason, type ScopeRefusal } from "./scope";
 import { speechWords, saidAsApproved } from "./speech";
 import { compensations, findOffer, normalSlots, openingLine, packageLines, stepEquation, workbookOpening, WORKBOOK_OPENING, fixedOffers, areaOffers, spokenOffer, heldOffers, heldSentences, LINE_IDS, type LineOffer } from "./lines";
 import { freeTalkProblem, hardFeeling, CALM_PHRASES, replyFor, workProblem, FALLBACK_GROUP, FEELING_SMALLTALK, NEUTRAL_SMALLTALK, PHRASE_ACTS, PHRASE_GROUPS, PHRASES, type PhraseGroup } from "./phrases";
 import { chooseWording, heardInCall, nameNow, newVariety, withName, type Variety, type WordingHistory } from "./variety";
-import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
+import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, readAnswer, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
 import { isEqualForm, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps } from "./fractions";
 import { patternOf, patternRows } from "./pattern";
 import { frameOwed, topicQuestion } from "./topic-frame";
@@ -72,16 +72,21 @@ import type { TalkReviewResult } from "./talk-review";
 import { exactSafe, mathOnly, wordsOf } from "./math-vocab";
 import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type AskedRead } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
-import { chooseTransfer, relatedChoice, TRANSFER_MIN_MS, TRANSFER_OFFER, transferBoard, transferPackage, type RelatedStep, type TransferOperands } from "./transfer";
-import { divisionMisconception, divisionTransferPackage, divisionWorkTalk, supportsCheckedDivision, type DivisionInstruction } from "./checked-division";
-import { childDivisionPlan, divisionBatchSentence, divisionHelp, divisionLessonPlan, divisionSharedBefore, divisionTransferFor, divisionTurnCommands, divisionTurnWords, divisionWaitingForBoard, matchesDivisionInstruction, type DivisionSessionDeps } from "./checked-division-session";
-import { EXCHANGE_OBJECT, exchangeChildWords, exchangeCommands, exchangeFacts, exchangePromptWords, exchangeWords, readExchangeTarget, regroupingOffersAction, regroupingWords, sameExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type ExchangeAction, type ExchangeProposal, type ExchangeTarget, type ExchangeTurn, type LessonInstruction, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
+import { transferPackage } from "./transfer";
+import { divisionMisconception, divisionTransferPackage, supportsCheckedDivision } from "./checked-division";
+import { divisionSharedBefore } from "./checked-division-session";
+import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type LessonInstruction, type RegroupingObservation } from "./checked-exchange";
+import { checkedExchangePlan, childExchangePlan, deliverExchange, exchangeDelivery, helpUnconfirmed, leadsWithBoard, matchesRegroupingInstruction, recordRegroupingSupport, regroupingReversal, sessionScopeReason, transferNow, transferOutcome } from "./checked-exchange-turns";
+import { asksWriteTotal, checkColumnClaims, claimPlaces, columnClaims, writesTotal } from "./column-claims";
+import { copiesStep } from "./copy-step";
 import { agreementClause, askedStep as askedOperationStep, bindingReview, checkedSubtractionQuestion, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
 import { placeDigitsSaid } from "./tutor-math";
 import { MATH_REVIEW_PROMPT_VERSION, mathReviewsOf, type MathReview, type MathReviewInput } from "./math-review";
 import { reviewStart, reviewSteps } from "./math-review-steps";
 import { hideName as redactChildName } from "../child-name-redaction";
 import { benignSafetyContext, needsSafetyRead, resolvesSafetyHold, SAFETY_CLARIFICATION, SAFETY_PAUSE, sensitiveHearing } from "./sensitive-input";
+
+export { checkedExchangeProposal, checkedExchangeWaitingForBoard, childExchangeProposal, childExchangeTarget } from "./checked-exchange-turns";
 
 /** Closing starts 9 minutes into the call; the call ends at 10 minutes. */
 export const TIME_LIMITS = { closingAtMs: 9 * 60_000, endAtMs: 10 * 60_000 } as const;
@@ -134,7 +139,7 @@ export type SessionState = MainState | Interrupt;
 /** The teaching states an interrupt returns to. */
 const TEACHING = ["OPEN", "ASSESS", "MODEL_EXAMPLE", "TRY_TARGET", "GUIDE_TARGET", "CHECK", "WRITE_CLOSE"] as const;
 type Teaching = (typeof TEACHING)[number];
-const isTeaching = (s: SessionState): s is Teaching => (TEACHING as readonly SessionState[]).includes(s);
+export const isTeaching = (s: SessionState): s is Teaching => (TEACHING as readonly SessionState[]).includes(s);
 
 /** Acts that may carry board commands. */
 const BOARD_ACTS: readonly Act[] = ["clarify", "example_step", "try_target", "guide", "accept_answer", "ask_write", "repair"];
@@ -1017,7 +1022,7 @@ const operandsOf = (op: Operation): number[] => (op.operands as unknown[]).filte
 
 // ---------- Validation of untrusted input ----------
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isWholeAt = (v: unknown, min: number) => Number.isSafeInteger(v) && (v as number) >= min;
 const isAnswerValue = (v: unknown): v is AnswerValue =>
   isObject(v) && ((v.type === "number" && Number.isFinite(v.value)) ||
@@ -2681,115 +2686,6 @@ function ownSentences(pkg: OperationPackage, step: WorkedStep, value: AnswerValu
   });
 }
 
-const CLAIM_WORDS = "zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand";
-const CLAIM_NUMBER = new RegExp(`^\\s+(?:(?:down|the|a|an|number|digit|it|as)\\s+)*([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?|(?:${CLAIM_WORDS})(?:[ -](?:${CLAIM_WORDS}))*)\\b`, "i");
-const CLAIM_VERB = /\b(?:write|writes|wrote|written|writing|put|puts|putting|carry|carried|carrying)\b/gi;
-const COLUMN_WORDS = "ten thousands|hundred thousands|millions|ones|tens|hundreds|thousands|tenths|hundredths|thousandths";
-const CLAIM_PLACE = new RegExp(`\\b(in|into|under|at|on|for|to|from)\\s+(?:the\\s+)?(${COLUMN_WORDS})\\b`, "gi");
-const CLAIM_COLUMN = new RegExp(`\\b(${COLUMN_WORDS})\\b`, "gi");
-const BARE_COLUMN = new RegExp(`^\\s*(?:the\\s+)?(${COLUMN_WORDS})\\b`, "i");
-const CLAIM_RELATION = new RegExp(`^(?:${CLAIM_PLACE.source}|${BARE_COLUMN.source}|(?:in|into|under|at|on|for|to|from)\\b)`, "i");
-const CARRIED_REFERENCE = /\bthe\s+([^\s.,;!?]+(?:[ -][^\s.,;!?]+)??)\s+(?:that\s+)?(?:i|we)\s+$/i;
-const CLAIM_END = /[.,;!?\n]|\b(?:and|then)\b/i;
-function claimPlaces(text: string) {
-  const places = [...text.matchAll(CLAIM_PLACE)].map((m) => ({ prep: m[1].toLowerCase(), place: m[2].toLowerCase() }));
-  const bare = BARE_COLUMN.exec(text);
-  if (bare) places.unshift({ prep: "", place: bare[1].toLowerCase() });
-  return places;
-}
-interface ColumnClaim { index: number; carry: boolean; incoming: boolean; numberText: string; value: number | null; tail: string }
-
-/** One shared reader for written digits, totals and carries. A numeric claim it cannot read stays uncertain. */
-function columnClaims(text: string): ColumnClaim[] {
-  const verbs = [...text.matchAll(CLAIM_VERB)];
-  return verbs.flatMap((verb, i) => {
-    const before = text.slice(0, verb.index);
-    const preceding = /^carried$/i.test(verb[0]) ? CARRIED_REFERENCE.exec(before) : null;
-    const reference = preceding && CLAIM_NUMBER.exec(` ${preceding[1]}`)?.[0].trim() === preceding[1] ? preceding : null;
-    const incoming = /^carried$/i.test(verb[0]) && (!!reference || /\bthe\s+$/i.test(before));
-    let rest = (reference ? ` ${reference[1]}` : "") + text.slice(verb.index! + verb[0].length, verbs[i + 1]?.index);
-    if (/\bwhere\s+$/i.test(before) && /^[\s?!.]*$/.test(rest)) return [];
-    const joinedDigits = /\d(?:\.{2,}|…)\d/.test(rest);
-    rest = rest.replace(/\.{2,}|…/g, " ");
-    let continuation = false;
-    const claims: ColumnClaim[] = [];
-    while (rest.trim() || claims.length === 0) {
-      // Read the number before cutting the clause, so punctuation inside it cannot hide its column.
-      const match = CLAIM_NUMBER.exec(rest);
-      const after = match ? rest.slice(match[0].length) : rest;
-      const end = CLAIM_END.exec(after);
-      const tail = end ? after.slice(0, end.index) : after;
-      const remainder = end ? after.slice(end.index + end[0].length).replace(/^[\s.,;!?\n]+/, "") : "";
-      const splitRelation = !!end && /^[.,;!?\n]$/.test(end[0]) && CLAIM_RELATION.test(remainder);
-      if (continuation && /^\s*(?:i|we|add|added|subtract|subtracted|multiply|multiplied)\b/i.test(rest)) break;
-      const expression = /^\s*(?:[+×−=]|\b(?:plus|minus|times|is|equals?|makes?)\b)/i.test(tail);
-      if (continuation && expression) break; // The next arithmetic clause is not another written digit.
-      const numbers = readNumbers(match ? match[1] : tail);
-      const number = numbers.values[0];
-      const value = match && !joinedDigits && !splitRelation && (!expression || incoming) && (!continuation || claimPlaces(tail).length > 0)
-        && !numbers.unreadable && numbers.values.length === 1 && number?.type === "number" ? number.value : null;
-      claims.push({ index: verb.index!, carry: /^(?:carry|carried|carrying)$/i.test(verb[0]), incoming, numberText: match?.[1] ?? "", value, tail });
-      if (!end || end[0].toLowerCase() !== "and") break;
-      rest = after.slice(end.index + end[0].length);
-      continuation = true;
-    }
-    return claims;
-  });
-}
-
-/** A written digit or carry has a role, even when its number occurs elsewhere in the question. */
-function checkColumnClaims(pkg: OperationPackage, step: WorkedStep, steps: WorkedStep[], active: WorkedStep, text: string): "right" | "wrong" | "unclear" {
-  if (!("place" in step) || !("write" in step)) return "right";
-  const kept = retainedText(text, readOptionsFor(pkg));
-  const claims = columnClaims(kept);
-  if (claims.some((claim) => claim.value === null)) return "unclear";
-  const namedColumn = (place: string) => {
-    if (place === step.place) return step;
-    const columns = steps.filter((s) => "place" in s && "write" in s && s.place === place);
-    return columns.length === 1 ? columns[0] : null;
-  };
-  for (const claim of claims) {
-    const n = claim.value!;
-    const { tail, carry } = claim;
-    const places = claimPlaces(tail);
-    if ([...tail.matchAll(CLAIM_COLUMN)].length !== places.length) return "unclear";
-    if (!carry && (places.length > 1 || places.some((p) => p.prep === "from"))) return "unclear";
-    // An unnamed claim follows the latest column total in this turn, or the checked column when no total was stated.
-    // This keeps "7 plus 9 is 16, carry the ten, 2 plus 3 plus 1 is 6" tied to the ones carry during a tens check.
-    let implicit = active;
-    const before = kept.slice(0, claim.index);
-    const equations = [...before.matchAll(/\b(?:is|are|equals?|make|makes|got)\s+(?:equal\s+to\s+)?([^.,;!?\n]+)/gi)];
-    const result = equations.at(-1);
-    if (result) {
-      const total = valuesIn(result[1])[0];
-      const matching = steps.filter((s) => "total" in s && "write" in s && total?.type === "number" && s.total === total.value);
-      if (matching.length === 1) implicit = matching[0];
-    }
-    const column = places.length ? namedColumn(places[0].place) : implicit;
-    if (!column || !("write" in column)) return "unclear";
-    if (!carry) {
-      // Recording an intermediate total on paper does not say it was written in a column's answer position.
-      const recorded = places.length === 0 && /\bon\s+(?:my|the)\s+paper\b/i.test(tail)
-        && steps.some((s) => "total" in s && s.total === n);
-      // The existing regroup path explains this mistake and removes this column from done before any progress.
-      const regroup = column.kind === "add-column" && n === column.total && writesTotal(kept, column);
-      if (n !== column.write && !regroup && !recorded) return "wrong";
-    } else {
-      // "Carry the ten" names one ten. Check every named source and destination against its own field.
-      const amount = /^ten$/i.test(claim.numberText) ? 1 : n;
-      if (places.length) {
-        for (const end of places) {
-          if (!end.prep) return "unclear";
-          const target = namedColumn(end.place);
-          if (!target || !("carryOut" in target)) return "unclear";
-          if (amount !== (end.prep === "from" ? target.carryOut : target.carryIn)) return "wrong";
-        }
-      } else if (!("carryOut" in column) || amount !== (claim.incoming ? column.carryIn : column.carryOut)) return "wrong";
-    }
-  }
-  return "right";
-}
-
 /**
  * What the child said is not clear enough to go on without asking (#605): the turn is uncertain (a form code cannot
  * read, or the adapter said so), the model read it as unclear, speech heard it two ways since Maya last spoke, it offers
@@ -2819,7 +2715,7 @@ function notClear(s: Session, reading: Reading): boolean {
   return read.choice || (read.final !== null && (!read.sure || hedgedTurn(s)));
 }
 
-function hasTranscriptAlternatives(s: Session): boolean {
+export function hasTranscriptAlternatives(s: Session): boolean {
   const last = s.turns.findLastIndex((turn) => turn.speaker === "maya");
   return s.turns.slice(last + 1).some((turn) => (turn.alternatives?.length ?? 0) > 0);
 }
@@ -3225,29 +3121,6 @@ function noCarryAnswer(pkg: OperationPackage): number | null {
  * a carried one?", "I didn't write a 1"). Only ever adds an explanation, so a miss or an extra match costs nothing unsafe.
  */
 const CARRY_DENIAL = /\b(?:didn'?t|did not|don'?t|do not|never|not)\b[^.!?\n]{0,30}\bcarr(?:y|ied|ying)\b|\bwhat(?:'s| is)?\s+(?:a |the |that )?(?:1|one|carr\w*)\b|\b(?:didn'?t|did not|never)\b[^.!?\n]{0,20}\bwr(?:ite|ote)\b[^.!?\n]{0,12}\b(?:1|one)\b/i;
-
-/** The child plans to write (or wrote) a column's two-digit sum as one number ("I write 16 under the ones"). */
-function writesTotal(text: string, column: Extract<WorkedStep, { kind: "add-column" }>): boolean {
-  const { total, place } = column;
-  if (total < 10) return false;
-  const committed = committedText(text).replace(/’/g, "'");
-  for (const claim of columnClaims(committed)) {
-    if (claim.carry || claim.value !== total) continue;
-    const before = committed.slice(0, claim.index).split(/[.!?;\n]|\bbut\b/i).at(-1) ?? "";
-    if (/\b(?:not|never|no|don't|dont|didn't|didnt|won't|wont|wouldn't|shouldn't|can't|cannot)\b/i.test(before)) continue;
-    if (/\b(?:should|shall|can|could|would|may|might)\s+(?:i|we)\s*$/i.test(before) || /^[^.!;\n]*\?/.test(committed.slice(claim.index))) continue;
-    if (claimPlaces(claim.tail).some((p) => p.place === place && p.prep !== "from")) return true;
-  }
-  return false;
-}
-
-/** A writing question needs an explanation, but proves no written or completed work. */
-function asksWriteTotal(text: string, column: Extract<WorkedStep, { kind: "add-column" }>): boolean {
-  if (column.total < 10) return false;
-  return text.replace(/’/g, "'").split(/[.!;\n]+/).some(sentence => sentence.includes("?") &&
-    !/\b(?:not|no|never|don't|didn't|won't|can't|cannot)\b/i.test(sentence) &&
-    columnClaims(sentence).some(claim => !claim.carry && claim.value === column.total));
-}
 
 /**
  * The regroup state after a checked reading (practice C01, C02: "What 1? I didn't carry." got "the 1 you carried"
@@ -4391,134 +4264,6 @@ function exampleStepFor(s: Session, id: string): Extract<WorkedStep, { kind: "ad
   return at?.kind === "add-column" ? at : null;
 }
 
-type AddColumn = Extract<WorkedStep, { kind: "add-column" }>;
-const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** Filler words a clause of a copy may start with. */
-const COPY_FILLER = /^(?:so|and|then|okay|ok|oh|um+|uh|yes|yeah|wait|now|but|alright|well)\b[,\s]*/;
-/** Maya's words or her example named as the source, before the copy ("You said", "Like you said", "Like your example"). */
-const COPY_SOURCE = /^(?:you said(?: that)?(?: to)?|like you said|like you showed(?: me)?|you showed(?: me)?(?: to)?|like (?:in )?(?:your|the) example|like you did(?: in the example)?)\b[,\s]*/;
-/** A source or check tag after the copy ("like you said", "right"). */
-const COPY_TAIL = /(?:,?\s*\b(?:like (?:you said|you showed(?: me)?|(?:in )?(?:your|the) example|you did)|right|first|too|again|already|now))+$/;
-/** A whole clause that is only a check of what was said, in a question ("Is that right?", "Right?"). */
-const CHECK_TAG = /^(?:is that right|is it right|right|correct|is that correct|did i get it right|am i right|is that it|okay)$/;
-/** A whole clause that is only an acknowledgement ("Okay, I'm ready.", "I see."). */
-const COPY_ACK = /^(?:i see|got it|i get it(?: now)?|i understand(?: now)?|i'?m ready|i'?ll try|thanks?|thank you|sorry)$/;
-/** A first-person help statement ("I still don't know what to do with the tens."). */
-const HELP_STATEMENT = /^(?:i (?:still )?(?:don't|do not|didn't) (?:know|get|understand|see)|i'?m (?:still )?(?:stuck|lost|not sure|confused))\b/;
-
-/**
- * One clause restates this addition column in its own numbers (copiesStep), with its filler, source and check tag
- * removed: its sum ("7 plus 9 is 16"), its total ("16", "I got 16 for the ones"), its written digit ("I wrote the
- * 6", "So I write the 6", "the 6 goes in the ones"), its carry ("carry the 1 ten", "I carried the 1 up top"), both joined by
- * "and", or that the child did it ("I did that", "I already did the ones"). "copy" for one with its sum, total or written
- * digit; "weak" (round 5) for a carry alone or "I did that", which say none of the column's own numbers; "tag" for a
- * clause that says nothing ("Okay", "like your example", "right" in a question); null for anything else: another number,
- * a hedge, a negation, another speaker, another column.
- */
-function copyClause(step: AddColumn, next: AddColumn | null, clause: string, question: boolean): "copy" | "weak" | "tag" | null {
-  let c = clause.trim().replace(/[.!?]+$/, "").trim();
-  for (let i = 0; i < 4; i++) c = c.replace(COPY_FILLER, "").replace(COPY_SOURCE, "");
-  c = c.replace(COPY_TAIL, "").trim();
-  if (c === "" || COPY_ACK.test(c) || (question && CHECK_TAG.test(c))) return "tag";
-  c = c.replace(/^(?:so do i|then do i|do i|should i|can i|i should|i need to|i have to)\s+/, "");
-  const place = escapeRe(step.place);
-  if (new RegExp(`^(?:i (?:already )?(?:did|done|finished) (?:that|it|this|that one|that part|the ${place})|i've done (?:that|it|the ${place})|the ${place} (?:is|are) done)$`).test(c)) return "weak";
-  const operands = (step.carryIn > 0 ? [...step.digits, step.carryIn] : step.digits).slice().sort((a, b) => a - b).join(",");
-  const sum = wholeSum(c.replace(/^i (?:did|added|add)\s+/, ""));
-  if (sum) return sum.sum === step.total && [...sum.operands].sort((a, b) => a - b).join(",") === operands ? "copy" : null;
-  const total = new RegExp(`^(?:(?:i (?:already )?(?:got|get)|it's|it is|that's|that is|that makes|it makes)\\s+)?(.+?)(?: for (?:the ${place}|those|them|that))?$`).exec(c);
-  if (total && plainNumber(total[1]) !== null) return plainNumber(total[1]) === step.total ? "copy" : null;
-  const nextPlace = next ? escapeRe(next.place) : "tens";
-  const parts = c.split(/\s+and\s+(?:then\s+)?/);
-  const subject = "(?:(?:i|you)(?:'d| would| will|'ll| just| already| have| then)? )?";
-  const write = new RegExp(`^${subject}(?:write|wrote|written|put)(?: down)? (?:the |a |just )?(\\S+)(?: down)?(?: (?:in|on|at|under|into) the (\\w+)(?: (?:column|place|spot))?)?$`);
-  const goes = /^(?:the )?(\S+) goes (?:down|(?:in|at|under|on) the (\w+)(?: (?:column|place|spot))?)$/;
-  const carry = new RegExp(`^${subject}(?:carry|carried|carrying|move|moved)(?: over| up)? (?:the |a )?(\\S+)(?: ten| one)?(?: (?:to|into|over to|up to|on|at|in|over) (?:the )?(\\w+)(?: (?:column|place|spot))?)?(?: (?:up top|on top|at the top))?$`);
-  // Round 5: a carry alone is "weak" (the easier example may carry the same digit); a written digit makes it a copy.
-  let written = false;
-  for (const part of parts) {
-    const w = write.exec(part) ?? goes.exec(part);
-    if (w) {
-      if (plainNumber(w[1]) !== step.write || (w[2] !== undefined && w[2] !== step.place)) return null;
-      written = true;
-      continue;
-    }
-    const k = carry.exec(part);
-    if (k) {
-      if (step.carryOut === 0 || plainNumber(k[1]) !== step.carryOut || (k[2] !== undefined && !new RegExp(`^(?:${nextPlace}|top)$`).test(k[2]))) return null;
-      continue;
-    }
-    return null;
-  }
-  return written ? "copy" : "weak";
-}
-
-/**
- * The child's turn copies or acknowledges this addition column, which Maya showed at H3, in the column's own numbers (PR
- * #698 round 4: "You said 7 plus 9 is 16. So I write the 6, right?", "Okay, I wrote the 6. What do I do with the tens?",
- * "I'd write the 6 and carry the 1 ten, like your example." each got the ones again, until the stuck close). An allow-list
- * over the whole turn, fail-closed: at least one clause restates the column with its sum, total or written digit
- * (copyClause "copy"), or, only right after the show (`just`, round 5), with a carry alone or "I did that" ("weak"); and
- * every other sentence is one of:
- * - a filler, an acknowledgement or, in a question, a check tag ("Okay.", "Is that right?");
- * - a next-step question (nextStepQuestion), or any question whose only numbers are the carry or the next column's own
- *   numbers and which does not name this column ("Now the tens?", "Do I add the 1 ten to the tens now?");
- * - a help statement whose only number is the carry, not about this column ("But I still don't know the tens.");
- * - a clause about the easier example (`example`, its step with the same id) in that step's own numbers, led by "in your
- *   example": a tag, never a copy;
- * - work after it: a question, or a sentence led by "then", "next", "now", "so", "yes", "I think", "my answer" or "the
- *   answer", that does not name this column, say a carry, claim a digit written, or add this column's numbers, and whose
- *   numbers are the next column's sum or larger than this column can make ("Then 2 plus 3 is 5, so I got 56.", "Is it 66?").
- * A wrong total, digit, carry or column, a negation, a hedge before the copy, or another speaker fits none of them. A copy
- * is no credit: the ladder only goes past the column (copiedStep), and the reading judges the work after it.
- */
-function copiesStep(step: AddColumn, next: AddColumn | null, text: string, example: AddColumn | null, just: boolean): boolean {
-  const t = text.trim().replace(/[’‘]/g, "'").toLowerCase();
-  if (t === "" || t.includes("\n")) return false;
-  const place = new RegExp(`\\b${escapeRe(step.place)}\\b`);
-  const nextNumbers = next ? [...next.digits, next.carryIn, next.total] : [];
-  const most = 9 * step.digits.length + step.carryIn;
-  const operands = (step.carryIn > 0 ? [...step.digits, step.carryIn] : step.digits).slice().sort((a, b) => a - b).join(",");
-  // The numbers said, with "1 ten" read as the carried 1; NaN for a value that is not a whole number.
-  const numbers = (x: string) => readNumbers(x.replace(/\b(\d+|one) tens?\b/g, "$1").replace(/\bthat one\b/g, "that")).values
-    .map((v) => (v.type === "number" ? v.value : NaN));
-  const asNext = (x: string) => {
-    const stripped = x.replace(/^\s*(?:now|then|so|but|and|okay|ok)\b[,\s]*/, "");
-    return [x, stripped, stripped.replace(/[,\s]+now(?=[?.!]*$)/, "")].some((y) => nextStepQuestion(y, step.carryOut));
-  };
-  const LEAD = /^(?:(?:and )?then|next|now|so|yes|yeah|i think|my answer|the answer)\b/;
-  let copies = 0;
-  let weak = 0;
-  for (const sentence of t.split(/(?<=[.!?])\s+/).filter(Boolean)) {
-    if (asNext(sentence)) continue;
-    const question = /\?\s*$/.test(sentence);
-    const body = sentence.replace(/[.!?]+$/, "").trim();
-    const led = LEAD.test(body.replace(/^(?:okay|ok|oh|um+|uh)\b[,\s]*/, ""));
-    for (const clause of body.split(/\s*[,;:]\s*|\s+(?=(?:so|then|but)\s)/).filter((c) => c.trim() !== "")) {
-      const ex = /^(?:(?:so|and|okay|ok|oh)\b[,\s]*)*(?:like )?in (?:your|the) example,?\s*(?:you )?(.+)$/.exec(clause);
-      const exampleKind = ex && example ? copyClause(example, null, ex[1], question) : null;
-      const kind = ex ? (exampleKind === "copy" || exampleKind === "weak" ? "tag" : null) : copyClause(step, next, clause, question);
-      if (kind === "copy") copies += 1;
-      if (kind === "weak") weak += 1;
-      if (kind !== null) continue;
-      // Any other clause says nothing about this column: no place word, carry, written digit or this column's sum.
-      const c = clause.replace(COPY_FILLER, "");
-      const said = numbers(c);
-      if (place.test(clause) || said.some((n) => Number.isNaN(n))) return false;
-      if (HELP_STATEMENT.test(c) && said.every((n) => n === step.carryOut) && !/\bcarr(?!y part)/.test(c)) continue;
-      if (question && said.every((n) => n === step.carryOut || nextNumbers.includes(n))) continue;
-      if (/\bcarr|\b(?:write|wrote|written|put)\b/.test(c) && !question) return false;
-      if (!question && !led && !LEAD.test(clause.trim())) return false;
-      const sum = wholeSum(c.replace(/^(?:i (?:did|added|add)|what is)\s+/, ""));
-      if (sum && [...sum.operands].sort((a, b) => a - b).join(",") === operands) return false;
-      if (sum && sum.operands.every((n) => nextNumbers.includes(n))) continue;
-      if (said.some((n) => n <= most && n !== step.carryOut && !nextNumbers.includes(n))) return false;
-    }
-  }
-  // Round 5 (#698, P1-1): "I did that" or a carry alone passes only right after the show (`just`).
-  return copies > 0 || (weak > 0 && just);
-}
-
 /**
  * A claim's compare step (claim.ts) is heard from a whole turn only, as a column is (review of #741, P1a): the computed
  * result alone ("80", "It's 80"), a plain yes to Maya's own "Did you say 80?", or the equation it checks ("60 plus 20 is
@@ -4795,7 +4540,7 @@ function nextHint(s: Session): number | null {
  * Only a final answer the child is sure of, or a step whose whole turn is heard (stepTurnHeard). Any other turn gets the
  * help it would get anyway.
  */
-function heardAnswers(session: Session): ChildAnswer[] {
+export function heardAnswers(session: Session): ChildAnswer[] {
   const pkg = session.package;
   if (!pkg || !session.turn || session.scopeDue) return [];
   if (session.checkedExchange?.progression && pkg.operation.kind === "subtract" &&
@@ -5588,565 +5333,6 @@ function tutorGate(s: Session, reading: Reading): Allowed | null {
   return g;
 }
 
-const EXCHANGE_REQUEST = /^(?:(?:can|could|would) you (?:show|tell) me |(?:please )?show me )?(?:how (?:do (?:i|we) |to )?|why (?:do (?:i|we) |to )?)?(?:regroup(?:ing)?|borrow(?:ing)?|(?:trade|exchange) (?:a|one|1) ten)(?: again)?[.?!]*$/i;
-const CHILD_EXCHANGE_REQUEST = /^(?:how do (?:i|we) (?:regroup|borrow|(?:trade|exchange) (?:a|one|1) ten)|(?:can i|i want to) (?:try regrouping|(?:trade|exchange) (?:a|one|1) ten))(?: again)?[.?!]*$/i;
-const SUBTRACTION_HELP = /^(?:i need help|can you help me|i (?:don't|do not) know how to start)[.?!]*$/i;
-const REGROUPING_START = /^(?:i (?:still )?(?:don'?t|do not) (?:know(?: how to (?:start|regroup|borrow|subtract))?|get it|understand(?: (?:regrouping|borrowing|subtraction))?)|i(?:'m| am) (?:still )?(?:stuck|confused|new to (?:regrouping|borrowing|subtraction))|i(?:'ve| have) never (?:regrouped|done this before)|(?:can you )?(?:teach me|explain) how to (?:regroup|borrow|subtract))[.?!]*$/i;
-const KNOWS_EXCHANGE = /^(?:i (?:can|would|will) |i'll |we can )?(?:trade|exchange|swap|break|regroup) (?:a|one|1) ten(?: (?:rod|block))? (?:for|into|to) (?:10|ten) ones$/;
-const REPEAT_REGROUPING = /^(?:what did you say|(?:can|could) you repeat (?:that|it)|(?:say|explain) that again)[.?!]*$/i;
-
-function regroupingReversal(text: string, top: number, bottom: number): boolean {
-  const body = wholeTurn(text);
-  if (!body || saysGuess(text)) return false;
-  const prefix = /^(?:(?:my (?:final )?answer is |i got )?([\w -]+) because )/.exec(body);
-  if (prefix && plainNumber(prefix[1]) === null) return false;
-  const reason = body.slice(prefix?.[0].length ?? 0);
-  const topOnes = top % 10;
-  const bottomOnes = bottom % 10;
-  const sameDigits = (a: number | null, b: number | null) =>
-    (a === topOnes && b === bottomOnes) || (a === bottomOnes && b === topOnes);
-  const equation = /^([\w -]+?)\s*(?:minus|take away|-)\s*([\w -]+?)\s*(?:is|equals|makes|=)\s*([\w -]+)$/.exec(reason);
-  if (equation) {
-    const [, left, right, difference] = equation;
-    return sameDigits(plainNumber(left), plainNumber(right)) && plainNumber(difference) === bottomOnes - topOnes;
-  }
-  const swapped = /^(?:(?:i|we) )?(?:swapped|switched|reversed) (?:the )?([\w -]+?) and (?:the )?([\w -]+)$/.exec(reason);
-  if (swapped) return sameDigits(plainNumber(swapped[1]), plainNumber(swapped[2]));
-  const from = /^(?:(?:i|we) )?(?:took (?:the )?([\w -]+?) away|subtracted (?:the )?([\w -]+?)) from (?:the )?([\w -]+)$/.exec(reason);
-  return !!from && plainNumber(from[1] ?? from[2]) === topOnes && plainNumber(from[3]) === bottomOnes;
-}
-
-function sessionScopeReason(s: Session, original: OperationPackage, text: string, reading?: ScopeReading) {
-  // #1144: during the related question, its own numbers are in scope.
-  const pkg = transferNow(s) ?? original;
-  const reason = scopeReason(pkg, text, s.exampleIntroduced === true || s.exampleShown > 0, reading);
-  const { operation } = pkg;
-  if (reason === "changed_problem" && s.checkedExchange?.progression && operation.kind === "subtract" &&
-    regroupingReversal(text, ...operation.operands)) return null;
-  if (reason === "changed_problem" && s.checkedExchange?.kind === "divide" && operation.kind === "divide" &&
-    divisionWorkTalk(wholeTurn(text), text, ...operation.operands, plainNumber, saysGuess)) return null;
-  return reason;
-}
-
-function matchesRegroupingInstruction(value: unknown, expected: LessonInstruction | undefined): boolean {
-  if (!expected) return value === undefined;
-  if (expected.step.startsWith("div_") || "fromShare" in expected || "offerAction" in expected) {
-    return matchesDivisionInstruction(value, expected as DivisionInstruction);
-  }
-  const sub = expected as RegroupingInstruction;
-  return isObject(value) && value.step === sub.step && value.usePlaceValueTerms === sub.usePlaceValueTerms &&
-    value.subtrahend === sub.subtrahend && JSON.stringify(value.transfer) === JSON.stringify(sub.transfer);
-}
-
-function divisionDeps(s: Session): DivisionSessionDeps {
-  return {
-    tutorTeachingNow: () => tutorTeachingNow(s),
-    hasTranscriptAlternatives: () => hasTranscriptAlternatives(s),
-    closingAtMs: limitsOf(s).closingAtMs,
-    // #1155 review: board values are visible text. Check them with the planned speech in one text check.
-    tellsAnswer: (pkg, words, texts) => tellsAnswer(s, pkg, [...words, ...texts], [], false),
-    heardAnswers: (pkgOverride, doneOverride) => heardAnswers(pkgOverride ? { ...s, package: pkgOverride, done: doneOverride ?? [], solved: null, lastResult: null, passed: [] } : s),
-    wholeTurn,
-    wholeValue,
-    plainNumber,
-    saysGuess,
-    childSaysFalse,
-    yesReply,
-    doneReply,
-    transferAssistance: () => transferAssistance(s),
-    observation: (skill, result) => regroupingObservation(s, skill, result),
-  };
-}
-
-type RegroupingChoice = { step: RegroupingInstruction["step"]; observation?: RegroupingObservation };
-
-function regroupingObservation(s: Session, skill: RegroupingObservation["skill"], result: RegroupingObservation["result"]): RegroupingObservation {
-  const turns = s.checkedExchange!.turns.filter((turn) => !turn.transfer);
-  const demonstrated = turns.some((turn) => turn.support === "demonstrated");
-  const hinted = turns.some((turn) => turn.support === "hinted") || s.assistance.includes("hint");
-  const assistedElsewhere = s.assistance.some((kind) => kind !== "independent" && kind !== "hint");
-  // A demonstration the child may have heard part of is stronger help than a hint: the help is unknown.
-  const assistance = demonstrated || assistedElsewhere ? "demonstrated" : unconfirmedRegroupingHelp(s).includes("demonstrated") ? "uncertain" :
-    hinted ? "hinted" : unconfirmedRegroupingHelp(s).length ? "uncertain" : "independent";
-  return { skill, result, assistance, at: s.now! };
-}
-
-function regroupingChoice(s: Session, previous: ExchangeTurn | undefined, top: number, bottom: number): RegroupingChoice | undefined {
-  const text = s.turn!.text.trim();
-  const body = wholeTurn(text);
-  const step = previous?.instruction?.step as RegroupingInstruction["step"] | undefined;
-  const count = (place: "one" | "ten") => body === null ? null :
-    wholeValue(body.replace(/^(?:there (?:are|is)|i have) /, "").replace(new RegExp(` ${place}s?$`), ""));
-  const stuck = REGROUPING_START.test(text) || SUBTRACTION_HELP.test(text);
-  const observed = (next: RegroupingChoice["step"], skill: RegroupingObservation["skill"], result: RegroupingObservation["result"] = "correct") =>
-    ({ step: next, observation: regroupingObservation(s, skill, result) });
-  const reversed = regroupingReversal(text, top, bottom);
-  const exchanged = s.checkedExchange!.turns.some((turn) =>
-    !turn.facts.example && (turn.childAction || turn.actions.some((action) => action.kind === "exchange" && action.fate === "shown")));
-  if (reversed) return observed(exchanged ? "recheck_ones" : "reversal", "reversal", "incorrect");
-
-  if (previous?.instruction && REPEAT_REGROUPING.test(text)) {
-    if (step === "connect") {
-      if (previous.support === "demonstrated") return { step: "connect" };
-    } else if (step && step !== "correct") return { step };
-  }
-
-  const stepQuestion = step === "check_place" || step === "check_exchange" || step === "ones" || step === "recheck_ones" ||
-    step === "tens" || (step === "connect" && !previous?.facts.example);
-  const wholeAnswer = !stepQuestion || /\b(?:my (?:final )?answer|(?:whole|final) (?:answer|difference))\b/i.test(text);
-  if (wholeAnswer && !childSaysFalse(text) && heardAnswers(s).some((a) => a.step === "result" && a.verdict === "right")) {
-    return observed("correct", "difference");
-  }
-  if (step === "check_place") {
-    const tens = count("ten");
-    if (tens === previous!.facts.before.tens) return observed("check_exchange", "identify_tens");
-    if (tens !== null) return observed("place_gap", "identify_tens", "incorrect");
-    if (stuck) return { step: "place_gap" };
-  }
-  if (step === "check_exchange" || !previous) {
-    if (body && KNOWS_EXCHANGE.test(body)) return observed("independent", "explain_exchange");
-    if (step === "check_exchange" && stuck) return { step: "guide_exchange" };
-  }
-  if (step === "independent" && stuck) return { step: "guide_exchange" };
-  if (previous && !step && !previous.prompt && !previous.childAction && previous.support === "demonstrated" && body) {
-    const groups = /^(.+) tens? and (.+) ones?$/.exec(body);
-    const equivalent = groups && plainNumber(groups[1]) === previous.facts.after.tens && plainNumber(groups[2]) === previous.facts.after.ones;
-    if (equivalent || KNOWS_EXCHANGE.test(body)) {
-      return observed(previous.facts.example ? "independent" : "ones", "explain_exchange");
-    }
-  }
-  if ((step === "connect" && !previous!.facts.example) || step === "ones" || step === "recheck_ones") {
-    const ones = count("one");
-    if (ones === top % 10 + 10 - bottom % 10 || heardAnswers(s).some((a) => a.step === "ones" && a.verdict === "right")) {
-      return observed("tens", "subtract_ones");
-    }
-    if (ones !== null) return observed("ones", "subtract_ones", "incorrect");
-    if (stuck) return { step: "ones" };
-  }
-  if (step === "tens") {
-    const tens = count("ten");
-    if (tens === Math.floor(top / 10) - 1 - Math.floor(bottom / 10) || heardAnswers(s).some((a) => a.step === "tens" && a.verdict === "right")) {
-      return observed("combine", "subtract_tens");
-    }
-    if (tens !== null) return observed("tens", "subtract_tens", "incorrect");
-    if (stuck) return { step: "tens" };
-  }
-  if (!previous && REGROUPING_START.test(text)) return { step: "check_place" };
-}
-
-export function checkedExchangeProposal(s: Session, afterFailure = false): ExchangeProposal | null {
-  const plan = checkedExchangePlan(s, afterFailure);
-  if (!plan) return null;
-  const shared = plan.facts.divisor !== undefined && divisionSharedBefore(s.checkedExchange!.turns);
-  return {
-    checkedExchange: 1,
-    value: plan.facts.value,
-    ...(plan.facts.divisor !== undefined ? { divisor: plan.facts.divisor } : {}),
-    example: plan.facts.example,
-    show: leadsWithBoard(plan),
-    ...(shared ? { shared: true as const } : {}),
-    ...(plan.prompt ? { prompt: true } : {}),
-    ...(plan.instruction ? { instruction: plan.instruction } : {}),
-    ...(afterFailure ? { afterFailure: true } : {}),
-  };
-}
-
-export function checkedExchangeWaitingForBoard(s: Session): boolean {
-  const turn = s.turn;
-  const text = turn?.text.trim() ?? "";
-  return !!turn && !turn.uncertain && tutorTeachingNow(s) &&
-    !!s.checkedExchange?.turns.at(-1)?.actions.some(action => !action.fate) &&
-    (s.checkedExchange?.kind === "divide"
-      ? divisionWaitingForBoard(text)
-      : (CHILD_EXCHANGE_REQUEST.test(text) || EXCHANGE_REQUEST.test(text)));
-}
-
-function checkedExchangePlan(s: Session, afterFailure: boolean): ExchangeTurn | null {
-  const lesson = s.checkedExchange;
-  const pkg = s.package;
-  if (lesson?.kind === "divide") return divisionLessonPlan(s, divisionDeps(s), afterFailure);
-  if (lesson?.progression && pkg?.operation.kind === "subtract" && lesson.transfer && tutorTeachingNow(s) && !s.noBoard &&
-    s.turn && !s.stopRequested && s.solved !== null) {
-    if (lesson.transfer.state === "started") return relatedPlan(s);
-    if (transferOfferPending(s) && !s.scopeDue && !s.turn.uncertain && !hasTranscriptAlternatives(s)) return offerReplyPlan(s);
-    return null;
-  }
-  if (lesson?.version !== 1 || pkg?.operation.kind !== "subtract" || !tutorTeachingNow(s) || s.scopeDue || s.noBoard ||
-    s.solved !== null || !s.turn || s.turn.uncertain || hasTranscriptAlternatives(s) || s.stopRequested) return null;
-  const text = s.turn.text.trim();
-  const [before, bottom] = pkg.operation.operands;
-  const turns = lesson.turns;
-  const previous = turns.at(-1);
-  const choice = lesson.progression ? regroupingChoice(s, previous, before, bottom) : undefined;
-  // #1144: a solved question gets the optional related question when time allows and one qualifies.
-  if (choice?.step === "correct" && transferFor(s)) choice.step = "offer";
-  const step = choice?.step;
-  if (!step && (s.done.includes("ones") || turns.some((turn) => turn.childAction))) return null;
-  const prompt = step
-    ? regroupingOffersAction({ step })
-    : CHILD_EXCHANGE_REQUEST.test(text);
-  if (!step && !prompt && !EXCHANGE_REQUEST.test(text) && !(afterFailure && SUBTRACTION_HELP.test(text))) return null;
-  const withBoard = !step || prompt;
-  const held = turns.flatMap((t) => t.actions).filter((action) => action.fate === "shown");
-  // An unknown delivery may have reached the board. Wait for its fate before trying it again.
-  if (withBoard && (turns.some((t) => t.actions.some((action) => !action.fate)) || held.some((action) => action.kind === "exchange"))) return null;
-  const shown = held.find((action) => action.kind === "show");
-  const instruction: RegroupingInstruction | undefined = step ? { step, ...((s.grade ?? 0) >= 5 ? { usePlaceValueTerms: true } : {}) } : undefined;
-  // A worked example uses a different number if any speech or block quantity would disclose the target.
-  const facts = (previous ? [previous.facts.value] : [before, 52, 63, 74, 85])
-    .map((value) => exchangeFacts(value, value !== before))
-    .find((candidate) => {
-      if (!candidate) return false;
-      const board = (withBoard || step === "check_place") ? [...exchangeCommands("show", candidate), ...exchangeCommands("exchange", candidate)] : [];
-      const words = [
-        ...(regroupingWords(candidate, instruction, true) ?? []),
-        ...(withBoard || step === "check_place" ? [...exchangePromptWords(candidate, true), ...exchangeWords(candidate, true)] : []),
-      ];
-      return !tellsAnswer(s, pkg, [...words, ...board.flatMap((command) => boardTexts(command))], [], false);
-    });
-  if (!facts) return null;
-  const batchId = (offset: number) => `${s.callId}-b${s.batches + offset}`;
-  const action = (kind: ExchangeAction["kind"], id: string, after?: string): ExchangeAction => ({
-    kind, id: `${lesson.id}:${kind}`, batchId: id, delivery: "generated", ...(after ? { after } : {}),
-  });
-  const show = shown ?? action("show", batchId(1));
-  const id = `${lesson.id}:${turns.length + 1}`;
-  if (instruction && !facts.example && (step === "connect" || step === "ones" || step === "recheck_ones" || step === "tens")) {
-    const explicit = { ...instruction, subtrahend: bottom };
-    if (!tellsAnswer(s, pkg, regroupingWords(facts, explicit, false) ?? [], [], false)) instruction.subtrahend = bottom;
-  }
-  return {
-    id,
-    facts,
-    actions: withBoard ? [...(shown ? [] : [show]), ...(prompt ? [] : [action("exchange", batchId(shown ? 1 : 2), show.batchId)])] : [],
-    ...(prompt ? { prompt: { lessonId: lesson.id, turnId: id, objectId: EXCHANGE_OBJECT, batchId: show.batchId, boardRevision: s.batches + (shown ? 0 : 1) } } : {}),
-    ...(instruction ? { instruction } : {}),
-    ...(choice?.observation ? { observation: choice.observation } : {}),
-  };
-}
-
-/** The screen offers this target once it has drawn its show batch. */
-export function childExchangeTarget(s: Session): ExchangeTarget | undefined {
-  const prompt = s.checkedExchange?.turns.at(-1)?.prompt;
-  if (!prompt || prompt.boardRevision !== s.batches || s.outcome || s.safety.flagged || s.sensitiveHold || s.stopRequested ||
-    s.solved !== null || s.done.includes("ones") || s.noBoard || !isTeaching(s.state) || s.expect !== "child" || s.turn) return;
-  const show = s.checkedExchange!.turns.flatMap((turn) => turn.actions).find((action) => action.batchId === prompt.batchId);
-  if (show?.delivery === "sent" && show.fate !== "cancelled" && show.fate !== "skipped") return prompt;
-}
-
-function childExchangePlan(s: Session, target: ExchangeTarget): ExchangeTurn | null {
-  const offered = childExchangeTarget(s);
-  if (!s.package || !offered || !sameExchangeTarget(offered, target) ||
-    !s.checkedExchange!.turns.some((turn) => turn.actions.some((action) => action.batchId === target.batchId && action.fate === "shown"))) return null;
-  const lesson = s.checkedExchange!;
-  if (lesson.kind === "divide") return childDivisionPlan(s, divisionDeps(s), target, offered);
-  const previous = lesson.turns.at(-1)!;
-  const facts = previous.facts;
-  const operation = s.package.operation;
-  const instruction: RegroupingInstruction | undefined = lesson.progression && operation.kind === "subtract"
-    ? { step: "connect", ...((s.grade ?? 0) >= 5 ? { usePlaceValueTerms: true } : {}) }
-    : undefined;
-  if (instruction && !facts.example && operation.kind === "subtract") {
-    const explicit = { ...instruction, subtrahend: operation.operands[1] };
-    if (!tellsAnswer(s, s.package, regroupingWords(facts, explicit, false) ?? [], [], false)) instruction.subtrahend = operation.operands[1];
-  }
-  const words = regroupingWords(facts, instruction, false) ?? exchangeChildWords(facts);
-  if (tellsAnswer(s, s.package, [...words, ...exchangeCommands("exchange", facts).flatMap((command) => boardTexts(command))], [], false)) return null;
-  return {
-    id: `${lesson.id}:${lesson.turns.length + 1}`,
-    facts,
-    actions: [{ kind: "exchange", id: `${lesson.id}:exchange`, batchId: `${s.callId}-b${s.batches + 1}`, after: target.batchId, delivery: "generated" }],
-    childAction: offered,
-    ...(instruction ? { instruction, observation: regroupingObservation(s, "perform_exchange", "correct") } : {}),
-  };
-}
-
-export function childExchangeProposal(s: Session, target: ExchangeTarget, at: number): ExchangeProposal | null {
-  if (s.startedAt === null || at - s.startedAt >= limitsOf(s).closingAtMs) return null;
-  const plan = childExchangePlan(s, target);
-  if (!plan) return null;
-  const shared = plan.facts.divisor !== undefined && divisionSharedBefore(s.checkedExchange!.turns);
-  return {
-    checkedExchange: 1,
-    value: plan.facts.value,
-    ...(plan.facts.divisor !== undefined ? { divisor: plan.facts.divisor } : {}),
-    example: plan.facts.example,
-    show: false,
-    ...(shared ? { shared: true as const } : {}),
-    ...(plan.prompt ? { prompt: true } : {}),
-    childAction: plan.childAction,
-    ...(plan.instruction ? { instruction: plan.instruction } : {}),
-  };
-}
-
-/** The turn first shows a board: the exchange blocks, or the related question (#1144). */
-const leadsWithBoard = (plan: ExchangeTurn) => plan.actions[0]?.kind === "show" || plan.actions[0]?.kind === "question";
-
-function deliverExchange(s: Session, plan: ExchangeTurn, effects: Effect[]): StepResult {
-  const show = leadsWithBoard(plan);
-  const lesson = s.checkedExchange!;
-  const isDiv = lesson.kind === "divide";
-  const words = isDiv
-    ? divisionTurnWords(plan, show, divisionSharedBefore(lesson.turns))
-    : (regroupingWords(plan.facts, plan.instruction, show) ??
-      (plan.prompt ? exchangePromptWords(plan.facts, show) : plan.childAction ? exchangeChildWords(plan.facts) : exchangeWords(plan.facts, show)));
-  const text = words.join(" ");
-  const step = plan.instruction?.step;
-  if (step === "correct" || step === "div_correct" || step === "offer") {
-    s.solved = "child";
-    s.lastResult = "right";
-  }
-  if (step === "offer") lesson.transfer = { operands: (isDiv ? divisionTransferFor(s, divisionDeps(s)) : transferFor(s))!, state: "offered", done: [] };
-  if (step === "decline" && lesson.transfer!.state === "offered") lesson.transfer!.state = "declined";
-  if (step === "transfer") Object.assign(lesson.transfer!, { state: "started", startedAt: s.now!, eventKey: transferEventKey(s.callId) });
-  if (step === "transfer_correct") lesson.transfer!.state = "finished";
-  const observed = plan.observation;
-  if (observed?.result === "correct") {
-    const column = observed.skill === "subtract_ones" || observed.skill === "share_ones" ? "ones"
-      : observed.skill === "subtract_tens" || observed.skill === "share_tens" || observed.skill === "perform_share" ? "tens" : null;
-    const done = plan.transfer ? lesson.transfer!.done : s.done;
-    if (column && !done.includes(column)) done.push(column);
-  }
-  if (plan.childAction) {
-    recordExchangeHelp(s, "guided");
-    effects.push({ kind: "cancel_output" });
-  }
-  s.checkedExchange!.turns.push(plan);
-  s.batches += plan.actions.length;
-  const closes = step === "decline" || step === "transfer_correct";
-  effects.push({ kind: "say", act: closes ? "close" : "guide", text, exchangeTurnId: plan.id });
-  if (closes) {
-    s.turns.push({ at: s.now!, speaker: "maya", text, state: "CLOSE", act: "close" });
-    delete s.tutor!.offer;
-    delete s.mathClaim;
-    end(s, closeCause(s), effects, false);
-    return { session: s, effects, refusal: null };
-  }
-  for (const [index, action] of plan.actions.entries()) {
-    const sentence = isDiv
-      ? divisionBatchSentence(action.kind, index, plan)
-      : (action.kind === "show" && plan.instruction?.step === "reversal" ? 2 : index);
-    effects.push({
-      kind: "board", sentence,
-      batch: {
-        transactionId: action.batchId,
-        commands: isDiv
-          ? divisionTurnCommands(action.kind, plan, lesson.transfer?.operands)
-          : (action.kind === "question" ? transferBoard(lesson.transfer!.operands) : exchangeCommands(action.kind as "show" | "exchange", plan.facts)),
-        ...(action.after ? { after: [action.after] } : {}),
-      },
-    });
-  }
-  s.turns.push({ at: s.now!, speaker: "maya", text, state: s.state, act: "guide" });
-  s.turn = null;
-  delete s.tutor!.offer;
-  delete s.mathClaim;
-  waitForChild(s);
-  return { session: s, effects, refusal: null };
-}
-
-function exchangeDelivery(session: Session, event: Extract<SessionEvent, { type: "exchange_sent" | "exchange_playback" | "exchange_presented" }>): StepResult {
-  const s = structuredClone(session);
-  if (event.type === "exchange_presented") {
-    const action = s.checkedExchange?.turns.flatMap((turn) => turn.actions).find((action) => action.batchId === event.batchId);
-    if (action?.fate === "shown") action.presented = true;
-  } else {
-    const turn = s.checkedExchange?.turns.find((turn) => turn.id === event.turnId);
-    if (event.type === "exchange_sent" && turn) {
-      turn.sent = true;
-      for (const action of turn.actions) action.delivery = "sent";
-      if (s.checkedExchange?.progression && s.channel === "chat") recordRegroupingDelivery(s, turn);
-    }
-    if (event.type === "exchange_playback" && turn && !turn.playback && turn.actions.every((action) => action.delivery === "sent")) {
-      turn.playback = event.playback;
-      if (event.playback === "finished") recordRegroupingDelivery(s, turn);
-    }
-  }
-  return { session: s, effects: [], refusal: null };
-}
-
-function recordExchangeHelp(s: Session, kind: "hint" | "guided") {
-  if (!s.assistance.includes(kind)) s.assistance.push(kind);
-  s.stuckStep ??= s.checkedExchange?.kind === "divide" ? "tens" : "ones";
-}
-
-function recordRegroupingSupport(s: Session, turn: ExchangeTurn, support: "hinted" | "demonstrated") {
-  // #1144: help on the related question stays on its own turns; the original question's help is unchanged.
-  if (turn.transfer) {
-    if (turn.support !== "demonstrated") turn.support = support;
-    return;
-  }
-  if (!s.checkedExchange?.progression) {
-    recordExchangeHelp(s, "guided");
-    return;
-  }
-  if (turn.support === "demonstrated" || turn.support === support) return;
-  turn.support = support;
-  if (support === "hinted") s.hints += 1;
-  recordExchangeHelp(s, support === "hinted" ? "hint" : "guided");
-}
-
-function regroupingHelp(turn: ExchangeTurn): ExchangeTurn["support"] {
-  if (turn.facts.divisor !== undefined) return divisionHelp(turn);
-  const step = turn.instruction?.step;
-  if (turn.transfer && (step === "check_exchange" || step === "combine")) return "hinted";
-  if (step === "connect" || (!step && !turn.prompt)) return "demonstrated";
-  if (turn.prompt || step === "ones" || step === "recheck_ones" || step === "tens") return "hinted";
-}
-
-/** The original question's help that was sent but that the child may not have heard (voice playback not finished). */
-function unconfirmedRegroupingHelp(s: Session): NonNullable<ExchangeTurn["support"]>[] {
-  const lesson = s.checkedExchange;
-  if (lesson?.progression !== 1) return [];
-  return lesson.turns.filter((turn) => !turn.transfer).map(unconfirmedHelp).filter((help) => help !== undefined);
-}
-
-/**
- * Help a sent reply may have given beyond what is confirmed, while its voice playback has not finished. A shown board
- * batch confirms only its own part: the starting blocks confirm a hint, not the trade drawing the child cut off.
- */
-function unconfirmedHelp(turn: ExchangeTurn): ExchangeTurn["support"] {
-  if (!turn.sent || turn.playback === "finished") return undefined;
-  const help = regroupingHelp(turn);
-  return help && (!turn.support || (turn.support === "hinted" && help === "demonstrated")) ? help : undefined;
-}
-
-/**
- * The outcome cannot name the original question's help: help the child may not have heard is the only help, or it is a
- * demonstration after no more than a hint.
- */
-function helpUnconfirmed(s: Session, assistance: Assistance): boolean {
-  const unconfirmed = unconfirmedRegroupingHelp(s);
-  return assistance === "independent" ? unconfirmed.length > 0 : assistance === "hint" && unconfirmed.includes("demonstrated");
-}
-
-/** #1144: the related question's package once it started, else null. */
-function transferNow(s: Session): OperationPackage | null {
-  const transfer = s.checkedExchange?.transfer;
-  if (transfer?.state !== "started" || !s.package) return null;
-  return s.package.operation.kind === "divide"
-    ? divisionTransferPackage(s.package, transfer.operands)
-    : transferPackage(s.package, transfer.operands);
-}
-
-/** #1144: the related question Maya may offer now: time is left before closing and nothing said gives its answer away. */
-function transferFor(s: Session): TransferOperands | null {
-  const lesson = s.checkedExchange;
-  const pkg = s.package;
-  if (!lesson?.progression || lesson.transfers !== 1 || lesson.transfer || pkg?.operation.kind !== "subtract" || s.startedAt === null || s.now === null ||
-    s.now - s.startedAt > limitsOf(s).closingAtMs - TRANSFER_MIN_MS) return null;
-  const said = s.turns.filter((turn) => turn.speaker === "maya").map((turn) => turn.text);
-  return chooseTransfer(pkg.operation.operands, lesson.turns.map((turn) => turn.facts.value),
-    (operands) => tellsAnswer(s, transferPackage(pkg, operands), said, [], false));
-}
-
-function transferOfferPending(s: Session): boolean {
-  // A patient line ("Take your time.") or a silence check-in keeps the offer open: neither asks anything new.
-  const last = s.turns.findLast((turn) => turn.speaker === "maya" && turn.act !== "wait" && turn.act !== "check_in");
-  return s.checkedExchange?.transfer?.state === "offered" && s.lastResult === "right" && !!last?.text.endsWith(TRANSFER_OFFER);
-}
-
-/** A yes starts the related question; a no closes the call as before. Any other reply keeps the existing path. */
-function offerReplyPlan(s: Session): ExchangeTurn | null {
-  const lesson = s.checkedExchange!;
-  const transfer = lesson.transfer!;
-  const text = s.turn!.text;
-  const step = yesReply(text) ? "transfer" : doneReply(text) ? "decline" : null;
-  if (!step) return null;
-  return {
-    id: `${lesson.id}:${lesson.turns.length + 1}`,
-    facts: step === "transfer" ? exchangeFacts(transfer.operands[0], false)! : lesson.turns.at(-1)!.facts,
-    actions: step === "transfer" ? [transferQuestionAction(s)] : [],
-    instruction: { step, ...(step === "transfer" ? { transfer: transfer.operands } : {}) },
-    ...(step === "transfer" ? { transfer: true as const } : {}),
-  };
-}
-
-/** Every turn of a started related question is code's own: the model brief knows only the original question. */
-function relatedPlan(s: Session): ExchangeTurn {
-  const lesson = s.checkedExchange!;
-  const transfer = lesson.transfer!;
-  const [top, bottom] = transfer.operands;
-  const pkg = transferPackage(s.package!, transfer.operands);
-  const view: Session = { ...s, package: pkg, done: [...transfer.done], solved: null, lastResult: null, passed: [] };
-  const text = s.turn!.text.trim();
-  const body = wholeTurn(text);
-  const count = (place: "one" | "ten") => body === null ? null :
-    wholeValue(body.replace(/^(?:there (?:are|is)|i have) /, "").replace(new RegExp(` ${place}s?$`), ""));
-  const unclear = s.turn!.uncertain || hasTranscriptAlternatives(s);
-  const heard = unclear || s.scopeDue ? [] : heardAnswers(view);
-  const right = (step: string) => heard.some((a) => a.step === step && a.verdict === "right");
-  const said = body === null || saysGuess(text) ? null : wholeValue(body.replace(/^(?:my (?:final )?answer is|i got|it'?s|it is) /, ""));
-  const previous = lesson.turns.filter((turn) => turn.transfer).at(-1)?.instruction?.step ?? "transfer";
-  // "I'm done" ends the call as after the offer; the related question stays unfinished. A bare "no" may answer a hint.
-  const done = !unclear && doneReply(text) && !/^(?:no|nope|nah)[.!]*$/i.test(text);
-  const choice: { step: RelatedStep | "decline"; observation?: [RegroupingObservation["skill"], RegroupingObservation["result"]] } = done ? { step: "decline" } : unclear
-    ? { step: previous === "transfer" ? "transfer_retry" as const : previous as RelatedStep }
-    : relatedChoice({
-      previous,
-      reversal: regroupingReversal(text, top, bottom),
-      repeat: REPEAT_REGROUPING.test(text),
-      asksExchange: EXCHANGE_REQUEST.test(text) || CHILD_EXCHANGE_REQUEST.test(text),
-      knowsExchange: !!body && KNOWS_EXCHANGE.test(body),
-      stuck: REGROUPING_START.test(text) || SUBTRACTION_HELP.test(text),
-      rightWhole: right("result") && !childSaysFalse(text),
-      saysWhole: /\b(?:my (?:final )?answer|(?:whole|final) (?:answer|difference))\b/i.test(text),
-      wrongWhole: !s.scopeDue && said !== null && said !== top - bottom,
-      ones: count("one"), tens: count("ten"), heardOnes: right("ones"), heardTens: right("tens"),
-    }, transfer.operands);
-  const facts = exchangeFacts(top, false)!;
-  let instruction: RegroupingInstruction = { step: choice.step, ...((s.grade ?? 0) >= 5 ? { usePlaceValueTerms: true } : {}), transfer: transfer.operands };
-  const tells = (words: string[] | null) => tellsAnswer(view, pkg, words ?? [], [], false);
-  if (["connect", "ones", "recheck_ones", "tens"].includes(choice.step) && !tells(regroupingWords(facts, { ...instruction, subtrahend: bottom }, false))) {
-    instruction.subtrahend = bottom;
-  }
-  if (tells(regroupingWords(facts, instruction, false))) instruction = { step: "transfer_retry", transfer: transfer.operands };
-  // A related question the board skipped or cancelled (a reconnect, a closed tab) goes out again with this turn.
-  const question = lesson.turns.flatMap((turn) => turn.actions).findLast((action) => action.kind === "question");
-  // Only a turn that keeps the related question open draws it again: a close sends no board.
-  const closes = instruction.step === "decline" || instruction.step === "transfer_correct";
-  const missed = !closes && (question?.fate === "cancelled" || question?.fate === "skipped");
-  return {
-    id: `${lesson.id}:${lesson.turns.length + 1}`,
-    facts,
-    actions: missed ? [transferQuestionAction(s)] : [],
-    instruction,
-    transfer: true,
-    ...(choice.observation && instruction.step === choice.step
-      ? { observation: { skill: choice.observation[0], result: choice.observation[1], assistance: transferAssistance(s), at: s.now! } }
-      : {}),
-  };
-}
-
-/** The related question's board batch, tracked through delivery like the exchange. */
-function transferQuestionAction(s: Session): ExchangeAction {
-  return { kind: "question", id: `${s.checkedExchange!.id}:question`, batchId: `${s.callId}-b${s.batches + 1}`, delivery: "generated" };
-}
-
-/** The help the related question had so far, from its own turns only. */
-function transferAssistance(s: Session): RegroupingObservation["assistance"] {
-  const turns = s.checkedExchange?.turns.filter((turn) => turn.transfer) ?? [];
-  if (turns.some((turn) => turn.support === "demonstrated")) return "demonstrated";
-  const unconfirmed = turns.map(unconfirmedHelp);
-  // A demonstration the child may have heard part of is stronger help than a finished hint: the help is unknown.
-  if (unconfirmed.includes("demonstrated")) return "uncertain";
-  if (turns.some((turn) => turn.support === "hinted")) return "hinted";
-  return unconfirmed.some(Boolean) ? "uncertain" : "independent";
-}
-
-function transferOutcome(s: Session): Pick<Outcome, "transfer"> {
-  const transfer = s.checkedExchange?.transfer;
-  if (transfer?.state !== "started" && transfer?.state !== "finished") return {};
-  const solved = s.checkedExchange!.turns.find((turn) => turn.transfer &&
-    (turn.observation?.skill === "difference" || turn.observation?.skill === "quotient") && turn.observation.result === "correct");
-  return { transfer: { result: solved ? "right" : "unfinished", assistance: solved?.observation?.assistance ?? transferAssistance(s) } };
-}
-
-function recordRegroupingDelivery(s: Session, turn: ExchangeTurn) {
-  const support = regroupingHelp(turn);
-  if (support) recordRegroupingSupport(s, turn, support);
-}
-
 /**
  * Code's verdict on the word the child said for a word question (a claim's yes or no, true or false, or a comparison
  * word), or null when the turn holds no such word or the question has none. The same verdict sets the stance of the
@@ -6550,7 +5736,7 @@ function teachingChecks(s: Session): { childTurn?: string; wordLimit?: number; s
 // Final check 3 (2026-11-15): only a right final answer the child COMMITTED to (`committedRight`: the committed read the
 // stance uses, or a result that stood) lets Maya say the answer back without giving it away. A number said in passing
 // ("I have 24 crayons. Help me."), a denial ("My answer is not 24.") or another question's answer is no such answer.
-function tellsAnswer(base: Session, pkg: OperationPackage, texts: readonly string[], drawn: readonly string[], committedRight: boolean): boolean {
+export function tellsAnswer(base: Session, pkg: OperationPackage, texts: readonly string[], drawn: readonly string[], committedRight: boolean): boolean {
   // A word answer ("true", "yes", ">"): a statement of Maya's (not a question, not a choice "A or B") that holds the word
   // the child has not said yet gives it away (final check 1, 2026-11-15: "The answer is true. Circle true.").
   const word = (pkg.answer.value as { value?: unknown }).value;
@@ -6643,7 +5829,7 @@ function childOwnsDigit(s: Session, place: number, value: number): boolean {
 /** Final check 9: the structural fields of a board command (its op and ids), which a child never sees. */
 const BOARD_ID_FIELD = /^(?:op|id|ids|transactionId|[a-z]+Id)$/;
 /** Final check 9 (2026-11-15): every text and value a board command holds, nested ones too, as text. */
-function boardTexts(cmd: unknown, key = ""): string[] {
+export function boardTexts(cmd: unknown, key = ""): string[] {
   if (BOARD_ID_FIELD.test(key)) return [];
   if (typeof cmd === "string") return [cmd];
   if (typeof cmd === "number") return [String(cmd)];
@@ -7460,7 +6646,7 @@ function refuse(session: Session, code: RefusalCode, reason: string): StepResult
   return { session, effects: [], refusal: { code, reason, allowed: [] } };
 }
 
-function waitForChild(s: Session) {
+export function waitForChild(s: Session) {
   s.expect = "child";
   s.waitingSince = s.now;
   s.silence = "none";
@@ -7490,7 +6676,7 @@ function raiseSafety(s: Session, severity: Severity, at: number, effects: Effect
 }
 
 /** Why Maya closes, from the session before the close, ahead of the outcome's priority (safety, content, solved). */
-function closeCause(before: Session, stuck = false): Reason {
+export function closeCause(before: Session, stuck = false): Reason {
   if (before.stopRequested) return "child_stopped";
   if (before.silence === "close_due") return "no_response";
   if (before.state === "TIME_CLOSE") return "time_limit";
@@ -7524,7 +6710,7 @@ function outcomeOf(s: Session, cause: Reason): Outcome {
 }
 
 /** Ends the call. Safety guidance still due is given first, in code's words, on every way a call ends. */
-function end(s: Session, cause: Reason, effects: Effect[], cancel: boolean) {
+export function end(s: Session, cause: Reason, effects: Effect[], cancel: boolean) {
   if (cancel) effects.push({ kind: "cancel_output" });
   if (s.safety.flagged && !s.safety.guided) {
     const text = SAFETY_GUIDANCE[s.safety.severity!];

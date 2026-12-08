@@ -13,6 +13,7 @@ import { mayaWeeklyStore } from "@/lib/maya-weekly-email-store";
 import { dueMonthlyEmails, runMonthlyEmails } from "@/lib/monthly-summary-email";
 import { monthlySummaryEmailStore } from "@/lib/monthly-summary-email-store";
 import { reminderMessage, reminderStore } from "@/lib/reminder-store";
+import { recoverV2ResultsEmails } from "@/lib/assessment-v2-report/results-email-server";
 import { retryReportsNow } from "@/lib/report-retry-server";
 import { REMINDER_KINDS, dueReminders, runReminders, type DueReminder } from "@/lib/reminders";
 import { newToken } from "@/lib/sign-in-link";
@@ -62,6 +63,8 @@ const FIRST_PAGES_END_MS = 52_000;
 const BOOK1_END_MS = 30_000;
 /** Every database call of the Book 1 step is stopped this long after the run began, so a hung capture cannot hold the run. */
 const BOOK1_ABORT_MS = 45_000;
+const REPORT_V2_SEND_END_MS = 40_000;
+const REPORT_V2_DB_END_MS = 45_000;
 
 function authorized(header: string | null, secret: string): boolean {
   const given = Buffer.from(header ?? "");
@@ -95,6 +98,7 @@ async function run(request: Request) {
   let cards: Promise<unknown> | null = null;
   let cancels: Promise<unknown> | null = null;
   let reports: Promise<unknown> | null = null;
+  let reportV2Emails: Promise<unknown> | null = null;
   let scanTeam: Promise<Awaited<ReturnType<typeof runScanTeamEmail>>> | null = null;
   let teamDigest: Promise<Awaited<ReturnType<typeof runTeamDigest>>> | null = null;
   let book1: Promise<unknown> | null = null;
@@ -152,6 +156,13 @@ async function run(request: Request) {
       if ("due" in r && r.due > 0) console.info("[report retry] run", JSON.stringify(r));
       return r;
     });
+    if (process.env.REPORT_V2_ENABLED === "on") {
+      const reportDb = adminClient(AbortSignal.timeout(Math.max(1, now + REPORT_V2_DB_END_MS - Date.now())), { retry: false });
+      if (reportDb) {
+        const signal = AbortSignal.timeout(Math.max(1, now + REPORT_V2_SEND_END_MS - Date.now()));
+        reportV2Emails = recoverV2ResultsEmails(reportDb, { transport, signal });
+      }
+    }
     // The Book 1 baselines run beside the emails; the step never throws, so a failure never hides the other results.
     book1 = reconcileBook1BaselinesNow(adminClient(AbortSignal.timeout(BOOK1_ABORT_MS), { retry: false }) ?? admin, { inTime: () => Date.now() < now + BOOK1_END_MS }).then((r) => {
       if (!("error" in r) && r.due > 0) console.info("[book1 baseline] run", JSON.stringify(r));
@@ -208,7 +219,7 @@ async function run(request: Request) {
     // The team digest goes last, after every parent email of this run has left the shared paced transport, so a slow
     // digest send can never sit in front of parent mail. It never fails the run; a run with too little time left gives
     // out_of_time, and the next run (15 minutes later) sends it.
-    await Promise.allSettled([referrals, sweep, cards, cancels, reports]);
+    await Promise.allSettled([referrals, sweep, cards, cancels, reports, reportV2Emails]);
     const digestDb = process.env.TEAM_DIGEST_EMAIL_ENABLED === "on" ? adminClient(AbortSignal.timeout(Math.max(1, now + 55_000 - Date.now())), { retry: false }) : null;
     teamDigest = digestDb ? runTeamDigest(teamDigestStore(digestDb), now, {
       enabled: process.env.TEAM_DIGEST_EMAIL_ENABLED, to: process.env.SIGNUP_NOTIFY_EMAIL, origin, transport, time: { now: () => Date.now(), endAt: now + 55_000 },
@@ -220,7 +231,7 @@ async function run(request: Request) {
       return { status: "failed" as const };
     }) : Promise.resolve({ status: "off" as const });
     return Response.json({ ok: true, ...result, maya, scanTeam: await scanTeam, teamDigest: await teamDigest, monthly, firstPages, referrals: await referrals, book1: await book1, sweep: await sweep, explanationPrice: await explanationPrice, cards: await cards, cancels: await cancels, reports: await reports,
-      ...(scans ? { scans } : {}) });
+      ...(scans ? { scans } : {}), ...(reportV2Emails && { reportV2Emails: await reportV2Emails }) });
   } catch (e) {
     console.error("[reminders] run failed", e instanceof Error ? e.message : e);
     // The sweep finishes before the answer, so the function is not stopped in the middle of a call's end.
@@ -229,6 +240,7 @@ async function run(request: Request) {
     await cards;
     await cancels;
     await reports;
+    await reportV2Emails;
     await book1;
     await referrals;
     await scanTeam;

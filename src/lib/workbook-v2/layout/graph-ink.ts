@@ -1,0 +1,30 @@
+import type { Ink, Rect } from "../contract";
+import { AXIS_WIDTH, RULE_WIDTH, gridRect, type LineGraph } from "../line-graph";
+
+export function graphInk(area: Rect, graph: LineGraph): Ink[] {
+  const { x, y, w, h } = gridRect(area);
+  const step = w / graph.cells;
+  const labelEvery = Math.ceil(22 / step);
+  const ink: Ink[] = [];
+  const label = (rect: Rect, text: string, size: number, align: "left" | "center" | "right" = "center") =>
+    ink.push({ kind: "text", rect, text, size, weight: 400, color: "black", align });
+  const rule = (rect: Rect) => ink.push({ kind: "fill", rect, color: "graph-grey" });
+  for (let i = 0; i <= graph.cells; i++) {
+    const col = graph.left + i, row = graph.bottom + graph.cells - i;
+    const vx = x + i * step, hy = y + i * step;
+    const vw = col === 0 ? AXIS_WIDTH : RULE_WIDTH, hh = row === 0 ? AXIS_WIDTH : RULE_WIDTH;
+    rule({ x: vx - vw / 2, y: y - RULE_WIDTH / 2, w: vw, h: h + RULE_WIDTH });
+    rule({ x: x - RULE_WIDTH / 2, y: hy - hh / 2, w: w + RULE_WIDTH, h: hh });
+    // The bottom left corner holds the y label of the bottom rule, so the x label of the left rule is left out there.
+    if (col % labelEvery === 0 && i > 0) label({ x: vx - 10, y: y + h + 3, w: 20, h: 11 }, String(col), 9);
+    if (row % labelEvery === 0) label({ x: x - 27, y: hy - 5.5, w: 22, h: 11 }, String(row), 9, "right");
+  }
+  label({ x: x + w + 12, y: y + h + 3, w: 12, h: 11 }, "x", 9);
+  label({ x: x + w + 4, y: y - 5, w: 12, h: 11 }, "y", 9);
+  label({ x: x + w + 18, y: y + 12, w: 200, h: 16 }, graph.lines.length === 1 ? "Draw the line on the grid." : "Draw both lines on the grid.", 13, "left");
+  if (graph.lines.length === 2) {
+    label({ x: x + w + 18, y: y + 34, w: 200, h: 16 }, "Label both lines inside the grid.", 12, "left");
+    label({ x: x + w + 18, y: y + 56, w: 200, h: 16 }, "Use ① for the first and ② for the second.", 10, "left");
+  }
+  return ink;
+}

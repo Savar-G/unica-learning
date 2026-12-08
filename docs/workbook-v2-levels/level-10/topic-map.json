@@ -1,0 +1,717 @@
+{
+  "kind": "level_topic_map",
+  "source": "kumon",
+  "level": "J",
+  "unicaLevel": "10",
+  "topics": [
+    {
+      "topic": 1,
+      "code": "10-1",
+      "title": "Expansion of Polynomial Products",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        1,
+        20
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        1,
+        10
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:J:1a",
+        "kumon:J:4a",
+        "kumon:J:9a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 7,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:J:topic-1",
+        "status": "drafted",
+        "digest": "c4d833b75c0944357969ac242768a9cea8885ed651eddad6278f00539142f7e2"
+      }
+    },
+    {
+      "topic": 2,
+      "code": "10-2",
+      "title": "Factorization 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        21,
+        40
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        11,
+        20
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:J:16a",
+        "kumon:J:19a"
+      ],
+      "notVerified": [
+        "kumon:J:11a",
+        "kumon:J:13a",
+        "kumon:J:14a",
+        "kumon:J:18a",
+        "kumon:J:18b",
+        "kumon:J:20a"
+      ],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:J:topic-2",
+        "status": "drafted",
+        "digest": "8074a9bd671a19b11976dc76745d7165c0acae574134be98b73bb1317421acea"
+      }
+    },
+    {
+      "topic": 3,
+      "code": "10-3",
+      "title": "Factorization 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        41,
+        60
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        21,
+        30
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:J:21a",
+        "kumon:J:22a",
+        "kumon:J:24a",
+        "kumon:J:25a",
+        "kumon:J:26a",
+        "kumon:J:29b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:J:topic-3",
+        "status": "drafted",
+        "digest": "2dd275227c405237aa432c39a7962cd4a74d614541b231d8a307bcd452d13c37"
+      }
+    },
+    {
+      "topic": 4,
+      "code": "10-4",
+      "title": "Factorization 3",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        61,
+        80
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        31,
+        40
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:J:31a",
+        "kumon:J:32a",
+        "kumon:J:33a",
+        "kumon:J:36a"
+      ],
+      "notVerified": [
+        "kumon:J:37a",
+        "kumon:J:39a"
+      ],
+      "unphotographedA": 6,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 4
+      },
+      "method": {
+        "ref": "kumon:J:topic-4",
+        "status": "drafted",
+        "digest": "3b73677a6718756c20cce5f31ec6637aeb94de2503fa4a0562a7ffe2c15ab954"
+      }
+    },
+    {
+      "topic": 5,
+      "code": "10-5",
+      "title": "Factorization 4",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        81,
+        100
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        41,
+        50
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:J:43a",
+        "kumon:J:44a"
+      ],
+      "notVerified": [
+        "kumon:J:41a",
+        "kumon:J:47a",
+        "kumon:J:49a"
+      ],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:J:topic-5",
+        "status": "drafted",
+        "digest": "17793d3e6f5833982cab1d89ed7f968dd2ccbf6ea34bcaba51675854ddfbd7f2"
+      }
+    },
+    {
+      "topic": 6,
+      "code": "10-6",
+      "title": "Factorization 5",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        101,
+        120
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        51,
+        60
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:J:54a"
+      ],
+      "notVerified": [
+        "kumon:J:51a",
+        "kumon:J:53a",
+        "kumon:J:55a",
+        "kumon:J:57a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:J:topic-6",
+        "status": "drafted",
+        "digest": "6c2489d13c441439350625d50eda3998fc629082da1bc10e0fe929c9ef40b23b"
+      }
+    },
+    {
+      "topic": 7,
+      "code": "10-7",
+      "title": "Fractional Expressions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        121,
+        140
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        61,
+        70
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:J:61a",
+        "kumon:J:66a",
+        "kumon:J:68a",
+        "kumon:J:69b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:J:topic-7",
+        "status": "drafted",
+        "digest": "d7f8df5b663e3091164045667b9a320516be216518613821e3ca617618cd937a"
+      }
+    },
+    {
+      "topic": 8,
+      "code": "10-8",
+      "title": "Irrational Numbers 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        141,
+        160
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        71,
+        80
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:J:72a",
+        "kumon:J:79a"
+      ],
+      "notVerified": [
+        "kumon:J:71a",
+        "kumon:J:76a"
+      ],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:J:topic-8",
+        "status": "drafted",
+        "digest": "86b5690406e6f137eb80db696e3086c2e0daa099153ba90bebecbd2c54a796f8"
+      }
+    },
+    {
+      "topic": 9,
+      "code": "10-9",
+      "title": "Irrational Numbers 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        161,
+        180
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        81,
+        90
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:J:81a"
+      ],
+      "notVerified": [
+        "kumon:J:86b",
+        "kumon:J:87a",
+        "kumon:J:88a",
+        "kumon:J:89a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:J:topic-9",
+        "status": "drafted",
+        "digest": "64f09041461ff4b5a544925d02eb70d0315b941c1bcbef3e9e4ddfdaac9f33ce"
+      }
+    },
+    {
+      "topic": 10,
+      "code": "10-10",
+      "title": "Quadratic Equations 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        181,
+        200
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        91,
+        100
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:J:94a"
+      ],
+      "notVerified": [
+        "kumon:J:91a",
+        "kumon:J:96a",
+        "kumon:J:98a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:J:topic-10",
+        "status": "drafted",
+        "digest": "77e63431a3bc1ea0b4f289fa69ad7f5fffe1fa03cceac8e76c37676047361bdc"
+      }
+    },
+    {
+      "topic": 11,
+      "code": "10-11",
+      "title": "Quadratic Equations 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        201,
+        220
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        101,
+        110
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:J:101a",
+        "kumon:J:102a",
+        "kumon:J:106a",
+        "kumon:J:109b",
+        "kumon:J:110a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:J:topic-11",
+        "status": "drafted",
+        "digest": "bf9ef4b9a17deac94578e8cca66831333fea87f677b63b2a04cbb434fa315d2e"
+      }
+    },
+    {
+      "topic": 12,
+      "code": "10-12",
+      "title": "Quadratic Equations and Complex Numbers",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        221,
+        240
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        111,
+        120
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:J:111a",
+        "kumon:J:112a",
+        "kumon:J:115b",
+        "kumon:J:116a",
+        "kumon:J:119a",
+        "kumon:J:119b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:J:topic-12",
+        "status": "drafted",
+        "digest": "39eee250b05f120bc5e575da33878b57ad7f06d3381ec088a880cb4e404772a1"
+      }
+    },
+    {
+      "topic": 13,
+      "code": "10-13",
+      "title": "Discriminant",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        241,
+        260
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        121,
+        130
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:J:121a",
+        "kumon:J:122a",
+        "kumon:J:123a",
+        "kumon:J:126a",
+        "kumon:J:128a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:J:topic-13",
+        "status": "drafted",
+        "digest": "c209bc21bd57f0f2ddc519bb9f030759f885ccc05c5909806ee6ebfbb38d3051"
+      }
+    },
+    {
+      "topic": 14,
+      "code": "10-14",
+      "title": "Root-Coefficient Relationship",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        261,
+        280
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        131,
+        140
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:J:131a",
+        "kumon:J:135a",
+        "kumon:J:136a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:J:topic-14",
+        "status": "drafted",
+        "digest": "1bb8ac7b41cc7faef2766d95a2b4adf21c583ca9399d2788d1f7cad16167508d"
+      }
+    },
+    {
+      "topic": 15,
+      "code": "10-15",
+      "title": "Simultaneous Equations",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        281,
+        300
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        141,
+        150
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:J:141a",
+        "kumon:J:143a",
+        "kumon:J:147a",
+        "kumon:J:149a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:J:topic-15",
+        "status": "drafted",
+        "digest": "7bda89e328be696628fa0d437c68a15159b1132ca5910ebd5fbda76c6baa99b2"
+      }
+    },
+    {
+      "topic": 16,
+      "code": "10-16",
+      "title": "Dividing Polynomials",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        301,
+        320
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        151,
+        160
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:J:156b"
+      ],
+      "notVerified": [
+        "kumon:J:151a",
+        "kumon:J:151b",
+        "kumon:J:153a",
+        "kumon:J:154a",
+        "kumon:J:156a",
+        "kumon:J:157a",
+        "kumon:J:158a",
+        "kumon:J:159a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 9,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:J:topic-16",
+        "status": "drafted",
+        "digest": "b45efa6ff946ec2e822d788866370c1c4a4d4a0ea5e3e006988663df91b24ab3"
+      }
+    },
+    {
+      "topic": 17,
+      "code": "10-17",
+      "title": "Remainder Theorem",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        321,
+        340
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        161,
+        170
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:J:161a",
+        "kumon:J:165a",
+        "kumon:J:166a",
+        "kumon:J:167a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:J:topic-17",
+        "status": "drafted",
+        "digest": "02f9a8d60ca5d39747615f5eba99b2607598549e97b28b336935d832a08236f0"
+      }
+    },
+    {
+      "topic": 18,
+      "code": "10-18",
+      "title": "Factor Theorem",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        341,
+        360
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        171,
+        180
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:J:171a",
+        "kumon:J:172a",
+        "kumon:J:173a",
+        "kumon:J:175a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:J:topic-18",
+        "status": "drafted",
+        "digest": "6162189dd115165939f30ea6ce930b19fab93320fccdd5fed9afa27ff8f96020"
+      }
+    },
+    {
+      "topic": 19,
+      "code": "10-19",
+      "title": "Proof of Identities and Equalities",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        361,
+        380
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        181,
+        190
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:J:181a",
+        "kumon:J:182a",
+        "kumon:J:184a",
+        "kumon:J:185a",
+        "kumon:J:186a",
+        "kumon:J:187a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:J:topic-19",
+        "status": "drafted",
+        "digest": "d1d978c54b27382b8f88699eb3a120e545f8059f575fb8fd0bf8fcf5feaf2715"
+      }
+    },
+    {
+      "topic": 20,
+      "code": "10-20",
+      "title": "Proof of Equalities and Inequalities",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        381,
+        400
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        191,
+        200
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:J:191a",
+        "kumon:J:193a",
+        "kumon:J:196a",
+        "kumon:J:198b",
+        "kumon:J:199b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:J:topic-20",
+        "status": "drafted",
+        "digest": "d232b257652323abab522a1933841165d7c4768f227cb1562ab89bb501fbfacb"
+      }
+    }
+  ]
+}

@@ -30,6 +30,8 @@ export interface EmailMessage {
   headers?: Record<string, string>;
   /** Files sent with the email (the first pages' PDF, docs/first-pages.md). The stored copy keeps only their description. */
   attachments?: EmailAttachment[];
+  /** Stable provider request key for a caller that retries an uncertain send inside the provider's retention window. */
+  idempotencyKey?: string;
   /**
    * The send log tag (public.email_sends, src/lib/email-sends.ts): set on every email that has no other durable row, so
    * the admin Emails page shows it. Each attempt then writes one row. Never sent to the provider.
@@ -242,8 +244,8 @@ async function recordOutcome<K, H>(ledger: SendLedger<K, H>, handle: H, key: K, 
 }
 
 /** Sends one email that has its own guard or needs none (the sign-in link, alerts to Savar). Never answers busy. */
-export async function sendEmail(message: EmailMessage, { transport = resendTransport() }: { transport?: MailTransport } = {}): Promise<SendResult> {
-  const result = await sendThrough(transport, message);
+export async function sendEmail(message: EmailMessage, { transport = resendTransport(), options }: { transport?: MailTransport; options?: SendOptions } = {}): Promise<SendResult> {
+  const result = await sendThrough(transport, message, options);
   await logAttempt(message, result);
   return result;
 }

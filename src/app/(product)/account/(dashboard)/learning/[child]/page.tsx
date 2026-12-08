@@ -19,7 +19,7 @@ export const metadata = pageMetadata({
 // How a child learns (#126), from the account: the same questions as on the report, to answer later or change.
 // Read with the parent's own session: row-level security returns only their children, so another family's id finds
 // nothing. The Account tab (#555) links here, so a family with the dashboard goes back to it.
-export default async function LearningPage({ params }: PageProps<"/account/learning/[child]">) {
+export default async function LearningPage({ params, searchParams }: PageProps<"/account/learning/[child]">) {
   const { child: id } = await params;
   if (!isUuid(id)) notFound();
   const db = await sessionClient();
@@ -30,7 +30,7 @@ export default async function LearningPage({ params }: PageProps<"/account/learn
   return (
     <SupportPage label="Your account" title={`How ${child.first_name} learns.`}>
       <p className="small rpt-back"><Link href={back}>← Your account</Link></p>
-      <LearningStep childId={child.id} name={child.first_name} start={fromRow(child)} place="account" />
+      <LearningStep childId={child.id} name={child.first_name} start={fromRow(child)} place="account" editInterests={(await searchParams)?.interests === "1"} />
     </SupportPage>
   );
 }
