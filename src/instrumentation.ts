@@ -24,7 +24,17 @@ export async function register() {
     integrations: [Sentry.consoleLoggingIntegration({ levels: ["warn", "error"] })],
   });
   // AI requests get their spans and metrics (src/lib/ai-observe-sentry.ts).
-  const [{ setAiObserver }, { sentryAiObserver }] = await Promise.all([import("@/lib/ai-observe"), import("@/lib/ai-observe-sentry")]);
+  const [{ setAiObserver, composeAiObservers }, { sentryAiObserver }] = await Promise.all([import("@/lib/ai-observe"), import("@/lib/ai-observe-sentry")]);
+  // Maya's requests also go to Braintrust (docs/maya-braintrust.md), only on the server and only when its switch is on.
+  // Off (the default), the observer is Sentry's alone, as before.
+  if (runtime === "server") {
+    const [{ after }, { mayaTracerFromEnv }] = await Promise.all([import("next/server"), import("@/lib/maya-braintrust")]);
+    const maya = mayaTracerFromEnv(process.env, { retain: (work) => after(() => work) });
+    if (maya.enabled) {
+      setAiObserver(composeAiObservers(sentryAiObserver, maya.aiObserver()));
+      return;
+    }
+  }
   setAiObserver(sentryAiObserver);
 }
 

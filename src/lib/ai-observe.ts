@@ -17,6 +17,20 @@ export function setAiObserver(next: AiObserver | null): void {
   holder.__unicaAiObserver = next ?? undefined;
 }
 
+/**
+ * One observer made of several: the first is outermost, the request runs once, and each observer gets every usage
+ * reading. With one observer it is that observer unchanged.
+ */
+export function composeAiObservers(...observers: readonly AiObserver[]): AiObserver {
+  if (observers.length === 0) return passThrough;
+  if (observers.length === 1) return observers[0];
+  return (call, run) => {
+    const nest = (i: number, hooks: ((u: OpenRouterUsage) => void)[]): ReturnType<typeof run> =>
+      i === observers.length ? run((u) => { for (const hook of hooks) hook(u); }) : observers[i](call, (onUsage) => nest(i + 1, [...hooks, onUsage]));
+    return nest(0, []);
+  };
+}
+
 export function observeAiCall<T>(call: AiCall, run: (onUsage: (u: OpenRouterUsage) => void) => Promise<T>): Promise<T> {
   return (holder.__unicaAiObserver ?? passThrough)(call, run);
 }
