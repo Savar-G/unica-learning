@@ -168,6 +168,24 @@ describe("board notes (#604): a note with a number is exactly a code line's boar
     expect(codes(byId("C37"), t)).toContain("math_not_from_code");
   });
 
+  // UNI-392: a line of working, and each next line put on its rows, is held to the same rule as a note.
+  function withWorking(t: MayaTrace, first: string, next?: string): MayaTrace {
+    const m = mayaAt(t, 1);
+    const transactionId = `${t.callId}-working-${t.board.length}`;
+    const commands = [{ op: "working", id: "work-1", text: first, place: { below: "question" } }, ...(next ? [{ op: "put", target: { objectId: "work-1", part: "row", rowId: "line2" }, value: next }] : [])];
+    t.board.push({ at: m.at, turn: t.turns.indexOf(m), transactionId, commands: commands as unknown as Command[] });
+    m.output!.board.push(transactionId);
+    return t;
+  }
+
+  it("holds lines of working to the note rule", async () => {
+    expect(codes(byId("C37"), withWorking(await savedTrace(byId("C37")), "12 − 8 = 4"))).not.toContain("math_not_from_code");
+    expect(codes(byId("C37"), withWorking(await savedTrace(byId("C37")), "12 − 8 = 4", "52 − 28 = 24"))).not.toContain("math_not_from_code");
+    expect(codes(byId("C37"), withWorking(await savedTrace(byId("C37")), "12 − 8 = 5"))).toContain("math_not_from_code");
+    expect(codes(byId("C37"), withWorking(await savedTrace(byId("C37")), "12 − 8 = 4", "= 4"))).toContain("math_not_from_code");
+    expect(codes(byId("C37"), withWorking(await savedTrace(byId("C37")), "12 − 8 = 4", "52 − 28 = 14"))).toContain("math_not_from_code");
+  });
+
   it("still checks a column operand and a written digit by the question's own numbers", async () => {
     const t = await savedTrace(byId("C07"));
     (t.board[0].commands as { operands: { value: string }[] }[])[0].operands[1].value = "12";

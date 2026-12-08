@@ -3,11 +3,12 @@
 import { parseModel } from "@/lib/board/model";
 import { refuse, type RefusalBody } from "@/lib/board/representation";
 import { MAX_NUMBER_TEXT, valueName } from "@/lib/board/rational";
+import { WORKING_ROWS } from "@/lib/board/working";
 import { CLEAR_SCOPES, DECIMAL_PLACE_NAMES, FRACTION_PARTS, INKS, LINE_LABELS, MARK_STYLES, NUMBER_FORMS, OPERATIONS, PLACE_NAMES, REGROUP_KINDS, type Command, type Place, type Target } from "@/lib/board/types";
 
 const ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const PIECE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
-const OPS = ["columns", "division", "write", "model", "put", "regroup", "mark", "arrow", "remove", "undo", "clear", "focus", "fraction", "number_line", "jump", "place_chart"] as const;
+const OPS = ["columns", "division", "write", "model", "put", "regroup", "mark", "arrow", "remove", "undo", "clear", "focus", "fraction", "number_line", "jump", "place_chart", "working"] as const;
 const LATER: string[] = [];
 /** The longest value a put may carry: a number-line label, or a place chart's sentence ("5 × 10,000 = 50,000"). */
 const PUT_VALUE_MAX = Math.max(MAX_NUMBER_TEXT, 24);
@@ -112,7 +113,7 @@ function exactValue(v: unknown, what: string): string {
 }
 
 function parse(raw: unknown): Command {
-  const head = object(raw, "A command", ["op"], ["id", "operation", "operands", "dividend", "divisor", "model", "place", "text", "ink", "target", "value", "objectId", "rowId", "kind", "from", "to", "style", "transactionId", "page", "scope", "numerator", "denominator", "whole", "min", "max", "tick", "labels", "form", "lineId", "fromValue", "toValue", "label", "number", "parts", "blank"]);
+  const head = object(raw, "A command", ["op"], ["id", "operation", "operands", "dividend", "divisor", "model", "place", "text", "ink", "target", "value", "objectId", "rowId", "kind", "from", "to", "style", "transactionId", "page", "scope", "numerator", "denominator", "whole", "min", "max", "tick", "labels", "form", "lineId", "fromValue", "toValue", "label", "number", "parts", "blank", "rows"]);
   if (LATER.includes(head.op as string)) return fail(`The board cannot draw "${head.op}" yet.`);
   const op = oneOf(head.op, OPS, "op");
   switch (op) {
@@ -225,6 +226,12 @@ function parse(raw: unknown): Command {
         return { place: chartPlace(part.place), digit: Number(d) };
       });
       return { ...base, parts };
+    }
+    case "working": {
+      const c = object(raw, "working", ["op", "id", "text", "place"], ["rows", "ink"]);
+      const { min, max } = WORKING_ROWS;
+      if (c.rows !== undefined && (!Number.isInteger(c.rows) || (c.rows as number) < min || (c.rows as number) > max)) fail(`working.rows must be a whole number from ${min} to ${max}.`);
+      return { op, id: id(c.id, "working.id"), text: text(c.text, "working.text", 24), ...(c.rows === undefined ? {} : { rows: c.rows as number }), place: placement(c.place), ink: ink(c.ink) };
     }
     case "jump": {
       const c = object(raw, "jump", ["op", "id", "lineId", "fromValue", "toValue"], ["label", "ink"]);

@@ -11,7 +11,7 @@ import { contains, overlaps, polylineHitsRect, polylineLength, traceTouches, typ
 import { BOARD_GLYPHS } from "@/lib/board/fonts";
 import type { GlyphSet } from "@/lib/board/glyphs";
 import { model } from "@/lib/board/model";
-import { note } from "@/lib/board/note";
+import { note, working } from "@/lib/board/note";
 import { numberLine } from "@/lib/board/number-line";
 import { parseCommand } from "@/lib/board/parse";
 import { placeChart } from "@/lib/board/place-chart";
@@ -21,7 +21,7 @@ import type { Batch, BoardPath, Command, CreateCommand, Notice, PageSize, PathKi
 import type { Stroke } from "@/lib/whiteboard";
 
 /** The representations the board can create, by their create command. Later ones are added here. */
-const REPRESENTATIONS = { columns, division, write: note, model, fraction, number_line: numberLine, place_chart: placeChart } satisfies Record<CreateCommand["op"], unknown>;
+const REPRESENTATIONS = { columns, division, write: note, model, fraction, number_line: numberLine, place_chart: placeChart, working } satisfies Record<CreateCommand["op"], unknown>;
 const representation = (op: CreateCommand["op"]) => REPRESENTATIONS[op] as unknown as Representation<unknown, CreateCommand>;
 const isCreate = (c: Command): c is CreateCommand => c.op in REPRESENTATIONS;
 

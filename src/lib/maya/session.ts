@@ -82,6 +82,7 @@ import type { TalkReviewResult } from "./talk-review";
 import { exactSafe, mathOnly, wordsOf } from "./math-vocab";
 import { answersOwnQuestion, askedStep, doneReply, yesReply } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
+import { v2Derive, v2Final } from "./v2-board-batches";
 import { transferPackage } from "./transfer";
 import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
 import { checkedExchangePlan, childExchangePlan, deliverExchange, exchangeDelivery, helpUnconfirmed, leadsWithBoard, matchesRegroupingInstruction, recordRegroupingSupport, regroupingReversal, sessionScopeReason, transferNow, transferOutcome } from "./checked-exchange-turns";
@@ -5429,14 +5430,21 @@ function proposeTutor(base: Session, out: ModelOutput, effects: Effect[], review
   const base0 = s.batches - prior.length;
   const checked = !!s.checkedExchange;
   const noDrawing = s.noBoard || checked || s.checkedRoutine;
-  const ties = !derive || noDrawing ? null : deriveDrawings(pkg, sentencesOf(text), tutor.drawn, (tutor.sent ?? []).flatMap((x) => x.keys), noDraw, (k, i) => `tutor-note-${base0 + 1 + k}-${i}`, opener, fixedDrawings ? { sentences: sent.length, drawings: prior } : undefined);
+  const noteId = (k: number, i: number) => `tutor-note-${base0 + 1 + k}-${i}`;
+  // UNI-392: a v2 question's sentences draw the workbook's own steps (v2-board-batches.ts); any other, as before.
+  const ties = !derive || noDrawing ? null : v2Derive(pkg, Object.keys(tutorKind(pkg).boardNeeds(pkg)), tutor.drawn, (tutor.sent ?? []).flatMap((x) => x.keys), prior.length, s.solved !== null, noteId,
+    (drawn, sentKeys) => deriveDrawings(pkg, sentencesOf(text), drawn, sentKeys, noDraw, noteId, opener, fixedDrawings ? { sentences: sent.length, drawings: prior } : undefined));
   const legacy = noDrawing || derive ? { commands: [], keys: [] } : tutorDrawings(pkg, out.draw ?? [], tutor.drawn, (i) => `tutor-note-${s.batches + 1}-${i}`);
   const batches: { commands: Record<string, unknown>[]; keys: string[]; sentence?: number; after?: number[] }[] = ties ? ties.drawings.slice(prior.length) : legacy.commands.length ? [legacy] : [];
   // Savar's call 2 and the Chief of Staff (2026-11-15): when the child's right final answer first stands, the board shows
   // the whole answer: code draws every answer digit not yet drawn, from its own values, with the good-job message (its
   // first sentence). Code's own line may draw (B2).
   const solvedNow = base.solved === null && s.solved === "child" && s.lastResult === "right";
-  if (solvedNow && !s.noBoard && tutorKind(pkg).drawings(pkg).some((d) => d.id === "digit")) {
+  // UNI-392: a v2 question's board shows the workbook's steps left to draw, the answer's included.
+  // Only that: a digit the kind would add may sit in a step the plan drew whole ("28" of 47 × 6).
+  const v2 = solvedNow && !s.noBoard ? v2Final(pkg, [...tutor.drawn, ...batches.flatMap((b) => b.keys)]) : null;
+  if (v2) { if (v2.commands.length) batches.push({ ...v2, sentence: 0 }); }
+  else if (solvedNow && !s.noBoard && tutorKind(pkg).drawings(pkg).some((d) => d.id === "digit")) {
     const drawnNow = [...tutor.drawn, ...batches.flatMap((b) => b.keys)];
     const digits = stepFacts(pkg).flatMap((st) => (st.place && !drawnNow.includes(`digit:${st.place}`) ? [{ offer: "digit", place: st.place }] : []));
     const final = digits.length ? tutorDrawings(pkg, digits, drawnNow, (i) => `tutor-note-final-${s.batches + 1}-${i}`) : null;
@@ -5589,7 +5597,10 @@ export function streamedDrawing(session: Session, sentences: readonly string[], 
   const last = sentences.at(-1);
   if (!s.tutor || !pkg || s.noBoard || s.outcome || !last || !isTutorQuestion(pkg) || agreementClause(last) !== null) return null;
   const base0 = s.batches - prior.length;
-  const ties = deriveDrawings(pkg as Parameters<typeof deriveDrawings>[0], sentences, s.tutor.drawn, (s.tutor.sent ?? []).flatMap((x) => x.keys), noDraw, (k, i) => `tutor-note-${base0 + 1 + k}-${i}`, undefined, { sentences: sentences.length - 1, drawings: prior });
+  const op = pkg as Parameters<typeof deriveDrawings>[0];
+  const noteId = (k: number, i: number) => `tutor-note-${base0 + 1 + k}-${i}`;
+  const ties = v2Derive(op, Object.keys(tutorKind(op).boardNeeds(op)), s.tutor.drawn, (s.tutor.sent ?? []).flatMap((x) => x.keys), prior.length, s.solved !== null, noteId,
+    (drawn, sentKeys) => deriveDrawings(op, sentences, drawn, sentKeys, noDraw, noteId, undefined, { sentences: sentences.length - 1, drawings: prior }));
   const made = ties.drawings.slice(prior.length);
   if (made.length !== 1 || made[0].sentence !== sentences.length - 1) return null;
   const tied = made[0];

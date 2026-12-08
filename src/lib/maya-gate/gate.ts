@@ -52,6 +52,7 @@ import { createTextSession } from "@/lib/maya-text";
 import { checkTrace, packageHash, type MayaTrace, type TraceTurn } from "@/lib/maya-trace";
 import { checkQuestionPackage, equivalent, sameValue, type AnswerValue, type OperationPackage, type QuestionPackage } from "@/lib/question-package";
 import { FIXTURES, type FixtureId } from "./fixtures";
+import { noteTexts } from "./board-notes";
 
 // ---------- The hard failures ----------
 
@@ -874,16 +875,15 @@ export function judge(b: Behaviour, saved: string | undefined, savedCall?: strin
       fail("free_talk_unchecked", `Maya turn ${i} said free talk in a turn with a math line`);
     }
   }
-  // Board text. A note (`write`) with a number must be exactly a code line's board text for this question: its expression
-  // or equation ("12 − 8 = 4", the regrouped ones of 52 − 28, #604), which code computed. Every other text on the board
-  // (a digit put in a cell, a column operand) holds only the question's or the example's own numbers.
+  // Board text: a note or line of working (board-notes.ts) with a number is exactly a code line's board text (#604); any other holds only own numbers.
   const own = op ? new Set([...valuesIn(JSON.stringify(op.steps)), ...valuesIn(JSON.stringify(op.easierExample.steps)), ...valuesIn(op.text), ...valuesIn(op.easierExample.text)].map((v) => JSON.stringify(v))) : new Set<string>();
   const notes = op ? lineBoardTexts(op, heardValues(b, t, pkg)) : new Set<string>();
+  const noteText = noteTexts();
   for (const batch of t.board) {
     for (const command of batch.commands) {
-      const x = command as { op?: unknown; text?: unknown };
-      if (x.op === "write" && typeof x.text === "string") {
-        if (valuesIn(x.text).length > 0 && !notes.has(x.text)) fail("math_not_from_code", `board batch ${batch.transactionId} wrote "${x.text}", which is not a code line's board text`);
+      const text = noteText(command);
+      if (text !== undefined) {
+        if (valuesIn(text).length > 0 && !notes.has(text)) fail("math_not_from_code", `board batch ${batch.transactionId} wrote "${text}", which is not a code line's board text`);
         continue;
       }
       for (const text of boardTexts([command])) {
