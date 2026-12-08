@@ -2,6 +2,9 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { userAgent } from "next/server";
 import { bandFor, createAdaptiveSession, type Grade } from "@/lib/assessment";
+import { assessmentV2Access } from "@/lib/assessment-v2-attempt/access-server";
+import { parentTestTarget } from "@/lib/assessment-v2-attempt/cutover";
+import { parentStartServerDeps } from "@/lib/assessment-v2-attempt/server";
 import { stateFor } from "@/lib/test-attempt";
 import { parentStartStates } from "@/lib/test-attempt-server";
 import { pageMetadata } from "@/lib/metadata";
@@ -35,6 +38,13 @@ export default async function TestPage(props: PageProps<"/account/test/[childId]
   if (await childNeedsGoals(db, parent, child.id)) redirect(goalsPath(`/account/test/${child.id}`, child.id));
   // #72: an open test continues where it stopped; after one ran out of time the next has new questions.
   const state = stateFor(states, child.id);
+  // UNI-333 (D-351): once ASSESSMENT_V2_ENABLED is exactly `on`, a new test for a child in Grades 3 to 12 is the v2 test,
+  // started (or resumed) here and answered at /start/resume. An open v1 test still continues and finishes below, on v1.
+  const v2 = await parentTestTarget({
+    env: process.env, parentId: parent, childId: child.id, grade: child.grade, v1State: state,
+    gate: () => assessmentV2Access(process.env, { signedIn: async () => parent }), deps: parentStartServerDeps,
+  });
+  if (v2) redirect(v2);
   const mode = state.kind === "resume" || state.kind === "finish" ? state.kind : state.kind === "expired" ? "restart" : "new";
 
   const grade = child.grade as Grade;

@@ -9,6 +9,7 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { browserReferralStorage, captureReferral } from "@/lib/referral-draft";
 import { REFERRAL_PATH } from "@/lib/referral-contract";
+import { V2_START_PATH } from "@/lib/assessment-v2-attempt/switch";
 import { getAdTags } from "@/lib/ad-tags";
 import { markAdStep } from "@/lib/ad-visit-steps";
 import { trackHit, type SiteHitPost } from "@/lib/site-hits";
@@ -38,9 +39,11 @@ export function VisitTags() {
     let store: Storage | null = null;
     try { store = window.sessionStorage; } catch { /* storage off */ }
     if (store) keepVisit({ search: window.location.search, store, newId, send });
-    if (pathname === "/start" || pathname === REFERRAL_PATH) captureReferral(window.location.search, browserReferralStorage());
+    // Once ASSESSMENT_V2_ENABLED is `on`, /start sends a signed-out visitor on to the v2 test with its query (UNI-333).
+    const start = pathname === "/start" || pathname === V2_START_PATH;
+    if (start || pathname === REFERRAL_PATH) captureReferral(window.location.search, browserReferralStorage());
     // The ad test's first step (src/lib/ad-visit-steps.ts): sent only from a tab with an ad visit ID, once per tab.
-    if (pathname === "/start") {
+    if (start) {
       markAdStep("start_open");
     }
     getAdTags()?.page();
