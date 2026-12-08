@@ -1,16 +1,19 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { MAX_FACTS_ELAPSED_MS } from "../assessment-v2/facts";
 import { REPORT_RUSH_RULE } from "./report-reliability";
 import {
   BENCHMARK_TIMING_VIEW,
   GRADE_TIMING_VIEW,
+  RUN_TAG_PATTERN,
+  STAFF_ID_PATTERN,
   TIMING_BENCHMARKS_TABLE,
   TIMING_DEVICES,
   TIMING_SOURCES,
+  TIMING_USAGE,
   TimingShapeError,
   checkTimingBenchmark,
-  containsEmailAddress,
   formatBenchmarkReport,
   formatDurationMs,
   formatGradeTimingReport,
@@ -22,6 +25,7 @@ import {
   readBenchmarkTimingSummary,
   readGradeTimingSummary,
   recordTimingBenchmark,
+  resolveTimingTarget,
   type TimingDb,
 } from "./timing-store";
 
@@ -29,7 +33,7 @@ const MIGRATION = readFileSync(resolve("supabase/migrations/20261208040000_asses
 const NOW = Date.parse("2026-12-07T20:00:00Z");
 const ATTEMPT = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
 
-const valid = { grade: 3, levelId: "level-3", source: "team_row_timing", durationMs: 1_110_000, measuredBy: "Savar" };
+const valid = { grade: 3, levelId: "level-3", source: "team_row_timing", durationMs: 1_110_000, measuredBy: "savar" };
 
 function gradeRow(over: Record<string, unknown> = {}) {
   return {
@@ -84,6 +88,28 @@ describe("the timing migration", () => {
     expect(MIGRATION).toContain("t.result->>'status' is distinct from 'clear'");
   });
 
+  it("counts only an object result as a result for the rush rule, as decodeResult does", () => {
+    expect(MIGRATION).toContain("(jsonb_typeof(t.result) is not distinct from 'object'\n        and t.result->>'status' is distinct from 'clear'");
+  });
+
+  it("counts the facts step only as a whole number of ms within the facts step's own bound", () => {
+    expect(MAX_FACTS_ELAPSED_MS).toBe(600_000);
+    // The digit check must admit the bound itself, and must stop a cast that overflows integer.
+    expect(String(MAX_FACTS_ELAPSED_MS)).toMatch(/^[0-9]{1,7}$/);
+    expect(MIGRATION).toContain("jsonb_typeof(t.result) = 'object'");
+    expect(MIGRATION).toContain("jsonb_typeof(t.result->'facts') = 'object'");
+    expect(MIGRATION).toContain("jsonb_typeof(t.result->'facts'->'elapsedMs') = 'number'");
+    expect(MIGRATION).toContain("(t.result->'facts'->>'elapsedMs') ~ '^[0-9]{1,7}$'");
+    expect(MIGRATION).toContain(`when (t.result->'facts'->>'elapsedMs')::integer <= ${MAX_FACTS_ELAPSED_MS} then`);
+    expect(MIGRATION).not.toContain("::numeric, 0)");
+  });
+
+  it("holds no free text: the staff handle and run tag patterns match the app's", () => {
+    expect(MIGRATION).toContain(`measured_by text not null check (measured_by ~ '${STAFF_ID_PATTERN.source}')`);
+    expect(MIGRATION).toContain(`run_tag text check (run_tag is null or run_tag ~ '${RUN_TAG_PATTERN.source}')`);
+    expect(MIGRATION).not.toMatch(/^\s*notes\s/m);
+  });
+
   it("takes tab-away time out of the question time and adds the facts step once", () => {
     expect(MIGRATION).toContain("sum(greatest(a.time_ms - a.away_ms, 0))");
     expect(MIGRATION).toContain("t.result->'facts'->'elapsedMs'");
@@ -113,7 +139,7 @@ describe("checkTimingBenchmark", () => {
       ok: true,
       value: {
         grade: 3, level_id: "level-3", source: "team_row_timing", duration_ms: 1_110_000, active_ms: null, question_count: null,
-        device: null, attempt_id: null, measured_by: "Savar", notes: null,
+        device: null, attempt_id: null, measured_by: "savar", run_tag: null,
       },
     });
     expect(checkTimingBenchmark({ ...valid, grade: null }, NOW).ok).toBe(true);
@@ -121,19 +147,22 @@ describe("checkTimingBenchmark", () => {
     expect(checkTimingBenchmark({ ...valid, grade: 12, levelId: "level-12" }, NOW).ok).toBe(true);
   });
 
-  it("trims names and notes, lowercases the attempt id and normalizes the time", () => {
+  it("trims and lowercases the handle and tag, lowercases the attempt id and normalizes the time", () => {
     const checked = checkTimingBenchmark({
       ...valid, activeMs: 900_000, questionCount: 24, device: "tablet", attemptId: ATTEMPT.toUpperCase(),
-      measuredBy: "  Savar ", notes: "  Level 3 rows, quiet room. ", measuredAt: "2026-12-07T10:30:00-08:00",
+      measuredBy: "  Savar ", runTag: " Phase1-L3-Rows ", measuredAt: "2026-12-07T10:30:00-08:00",
     }, NOW);
     expect(checked).toEqual({
       ok: true,
       value: {
         grade: 3, level_id: "level-3", source: "team_row_timing", duration_ms: 1_110_000, active_ms: 900_000, question_count: 24,
-        device: "tablet", attempt_id: ATTEMPT, measured_by: "Savar", notes: "Level 3 rows, quiet room.", measured_at: "2026-12-07T18:30:00.000Z",
+        device: "tablet", attempt_id: ATTEMPT, measured_by: "savar", run_tag: "phase1-l3-rows", measured_at: "2026-12-07T18:30:00.000Z",
       },
     });
-    expect(checkTimingBenchmark({ ...valid, notes: "   " }, NOW)).toMatchObject({ ok: true, value: { notes: null } });
+    expect(checkTimingBenchmark({ ...valid, runTag: "   " }, NOW)).toMatchObject({ ok: true, value: { run_tag: null } });
+    expect(checkTimingBenchmark({ ...valid, runTag: "" }, NOW)).toMatchObject({ ok: true, value: { run_tag: null } });
+    expect(checkTimingBenchmark({ ...valid, measuredBy: "cedric_2", runTag: "7" }, NOW)).toMatchObject({ ok: true, value: { measured_by: "cedric_2", run_tag: "7" } });
+    expect(checkTimingBenchmark({ ...valid, measuredBy: `a${"b".repeat(31)}`, runTag: "x".repeat(48) }, NOW).ok).toBe(true);
   });
 
   it.each([
@@ -157,12 +186,20 @@ describe("checkTimingBenchmark", () => {
     ["too many questions", { questionCount: 501 }, "questionCount must be"],
     ["unknown device", { device: "watch" }, "device must be one of"],
     ["attempt id that is not a UUID", { attemptId: "attempt-1" }, "attemptId must be"],
-    ["blank measuredBy", { measuredBy: "   " }, "measuredBy must be"],
-    ["long measuredBy", { measuredBy: "x".repeat(61) }, "measuredBy must be"],
-    ["email as measuredBy", { measuredBy: "someone@example.com" }, "measuredBy must be a name, not an email address."],
-    ["email in notes", { notes: "Parent (parent@example.com) watched" }, "notes must not hold an email address"],
-    ["long notes", { notes: "x".repeat(501) }, "notes must be at most 500"],
-    ["notes that are not text", { notes: 5 }, "notes must be text."],
+    ["blank measuredBy", { measuredBy: "   " }, "measuredBy must be the team member's handle"],
+    ["one-letter measuredBy", { measuredBy: "s" }, "measuredBy must be the team member's handle"],
+    ["long measuredBy", { measuredBy: `a${"b".repeat(32)}`, }, "measuredBy must be the team member's handle"],
+    ["full name as measuredBy", { measuredBy: "Savar Gupta" }, "measuredBy must be the team member's handle"],
+    ["email as measuredBy", { measuredBy: "someone@example.com" }, "measuredBy must be the team member's handle"],
+    ["measuredBy starting with a digit", { measuredBy: "1savar" }, "measuredBy must be the team member's handle"],
+    ["measuredBy with a tab inside", { measuredBy: "sa\tvar" }, "measuredBy must be the team member's handle"],
+    ["measuredBy that is not text", { measuredBy: 5 }, "measuredBy must be the team member's handle"],
+    ["free text as runTag", { runTag: "Kai's mum watched, quiet room" }, "runTag must be a slug"],
+    ["email as runTag", { runTag: "parent@example.com" }, "runTag must be a slug"],
+    ["runTag starting with a dash", { runTag: "-pilot" }, "runTag must be a slug"],
+    ["long runTag", { runTag: "x".repeat(49) }, "runTag must be a slug"],
+    ["runTag that is not text", { runTag: 5 }, "runTag must be a slug"],
+    ["the old notes field", { notes: "anything" }, "Unknown field: notes."],
     ["measuredAt that is not ISO", { measuredAt: "yesterday" }, "measuredAt must be an ISO time"],
     ["measuredAt in the future", { measuredAt: "2026-12-07T20:10:00Z" }, "measuredAt cannot be in the future."],
     ["unknown field", { childName: "Kai" }, "Unknown field: childName."],
@@ -177,9 +214,18 @@ describe("checkTimingBenchmark", () => {
     expect(checkTimingBenchmark([valid], NOW).ok).toBe(false);
   });
 
-  it("finds an email address among words and punctuation, and nothing else", () => {
-    expect(containsEmailAddress("ask <team@example.org>.")).toBe(true);
-    expect(containsEmailAddress("Grade 3 @ 18:30, two breaks")).toBe(false);
+  it("never echoes a refused handle or tag back in its problems", () => {
+    const checked = checkTimingBenchmark({ ...valid, measuredBy: "Kai Example", runTag: "parent@example.com" }, NOW);
+    expect(checked.ok).toBe(false);
+    if (!checked.ok) {
+      expect(checked.problems.join("\n")).not.toContain("Kai");
+      expect(checked.problems.join("\n")).not.toContain("parent@example.com");
+    }
+  });
+
+  it("holds patterns that refuse whitespace, emails and capitals", () => {
+    for (const bad of ["savar gupta", "savar\n", "a@b.co", "Savar", "s", "savar.gupta"]) expect(STAFF_ID_PATTERN.test(bad)).toBe(false);
+    for (const bad of ["two words", "pilot\n", "a@b.co", "Pilot", "", "_x"]) expect(RUN_TAG_PATTERN.test(bad)).toBe(false);
   });
 });
 
@@ -252,7 +298,8 @@ describe("reading and recording through Supabase", () => {
     const saved = await recordTimingBenchmark(db, { ...valid, questionCount: 24 }, NOW);
     expect(saved).toMatchObject({ ok: true, id: ATTEMPT, row: { grade: 3, question_count: 24 } });
     expect(calls[0]).toEqual(["from", TIMING_BENCHMARKS_TABLE]);
-    expect(calls[1]).toEqual(["insert", expect.objectContaining({ duration_ms: 1_110_000, measured_by: "Savar" })]);
+    expect(calls[1]).toEqual(["insert", expect.objectContaining({ duration_ms: 1_110_000, measured_by: "savar", run_tag: null })]);
+    expect(Object.keys(calls[1][1] as object)).not.toContain("notes");
   });
 
   it("never writes a run that fails the check", async () => {
@@ -311,39 +358,53 @@ describe("parseTimingArgs", () => {
 
   it("reads a record command into whole milliseconds", () => {
     const command = parseTimingArgs([
-      "--record", "--grade=3", "--level=level-3", "--source=team_row_timing", "--minutes=18.5", "--questions=24", "--by=Savar",
-      "--notes=Rows 1-24, no breaks", "--active-minutes=16", "--device=computer", `--attempt=${ATTEMPT}`, "--at=2026-12-07T18:30:00Z",
+      "--record", "--grade=3", "--level=level-3", "--source=team_row_timing", "--minutes=18.5", "--questions=24", "--by=savar",
+      "--tag=phase1-l3-rows", "--active-minutes=16", "--device=computer", `--attempt=${ATTEMPT}`, "--at=2026-12-07T18:30:00Z",
     ]);
     expect(command).toEqual({
       mode: "record",
       input: {
         grade: 3, levelId: "level-3", source: "team_row_timing", durationMs: 1_110_000, activeMs: 960_000, questionCount: 24,
-        device: "computer", attemptId: ATTEMPT, measuredBy: "Savar", notes: "Rows 1-24, no breaks", measuredAt: "2026-12-07T18:30:00Z",
+        device: "computer", attemptId: ATTEMPT, measuredBy: "savar", runTag: "phase1-l3-rows", measuredAt: "2026-12-07T18:30:00Z",
       },
     });
   });
 
   it("takes a bare level number as that level", () => {
-    const command = parseTimingArgs(["--record", "--level=7", "--source=pilot_child", "--minutes=20", "--by=Team"]);
+    const command = parseTimingArgs(["--record", "--level=7", "--source=pilot_child", "--minutes=20", "--by=team"]);
     expect(command).toMatchObject({ mode: "record", input: { levelId: "level-7", grade: undefined } });
   });
 
   it.each([
     [["--grade=3"], "Timing fields go with --record."],
-    [["--record", "--verbose"], "Unknown option: --verbose."],
-    [["--record", "--grade=3", "--grade=4", "--source=pilot_child", "--minutes=1", "--by=T"], "--grade is given twice."],
-    [["--record", "--grade=3", "--source=pilot_child", "--by=T"], "--minutes is required."],
-    [["--record", "--grade=3", "--minutes=5", "--by=T"], "--source is required"],
+    [["--record", "--verbose"], "Argument 2 is not a known option"],
+    [["--record", "--grade=3", "--grade=4", "--source=pilot_child", "--minutes=1", "--by=tm"], "--grade is given twice."],
+    [["--record", "--grade=3", "--source=pilot_child", "--by=tm"], "--minutes is required."],
+    [["--record", "--grade=3", "--minutes=5", "--by=tm"], "--source is required"],
     [["--record", "--grade=3", "--minutes=5", "--source=pilot_child"], "--by is required"],
-    [["--record", "--grade=three", "--minutes=5", "--source=pilot_child", "--by=T"], "--grade must be a whole number."],
-    [["--record", "--grade=3", "--minutes=-5", "--source=pilot_child", "--by=T"], "--minutes must be a number of minutes"],
-    [["--record", "--grade=3", "--minutes=0", "--source=pilot_child", "--by=T"], "--minutes must be a number of minutes"],
-    [["--record", "--grade=20", "--minutes=5", "--source=pilot_child", "--by=T"], "grade must be a whole number from 3 to 12."],
-    [["--record", "--grade=3", "--minutes=5", "--source=pilot_child", "--by=a@b.co"], "measuredBy must be a name"],
+    [["--record", "--grade=three", "--minutes=5", "--source=pilot_child", "--by=tm"], "--grade must be a whole number."],
+    [["--record", "--grade=3", "--minutes=-5", "--source=pilot_child", "--by=tm"], "--minutes must be a number of minutes"],
+    [["--record", "--grade=3", "--minutes=0", "--source=pilot_child", "--by=tm"], "--minutes must be a number of minutes"],
+    [["--record", "--grade=20", "--minutes=5", "--source=pilot_child", "--by=tm"], "grade must be a whole number from 3 to 12."],
+    [["--record", "--grade=3", "--minutes=5", "--source=pilot_child", "--by=a@b.co"], "measuredBy must be the team member's handle"],
+    [["--record", "--grade=3", "--minutes=5", "--source=pilot_child", "--by=tm", "--tag=two words"], "runTag must be a slug"],
+    [["--record", "--grade=3", "--minutes=5", "--source=pilot_child", "--by=tm", "--notes=x"], "Argument 6 is not a known option"],
   ])("refuses %j", (argv, problem) => {
     const command = parseTimingArgs(argv);
     expect(command.mode).toBe("error");
     if (command.mode === "error") expect(command.problems.some((p) => p.includes(problem))).toBe(true);
+  });
+
+  it("never echoes a mistyped argument or a refused value back", () => {
+    const secrets = ["Kai Example", "--Kai=Example", "--kai-example=private bank row", "parent@example.com"];
+    const command = parseTimingArgs(["--record", ...secrets, "--by=Kai Example", "--tag=private bank row", "--grade=x9q", "--minutes=1"]);
+    expect(command.mode).toBe("error");
+    const text = command.mode === "error" ? command.problems.join("\n") : "";
+    expect(text).toContain("Argument 2 is not a known option");
+    expect(text).toContain("Argument 5 is not a known option");
+    for (const secret of ["Kai", "Example", "kai-example", "private", "parent@example.com", "x9q"]) expect(text).not.toContain(secret);
+    expect(TIMING_USAGE.join("\n")).toContain("--tag=");
+    expect(TIMING_USAGE.join("\n")).not.toContain("--notes");
   });
 
   it("converts minutes exactly and refuses anything else", () => {
@@ -351,5 +412,31 @@ describe("parseTimingArgs", () => {
     expect(minutesToMs("0.01")).toBe(600);
     expect(minutesToMs("1e3")).toBeNull();
     expect(minutesToMs("")).toBeNull();
+  });
+});
+
+describe("resolveTimingTarget", () => {
+  const FILE = { SUPABASE_URL: "https://file-project.supabase.co", NEXT_PUBLIC_SUPABASE_URL: "https://file-public.supabase.co", SUPABASE_SECRET_KEY: "file-key" };
+
+  it("keeps the shell's NEXT_PUBLIC_SUPABASE_URL even when .env.local sets SUPABASE_URL", () => {
+    expect(resolveTimingTarget({ NEXT_PUBLIC_SUPABASE_URL: "https://shell.supabase.co", SUPABASE_SECRET_KEY: "shell-key" }, FILE))
+      .toEqual({ ok: true, url: "https://shell.supabase.co", key: "shell-key" });
+    expect(resolveTimingTarget({ NEXT_PUBLIC_SUPABASE_URL: "https://shell.supabase.co" }, { SUPABASE_URL: "https://file-project.supabase.co", SUPABASE_SECRET_KEY: "file-key" }))
+      .toEqual({ ok: true, url: "https://shell.supabase.co", key: "file-key" });
+  });
+
+  it("prefers the shell's SUPABASE_URL, and falls back to .env.local only when the shell sets no URL", () => {
+    expect(resolveTimingTarget({ SUPABASE_URL: "https://shell.supabase.co", NEXT_PUBLIC_SUPABASE_URL: "https://shell-public.supabase.co" }, FILE))
+      .toMatchObject({ ok: true, url: "https://shell.supabase.co" });
+    expect(resolveTimingTarget({ SUPABASE_URL: "", SUPABASE_SECRET_KEY: "shell-key" }, FILE)).toEqual({ ok: true, url: "https://file-project.supabase.co", key: "shell-key" });
+    expect(resolveTimingTarget({}, { NEXT_PUBLIC_SUPABASE_URL: "https://file-public.supabase.co", SUPABASE_SECRET_KEY: "file-key" }))
+      .toEqual({ ok: true, url: "https://file-public.supabase.co", key: "file-key" });
+  });
+
+  it("refuses when a URL or the key is missing, without printing either", () => {
+    const missing = resolveTimingTarget({ SUPABASE_URL: "https://shell.supabase.co" }, null);
+    expect(missing).toMatchObject({ ok: false });
+    expect(JSON.stringify(missing)).not.toContain("shell.supabase.co");
+    expect(resolveTimingTarget({ SUPABASE_SECRET_KEY: "k" }, null).ok).toBe(false);
   });
 });

@@ -3,7 +3,9 @@
 --   * assessment_v2_timing_benchmarks: manual human timing runs kept for good (a team member timing a level's rows, a
 --     pilot child, a full dry run). These are not attempts: a pre-launch run is often never claimed, and unclaimed
 --     attempts are deleted after 7 days. A row holds the grade and/or level, the source, the times, the device and who on
---     the team measured it. No child name, no email and no family detail, ever (D-348): notes describe the run only.
+--     the team measured it. No child name, no email and no family detail, ever (D-348), so there is no free text:
+--     measured_by is a team member's short lowercase handle (savar, cedric) and run_tag an optional lowercase slug that
+--     names the run (phase1-l3-rows, pilot-computer). Both are checked here and in timing-store.ts.
 --     attempt_id optionally links the attempt the run was taken on; deleting that attempt (family deletion, the 7-day
 --     purge) keeps the benchmark and clears the link.
 --   * assessment_v2_grade_timing / assessment_v2_grade_timing_summary: completed attempts per (grade, cohort).
@@ -12,12 +14,16 @@
 --         Every other attempt is 'real_child', including unclaimed ones (parent_id null; counted in unclaimed_count).
 --       - Rushed attempts are left out of every average and counted in rushed_excluded_count. The rule is
 --         REPORT_RUSH_RULE / isClearlyRushed (src/lib/assessment-v2-attempt/report-reliability.ts), computed from the
---         answers because the stored flags (computeAttemptV2Flags) carry no rushed field: result status not 'clear',
---         at least 15 answers, and at least half of them wrong in under 4000 ms (raw time_ms).
+--         answers because the stored flags (computeAttemptV2Flags) carry no rushed field: the result is an object
+--         (a JSON null or non-object result reads as no result, as decodeResult in facts-record.ts does), its status is
+--         not 'clear', at least 15 answers, and at least half of them wrong in under 4000 ms (raw time_ms).
 --       - Active time = the question time without tab-away time (sum of greatest(time_ms - away_ms, 0): the browser's
 --         time_ms runs from the question showing to the answer, away time included) + the facts step's elapsed time
---         (result.facts.elapsedMs, capped by the step's own clock). The facts step never writes assessment_v2_answers,
---         so nothing is counted twice. avg_facts_ms and avg_away_ms show the two parts.
+--         (result.facts.elapsedMs). The elapsed time counts only when result and result.facts are objects and elapsedMs is
+--         a JSON whole number from 0 to 600000 (MAX_FACTS_ELAPSED_MS in src/lib/assessment-v2/facts.ts, the longest
+--         facts step; timing-store.test.ts pins the two together); anything else (1e30, -5, 12.5, text, too long)
+--         counts as 0, so one damaged result can neither break nor skew the summary. The facts step never writes
+--         assessment_v2_answers, so nothing is counted twice. avg_facts_ms and avg_away_ms show the two parts.
 --       - Wall time = completed_at - started_at: everything, including the facts step, time away and resume gaps.
 --   * assessment_v2_benchmark_timing / assessment_v2_benchmark_timing_summary: benchmarks per (grade, level_id, source).
 --   * Each summary view reads its function with no filter. The function's optional id list lets the hosted probe
@@ -39,8 +45,8 @@ create table public.assessment_v2_timing_benchmarks (
   question_count integer check (question_count is null or question_count > 0),
   device text check (device is null or device in ('computer', 'phone', 'tablet')),
   attempt_id uuid references public.assessment_v2_attempts (id) on delete set null,
-  measured_by text not null check (length(trim(measured_by)) > 0),
-  notes text,
+  measured_by text not null check (measured_by ~ '^[a-z][a-z0-9_-]{1,31}$'),
+  run_tag text check (run_tag is null or run_tag ~ '^[a-z0-9][a-z0-9_-]{0,47}$'),
   measured_at timestamptz not null default now(),
   created_at timestamptz not null default now(),
   constraint assessment_v2_timing_benchmarks_scope_check check (grade is not null or level_id is not null)
@@ -92,8 +98,10 @@ as $$
       (extract(epoch from (t.completed_at - t.started_at)) * 1000)::double precision as wall_ms,
       f.facts_ms,
       x.away_ms,
-      -- REPORT_RUSH_RULE (report-reliability.ts): not 'clear', >= 15 answers, >= half wrong in under 4000 ms.
-      (t.result->>'status' is distinct from 'clear'
+      -- REPORT_RUSH_RULE (report-reliability.ts): an object result, not 'clear', >= 15 answers, >= half wrong in under
+      -- 4000 ms. "is not distinct from" keeps a SQL null result false rather than null.
+      (jsonb_typeof(t.result) is not distinct from 'object'
+        and t.result->>'status' is distinct from 'clear'
         and x.questions >= 15
         and x.wrong_fast >= x.questions * 0.5) as is_rushed
     from public.assessment_v2_attempts t
@@ -107,9 +115,16 @@ as $$
       where a.attempt_id = t.id
     ) x
     cross join lateral (
+      -- Nested cases: the cast runs only on 1 to 7 digits, and the bound check only after it.
       select case
-        when jsonb_typeof(t.result->'facts'->'elapsedMs') = 'number'
-          then greatest((t.result->'facts'->>'elapsedMs')::numeric, 0)
+        when jsonb_typeof(t.result) = 'object'
+          and jsonb_typeof(t.result->'facts') = 'object'
+          and jsonb_typeof(t.result->'facts'->'elapsedMs') = 'number'
+          and (t.result->'facts'->>'elapsedMs') ~ '^[0-9]{1,7}$'
+          then case
+            when (t.result->'facts'->>'elapsedMs')::integer <= 600000 then (t.result->'facts'->>'elapsedMs')::integer
+            else 0
+          end
         else 0
       end as facts_ms
     ) f

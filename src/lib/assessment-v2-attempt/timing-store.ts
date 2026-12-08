@@ -8,9 +8,11 @@
 //   * recordTimingBenchmark: stores one manual run in assessment_v2_timing_benchmarks after checkTimingBenchmark.
 // Every table and view is service-role only: pass a client with the secret key (scripts/assessment-timing.ts). Rows are
 // read as unknown and checked here, so a changed view fails loudly instead of printing wrong numbers. Nothing here reads
-// or stores a name, an email or any family detail; a benchmark's notes describe the run only and refuse an email address.
+// or stores a name, an email or any family detail: a benchmark holds no free text. measuredBy is a team member's short
+// lowercase handle (STAFF_ID_PATTERN) and runTag an optional lowercase slug naming the run (RUN_TAG_PATTERN); the
+// migration's checks hold the same patterns. CLI problems name the flag or argument position, never the value typed.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { findUnknownKeysDeep, isValidEmail, type AllowedKeyShape } from "@/lib/input-validation";
+import { findUnknownKeysDeep, type AllowedKeyShape } from "@/lib/input-validation";
 
 /** The one method of a Supabase client the timing store uses. The tables are not in the generated types until applied. */
 export type TimingDb = Pick<SupabaseClient, "from">;
@@ -32,11 +34,13 @@ export const TIMING_LIMITS = {
   maxGrade: 12,
   maxDurationMs: 6 * 60 * 60 * 1000,
   maxQuestions: 500,
-  maxMeasuredBy: 60,
-  maxNotes: 500,
   futureSkewMs: 5 * 60 * 1000,
 } as const;
 export const LEVEL_ID_PATTERN = /^level-([1-9]|1[0-2])$/;
+/** A team member's handle (savar, cedric): never a full name, an email or free text. Same as the migration's check. */
+export const STAFF_ID_PATTERN = /^[a-z][a-z0-9_-]{1,31}$/;
+/** A slug naming the run (phase1-l3-rows, pilot-computer): never free text. Same as the migration's check. */
+export const RUN_TAG_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** What a caller gives to record one manual timing run. Times are whole milliseconds; measuredAt is an ISO time. */
@@ -50,13 +54,13 @@ export interface TimingBenchmarkInput {
   device?: string | null;
   attemptId?: string | null;
   measuredBy: string;
-  notes?: string | null;
+  runTag?: string | null;
   measuredAt?: string | null;
 }
 
 const BENCHMARK_INPUT_SHAPE: AllowedKeyShape = {
   grade: true, levelId: true, source: true, durationMs: true, activeMs: true, questionCount: true, device: true,
-  attemptId: true, measuredBy: true, notes: true, measuredAt: true,
+  attemptId: true, measuredBy: true, runTag: true, measuredAt: true,
 };
 
 /** The row recordTimingBenchmark inserts. measured_at is left out when not given, so the database stamps now(). */
@@ -70,7 +74,7 @@ export interface TimingBenchmarkInsert {
   device: TimingDevice | null;
   attempt_id: string | null;
   measured_by: string;
-  notes: string | null;
+  run_tag: string | null;
   measured_at?: string;
 }
 
@@ -81,16 +85,18 @@ const isWhole = (v: unknown): v is number => typeof v === "number" && Number.isS
 const absent = (v: unknown) => v === undefined || v === null;
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === "string" && (list as readonly string[]).includes(v);
 
-/** True when any word of `text` is an email address (trailing punctuation and brackets ignored). */
-export function containsEmailAddress(text: string): boolean {
-  return text.split(/\s+/).some((word) => word.includes("@") && isValidEmail(word.replace(/^[<(["']+|[>)\]"'.,;:!?]+$/g, "")));
+/** Trimmed and lowercased when it is text that matches `pattern`; null otherwise. Never echoes the value back. */
+function slugOf(value: unknown, pattern: RegExp): string | null {
+  if (typeof value !== "string") return null;
+  const slug = value.trim().toLowerCase();
+  return pattern.test(slug) ? slug : null;
 }
 
 /** Checks one manual timing run against the table's rules and the app-side bounds; gives the row to insert. */
 export function checkTimingBenchmark(raw: unknown, nowMs: number = Date.now()): Checked<TimingBenchmarkInsert> {
   if (!isRecord(raw)) return { ok: false, problems: ["A benchmark must be an object."] };
   const problems = findUnknownKeysDeep(raw, BENCHMARK_INPUT_SHAPE).map((key) => `Unknown field: ${key}.`);
-  const { grade, levelId, source, durationMs, activeMs, questionCount, device, attemptId, measuredBy, notes, measuredAt } = raw;
+  const { grade, levelId, source, durationMs, activeMs, questionCount, device, attemptId, measuredBy, runTag, measuredAt } = raw;
 
   if (!absent(grade) && !(isWhole(grade) && grade >= TIMING_LIMITS.minGrade && grade <= TIMING_LIMITS.maxGrade)) {
     problems.push(`grade must be a whole number from ${TIMING_LIMITS.minGrade} to ${TIMING_LIMITS.maxGrade}.`);
@@ -112,20 +118,16 @@ export function checkTimingBenchmark(raw: unknown, nowMs: number = Date.now()): 
   if (!absent(device) && !oneOf(TIMING_DEVICES, device)) problems.push(`device must be one of ${TIMING_DEVICES.join(", ")}.`);
   if (!absent(attemptId) && !(typeof attemptId === "string" && UUID_PATTERN.test(attemptId))) problems.push("attemptId must be an attempt UUID.");
 
-  const by = typeof measuredBy === "string" ? measuredBy.trim() : "";
-  if (by.length === 0 || by.length > TIMING_LIMITS.maxMeasuredBy) {
-    problems.push(`measuredBy must be the team member's name, 1 to ${TIMING_LIMITS.maxMeasuredBy} characters.`);
-  } else if (containsEmailAddress(by)) {
-    problems.push("measuredBy must be a name, not an email address.");
+  const by = slugOf(measuredBy, STAFF_ID_PATTERN);
+  if (by === null) {
+    problems.push("measuredBy must be the team member's handle: 2 to 32 lowercase letters, digits, - or _, starting with a letter (such as savar). Never a full name or an email.");
   }
 
-  let note: string | null = null;
-  if (!absent(notes)) {
-    if (typeof notes !== "string") problems.push("notes must be text.");
-    else {
-      note = notes.trim() || null;
-      if (note && note.length > TIMING_LIMITS.maxNotes) problems.push(`notes must be at most ${TIMING_LIMITS.maxNotes} characters.`);
-      if (note && containsEmailAddress(note)) problems.push("notes must not hold an email address: describe the run only, never the family.");
+  let tag: string | null = null;
+  if (!absent(runTag) && !(typeof runTag === "string" && runTag.trim() === "")) {
+    tag = slugOf(runTag, RUN_TAG_PATTERN);
+    if (tag === null) {
+      problems.push("runTag must be a slug: 1 to 48 lowercase letters, digits, - or _, starting with a letter or digit (such as phase1-l3-rows). Never free text.");
     }
   }
 
@@ -149,8 +151,8 @@ export function checkTimingBenchmark(raw: unknown, nowMs: number = Date.now()): 
       question_count: absent(questionCount) ? null : (questionCount as number),
       device: absent(device) ? null : (device as TimingDevice),
       attempt_id: absent(attemptId) ? null : (attemptId as string).toLowerCase(),
-      measured_by: by,
-      notes: note,
+      measured_by: by as string,
+      run_tag: tag,
       ...(measured ? { measured_at: measured } : {}),
     },
   };
@@ -361,7 +363,7 @@ export type TimingCommand =
   | { mode: "record"; input: TimingBenchmarkInput }
   | { mode: "error"; problems: string[] };
 
-const RECORD_FLAGS = ["grade", "level", "source", "minutes", "active-minutes", "questions", "device", "attempt", "by", "notes", "at"] as const;
+const RECORD_FLAGS = ["grade", "level", "source", "minutes", "active-minutes", "questions", "device", "attempt", "by", "tag", "at"] as const;
 type RecordFlag = (typeof RECORD_FLAGS)[number];
 
 /** Minutes as typed (18 or 18.5) to whole milliseconds; null when it is not a plain positive number. */
@@ -371,23 +373,27 @@ export function minutesToMs(text: string): number | null {
   return value > 0 && Number.isSafeInteger(value) ? value : null;
 }
 
-/** Reads the CLI arguments: no flags prints the summaries, --record stores one run, --help prints the usage. */
+/**
+ * Reads the CLI arguments: no flags prints the summaries, --record stores one run, --help prints the usage. A problem
+ * names a known flag or an argument's position, never what was typed: a mistyped argument may hold a family detail.
+ */
 export function parseTimingArgs(argv: readonly string[]): TimingCommand {
   const problems: string[] = [];
   const values = new Map<RecordFlag, string>();
   let record = false;
   let help = false;
-  for (const arg of argv) {
+  argv.forEach((arg, index) => {
     if (arg === "--record") record = true;
     else if (arg === "--help" || arg === "-h") help = true;
     else {
       const match = /^--([a-z-]+)=([\s\S]*)$/.exec(arg);
       const flag = match?.[1] as RecordFlag | undefined;
-      if (!match || !flag || !(RECORD_FLAGS as readonly string[]).includes(flag)) problems.push(`Unknown option: ${arg.split("=")[0]}.`);
-      else if (values.has(flag)) problems.push(`--${flag} is given twice.`);
+      if (!match || !flag || !(RECORD_FLAGS as readonly string[]).includes(flag)) {
+        problems.push(`Argument ${index + 1} is not a known option: expected --record, --help or --<field>=<value> with a field from --help.`);
+      } else if (values.has(flag)) problems.push(`--${flag} is given twice.`);
       else values.set(flag, match[2]);
     }
-  }
+  });
   if (help) return { mode: "help" };
   if (!record && values.size > 0) problems.push("Timing fields go with --record.");
   if (problems.length > 0) return { mode: "error", problems };
@@ -413,7 +419,7 @@ export function parseTimingArgs(argv: readonly string[]): TimingCommand {
   const durationMs = minutes("minutes");
   if (!values.has("minutes")) problems.push("--minutes is required.");
   if (!values.has("source")) problems.push(`--source is required (${TIMING_SOURCES.join(", ")}).`);
-  if (!values.has("by")) problems.push("--by is required: the team member who measured the run.");
+  if (!values.has("by")) problems.push("--by is required: the handle of the team member who measured the run (such as savar).");
   const input: TimingBenchmarkInput = {
     grade: whole("grade"),
     levelId: level === undefined ? undefined : /^\d+$/.test(level) ? `level-${Number(level)}` : level,
@@ -424,7 +430,7 @@ export function parseTimingArgs(argv: readonly string[]): TimingCommand {
     device: values.get("device"),
     attemptId: values.get("attempt"),
     measuredBy: values.get("by") ?? "",
-    notes: values.get("notes"),
+    runTag: values.get("tag"),
     measuredAt: values.get("at"),
   };
   if (problems.length > 0) return { mode: "error", problems };
@@ -432,12 +438,30 @@ export function parseTimingArgs(argv: readonly string[]): TimingCommand {
   return checked.ok ? { mode: "record", input } : { mode: "error", problems: checked.problems };
 }
 
+/** The environment the CLI reads: the shell's own variables, or a parsed .env.local. */
+export type TimingEnv = Readonly<Record<string, string | undefined>>;
+
+/**
+ * Where the CLI connects. The Supabase URL comes from the shell when the shell sets either SUPABASE_URL or
+ * NEXT_PUBLIC_SUPABASE_URL; .env.local supplies a URL only when the shell sets neither, so a .env.local can never
+ * point a write at another project than the one the shell named. The secret key comes from the shell, else .env.local.
+ */
+export function resolveTimingTarget(shell: TimingEnv, file: TimingEnv | null): { ok: true; url: string; key: string } | { ok: false; problem: string } {
+  const url = shell.SUPABASE_URL || shell.NEXT_PUBLIC_SUPABASE_URL || file?.SUPABASE_URL || file?.NEXT_PUBLIC_SUPABASE_URL;
+  const key = shell.SUPABASE_SECRET_KEY || file?.SUPABASE_SECRET_KEY;
+  if (!url || !key) return { ok: false, problem: "Set SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SECRET_KEY, or put them in .env.local." };
+  return { ok: true, url, key };
+}
+
 export const TIMING_USAGE = [
   "Usage:",
   "  npm run assessment:timing                      average / median / p90 test time per grade, and the manual benchmarks",
   "  npm run assessment:timing -- --record --grade=3 --level=level-3 --source=team_row_timing --minutes=18.5 \\",
   "      --questions=24 --by=<team member> [--active-minutes=16] [--device=computer|phone|tablet] [--attempt=<uuid>] \\",
-  "      [--at=2026-12-07T18:30:00Z] [--notes=\"...\"]",
-  `  Sources: ${TIMING_SOURCES.join(", ")}. Give --grade, --level or both. Notes describe the run only: no child or family detail.`,
-  "  SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SECRET_KEY come from the environment, else from .env.local.",
+  "      [--at=2026-12-07T18:30:00Z] [--tag=phase1-l3-rows]",
+  `  Sources: ${TIMING_SOURCES.join(", ")}. Give --grade, --level or both.`,
+  "  --by is the team member's lowercase handle (savar); --tag is an optional lowercase slug naming the run. Neither takes",
+  "  free text, a name or an email: no child or family detail is ever stored.",
+  "  SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) from the shell wins over .env.local; .env.local fills in only what the shell",
+  "  leaves unset. SUPABASE_SECRET_KEY comes from the shell, else from .env.local.",
 ];
