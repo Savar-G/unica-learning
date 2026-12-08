@@ -29,8 +29,9 @@ export function ExchangeControls({ target, disabled, submit }: ExchangeControl) 
   };
 
   return (
-    <div className="desk-exchange" role="group" aria-label={copy.label}>
-      {!paper && <button type="button" className="desk-exchange-go" disabled={disabled || busy} onClick={() => void exchange()}>{copy.button}</button>}
+    // While the move is on its way the group is busy and the button says so; it stays disabled until the board answers.
+    <div className="desk-exchange" role="group" aria-label={copy.label} aria-busy={busy}>
+      {!paper && <button type="button" className="desk-exchange-go" disabled={disabled || busy} onClick={() => void exchange()}>{busy ? copy.busy : copy.button}</button>}
       {!shared && <button type="button" disabled={busy} onClick={() => setPaper(!paper)}>{paper ? "Use board" : "Use paper"}</button>}
       <p className={status ? undefined : "sr-only"} role="status">{announced}</p>
     </div>

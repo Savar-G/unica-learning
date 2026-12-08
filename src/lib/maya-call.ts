@@ -1430,10 +1430,12 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         get pendingExchange() {
           const saved = record.live?.text;
           if (inactive() || !saved) return undefined;
-          // The child's exchange/group move, then the related question's board (#1144): a saved batch the board never confirmed.
+          // The child's actions (add a group, share, exchange), then the related question's board (#1144): a saved batch the board never confirmed.
           const turns = checkedLessonTurns(saved.session);
-          const pending = [turns.findLast((t) => t.childAction)?.actions[0], turns.flatMap((t) => t.actions).findLast((a) => a.kind === "question")]
-            .find((action) => action && action.fate !== "shown" && !record.boardHistory?.delivery?.events.some(e => e.kind === "batch" && e.batchId === action.batchId));
+          const pending = [
+            ...turns.filter((t) => t.childAction).map((t) => t.actions[0]),
+            turns.flatMap((t) => t.actions).findLast((a) => a.kind === "question"),
+          ].find((action) => action && action.fate !== "shown" && !record.boardHistory?.delivery?.events.some(e => e.kind === "batch" && e.batchId === action.batchId));
           return pending ? batchesOf(saved.board.filter((b) => b.transactionId === pending.batchId))[0] : undefined;
         },
         get acknowledged() { return [...acknowledged]; },
@@ -1453,7 +1455,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         },
         async observeBoard(snapshot) {
           const copy = structuredClone(snapshot);
-          const childBatches = new Set(checkedLessonTurns(session.session).filter((t) => t.childAction).map((t) => t.actions[0]?.batchId));
+          const childBatches = new Set(checkedLessonTurns(session.session).filter((t) => t.childAction).map((t) => t.actions[0]?.batchId).filter(Boolean));
           const fates = snapshotFates(copy).filter((f) => f.fate === "shown" || !childBatches.has(f.batchId)).slice(-32);
           const presented = copy.events.flatMap((e) => e.kind === "presented" ? [e.batchId] : []);
           const observe = (s: TextSession) => { s.boardFates(fates); s.exchangePresented(presented); };

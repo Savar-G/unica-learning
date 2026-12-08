@@ -1,8 +1,11 @@
-// The checked exchange of a subtraction that regroups (#1144 and the teaching rebuild), and the switch to the checked
-// multiplication lesson (#1154): code's own plan for each Maya turn that trades a ten for ten ones on the board, the child's
-// regrouping steps, the optional related question, and the help each turn gave. session.ts drives it; everything here works on a Session value.
+// The checked exchange of a subtraction that regroups and of a division that shares and exchanges (#1144, #1155 and the
+// teaching rebuild), and the switch to the checked multiplication lesson (#1154): code's own plan for each Maya turn that
+// trades a ten for ten ones on the board, the child's steps, the optional related question, and the help each turn gave.
+// session.ts drives it; everything here works on a Session value.
 import type { OperationPackage } from "@/lib/question-package";
-import { EXCHANGE_OBJECT, exchangeChildWords, exchangeCommands, exchangeFacts, exchangePromptWords, exchangeWords, regroupingOffersAction, regroupingWords, sameExchangeTarget, type ExchangeAction, type ExchangeProposal, type ExchangeTarget, type ExchangeTurn, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
+import { divisionTransferPackage, divisionWorkTalk, type DivisionInstruction } from "./checked-division";
+import { childDivisionPlan, divisionBatchSentence, divisionHelp, divisionLessonPlan, divisionSharedBefore, divisionTransferFor, divisionTurnCommands, divisionTurnWords, divisionWaitingForBoard, matchesDivisionInstruction, type DivisionSessionDeps } from "./checked-division-session";
+import { EXCHANGE_OBJECT, exchangeChildWords, exchangeCommands, exchangeFacts, exchangePromptWords, exchangeWords, regroupingOffersAction, regroupingWords, sameExchangeTarget, type ExchangeAction, type ExchangeProposal, type ExchangeTarget, type ExchangeTurn, type LessonInstruction, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
 import { multiplyTransferPackage, type MultiplyProposal } from "./checked-multiply";
 import { childMultiplyTarget, multiplyAssistance, multiplyProposalOf, multiplyTransferOutcome, multiplyWaitingForBoard, planMultiplyChildAction, planMultiplyTurn } from "./multiply-lesson";
 import { multiplyDelivery, multiplyKeepsProblem } from "./multiply-session";
@@ -49,19 +52,45 @@ export function sessionScopeReason(s: Session, original: OperationPackage, text:
   const { operation } = pkg;
   if (reason === "changed_problem" && s.checkedExchange?.progression && operation.kind === "subtract" &&
     regroupingReversal(text, ...operation.operands)) return null;
+  if (reason === "changed_problem" && s.checkedExchange?.kind === "divide" && operation.kind === "divide" &&
+    divisionWorkTalk(wholeTurn(text), text, ...operation.operands, plainNumber, saysGuess)) return null;
   return reason === "changed_problem" && multiplyKeepsProblem(s.checkedMultiply, pkg, text) ? null : reason;
 }
 
-export function matchesRegroupingInstruction(value: unknown, expected: RegroupingInstruction | undefined): boolean {
+export function matchesRegroupingInstruction(value: unknown, expected: LessonInstruction | undefined): boolean {
   if (!expected) return value === undefined;
-  return isObject(value) && value.step === expected.step && value.usePlaceValueTerms === expected.usePlaceValueTerms &&
-    value.subtrahend === expected.subtrahend && JSON.stringify(value.transfer) === JSON.stringify(expected.transfer);
+  if (expected.step.startsWith("div_") || "fromShare" in expected || "offerAction" in expected) {
+    return matchesDivisionInstruction(value, expected as DivisionInstruction);
+  }
+  const sub = expected as RegroupingInstruction;
+  return isObject(value) && value.step === sub.step && value.usePlaceValueTerms === sub.usePlaceValueTerms &&
+    value.subtrahend === sub.subtrahend && JSON.stringify(value.transfer) === JSON.stringify(sub.transfer);
+}
+
+function divisionDeps(s: Session): DivisionSessionDeps {
+  return {
+    tutorTeachingNow: () => tutorTeachingNow(s),
+    hasTranscriptAlternatives: () => hasTranscriptAlternatives(s),
+    closingAtMs: limitsOf(s).closingAtMs,
+    // #1155 review: board values are visible text. Check them with the planned speech in one text check.
+    tellsAnswer: (pkg, words, texts) => tellsAnswer(s, pkg, [...words, ...texts], [], false),
+    heardAnswers: (pkgOverride, doneOverride) => heardAnswers(pkgOverride ? { ...s, package: pkgOverride, done: doneOverride ?? [], solved: null, lastResult: null, passed: [] } : s),
+    wholeTurn,
+    wholeValue,
+    plainNumber,
+    saysGuess,
+    childSaysFalse,
+    yesReply,
+    doneReply,
+    transferAssistance: () => transferAssistance(s),
+    observation: (skill, result) => regroupingObservation(s, skill, result),
+  };
 }
 
 type RegroupingChoice = { step: RegroupingInstruction["step"]; observation?: RegroupingObservation };
 
 function regroupingObservation(s: Session, skill: RegroupingObservation["skill"], result: RegroupingObservation["result"]): RegroupingObservation {
-  const turns = s.checkedExchange!.turns;
+  const turns = s.checkedExchange!.turns.filter((turn) => !turn.transfer);
   const demonstrated = turns.some((turn) => turn.support === "demonstrated");
   const hinted = turns.some((turn) => turn.support === "hinted") || s.assistance.includes("hint");
   const assistedElsewhere = s.assistance.some((kind) => kind !== "independent" && kind !== "hint");
@@ -74,7 +103,7 @@ function regroupingObservation(s: Session, skill: RegroupingObservation["skill"]
 function regroupingChoice(s: Session, previous: ExchangeTurn | undefined, top: number, bottom: number): RegroupingChoice | undefined {
   const text = s.turn!.text.trim();
   const body = wholeTurn(text);
-  const step = previous?.instruction?.step;
+  const step = previous?.instruction?.step as RegroupingInstruction["step"] | undefined;
   const count = (place: "one" | "ten") => body === null ? null :
     wholeValue(body.replace(/^(?:there (?:are|is)|i have) /, "").replace(new RegExp(` ${place}s?$`), ""));
   const stuck = REGROUPING_START.test(text) || SUBTRACTION_HELP.test(text);
@@ -88,7 +117,7 @@ function regroupingChoice(s: Session, previous: ExchangeTurn | undefined, top: n
   if (previous?.instruction && REPEAT_REGROUPING.test(text)) {
     if (step === "connect") {
       if (previous.support === "demonstrated") return { step: "connect" };
-    } else if (step !== "correct") return { step: previous.instruction.step };
+    } else if (step && step !== "correct") return { step };
   }
 
   const stepQuestion = step === "check_place" || step === "check_exchange" || step === "ones" || step === "recheck_ones" ||
@@ -141,20 +170,35 @@ export function checkedExchangeProposal(s: Session, afterFailure = false): Excha
   }
   const plan = checkedExchangePlan(s, afterFailure);
   if (!plan) return null;
-  return { checkedExchange: 1, value: plan.facts.value, example: plan.facts.example, show: leadsWithBoard(plan), ...(plan.prompt ? { prompt: true } : {}), ...(plan.instruction ? { instruction: plan.instruction } : {}), ...(afterFailure ? { afterFailure: true } : {}) };
+  const shared = plan.facts.divisor !== undefined && divisionSharedBefore(s.checkedExchange!.turns);
+  return {
+    checkedExchange: 1,
+    value: plan.facts.value,
+    ...(plan.facts.divisor !== undefined ? { divisor: plan.facts.divisor } : {}),
+    example: plan.facts.example,
+    show: leadsWithBoard(plan),
+    ...(shared ? { shared: true as const } : {}),
+    ...(plan.prompt ? { prompt: true } : {}),
+    ...(plan.instruction ? { instruction: plan.instruction } : {}),
+    ...(afterFailure ? { afterFailure: true } : {}),
+  };
 }
 
 export function checkedExchangeWaitingForBoard(s: Session): boolean {
   if (s.checkedMultiply) return multiplyWaitingForBoard(multiplyHost(s));
   const turn = s.turn;
+  const text = turn?.text.trim() ?? "";
   return !!turn && !turn.uncertain && tutorTeachingNow(s) &&
     !!s.checkedExchange?.turns.at(-1)?.actions.some(action => !action.fate) &&
-    (CHILD_EXCHANGE_REQUEST.test(turn.text.trim()) || EXCHANGE_REQUEST.test(turn.text.trim()));
+    (s.checkedExchange?.kind === "divide"
+      ? divisionWaitingForBoard(text)
+      : (CHILD_EXCHANGE_REQUEST.test(text) || EXCHANGE_REQUEST.test(text)));
 }
 
 export function checkedExchangePlan(s: Session, afterFailure: boolean): ExchangeTurn | null {
   const lesson = s.checkedExchange;
   const pkg = s.package;
+  if (lesson?.kind === "divide") return divisionLessonPlan(s, divisionDeps(s), afterFailure);
   if (lesson?.progression && pkg?.operation.kind === "subtract" && lesson.transfer && tutorTeachingNow(s) && !s.noBoard &&
     s.turn && !s.stopRequested && s.solved !== null) {
     if (lesson.transfer.state === "started") return relatedPlan(s);
@@ -230,6 +274,7 @@ export function childExchangePlan(s: Session, target: ExchangeTarget): ExchangeT
   if (!s.package || !offered || !sameExchangeTarget(offered, target) ||
     !s.checkedExchange!.turns.some((turn) => turn.actions.some((action) => action.batchId === target.batchId && action.fate === "shown"))) return null;
   const lesson = s.checkedExchange!;
+  if (lesson.kind === "divide") return childDivisionPlan(s, divisionDeps(s), target, offered);
   const previous = lesson.turns.at(-1)!;
   const facts = previous.facts;
   const operation = s.package.operation;
@@ -258,7 +303,19 @@ export function childExchangeProposal(s: Session, target: ExchangeTarget, at: nu
     return plan ? multiplyProposalOf(plan) : null;
   }
   const plan = childExchangePlan(s, target);
-  return plan ? { checkedExchange: 1, value: plan.facts.value, example: plan.facts.example, show: false, childAction: plan.childAction, ...(plan.instruction ? { instruction: plan.instruction } : {}) } : null;
+  if (!plan) return null;
+  const shared = plan.facts.divisor !== undefined && divisionSharedBefore(s.checkedExchange!.turns);
+  return {
+    checkedExchange: 1,
+    value: plan.facts.value,
+    ...(plan.facts.divisor !== undefined ? { divisor: plan.facts.divisor } : {}),
+    example: plan.facts.example,
+    show: false,
+    ...(shared ? { shared: true as const } : {}),
+    ...(plan.prompt ? { prompt: true } : {}),
+    childAction: plan.childAction,
+    ...(plan.instruction ? { instruction: plan.instruction } : {}),
+  };
 }
 
 /** The turn first shows a board: the exchange blocks, or the related question (#1144). */
@@ -266,22 +323,26 @@ export const leadsWithBoard = (plan: ExchangeTurn) => plan.actions[0]?.kind === 
 
 export function deliverExchange(s: Session, plan: ExchangeTurn, effects: Effect[]): StepResult {
   const show = leadsWithBoard(plan);
-  const words = regroupingWords(plan.facts, plan.instruction, show) ??
-    (plan.prompt ? exchangePromptWords(plan.facts, show) : plan.childAction ? exchangeChildWords(plan.facts) : exchangeWords(plan.facts, show));
+  const lesson = s.checkedExchange!;
+  const isDiv = lesson.kind === "divide";
+  const words = isDiv
+    ? divisionTurnWords(plan, show, divisionSharedBefore(lesson.turns))
+    : (regroupingWords(plan.facts, plan.instruction, show) ??
+      (plan.prompt ? exchangePromptWords(plan.facts, show) : plan.childAction ? exchangeChildWords(plan.facts) : exchangeWords(plan.facts, show)));
   const text = words.join(" ");
   const step = plan.instruction?.step;
-  const lesson = s.checkedExchange!;
-  if (step === "correct" || step === "offer") {
+  if (step === "correct" || step === "div_correct" || step === "offer") {
     s.solved = "child";
     s.lastResult = "right";
   }
-  if (step === "offer") lesson.transfer = { operands: transferFor(s)!, state: "offered", done: [] };
+  if (step === "offer") lesson.transfer = { operands: (isDiv ? divisionTransferFor(s, divisionDeps(s)) : transferFor(s))!, state: "offered", done: [] };
   if (step === "decline" && lesson.transfer!.state === "offered") lesson.transfer!.state = "declined";
   if (step === "transfer") Object.assign(lesson.transfer!, { state: "started", startedAt: s.now!, eventKey: transferEventKey(s.callId) });
   if (step === "transfer_correct") lesson.transfer!.state = "finished";
   const observed = plan.observation;
   if (observed?.result === "correct") {
-    const column = observed.skill === "subtract_ones" ? "ones" : observed.skill === "subtract_tens" ? "tens" : null;
+    const column = observed.skill === "subtract_ones" || observed.skill === "share_ones" ? "ones"
+      : observed.skill === "subtract_tens" || observed.skill === "share_tens" || observed.skill === "perform_share" ? "tens" : null;
     const done = plan.transfer ? lesson.transfer!.done : s.done;
     if (column && !done.includes(column)) done.push(column);
   }
@@ -301,12 +362,16 @@ export function deliverExchange(s: Session, plan: ExchangeTurn, effects: Effect[
     return { session: s, effects, refusal: null };
   }
   for (const [index, action] of plan.actions.entries()) {
-    const sentence = action.kind === "show" && plan.instruction?.step === "reversal" ? 2 : index;
+    const sentence = isDiv
+      ? divisionBatchSentence(action.kind, index, plan)
+      : (action.kind === "show" && plan.instruction?.step === "reversal" ? 2 : index);
     effects.push({
       kind: "board", sentence,
       batch: {
         transactionId: action.batchId,
-        commands: action.kind === "question" ? transferBoard(lesson.transfer!.operands) : exchangeCommands(action.kind, plan.facts),
+        commands: isDiv
+          ? divisionTurnCommands(action.kind, plan, lesson.transfer?.operands)
+          : (action.kind === "question" ? transferBoard(lesson.transfer!.operands) : exchangeCommands(action.kind as "show" | "exchange", plan.facts)),
         ...(action.after ? { after: [action.after] } : {}),
       },
     });
@@ -345,7 +410,7 @@ export function exchangeDelivery(session: Session, event: Extract<SessionEvent, 
 
 export function recordExchangeHelp(s: Session, kind: "hint" | "guided") {
   if (!s.assistance.includes(kind)) s.assistance.push(kind);
-  s.stuckStep ??= "ones";
+  s.stuckStep ??= s.checkedExchange?.kind === "divide" ? "tens" : "ones";
 }
 
 export function recordRegroupingSupport(s: Session, turn: ExchangeTurn, support: "hinted" | "demonstrated") {
@@ -365,6 +430,7 @@ export function recordRegroupingSupport(s: Session, turn: ExchangeTurn, support:
 }
 
 function regroupingHelp(turn: ExchangeTurn): ExchangeTurn["support"] {
+  if (turn.facts.divisor !== undefined) return divisionHelp(turn);
   const step = turn.instruction?.step;
   if (turn.transfer && (step === "check_exchange" || step === "combine")) return "hinted";
   if (step === "connect" || (!step && !turn.prompt)) return "demonstrated";
@@ -403,7 +469,10 @@ export function transferNow(s: Session): OperationPackage | null {
   const mTransfer = s.checkedMultiply?.transfer;
   if (mTransfer?.state === "started" && s.package) return multiplyTransferPackage(s.package, mTransfer.operands);
   const transfer = s.checkedExchange?.transfer;
-  return transfer?.state === "started" && s.package ? transferPackage(s.package, transfer.operands) : null;
+  if (transfer?.state !== "started" || !s.package) return null;
+  return s.package.operation.kind === "divide"
+    ? divisionTransferPackage(s.package, transfer.operands)
+    : transferPackage(s.package, transfer.operands);
 }
 
 /** #1144: the related question Maya may offer now: time is left before closing and nothing said gives its answer away. */
@@ -515,7 +584,8 @@ export function transferOutcome(s: Session): Pick<Outcome, "transfer"> {
   if (s.checkedMultiply?.transfer) return multiplyTransferOutcome(s.checkedMultiply);
   const transfer = s.checkedExchange?.transfer;
   if (transfer?.state !== "started" && transfer?.state !== "finished") return {};
-  const solved = s.checkedExchange!.turns.find((turn) => turn.transfer && turn.observation?.skill === "difference" && turn.observation.result === "correct");
+  const solved = s.checkedExchange!.turns.find((turn) => turn.transfer &&
+    (turn.observation?.skill === "difference" || turn.observation?.skill === "quotient") && turn.observation.result === "correct");
   return { transfer: { result: solved ? "right" : "unfinished", assistance: solved?.observation?.assistance ?? transferAssistance(s) } };
 }
 
