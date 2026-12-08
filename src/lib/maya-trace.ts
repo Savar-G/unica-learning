@@ -1,6 +1,7 @@
 import { SCOPE_REASONS } from "@/lib/maya/scope";
 import { checkDivisionOutput, divisionOutputBoards } from "@/lib/maya/checked-division";
-import { exchangeChildWords, exchangeFacts, exchangePromptWords, exchangeWords, readExchangeTarget, regroupingWords, type CheckedExchangeLesson } from "@/lib/maya/checked-exchange";
+import { readExchangeTarget, type CheckedExchangeLesson } from "@/lib/maya/checked-exchange";
+import { checkedExchangeOutput } from "@/lib/maya-trace-exchange";
 // Maya's trace format (#322, spec #297): one versioned record of one Maya session, written by every session (the text
 // adapter now, the voice agent #326, the test bench #323 and the admin demo #324 later). It records the model and
 // prompt version, the question package hash, every turn with each proposal, its refusal and repair and the final
@@ -537,25 +538,6 @@ function checkOrder(attempts: Record<string, unknown>[], path: string) {
   need(["controller", "fallback", "model", "model,repair", "model,fallback", "model,repair,fallback"].includes(sources), path, `model, then at most one repair, then at most one fallback (got ${sources})`);
   attempts.slice(0, -1).forEach((a, i) => need(!accepted(a), `${path}[${i}]`, "refused or failed, because an attempt follows it"));
   if (attempts[1]?.source === "repair") need(attempts[0].refusal !== null, `${path}[1]`, "a repair only after a refusal, not after a model error");
-}
-
-function checkedExchangeOutput(proposal: unknown, output: unknown): boolean {
-  if (!isObject(proposal) || proposal.checkedExchange !== 1 || typeof proposal.value !== "number" ||
-    typeof proposal.example !== "boolean" || typeof proposal.show !== "boolean" || !isObject(output)) return false;
-  if (proposal.divisor !== undefined) return checkDivisionOutput(proposal, output, readExchangeTarget);
-  const facts = exchangeFacts(proposal.value, proposal.example);
-  if (!facts || !Array.isArray(output.say) || output.say.length !== 1 || !Array.isArray(output.board)) return false;
-  // #1144: a declined offer and a finished related question close the call; the related question's start shows it.
-  const step = isObject(proposal.instruction) ? proposal.instruction.step : undefined;
-  if (output.act !== (step === "decline" || step === "transfer_correct" ? "close" : "guide")) return false;
-  if (proposal.instruction !== undefined) {
-    const words = regroupingWords(facts, proposal.instruction, proposal.show);
-    return !!words && output.say[0] === words.join(" ") &&
-      output.board.length === Number(proposal.show || readExchangeTarget(proposal.childAction) !== null);
-  }
-  if (proposal.prompt === true) return output.say[0] === exchangePromptWords(facts, proposal.show).join(" ") && output.board.length === Number(proposal.show);
-  if (readExchangeTarget(proposal.childAction)) return !proposal.show && output.say[0] === exchangeChildWords(facts).join(" ") && output.board.length === 1;
-  return output.say[0] === exchangeWords(facts, proposal.show).join(" ") && output.board.length === (proposal.show ? 2 : 1);
 }
 
 function checkTurn(t: unknown, path: string, version: number): Record<string, unknown> {
