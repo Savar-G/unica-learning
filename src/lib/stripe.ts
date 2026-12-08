@@ -266,7 +266,7 @@ async function planCard(s: Stripe, customer: string, excluded: ReadonlySet<strin
  * finds. A card update during the start is corrected right after it and, for a late creation, by the webhook or the sweep. When that
  * last step fails the plan has still started, so the answer says so.
  */
-export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string; excludedMethods?: readonly string[]; acceptance?: { id: string; paymentMethod: string } }, now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral): Promise<StartPlanOutcome> {
+export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string; excludedMethods?: readonly string[]; recoverOnly?: boolean; acceptance?: { id: string; paymentMethod: string } }, now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral): Promise<StartPlanOutcome> {
   const purpose = p.purpose ?? "initial";
   if (purpose === "initial" && p.deliveryConfirmed !== true) return { ok: false, error: "not_delivered" };
   if (!rows) throw new Error("No card rows");
@@ -297,6 +297,8 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
       return { ok: false, error: step.step };
   }
 
+  // A refused billing decision permits matching-key recovery above, but no new Stripe create.
+  if (p.recoverOnly) return { ok: false, error: "unconfirmed" };
   // No repeat path grants a second free month, including legacy plans without a local start record.
   if (purpose === "initial" && (current.length > 0 || row?.planStart?.state === "started" || row?.planStart?.state === "other")) return { ok: false, error: "restart_required" };
   if (purpose === "restart" && !current.some((plan) => !planNotOver(plan.status))) return { ok: false, error: "not_ended" };
@@ -315,7 +317,7 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
     const key = acceptance ? `report-plan-${acceptance.id}-${step.generation}` : `start-plan-${p.cardSetup}-${randomUUID()}`;
     held = await rows.admitPlanStart(p.cardSetup, step.generation, key, card, { purpose, monthlyCents: terms.monthlyCents, revision: p.restartRevision });
   } catch (e) {
-    if (e instanceof Error && /family_start_pending|report_checkout_payment_method_changed/.test(e.message)) return { ok: false, error: "unconfirmed" };
+    if (e instanceof Error && /family_start_pending|report_checkout_payment_method_changed|report_checkout_acceptance_required/.test(e.message)) return { ok: false, error: "unconfirmed" };
     throw e;
   }
   if (held.state === "started" || held.state === "other") {

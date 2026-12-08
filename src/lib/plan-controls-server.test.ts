@@ -18,7 +18,7 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[] } =
  let price=99,generation=0,state="none",revision="",blocked=false,cancelled=false;
  const pauses: unknown[] = [];
  const holds = new Set<string>();
- let loseCreate=false, failRead=false, startKey="", startCard="pm", firstCharge: string | null = null;
+ let loseCreate=false, failRead=false, billingRefused=false, startKey="", startCard="pm", firstCharge: string | null = null;
  const providerWrites:URLSearchParams[]=[],rpcs:{name:string;body:Record<string,unknown>}[]=[];
  const items={data:[{current_period_end:1_900_000_000,price:{unit_amount:7999}}]};
  const plans:Record<string,unknown>[]=[{id:"old",status:"canceled",customer:"cus",metadata:{},cancel_at_period_end:false,created:1,ended_at:1_700_000_000,items}];
@@ -37,7 +37,7 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[] } =
   const u=new URL(String(input)),name=u.pathname.split('/').at(-1)!,body=JSON.parse(String(init?.body??'{}'));
   if(u.pathname.includes('/rpc/')){
    rpcs.push({name,body});
-   if(name==='report_checkout_billing')return Response.json({status:'legacy',excludedMethods});
+   if(name==='report_checkout_billing')return Response.json(billingRefused ? {status:'refused'} : {status:'legacy',excludedMethods});
    if(name==='family_plan_price')return Response.json(Math.min(Number(body.p_agreed_cents),7999));
    if(name==='take_plan_read_order')return Response.json(++takes);
    if(name==='save_child_plan_state'){if(saveFails)return Response.json({message:'database down'},{status:500});planRow={kind:body.p_kind,event_at:body.p_event_at,event_id:body.p_event_id};return Response.json('stored');}
@@ -62,7 +62,7 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[] } =
   throw Error('Unexpected database read '+u.pathname);
  }}});
  f.db=db;f.client=client;
- return {db,client,pauses,holds,providerWrites,rpcs,plans,firstCharge:(at:string)=>{firstCharge=at;},startState:()=>state, startKey:()=>startKey,planState:()=>planRow,subscriptionReads:()=>subscriptionReads,failSave:()=>{saveFails=true;},saveWorks:()=>{saveFails=false;},loseCreate:()=>{loseCreate=true;},failRead:()=>{failRead=true;},cancel:()=>{cancelled=true;},price:(p:number)=>{price=p;},revision:(r:string)=>{revision=r;},block:()=>{blocked=true;},end:()=>{plans[1].status='canceled';}};
+ return {db,client,pauses,holds,providerWrites,rpcs,plans,firstCharge:(at:string)=>{firstCharge=at;},startState:()=>state, startKey:()=>startKey,planState:()=>planRow,subscriptionReads:()=>subscriptionReads,failSave:()=>{saveFails=true;},saveWorks:()=>{saveFails=false;},loseCreate:()=>{loseCreate=true;},failRead:()=>{failRead=true;},refuseBilling:()=>{billingRefused=true;},cancel:()=>{cancelled=true;},price:(p:number)=>{price=p;},revision:(r:string)=>{revision=r;},block:()=>{blocked=true;},end:()=>{plans[1].status='canceled';}};
 }
 beforeEach(()=>vi.restoreAllMocks());
 it("reads the saved price and owner, starts without a trial and releases only the route hold",async()=>{
@@ -100,6 +100,35 @@ it("keeps an open restart pinned and recovers its matching subscription when its
   expect(b.startState()).toBe("open");
   expect(b.startKey()).toBe(key);
 
+  b.plans.push({ ...b.plans[0], id: "new", status: "active", default_payment_method: "pm", metadata: { start_key: key } });
+  expect(await restartFamilyPlan("parent", card)).toMatchObject({ ok: true, state: "started" });
+  expect(b.providerWrites).toHaveLength(1);
+  expect(b.rpcs.filter(rpc => rpc.name === "admit_family_plan_start")).toHaveLength(1);
+});
+
+it("returns a refusal before admitting a new paid restart without final report acceptance", async () => {
+  const b = fixture();
+  const quote = await restartFamilyPlan("parent", card);
+  if (!quote.ok || !("token" in quote)) throw Error("missing quote");
+  b.refuseBilling();
+
+  expect(await restartFamilyPlan("parent", card, quote.token)).toEqual({ ok: false, error: "pending" });
+  expect(b.rpcs.some(rpc => rpc.name === "admit_family_plan_start")).toBe(false);
+  expect(b.providerWrites).toHaveLength(0);
+  expect(b.holds.size).toBe(0);
+});
+
+it("recovers a matching open restart after report billing is refused without resending a create", async () => {
+  const b = fixture();
+  const quote = await restartFamilyPlan("parent", card);
+  if (!quote.ok || !("token" in quote)) throw Error("missing quote");
+  b.loseCreate();
+  expect(await restartFamilyPlan("parent", card, quote.token)).toEqual({ ok: false, error: "unconfirmed" });
+
+  const key = b.startKey();
+  b.refuseBilling();
+  expect(await restartFamilyPlan("parent", card)).toEqual({ ok: false, error: "unconfirmed" });
+  expect(b.startState()).toBe("open");
   b.plans.push({ ...b.plans[0], id: "new", status: "active", default_payment_method: "pm", metadata: { start_key: key } });
   expect(await restartFamilyPlan("parent", card)).toMatchObject({ ok: true, state: "started" });
   expect(b.providerWrites).toHaveLength(1);

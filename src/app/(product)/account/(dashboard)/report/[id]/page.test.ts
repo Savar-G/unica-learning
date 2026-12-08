@@ -944,6 +944,24 @@ describe("a v2 attempt id", () => {
     expect(planPage).toContain("This report does not offer a plan right now.");
   });
 
+  it("opens the newer report when the redesigned landing page receives a Checkout redirect", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.testAccount = true;
+    const newer = "22222222-2222-4222-8222-222222222222";
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: newer }, error: null });
+
+    await expect(v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, true))
+      .rejects.toThrow(`REDIRECT /account/report/${newer}`);
+  });
+
+  it("keeps a report-only retake on the report without opening the card step", async () => {
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "eligible" }, error: null });
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", true, false, { step: "plan" });
+
+    expect(out).not.toMatch(/Start Sam|Checking your card|Card saved/);
+    expect(checkoutRpc).not.toHaveBeenCalled();
+  });
+
   it("renders a checkout denial while the speculative offer is pending, even if the offer later rejects", async () => {
     const offer = Promise.withResolvers<Awaited<ReturnType<typeof planOffer>>>();
     planOffer.mockReturnValueOnce(offer.promise);

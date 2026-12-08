@@ -48,12 +48,9 @@ create index report_checkout_acceptance_card_idx on public.report_checkout_accep
 alter table public.report_checkout_acceptance enable row level security;
 revoke all on public.report_checkout_acceptance from public, anon, authenticated, service_role;
 
-create index assessment_v2_latest_finished_checkout on public.assessment_v2_attempts
-  (child_id, completed_at desc nulls last, id desc) where status = 'completed' and child_id is not null;
-
 -- These facts are used at the report, at acceptance, and again at book creation.
--- report_only can also mean there is already a committed start, which is reusable
--- until Workbook 1 is made. The current book/plan rows determine eligibility.
+-- The current book and plan rows determine the child's eligibility. The
+-- report-only flag is checked separately before offering or accepting Checkout.
 create function public.report_checkout_eligible(p_child uuid)
 returns boolean language sql set search_path = '' as $$
   select exists (
@@ -76,10 +73,11 @@ returns boolean language sql set search_path = '' as $$
   );
 $$;
 
-create function public.report_checkout_latest(p_child uuid)
+-- Use the existing parent/child index to restrict the sort to this child's attempts.
+create function public.report_checkout_latest(p_parent uuid, p_child uuid)
 returns public.assessment_v2_attempts language sql set search_path = '' as $$
   select a from public.assessment_v2_attempts a
-  where a.child_id = p_child and a.status = 'completed'
+  where a.parent_id = p_parent and a.child_id = p_child and a.status = 'completed'
   order by a.completed_at desc nulls last, a.id desc limit 1;
 $$;
 
@@ -119,8 +117,8 @@ declare
 begin
   select * into a from public.assessment_v2_attempts where id = p_attempt and parent_id = p_parent and status = 'completed';
   if not found then return jsonb_build_object('status', 'not_found'); end if;
-  latest := public.report_checkout_latest(a.child_id);
-  if latest.id is distinct from a.id or not public.report_checkout_placement(a)
+  latest := public.report_checkout_latest(a.parent_id, a.child_id);
+  if latest.id is distinct from a.id or a.report_only or not public.report_checkout_placement(a)
     or not public.report_checkout_eligible(a.child_id) then
     return jsonb_build_object('status', 'redirect', 'reportId', latest.id);
   end if;
@@ -219,7 +217,7 @@ begin
   if not found then return jsonb_build_object('status', 'ignored'); end if;
 
   if version = 'v2' then
-    latest := public.report_checkout_latest(c.child_id);
+    latest := public.report_checkout_latest(c.parent_id, c.child_id);
     result := jsonb_build_object('status', 'rejected', 'reportId', latest.id);
     select * into acceptance from public.report_checkout_acceptance where child_id = c.child_id and voided_at is null;
     if acceptance.session_id = p_session and c.card_saved_at is not null then
@@ -235,7 +233,7 @@ begin
     then return result; end if;
     -- UNI-360 refusals are permanent for the session. Never accept a card another
     -- completion path could already have detached. A winning session was handled above.
-    offer_available := a.id is not distinct from latest.id and public.report_checkout_placement(a)
+    offer_available := a.id is not distinct from latest.id and not a.report_only and public.report_checkout_placement(a)
       and public.report_checkout_eligible(c.child_id) and c.card_saved_at is null
       and not exists (select 1 from public.card_setup_alerts where checkout_session_id = p_session);
     if offer_available then
@@ -358,7 +356,7 @@ begin
   if new.status <> 'completed' or new.child_id is null then return new; end if;
   perform 1 from public.parents where id = new.parent_id for share;
   perform pg_advisory_xact_lock(hashtextextended('report-checkout:' || new.child_id::text, 0));
-  latest := public.report_checkout_latest(new.child_id);
+  latest := public.report_checkout_latest(new.parent_id, new.child_id);
   if not public.report_checkout_placement(latest) or not public.report_checkout_eligible(new.child_id) then
     perform public.void_report_checkout(new.child_id);
   end if;
@@ -428,7 +426,7 @@ begin
       -- A recorded v1 win can use the v2 book generator without becoming a v2 purchase.
       and (c.checkout_version is distinct from 'v1' or c.card_saved_at is null)
   ) then
-    latest := public.report_checkout_latest(new.child_id);
+    latest := public.report_checkout_latest(new.parent_id, new.child_id);
     if not public.report_checkout_placement(latest) or not public.report_checkout_eligible(new.child_id) then
       raise exception 'report_checkout_ineligible' using errcode = 'PT409';
     end if;
@@ -497,7 +495,7 @@ end $$;
 create trigger guard_report_checkout_billing before insert on public.plan_starts
 for each row execute function public.guard_report_checkout_billing();
 
-revoke all on function public.report_checkout_eligible(uuid), public.report_checkout_latest(uuid),
+revoke all on function public.report_checkout_eligible(uuid), public.report_checkout_latest(uuid, uuid),
   public.report_checkout_placement(public.assessment_v2_attempts), public.report_checkout_start(public.assessment_v2_attempts),
   public.void_report_checkout(uuid), public.void_pending_report_checkout_on_family_deletion(), public.recheck_report_checkout_after_attempt(),
   public.recheck_report_checkout_after_eligibility_change(), public.recheck_report_checkout_after_test_unmark(),
@@ -518,7 +516,7 @@ returns table(id uuid, stripe_customer_id text) language sql security definer se
   join public.parents p on p.id = c.parent_id and p.deletion_requested_at is null
   where c.card_saved_at is null and c.stripe_customer_id is not null
     and exists (select 1 from public.report_checkout_sessions s where s.card_setup_id = c.id
-      and s.version = 'v2' and s.report_key = (public.report_checkout_latest(c.child_id)).id)
+      and s.version = 'v2' and s.report_key = (public.report_checkout_latest(c.parent_id, c.child_id)).id)
   order by c.workbook_email_checked_at nulls first, c.id limit least(p_limit, 2);
 $$;
 revoke all on function public.due_report_checkouts(integer) from public, anon, authenticated;

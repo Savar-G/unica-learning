@@ -200,6 +200,23 @@ async function run() {
   assert.deepEqual(await record(retired, "retired-level", "pm_retired"), { ...ended, alerted: false });
   console.log("PASS a missing live start refuses the registered checkout and records the ended offer once");
 
+  const retake = await family();
+  const committedRetakeStart = await read("select assessment_v2_commit_start($1,'sheet1','hash1') as value", [retake.attempt]);
+  assert.equal(committedRetakeStart.outcome, "written");
+  const reportOnly = { ...retake, attempt: await completeAttempt(retake, "placed") };
+  await db.query("update assessment_v2_attempts set report_only = true where id=$1", [reportOnly.attempt]);
+  const reportOnlyResult = { status: "redirect", reportId: reportOnly.attempt };
+  assert.deepEqual(await status(retake), reportOnlyResult);
+  assert.deepEqual(await status(reportOnly), reportOnlyResult);
+  assert.deepEqual(await register(reportOnly, "report-only-retake"), reportOnlyResult);
+  // A session an older deployment registered cannot bypass the report-only decision.
+  await db.query("insert into report_checkout_sessions (session_id, card_setup_id, version, report_key) values ('report-only-retake',$1,'v2',$2)",
+    [retake.card, reportOnly.attempt]);
+  assert.deepEqual(await record(reportOnly, "report-only-retake", "pm_retake"),
+    { status: "refused", reportId: reportOnly.attempt, alerted: true, saved_before: false });
+  assert.equal(await read("select exists(select from report_checkout_acceptance where child_id=$1) as value", [retake.child]), false);
+  console.log("PASS a report-only retake stays report-only with an existing start and no workbook");
+
   const moved = await family();
   await register(moved, "moved-session");
   await db.query("update children set country = 'US', province = 'other' where id = $1", [moved.child]);

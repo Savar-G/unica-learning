@@ -165,6 +165,9 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     checkout,
     waitlistReport ? waitlistJoined(db, waitlistReport.childId) : false,
   ]);
+  if (checkoutStatus && checkoutStatus !== "failed" && checkoutStatus.status === "redirect" && checkoutStatus.reportId !== id) {
+    redirect(reportPath(checkoutStatus.reportId));
+  }
   const waitlist = waitlistReport ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined) : null;
   const checkoutFailed = checkoutStatus === "failed";
   const card = candidateCard?.next.plan && (checkoutFailed || checkoutStatus?.status !== "eligible")
@@ -212,6 +215,7 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
     const name = report.view.childName ?? "your child";
     return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
   }
+  if (report.purchase.kind === "none" && report.purchase.reason === "report-only") return null;
   const admin = adminClient();
   if (!admin) return null;
   const details = () => Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
