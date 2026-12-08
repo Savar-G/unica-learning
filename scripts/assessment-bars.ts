@@ -1,6 +1,8 @@
 // UNI-311: the Assessment v2 launch bars as a check. Runs 20,000 simulated children per cell (band, child type, seed)
-// through the real placement engine on the invented ladder, in worker threads, then the fixed answer sequences and the
-// random-child rule check, prints the report with the six stated limits, and exits 1 when any bar fails.
+// through the real placement engine on the 12-level simulation ladder, in worker threads, then the fixed answer sequences
+// and the random-child rule check, prints the report with the six stated limits, and exits 1 when any bar fails.
+// UNI-331 (A26): every level in src/lib/assessment-v2-sim/real-ladder.json runs on its real groups, tested flags and
+// builds-on links (npm run assessment:bars:export writes that file from the frozen bank); the other levels stay invented.
 // Run: npm run assessment:bars [-- --children=20000 --seeds=1,2,3,4,5 --workers=<cores> --fuzz=2000]
 import { availableParallelism } from "node:os";
 import { Worker, isMainThread, parentPort } from "node:worker_threads";

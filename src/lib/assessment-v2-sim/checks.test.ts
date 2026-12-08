@@ -1,31 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { FIXED_SEQUENCES, fixedSequenceFailures, fuzzFailures, testProblems } from "./checks";
-import { simSetup, takeTest, type Taken } from "./simulate";
+import { inventedSetup, simSetup, takeTest, type Taken } from "./simulate";
 
+const invented = inventedSetup();
 const setup = simSetup();
 
 describe("fixed answer sequences", () => {
   it("are descent, climb and climb-known-key, and all three give the UNI-305 results on the real engine", () => {
     expect(FIXED_SEQUENCES.map((s) => s.name)).toEqual(["descent", "climb", "climb-known-key"]);
-    expect(fixedSequenceFailures(setup)).toEqual([]);
+    expect(fixedSequenceFailures(invented)).toEqual([]);
   });
 
   it("fails a sequence whose result differs from what UNI-305 expects", () => {
     const climb = FIXED_SEQUENCES.find((s) => s.name === "climb")!;
     const wrong = [{ ...climb, expect: { ...climb.expect, start: "L9.t0", questions: 39 } }];
-    expect(fixedSequenceFailures(setup, wrong)).toEqual(["climb: start L10.t0, expected L9.t0", "climb: questions 40, expected 39"]);
+    expect(fixedSequenceFailures(invented, wrong)).toEqual(["climb: start L10.t0, expected L9.t0", "climb: questions 40, expected 39"]);
   });
 });
 
 describe("random-child rule check", () => {
-  it("finds no broken rule on the real engine", () => {
+  it("finds no broken rule on the real engine, on the launch ladder", () => {
     expect(fuzzFailures(setup, 60, 7)).toEqual([]);
   });
 
-  const honest = (): Taken => takeTest(setup, 6, 1, (t) => t < 100);
+  const honest = (): Taken => takeTest(invented, 6, 1, (t) => t < 100);
 
   it("passes an honest test", () => {
-    expect(testProblems(honest(), setup)).toEqual([]);
+    expect(testProblems(honest(), invented)).toEqual([]);
   });
 
   it.each<[string, (taken: Taken) => Taken, RegExp]>([
@@ -45,6 +46,6 @@ describe("random-child rule check", () => {
     ["an early sign without a step-2 or step-3 stop", (t) => ({ ...t, result: { ...t.result, status: "early-sign", cutStep: null } }), /early sign/],
     ["a Clear with a start topic", (t) => ({ ...t, result: { ...t.result, status: "clear" } }), /Clear/],
   ])("flags %s", (_name, doctor, problem) => {
-    expect(testProblems(doctor(honest()), setup).join("\n")).toMatch(problem);
+    expect(testProblems(doctor(honest()), invented).join("\n")).toMatch(problem);
   });
 });
