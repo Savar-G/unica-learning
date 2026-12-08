@@ -1,0 +1,409 @@
+{
+  "kind": "level_worked_examples",
+  "unicaLevel": "3",
+  "examples": [
+    {
+      "id": "3-6.1",
+      "topic": 6,
+      "step": "arith mul 2x1 vertical carries=ones_to_tens",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-6.2",
+      "topic": 6,
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-6.3",
+      "topic": 6,
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-7.1",
+      "topic": 7,
+      "step": "arith mul 2x1 vertical",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-7.2",
+      "topic": 7,
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-7.3",
+      "topic": 7,
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-7.4",
+      "topic": 7,
+      "step": "arith mul 2x1 vertical carries=ones_to_tens",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-8.1",
+      "topic": 8,
+      "step": "arith mul 2x1 vertical",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-8.2",
+      "topic": 8,
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-8.3",
+      "topic": 8,
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-8.4",
+      "topic": 8,
+      "step": "arith mul 2x1 vertical carries=ones_to_tens",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-9.1",
+      "topic": 9,
+      "step": "arith mul 2x1 vertical",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-9.2",
+      "topic": 9,
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-9.3",
+      "topic": 9,
+      "step": "arith mul 2x1 vertical carries=ones_to_tens",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-9.4",
+      "topic": 9,
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-9.5",
+      "topic": 9,
+      "step": "word mul 2x1 horizontal carries=tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-9.6",
+      "topic": 9,
+      "step": "word mul 2x1 horizontal carries=ones_to_tens",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-9.7",
+      "topic": 9,
+      "step": "word mul 2x1 horizontal carries=ones_to_tens+tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-10.1",
+      "topic": 10,
+      "step": "arith mul 2x1 vertical",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-10.2",
+      "topic": 10,
+      "step": "arith mul 2x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-10.3",
+      "topic": 10,
+      "step": "arith mul 2x1 horizontal",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-10.4",
+      "topic": 10,
+      "step": "arith mul 2x1 vertical carries=tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-10.5",
+      "topic": 10,
+      "step": "arith mul 2x1 horizontal carries=tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-10.6",
+      "topic": 10,
+      "step": "arith mul 2x1 horizontal carries=ones_to_tens+tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-11.1",
+      "topic": 11,
+      "step": "arith mul 3x1 vertical carries=ones_to_tens",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-11.2",
+      "topic": 11,
+      "step": "arith mul 3x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-11.3",
+      "topic": 11,
+      "step": "arith mul 3x1 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-11.4",
+      "topic": 11,
+      "step": "arith mul 4x1 vertical carries=ones_to_tens+tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-11.5",
+      "topic": 11,
+      "step": "arith mul 4x1 vertical carries=hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-11.6",
+      "topic": 11,
+      "step": "arith mul 4x1 vertical carries=higher_place_carry+hundreds_to_thousands+ones_to_tens+tens_to_hundreds",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-12.1",
+      "topic": 12,
+      "step": "missing mul 1x_=1 horizontal",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-12.2",
+      "topic": 12,
+      "step": "missing mul 1x_=2 horizontal carries=ones_to_tens",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-12.3",
+      "topic": 12,
+      "step": "linked horizontal [missing mul 1x_=1 horizontal | arith div 1x1 horizontal remainder=no]",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-12.4",
+      "topic": 12,
+      "step": "linked horizontal [missing mul 1x_=2 horizontal carries=ones_to_tens | arith div 2x1 horizontal remainder=no]",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-12.5",
+      "topic": 12,
+      "step": "arith div 1x1 horizontal remainder=no",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-12.6",
+      "topic": 12,
+      "step": "arith div 2x1 horizontal remainder=no",
+      "approvedOn": "2026-11-30"
+    },
+    {
+      "id": "3-11.7",
+      "topic": 11,
+      "step": "arith mul 3x1 vertical",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-13.1",
+      "topic": 13,
+      "step": "arith div 1x1 horizontal remainder=no",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-13.2",
+      "topic": 13,
+      "step": "arith div 1x1 horizontal remainder=yes",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-13.3",
+      "topic": 13,
+      "step": "arith div 2x1 horizontal remainder=no",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-13.4",
+      "topic": 13,
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-14.1",
+      "topic": 14,
+      "step": "arith div 1x1 horizontal remainder=no",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-14.2",
+      "topic": 14,
+      "step": "arith div 1x1 horizontal remainder=yes",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-14.3",
+      "topic": 14,
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-14.4",
+      "topic": 14,
+      "step": "arith div 2x1 horizontal remainder=no",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-15.1",
+      "topic": 15,
+      "step": "arith div 2x1 horizontal remainder=no",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-15.2",
+      "topic": 15,
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-16.1",
+      "topic": 16,
+      "step": "arith div 2x1 horizontal remainder=yes",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-16.2",
+      "topic": 16,
+      "step": "arith div 2x1 horizontal remainder=no",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-17.1",
+      "topic": 17,
+      "step": "arith div 2x1 bracket remainder=no",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-18.1",
+      "topic": 18,
+      "step": "arith div 2x1 bracket remainder=no",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-18.2",
+      "topic": 18,
+      "step": "arith div 2x1 bracket remainder=yes",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-19.1",
+      "topic": 19,
+      "step": "arith div 3x1 bracket remainder=no",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-20.1",
+      "topic": 20,
+      "step": "arith div 3x1 bracket remainder=no",
+      "approvedOn": "2026-12-05"
+    },
+    {
+      "id": "3-20.2",
+      "topic": 20,
+      "step": "arith div 3x1 bracket remainder=yes",
+      "approvedOn": "2026-12-05"
+    }
+  ],
+  "priorReviewSkip": {
+    "confirmedOn": "2026-11-30",
+    "steps": [
+      {
+        "topic": 1,
+        "step": "arith add 1x1 horizontal"
+      },
+      {
+        "topic": 1,
+        "step": "arith add 1x1 horizontal carries=ones_to_tens"
+      },
+      {
+        "topic": 1,
+        "step": "arith add 2x1 vertical"
+      },
+      {
+        "topic": 1,
+        "step": "arith add 2x1 vertical carries=ones_to_tens"
+      },
+      {
+        "topic": 1,
+        "step": "arith sub 3x2 vertical"
+      },
+      {
+        "topic": 1,
+        "step": "arith sub 3x2 vertical borrows=hundreds_to_tens"
+      },
+      {
+        "topic": 1,
+        "step": "arith sub 3x2 vertical borrows=hundreds_to_tens+tens_to_ones"
+      },
+      {
+        "topic": 2,
+        "step": "arith add 1x1x1 horizontal"
+      },
+      {
+        "topic": 2,
+        "step": "arith add 1x1x1x1x1 horizontal carries=ones_to_tens"
+      },
+      {
+        "topic": 2,
+        "step": "arith add 1x1 horizontal"
+      },
+      {
+        "topic": 2,
+        "step": "arith add 1x1x1x1 horizontal"
+      },
+      {
+        "topic": 3,
+        "step": "arith add 1x1 horizontal"
+      },
+      {
+        "topic": 3,
+        "step": "arith add 1x1x1 horizontal carries=ones_to_tens"
+      },
+      {
+        "topic": 3,
+        "step": "arith add 1x1x1x1 horizontal carries=ones_to_tens"
+      },
+      {
+        "topic": 3,
+        "step": "arith add 1x1x1x1x1 horizontal carries=ones_to_tens"
+      },
+      {
+        "topic": 3,
+        "step": "arith add 1x1 horizontal carries=ones_to_tens"
+      },
+      {
+        "topic": 4,
+        "step": "chain step 6 horizontal"
+      }
+    ]
+  }
+}

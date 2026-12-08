@@ -1,0 +1,219 @@
+{
+  "unicaLevel": "12",
+  "forms": [
+    {
+      "topics": [
+        "12-1"
+      ],
+      "form": "Symbolic equations and expressions",
+      "answerKinds": "Exact value or equivalent log expression",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-2"
+      ],
+      "form": "Logarithmic graph with axes and asymptote",
+      "answerKinds": "Graph and domain or intersection",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-3"
+      ],
+      "form": "Domain-sensitive equations and inequalities",
+      "answerKinds": "Exact solutions or interval sets",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-4"
+      ],
+      "form": "Piecewise expressions and coordinate graphs",
+      "answerKinds": "Exact value, piecewise rule or intersections",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-5"
+      ],
+      "form": "Limit and derivative working",
+      "answerKinds": "Exact limit, derivative expression or point rate",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-6"
+      ],
+      "form": "Tangent equations and coordinate graphs",
+      "answerKinds": "Slope, contact point and line equation",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-7"
+      ],
+      "form": "Sign chart and polynomial sketch",
+      "answerKinds": "Intervals, stationary coordinates and graph",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-8"
+      ],
+      "form": "Parameterized derivatives and sign charts",
+      "answerKinds": "Exact parameter cases and stationary coordinates",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-9"
+      ],
+      "form": "Closed-interval candidate table",
+      "answerKinds": "Extreme values, attaining inputs or feasible settings",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-10"
+      ],
+      "form": "Moving-interval comparison and piecewise graph",
+      "answerKinds": "Parameter intervals and piecewise values",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-11"
+      ],
+      "form": "Curve intersections and inequality reasoning",
+      "answerKinds": "Root count, exact parameter interval or bound with justification",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-12"
+      ],
+      "form": "Polynomial antiderivative and initial value",
+      "answerKinds": "Expression with constant or unique polynomial",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-13"
+      ],
+      "form": "Definite integral with bounds and evaluation lines",
+      "answerKinds": "Exact signed value or unknown coefficient",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-14"
+      ],
+      "form": "Accumulation expressions and derivative working",
+      "answerKinds": "Integrand, bound or extremum with exact value",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-15"
+      ],
+      "form": "Bounded region with graph and integral setup",
+      "answerKinds": "Exact nonnegative area and intersection points",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-16"
+      ],
+      "form": "Parameterized region and area equation",
+      "answerKinds": "Exact parameter, area or optimizing input",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-17"
+      ],
+      "form": "Cross-sectional diagram and volume integral",
+      "answerKinds": "Exact cubic-unit volume or cut location",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-18"
+      ],
+      "form": "Position, velocity and signed interval work",
+      "answerKinds": "Time, position, displacement or distance with units",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-19"
+      ],
+      "form": "Polynomial coefficients with stated constraints",
+      "answerKinds": "Exact coefficients or fitted functions with a check",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-20"
+      ],
+      "form": "Contact geometry and constrained area optimization",
+      "answerKinds": "Contact points, exact area function and global optimizer",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-1",
+        "12-2",
+        "12-3",
+        "12-4",
+        "12-5",
+        "12-6",
+        "12-7",
+        "12-8",
+        "12-9",
+        "12-10",
+        "12-11",
+        "12-12",
+        "12-13",
+        "12-14",
+        "12-15",
+        "12-16",
+        "12-17",
+        "12-18",
+        "12-19",
+        "12-20"
+      ],
+      "form": "Printed worked opener with aligned symbolic steps",
+      "answerKinds": "Worked solution and practice answer areas",
+      "status": "missing"
+    },
+    {
+      "topics": [
+        "12-1",
+        "12-2",
+        "12-3",
+        "12-4",
+        "12-5",
+        "12-6",
+        "12-7",
+        "12-8",
+        "12-9",
+        "12-10",
+        "12-11",
+        "12-12",
+        "12-13",
+        "12-14",
+        "12-15",
+        "12-16",
+        "12-17",
+        "12-18",
+        "12-19",
+        "12-20"
+      ],
+      "form": "Same-topic stories using the symbolic and graphical forms above",
+      "answerKinds": "Structured result with units or interpretation where applicable",
+      "status": "missing"
+    }
+  ]
+}

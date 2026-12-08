@@ -1,3 +1,5 @@
+import { signupPauseAt, signupPauseCutoff } from "@/lib/signup-pause-server";
+import { savedSignupPromoCode, type SignupPromoCode } from "@/lib/signup-promo";
 import { formatCalendarDate, formatInZone, localDay, PACIFIC_ZONE } from "@/lib/family-time";
 import { familyPlanWords } from "@/lib/family-plan-words";
 // The admin dashboard and activity log (D-099) in plain data: every family with its stage, the KPIs of a date range,
@@ -13,6 +15,7 @@ import type { WorkbookEmailKind, WorkbookEmailStatus } from "@/lib/workbook-emai
 import type { DeliveryType } from "@/lib/resend-webhook";
 import { DELIVERY_STATUS, logDeliveryState, reportAlertState, reportEmailState, type DeliveryState } from "@/lib/delivery-state";
 import { PLAN_REMINDER_ADMIN } from "@/lib/plan-reminder";
+import { signupSourceLabel } from "@/lib/visit-source";
 
 // Rows, as admin-store reads them
 
@@ -144,10 +147,7 @@ export function monthlyAmount(s: RawSubscription): number {
 
 /** The workbook emails' kinds in the admin's lists. A plan start row of public.workbook_emails is the kind "plan_start". */
 export type WorkbookListKind = "workbook_welcome" | "workbook_ready" | "workbook_dispatch";
-/**
- * Every email kind the admin shows: each kind of email log row, the two emails kept on the report row, each kind of the
- * send log (src/lib/email-send-kinds.ts) and the workbook emails.
- */
+/** Every email kind the admin shows: email log kinds, the two report-row emails, send log kinds and workbook emails. */
 export type EmailKind = LogKind | "report" | "alert" | SendKind | WorkbookListKind;
 export interface EmailKindInfo { kind: EmailKind; label: string; subject: string; to: string; trigger: string }
 /**
@@ -179,6 +179,8 @@ const EMAIL_KIND_INFO: { readonly [K in EmailKind]: Omit<EmailKindInfo, "kind"> 
   scan_link: { label: "Scan pages link", subject: "Take pictures of {child}'s workbook pages", to: "Parent", trigger: "Parent pressed \"Email me the link\" on Scan pages" },
   plan_start: { label: "Plan start email", subject: "Welcome to Unica Learning: how {child}'s free month works", to: "Parent", trigger: "You started the plan after the first workbook arrived" },
   referral_reward: { label: "Referral reward email", subject: "You earned a referral reward", to: "Parent", trigger: "A family the parent referred paid its first month" },
+  assessment_v2_resume_link: { label: "Finish-later test link", subject: "Finish the math test later", to: "Parent", trigger: "A visitor pressed \"Email me a link to finish later\" in the new test (no copy or address kept)" },
+  assessment_v2_report: { label: "Placement report email", subject: "{child}'s placement report", to: "Parent", trigger: "A parent saved the placement report to their account" },
   workbook_welcome: { label: "Workbook welcome", subject: "Your first workbook with Unica Learning", to: "Parent", trigger: "Card saved: the first workbook is being made" },
   workbook_ready: { label: "Workbook ready", subject: "{child}'s workbook is ready", to: "Parent", trigger: "A workbook is ready to go out" },
   workbook_dispatch: { label: "Workbook on its way", subject: "{child}'s workbook is on its way", to: "Parent", trigger: "You marked a workbook as sent" },
@@ -305,6 +307,7 @@ export interface Family {
   createdAt: string;
   /** utm_source, else the referrer's host; null when the signup did not say. */
   source: string | null;
+  promoCode?: SignupPromoCode;
   children: { id: string; name: string; grade: number; province: Province }[];
   stage: Stage;
   /** When the family reached its stage. */
@@ -344,16 +347,6 @@ export interface Family {
 const latest = (xs: (string | null | undefined)[]) => xs.reduce<string>((m, x) => (x && x > m ? x : m), "");
 const earliest = (xs: (string | null | undefined)[]) => xs.reduce<string | null>((m, x) => (x && (!m || x < m) ? x : m), null);
 const newestFirst = <T extends { at: string }>(a: T, b: T) => b.at.localeCompare(a.at);
-
-function sourceOf(source: Record<string, string> | null): string | null {
-  if (source?.utm_source) return source.utm_source;
-  if (!source?.referrer) return null;
-  try {
-    return new URL(source.referrer).hostname.replace(/^www\./, "");
-  } catch {
-    return source.referrer;
-  }
-}
 
 function subjectFor(kind: EmailKind, child: string | null, grade: number | null): string {
   return EMAIL_KIND_INFO[kind].subject.replace("{child}", child ?? "Your child").replace("{grade}", grade === null ? "?" : String(grade));
@@ -410,6 +403,7 @@ export function teamEmails(rows: DashboardRows): EmailEvent[] {
 }
 
 export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
+  const cutoff = signupPauseCutoff();
   const testIds = new Set(rows.testIds);
   const childName = new Map(rows.children.map((c) => [c.id, c.first_name]));
   const testById = new Map(rows.tests.map((t) => [t.id, t]));
@@ -497,7 +491,7 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
     const card = cards[0] ?? null;
     const unsubscribed = emails.some((e) => e.kind === "unsubscribe");
     const logOf = mine(rows.emails);
-    const nextReminders = unsubscribed || !canGetEmail(p.email) ? [] : children.flatMap((c) => {
+    const nextReminders = signupPauseAt(cutoff, p.created_at) !== "open" || unsubscribed || !canGetEmail(p.email) ? [] : children.flatMap((c) => {
       if (tests.some((t) => t.child_id === c.id)) return [];
       const first = logOf.find((e) => e.kind === "start" && e.child_id === c.id);
       const followup = logOf.some((e) => e.kind === "start_followup" && e.child_id === c.id);
@@ -506,7 +500,8 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
     });
 
     return {
-      id: p.id, name: p.name, email: p.email, postal: p.postal, createdAt: p.created_at, source: sourceOf(p.source),
+      id: p.id, name: p.name, email: p.email, postal: p.postal, createdAt: p.created_at, source: signupSourceLabel(p.source),
+      promoCode: savedSignupPromoCode(p.source) ?? undefined,
       children: children.map((c) => ({ id: c.id, name: c.first_name, grade: c.grade, province: c.province })),
       stage, stageAt: reached[stage] ?? p.created_at, reached,
       tests: tests.map((t) => ({ id: t.id, childId: t.child_id, childName: childName.get(t.child_id) ?? "Child", status: t.status, startedAt: t.started_at, completedAt: t.completed_at, lastAnswerAt: t.last_answer_at, answered: t.answered, reportId: reportByTest.get(t.id) ?? null })),

@@ -1,6 +1,12 @@
 .design
+.design-sync
 .next
 node_modules
 .claude
+.agents
+skills-lock.json
 .playwright-cli
 .env*
+data/curriculum
+supabase
+worker

@@ -39,6 +39,8 @@ export const adminParentPath = (id: string) => `${ADMIN_PATH}/parents/${id}`;
 export const adminWorkbookPath = (id: string) => `${ADMIN_PATH}/workbooks/${id}`;
 /** The Workbooks list (#312), and one run's page: its progress, then its draft for review. */
 export const ADMIN_WORKBOOKS_PATH = `${ADMIN_PATH}/workbooks`;
+/** Workbooks > Curriculum (UNI-284): a reference level's topics, missing opening sheets and founder sign-off. */
+export const ADMIN_CURRICULUM_PATH = `${ADMIN_PATH}/curriculum`;
 export const adminWorkbookRunPath = (id: string) => `${ADMIN_PATH}/workbooks/runs/${id}`;
 /** Admin routes that check the admin, then redirect to a fresh signed URL of the PDF (a stored workbook, a run's draft). */
 export const workbookPdfPath = (id: string) => `/api/admin/workbooks/${id}/pdf`;
@@ -57,7 +59,7 @@ export const STATUS_TEXT: Record<AssessmentStatus, string> = { in_progress: "In 
 
 /** A level K-8 in a table cell: "K" or the grade number. */
 export const levelText = (level: number | null) => (level === null ? "Retake" : level === 0 ? "K" : String(level));
-/** The school grades an admin filters by: Kindergarten (0) to Grade 9 (D-156). */
+/** The school grades an admin filters by: Kindergarten (0) to Grade 12. */
 export { GRADES };
 export const PROVINCES = Object.keys(CURRICULA) as Province[];
 

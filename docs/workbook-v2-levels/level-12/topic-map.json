@@ -1,0 +1,694 @@
+{
+  "kind": "level_topic_map",
+  "source": "kumon",
+  "level": "L",
+  "unicaLevel": "12",
+  "topics": [
+    {
+      "topic": 1,
+      "code": "12-1",
+      "title": "Logarithmic Functions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        1,
+        20
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        1,
+        10
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:1a",
+        "kumon:L:6a",
+        "kumon:L:8b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-1",
+        "status": "drafted",
+        "digest": "056cd596925591b3eb8e212786107bbd4820ebb8f00e9f06f103ce5d52a4e63e"
+      }
+    },
+    {
+      "topic": 2,
+      "code": "12-2",
+      "title": "Graphs of Logarithmic Functions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        21,
+        40
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        11,
+        20
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:11a",
+        "kumon:L:13a",
+        "kumon:L:17a",
+        "kumon:L:19a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-2",
+        "status": "drafted",
+        "digest": "9218a116f348079f40613d066cec929494d9cf20ac88e907d0d90e6bd7cabcf6"
+      }
+    },
+    {
+      "topic": 3,
+      "code": "12-3",
+      "title": "Provisional logarithm applications",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        41,
+        60
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        21,
+        30
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-3",
+        "status": "drafted",
+        "digest": "974dca30f5d696de68862b60098282d3eb0f3c85f31a8b35257345d38f18532a"
+      }
+    },
+    {
+      "topic": 4,
+      "code": "12-4",
+      "title": "Modulus Functions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        61,
+        80
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        31,
+        40
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:L:31a"
+      ],
+      "notVerified": [
+        "kumon:L:33a",
+        "kumon:L:36a",
+        "kumon:L:38a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:L:topic-4",
+        "status": "drafted",
+        "digest": "450830ff257234e492762d709fbb315f519dde3b0c316b70c043a0680caff3a5"
+      }
+    },
+    {
+      "topic": 5,
+      "code": "12-5",
+      "title": "Limits and Derivatives",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        81,
+        100
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        41,
+        50
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:41a",
+        "kumon:L:44a",
+        "kumon:L:46a",
+        "kumon:L:48a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-5",
+        "status": "drafted",
+        "digest": "c395749fd2bdb85cc9603d92896d9ee8170412477d91cb1f11775babf2122510"
+      }
+    },
+    {
+      "topic": 6,
+      "code": "12-6",
+      "title": "Tangent Lines",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        101,
+        120
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        51,
+        60
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:51a",
+        "kumon:L:54a",
+        "kumon:L:57a",
+        "kumon:L:58a",
+        "kumon:L:60b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-6",
+        "status": "drafted",
+        "digest": "baa981e9fc568c8d1323bb344a0929e54b94d79ed5fcf4bce5f7facaf69b849f"
+      }
+    },
+    {
+      "topic": 7,
+      "code": "12-7",
+      "title": "Relative Maxima and Minima 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        121,
+        140
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        61,
+        70
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:L:69a"
+      ],
+      "notVerified": [
+        "kumon:L:61a",
+        "kumon:L:62a",
+        "kumon:L:64a",
+        "kumon:L:65a",
+        "kumon:L:65b",
+        "kumon:L:66a"
+      ],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:L:topic-7",
+        "status": "drafted",
+        "digest": "c3d02f19ba6586c99555ed2c717aacc74ec7e83b3f3ca18425df0eb15bde3064"
+      }
+    },
+    {
+      "topic": 8,
+      "code": "12-8",
+      "title": "Relative Maxima and Minima 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        141,
+        160
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        71,
+        80
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:71a",
+        "kumon:L:76a",
+        "kumon:L:80b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-8",
+        "status": "drafted",
+        "digest": "c74d519df5dad3942110e9351518f7b56eadd4f5f33c505b54c815e330d87880"
+      }
+    },
+    {
+      "topic": 9,
+      "code": "12-9",
+      "title": "Maxima and Minima 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        161,
+        180
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        81,
+        90
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:81a",
+        "kumon:L:86a",
+        "kumon:L:90b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-9",
+        "status": "drafted",
+        "digest": "d566340aa92b820ad27779ec533e81fb11a606144261f8d666ec86378e43d3d2"
+      }
+    },
+    {
+      "topic": 10,
+      "code": "12-10",
+      "title": "Maxima and Minima 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        181,
+        200
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        91,
+        100
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:91a",
+        "kumon:L:94a",
+        "kumon:L:97a",
+        "kumon:L:100b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-10",
+        "status": "drafted",
+        "digest": "f74bf090f637982f5898deb4a9408906c97e2155e122b60faa567d34f3b9fe08"
+      }
+    },
+    {
+      "topic": 11,
+      "code": "12-11",
+      "title": "Applications to Equations and Inequalities",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        201,
+        220
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        101,
+        110
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:101a",
+        "kumon:L:106a",
+        "kumon:L:107a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-11",
+        "status": "drafted",
+        "digest": "bdb75606ac7aa6d196e5fa35924947edac2139b3c987539ba7a792ecee0fffc9"
+      }
+    },
+    {
+      "topic": 12,
+      "code": "12-12",
+      "title": "Indefinite and Definite Integrals",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        221,
+        240
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        111,
+        120
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:111a",
+        "kumon:L:114a",
+        "kumon:L:117a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-12",
+        "status": "drafted",
+        "digest": "7b2583e3b2b31801b62701b65b828ff3934b703a91936ba4339e51c3e5188611"
+      }
+    },
+    {
+      "topic": 13,
+      "code": "12-13",
+      "title": "Definite Integrals 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        241,
+        260
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        121,
+        130
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:121a",
+        "kumon:L:124a",
+        "kumon:L:125a",
+        "kumon:L:126a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-13",
+        "status": "drafted",
+        "digest": "4d3a5eafd4242922b210265f317cd2e5fe5982d877efd6e00d566b5857c72a91"
+      }
+    },
+    {
+      "topic": 14,
+      "code": "12-14",
+      "title": "Definite Integrals 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        261,
+        280
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        131,
+        140
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:131a",
+        "kumon:L:132a",
+        "kumon:L:135a",
+        "kumon:L:138a",
+        "kumon:L:139a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-14",
+        "status": "drafted",
+        "digest": "01b736bd15bc6f20249c5af68dd4dd12bbf8c810a470c276bd4755c549188f2e"
+      }
+    },
+    {
+      "topic": 15,
+      "code": "12-15",
+      "title": "Areas 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        281,
+        300
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        141,
+        150
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:141a",
+        "kumon:L:142a",
+        "kumon:L:145a",
+        "kumon:L:146a",
+        "kumon:L:148a",
+        "kumon:L:149a",
+        "kumon:L:150b"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-15",
+        "status": "drafted",
+        "digest": "531f589fb18de96a0b4c3fd39288ed3b63ab04ada3ef9e73d2d00967c2f52779"
+      }
+    },
+    {
+      "topic": 16,
+      "code": "12-16",
+      "title": "Areas 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        301,
+        320
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        151,
+        160
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:151a",
+        "kumon:L:153a",
+        "kumon:L:154a",
+        "kumon:L:156a",
+        "kumon:L:159a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-16",
+        "status": "drafted",
+        "digest": "6219a33a88f16711e899f962044dee44c222d684e681a568153651b599ec3c93"
+      }
+    },
+    {
+      "topic": 17,
+      "code": "12-17",
+      "title": "Volumes",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        321,
+        340
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        161,
+        170
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:161a",
+        "kumon:L:162b",
+        "kumon:L:165a",
+        "kumon:L:166a",
+        "kumon:L:169a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-17",
+        "status": "drafted",
+        "digest": "47ef3c82202a7199ad214d52109c14f617abaf7d23c1ebb6e1fb227944bf3505"
+      }
+    },
+    {
+      "topic": 18,
+      "code": "12-18",
+      "title": "Velocity and Distance",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        341,
+        360
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        171,
+        180
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:171a",
+        "kumon:L:173a",
+        "kumon:L:175b",
+        "kumon:L:176a",
+        "kumon:L:176b",
+        "kumon:L:177a",
+        "kumon:L:179a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-18",
+        "status": "drafted",
+        "digest": "f4f868ab5f15956552877fe74160c51323166dbc1aa91917c3afe1df0c9fc67f"
+      }
+    },
+    {
+      "topic": 19,
+      "code": "12-19",
+      "title": "Summary of Derivatives and Integrals 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        361,
+        380
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        181,
+        190
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [],
+      "notVerified": [
+        "kumon:L:181a",
+        "kumon:L:183a",
+        "kumon:L:186a",
+        "kumon:L:188a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:L:topic-19",
+        "status": "drafted",
+        "digest": "525c4f13154a36b8a663da0740ca591d9d3a48ecf7907179f0f596ecdd453075"
+      }
+    },
+    {
+      "topic": 20,
+      "code": "12-20",
+      "title": "Summary of Derivatives and Integrals 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        381,
+        400
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        191,
+        200
+      ],
+      "referenceSheetsFrom": "contents",
+      "photographed": [
+        "kumon:L:200b"
+      ],
+      "notVerified": [
+        "kumon:L:191a",
+        "kumon:L:196a",
+        "kumon:L:199a"
+      ],
+      "unphotographedA": 10,
+      "unphotographedB": 9,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:L:topic-20",
+        "status": "drafted",
+        "digest": "30019a7464b6ae1001672f5c453c1019f5eebc592b26ab3a453554cfc269e0c3"
+      }
+    }
+  ]
+}

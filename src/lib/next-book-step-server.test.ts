@@ -66,3 +66,42 @@ it("the same stall on a client that keeps the SDK's retries sends the read again
   await vi.advanceTimersByTimeAsync(30_000);
   expect(f.calls.length).toBeGreaterThan(1);
 });
+
+// UNI-260: with WORKBOOK_V2_NEXT_BOOK on, the step skips a test family's child only when it has a row of child_bank_state
+// (the v2 book is made for it); a test child with no bank row is not in the v2 program and goes on to the v1 prepare call.
+it("skips a seeded test child for the v2 book and gives an unseeded test child the v1 step", async () => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const parent = id(1), seeded = id(2), unseeded = id(3);
+  const claim = (n: number, childId: string) => ({ id: id(10 + n), workbook_id: id(20 + n), parent_id: parent, child_id: childId, claimed_at: `2026-11-08T17:0${n}:00.000Z`, next_book_snapshots: [] });
+  const asked: string[] = [];
+  const preparedTriggers: string[] = [];
+  const answer = (table: string, url: URL): unknown[] => {
+    if (table === "workbook_scan_trigger_claims") return url.searchParams.has("workbook_id") ? [] : [claim(1, seeded), claim(2, unseeded)];
+    if (table === "test_accounts") return [{ parent_id: parent }];
+    if (table === "child_bank_state") {
+      asked.push(url.searchParams.get("child_id")!);
+      return url.searchParams.get("child_id") === `eq.${seeded}` ? [{ child_id: seeded }] : [];
+    }
+    return [];
+  };
+  const client = () => createClient("https://fixture.invalid", "synthetic-key", {
+    auth: { persistSession: false }, db: { retry: false },
+    global: { fetch: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/rpc/claim_next_book_snapshot") && typeof init?.body === "string") {
+        preparedTriggers.push(String((JSON.parse(init.body) as { p_trigger?: unknown }).p_trigger));
+      }
+      const rows = answer(url.pathname.split("/").pop()!, url);
+      const single = url.pathname.includes("/rpc/") ? {} : null;
+      return Response.json(single ?? rows, { headers: { "content-range": rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0" } });
+    } },
+  });
+  const step = createNextBookStepServer({ NEXT_BOOK_PREPARE_ENABLED: "test-only", WORKBOOK_SCAN_TEST_PARENT_IDS: parent, WORKBOOK_V2_NEXT_BOOK: "test-only" }, client as never)!;
+  const result = await step.run({ now: () => Date.now(), endAt: Date.now() + 55_000 });
+  expect(result).toMatchObject({ status: "ran", due: 2, skipped: 1 });
+  if (result.status !== "ran") throw new Error("not run");
+  // Only the unseeded child's claim (id 12) passed the gate and reached the v1 prepare boundary.
+  expect(result.prepared + result.errors).toBe(1);
+  expect(asked.sort()).toEqual([`eq.${seeded}`, `eq.${unseeded}`].sort());
+  expect(preparedTriggers).toEqual([id(12)]);
+});

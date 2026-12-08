@@ -13,9 +13,12 @@ interface Common {
   /** Opens the child's start screen, through sign-in when the parent is signed out. */
   url: string;
   unsubscribeUrl: string;
-  /** An older signup's postal code (D-224): familyZone uses it after the saved time zone, before the province. Otherwise null. */
+  /** An older signup's postal code (D-224): familyZone uses it after the saved time zone, before the region and province. Otherwise null. */
   postal: string | null;
   timeZone?: string | null;
+  /** The oldest child's country and subdivision (UNI-346), before the v1 province. */
+  country?: string | null;
+  subdivision?: string | null;
   province?: string | null;
 }
 

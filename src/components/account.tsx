@@ -1,16 +1,20 @@
 "use client";
 
-// Parent account screens for the online assessment (#62, D-082): signup, sign-in, the children list.
 // Server writes go through /api/account/*; the browser holds only the publishable key and the parent's own session.
+import { interestPickerOpen } from "@/lib/learning-style";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CURRICULA, EMAIL, type CurriculumId } from "@/lib/signup";
 import type { StartState } from "@/lib/assessment";
+import { InterestPicker } from "@/components/interest-picker";
 import { gradeLabel, gradeShort } from "@/lib/assessment/grades";
 import { normalizePhone } from "@/lib/phone-number";
 import { goalsPath } from "@/lib/child-goals";
-import { GRADES, gradeHint, PASSWORD_MAX, PASSWORD_MIN, signInFailure, validPassword, type AccountError, type SignInFailure, type AccountResult, type ChildInput } from "@/lib/account";
+import { PUBLIC_GRADES, PASSWORD_MAX, PASSWORD_MIN, signInFailure, validPassword, type AccountError, type SignInFailure, type AccountResult, type ChildInput } from "@/lib/account";
+import { activeSignupPromoCode } from "@/lib/signup-promo";
+import { SIGNUP_PAUSE_PATH } from "@/lib/signup-pause-path";
+import { EmailCodeForm, codeNoteText, sendEmailCode, verifyEmailCode, type CodeNote } from "./email-code-form";
 import { browserClient } from "@/lib/supabase-browser";
 import type { PinFormResult } from "@/lib/parent-pin-server";
 import { track } from "@/lib/track";
@@ -36,7 +40,7 @@ function collectSource() {
   return visitSource({ search: window.location.search, referrer: document.referrer, stored, visitId });
 }
 
-async function post(url: string, body: unknown): Promise<AccountResult> {
+export async function post(url: string, body: unknown): Promise<AccountResult> {
   try {
     const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     // 423: the child's desk is open on this device (#301); an old page goes to the desk.
@@ -47,7 +51,7 @@ async function post(url: string, body: unknown): Promise<AccountResult> {
   }
 }
 
-function errorText(error: AccountError | undefined): ReactNode {
+export function errorText(error: AccountError | undefined): ReactNode {
   switch (error) {
     case "weak_password":
       return `Choose a different password. Use at least ${PASSWORD_MIN} characters.`;
@@ -84,13 +88,25 @@ function Field({ id, label, bad, error, hint, children }: { id: string; label: s
 const described = (id: string, bad: boolean | undefined, hint = false) =>
   [hint && `h-${id}`, bad && `e-${id}`].filter(Boolean).join(" ") || undefined;
 
+const PROMO_CODE_ERROR = "That promo code is not valid. You can still sign up.";
+
+function PromoCodeField({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  const [touched, setTouched] = useState(false);
+  const invalid = touched && value.trim() !== "" && !activeSignupPromoCode(value);
+  return (
+    <Field id={id} label="Promo code (optional)" bad={invalid} error={invalid ? PROMO_CODE_ERROR : undefined}>
+      <input id={id} name="promoCode" autoComplete="off" autoCapitalize="characters" spellCheck={false}
+        maxLength={40} value={value} onChange={(e) => onChange(e.target.value)} onBlur={() => setTouched(true)}
+        aria-invalid={invalid} aria-describedby={described(id, invalid)} />
+    </Field>
+  );
+}
+
 /** A new family's first child: no province until the parent chooses one (D-234). */
 const FIRST_CHILD: ChildInput = { firstName: "", grade: 4, province: "" as CurriculumId };
 
-/**
- * First name, grade and province of one child. An empty province shows "Choose a province" until one is picked.
- */
-function ChildFields({ prefix, value, onChange, bad, badProvince }: { prefix: string; value: ChildInput; onChange: (c: ChildInput) => void; bad?: boolean; badProvince?: boolean }) {
+/** `region`: the country and subdivision fields (Add child, UNI-346) in place of the v1 province select. */
+export function ChildFields({ prefix, value, onChange, bad, badProvince, region }: { prefix: string; value: ChildInput; onChange: (c: ChildInput) => void; bad?: boolean; badProvince?: boolean; region?: ReactNode }) {
   return (
     <>
       <Field id={`${prefix}-first`} label="Child's first name" bad={bad} error="Enter your child's first name.">
@@ -98,14 +114,13 @@ function ChildFields({ prefix, value, onChange, bad, badProvince }: { prefix: st
       </Field>
       <div className="fld">
         <span className="lbl" id={`${prefix}-grade`}>School grade</span>
-        <div className="seg" role="radiogroup" aria-labelledby={`${prefix}-grade`} aria-describedby={`h-${prefix}-grade`}>
-          {GRADES.map((g) => (
+        <div className="seg" role="radiogroup" aria-labelledby={`${prefix}-grade`}>
+          {PUBLIC_GRADES.map((g) => (
             <label key={g} title={gradeLabel(g)}><input type="radio" name={`${prefix}-grade`} checked={value.grade === g} onChange={() => onChange({ ...value, grade: g })} aria-label={gradeLabel(g)} />{gradeShort(g)}</label>
           ))}
         </div>
-        <span className="hint" id={`h-${prefix}-grade`}>{gradeHint(value.grade)}</span>
       </div>
-      <Field id={`${prefix}-province`} label="Province" bad={badProvince} error="Choose your province." hint="We match the test to what your child learns at school.">
+      {region ?? <Field id={`${prefix}-province`} label="Province" bad={badProvince} error="Choose your province." hint="We match the test to what your child learns at school.">
         <select
           id={`${prefix}-province`}
           value={value.province}
@@ -116,12 +131,13 @@ function ChildFields({ prefix, value, onChange, bad, badProvince }: { prefix: st
           {!value.province && <option value="" disabled>Choose a province</option>}
           {(Object.keys(CURRICULA) as CurriculumId[]).map((k) => <option key={k} value={k}>{CURRICULA[k]}</option>)}
         </select>
-      </Field>
+      </Field>}
+      {interestPickerOpen() && <InterestPicker selected={value.interests ?? []} onChange={(interests) => onChange({ ...value, interests })} />}
     </>
   );
 }
 
-function Submit({ busy, children }: { busy: boolean; children: ReactNode }) {
+export function Submit({ busy, children }: { busy: boolean; children: ReactNode }) {
   return (
     <button className="btn" type="submit" disabled={busy} aria-busy={busy}>
       {busy ? <span className="spin" aria-label="Saving" /> : children}
@@ -132,39 +148,6 @@ function Submit({ busy, children }: { busy: boolean; children: ReactNode }) {
 type SignupErrors = Partial<Record<"name" | "email" | "telephone" | "password" | "child" | "province", boolean>>;
 
 /** What the email-code step shows under the button (#82). */
-type CodeNote = null | "sent_again" | "wait" | "bad" | "expired" | "too_many" | "check_failed" | "send_failed";
-
-function codeNoteText(note: Exclude<CodeNote, null>): ReactNode {
-  switch (note) {
-    case "sent_again":
-      return "We sent a new code. Use the code in the newest email.";
-    case "wait":
-      // Supabase gives the same answer for its one-email-a-minute rule and for the project's hourly email limit, so
-      // this text does not say that a code was sent.
-      return "We cannot send a new code right now. If an email from us already has a code, enter it here. If not, wait a few minutes, then send a new code.";
-    case "bad":
-      return "Enter the code from the email. It has only numbers.";
-    case "expired":
-      return "This code is not correct, or it has expired. Check that you used the newest email, or send a new code.";
-    case "too_many":
-      return "Too many tries. Wait a few minutes, then send a new code.";
-    case "check_failed":
-      return <>We could not check the code. Try again in a moment. If this keeps happening, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</>;
-    case "send_failed":
-      return <>We could not send the email. Check the email address and try again. If this keeps happening, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</>;
-  }
-}
-
-/** Sends the one-time email code. Supabase answers the same for a new and an existing email, so the screen does too. */
-async function sendCode(email: string): Promise<"sent" | "wait" | "failed"> {
-  const { error } = await browserClient().auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
-  if (!error) return "sent";
-  // 429: one email a minute for each address, or the project's hourly email limit (both over_email_send_rate_limit).
-  if (error.status === 429) return "wait";
-  console.error("[account] code send failed", error.code);
-  return "failed";
-}
-
 /**
  * Password signup (D-082, #82). The parent fills in the form, then proves the email with the one-time code that we
  * email: no account, child or test exists for an address nobody proved. The code signs the parent in on this tab, then
@@ -186,6 +169,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
   const [showPassword, setShowPassword] = useState(false);
   const [child, setChild] = useState<ChildInput>(FIRST_CHILD);
   const [website, setWebsite] = useState("");
+  const [promoCode, setPromoCode] = useState("");
   const [errors, setErrors] = useState<SignupErrors>({});
   const [failure, setFailure] = useState<AccountError | null>(null);
   const [busy, setBusy] = useState(false);
@@ -220,6 +204,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
     const res = await post("/api/account/finish", {
       name: name.trim(), phone: telephone, child: { ...child, firstName: child.firstName.trim() }, source: collectSource(),
       ...(phone ? {} : { password }),
+      ...(promoCode.trim() && { promoCode }),
     });
     if (!res.ok) {
       track("account_signup_failed", { code: res.error ?? "unknown" });
@@ -246,11 +231,11 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
     }
     if (res.existing) {
       track("sign_in", { channel: "code" });
-      router.replace("/account?existing=1");
+      router.replace(res.paused === true ? SIGNUP_PAUSE_PATH : "/account?existing=1");
     } else {
       track("account_created", { curriculum: child.province });
       // D-325: the goals step comes first, then Parent home.
-      router.replace(goalsPath(res.linkSent ? "/account?sent=1" : "/account"));
+      router.replace(res.paused === true ? SIGNUP_PAUSE_PATH : goalsPath(res.linkSent ? "/account?sent=1" : "/account"));
     }
     router.refresh();
   };
@@ -285,7 +270,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
       return;
     }
     setBusy(true);
-    const sent = await sendCode(cleanEmail);
+    const sent = await sendEmailCode(cleanEmail, true);
     setBusy(false);
     if (sent === "failed") {
       track("account_code_failed", { code: "send" });
@@ -315,7 +300,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
     }
     setBusy(true);
     setNote(null);
-    const { error } = await browserClient().auth.verifyOtp({ email: cleanEmail, token, type: "email" });
+    const { error } = await verifyEmailCode(cleanEmail, token);
     if (error) {
       setBusy(false);
       const why: CodeNote = error.status === 429 ? "too_many" : error.code === "otp_expired" || error.status === 403 ? "expired" : "check_failed";
@@ -331,7 +316,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
   const resend = async () => {
     if (resending || busy) return;
     setResending(true);
-    const sent = website ? "sent" : await sendCode(cleanEmail);
+    const sent = website ? "sent" : await sendEmailCode(cleanEmail, true);
     setResending(false);
     track(sent === "failed" ? "account_code_failed" : "account_code_sent", sent === "failed" ? { code: "send" } : { status: sent === "sent" ? "again" : "wait" });
     setNote(sent === "sent" ? "sent_again" : sent === "wait" ? "wait" : "send_failed");
@@ -349,6 +334,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
           If this email already has an account, the code signs you in.
         </p>
         {failure && <p role="alert" className="acct-alert">{errorText(failure)}</p>}
+        {promoCode.trim() !== "" && !activeSignupPromoCode(promoCode) && <p role="status" className="small">{PROMO_CODE_ERROR}</p>}
         {proved !== cleanEmail && (
           <Field id="a-code" label="Code from the email" bad={bad}>
             <input
@@ -415,6 +401,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
         <legend>Your child</legend>
         <ChildFields prefix="a-c" value={child} onChange={setChild} bad={errors.child} badProvince={errors.province} />
       </fieldset>
+      <PromoCodeField id="a-promo-code" value={promoCode} onChange={setPromoCode} />
       <input className="hp" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={(e) => setWebsite(e.target.value)} />
       <Submit busy={busy}>Create account <span className="arr">→</span></Submit>
       <p className="small">Already have an account? <Link href="/sign-in">Sign in</Link></p>
@@ -439,45 +426,17 @@ function signInFailureText(failure: SignInFailure): ReactNode {
 }
 
 /**
- * Sends a sign-in code to an existing account (D-134). It never makes an account. Supabase answers an unknown email with
- * an error, but the screen says the same thing for both. A new code is not asked for within a minute of the last one, so
- * Supabase's one-email-a-minute answer (which only an existing account gets) does not show on the screen either. Supabase
- * itself still answers the two cases differently, as it does for the reset form.
- */
-async function sendSignInCode(email: string): Promise<"sent" | "no_account" | "wait" | "failed"> {
-  const { error } = await browserClient().auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
-  if (!error) return "sent";
-  if (error.status === 429) return "wait";
-  if (error.code === "otp_disabled" || error.code === "signup_disabled" || error.code === "user_not_found") return "no_account";
-  console.error("[account] sign-in code send failed", error.code);
-  return "failed";
-}
-
-/**
  * Sign-in (#63): Google, email and password, or a code from the email (D-134). The code is for a parent with no password
  * (the short phone signup) and for anyone who prefers it; it also opens the page that a reminder or report link asked for.
  */
 export function SignIn({ googleFailed, next = "/account" }: { googleFailed: boolean; next?: string }) {
   const router = useRouter();
-  const codeInput = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [failed, setFailed] = useState<SignInFailure | null>(null);
   const [busy, setBusy] = useState(false);
-  // "password", or the code: "code" asks for the email, "enter" asks for the code from the email.
-  const [mode, setMode] = useState<"password" | "code" | "enter">("password");
-  const [code, setCode] = useState("");
-  const [note, setNote] = useState<CodeNote>(null);
-  const [resending, setResending] = useState(false);
-  const [emailBad, setEmailBad] = useState(false);
-  // When this tab last asked for a code. Supabase sends one email a minute for each address.
-  const lastSent = useRef(0);
+  const [showCode, setShowCode] = useState(false);
   const cleanEmail = email.trim().toLowerCase();
-
-  useEffect(() => {
-    if (mode === "enter") codeInput.current?.focus();
-    else if (mode === "code") document.getElementById("s-email")?.focus();
-  }, [mode]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -495,121 +454,15 @@ export function SignIn({ googleFailed, next = "/account" }: { googleFailed: bool
     router.replace(next);
   };
 
-  const askCode = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    setNote(null);
-    if (!EMAIL.test(email.trim())) {
-      setEmailBad(true);
-      document.getElementById("s-email")?.focus();
-      return;
-    }
-    setEmailBad(false);
-    setBusy(true);
-    lastSent.current = Date.now();
-    const sent = await sendSignInCode(cleanEmail);
-    setBusy(false);
-    track(sent === "failed" ? "sign_in_code_failed" : "sign_in_code_sent", sent === "failed" ? { code: "send" } : { status: sent });
-    if (sent === "failed") {
-      setNote("send_failed");
-      return;
-    }
-    if (sent === "wait") setNote("wait");
-    setCode("");
-    setMode("enter");
-  };
-
-  const resend = async () => {
-    if (resending || busy) return;
-    if (Date.now() - lastSent.current < 60_000) {
-      setNote("wait");
-      return;
-    }
-    setResending(true);
-    lastSent.current = Date.now();
-    const sent = await sendSignInCode(cleanEmail);
-    setResending(false);
-    track(sent === "failed" ? "sign_in_code_failed" : "sign_in_code_sent", sent === "failed" ? { code: "send" } : { status: sent === "sent" ? "again" : sent });
-    setNote(sent === "failed" ? "send_failed" : sent === "wait" ? "wait" : "sent_again");
-  };
-
-  const confirm = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    const token = code.replace(/\s/g, "");
-    if (!/^\d{6,10}$/.test(token)) {
-      setNote("bad");
-      codeInput.current?.focus();
-      return;
-    }
-    setBusy(true);
-    setNote(null);
-    const { error } = await browserClient().auth.verifyOtp({ email: cleanEmail, token, type: "email" });
-    if (error) {
-      setBusy(false);
-      const why: CodeNote = error.status === 429 ? "too_many" : error.code === "otp_expired" || error.status === 403 ? "expired" : "check_failed";
-      track("sign_in_code_failed", { code: why });
-      setNote(why);
-      codeInput.current?.focus();
-      return;
-    }
-    track("sign_in", { channel: "code" });
-    router.replace(next);
-    router.refresh();
-  };
-
-  const toPassword = () => {
-    setMode("password");
-    setNote(null);
-    setCode("");
-  };
-
-  if (mode === "enter") {
-    const bad = note === "bad" || note === "expired";
+  if (showCode) {
     return (
-      <form className="acct-form" onSubmit={confirm} noValidate>
-        <p role="status" className="acct-alert">
-          {note === "wait"
-            ? <>To sign in as <b>{cleanEmail}</b>, enter the code from our email here.</>
-            : <>If <b>{cleanEmail}</b> has an account, we sent a code to it. Enter the code here to sign in.</>}
-        </p>
-        <Field id="s-code" label="Code from the email" bad={bad}>
-          <input
-            ref={codeInput}
-            id="s-code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={12}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            aria-invalid={bad}
-            aria-describedby={note ? "s-code-note" : undefined}
-          />
-        </Field>
-        {note && <p id="s-code-note" role={note === "sent_again" ? "status" : "alert"} className="acct-alert">{codeNoteText(note)}</p>}
-        <Submit busy={busy}>Sign in <span className="arr">→</span></Submit>
-        <p className="small">
-          No email? Check your spam folder, or{" "}
-          <button className="acct-link" type="button" onClick={resend} disabled={resending || busy} aria-busy={resending}>send a new code</button>.{" "}
-          <button className="acct-link" type="button" disabled={busy} onClick={() => { setMode("code"); setNote(null); }}>Use a different email</button>
-        </p>
-        <p className="small">New here? <Link href="/start">Create an account</Link></p>
-      </form>
-    );
-  }
-
-  if (mode === "code") {
-    return (
-      <form className="acct-form" onSubmit={askCode} noValidate>
-        <GoogleButton next={next === "/account" ? undefined : next} />
-        {note && <p role="alert" className="acct-alert">{codeNoteText(note)}</p>}
-        <Field id="s-email" label="Email" bad={emailBad} error="Enter a valid email." hint="We email you a code. Enter it here to sign in. No password needed.">
-          <input id="s-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={emailBad} aria-describedby={described("s-email", emailBad, true)} />
-        </Field>
-        <Submit busy={busy}>Email me a code <span className="arr">→</span></Submit>
-        <p className="small"><button className="acct-link" type="button" onClick={toPassword}>Sign in with your password instead</button></p>
-        <p className="small">New here? <Link href="/start">Create an account</Link></p>
-      </form>
+      <EmailCodeForm
+        email={email}
+        onEmail={setEmail}
+        before={<GoogleButton next={next === "/account" ? undefined : next} />}
+        onPassword={() => setShowCode(false)}
+        onVerified={() => { router.replace(next); router.refresh(); }}
+      />
     );
   }
 
@@ -626,56 +479,9 @@ export function SignIn({ googleFailed, next = "/account" }: { googleFailed: bool
         <input id="s-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       <Submit busy={busy}>Sign in <span className="arr">→</span></Submit>
-      <button className="btn ghost" type="button" onClick={() => { setFailed(null); setMode("code"); }}>Email me a sign-in code instead</button>
+      <button className="btn ghost" type="button" onClick={() => { setFailed(null); setShowCode(true); }}>Email me a sign-in code instead</button>
       <p className="small">No password, or made your account on a phone? Use a sign-in code. <Link href="/sign-in/reset">Forgot your password?</Link></p>
       <p className="small">New here? <Link href="/start">Create an account</Link></p>
-    </form>
-  );
-}
-
-export function AddChild({ province }: { province: CurriculumId }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [child, setChild] = useState<ChildInput>({ firstName: "", grade: 4, province });
-  const [bad, setBad] = useState(false);
-  const [failure, setFailure] = useState<AccountError | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  if (!open) return <button className="btn ghost" type="button" onClick={() => setOpen(true)}>Add another child</button>;
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    const empty = !child.firstName.trim();
-    setBad(empty);
-    setFailure(null);
-    if (empty) {
-      document.getElementById("k-first")?.focus();
-      return;
-    }
-    setBusy(true);
-    const res = await post("/api/account/children", { ...child, firstName: child.firstName.trim() });
-    setBusy(false);
-    if (!res.ok) {
-      setFailure(res.error ?? "store_failed");
-      return;
-    }
-    track("child_added", { curriculum: child.province });
-    setChild({ firstName: "", grade: 4, province: child.province });
-    setOpen(false);
-    // D-325: the new child's goals step, then back to Parent home.
-    router.push(goalsPath("/account"));
-  };
-
-  return (
-    <form className="acct-form acct-card" onSubmit={submit} noValidate>
-      <h2>Add another child</h2>
-      {failure && <p role="alert" className="acct-alert">{errorText(failure)}</p>}
-      <ChildFields prefix="k" value={child} onChange={setChild} bad={bad} />
-      <div className="row2">
-        <button className="btn ghost" type="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
-        <Submit busy={busy}>Add child</Submit>
-      </div>
     </form>
   );
 }
@@ -823,6 +629,7 @@ export function FinishAccount({ name: googleName, email, needsPassword }: { name
   const [failure, setFailure] = useState<AccountError | null>(null);
   const [busy, setBusy] = useState(false);
   const channel = needsPassword ? "email" : "google";
+  const [promoCode, setPromoCode] = useState("");
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -846,6 +653,7 @@ export function FinishAccount({ name: googleName, email, needsPassword }: { name
     const res = await post("/api/account/finish", {
       name: name.trim(), phone: telephone, child: { ...child, firstName: child.firstName.trim() }, source: collectSource(),
       ...(needsPassword ? { password } : {}),
+      ...(promoCode.trim() && { promoCode }),
     });
     if (!res.ok) {
       track("account_signup_failed", { code: res.error ?? "unknown", channel });
@@ -859,7 +667,7 @@ export function FinishAccount({ name: googleName, email, needsPassword }: { name
     }
     if (!res.existing) track("account_created", { curriculum: child.province, channel });
     // D-325: the goals step comes first, then Parent home.
-    router.replace(goalsPath(res.linkSent ? "/account?sent=1" : "/account"));
+    router.replace(res.paused === true ? SIGNUP_PAUSE_PATH : goalsPath(res.linkSent ? "/account?sent=1" : "/account"));
     router.refresh();
   };
 
@@ -889,6 +697,7 @@ export function FinishAccount({ name: googleName, email, needsPassword }: { name
         <legend>Your child</legend>
         <ChildFields prefix="f-c" value={child} onChange={setChild} bad={errors.child} badProvince={errors.province} />
       </fieldset>
+      <PromoCodeField id="f-promo-code" value={promoCode} onChange={setPromoCode} />
       <Submit busy={busy}>Finish <span className="arr">→</span></Submit>
       <p className="small">We use your details to run your child&apos;s assessment and to contact you. Read our <Link href="/privacy">privacy policy</Link> and <Link href="/terms">terms</Link>.</p>
     </form>
@@ -1052,7 +861,7 @@ export function NewPassword() {
  * is set (`isSet`), the current one is asked first. The server checks and hashes it; a wrong current PIN counts against
  * the attempt limit, so after five wrong tries the form is refused for 15 minutes.
  */
-export function PinForm({ isSet }: { isSet: boolean }) {
+export function PinForm({ isSet, next = "/account?pin=1" }: { isSet: boolean; next?: string }) {
   const router = useRouter();
   const [current, setCurrent] = useState("");
   const [pin, setPin] = useState("");
@@ -1079,7 +888,7 @@ export function PinForm({ isSet }: { isSet: boolean }) {
     }
     if (answer.ok) {
       track(isSet ? "pin_changed" : "pin_set");
-      router.replace("/account?pin=1");
+      router.replace(next);
       router.refresh();
       return;
     }

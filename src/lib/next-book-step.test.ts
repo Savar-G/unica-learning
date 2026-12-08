@@ -115,6 +115,25 @@ describe("the release switch", () => {
     // Off stays off: no read at all.
     expect(await s.step({ mode: "off", realFamilies: false })).toEqual({ status: "off" });
   });
+
+  // UNI-260: while WORKBOOK_V2_NEXT_BOOK is on, a test family's child with a level in the bank gets the next v2 book
+  // (makeBook) and no v1 chain. A test child with no level in the bank is not in the v2 program and keeps the v1 step.
+  it("v2 children: a seeded test child is skipped; an unseeded test child keeps the v1 step", async () => {
+    const s = setup();
+    const seeded = s.w.family(1), unseeded = s.w.family(2);
+    for (const f of [seeded, unseeded]) { s.w.claim(f, T0 - 10 * MIN + f.n); s.testAccounts.add(f.parentId); }
+    const inBank = new Set([seeded.childId]);
+    const asked: string[] = [];
+    const v2Child = async ({ parentId, childId }: { parentId: string; childId: string }) => {
+      asked.push(childId);
+      return s.testAccounts.has(parentId) && inBank.has(childId);
+    };
+    const r = ran(await s.step({ tests: `${seeded.parentId},${unseeded.parentId}`, v2Child }));
+    expect(r).toMatchObject({ due: 2, prepared: 1, skipped: 1, outcomes: { queued: 1 } });
+    expect(s.w.chainOf(seeded)).toBeUndefined();
+    expect(s.w.chainOf(unseeded)?.runId).toBeTruthy();
+    expect(asked.sort()).toEqual([seeded.childId, unseeded.childId].sort());
+  });
 });
 
 describe("the step", () => {

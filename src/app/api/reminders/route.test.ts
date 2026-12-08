@@ -4,6 +4,7 @@ import type { Database } from "@/lib/database";
 import { memoryTransport } from "@/lib/email-delivery-memory";
 import { memoryMonthlyStore } from "@/lib/monthly-summary-email-memory";
 import type { MonthlyStore } from "@/lib/monthly-summary-email";
+import { recoverV2ResultsEmails } from "@/lib/assessment-v2-report/results-email-server";
 import { reverifyParentExplanationPrice } from "@/lib/parent-explanation-price-server";
 
 vi.mock("server-only", () => ({}));
@@ -106,6 +107,12 @@ vi.mock("@/lib/maya-call-sweep-server", () => ({
     return { due: 0 };
   },
 }));
+vi.mock("@/lib/assessment-v2-report/results-email-server", () => ({
+  recoverV2ResultsEmails: vi.fn(async (_db: unknown, { transport }: { transport: unknown }) => {
+    h.transports.add(transport);
+    return { due: 1 };
+  }),
+}));
 vi.mock("@/lib/report-retry-server", () => ({
   retryReportsNow: async (o: { dry?: boolean; startedAt: number; transport?: unknown }) => {
     h.reportRuns.push({ dry: !!o.dry, startedAt: o.startedAt });
@@ -187,6 +194,19 @@ beforeEach(() => {
 });
 
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
+
+it("runs results recovery only for the live report v2 rollout, sharing the paced transport", async () => {
+  const recover = vi.mocked(recoverV2ResultsEmails);
+  recover.mockClear();
+  vi.stubEnv("REPORT_V2_ENABLED", "off");
+  await call();
+  vi.stubEnv("REPORT_V2_ENABLED", "on");
+  await call("?dry=1");
+  expect(recover).not.toHaveBeenCalled();
+  expect(await (await call()).json()).toMatchObject({ ok: true, reportV2Emails: { due: 1 } });
+  expect(recover).toHaveBeenCalledExactlyOnceWith(expect.anything(), { transport: expect.anything(), signal: expect.any(AbortSignal) });
+  expect(h.transports.size).toBe(2); // One paced transport for each of the two live runs.
+});
 
 it("the monthly release switch blocks dry eligibility and actual claims at the real store without stopping weekly email", async () => {
   const requests: string[] = [];

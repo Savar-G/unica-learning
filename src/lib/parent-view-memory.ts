@@ -5,7 +5,7 @@
 import type { AreaAnswer, AttemptStatus, Grade, ReportModel } from "@/lib/assessment";
 import type { TabSwitches } from "@/lib/child-stage";
 import type { LearningRow } from "@/lib/learning-style";
-import type { MistakeRecord, OverviewProgress, ParentViewReader, PlanRecord } from "@/lib/parent-view";
+import type { MistakeRecord, OverviewProgress, ParentViewReader, PlanRecord, ShippedWorkbook } from "@/lib/parent-view";
 import type { StateChange } from "@/lib/progress-series";
 import type { CurriculumId } from "@/lib/signup";
 
@@ -44,7 +44,7 @@ export interface MemoryReport extends Owned {
 export interface MemoryCard extends Owned {
   cardSavedAt: string | null;
 }
-export interface MemoryWorkbook extends Owned {
+export interface MemoryWorkbook extends Owned, Pick<ShippedWorkbook, "levelData"> {
   number: number;
   status: string;
   /** Defaults to `wb-<child>-<number>`. */
@@ -274,11 +274,6 @@ export function memoryParentViewReaders(tables: MemoryParentViewTables) {
         const shipped = own(tables.workbooks).some((w) => (w.id ?? `wb-${w.childId}-${w.number}`) === workbookId && w.status === "shipped");
         if (!shipped) return [];
         return [...new Set(own(tables.questions).filter((q) => q.workbookId === workbookId).flatMap((q) => q.standard ?? []))];
-      },
-      async workbookQuestions(workbookId) {
-        read("questions");
-        const shipped = own(tables.workbooks).some((w) => (w.id ?? `wb-${w.childId}-${w.number}`) === workbookId && w.status === "shipped");
-        return shipped ? own(tables.questions).filter((q) => q.workbookId === workbookId).map((q) => ({ pageId: q.pageId ?? "", standard: q.standard })) : [];
       },
       async planTopics(childId, workbookId) {
         read("planTopics");

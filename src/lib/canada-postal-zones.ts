@@ -16,6 +16,36 @@ export const PROVINCE_ZONES: Record<string, string> = {
   QC: "America/Toronto", ON: "America/Toronto", MB: "America/Winnipeg", SK: "America/Regina",
   AB: "America/Edmonton", BC: PACIFIC_ZONE, NT: "America/Yellowknife", NU: "America/Iqaluit", YT: "America/Whitehorse",
 };
+/** One zone per US state and DC (UNI-361): the zone where most residents live. Keys match US_SUBDIVISIONS. */
+export const US_STATE_ZONES: Readonly<Record<string, string>> = {
+  CT: "America/New_York", DE: "America/New_York", DC: "America/New_York", FL: "America/New_York", GA: "America/New_York",
+  IN: "America/New_York", KY: "America/New_York", ME: "America/New_York", MD: "America/New_York", MA: "America/New_York",
+  MI: "America/New_York", NH: "America/New_York", NJ: "America/New_York", NY: "America/New_York", NC: "America/New_York",
+  OH: "America/New_York", PA: "America/New_York", RI: "America/New_York", SC: "America/New_York", VT: "America/New_York",
+  VA: "America/New_York", WV: "America/New_York",
+  AL: "America/Chicago", AR: "America/Chicago", IL: "America/Chicago", IA: "America/Chicago", KS: "America/Chicago",
+  LA: "America/Chicago", MN: "America/Chicago", MS: "America/Chicago", MO: "America/Chicago", NE: "America/Chicago",
+  ND: "America/Chicago", OK: "America/Chicago", SD: "America/Chicago", TN: "America/Chicago", TX: "America/Chicago",
+  WI: "America/Chicago",
+  CO: "America/Denver", ID: "America/Denver", MT: "America/Denver", NM: "America/Denver", UT: "America/Denver", WY: "America/Denver",
+  AZ: "America/Phoenix",
+  CA: "America/Los_Angeles", NV: "America/Los_Angeles", OR: "America/Los_Angeles", WA: "America/Los_Angeles",
+  AK: "America/Anchorage",
+  HI: "Pacific/Honolulu",
+};
+
+/**
+ * A child's country and subdivision (UNI-346) -> zone. "CA" as a country is Canada; "CA" as a US subdivision is
+ * California, which keeps seasonal Pacific time (America/Los_Angeles), not BC's permanent UTC-7. Unknown pairs: undefined.
+ */
+export function regionZone(country: string | null | undefined, subdivision: string | null | undefined): string | undefined {
+  const c = (country ?? "").trim().toUpperCase();
+  const sub = (subdivision ?? "").trim().toUpperCase();
+  if (c === "CA" && Object.hasOwn(PROVINCE_ZONES, sub)) return PROVINCE_ZONES[sub];
+  if (c === "US" && Object.hasOwn(US_STATE_ZONES, sub)) return US_STATE_ZONES[sub];
+  return undefined;
+}
+
 const PROVINCE_BY_PREFIX: Record<string, string> = {
   A: "NL", B: "NS", C: "PE", E: "NB", G: "QC", H: "QC", J: "QC", K: "ON", L: "ON", M: "ON", N: "ON", P: "ON",
   R: "MB", S: "SK", T: "AB", V: "BC", X: "NT", Y: "YT",

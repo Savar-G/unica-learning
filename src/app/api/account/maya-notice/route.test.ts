@@ -40,6 +40,13 @@ describe("POST /api/account/maya-notice", () => {
     expect(store.rows()).toMatchObject([{ parentId: PARENT, acceptedBy: PARENT, version: MAYA_NOTICE_VERSION }]);
   });
 
+  it("keeps the sheet help notice through consent", async () => {
+    const sheetHelp = "5f5f5f5f-5f5f-4555-8555-5f5f5f5f5f5f";
+    const res = await post({ version: MAYA_NOTICE_VERSION, child: CHILD, sheetHelp });
+    const to = new URL(res.headers.get("location")!);
+    expect(Object.fromEntries(to.searchParams)).toEqual({ child: CHILD, sheetHelp, saved: "1" });
+  });
+
   it("keeps where the parent was going, so the desk opens next", async () => {
     const res = await post({ version: MAYA_NOTICE_VERSION, child: CHILD, p: "3", from: "qr" });
     const to = new URL(res.headers.get("location")!);

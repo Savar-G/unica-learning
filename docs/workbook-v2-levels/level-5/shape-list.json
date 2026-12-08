@@ -1,0 +1,648 @@
+{
+  "kind": "fraction-shape-list",
+  "source": "kumon",
+  "level": "E",
+  "unicaLevel": "5",
+  "fractionItems": 253,
+  "unparsed": 0,
+  "answerKindsNeeded": {
+    "fraction": 98,
+    "mixed-number": 139,
+    "whole-number": 16
+  },
+  "missingShapes": [
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: fraction; denominators same or whole, no carry",
+      "items": 15,
+      "topics": [
+        "5-2",
+        "5-3",
+        "5-4"
+      ],
+      "pages": [
+        "11a",
+        "20a",
+        "25a",
+        "30a",
+        "40a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: fraction+mixed; denominators same or whole, no carry",
+      "items": 6,
+      "topics": [
+        "5-2",
+        "5-3"
+      ],
+      "pages": [
+        "15a",
+        "20a",
+        "25a",
+        "30a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: fraction+whole; denominators same or whole, no carry",
+      "items": 1,
+      "topics": [
+        "5-2"
+      ],
+      "pages": [
+        "20a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: mixed; denominators same or whole, carries a whole",
+      "items": 5,
+      "topics": [
+        "5-2",
+        "5-3"
+      ],
+      "pages": [
+        "20a",
+        "30a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: mixed+whole; denominators same or whole, no carry",
+      "items": 4,
+      "topics": [
+        "5-2",
+        "5-20"
+      ],
+      "pages": [
+        "20a",
+        "195a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: fraction; denominators same or whole, carries a whole",
+      "items": 3,
+      "topics": [
+        "5-2",
+        "5-3"
+      ],
+      "pages": [
+        "15a",
+        "25a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: fraction+mixed; denominators same or whole, carries a whole",
+      "items": 10,
+      "topics": [
+        "5-2",
+        "5-3"
+      ],
+      "pages": [
+        "15a",
+        "25a",
+        "30a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: mixed; denominators same or whole, no carry",
+      "items": 2,
+      "topics": [
+        "5-3"
+      ],
+      "pages": [
+        "30a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: fraction; denominators lowest common multiple, no carry",
+      "items": 25,
+      "topics": [
+        "5-4",
+        "5-5",
+        "5-6",
+        "5-7",
+        "5-8",
+        "5-9",
+        "5-10",
+        "5-20"
+      ],
+      "pages": [
+        "35a",
+        "50a",
+        "55a",
+        "60a",
+        "65a",
+        "70a",
+        "75a",
+        "85a",
+        "95a",
+        "195a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: fraction; denominators lowest common multiple, carries a whole",
+      "items": 11,
+      "topics": [
+        "5-4",
+        "5-5",
+        "5-6",
+        "5-7",
+        "5-8",
+        "5-10"
+      ],
+      "pages": [
+        "35a",
+        "40a",
+        "50a",
+        "55a",
+        "65a",
+        "70a",
+        "75a",
+        "95a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: fraction; denominators one divides the other, no carry",
+      "items": 13,
+      "topics": [
+        "5-4",
+        "5-6",
+        "5-8",
+        "5-10"
+      ],
+      "pages": [
+        "35a",
+        "40a",
+        "60a",
+        "80a",
+        "95a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: fraction; denominators one divides the other, carries a whole",
+      "items": 4,
+      "topics": [
+        "5-6",
+        "5-7",
+        "5-10"
+      ],
+      "pages": [
+        "55a",
+        "70a",
+        "100a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: mixed; denominators lowest common multiple, no carry",
+      "items": 8,
+      "topics": [
+        "5-8",
+        "5-9",
+        "5-10",
+        "5-14"
+      ],
+      "pages": [
+        "80a",
+        "85a",
+        "90a",
+        "100a",
+        "135a",
+        "140a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: mixed; denominators one divides the other, carries a whole",
+      "items": 7,
+      "topics": [
+        "5-8",
+        "5-9",
+        "5-10",
+        "5-20"
+      ],
+      "pages": [
+        "75a",
+        "80a",
+        "85a",
+        "100a",
+        "195a",
+        "200a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: fraction+mixed; denominators lowest common multiple, carries a whole",
+      "items": 2,
+      "topics": [
+        "5-8",
+        "5-9"
+      ],
+      "pages": [
+        "80a",
+        "85a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: fraction+mixed; denominators lowest common multiple, no carry",
+      "items": 9,
+      "topics": [
+        "5-8",
+        "5-9",
+        "5-20"
+      ],
+      "pages": [
+        "75a",
+        "80a",
+        "85a",
+        "90a",
+        "195a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: mixed; denominators one divides the other, no carry",
+      "items": 3,
+      "topics": [
+        "5-8",
+        "5-9",
+        "5-10"
+      ],
+      "pages": [
+        "75a",
+        "90a",
+        "100a"
+      ]
+    },
+    {
+      "shape": "frac.add (add two fractions, mixed numbers or a whole number; mixed numbers stay mixed)",
+      "form": "add: mixed; denominators lowest common multiple, carries a whole",
+      "items": 2,
+      "topics": [
+        "5-9",
+        "5-10"
+      ],
+      "pages": [
+        "90a",
+        "100a"
+      ]
+    },
+    {
+      "shape": "frac.div (divide; mixed and whole numbers become improper fractions, flip the divisor, cancel, then multiply)",
+      "form": "div: mixed",
+      "items": 6,
+      "topics": [
+        "5-17",
+        "5-18",
+        "5-19"
+      ],
+      "pages": [
+        "170a",
+        "180a",
+        "190a"
+      ]
+    },
+    {
+      "shape": "frac.div (divide; mixed and whole numbers become improper fractions, flip the divisor, cancel, then multiply)",
+      "form": "div: mixed+whole",
+      "items": 5,
+      "topics": [
+        "5-17",
+        "5-19",
+        "5-20"
+      ],
+      "pages": [
+        "165a",
+        "170a",
+        "190a",
+        "200a"
+      ]
+    },
+    {
+      "shape": "frac.div (divide; mixed and whole numbers become improper fractions, flip the divisor, cancel, then multiply)",
+      "form": "div: fraction+whole",
+      "items": 4,
+      "topics": [
+        "5-17"
+      ],
+      "pages": [
+        "165a",
+        "170a"
+      ]
+    },
+    {
+      "shape": "frac.div (divide; mixed and whole numbers become improper fractions, flip the divisor, cancel, then multiply)",
+      "form": "div: fraction",
+      "items": 8,
+      "topics": [
+        "5-17",
+        "5-19"
+      ],
+      "pages": [
+        "161a",
+        "165a",
+        "170a",
+        "190a"
+      ]
+    },
+    {
+      "shape": "frac.div (divide; mixed and whole numbers become improper fractions, flip the divisor, cancel, then multiply)",
+      "form": "div: fraction+mixed",
+      "items": 5,
+      "topics": [
+        "5-18",
+        "5-19",
+        "5-20"
+      ],
+      "pages": [
+        "180a",
+        "190a",
+        "200a"
+      ]
+    },
+    {
+      "shape": "frac.mul (multiply; mixed and whole numbers become improper fractions, cancel, then multiply)",
+      "form": "mul: mixed",
+      "items": 7,
+      "topics": [
+        "5-15",
+        "5-18",
+        "5-20"
+      ],
+      "pages": [
+        "145a",
+        "180a",
+        "200a"
+      ]
+    },
+    {
+      "shape": "frac.mul (multiply; mixed and whole numbers become improper fractions, cancel, then multiply)",
+      "form": "mul: fraction",
+      "items": 4,
+      "topics": [
+        "5-16",
+        "5-18"
+      ],
+      "pages": [
+        "155a",
+        "175a",
+        "180a"
+      ]
+    },
+    {
+      "shape": "frac.mul (multiply; mixed and whole numbers become improper fractions, cancel, then multiply)",
+      "form": "mul: fraction+mixed",
+      "items": 8,
+      "topics": [
+        "5-16",
+        "5-18",
+        "5-20"
+      ],
+      "pages": [
+        "155a",
+        "175a",
+        "180a",
+        "200a"
+      ]
+    },
+    {
+      "shape": "frac.mul (multiply; mixed and whole numbers become improper fractions, cancel, then multiply)",
+      "form": "mul: fraction+whole",
+      "items": 7,
+      "topics": [
+        "5-16",
+        "5-18"
+      ],
+      "pages": [
+        "151a",
+        "155a",
+        "175a"
+      ]
+    },
+    {
+      "shape": "frac.mul (multiply; mixed and whole numbers become improper fractions, cancel, then multiply)",
+      "form": "mul: mixed+whole",
+      "items": 6,
+      "topics": [
+        "5-16",
+        "5-18"
+      ],
+      "pages": [
+        "151a",
+        "155a",
+        "175a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: mixed; denominators lowest common multiple, no borrow",
+      "items": 12,
+      "topics": [
+        "5-11",
+        "5-13",
+        "5-14"
+      ],
+      "pages": [
+        "105a",
+        "110a",
+        "125a",
+        "130a",
+        "135a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: mixed; denominators one divides the other, no borrow",
+      "items": 3,
+      "topics": [
+        "5-11",
+        "5-14",
+        "5-19"
+      ],
+      "pages": [
+        "105a",
+        "135a",
+        "185a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: mixed+whole; denominators same or whole, no borrow",
+      "items": 5,
+      "topics": [
+        "5-11",
+        "5-12",
+        "5-13"
+      ],
+      "pages": [
+        "105a",
+        "110a",
+        "115a",
+        "120a",
+        "125a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: mixed+whole; denominators same or whole, borrows one whole",
+      "items": 5,
+      "topics": [
+        "5-12",
+        "5-13",
+        "5-14",
+        "5-20"
+      ],
+      "pages": [
+        "120a",
+        "125a",
+        "140a",
+        "200a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: mixed; denominators same or whole, borrows one whole",
+      "items": 5,
+      "topics": [
+        "5-12"
+      ],
+      "pages": [
+        "120a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: fraction+mixed; denominators same or whole, borrows one whole",
+      "items": 2,
+      "topics": [
+        "5-12"
+      ],
+      "pages": [
+        "115a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: fraction+mixed; denominators same or whole, no borrow",
+      "items": 1,
+      "topics": [
+        "5-12"
+      ],
+      "pages": [
+        "115a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: fraction+whole; denominators same or whole, borrows one whole",
+      "items": 2,
+      "topics": [
+        "5-12"
+      ],
+      "pages": [
+        "115a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: fraction; denominators same or whole, no borrow",
+      "items": 1,
+      "topics": [
+        "5-12"
+      ],
+      "pages": [
+        "115a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: fraction+mixed; denominators one divides the other, borrows one whole",
+      "items": 7,
+      "topics": [
+        "5-13",
+        "5-14",
+        "5-19",
+        "5-20"
+      ],
+      "pages": [
+        "130a",
+        "135a",
+        "140a",
+        "185a",
+        "200a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: mixed; denominators one divides the other, borrows one whole",
+      "items": 6,
+      "topics": [
+        "5-13",
+        "5-14",
+        "5-19"
+      ],
+      "pages": [
+        "130a",
+        "140a",
+        "185a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: fraction+mixed; denominators lowest common multiple, borrows one whole",
+      "items": 3,
+      "topics": [
+        "5-13",
+        "5-14"
+      ],
+      "pages": [
+        "125a",
+        "130a",
+        "135a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: mixed; denominators lowest common multiple, borrows one whole",
+      "items": 2,
+      "topics": [
+        "5-14"
+      ],
+      "pages": [
+        "140a"
+      ]
+    },
+    {
+      "shape": "frac.sub (subtract fractions or mixed numbers; mixed numbers stay mixed, borrow one whole when needed)",
+      "form": "sub: fraction; denominators one divides the other, no borrow",
+      "items": 1,
+      "topics": [
+        "5-14"
+      ],
+      "pages": [
+        "135a"
+      ]
+    },
+    {
+      "shape": "lcm.pair (lowest common multiple of two numbers; whole-number answer)",
+      "form": "lcm of a number pair",
+      "items": 8,
+      "topics": [
+        "5-5"
+      ],
+      "pages": [
+        "45a"
+      ]
+    }
+  ]
+}

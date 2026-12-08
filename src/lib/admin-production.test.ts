@@ -4,7 +4,7 @@ import {
   type ProductionInput, type ProductionRun,
 } from "@/lib/admin-production";
 import type { WorkbookSummary } from "@/lib/workbook-content";
-import type { WorkbookRun } from "@/lib/workbook-job";
+import type { WorkbookRun } from "@/lib/workbook-run-record";
 
 const now = new Date("2026-11-10T20:00:00.000Z"); // Nov 10, 12:00 pm Pacific
 const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();

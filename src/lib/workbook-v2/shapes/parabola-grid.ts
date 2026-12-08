@@ -1,0 +1,48 @@
+import type { Answer } from "../contract";
+import { expressionFace } from "./fraction";
+import { expressionOf } from "./fraction-read";
+import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
+import { smallSpace } from "./small-space";
+
+interface Limits { x: Range; y: Range }
+interface Question { linear: number; constant: number }
+const bounds = { min: -6, max: 6 };
+function list(limits: Limits): Question[] {
+  const questions: Question[] = [];
+  for (let x = limits.x.min; x <= limits.x.max; x++) {
+    for (let y = limits.y.min; y <= limits.y.max; y++) questions.push({ linear: -2 * x || 0, constant: x * x + y });
+  }
+  return questions;
+}
+const offset = (n: number) => n === 0 ? "" : n > 0 ? `+${n}` : String(n);
+const prompt = (q: Question) => `Graph y=x^2${q.linear ? offset(q.linear) + "x" : ""}${offset(q.constant)}; vertex`;
+const key = (x: number, y: number): Answer => ({ parts: [{ name: "answer", kind: "solution-pair", value: `(${x}, ${y})` }] });
+function answer({ linear, constant }: Question) {
+  const x = -linear / 2;
+  return key(x, constant - x * x);
+}
+
+export const parabolaGrid: Shape<Limits, Question> = {
+  id: "graph.parabola-grid", version: 1, answerKind: "solution-pair",
+  readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, { x: bounds, y: bounds }, {}), l => list(l).length),
+  ...smallSpace({ list, item: question => ({ question, answer: answer(question) }),
+    difficulty: q => Math.abs(q.linear) + Math.abs(q.constant), width: q => prompt(q).length }),
+  answer, face: q => expressionFace(prompt(q)),
+  steps({ linear, constant }) {
+    const x = -linear / 2, y = constant - x*x;
+    return [`(${linear}) ÷ 2 = ${-x}`, `(${-x}) × (${-x}) = ${x*x}`, `0 - (${-x}) = ${x}`, `(${constant}) - ${x*x} = ${y}`, `(${x}, ${y})`].map(text => ({ text, marks: [] }));
+  },
+  solveAgain(rows) {
+    const match = /^Graph y=x\^2(?:([+-][1-9]\d?)x)?([+-][1-9]\d?)?; vertex$/.exec(expressionOf(rows) ?? "");
+    if (!match) return null;
+    const linear = Number(match[1] ?? 0), constant = Number(match[2] ?? 0);
+    const height = (x: number) => x*x + linear*x + constant;
+    for (let x = bounds.min; x <= bounds.max; x++) {
+      const y = height(x);
+      if (height(x-1) === height(x+1) && y >= bounds.min && y <= bounds.max) {
+        return { question: { linear, constant }, answer: { parts: [{ name: "answer", kind: "solution-pair", value: `(${x}, ${y})` }] } };
+      }
+    }
+    return null;
+  },
+};

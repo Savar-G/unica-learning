@@ -12,7 +12,7 @@ export const SOCIAL_LINKS = [
 // The price also lives in SQL, as cents literals (7999 and 5999) in the family plan functions: a price change here alone
 // would be capped by the database with no error. Change both; src/lib/plan-price-sql.test.ts fails when they differ.
 export const PLANS = {
-  one: { id: "one", name: "Math", price: 79.99, note: "K to Grade 9, ages 5 to 14" },
+  one: { id: "one", name: "Math", price: 79.99, note: "Grades 3 to 12" },
 } as const;
 
 /** Monthly price for every child after the first on the same family plan. Also in SQL as 5999: see PLANS above. */
@@ -27,12 +27,6 @@ export type PlanId = keyof typeof PLANS;
  */
 export const TRIAL_DAYS = 30;
 
-/**
- * End of the free-month offer (Cedric, 2026-10-26), shown in pricing as a limited-time offer. Keep it true: end the
- * free month on this date, or change the date here (and on the ads) before it passes.
- */
-export const OFFER_ENDS = "Nov 30";
-
 /** A CAD amount as the site writes it: whole dollars without cents ("99"), otherwise two decimals ("79.99"). */
 export const cad = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
@@ -42,11 +36,11 @@ export const priceWithOffer = (price: number) => `CAD ${cad(price)}/month, first
 // Plain words first (Oct 2026): a parent reading in her second language took the "same box" headline for an online
 // program. The headline says what Unica does; the lead names the struggle and says how (D-215: plain lead, no topic chip).
 // D-318: the headline names the product and the subject ("personalized math program"), the words parents search for;
-// the kicker gives the ages and grades instead.
+// the kicker gives the eligible grades.
 // D-321: the lead says what Unica does (paper workbook, phone-scan marking, AI Teaching Assistant).
 // D-340: the headline names an outcome ("made for your child to excel"), with "your child" and "excel." both marked, and the lead keeps only the three core facts.
 export const HERO = {
-  kicker: "For ages 5 to 14, Kindergarten to Grade 9.",
+  kicker: "For Grades 3 to 12.",
   title: "A personalized math program made for",
   child: "your child",
   join: "to",

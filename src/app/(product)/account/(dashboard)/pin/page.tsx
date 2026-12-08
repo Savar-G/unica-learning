@@ -1,3 +1,5 @@
+import { sheetHelpPath } from "@/lib/sheet-help-copy";
+import { isUuid } from "@/lib/workbook-content";
 import { redirect } from "next/navigation";
 import { pageMetadata } from "@/lib/metadata";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
@@ -31,11 +33,12 @@ export default async function Pin({ searchParams }: PageProps<"/account/pin">) {
       </SupportPage>
     );
   }
+  const { desk, sheetHelp } = await searchParams;
   return (
     <SupportPage label="Your account" title={isSet ? "Change your PIN." : "Set your PIN."}>
-      {(await searchParams).desk === "1" && !isSet && <p role="status" className="acct-alert">Set your PIN first. Then you can open the desk.</p>}
+      {desk === "1" && !isSet && <p role="status" className="acct-alert">Set your PIN first. Then you can open the desk.</p>}
       <p className="lead">The PIN is 4 digits. Your child needs it to leave their desk. We keep it as a scrambled code, never as the digits.</p>
-      <PinForm isSet={isSet} />
+      <PinForm isSet={isSet} next={isUuid(sheetHelp) ? sheetHelpPath(sheetHelp) : undefined} />
     </SupportPage>
   );
 }

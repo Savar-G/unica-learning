@@ -36,6 +36,13 @@ it("normalizes the exact All selections submitted by the filter form", () => {
   expect(customerFilters({ family: "", child: "", book: "", childrenAfter: "", booksBefore: "", attention: "" }, now)).toMatchObject({ parent: null, child: null, book: null, childrenAfter: null, booksBefore: null });
 });
 const childRow = (n: number, anchor: string | null) => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, parent_id: id, first_name: "Child", family_name: "Family", test: false, time_zone: "America/Vancouver", postal: null, province: "BC", last_work: anchor, last_visit: null, plan: null, assessment: null, inactivity: anchor ? { workbook_id: id, delivered_at: anchor, anchor_at: anchor } : null, books: [], maya: { sessions: 0, seconds: null, unknownDuration: 0, ended: 0, withWork: 0, solved: 0, technical: 0, noOutcome: 0 } });
+it("UNI-361: the family zone uses the oldest child's region before the v1 province", () => {
+  const quebec = { ...childRow(3, null), time_zone: null, province: "other", country: "CA", subdivision: "QC" };
+  expect(parseCustomerChildren([quebec])[0].zone).toBe("America/Toronto");
+  expect(parseCustomerChildren([{ ...quebec, country: "US", subdivision: "CA" }])[0].zone).toBe("America/Los_Angeles");
+  // An origin/main reply without the region keys keeps the province fallback.
+  expect(parseCustomerChildren([{ ...childRow(4, null), time_zone: null, province: "ON" }])[0].zone).toBe("America/Toronto");
+});
 it("does not flag a finished or unsupported book when canonical identity is absent", () => {
   const child = parseCustomerChildren([childRow(2, null)])[0];
   expect(childInactivity(child, now).state).toBe("unknown");
