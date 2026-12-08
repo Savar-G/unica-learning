@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPlacementCheck, type PlacementCheckInput } from "@/lib/admin-placement-check";
 
-// Families > Placement check (UNI-334): the page in its empty and populated states, the admin gate, and no polling.
+// Assessment > Placement check (UNI-334): the page in its empty and populated states, the admin gate, and no polling.
 
 const state = vi.hoisted(() => ({ load: null as unknown, admin: true }));
 vi.mock("server-only", () => ({}));

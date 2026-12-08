@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AdminSession } from "@/lib/admin-store";
 
-// Families > Placement check (UNI-334): the loader against a fake database that answers the way PostgREST does. Test
+// Assessment > Placement check (UNI-334): the loader against a fake database that answers the way PostgREST does. Test
 // and team families are left out of the rows as they are read and again in the comparison, so a test family's rows
 // never reach a count, a child row or a question, even when the database hands them back. The team list must contain
 // the signed-in admin, or the page refuses to load.

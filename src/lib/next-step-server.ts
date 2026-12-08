@@ -253,7 +253,9 @@ export async function joinWaitlist(
   if (enrolled) return enrolled;
   const province = report.assessment!.province;
   const { data, error } = await admin.from("waitlist_joins")
-    .upsert({ parent_id: parentId, child_id: report.child_id, report_id: report.v2 ? null : report.id, province }, { onConflict: "child_id", ignoreDuplicates: true })
+    // A v2 report's id is its attempt's: the row keeps the attempt whose report showed the offer, so a report saved later
+    // never takes the credit (admin Assessment > Overview). The first click's row stays (ignoreDuplicates).
+    .upsert({ parent_id: parentId, child_id: report.child_id, report_id: report.v2 ? null : report.id, v2_attempt_id: report.v2 ? report.id : null, province }, { onConflict: "child_id", ignoreDuplicates: true })
     .select("id");
   if (error) {
     console.error("[next-step] waitlist save failed", error.message);
