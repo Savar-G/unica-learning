@@ -87,8 +87,10 @@ export const FAKE_MODEL_ID = "fake";
 export const batchesOf = (board: readonly { transactionId: string; commands: readonly unknown[]; after?: readonly string[] }[]): Batch[] => board.map((b) => ({ transactionId: b.transactionId, commands: b.commands, ...(b.after?.length ? { after: [...b.after] } : {}) }));
 
 function replayableBoard(trace: MayaTrace): MayaTrace["board"] {
-  if (!trace.checkedExchange) return trace.board;
-  const excluded = new Set(trace.checkedExchange.turns.flatMap((turn) => turn.actions)
+  const turns: readonly { actions: readonly { batchId: string; fate?: string }[] }[] | undefined =
+    trace.checkedExchange?.turns ?? trace.checkedFraction?.turns;
+  if (!turns) return trace.board;
+  const excluded = new Set(turns.flatMap((turn) => turn.actions)
     .filter((action) => action.fate === "skipped" || action.fate === "cancelled").map((action) => action.batchId));
   for (const batch of trace.board) {
     if (batch.after?.some((id) => excluded.has(id))) excluded.add(batch.transactionId);
@@ -173,7 +175,7 @@ export function callView(record: CallRecord, trace: MayaTrace, alerts: AlertStat
   const window = { endMs: inkWindowEnd(trace) };
   const history = record.mode !== "text" ? recorded : ink.length > 0 ? withInkLog(recorded, ink, window) : withChildInk(recorded, record.childInk ?? null, window);
   const exchange = record.status === "live" && record.live ? childExchangeTarget(record.live.text.session) : undefined;
-  const exchangeResult = trace.checkedExchange?.turns.find((t) => t.childAction)?.actions[0]?.batchId;
+  const exchangeResult = (trace.checkedExchange?.turns ?? trace.checkedFraction?.turns)?.findLast((t) => t.childAction)?.actions[0]?.batchId;
   return {
     id: record.id,
     kind: record.kind,
