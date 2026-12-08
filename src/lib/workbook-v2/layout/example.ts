@@ -32,7 +32,11 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
       const face = row.shape.face(question);
       if (face.kind === "story") return null;
       if (faces.has(canonicalJson(face)) || answers.has(answerLine(answer))) continue;
-      return { face, answer, steps: row.shape.steps(question) };
+      const worked = { face, answer, steps: row.shape.steps(question) };
+      // A question whose line is wider than the panel cannot print: try the next seed, as for a question of the page.
+      const box = sheet[side].template.sides[side].example;
+      if (box && !questionFits(box, worked)) continue;
+      return worked;
     } catch {
       // A row whose questions need more than their limits (a word problem binds its story) has no example question.
       return null;
@@ -200,6 +204,18 @@ function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: A
   return ink;
 }
 
+/** The question line of a worked question as `lineInk` prints it. */
+const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1");
+
+/**
+ * Whether a worked question prints in its panel: a column question beside its stacks has no question line, and any other
+ * question has its line, which must fit across the panel.
+ */
+function questionFits(box: Rect, { face, answer, steps }: Worked): boolean {
+  if (face.kind === "column" && columnInk(box, face, answer, steps) !== null) return true;
+  return roleTextWidth(questionLine(face, answer), ROLE.exampleMaths) <= box.w - 2 * E.step.left;
+}
+
 /** A question of another kind: the question with its answer, and its steps below it, each on its own line. */
 function lineInk(box: Rect, { face, answer, steps }: Worked): Ink[] {
   const left = box.x + E.step.left;
@@ -207,7 +223,7 @@ function lineInk(box: Rect, { face, answer, steps }: Worked): Ink[] {
   const { words, placed } = lineLayout(left, shown, false);
   const down = E.line.first - E.lines.first;
   return [
-    text(onBaseline(left, box.y + E.line.question, box.w - 2 * E.step.left, DIGIT_H, size(ROLE.exampleMaths)), questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1"), ROLE.exampleMaths, "left"),
+    text(onBaseline(left, box.y + E.line.question, box.w - 2 * E.step.left, DIGIT_H, size(ROLE.exampleMaths)), questionLine(face, answer), ROLE.exampleMaths, "left"),
     ...placed.flatMap(({ lead, first, lines }) => [
       text(onBaseline(left, box.y + down + first, words - left, 16, size(ROLE.exampleStepLead)), lead, ROLE.exampleStepLead, "left"),
       ...lines.map(({ line, baseline }) => text(onBaseline(words, box.y + down + baseline, wordsRoom(box, words), 16, size(ROLE.exampleStep)), line, ROLE.exampleStep, "left")),

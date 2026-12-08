@@ -838,6 +838,18 @@ describe("the worked example of a side", () => {
     expect(next === null || printedLine(next.answer) !== printedLine(first.answer)).toBe(true);
   });
 
+  it("never picks a worked question whose question line is wider than its panel", () => {
+    const read = validateSnapshot(structuredClone(exampleSheetInput().snapshot));
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    const sheet = [...read.snapshot.sheets.values()][0];
+    expect(workedExample(sheet, "front")).not.toBeNull();
+    // A panel too narrow for the stacks and for the question line: no seed fits, so the panel prints no worked question.
+    const { template } = sheet.front;
+    const example = template.sides.front.example!;
+    const narrow = { ...sheet, front: { ...sheet.front, template: { ...template, sides: { ...template.sides, front: { ...template.sides.front, example: { ...example, w: 60 } } } } } };
+    expect(workedExample(narrow, "front")).toBeNull();
+  });
+
   it("keeps the example of every earlier book when it is not on the page", () => {
     const [front] = exampleSheetBook().pages;
     const example = front.regions.find((r) => r.role === "example")!;

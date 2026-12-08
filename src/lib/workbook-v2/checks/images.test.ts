@@ -335,6 +335,8 @@ describe("the panel of a note in a page image", () => {
   it.each<[string, (c: Canvas, panel: PageModel["regions"][number]["rect"]) => void, RegExp]>([
     ["a panel that is not drawn", (c, p) => paint(c, { x: p.x - 1, y: p.y - 1, w: p.w + 2, h: p.h + 2 }, 255), /the image has no ink for a part of "note"/],
     ["a panel in another grey", (c, p) => paint(c, { x: p.x + 20, y: p.y + 1, w: 20, h: p.h - 2 }, 230), /the image has no ink for a part of "note"/],
+    // Paper inside the rectangle of the words is lighter than the panel: only ink darker than its grey may stand there.
+    ["a patch of paper in the panel, inside the rectangle of its words", (c, p) => paint(c, { x: p.x + 20, y: p.y + 4, w: 20, h: 8 }, 255), /the image has no ink for a part of "note"/],
     // The grey of the panel is allowed in the panel only: a patch of it elsewhere on the page is ink the model does not have.
     ["a patch of the panel's grey away from the panel", (c, p) => paint(c, { x: p.x + 40, y: p.y - 60, w: 18, h: 12 }, 245), /the image has the grey 245, which the model does not use/],
   ])("%s stops the book", (_name, change, problem) => expect(drawn(change)).toMatch(problem));
@@ -374,4 +376,12 @@ describe("the carry boxes in a page image", () => {
     // Its digit and its border cover the whole box but for the paper between the strokes of the digit.
     ["the grey box of step 2 with its digit and its border and no grey", changed((i, r) => (r.role === "example" && i.kind === "fill" && i.color === "note-grey" ? null : i)), /the image has no ink for a part of "example"/],
   ])("%s stop the book", (_name, drawn, problem) => expect(check(drawn)).toMatch(problem));
+
+  it("stops a carry place with one side erased and whole dashes on its other sides", () => {
+    const place = page.regions.flatMap((r) => (r.role === "carry" ? r.ink : [])).find((i) => i.kind === "outline" && i.dash);
+    if (place?.kind !== "outline") throw new Error("the page has no dashed carry place");
+    const canvas = drawPage(page);
+    paint(canvas, { x: place.rect.x + 2, y: place.rect.y - 1.5, w: place.rect.w - 4, h: 1.5 + place.width / 2 }, 255);
+    expect(checkImages([page], [toPng(canvas)]).join("\n")).toMatch(/the image has no ink for a part of "carry"/);
+  });
 });

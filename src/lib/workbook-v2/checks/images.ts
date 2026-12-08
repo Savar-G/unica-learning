@@ -82,7 +82,7 @@ const DASH_ROOM = 0.75;
  * The dashes of a dashed line of `grey` that an end of the line does not cut, or null when the line has no paper between two
  * dashes. The length of a dash is its ink, counted with the part of each pixel at its two ends that it covers.
  */
-function dashesIn({ width, height, low }: PageImage, box: Box, grey: number): { length: number; middle: number }[] | null {
+function dashesIn({ width, height, low }: PageImage, box: Box, grey: number): { dashes: { length: number; middle: number }[]; cover: number } | null {
   const along = box.right - box.left > box.bottom - box.top;
   const [from, to] = along ? [box.left, box.right] : [box.top, box.bottom];
   // The ink at each pixel of the length, from 0 for paper to 1 for the grey of the line: the darkest pixel across the line.
@@ -108,18 +108,23 @@ function dashesIn({ width, height, low }: PageImage, box: Box, grey: number): { 
     }
     i = end - 1;
   }
-  return paper ? dashes : null;
+  // The share of the side that has ink: an erased side has none, even when it has no whole dash to measure.
+  const cover = ink.length > 0 ? ink.reduce((sum, v) => sum + v, 0) / ink.length : 0;
+  return paper ? { dashes, cover } : null;
 }
 
 /**
  * Whether a dashed outline is drawn with the dashes of the model: paper between two dashes on each side (each side of a
- * carry box is longer than a dash and a gap), each whole dash as long as `dash`, the middles of two dashes on a side one
- * dash and one gap apart, and at least one whole dash.
+ * carry box is longer than a dash and a gap), at least half the ink of the dashes on each side, each whole dash as long as
+ * `dash`, the middles of two dashes on a side one dash and one gap apart, and at least one whole dash.
  */
 function isDashed(image: PageImage, ink: Extract<Ink, { kind: "outline" }>, [dash, gap]: readonly [number, number]): boolean {
   const sides = dashedSidesOf(ink.rect, ink.width, ink.radius ?? 0).map((side) => dashesIn(image, outer(side), INK_GREYS[ink.color]));
   const near = (found: number, wanted: number) => Math.abs(found - wanted * SCALE) <= DASH_ROOM;
-  return sides.every((d) => d !== null) && sides.some((d) => d!.length > 0) && sides.every((d) => d!.every((one, k) => near(one.length, dash) && (k === 0 || near(one.middle - d![k - 1].middle, dash + gap))));
+  // Each side has at least half the ink of its dashes, so a side that is not drawn fails although it has no whole dash.
+  const leastCover = dash / (dash + gap) / 2;
+  return sides.every((d) => d !== null && d.cover >= leastCover) && sides.some((d) => d!.dashes.length > 0)
+    && sides.every((d) => d!.dashes.every((one, k, all) => near(one.length, dash) && (k === 0 || near(one.middle - all[k - 1].middle, dash + gap))));
 }
 
 /** The straight part of each side of a dashed outline: between its round corners, and clear of the line of the sides next to it. */
