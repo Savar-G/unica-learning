@@ -4,7 +4,7 @@ import { CONTENT_WIDTH, PRINT_RULES, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
 import { oversizedEquationAnswer } from "../layout/template-needs";
-import { fitProblem, noteRoom, PAIR_WORDS_ROOM, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
+import { fitProblem, noteRoom, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
 import { roleTextWidth } from "../layout/text-width";
 import { PRINTED_ROLES } from "../type-roles";
 import { SHAPES, type Shape, type ShapeLibrary } from "../shapes";
@@ -23,7 +23,8 @@ export interface SnapshotRow { id: string; shape: Shape; limits: unknown; items:
 /** One stack of a worked pair: the caption above it, its two numbers and sign, and its result, which is right. */
 export interface PairStack { caption: string; top: string; sign: PairSign; bottom: string; result: string }
 export type PairSign = (typeof PAIR_SIGNS)[number];
-export const PAIR_SIGNS = ["+", "−", "×"] as const;
+/** The signs of a worked pair: each of them is in every bundled font (`isPrintable`). */
+export const PAIR_SIGNS = ["+", "×"] as const;
 /**
  * A note of a side: its words, printed after the bold "Note:" in a grey panel, after the row of questions `afterRow` (a
  * number from 1), or after the last row when it has none. A note with a worked `pair` (Intro-final) shows two stacks with
@@ -173,6 +174,8 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (method && template && !template.sides[side].example) r.problem(place, `the method is the caption of a worked example, and the ${side} of the template "${template.id}" has none`);
   if (method && roleTextWidth(method, PRINTED_ROLES.exampleCaption) > METHOD_ROOM) r.problem(place, "the method does not fit on one line of the example box");
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);
+  // A worked pair takes the room under the words, so they keep to one line of the panel of this template.
+  if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
     ? { instruction, template, rows, ...(rowOrder && { rowOrder }), ...(note && { note }), ...(method && { method }) }
     : null;
@@ -185,7 +188,7 @@ const METHOD_ROOM = CONTENT_WIDTH - PRINT_RULES.example.outline - 2 * PRINT_RULE
 const PAIR_NUMBER = /^(?:0|[1-9]\d{0,3})$/;
 const PAIR_CAPTION_CHARACTERS = 20;
 
-const pairValue = (top: number, sign: PairSign, bottom: number): number => (sign === "+" ? top + bottom : sign === "−" ? top - bottom : top * bottom);
+const pairValue = (top: number, sign: PairSign, bottom: number): number => (sign === "+" ? top + bottom : top * bottom);
 
 function readPairStack(r: FieldReader, place: string, raw: unknown): PairStack | null {
   const fields = r.object(place, raw, ["caption", "top", "sign", "bottom", "result"]);
@@ -254,7 +257,6 @@ function readNote(r: FieldReader, place: string, raw: unknown): SnapshotNote | n
   const pair = Object.hasOwn(fields, "pair") ? readPair(r, place, fields) : undefined;
   // The pair makes the panel tall: it stands in the room after the last row, and moves no row down.
   if (pair && afterRow !== undefined) r.problem(place, "a note with a worked pair stands after the last row and has no afterRow");
-  if (pair && text !== null && roleTextWidth(text, PRINTED_ROLES.note) + roleTextWidth(`${PRINT_RULES.note.lead} `, PRINTED_ROLES.noteLead) > PAIR_WORDS_ROOM) r.problem(place, "the words of a note with a worked pair must fit on one line");
   return text === null || afterRow === null || pair === null || (pair && afterRow !== undefined) ? null : { text, ...(afterRow !== undefined && { afterRow }), ...(pair && { pair }) };
 }
 

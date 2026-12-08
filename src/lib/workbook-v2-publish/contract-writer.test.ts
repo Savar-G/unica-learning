@@ -591,7 +591,10 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       // Writing out to the edges of the reach on both sides of the box, clear of its outline: a short tick at each outer edge
       // and a stroke out to the right one. (A stroke across the gap between the printed "=" and the box, or a long tick
       // there, makes the check for covered print hold some answers for review, which is that check's work and not the
-      // reach's: the left tick stands in the cells of print that the check compares.)
+      // reach's: the left tick stands in the cells of print that the check compares. With a tick half the height of the box,
+      // question 20 of facts-2x10 kept 5 of its 6 cells at engine s29, the least that it needs, two of them at a match of
+      // 0.617 and 0.627 against the limit of 0.6; the round corners of s30 move the fit of the page by a fraction of a pixel,
+      // and those two fall to 0.581 and 0.558. Every other question keeps the same cells and matches.)
       const middle = box.y + box.height / 2;
       pencil(box.x + box.width + 3, middle, reach.x + reach.width - 2 - (box.x + box.width + 3), 3);
       for (const x of [reach.x + 2, reach.x + reach.width - 5]) pencil(x, middle - 4, 3, 12);

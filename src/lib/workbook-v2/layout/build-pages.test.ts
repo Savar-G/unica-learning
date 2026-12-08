@@ -933,6 +933,34 @@ describe("the parts of FigJam section 09 (engine s30)", () => {
     expect(placeProblems(moved, template, onPage, null, METHOD).map((p) => p.slot)).toContain("carry");
   });
 
+  it("is refused by the level check when the working or the carry places are not those of the worked question of the side", () => {
+    // Disproved if a page with a wrong carry digit in its example, or with no carry places, passes the level check.
+    const input = exampleSheetInput();
+    const front = (input.snapshot as typeof carrySnapshot).sheets[0].front as { rows: { limits: Record<string, unknown> }[]; method?: string };
+    for (const row of front.rows) row.limits = { ...front.rows[1].limits };
+    front.method = METHOD;
+    const plan = planBook(input);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const read = validateSnapshot(structuredClone(input.snapshot));
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    const sheet = [...read.snapshot.sheets.values()][0];
+    const [page] = plan.pages;
+    const template = TEMPLATES.get(page.template)!;
+    const onPage = plan.items.filter((i) => i.id.startsWith(`${page.id}/`));
+    const worked = workedExample(sheet, "front", onPage);
+    expect(worked?.steps.some((step) => step.marks.some((m) => m.mark === "carry"))).toBe(true);
+    const check = (p: PageModel) => placeProblems(p, template, onPage, null, METHOD, worked).map((x) => x.message);
+    expect(check(page)).toEqual([]);
+    const plus = one(page, "example").ink.findIndex((i) => i.kind === "text" && i.text.startsWith("+"));
+    expect(plus).toBeGreaterThan(0);
+    const wrongDigit = { ...page, regions: page.regions.map((r) => (r.role === "example" ? { ...r, ink: r.ink.map((i, k) => (k === plus && i.kind === "text" ? { ...i, text: "+9" } : i)) } : r)) };
+    expect(check(wrongDigit)).toEqual(["the example panel does not print the working of the worked question of its side"]);
+    const noCarry = { ...page, regions: page.regions.filter((r) => r.role !== "carry") };
+    expect(check(noCarry)).toEqual(["the carry places are not the places and the label that the worked question of its side asks for"]);
+    const stray = { ...page, regions: page.regions.map((r) => (r.role === "carry" ? { ...r, ink: r.ink.slice(0, 2) } : r)) };
+    expect(check(stray)).toEqual(["the carry places are not the places and the label that the worked question of its side asks for"]);
+  });
+
   it("reads the method of a side only for a side with a worked example, on one line", () => {
     const method = (side: "front" | "back", text: string) => {
       const snapshot = structuredClone(exampleSheetInput().snapshot) as typeof carrySnapshot;
@@ -1012,7 +1040,8 @@ describe("a note with a worked pair", () => {
   it.each<[string, Record<string, unknown>, RegExp]>([
     ["a wrong result", { pair: [{ ...PAIR[0], result: "45" }, PAIR[1]] }, /23 \+ 23 is not 45/],
     ["two results", { pair: [PAIR[0], { ...PAIR[1], bottom: "3", result: "69" }] }, /must have one result, and they have 46 and 69/],
-    ["a sign that is not + − ×", { pair: [{ ...PAIR[0], sign: "÷" }, PAIR[1]] }, /sign must be one of/],
+    ["a sign that is not + or ×", { pair: [{ ...PAIR[0], sign: "÷" }, PAIR[1]] }, /sign must be one of "\+", "×"/],
+    ["the sign − that no bundled font holds", { pair: [{ ...PAIR[0], top: "69", sign: "−" }, PAIR[1]] }, /sign must be one of "\+", "×"/],
     ["a number that is not whole", { pair: [{ ...PAIR[0], top: "2.3" }, PAIR[1]] }, /top must be a whole number of one to four digits/],
     ["one stack", { pair: [PAIR[0]] }, /pair must be a list of two stacks/],
     ["a row after which it stands", { pair: PAIR, afterRow: 1 }, /a note with a worked pair stands after the last row and has no afterRow/],
@@ -1021,5 +1050,19 @@ describe("a note with a worked pair", () => {
     const plan = withPair({ text: "Two times a number is that number added to itself.", ...change });
     expect(plan.ok).toBe(false);
     if (!plan.ok) expect(plan.problems.join("\n")).toMatch(problem);
+  });
+
+  it("measures its words by the note panel of its own template", () => {
+    // Disproved if words that fit the wide panel of an example sheet are refused there, or fit the narrow panel of 8 stacks.
+    const text = "Two times a number is that number added to itself. Both methods agree.";
+    const on = (template: string) => {
+      const snapshot = structuredClone(carrySnapshot);
+      Object.assign(snapshot.sheets[0].front, { template, note: { text, pair: PAIR } });
+      for (const row of snapshot.sheets[0].front.rows) row.items = 2;
+      const read = validateSnapshot(snapshot);
+      return read.ok ? [] : read.problems;
+    };
+    expect(on("example-columns-2x3")).toEqual([]);
+    expect(on("columns-2x4").join("\n")).toMatch(/must fit on one line of the note panel of the template "columns-2x4"/);
   });
 });

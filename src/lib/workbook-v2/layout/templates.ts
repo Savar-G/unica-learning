@@ -589,8 +589,6 @@ const ALL: readonly PageTemplate[] = [
 export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, deepFrozen(t)]));
 /** The room of a line of the words of a note on a side of a template: its panel less the padding at each side. */
 export const noteRoom = (template: PageTemplate, side: Side): number => (template.sides[side].noteSpan?.w ?? LIVE) - 2 * PRINT_RULES.note.pad;
-/** The room of the one line of words of a note with a worked pair: the narrowest note of a template, less its padding. */
-export const PAIR_WORDS_ROOM = Math.min(...ALL.flatMap((t) => (["front", "back"] as const).map((side) => t.sides[side].noteSpan?.w ?? LIVE))) - 2 * PRINT_RULES.note.pad;
 /**
  * One template for each way of laying out questions. An example sheet and a variant with no boxes take the same questions
  * in a subset of the same rectangles, so the shape checks try only these; the template test checks every one (TEMPLATES).

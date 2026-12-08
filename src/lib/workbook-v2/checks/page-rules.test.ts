@@ -200,6 +200,7 @@ describe("a question with blanks", () => {
     ["an answer area with two outlines", 5, (p) => { const { ink } = named(p, "answer-1"); ink.push(structuredClone(ink[0])); }, /"answer-1" must have one outline, which is its rectangle/],
     ["an outline that is smaller than its area", 5, (p) => { const [line] = named(p, "answer-1").ink; line.rect = { ...line.rect, w: line.rect.w - 2 }; }, /"answer-1" must have one outline, which is its rectangle/],
     ["a thin outline", 5, (p) => { const [line] = named(p, "answer-1").ink; if (line.kind === "outline") line.width = 0.1; }, /"answer-1" must have one outline, which is its rectangle/],
+    ["an outline with square corners", 5, (p) => { const [line] = named(p, "answer-1").ink; if (line.kind === "outline") delete line.radius; }, /"answer-1" must have one outline, which is its rectangle with round corners of 3 points/],
     ["an area of a part that is not there", 7, (p) => { named(p, "reach-1-blank-2").part = "quotient"; }, /"reach-1-blank-2" belongs to the answer part "quotient"/],
     ["a question with a part", 7, (p) => { named(p, "question-1").part = "blank-1"; }, /"question-1" belongs to the answer part "blank-1"/],
     ["an area with the name of another part", 7, (p) => { const area = named(p, "answer-1-blank-2"); area.id = area.id.replace("blank-2", "blank-9"); }, /answer-1-blank-9" must be named "missing-numbers\/1\/back\/answer-1-blank-2"/],
@@ -228,7 +229,7 @@ describe("a question with blanks", () => {
   it("is the same in a stack: one outline, which is the rectangle of the area", () => {
     const book = goodBook();
     find(book.pages[0], "answer").ink = [];
-    expect(problemsOf(book)).toEqual(['Page 381: "answer-1" must have one outline, which is its rectangle.']);
+    expect(problemsOf(book)).toEqual(['Page 381: "answer-1" must have one outline, which is its rectangle with round corners of 3 points.']);
   });
 
   it("is the same in a stack: one area with the name of no other part", () => {

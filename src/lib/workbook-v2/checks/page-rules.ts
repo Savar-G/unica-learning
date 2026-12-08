@@ -228,9 +228,9 @@ function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolea
     [bottom(reach.rect) - bottom(rect) < CLEAR.bottom - EPSILON, "below"],
   ];
   const [line, ...more] = answer.ink;
-  const isOutline = line?.kind === "outline" && near(line.rect.x, rect.x) && near(line.rect.y, rect.y) && near(line.rect.w, rect.w) && near(line.rect.h, rect.h) && line.width === ANSWER.outline;
+  const isOutline = line?.kind === "outline" && near(line.rect.x, rect.x) && near(line.rect.y, rect.y) && near(line.rect.w, rect.w) && near(line.rect.h, rect.h) && line.width === ANSWER.outline && line.radius === ANSWER.radius;
   if (open && answer.ink.length > 0) tell(`${regionName(answer)} is on a page with no answer boxes and must print nothing`);
-  if (!open && (!isOutline || more.length > 0)) tell(`${regionName(answer)} must have one outline, which is its rectangle`);
+  if (!open && (!isOutline || more.length > 0)) tell(`${regionName(answer)} must have one outline, which is its rectangle with round corners of ${ANSWER.radius} points`);
   for (const [tooSmall, where] of space) if (tooSmall) tell(`${regionName(reach)} does not leave enough space ${where} ${regionName(answer)}`);
 }
 

@@ -262,7 +262,7 @@ export function noteInk(rect: Rect, words: string, pair?: readonly [PairStack, P
  * of a carry place with its grey border over the tens of each stack, and the label "← carry" after the first one. A page
  * whose example makes no carry, or that has no stacks, has none.
  */
-function carryInk(worked: Worked | null, places: readonly ItemPlace[]): Ink[] {
+export function carryInk(worked: Worked | null, places: readonly ItemPlace[]): Ink[] {
   if (worked?.face.kind !== "column" || !worked.steps.some((step) => step.marks.some((m) => m.mark === "carry"))) return [];
   const stacks = places.filter((p): p is ColumnPlace => "topCells" in p);
   if (stacks.length === 0) return [];
