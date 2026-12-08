@@ -1,0 +1,303 @@
+import fc from "fast-check";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { PlacementResult } from "@/lib/assessment-v2";
+import { validateSnapshot, type Snapshot } from "@/lib/workbook-v2/bank/snapshot";
+import { levelOrder } from "@/lib/workbook-v2/assemble/position";
+import { FULL_BOOK_SNAPSHOT } from "./full-book";
+import { CHILD, PARENT } from "./publish.fixtures";
+import { memoryWorkbookStartStore, type MemoryWorkbookStartStore } from "./workbook-start-memory";
+import { recordWorkbookStart, START_TRIES, startRule, startSheetOf, type RecordStartResult, type StartFacts, type WorkbookStartStore } from "./workbook-start";
+
+// Where Workbook 1 starts, once per child (UNI-325, UNI-364): the attempt that finishes first writes the first sheet of
+// its start topic and records that it did; a later test, a v1 family, a Clear and a family outside the test group write
+// nothing. All data is invented.
+const read = validateSnapshot(structuredClone(FULL_BOOK_SNAPSHOT));
+if (!read.ok) throw new Error(read.problems.join("\n"));
+const SNAPSHOT: Snapshot = read.snapshot;
+const LEVEL = SNAPSHOT.level.id;
+const OTHER_PARENT = "88888888-8888-4888-8888-888888888888";
+const firstSheetOf = (code: string) => levelOrder(SNAPSHOT).find((sheet) => sheet.topic.code === code)!.id;
+type Result = Pick<PlacementResult, "status" | "start">;
+const placed = (topicId: string, levelId = LEVEL, status: PlacementResult["status"] = "placed"): Result => ({ status, start: { levelId, topicId } });
+const CLEAR: Result = { status: "clear", start: null };
+
+/** The invented Level 3 bank under another level's id. */
+const levelSnapshot = (levelId: string, base: Record<string, unknown> = FULL_BOOK_SNAPSHOT as unknown as Record<string, unknown>): Record<string, unknown> => {
+  const snapshot = structuredClone(base);
+  return { ...snapshot, level: { ...(snapshot.level as Record<string, unknown>), id: levelId } };
+};
+/** The same bank frozen again under another snapshot name: another hash, the same sheets. */
+const refrozen = (levelId: string) => {
+  const snapshot = levelSnapshot(levelId);
+  return { ...snapshot, id: `${String(snapshot.id)}-again` };
+};
+
+describe("startSheetOf", () => {
+  it("names the first sheet of the start topic, in level order", () => {
+    const codes = [...new Set(levelOrder(SNAPSHOT).map((sheet) => sheet.topic.code))];
+    fc.assert(fc.property(fc.constantFrom(...codes), (code) => {
+      const sheet = startSheetOf(SNAPSHOT, { levelId: LEVEL, topicId: code });
+      const order = levelOrder(SNAPSHOT);
+      const at = order.findIndex((s) => s.id === sheet);
+      expect(order[at].topic.code).toBe(code);
+      expect(order.slice(0, at).some((s) => s.topic.code === code)).toBe(false);
+    }));
+    expect(startSheetOf(SNAPSHOT, { levelId: LEVEL, topicId: "3-7" })).toBe("times-facts-3");
+  });
+
+  it("names none for a topic the snapshot lacks or another level", () => {
+    expect(startSheetOf(SNAPSHOT, { levelId: LEVEL, topicId: "3-99" })).toBeNull();
+    expect(startSheetOf(SNAPSHOT, { levelId: "level-5", topicId: "3-7" })).toBeNull();
+  });
+});
+
+describe("startRule", () => {
+  const NEW: StartFacts = { clear: false, testFamily: true, v2Books: 0, startRows: 0, v1Books: 0, savedCard: false };
+  it.each<[string | null, Partial<StartFacts>]>([
+    [null, {}],
+    ["clear", { clear: true, testFamily: false, v2Books: 1 }],
+    ["not-test-family", { testFamily: false, v2Books: 1 }],
+    ["has-v2-book", { v2Books: 1, startRows: 1, v1Books: 1, savedCard: true }],
+    ["has-start", { startRows: 1, v1Books: 1 }],
+    ["v1-child", { v1Books: 2, savedCard: true }],
+    ["v1-card", { savedCard: true }],
+  ])("%s", (outcome, facts) => {
+    expect(startRule({ ...NEW, ...facts })).toBe(outcome);
+  });
+});
+
+describe("recordWorkbookStart", () => {
+  let db: MemoryWorkbookStartStore;
+  let reads: number;
+  let commits: number;
+  let n: number;
+  beforeEach(() => {
+    db = memoryWorkbookStartStore();
+    db.testFamilies.add(PARENT);
+    for (const level of [LEVEL, "level-4", "level-5"]) {
+      db.snapshots.set(level, [levelSnapshot(level)]);
+      db.live.add(level);
+    }
+    reads = 0;
+    commits = 0;
+    n = 0;
+  });
+
+  /** A finished attempt of the child, claimed by its parent. */
+  const attempt = (result: Result, childId = CHILD, parentId = PARENT): { id: string; result: Result } => {
+    const id = `attempt-${++n}`;
+    db.attempts.set(id, { completed: true, childId, parentId, result, decision: null });
+    return { id, result };
+  };
+  /** The store, counting its snapshot reads and commits; `afterRead` runs after each snapshot read returns. */
+  const store = (afterRead?: () => void | Promise<void>): WorkbookStartStore => ({
+    decision: (id) => db.decision(id),
+    async liveSnapshot(levelId) {
+      reads++;
+      const got = await db.liveSnapshot(levelId);
+      await afterRead?.();
+      return got;
+    },
+    commit(id, sheet) {
+      commits++;
+      return db.commit(id, sheet);
+    },
+  });
+  const rowsOf = () => db.rows.map((r) => `${r.levelId} ${r.startSheetId}`);
+  const outcome = (r: RecordStartResult) => (r.status === "decided" ? `${r.outcome}${r.committed ? " committed" : ""}` : r.status);
+
+  it("writes the first test of a new test child and records on the attempt that it did", async () => {
+    const first = attempt(placed("3-7"));
+    expect(await recordWorkbookStart(store(), first)).toEqual({ status: "decided", retry: false, committed: true, outcome: "written" });
+    expect(db.rows).toEqual([{ childId: CHILD, levelId: LEVEL, startSheetId: "times-facts-3", levelTestState: "not-due", pagesRequest: "same" }]);
+    expect(db.attempts.get(first.id)?.decision).toEqual({ committed: true, outcome: "written" });
+  });
+
+  it("writes the start of an early sign too", async () => {
+    expect(outcome(await recordWorkbookStart(store(), attempt(placed("3-2", LEVEL, "early-sign"))))).toBe("written committed");
+    expect(rowsOf()).toEqual([`${LEVEL} ${firstSheetOf("3-2")}`]);
+  });
+
+  it("keeps the first start when a second test places the child elsewhere, before and after Workbook 1", async () => {
+    await recordWorkbookStart(store(), attempt(placed("3-7")));
+    const second = attempt(placed("3-2", "level-4"));
+    expect(await recordWorkbookStart(store(), second)).toEqual({ status: "decided", retry: false, committed: false, outcome: "has-start" });
+    db.books.set(CHILD, { v1: 0, v2: 1 });
+    expect(outcome(await recordWorkbookStart(store(), attempt(placed("3-14"))))).toBe("has-v2-book");
+    expect(rowsOf()).toEqual([`${LEVEL} times-facts-3`]);
+    expect(db.attempts.get(second.id)?.decision).toEqual({ committed: false, outcome: "has-start" });
+  });
+
+  it.each<[string, () => void]>([
+    ["has-v2-book", () => db.books.set(CHILD, { v1: 0, v2: 1 })],
+    ["v1-child", () => db.books.set(CHILD, { v1: 3, v2: 0 })],
+    ["v1-card", () => db.savedCards.add(CHILD)],
+    ["has-start", () => db.rows.push({ childId: CHILD, levelId: "level-4", startSheetId: "legacy-sheet", levelTestState: "not-due", pagesRequest: "same" })],
+  ])("writes nothing and records it for a child the rule skips: %s", async (reason, given) => {
+    given();
+    const before = rowsOf();
+    expect(outcome(await recordWorkbookStart(store(), attempt(placed("3-7"))))).toBe(reason);
+    expect(rowsOf()).toEqual(before);
+  });
+
+  it("writes nothing for a family outside the v2 test group", async () => {
+    expect(outcome(await recordWorkbookStart(store(), attempt(placed("3-7"), CHILD, OTHER_PARENT)))).toBe("not-test-family");
+    expect(db.rows).toEqual([]);
+  });
+
+  it("writes nothing for a Clear and reads no snapshot", async () => {
+    expect(outcome(await recordWorkbookStart(store(), attempt(CLEAR)))).toBe("clear");
+    expect(reads).toBe(0);
+    expect(db.rows).toEqual([]);
+  });
+
+  it("decides nothing for an attempt that is not finished or not claimed", async () => {
+    const open = attempt(placed("3-7"));
+    db.attempts.get(open.id)!.completed = false;
+    const unclaimed = attempt(placed("3-7"), CHILD);
+    Object.assign(db.attempts.get(unclaimed.id)!, { childId: null, parentId: null });
+    for (const a of [open, unclaimed]) expect(await recordWorkbookStart(store(), a)).toEqual({ status: "not-ready" });
+    expect(db.rows).toEqual([]);
+  });
+
+  it("refuses a start topic the live snapshot lacks, or a corrupt live snapshot, and decides nothing", async () => {
+    const missing = attempt(placed("3-99"));
+    expect(await recordWorkbookStart(store(), missing)).toMatchObject({ status: "refused", problem: expect.stringContaining("3-99") });
+    expect(db.attempts.get(missing.id)?.decision).toBeNull();
+    db.snapshots.set(LEVEL, [{ ...levelSnapshot(LEVEL), sheets: "corrupt" }]);
+    const corrupt = attempt(placed("3-7"));
+    expect(await recordWorkbookStart(store(), corrupt)).toMatchObject({ status: "refused" });
+    expect(db.attempts.get(corrupt.id)?.decision).toBeNull();
+    expect(db.rows).toEqual([]);
+  });
+
+  it("defers the start on a level that is not live yet (frozen for the test only), then writes it once the level is live", async () => {
+    db.live.delete(LEVEL);
+    const waiting = attempt(placed("3-7"));
+    expect(await recordWorkbookStart(store(), waiting)).toEqual({ status: "deferred", reason: "not-live" });
+    expect(commits).toBe(1);
+    expect(db.attempts.get(waiting.id)?.decision).toBeNull();
+    expect(db.rows).toEqual([]);
+    // Every try of a later read defers again while the level is not live.
+    expect(await recordWorkbookStart(store(), waiting)).toEqual({ status: "deferred", reason: "not-live" });
+    // The rules that write nothing still decide at once.
+    expect(outcome(await recordWorkbookStart(store(), attempt(placed("3-7"), "other-child", OTHER_PARENT)))).toBe("not-test-family");
+    expect(outcome(await recordWorkbookStart(store(), attempt(CLEAR)))).toBe("clear");
+    // The full freeze lands and the level goes live: the next read writes the start.
+    expect(db.setStatus(LEVEL, "live")).toEqual({ ok: true });
+    expect(await recordWorkbookStart(store(), waiting)).toEqual({ status: "decided", retry: false, committed: true, outcome: "written" });
+    expect(rowsOf()).toEqual([`${LEVEL} times-facts-3`]);
+  });
+
+  it("refuses a level that is not live only when the snapshot store says nothing about it being not live", async () => {
+    const quiet: WorkbookStartStore = { ...store(), liveSnapshot: async () => ({ ok: false, problem: "The snapshot could not be read." }) };
+    expect(await recordWorkbookStart(quiet, attempt(placed("3-7")))).toEqual({ status: "refused", problem: "The snapshot could not be read." });
+  });
+
+  it("refuses (never defers) when a live level is missing its snapshot", async () => {
+    db.snapshots.delete(LEVEL);
+    const broken = attempt(placed("3-7"));
+    expect(await recordWorkbookStart(store(), broken)).toEqual({ status: "refused", problem: "The child's level has no live snapshot." });
+    expect(db.attempts.get(broken.id)?.decision).toBeNull();
+  });
+
+  describe("races", () => {
+    it("cross-level race: two first tests of one child at different levels at once leave one start row", async () => {
+      // Each test reads its snapshot; none commits until both have read.
+      let waiting: (() => void)[] = [];
+      const barrier = () => new Promise<void>((go) => {
+        waiting.push(go);
+        if (waiting.length >= 2) { for (const next of waiting) next(); waiting = []; }
+      });
+      const s = store(barrier);
+      const results = await Promise.all([attempt(placed("3-7")), attempt(placed("3-2", "level-4"))].map((a) => recordWorkbookStart(s, a)));
+      expect(results.map(outcome)).toEqual(["written committed", "has-start"]);
+      expect(rowsOf()).toEqual([`${LEVEL} times-facts-3`]);
+      expect(reads).toBe(2);
+    });
+
+    it("never gives a child two open starts, however many first tests run at once", async () => {
+      await fc.assert(fc.asyncProperty(fc.array(fc.constantFrom(LEVEL, "level-4", "level-5"), { minLength: 1, maxLength: 5 }), async (levels) => {
+        db.rows.length = 0;
+        const results = await Promise.all(levels.map((levelId) => recordWorkbookStart(store(), attempt(placed("3-7", levelId)))));
+        const committed = results.filter((r) => r.status === "decided" && r.committed);
+        expect(committed).toHaveLength(1);
+        expect(db.rows).toHaveLength(1);
+        expect(results.every((r) => r.status === "decided" && (r.committed || r.outcome === "has-start"))).toBe(true);
+      }), { numRuns: 25 });
+    });
+
+    it("lost response: a retry reads the attempt's decision and never decides again", async () => {
+      const first = attempt(placed("3-7"));
+      const lost: WorkbookStartStore = { ...store(), async commit(id, sheet) { await db.commit(id, sheet); throw new Error("the response was lost"); } };
+      await expect(recordWorkbookStart(lost, first)).rejects.toThrow("lost");
+      // Meanwhile the bank changes and another test of the child decides; the retry still reads the first decision.
+      db.freeze(LEVEL, refrozen(LEVEL));
+      await recordWorkbookStart(store(), attempt(placed("3-2", "level-4")));
+      reads = 0;
+      commits = 0;
+      expect(await recordWorkbookStart(store(), first)).toEqual({ status: "decided", retry: true, committed: true, outcome: "written" });
+      expect([reads, commits]).toEqual([0, 0]);
+      expect(rowsOf()).toEqual([`${LEVEL} times-facts-3`]);
+    });
+
+    it("a retry racing its own first call gets the one decision", async () => {
+      const first = attempt(placed("3-7"));
+      const results = await Promise.all([recordWorkbookStart(store(), first), recordWorkbookStart(store(), first)]);
+      expect(results.map((r) => r.status === "decided" && [r.committed, r.outcome])).toEqual([[true, "written"], [true, "written"]]);
+      expect(results.filter((r) => r.status === "decided" && r.retry)).toHaveLength(1);
+      expect(db.rows).toHaveLength(1);
+    });
+
+    it("freeze race: a freeze between the snapshot read and the commit makes the start read the new snapshot", async () => {
+      let froze = false;
+      const s = store(() => {
+        if (froze) return;
+        froze = true;
+        expect(db.freeze(LEVEL, refrozen(LEVEL))).toEqual({ ok: true });
+      });
+      expect(outcome(await recordWorkbookStart(s, attempt(placed("3-7"))))).toBe("written committed");
+      expect([reads, commits]).toEqual([2, 2]);
+      expect(rowsOf()).toEqual([`${LEVEL} times-facts-3`]);
+    });
+
+    it("refuses after the level kept changing on every try, and decides nothing", async () => {
+      const first = attempt(placed("3-7"));
+      let flip = 0;
+      const s = store(() => { db.freeze(LEVEL, flip++ % 2 === 0 ? refrozen(LEVEL) : levelSnapshot(LEVEL)); });
+      expect(await recordWorkbookStart(s, first)).toMatchObject({ status: "refused" });
+      expect(commits).toBe(START_TRIES);
+      expect(db.attempts.get(first.id)?.decision).toBeNull();
+    });
+
+    it("refuses a freeze that drops an open start sheet, and allows one that keeps it or drops another level's", async () => {
+      await recordWorkbookStart(store(), attempt(placed("3-7")));
+      const without = levelSnapshot(LEVEL);
+      without.sheets = (without.sheets as { id: string }[]).filter((sheet) => sheet.id !== "times-facts-3");
+      expect(db.freeze(LEVEL, without)).toMatchObject({ ok: false, problem: expect.stringContaining("times-facts-3") });
+      expect(db.snapshots.get(LEVEL)).toHaveLength(1);
+      expect(db.freeze(LEVEL, refrozen(LEVEL))).toEqual({ ok: true });
+      expect(db.freeze("level-4", levelSnapshot("level-4", without))).toEqual({ ok: true });
+      // A legacy start whose sheet was already absent must not block a freeze.
+      db.rows[0].startSheetId = "legacy-missing-sheet";
+      expect(db.freeze(LEVEL, without)).toEqual({ ok: true });
+      expect(db.freeze(LEVEL, refrozen(LEVEL))).toEqual({ ok: true });
+      // A passed level's start no longer holds its sheet.
+      db.rows[0].startSheetId = "times-facts-3";
+      db.rows[0].levelTestState = "passed";
+      expect(db.freeze(LEVEL, without)).toEqual({ ok: true });
+    });
+
+    it("keeps a level with an open start live until the child passes it, so the next book still has a live snapshot", async () => {
+      await recordWorkbookStart(store(), attempt(placed("3-7")));
+      expect(db.setStatus(LEVEL, "retired")).toMatchObject({ ok: false, problem: expect.stringContaining("open") });
+      expect(db.setStatus(LEVEL, "draft")).toMatchObject({ ok: false });
+      expect(await db.liveSnapshot(LEVEL)).toMatchObject({ ok: true });
+      // Another level, with no start on it, can be retired.
+      expect(db.setStatus("level-4", "retired")).toEqual({ ok: true });
+      db.rows[0].levelTestState = "passed";
+      expect(db.setStatus(LEVEL, "retired")).toEqual({ ok: true });
+      expect(await db.liveSnapshot(LEVEL)).toEqual({ ok: false, problem: "The child's level has no live snapshot.", notLive: true });
+    });
+  });
+});

@@ -1,8 +1,11 @@
+import { discriminantAnswer } from "./workbook-v2/discriminant";
+import sharp from "sharp";
+import { zoomScanAnswerReach } from "@/lib/scan-photo-image";
 import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { expectedItems, firstObservation, itemKey, markingEvent, observationProblem, PHOTO_ISSUES, type Observation } from "@/lib/scan-observation";
-import { markingAiTimeout, MARKING_AI_TIMEOUT_MS, MARKING_MAX_DEFERRALS, MARKING_MAX_DISPATCHES, MARKING_MAX_TRANSPORT_DISPATCHES, MARKING_RETRY_WAIT_CAP_MS, MARKING_RETRY_WAIT_MS, type MarkingFailure, MARKING_MIN_AI_MS, TWO_WAYS_METHOD_MARKS, waitsForTeam, effectiveMarkingEvents, effectiveSkillMarks, markingOriginalKey, markingPageView, markingRequest, MARKING_CAP_MICROS, MARKING_ESCALATION_CAP_MICROS, MARKING_MODEL, MARKING_PROMPT_VERSION, MARKING_ESCALATION_MODEL, MARKING_ESCALATION_PROMPT_VERSION, type MarkingEscalation, readMarkingOutput, runScanMarking, validMarkingOutput, unfinishedPage, type EffectiveMark, type MarkingClientFactory, type MarkingFrame, type MarkingJob, type MarkingRunOptions, type MarkingRef, type MarkingStore } from "@/lib/scan-marking";
+import { initialMarkingObservation, markingAiTimeout, MARKING_AI_TIMEOUT_MS, MARKING_MAX_DEFERRALS, MARKING_MAX_DISPATCHES, MARKING_MAX_TRANSPORT_DISPATCHES, MARKING_RETRY_WAIT_CAP_MS, MARKING_RETRY_WAIT_MS, type MarkingFailure, MARKING_MIN_AI_MS, TWO_WAYS_METHOD_MARKS, waitsForTeam, effectiveMarkingEvents, effectiveSkillMarks, markingOriginalKey, markingPageView, markingRequest, MARKING_CAP_MICROS, MARKING_ESCALATION_CAP_MICROS, MARKING_MODEL, MARKING_PROMPT_VERSION, MARKING_V2_PROMPT_VERSION, MARKING_ESCALATION_MODEL, MARKING_ESCALATION_PROMPT_VERSION, type MarkingEscalation, readMarkingOutput, runScanMarking, validMarkingOutput, unfinishedPage, unsureItems, mergeSecondLook, type EffectiveMark, type MarkingClientFactory, type MarkingFrame, type MarkingJob, type MarkingRunOptions, type MarkingRef, type MarkingStore, markingSecondLookRequest } from "@/lib/scan-marking";
 import type { AiJsonRequest } from "@/lib/ai-client";
 import { markingEscalationClient } from "@/lib/scan-marking-ai";
 import { checkQuestionPackage, workedSteps, type NumberValue, type Operation, type QuestionPackage } from "@/lib/question-package";
@@ -13,6 +16,13 @@ import type { LearningEvent, NewLearningEvent } from "@/lib/learning-events";
 import { BC_SKILL_MAP } from "@/lib/assessment";
 import { skillStates } from "@/lib/assessment/skill-state";
 import { cropPlan } from "@/lib/scan-calibration";
+import { timeLogFields, type TimeLogReading } from "@/lib/scan-marking-time-log";
+import { divisionAnswer, productAnswer } from "@/lib/workbook-v2/shapes/whole-arithmetic";
+import { lineGraphOf } from "@/lib/workbook-v2/line-graph";
+import { v2MarkedParts } from "@/lib/scan-marking-v2";
+import { blankPage, drawGridStroke, drawLineGrid } from "@/lib/scan-synthetic";
+import { V2_SCAN_LAYOUT_VERSION, type AnswerPart } from "@/lib/workbook-v2/contract";
+import type { PagePrintContract } from "@/lib/workbook-print-contract";
 
 const P = "11111111-1111-4111-8111-111111111111", C = "22222222-2222-4222-8222-222222222222", W = "33333333-3333-4333-8333-333333333333";
 const STEP = { unit: "U1", skill: "add-within-20", step: 2 };
@@ -165,7 +175,7 @@ class Store implements MarkingStore {
   async claim(ref: MarkingRef, token: string, f: MarkingFrame): ReturnType<MarkingStore["claim"]> {
     if (ref.parent !== f.parentId || this.terminal.has(ref.photo) || this.frozen || this.deleted) return "terminal" as const;
     if ([...this.jobs.values()].some((j) => !j.done && j.until > this.clock)) return "busy" as const;
-    for (const e of expectedItems(f)) if (!this.items.has(itemKey(e.identity))) this.items.set(itemKey(e.identity), { expected: e, observation: firstObservation(e, ref.photo), originalEvent: null, eventId: null, at: new Date(this.clock).toISOString(), model: null, prompt: null });
+    for (const e of expectedItems(f)) if (!this.items.has(itemKey(e.identity))) this.items.set(itemKey(e.identity), { expected: e, observation: initialMarkingObservation(f, e), originalEvent: null, eventId: null, at: new Date(this.clock).toISOString(), model: null, prompt: null });
     for (const e of expectedItems(f)) {
       const key = itemKey(e.identity), item = this.items.get(key)!;
       if (item.observation.state === "pending") this.owners.set(key, ref.photo);
@@ -272,7 +282,7 @@ function client(answer: unknown | (() => Promise<unknown>), requests: AiJsonRequ
 }
 const run = (s: Store, photo: string, ai: MarkingClientFactory, token = photo) => runScanMarking(s, { parent: P, photo }, token, ai, () => new Date(s.clock).toISOString());
 
-const FROZEN_PROMPT_SHA256 = "06123fdccc95bf75145aa4631a9970a2712cd02676dfb47c52aa39d8549b6aab";
+const FROZEN_PROMPT_SHA256 = "593b19037ef8c452df90ab7e9e9a09876dd7ff2f715ca17122e95c9153310a3e";
 const FROZEN_CONTENT_SHA256 = "803ea308db4014ebdb55c9c685cb27ca84b4ce050edd81be7ccb0ef13553fb52";
 const GOOD_ONE = "27 + 30 = 57\n57 + 9 = 66", GOOD_TWO = "39 + 30 = 69\n69 - 3 = 66";
 type Verdict = "solves" | "does-not-solve" | "unsure" | null;
@@ -321,6 +331,18 @@ describe("#726: the model call fits the caller's deadline", () => {
     expect(requests).toHaveLength(1);
     expect(s.spend.size).toBe(1);
   });
+
+  it("pauses without reserving spend when first-read crops consume the remaining time", async () => {
+    const f = { ...frame(), contentBounds: { x: 0, y: 0, width: 400, height: 300 } };
+    let left = MARKING_MIN_AI_MS + 1;
+    const s = Object.assign(new Store(f), { cropReach: async () => { left -= 2; return null; } });
+    const requests: AiJsonRequest[] = [];
+    const result = await runScanMarking(s, { parent: P, photo: f.photo }, "short", client(output(["0", "12", "9"]), requests), () => new Date(s.clock).toISOString(), { aiTimeLeftMs: () => left });
+    expect(result).toBe("pending");
+    expect(requests).toHaveLength(0);
+    expect(s.spend.size).toBe(0);
+  });
+
 });
 
 /** One scripted transport attempt: a clean 429 the transport classified, any other failure (unknown), or an answer. */
@@ -514,6 +536,49 @@ describe("#868: a clean 429 waits, frees its hold and defers the photo; every ot
     expect(s.pauses).toEqual(["pending"]);
   });
 
+  const timeAnswer: Step = { answer: { readings: [
+    { ...reading("c1-1", "11:50"), item: "c1" },
+    { ...reading("c1-2", "12:10"), item: "c1" },
+  ] }, cost: 321 };
+  const limit = (ms: number | null): Step => ({ failure: rateLimit(ms) });
+  const unknown: Step = { unknown: true };
+  const captureCases: {
+    name: string; steps: Step[]; notices: (number | null)[]; settles: string[]; charges: (number | null)[];
+    refusal?: "attempts" | "budget" | "price-unverified" | "terminal"; failSettle?: string; refuseClean?: boolean;
+  }[] = [
+    { name: "wait over the cap", steps: [limit(60_000)], notices: [60_000], settles: ["d0"], charges: [0] },
+    { name: "last 429 without Retry-After", steps: [limit(1_000), limit(null)], notices: [null], settles: ["d0", "d1"], charges: [0, 0] },
+    { name: "last settlement throws", steps: [limit(1_000), limit(60_000)], notices: [], settles: ["d0", "d1", "d1"], charges: [0, null], failSettle: "d1" },
+    { name: "first settlement throws", steps: [limit(60_000)], notices: [], settles: ["d0", "d0"], charges: [null], failSettle: "d0" },
+    { name: "store rejects clean evidence", steps: [limit(60_000), unknown], notices: [], settles: ["d0", "d1"], charges: [null, null], refuseClean: true },
+    { name: "both attempts fail without known cost", steps: [unknown, unknown], notices: [], settles: ["d0", "d1"], charges: [null, null] },
+    { name: "retry fails without a 429", steps: [limit(1_000), unknown], notices: [], settles: ["d0", "d1"], charges: [0, null] },
+    { name: "retry succeeds", steps: [limit(1_000), timeAnswer], notices: [], settles: ["d0", "d1"], charges: [0, 321] },
+    { name: "dispatch-count refusal after a clean 429", steps: [limit(1_000)], notices: [1_000], settles: ["d0"], charges: [0], refusal: "attempts" },
+    ...(["budget", "price-unverified", "terminal"] as const).map(refusal => ({
+      name: `${refusal} refusal after a clean 429`, steps: [limit(1_000)], notices: [], settles: ["d0"], charges: [0], refusal,
+    })),
+  ];
+  it.each(captureCases)("finishes an optional time reading and reports only its last confirmed rate limit: $name", async (row) => {
+    const f = frame();
+    f.held = new Map([[1, "covered"], [2, "covered"], [3, "covered"]]);
+    const start = { x: 10, y: 300, width: 40, height: 25 }, finish = { ...start, x: 80 };
+    f.timeLogFields = [{ name: "start", box: start, reach: start }, { name: "finish", box: finish, reach: finish }];
+    f.cropTimeBox = async () => new Uint8Array([1]);
+    const s = new Store(f), notices = vi.fn(), admit = s.admit.bind(s);
+    if (row.failSettle) s.settleFails.add(row.failSettle);
+    s.refuseClean = row.refuseClean ?? false;
+    let admission = 0;
+    s.admit = async (ref, token, model) => ++admission === 2 && row.refusal ? row.refusal : admit(ref, token, model);
+    expect(await timedRun(s, f.photo, scripted([...row.steps]), "capture", [], { onRateLimit: notices })).toBe("finished");
+    expect(notices.mock.calls).toEqual(row.notices.map(ms => [ms]));
+    expect(s.settles).toEqual(row.settles);
+    expect([...s.spend.values()].map(receipt => [receipt.reserved, receipt.charged])).toEqual(row.charges.map(charge => [10_000, charge]));
+    expect(s.jobs.get(f.photo)).toMatchObject({ done: true, deferrals: 0 });
+    expect(s.pauses).toEqual([]);
+    expect(s.events).toEqual([]);
+  });
+
   it("tells the caller about a confirmed rate limit with its Retry-After, and about nothing else", async () => {
     const limits: (number | null)[] = [];
     const onRateLimit = (ms: number | null) => { limits.push(ms); };
@@ -543,15 +608,15 @@ describe("two-ways AI marking", () => {
     expect(JSON.stringify(items)).not.toContain("66");
     expect(request.system).toContain("method region");
     expect(request.system).toMatch(/does-not-solve/);
-    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v9");
+    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v11");
     const props = (request.schema as { properties: { readings: { items: { required: string[]; properties: { verdict: unknown; reason: unknown } } } } }).properties.readings.items;
     expect(props.required).toEqual(expect.arrayContaining(["verdict", "reason"]));
   });
-  it("keeps the prompt and the output schema frozen for the paid run", () => {
+  it("pins the current prompt and output schema for comparison runs", () => {
     const request = markingRequest(twoWaysFrame(), new Uint8Array([1]));
     // Changing either needs the controller's approval: the paid run is valid only for what ships.
     expect(createHash("sha256").update(JSON.stringify({ system: request.system, schema: request.schema, effort: request.effort, maxTokens: request.maxTokens })).digest("hex")).toBe(FROZEN_PROMPT_SHA256);
-    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v9");
+    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v11");
   });
   it("tells the AI to report a step it cannot read and never to leave out or tidy a step", () => {
     const system = markingRequest(twoWaysFrame(), new Uint8Array([1])).system!;
@@ -1051,6 +1116,67 @@ it.each(["correction", "same-result save"])("keeps mastery when a later %s repla
 });
 
 describe("S4 whole-page readings", () => {
+  it("sends the printed box and bounded reach while excluding the tick and work areas", () => {
+    const f = { ...tickFrame(), contentBounds: { x: 0, y: 0, width: 400, height: 300 } };
+    const read = markingRequest(f, new Uint8Array());
+    const [part] = read.content;
+    if (part.type !== "text") throw new Error("expected alias payload");
+    const { items } = JSON.parse(part.text);
+    expect(items[0]).not.toHaveProperty("reach");
+    expect(items[1]).toMatchObject({ box: { x: 220, y: 30, width: 80, height: 30 },
+      reach: { x: 210, y: 15, width: 130, height: 50 } });
+    expect(items).toHaveLength(2);
+  });
+
+  it("keeps another answer's ink ambiguous and parses a complete comma-formatted reading", () => {
+    const f = { ...frame("photo-a", [20000, 9]), contentBounds: { x: 0, y: 0, width: 400, height: 300 } };
+    const [first, second] = readMarkingOutput(f, { readings: [
+      { item: "i1", region: "r1", text: "20,000", state: "written", issue: null, verdict: null, reason: null },
+      { item: "i2", region: "r2", text: null, state: "uncertain", issue: "multiple-marks", verdict: null, reason: null },
+    ] });
+    expect(first).toMatchObject({ result: "right", readAnswerText: "20,000" });
+    expect(second).toMatchObject({ state: "pending", result: null, issue: "multiple-marks" });
+  });
+
+  it("includes a labeled numeric close-up alongside the whole page on the first read", async () => {
+    const pageSize = { width: 400, height: 300 };
+    const f = { ...tickFrame("photo-a"), contentBounds: { x: 0, y: 0, ...pageSize } };
+    const image = await sharp({ create: { ...pageSize, channels: 3, background: "white" } }).jpeg().toBuffer();
+    const store = Object.assign(new Store(f), { image: async () => image, cropReach: zoomScanAnswerReach });
+    const requests: AiJsonRequest[] = [];
+    expect(await run(store, "photo-a", client(tickOutput("+", "66"), requests))).toBe("finished");
+    const [read] = requests;
+    expect(read.system).toContain("Check the close-up");
+    expect(read.content.slice(0, 3)).toEqual([markingRequest(f, image).content[0],
+      { type: "image", mediaType: "image/jpeg", data: image },
+      { type: "text", text: "Close-up of item i1, region r1-2" }]);
+    expect(read.content).toHaveLength(4);
+    const crop = read.content[3];
+    if (crop.type !== "image") throw new Error("expected numeric close-up");
+    expect(await sharp(crop.data).metadata()).toMatchObject({ width: 325, height: 125 });
+  });
+
+  it("adds a labeled, 2.5× reach crop only for the requested written region on a second look", async () => {
+    const pageSize = { width: 400, height: 300 };
+    const f = { ...tickFrame(), contentBounds: { x: 0, y: 0, ...pageSize } };
+    const image = await sharp({ create: { ...pageSize, channels: 3, background: "white" } }).jpeg().toBuffer();
+    const read = await markingSecondLookRequest(f, image, [f.questions[0].package!.id], zoomScanAnswerReach);
+    expect(read.content.slice(0, 3)).toEqual([markingRequest(f, image).content[0],
+      { type: "image", mediaType: "image/jpeg", data: image },
+      { type: "text", text: "Zoomed reach for item i1, region r1-2:" }]);
+    expect(read.content).toHaveLength(4);
+    const crop = read.content[3];
+    if (crop.type !== "image") throw new Error("expected zoomed crop");
+    expect(await sharp(crop.data).metadata()).toMatchObject({ width: 325, height: 125 });
+  });
+
+  it("still sends the whole page and other close-ups if one region cannot be cropped", async () => {
+    const f = { ...frame(), contentBounds: { x: 0, y: 0, width: 400, height: 300 } };
+    const pageImage = new Uint8Array([1]), closeup = new Uint8Array([2]);
+    const zoom = vi.fn().mockRejectedValueOnce(new Error("failed crop")).mockResolvedValue(closeup);
+    const result = await markingSecondLookRequest(f, pageImage, f.questions.map(q => q.package!.id), zoom);
+    expect(result.content.filter(p => p.type === "image").map(p => p.data)).toEqual([pageImage, closeup, closeup]);
+  });
   it.each([
     { name: "whole number", make: () => frame("photo-a", [7]) },
     { name: "fraction", make: () => numericFrame({ type: "fraction", numerator: 1, denominator: 9 }, "'1/9'") },
@@ -1113,10 +1239,10 @@ describe("S4 whole-page readings", () => {
     { evidence: "visible readable empty box", state: "blank", text: "", issue: null, result: "blank", reason: "Blank", rule: /entire answer box, method area or choice area is plainly visible, readable and empty/ },
     { evidence: "unreadable symbol", state: "uncertain", text: null, issue: "unreadable", result: null, reason: "We cannot read this answer.", rule: /Not being able to read a symbol does not make an area blank/ },
     { evidence: "blurred marks", state: "uncertain", text: null, issue: "blurry", result: null, reason: "The photo is blurry here.", rule: /If blur could hide writing or marks, report uncertain with issue blurry/ },
-    { evidence: "dark answer", state: "uncertain", text: null, issue: "unreadable", result: null, reason: "We cannot read this answer.", rule: /If darkness, shadow or covering prevents reading the evidence, report uncertain with issue unreadable/ },
-    { evidence: "shadowed answer", state: "uncertain", text: null, issue: "unreadable", result: null, reason: "We cannot read this answer.", rule: /If darkness, shadow or covering prevents reading the evidence, report uncertain with issue unreadable/ },
-    { evidence: "cut-off answer", state: "uncertain", text: null, issue: "cut-off", result: null, reason: "Part of this answer is cut off.", rule: /Cut-off evidence is uncertain with issue cut-off/ },
-    { evidence: "covered answer", state: "uncertain", text: null, issue: "unreadable", result: null, reason: "We cannot read this answer.", rule: /If darkness, shadow or covering prevents reading the evidence, report uncertain with issue unreadable/ },
+    { evidence: "dark answer", state: "uncertain", text: null, issue: "unreadable", result: null, reason: "We cannot read this answer.", rule: /If darkness, shadow or another obstruction prevents reading visible ink, report uncertain with issue unreadable/ },
+    { evidence: "shadowed answer", state: "uncertain", text: null, issue: "unreadable", result: null, reason: "We cannot read this answer.", rule: /If darkness, shadow or another obstruction prevents reading visible ink, report uncertain with issue unreadable/ },
+    { evidence: "cut-off answer", state: "uncertain", text: null, issue: "cut-off", result: null, reason: "Part of this answer is cut off.", rule: /Use cut-off only when the photo edge, a fold or something covering the page hides part of the answer/ },
+    { evidence: "covered answer", state: "uncertain", text: null, issue: "unreadable", result: null, reason: "We cannot read this answer.", rule: /If darkness, shadow or another obstruction prevents reading visible ink, report uncertain with issue unreadable/ },
     { evidence: "missing answer evidence", state: "uncertain", text: null, issue: "missing", result: null, reason: "Part of this answer was not read.", rule: /missing evidence is uncertain with issue missing/ },
     { evidence: "readable written right answer", state: "written", text: "7", issue: null, result: "right", reason: "Right", rule: /transcribe the handwritten number with every digit, sign and decimal point/ },
     { evidence: "readable written wrong answer", state: "written", text: "8", issue: null, result: "wrong", reason: "Wrong", rule: /Never solve a question/ },
@@ -1141,7 +1267,7 @@ describe("S4 whole-page readings", () => {
   });
   it.each([frame, tickFrame, circleFrame])("uses one versioned empty-area rule for number, tick and circle requests", makeFrame => {
     const request = markingRequest(makeFrame(), new Uint8Array([1, 2, 3]));
-    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v9");
+    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v11");
     expect(request.system).toMatch(/Blank requires positive visual evidence/);
     expect(request.system).toMatch(/Check for faint writing or marks before reporting blank with empty text/);
     expect(request.system).toMatch(/Never report blank for these conditions/);
@@ -1337,7 +1463,7 @@ describe("S7m spot-the-error answers", () => {
     const request = markingRequest(spotFrame(), new Uint8Array([1]));
     const items = JSON.parse((request.content[0] as { text: string }).text).items;
     expect(items.map((i: { region: string; kind: string; mark?: string }) => [i.region, i.kind, i.mark])).toEqual([["r1", "choice", "tick"], ["r1-2", "number", undefined]]);
-    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v9");
+    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v11");
     expect(request.system).toMatch(/A tick drawn in or on an option's box marks that option, even when its long stroke runs out of the box over the option's label; that is one mark, not two\./);
     expect(request.system).toMatch(/Handwriting in another requested region, such as a number written in an answer box beside the choices, belongs to that region and is never a mark on the choice\./);
     expect(request.system).toMatch(/Printed boxes, printed labels and printed symbols are never marks\./);
@@ -1501,6 +1627,37 @@ describe("#912: a question the photo's edge cuts off", () => {
     expect(readMarkingOutput(frame(), output(["0", "12", "9"]))[1]).toMatchObject({ state: "scored", result: "right" });
   });
 
+  it("leaves covered answers to the team and excludes them from the model request", async () => {
+    const f: MarkingFrame = { ...frame(), held: new Map([[2, "covered"]]) };
+    const store = new Store(f);
+    const sent: AiJsonRequest[] = [];
+    expect(await runScanMarking(store, { parent: P, photo: f.photo }, "held", client(output(["0", "12", "9"]), sent), () => new Date(store.clock).toISOString())).toBe("finished");
+    const part = sent[0].content.find((p) => p.type === "text");
+    expect(part && JSON.parse(part.text).items.map((i: { item: string }) => i.item)).toEqual(["i1", "i3"]);
+    expect([...store.items.values()].map((m) => m.observation.result)).toEqual(["right", null, "right"]);
+    const covered = [...store.items.values()][1];
+    expect(covered.observation).toMatchObject({ state: "pending", issue: "covered" });
+    expect(waitsForTeam(covered)).toBe(true);
+  });
+
+  it("queues a held question even when an AI client is unavailable", async () => {
+    const f: MarkingFrame = { ...frame(), held: new Map([[2, "covered"]]) };
+    const store = new Store(f);
+    expect(await runScanMarking(store, { parent: P, photo: f.photo }, "held", () => null, () => new Date(store.clock).toISOString())).toBe("off");
+    const waiting = [...store.items.values()].filter(waitsForTeam);
+    expect(waiting.map((m) => [m.expected.number, m.observation.issue])).toEqual([[2, "covered"]]);
+  });
+
+  it("routes every question of an unplaceable page to the team without AI", async () => {
+    const f: MarkingFrame = { ...frame(), review: true };
+    const store = new Store(f);
+    const makeClient = vi.fn(() => null);
+    expect(await runScanMarking(store, { parent: P, photo: f.photo }, "held", makeClient, () => new Date(store.clock).toISOString())).toBe("finished");
+    expect(makeClient).not.toHaveBeenCalled();
+    expect([...store.items.values()].map((m) => m.observation.issue)).toEqual(["page-fit", "page-fit", "page-fit"]);
+    expect([...store.items.values()].every(waitsForTeam)).toBe(true);
+  });
+
   it("cuts every region of a two-part item", () => {
     const f: MarkingFrame = { ...tickFrame(), cutOff: [1] };
     const o = readMarkingOutput(f, tickOutput("+", "66"))[0];
@@ -1625,6 +1782,22 @@ describe("the second look: unsure answers are read once more by the escalation m
     expect(item(s, 2)).toMatchObject({ state: "pending" });
   });
 
+  it("keeps the first marks when second-look crops consume the remaining time", async () => {
+    const fixture = { ...f(), contentBounds: { x: 0, y: 0, width: 400, height: 300 } };
+    const s = withOpus(new Store(fixture)), asked: AiJsonRequest[] = [];
+    let zooms = 0;
+    const store = Object.assign(s, { cropReach: async () => {
+      if (++zooms === 4) s.clock += 140_000;
+      return null;
+    } });
+    expect(await runScanMarking(store, { parent: P, photo: fixture.photo }, "photo-esc", client(output(["0", null, "9"])),
+      () => new Date(s.clock).toISOString(), { escalate: client(second("12"), asked, 3_000, MARKING_ESCALATION_MODEL), clockMs: () => s.clock })).toBe("finished");
+    expect(zooms).toBe(4);
+    expect(asked).toHaveLength(0);
+    expect(s.roles.filter(r => r.role === "escalation")).toHaveLength(0);
+    expect([item(s, 1).result, item(s, 2).state, item(s, 3).result]).toEqual(["right", "pending", "right"]);
+  });
+
   it("is refused while the month is past half the cap, so first reads always keep their room (#958 review)", async () => {
     const s = withOpus(new Store(f())), asked: AiJsonRequest[] = [];
     const period = new Date(s.clock).toISOString().slice(0, 7);
@@ -1713,4 +1886,349 @@ it("reports an unexpected provider failure that becomes pending without a false 
   expect(await run(s, "photo-a", client(async () => { throw Error("PRIVATE CHILD WORDS"); }))).toBe("pending");
   expect(events.map((e) => e.code)).toEqual(["scan.marking_failed"]);
   expect(JSON.stringify(events)).not.toContain("PRIVATE");
+});
+
+it("reads the two time fields in the answer request and leaves answer effects independent", async () => {
+  const box = { x: 30, y: 300, width: 40, height: 25 };
+  const first = { ...box, x: 10 }, last = { ...box, x: 80 };
+  const contract = { pageOfDay: 1, layout: { version: V2_SCAN_LAYOUT_VERSION, side: "front" },
+    captures: [{ id: "private-capture-id", kind: "time-log", box, fields: [
+      { name: "start", box: first, reach: first }, { name: "finish", box: last, reach: last },
+    ] }],
+  } as PagePrintContract;
+  const unclear = { state: "unclear" as const, start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null };
+  const time = (region: string, text: string | null) => ({ ...reading(region, text, text === null ? "blurry" : null), item: "c1" });
+  const cases: { fields: (string | null)[]; result: TimeLogReading | undefined; absent?: boolean; cutOff?: (typeof box)[]; fail?: boolean }[] = [
+    { fields: ["9:05 AM", "9:23 AM"], result: { state: "read", start: "9:05 AM", finish: "9:23 AM", startMinutes: 545, endMinutes: 563, minutes: 18 } },
+    { fields: ["11:50", "12:10"], result: { state: "read", start: "11:50", finish: "12:10", startMinutes: 710, endMinutes: 730, minutes: 20 } },
+    { fields: ["", ""], result: { state: "blank", start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null } },
+    { fields: [null, "9:23"], result: { ...unclear, finish: "9:23" } },
+    { fields: ["09:23", "09:05"], result: { ...unclear, start: "09:23", finish: "09:05" } },
+    { fields: ["9:00 AM", "1:30 PM"], result: { ...unclear, start: "9:00 AM", finish: "1:30 PM" } },
+    { fields: ["9:5", "9:23"], result: { ...unclear, start: "9:5", finish: "9:23" } },
+    { fields: ["9:\0", "9:23"], result: { ...unclear, finish: "9:23" } },
+    { fields: ["9:\ud800", "9:23"], result: { ...unclear, finish: "9:23" } },
+    { fields: ["09:05"], result: { ...unclear, start: "09:05" } },
+    { fields: ["09:05", "09:23"], result: undefined, absent: true },
+    ...[[first], [last], [first, last]].map(cutOff => ({ fields: [], cutOff, result: unclear })),
+    { fields: ["09:05", "09:23"], result: { state: "read", start: "09:05", finish: "09:23", startMinutes: 545, endMinutes: 563, minutes: 18 }, fail: true },
+    { fields: ["9:00 AM", "1:30 PM"], result: { ...unclear, start: "9:00 AM", finish: "1:30 PM" }, fail: true },
+  ];
+  for (const row of cases) {
+    const f = Object.assign(frame("photo-time", [12]), {
+      timeLogFields: timeLogFields(row.absent ? { ...contract, captures: [] } : contract, candidate => !row.cutOff?.includes(candidate)),
+    });
+    const store = new Store(f), requests: AiJsonRequest[] = [];
+    const prior = store.extract.bind(store);
+    const extract = vi.spyOn<MarkingStore, "extract">(store, "extract");
+    const writeCapture = vi.fn(() => { if (row.fail) throw Error("time log write failed"); });
+    extract.mockImplementation(async (ref, token, observations, model, escalation, timeLog) => {
+      try { if (timeLog) writeCapture(); } catch { /* database savepoint */ }
+      return prior(ref, token, observations, model, escalation);
+    });
+    const readings = [reading("r1", "12"), ...row.fields.map((text, n) => time(`c1-${n + 1}`, text))];
+    expect(await run(store, f.photo, client({ readings }, requests))).toBe("finished");
+    expect(requests).toHaveLength(1);
+    expect(requests[0].content.filter(part => part.type === "image")).toHaveLength(1);
+    const metadata = requests[0].content[0];
+    expect(metadata.type).toBe("text");
+    if (metadata.type !== "text") throw Error("request metadata");
+    const { items } = JSON.parse(metadata.text);
+    expect(items.filter((item: { item: string }) => item.item === "c1")).toEqual(row.absent || row.cutOff ? [] : [
+      { item: "c1", region: "c1-1", box: first, reach: first, kind: "time" },
+      { item: "c1", region: "c1-2", box: last, reach: last, kind: "time" },
+    ]);
+    for (const secret of [P, C, W, "private-capture-id", "private-item-0", "SECRET EXAMPLE"]) expect(metadata.text).not.toContain(secret);
+    expect(extract.mock.calls[0][2]).toHaveLength(1);
+    expect((extract.mock.calls[0] as unknown[])[5]).toEqual(row.result);
+    expect(writeCapture).toHaveBeenCalledTimes(row.absent ? 0 : 1);
+    expect([...store.items.values()][0].observation.result).toBe("right");
+    expect(store.events).toHaveLength(1);
+  }
+});
+
+it("reads the time boxes on a first page whose answers need no reading and never changes its marks", async () => {
+  const first = { x: 10, y: 300, width: 40, height: 25 }, last = { ...first, x: 80 };
+  const contract = { pageOfDay: 1, layout: { version: V2_SCAN_LAYOUT_VERSION, side: "front" },
+    captures: [{ id: "capture", kind: "time-log", box: first, fields: [{ name: "start", box: first, reach: first }, { name: "finish", box: last, reach: last }] }],
+  } as PagePrintContract;
+  const times = { readings: [["c1-1", "11:50"], ["c1-2", "12:10"]].map(([region, text]) => ({ ...reading(region, text), item: "c1" })) };
+  const read: TimeLogReading = { state: "read", start: "11:50", finish: "12:10", startMinutes: 710, endMinutes: 730, minutes: 20 };
+  const unclear: TimeLogReading = { state: "unclear", start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null };
+  const all = new Map([[1, "covered"], [2, "covered"], [3, "covered"]] as const);
+  // Each case runs a second photo of the page (or a covered one) with and without its time boxes: the marks must match.
+  const cases: { name: string; held?: typeof all; scoredFirst: boolean; ai: (requests: AiJsonRequest[]) => MarkingClientFactory;
+    timeLog: TimeLogReading; sent: boolean; refuseSettle?: boolean; short?: boolean; fullBudget?: boolean;
+    crop?: "missing" | "start" | "finish" | "invalid" | "throws" | "cut-off" }[] = [
+    { name: "answers already scored", scoredFirst: true, ai: requests => client(times, requests), timeLog: read, sent: true },
+    { name: "every answer covered", held: all, scoredFirst: false, ai: requests => client(times, requests), timeLog: read, sent: true },
+    { name: "marking client off", scoredFirst: true, ai: () => () => null, timeLog: unclear, sent: false },
+    { name: "admission refuses", scoredFirst: true, ai: requests => client(times, requests, null, "unpriced"), timeLog: unclear, sent: false },
+    { name: "the shared monthly budget is full", scoredFirst: true, ai: requests => client(times, requests), timeLog: unclear, sent: false, fullBudget: true },
+    { name: "time is short", scoredFirst: true, ai: requests => client(times, requests), timeLog: unclear, sent: false, short: true },
+    ...(["missing", "start", "finish", "invalid", "throws", "cut-off"] as const).map(crop => ({
+      name: `crop unavailable: ${crop}`, scoredFirst: true, ai: (requests: AiJsonRequest[]) => client(times, requests), timeLog: unclear, sent: false, crop,
+    })),
+    { name: "provider failure", scoredFirst: true, ai: requests => client(async () => { throw Error("PRIVATE"); }, requests), timeLog: unclear, sent: true },
+    { name: "settlement failure", scoredFirst: true, ai: requests => client(times, requests, 321), timeLog: read, sent: true, refuseSettle: true },
+  ];
+  for (const row of cases) {
+    const outcome = async (withTimes: boolean) => {
+      const cropTimeBox: MarkingFrame["cropTimeBox"] = row.crop === "missing" ? undefined : async (_image, box) => {
+        if (row.crop === "throws") throw Error("unreadable crop");
+        if ((row.crop === "start" && box === first) || (row.crop === "finish" && box === last)) return null;
+        return new Uint8Array(row.crop === "invalid" ? [] : [1]);
+      };
+      const later: MarkingFrame = { ...frame("photo-later"), ...(row.held ? { held: row.held } : {}),
+        ...(withTimes ? { timeLogFields: timeLogFields(contract, () => row.crop !== "cut-off"), cropTimeBox } : {}) };
+      const store = new Store(frame("photo-first"), later), requests: AiJsonRequest[] = [];
+      if (row.scoredFirst) expect(await run(store, "photo-first", client(output(["0", "12", "9"])))).toBe("finished");
+      store.clock += 181_000;
+      const extract = vi.spyOn<MarkingStore, "extract">(store, "extract");
+      const before = store.settles.length, priorAdmissions = store.roles.length;
+      if (withTimes && row.refuseSettle) store.settleFails.add(`d${store.spend.size}`);
+      if (withTimes && row.fullBudget) store.spend.set("shared", { period: new Date(store.clock).toISOString().slice(0, 7), reserved: MARKING_CAP_MICROS, charged: null });
+      const ai = withTimes ? row.ai(requests) : () => { throw Error("no call without time boxes"); };
+      const status = await runScanMarking(store, { parent: P, photo: later.photo }, later.photo, ai,
+        () => new Date(store.clock).toISOString(), { aiTimeLeftMs: row.short ? () => 1 : undefined });
+      return { status, items: [...store.items.values()].map(m => m.observation), events: store.events.length, pauses: store.pauses,
+        timeLog: extract.mock.calls[0]?.[5], requests, settles: store.settles.length - before, admissions: store.roles.length - priorAdmissions };
+    };
+    const without = await outcome(false), withTimes = await outcome(true);
+    expect(withTimes, row.name).toMatchObject({ status: without.status, items: without.items, events: without.events, pauses: without.pauses, timeLog: row.timeLog });
+    expect(withTimes.settles, row.name).toBe(row.refuseSettle ? 2 : Number(row.sent));
+    expect(withTimes.requests, row.name).toHaveLength(Number(row.sent));
+    if (row.crop) expect(withTimes.admissions, row.name).toBe(0);
+    if (row.fullBudget) expect(withTimes.admissions, row.name).toBe(1);
+    if (row.sent) {
+      const metadata = withTimes.requests[0].content[0];
+      if (metadata.type !== "text") throw Error("request metadata");
+      expect(JSON.parse(metadata.text).items.map((i: { region: string }) => i.region), row.name).toEqual(["c1-1", "c1-2"]);
+    }
+  }
+});
+
+it("uses the v2 registry for each supported kind and keeps undecidable readings pending", () => {
+  const examples = [
+    { kind: "whole-number", value: "1200", right: "1,200", wrong: "1201", unclear: "1,20" },
+    { kind: "digit", value: "7", right: "7", wrong: "8", unclear: "10" },
+    { kind: "quantity", value: "12", unit: "litres", right: "12 litres", wrong: "13", unclear: "12 grams" },
+    { kind: "radical", value: "2sqrt(3)", right: "√12", wrong: "√18", unclear: "√" },
+    { kind: "simplest-radical", value: "sqrt(3)/2", right: "√3/2", wrong: "5√3/3", unclear: "5√/6" },
+    { kind: "simplest-radical", value: "2sqrt(3)", right: "2√3", wrong: "√12", unclear: "2√" },
+    { kind: "signed-number", value: "-4", right: "−4", wrong: "4", unclear: "−?" },
+    { kind: "simplified-expression", value: "-2x+3", right: "3−2x", wrong: "3+2x", unclear: "3−?" },
+    { kind: "solution-pair", value: "(-2, 5)", right: "y=5, x=−2", wrong: "(5,-2)", unclear: "(?,5)" },
+    { kind: "complex-number", value: "2-3i", right: "-3i+2", wrong: "3i+2", unclear: "2-i?" },
+    { kind: "linear-inequality", value: "-2<x<=5", right: "5≥x>−2", wrong: "-2≤x≤5", unclear: "-2<x≤" },
+    { kind: "linear-inequality", value: "empty set", right: "∅", wrong: "x≥3", unclear: "x>" },
+    { kind: "linear-inequality", value: "x<=-3", right: "-3≥x", wrong: "-3>x", unclear: "x-3" },
+    { kind: "quadratic-solutions", value: "-5/4, 3/4", right: "3/4 or -5/4", wrong: "-5/4, -3/4", unclear: "-5/4, ?"},
+    { kind: "quadratic-solutions", value: "-2, 6", right: "2±4", wrong: "2, 6", unclear: "2±" },
+    { kind: "quadratic-solutions", value: "-3, 3", right: "±3", wrong: "3", unclear: "±" },
+    { kind: "quadratic-solutions", value: "(5±√33)/2", right: "x=(5±√33)/2", wrong: "(5±√37)/2", unclear: "(5±√)/2" },
+  ] as const;
+  for (const sample of examples) {
+    const f = frame("registry-photo", [999]);
+    const question = f.questions[0];
+    question.v2 = { itemId: "v2:sheet/1/front/1", snapshotId: "snapshot", sheetId: "sheet", attempt: 1,
+      parts: [{ name: "answer", kind: sample.kind, value: sample.value, ...("unit" in sample ? { unit: sample.unit } : {}) }] };
+    question.regions = [{ ...question.regions![0], id: "answer" }];
+    for (const [text, value] of [[sample.right, "right"], [sample.wrong, "wrong"], [sample.unclear, null], ["", "blank"]] as const) {
+      const [marked] = readMarkingOutput(f, { readings: [reading("r1", text)] });
+      expect(marked).toMatchObject({ result: value, identity: { itemId: question.v2.itemId } });
+    }
+    const [uncertain] = readMarkingOutput(f, { readings: [reading("r1", sample.right, "blurry")] });
+    expect(uncertain).toMatchObject({ result: null, certainty: "uncertain" });
+  }
+});
+
+it("marks a grouped answer against the key and keeps the raw text the child wrote", () => {
+  const answer = 2520;
+  const frame = { parentId: "p", childId: "c", photo: "photo", workbookId: "w", printedRevision: "r", pageId: "page", pageNumber: 1, ready: true,
+    questions: [{ number: 1, package: { id: "item", ref: { source: "workbook", workbookId: "w", page: 1, question: 1 }, text: "",
+      item: { format: "write-number", scorable: true, parentChecked: false, checks: [], error: null, regions: [{ id: "a", kind: "box", label: null, answer: { type: "number", value: answer } }] },
+      answer: null, operation: null, steps: [], wrongAnswers: [], skill: { standard: "2.4", skills: [] } },
+      regions: [{ id: "a", kind: "box", box: { x: 10, y: 10, width: 20, height: 20 } }], teaching: null }] } as unknown as MarkingFrame;
+  const read = (text: string) => readMarkingOutput(frame, { readings: [{ item: "i1", region: "r1", state: "written", text, issue: null, verdict: null, reason: null }] })[0];
+  expect(read("2,520")).toMatchObject({ result: "right", readAnswerText: "2,520" });
+  expect(read("2 520")).toMatchObject({ result: "right", readAnswerText: "2 520" });
+  expect(read("2,530")).toMatchObject({ result: "wrong", readAnswerText: "2,530" });
+  expect(read("25 20")).toMatchObject({ result: null, state: "pending", readAnswerText: "25 20" });
+});
+
+describe("v2 answer layouts", () => {
+  function v2Frame(parts: AnswerPart[]): MarkingFrame {
+    const f = frame("layout-photo", [999]), question = f.questions[0];
+    question.v2 = { itemId: "v2:sheet/1/front/1", snapshotId: "snapshot", sheetId: "sheet", attempt: 1, parts };
+    question.regions = parts.map((p, n) => ({ id: p.name, kind: p.kind === "solution-kind" ? "choice" : "box", box: { x: 10 + n * 40, y: 30, width: 30, height: 30 } }));
+    return f;
+  }
+  const texts = (values: (string | null)[]) => ({ readings: values.map((text, n) => reading(n === 0 ? "r1" : `r1-${n + 1}`, text, text === null ? "blurry" : null)) });
+  const mark = (parts: AnswerPart[], values: (string | null)[]) => readMarkingOutput(v2Frame(parts), texts(values))[0];
+  const withRemainder = divisionAnswer(291, 23, 2).parts;
+  const noRemainder = divisionAnswer(276, 23, 2).parts;
+
+  describe("with a line drawing", () => {
+    const graph = lineGraphOf("line.intercept", { slope: 1, ordinate: 1 })!; // y = x - 1, so b = -1
+    const grid = { x: 20, y: 100, width: 250, height: 250 };
+    const RIGHT = "1 -2,-3 1,0 4,3", WRONG = "1 -2,-2 1,1 4,4", NEAR = "1 -2,-2.58 1,0.42 4,3.42";
+    const strokes: Record<string, [{ x: number; y: number }, { x: number; y: number }]> = {
+      [RIGHT]: [{ x: -2, y: -3 }, { x: 4, y: 3 }], [WRONG]: [{ x: -2, y: -2 }, { x: 4, y: 4 }], [NEAR]: [{ x: -2, y: -2.58 }, { x: 4, y: 3.42 }] };
+    function drawingFrame(visible = true): MarkingFrame {
+      const f = v2Frame([{ name: "answer", kind: "signed-number", value: "-1" }]);
+      f.questions[0].v2!.drawing = { box: grid, graph, visible };
+      return f;
+    }
+    function photo(drawn: string | null) {
+      const r = blankPage(300, 380);
+      drawLineGrid(r, grid, graph);
+      if (drawn) drawGridStroke(r, grid, graph, ...strokes[drawn]);
+      return r;
+    }
+    const markDrawn = (box: string | null, said: string | null, drawn: string | null, f = drawingFrame()) =>
+      readMarkingOutput(f, texts([box, said]), { raster: photo(drawn) })[0];
+
+    it.each([
+      ["a right box and a right line", "-1", RIGHT, RIGHT, "right", "-1"],
+      ["a right box and a wrong line", "-1", WRONG, WRONG, "wrong", "-1"],
+      ["a right box and an empty grid", "-1", "", null, null, "-1"],
+      ["a right box and a line claimed on an empty grid", "-1", RIGHT, null, null, "-1"],
+      ["a right box and a line between the tolerances", "-1", NEAR, NEAR, null, "-1"],
+      ["a right box and an unreadable grid", "-1", null, RIGHT, null, "-1"],
+      ["a wrong box and a right line", "5", RIGHT, RIGHT, "wrong", "5"],
+      ["a wrong box and a wrong line", "5", WRONG, WRONG, "wrong", "5"],
+      ["an empty box and a right line", "", RIGHT, RIGHT, null, "Line drawing"],
+      ["an empty box and an empty grid", "", "", null, "blank", ""],
+    ] as const)("%s", (_, box, said, drawn, result, readAnswerText) => {
+      const marked = markDrawn(box, said, drawn);
+      expect(marked).toMatchObject({ result, state: result === null ? "pending" : "scored", readAnswerText });
+      expect(marked.regions.map(r => r.regionId)).toEqual(["answer", "drawing"]);
+      expect(marked.regions[0].result).toBe(box === "-1" ? "right" : box === "5" ? "wrong" : "blank");
+    });
+
+    it("marks every box and drawing pair with one rule: unsure wins over wrong, and wrong over right", () => {
+      const parts: AnswerPart[] = [{ name: "answer", kind: "signed-number", value: "-1" }];
+      const reading = (regionId: string, result: "right" | "wrong" | "blank" | null) =>
+        ({ regionId, text: result === "blank" ? "" : "x", value: null, certainty: result ? "certain" as const : "uncertain" as const, result, issue: result ? null : "unreadable" as const });
+      // Rows: the box. Columns: the drawing, in the order right, wrong, blank, unsure.
+      const grid = {
+        right: ["right", "wrong", null, null],
+        wrong: ["wrong", "wrong", "wrong", null],
+        blank: [null, "wrong", "blank", null],
+        unsure: [null, null, null, null],
+      } as const;
+      const results = ["right", "wrong", "blank", null] as const;
+      for (const [box, row] of Object.entries(grid)) {
+        const boxResult = box === "unsure" ? null : box as "right" | "wrong" | "blank";
+        expect(results.map(drawn => v2MarkedParts(parts, [reading("answer", boxResult), reading("drawing", drawn)]).result)).toEqual(row);
+      }
+    });
+
+    it("never reads a cut-off grid or a grid with no image, and keeps its box reading", () => {
+      const cut = drawingFrame(false);
+      expect(markDrawn("-1", RIGHT, RIGHT, cut)).toMatchObject({ result: null, state: "pending", issue: "cut-off" });
+      expect(markDrawn("-1", RIGHT, RIGHT, cut).regions).toMatchObject([{ result: "right" }, { result: null, issue: "cut-off" }]);
+      expect(readMarkingOutput(drawingFrame(), texts(["-1", RIGHT]))[0]).toMatchObject({ result: null, issue: "read-failed" });
+    });
+
+    it("asks the reader for a visible grid without its key, and never for a cut-off grid", () => {
+      const sent = (f: MarkingFrame) => {
+        const request = markingRequest(f, new Uint8Array([1])), meta = request.content[0];
+        return { system: request.system, items: (meta.type === "text" ? JSON.parse(meta.text).items : []) as Record<string, unknown>[] };
+      };
+      const visible = sent(drawingFrame()), cut = sent(drawingFrame(false));
+      expect(visible.items.map(i => i.kind)).toEqual(["text", "drawing"]);
+      expect(visible.items[1]).toEqual({ item: "i1", region: "r1-2", box: grid, reach: grid, kind: "drawing", grid: { left: graph.left, bottom: graph.bottom, cells: graph.cells, lineCount: 1 } });
+      expect(visible.system).toContain("For a drawing region");
+      // Drawing pages change what the reader is sent, so v2 readings record a new prompt version.
+      expect(MARKING_V2_PROMPT_VERSION).toBe("whole-page-v2-readings-v2");
+      expect(cut.items.map(i => i.kind)).toEqual(["text"]);
+      expect(sent(v2Frame([{ name: "answer", kind: "signed-number", value: "-1" }])).system).not.toContain("For a drawing region");
+    });
+
+    it("lets a second look decide an unsure drawing, but never asks it about a cut-off grid", () => {
+      const f = drawingFrame(), first = readMarkingOutput(f, texts(["-1", NEAR]), { raster: photo(RIGHT) });
+      expect(first[0]).toMatchObject({ result: null, state: "pending" });
+      const asked = unsureItems(first, f);
+      expect(asked).toEqual([f.questions[0].v2!.itemId]);
+      const second = readMarkingOutput(f, texts(["-1", RIGHT]), { raster: photo(RIGHT) });
+      expect(mergeSecondLook(first, second, asked).observations[0]).toMatchObject({ result: "right", state: "scored" });
+      const cut = drawingFrame(false);
+      expect(unsureItems(readMarkingOutput(cut, texts(["-1", null]), { raster: photo(RIGHT) }), cut)).toEqual([]);
+    });
+
+    it("never pays for a second look at a grid that code could not check in its pixels", () => {
+      const f = drawingFrame(), unprinted = blankPage(300, 380);
+      drawGridStroke(unprinted, grid, graph, ...strokes[RIGHT]);
+      for (const [box, raster, issue] of [["-1", unprinted, "alignment"], [null, unprinted, "alignment"], ["-1", undefined, "read-failed"], [null, undefined, "read-failed"]] as const) {
+        const first = readMarkingOutput(f, texts([box, RIGHT]), { raster });
+        expect(first[0]).toMatchObject({ result: null, state: "pending" });
+        expect(first[0].regions[1]).toMatchObject({ regionId: "drawing", issue });
+        expect(unsureItems(first, f)).toEqual([]);
+      }
+    });
+  });
+
+  it("marks the product of two two-digit factors and an exact quotient in a single answer area", () => {
+    const product = productAnswer(48, 75).parts;
+    expect(mark(product, ["3,600"])).toMatchObject({ result: "right", readAnswerText: "3,600" });
+    expect(mark(product, ["3360"]).result).toBe("wrong");
+    expect(mark(divisionAnswer(276, 23, 1).parts, ["12"]).result).toBe("right");
+  });
+
+  it("marks the written discriminant and the selected solution kind together", () => {
+    for (const [constant, discriminant, choice] of [
+      [-1, "4", "two different real solutions"],
+      [0, "0", "one repeated solution"],
+      [1, "-4", "two complex solutions"],
+    ] as const) {
+      const parts = discriminantAnswer(1, 0, constant)!.parts;
+      expect(mark(parts, [discriminant, choice])).toMatchObject({ result: "right" });
+      expect(mark(parts, ["9", choice])).toMatchObject({ result: "wrong" });
+      expect(mark(parts, [discriminant, choice === "one repeated solution" ? "two complex solutions" : "one repeated solution"])).toMatchObject({ result: "wrong" });
+      expect(mark(parts, [discriminant, null])).toMatchObject({ result: null, state: "pending" });
+    }
+  });
+
+  it("marks a quotient and a remainder in two areas", () => {
+    const rows: [AnswerPart[], (string | null)[], string | null, string][] = [
+      [withRemainder, ["12", "15"], "right", "certain"],
+      [withRemainder, ["12", "R15"], "right", "certain"],
+      [withRemainder, ["12", "r 15"], "right", "certain"],
+      [withRemainder, ["12", "R5"], "wrong", "certain"],
+      [withRemainder, ["13", "15"], "wrong", "certain"],
+      [withRemainder, ["12 R15", ""], null, "uncertain"],
+      [withRemainder, ["12", ""], null, "certain"],
+      [withRemainder, ["", ""], "blank", "certain"],
+      [noRemainder, ["12", ""], "right", "certain"],
+      [noRemainder, ["11", ""], "wrong", "certain"],
+      [noRemainder, ["", ""], "blank", "certain"],
+      [noRemainder, [null, ""], null, "uncertain"],
+      [noRemainder, ["12", "R0"], "right", "certain"],
+      [noRemainder, ["", "0"], null, "certain"],
+    ];
+    for (const [parts, values, result, certainty] of rows) {
+      const marked = mark(parts, values);
+      expect([parts[1].value, values, marked.result, marked.state, marked.certainty]).toEqual([parts[1].value, values, result, result === null ? "pending" : "scored", certainty]);
+    }
+    // The blank remainder 0 stays blank in its own reading; only the mark of the item follows the quotient.
+    expect(mark(noRemainder, ["12", ""]).regions).toMatchObject([{ regionId: "quotient", result: "right" }, { regionId: "remainder", result: "blank", text: "" }]);
+  });
+
+  it("marks a chain of blanks with one wrong as wrong, and reads a leading zero as the number", () => {
+    const chain: AnswerPart[] = ["12", "15", "18", "21"].map((value, n) => ({ name: `blank-${n + 1}`, kind: "whole-number", value }));
+    expect(mark(chain, ["12", "15", "18", "21"])).toMatchObject({ result: "right", state: "scored" });
+    expect(mark(chain, ["12", "16", "18", "21"])).toMatchObject({ result: "wrong", state: "scored", regions: [{ result: "right" }, { result: "wrong", value: "16" }, { result: "right" }, { result: "right" }] });
+    expect(mark(chain, ["12", "16", null, "21"])).toMatchObject({ result: null, state: "pending" });
+    expect(mark([{ name: "answer", kind: "whole-number", value: "73" }], ["073"])).toMatchObject({ result: "right", readAnswerText: "073", regions: [{ value: "73" }] });
+  });
+
+  it("reads an area reported blank with no text and no issue as blank, as v1 does", () => {
+    const f = v2Frame(noRemainder);
+    const blank = (region: string) => ({ item: "i1", region, state: "blank", text: null, issue: null, verdict: null, reason: null });
+    expect(readMarkingOutput(f, { readings: [blank("r1"), blank("r1-2")] })[0]).toMatchObject({ result: "blank", state: "scored", readAnswerText: "" });
+    expect(readMarkingOutput(f, { readings: [{ ...blank("r1"), issue: "blurry" }, blank("r1-2")] })[0]).toMatchObject({ result: null, state: "pending" });
+    expect(readMarkingOutput(f, { readings: [{ ...blank("r1"), text: "9" }, blank("r1-2")] })[0]).toMatchObject({ result: null, state: "pending" });
+  });
 });

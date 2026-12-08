@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { buildBooks, type ProductionInput } from "@/lib/admin-production";
-import type { WorkbookRun } from "@/lib/workbook-job";
+import type { WorkbookRun } from "@/lib/workbook-run-record";
 import type { WorkbookSummary } from "@/lib/workbook-content";
 import { ProductionBoard } from "@/components/admin-production";
 

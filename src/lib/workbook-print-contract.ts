@@ -12,8 +12,12 @@
 // Pure TypeScript: no Next.js, React, network, database or clock.
 import { canonical, digestOf } from "@/lib/workbook-digest";
 import { packageItem, type QuestionPackage } from "@/lib/question-package";
-import type { PageContent } from "@/lib/workbook-page";
-import type { PlannedPage, PlannedPart, WorkbookPlan } from "@/lib/workbook-plan";
+import type { PageContent } from "@/lib/workbook-page-content";
+import type { PlannedPage, PlannedPart, WorkbookPlan } from "@/lib/workbook-plan-data";
+import { isScanLayout, printedCapture, printedPixels } from "@/lib/workbook-print-layout";
+import { CAPTURE_KINDS, SCAN_LAYOUTS, V2_SCAN_LAYOUT_VERSION, timeLogCapture, type Capture, type ScanLayoutId } from "@/lib/workbook-v2/contract";
+import { SNAPSHOT_DAY, snapshotDayOf } from "@/lib/workbook-snapshot-day";
+import { DRAWING_REGION, isLineGraph, type LineGraph } from "@/lib/workbook-v2/line-graph";
 
 export const PRINT_CONTRACT_VERSION = 1;
 export const TEACHING_CONTEXT_VERSION = 1;
@@ -27,8 +31,7 @@ export type ScanMark = (typeof SCAN_MARKS)[number];
 export const scanMarkName = (m: ScanMark) => `scan-${m}`;
 export const isScanMarkName = (name: string) => name.startsWith("scan-");
 
-/** A printed day whose required pages trigger the next workbook's snapshot (D-213); the test workbook's level test day. */
-export const SNAPSHOT_DAY = 7;
+export { SNAPSHOT_DAY } from "@/lib/workbook-snapshot-day";
 
 const PAGE_TYPES_NEVER_REQUIRED = new Set(["cover", "how-plan", "back-cover", "blank"]);
 
@@ -40,6 +43,9 @@ export interface Box extends Point { width: number; height: number }
 
 export interface PagePrintContract {
   version: number;
+  /** The layout of the printed sheet. Older contracts omit this field. */
+  layout?: ScanLayoutId;
+  captures?: PrintedCapture[];
   workbookId: string;
   /** The page's number, which runs through the whole workbook. */
   page: number;
@@ -56,6 +62,8 @@ export interface PagePrintContract {
     y: "down";
     orientation: "portrait";
     image: { width: number; height: number };
+    /** The measured worksheet content area in image pixels, when the print recorded it. */
+    content?: Box;
     /** The CSS page the template laid out, and image pixels per CSS pixel. */
     cssPage: { width: number; height: number };
     scale: { x: number; y: number };
@@ -71,7 +79,16 @@ export interface PagePrintContract {
     content: string;
     /** SHA-256 of the page image's bytes. */
     image: string;
+    /** V2 issued answer membership for this page, bound to the printed revision. */
+    items?: string;
   };
+}
+
+export interface PrintedCapture {
+  id: string;
+  kind: Capture["kind"];
+  box: Box;
+  fields: { name: string; box: Box; reach: Box }[];
 }
 
 /** One answer region as printed. `box` is null when the template did not measure it on the page. */
@@ -79,6 +96,8 @@ export interface PrintedRegion {
   id: string;
   kind: string;
   box: Box | null;
+  reach?: Box;
+  graph?: LineGraph;
 }
 
 export type MasteryReason = "not-scorable" | "parent-checked" | "try-first" | "no-item-step";
@@ -205,7 +224,7 @@ export function scanMarkProblem(marks: readonly MarkRect[], css: { width: number
  */
 export function buildPrintContract(o: {
   workbookId: string; page: PrintedContent & { content?: PageContent }; marks: readonly MarkRect[];
-  image: { width: number; height: number; sha256: string }; css: { width: number; height: number };
+  image: { width: number; height: number; sha256: string }; css: { width: number; height: number }; content?: Box;
 }): { contract: PagePrintContract; problem: null } | { contract: null; problem: string } {
   const problem = scanMarkProblem(o.marks, o.css);
   if (problem) return { contract: null, problem };
@@ -215,6 +234,7 @@ export function buildPrintContract(o: {
   if (Math.abs(scale.x / scale.y - 1) > 0.01) return { contract: null, problem: "the page image is not the page at one scale" };
   const rect = (m: ScanMark) => o.marks.find((x) => x.name === scanMarkName(m))!;
   const at = (m: ScanMark, x: number, y: number): [ScanMark, Point] => [m, { x: milli(x * scale.x), y: milli(y * scale.y) }];
+  const measured = o.content && imageBox(o.content, scale);
   const c = o.page.content;
   const day = c?.kind === "day" && !c.extraPractice ? c : null;
   return {
@@ -224,7 +244,7 @@ export function buildPrintContract(o: {
       day: day?.day ?? null, pageOfDay: day?.page ?? null,
       coordinates: {
         units: "image-px", origin: "top-left", x: "right", y: "down", orientation: "portrait",
-        image: { width, height }, cssPage: { width: o.css.width, height: o.css.height }, scale,
+        image: { width, height }, ...(measured && boxInside(measured, { width, height }) ? { content: measured } : {}), cssPage: { width: o.css.width, height: o.css.height }, scale,
       },
       marks: {
         anchor: "outer-corner", order: [...SCAN_MARKS],
@@ -259,6 +279,18 @@ export const isPrintedRevision = (v: unknown): v is string => typeof v === "stri
 const pointInside = (p: unknown, image: { width: number; height: number }) =>
   isObject(p) && isNumber(p.x) && isNumber(p.y) && p.x >= 0 && p.y >= 0 && p.x <= image.width && p.y <= image.height;
 
+const boxInside = (b: unknown, image: { width: number; height: number }) =>
+  isObject(b) && isNumber(b.x) && isNumber(b.y) && isNumber(b.width) && isNumber(b.height) &&
+  b.x >= 0 && b.y >= 0 && b.width > 0 && b.height > 0 &&
+  b.x + b.width <= image.width + 0.01 && b.y + b.height <= image.height + 0.01;
+
+const isCapture = (v: unknown, image: { width: number; height: number }) => isObject(v) &&
+  typeof v.id === "string" && v.id.length > 0 && CAPTURE_KINDS.some((kind) => kind === v.kind) && boxInside(v.box, image) &&
+  Array.isArray(v.fields) && v.fields.length > 0 && v.fields.every((f) =>
+    isObject(f) && typeof f.name === "string" && f.name.length > 0 && boxInside(f.box, image) && boxInside(f.reach, image));
+
+const v2Side = (page: number) => (page % 2 === 1 ? "front" : "back");
+
 /** What is wrong with a stored or written contract, or null. `at`: the workbook, page and image it must name. */
 export function printContractProblem(c: unknown, at: { workbookId: string; page: number; image: { width: number; height: number } | null }): string | null {
   if (!isObject(c)) return "the print contract is not an object";
@@ -271,6 +303,12 @@ export function printContractProblem(c: unknown, at: { workbookId: string; page:
   }
   const image = coordinates.image as { width?: unknown; height?: unknown } | undefined;
   if (!at.image || image?.width !== at.image.width || image?.height !== at.image.height) return "the print contract's image size is not the page image's";
+  if (c.layout !== undefined && (!isScanLayout(c.layout) || c.layout.side !== v2Side(at.page))) return "the print contract has an unsupported scan layout";
+  if (c.captures !== undefined && (!isScanLayout(c.layout) || !Array.isArray(c.captures) || !c.captures.every((v) => isCapture(v, at.image!)))) {
+    return "the print contract has invalid captures";
+  }
+  const content = coordinates.content;
+  if (content !== undefined && !boxInside(content, at.image)) return "the content area is not inside the page image";
   const scale = coordinates.scale as { x?: unknown; y?: unknown } | undefined;
   if (!isNumber(scale?.x) || !isNumber(scale?.y) || scale.x <= 0 || scale.y <= 0) return "the print contract has no image scale";
   if (marks.anchor !== "outer-corner" || JSON.stringify(marks.order) !== JSON.stringify(SCAN_MARKS)) return "the print contract's marks are not in the declared order";
@@ -282,7 +320,7 @@ export function printContractProblem(c: unknown, at: { workbookId: string; page:
   if (!near(p.tl.x, p.bl.x) || !near(p.tr.x, p.br.x) || !near(p.tl.y, p.tr.y) || !near(p.bl.y, p.br.y) || p.tl.x >= p.tr.x || p.tl.y >= p.bl.y) {
     return "the scan marks do not form a rectangle";
   }
-  if (typeof fingerprints.content !== "string" || !isSha256(fingerprints.image)) return "the print contract has no fingerprints";
+  if (typeof fingerprints.content !== "string" || !isSha256(fingerprints.image) || (fingerprints.items !== undefined && !isSha256(fingerprints.items))) return "the print contract has no fingerprints";
   return null;
 }
 
@@ -294,11 +332,16 @@ export function regionsProblem(regions: unknown, image: { width: number; height:
     if (!isObject(r) || typeof r.id !== "string" || r.id === "" || typeof r.kind !== "string") return "a region has no id or kind";
     if (ids.has(r.id)) return `region ${r.id} is listed twice`;
     ids.add(r.id);
+    if (r.kind === DRAWING_REGION || r.graph !== undefined) {
+      if (r.kind !== DRAWING_REGION || r.id !== DRAWING_REGION || !r.box || r.reach !== undefined || !isLineGraph(r.graph)) return "the drawing region has no valid grid";
+    }
     if (r.box === null) continue;
     const b = r.box;
     if (!isObject(b) || ![b.x, b.y, b.width, b.height].every(isNumber) || b.x < 0 || b.y < 0 || b.width <= 0 || b.height <= 0) return `region ${r.id}'s box is not a box`;
     // (A thousandth over: a box rounded to the contract's precision.)
     if (!image || b.x + b.width > image.width + 0.01 || b.y + b.height > image.height + 0.01) return `region ${r.id}'s box is not inside the page image`;
+    if (r.reach !== undefined && (!boxInside(r.reach, image) || r.reach.x > b.x || r.reach.y > b.y
+      || r.reach.x + r.reach.width < b.x + b.width - 0.01 || r.reach.y + r.reach.height < b.y + b.height - 0.01)) return `region ${r.id}'s reach does not contain its box`;
   }
   return null;
 }
@@ -318,6 +361,20 @@ export const teachingProblem = (t: unknown) => (isTeaching(t) ? null : "the teac
 /** A stored value of each part, or null when this code cannot trust it: the book then has no automatic marking there. */
 export const storedPrintContract = (v: unknown, at: Parameters<typeof printContractProblem>[1]) =>
   (printContractProblem(v, at) === null ? (v as PagePrintContract) : null);
+
+/** The first v2 publisher recorded the generator, page order and day position. Those identify its layout and time log. */
+export function storedScanPrintContract(v: unknown, at: Parameters<typeof printContractProblem>[1], generator?: string): PagePrintContract | "unsupported" | null {
+  const contract = storedPrintContract(v, at);
+  if (!contract) return v == null && generator !== "v2" ? null : "unsupported";
+  if (contract.layout) return generator === "v1" ? "unsupported" : contract;
+  if (generator !== "v2") return contract;
+  const layout = { version: V2_SCAN_LAYOUT_VERSION, side: v2Side(at.page) } as const;
+  const { paper, content, timeLog } = SCAN_LAYOUTS[layout.version][layout.side];
+  const { image } = contract.coordinates;
+  const captures = timeLog && contract.pageOfDay === 1 && contract.label
+    ? [printedCapture(timeLogCapture(timeLog, `${contract.label}/time-log`), paper, image)] : [];
+  return { ...contract, layout, captures, coordinates: { ...contract.coordinates, content: printedPixels(content, paper, image) } };
+}
 export const storedRegions = (v: unknown, image: { width: number; height: number } | null) =>
   (regionsProblem(v, image) === null ? (v as PrintedRegion[]) : null);
 export const storedTeaching = (v: unknown) => (isTeaching(v) ? v : null);
@@ -481,7 +538,7 @@ export function scanManifest(frame: TeachingFrame, pages: readonly ManifestSourc
   } else if (testDays.length > 0) return none("a workbook that is not a test workbook has a level test");
   const manifest: ScanManifest = {
     version: SCAN_MANIFEST_VERSION, curriculum: { key: frame.curriculum, version: frame.curriculumVersion },
-    testWorkbook: frame.plan.testWorkbook, snapshotDay: SNAPSHOT_DAY, days, levelTest,
+    testWorkbook: frame.plan.testWorkbook, snapshotDay: snapshotDayOf(days.map((d) => d.day)), days, levelTest,
   };
   const problem = manifestProblem(manifest, pages);
   return problem ? none(problem) : { manifest, problem: null };
@@ -530,5 +587,6 @@ export function printContractForPhoto(
 ): PhotoContract {
   if (!book.printedRevision || !page.printContract) return { status: "unavailable", reason: "no-contract" };
   if (photo.printedRevision !== book.printedRevision) return { status: "unavailable", reason: "other-revision" };
+  if (page.printContract.layout !== undefined && !isScanLayout(page.printContract.layout)) return { status: "unavailable", reason: "no-contract" };
   return { status: "available", revision: book.printedRevision, contract: page.printContract };
 }

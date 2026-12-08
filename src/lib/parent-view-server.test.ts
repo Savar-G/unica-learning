@@ -29,6 +29,7 @@ const GRANTED: Record<string, Set<string>> = {
   card_setups: grantedColumns("20261011_add_report_card_waitlist.sql", "card_setups"),
 };
 
+const SHIPPED_BOOK = { id: WORKBOOK, child_id: CHILD, number: 1, generator: "v1", levels: [5], shipped_at: "2026-11-03T04:30:00Z", pdf_path: `${PARENT}/${WORKBOOK}/workbook.pdf` };
 const ROWS: Record<string, unknown> = {
   "rpc/plan_mailing_weeks": 0,
   "rpc/my_family_deletion_state": false,
@@ -37,7 +38,7 @@ const ROWS: Record<string, unknown> = {
   reports: [{ id: "report-1", child_id: CHILD, assessment_id: TEST, assessment: { province: "BC" } }],
   card_setups: [{ child_id: CHILD }],
   workbook_delivery_receipts: [],
-  workbooks: [{ id: WORKBOOK, child_id: CHILD, number: 1, shipped_at: "2026-11-03T04:30:00Z", pdf_path: `${PARENT}/${WORKBOOK}/workbook.pdf` }],
+  workbooks: [SHIPPED_BOOK],
   workbook_delivery_corrections: [],
   workbook_emails: [{ child_id: CHILD, workbook_number: 1, delivery: { method: "mail", carrier: "Canada Post", trackingNumber: "7023", trackingUrl: "https://track.example/7023" } }],
   parents: { time_zone: "America/Toronto", postal: null },
@@ -52,7 +53,8 @@ function client(requests: URL[], failing?: string) {
     requests.push(url);
     const table = url.pathname.replace("/rest/v1/", "");
     if (table === failing) return Response.json({ message: "boom" }, { status: 500 });
-    return Response.json(ROWS[table] ?? []);
+    const data = ROWS[table] ?? [];
+    return Response.json(data, { headers: { "Content-Range": `*/${Array.isArray(data) ? data.length : 0}` } });
   } } }) as never;
 }
 function reader(failing?: string, env: Record<string, string> = {}) {
@@ -140,7 +142,8 @@ describe("the Supabase reader", () => {
       const table = new URL(String(input)).pathname.replace("/rest/v1/", "");
       if (table === "child_plan_states" && failPlan) return Response.json({ message: "boom" }, { status: 500 });
       if (table === "test_accounts") return Response.json(test ? { parent_id: PARENT } : null);
-      return Response.json(rows[table] ?? []);
+      const data = rows[table] ?? [];
+      return Response.json(data, { headers: { "Content-Range": `*/${Array.isArray(data) ? data.length : 0}` } });
     } } }) as never;
     const tabs = async (test: boolean, failPlan = false) => {
       const db = makeClient(test, failPlan);
@@ -159,7 +162,7 @@ describe("the Supabase reader of the Workbooks tab (#558)", () => {
     const view = await readWorkbooks(reader().reader, CHILD, NOW);
     expect(view?.current).toEqual({ id: WORKBOOK, number: 1, shippedOn: "2026-11-02", deliveredOn: null, delivery: { method: "mail", carrier: "Canada Post", trackingNumber: "7023", trackingUrl: "https://track.example/7023" } });
     expect(view?.next).toEqual({ kind: "range", earliest: "2026-11-16", latest: "2026-12-07" });
-    expect(view?.books).toEqual([{ id: WORKBOOK, number: 1, shippedOn: "2026-11-02", deliveredOn: null }]);
+    expect(view?.books).toEqual([{ id: WORKBOOK, number: 1, shippedOn: "2026-11-02", deliveredOn: null, historyLevelLabel: "U5" }]);
   });
   it("reads books, deliveries and the family with the parent's session, and only the dispatch details with the secret key, filtered on the parent", async () => {
     const r = reader();
@@ -221,7 +224,9 @@ describe("the Supabase reader of the Overview (#560)", () => {
         return Response.json(body.p_action === "revision" ? 0 : []);
       }
       // A count (HEAD) reads its number from this header; no Maya call in these rows.
-      return Response.json(all[url.pathname.replace("/rest/v1/", "")] ?? [], { headers: { "content-range": "*/0" } });
+      const data = all[url.pathname.replace("/rest/v1/", "")] ?? [];
+      const count = url.pathname.endsWith("/workbook_questions") && Array.isArray(data) ? data.length : 0;
+      return Response.json(data, { headers: { "content-range": `*/${count}` } });
     } } }) as never;
     return { session, admin, signals, reader: parentViewReader(fake(session), PARENT, fake(admin), {}) };
   }
@@ -414,9 +419,21 @@ describe("the Supabase reader of the Overview (#560)", () => {
     expect(none.admin.map((u) => u.pathname.replace("/rest/v1/", ""))).toEqual(["learning_events"]);
     await expect(reader("learning_events").reader.recentMistakes(CHILD, 0)).rejects.toThrow("recent mistakes read");
   });
+  it("reads each workbook's own generator and levels with the parent's session", async () => {
+    const legacy = SHIPPED_BOOK;
+    const r = overviewReader({ workbooks: [legacy, { ...legacy, id: "v2-book", number: 2, generator: "v2" }, { ...legacy, id: "calc-book", number: 3, generator: "v2", levels: [], level_name: "Calc 1" }] });
+    expect(await r.reader.shippedWorkbooks()).toMatchObject([
+      { id: WORKBOOK, levelData: { generator: "v1", levels: [5] } },
+      { id: "v2-book", levelData: { generator: "v2", levels: [5] } },
+      { id: "calc-book", levelData: { generator: "v2", levels: [], levelName: "Calc 1" } },
+    ]);
+    expect(select(r.session, "workbooks").get("status")).toBe("eq.shipped");
+    expect(select(r.session, "workbooks").get("select")).toContain("level_name");
+  });
+
   it("reads a shipped workbook's question standards with the parent's session (#1003)", async () => {
     const r = overviewReader({ workbook_questions: [{ page_id: "p1", standard: "3.1" }, { page_id: "p2", standard: null }] });
-    expect(await r.reader.workbookQuestions(WORKBOOK)).toEqual([{ pageId: "p1", standard: "3.1" }, { pageId: "p2", standard: null }]);
+    expect(await r.reader.workbookStandards(WORKBOOK)).toEqual(["3.1"]);
     expect(select(r.session, "workbook_questions").get("workbook_id")).toBe(`eq.${WORKBOOK}`);
     expect(r.admin.filter((u) => u.pathname.endsWith("/workbook_questions"))).toEqual([]);
   });
@@ -462,14 +479,14 @@ describe("the Supabase reader of the Overview (#560)", () => {
     expect(select(r.admin, "workbook_draft_revisions").get("revision")).toBe("eq.1");
     expect(r.signals).toHaveLength(8);
     expect(new Set(r.signals).size).toBe(1);
-    expect((await readOverview(overviewReader(printedPlanRows()).reader, CHILD, NOW))?.workbook?.today?.topic).toBe("Second printed row first");
+    expect((await readOverview(overviewReader(printedPlanRows()).reader, CHILD, NOW))?.workbook?.today?.title).toBe("Second printed row first");
   });
-  it.each(["rpc/my_family_deletion_state", "workbook_draft_revisions"])("falls back to the question topic after the 1.5 second deadline on %s", async slow => {
+  it.each(["rpc/my_family_deletion_state", "workbook_draft_revisions"])("omits the printed title after the 1.5 second deadline on %s", async slow => {
     const timeout = vi.spyOn(AbortSignal, "timeout");
     try {
       const r = overviewReader(printedPlanRows(), slow);
       const view = await readOverview(r.reader, CHILD, NOW);
-      expect(view?.workbook?.today?.topic).toBe("Number concepts to 1000");
+      expect(view?.workbook?.today).toMatchObject({ title: null });
       expect(timeout).toHaveBeenCalledWith(1500);
       expect(r.signals.length).toBeGreaterThan(0);
       expect(r.signals.every(signal => signal.aborted)).toBe(true);
@@ -520,7 +537,8 @@ describe("the Supabase reader of the Progress tab (#561)", () => {
       requests.push(url);
       const table = url.pathname.replace("/rest/v1/", "");
       if (table === failing) return Response.json({ message: "boom" }, { status: 500 });
-      return Response.json(rows[table] ?? []);
+      const data = rows[table] ?? [];
+      return Response.json(data, { headers: { "Content-Range": `*/${Array.isArray(data) ? data.length : 0}` } });
     } } }) as never;
   }
   const ADMIN_ROWS = {
@@ -561,6 +579,28 @@ describe("the Supabase reader of the Progress tab (#561)", () => {
     await expect(parentViewReader(progressClient([], {}), PARENT, progressClient([], ADMIN_ROWS, "assessments"), {}).skillTests(CHILD)).rejects.toThrow("skill tests read");
     await expect(parentViewReader(progressClient([], {}), PARENT, progressClient([], ADMIN_ROWS, "reports"), {}).skillTests(CHILD)).rejects.toThrow("skill reports read");
   });
+  it("reads standards from every authorized page of a 2,000-item book or reports a failed page", async () => {
+    const rows = Array.from({ length: 2000 }, (_, i) => ({ standard: i === 1999 ? "3.5" : "3.1" }));
+    const read = (failure: "none" | "missing" | "error") => {
+      const calls: number[] = [];
+      const session = createClient<never>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async (input) => {
+        const url = new URL(String(input));
+        expect(url.searchParams.get("workbook_id")).toBe(`eq.${WORKBOOK}`);
+        const offset = Number(url.searchParams.get("offset") ?? 0);
+        calls.push(offset);
+        if (offset > 0 && failure === "error") return Response.json({ message: "boom" }, { status: 500 });
+        const limit = Math.min(Number(url.searchParams.get("limit") ?? 1000), 1000);
+        const page = offset > 0 && failure === "missing" ? [] : rows.slice(offset, offset + limit);
+        return Response.json(page, { headers: { "Content-Range": page.length ? `${offset}-${offset + page.length - 1}/2000` : "*/2000" } });
+      } } }) as never;
+      return { result: parentViewReader(session, PARENT, null, {}).workbookStandards(WORKBOOK), calls };
+    };
+    const ok = read("none");
+    expect(await ok.result).toEqual(["3.1", "3.5"]);
+    expect(ok.calls).toEqual([0, 1000]);
+    for (const failure of ["missing", "error"] as const) await expect(read(failure).result).rejects.toThrow("workbook standards read");
+  });
+
   it("reads a workbook's standards through the parent's session, each once, and only the code", async () => {
     const session: URL[] = [];
     const admin: URL[] = [];

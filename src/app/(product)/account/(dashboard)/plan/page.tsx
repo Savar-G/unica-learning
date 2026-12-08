@@ -1,6 +1,6 @@
 import { ParentPlanView } from "@/components/parent-plan-view";
 import { redirect } from "next/navigation";
-import { familyProvince, familyZone } from "@/lib/family-time";
+import { familyZone, oldestChildRegion } from "@/lib/family-time";
 import { pageMetadata } from "@/lib/metadata";
 import { parentDashboard } from "@/lib/parent-dashboard-server";
 import { PlanClosedNote, closedNoteFor } from "@/components/plan-closed-note";
@@ -18,11 +18,11 @@ export default async function PlanPage() {
   if (!parent) redirect("/sign-in?next=/account/plan");
   const [{ data: family }, { data: kids }, plans, dashboard] = await Promise.all([
     db.from("parents").select("postal, time_zone").maybeSingle(),
-    db.from("children").select("id, created_at, province").order("created_at").order("id"),
+    db.from("children").select("id, created_at, province, country, subdivision").order("created_at").order("id"),
     familyPlans(parent),
     parentDashboard(),
   ]);
-  const zone = familyZone({ timeZone: family?.time_zone ?? null, postal: family?.postal ?? null, province: familyProvince(kids ?? []) });
+  const zone = familyZone({ timeZone: family?.time_zone ?? null, postal: family?.postal ?? null, ...oldestChildRegion(kids ?? []) });
   // A family with a stopped plan has no dashboard, and keeps its plan's controls and the way to its card here.
   const manage = !!dashboard || await planManagementAccess(parent);
   const pending = manage && plans ? await familyPendingControls(parent, plans.map(plan => plan.cardId)) : new Map();

@@ -1,0 +1,315 @@
+{
+  "kind": "level-approvals",
+  "level": 11,
+  "approvedOn": "2026-12-01",
+  "topics": {
+    "11-1": {
+      "title": "Linear functions review",
+      "bc": [
+        "Foundations of Mathematics and Pre-calculus 10: linear relations, slope and systems of linear equations"
+      ],
+      "us": [
+        "HSF.IF.C.7.a",
+        "HSA.REI.C.6"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "11-2": {
+      "title": "Quadratic functions review",
+      "bc": [
+        "Pre-calculus 11: quadratic functions and equations"
+      ],
+      "us": [
+        "HSF.IF.C.7.a",
+        "HSF.IF.C.8.a",
+        "HSA.REI.C.7"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "11-3": {
+      "title": "Translating parabolas",
+      "bc": [
+        "Pre-calculus 11: quadratic functions and equations"
+      ],
+      "us": [
+        "HSF.BF.B.3",
+        "HSF.IF.C.8.a"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "11-4": {
+      "title": "Finding quadratic equations",
+      "bc": [
+        "Pre-calculus 11: quadratic functions and equations"
+      ],
+      "us": [
+        "HSF.BF.A.1.a",
+        "HSF.IF.C.8.a"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "11-5": {
+      "title": "Extrema of quadratics",
+      "bc": [
+        "Pre-calculus 11: quadratic functions and equations"
+      ],
+      "us": [
+        "HSF.IF.B.4",
+        "HSF.IF.C.8.a"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "11-6": {
+      "title": "Quadratic extrema on a moving interval",
+      "bc": [
+        "Pre-calculus 11: quadratic functions and equations"
+      ],
+      "us": [
+        "HSF.IF.B.5",
+        "HSF.IF.C.8.a"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      },
+      "standardsNote": "Partial in both packs. Case splits for moving intervals and endpoint ties extend the standards for domains and extrema."
+    },
+    "11-7": {
+      "title": "Quadratic extrema with a moving vertex",
+      "bc": [
+        "Pre-calculus 11: quadratic functions and equations"
+      ],
+      "us": [
+        "HSF.BF.B.3",
+        "HSF.IF.C.8.a"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      },
+      "standardsNote": "Partial in both packs. Parameter-dependent extrema on a fixed interval combine skills beyond the listed content."
+    },
+    "11-8": {
+      "title": "Quadratic graphs and intersection counts",
+      "bc": [
+        "Pre-calculus 11: quadratic functions and equations"
+      ],
+      "us": [
+        "HSA.REI.B.4.b",
+        "HSA.REI.C.7"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "11-9": {
+      "title": "Quadratic inequalities",
+      "bc": [
+        "Pre-calculus 11: linear and quadratic inequalities"
+      ],
+      "us": [
+        "HSF.IF.B.4",
+        "HSA.REI.D.11"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      },
+      "standardsNote": "Partial in the US. The tags cover signs and intersections. Exact solution sets for quadratic inequalities go beyond those expectations."
+    },
+    "11-10": {
+      "title": "Locating quadratic roots",
+      "bc": [
+        "Pre-calculus 11: quadratic functions and equations",
+        "Pre-calculus 11: linear and quadratic inequalities"
+      ],
+      "us": [
+        "HSA.REI.B.4.b",
+        "HSF.IF.B.4"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      },
+      "standardsNote": "Partial in both packs. Deriving parameter intervals that locate both roots relative to specified bounds is an extension."
+    },
+    "11-11": {
+      "title": "Cubic and quartic graphs",
+      "bc": [
+        "Pre-calculus 12: polynomial functions and equations"
+      ],
+      "us": [
+        "HSF.IF.C.7.c",
+        "HSA.APR.B.3"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "11-12": {
+      "title": "Polynomial equations and inequalities",
+      "bc": [
+        "Pre-calculus 12: polynomial functions and equations"
+      ],
+      "us": [
+        "HSA.APR.B.3",
+        "HSF.IF.B.4"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      },
+      "standardsNote": "Partial in both packs. Polynomial zeros and graph features support the ladder. Exact polynomial inequality sets extend the listed content."
+    },
+    "11-13": {
+      "title": "Reciprocal graphs and asymptotes",
+      "bc": [
+        "Pre-calculus 12: rational functions",
+        "Pre-calculus 12: transformations of functions and relations"
+      ],
+      "us": [
+        "HSF.IF.C.7.d",
+        "HSF.BF.B.3"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "11-14": {
+      "title": "Restricted rational graphs and slant asymptotes",
+      "bc": [
+        "Pre-calculus 12: rational functions",
+        "Pre-calculus 12: transformations of functions and relations"
+      ],
+      "us": [
+        "HSF.IF.C.7.d",
+        "HSF.IF.B.5"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      },
+      "standardsNote": "Partial in both packs. Restricted-domain ranges and attained extrema across separate branches combine standards. Slant asymptotes extend the US graphing expectation."
+    },
+    "11-15": {
+      "title": "Rational equations and inequalities",
+      "bc": [
+        "Pre-calculus 11: rational expressions and equations",
+        "Pre-calculus 12: rational functions"
+      ],
+      "us": [
+        "HSA.REI.A.2",
+        "HSA.REI.D.11"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      },
+      "standardsNote": "Partial in both packs. Equation solving and graph intersections map directly. Exact rational inequality sets with excluded inputs extend those expectations."
+    },
+    "11-16": {
+      "title": "Square-root graphs",
+      "bc": [
+        "Pre-calculus 12: transformations of functions and relations"
+      ],
+      "us": [
+        "HSF.IF.C.7.b",
+        "HSF.BF.B.3"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "11-17": {
+      "title": "Radical equations and inequalities",
+      "bc": [
+        "Pre-calculus 11: radical operations and equations"
+      ],
+      "us": [
+        "HSA.REI.A.2",
+        "HSA.REI.D.11"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      },
+      "standardsNote": "Partial in both packs. Domain checks and single-radical equations map directly. Chained radical inequalities extend the stated equation-solving content."
+    },
+    "11-18": {
+      "title": "Exponent laws and exact powers",
+      "bc": [
+        "Pre-calculus 11: powers with rational exponents"
+      ],
+      "us": [
+        "HSN.RN.A.1",
+        "HSN.RN.A.2"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "11-19": {
+      "title": "Exponential graphs and comparisons",
+      "bc": [
+        "Pre-calculus 12: exponential functions and equations",
+        "Pre-calculus 12: transformations of functions and relations",
+        "Pre-calculus 11: powers with rational exponents"
+      ],
+      "us": [
+        "HSF.IF.C.7.e",
+        "HSF.BF.B.3",
+        "HSN.RN.A.2"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      }
+    },
+    "11-20": {
+      "title": "Exponential equations and inequalities",
+      "bc": [
+        "Pre-calculus 12: exponential functions and equations"
+      ],
+      "us": [
+        "HSA.REI.D.11",
+        "HSF.IF.C.7.e"
+      ],
+      "ladder": {
+        "status": "approved",
+        "changes": []
+      },
+      "standardsNote": "Partial in both packs. Exact inequality sets and extrema after substituting a positive power extend the listed graphing and equation expectations."
+    }
+  },
+  "methods": {
+    "status": "approved",
+    "scope": "Use the proposed teaching methods and openers."
+  },
+  "otherResolutions": [
+    "Use the proposed methods and ladders for unverified and missing sides. Covered questions stay skipped.",
+    "Keep both review topics at full length and teach the moving interval before the moving vertex.",
+    "For graph questions, the child draws on a printed grid with axes and answers in adjacent boxes. Mark the boxes at launch. Drawing assessment is tracked in UNI-302.",
+    "Accept equivalent exact forms when the prompt leaves the form open. Keep graph features, endpoint inclusion and domain restrictions in the answer contract.",
+    "Preserve restrictions and check candidates in rational, radical and exponential work when a rewrite can change the solution set."
+  ]
+}

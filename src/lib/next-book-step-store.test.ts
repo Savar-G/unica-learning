@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import type { Database } from "./database";
 import type { NextBookDueCursor } from "./next-book-step";
-import { isoMicroseconds, microseconds, nextBookDueStore } from "./next-book-step-store";
+import { inBank, isoMicroseconds, microseconds, nextBookDueStore } from "./next-book-step-store";
 
 // #476: the Supabase due reader against a fixture PostgREST. It only reads, it asks for book 1 and the selection's
 // filters, and any error or answer shorter than its own count throws, so the step writes nothing that run.
@@ -116,5 +116,19 @@ describe("nextBookDueStore", () => {
       .rejects.toThrow();
     await expect(page(fixture({ ...healthy(), workbook_scan_trigger_claims: { rows: [{ ...claimA, next_book_snapshots: [{ id: id(99) }] }] } }).reader))
       .rejects.toThrow("next_book_due_claims_filter");
+  });
+});
+
+// UNI-260: a test child is in the v2 program only with a row of child_bank_state; the v1 step keeps an unseeded child.
+describe("inBank", () => {
+  it.each([[[], false], [[{ child_id: id(3) }], true]] as const)("reads the child's own bank row: %j is %s", async (rows, enrolled) => {
+    const { db, requests } = fixture({ child_bank_state: { rows: [...rows] } });
+    expect(await inBank(db, { parentId: id(2), childId: id(3) })).toBe(enrolled);
+    expect(requests.map((u) => [u.pathname.split("/").pop(), u.searchParams.get("child_id"), u.searchParams.get("parent_id")]))
+      .toEqual([["child_bank_state", `eq.${id(3)}`, `eq.${id(2)}`]]);
+  });
+
+  it("throws on a failed read", async () => {
+    await expect(inBank(fixture({ child_bank_state: { rows: [], status: 500 } }).db, { parentId: id(2), childId: id(3) })).rejects.toThrow("next_book_bank_read");
   });
 });

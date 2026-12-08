@@ -6,7 +6,7 @@ import {
 } from "./question-package";
 import { templateAnswer, templateAnswerValue } from "./question-package-template";
 import { readNumbers } from "./number-words";
-import type { GeneratedWorkbook } from "./workbook-generator";
+import type { StoredWorkbook } from "./stored-workbook";
 
 /** Keep the original print input. Teaching metadata must not select columns, methods, units or answer-key text. */
 export function printedWorkbookQuestion(pkg: QuestionPackage): QuestionPackage {
@@ -186,7 +186,7 @@ export function withTeachingOperation(pkg: QuestionPackage, operation: Operation
 }
 
 /** Finalize teaching data after selection, fit and book checks. This function does not mutate the draft. */
-export function attachWorkbookMayaOperations(draft: GeneratedWorkbook): GeneratedWorkbook {
+export function attachWorkbookMayaOperations(draft: StoredWorkbook): StoredWorkbook {
   return { ...draft, pages: draft.pages.map(page => ({ ...page,
     questions: page.questions.map(q => ({ ...q, package: q.package ? withWorkbookMayaOperation(q.package) : null })),
   })) };

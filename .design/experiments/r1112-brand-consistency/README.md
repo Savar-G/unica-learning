@@ -13,7 +13,7 @@ The open PR list on 2026-11-15 Pacific contained #1120, #1119, #1118, #1047, #99
 
 ## Design references
 
-Read current main's `AGENTS.md`, `docs/agents/delegate-brief.md`, `DESIGN.md`, the relevant decision history, and existing `src/ds` primitives/styles/fonts. `source-evidence.json` pins source hashes and line-numbered excerpts; regenerate it with `python3 .design/experiments/r1112-brand-consistency/audit.py`.
+Read current main's `AGENTS.md`, `docs/agents/delegate-brief.md`, `DESIGN.md`, the relevant decision history, and existing `src/ds` primitives/styles/fonts. To rebuild the source hashes and line-numbered excerpts in `source-evidence.json`, run `python3 .design/experiments/r1112-brand-consistency/audit.py`.
 
 `DESIGN.md`, Visual language, specifies Geist headlines and body, light 300 sentence-case headlines with tight tracking, Geist Mono labels and an orange square marker. D-034 records that look. Existing implementations of it are `UnicaRoot`, `Eyebrow`, `Button`, `src/ds/styles/warm.css` and `support.css`. Warm headlines use weight 300 and tracking -0.035em; h3 uses 500. Controls use 6 px corners and weight 500. Use support-page sizes for product headings rather than copying the marketing hero's size.
 

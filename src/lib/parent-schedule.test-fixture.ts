@@ -1,18 +1,18 @@
 import type { ScheduleMemory } from "@/lib/parent-schedule-memory";
 import { buildPrintContract, printedRevision, type ScanManifest } from "@/lib/workbook-print-contract";
-import { sampleDraft } from "@/lib/workbook-sample";
-import type { GeneratedPage, GeneratedWorkbook } from "@/lib/workbook-generator";
-import type { PageContent } from "@/lib/workbook-page";
+import { frozenPrintedBook } from "@/lib/printed-book.fixture";
+import type { StoredPage, StoredWorkbook } from "@/lib/stored-workbook";
+import type { PageContent } from "@/lib/workbook-page-content";
 
 // Hand-written synthetic records. No generation, rendering engine, provider or database is used.
 export function scheduleFixture(child = "c1", parent = "p1", book = "b1", twoPageDay = false): ScheduleMemory {
-  const question = sampleDraft({ workbookId: book, childId: child, qrTokens: ["a", "b", "c"] }).pages[1].questions[0].package;
-  const page = (number: number, content: PageContent): GeneratedPage => ({ number, type: content.kind === "day" ? "practice" : "how-plan", dayLabel: content.kind === "day" && !content.extraPractice ? `Day ${content.day}` : null,
+  const question = frozenPrintedBook({ workbookId: book, childId: child, parentId: parent, qrTokens: ["a", "b", "c"] }).pages[1].questions[0].package;
+  const page = (number: number, content: PageContent): StoredPage => ({ number, type: content.kind === "day" ? "practice" : "how-plan", dayLabel: content.kind === "day" && !content.extraPractice ? `Day ${content.day}` : null,
     day: content.kind === "day" ? content.day : null, pageOfDay: content.kind === "day" ? content.page : null,
     qrToken: `qr-${number}`, fit: { status: "fits" }, attempts: 0, content,
     questions: content.kind === "day" ? [{ number: 1, slot: "1.1", part: "practice", check: { status: "checked" }, attempts: 1, package: structuredClone(question) }] : [],
   });
-  const draft: GeneratedWorkbook = { id: book, childId: child, number: 1, levels: [10], profileBuild: null, model: "synthetic", counts: { pages: 4, questions: 3, checked: 3, notChecked: 0, failed: 0, failedPages: 0 }, pages: [
+  const draft: StoredWorkbook = { id: book, childId: child, number: 1, levels: [10], profileBuild: null, model: "synthetic", counts: { pages: 4, questions: 3, checked: 3, notChecked: 0, failed: 0, failedPages: 0 }, pages: [
     page(2, { kind: "how-plan", id: "plan", level: 10, child, workbook: 1, pagesADay: 1, minutes: { min: 15, max: 20 }, rows: [
       { day: 2, topic: "Second printed row first", second: "Subtraction", pages: [4, 4], requiredMinutes: 20 + 1e-10 },
       { day: 1, topic: "Addition", second: "Number facts", pages: [3, twoPageDay ? 5 : 3], requiredMinutes: 17.2 },

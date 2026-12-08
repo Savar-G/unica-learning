@@ -1,0 +1,649 @@
+{
+  "kind": "level_topic_map",
+  "source": "kumon",
+  "level": "E",
+  "unicaLevel": "5",
+  "topics": [
+    {
+      "topic": 1,
+      "code": "5-1",
+      "title": "Review up to D",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        1,
+        20
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        1,
+        10
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:1a",
+        "kumon:E:5a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 8,
+        "stepNotKnown": 0
+      },
+      "method": {
+        "ref": "kumon:E:topic-1",
+        "status": "drafted",
+        "digest": "0b79eec2dc31a9a5ab5f74ca09ac9e732465b49ca7bc98b7303e2ab8e85a6ae4"
+      }
+    },
+    {
+      "topic": 2,
+      "code": "5-2",
+      "title": "Addition of Fractions 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        21,
+        40
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        11,
+        20
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:11a",
+        "kumon:E:15a",
+        "kumon:E:20a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 7,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:E:topic-2",
+        "status": "drafted",
+        "digest": "8b63e9e5bf51ef73c06e43ad33f7da3746d03274bcc49101f9d5ca19b3a3edba"
+      }
+    },
+    {
+      "topic": 3,
+      "code": "5-3",
+      "title": "Addition of Fractions 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        41,
+        60
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        21,
+        30
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:25a",
+        "kumon:E:30a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-3",
+        "status": "drafted",
+        "digest": "19fa0d2d0656d7773512dccbc26e0ae8a5bd782f9f7b1e03d97dc0c69d91f971"
+      }
+    },
+    {
+      "topic": 4,
+      "code": "5-4",
+      "title": "Addition of Fractions 3",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        61,
+        80
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        31,
+        40
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:35a",
+        "kumon:E:40a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-4",
+        "status": "drafted",
+        "digest": "91f2eee321552fa384d9db312a1c38738395f287c1054f5b8999c15a45f79d6d"
+      }
+    },
+    {
+      "topic": 5,
+      "code": "5-5",
+      "title": "Addition of Fractions 4",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        81,
+        100
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        41,
+        50
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:45a",
+        "kumon:E:50a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-5",
+        "status": "drafted",
+        "digest": "d5cdea2f4814aa1fe7827e18362704d0b4d1d551947075a40e49f3c8328d3069"
+      }
+    },
+    {
+      "topic": 6,
+      "code": "5-6",
+      "title": "Addition of Fractions 5",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        101,
+        120
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        51,
+        60
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:55a",
+        "kumon:E:60a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-6",
+        "status": "drafted",
+        "digest": "743ff168a363d7e71aa5ef192c2664f0d1a30e5af6a9eb96e09044383ec8f59f"
+      }
+    },
+    {
+      "topic": 7,
+      "code": "5-7",
+      "title": "Addition of Fractions 6",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        121,
+        140
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        61,
+        70
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:65a",
+        "kumon:E:70a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-7",
+        "status": "drafted",
+        "digest": "87cb813d5e042bc8f7e4f5dd5548df571d0a70214d08aed12c55c62bf6dbdd74"
+      }
+    },
+    {
+      "topic": 8,
+      "code": "5-8",
+      "title": "Addition of Fractions 7",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        141,
+        160
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        71,
+        80
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:75a",
+        "kumon:E:80a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-8",
+        "status": "drafted",
+        "digest": "99cebb75a64d2002f278050b8a6b3ac50ac451553cbe9391c9f9cadeca317349"
+      }
+    },
+    {
+      "topic": 9,
+      "code": "5-9",
+      "title": "Addition of Fractions 8",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        161,
+        180
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        81,
+        90
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:85a",
+        "kumon:E:90a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-9",
+        "status": "drafted",
+        "digest": "9bd0cd842578af50d83d47a0806616e82b356f9d26df0e286e29a42c669fb257"
+      }
+    },
+    {
+      "topic": 10,
+      "code": "5-10",
+      "title": "Addition of Fractions 9",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        181,
+        200
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        91,
+        100
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:95a",
+        "kumon:E:100a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-10",
+        "status": "drafted",
+        "digest": "19863e34768bee8d0649dbc1bc8bd0db0f9530d9eb32baa53fddae4c45bd4fe3"
+      }
+    },
+    {
+      "topic": 11,
+      "code": "5-11",
+      "title": "Subtraction of Fractions 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        201,
+        220
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        101,
+        110
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:105a",
+        "kumon:E:110a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-11",
+        "status": "drafted",
+        "digest": "34c5b38ee443c844b096a510df27b2b1568f639e5459a04dd134727af75513c8"
+      }
+    },
+    {
+      "topic": 12,
+      "code": "5-12",
+      "title": "Subtraction of Fractions 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        221,
+        240
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        111,
+        120
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:115a",
+        "kumon:E:120a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-12",
+        "status": "drafted",
+        "digest": "56e60232bdb1236f42d6e06a36cdffc231bfc0a89dcacf9e829e74e83fecd2d9"
+      }
+    },
+    {
+      "topic": 13,
+      "code": "5-13",
+      "title": "Subtraction of Fractions 3",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        241,
+        260
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        121,
+        130
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:125a",
+        "kumon:E:130a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-13",
+        "status": "drafted",
+        "digest": "67dd102a3368f11cfd800be3aff4c032d19c3aefbcc920ed94eb895f1f1d299b"
+      }
+    },
+    {
+      "topic": 14,
+      "code": "5-14",
+      "title": "Addition and Subtraction of Fractions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        261,
+        280
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        131,
+        140
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:135a",
+        "kumon:E:140a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-14",
+        "status": "drafted",
+        "digest": "9921c39f39f4e88cea208660c5bc6b457c8f4f71a76a69b5d57a15e93e78c7a9"
+      }
+    },
+    {
+      "topic": 15,
+      "code": "5-15",
+      "title": "Multiplication of Fractions 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        281,
+        300
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        141,
+        150
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:145a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 9,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 1
+      },
+      "method": {
+        "ref": "kumon:E:topic-15",
+        "status": "drafted",
+        "digest": "6b45461ddf82bcaa36112598bc72518cc56aff8920d9086c2a42fb1a9401edf3"
+      }
+    },
+    {
+      "topic": 16,
+      "code": "5-16",
+      "title": "Multiplication of Fractions 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        301,
+        320
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        151,
+        160
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:151a",
+        "kumon:E:155a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-16",
+        "status": "drafted",
+        "digest": "aaf711c0a7b892ccdd685f9621f4564b4cf1335b9dd7596b0a1dbb14a3358fdb"
+      }
+    },
+    {
+      "topic": 17,
+      "code": "5-17",
+      "title": "Division of Fractions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        321,
+        340
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        161,
+        170
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:161a",
+        "kumon:E:165a",
+        "kumon:E:170a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 7,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 3
+      },
+      "method": {
+        "ref": "kumon:E:topic-17",
+        "status": "drafted",
+        "digest": "f4b9be61f7096f5c7b8b664099ac36bde6d92cf498fbb3f5c939088ba97e3306"
+      }
+    },
+    {
+      "topic": 18,
+      "code": "5-18",
+      "title": "Multiplication and Division of Fractions",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        341,
+        360
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        171,
+        180
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:175a",
+        "kumon:E:180a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-18",
+        "status": "drafted",
+        "digest": "2b245a25df7946ac23ab8376d509918fbb41b9bf70b5af053e2613e6cfc52d68"
+      }
+    },
+    {
+      "topic": 19,
+      "code": "5-19",
+      "title": "Four Operations of 2 Fractions 1",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        361,
+        380
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        181,
+        190
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:185a",
+        "kumon:E:190a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-19",
+        "status": "drafted",
+        "digest": "9ae941183539baf625577d0ac629a11c9c73a56a51088ca833d8212d9b88256a"
+      }
+    },
+    {
+      "topic": 20,
+      "code": "5-20",
+      "title": "Four Operations of 2 Fractions 2",
+      "stdTimeMin": "not_stated",
+      "unicaPages": [
+        381,
+        400
+      ],
+      "sheets": 10,
+      "referenceSheets": [
+        191,
+        200
+      ],
+      "referenceSheetsFrom": "ten_in_order",
+      "photographed": [
+        "kumon:E:195a",
+        "kumon:E:200a"
+      ],
+      "notVerified": [],
+      "unphotographedA": 8,
+      "unphotographedB": 10,
+      "gaps": {
+        "noMethod": 0,
+        "stepNotKnown": 2
+      },
+      "method": {
+        "ref": "kumon:E:topic-20",
+        "status": "drafted",
+        "digest": "a217bb2bcf98856429f7ac94930fd56489833ab31fa4ebc2ca264d1699c0612c"
+      }
+    }
+  ]
+}
