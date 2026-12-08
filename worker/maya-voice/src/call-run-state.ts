@@ -1,11 +1,14 @@
 // The shapes VoiceCallRun (./agent.ts) keeps around a call: what the child's screen is told, the timers and limits it
 // runs on, its options, and the state of one child turn on its way to the child (its pace, the sentences said early, D-341).
 import type { FlushSentinel, VAD, voice } from "@livekit/agents";
-import type { VoiceTurn } from "@/lib/maya-call";
+import type { VoiceCall, VoiceTurn } from "@/lib/maya-call";
+import { sentencesOf } from "@/lib/maya";
+import { earlyRest, type EarlyRest } from "./early-speech";
 import type { BoardSpeech, SpeechScope } from "@/lib/board-speech";
 import { GREETING_TEXT, type TurnSilence } from "@/lib/maya-voice";
 import { ACK_PHRASES } from "@/lib/maya-voice-ack";
 import type { TurnClock, VoiceTurnSample } from "./turn-timing";
+import type { VoiceInputObservation } from "./voice-agent";
 
 /** What the child's screen is told: the call changed (read it again), or it ended. */
 export interface CallUpdate {
@@ -129,6 +132,8 @@ export interface VoiceCallRunOptions {
   ackLimitMs?: number;
   /** One sample per child turn (./turn-timing.ts). */
   measureTurn?(sample: VoiceTurnSample): void;
+  /** Local proof of which final transcripts produced a recorded child turn. */
+  observeInput?(observation: VoiceInputObservation): void;
   /**
    * #1139: once per child turn, when its reply's last speech has played (or stopped). A reply of two speeches (the
    * early sentences, then the rest after its board) is done after the second.
@@ -163,4 +168,20 @@ export interface VoiceCallRunOptions {
   heardVad?: VAD;
   /** The worker's detector's minimum silence (VoiceTuning.detectorMinSilenceMs). Absent: the session's VAD as it is. */
   detectorMinSilenceMs?: number;
+}
+
+/**
+ * The turns with the sentences already said left out, and their cues moved (./early-speech.ts). A finished turn that
+ * does not start with them is logged, with counts only (logs hold no words), and the rest is said from where they
+ * differ. Each sentence said early is matched once. Moved out of ./agent.ts.
+ */
+export function unsaidRest(pace: TurnPace | null, turns: VoiceTurn[], call: Pick<VoiceCall, "id" | "lost">): EarlyRest {
+  const early = pace?.early;
+  if (!early?.unmatched.length) return earlyRest(turns, []);
+  const rest = earlyRest(turns, early.unmatched);
+  if ((rest.differ || rest.unmatched.length) && !call.lost) {
+    console.warn("[maya voice] streamed words differ from the saved turn", call.id, { said: early.said.length, unmatched: rest.unmatched.length, turnSentences: turns.flatMap(t => t.say.flatMap(sentencesOf)).length });
+  }
+  early.unmatched.length = 0;
+  return rest;
 }

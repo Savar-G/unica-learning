@@ -23,7 +23,7 @@ const stoppedSpeakingAt = (ctx: llm.ChatContext) => {
 };
 
 /** The turn and interruption settings a real call sets (src/lib/maya-voice.ts `VoiceTuning`). */
-export type TurnTuning = Pick<VoiceTuning, "turnMinDelayMs" | "interruptMinMs" | "interruptMinWords">;
+export type TurnTuning = Pick<VoiceTuning, "turnMinDelayMs" | "interruptMinMs" | "interruptMinWords"> & Partial<Pick<VoiceTuning, "interruptMode" | "falseInterruptionMs">>;
 
 /**
  * A session for a voice call: LiveKit's pipeline with Maya's agent. `fake` turns off voice activity detection. `tuning`
@@ -47,7 +47,12 @@ export function voiceSession(providers: { stt: stt.STT; tts: tts.TTS; fake: bool
         : tuning.turn ? { endpointing: { minDelay: tuning.turn.turnMinDelayMs } } : {}),
       // Speech this long stops Maya, and (with `minWords` above 0) only once the speech-to-text has heard that many words.
       // The other options (the false interruption timeout and its resume) keep LiveKit's defaults.
-      ...(tuning.turn ? { interruption: { minDuration: tuning.turn.interruptMinMs, minWords: tuning.turn.interruptMinWords } } : {}),
+      // `mode` is set on real calls only: the fakes run no VAD, and LiveKit refuses adaptive detection without one.
+      ...(tuning.turn ? { interruption: {
+        minDuration: tuning.turn.interruptMinMs, minWords: tuning.turn.interruptMinWords,
+        ...(tuning.turn.interruptMode ? { mode: tuning.turn.interruptMode } : {}),
+        ...(tuning.turn.falseInterruptionMs !== undefined ? { falseInterruptionTimeout: tuning.turn.falseInterruptionMs } : {}),
+      } } : {}),
     },
     ...(tuning.aecWarmupDuration !== undefined ? { aecWarmupDuration: tuning.aecWarmupDuration } : {}),
     // The session's own pause policy (src/lib/maya) decides about silence, not LiveKit's away timer.
@@ -55,14 +60,25 @@ export function voiceSession(providers: { stt: stt.STT; tts: tts.TTS; fake: bool
   });
 }
 
+/** Local proof events. Transcript text stays out of worker telemetry. */
+export type VoiceInputObservation =
+  | { kind: "final"; id: string; text: string; at: number; fromAt: number | null; toAt: number | null }
+  | { kind: "turn"; finalIds: string[]; text: string; at: number };
+
 /** What the run gives the agent around a turn: the greeting to wait for, and the wait for a number that may go on. */
 interface AgentHooks {
   /** Resolves when the greeting is over (at once when there is none). The opening is staged after it. */
   greetingOver(): Promise<void>;
   /** True when the child went on speaking within the wait; `text` ends in a number word that can go on. */
   childWentOn(text: string): Promise<boolean>;
+  /**
+   * True when a final transcript is a lone backchannel said while Maya speaks (#1147): the run records it, and the
+   * transcript never reaches LiveKit, so a paused speech resumes. Absent: every transcript goes on.
+   */
+  backchannel?(alternatives: readonly Heard[]): boolean;
   /** Gives the call a prepare hint (`PrepareSignal`). False: dropped (no `prepare`, or a child turn runs). */
   prepare?(text: string): boolean;
+  observeInput?(observation: VoiceInputObservation): void;
 }
 
 /** The hint the worker gives the call when the child's speech ends (V2b, agreed with the Maya lead, 2026-11-13). */
@@ -141,6 +157,7 @@ export class MayaVoiceAgent extends voice.Agent {
     const finals = this.finals;
     const marks = this.marks;
     const callId = this.call.id;
+    const hooks = this.hooks;
     /**
      * A start of speech held back while the input is silent (no detector speech, a low peak): a phantom transcript then
      * leaves the session's user state alone. It goes on as soon as anything of the speech is kept.
@@ -168,13 +185,27 @@ export class MayaVoiceAgent extends voice.Agent {
               console.warn("[maya voice] dropped transcript", callId, heard);
               return;
             }
+            if (hooks.backchannel?.(event.alternatives.map((a) => ({ text: a.text, confidence: a.confidence })))) {
+              // Maya goes on: LiveKit never reads the words, so its pause ends in a resume. The signals go in the log, no words.
+              console.info("[maya voice] backchannel over Maya", callId, heard);
+              return;
+            }
             finals.push(event.alternatives.map((a) => ({ text: a.text, confidence: a.confidence })));
             // The last word's end, never the transcript's own end time, which can hold the turn's end (`finalMark`).
             // This final's marks belong to it alone, under its own id: a later final cannot reset or borrow them (./telemetry.ts).
             // The detector's end of speech (put back by its minimum silence), when it reported it, and the last loud input
             // frame before it: the browser's audio end lines up with `levelEnd` (docs/maya-voice.md, "Clock marks").
             const finalId = telemetry().final({ at: finalAt, detectorEndAt: detectorEnd?.endAt ?? null, detectorHeardAt: detectorEnd?.heardAt ?? null, levelEndAt: detectorEnd?.levelEndAt ?? null, prepareAt: prepared.firstPrepareAt });
-            marks.push({ ...finalMark(event.alternatives[0], inputStartedAt, finalAt, detectorEndAt), prepare: prepared, finalId });
+            const best = event.alternatives[0];
+            const mark = finalMark(best, inputStartedAt, finalAt, detectorEndAt);
+            marks.push({ ...mark, prepare: prepared, finalId });
+            if (hooks.observeInput && best?.text.trim()) {
+              const start = best.words?.[0]?.startTime;
+              const fromAt = inputStartedAt !== null && typeof start === "number" && Number.isFinite(start) && start >= 0 ? inputStartedAt + start * 1000 : null;
+              try {
+                hooks.observeInput({ kind: "final", id: finalId, text: best.text, at: finalAt, fromAt, toAt: mark.wordEndAt });
+              } catch { /* Diagnostics never block a final transcript. */ }
+            }
             console.info("[maya voice] final transcript", callId, heard);
           }
           // Kept speech: a start held back goes first.
@@ -266,11 +297,18 @@ export class MayaVoiceAgent extends voice.Agent {
       }
       this.extended = false;
       // The reply's first sentences may stream (D-341), unless the call's own start runs in the same work.
-      return this.reply(stoppedSpeakingAt(chatCtx), async (say) => [
-        ...((await this.starting, opening) ? [await this.call.start()] : []),
-        // Another reading (a sound-alike number, #1146) goes with the turn even when no part was unsure: no credit before a confirm.
-        await this.call.child(heard.text, heard.uncertain || heard.alternatives.length > 0 ? { uncertain: heard.uncertain, alternatives: heard.alternatives } : undefined, opening ? undefined : say),
-      ], heldMarks.at(-1) ?? null, heldMarks.map(m => m.finalId));
+      const finalIds = heldMarks.flatMap(m => m.finalId ? [m.finalId] : []);
+      const observeInput = this.hooks.observeInput;
+      // Another reading (a sound-alike number, #1146) goes with the turn even when no part was unsure: no credit before a confirm.
+      const hearing = heard.uncertain || heard.alternatives.length ? { uncertain: heard.uncertain, alternatives: heard.alternatives } : undefined;
+      return this.reply(stoppedSpeakingAt(chatCtx), async (say) => {
+        await this.starting;
+        const turns = opening ? [await this.call.start()] : [];
+        let listener = opening ? undefined : say;
+        if (observeInput) listener = { ...listener, childHeard: text => observeInput({ kind: "turn", finalIds, text, at: Date.now() }) };
+        turns.push(await this.call.child(heard.text, hearing, listener));
+        return turns;
+      }, heldMarks.at(-1) ?? null, finalIds);
     }
     if (!opening) return null;
     const turn = await this.call.start();

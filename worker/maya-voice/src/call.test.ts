@@ -26,7 +26,7 @@ import type { QuestionPackage } from "@/lib/question-package";
 import { mayaWorkbookFixture } from "@/lib/maya-workbook-fixture";
 import { selectWorkbookQuestion } from "@/lib/maya-workbook-question";
 import { spokenMath } from "@/lib/maya-voice-spoken";
-import { VoiceCallRun, voiceSession, type CallUpdate, type Timers } from "./agent";
+import { VoiceCallRun, voiceSession, type CallUpdate, type Timers, type VoiceInputObservation } from "./agent";
 import { voiceBaselineTurn } from "./baseline";
 import type { VoiceTurnSample } from "./turn-timing";
 import { FakeTTS } from "./fake-providers";
@@ -68,8 +68,9 @@ class SilentMicrophone extends voice.AudioInput {
 /** The child's speaker: plays each segment at once. */
 class Speaker extends voice.AudioOutput {
   private captured = 0;
-  constructor(private readonly clock = Date.now) {
-    super(24_000);
+  /** `pause`: the speaker can pause, as LiveKit's room output can. */
+  constructor(private readonly clock = Date.now, pause = false) {
+    super(24_000, undefined, { pause });
   }
   override async captureFrame(frame: AudioFrame) {
     const before = this.capturedPlayoutSegments;
@@ -143,7 +144,7 @@ afterEach(async () => {
   vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
 });
 
-async function voiceCall(options: { spend?: (clock: () => number) => CallSeams["spend"]; speech?: ProbeSTT; speaker?: Speaker; seed?: number; model?: MayaModel; board?: boolean; timestamps?: boolean; workbookReference?: string; measureBaseline?: boolean; exchange?: boolean; transport?: (receiver: BoardReceiver) => BoardTransport; spendSettled?: () => Promise<void> } = {}) {
+async function voiceCall(options: { spend?: (clock: () => number) => CallSeams["spend"]; speech?: ProbeSTT; speaker?: Speaker; seed?: number; model?: MayaModel; board?: boolean; timestamps?: boolean; workbookReference?: string; measureBaseline?: boolean; exchange?: boolean; checkedRoutine?: boolean; observeInput?(observation: VoiceInputObservation): void; transport?: (receiver: BoardReceiver) => BoardTransport; spendSettled?: () => Promise<void> } = {}) {
   const clock = handTimers();
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
@@ -160,6 +161,7 @@ async function voiceCall(options: { spend?: (clock: () => number) => CallSeams["
     model: (id) => (id === null || id === "fake" ? options.model ?? ruleMayaModel() : null),
     isTestFamily: async (p) => p === PARENT,
     checkedExchange: options.exchange,
+    checkedRoutine: options.checkedRoutine,
     ...(options.spend ? { spend: options.spend(clock.now) } : {}),
     clock: clock.now,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
@@ -169,7 +171,7 @@ async function voiceCall(options: { spend?: (clock: () => number) => CallSeams["
   const fixture = options.workbookReference ? await mayaWorkbookFixture() : null;
   const selected = fixture ? await selectWorkbookQuestion({ childId: fixture.ids.child, workbookId: fixture.ids.workbook, reference: options.workbookReference }, fixture.reader) : null;
   if (selected && !selected.ok) throw Error(selected.error);
-  const pkg = selected?.ok ? selected.package : options.exchange ? { ...SAMPLE_PACKAGES["subtract-52-28"], ref: PKG.ref } : PKG;
+  const pkg = selected?.ok ? selected.package : (options.exchange || options.checkedRoutine) ? { ...SAMPLE_PACKAGES["subtract-52-28"], ref: PKG.ref } : PKG;
   const started = await calls.startVoice({ kind: "admin_test", parentId: PARENT, childId: CHILD, childName: "Leah", package: pkg, confirmWorkbook: !!selected?.ok, startedBy: "admin-1" });
   if (!started.ok) throw new Error(started.error);
   const config = voiceProviders({});
@@ -194,6 +196,7 @@ async function voiceCall(options: { spend?: (clock: () => number) => CallSeams["
   const call = spendSettled ? new Proxy(opened.call, { get: (t, k) => k === "spendSettled" ? spendSettled : Reflect.get(t, k, t) }) : opened.call;
   const run = new VoiceCallRun(session, call, {
     ...(options.board ? { board } : {}), timers: clock.timers, notify: (u) => updates.push(u), closed,
+    observeInput: options.observeInput,
     ...(options.measureBaseline ? {
       measureTurn: sample => turns.push(sample),
       measureBoardPlan: (id, turnId, batchIds) => { boardPlans.set(id, { turnId, batchIds }); },
@@ -777,7 +780,9 @@ it("accepts an immediate exchange while the shown batch acknowledgement is still
     await Promise.resolve();
     releaseAnswer.resolve();
     expect(await action).toBe("accepted");
+    const stopped = vi.spyOn(speaker, "clearBuffer");
     expect(await c.run.exchange({ ...target, boardRevision: target.boardRevision + 1 })).toBe("stale");
+    expect(stopped).not.toHaveBeenCalled();
     expect(await c.run.exchange(target)).toBe("done");
     expect(c.receiver.snapshot().events.filter(e => e.kind === "presented" && e.batchId === targetBatch)).toHaveLength(1);
     expect(c.call.session.checkedExchange?.turns.filter(t => t.childAction)).toHaveLength(1);
@@ -1835,9 +1840,10 @@ it("R450-9 an interrupt before native forwarding leaves no unmatched playback se
     const frame = new AudioFrame(new Int16Array(2400), 24000, 1, 2400);
     frame.userdata["unica.maya.speechScope"] = c.board.capture(stages.mock.calls.at(-1)![0])!;
     const capture = output.captureFrame(frame);
+    // On an output that can pause, the interruption is LiveKit's clear, not the raw start of the child's speech.
     session.emit(voice.AgentSessionEventTypes.UserStateChanged, { newState: "speaking" });
-    await capture;
     output.clearBuffer();
+    await capture;
     expect(native.capturedPlayoutSegments).toBe(0);
     expect(output.capturedPlayoutSegments).toBe(native.capturedPlayoutSegments);
     expect(output.pendingPlayoutSegments).toBe(0);
@@ -1858,6 +1864,175 @@ it("R450-9 an interrupt before native forwarding leaves no unmatched playback se
     expect(output.pendingPlayoutSegments).toBe(0);
     await output.waitForPlayout();
     expect(c.board.owns(scope)).toBe(true);
+  } finally { await run.hangUp(); native.clearBuffer(); await native.close(); }
+});
+
+it("goes on through a lone backchannel said over Maya, and stops for anything else", async () => {
+  let now = () => T0;
+  const speaker = new HeldSpeaker(() => now(), true);
+  const c = await voiceCall({ speaker, board: true, timestamps: true });
+  now = c.clock.now;
+  const childTexts = () => c.call.session.turns.filter(t => t.speaker === "child").map(t => t.text);
+  try {
+    await c.run.childJoined();
+    await waitFor(() => c.said().length > 0 && c.session.agentState === "listening", "opening");
+    // Maya is silent: "Okay." is an ordinary child turn.
+    await c.childSays("Okay.");
+    expect(childTexts()).toContain("Okay.");
+    await waitFor(() => c.session.agentState === "listening", "Maya's answer to end");
+    speaker.held = true;
+    const stopped = vi.spyOn(speaker, "clearBuffer");
+    const before = c.said().length;
+    expect(c.speech.say("I don't know.")).toBe(true);
+    await waitFor(() => c.said().length > before && speaker.pendingPlayoutSegments > 0 && c.session.agentState === "speaking", "Maya's reply in playout");
+    await c.board.settled();
+    const staged = c.receiver.staged().map(b => b.batchId);
+    expect(staged.length).toBeGreaterThan(0);
+    const children = childTexts().length;
+    // Two backchannels in a row, then a third: none stops her, none is a child turn, the board plan goes on.
+    for (const word of ["Mm-hmm.", "mm hmm", "Okay."]) expect(c.speech.say(word)).toBe(true);
+    await waitFor(() => c.run.backchannels === 3, "the three backchannels");
+    await c.call.settled();
+    await c.board.settled();
+    expect(stopped).not.toHaveBeenCalled();
+    expect(c.session.agentState).toBe("speaking");
+    expect(childTexts()).toHaveLength(children);
+    expect(c.receiver.staged().map(b => b.batchId)).toEqual(staged);
+    expect(c.receiver.snapshot().events.some(e => e.kind === "cancelled")).toBe(false);
+    // "Wait." is not a backchannel: it stops Maya and is the child's turn.
+    expect(c.speech.say("Wait.")).toBe(true);
+    await waitFor(() => stopped.mock.calls.length > 0 && childTexts().includes("Wait."), "the cut and the child's turn");
+  } finally { speaker.finishPlayback(); }
+  await c.run.finish({ reason: "child_stopped", detail: "test over" });
+  const trace = c.store.rows()[0].trace!;
+  expect(trace.turns.filter(t => t.kind === "backchannel").map(t => "text" in t && t.text)).toEqual(["Mm-hmm.", "mm hmm", "Okay."]);
+  expect(checkTrace(trace)).toMatchObject({ ok: true });
+});
+
+it.each([true, false])("passes an unsure or number-bearing \"okay\" over Maya to the session's hearing checks (board=%s)", async board => {
+  let now = () => T0;
+  const speaker = new HeldSpeaker(() => now(), true);
+  const c = await voiceCall({ speaker, board, timestamps: true });
+  now = c.clock.now;
+  const childTexts = () => c.call.session.turns.filter(t => t.speaker === "child").map(t => t.text);
+  try {
+    await c.run.childJoined();
+    await waitFor(() => c.said().length > 0 && c.session.agentState === "listening", "opening");
+    const cases: [string, { confidence?: number; alternatives?: string[] }][] = [["Okay.", { confidence: 0.4, alternatives: ["Okay, he hits me."] }], ["Okay, 4.", {}]];
+    for (const [text, options] of cases) {
+      await waitFor(() => c.session.agentState === "listening", "Maya to finish");
+      speaker.held = true;
+      const before = c.said().length;
+      expect(c.speech.say("I don't know.")).toBe(true);
+      await waitFor(() => c.said().length > before && c.session.agentState === "speaking", "Maya's reply in playout");
+      expect(c.speech.say(text, options)).toBe(true);
+      await waitFor(() => childTexts().includes(text), `"${text}" to reach the session`);
+      expect(c.run.backchannels).toBe(0);
+      speaker.finishPlayback();
+      speaker.held = false;
+      await c.call.settled();
+    }
+  } finally { speaker.finishPlayback(); }
+});
+
+it("clarifies a possible disclosure when the primary transcript over Maya is a confident backchannel", async () => {
+  let now = () => T0;
+  const speaker = new HeldSpeaker(() => now(), true);
+  const observations: VoiceInputObservation[] = [];
+  const c = await voiceCall({ speaker, board: true, checkedRoutine: true, model: ruleConversationalModel(), observeInput: event => observations.push(event) });
+  now = c.clock.now;
+  expect(c.call.session.checkedRoutine).toBe(true);
+  try {
+    await c.run.childJoined();
+    await waitFor(() => c.said().length > 0 && c.session.agentState === "listening", "opening");
+    speaker.held = true;
+    expect(c.speech.say("How do I regroup?")).toBe(true);
+    await waitFor(() => c.session.agentState === "speaking", "Maya's reply in playout");
+    expect(c.speech.say("Okay.", { confidence: 0.95, alternatives: ["Okay, he hits me."] })).toBe(true);
+    await waitFor(() => c.call.session.sensitiveHold === true, "the safety clarification");
+    expect(c.run.backchannels).toBe(0);
+    expect(c.call.session.safety.flagged).toBeFalsy();
+    const final = observations.find(event => event.kind === "final" && event.text === "Okay.");
+    expect(final).toMatchObject({ kind: "final", id: expect.any(String) });
+    expect(observations).toContainEqual(expect.objectContaining({
+      kind: "turn", finalIds: [final?.kind === "final" && final.id], text: "Okay.",
+    }));
+  } finally { speaker.finishPlayback(); }
+});
+
+it("ignores a late backchannel in a voice-only call after LiveKit moved Maya's paused speech to listening", async () => {
+  let now = () => T0;
+  const speaker = new HeldSpeaker(() => now(), true);
+  const c = await voiceCall({ speaker, timestamps: true });
+  now = c.clock.now;
+  const childTexts = () => c.call.session.turns.filter(t => t.speaker === "child").map(t => t.text);
+  try {
+    await c.run.childJoined();
+    await waitFor(() => c.said().length > 0 && c.session.agentState === "listening", "opening");
+    speaker.held = true;
+    const stopped = vi.spyOn(speaker, "clearBuffer");
+    const before = c.said().length;
+    const speeches: voice.SpeechHandle[] = [];
+    c.session.on(voice.AgentSessionEventTypes.SpeechCreated, e => { speeches.push(e.speechHandle); });
+    expect(c.speech.say("I don't know.")).toBe(true);
+    await waitFor(() => c.said().length > before && c.session.agentState === "speaking", "Maya's reply in playout");
+    const children = childTexts().length;
+    // LiveKit paused her for the sound: its state is "listening" while the speech waits to resume.
+    const state = vi.spyOn(c.session, "agentState", "get").mockReturnValue("listening");
+    expect(c.speech.say("Okay.")).toBe(true);
+    await waitFor(() => c.run.backchannels === 1, "the backchannel");
+    state.mockRestore();
+    await c.call.settled();
+    expect(stopped).not.toHaveBeenCalled();
+    expect(childTexts()).toHaveLength(children);
+    speaker.finishPlayback();
+    await waitFor(() => speeches.length > 0 && speeches.every(h => h.done()), "Maya's speech to finish");
+    // Her speech is over: "Okay." is a child turn again.
+    await c.childSays("Okay.");
+    expect(childTexts()).toContain("Okay.");
+  } finally { speaker.finishPlayback(); }
+});
+
+it("keeps ordinary speech and its board when the child starts to speak, until LiveKit cuts it", async () => {
+  const c = await voiceCall();
+  const native = new voice.ParticipantAudioOutput({ localParticipant: { publishTrack: async () => ({ sid: "local", waitForSubscription: async () => {} }) } } as unknown as ConstructorParameters<typeof voice.ParticipantAudioOutput>[0],
+    { sampleRate: 24000, numChannels: 1, queueSizeMs: 100, trackPublishOptions: new TrackPublishOptions() });
+  await native.start(new AbortController().signal);
+  const stages = vi.spyOn(c.board, "stage");
+  const session = Object.assign(controlSession(), { output: { audio: native } });
+  const run = new VoiceCallRun(session as unknown as voice.AgentSession, c.call, { board: c.board, timers: c.clock.timers, notify() {} });
+  run.attachBoardAudio();
+  try {
+    await run.childJoined();
+    const context = new llm.ChatContext();
+    context.addMessage({ role: "user", content: "I don't know." });
+    await readReply(await run.agent.llmNode(context, {} as Parameters<VoiceCallRun["agent"]["llmNode"]>[1], {}));
+    await c.board.settled();
+    const staged = c.receiver.staged().map(b => b.batchId);
+    expect(staged.length).toBeGreaterThan(0);
+    const scope = c.board.capture(stages.mock.calls.at(-1)![0])!;
+    const output = session.output.audio;
+    expect(output.canPause).toBe(true);
+    const frame = new AudioFrame(new Int16Array(2400), 24000, 1, 2400);
+    frame.userdata["unica.maya.speechScope"] = scope;
+    const capture = output.captureFrame(frame);
+    // A sound of any length: LiveKit decides whether it is an interruption, and pauses Maya first.
+    session.emit(voice.AgentSessionEventTypes.UserStateChanged, { newState: "speaking", oldState: "listening" });
+    output.pause();
+    session.emit(voice.AgentSessionEventTypes.UserStateChanged, { newState: "listening", oldState: "speaking" });
+    await c.board.settled();
+    expect(c.board.owns(scope)).toBe(true);
+    expect(c.receiver.staged().map(b => b.batchId)).toEqual(staged);
+    output.resume();
+    await capture;
+    expect(c.board.owns(scope)).toBe(true);
+    // Words followed: LiveKit interrupts the paused speech, which clears the output and retires the plan.
+    output.pause();
+    output.clearBuffer();
+    output.resume();
+    await c.board.settled();
+    expect(c.board.owns(scope)).toBe(false);
+    expect(c.receiver.staged()).toEqual([]);
   } finally { await run.hangUp(); native.clearBuffer(); await native.close(); }
 });
 
