@@ -13991,6 +13991,24 @@ export type Database = {
         }
         Returns: Json
       }
+      record_report_checkout_failure: {
+        Args: { p_key: string; p_parent: string }
+        Returns: boolean
+      }
+      record_report_checkout_with_events: {
+        Args: {
+          p_card: string
+          p_customer: string
+          p_metadata: Json
+          p_payment_method: string
+          p_plan: string
+          p_price: number
+          p_saved_at: string
+          p_session: string
+          p_setup_intent?: string
+        }
+        Returns: Json
+      }
       record_report_email_click: {
         Args: { p_parent: string; p_report: string }
         Returns: undefined
