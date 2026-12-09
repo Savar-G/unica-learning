@@ -16,6 +16,16 @@ test("affected unit work uses full CI when it represents a majority by count or 
   }
 });
 
+test("workbook shape registration uses sharded CI while an isolated shape stays scoped", () => {
+  const registry = "src/lib/workbook-v2/shapes/index.ts";
+  const shape = "src/lib/workbook-v2/shapes/fraction-rewrite.ts";
+  const shared = classifyScope({ eventName: "pull_request", changedFiles: [registry, shape] });
+  assert.equal(shared.mode, "full");
+  assert.equal(shared.reason, `high-blast-radius:${registry}`);
+  assert.equal(shared.runEngine, true);
+  assert.equal(classifyScope({ eventName: "pull_request", changedFiles: [shape] }).mode, "affected");
+});
+
 test("push to main and workflow_dispatch always run full suite including engine", () => {
   for (const eventName of ["push", "workflow_dispatch"]) {
     const scope = classifyScope({ eventName, changedFiles: ["docs/ci/README.md"] });
