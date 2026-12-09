@@ -14,8 +14,8 @@ export function SignupPause({ discountSaved = false }: { discountSaved?: boolean
       <main id="main">
         <section aria-labelledby="signup-pause-title">
           <span className="signup-pause-icon" aria-hidden="true" />
-          <h1 id="signup-pause-title">Thanks for signing up!</h1>
-          <p>We&apos;re revamping our workbooks to give your child the best learning we can. We&apos;ll be back in 2 to 3 weeks, and we&apos;ll message you as soon as we&apos;re live.</p>
+          <h1 id="signup-pause-title">You’re on the waitlist</h1>
+          <p>Thanks for signing up. We’ll email you when the free math assessment is ready.</p>
           {discountSaved && <p className="signup-discount">Your St. Matthew&apos;s discount is saved: 50% off your first month.</p>}
         </section>
       </main>
