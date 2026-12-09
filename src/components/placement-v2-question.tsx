@@ -8,8 +8,8 @@ import type { InProgressView } from "@/lib/assessment-v2-attempt/test-client";
 import { boxesProblem } from "@/lib/assessment-v2-attempt/marking";
 import { MAX_POLYNOMIAL_ANSWER_CHARS } from "@/lib/workbook-v2/placement-polynomial";
 import {
-  ARROW_STEP, BOX_NAMES, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, boxHintVisible, doneDots, emptyBoxes, focusBox, focusRule,
-  keyAllowed, moveFocus, pressBox, progressLabel, type NumericAnswerForm, type PadKey,
+  ARROW_STEP, BOX_NAMES, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, arithmeticPrompt, boxHintVisible, doneDots, emptyBoxes, focusBox, focusRule,
+  keyAllowed, moveFocus, pressBox, progressLabel, type ArithmeticPrompt, type NumericAnswerForm, type PadKey,
 } from "@/lib/assessment-v2-attempt/test-screen";
 import { focusOnShow, Wordmark } from "@/components/placement-v2-desk";
 
@@ -127,6 +127,26 @@ function AnswerBoxes({ form, values, focus, onPick }: { form: InProgressView["qu
   return <span className="pv2-one">{box(0)}</span>;
 }
 
+function ArithmeticNotation({ math, describedBy }: { math: ArithmeticPrompt; describedBy: string }) {
+  const focus = { role: "math", tabIndex: -1, ref: focusOnShow, "aria-describedby": describedBy } as const;
+  if (math.kind === "multiplication-column") {
+    return <p {...focus} className="pv2-question pv2-column" aria-label={`${math.top} times ${math.bottom}`}>
+      <span className="pv2-column-top" aria-hidden="true">{math.top}</span>
+      <span className="pv2-column-sign" aria-hidden="true">×</span>
+      <span className="pv2-column-bottom" aria-hidden="true">{math.bottom}</span>
+    </p>;
+  }
+  if (math.kind === "division-bracket") {
+    return <p {...focus} className="pv2-question pv2-bracket-notation" aria-label={`${math.dividend} divided by ${math.divisor}`}>
+      <span className="pv2-divisor" aria-hidden="true">{math.divisor}</span>
+      <span className="pv2-dividend" aria-hidden="true">{math.dividend}</span>
+    </p>;
+  }
+  return <p {...focus} className="pv2-question" aria-label={`${math.dividend} divided by ${math.divisor}`}>
+    <span aria-hidden="true">{math.dividend} ÷ {math.divisor} =</span>
+  </p>;
+}
+
 /** Which box takes the keys. Visible on the first BOX_HINT_QUESTIONS two-box questions; screen readers always hear it (D7). */
 export function BoxHint({ name, visible, phone }: { name: string; visible: boolean; phone: boolean }) {
   return (
@@ -230,7 +250,9 @@ function NumericQuestionScreen({ view, form, phone, saving, frozen, error, onSub
   const mixed = form === "mixed_number";
   const triple = form === "solution_triple";
   const coordinates = form === "solution_pair" || triple;
+  const remainder = form === "quotient_remainder";
   const progressId = useId();
+  const remainderNoteId = useId();
   const [boxes, setBoxes] = useState(() => emptyBoxes(form));
   const [clockRef, readClock] = useQuestionClock();
   const locked = frozen !== null;
@@ -246,6 +268,9 @@ function NumericQuestionScreen({ view, form, phone, saving, frozen, error, onSub
   }, [canSubmit, values, onSubmit, readClock]);
   const keysRef = useAnswerKeys(press, submit, multipleBoxes ? move : null);
   const rule = focusRule(boxes);
+  const math = arithmeticPrompt(question.prompt, form);
+  const describedBy = remainder ? `${progressId} ${remainderNoteId}` : progressId;
+  const answer = <AnswerBoxes form={form} values={values} focus={boxes.focus} onPick={(i) => setBoxes((b) => focusBox(b, i))} />;
   return (
     <div className="pv2-spot" ref={clockRef}>
       <div className="pv2-keys" ref={coordinates ? undefined : keysRef}>
@@ -255,11 +280,19 @@ function NumericQuestionScreen({ view, form, phone, saving, frozen, error, onSub
           <span aria-hidden="true" />
         </header>
         <main className="pv2-stage pv2-q-in">
-          <p className={triple ? "pv2-question pv2-system" : "pv2-question"} tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}>{triple ? question.prompt.replaceAll("; ", "\n") : question.prompt}</p>
+          {math ? (
+            <div className={`pv2-arithmetic pv2-${math.kind}`}>
+              <ArithmeticNotation math={math} describedBy={describedBy} />
+              <div className="pv2-answer">{answer}</div>
+            </div>
+          ) : (
+            <p className={triple ? "pv2-question pv2-system" : "pv2-question"} tabIndex={-1} ref={focusOnShow} aria-describedby={describedBy}>{triple ? question.prompt.replaceAll("; ", "\n") : question.prompt}</p>
+          )}
+          {remainder && <p className="pv2-question-note" id={remainderNoteId}>Enter 0 if there is no remainder.</p>}
           {mixed
             ? <p className="pv2-question-note">{lowestTerms ? "Write the mixed number in lowest terms." : "Write a mixed number."}</p>
             : lowestTerms && <p className="pv2-question-note">Write the fraction in lowest terms.</p>}
-          <div className="pv2-answer">
+          {!math && <div className="pv2-answer">
             {coordinates ? (
               <form className="pv2-answer-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>
                 <fieldset className="pv2-coordinate-fields">
@@ -277,8 +310,8 @@ function NumericQuestionScreen({ view, form, phone, saving, frozen, error, onSub
                 </fieldset>
                 <button type="submit" className="pv2-submit" disabled={!canSubmit}>Submit</button>
               </form>
-            ) : <AnswerBoxes form={form} values={values} focus={boxes.focus} onPick={(i) => setBoxes((b) => focusBox(b, i))} />}
-          </div>
+            ) : answer}
+          </div>}
           {multipleBoxes && !coordinates && <BoxHint name={BOX_NAMES[form][boxes.focus]} visible={mixed || boxHintVisible(view.twoBoxAnswered)} phone={phone} />}
           {problem && <p className="pv2-question-note" role="status">{problem}</p>}
           {error && <p className="pv2-error" role="alert">{error}</p>}
