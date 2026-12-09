@@ -4,6 +4,7 @@
 import { COVER_PAGES, MAX_TOTAL_PAGES } from "../assemble/plan-book";
 import type { BookItem, PageModel } from "../contract";
 import type { Rendering } from "../renderer";
+import { drawnRowProblems } from "../layout/row-fit";
 import { tailOf } from "./blank";
 import { finder, placeNamer, withoutPage, BOOK_PLACE, NONE, pagePlace, type BookFinding } from "./findings";
 import { flowProblems, mathProblem, textProblem } from "./fit";
@@ -55,6 +56,7 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
   // Layer 1: each text is drawn where the model puts it, once, with all the room that it wants.
   const placed = placeTexts(pages, drawn.texts);
   for (const problem of [...placed.problems, ...checkPositions(pages, drawn.positions)]) tell("fit", named(problem), problem);
+  for (const { page, problem } of drawnRowProblems(pages, placed)) tell("fit", pagePlace(page), problem);
   for (const one of placed.texts) {
     const problem = textProblem(one);
     if (problem) tell("fit", pagePlace(one.page, tailOf(one.region.id)), `the text "${one.ink.text}" of ${regionName(one.region)} ${problem}`);

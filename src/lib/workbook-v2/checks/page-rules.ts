@@ -160,6 +160,9 @@ function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stor
   page.regions.forEach((a, i) => {
     for (const b of page.regions.slice(i + 1)) {
       if (!overlaps(a.rect, b.rect)) continue;
+      // A balanced page measures the drawn instruction, not its taller line container. The drawing checks still
+      // require the precise printed gap and clear writing areas.
+      if (page.rowFit && ((a.role === "instruction" && b.item !== null) || (b.role === "instruction" && a.item !== null))) continue;
       const sameItem = a.item !== null && a.item === b.item;
       if (sameItem && (a.role === "slot" || b.role === "slot")) continue;
       if (sameItem && inLine.has(a.item) && (isInLine(a, b, stories.has(a.item), withLabel) || isInLine(b, a, stories.has(a.item), withLabel))) continue;
@@ -205,7 +208,7 @@ function checkFrame(page: PageModel, tell: Tell): void {
   if (instruction) {
     const place = regionLocation(instruction);
     if (!page.instruction.trim()) tell(`the instruction must contain text in ${place}`);
-    if (bottom(instruction.rect) > firstSlot + EPSILON) tell(`the instruction must be above the questions in ${place}`);
+    if (!page.rowFit && bottom(instruction.rect) > firstSlot + EPSILON) tell(`the instruction must be above the questions in ${place}`);
     if (instruction.rect.h > ONE_LINE_HEIGHT) tell(`the instruction must be one line in ${place}`);
     if (page.instruction.length > PRINT_RULES.maxInstructionCharacters) tell(`the instruction has ${page.instruction.length} characters and the limit is ${PRINT_RULES.maxInstructionCharacters} in ${place}`);
   }

@@ -25,9 +25,11 @@ import { pagesPdf } from "../testing/fake-pdf";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { drawPage, paint, pagePng, toPng } from "../testing/raster";
 import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
-import { stackOf } from "../testing/sample";
+import { shortFactsInput, stackOf } from "../testing/sample";
 import type { StoryQuestion } from "../shapes/story";
 import { skipTypstTests, testAssets } from "../testing/typst";
+import { drawnRowProblems, ROW_FIT, rowTargets } from "../layout/row-fit";
+import { placeTexts } from "../checks/texts";
 import { STACK_DIGIT_PITCH } from "../type-roles";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BuiltBook } from "./build-book";
 
@@ -1345,6 +1347,39 @@ describe("a book of word problems", () => {
     expect(phrasings("child-1")).toEqual(phrasings("child-1"));
     const all = new Set(children.flatMap((child) => phrasings(child)));
     for (const question of ["muffin-boxes", "half-of-them", "ribbon-cut"]) expect([...all].filter((p) => p.startsWith(`${question}/`))).toHaveLength(2);
+  });
+});
+
+describe("balanced print rows", () => {
+  it("holds the empty gaps equal when the middle row is taller", () => {
+    const bounds = (height: number) => ({ top: 0, bottom: height, clearAbove: 5, clearBelow: 5 });
+    const rows = [bounds(20), bounds(75), bounds(35)];
+    expect(rowTargets(rows, 90, 280, 23)).toEqual({ tops: [90, 140, 245] });
+    expect(rowTargets(rows, 90, 250, 23)).toEqual({ problem: "the rows leave 15.00 points between them and need at least 23.00" });
+  });
+  it.skipIf(skipTypstTests())("fits a drawn sheet and rejects a moved middle row", async () => {
+    const input = shortFactsInput("facts-2x8", 8);
+    const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" } }[] };
+    const engine = await openRenderer(testAssets());
+    const baseline = await buildBook(input, engine, PART_OF_BOOK);
+    snapshot.sheets[0].front.rowFit = "balanced";
+    const result = await buildBook(input, engine, PART_OF_BOOK);
+    expect(result.status === "built" ? [] : result.problems).toEqual([]);
+    if (baseline.status !== "built" || result.status !== "built") return;
+    const [front, back] = result.pages.map((p) => p.model);
+    expect(back).toEqual(baseline.pages[1].model);
+    expect(result.items).toEqual(baseline.items);
+    expect(front.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y).not.toEqual(baseline.pages[0].model.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y);
+    expect(front.regions.find((r) => r.id.endsWith("/footer"))).toEqual(baseline.pages[0].model.regions.find((r) => r.id.endsWith("/footer")));
+    const slots = front.regions.filter((r) => r.role === "slot");
+    const secondY = [...new Set(slots.map((slot) => slot.rect.y))][1];
+    const shifted = new Set(slots.filter((slot) => slot.rect.y === secondY).map((slot) => slot.item));
+    const move = <R extends { y: number }>(r: R) => ({ ...r, y: r.y + 2 * ROW_FIT.measuredTolerance });
+    const tampered = { ...front, regions: front.regions.map((r) => shifted.has(r.item)
+      ? { ...r, rect: move(r.rect), ink: r.ink.map((ink) => ({ ...ink, rect: move(ink.rect) })) }
+      : r) };
+    const report = await engine.report([tampered]);
+    expect(drawnRowProblems([tampered], placeTexts([tampered], report.texts)).map((p) => p.problem)).toEqual(["row 2 misses its measured vertical placement"]);
   });
 });
 
