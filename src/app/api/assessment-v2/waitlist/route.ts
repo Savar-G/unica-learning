@@ -1,0 +1,33 @@
+import { assessmentV2Access } from "@/lib/assessment-v2-attempt/access-server";
+import { readJsonBody, v2Closed, v2Json } from "@/lib/assessment-v2-attempt/http";
+import { gradeIsLive, placementLiveLevels } from "@/lib/assessment-v2-attempt/live-levels";
+import { isV2Grade } from "@/lib/assessment-v2-attempt/service";
+import { findUnknownKeysDeep, isValidEmail } from "@/lib/input-validation";
+import { ST_MATTHEWS_PROMO_CODE } from "@/lib/signup-promo";
+import { adminClient } from "@/lib/supabase-auth";
+
+const failed = (status: number) => v2Json({ ok: false }, status);
+
+export async function POST(request: Request) {
+  if (!(await assessmentV2Access()).open) return v2Closed();
+  if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") return failed(415);
+  const body = await readJsonBody(request);
+  if (!body.ok) return failed(body.status);
+  const { email, grade, promoCode } = body.value;
+  if (!isV2Grade(grade) || typeof email !== "string" || !isValidEmail(email)
+    || (promoCode !== undefined && typeof promoCode !== "string")
+    || findUnknownKeysDeep(body.value, { email: "primitive", grade: "primitive", promoCode: "primitive" }).length) return failed(400);
+
+  const range = placementLiveLevels();
+  if (!range) return failed(503);
+  if (gradeIsLive(grade, range)) return failed(409);
+
+  const db = adminClient();
+  if (!db) return failed(503);
+  const code = typeof promoCode === "string" && promoCode.trim().toUpperCase() === ST_MATTHEWS_PROMO_CODE ? ST_MATTHEWS_PROMO_CODE : undefined;
+  const { data, error } = await db.rpc("join_assessment_waitlist", {
+    p_email: email.trim().toLowerCase(), p_grade: grade, ...(code && { p_promo_code: code }),
+  });
+  if (error || data === null) return failed(503);
+  return data ? v2Json({ ok: true }) : failed(429);
+}

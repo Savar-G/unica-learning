@@ -2,8 +2,9 @@
 // Next. The route files only wire the server gate and deps. No response holds an expected answer or the flags.
 import { attemptTokenOf, isAttemptId, parseStartBody, readJsonBody, v2Closed, v2Error, v2Json } from "./http";
 import type { AssessmentV2Access } from "./access-server";
+import { gradeIsLive, placementLiveLevels } from "./live-levels";
 import { readResumeAddress } from "./resume-client";
-import { readAttempt, startAnonymousAttempt, submitAttemptAnswer, type StartDeps } from "./service";
+import { isV2Grade, readAttempt, startAnonymousAttempt, submitAttemptAnswer, type StartDeps } from "./service";
 import { finishedTestOf, type ResumeOpening } from "./test-client";
 
 export type V2Gate = () => Promise<AssessmentV2Access>;
@@ -18,6 +19,8 @@ export async function startAttemptRoute(request: Request, gate: V2Gate, deps: V2
   if (!body.ok) return v2Error(body);
   const start = parseStartBody(body.value);
   if (!start.ok) return v2Error(start);
+  const range = placementLiveLevels();
+  if (range && isV2Grade(start.value.grade) && !gradeIsLive(start.value.grade, range)) return v2Json({ error: "grade_not_open" }, 409);
   const d = deps();
   if (!d) return unavailable();
   const started = await startAnonymousAttempt({ grade: start.value.grade, ...d });

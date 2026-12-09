@@ -19,8 +19,8 @@ import { FACTS_READ_BACKOFF_MS, FACTS_RECOVERY_LIMIT_MS } from "./placement-v2-f
 const auth = vi.hoisted(() => ({ signInWithOtp: vi.fn(), verifyOtp: vi.fn() }));
 vi.mock("@/lib/supabase-browser", () => ({ browserClient: () => ({ auth }) }));
 
-const nav = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: nav.push }) }));
+const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => nav }));
 
 /** Every track() call; the consent gate behind it has its own tests (analytics.test.ts). */
 const tracked = vi.hoisted(() => vi.fn<(event: string, props?: Record<string, unknown>) => void>());
@@ -160,6 +160,8 @@ async function startTest(options?: Parameters<typeof startWarmup>[0]) {
 
 beforeEach(() => {
   nav.push.mockReset();
+  nav.replace.mockReset();
+  nav.refresh.mockReset();
   tracked.mockReset();
   placementFunnel.reset();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
@@ -183,6 +185,36 @@ afterEach(async () => {
 });
 
 describe("Start and Rules", () => {
+  it.each([7, 8, 9, 10, 11, 12])("shows the Grade %i waitlist before asking for a name or creating an attempt", async (grade) => {
+    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper: 6 } });
+    await click(String(grade));
+    await click(/^Continue/);
+    expect(host.querySelector("h1")?.textContent).toBe(`The assessment for Grade ${grade} isn't open yet. Join the waitlist and we'll let you know when it opens.`);
+    expect(host.querySelector('input[type="email"]')).not.toBeNull();
+    expect(host.querySelector("#pv2-child-name")).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it("opens Grade 8 through the existing rules screen once the range expands", async () => {
+    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper: 8 } });
+    await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Sam");
+    await click("8");
+    await click(/^Continue/);
+    expect(button(/I understand/).textContent).toBe("I understand. Start the warm-up →");
+    expect(host.querySelector('input[type="email"]')).toBeNull();
+  });
+
+  it("refreshes the grade picker if a grade opens while its waitlist form is displayed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ ok: false }, 409)));
+    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper: 6 }, waitlistGrade: 8 });
+    await type(host.querySelector<HTMLInputElement>('input[type="email"]')!, "parent@example.invalid");
+    await click("Join the waitlist");
+    await click(/^Start the assessment/);
+    expect(nav.replace).toHaveBeenCalledWith("/start/test");
+    expect(nav.refresh).toHaveBeenCalledOnce();
+    expect(host.querySelector("#pv2-child-name")).not.toBeNull();
+  });
+
   it("asks only the first name and the grade, with what to expect and no stated time (D3)", async () => {
     await render({ mode: "new", phone: false });
     expect(button(/^Continue/).disabled).toBe(true);

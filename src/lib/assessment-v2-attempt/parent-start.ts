@@ -6,6 +6,7 @@
 // (startOwnedAttempt) that still resumes instead of duplicating when two starts race. When the child already has a v2 workbook or bank state, the test is report-only:
 // it never changes where Workbook 1 starts.
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
+import { assessmentWaitlistMessage, gradeIsLive, placementLiveLevels } from "./live-levels";
 import type { ParentStartV2Store } from "./parent-start-store";
 import type { AttemptStartDeps } from "./start";
 import { isV2Grade, prepareAttempt, readAttempt, refuse, type OnCompleted, type ReportDamagedFacts } from "./service";
@@ -32,6 +33,9 @@ export async function startParentAttemptV2(input: { parentId: string; childId: s
     }
     if (read.view.status !== "expired") return { ok: true, ...read.view, resumed: true, childId, reportOnly: open.reportOnly };
   }
+
+  const range = placementLiveLevels();
+  if (range && !gradeIsLive(child.grade, range)) return refuse("grade_not_open", assessmentWaitlistMessage(child.grade));
 
   const prepared = await prepareAttempt(child.grade, input);
   if (!prepared.ok) return prepared;
