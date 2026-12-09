@@ -45,8 +45,10 @@ function Questions({ questions, copy }: { questions: ReportQuestion[]; copy: Rep
   </li>)}</ol>;
 }
 
-function FindingRow({ row, copy, examples }: { row: Finding; copy: ReportCardView["question"]; examples: boolean }) {
-  const wrong = examples ? row.questions.filter((question) => !question.right).slice(0, 3) : [];
+function FindingRow({ row, copy, missedExamples }: { row: Finding; copy: ReportCardView["question"]; missedExamples?: boolean }) {
+  const multiplication = row.levelId === null && row.id === "multiplication";
+  const examples = multiplication ? row.questions : missedExamples ? row.questions.filter((question) => !question.right).slice(0, 3) : [];
+  const label = multiplication ? copy.seeMultiplication : examples.length === 1 ? copy.seeOne : copy.seeMany;
   return <li>
     <div className="report-v2-finding-description">
       <h4>{row.title}{row.grade && <small> {row.grade}</small>}</h4>
@@ -58,9 +60,9 @@ function FindingRow({ row, copy, examples }: { row: Finding; copy: ReportCardVie
       ))}</span>
       <span>{row.caption}</span>
     </div>
-    {wrong.length > 0 && <details data-report-open="question" data-report-print-expand>
-      <summary>{wrong.length === 1 ? copy.seeOne : copy.seeMany}</summary>
-      <Questions questions={wrong} copy={copy} />
+    {examples.length > 0 && <details className={multiplication ? "report-v2-fact-examples" : undefined} data-report-open="question" data-report-print-expand={!multiplication || undefined}>
+      <summary>{label}</summary>
+      <Questions questions={examples} copy={copy} />
     </details>}
   </li>;
 }
@@ -143,12 +145,12 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
       <div className="report-v2-columns">
         {found.strong.length > 0 && <div className="report-v2-strong">
           <h3>{found.strongTitle}</h3>
-          <ul className="report-v2-findings">{found.strong.map((row) => <FindingRow key={row.id} row={row} copy={question} examples={false} />)}</ul>
+          <ul className="report-v2-findings">{found.strong.map((row) => <FindingRow key={row.id} row={row} copy={question} />)}</ul>
         </div>}
         <div>
           <h3>{found.workTitle}</h3>
           {found.work.length > 0
-            ? <ul className="report-v2-findings">{found.work.map((row) => <FindingRow key={row.id} row={row} copy={question} examples />)}</ul>
+            ? <ul className="report-v2-findings">{found.work.map((row) => <FindingRow key={row.id} row={row} copy={question} missedExamples />)}</ul>
             : <p>{found.emptyWork}</p>}
           <Cause found={found} />
         </div>

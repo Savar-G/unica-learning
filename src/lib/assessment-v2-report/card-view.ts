@@ -78,7 +78,6 @@ export function reportCardView(input: ReportCardInput) {
   const starting = !clear && enrolment === "none";
   const enrolled = enrolment === "existing" || enrolment === "v2-book";
   const G = !clear && goal ? localizedGrade(goal.levelName, input.subdivision) : null;
-  const catchUp = difference < 0 && G === S;
   const onMissingTopic = input.onMissingTopic ?? (() => {});
   const start = planning?.workbook1 ?? null;
   const floorRecommendation = retainedFloorRecommendation(floor, result, start);
@@ -116,9 +115,9 @@ export function reportCardView(input: ReportCardInput) {
   const firstAhead = continuation.findIndex(({ levelName }) => (ladderPosition(levelName) ?? 0) > grade);
   const topicCount = path.steps.reduce((sum, step) => sum + step.topics.length, 0);
   const showReach = starting && (start !== null || topicCount > 0);
-  const goalLine = !showReach || !G ? null : months === null
-    ? fill(catchUp ? "reach.goalCatchUpPace" : "reach.goalPace", { child, W, G })
-    : fill(catchUp ? "reach.goalCatchUpMonths" : "reach.goalMonths", { child, W, G, months });
+  const goalTiming = showReach && G && months !== null
+    ? fill("where.goalTimingMonths", { W, G, months }) : null;
+  const startLabel = clear ? null : fill("next.start", { child }) ?? fill("next.start", { child: "your child" });
   const { callHref } = input;
 
   const state: ReportState = {
@@ -158,7 +157,7 @@ export function reportCardView(input: ReportCardInput) {
       foundations: starting && start && result.status === "early-sign" ? word("where.early") : null,
       goalLabel: word("where.goalLabel"),
       goal: G ? fill("where.goal", { G }) : null,
-      timing: G ? goalLine ?? word("where.goalTimingPace") : null,
+      timing: G ? goalTiming ?? word("where.goalTimingPace") : null,
     },
     found: {
       ...findings,
@@ -201,7 +200,8 @@ export function reportCardView(input: ReportCardInput) {
     } : null,
     next: {
       id: NEXT_STEP_ANCHOR, title: word("next.band"), heading: fill("next.head", { child }),
-      plan: starting && startPlanHref ? { label: fill("next.start", { child }), href: startPlanHref } : null,
+      startLabel,
+      plan: starting && startLabel && startPlanHref ? { label: startLabel, href: startPlanHref } : null,
       call: starting && callHref ? { ask: word("next.callAsk"), label: word("next.callLink"), href: callHref } : null,
       clearCall: clear && callHref
         ? { heading: fill("next.clearHead", { child }), label: word("next.clearButton"), href: callHref } : null,
@@ -249,6 +249,7 @@ export function reportCardView(input: ReportCardInput) {
       laterNote: fill("full.laterNote", { child }),
     },
     question: {
+      seeMultiplication: word("found.seeMultiplication"),
       seeOne: word("found.seeQuestion"), seeMany: word("found.seeQuestions"),
       label: word("found.question"), wrote: fill("found.wrote", { child }), answer: word("found.answer"),
       right: word("full.right"), incorrect: word("full.incorrect"),

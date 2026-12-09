@@ -60,7 +60,6 @@
   background-blend-mode: soft-light, normal, normal, normal;
 }
 .report-v2-section[data-tone="action"] > h2 { padding-block-end: 0; background: transparent; color: var(--report-muted); }
-.report-v2-waitlist > .rpt-next { background: transparent; padding: 0; }
 .report-v2-section > h2 { padding: .8rem 1.1rem; font-size: 1.04rem; background: var(--report-section-tint); }
 .report-v2-section-body { padding: clamp(.95rem, 2.5vw, 1.5rem); }
 
@@ -117,6 +116,11 @@
 .report-v2-screen-topics[open] > summary::after { transform: translateY(1px) rotate(225deg); }
 .report-v2-next { display: flex; justify-content: space-between; align-items: center; gap: .75rem 1rem; flex-wrap: wrap; }
 .report-v2-next h3 { flex: 1 1 16rem; font-size: clamp(1.2rem, 3vw, 1.65rem); }
+.report-v2-card .report-v2-waitlist { margin: 0; }
+.report-v2-waitlist-body { margin-block-start: 16px; }
+.report-v2-waitlist[open] { flex-basis: 100%; }
+.report-v2-waitlist-body > .rpt-next { background: transparent; margin: 0; padding: 0; }
+.report-v2-waitlist-body > .rpt-next > h3 { margin-bottom: 8px; font-size: 1.125rem; font-weight: 500; }
 .report-v2-action {
   display: inline-flex;
   align-items: center;
@@ -131,6 +135,19 @@
   text-align: center;
 }
 .report-v2-action:visited { color: white; }
+.report-v2-card .report-v2-next .report-v2-action {
+  min-height: 54px;
+  padding: 16px 34px;
+  border: 1px solid var(--report-ink);
+  border-radius: 6px;
+  background: var(--report-ink);
+  font: 600 17px/1 var(--sans);
+  box-shadow: 0 10px 22px -12px rgb(20 60 40 / .7);
+  text-decoration: none;
+}
+.pd-shell .report-v2-card .report-v2-next .report-v2-action { font-weight: 500; }
+.report-v2-waitlist > summary::-webkit-details-marker { display: none; }
+.report-v2-card .report-v2-fact-examples > summary { min-height: 44px; padding-block: 12px; }
 .report-v2-next + .report-v2-call { margin-top: .95rem; padding-top: .8rem; border-top: 1px solid var(--report-line); }
 
 .report-v2-card .report-v2-contents {
@@ -349,9 +366,7 @@
     letter-spacing: normal;
   }
   .report-v2-section[data-tone="action"] > .report-v2-section-body { padding: 8px 32px 28px; }
-  .report-v2-card .report-v2-waitlist .rpt-next h3,
-  .report-v2-card .report-v2-next h3 { font-size: 34px; font-weight: 400; line-height: 1.12; letter-spacing: -.025em; }
-  .report-v2-card .report-v2-waitlist .rpt-next h3 { margin-bottom: 10px; }
+  .report-v2-card .report-v2-next > h3 { font-size: 34px; font-weight: 400; line-height: 1.12; letter-spacing: -.025em; }
   .report-v2-placement-halves > div { min-width: 0; padding: 26px 30px 28px; }
   .report-v2-goal { border-inline-start: 1px solid #0c0c0e29; }
   .report-v2-placement .report-v2-value { font-size: 72px; }
@@ -423,20 +438,6 @@
   }
 }
 
-@media screen and (min-width: 48rem) {
-  .report-v2-waitlist > .rpt-next {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 32px;
-  }
-  .report-v2-waitlist > .rpt-next > :is(h3, p) { grid-column: 1; }
-  .report-v2-waitlist > .rpt-next > .btn {
-    grid-area: 1 / 2 / span 2;
-    align-self: center;
-    min-height: 54px;
-    padding-inline: 30px;
-  }
-}
 @media screen and (max-width: 42rem) {
   .support-page.support-wide:has(> article.report-v2-card) { padding-block-start: 18px; }
   .support-root > .nav:has(.report-v2-nav) .in { padding-inline: 16px; flex-wrap: wrap; }
@@ -467,8 +468,7 @@
   .report-v2-findings .report-v2-segments i { width: 12px; height: 11px; }
   .report-v2-card .report-v2-section[data-tone="action"] > h2 { padding: 22px 18px 0; }
   .report-v2-section[data-tone="action"] > .report-v2-section-body { padding: 8px 18px 22px; }
-  .report-v2-card .report-v2-waitlist .rpt-next h3,
-  .report-v2-card .report-v2-next h3 { font-size: 27px; }
+  .report-v2-card .report-v2-next > h3 { font-size: 27px; }
   .report-v2-contents { gap: 22px; }
   .report-v2-included-visual { height: 200px; }
   .report-v2-card .report-v2-full > summary { flex-direction: column; align-items: stretch; gap: 10px; }
@@ -480,7 +480,7 @@
 
 @media (max-width: 42rem) {
   .report-v2-columns, .report-v2-card .report-v2-contents { grid-template-columns: minmax(0, 1fr); }
-  .report-v2-next .report-v2-action { width: 100%; }
+  .report-v2-next .report-v2-action, .report-v2-next > .report-v2-waitlist { width: 100%; }
 }
 
 .report-preview-sample {

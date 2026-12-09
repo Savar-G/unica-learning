@@ -187,7 +187,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
       {gated && notice ? <div className="report-v2-card">{notice}</div>
         : v2.status === "found"
           ? card
-            ? <PlacementReportCard view={card} notice={<>{notice}{checkoutFailed && checkoutRetry(id, ctx)}</>} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist}
+            ? <PlacementReportCard view={card} notice={<>{notice}{checkoutFailed && checkoutRetry(id, ctx)}</>} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist ? { actions: waitlist, open: waitlistReturn } : undefined}
                 reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
             : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : waitlist ?? await v2CardStep(db, parent, v2.report, ctx)} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}

@@ -147,7 +147,7 @@ describe("at-grade report view", () => {
     const view = reportCardView(testData());
     expect(view?.placement).toMatchObject({
       label: "Starts at", level: "Level 6", subline: "Grade 6 work",
-      goal: "Grade 7", timing: "In about 2 months, Sam can master Grade 6 and move on to Grade 7.",
+      goal: "Grade 7", timing: "In about 2 months",
     });
     expect(view?.reach?.heading).toBe("Sam's road to Grade 7: 1 topic.");
     expect(view?.reach?.start).toBe("Workbook 1 starts with adding unlike fractions, topic 4 of 20 in Grade 6.");
@@ -178,7 +178,7 @@ describe("at-grade report view", () => {
     expect(renderToStaticMarkup(createElement(PlacementReportCard, { view: noCheckout! }))).not.toContain("report-v2-print-qr");
   });
 
-  it("shows the full calculated goal sentence in the Goal panel once", () => {
+  it("shows only calculated timing under the goal grade", () => {
     const input = testData();
     input.planning.path.months = 1;
     const view = reportCardView(input);
@@ -186,7 +186,7 @@ describe("at-grade report view", () => {
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
     const placement = html.match(/<section id="report-v2-placement"[^]*?<\/section>/)?.[0];
     const road = html.match(/<section[^>]+data-report-section="reach"[^]*?<\/section>/)?.[0];
-    const goal = "In about 1 month, Sam can master Grade 6 and move on to Grade 7.";
+    const goal = "In about 1 month";
     expect(placement).toContain(`<p class="report-v2-placement-subline">${goal}</p>`);
     expect(road).toContain("Sam&#x27;s road to Grade 7");
     expect(road).not.toContain(goal);
@@ -295,6 +295,36 @@ describe("at-grade report view", () => {
     expect(view?.full.groups.find(({ id }) => id === "facts")?.rows.map(({ id }) => id)).toContain("division");
   });
 
+  it.each(["secure", "slow", "gaps", "not-enough-answers"] as const)("discloses only stored multiplication examples for a visible %s facts row", (line) => {
+    const input = testData();
+    const missed = line === "gaps";
+    input.attempt.result.facts = {
+      rulesVersion: "test", seconds: 60, elapsedMs: 60_000, endedBy: "time",
+      operations: [
+        { op: "×", line, answered: 2, correct: missed ? 1 : 2, skipped: 0, medianMs: 1000 },
+        { op: "+", line: "secure", answered: 1, correct: 1, skipped: 0, medianMs: 1000 },
+      ],
+      answers: [
+        { id: "mul-72", factId: "mul-72", op: "×", a: 8, b: 9, answer: 72, response: "72", correct: true, atMs: 1, serverMs: 1, browserMs: 1 },
+        { id: "mul-54", factId: "mul-54", op: "×", a: 9, b: 6, answer: 54, response: missed ? "56" : "54", correct: !missed, atMs: 2, serverMs: 1, browserMs: 1 },
+        { id: "add-12", factId: "add-12", op: "+", a: 7, b: 5, answer: 12, response: "12", correct: true, atMs: 3, serverMs: 1, browserMs: 1 },
+      ],
+    };
+    const html = renderCard(input);
+    const disclosures = [...html.matchAll(/<details class="report-v2-fact-examples"[^>]*>(.*?)<\/details>/g)].map((match) => match[1]);
+    if (line === "not-enough-answers") {
+      expect(disclosures).toEqual([]);
+      return;
+    }
+    expect(disclosures).toHaveLength(1);
+    expect(disclosures[0]).toContain("<summary>See questions for multiplication facts</summary>");
+    expect(disclosures[0]).toContain("8 × 9");
+    expect(disclosures[0]).toContain("72 <span>(Right)</span>");
+    expect(disclosures[0]).toContain("9 × 6");
+    expect(disclosures[0]).toContain(missed ? "56 <span>(Incorrect)</span>" : "54 <span>(Right)</span>");
+    expect(disclosures[0]).not.toContain("7 + 5");
+  });
+
   it("names at most two gaps in the cause line", () => {
     const input = testData();
     input.attempt.result.gapTopics = ["6-1", "6-2", "6-3"].map((topicId) => (
@@ -377,7 +407,7 @@ describe("at-grade report view", () => {
     input.planning.path.steps = [];
     expect(reportCardView(input)).toMatchObject({
       found: { cause: "The test didn't get far enough to check the skills underneath.", causeDetail: null },
-      placement: { timing: "At their own pace, Sam can master Grade 6 and move on to Grade 7." },
+      placement: { timing: "At their own pace" },
       reach: { heading: null },
     });
   });
@@ -404,7 +434,7 @@ describe("at-grade report view", () => {
       placement: {
         subline: "Grade 6 work",
         goal: "Secondary 1",
-        timing: "In about 2 months, Sam can master Grade 6 and catch up to Secondary 1, Sam's school grade.",
+        timing: "In about 2 months",
       },
       reach: {
         afterGoal: "Then keep going through Secondary 2, at Sam's own pace.",
@@ -427,7 +457,7 @@ describe("at-grade report view", () => {
     input.attempt.levels = [{ levelId: "six", levelName: "Calc 1" }];
     input.planning.path.goal = { label: "Calc 2", levelName: "Calc 2" };
     expect(reportCardView(input)).toMatchObject({
-      placement: { level: "Calc 1", subline: "Ahead of Sam's grade at school", goal: "Calc 2", timing: "In about 2 months, Sam can master Calc 1 and move on to Calc 2." },
+      placement: { level: "Calc 1", subline: "Ahead of Sam's grade at school", goal: "Calc 2", timing: "In about 2 months" },
     });
   });
 

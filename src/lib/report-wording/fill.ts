@@ -29,11 +29,12 @@ export interface TextMissingEvent {
 export type TextMissingSink = (event: TextMissingEvent) => void;
 
 /**
- * These sentences need the school grade [S] for validation even when they print only the work grade [W].
+ * These sentences need grade context for validation even when they do not print that context.
  */
 export const CHECK_SLOTS = {
   "where.at": ["S"],
   "where.startWork": ["level"],
+  "where.goalTimingMonths": ["W", "G"],
   "where.ahead": ["S"],
   "where.aheadMore": ["S"],
 } as const satisfies Partial<Record<WordingKey, readonly SlotName[]>>;
@@ -88,7 +89,7 @@ const CALC_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.aheadCalc", "full.l
  * below; k grades ahead: exactly [k] below. Goals must be above the work grade.
  */
 function gradesAgree(key: string, values: Readonly<Record<string, unknown>>): boolean {
-  if (key === "reach.goalMonths" || key === "reach.goalPace" || key === "reach.goalCatchUpMonths" || key === "reach.goalCatchUpPace") {
+  if (key === "where.goalTimingMonths" || key === "reach.goalMonths" || key === "reach.goalPace" || key === "reach.goalCatchUpMonths" || key === "reach.goalCatchUpPace") {
     const work = gradeNumber(String(values.W));
     const goal = gradeNumber(String(values.G));
     return work !== null && goal !== null && goal > work;

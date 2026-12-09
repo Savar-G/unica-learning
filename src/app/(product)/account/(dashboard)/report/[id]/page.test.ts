@@ -897,7 +897,10 @@ describe("a v2 attempt id", () => {
     expect(first).toContain('id="rpt-next"');
     expect(first).toContain("Books for the British Columbia curriculum are coming");
     expect(first).toContain("Join the waitlist");
-    if (redesigned) expect(first).toContain('data-report-section="next"');
+    if (redesigned) {
+      expect(first).toContain('data-report-section="next"');
+      expect(first).toContain('<details class="report-v2-waitlist" open=""><summary class="report-v2-action">Start Sam&#x27;s Plan</summary>');
+    }
     expect(planOffer).not.toHaveBeenCalled();
 
     state.joined = true;
@@ -956,12 +959,29 @@ describe("a v2 attempt id", () => {
     expect(await rendered).toContain("Start Sam&#x27;s plan");
   });
 
+  it("keeps the redesigned waitlist action inside the closed plan disclosure on an ordinary visit", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    state.testAccount = true;
+    const report = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, true);
+    expect(report).toContain("<h3>Ready to start Sam&#x27;s learning program?</h3>");
+    const disclosure = report.match(/<details class="report-v2-waitlist">(.*?)<\/details>/)?.[1];
+    expect(disclosure).toContain('<summary class="report-v2-action">Start Sam&#x27;s Plan</summary>');
+    expect(disclosure).toContain("Books for the British Columbia curriculum are coming");
+    expect(disclosure).toContain("Join the waitlist");
+    expect(disclosure).not.toContain("You are on the waitlist");
+    expect(report).not.toContain("?step=plan");
+    expect(checkoutRpc).not.toHaveBeenCalled();
+  });
+
   it("shows the redesigned plan link only when checkout accepts the report", async () => {
     vi.stubEnv("REPORT_V2_ENABLED", "on");
     state.testAccount = true;
     const region = { country: "CA", province: "BC" };
     const allowed = await v2Report("placed", region, "British Columbia", "Kai", false, true);
     expect(allowed).toContain(`href="/account/report/${ID}?step=plan#rpt-next"`);
+    expect(allowed).toContain("Start Kai&#x27;s Plan");
+    expect(allowed).not.toContain("report-v2-waitlist");
 
     checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
     const denied = await v2Report("placed", region, "British Columbia", "Kai", false, true);

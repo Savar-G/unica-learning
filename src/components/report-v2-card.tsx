@@ -92,7 +92,7 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
   previewPages?: readonly { href: string; title: string }[] | null;
   reading?: { status: string; reportKey?: string | null };
   reportCallHref?: string;
-  waitlist?: ReactNode;
+  waitlist?: { actions: ReactNode; open: boolean };
 }) {
   const { reach, next, included } = view;
   const booking = safeBookingUrl(BOOKING_URL);
@@ -101,11 +101,15 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
     roadLink={reach && <Link href="/curriculum">{reach.curriculum}</Link>}
     afterRoad={<>
         {(waitlist || next.plan || next.call || next.clearCall || next.dashboard) && <ReportCardSection id={next.id} name="next" title={next.title} tone="action">
-          {waitlist && <div className="report-v2-waitlist">{waitlist}</div>}
-          {next.plan && <div className="report-v2-next">
+          {(waitlist || next.plan) && <div className="report-v2-next">
             <h3>{next.heading}</h3>
-            <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>
-            <ReportPrintQr href={next.plan.href} />
+            {waitlist ? <details className="report-v2-waitlist" open={waitlist.open || undefined}>
+              <summary className="report-v2-action">{next.startLabel}</summary>
+              <div className="report-v2-waitlist-body">{waitlist.actions}</div>
+            </details> : next.plan && <>
+              <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>
+              <ReportPrintQr href={next.plan.href} />
+            </>}
           </div>}
           {next.call && <p className="report-v2-call">{next.call.ask} <a className="report-v2-screen-call" href={reportCallHref ?? next.call.href}>{next.call.label}</a>
             {booking && <span className="report-v2-print-only">{next.call.label} <a href={booking}>{booking.slice("https://".length)}</a></span>}</p>}

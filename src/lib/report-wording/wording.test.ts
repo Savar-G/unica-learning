@@ -117,7 +117,7 @@ function pageRequired(state: ReportState): WordingKey[] {
   const fit = state.fit;
   keys.push("where.startLabel", "where.level", "where.goalLabel", "where.goal", "where.goalTimingPace", ...placementSublines(state), "found.causeChecked", "found.causeNotChecked");
   // The goal-road projection is hidden when the child already has a plan.
-  if (!has(state)) keys.push("reach.goalMonths", "reach.goalPace");
+  if (!has(state)) keys.push("where.goalTimingMonths", "reach.goalMonths", "reach.goalPace");
   if (!has(state) && fit === "behind") keys.push("reach.goalCatchUpMonths", "reach.goalCatchUpPace");
   // Section 3, the road, is hidden when the child already has a plan (spec v18.1).
   if (!has(state)) keys.push("reach.title", "reach.head", fit === "behind" ? "reach.thenBehind" : "reach.then", "reach.steps", "reach.startsHere", "reach.goal", "reach.stepMeta", "reach.seeEvery");
@@ -757,6 +757,14 @@ describe("Cedric's 2026-12-05 wording", () => {
 
   it.each(REPORT_STATES.filter((s) => s.fit !== null && s.rush !== "rushed").map((state) => [stateLabel(state), state] as const))("shows only its own placement subline: %s", (_label, state) => {
     expect(wordingFor(state, "page").filter((key) => PLACEMENT_SUBLINES.includes(key))).toEqual(placementSublines(state));
+  });
+
+  it("validates concise goal timing against the measured grade and supported month range", () => {
+    const onMissing = vi.fn();
+    expect(fillWording("where.goalTimingMonths", { months: 1, W: "Grade 6", G: "Grade 7" })).toBe("In about 1 month");
+    expect(fillWording("where.goalTimingMonths", { months: 3, W: "Grade 6", G: "Secondary 1" })).toBe("In about 3 months");
+    expect(fillWording("where.goalTimingMonths", { months: 3, W: "Grade 6", G: "Grade 6" }, { onMissing })).toBeNull();
+    expect(fillWording("where.goalTimingMonths", { months: 7, W: "Grade 6", G: "Grade 7" }, { onMissing })).toBeNull();
   });
 
   it("writes one goal line, in months or at their own pace, to the school grade when behind", () => {
