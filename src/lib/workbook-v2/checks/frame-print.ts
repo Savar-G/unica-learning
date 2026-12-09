@@ -4,6 +4,7 @@
 // from a template. The words are for the rules of the page.
 import { CAPTURE_KINDS, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, TIME_FIELD, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
+import { dayTitleLines, WRAPPED_DAY_TITLE } from "../layout/page-frame";
 import { faceTokens, type Area } from "./face-print";
 import { roleTextWidth } from "../layout/text-width";
 import { bottom, near } from "./rects";
@@ -59,11 +60,18 @@ function headingWanted(page: PageModel, region: Region, left: number, timeLog: b
   const code = region.ink.find((i) => i.kind === "text" && i.role === ROLE.unitCode);
   const codeWidth = [...(code?.kind === "text" ? code.text : page.topicCode)].length * 0.6 * codeSize;
   const titleLeft = left + Math.max(HEADING.title.from, codeWidth + HEADING.title.gap);
+  const width = end - titleLeft;
+  const lines = timeLog ? dayTitleLines(page.topicTitle, width) : null;
+  const { top, line } = WRAPPED_DAY_TITLE;
+  const style = { role: ROLE.heading, align: "left" } as const;
+  const title = lines
+    ? lines.map((text, i) => ({ rect: { x: titleLeft, y: top + i * line, w: width, h: line }, style, text }))
+    : [{ rect: onBaseline(titleLeft, HEADING.baseline, width, HEADING.text, TYPE_ROLES[ROLE.heading].size), style, text: page.topicTitle }];
   return {
-    name: "the heading", rect,
+    name: "the heading", rect: lines ? { ...rect, y: top, h: 2 * line } : rect,
     prints: [
       { rect: onBaseline(left, HEADING.baseline, codeWidth + 1, HEADING.text, codeSize), style: { role: ROLE.unitCode, align: "left" }, text: page.topicCode },
-      { rect: onBaseline(titleLeft, HEADING.baseline, end - titleLeft, HEADING.text, TYPE_ROLES[ROLE.heading].size), style: { role: ROLE.heading, align: "left" }, text: page.topicTitle },
+      ...title,
     ],
   };
 }

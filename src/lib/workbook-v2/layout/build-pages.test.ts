@@ -35,6 +35,29 @@ const one = (page: PageModel, role: RegionRole): Region => {
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
 describe("the two pages of a sheet", () => {
+  it("wraps an overwide day-start title without moving the Time field, instruction or questions", () => {
+    const loaded = validateSnapshot(carrySnapshot);
+    if (!loaded.ok) throw new Error(loaded.problems.join("\n"));
+    const request = carryRequest.sheets[0];
+    const sheet = loaded.snapshot.sheets.get(request.sheetId)!;
+    const items = sheetItems(sheet, carryRequest.childId, request.attempt);
+    const input = { sheet, items, attempt: request.attempt, qr: request.qr, levelName: "3", startsDay: true };
+    const baseline = buildPages([input]);
+    const topic = { ...sheet.topic, title: "Multiplication strategies with regrouping" };
+    const result = buildPages([{ ...input, sheet: { ...sheet, topic } }]);
+    expect(result.ok && baseline.ok).toBe(true);
+    if (!result.ok || !baseline.ok) return;
+    const [front, back] = result.pages;
+    const heading = one(front, "heading");
+    const titleLines = texts(heading).slice(1);
+    expect(titleLines).toHaveLength(2);
+    expect(titleLines.join(" ")).toBe(topic.title);
+    expect(texts(one(back, "heading"))).toEqual([topic.code, topic.title]);
+    expect(front.captures).toEqual(baseline.pages[0].captures);
+    expect(front.regions.filter((r) => r.role !== "heading")).toEqual(baseline.pages[0].regions.filter((r) => r.role !== "heading"));
+    expect(checkPage(front, items.filter((i) => i.side === "front"))).toEqual([]);
+  });
+
   it("print the unit code and the title, the instruction and the page number", () => {
     const [front, back] = pages();
     expect(texts(one(front, "heading"))).toEqual(["3-20", "Multiplying 2 digits by 1 digit"]);

@@ -13,7 +13,7 @@ import { STORY_SHAPE_ID } from "../shapes/story";
 import { bindSheet } from "../themes/sheets";
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import { TEMPLATES } from "../layout/templates";
-import { frame, headingTexts } from "../layout/page-frame";
+import { dayTitleLines, frame, headingTexts, TITLE_ESTIMATE_BAND } from "../layout/page-frame";
 import { roleAdvanceWidth } from "../layout/text-width";
 import { PRINTED_ROLES } from "../type-roles";
 import { checkBank, type BankOptions, type BankReport } from "./check-bank";
@@ -122,21 +122,13 @@ function levelProblems(content: Record<string, unknown>): string[] {
 
 const points = (n: number) => Math.round(n * 100) / 100;
 
-/**
- * How far the estimate of a title may be from its place, as a part of the place, before it decides. The estimate sums the
- * advances of the letters and Typst shapes the line: the approved title of 4-13 sums to 214.66 points and draws at 211.11
- * in a place of 213.75, and "Count each value in 3 -> 7 -> 11" sums to 212.74 and draws at 217.14. Within the band the
- * drawn check of the freeze decides.
- */
-export const TITLE_ESTIMATE_BAND = 0.03;
-
 export interface TitleFit { problems: string[]; warnings: string[] }
 
 /**
  * The title of each topic against its place in the heading on the first page of a day, where it ends before the time
  * field: the narrowest place that it has. Its width is estimated before the drawings from the advances of its letters
- * (layout/text-width.ts, `roleAdvanceWidth`). A title more than TITLE_ESTIMATE_BAND over its place is refused, in one
- * problem for the topic and not one for each page. A title within the band either way is a warning: the typesetter
+ * (layout/text-width.ts, `roleAdvanceWidth`). A title clearly over its place may use two lines on a day start if the
+ * ordinary one-line header also fits on the other pages. Within the band the typesetter
  * measures it on every drawn page (checks/fit.ts), and that check decides.
  */
 export function titleFit(content: Record<string, unknown>): TitleFit {
@@ -144,7 +136,11 @@ export function titleFit(content: Record<string, unknown>): TitleFit {
   const topics = Array.isArray(content.topics) ? content.topics.filter(isRecord) : [];
   for (const { code, title } of topics) {
     if (typeof code !== "string" || typeof title !== "string") continue;
-    const [width, place] = [roleAdvanceWidth(title, PRINTED_ROLES.heading), headingTexts(frame("front").heading, code, true).title.w];
+    const heading = frame("front").heading;
+    const width = roleAdvanceWidth(title, PRINTED_ROLES.heading);
+    const place = headingTexts(heading, code, true).title.w;
+    const ordinary = headingTexts(heading, code, false).title.w;
+    if (width <= ordinary * (1 + TITLE_ESTIMATE_BAND) && dayTitleLines(title, place)) continue;
     const said = `Topic "${code}": the title "${title}" is ${points(width)} points wide by the advances of its letters and its place on a first page of a day is ${points(place)}`;
     const band = `${TITLE_ESTIMATE_BAND * 100}%`;
     if (width > place * (1 + TITLE_ESTIMATE_BAND)) fit.problems.push(`${said}, more than ${band} less.`);

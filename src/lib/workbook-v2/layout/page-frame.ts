@@ -2,6 +2,7 @@
 import { CONTENT_WIDTH, contentLeft, PRINT_RULES, SCAN_LAYOUT_VERSION, SCAN_LAYOUTS, TIME_FIELD, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import type { PageFrame } from "./template-types";
+import { roleAdvanceWidth, roleTextWidth } from "./text-width";
 
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 const { heading: HEADING, instruction: INSTRUCTION, footer: FOOTER } = PRINT_RULES.frame;
@@ -36,4 +37,21 @@ export function headingTexts(heading: Rect, code: string, timeLog: boolean): { c
     code: onBaseline(heading.x, baseline, codeWidth + 1, HEADING.text, codeSize),
     title: onBaseline(titleLeft, baseline, end - titleLeft, HEADING.text, TYPE_ROLES[PRINTED_ROLES.heading].size),
   };
+}
+
+/** Typst resolves titles within 3% of the unkerned width estimate. */
+export const TITLE_ESTIMATE_BAND = 0.03;
+export const WRAPPED_DAY_TITLE = { top: 31, line: 16 } as const;
+
+/** Break a title only when it clearly exceeds its first-day space and fits on two lines. */
+export function dayTitleLines(title: string, room: number): readonly [string, string] | null {
+  if (roleAdvanceWidth(title, PRINTED_ROLES.heading) <= room * (1 + TITLE_ESTIMATE_BAND)) return null;
+  const fits = (line: string) => roleTextWidth(line, PRINTED_ROLES.heading) <= room - 3;
+  const words = title.split(" ");
+  for (let split = words.length - 1; split > 0; split--) {
+    const first = words.slice(0, split).join(" ");
+    const second = words.slice(split).join(" ");
+    if (fits(first) && fits(second)) return [first, second];
+  }
+  return null;
 }
