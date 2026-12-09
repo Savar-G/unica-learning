@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { validateSnapshot } from "../bank/snapshot";
 import { answerLine, type Answer, type Step } from "../contract";
 import rawSnapshot from "../fixtures/snapshot.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
@@ -227,6 +228,21 @@ describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst",
   })();
   const ALL_FILES = ["answers.json", "book.pdf", "page-1.png", "page-2.png", "pages.json", "positions.json", "record.json"];
   const [ONE, TWO] = ["empty/book", "new/deep/book"];
+
+  it("writes a native book and its proof mappings only when a face plan is used", async () => {
+    const source = structuredClone(rawSnapshot);
+    const { id } = source.sheets[0];
+    const bank = validateSnapshot(source);
+    if (!bank.ok) throw new Error(bank.problems.join("\n"));
+    const file = join(folder, "duplex-plan.json");
+    writeFileSync(file, JSON.stringify({ sourceHash: bank.hash, snapshotId: "cli-composed", topics: [{
+      id: source.topics[0].id, pairs: [{ id, front: { sheetId: id, side: "front" }, back: { sheetId: id, side: "back" } }],
+    }] }));
+    const args = ["--snapshot", fixture("snapshot.json"), "--book", fixture("book.json"), "--out", join(folder, "duplex-native")];
+    expect(await command([...args, "--face-plan", file])).toMatchObject({ code: 0 });
+    expect(files("duplex-native")).toEqual(expect.arrayContaining(["book.pdf", "book-input.json", "face-sources.json", "snapshot.json"]));
+    expect(json("duplex-native", "face-sources.json")).toMatchObject({ sourceHash: bank.hash, pairs: [{ id, topicId: source.topics[0].id, composedSheetId: expect.stringMatching(/^composed-/) }] });
+  });
 
   it("writes the book, and a second fresh process on a computer with other settings writes the same bytes", async () => {
     const hash = expect.stringMatching(/^[0-9a-f]{64}$/) as unknown;

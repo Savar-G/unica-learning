@@ -7,10 +7,11 @@ import type { Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { interestsOf } from "../themes/bind";
 import { DEFAULT_INTEREST, type StoryChoice } from "../themes/types";
+import { readPinnedQuestions, type PinnedQuestion } from "./pinned-questions";
 import { readHistory, type BookHistory } from "./book-history";
 
 /** `startsDay` says that the sheet is the first of a day of the book, so that its front page has the time log. */
-export interface BookSheet { sheet: SnapshotSheet; attempt: number; qr: Record<Side, string>; startsDay: boolean }
+export interface BookSheet { sheet: SnapshotSheet; attempt: number; qr: Record<Side, string>; startsDay: boolean; pins?: Partial<Record<Side, PinnedQuestion[]>> }
 /**
  * `stories` is the theme and the region of the word problems, or null for a snapshot with none. `history` is what the child
  * met in earlier books, or null when the request has none.
@@ -25,7 +26,7 @@ const isQrText = (value: unknown): value is string => typeof value === "string" 
 
 function readSheet(r: FieldReader, raw: unknown, index: number, snapshot: Snapshot): BookSheet | null {
   const place = `The book, sheet ${index + 1}`;
-  const fields = r.object(place, raw, ["sheetId", "attempt", "qr"], ["startsDay"]);
+  const fields = r.object(place, raw, ["sheetId", "attempt", "qr"], ["startsDay", "pins"]);
   if (!fields) return null;
   const startsDay = Object.hasOwn(fields, "startsDay") ? fields.startsDay : false;
   if (typeof startsDay !== "boolean") r.problem(place, "startsDay must be true or false");
@@ -36,7 +37,13 @@ function readSheet(r: FieldReader, raw: unknown, index: number, snapshot: Snapsh
   if (!qr) return null;
   for (const side of ["front", "back"]) if (!isQrText(qr[side])) r.problem(place, `the QR text of the ${side} must be printable text with no space`);
   const { front, back } = qr;
-  return sheet && attempt !== null && isQrText(front) && isQrText(back) && typeof startsDay === "boolean" ? { sheet, attempt, qr: { front, back }, startsDay } : null;
+  const rawPins = Object.hasOwn(fields, "pins") ? r.object(`${place}, pins`, fields.pins, [], ["front", "back"]) : null;
+  const pins = rawPins && Object.fromEntries((["front", "back"] as const).filter((side) => Object.hasOwn(rawPins, side))
+    .map((side) => [side, readPinnedQuestions(r, `${place}, ${side} pins`, rawPins, side)]));
+  if (pins && Object.keys(pins).length === 0) r.problem(place, "pins must name at least one face");
+  return sheet && attempt !== null && isQrText(front) && isQrText(back) && typeof startsDay === "boolean"
+    ? { sheet, attempt, qr: { front, back }, startsDay, ...(pins && { pins }) }
+    : null;
 }
 
 /**

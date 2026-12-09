@@ -3,29 +3,33 @@
 import { FieldReader, isId } from "../bank/fields";
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot } from "../bank/snapshot";
+import { readPinnedQuestions, type PinnedQuestion } from "../build/pinned-questions";
+import { canonicalJson, sha256 } from "../hash";
 import type { Side } from "../contract";
 import { isRecord } from "../shapes/shape";
 
-interface FaceSource { sheetId: string; side: Side }
+interface FaceSource { sheetId: string; side: Side; questions?: PinnedQuestion[] }
 interface Pair { id: string; front: FaceSource; back: FaceSource }
-interface TopicPlan { id: string; pairs: Pair[] }
+interface TopicPlan { id: string; pairs: Pair[]; continuationSheets: string[] }
+interface ComposedPair extends Pair { topicId: string; composedSheetId: string }
 
 export type FaceComposition =
-  | { ok: true; snapshot: Record<string, unknown>; sourceHash: string; pairs: Pair[] }
+  | { ok: true; snapshot: Record<string, unknown>; sourceHash: string; pairs: ComposedPair[] }
   | { ok: false; problems: string[] };
 
 const SIDES = ["front", "back"] as const;
 const faceKey = ({ sheetId, side }: FaceSource) => `${sheetId}/${side}`;
 
 function readFace(r: FieldReader, raw: unknown, place: string): FaceSource | null {
-  const face = r.object(place, raw, ["sheetId", "side"]);
+  const face = r.object(place, raw, ["sheetId", "side"], ["questions"]);
   if (!face) return null;
   const { sheetId, side } = face;
   if (!isId(sheetId) || (side !== "front" && side !== "back")) {
     r.problem(place, "give the source sheet ID and its front or back");
     return null;
   }
-  return { sheetId, side };
+  const questions = Object.hasOwn(face, "questions") ? readPinnedQuestions(r, place, face, "questions") : undefined;
+  return { sheetId, side, ...(questions && { questions }) };
 }
 
 function readPair(r: FieldReader, raw: unknown, place: string): Pair | null {
@@ -39,31 +43,68 @@ function readPair(r: FieldReader, raw: unknown, place: string): Pair | null {
 
 function readTopicPlan(r: FieldReader, raw: unknown, index: number): TopicPlan | null {
   const place = `The face plan, topic ${index + 1}`;
-  const fields = r.object(place, raw, ["id", "pairs"]);
+  const fields = r.object(place, raw, ["id", "pairs"], ["continuationSheets"]);
   if (!fields) return null;
   const id = r.id(place, fields);
   const pairs = r.list(place, fields, "pairs").map((pair, i) => readPair(r, pair, `${place}, pair ${i + 1}`)).filter((pair) => pair !== null);
   r.unique("target sheet", pairs.map((pair) => pair.id), place);
-  return id ? { id, pairs } : null;
+  const continuationSheets = Object.hasOwn(fields, "continuationSheets") ? r.list(place, fields, "continuationSheets").filter((sheet): sheet is string => {
+    if (isId(sheet)) return true;
+    r.problem(place, "each continuation sheet needs a sheet ID");
+    return false;
+  }) : [];
+  r.unique("continuation sheet", continuationSheets, place);
+  return id ? { id, pairs, continuationSheets } : null;
 }
 
 interface SourceTopic { id: string; sheets: string[] }
 interface SourceSheet { id: string; firstPage: number; front: unknown; back: unknown }
 
-function topicProblems(r: FieldReader, plan: TopicPlan, topic: SourceTopic): void {
+function faceRows(sheet: SourceSheet, side: Side): string[] {
+  const face = sheet[side] as { rows: { id: string }[] };
+  return face.rows.map((row) => row.id);
+}
+
+function topicProblems(r: FieldReader, plan: TopicPlan, topic: SourceTopic, sheets: ReadonlyMap<string, SourceSheet>): void {
   const place = `Topic "${topic.id}" face plan`;
   const owned = new Set(topic.sheets);
-  const targets = new Set(plan.pairs.map((pair) => pair.id));
   const sources = plan.pairs.flatMap((pair) => SIDES.map((side) => pair[side]));
+  const continuation = new Set(plan.continuationSheets);
+  for (const id of continuation) if (!owned.has(id)) r.problem(place, `continuation sheet "${id}" is outside the topic`);
+  if (continuation.has(topic.sheets[0])) r.problem(place, "the opening sheet cannot be a continuation");
   r.unique("source face", sources.map(faceKey), place);
   for (const source of sources) if (!owned.has(source.sheetId)) r.problem(place, `${faceKey(source)} is outside the topic`);
-  if (targets.size !== owned.size || !topic.sheets.every((id) => targets.has(id))) {
-    r.problem(place, "give exactly one target pair for every sheet in this topic");
+  for (const pair of plan.pairs) if (!owned.has(pair.id)) r.problem(place, `target pair "${pair.id}" is outside the topic`);
+  if (plan.pairs.length !== topic.sheets.length || plan.pairs.some((pair, j) => pair.id !== topic.sheets[j])) {
+    r.problem(place, "give each target pair in the source topic's sheet order");
   }
   const used = new Set(sources.map(faceKey));
   for (const sheetId of topic.sheets) for (const side of SIDES) {
     const key = faceKey({ sheetId, side });
     if (!used.has(key)) r.problem(place, `source face ${key} is missing`);
+  }
+  for (const isContinuation of [false, true]) {
+    const actual = sources.filter((source) => continuation.has(source.sheetId) === isContinuation).map(faceKey);
+    const expected = topic.sheets.filter((id) => continuation.has(id) === isContinuation)
+      .flatMap((sheetId) => SIDES.map((side) => faceKey({ sheetId, side })));
+    if (actual.length !== expected.length || actual.some((name, i) => name !== expected[i])) {
+      r.problem(place, `keep the ${isContinuation ? "continuation" : "regular"} faces in their authored reading order`);
+    }
+  }
+  if (sources[0] && faceKey(sources[0]) !== `${topic.sheets[0]}/front`) r.problem(place, "the topic's opening face must print first");
+  for (const pair of plan.pairs) {
+    for (const side of SIDES) {
+      const face = pair[side];
+      if ((face.sheetId !== pair.id || face.side !== side) && !face.questions) {
+        r.problem(place, `moved source face ${faceKey(face)} needs its approved question pins`);
+      }
+    }
+    const a = sheets.get(pair.front.sheetId), b = sheets.get(pair.back.sheetId);
+    if (!a || !b) continue;
+    const backIds = new Set(faceRows(b, pair.back.side));
+    for (const id of faceRows(a, pair.front.side)) {
+      if (backIds.has(id)) r.problem(place, `row "${id}" belongs to both ${faceKey(pair.front)} and ${faceKey(pair.back)}`);
+    }
   }
 }
 
@@ -89,33 +130,52 @@ export function composeWorkbookFaces(rawSnapshot: unknown, rawPlan: unknown): Fa
   // validateSnapshot has checked these exact plain objects. Keep the raw fields, including the topic's test rows.
   const snapshot = source.value as Record<string, unknown> & { topics: SourceTopic[]; sheets: SourceSheet[] };
   const topics = new Map(snapshot.topics.map((topic) => [topic.id, topic]));
+  const sheets = new Map(snapshot.sheets.map((sheet) => [sheet.id, sheet]));
   for (const topicPlan of plans) {
     const topic = topics.get(topicPlan.id);
     if (!topic) r.problem(place, `the source has no topic "${topicPlan.id}"`);
-    else topicProblems(r, topicPlan, topic);
+    else topicProblems(r, topicPlan, topic, sheets);
   }
   if (r.problems.length > 0) return { ok: false, problems: r.problems };
 
-  const sheets = new Map(snapshot.sheets.map((sheet) => [sheet.id, sheet]));
-  const pairsByTopic = new Map(plans.map(({ id, pairs }) => [id, pairs]));
-  const nextTopics = snapshot.topics.map((topic) => {
-    const pairs = pairsByTopic.get(topic.id);
-    if (!pairs) return topic;
-    return { ...topic, sheets: pairs.map((pair) => pair.id) };
-  });
-  const outputSheets = nextTopics.flatMap((topic, i) => {
-    const pairs = pairsByTopic.get(topic.id);
-    if (!pairs) return topic.sheets.map((id) => sheets.get(id)!);
-    const from = snapshot.topics[i].sheets;
-    return pairs.map(({ id, front, back }, j) => ({
-      id, firstPage: sheets.get(from[j])!.firstPage,
-      front: sheets.get(front.sheetId)![front.side],
-      back: sheets.get(back.sheetId)![back.side],
-    }));
+  const pairs = plans.flatMap(({ id: topicId, pairs }) => pairs.map((pair): ComposedPair => ({
+    ...pair, topicId,
+    composedSheetId: `composed-${sha256(canonicalJson({ source: bank.hash, snapshotId, pair })).slice(0, 24)}`,
+  })));
+  const pairsById = new Map(pairs.map((pair) => [pair.id, pair]));
+  const nextTopics = snapshot.topics.map((topic) => ({ ...topic, sheets: topic.sheets.map((id) => pairsById.get(id)?.composedSheetId ?? id) }));
+  const outputSheets = snapshot.sheets.map((sheet) => {
+    const pair = pairsById.get(sheet.id);
+    if (!pair) return sheet;
+    return {
+      ...sheet, id: pair.composedSheetId,
+      front: sheets.get(pair.front.sheetId)![pair.front.side],
+      back: sheets.get(pair.back.sheetId)![pair.back.side],
+    };
   });
   const output = { ...snapshot, id: snapshotId, topics: nextTopics, sheets: outputSheets };
   const checked = validateSnapshot(output);
-  return checked.ok
-    ? { ok: true, snapshot: output, sourceHash: bank.hash, pairs: plans.flatMap((item) => item.pairs) }
-    : checked;
+  return checked.ok ? { ok: true, snapshot: output, sourceHash: bank.hash, pairs } : checked;
+}
+
+/** Bind the selected proofs to this book's physical sheet IDs and its ordinary engine input hash. */
+export function bookForComposition(raw: unknown, composition: Extract<FaceComposition, { ok: true }>): unknown {
+  if (!isRecord(raw) || !Array.isArray(raw.sheets)) return raw;
+  const pairs = new Map(composition.pairs.map((pair) => [pair.id, pair]));
+  const pages = new Map((composition.snapshot.sheets as SourceSheet[]).map((sheet) => [sheet.id, sheet.firstPage]));
+  let previous = -1;
+  const sheets = raw.sheets.map((request: unknown) => {
+    if (!isRecord(request) || typeof request.sheetId !== "string") return request;
+    const pair = pairs.get(request.sheetId);
+    const id = pair?.composedSheetId ?? request.sheetId;
+    const page = pages.get(id);
+    if (page !== undefined) {
+      if (page <= previous) throw new Error("The composed book must follow its physical sheet order, with each sheet used once.");
+      previous = page;
+    }
+    if (!pair) return request;
+    const pins = Object.fromEntries(SIDES.flatMap((side) => pair[side].questions ? [[side, pair[side].questions]] : []));
+    return { ...request, sheetId: id, ...(Object.keys(pins).length && { pins }) };
+  });
+  return { ...raw, sheets };
 }

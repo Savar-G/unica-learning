@@ -19,6 +19,8 @@ import { SHAPES, type ShapeLibrary } from "../shapes";
 import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
 import { bookInputHash, readBookRequest } from "./book-input";
+import { rowMembership } from "../checks/membership";
+import { pinnedItems } from "./pinned-questions";
 import { repeatNotices, sheetItems } from "./items";
 
 export { PART_OF_BOOK, wholeBook, type BookCheckOptions } from "../checks/book-checks";
@@ -163,20 +165,32 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const { history } = book;
   const seen = seenPhrasingIds(history);
   const exposure = history && bookExposure(history);
-  const sheets = book.sheets.map((s) => {
+  const has = rowMembership();
+  const sheets: PlannedSheet[] = [];
+  for (const s of book.sheets) {
     const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
     const own = exposure?.forSheet(s.sheet.id, s.attempt) ?? null;
-    const items = sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
+    const planned = s.pins?.front && s.pins.back ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
+    const items: BookItem[] = [];
+    for (const side of ["front", "back"] as const) {
+      const pins = s.pins?.[side];
+      if (!pins) items.push(...planned.filter((item) => item.side === side));
+      else {
+        const exact = pinnedItems(sheet, s.attempt, side, pins, has);
+        if ("problems" in exact) return stop(exact.problems);
+        items.push(...exact.items);
+      }
+    }
     if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
-    return { ...s, sheet, items, levelName: bank.snapshot.level.name };
-  });
+    sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
+  }
   const layout = planPages(sheets, shapes);
   if (!layout.ok) return layout;
   const items = sheets.flatMap((s) => s.items);
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
     ok: true, bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
-    source: { snapshot: bank.snapshot, sheets: sheets.map(({ sheet, attempt, startsDay }) => ({ sheet, attempt, startsDay })), history,
+    source: { snapshot: bank.snapshot, sheets: sheets.map(({ sheet, attempt, startsDay }) => ({ sheet, attempt, startsDay: startsDay === true })), history,
       ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };
 }

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } fr
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { composeWorkbookFaces } from "@/lib/workbook-v2/assemble/compose-faces";
+import { bookForComposition, composeWorkbookFaces } from "@/lib/workbook-v2/assemble/compose-faces";
 import { buildBook, PART_OF_BOOK, type BuiltBook } from "@/lib/workbook-v2/build/build-book";
 import { openRenderer, projectAssets } from "@/lib/workbook-v2/render/typst";
 
@@ -88,9 +88,10 @@ const snapshot = await readJson(args.snapshot);
 const book = await readJson(args.book);
 const facePlan = args.facePlan === undefined ? undefined : composeWorkbookFaces(snapshot, await readJson(args.facePlan));
 if (facePlan && !facePlan.ok) throw new Error(facePlan.problems.join("\n"));
-const input = { snapshot: facePlan?.snapshot ?? snapshot, book };
+const input = { snapshot: facePlan?.snapshot ?? snapshot, book: facePlan ? bookForComposition(book, facePlan) : book };
 const sourceFiles: [string, string][] = facePlan ? [
   ["snapshot.json", `${JSON.stringify(facePlan.snapshot, null, 2)}\n`],
+  ["book-input.json", `${JSON.stringify(input.book, null, 2)}\n`],
   ["face-sources.json", `${JSON.stringify({ sourceHash: facePlan.sourceHash, pairs: facePlan.pairs }, null, 2)}\n`],
 ] : [];
 await checkEmpty(args.out);
