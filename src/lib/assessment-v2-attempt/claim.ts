@@ -44,7 +44,7 @@ const nestedExtra = (body: Record<string, unknown>) => (Object.keys(NESTED_KEYS)
   return Object.keys(nested).filter((key) => !NESTED_KEYS[name].has(key)).map((key) => `${name}.${key}`);
 });
 
-/** The claim body, checked: exactly one of `existingChildId` or `firstName`, a known region, and all three goal answers. */
+/** The claim body, checked: exactly one of `existingChildId` or `firstName`, a known region, and a main goal. */
 export function parseClaimBody(body: Record<string, unknown>): ClaimBody | ClaimV2Error {
   const extra = [...Object.keys(body).filter((key) => !BODY_KEYS.has(key)), ...nestedExtra(body)];
   if (extra.length > 0) return refuse("bad_request", `Unknown field: ${extra.join(", ")}.`);
@@ -63,7 +63,7 @@ export function parseClaimBody(body: Record<string, unknown>): ClaimBody | Claim
   const region = cleanRegion(body.region);
   if (!region) return refuse("bad_request", "Choose Canada or the United States, and the province or state.");
   const goals = cleanGoals(body.goals);
-  if (!goals) return refuse("bad_request", "Answer all three questions about your child.");
+  if (!goals) return refuse("bad_request", "Choose your main math goal for your child.");
   return { child, region, goals };
 }
 

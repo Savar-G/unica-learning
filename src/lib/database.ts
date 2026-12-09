@@ -128,7 +128,7 @@ type NullArgs = KnownArgs<{
   // A null user id resolves the Auth recipient of an open report link without claiming it.
   assessment_v2_claim_by_link: "p_user_id";
   // Existing-family saves omit parent setup fields; one of existing child id or first name is sent.
-  assessment_v2_save_report: "p_email" | "p_parent_name" | "p_finish_claim" | "p_existing_child_id" | "p_first_name";
+  assessment_v2_save_report: "p_email" | "p_parent_name" | "p_finish_claim" | "p_existing_child_id" | "p_first_name" | "p_feeling" | "p_help";
   // Optional child creation id, region columns, and interests.
   add_family_child: "p_child_id" | "p_country" | "p_subdivision" | "p_interests";
   record_customer_activity: "p_child" | "p_book" | "p_page" | "p_note";
@@ -238,7 +238,7 @@ type Functions = {
     Args: {
       p_attempt_id: string; p_parent_id: string; p_now: string; p_max_children: number;
       p_existing_child_id: string | null; p_first_name: string | null;
-      p_province: string; p_country: string; p_subdivision: string; p_goal: string; p_feeling: string; p_help: string;
+      p_province: string; p_country: string; p_subdivision: string; p_goal: string; p_feeling: string | null; p_help: string | null;
       p_email: string | null; p_parent_name: string | null; p_create_new_child: boolean; p_finish_claim: string | null;
     };
     Returns: Json;

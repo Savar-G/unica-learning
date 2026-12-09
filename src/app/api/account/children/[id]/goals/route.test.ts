@@ -13,16 +13,18 @@ const store = vi.hoisted(() => ({
   noKey: false,
   fenced: new Set<string>(),
   children: [] as Record<string, unknown>[],
+  attempts: [] as Record<string, unknown>[],
 }));
 
 function client(kind: "session" | "admin") {
   return {
-    from: () => {
+    from: (table: string) => {
       const filters: [string, unknown][] = [];
       let change: Row | null = null;
-      const visible = () => store.children.filter((c) => kind === "admin" || store.adminSession || c.parent_id === store.parent);
+      let included: string[] | undefined;
+      const visible = () => (table === "assessment_v2_attempts" ? store.attempts : table === "assessments" ? [] : store.children).filter((c) => kind === "admin" || store.adminSession || c.parent_id === store.parent);
       const run = () => {
-        const found = visible().filter((row) => filters.every(([k, v]) => row[k] === v));
+        const found = visible().filter((row) => filters.every(([k, v]) => row[k] === v) && (!included || included.includes(row.child_id as string)));
         if (!change) return { data: found, error: null };
         if (found.some((row) => store.fenced.has(row.parent_id as string))) return { data: null, error: { code: "55000", message: "family_unavailable" } };
         for (const row of found) Object.assign(row, change);
@@ -30,6 +32,8 @@ function client(kind: "session" | "admin") {
       };
       const query = {
         select: () => query,
+        order: () => query,
+        in: (_column: string, ids: string[]) => { included = ids; return query; },
         update: (row: Row) => { change = row; return query; },
         eq: (k: string, v: unknown) => { filters.push([k, v]); return query; },
         maybeSingle: async () => ({ data: run().data?.[0] ?? null, error: null }),
@@ -47,6 +51,7 @@ vi.mock("@/lib/supabase-auth", () => ({
 }));
 
 import { POST } from "./route";
+import { childNeedsGoals } from "@/lib/child-goals-server";
 
 const MINE = "7f1c2a4e-1b2c-4d3e-8f90-123456789abc";
 const THEIRS = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -63,6 +68,7 @@ beforeEach(() => {
   store.adminSession = false;
   store.noKey = false;
   store.fenced = new Set();
+  store.attempts = [];
   store.children = [
     { id: MINE, parent_id: "parent-1", first_name: "Asha", learning_goal: null, math_feeling: null, math_help: null },
     { id: THEIRS, parent_id: "parent-2", first_name: "Omar", learning_goal: null, math_feeling: null, math_help: null },
@@ -77,6 +83,21 @@ describe("saving the parent goals", () => {
     expect(child(MINE)).toMatchObject({ learning_goal: "catch_up", math_feeling: "finds_hard", math_help: "tutor" });
   });
 
+  it("updates only the goal when historical answers are omitted", async () => {
+    expect((await send(MINE, GOOD)).status).toBe(200);
+    expect((await send(MINE, { goal: "next_grade" })).status).toBe(200);
+    expect(child(MINE)).toMatchObject({ learning_goal: "next_grade", math_feeling: "finds_hard", math_help: "tutor" });
+  });
+
+  it("lets a child with an existing v2 attempt continue even without a stored goal", async () => {
+    const own = client("session") as never;
+    expect(await childNeedsGoals(own, store.parent!, MINE)).toBe(true);
+    store.attempts.push({ parent_id: "parent-2", child_id: MINE });
+    expect(await childNeedsGoals(own, store.parent!, MINE)).toBe(true);
+    store.attempts.push({ parent_id: store.parent, child_id: MINE, status: "in_progress" });
+    expect(await childNeedsGoals(own, store.parent!, MINE)).toBe(false);
+  });
+
   it("refuses another site, a form post, a signed-out parent and a body that is too large", async () => {
     expect((await send(MINE, GOOD, { origin: "https://other.test" })).status).toBe(403);
     expect((await send(MINE, GOOD, { "content-type": "text/plain" })).status).toBe(415);
@@ -87,7 +108,7 @@ describe("saving the parent goals", () => {
   });
 
   it("refuses a missing or unknown answer and keep_up, and writes nothing", async () => {
-    expect((await send(MINE, { goal: "catch_up", feeling: "okay" })).status).toBe(400);
+    expect((await send(MINE, { feeling: "okay" })).status).toBe(400);
     expect((await send(MINE, { ...GOOD, help: "robot" })).status).toBe(400);
     expect((await send(MINE, { ...GOOD, goal: "keep_up" })).status).toBe(400);
     expect((await send(MINE, "{not json")).status).toBe(400);
