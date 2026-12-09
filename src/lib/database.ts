@@ -223,6 +223,12 @@ type RpcReturns<F extends keyof Fns> = F extends NullableScalarResult
       ? { [K in keyof Row]: K extends NullableResultColumns[F] ? Row[K] | null : Row[K] }[]
       : never
     : Fns[F]["Returns"];
+type ReportCheckoutRecord = {
+  Args: { p_card: string; p_customer: string; p_session: string; p_metadata: Json; p_payment_method: string;
+    p_saved_at: string; p_plan: string; p_price: number; p_setup_intent?: string };
+  Returns: Json;
+};
+
 type Functions = {
   [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]>
     : F extends keyof NullableResultColumns | NullableScalarResult
@@ -236,11 +242,10 @@ type Functions = {
     Args: { p_card: string; p_customer: string; p_session: string; p_version: string; p_report: string };
     Returns: Json;
   };
-  record_report_checkout: {
-    Args: { p_card: string; p_customer: string; p_session: string; p_metadata: Json; p_payment_method: string;
-      p_saved_at: string; p_plan: string; p_price: number; p_setup_intent?: string };
-    Returns: Json;
-  };
+  record_report_checkout: ReportCheckoutRecord;
+  // UNI-369: remove these two declarations after the approved migration and type regeneration.
+  record_report_checkout_with_events: ReportCheckoutRecord;
+  record_report_checkout_failure: { Args: { p_parent: string; p_key: string }; Returns: boolean };
   report_checkout_billing: { Args: { p_card: string }; Returns: Json };
   card_update_issued_at: { Args: { p_parent: string; p_card: string }; Returns: string | null };
   due_report_checkouts: { Args: { p_limit: number }; Returns: { id: string; stripe_customer_id: string }[] };

@@ -10,6 +10,8 @@ let db: SupabaseClient;
 let statusAnswers: (Record<string, unknown> | Error)[] = [];
 let registerAnswer: { status: number; body: unknown } | null = null;
 let rpcCalls: string[] = [];
+let checkoutEventKey: string | null;
+let checkoutSetupKey: string | undefined;
 const stripeFake = vi.hoisted(() => ({ client: null as unknown }));
 vi.mock("@/lib/stripe", async (original) => {
   const actual = await original<typeof import("@/lib/stripe")>();
@@ -17,7 +19,11 @@ vi.mock("@/lib/stripe", async (original) => {
     ...actual,
     stripe: () => (stripeFake.client ?? actual.stripe()) as ReturnType<typeof actual.stripe>,
     reportCardCustomer: (...args: Parameters<typeof actual.reportCardCustomer>) => (stripeFake.client ? Promise.resolve("cus_fake") : actual.reportCardCustomer(...args)),
-    reportCardCheckout: (...args: Parameters<typeof actual.reportCardCheckout>) => (stripeFake.client ? Promise.resolve({ id: "cs_live_fake", url: "https://checkout.test/c" }) : actual.reportCardCheckout(...args)),
+    reportCardCheckout: (...args: Parameters<typeof actual.reportCardCheckout>) => {
+      if (!stripeFake.client) return actual.reportCardCheckout(...args);
+      checkoutSetupKey = args[2].reportEventKey;
+      return Promise.resolve({ id: "cs_live_fake", url: "https://checkout.test/c" });
+    },
   };
 });
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => db, sessionClient: async () => ({}), parentId: async () => PARENT }));
@@ -75,6 +81,7 @@ function fakeSupabase() {
           }
           return json({ status: "eligible" });
         }
+        if (url.pathname.endsWith("/rpc/report_event_key_for")) return json(checkoutEventKey);
         if (url.pathname.startsWith("/rest/v1/rpc/")) return json(null);
         if (url.pathname === "/rest/v1/reports") return json(v1Report ? [v1Report] : []);
         if (url.pathname === "/rest/v1/assessment_v2_attempts") return json(attemptRow && url.searchParams.get("id") === `eq.${attemptRow.id}` ? [attemptRow] : []);
@@ -124,6 +131,8 @@ beforeEach(() => {
   statusAnswers = [];
   registerAnswer = null;
   rpcCalls = [];
+  checkoutEventKey = null;
+  checkoutSetupKey = undefined;
   stripeFake.client = null;
   familyPostal = "V6B 1A1";
   v1Report = { id: REPORT, child_id: "child-1", assessment_id: "test-1", cta: "card", assessment: { province: "BC", grade: 4 }, child: { first_name: "Asha" } };
@@ -139,6 +148,7 @@ beforeEach(() => {
   fakeSupabase();
   vi.stubEnv("STRIPE_SECRET_KEY", "");
   vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "");
+  vi.stubEnv("REPORT_V2_ENABLED", "");
   vi.stubEnv("SIGNUP_NOTIFY_EMAIL", "savar@unicalearning.com");
   vi.stubEnv("RESEND_API_KEY", "re_synthetic");
 });
@@ -321,6 +331,7 @@ describe("the card step of a v2 report", () => {
     expect(rpcCalls).toContain("begin_family_card_operation");
     expect(rpcCalls).toContain("end_family_card_operation");
     expect(cardWrites).toEqual([]);
+    expect(rpcCalls).not.toContain("report_event_key_for");
   });
 
   describe("with Stripe answering", () => {
@@ -338,6 +349,29 @@ describe("the card step of a v2 report", () => {
       expect(await started()).toEqual({ ok: false, error: "store_failed", status: 502 });
       expect(sessions.expire).toHaveBeenCalledWith("cs_live_fake");
       expect(rpcCalls).toContain("end_family_card_operation");
+    });
+
+    it("attaches attribution only after eligibility and still registers the session before giving its URL", async () => {
+      v2("placed", BC);
+      vi.stubEnv("REPORT_V2_ENABLED", "on");
+      checkoutEventKey = "7d9f3c4e-1111-4a2b-9c3d-0000000000ab";
+      registerAnswer = { status: 200, body: { status: "eligible" } };
+      expect(await started()).toEqual({ ok: true, state: "stripe", cardUrl: "https://checkout.test/c" });
+      expect(checkoutSetupKey).toBe(checkoutEventKey);
+      expect(rpcCalls.filter((name) => ["report_checkout_status", "report_event_key_for", "register_report_checkout"].includes(name)))
+        .toEqual(["report_checkout_status", "report_event_key_for", "register_report_checkout"]);
+      expect(afterResponse).toEqual([]);
+    });
+
+    it("records attribution diagnostics after a registration refusal without changing the response", async () => {
+      v2("placed", BC);
+      vi.stubEnv("REPORT_V2_ENABLED", "on");
+      checkoutEventKey = "7d9f3c4e-1111-4a2b-9c3d-0000000000ab";
+      registerAnswer = refuse;
+      expect(await started()).toEqual({ ok: false, error: "store_failed", status: 502 });
+      expect(rpcCalls).not.toContain("record_report_checkout_failure");
+      for (const task of afterResponse) await task();
+      expect(rpcCalls.filter((name) => name === "record_report_checkout_failure")).toHaveLength(1);
     });
 
     it("keeps the fence when the unissued page cannot be confirmed closed", async () => {
