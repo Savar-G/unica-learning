@@ -64,8 +64,11 @@ export function madeFromParagraph(child: string, book: number, levelName: string
   return `${first} This workbook includes the following:`;
 }
 
-/** The child's name as the cover prints it: composed letters (NFC), and each run of spaces, tabs or new lines as one space. */
-export const coverName = (name: string): string => name.normalize("NFC").replace(/\s+/gu, " ").trim();
+/**
+ * The child's name as the cover prints it: composed letters (NFC) and only the first word, split at any space, tab or new
+ * line. The first name field can hold a full name, and a workbook prints no last names (.design/workbooks/CONTEXT.md).
+ */
+export const coverName = (name: string): string => name.normalize("NFC").trim().split(/\s+/u)[0] ?? "";
 
 /**
  * The printed page numbers of a day as runs: "1–12" for pages that follow each other, and the runs joined with ", " when

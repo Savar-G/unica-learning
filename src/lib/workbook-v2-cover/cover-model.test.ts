@@ -39,12 +39,13 @@ describe("the words of the front cover", () => {
     expect(coverModel(input({ levelName: "Calc 1" })).front.headline).toEqual({ lead: "Calc ", mark: "1" });
   });
 
-  it("write the name with each run of spaces, tabs or new lines as one space, in composed letters", () => {
-    expect(coverName("  Ava \n\t Rose\r\n ")).toBe("Ava Rose");
+  it("print only the first word of the name, in composed letters, never a last name", () => {
+    expect(coverName("  Ava \n\t Rose\r\n ")).toBe("Ava");
+    expect(coverName("Ava-Rose Lee")).toBe("Ava-Rose");
     expect(coverName("Zoe\u0301")).toBe("Zo\u00e9");
     const front = coverModel(input({ child: "Ava\n\nRose", book: 2 })).front;
-    expect(front.label).toBe("Made from Ava Rose's last workbook");
-    expect(coverModel(input({ child: " Ava\tRose " })).child).toBe("Ava Rose");
+    expect(front.label).toBe("Made from Ava's last workbook");
+    expect(coverModel(input({ child: " Ava\tRose " })).child).toBe("Ava");
     expect(() => coverModel(input({ child: "\n\t " }))).toThrow(/first name/);
   });
 
