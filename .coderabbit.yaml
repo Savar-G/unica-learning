@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Greptile is our PR review bot. CodeRabbit reviews only when someone comments `@coderabbitai review`.
+reviews:
+  auto_review:
+    enabled: false
