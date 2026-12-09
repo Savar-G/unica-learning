@@ -136,7 +136,6 @@ export function reportCardView(input: ReportCardInput) {
     state, emailHeadline, emailComparison,
     emailPlacementDetails: topPass ? [topPass.gapLine, topPass.higherLevels] : [floorCopy?.schoolLine ?? null],
     title: fill("header.title", { child }),
-    topTitle: fill("header.topReport", { child }),
     help: word("header.topHelp"),
     schoolGrade: input.regionLabel ? fill("header.schoolGrade", { S, region: input.regionLabel }) : null,
     date: fill("header.resultsFrom", { testDate: dateLabel }),

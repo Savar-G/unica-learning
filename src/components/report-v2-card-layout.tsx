@@ -106,10 +106,9 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["que
 }
 
 /** Shared presentation. The owning route supplies actions and private media after its own checks. */
-export function ReportCardLayout({ view, notice, topActions, headerActions, roadLink, afterRoad, children }: {
+export function ReportCardLayout({ view, notice, headerActions, roadLink, afterRoad, children }: {
   view: ReportCardView;
   notice?: ReactNode;
-  topActions?: ReactNode;
   headerActions?: ReactNode;
   roadLink?: ReactNode;
   afterRoad?: ReactNode;
@@ -117,10 +116,6 @@ export function ReportCardLayout({ view, notice, topActions, headerActions, road
 }) {
   const { placement, found, reach, full, question } = view;
   return <article className="report-v2-card" aria-labelledby="report-v2-title">
-    {topActions && <nav className="report-v2-bar" aria-labelledby="report-v2-title">
-      <span>{view.topTitle}</span>
-      <div>{topActions}</div>
-    </nav>}
     <header className="report-v2-header">
       <div>
         <span className="report-v2-brand">{BRAND}</span>

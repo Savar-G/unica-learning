@@ -20,16 +20,12 @@
 .report-v2-card :is(a, button, summary):focus-visible { outline: 2px solid #135f46; outline-offset: 4px; }
 .report-v2-card a:not(.report-v2-action) { text-underline-offset: .16em; }
 
-.report-v2-bar, .report-v2-bar > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: .65rem 1rem;
-}
+.report-v2-nav { display: flex; align-items: center; justify-content: end; gap: 0 16px; margin-inline-start: auto; }
+.report-v2-nav a { display: inline-flex; align-items: center; min-height: 44px; white-space: nowrap; }
+.report-v2-nav .report-v2-action { background: var(--btn); }
+.report-v2-dashboard-nav { display: none; }
+.pd-shell .report-v2-dashboard-nav { display: flex; margin-block-end: 12px; }
 
-.report-v2-bar { padding: .5rem 0 .75rem; border-bottom: 1px solid var(--report-line); font-size: .9rem; font-weight: 500; }
-.report-v2-bar .report-v2-action { min-height: 2.75rem; padding: .5rem .85rem; }
 .report-v2-brand { display: inline-flex; align-items: start; gap: .2rem; margin-bottom: .45rem; font-size: .9rem; font-weight: 500; }
 .report-v2-brand::after { content: ""; width: .35rem; height: .35rem; background: #ff6a3d; }
 .report-v2-meta { color: var(--report-muted); font-size: 13.5px; line-height: 1.5; }
@@ -205,7 +201,9 @@
 }
 
 @media screen {
-  .support-page.support-wide:has(> .report-v2-card) { width: min(100%, 1072px); padding-inline: 16px; }
+  .support-page.support-wide:has(> article.report-v2-card) { width: min(100%, 1072px); padding: 36px 16px 72px; }
+  .support-root > .nav:has(.report-v2-nav) .in { min-height: 62px; padding: 8px 32px; gap: 12px; }
+  .support-root > .nav .report-v2-nav { font-size: 14px; }
   .report-v2-card { font: 400 15px/1.5 Geist, var(--sans); gap: 20px; }
   .report-v2-header {
     display: grid;
@@ -331,6 +329,9 @@
 }
 
 @media screen and (max-width: 42rem) {
+  .support-page.support-wide:has(> article.report-v2-card) { padding-block-start: 18px; }
+  .support-root > .nav:has(.report-v2-nav) .in { padding-inline: 16px; flex-wrap: wrap; }
+  .report-v2-nav { flex-wrap: wrap; }
   .report-v2-card { gap: 14px; line-height: 1.45; }
   .report-v2-header { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .support-page .report-v2-card .report-v2-header h1 { font-size: 30px; }

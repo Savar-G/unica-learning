@@ -34,6 +34,16 @@ function IncludedVisual({ item }: { item: string }) {
   }
 }
 
+/** The existing report actions share the site header, or sit beneath the parent dashboard header. */
+export function ReportAccountNavigation({ view, dashboard = false }: { view: ReportCardView; dashboard?: boolean }) {
+  const { plan } = view.next;
+  return <nav className={dashboard ? "report-v2-nav report-v2-dashboard-nav" : "report-v2-nav"} aria-label="Report">
+    <Link href="/account">Your account</Link>
+    <Link href="/contact">{view.help}</Link>
+    {plan && <Link className="report-v2-action" href={plan.href}>{plan.label}</Link>}
+  </nav>;
+}
+
 /** `reading`: the report's status and key, for the reading events. Left out where no analytics belong (tests, previews). */
 export function PlacementReportCard({ view, notice, previewPages, reading, reportCallHref, waitlist }: {
   view: ReportCardView;
@@ -46,10 +56,6 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
   const { reach, next, included } = view;
   const booking = safeBookingUrl(BOOKING_URL);
   return <ReportCardLayout view={view} notice={notice}
-    topActions={<>
-      <Link href="/contact">{view.help}</Link>
-      {next.plan && <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>}
-    </>}
     headerActions={<ReportPrintMenu label={fixedWording("header.print")} summary={fixedWording("header.printShort")} full={fixedWording("header.printFull")} />}
     roadLink={reach && <Link href="/curriculum">{reach.curriculum}</Link>}
     afterRoad={<>

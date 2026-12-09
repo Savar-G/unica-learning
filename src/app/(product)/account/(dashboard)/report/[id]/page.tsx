@@ -17,7 +17,7 @@ import { progressPreview } from "@/lib/progress-preview";
 import { TrackOnce } from "@/components/account";
 import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
-import { PlacementReportCard } from "@/components/report-v2-card";
+import { PlacementReportCard, ReportAccountNavigation } from "@/components/report-v2-card";
 import { ReportRushNotice } from "@/components/report-rush-notice";
 import { PlacementFlaggedOnce } from "@/components/placement-funnel-flagged";
 import { reportRushState, rushPresentation } from "@/lib/assessment-v2-report/rush-server";
@@ -126,8 +126,8 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
  * UNI-324: a child with a start topic in any province or state gets the card step when the report offers Workbook 1
  * (src/lib/assessment-v2-report/purchase.ts). A "Clear" child gets no step and no sample pages; the v2 report never
  * shows the v1 first pages.
- * UNI-345: `ready` (?ready=1) when the parent's last step after the test opened it: the banner goes over the report. It
- * never says a copy is in the inbox: the address is not a server fact about the email (review finding 12).
+ * UNI-345: `ready` (?ready=1) confirms the report has opened. The legacy screen uses a banner and the redesigned
+ * screen announces the same confirmation to assistive technology without adding a second visual heading.
  * UNI-346: a child whose region is not known (no country and province "other", from Add child before it asked) gets the
  * region form, whatever the result: Clear, report only, or a start topic. A saved region reloads the report, with the
  * card step when the report offers Workbook 1 in Canada.
@@ -180,10 +180,10 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   }
   if (requestPreview) after(() => queueWorkbookPreview(parent, id));
   return (
-    <SupportPage label="" title="" wide>
-      <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
+    <SupportPage label="" title="" wide headerActions={card && <ReportAccountNavigation view={card} />}>
+      {card ? <ReportAccountNavigation view={card} dashboard /> : <p className="small rpt-back"><Link href="/account">← Your account</Link></p>}
       {words && <PlacementFlaggedOnce reportId={id} status={gated ? "gated" : "noted"} />}
-      {v2.status === "found" && ctx.ready && !ctx.paused && !gated && <V2ReportReady childName={v2.report.view.childName} />}
+      {v2.status === "found" && ctx.ready && !ctx.paused && !gated && <V2ReportReady childName={v2.report.view.childName} visuallyHidden={!!card} />}
       {gated && notice ? <div className="report-v2-card">{notice}</div>
         : v2.status === "found"
           ? card

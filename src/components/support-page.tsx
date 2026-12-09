@@ -11,12 +11,12 @@ import { BUSINESS_NAME } from "@/lib/contact";
  * action (the desk button, or null for none) on its right. On a laptop the frame's top bar shows the name and the desk, so
  * this row keeps the h1 for screen readers and hides the rest (parent-shell.css).
  */
-export function SupportPage({ label, title, wide = false, titleAction, children }: { label: string; title: string; wide?: boolean; titleAction?: ReactNode; children: ReactNode }) {
+export function SupportPage({ label, title, wide = false, titleAction, headerActions, children }: { label: string; title: string; wide?: boolean; titleAction?: ReactNode; headerActions?: ReactNode; children: ReactNode }) {
   return (
     <div className="look-root support-root" data-look="warm">
       <header className="nav"><div className="in">
         <Link className="logo" href="/" aria-label={`${BRAND} home`}>{BRAND}<b /></Link>
-        <Link className="support-back" href="/">Back to home</Link>
+        {headerActions ?? <Link className="support-back" href="/">Back to home</Link>}
       </div></header>
       <main id="main" className={wide ? "support-page support-wide" : "support-page"}>
         {label && <p className="eyebrow">{label}</p>}

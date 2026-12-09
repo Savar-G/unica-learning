@@ -625,6 +625,18 @@ describe("a v2 attempt id", () => {
     expect(out.replace(banner!, "")).toBe(await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", name));
   });
 
+  it("opens the redesigned report with its account header and an announced confirmation", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    vi.stubEnv("REPORT_V2_PUBLIC", "on");
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    const output = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, true, { ready: "1" });
+    expect(output).toMatch(/<header class="nav">.*<nav class="report-v2-nav"[^>]*><a href="\/account">Your account<\/a><a href="\/contact">Help<\/a>/);
+    expect(output).toContain('class="sr-only" role="status" data-part="report-ready"');
+    expect(output).not.toContain('class="rpt-ready"');
+    expect(output).not.toContain('class="small rpt-back"');
+    expect(output).toContain("Join the waitlist");
+  });
+
   it.each([
     { report: "on", rollout: undefined, redesigned: false },
     { report: "on", rollout: "true", redesigned: false },
