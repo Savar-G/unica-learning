@@ -4,15 +4,24 @@
 import { WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
 import { coverFactsOf, type CoverFacts } from "@/lib/workbook-v2/assemble/workbook-plan";
 import { planBook } from "@/lib/workbook-v2/build/build-book";
-import type { CoverModel } from "@/lib/workbook-v2/render/cover";
+import type { CoverModel, CoverPlanRow } from "@/lib/workbook-v2/render/cover";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 import { readSavedInput } from "@/lib/workbook-v2-publish/replay";
 
 /** The most bullets of the white box: the first topics of the book, in book order. */
 export const MAX_BULLETS = 5;
 
+/**
+ * One day of a book as its cover prints it: its number, its topics in book order, and the page numbers printed on its
+ * pages, in book order. A sheet prints its bank pages (its first page and the next), so a repeat or a book that starts
+ * late in the level prints numbers that are not the places of the pages in the booklet.
+ */
+export interface CoverDay extends Pick<CoverFacts["days"][number], "day" | "topics"> {
+  pages: readonly number[];
+}
+
 export interface CoverInput {
-  /** The child's first name, as the family typed it. */
+  /** The child's first name, as the family typed it: the cover writes it with each run of spaces as one space. */
   child: string;
   /** `workbooks.number`. */
   book: number;
@@ -24,7 +33,7 @@ export interface CoverInput {
    * with no title there.
    */
   levelTitle?: string;
-  days: readonly CoverFacts["days"][number][];
+  days: readonly CoverDay[];
 }
 
 /**
@@ -35,29 +44,61 @@ export const LEVEL_TITLES: Readonly<Record<string, string>> = { "3": "Multiplica
 
 /** The steps of "How each day works" and the note of the plan page (FigJam "Plan-final"). */
 const STEPS = [
-  { title: "1. Time log", body: "Write start & finish time at top of Day 1's page." },
+  { title: "1. Time log", body: "Write start & finish time at the top of each day's first page." },
   { title: "2. Work in order", body: "Read the example first, show work clearly, write answers cleanly." },
   { title: "3. Scan pages", body: "Scan finished pages in the Unica app after each day." },
 ];
-const NOTE = { lead: "Note:", body: "Stuck on a question? Get help from your personal AI tutor, Maya, anytime from your parent dashboard." };
+// Maya is named as docs/facts.md ("Maya, the AI Teaching Assistant") and DESIGN.md section 54 name her: never a "tutor".
+const NOTE = { lead: "Note:", body: "Stuck on a question? Maya, Unica's AI Teaching Assistant, helps you work it out, one step at a time." };
 
 /** "Made from Ava's placement test" for Book 1, "Made from Ava's last workbook" after it. */
 export const madeFromLabel = (child: string, book: number): string =>
   book === 1 ? `Made from ${child}'s placement test` : `Made from ${child}'s last workbook`;
 
-/** One plain sentence on where the book comes from, then the lead-in to the bullets (founder rule, 2026-12-01). */
+/**
+ * One plain sentence on where the book comes from, then the lead-in to the bullets (founder rule, 2026-12-01). A later book
+ * says only that it follows the book before it: the cover does not know that the child finished that book.
+ */
 export function madeFromParagraph(child: string, book: number, levelName: string): string {
-  const first = book === 1 ? `${child}'s placement test showed where to start in ${levelLabel(levelName)}.` : `${child} finished Book ${book - 1} of ${levelLabel(levelName)}.`;
+  const first = book === 1 ? `${child}'s placement test showed where to start in ${levelLabel(levelName)}.` : `This book follows Book ${book - 1} of ${levelLabel(levelName)}.`;
   return `${first} This workbook includes the following:`;
+}
+
+/** The child's name as the cover prints it: composed letters (NFC), and each run of spaces, tabs or new lines as one space. */
+export const coverName = (name: string): string => name.normalize("NFC").replace(/\s+/gu, " ").trim();
+
+/**
+ * The printed page numbers of a day as runs: "1–12" for pages that follow each other, and the runs joined with ", " when
+ * the day jumps, as a day with a repeat does ("41–48, 13–14").
+ */
+export function pageRuns(pages: readonly number[]): string {
+  const runs: [number, number][] = [];
+  for (const page of pages) {
+    const last = runs.at(-1);
+    if (last && page === last[1] + 1) last[1] = page;
+    else runs.push([page, page]);
+  }
+  return runs.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(", ");
 }
 
 /** The distinct topic titles of the book, as stored, in book order: at most MAX_BULLETS. */
 export const coverBullets = (days: CoverInput["days"]): string[] =>
   [...new Set(days.flatMap((day) => day.topics.map((topic) => topic.title)))].slice(0, MAX_BULLETS);
 
-/** One row a day: "Day 1", each topic as "3-4 · Title" (several joined with commas), and the pages with an en dash. */
-export const planRows = (days: CoverInput["days"]): CoverModel["plan"]["rows"] =>
-  days.map((day) => ({ day: `Day ${day.day}`, topic: day.topics.map((t) => `${t.code} · ${t.title}`).join(", "), pages: `${day.startPage}–${day.endPage}` }));
+/**
+ * One row a day: "Day 1", each topic as "3-4 · Title" (several joined with commas), and the printed pages as runs. `short`
+ * is the same topics as their codes and the first title ("3-1 · Review up to B, 3-2, 3-3"), for a plan that needs the room.
+ */
+export const planRows = (days: CoverInput["days"]): CoverPlanRow[] =>
+  days.map((day) => {
+    const [first, ...more] = day.topics;
+    return {
+      day: `Day ${day.day}`,
+      topic: day.topics.map((t) => `${t.code} · ${t.title}`).join(", "),
+      short: [`${first.code} · ${first.title}`, ...more.map((t) => t.code)].join(", "),
+      pages: pageRuns(day.pages),
+    };
+  });
 
 /** "Level 3" as its lead and its digits, "Calc 1" as "Calc " and "1": the yellow line is under the digits. */
 function headline(levelName: string): CoverModel["front"]["headline"] {
@@ -68,12 +109,14 @@ function headline(levelName: string): CoverModel["front"]["headline"] {
 
 /** Every word of the 4 cover pages. Throws on input that no stored book has: no name, no book number or no day. */
 export function coverModel(input: CoverInput): CoverModel {
-  const child = input.child.trim();
+  const child = coverName(input.child);
   if (!child) throw new Error("The cover needs the child's first name.");
   if (!Number.isSafeInteger(input.book) || input.book < 1) throw new Error("The cover needs the book number.");
   if (input.days.length === 0) throw new Error("The cover needs the days of the book.");
+  if (input.days.some((day) => day.topics.length === 0 || day.pages.length === 0)) throw new Error("The cover needs the topics and pages of each day.");
   const title = input.levelTitle?.trim();
   return {
+    child,
     front: {
       brand: "Unica Learning",
       headline: headline(input.levelName),
@@ -85,6 +128,7 @@ export function coverModel(input: CoverInput): CoverModel {
     },
     plan: {
       title: `${input.days.length}-day workbook plan`,
+      continued: `${input.days.length}-day workbook plan, continued`,
       head: { day: "Day", topic: "Topic", pages: "Pages" },
       rows: planRows(input.days),
       howTitle: "How each day works",
@@ -97,12 +141,12 @@ export function coverModel(input: CoverInput): CoverModel {
 /** What the stored book says made it: `workbooks.bank_snapshot_id`, `bank_snapshot_hash`, `input_hash` and `pages_per_day`. */
 export interface StoredBook { snapshotId: string; snapshotHash: string; inputHash: string; pagesPerDay: number }
 
-export type StoredCoverFacts = { ok: true; facts: CoverFacts; levelName: string } | { ok: false; reason: string };
+export type StoredCoverFacts = { ok: true; facts: CoverFacts; days: CoverDay[]; levelName: string } | { ok: false; reason: string };
 
 /**
  * The cover facts of a stored book, from its saved input (`workbooks.input_path`): the same plan of the same snapshot that
  * made the book, checked against the snapshot and input hash that the book row holds. The days follow the saved sheets:
- * each sheet that starts a day starts the next one, from Day 1.
+ * each sheet that starts a day starts the next one, from Day 1. `days` adds the page numbers that each day's sheets print.
  */
 export function storedCoverFacts(raw: unknown, book: StoredBook): StoredCoverFacts {
   const saved = readSavedInput(raw);
@@ -112,12 +156,18 @@ export function storedCoverFacts(raw: unknown, book: StoredBook): StoredCoverFac
   if (plan.snapshot.id !== book.snapshotId || plan.snapshot.hash !== book.snapshotHash) return { ok: false, reason: "The saved input of this book names another snapshot than the book row." };
   if (plan.inputHash !== book.inputHash) return { ok: false, reason: "The saved input of this book is not the input the book was made from (its hash differs)." };
   let day = 0;
+  const printed: number[][] = [];
   const sheets = plan.source.sheets.map((s, i) => {
-    if (i === 0 || s.startsDay === true) day += 1;
+    if (i === 0 || s.startsDay === true) {
+      day += 1;
+      printed.push([]);
+    }
+    printed[day - 1].push(s.sheet.firstPage, s.sheet.firstPage + 1);
     return { sheetId: s.sheet.id, attempt: s.attempt, day };
   });
   const levelName = plan.source.snapshot.level.name;
   // Minutes a page are part of the cover facts and are not printed on this cover.
   const minutesPerPage = WORKBOOK_1_PACES.find((pace) => pace.names.includes(levelName))?.config.minutesPerPage ?? 0;
-  return { ok: true, facts: coverFactsOf(sheets, plan.source.snapshot, { pagesPerDay: book.pagesPerDay, minutesPerPage }), levelName };
+  const facts = coverFactsOf(sheets, plan.source.snapshot, { pagesPerDay: book.pagesPerDay, minutesPerPage });
+  return { ok: true, facts, days: facts.days.map((d, i) => ({ day: d.day, topics: d.topics, pages: printed[i] })), levelName };
 }

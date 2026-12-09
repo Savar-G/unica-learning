@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sha256 } from "../hash";
 import { quickAssets, skipTypstTests, testFiles } from "../testing/typst";
 import { TYPE_ROLES } from "../type-roles";
-import { COVER_PAGE_COUNT, COVER_ROLES, LIGHT_DIGITS, coverFitProblems, digitInk, openCoverRenderer, type CoverModel } from "./cover";
+import { COVER_PAGE_COUNT, COVER_ROLES, LIGHT_DIGITS, PLAN_BOX, coverFitProblems, coverTexts, digitInk, linesOf, missingLetterProblems, openCoverRenderer, planLayout, type CoverModel } from "./cover";
+import { fontLetters } from "./font-letters";
 import { COVER_FONTS, PINS } from "./pins";
 
 /** The advance and ink edges of a letter of a TrueType font, read from its cmap (format 4), hmtx, loca and glyf tables. */
@@ -41,14 +42,15 @@ function glyphOf(file: string, letter: string): [advance: number, left: number, 
 }
 
 const model = (o: { topic?: string; bullets?: string[]; rows?: number } = {}): CoverModel => ({
+  child: "Ava",
   front: {
     brand: "Unica Learning", headline: { lead: "Level ", mark: "3" }, book: "Book 1", topic: o.topic ?? "Multiplication and division",
     label: "Made from Ava's placement test", paragraph: "Ava's placement test showed where to start in Level 3. This workbook includes the following:",
     bullets: o.bullets ?? ["Times tables up to 3", "Times tables up to 5"],
   },
   plan: {
-    title: "10-day workbook plan", head: { day: "Day", topic: "Topic", pages: "Pages" },
-    rows: Array.from({ length: o.rows ?? 10 }, (_, i) => ({ day: `Day ${i + 1}`, topic: `3-${i + 2} · Times tables up to ${i + 3}`, pages: `${9 * i + 1}–${9 * i + 9}` })),
+    title: "10-day workbook plan", continued: "10-day workbook plan, continued", head: { day: "Day", topic: "Topic", pages: "Pages" },
+    rows: Array.from({ length: o.rows ?? 10 }, (_, i) => ({ day: `Day ${i + 1}`, topic: `3-${i + 2} · Times tables up to ${i + 3}`, short: `3-${i + 2} · Times tables up to ${i + 3}`, pages: `${9 * i + 1}–${9 * i + 9}` })),
     howTitle: "How each day works",
     steps: [{ title: "1. Time log", body: "Write start & finish time." }, { title: "2. Work in order", body: "Read the example first." }, { title: "3. Scan pages", body: "Scan finished pages." }],
     note: { lead: "Note:", body: "Stuck on a question? Ask Maya." },
@@ -94,6 +96,40 @@ describe("the fit of a cover", () => {
   });
 });
 
+describe("the layout of the plan", () => {
+  it("counts the lines of a text a little wide, never fewer than fit", () => {
+    expect(linesOf("Number facts", COVER_ROLES.cell, 0.75 * PLAN_BOX.topicWidth)).toBe(1);
+    expect(linesOf("3-1 · Number facts, 3-2 · Dividing in brackets, 3-3 · Multiplying 2 digits by 1 digit", COVER_ROLES.cell, 0.75 * PLAN_BOX.topicWidth)).toBe(2);
+    expect(linesOf("41–48, 13–14", COVER_ROLES.pages, 0.75 * PLAN_BOX.pagesWidth)).toBe(2);
+    expect(linesOf("115–116", COVER_ROLES.pages, 0.75 * PLAN_BOX.pagesWidth)).toBe(1);
+  });
+
+  it("is as approved for 10 rows of a line", () => {
+    expect(planLayout(model().plan)).toEqual({ pad: PLAN_BOX.approvedPad, short: false, tables: [10], steps: 2 });
+  });
+});
+
+describe("the letters of a cover", () => {
+  const letters = new Map(Object.keys(COVER_FONTS).map((file) => [file, fontLetters(readFileSync(join(testFiles().fontsDir, file)))]));
+  const problems = (m: CoverModel) => missingLetterProblems(m, (file) => letters.get(file));
+
+  it("are read from the character map of each font", () => {
+    for (const file of Object.keys(COVER_FONTS)) {
+      const have = letters.get(file)!;
+      for (const letter of "Aa09 ·–&'.,:?éñüç") expect([file, letter, have.has(letter.codePointAt(0)!)]).toEqual([file, letter, true]);
+      expect(have.has("李".codePointAt(0)!)).toBe(false);
+    }
+  });
+
+  it("check every text of the cover in the font of its role", () => {
+    const m = model();
+    expect(problems(m)).toEqual([]);
+    expect(coverTexts(m).map((t) => t.text)).toEqual(expect.arrayContaining([m.front.label, m.plan.rows[0].short, m.plan.continued, m.plan.note.body]));
+    m.plan.rows[0] = { ...m.plan.rows[0], topic: "3-1 · Facts 李" };
+    expect(problems(m)).toEqual(['The cover font cannot print some letters of the cover: "李" (U+674E).']);
+  });
+});
+
 describe("the cover drawing file", () => {
   it("names no font, weight or size of its own, and takes the roles from the model", () => {
     const source = readFileSync(join(testFiles().fontsDir, "..", "cover.typ"), "utf8").replace(/\/\/.*$/gm, "");
@@ -129,13 +165,12 @@ describe.skipIf(skipTypstTests())("a cover drawn by Typst", () => {
     expect(sha256((await r.render(model())).pdf)).toBe(sha256((await r.render(model())).pdf));
   }, 60_000);
 
-  it("refuses a topic of 3 lines, a box below 1000 px and a plan below the page", async () => {
+  it("refuses a topic of 3 lines and a box below 1000 px", async () => {
     const long = "Bullet ".repeat(30).trim();
-    const drawn = await (await renderer()).render(model({ topic: "Multiplication and division with remainders and more", bullets: [long, long, long, long, long], rows: 22 }));
+    const drawn = await (await renderer()).render(model({ topic: "Multiplication and division with remainders and more", bullets: [long, long, long, long, long] }));
     expect(drawn.problems).toEqual(expect.arrayContaining([
       expect.stringMatching(/the cover topic \(lines\) needs 3 and has room for 2/),
       expect.stringMatching(/the white box \(its bottom\) needs .* has room for 750/),
-      expect.stringMatching(/the plan page \(its bottom\) needs .* has room for 756/),
     ]));
   }, 60_000);
 

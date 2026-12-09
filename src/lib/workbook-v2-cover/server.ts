@@ -4,7 +4,7 @@
 import { bookLevelName } from "@/lib/workbook-v2-bank/level-names";
 import type { CoverRenderer } from "@/lib/workbook-v2/render/cover";
 import type { WorkbookCoverRow } from "@/lib/admin-workbook-cover";
-import { coverModel, storedCoverFacts } from "./cover-model";
+import { coverModel, coverName, storedCoverFacts } from "./cover-model";
 import { printPdf } from "./print-pdf";
 
 export interface CoverDeps {
@@ -31,7 +31,7 @@ export async function workbookCover(deps: CoverDeps, id: string, print: boolean)
   if (!row.inputPath || !row.inputHash || !row.snapshotId || !row.snapshotHash || !row.pagesPerDay) return refused("This workbook has no saved input, so its cover cannot be made.");
   const levelName = bookLevelName(row.levels, row.levelName);
   if (!levelName) return refused("This workbook has no level name, so its cover cannot be made.");
-  if (!row.childName.trim()) return refused("This workbook's child has no first name, so its cover cannot be made.");
+  if (!coverName(row.childName)) return refused("This workbook's child has no first name, so its cover cannot be made.");
 
   const input = await deps.file(row.inputPath);
   if (!input) return refused("The saved input of this workbook could not be read from storage.");
@@ -45,7 +45,7 @@ export async function workbookCover(deps: CoverDeps, id: string, print: boolean)
   if (!stored.ok) return refused(stored.reason);
   if (stored.levelName !== levelName) return refused("The saved input of this workbook is for another level than the book row.");
 
-  const model = coverModel({ child: row.childName, book: row.number, levelName, days: stored.facts.days });
+  const model = coverModel({ child: row.childName, book: row.number, levelName, days: stored.days });
   const cover = await (await deps.renderer()).render(model);
   if (cover.problems.length > 0) return refused(cover.problems.join(" "));
   const name = `unica-${fileWord(row.childName)}-workbook-${row.number}`;
