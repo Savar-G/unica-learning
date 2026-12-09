@@ -111,6 +111,9 @@ function readRow(r: FieldReader, place: string, raw: unknown, index: number, { s
   return { id, shape, limits: limits.limits, items };
 }
 
+/** The words of the rule below, which the admin topic page (UNI-267) reads back to mark where a side goes down. */
+export const ROW_EASIER = "this row is easier than the row above it";
+
 /** A row may not have an easier end than the row of the same shape above it (for story rows, in every region pack). */
 function checkRowsRise(r: FieldReader, place: string, rows: readonly SnapshotRow[], stories: StoryBank | null | undefined): void {
   rows.forEach((row, i) => {
@@ -121,14 +124,14 @@ function checkRowsRise(r: FieldReader, place: string, rows: readonly SnapshotRow
       for (const region of stories.packs.keys()) {
         const [now, before] = [row, above].map(({ shape, limits }) => ofShape(at, () => shape.difficultyRange(bindStory((limits as StoryLimits).ids, stories, { interest: DEFAULT_INTEREST, region }))));
         if (now.easiest < before.easiest || now.hardest < before.hardest) {
-          r.problem(at, "this row is easier than the row above it");
+          r.problem(at, ROW_EASIER);
           return;
         }
       }
       return;
     }
     const [now, before] = [row, above].map(({ shape, limits }) => ofShape(at, () => shape.difficultyRange(limits)));
-    if (now.easiest < before.easiest || now.hardest < before.hardest) r.problem(at, "this row is easier than the row above it");
+    if (now.easiest < before.easiest || now.hardest < before.hardest) r.problem(at, ROW_EASIER);
   });
 }
 

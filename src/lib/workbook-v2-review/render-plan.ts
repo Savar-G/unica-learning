@@ -48,7 +48,11 @@ export interface ReviewPlan {
 /** Plans the 3 seeds of a sheet; null when the level has no such live sheet. */
 export function planReview(rows: LevelRows, sheetId: string): ReviewPlan | null {
   const snapshot = reviewSnapshot(rows, sheetId);
-  if (!snapshot) return null;
+  return snapshot ? planReviewOf(snapshot, sheetId) : null;
+}
+
+/** Plans the 3 seeds of a sheet from its one-sheet snapshot (sheetSnapshot, or sheetSnapshotsOf for many sheets). */
+export function planReviewOf(snapshot: Rec, sheetId: string): ReviewPlan {
   const seeds = REVIEW_SEEDS.map((seed): SeedPlan => {
     const plan = planBook({ snapshot, book: reviewBook(sheetId, seed) });
     if (!plan.ok) return { seed, ok: false, problems: plan.problems };

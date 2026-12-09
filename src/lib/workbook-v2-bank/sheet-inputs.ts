@@ -47,6 +47,15 @@ export function sheetSnapshot(rows: LevelRows, sheetId: string): Rec | null {
   return whole ? oneSheet(whole, sheetId) : null;
 }
 
+/** sheetSnapshot for many sheets of the same rows: the level snapshot is made once (the admin bank's topic page). */
+export function sheetSnapshotsOf(rows: LevelRows): (sheetId: string) => Rec | null {
+  let whole: Rec | null | undefined;
+  return (sheetId) => {
+    if (whole === undefined) whole = frozenSnapshot(rows, SHEET_SNAPSHOT_ID);
+    return whole ? oneSheet(whole, sheetId) : null;
+  };
+}
+
 /**
  * The inputs hash of each live sheet of these rows, or null for a sheet that is not live or a level that gives no
  * snapshot. The level snapshot and the hash of its word problems are made once, so a freeze can hash every sheet.

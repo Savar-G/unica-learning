@@ -1,0 +1,28 @@
+/* Workbooks > Bank (UNI-267): the topic page's ladder approval, climb line and sheet cards. Prefix ab-. */
+.ab-topic { display: grid; gap: var(--s2); }
+.ab-nav { display: flex; flex-wrap: wrap; gap: var(--s4); font-size: 14px; }
+.ab-meta { color: var(--ink-2); font-size: 13px; }
+.ab-warn { margin: 0; padding: 6px 10px; border-left: 3px solid var(--tang); background: var(--adm-bad); font-size: 13.5px; }
+.ab-list, .ab-founders, .ab-tags { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s1); font-size: 14px; }
+.ab-list { padding-left: var(--s4); list-style: disc; }
+.ab-tags { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.ab-signoff { display: grid; gap: var(--s3); }
+.ab-signoff p { margin: 0; }
+.ab-climb { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ab-climb li { display: grid; justify-items: center; min-width: 34px; padding: 4px 2px; border: 1px solid var(--line); border-radius: 4px; background: #fff; font-size: 12px; }
+.ab-climb li.is-down { border-color: var(--tang); background: var(--adm-bad); }
+.ab-climb-mark { font-size: 14px; line-height: 1; }
+.ab-sheets { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+.ab-sheet { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: var(--s4); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
+.ab-thumb { display: block; align-self: start; border: 1px solid var(--line); border-radius: 4px; background: #fff; overflow: hidden; }
+.ab-thumb img { display: block; width: 100%; height: auto; }
+.ab-thumb-empty { display: grid; place-items: center; aspect-ratio: 8.5 / 11; padding: var(--s2); text-align: center; color: var(--ink-2); font-size: 12px; }
+.ab-sheet-body { display: grid; gap: var(--s2); min-width: 0; }
+.ab-sheet-head, .ab-side-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0; }
+.ab-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.ab-side { display: grid; gap: var(--s1); align-content: start; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: 6px; background: #fff; min-width: 0; }
+.ab-side p { margin: 0; }
+.ab-step { font-size: 14px; }
+.ab-plan { font-size: 13px; }
+@media (max-width: 900px) { .ab-sides { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .ab-sheet { grid-template-columns: minmax(0, 1fr); } .ab-thumb { max-width: 180px; } }
