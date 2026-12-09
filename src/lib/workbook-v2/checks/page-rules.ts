@@ -1,6 +1,6 @@
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
 // level check proves that each question stands in the place that its planned template gives it.
-import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isPracticeFacts, labelInset, isPrintable, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { faceText, printProblems } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
@@ -287,10 +287,22 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   if (question) {
     const printed = texts(question.ink).join("");
     const wanted = faceText(item.face);
-    if (printed !== wanted) tell(`question ${item.number} prints "${printed}" and must print "${wanted}"`);
+    const comparable = (value: string) => isBookMathLine(page.template) ? value.replaceAll(" ", "") : value;
+    if (comparable(printed) !== comparable(wanted)) tell(`question ${item.number} prints "${printed}" and must print "${wanted}"`);
   }
   const areas = checkParts(page, item, question, tell);
   if (!question) return;
+  if (isBookMathLine(page.template)) {
+    const mark = label?.ink[0];
+    const answer = areas.get(item.answer.parts[0]?.name)?.answer;
+    if (mark?.kind !== "text" || mark.role !== PRINTED_ROLES.tokens ||
+        !near(right(mark.rect) + 4, question.rect.x) ||
+        question.ink.some(mark => mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens)) {
+      tell(`question ${item.number} must use the worksheet maths type and leave four points after its label`);
+    }
+    if (!answer || !near(right(question.rect) + 4, answer.x)) tell(`question ${item.number} must clear its answer column`);
+    return;
+  }
   if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision)) tell(`question ${item.number}: ${problem}`);
   const height = slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
   // (A staggered fraction row is right-aligned; an equation too long for it takes the full row from the left.)
@@ -342,6 +354,22 @@ function checkAnswerColumns(answers: readonly Region[], limit: number, tell: Tel
 
 function checkColumns(page: PageModel, onPage: readonly BookItem[], tell: Tell): void {
   const answers = page.regions.filter((r) => r.role === "answer");
+  if (isBookMathLine(page.template)) {
+    const rails = new Map<number, { answer: number; end: number }>();
+    for (const slot of page.regions.filter(r => r.role === "slot")) {
+      const answer = answers.find(r => r.item === slot.item);
+      const row = page.regions.find(r => r.role === "question" && r.item === slot.item);
+      if (!answer || !row) continue;
+      const end = Math.max(...row.ink.map(mark => right(mark.rect)));
+      const rail = rails.get(slot.rect.x);
+      if (rail && !near(rail.answer, answer.rect.x)) tell("a worksheet equation column has more than one answer left edge");
+      rails.set(slot.rect.x, { answer: answer.rect.x, end: Math.max(rail?.end ?? end, end) });
+    }
+    for (const { answer, end } of rails.values()) {
+      if (!near(end + 4, answer)) tell("the answer column must follow its widest expression by four points");
+    }
+    return;
+  }
   if (page.template === DIVISION_REVIEW.template) {
     for (const part of ["quotient", "remainder"]) checkAnswerColumns(answers.filter((r) => r.part === part), 2, tell);
     return;

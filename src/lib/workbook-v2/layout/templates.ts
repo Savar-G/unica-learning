@@ -5,6 +5,7 @@
 import { PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
+import { bookMathRows } from "./book-math-layout";
 import { divisionReview } from "./division-review";
 import { deepFrozen } from "./copies";
 import { fractionPlaces } from "./fraction-places";
@@ -533,7 +534,7 @@ function storiesTemplate(id: string, rows: number): PageTemplate<StoryPlace> {
 const BASE: readonly PageTemplate[] = [
   columns2x4, columns2x4Wide,
   endBlank("facts-2x10", 2, FACT_LINE, FACT_GAP, TWO.w, 3),
-  practiceFacts("facts-2x8"),
+  practiceFacts("facts-2x8"), bookMathRows("book-facts-2x8", 2, TWO.pitch, endBlankPlace), bookMathRows("book-lcm-1x8", 1, TWO.pitch, endBlankPlace),
   endBlank("sums-1x10", 1, SUM_LINE, 0, LIVE, 2),
   innerBlank("blanks-1x10"),
   ladders("sequences-2x2", 5, 2),
@@ -587,7 +588,6 @@ const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
 ];
-/** Every template a snapshot may name: each layout, its example sheet and its variant with no answer boxes. All are frozen. */
 export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, deepFrozen(t)]));
 /** The room of a line of the words of a note on a side of a template: its panel less the padding at each side. */
 export const noteRoom = (template: PageTemplate, side: Side): number => (template.sides[side].noteSpan?.w ?? LIVE) - 2 * PRINT_RULES.note.pad;

@@ -274,7 +274,7 @@ describe("the templates of tokens", () => {
 
   it("have as many places as the print rules allow", () => {
     expect([...LAYOUTS.values()].map((t) => [t.id, t.sides.front.places.length, t.sides.back.places.length])).toEqual([
-      ["columns-2x4", 8, 8], ["columns-2x4-wide", 8, 8], ["facts-2x10", 20, 20], ["facts-2x8", 16, 16], ["sums-1x10", 10, 10], ["blanks-1x10", 10, 10], ["sequences-2x2", 4, 4], ["sequences-2x1", 2, 2],
+      ["columns-2x4", 8, 8], ["columns-2x4-wide", 8, 8], ["facts-2x10", 20, 20], ["facts-2x8", 16, 16], ["book-facts-2x8", 16, 16], ["book-lcm-1x8", 8, 8], ["sums-1x10", 10, 10], ["blanks-1x10", 10, 10], ["sequences-2x2", 4, 4], ["sequences-2x1", 2, 2],
       ["remainders-1x10", 10, 10], ["expressions-1x10", 10, 10], ["expressions-wide-1x10", 10, 10],
       ["fractions-1x4", 4, 4], ["fractions-1x6", 6, 6], ["fractions-1x8", 8, 8],
       ["line-graphs-1x3", 3, 3], ["brackets-2x6", 12, 12], ["brackets-2x4", 8, 8], ["brackets-2x3", 6, 6], ["brackets-1x4", 4, 4], ["brackets-1x3", 3, 3], [DIVISION_REVIEW.template, 6, 6],
@@ -406,7 +406,7 @@ describe("the templates of tokens", () => {
   const bracket = (outside: string, inside: string, workLines: number, ...after: FaceToken[]): BracketFace => ({ kind: "bracket", above: [{ blank: after.length > 0 ? "quotient" : "answer" }, ...after], outside, inside, workLines });
   const line = (...tokens: FaceToken[]): Face => ({ kind: "equation", tokens: [{ text: "443" }, { text: "÷" }, { text: "6" }, { text: "=" }, ...tokens] });
   it.each<[string, Face, Answer, string[]]>([
-    ["a line with one area", line({ blank: "answer" }), wholeNumber(73), ["facts-2x10"]],
+    ["a line with one area", line({ blank: "answer" }), wholeNumber(73), ["facts-2x10", "book-facts-2x8"]],
     ["a line with a remainder", line({ blank: "quotient" }, ...rest), both, ["remainders-1x10"]],
     ["a bracket with no work", bracket("10", "100", 0), wholeNumber(10), ["brackets-2x6", "brackets-2x4", "brackets-2x3"]],
     ["a bracket with two lines of work", bracket("4", "36", 2), wholeNumber(9), ["brackets-2x4", "brackets-2x3"]],

@@ -8,6 +8,7 @@ import { dayLengths, endsSnapshot, isWholeDay } from "../assemble/plan-book";
 import { PRINT_RULES, tokenText, type BookItem, type PageModel, type Rect, type RegionRole, type Side } from "../contract";
 import type { SnapshotNote } from "../bank/snapshot";
 import { carryInk, itemRegions, noteInk } from "../layout/build-pages";
+import { bookEquationRails } from "../layout/book-equation";
 import { exampleInk, workedExample, type Worked } from "../layout/example";
 import { canonicalJson } from "../hash";
 import { carryPlaceOf } from "../layout/carry-place";
@@ -186,6 +187,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
   const { places } = laid;
   const at = (name: string) => `${page.id}/${name}`;
   const used = places.slice(0, onPage.length);
+  const rails = bookEquationRails(used, onPage);
   return [...panelProblems(page, template, method, worked), ...noteProblems(page, laid.note, note), ...carryProblems(page, used, worked), ...onPage.flatMap((item, i) => {
     const problem = (message: string) => [{ slot: `slot-${item.number}`, message: `question ${item.number} ${message}` }];
     const place = places[i];
@@ -194,7 +196,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
     if (misfit) return problem(misfit);
     let wanted;
     try {
-      wanted = itemRegions(place, item, at).filter((r) => PLACED.has(r.role));
+      wanted = itemRegions(place, item, at, !template.open, rails.get(place.slot.x)).filter((r) => PLACED.has(r.role));
     } catch (error) {
       return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);
     }
