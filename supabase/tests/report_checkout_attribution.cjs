@@ -17,7 +17,10 @@ async function checkReportCheckoutAttribution({ db, migration, read, family, com
   const view = (f, key, daysBefore = 0) => read(
     "select insert_report_event($1,$2,'report_viewed',clock_timestamp()-$3*interval '1 day') as value",
     [f.parent, key, daysBefore]);
-  const wrapper = "public.record_report_checkout_with_events(uuid,text,text,jsonb,text,timestamptz,text,numeric,text)";
+  const checkoutFunctions = [
+    "public.record_report_checkout_with_events(uuid,text,text,jsonb,text,timestamptz,text,numeric,text)",
+    "public.record_report_checkout_failure(uuid,uuid)",
+  ];
   const record = (f, session, eventMetadata = {}, version = "v2", report = f.attempt) => read(
     "select record_report_checkout_with_events($1,$2,$3,$4,$5,now(),'one',79.99,$6) as value",
     [f.card, f.customer, session, {
@@ -28,10 +31,14 @@ async function checkReportCheckoutAttribution({ db, migration, read, family, com
     "select count(*)::int as value from report_checkout_acceptance where child_id=$1 and session_id=$2", [f.child, session]);
 
   for (const role of ["anon", "authenticated"]) {
-    assert.equal(await read("select has_function_privilege($1,$2,'execute') as value", [role, wrapper]), false);
+    for (const fn of checkoutFunctions) {
+      assert.equal(await read("select has_function_privilege($1,$2,'execute') as value", [role, fn]), false);
+    }
     assert.equal(await read("select has_table_privilege($1,'public.report_events','insert') as value", [role]), false);
   }
-  assert.equal(await read("select has_function_privilege('service_role',$1,'execute') as value", [wrapper]), true);
+  for (const fn of checkoutFunctions) {
+    assert.equal(await read("select has_function_privilege('service_role',$1,'execute') as value", [fn]), true);
+  }
   assert.equal(await read("select has_table_privilege('service_role','public.report_events','insert') as value"), false);
 
   const current = await family();
@@ -59,8 +66,23 @@ async function checkReportCheckoutAttribution({ db, migration, read, family, com
   assert.equal(await eventCount(key, "report_plan_started"), 1);
   assert.equal(await eventCount(key, "report_call_clicked"), 1);
   const query = readFileSync(path.join(__dirname, "../queries/report_conversion.sql"), "utf8");
-  const conversion = (await db.query(query)).rows;
-  assert.deepEqual(conversion, [{ status: "placed", reports_viewed: "1", plans_started: "1", conversion_rate: "1.00000000000000000000" }]);
+  const conversion = () => db.query(query).then(({ rows }) => rows);
+  const placedStarts = async () => Number((await conversion()).find(({ status }) => status === "placed").plans_started);
+  assert.deepEqual(await conversion(), [{ status: "placed", reports_viewed: "1", plans_started: "1", conversion_rate: "1.00000000000000000000" }]);
+
+  // Spring DST moves Vancouver's calendar-day boundary one hour earlier.
+  // The conversion window includes 336 elapsed hours, but not one microsecond more.
+  await db.query("update report_checkout_acceptance set accepted_at='2026-03-15 20:00:00+00' where session_id='attr-exact'");
+  await db.query("update report_events set created_at='2026-03-15 20:00:00+00' where report_key=$1 and event='report_plan_started'", [key]);
+  await db.query("update report_events set created_at='2026-03-01 20:00:00+00' where report_key=$1 and event='report_viewed'", [key]);
+  await db.query("set time zone 'America/Vancouver'");
+  try {
+    assert.equal(await placedStarts(), 1);
+    await db.query("update report_events set created_at=created_at-interval '1 microsecond' where report_key=$1 and event='report_viewed'", [key]);
+    assert.equal(await placedStarts(), 0);
+  } finally {
+    await db.query("reset time zone");
+  }
 
   for (const [session, metadata, age, expected] of [
     ["attr-older", {}, 1, 1],
@@ -77,13 +99,38 @@ async function checkReportCheckoutAttribution({ db, migration, read, family, com
   }
   assert.equal(await eventCount(key, "report_plan_started"), 1);
 
+  const repeatedView = await family();
+  const repeatedKey = await keyFor(repeatedView);
+  assert.equal(await view(repeatedView, repeatedKey, 15), true);
+  assert.equal(await view(repeatedView, repeatedKey, 1), true);
+  await register(repeatedView, "attr-first-view-expired");
+  assert.equal((await record(repeatedView, "attr-first-view-expired")).status, "saved");
+  assert.equal(await eventCount(repeatedKey, "report_plan_started"), 0);
+
   const olderReport = await family();
   const olderKey = await keyFor(olderReport);
   assert.equal(await view(olderReport, olderKey, 1), true);
+  const clearReport = { ...olderReport, attempt: await completeAttempt(olderReport, "clear") };
+  const clearKey = await keyFor(clearReport);
+  assert.equal(await view(clearReport, clearKey), true);
+  const startsBeforeFallback = await placedStarts();
   const latest = { ...olderReport, attempt: await completeAttempt(olderReport, "placed") };
   await register(latest, "attr-prior-report");
   assert.equal((await record(latest, "attr-prior-report")).status, "saved");
   assert.equal(await eventCount(olderKey, "report_plan_started"), 1);
+  assert.equal(await eventCount(clearKey, "report_plan_started"), 0);
+  assert.equal(await placedStarts(), startsBeforeFallback + 1);
+
+  await completeAttempt(latest, "clear");
+  assert.equal(await read("select voided_at is not null as value from report_checkout_acceptance where session_id='attr-prior-report'"), true);
+  assert.equal(await eventCount(olderKey, "report_plan_started"), 1);
+  assert.equal(await placedStarts(), startsBeforeFallback);
+
+  const replacement = { ...latest, attempt: await completeAttempt(latest, "placed") };
+  await register(replacement, "attr-replacement");
+  assert.equal((await record(replacement, "attr-replacement")).status, "saved");
+  assert.equal(await eventCount(olderKey, "report_plan_started"), 2);
+  assert.equal(await placedStarts(), startsBeforeFallback + 1);
 
   const stale = await family();
   const staleKey = await keyFor(stale);

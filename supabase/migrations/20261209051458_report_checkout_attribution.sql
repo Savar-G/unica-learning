@@ -8,8 +8,10 @@ alter table public.report_events
     'report_plan_started', 'report_plan_failed', 'report_start_mismatch'
   ));
 
-create unique index report_plan_started_once
-  on public.report_events(report_key) where event = 'report_plan_started';
+-- A later acceptance can credit the same report after an earlier one was
+-- voided. Deduplicate the accepted timestamp, not the report across all time.
+create unique index report_plan_started_once_per_acceptance
+  on public.report_events(report_key, created_at) where event = 'report_plan_started';
 
 create function public.record_report_checkout_failure(p_parent uuid, p_key uuid)
 returns boolean language sql security definer set search_path = '' as $$
@@ -46,7 +48,8 @@ begin
       if not found then return outcome; end if;
 
       -- A supplied key must match the accepted attempt. Only absent metadata
-      -- on an older session can fall back to the last view for this child.
+      -- on an older session can use another report for this child. Match the
+      -- conversion query's first-view cohort and elapsed UTC window.
       if p_metadata ? 'report_event_key' then
         select report_key into v_key from public.report_event_keys
         where attempt_id = accepted.attempt_id and report_key::text = p_metadata->>'report_event_key';
@@ -54,11 +57,16 @@ begin
         select k.report_key into v_key
         from public.report_event_keys k
         join public.assessment_v2_attempts a on a.id = k.attempt_id
-        join public.report_events e on e.report_key = k.report_key
+        cross join lateral (
+          select e.id, e.created_at, e.status, e.modifiers
+          from public.report_events e
+          where e.report_key = k.report_key and e.event = 'report_viewed'
+          order by e.created_at, e.id limit 1
+        ) first_view
         where a.child_id = accepted.child_id and a.parent_id = v_parent and a.status = 'completed'
-          and e.event = 'report_viewed'
-          and e.created_at between accepted.accepted_at - interval '14 days' and accepted.accepted_at
-        order by e.created_at desc, e.id desc limit 1;
+          and first_view.status <> 'clear' and not ('already-has-plan' = any(first_view.modifiers))
+          and accepted.accepted_at between first_view.created_at and first_view.created_at + interval '336 hours'
+        order by first_view.created_at desc, first_view.id desc limit 1;
       end if;
       perform public.insert_report_event(v_parent, v_key, 'report_plan_started', accepted.accepted_at);
 
