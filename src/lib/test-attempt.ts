@@ -253,8 +253,8 @@ export type Refusal =
   | { ok: false; error: "work_too_big"; message: string }
   /** Finish before every answer is in. */
   | { ok: false; error: "incomplete" }
-  /** The question bank cannot cover the child's grade. */
-  | { ok: false; error: "not_ready" }
+  | { ok: false; error: "not_ready" } // The question bank cannot cover the child's grade.
+  | { ok: false; error: "signup_paused" }
   /** Other requests kept opening a test first. */
   | { ok: false; error: "busy" }
   /** A new test opens 30 days after the last completed one (#72). */
@@ -291,7 +291,7 @@ export async function startTest(
   parent: string,
   childId: string,
   now: number,
-  { restart, newSeed, refuseNew }: { restart: boolean; newSeed: () => number; refuseNew?: (child: AttemptChild) => Promise<"use_v2" | "not_ready" | null> },
+  { restart, newSeed, refuseNew }: { restart: boolean; newSeed: () => number; refuseNew?: (child: AttemptChild) => Promise<"use_v2" | "signup_paused" | null> },
 ): Promise<StartOutcome> {
   let child: AttemptChild | null;
   try {
@@ -314,7 +314,7 @@ async function startFor(
   parent: string,
   child: AttemptChild,
   now: number,
-  { restart, newSeed, refuseNew }: { restart: boolean; newSeed: () => number; refuseNew?: (child: AttemptChild) => Promise<"use_v2" | "not_ready" | null> },
+  { restart, newSeed, refuseNew }: { restart: boolean; newSeed: () => number; refuseNew?: (child: AttemptChild) => Promise<"use_v2" | "signup_paused" | null> },
 ): Promise<StartOutcome> {
   for (let round = 0; round < ROUNDS; round++) {
     const attempts = await withAnswers(store, parent, child.id);

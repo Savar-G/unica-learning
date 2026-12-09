@@ -107,13 +107,15 @@ describe("POST /api/account/assessments (start or continue)", () => {
   it("refuses a new test or an expired restart during the pause and reopens after rollback", async () => {
     vi.stubEnv("ASSESSMENT_V2_ENABLED", "off");
     vi.stubEnv("SIGNUP_PAUSE_FROM", new Date(T0).toISOString());
-    expect(await sent(await start({ childId: CHILD, resume: true }))).toEqual({ status: 409, body: { ok: false, error: "not_ready" } });
+    const paused = { status: 409, body: { ok: false, error: "signup_paused" } };
+    expect(await sent(await start({ childId: CHILD, resume: true }))).toEqual(paused);
     expect(memory.tests).toEqual([]);
     family(stored(startAttempt(TEST, T0), { answered: 3 }));
     vi.setSystemTime(T0 + 25 * HOUR);
     expect((await start({ childId: CHILD })).status).toBe(410);
-    expect((await start({ childId: CHILD, restart: true })).status).toBe(409);
-    expect(memory.tests.map(({ id }) => id)).toEqual([TEST]);
+    const before = structuredClone(memory.tests);
+    expect(await sent(await start({ childId: CHILD, restart: true }))).toEqual(paused);
+    expect(memory.tests).toEqual(before);
     vi.stubEnv("SIGNUP_PAUSE_FROM", "");
     expect(await sent(await start({ childId: CHILD, restart: true }))).toEqual({ status: 200, body: { ok: true, id: "a2", resumed: false } });
   });

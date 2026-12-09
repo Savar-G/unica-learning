@@ -32,8 +32,8 @@ export async function POST(request: Request) {
   if (!isUuid(childId)) return testFail("invalid", 400);
 
   const now = Date.now();
-  const refuseNew = async (child: { grade: number }): Promise<"use_v2" | "not_ready" | null> => {
-    if (assessmentStartsPaused()) return "not_ready";
+  const refuseNew = async (child: { grade: number }): Promise<"use_v2" | "signup_paused" | null> => {
+    if (assessmentStartsPaused()) return "signup_paused";
     const useV2 = await newV1Refused({
       env: process.env, grade: child.grade,
       gate: () => assessmentV2Access(process.env, { signedIn: async () => parent, db: admin }),
