@@ -1,7 +1,7 @@
 import { roleTextWidth } from "./text-width";
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
-import { answerLine, CONTENT_WIDTH, contentLeft, PRINT_RULES, SCAN_LAYOUTS, templateFamily, tokenText, V3_SCAN_LAYOUT_VERSION, type Answer, type BracketFace, type Face, type FaceToken, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { answerLine, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, SCAN_LAYOUTS, templateFamily, tokenText, V3_SCAN_LAYOUT_VERSION, type Answer, type BracketFace, type Face, type FaceToken, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import wideBook from "../fixtures/book-4-digits.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import { canonicalJson, sha256 } from "../hash";
@@ -277,7 +277,7 @@ describe("the templates of tokens", () => {
       ["columns-2x4", 8, 8], ["columns-2x4-wide", 8, 8], ["facts-2x10", 20, 20], ["facts-2x8", 16, 16], ["sums-1x10", 10, 10], ["blanks-1x10", 10, 10], ["sequences-2x2", 4, 4], ["sequences-2x1", 2, 2],
       ["remainders-1x10", 10, 10], ["expressions-1x10", 10, 10], ["expressions-wide-1x10", 10, 10],
       ["fractions-1x4", 4, 4], ["fractions-1x6", 6, 6], ["fractions-1x8", 8, 8],
-      ["line-graphs-1x3", 3, 3], ["brackets-2x6", 12, 12], ["brackets-2x4", 8, 8], ["brackets-2x3", 6, 6], ["brackets-1x4", 4, 4], ["brackets-1x3", 3, 3],
+      ["line-graphs-1x3", 3, 3], ["brackets-2x6", 12, 12], ["brackets-2x4", 8, 8], ["brackets-2x3", 6, 6], ["brackets-1x4", 4, 4], ["brackets-1x3", 3, 3], [DIVISION_REVIEW.template, 6, 6],
       ["places-2x2", 4, 4], ["places-2x3", 6, 6], ["figures-1x4", 4, 4], ["stories-1x3", 3, 3],
     ]);
     // One row more would reach the QR code: a row is an answer area with its reach.
@@ -411,7 +411,7 @@ describe("the templates of tokens", () => {
     ["a bracket with no work", bracket("10", "100", 0), wholeNumber(10), ["brackets-2x6", "brackets-2x4", "brackets-2x3"]],
     ["a bracket with two lines of work", bracket("4", "36", 2), wholeNumber(9), ["brackets-2x4", "brackets-2x3"]],
     ["a bracket with six lines of work", bracket("2", "998", 6), wholeNumber(499), ["brackets-2x3"]],
-    ["a bracket with a remainder and two lines", bracket("4", "37", 2, ...rest), both, ["brackets-1x4", "brackets-1x3"]],
+    ["a bracket with a remainder and two lines", bracket("4", "37", 2, ...rest), both, ["brackets-1x4", "brackets-1x3", DIVISION_REVIEW.template]],
     ["a bracket with a remainder and six lines", bracket("2", "999", 6, ...rest), both, ["brackets-1x3"]],
     ["seven lines of work", bracket("2", "999", 7, ...rest), both, []],
     ["four characters inside", bracket("2", "1998", 2), wholeNumber(9), []],
@@ -423,6 +423,43 @@ describe("the templates of tokens", () => {
     ["a text in the place of the area", { ...bracket("2", "998", 6), above: [{ text: "R" }] }, wholeNumber(9), []],
   ])("of divisions take only their own form: %s", (_name, face, answer, wanted) => {
     expect([...LAYOUTS.values()].filter((t) => fitProblem(t, face, answer) === null).map((t) => t.id)).toEqual(wanted);
+  });
+
+  it("reserves the small remainder box for one digit and keeps full rows of paired places", () => {
+    const template = TEMPLATES.get(DIVISION_REVIEW.template)!;
+    const face = bracket("4", "327", 0, ...rest);
+    expect(fitProblem(template, face, both)).toBeNull();
+    expect(fitProblem(template, face, { parts: [both.parts[0], value("remainder", "12")] })).toContain("one-digit remainder");
+    const { places } = template.sides.front;
+    expect(places.map((p) => p.slot.y)).toEqual([places[0].slot.y, places[0].slot.y, places[2].slot.y, places[2].slot.y, places[4].slot.y, places[4].slot.y]);
+    expect(places[0].slot.x).toBeLessThan(places[1].slot.x);
+  });
+
+  it("builds a native sheet with six separate quotient and remainder pairs on both sides", () => {
+    const snapshot = structuredClone(factsSnapshot);
+    const sheet = snapshot.sheets[0];
+    const limits = { dividend: { min: 120, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "any" };
+    const side = (id: string, items = 6) => ({
+      template: DIVISION_REVIEW.template, instruction: "Divide and write the remainder.",
+      rows: [{ id, shape: "div.mental-bracket", limits, items }],
+    });
+    const input = { ...snapshot, sheets: [{ ...sheet, front: side("review-f"), back: side("review-b") }, ...snapshot.sheets.slice(1)] };
+    const book = { ...factsRequest, sheets: [factsRequest.sheets[0]] };
+    const odd = validateSnapshot({ ...input, sheets: [{ ...input.sheets[0], front: side("review-f", 5) }, ...snapshot.sheets.slice(1)] });
+    expect(odd.ok).toBe(false);
+    if (!odd.ok) expect(odd.problems.join(" ")).toContain("long-division review questions must come in pairs");
+    const result = planBook({ snapshot: input, book });
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    for (const page of result.pages) {
+      expect(checkPage(page, result.items)).toEqual([]);
+      expect(regions(page, "label").map(texts).flat()).toEqual(["(1)", "(2)", "(3)", "(4)", "(5)", "(6)"]);
+      expect(regions(page, "answer").map((region) => [region.part, region.rect.w, region.rect.h])).toEqual(
+        Array.from({ length: 6 }, () => [["quotient", 78, 48], ["remainder", 42, 34]]).flat(),
+      );
+      const regionsWithMovedRemainder = page.regions.map((region) => region.id.endsWith("/answer-2-remainder")
+        ? { ...region, rect: { ...region.rect, x: region.rect.x + 6 } } : region);
+      expect(checkPage({ ...page, regions: regionsWithMovedRemainder }, result.items).some((problem) => problem.includes("must centre R"))).toBe(true);
+    }
   });
 
   it("say what is wrong with a division that does not fit, and show it with its answer", () => {

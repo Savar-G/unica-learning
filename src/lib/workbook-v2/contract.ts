@@ -365,6 +365,11 @@ export function templateFamily(id: string): string {
  * The practice facts of the approved sheets (Practice-final): a template of 16 places and its example sheet, which set the
  * number of a question `label` points into its slot, and print each fact in one line (layout/text-run.ts).
  */
+/** Paired short-divisor long division has room for one written remainder digit. */
+export const DIVISION_REVIEW = {
+  template: "division-review-2x3", gap: 4, quotient: { w: 78, h: 48 }, remainder: { w: 42, h: 34 }, workLines: 3,
+} as const;
+
 export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], label: 6 } as const;
 export const isPracticeFacts = (id: string): boolean => (PRACTICE_FACTS.templates as readonly string[]).includes(isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id);
 export const labelInset = (id: string): number => (isPracticeFacts(id) ? PRACTICE_FACTS.label : 0);

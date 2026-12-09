@@ -5,6 +5,7 @@
 import { PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
+import { divisionReview } from "./division-review";
 import { deepFrozen } from "./copies";
 import { fractionPlaces } from "./fraction-places";
 import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, StoryPlace, TokenCell, TokenPlace } from "./template-types";
@@ -20,7 +21,6 @@ export type * from "./template-types";
 export { cellsFor, fitProblem, placeProblem, questionText, tokensOf } from "./template-fit";
 
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
-
 const LIVE = CONTENT_WIDTH;
 const liveLeft = contentLeft;
 /** Where the questions of a grid start, and the line that they end above: the QR code and the footer stand below it. */
@@ -545,7 +545,7 @@ const BASE: readonly PageTemplate[] = [
   graphTemplate(),
   brackets("brackets-2x6", 2, 6), brackets("brackets-2x4", 2, 4), brackets("brackets-2x3", 2, 3),
   brackets("brackets-1x4", 1, 4), brackets("brackets-1x3", 1, 3),
-  fieldsTemplate("places-2x2", 2), fieldsTemplate("places-2x3", 3),
+  divisionReview(), fieldsTemplate("places-2x2", 2), fieldsTemplate("places-2x3", 3),
   figuresTemplate("figures-1x4", 4),
   storiesTemplate("stories-1x3", 3),
 ];

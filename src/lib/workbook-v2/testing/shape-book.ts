@@ -1,6 +1,6 @@
 // The input of one large book of one shape, for the production builder.
 import type { BuildInput } from "../build/build-book";
-import type { PageModel, Side } from "../contract";
+import { DIVISION_REVIEW, type PageModel, type Side } from "../contract";
 import type { PageTemplate } from "../layout/templates";
 import type { Limits } from "./shape-registration";
 
@@ -16,20 +16,27 @@ const FEW_QUESTIONS = 32;
 
 const SIDES: readonly Side[] = ["front", "back"];
 const isFew = ({ count }: BookSpace): boolean => count < FEW_QUESTIONS;
-/** A sheet with one full side: the other side has one question. */
-const withOneFull = ([front, back]: BookSheet, full: Side): BookSheet => (full === "front" ? [front, { ...back, items: 1 }] : [{ ...front, items: 1 }, back]);
+const smallestGroup = (template: PageTemplate): number => template.id === DIVISION_REVIEW.template ? 2 : 1;
+const shortSide = (side: BookSide): BookSide => ({ ...side, items: smallestGroup(side.template) });
+/** A sheet with one full side: the other side has its smallest complete group. */
+const withOneFull = ([front, back]: BookSheet, full: Side): BookSheet => (full === "front" ? [front, shortSide(back)] : [shortSide(front), back]);
 const roomOf = (template: PageTemplate, name: Side): number => template.sides[name].places.length;
 
 /**
  * First each side of each template that fits any limits, with a question in each place. Then enough sheets for the seeds
- * and for all limits, the largest first. With few questions a sheet has a full side and a side with one question.
+ * and for all limits, the largest first. With few questions a sheet has a full side and the smallest group on its other side.
  */
 export function sampleBook(shapeId: string, spaces: readonly BookSpace[], seeds: number): SampleBook {
-  const order = [...spaces].sort((a, b) => b.count - a.count);
+  const order = spaces.map((space) => ({
+    ...space, fitting: space.fitting.filter((template) => smallestGroup(template) <= (space.rowCapacity ?? Infinity)),
+  })).sort((a, b) => b.count - a.count);
   const templates = [...new Map(order.flatMap((s) => s.fitting).map((t) => [t.id, t])).values()];
   const targets = templates.flatMap((template) => {
     const space = order.find((s) => s.fitting.some((t) => t.id === template.id)) ?? order[0];
-    const full = (name: Side): BookSide => ({ space, template, items: Math.min(roomOf(template, name), space.rowCapacity ?? Infinity) });
+    const full = (name: Side): BookSide => {
+      const room = Math.min(roomOf(template, name), space.rowCapacity ?? Infinity);
+      return { space, template, items: room - room % smallestGroup(template) };
+    };
     const sheet: BookSheet = [full("front"), full("back")];
     return isFew(space) ? SIDES.map((name) => withOneFull(sheet, name)) : [sheet];
   });
@@ -37,9 +44,11 @@ export function sampleBook(shapeId: string, spaces: readonly BookSpace[], seeds:
   const few = order.length > 0 && isFew(order[0]);
   const next = (name: Side, index: number, sheet: number): BookSide => {
     const space = order[index % order.length];
-    const template = space.fitting[(few ? sheet >> 1 : sheet) % space.fitting.length];
+    const fitting = space.fitting.filter((template) => smallestGroup(template) <= space.count);
+    const template = fitting[(few ? sheet >> 1 : sheet) % fitting.length];
     if (!template) throw new Error(`no template fits the widest question of ${JSON.stringify(space.limits)}`);
-    return { space, template, items: Math.min(roomOf(template, name), space.count, space.rowCapacity ?? Infinity) };
+    const room = Math.min(roomOf(template, name), space.count, space.rowCapacity ?? Infinity);
+    return { space, template, items: room - room % smallestGroup(template) };
   };
   const rounds = Math.max(Math.ceil(order.length / 2), few ? 2 : Math.ceil(seeds / 16) - targets.length);
   const rest = Array.from({ length: rounds }, (_, i) => {

@@ -9,7 +9,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { validateSnapshot, type SnapshotSheet } from "../bank/snapshot";
 import { repeatNotices, sheetItems } from "../build/items";
-import { answerLine, type Answer, type BookItem, type Face } from "../contract";
+import { answerLine, DIVISION_REVIEW, type Answer, type BookItem, type Face } from "../contract";
 import { pick, seedFrom } from "../hash";
 import { fitProblem, LAYOUTS, needsOf } from "../layout/templates";
 import { divisionProblem } from "../testing/division-steps";
@@ -237,7 +237,8 @@ describe("the example book of divisions", () => {
   };
   /** The templates of the example book of facts have their own widest questions there. */
   const old = new Set(factsBook().pages.map((p) => p.template));
-  const taken = [...LAYOUTS.values()].filter((t) => !old.has(t.id)).map((t) => [t.id, t, every.filter((q) => fitProblem(t, q.face, q.answer) === null)] as const).filter(([, , questions]) => questions.length > 0);
+  // The separate paired review geometry is covered by the all-templates print test.
+  const taken = [...LAYOUTS.values()].filter((t) => !old.has(t.id) && t.id !== DIVISION_REVIEW.template).map((t) => [t.id, t, every.filter((q) => fitProblem(t, q.face, q.answer) === null)] as const).filter(([, , questions]) => questions.length > 0);
 
   it("has a sheet for each template that no other example book has and that takes a division", () => {
     expect(taken.map(([id]) => id)).toEqual(["facts-2x8", "remainders-1x10", "brackets-2x6", "brackets-2x4", "brackets-2x3", "brackets-1x4", "brackets-1x3"]);
