@@ -22,13 +22,14 @@ const EXAMPLE_TRIES = 20;
  * seed is the one of every earlier book; a later seed is tried only when an earlier question is on the page.
  */
 export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = []): Worked | null {
-  const [row] = sheet[side].rows;
+  const { exampleSource = { sheetId: sheet.id, side }, rows: [row] } = sheet[side];
+  const seed = [exampleSource.sheetId, exampleSource.side, "example"] as const;
   if (!row) return null;
   // An answer is compared as it prints: 4 stored as a fraction and 4 stored as a whole number read the same.
   const faces = new Set(asked.map((a) => canonicalJson(a.face))), answers = new Set(asked.map((a) => answerLine(a.answer)));
   for (let k = 0; k < EXAMPLE_TRIES; k++) {
     try {
-      const { question, answer } = row.shape.generate(row.limits, k === 0 ? seedFrom(sheet.id, side, "example") : seedFrom(sheet.id, side, "example", k));
+      const { question, answer } = row.shape.generate(row.limits, k === 0 ? seedFrom(...seed) : seedFrom(...seed, k));
       const face = row.shape.face(question);
       if (face.kind === "story") return null;
       if (faces.has(canonicalJson(face)) || answers.has(answerLine(answer))) continue;
