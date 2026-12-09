@@ -48,16 +48,13 @@ export async function proxy(request: NextRequest) {
   const known = !error || error.name === "AuthSessionMissingError";
   const path = request.nextUrl.pathname;
   const sub = data?.claims.sub;
-  const pausePage = path === "/account" || path === "/account/"
-    || /^(?:\/account\/(?:start|test|goals)|\/start\/(?:test|resume))(?:\/|$)/.test(path);
-  const pauseApi = /^\/api\/account\/assessments(?:\/|$)/.test(path);
+  // Keep account-first confirmation on the signup paths. Attempt routes look up ownership and resume state themselves.
+  const pausePage = path === "/account" || path === "/account/" || /^\/account\/(?:start|goals)(?:\/|$)/.test(path);
   const cutoff = signupPauseCutoff();
-  if (cutoff !== null && (pausePage || pauseApi)) {
+  if (cutoff !== null && pausePage) {
     const pause = known ? await signupPauseState(sub ?? null, { db: supabase, cutoff, requireFamily: false }) : "unavailable";
     if (pause !== "open") {
-      const answer = pause === "unavailable" ? tryAgain(pauseApi ? "api" : "page")
-        : pauseApi ? NextResponse.json({ ok: false, error: "signup_paused" }, { status: 403 })
-        : NextResponse.redirect(new URL(SIGNUP_PAUSE_PATH, request.url));
+      const answer = pause === "unavailable" ? tryAgain("page") : NextResponse.redirect(new URL(SIGNUP_PAUSE_PATH, request.url));
       answer.headers.set("Cache-Control", "private, no-store, max-age=0");
       for (const cookie of response.cookies.getAll()) answer.cookies.set(cookie);
       return answer;

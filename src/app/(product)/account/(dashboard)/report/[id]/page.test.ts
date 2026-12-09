@@ -595,6 +595,17 @@ describe("a v2 attempt id", () => {
     return open(query);
   }
 
+  it("keeps a newly captured family's saved v2 report readable during the signup pause", async () => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", state.createdAt);
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    vi.stubEnv("REPORT_V2_PUBLIC", "on");
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    expect(out).toContain("Level 4");
+    expect(out).toContain("Sam");
+    expect(out).not.toContain('id="rpt-next"');
+    expect(loadV2).toHaveBeenCalledWith(expect.anything(), expect.anything(), ID, undefined, { plan: "saved-start" });
+  });
+
   // UNI-345 (P6): the parent's last step after the test opens the report with ?ready=1, under the banner; the report is unchanged.
   it.each([
     ["Kai", { ready: "1" }, "Kai&#x27;s report is below."],
