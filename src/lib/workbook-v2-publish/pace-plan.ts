@@ -178,10 +178,13 @@ export function savedRequest(active: Allocation, snapshot: unknown): PublishRequ
 
 /** Both retries and compact history replacements use the schedule already reserved for this intent. */
 export function reservedPace(request: PaceIntent, active: Allocation): PublishRequest | null {
-  const { pagesPerDay, paceRequestHash, volume } = active.allocation;
+  const { book, pagesPerDay, paceRequestHash, volume } = active.allocation;
   if (active.requestKey !== request.requestKey || paceRequestHash !== request.paceRequestHash) return null;
   const { childId, snapshot, region, scenario, requestKey } = request;
-  return { childId, snapshot, region, scenario, requestKey, sheets: savedSheets(active.allocation), pagesPerDay, volume };
+  return {
+    childId, snapshot, region, scenario, requestKey, sheets: savedSheets(active.allocation), pagesPerDay, volume,
+    ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }),
+  };
 }
 
 /** Whether the saved book is the one short book that ends the level for this schedule (planEndingBook). */

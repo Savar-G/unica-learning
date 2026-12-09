@@ -21,9 +21,12 @@ export interface PublishRequest {
   snapshot: unknown;
   sheets: PlannedBookSheet[];
   volume?: Volume;
-  /** An authorized server plan for this one book, in whole sheets per day and in book order. */
+  /**
+   * Trusted server input in whole sheets per day, in book order. A caller that exposes this choice must record the
+   * approver and bind approval to the child and request key before submitting the plan.
+   */
   dayPlan?: DayPlan;
-  /** Requested daily average. Older requests infer it from the first day. */
+  /** Required rounded daily average for an explicit plan. Fixed-pace requests may infer it from the first day. */
   pagesPerDay?: number;
   /** The region pack and the interest of the word problems; the snapshot's defaults when absent. */
   region?: string;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { planBook, wholeBookFindings } from "@/lib/workbook-v2/build/build-book";
 import { bookInput, requestProblem } from "./input";
 import { publishV2Book, resumeV2Book } from "./job";
+import { preparePace, reservedPace } from "./pace-plan";
 import { deps, memory, request } from "./publish.fixtures";
 import { readSavedInput } from "./replay";
 
@@ -19,12 +20,22 @@ describe("an explicit day plan on an authorized book request", () => {
     if (published.status !== "published") throw new Error(JSON.stringify(published));
     const { payload } = store.tables.books[0];
     expect(payload.sheets.map(({ sheetId }) => sheetId)).toEqual(input.sheets.map(({ sheetId }) => sheetId));
+    expect(payload.workbook.pagesPerDay).toBe(4);
     expect(payload.workbook.printManifest.days).toEqual([{ day: 1, pages: [1, 2] }, { day: 2, pages: [3, 4, 5, 6, 7, 8] }]);
     expect(payload.pages.filter((page) => (page.printContract.captures?.length ?? 0) > 0)
       .map((page) => [page.number, page.printContract.layout?.side, page.printContract.pageOfDay]))
       .toEqual([[1, "front", 1], [3, "front", 1]]);
     expect(payload.timeLogs.map(({ day, pageNumber }) => [day, pageNumber])).toEqual([[1, 1], [2, 3]]);
     expect(store.tables.allocations[0].allocation.book.dayPlan).toEqual(input.dayPlan);
+    const intent = preparePace({
+      ...input, minimumReadDays: 2, estimateMinutesPerPage: () => 2,
+      levelConfig: { pagesPerDay: 4, days: 2, masteryPercent: 90, minutesPerPage: 2 },
+      position: { ok: true, childId: input.childId, queue: [], done: [], assumedPassed: [], teamNotices: [], mayaNudges: [] },
+    });
+    if (!intent.ok) throw new Error(intent.problems.join("\n"));
+    const active = structuredClone(store.tables.allocations[0]);
+    active.allocation.paceRequestHash = intent.request.paceRequestHash;
+    expect(reservedPace(intent.request, active)).toMatchObject({ dayPlan: [1, 3], pagesPerDay: 4 });
     const bytes = await files.get(published.record.inputPath);
     if (!bytes) throw new Error("the saved input is missing");
     const saved = readSavedInput(JSON.parse(new TextDecoder().decode(bytes)));
@@ -52,6 +63,27 @@ describe("an explicit day plan on an authorized book request", () => {
       .resolves.toMatchObject({ status: "published" });
     expect(store.tables.allocations).toHaveLength(1);
     expect(store.tables.books[0].payload.sheets.map(({ day }) => day)).toEqual([1, 2, 2, 2]);
+  });
+
+  it.each([true, false])("keeps an explicit plan in the request identity even for identical sheets (first explicit: %s)", async (firstExplicit) => {
+    const { store, files } = memory();
+    const job = deps(store, files);
+    const fixed = request({ pagesPerDay: 4 });
+    const explicit = { ...fixed, dayPlan: [2, 2] };
+    const [first, changed] = firstExplicit ? [explicit, fixed] : [fixed, explicit];
+
+    await expect(publishV2Book(job, first)).resolves.toMatchObject({ status: "published" });
+    await expect(publishV2Book(job, changed)).resolves.toEqual({ status: "invalid", problems: ["the request key was used for another book"] });
+    expect(store.tables.allocations).toHaveLength(1);
+  });
+
+  it("requires the rounded full-book average instead of inferring the pace from the first day", () => {
+    const input = uneven();
+    const problem = "an explicit day plan requires pagesPerDay to be its rounded average of 4";
+    expect(requestProblem({ ...input, pagesPerDay: undefined })).toBe(problem);
+    expect(requestProblem({ ...input, pagesPerDay: 2 })).toBe(problem);
+    const sheets = input.sheets.map((sheet, i) => ({ ...sheet, day: Math.min(i + 1, 3), startsDay: i < 3 }));
+    expect(requestProblem({ ...input, sheets, dayPlan: [1, 1, 2], pagesPerDay: 3 })).toBeNull();
   });
 
   it.each([

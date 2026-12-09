@@ -77,14 +77,17 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false): 
     }
     day = s.day;
   }
-  const pagesPerDay = pagesPerDayOf(r);
-  if (!isWhole(pagesPerDay, 2, MOST_PAGES_A_DAY)) return `pages a day is a whole number from 2 to ${MOST_PAGES_A_DAY}, and this book has ${pagesPerDay}`;
   const starts = r.sheets.map((s) => s.startsDay);
   if (r.dayPlan !== undefined) {
-    return r.volume !== undefined
-      ? "an explicit day plan belongs to one book and cannot be used with a split volume"
-      : explicitDayPlanProblem(r.dayPlan, starts);
+    if (r.volume !== undefined) return "an explicit day plan belongs to one book and cannot be used with a split volume";
+    const problem = explicitDayPlanProblem(r.dayPlan, starts);
+    if (problem) return problem;
+    const average = Math.round(2 * r.sheets.length / r.dayPlan.length);
+    if (r.pagesPerDay !== average) return `an explicit day plan requires pagesPerDay to be its rounded average of ${average}`;
+    return null;
   }
+  const pagesPerDay = pagesPerDayOf(r);
+  if (!isWhole(pagesPerDay, 2, MOST_PAGES_A_DAY)) return `pages a day is a whole number from 2 to ${MOST_PAGES_A_DAY}, and this book has ${pagesPerDay}`;
   const lengths = dayLengths(starts);
   if (r.volume !== undefined) {
     const expected = r.volume && volumeSchedule(pagesPerDay, r.volume)?.lengths;
@@ -105,8 +108,9 @@ function endsLevelOf(r: PublishRequest): boolean {
   return typeof last === "string" && ids[ids.length - 1] === last;
 }
 
-/** The pages a day of a request: the number that it sets, or else twice the sheets of its first day. */
-export const pagesPerDayOf = (r: PublishRequest): number => r.pagesPerDay ?? 2 * r.sheets.filter((s) => s.day === 1).length;
+/** Only a fixed-pace request may infer its pace from the first day. */
+export const pagesPerDayOf = (r: PublishRequest): number =>
+  r.pagesPerDay ?? (r.dayPlan === undefined ? 2 * r.sheets.filter((s) => s.day === 1).length : Number.NaN);
 
 /** Read the configured item limit for the snapshot's level name, including levels that have no pacing policy yet. */
 export function itemsPerBookFor(levelName: string): number {
