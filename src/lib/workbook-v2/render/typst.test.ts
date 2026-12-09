@@ -28,7 +28,7 @@ import { characterCodes } from "../testing/glyphs";
 import { exampleSheetBook, goodPages, smallPages } from "../testing/sample";
 import { quickAssets, quickRenderer, skipTypstTests, testAssets, testFiles, typstMode } from "../testing/typst";
 import { TYPE_ROLES, type TypeRoleName } from "../type-roles";
-import { PINS } from "./pins";
+import { COVER_FONTS, PINS } from "./pins";
 import { drawingHash, openRenderer, projectAssets, type RenderAssets } from "./typst";
 
 /** One role of each pinned font file: the first in the table that uses it. */
@@ -69,7 +69,8 @@ describe("the drawing file", () => {
 
 describe("the fonts", () => {
   it("are the pinned files and no other, with their licence", () => {
-    expect(readdirSync(testFiles().fontsDir, { recursive: true }).map(String).sort()).toEqual([...Object.keys(PINS.fonts), "OFL.txt", "STIX-OFL.txt"].sort());
+    // The book's fonts, and Geist Light, which only a cover draws with (UNI-252, render/cover.ts).
+    expect(readdirSync(testFiles().fontsDir, { recursive: true }).map(String).sort()).toEqual([...new Set([...Object.keys(PINS.fonts), ...Object.keys(COVER_FONTS)]), "OFL.txt", "STIX-OFL.txt"].sort());
   });
 
   it("hold every character that a bank file may print", () => {

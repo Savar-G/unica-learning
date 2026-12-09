@@ -1,0 +1,42 @@
+# Workbook v2: printing a book with its cover
+
+A v2 book is stored as its interior PDF only (the pages a child works on, approved by its SHA-256). Its 4 cover pages
+are made when they are needed, from the book's saved input, and never change the interior (UNI-252).
+
+## How a founder prints a v2 book
+
+1. Open the book in the admin area: Admin, the child, then the workbook (`/admin/workbooks/<id>`).
+2. Approve it for print if it is still a draft ("Approve for print").
+3. In "Print and ship", step 2 "Print", there are three links for a v2 book:
+   - **Download PDF for print**: the interior alone, as approved.
+   - **Cover PDF**: the 4 cover pages. Check the child's name, the level, the book number, the bullets and the plan of
+     the days.
+   - **Print PDF with cover**: one PDF for the print partner, in reading order: the front cover, the plan page, every
+     interior page unchanged, then the inside back and the back. Its page count is a multiple of 4.
+4. Send the print PDF to the print partner, then "Mark printed".
+
+The print PDF is refused (with the reason on the page) when the stored interior PDF is not the approved file, when the
+saved input is not the one the book was made from, or when a text of the cover does not fit its box (a long title, a
+long topic, or a plan with more lines than the page holds). Nothing is written in any of these cases.
+
+## What the cover holds
+
+- Page 1, the front cover (FigJam "UNI-178 · 10 Final cover", frame "C5-final"): the level, the book number, the
+  level title, and a white box with "Made from <name>'s placement test" (Book 1) or "Made from <name>'s last workbook"
+  (later books), one plain sentence, and up to 5 bullets: the distinct topics of the book in book order.
+- Page 2, the inside front (frame "Plan-final", section 09): one row a day with the day's topics (code and title) and
+  its booklet pages, then "How each day works" and the note on Maya.
+- Pages 3 and 4, the inside back and the back: white. They get a design only with founder approval.
+
+No v2 snapshot or level holds a level title yet, so the line under the book number prints the level as the dashboard
+names it ("Level 3") until one does.
+
+## For engineers
+
+- The words: `src/lib/workbook-v2-cover/cover-model.ts`. The cover facts come from `coverFactsOf` over the saved input
+  (`workbooks.input_path`), planned again with `planBook` and checked against the book row's snapshot and input hash.
+- The drawing: `src/lib/workbook-v2/render/cover.ts` and the `cover.typ` drawing file beside `page.typ`, with the
+  type tokens' roles and the cover fonts (`COVER_FONTS`: the book's Geist files and Geist Light). A book is drawn with
+  `PINS.fonts` alone, so the cover never changes a book's bytes, its record or its replay.
+- The merge: `src/lib/workbook-v2-cover/print-pdf.ts` (pdf-lib). The route: `GET /api/admin/workbooks/[id]/cover`
+  (`?print=1` for the whole book), admins only.

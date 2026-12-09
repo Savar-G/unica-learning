@@ -44,6 +44,8 @@ export const ADMIN_CURRICULUM_PATH = `${ADMIN_PATH}/curriculum`;
 export const adminWorkbookRunPath = (id: string) => `${ADMIN_PATH}/workbooks/runs/${id}`;
 /** Admin routes that check the admin, then redirect to a fresh signed URL of the PDF (a stored workbook, a run's draft). */
 export const workbookPdfPath = (id: string) => `/api/admin/workbooks/${id}/pdf`;
+/** UNI-252: a v2 book's 4 cover pages as a PDF; with ?print=1, the whole book with its cover in reading order. */
+export const workbookCoverPath = (id: string) => `/api/admin/workbooks/${id}/cover`;
 export const draftPdfPath = (runId: string) => `/api/admin/workbooks/runs/${runId}/pdf`;
 /** The learner profile of one test (#196). */
 export const adminProfilePath = (id: string) => `${adminTestPath(id)}/profile`;
