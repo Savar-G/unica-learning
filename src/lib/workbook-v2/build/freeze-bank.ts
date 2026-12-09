@@ -34,6 +34,7 @@ export interface FreezeOptions extends BankOptions {
 export interface RowCapacity {
   row: string;
   side: Side;
+  faceId?: string;
   /** The places that the row fills on its side. */
   items: number;
   /** The different questions that its limits allow. */
@@ -152,17 +153,26 @@ export function titleFit(content: Record<string, unknown>): TitleFit {
   return fit;
 }
 
-/** Marking reads only the kinds of answer that it knows: a row of another kind could print a question that nobody can mark. */
-function kindProblems(sheets: ReadonlyMap<string, SnapshotSheet>): string[] {
-  return [...sheets.values()].flatMap((sheet) => SIDES.flatMap((side) => sheet[side].rows.flatMap(({ id, shape }) =>
-    (registeredAnswerKind(shape.answerKind) ? [] : [`Sheet "${sheet.id}", ${side} side, row "${id}": the shape "${shape.id}" has the answer kind "${shape.answerKind}", which marking cannot read.`]))));
+function capacitySides(sheet: SnapshotSheet): { side: Side; rows: SnapshotRow[]; faceId?: string }[] {
+  return [
+    ...SIDES.map((side) => ({ side, rows: sheet[side].rows })),
+    ...(sheet.supplementalFaces ?? []).map((face) => ({ side: "front" as const, rows: face.side.rows, faceId: face.id })),
+  ];
 }
 
-function rowCapacity(sheet: SnapshotSheet, side: Side, { id, shape, limits, items }: SnapshotRow): RowCapacity {
+const printsOn = (side: Side, faceId?: string) => faceId ? `supplemental face "${faceId}"` : `${side} side`;
+
+/** Marking reads only the kinds of answer that it knows: a row of another kind could print a question that nobody can mark. */
+function kindProblems(sheets: ReadonlyMap<string, SnapshotSheet>): string[] {
+  return [...sheets.values()].flatMap((sheet) => capacitySides(sheet).flatMap(({ side, rows, faceId }) => rows.flatMap(({ id, shape }) =>
+    registeredAnswerKind(shape.answerKind) ? [] : [`Sheet "${sheet.id}", ${printsOn(side, faceId)}, row "${id}": the shape "${shape.id}" has the answer kind "${shape.answerKind}", which marking cannot read.`])));
+}
+
+function rowCapacity(sheet: SnapshotSheet, side: Side, { id, shape, limits, items }: SnapshotRow, faceId?: string): RowCapacity {
   const possible = shape.count(limits);
   const attempts = Math.floor(possible / items);
-  const warnings = attempts < UNSEEN_ATTEMPTS ? [`Sheet "${sheet.id}", ${side} side, row "${id}": its limits allow ${possible} ${possible === 1 ? "question" : "questions"} for ${items} ${items === 1 ? "place" : "places"}, so the next attempt of the sheet repeats ${attempts === 0 ? "a question" : "questions"} of this row.`] : [];
-  return { row: id, side, items, possible, attemptsWithoutRepeat: attempts, warnings };
+  const warnings = attempts < UNSEEN_ATTEMPTS ? [`Sheet "${sheet.id}", ${printsOn(side, faceId)}, row "${id}": its limits allow ${possible} ${possible === 1 ? "question" : "questions"} for ${items} ${items === 1 ? "place" : "places"}, so the next attempt of the sheet repeats ${attempts === 0 ? "a question" : "questions"} of this row.`] : [];
+  return { row: id, side, ...(faceId && { faceId }), items, possible, attemptsWithoutRepeat: attempts, warnings };
 }
 
 /** Largest pool of a shape with no list that we draw in full to check overlap across different limits (covers all of figure.bar, max 490). */
@@ -353,8 +363,8 @@ function shapeSharedCapacity(sheet: SnapshotSheet, entries: readonly RowEntry[])
 }
 
 function sheetCapacity(sheet: SnapshotSheet): SheetCapacity {
-  const entries: RowEntry[] = SIDES.flatMap((side) =>
-    sheet[side].rows.map((row) => ({ side, row, capacity: rowCapacity(sheet, side, row), limitKey: canonicalJson(row.limits) })),
+  const entries: RowEntry[] = capacitySides(sheet).flatMap(({ side, rows, faceId }) =>
+    rows.map((row) => ({ side, row, capacity: rowCapacity(sheet, side, row, faceId), limitKey: canonicalJson(row.limits) })),
   );
   const byShape = new Map<string, RowEntry[]>();
   for (const entry of entries) {
@@ -397,6 +407,7 @@ function mergeRegionCapacities(perRegion: readonly [string, SheetCapacity][]): S
   const rows: RowCapacity[] = first.rows.map((row, i) => ({
     row: row.row,
     side: row.side,
+    ...(row.faceId && { faceId: row.faceId }),
     items: row.items,
     possible: Math.min(...perRegion.map(([, c]) => c.rows[i].possible)),
     attemptsWithoutRepeat: Math.min(...perRegion.map(([, c]) => c.rows[i].attemptsWithoutRepeat)),

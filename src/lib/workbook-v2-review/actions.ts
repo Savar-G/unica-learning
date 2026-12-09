@@ -75,7 +75,7 @@ const noDrawing = async (): Promise<never> => { throw new Error("an approval doe
 
 /**
  * Why an approval of these pages is refused, or null. It is the rule of the form (allPagesShown): every seed plans, and
- * each of the six pages of the inputs shown is stored in the render cache and gets a signed link. A storage error in any
+ * each regular and supplemental page of the inputs shown is stored in the render cache and gets a signed link. A storage error in any
  * step (list or sign) refuses it too. `rows` is the one read of the level that the decision is also checked and written
  * against (reviewItem), so the pages checked are the pages of the level version the store verifies. Rows of another
  * revision or other inputs refuse the approval: the check is never skipped.
