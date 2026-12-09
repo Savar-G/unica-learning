@@ -2,7 +2,7 @@
 import { CONTENT_WIDTH, contentLeft, PRINT_RULES, SCAN_LAYOUT_VERSION, SCAN_LAYOUTS, TIME_FIELD, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import type { PageFrame } from "./template-types";
-import { roleAdvanceWidth, roleTextWidth } from "./text-width";
+import { roleAdvanceWidth } from "./text-width";
 
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 const { heading: HEADING, instruction: INSTRUCTION, footer: FOOTER } = PRINT_RULES.frame;
@@ -43,20 +43,33 @@ export function headingTexts(heading: Rect, code: string, timeLog: boolean): { c
 export const TITLE_ESTIMATE_BAND = 0.03;
 export const WRAPPED_DAY_TITLE = { top: 31, line: 16 } as const;
 
-/** Break a title only when it clearly exceeds its first-day space and fits on two lines. */
-export function dayTitleLines(title: string, room: number, measuredOverflow = false): readonly [string, string] | null {
-  if (!measuredOverflow && roleAdvanceWidth(title, PRINTED_ROLES.heading) <= room * (1 + TITLE_ESTIMATE_BAND)) return null;
-  const fits = (line: string) => roleTextWidth(line, PRINTED_ROLES.heading) <= room - 3;
-  const words = title.split(" ");
-  const oneWord = words.length === 2 ? 1 : 2;
-  const operator = /^(?:->|→|[×÷+=−])$/;
-  const link = /^(?:and|by|for|in|of|the|to|with)$/i;
-  for (let split = words.length - oneWord; split > 0; split--) {
-    const before = words[split - 1], after = words[split];
-    if (operator.test(before) || operator.test(after) || link.test(before) || (/^\d+$/.test(before) && /^digits?$/i.test(after))) continue;
-    const first = words.slice(0, split).join(" ");
-    const second = words.slice(split).join(" ");
-    if (fits(first) && fits(second)) return [first, second];
+const LINK_WORD = /^(?:and|by|for|in|of|or|the|to|with)$/i;
+
+const titleWidth = (line: string) => roleAdvanceWidth(line, PRINTED_ROLES.heading);
+
+/** Split only between words, retaining the title's text on either side. */
+export const dayTitleSplits = (title: string): [string, string][] =>
+  [...title.matchAll(/ +/g)].map(({ index, 0: space }) => [title.slice(0, index), title.slice(index + space.length)]);
+
+/** Balance the widths of the lines at a readable word break, falling back to any split that fits. */
+export function bestDayTitleSplit(title: string, room: number, width = titleWidth): readonly [string, string] | null {
+  let best: { lines: [string, string]; preference: number; difference: number } | undefined;
+  for (const lines of dayTitleSplits(title)) {
+    const [first, second] = lines.map(width);
+    if (first > room || second > room) continue;
+    const [a, b] = lines;
+
+    // Prefer two complete phrases. If none fits, avoid stranding the first word or ending the first line on a link word.
+    const preference = !a.includes(" ") ? 3 : LINK_WORD.test(a.split(" ").at(-1) ?? "") ? 2 : !b.includes(" ") ? 1 : 0;
+    const difference = Math.abs(first - second);
+    if (!best || preference < best.preference || (preference === best.preference && difference < best.difference)) {
+      best = { lines, preference, difference };
+    }
   }
-  return null;
+  return best?.lines ?? null;
+}
+
+/** Plan a two-line title when the unkerned estimate clearly exceeds its first-day space. */
+export function dayTitleLines(title: string, room: number): readonly [string, string] | null {
+  return titleWidth(title) > room * (1 + TITLE_ESTIMATE_BAND) ? bestDayTitleSplit(title, room) : null;
 }

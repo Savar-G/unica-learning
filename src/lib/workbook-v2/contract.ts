@@ -7,7 +7,7 @@ import type { TypeRoleName } from "./type-roles";
 export type { Notation } from "./notation";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s31";
+export const ENGINE_VERSION = "2.0.0-s32";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 

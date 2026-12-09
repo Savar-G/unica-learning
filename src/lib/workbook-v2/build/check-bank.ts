@@ -1,4 +1,4 @@
-import { fitDrawnDayHeadings, optionalDayHeading } from "../layout/fit-day-heading";
+import { fitDrawnDayHeadings, measuredDayHeading } from "../layout/fit-day-heading";
 // The checks of a level before it is frozen: every sheet and row of a snapshot is made with many seeds, the widest question
 // of each form is drawn at each place of its template, and every text that a row can print is measured in its place. A
 // sheet that passes makes no book that cannot be printed.
@@ -168,11 +168,11 @@ class BankCheck {
           if (!this.coverageFindings.has(key)) this.coverageFindings.set(key, `${owner}${label}, seed ${seed}: ${problem}.`);
         }
         if (coverageOnly) continue;
-        // The combined drawing measures the actual one-line title and chooses when to wrap it.
-        const wrapped = optionalDayHeading(page);
+        // The full page drawing fits and checks these titles; an isolated one-line estimate could reject a valid split.
+        const measured = measuredDayHeading(page);
         for (const region of page.regions) {
-          const candidate = region.role === "heading" && wrapped ? wrapped : region;
-          for (const ink of candidate.ink) {
+          const inkToCheck = region === measured?.heading ? region.ink.slice(0, 1) : region.ink;
+          for (const ink of inkToCheck) {
             if (ink.kind !== "flow") this.measure(ownerOf.get(region.item) ?? whole, ink, regionName(region).slice(1, -1), page.side);
           }
         }

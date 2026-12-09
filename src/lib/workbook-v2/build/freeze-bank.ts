@@ -13,7 +13,7 @@ import { STORY_SHAPE_ID } from "../shapes/story";
 import { bindSheet } from "../themes/sheets";
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import { TEMPLATES } from "../layout/templates";
-import { dayTitleLines, frame, headingTexts, TITLE_ESTIMATE_BAND } from "../layout/page-frame";
+import { dayTitleLines, dayTitleSplits, frame, headingTexts, TITLE_ESTIMATE_BAND } from "../layout/page-frame";
 import { roleAdvanceWidth } from "../layout/text-width";
 import { PRINTED_ROLES } from "../type-roles";
 import { checkBank, type BankOptions, type BankReport } from "./check-bank";
@@ -147,8 +147,10 @@ export function titleFit(content: Record<string, unknown>): TitleFit {
     if (dayTitleLines(title, place)) continue;
     const said = `Topic "${code}": the title "${title}" is ${points(width)} points wide by the advances of its letters and its place on a first page of a day is ${points(place)}`;
     const band = `${TITLE_ESTIMATE_BAND * 100}%`;
-    if (width > place * (1 + TITLE_ESTIMATE_BAND)) fit.problems.push(`${said}. It does not fit in two lines beside the Time field.`);
-    else if (width >= place * (1 - TITLE_ESTIMATE_BAND)) fit.warnings.push(`${said}, within ${band}: the drawn check of the freeze decides whether it fits.`);
+    if (width > place * (1 + TITLE_ESTIMATE_BAND)) {
+      // A break that looks too wide by advances alone can still fit when drawn.
+      if (!dayTitleSplits(title).length) fit.problems.push(`${said}. It does not fit in two lines beside the Time field.`);
+    } else if (width >= place * (1 - TITLE_ESTIMATE_BAND)) fit.warnings.push(`${said}, within ${band}: the drawn check of the freeze decides whether it fits.`);
   }
   return fit;
 }

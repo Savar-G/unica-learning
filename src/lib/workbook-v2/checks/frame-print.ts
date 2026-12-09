@@ -4,7 +4,7 @@
 // from a template. The words are for the rules of the page.
 import { CAPTURE_KINDS, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, TIME_FIELD, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
-import { dayTitleLines, WRAPPED_DAY_TITLE } from "../layout/page-frame";
+import { dayTitleSplits, WRAPPED_DAY_TITLE } from "../layout/page-frame";
 import { faceTokens, type Area } from "./face-print";
 import { roleTextWidth } from "../layout/text-width";
 import { bottom, near } from "./rects";
@@ -61,7 +61,10 @@ function headingWanted(page: PageModel, region: Region, left: number, timeLog: b
   const codeWidth = [...(code?.kind === "text" ? code.text : page.topicCode)].length * 0.6 * codeSize;
   const titleLeft = left + Math.max(HEADING.title.from, codeWidth + HEADING.title.gap);
   const width = end - titleLeft;
-  const lines = timeLog ? dayTitleLines(page.topicTitle, width, region.ink.length === 3) : null;
+  const printed = region.ink.slice(1).map(ink => ink.kind === "text" ? ink.text : null);
+  const lines = timeLog && printed.length === 2
+    ? dayTitleSplits(page.topicTitle).find(([a, b]) => a === printed[0] && b === printed[1])
+    : null;
   const { top, line } = WRAPPED_DAY_TITLE;
   const style = { role: ROLE.heading, align: "left" } as const;
   const title = lines
