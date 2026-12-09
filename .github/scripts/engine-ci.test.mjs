@@ -389,8 +389,8 @@ test("engine job uses a dedicated tsconfig, runs fast without Chromium or DB, an
   const engineJob = getJobBlock(workflow, "engine");
   assert.ok(engineJob);
   assert.match(engineJob, /runs-on: ubuntu-24\.04/);
-  assert.match(engineJob, /strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3\]\n/);
-  assert.match(engineJob, /ENGINE_SHARD: \$\{\{ matrix\.shard \}\}\/3/);
+  assert.match(engineJob, /strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4\]\n/);
+  assert.match(engineJob, /ENGINE_SHARD: \$\{\{ matrix\.shard \}\}\/4/);
   assert.match(engineJob, /exit "\$status"\n {8}timeout-minutes: 4\n/);
   for (const step of ["Architectural guardrails", "Engine type check", "Committed bug fixtures (with pinned Typst)", "Workbook scan conformance"]) {
     assert.ok(engineJob.includes(`- name: ${step}\n        if: matrix.shard == 1\n`), `${step} must run once`);

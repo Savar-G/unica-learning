@@ -162,10 +162,10 @@ jobs:
           npm test -- "${files[@]}" --testTimeout=60000
         timeout-minutes: 8
 
-  # Workbook v2 engine tests on two runners, with no browser, database, or network after install.
+  # Workbook v2 engine tests on four runners, with no browser, database, or network after install.
   # Runs on every full run and on every PR that changes files under src/lib/workbook-v2/.
   engine:
-    name: Workbook engine (${{ matrix.shard }}/3)
+    name: Workbook engine (${{ matrix.shard }}/4)
     needs: [scope]
     if: needs.scope.outputs.run_engine == 'true'
     runs-on: ubuntu-24.04
@@ -173,7 +173,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         timeout-minutes: 4
@@ -201,7 +201,7 @@ jobs:
       - name: Engine tests
         id: engine_tests
         env:
-          ENGINE_SHARD: ${{ matrix.shard }}/3
+          ENGINE_SHARD: ${{ matrix.shard }}/4
         run: |
           start_ms=$(node -e 'process.stdout.write(String(Date.now()))')
           set +e
