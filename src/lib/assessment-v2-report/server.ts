@@ -29,7 +29,7 @@ import { supabaseReportPlanningStore } from "./planning-store";
 import { attemptPurchase, opensCardPage, purchaseCurrency, type V2Purchase } from "./purchase";
 import { floorRecommendation, liveFloorOf, retainedFloorRecommendation, v2ReportView, type V2PreviewInput, type V2ReportView } from "./view";
 import { childSwitchPath } from "@/lib/parent-shell";
-import { reportCardView, schoolGradeLabel, type ReportCardView } from "./card-view";
+import { reportCardView, schoolGradeLabel, type ReportCardView, type ReportPreviewEvidence } from "./card-view";
 import { reportQuestions } from "./findings";
 import { readReportRetake } from "./rush-server";
 import { bankTopicTitles, supabaseTopicTitles, titledSnapshotIds, type V2TopicTitleReader } from "./topic-titles";
@@ -145,8 +145,12 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   const offer = purchase.kind === "waitlist" && planning?.enrolment !== "none" ? { kind: "none", reason: "report-only" } as const : purchase;
   const regionKnown = purchaseCurrency(child) !== null;
   let redesigned: ReportCardView | undefined;
-  // A planning read that failed leaves no enrolment to go on: the card step keeps the earlier report.
-  if (card && regionKnown && planning && planning.enrolment !== null && !unresolvedFloor) {
+  // A title from the assessment snapshot can name the measured topic. A floor without a live start or a retained
+  // plan cannot promise that topic for Workbook 1.
+  const fallbackFloor = floor && workbook && workbook.total === null && !workbook.stillStarts && !planning?.plan;
+  const cardPlanning = planning?.enrolment == null || (planning.enrolment === "none" && (unresolvedFloor || fallbackFloor))
+    ? undefined : planning;
+  if (card && regionKnown) {
     try {
       const findingsSnapshots = titledSnapshotIds(attempt.result, pins, true).filter((id) => !baselineSnapshots.includes(id));
       const [read, findingsTitles] = await Promise.all([
@@ -156,12 +160,13 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
       if (!read.ok) throw new Error("The report's pinned questions could not be read.");
       redesigned = reportCardView({
         attempt: { ...reportInput, topicTitles: { ...topicTitles, ...findingsTitles } },
-        planning, questions: reportQuestions(read, answers), childName: view.childName,
+        planning: cardPlanning,
+        questions: reportQuestions(read, answers), childName: view.childName,
         regionLabel: view.regionLabel, dateLabel: view.dateLabel, schoolGrade: reportInput.schoolGrade,
         subdivision: child.subdivision, dashboardHref: childSwitchPath(attempt.childId),
-        startPlanHref: opensCardPage(purchase)
+        startPlanHref: cardPlanning && opensCardPage(offer)
           ? reportReturnPath(attempt.id, { src: card.src, step: "plan" }) : null,
-        callHref: safeBookingUrl(BOOKING_URL),
+        callHref: cardPlanning ? safeBookingUrl(BOOKING_URL) : "",
         onMissingTopic: () => monitorProduct("report_text_missing"),
       }) ?? undefined;
     } catch {
@@ -176,7 +181,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
  * device adds the child's first name it keeps when it renders the view.
  */
 export type V2TokenChildFacts = Pick<V2ReportChild, "province" | "country" | "subdivision">;
-export type V2TokenReportLoad = { status: "found"; input: V2PreviewInput } | { status: "saved" | "not_found" | "unavailable" };
+export type V2TokenReportLoad = { status: "found"; input: V2PreviewInput; evidence?: ReportPreviewEvidence } | { status: "saved" | "not_found" | "unavailable" };
 
 export interface V2TokenReportDeps {
   attemptStore: Pick<AssessmentV2Store, "readAttempt">;
@@ -186,9 +191,10 @@ export interface V2TokenReportDeps {
   attemptId: string;
   token: string | null;
   now: () => number;
+  allowCard?: () => Promise<boolean>;
 }
 
-export async function buildV2TokenReport({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), child, attemptId, token, now }: V2TokenReportDeps): Promise<V2TokenReportLoad> {
+export async function buildV2TokenReport({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), child, attemptId, token, now, allowCard }: V2TokenReportDeps): Promise<V2TokenReportLoad> {
   const stored = token ? await attemptStore.readAttempt(attemptId) : null;
   if (!stored || !verifyAttemptToken(token ?? "", stored.attempt.accessTokenHash)) return NOT_FOUND;
   const { attempt } = stored;
@@ -196,19 +202,37 @@ export async function buildV2TokenReport({ attemptStore, bankStore, readTopicTit
   if (attempt.parentId !== null) return { status: "saved" };
   if (now() >= Date.parse(attempt.startedAt) + V2_UNCLAIMED_RETENTION_DAYS * 86_400_000) return NOT_FOUND;
   const pins = [...attempt.ladderVersions].sort((a, b) => a.position - b.position);
-  const topicTitles = await readTopicTitles(titledSnapshotIds(attempt.result, pins));
-  return { status: "found", input: {
-    ...inputOf(stored, attempt.result, attempt.completedAt, { ...child, postal: null, timeZone: null }, topicTitles, false),
+  const baseline = titledSnapshotIds(attempt.result, pins);
+  const topicTitles = await readTopicTitles(baseline);
+  let evidence: ReportPreviewEvidence | undefined;
+  let findingsTitles: Record<string, string> = {};
+  try {
+    if (await allowCard?.()) {
+      const extra = titledSnapshotIds(attempt.result, pins, true).filter((id) => !baseline.includes(id));
+      const versions = pins.filter(({ levelId }) => stored.answers.some((answer) => answer.levelId === levelId));
+      const [read, extraTitles] = await Promise.all([
+        versions.length ? readLadderAtVersions(bankStore, versions) : null,
+        extra.length ? readTopicTitles(extra) : {},
+      ]);
+      if (!read && !stored.answers.length) evidence = [];
+      else if (read?.ok) evidence = [...reportQuestions(read, stored.answers)];
+      if (evidence) findingsTitles = extraTitles;
+    }
+  } catch {
+    // A preview evidence read must not prevent the parent from saving the finished test.
+  }
+  return { status: "found", ...(evidence && { evidence }), input: {
+    ...inputOf(stored, attempt.result, attempt.completedAt, { ...child, postal: null, timeZone: null }, { ...topicTitles, ...findingsTitles }, false),
     ...(attempt.result.status === "clear" && { higherLevelsComing: isCurrentPlacementRange(attempt.rules.liveLevels) }),
   } };
 }
 
-export async function loadV2TokenReport(admin: SupabaseClient<Database> | null, attemptId: string, token: string | null, child: V2TokenChildFacts): Promise<V2TokenReportLoad> {
+export async function loadV2TokenReport(admin: SupabaseClient<Database> | null, attemptId: string, token: string | null, child: V2TokenChildFacts, allowCard?: () => Promise<boolean>): Promise<V2TokenReportLoad> {
   if (!admin) return { status: "unavailable" };
   try {
     return await buildV2TokenReport({
       attemptStore: supabaseAssessmentV2Store(admin), bankStore: supabaseBankStore(admin),
-      readTopicTitles: supabaseTopicTitles(admin), attemptId, token, child, now: Date.now,
+      readTopicTitles: supabaseTopicTitles(admin), attemptId, token, child, now: Date.now, allowCard,
     });
   } catch (error) {
     console.error("[assessment v2] report preview failed", attemptId, error instanceof Error ? error.name : "unknown");

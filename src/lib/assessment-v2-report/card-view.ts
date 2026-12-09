@@ -1,11 +1,11 @@
 import type { AttemptV2Result } from "@/lib/assessment-v2-attempt/types";
 import { fillWording as fill, fixedWording as word, topicNames, type ReportState, type TopicName } from "@/lib/report-wording";
-import { NEXT_STEP_ANCHOR } from "@/lib/report-view";
+import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import { ladderPosition, levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { reportFindings, type ReportQuestion } from "./findings";
-import { goalMonthsOf, reportGradeLabel, type ReportPath } from "./path";
+import { goalMonthsOf, reportGradeLabel, reportPath, type ReportPath } from "./path";
 import type { ReportPlanning } from "./planning";
-import { floorPlacement, liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput } from "./view";
+import { floorPlacement, liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput, type V2ReportView } from "./view";
 
 interface ReportCardInput {
   attempt: Pick<V2ReportInput, "grade" | "levels" | "liveLevels" | "higherLevelsComing" | "topicTitles"> & { result: AttemptV2Result };
@@ -15,7 +15,7 @@ interface ReportCardInput {
   schoolGrade: string;
   subdivision?: string | null;
   dashboardHref: string;
-  planning: ReportPlanning;
+  planning?: ReportPlanning;
   questions: ReadonlyMap<string, ReportQuestion[]>;
   startPlanHref: string | null;
   callHref: string;
@@ -69,15 +69,17 @@ export function reportCardView(input: ReportCardInput) {
   const W = measured ? reportGradeLabel(measured) : "";
   const S = schoolGrade;
   const difference = measured ? (ladderPosition(measured) ?? grade) - grade : 0;
-  const path = planning.path;
+  const path = planning?.path ?? reportPath({
+    workingLevelName: measured ?? null, schoolGrade: grade, start: null, showProjection: false, topicsByLevel: new Map(),
+  });
   const goal = path.goal;
-  const enrolment = planning.enrolment;
+  const enrolment = planning?.enrolment;
   const starting = !clear && enrolment === "none";
   const enrolled = enrolment === "existing" || enrolment === "v2-book";
   const G = !clear && goal ? localizedGrade(goal.levelName, input.subdivision) : null;
   const catchUp = difference < 0 && G === S;
   const onMissingTopic = input.onMissingTopic ?? (() => {});
-  const start = planning.workbook1;
+  const start = planning?.workbook1 ?? null;
   const floorRecommendation = retainedFloorRecommendation(floor, result, start);
   const months = !starting ? null : floor && !floorRecommendation ? goalMonthsOf(path, start) : path.months;
   const floorCopy = floor && !floorRecommendation ? floorPlacement(floor, child, schoolGrade, result.status) : null;
@@ -159,7 +161,7 @@ export function reportCardView(input: ReportCardInput) {
       cause,
       causeDetail,
     },
-    reach: starting ? {
+    reach: starting && (start || topicCount > 0) ? {
       title: fill("reach.title", { child }),
       heading: topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
       goalLine: !G ? null : months === null
@@ -236,3 +238,18 @@ export function reportCardView(input: ReportCardInput) {
 }
 
 export type ReportCardView = NonNullable<ReturnType<typeof reportCardView>>;
+
+/** Only questions served to this completed attempt. No account, plan, links, or preview media. */
+export type ReportPreviewEvidence = readonly (readonly [topic: string, questions: ReportQuestion[]])[];
+
+export function reportPreviewCard(input: V2ReportInput, view: V2ReportView, evidence: ReportPreviewEvidence, subdivision: string) {
+  if (!Array.isArray(evidence) || !evidence.every((pair) => Array.isArray(pair) && typeof pair[0] === "string"
+      && Array.isArray(pair[1]) && pair[1].every((question) => question && typeof question.id === "string"
+        && typeof question.prompt === "string" && typeof question.wrote === "string" && typeof question.answer === "string"
+        && typeof question.right === "boolean" && (question.note === null || typeof question.note === "string")))) return null;
+  return reportCardView({
+    attempt: input, childName: view.childName, regionLabel: view.regionLabel, dateLabel: view.dateLabel,
+    schoolGrade: input.schoolGrade ?? schoolGradeLabel(input.grade, subdivision), subdivision,
+    questions: new Map(evidence), startPlanHref: null, callHref: "", dashboardHref: "",
+  });
+}

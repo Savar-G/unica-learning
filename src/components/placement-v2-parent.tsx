@@ -13,6 +13,8 @@ import { goalOptionLabel, goalQuestionText, parentEyebrow } from "@/lib/assessme
 import { REGION_COUNTRIES, type ClaimChildChoice, type RegionCountry } from "@/lib/assessment-v2-attempt/types";
 import { channelOf, placementFunnel } from "@/lib/assessment-v2-attempt/funnel";
 import { DeskTop, EndScreen, Eyebrow, focusOnShow } from "@/components/placement-v2-desk";
+import { ReportCardLayout } from "@/components/report-v2-card-layout";
+import { reportPreviewCard, type ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import { V2ReportCard, V2ReportReady } from "@/components/report-v2";
 
 import { EmailCodeForm } from "@/components/email-code-form";
@@ -86,7 +88,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reportSaved, setReportSaved] = useState(false);
-  const [report, setReport] = useState<{ view: V2ReportView | null; fields: ClaimFields } | null>(null);
+  const [report, setReport] = useState<{ view: V2ReportView | null; card?: ReportCardView | null; fields: ClaimFields } | null>(null);
   const [saveStep, setSaveStep] = useState<SaveStep>({ kind: "sign-in" });
   const [parentName, setParentName] = useState("");
   const [verified, setVerified] = useState<ReportAccount | null>(null);
@@ -121,7 +123,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
       setError(done.message);
     } else if (done.error === "saved_child_unavailable") {
       // The report and the banner name the child being removed: neither stays on screen, only the account link.
-      setReport((shown) => shown && { ...shown, view: null });
+      setReport((shown) => shown && { ...shown, view: null, card: null });
       setSaveStep({ kind: "saved-removed" });
       setError(done.message);
     } else if (done.error === "child_not_found" || done.error === "child_unavailable") {
@@ -163,52 +165,57 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
       setError(result.message ?? REPORT_READ_FAILED);
       return;
     }
-    setReport({ view: v2ReportView({ ...result.body.input, childName }), fields });
+    const input = { ...result.body.input, childName };
+    const view = v2ReportView(input);
+    const card = result.body.evidence ? reportPreviewCard(input, view, result.body.evidence, subdivision) : null;
+    setReport({ view, card, fields });
     if (current) await claim(fields, current);
     else setSaving(false);
   };
 
   if (report) {
+    const claimControls = (
+      <div className="pv2-report-claim">
+        {error && <p className="pv2-error" role="alert">{error}</p>}
+        {saving ? <p role="status">Saving the report…</p> : (
+          saveStep.kind === "sign-in" ? (
+            <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount requireValidEmail onCodeRequested={() => emailEntered("code")}
+              intro="Enter your email. We will send you a code to save this report."
+              onVerified={(confirmed) => { setVerified(confirmed); void claim(report.fields, confirmed); }} />
+          ) : saveStep.kind === "sign-in-again" ? (
+            <button className="pv2-btn" type="button" onClick={() => { setError(null); setSaveStep({ kind: "sign-in" }); }}>Sign in</button>
+          ) : saveStep.kind === "parent-name" ? (
+            <form className="pv2-parent-form" onSubmit={(e) => { e.preventDefault(); void claim(report.fields, saveStep.account, { parentName }); }}>
+              <div className="pv2-field">
+                <label className="pv2-label" htmlFor={`${id}-parent`}>Your name</label>
+                <input id={`${id}-parent`} className="pv2-input" ref={focusOnShow} autoComplete="name" value={parentName} maxLength={120} onChange={(e) => setParentName(e.target.value)} />
+              </div>
+              <button className="pv2-btn" disabled={parentName.trim().length < 2}>Save the report →</button>
+            </form>
+          ) : saveStep.kind === "choose-child" ? (
+            <ChildChoiceForm id={id} choices={saveStep.children} selected={saveStep.selected} full={saveStep.full}
+              onSelect={(selected) => setSaveStep({ ...saveStep, selected })}
+              onSave={(child) => void claim(report.fields, saveStep.account, { child })} />
+          ) : saveStep.kind === "saved-elsewhere" ? (
+            <div className="pv2-parent-form" role="status">
+              <p>This report was already saved for {saveStep.name}.</p>
+              <Link className="pv2-btn" href={reportPathOf(attempt.attemptId)}>Open {possessive(saveStep.name)} report →</Link>
+            </div>
+          ) : saveStep.kind === "saved-removed" ? (
+            <Link className="pv2-btn" href="/account">Go to your account →</Link>
+          ) : saveStep.kind === "retry" ? (
+            <button className="pv2-btn" type="button" onClick={() => void claim(report.fields, saveStep.account, saveStep.options)}>Try again →</button>
+          ) : null
+        )}
+      </div>
+    );
     return (
       <>
         <DeskTop />
         <main className="pv2-desk-main pv2-report-main">
           {report.view && <V2ReportReady childName={report.view.childName} />}
-          <section className="pv2-parent-card" aria-labelledby={`${id}-save`}>
-            <h2 id={`${id}-save`} className="pv2-parent-h2">Save this report</h2>
-            {error && <p className="pv2-error" role="alert">{error}</p>}
-            {saving ? <p role="status">Saving the report…</p> : (
-              saveStep.kind === "sign-in" ? (
-                <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount requireValidEmail onCodeRequested={() => emailEntered("code")}
-                  intro="Enter your email. We will send you a code to save this report."
-                  onVerified={(confirmed) => { setVerified(confirmed); void claim(report.fields, confirmed); }} />
-              ) : saveStep.kind === "sign-in-again" ? (
-                <button className="pv2-btn" type="button" onClick={() => { setError(null); setSaveStep({ kind: "sign-in" }); }}>Sign in</button>
-              ) : saveStep.kind === "parent-name" ? (
-                <form className="pv2-parent-form" onSubmit={(e) => { e.preventDefault(); void claim(report.fields, saveStep.account, { parentName }); }}>
-                  <div className="pv2-field">
-                    <label className="pv2-label" htmlFor={`${id}-parent`}>Your name</label>
-                    <input id={`${id}-parent`} className="pv2-input" autoComplete="name" value={parentName} maxLength={120} onChange={(e) => setParentName(e.target.value)} />
-                  </div>
-                  <button className="pv2-btn" disabled={parentName.trim().length < 2}>Save the report →</button>
-                </form>
-              ) : saveStep.kind === "choose-child" ? (
-                <ChildChoiceForm id={id} choices={saveStep.children} selected={saveStep.selected} full={saveStep.full}
-                  onSelect={(selected) => setSaveStep({ ...saveStep, selected })}
-                  onSave={(child) => void claim(report.fields, saveStep.account, { child })} />
-              ) : saveStep.kind === "saved-elsewhere" ? (
-                <div className="pv2-parent-form" role="status">
-                  <p>This report was already saved for {saveStep.name}.</p>
-                  <Link className="pv2-btn" href={reportPathOf(attempt.attemptId)}>Open {possessive(saveStep.name)} report →</Link>
-                </div>
-              ) : saveStep.kind === "saved-removed" ? (
-                <Link className="pv2-btn" href="/account">Go to your account →</Link>
-              ) : saveStep.kind === "retry" ? (
-                <button className="pv2-btn" type="button" onClick={() => void claim(report.fields, saveStep.account, saveStep.options)}>Try again →</button>
-              ) : null
-            )}
-          </section>
-          {report.view && <V2ReportCard view={report.view} />}
+          {report.card ? <ReportCardLayout view={report.card} placementAction={claimControls} />
+            : <>{report.view && <V2ReportCard view={report.view} />}{claimControls}</>}
         </main>
       </>
     );

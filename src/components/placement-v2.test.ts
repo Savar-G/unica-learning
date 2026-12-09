@@ -1664,6 +1664,42 @@ describe("the parent after the test (UNI-345)", () => {
     expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
   });
 
+  it("shows verified native evidence with the dedicated save control and no owned actions", async () => {
+    await finishTest();
+    await toGoals();
+    const input = {
+      ...PREVIEW_INPUT, schoolGrade: "Grade 5", levels: [{ levelId: "l3", levelName: "3" }],
+      topicTitles: { "3-1": "Place value" },
+      result: { ...PREVIEW_INPUT.result, status: "placed", workingLevel: "l3", start: { levelId: "l3", topicId: "3-1" },
+        topicStates: [{ levelId: "l3", topicId: "3-1", state: "not-passed", verdict: false, answers: [false] }] },
+    };
+    previews.push(() => json({ status: "found", input, evidence: [["3-1", [
+      { id: "1", prompt: "What is the value of 5 in 352?", wrote: "5", answer: "50", right: false, note: null },
+    ]]] }));
+    claims.push(() => json({ error: "parent_name_required" }, 409));
+    await goalAnswers();
+
+    const card = host.querySelector("article.report-v2-card");
+    expect(card?.textContent).toContain("Grade 3 work, where Asha starts");
+    expect(card?.textContent).toContain("Asha is in Grade 5 at school.");
+    expect(card?.textContent).toContain("What is the value of 5 in 352?");
+    expect(card?.querySelector('[data-report-open="full-results"]')?.textContent).toContain("50");
+    expect(card?.textContent).not.toContain("Save this report");
+    expect(card?.querySelector('.report-v2-placement input[autocomplete="name"]')).not.toBeNull();
+    expect(card?.querySelector('[data-report-section="reach"]')).toBeNull();
+    expect(card?.querySelectorAll("a, img, [data-report-section=next], [data-report-section=included], .report-v2-print-menu")).toHaveLength(0);
+    expect(previewCalls()[0]).toMatchObject({ body: { region: profile.region }, auth: `Bearer ${TOKEN}` });
+    expect(tracked.mock.calls.some(([event]) => event.startsWith("report_"))).toBe(false);
+
+    await type(host.querySelector<HTMLInputElement>('input[autocomplete="name"]')!, "Test Parent");
+    claims.push(() => json({ error: "store_failed", message: "Try again." }, 503));
+    await click("Save the report →");
+    expect(host.querySelector("article.report-v2-card")).not.toBeNull();
+    await click("Try again →");
+    expect(claimCalls().at(-1)?.body).toEqual({ ...profile, ...account, parentName: "Test Parent" });
+    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+  });
+
   it("asks for the parent's name only after a new account verifies its code", async () => {
     await finishTest();
     await toGoals();
@@ -1716,11 +1752,12 @@ describe("the parent after the test (UNI-345)", () => {
     expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
   });
 
-  it("names no child when the report was saved for a child being removed, and links to the account", async () => {
+  it.each([false, true])("hides a removed child's report and links to the account (redesigned=%s)", async (redesigned) => {
     await finishTest();
     await toGoals();
     const message = "This report was saved for a child who is being removed from your account, so it cannot be opened.";
     claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
+    if (redesigned) previews.push(() => json({ status: "found", input: PREVIEW_INPUT, evidence: [] }));
     await goalAnswers();
     expect(banner()).toContain("Asha's report is below.");
     expect(text()).toContain("Math placement");
@@ -1731,6 +1768,7 @@ describe("the parent after the test (UNI-345)", () => {
     await click("Save the report →");
     expect(alertShown()).toBe(message);
     expect(banner()).toBeNull();
+    expect(host.querySelector("article")).toBeNull();
     expect(text()).not.toContain("Asha");
     expect(text()).not.toContain("Kai");
     expect(host.querySelector<HTMLAnchorElement>('a[href="/account"]')?.textContent).toBe("Go to your account →");
@@ -1769,7 +1807,9 @@ describe("the parent after the test (UNI-345)", () => {
     await finishTest();
     await toGoals();
     claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
+    previews.push(() => json({ status: "found", input: PREVIEW_INPUT, evidence: [] }));
     await goalAnswers();
+    expect(host.querySelector(".report-v2-placement [role=radiogroup]")).not.toBeNull();
     expect(text()).toContain("Which child is this report for?");
     expect(childChoices().map((label) => label.textContent?.trim())).toEqual([
       "aShA, Grade 5, added September 8, 2026", "Asha, Grade 5, added October 11, 2026",

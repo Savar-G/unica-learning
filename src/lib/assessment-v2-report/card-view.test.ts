@@ -5,8 +5,9 @@ import { REPORT_OPENERS, REPORT_SECTIONS } from "@/lib/report-reading";
 import { describe, expect, it, vi } from "vitest";
 import { reportCardView, schoolGradeLabel } from "./card-view";
 import { reportQuestions } from "./findings";
+import type { ReportPlanning } from "./planning";
 
-function testData(): Parameters<typeof reportCardView>[0] {
+function testData(): Parameters<typeof reportCardView>[0] & { planning: ReportPlanning } {
   const start = { code: "6-4", title: "Adding unlike fractions", levelId: "six", levelName: "6", index: 4, total: 20 };
   return {
     childName: "Sam", schoolGrade: "Grade 6", regionLabel: "British Columbia", dateLabel: "December 5, 2026",

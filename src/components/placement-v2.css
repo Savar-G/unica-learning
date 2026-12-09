@@ -415,3 +415,12 @@
 /* UNI-345: the account's address on the parent card, and the report shown in place under the banner. */
 .pv2-account-note { margin: 4px 0 0; font-size: 13.5px; color: var(--ink-2); }
 .pv2-report-main { display: block; width: 100%; max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+
+.pv2-report-main:has(> .report-v2-card) { max-width: 71rem; }
+.pv2-report-claim { margin-block-start: 1rem; }
+.report-v2-placement > .pv2-report-claim {
+  margin: 0 clamp(1.2rem, 4vw, 2.4rem) clamp(1.2rem, 4vw, 2.4rem);
+  padding-block-start: 1rem;
+  border-top: 1px solid var(--line);
+}
+.pv2-report-claim .pv2-parent-form { max-width: 30rem; }

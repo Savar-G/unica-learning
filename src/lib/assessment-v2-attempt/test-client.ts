@@ -3,6 +3,7 @@
 // retried automatically: a failure goes back to the screen. No server imports: safe for the browser and for tests.
 import type { PlacementStatus } from "@/lib/assessment-v2";
 import type { ChildGoals } from "@/lib/child-goals";
+import type { ReportPreviewEvidence } from "@/lib/assessment-v2-report/card-view";
 import type { V2PreviewInput } from "@/lib/assessment-v2-report/view";
 import type { ClaimV2ErrorCode } from "./claim";
 import type { FactsStepV2View } from "./facts-step";
@@ -143,9 +144,16 @@ export const claimBodyOf = ({ firstName, region, goals }: ClaimFields) => ({ fir
 
 export interface ReportAccount { parentId: string; email: string }
 
+type ReportPreviewReply = { status: "found"; input: V2PreviewInput; evidence?: ReportPreviewEvidence };
+
+function isPreviewReply(body: object): body is ReportPreviewReply {
+  if (!("status" in body) || body.status !== "found" || !("input" in body) || !body.input || typeof body.input !== "object") return false;
+  return "result" in body.input && !!body.input.result && Array.isArray((body.input as Partial<V2PreviewInput>).levels);
+}
+
 /** The preview sends only the region (D-348): the device keeps the first name and adds it when it renders the view. */
 export const previewReport = (ref: AttemptRef, region: Region) =>
-  request<{ status: "found"; input: V2PreviewInput }>(`${attemptUrl(ref.attemptId)}/report`, { method: "POST", body: { region }, token: ref.token });
+  request<ReportPreviewReply>(`${attemptUrl(ref.attemptId)}/report`, { method: "POST", body: { region }, token: ref.token, isBody: isPreviewReply });
 
 export type ReportChildSelection = { existingChildId: string } | { createNewChild: true };
 
