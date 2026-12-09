@@ -33,6 +33,7 @@ import { fractionMultiply } from "./fraction-multiply";
 import { fractionProductMix } from "./fraction-product-mix";
 import { signedExpression } from "./signed-expression";
 import { linearInequality } from "./linear-inequality";
+import { inequalityGreatestInteger } from "./inequality-greatest-integer";
 import { combineRadicals } from "./combine-radicals";
 import { inequalityIntersection } from "./inequality-intersection";
 import { solidDistance } from "./solid-distance";
@@ -203,6 +204,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   squareTerm,
   combineRadicals,
   linearInequality,
+  inequalityGreatestInteger,
   inequalityIntersection,
   solidDistance,
   rightTriangle,
