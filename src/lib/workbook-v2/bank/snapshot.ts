@@ -42,7 +42,15 @@ export interface SnapshotSide { instruction: string; template: PageTemplate; row
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
 /** A group of topics in a row: from the topic after the key topic of the group before, to its own key topic (a number from 1). */
 export interface SnapshotGroup { keyTopic: number }
-export interface SnapshotSheet { id: string; topic: SnapshotTopic; firstPage: number; front: SnapshotSide; back: SnapshotSide }
+export interface SupplementalFace { id: string; side: SnapshotSide }
+export interface SnapshotSheet {
+  id: string;
+  topic: SnapshotTopic;
+  firstPage: number;
+  front: SnapshotSide;
+  back: SnapshotSide;
+  supplementalFaces?: readonly SupplementalFace[];
+}
 /** `stories` holds the word problems that story rows name, or null for a snapshot with none. */
 export interface Snapshot { id: string; level: { id: string; name: string; groups?: readonly SnapshotGroup[] }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
 
@@ -67,7 +75,6 @@ const LEVEL_LABEL = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])$/;
 const TOPIC_CODE = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])-[1-9]\d?$/;
 /** The longest topic code: a level name of 8 characters, a dash and a two-digit place. */
 export const TOPIC_CODE_LENGTH = 12;
-const SIDES: readonly Side[] = ["front", "back"];
 const sheetPlace = (id: string) => `Sheet "${id}"`;
 
 /** How a problem names an entry of a list: by its id when that is readable, else by its place in the list. */
@@ -260,6 +267,50 @@ function readNote(r: FieldReader, place: string, raw: unknown): SnapshotNote | n
   return text === null || afterRow === null || pair === null || (pair && afterRow !== undefined) ? null : { text, ...(afterRow !== undefined && { afterRow }), ...(pair && { pair }) };
 }
 
+/**
+ * Supplemental print faces are stored inside the owner's front-side JSON, which is preserved by the freeze.
+ * They are separate from either regular face and are not new members of the topic.
+ */
+const MAX_SUPPLEMENTAL_FACES = 4;
+
+function readSupplementalFaces(r: FieldReader, place: string, front: Fields, libraries: Libraries): SupplementalFace[] {
+  const list = r.list(place, front, "supplementalFaces");
+  if (list.length > MAX_SUPPLEMENTAL_FACES) {
+    r.problem(place, `a sheet may have up to ${MAX_SUPPLEMENTAL_FACES} supplemental faces`);
+    return [];
+  }
+  const faces = list.flatMap((value, i): SupplementalFace[] => {
+    const index = `${place}, supplemental face ${i + 1}`;
+    if (!isRecord(value)) {
+      r.problem(index, "this must be an object");
+      return [];
+    }
+    const { id, ...face } = value;
+    const name = r.id(index, { id });
+    const at = name ? `${place}, supplemental face "${name}"` : index;
+    if (name === "front" || name === "back") r.problem(at, "front and back name the regular faces");
+    const frontReader = new FieldReader();
+    const backReader = new FieldReader();
+    const a = readSide(frontReader, at, "front", face, libraries);
+    const b = readSide(backReader, at, "back", face, libraries);
+    const fromFront = new Map(frontReader.problems.map((line) => [line.slice(at.length + ", front side".length), line]));
+    const fromBack = new Map(backReader.problems.map((line) => [line.slice(at.length + ", back side".length), line]));
+    for (const [reason, line] of fromFront) r.problems.push(fromBack.has(reason) ? at + reason : line);
+    for (const [reason, line] of fromBack) if (!fromFront.has(reason)) r.problems.push(line);
+    if (a?.rows.some((row) => row.shape.id === STORY_SHAPE_ID)) {
+      r.problem(at, "a supplemental face must use arithmetic rows. Word problems belong on regular faces");
+    }
+    return name && a && b ? [{ id: name, side: a }] : [];
+  });
+  r.unique("supplemental face id", faces.map((face) => face.id), place);
+  return faces;
+}
+
+/** A render-only sheet that previews a supplemental face in each possible physical margin. */
+export function supplementalPreviewSheet({ id, topic, firstPage }: SnapshotSheet, face: SupplementalFace): SnapshotSheet {
+  return { id: `${id}.supplemental.${face.id}`, topic, firstPage, front: face.side, back: face.side };
+}
+
 type ReadSheet = Omit<SnapshotSheet, "topic">;
 
 function readSheet(r: FieldReader, raw: unknown, index: number, libraries: Libraries): ReadSheet | null {
@@ -270,9 +321,17 @@ function readSheet(r: FieldReader, raw: unknown, index: number, libraries: Libra
   const firstPage = r.count(place, fields, "firstPage");
   if (firstPage !== null && firstPage % 2 === 0) r.problem(place, "firstPage must be odd, because the front of a sheet is a right-hand page");
   if (firstPage !== null && !Number.isSafeInteger(firstPage + 1)) r.problem(place, "firstPage leaves no page number for the back");
-  const [front, back] = SIDES.map((side) => readSide(r, place, side, fields[side], libraries));
-  r.unique("row id", [...(front?.rows ?? []), ...(back?.rows ?? [])].map((row) => row.id), place);
-  return id !== null && firstPage !== null && front && back ? { id, firstPage, front, back } : null;
+  const rawFront = fields.front;
+  const hasSupplemental = isRecord(rawFront) && Object.hasOwn(rawFront, "supplementalFaces");
+  const supplementalFaces = hasSupplemental ? readSupplementalFaces(r, place, rawFront, libraries) : undefined;
+  const regularFront = hasSupplemental ? Object.fromEntries(Object.entries(rawFront).filter(([key]) => key !== "supplementalFaces")) : rawFront;
+  const front = readSide(r, place, "front", regularFront, libraries);
+  const back = readSide(r, place, "back", fields.back, libraries);
+  const rows = [...(front?.rows ?? []), ...(back?.rows ?? []), ...(supplementalFaces ?? []).flatMap((face) => face.side.rows)];
+  r.unique("row id", rows.map((row) => row.id), place);
+  return id !== null && firstPage !== null && front && back
+    ? { id, firstPage, front, back, ...(supplementalFaces ? { supplementalFaces } : {}) }
+    : null;
 }
 
 type ReadTopic = SnapshotTopic & { sheets: string[] };

@@ -73,12 +73,13 @@ export function supabaseRenderCache(db: SupabaseClient<Database>): RenderCache {
   };
 }
 
-export interface DrawnPage { seed: ReviewSeed; side: Side; url: string; bytes: number }
+export interface DrawnPage { seed: ReviewSeed; side: Side; faceId?: string; url: string; bytes: number }
 
 /** What the review shows of the pages, and how long each step took (in whole milliseconds). */
 export interface DrawnReview {
   cache: "hit" | "miss" | "none";
   pages: DrawnPage[];
+  supplementalFaceIds?: readonly string[];
   /** Why the pages could not be drawn, in plain words; the seeds that did not plan say so in the plan. */
   problem: string | null;
   ms: { cache: number; render: number; store: number; sign: number };
@@ -86,7 +87,9 @@ export interface DrawnReview {
 
 /** True when every page of the sheet (both sides of each seed) was drawn and has a link: only then is Approve offered. */
 export const allPagesShown = (drawn: DrawnReview): boolean =>
-  drawn.problem === null && REVIEW_SEEDS.every((seed) => REVIEW_SIDES.every((side) => drawn.pages.some((p) => p.seed === seed && p.side === side && p.url !== "")));
+  drawn.problem === null && [undefined, ...(drawn.supplementalFaceIds ?? [])].every((faceId) =>
+    REVIEW_SEEDS.every((seed) => REVIEW_SIDES.every((side) =>
+      drawn.pages.some((p) => p.seed === seed && p.side === side && p.faceId === faceId && Boolean(p.url)))));
 
 /** The reason a step of the cache or the renderer failed, in plain words. */
 const why = (error: unknown): string => (error instanceof RenderError || error instanceof Error ? error.message : String(error));
@@ -101,6 +104,7 @@ export async function drawReview(plan: ReviewPlan, cache: RenderCache, renderer:
   const key = plan.renderKey;
   if (!key) return { cache: "none", pages: [], problem: null, ms };
   const files = planFiles(plan);
+  const supplementalFaceIds = [...new Set(files.flatMap(({ faceId }) => faceId ? [faceId] : []))];
   const step = async <T>(part: keyof typeof ms, work: () => Promise<T>): Promise<T> => {
     const start = now();
     try { return await work(); } finally { ms[part] += now() - start; }
@@ -111,7 +115,7 @@ export async function drawReview(plan: ReviewPlan, cache: RenderCache, renderer:
     state = "hit";
     if (files.some((f) => !stored.has(f.name))) {
       state = "miss";
-      const pages = plan.seeds.flatMap((s) => (s.ok ? s.pages : []));
+      const pages = plan.seeds.flatMap((s) => (s.ok ? [...s.pages, ...(s.supplemental ?? []).flatMap((f) => f.pages)] : []));
       // A renderer that cannot open (no Typst on this computer) or draw: the page says so and keeps working.
       const images = await step("render", async () => (await renderer()).images(pages));
       if (images.length !== files.length) return { cache: "miss", pages: [], problem: `The renderer drew ${images.length} pages for ${files.length}.`, ms };
@@ -119,7 +123,7 @@ export async function drawReview(plan: ReviewPlan, cache: RenderCache, renderer:
       files.forEach((f, i) => stored.set(f.name, images[i].length));
     }
     const links = await step("sign", () => cache.links(key, files.map((f) => f.name)));
-    return { cache: state, pages: files.map((f, i) => ({ seed: f.seed, side: f.side, url: links[i], bytes: stored.get(f.name) ?? 0 })), problem: null, ms };
+    return { cache: state, pages: files.map((f, i) => ({ seed: f.seed, side: f.side, ...(f.faceId && { faceId: f.faceId }), url: links[i], bytes: stored.get(f.name) ?? 0 })), ...(supplementalFaceIds.length && { supplementalFaceIds }), problem: null, ms };
   } catch (error) {
     return { cache: state, pages: [], problem: `The pages could not be drawn here: ${why(error)}`, ms };
   }
