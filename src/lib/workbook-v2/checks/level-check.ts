@@ -3,7 +3,7 @@
 // place that the planner gives it, and only the first page of a day has a time log; in a whole planned book the sheets are in the order of the snapshot with repeats first, and
 // each day has the pages a day set for this book (product spec 7.2), except a short last day of a book that ends its
 // level. The order is the place of a sheet in the snapshot: no level is named or compared.
-import { volumeSchedule } from "../assemble/physical-schedule";
+import { explicitDayPlanProblem, volumeSchedule } from "../assemble/physical-schedule";
 import { dayLengths, endsSnapshot, isWholeDay } from "../assemble/plan-book";
 import { PRINT_RULES, tokenText, type BookItem, type PageModel, type Rect, type RegionRole, type Side } from "../contract";
 import type { SnapshotNote } from "../bank/snapshot";
@@ -20,7 +20,7 @@ import { near } from "./rects";
 const SIDES: readonly Side[] = ["front", "back"];
 const timeLogOf = (page: PageModel) => page.captures.find((c) => c.kind === "time-log");
 
-type LevelInput = Pick<BookCheckData, "snapshot" | "sheets" | "pages" | "items"> & BookCheckOptions;
+type LevelInput = Pick<BookCheckData, "snapshot" | "sheets" | "pages" | "items" | "dayPlan"> & BookCheckOptions;
 
 /** What the level check finds wrong with a book. */
 export function checkLevel(input: LevelInput): BookFinding[] {
@@ -72,6 +72,13 @@ export function checkLevel(input: LevelInput): BookFinding[] {
 
   if (!Number.isSafeInteger(pagesPerDay) || pagesPerDay < 2) {
     tell("pages-a-day", BOOK_PLACE, `pages a day must be a whole number, 2 or more, and it is ${pagesPerDay}`);
+    return found;
+  }
+  if (input.dayPlan !== undefined) {
+    const problem = input.book === "whole" && input.volume !== undefined
+      ? "an explicit day plan belongs to one book and cannot be used with a split volume"
+      : explicitDayPlanProblem(input.dayPlan, sheets.map((s) => s.startsDay));
+    if (problem) tell("pages-a-day", BOOK_PLACE, problem);
     return found;
   }
   sheets.forEach((one, k) => { if (k === 0 && !one.startsDay) tell("pages-a-day", placeAt(k), "the first sheet of the book must start a day"); });

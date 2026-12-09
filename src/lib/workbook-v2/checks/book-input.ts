@@ -1,6 +1,6 @@
 // What the three checks of each book read: the snapshot of the child's level, the sheets of the book in printed order, the
 // child's history, the items and page models, and what the typesetter drew. All of it is data; nothing is read again.
-import type { Volume } from "../assemble/physical-schedule";
+import type { DayPlan, Volume } from "../assemble/physical-schedule";
 import type { Snapshot, SnapshotSheet } from "../bank/snapshot";
 import type { BookHistory } from "../build/book-history";
 import type { BookItem, PageModel } from "../contract";
@@ -29,6 +29,7 @@ export const pagesPerDayOf = (options: BookCheckOptions): number | undefined => 
 export interface BookCheckData {
   snapshot: Snapshot;
   sheets: readonly CheckedSheet[];
+  dayPlan?: DayPlan;
   history: BookHistory | null;
   items: readonly BookItem[];
   pages: readonly PageModel[];

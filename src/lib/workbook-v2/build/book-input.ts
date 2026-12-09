@@ -1,5 +1,6 @@
 // Reads what a book is made for: the child, the sheets and the QR text of each page. All of it comes from the caller;
 // the engine makes no id, no token and no date of its own.
+import { explicitDayPlanProblem, type DayPlan } from "../assemble/physical-schedule";
 import { FieldReader } from "../bank/fields";
 import type { Snapshot, SnapshotSheet } from "../bank/snapshot";
 import type { Side } from "../contract";
@@ -14,7 +15,7 @@ export interface BookSheet { sheet: SnapshotSheet; attempt: number; qr: Record<S
  * `stories` is the theme and the region of the word problems, or null for a snapshot with none. `history` is what the child
  * met in earlier books, or null when the request has none.
  */
-export interface BookRequest { bookId: string; childId: string; sheets: BookSheet[]; stories: StoryChoice | null; history: BookHistory | null }
+export interface BookRequest { bookId: string; childId: string; sheets: BookSheet[]; dayPlan?: DayPlan; stories: StoryChoice | null; history: BookHistory | null }
 
 /** The published identity of a plain book request and its snapshot. */
 export const bookInputHash = (snapshot: string, book: unknown): string => sha256(canonicalJson({ snapshot, book }));
@@ -57,7 +58,7 @@ function readStoryChoice(r: FieldReader, fields: Record<string, unknown>, { stor
 export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest | string[] {
   const r = new FieldReader();
   const place = "The book";
-  const fields = r.object(place, raw, ["bookId", "childId", "sheets"], ["region", "scenario", "history"]);
+  const fields = r.object(place, raw, ["bookId", "childId", "sheets"], ["region", "scenario", "history", "dayPlan"]);
   if (!fields) return r.problems;
   const history = Object.hasOwn(fields, "history") ? readHistory(r, fields.history) : null;
   const stories = readStoryChoice(r, fields, snapshot);
@@ -68,5 +69,12 @@ export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest |
   r.unique("sheet and attempt", sheets.map((s) => `${s.sheet.id}, attempt ${s.attempt}`), place);
   // Two pages with one QR text would send the scan of one page to the answers of the other.
   r.unique("QR text", sheets.flatMap((s) => [s.qr.front, s.qr.back]), place);
-  return r.problems.length === 0 && isName(bookId) && isName(childId) ? { bookId, childId, sheets, stories, history } : r.problems;
+  const { dayPlan } = fields;
+  if (Object.hasOwn(fields, "dayPlan")) {
+    const problem = explicitDayPlanProblem(dayPlan, sheets.map((s) => s.startsDay));
+    if (problem) r.problem(place, problem);
+  }
+  return r.problems.length === 0 && isName(bookId) && isName(childId)
+    ? { bookId, childId, sheets, stories, history, ...(dayPlan === undefined ? {} : { dayPlan: dayPlan as DayPlan }) }
+    : r.problems;
 }

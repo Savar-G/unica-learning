@@ -1,4 +1,4 @@
-import { volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
+import { explicitDayPlanProblem, volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
 // What a v2 book job is asked for, checked before anything is written, and the allocation it saves before the build: the
 // workbook id, a QR token for each page and the time, with the engine's input hash. The engine makes no id, token or date;
 // this adapter does, from the clock and random source the job is given.
@@ -51,6 +51,7 @@ export function bookInput(request: PublishRequest, workbookId: string, qrTokens:
   return {
     bookId: workbookId, childId: request.childId,
     sheets: request.sheets.map((s, i) => ({ sheetId: s.sheetId, attempt: s.attempt, startsDay: s.startsDay, qr: { front: pageLink(qrTokens[2 * i]), back: pageLink(qrTokens[2 * i + 1]) } })),
+    ...(request.dayPlan === undefined ? {} : { dayPlan: [...request.dayPlan] }),
     ...(region === undefined ? {} : { region }),
     ...(request.scenario === undefined ? {} : { scenario: request.scenario }),
     ...(history === undefined ? {} : { history }),
@@ -78,7 +79,13 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false): 
   }
   const pagesPerDay = pagesPerDayOf(r);
   if (!isWhole(pagesPerDay, 2, MOST_PAGES_A_DAY)) return `pages a day is a whole number from 2 to ${MOST_PAGES_A_DAY}, and this book has ${pagesPerDay}`;
-  const lengths = dayLengths(r.sheets.map((s) => s.startsDay));
+  const starts = r.sheets.map((s) => s.startsDay);
+  if (r.dayPlan !== undefined) {
+    return r.volume !== undefined
+      ? "an explicit day plan belongs to one book and cannot be used with a split volume"
+      : explicitDayPlanProblem(r.dayPlan, starts);
+  }
+  const lengths = dayLengths(starts);
   if (r.volume !== undefined) {
     const expected = r.volume && volumeSchedule(pagesPerDay, r.volume)?.lengths;
     return expected && expected.length === lengths.length && expected.every((n, i) => n === lengths[i])

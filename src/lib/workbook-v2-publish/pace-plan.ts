@@ -163,12 +163,13 @@ const savedSheets = ({ book, days, reasons }: Allocation["allocation"]): Publish
 
 /**
  * The fixed request of a saved reservation, with the snapshot of its saved hash: its sheets, days, reasons, pages a day,
- * volume, region and scenario. A retry publishes this book whatever the child's scans, pace request or interests are now.
+ * the single-book day plan or volume, region and scenario. A retry publishes this book whatever the child's scans, pace request or interests are now.
  */
 export function savedRequest(active: Allocation, snapshot: unknown): PublishRequest {
   const { book, pagesPerDay, volume, regionFromFamily } = active.allocation;
   return {
     childId: active.childId, snapshot, requestKey: active.requestKey, sheets: savedSheets(active.allocation), pagesPerDay, volume,
+    ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }),
     // A family region is pinned by the allocation itself; any other region was the request's.
     ...(book.region !== undefined && !regionFromFamily ? { region: book.region } : {}),
     ...(book.scenario !== undefined ? { scenario: book.scenario } : {}),
