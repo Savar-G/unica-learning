@@ -68,7 +68,9 @@ vi.mock("@/lib/family-plan-offer-server", () => ({ loadFamilyPlanOffer: planOffe
 vi.mock("@/lib/first-pages-server", () => ({ firstPagesForReport: firstPages }));
 vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => state.dashboard }));
 vi.mock("@/lib/report-loading", () => ({ loadReportView: async () => state.report }));
-const { loadV2 } = vi.hoisted(() => ({ loadV2: vi.fn<(admin: unknown, parent: string, id: string) => Promise<import("@/lib/assessment-v2-report/server").V2ReportLoad>>(async () => ({ status: "not_found" })) }));
+const { loadV2 } = vi.hoisted(() => ({
+  loadV2: vi.fn<typeof import("@/lib/assessment-v2-report/server").loadV2ReportView>(async () => ({ status: "not_found" })),
+}));
 vi.mock("@/lib/assessment-v2-report/server", () => ({ loadV2ReportView: loadV2 }));
 const reportRushState = vi.hoisted(() => vi.fn<typeof import("@/lib/assessment-v2-report/rush-server").reportRushState>());
 vi.mock("@/lib/assessment-v2-report/rush-server", async (original) => ({
