@@ -11,6 +11,7 @@ import { graphInk } from "../layout/graph-ink";
 import { checkParts, checkWork } from "./answer-regions";
 import { needsLongPrompt } from "../layout/fraction-places";
 import { isAcross, ROWS_BOTTOM } from "../layout/beside-frame";
+import { WORKSHEET_MATH_ROW_BASELINE, worksheetMathBaseline } from "../layout/worksheet-math-ink";
 import { notationNumbers, notationText, readNotation } from "../notation";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
@@ -301,6 +302,9 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
       tell(`question ${item.number} must use the worksheet maths type and leave four points after its label`);
     }
     if (!answer || !near(right(question.rect) + 4, answer.x)) tell(`question ${item.number} must clear its answer column`);
+    if (answer && question.ink.some(mark => !near(worksheetMathBaseline(mark.rect), answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE))) {
+      tell(`question ${item.number} must keep its compact equation on one baseline`);
+    }
     return;
   }
   if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision)) tell(`question ${item.number}: ${problem}`);

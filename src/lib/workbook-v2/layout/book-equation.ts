@@ -1,5 +1,5 @@
 import type { BookItem, Rect } from "../contract";
-import { WORKSHEET_MATH_GAP, worksheetMathText, worksheetMathWidth } from "./worksheet-math-ink";
+import { WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetMathText, worksheetMathWidth } from "./worksheet-math-ink";
 import type { ItemPlace, TokenPlace } from "./template-types";
 
 type EquationItem = Pick<BookItem, "face" | "answer" | "number">;
@@ -44,7 +44,7 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   const start = lineStart(place, item);
   let left = start;
   const ink = words.map(word => {
-    const text = worksheetMathText(word, left, axis + 5);
+    const text = worksheetMathText(word, left, axis + WORKSHEET_MATH_ROW_BASELINE);
     left += text.rect.w + WORKSHEET_MATH_GAP;
     return text;
   });

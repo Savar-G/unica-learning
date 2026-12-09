@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
+import { checkPage } from "../checks/page-rules";
 import type { Answer, EquationFace, FaceToken } from "../contract";
+import { openRenderer } from "../render/typst";
 import { lcmPair } from "../shapes/lcm-pair";
 import { lcmThree } from "../shapes/lcm-three";
+import { skipTypstTests, testAssets } from "../testing/typst";
 import { PRINTED_ROLES } from "../type-roles";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 import { fitProblem } from "./template-fit";
@@ -14,12 +17,61 @@ const item = (text: string, number: number) => {
   return { face, answer, number };
 };
 
+function compactFactPlan() {
+  const side = (id: string, min: number, max: number) => ({
+    template: "book-facts-2x8",
+    instruction: "Multiply.",
+    rows: [{ id, shape: "fact.mul", items: 2, limits: { tables: [5], second: { min, max }, result: { min: 0, max: 100 }, order: "up" } }],
+  });
+  const plan = planBook({
+    snapshot: {
+      format: 1, id: "compact-facts", level: { id: "level-5", name: "5" },
+      topics: [{ id: "fact-topic", code: "5-1", title: "Multiplication facts", sheets: ["fact-sheet"] }],
+      sheets: [{ id: "fact-sheet", firstPage: 1, front: side("front-facts", 9, 10), back: side("back-facts", 7, 8) }],
+    },
+    book: { bookId: "fact-book", childId: "test-child", sheets: [{ sheetId: "fact-sheet", attempt: 1, qr: { front: "fact-front", back: "fact-back" } }] },
+  });
+  if (!plan.ok) throw new Error(plan.problems.join("\n"));
+  return { page: plan.pages[0], items: plan.items.filter(item => item.side === "front") };
+}
+
 describe("compact worksheet equations", () => {
   it.each([["book-facts-2x8", 16], ["book-lcm-1x8", 8]] as const)("registers %s for explicit use only", (id, count) => {
     const template = TEMPLATES.get(id);
     expect(template?.sides.front.places).toHaveLength(count);
     expect(template?.sides.back.places).toHaveLength(count);
     expect(LAYOUTS.has(id)).toBe(false);
+  });
+
+  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("prints four points after tracked labels and operands", async () => {
+    const { page, items } = compactFactPlan();
+    const renderer = await openRenderer(testAssets());
+    const { texts } = await renderer.report([page]);
+    for (const item of items) {
+      const regions = page.regions.filter(region => region.item === item.id);
+      const label = regions.find(region => region.role === "label")!;
+      const question = regions.find(region => region.role === "question")!;
+      const answer = regions.find(region => region.role === "answer")!;
+      const drawn = [label.ink[0], ...question.ink].map(mark => texts.find(text =>
+        mark.kind === "text" && text.text === mark.text && Math.abs(text.start.x - mark.rect.x) <= 0.01,
+      )!);
+      for (let i = 1; i < drawn.length; i++) {
+        expect(drawn[i].start.x - drawn[i - 1].end.x, `after ${drawn[i - 1].text}`).toBeCloseTo(4, 2);
+        expect(drawn[i].start.y).toBeCloseTo(drawn[1].start.y, 2);
+      }
+      expect(answer.rect.x - drawn[drawn.length - 1].end.x).toBeCloseTo(4, 2);
+    }
+  });
+
+  it("refuses a digit moved off the compact equation baseline within the question rectangle", () => {
+    const { page, items } = compactFactPlan();
+    expect(checkPage(page, items)).toEqual([]);
+    const question = page.regions.find(region => region.role === "question" && region.item === items[1].id)!;
+    const digit = question.ink.find(mark => mark.kind === "text" && mark.text === "10")!;
+    expect(digit).toBeDefined();
+    const shifted = { ...question, ink: question.ink.map(mark => mark === digit ? { ...mark, rect: { ...mark.rect, y: mark.rect.y - 1 } } : mark) };
+    const moved = { ...page, regions: page.regions.map(region => region === question ? shifted : region) };
+    expect(checkPage(moved, items)).toEqual(["Page 1: question 2 must keep its compact equation on one baseline."]);
   });
 
   it("admits full two- and three-number LCM prompts on a one-column sheet", () => {
