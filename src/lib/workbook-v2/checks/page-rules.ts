@@ -2,7 +2,7 @@
 // level check proves that each question stands in the place that its planned template gives it.
 import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isPracticeFacts, labelInset, isPrintable, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
-import { FRACTION_STORY_TEMPLATE } from "../layout/story-place";
+import { isFractionStoryTemplate } from "../layout/story-place";
 import { faceText, printProblems } from "./face-print";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
@@ -302,9 +302,9 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   if (item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }
-  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: page.template === FRACTION_STORY_TEMPLATE })) tell(`question ${item.number} ${problem}`);
+  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isFractionStoryTemplate(page.template), compactStory: page.template.startsWith("book-") })) tell(`question ${item.number} ${problem}`);
   const work = parts.get("work");
-  if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell, pairedDivision);
+  if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell, pairedDivision, item.face.kind === "story" && page.template.startsWith("book-"));
 }
 
 const QUESTION_ROLES: readonly RegionRole[] = ["slot", "label", "question", "answer", "reach", "work", "graph"];

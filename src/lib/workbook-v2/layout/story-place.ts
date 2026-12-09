@@ -9,6 +9,11 @@ const LABEL_SIZE = TYPE_ROLES[PRINTED_ROLES.number].size;
 
 /** Six characters allow a signed or mixed-number fraction with a two-digit component. */
 export const FRACTION_STORY_TEMPLATE = "fraction-stories-1x3";
+export const BOOK_STORY_TEMPLATE = "book-stories-1x3";
+export const BOOK_FRACTION_STORY_TEMPLATE = "book-fraction-stories-1x3";
+export const isFractionStoryTemplate = (id: string) => id === FRACTION_STORY_TEMPLATE || id === BOOK_FRACTION_STORY_TEMPLATE;
+export const COMPACT_STORY_FLOW = 54;
+export const COMPACT_STORY_WORK = 84;
 export const FRACTION_STORY_BOX = { w: 100.8, h: 42, reach: 8.4, unitGap: 9.6 };
 
 export function storyUnitRect(question: StoryPlace["question"], answer: StoryPlace["answer"], fraction: boolean): StoryPlace["unit"] {
@@ -29,23 +34,25 @@ const STORY_SIZE = TYPE_ROLES[PRINTED_ROLES.story].size;
  * column of answer areas.
  */
 export function storiesTemplate(id: string): PageTemplate<StoryPlace> {
-  const fraction = id === FRACTION_STORY_TEMPLATE;
+  const fraction = isFractionStoryTemplate(id);
+  const compact = id.startsWith("book-");
   const { w, h, reach: clearRight } = fraction ? FRACTION_STORY_BOX : STORY.answer;
   const place = (s: Side, i: number): StoryPlace => {
     const x = contentLeft(s);
     const y = STORIES.top + i * STORIES.pitch;
     const left = x + LABEL_WIDTH;
-    const flow = rect(left, y + STORY.top, x + CONTENT_WIDTH - left, STORY.flow.h);
+    const flow = rect(left, y + STORY.top, x + CONTENT_WIDTH - left, compact ? COMPACT_STORY_FLOW : STORY.flow.h);
     const { answer: A } = STORY;
     const answer = rect(x + A.x, flow.y + A.top, w, h);
     const clear = PRINT_RULES.reach;
-    const reach = rect(answer.x - clear.left, answer.y - A.above, w + clear.left + clearRight, h + A.above + clear.bottom);
-    const work = rect(left, flow.y + flow.h + STORY.gap, reach.x - 4 - left, PRINT_RULES.storyWork.h);
-    const question = rect(left, y, x + CONTENT_WIDTH - left, STORIES.h);
+    const reach = rect(answer.x - clear.left, answer.y - A.above, w + clear.left + clearRight, h + A.above + (compact ? 3.5 : clear.bottom));
+    const work = rect(left, flow.y + flow.h + STORY.gap, reach.x - 4 - left, compact ? COMPACT_STORY_WORK : PRINT_RULES.storyWork.h);
+    const height = compact ? Math.max(reach.y + reach.h, work.y + work.h) - y : STORIES.h;
+    const question = rect(left, y, x + CONTENT_WIDTH - left, height);
     // The letters of the first line of the text stand the ascender of its font below the top of the flow.
     const firstLine = flow.y + 1.005 * STORY_SIZE;
     return {
-      slot: rect(x, y, CONTENT_WIDTH, STORIES.h), label: onBaseline(x, firstLine, LABEL_WIDTH, STORY.label, LABEL_SIZE), flow, work,
+      slot: rect(x, y, CONTENT_WIDTH, height), label: onBaseline(x, firstLine, LABEL_WIDTH, STORY.label, LABEL_SIZE), flow, work,
       question, unit: storyUnitRect(question, answer, fraction),
       answer, reach,
     };

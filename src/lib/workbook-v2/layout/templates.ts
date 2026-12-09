@@ -14,7 +14,7 @@ import type { Needs } from "./template-needs";
 import { frame, onBaseline } from "./page-frame";
 import { openVariant, withExample } from "./variants";
 import { storyPlaces } from "./story-unit";
-import { FRACTION_STORY_TEMPLATE, storiesTemplate } from "./story-place";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, storiesTemplate } from "./story-place";
 import { besideFrame, ROWS_BOTTOM } from "./beside-frame";
 
 export { needsOf, type Needs } from "./template-needs";
@@ -517,7 +517,7 @@ const BASE: readonly PageTemplate[] = [
   brackets("brackets-1x4", 1, 4), brackets("brackets-1x3", 1, 3),
   divisionReview(), fieldsTemplate("places-2x2", 2), fieldsTemplate("places-2x3", 3),
   figuresTemplate("figures-1x4", 4),
-  storiesTemplate("stories-1x3"), storiesTemplate(FRACTION_STORY_TEMPLATE),
+  storiesTemplate("stories-1x3"), storiesTemplate(FRACTION_STORY_TEMPLATE), storiesTemplate(BOOK_STORY_TEMPLATE), storiesTemplate(BOOK_FRACTION_STORY_TEMPLATE),
 ];
 const baseTemplate = (id: string): PageTemplate => {
   const found = BASE.find((t) => t.id === id);

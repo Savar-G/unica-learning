@@ -1,4 +1,5 @@
-import { FRACTION_STORY_BOX, FRACTION_STORY_TEMPLATE } from "../layout/story-place";
+import { isDivisionReviewTemplate } from "../layout/division-continuations";
+import { COMPACT_STORY_WORK, FRACTION_STORY_BOX, isFractionStoryTemplate } from "../layout/story-place";
 import { DIVISION_REVIEW, PRINT_RULES, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
 import { tokenRole } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
@@ -17,7 +18,7 @@ type Tell = (problem: string) => void;
  * box: a word problem has its unit after the box, so its reach ends before the ink of the unit. `topClear` is the clear
  * space above it: the reach of a stack ends below its rule.
  */
-function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, rightClear: number = CLEAR.right, topClear: number = CLEAR.top, pairedDivision = false): void {
+function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, rightClear: number = CLEAR.right, topClear: number = CLEAR.top, pairedDivision = false, compactStory = false): void {
   const { rect } = answer;
   const dimensions = pairedDivision ? part.name === "quotient" ? DIVISION_REVIEW.quotient : DIVISION_REVIEW.remainder : null;
   const needed = dimensions?.w ?? Math.max(ANSWER.minWidth, part.value.length * ANSWER.perCharacter + ANSWER.extra);
@@ -30,7 +31,7 @@ function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolea
     [rect.x - reach.rect.x < left - EPSILON, "on the left of"],
     [right(reach.rect) - right(rect) < rightClear - EPSILON, "on the right of"],
     [rect.y - reach.rect.y < topClear - EPSILON, "above"],
-    [bottom(reach.rect) - bottom(rect) < CLEAR.bottom - EPSILON, "below"],
+    [bottom(reach.rect) - bottom(rect) < (compactStory ? 3.5 : CLEAR.bottom) - EPSILON, "below"],
   ];
   const [line, ...more] = answer.ink;
   const isOutline = line?.kind === "outline" && near(line.rect.x, rect.x) && near(line.rect.y, rect.y) && near(line.rect.w, rect.w) && near(line.rect.h, rect.h) && line.width === ANSWER.outline && line.radius === ANSWER.radius;
@@ -56,12 +57,12 @@ function checkInLine(answer: Region, question: Region, notation: boolean, tell: 
 }
 
 /** The work area of a stack is beside it and of a fixed size. The one of a bracket is below all digits, with room for each line of work. */
-export function checkWork(work: Region, { face, answer }: BookItem, question: Region, areas: ReadonlyMap<string, Area>, qr: Rect | undefined, tell: Tell, pairedDivision: boolean): void {
+export function checkWork(work: Region, { face, answer }: BookItem, question: Region, areas: ReadonlyMap<string, Area>, qr: Rect | undefined, tell: Tell, pairedDivision: boolean, compactStory = false): void {
   const { rect } = work;
   if (face.kind === "column" || face.kind === "story") {
     // The work of a stack in a row that runs beside the QR code below the bottom of the rows is cut at its edge (beside-frame.ts).
     const cutAtQr = face.kind === "column" && qr !== undefined && bottom(rect) > ROWS_BOTTOM + EPSILON && (near(right(rect), qr.x) || near(rect.x, right(qr)));
-    const least = face.kind === "column" ? { ...PRINT_RULES.stackWork, ...(cutAtQr ? { w: PRINT_RULES.stackWork.besideQr } : {}) } : PRINT_RULES.storyWork;
+    const least = face.kind === "column" ? { ...PRINT_RULES.stackWork, ...(cutAtQr ? { w: PRINT_RULES.stackWork.besideQr } : {}) } : { ...PRINT_RULES.storyWork, ...(compactStory && { h: COMPACT_STORY_WORK }) };
     if (rect.w < least.w - EPSILON || rect.h < least.h - EPSILON) tell(`${regionName(work)} is ${size(rect.w)} by ${size(rect.h)} points and needs ${least.w} by ${least.h}`);
   }
   // The work of a word problem stands below its text, so that nothing is written over the story.
@@ -101,18 +102,24 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
       return found.length === 1 ? found[0] : null;
     });
     if (!answer || !reach) continue;
-    if (page.template === FRACTION_STORY_TEMPLATE && (!near(answer.rect.w, FRACTION_STORY_BOX.w) || !near(answer.rect.h, FRACTION_STORY_BOX.h))) {
+    if (isFractionStoryTemplate(page.template) && (!near(answer.rect.w, FRACTION_STORY_BOX.w) || !near(answer.rect.h, FRACTION_STORY_BOX.h))) {
       tell(`${regionName(answer)} must fit a mixed-number answer`);
     }
     areas.push(answer);
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
-    const rightClear = pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? page.template === FRACTION_STORY_TEMPLATE ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
+    const rightClear = pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? isFractionStoryTemplate(page.template) ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
     const topClear = item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
-    checkArea(answer, reach, part, isOpenTemplate(page.template), tell, rightClear, topClear, pairedDivision);
+    checkArea(answer, reach, part, isOpenTemplate(page.template), tell, rightClear, topClear, pairedDivision, item.face.kind === "story" && page.template.startsWith("book-"));
     if (question && item.face.kind === "column") checkBelow(answer, question, tell);
     else if (question) checkInLine(answer, question, item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);
-    if (item.face.kind === "bracket" && !pairedDivision && !near(answer.rect.y, areas[0].rect.y)) tell(`${regionName(answer)} is not in the line of ${regionName(areas[0])}`);
+    if (item.face.kind === "bracket" && !pairedDivision) {
+      const center = (r: Rect) => r.y + r.h / 2;
+      const aligned = isDivisionReviewTemplate(page.template)
+        ? near(center(answer.rect), center(areas[0].rect))
+        : near(answer.rect.y, areas[0].rect.y);
+      if (!aligned) tell(`${regionName(answer)} is not in the line of ${regionName(areas[0])}`);
+    }
   }
   const [quotient, remainder] = areas;
   if (pairedDivision && quotient && remainder) {

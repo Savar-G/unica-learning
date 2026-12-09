@@ -1,4 +1,4 @@
-import { FRACTION_STORY_TEMPLATE } from "./story-place";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE } from "./story-place";
 import { roleTextWidth } from "./text-width";
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
@@ -279,7 +279,7 @@ describe("the templates of tokens", () => {
       ["remainders-1x10", 10, 10], ["expressions-1x10", 10, 10], ["expressions-wide-1x10", 10, 10],
       ["fractions-1x4", 4, 4], ["fractions-1x6", 6, 6], ["fractions-1x8", 8, 8],
       ["line-graphs-1x3", 3, 3], ["brackets-2x6", 12, 12], ["brackets-2x4", 8, 8], ["brackets-2x3", 6, 6], ["brackets-1x4", 4, 4], ["brackets-1x3", 3, 3], [DIVISION_REVIEW.template, 6, 6],
-      ["places-2x2", 4, 4], ["places-2x3", 6, 6], ["figures-1x4", 4, 4], ["stories-1x3", 3, 3], [FRACTION_STORY_TEMPLATE, 3, 3],
+      ["places-2x2", 4, 4], ["places-2x3", 6, 6], ["figures-1x4", 4, 4], ["stories-1x3", 3, 3], [FRACTION_STORY_TEMPLATE, 3, 3], [BOOK_STORY_TEMPLATE, 3, 3], [BOOK_FRACTION_STORY_TEMPLATE, 3, 3],
     ]);
     // One row more would reach the QR code: a row is an answer area with its reach.
     const [qr] = regions(facts, "qr");
@@ -702,7 +702,7 @@ describe("the template of word problems", () => {
     expect(fitProblem(stories, story.face, story.answer)).toBeNull();
     expect(fitProblem(stories, stack.face, stack.answer)).toBe('is a column question and the template "stories-1x3" has no place for one');
     const fractionStories = TEMPLATES.get(FRACTION_STORY_TEMPLATE)!;
-    for (const template of LAYOUTS.values()) if (template.id !== stories.id && template.id !== fractionStories.id) expect(fitProblem(template, story.face, story.answer)).toMatch(/is a story question and the template .* has no place for one/);
+    for (const template of LAYOUTS.values()) if (!template.faces.includes("story")) expect(fitProblem(template, story.face, story.answer)).toMatch(/is a story question and the template .* has no place for one/);
     expect(fitProblem(stories, story.face, { parts: [{ ...story.answer.parts[0], value: "12345" }] })).toBe('needs 5 characters in an answer and the template "stories-1x3" has 4');
     expect(fitProblem(fractionStories, story.face, { parts: [{ ...story.answer.parts[0], value: "1 2/11" }] })).toBeNull();
     for (const { places } of Object.values(fractionStories.sides)) {
