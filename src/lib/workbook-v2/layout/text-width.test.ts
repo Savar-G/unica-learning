@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isPrintable } from "../contract";
+import { PINS } from "../render/pins";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { ADVANCE_TABLES, GEIST_REGULAR_ADVANCES, GLYPH_OVERHANGS, geistRegularWidth, roleOverhang, roleTextWidth } from "./text-width";
 
@@ -83,7 +84,7 @@ describe("the width of a line of Geist", () => {
     expect(heading.font).toBe("Geist-SemiBold");
     const semibold = ADVANCE_TABLES["Geist-SemiBold.ttf"];
     expect(roleTextWidth("Ab", PRINTED_ROLES.heading)).toBeCloseTo(((semibold.A + semibold.b) / 1000) * heading.size * 1.02, 6);
-    // Geist Light is not bundled: this engine draws no cover.
+    // Geist Light is pinned for the cover only: the book's text has no table for it.
     expect(TYPE_ROLES["cover-topic"].font).toBe("Geist-Light");
     expect(roleTextWidth("Ab", "cover-topic")).toBe(Infinity);
   });
@@ -102,10 +103,12 @@ describe("the width of a line of Geist", () => {
 });
 
 describe("how far a letter prints outside its advance box", () => {
-  const bundled = readdirSync(FONTS).filter((file) => file.endsWith(".ttf")).sort();
+  // The text fonts a book is drawn with. Geist-Light.ttf sits in the same folder for the cover, which this table does not lay out.
+  const bundled = Object.keys(PINS.fonts).filter((file) => file.endsWith(".ttf")).sort();
 
   it("is known for each bundled text font", () => {
     expect(Object.keys(GLYPH_OVERHANGS).sort()).toEqual(bundled);
+    expect(readdirSync(FONTS).filter((file) => file.endsWith(".ttf")).sort()).toEqual([...bundled, "Geist-Light.ttf"].sort());
   });
 
   it.each(bundled)("is the farthest that a printable letter of the bundled %s reaches, to the left or to the right", (file) => {
@@ -127,7 +130,7 @@ describe("how far a letter prints outside its advance box", () => {
     expect(story.font).toBe("Geist-Regular");
     expect(roleOverhang(PRINTED_ROLES.story)).toBeCloseTo((GLYPH_OVERHANGS["Geist-Regular.ttf"] / 1000) * story.size, 9);
     expect(roleOverhang(PRINTED_ROLES.story)).toBeGreaterThanOrEqual((5 / 1000) * story.size);
-    // Geist Light is not bundled, so a role in it counts as the widest.
+    // Geist Light has no entry, so a role in it counts as the widest.
     expect(roleOverhang("cover-topic")).toBeCloseTo((Math.max(...Object.values(GLYPH_OVERHANGS)) / 1000) * TYPE_ROLES["cover-topic"].size, 9);
   });
 });
