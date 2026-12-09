@@ -634,6 +634,7 @@ describe("a v2 attempt id", () => {
     expect(output.includes('<button type="button">Report</button>')).toBe(redesigned);
     expect(output.includes('<button type="button">Report with every topic and full results</button>')).toBe(redesigned);
     expect(output).toContain("Join the waitlist");
+    expect(checkoutRpc).not.toHaveBeenCalled();
     expect(planOffer).not.toHaveBeenCalled();
     expect(loadPreview).not.toHaveBeenCalled();
     expect(previewRequestable).not.toHaveBeenCalled();
