@@ -657,6 +657,12 @@ describe("a v2 attempt id", () => {
     expect(output.includes('<button type="button">Report</button>')).toBe(redesigned);
     expect(output.includes('<button type="button">Report with every topic and full results</button>')).toBe(redesigned);
     expect(output).toContain("Join the waitlist");
+    if (redesigned) {
+      expect(output).toContain('data-product="workbook" aria-hidden="true"');
+      expect(output).toContain('<div class="report-v2-sample-title">Adding mixed numbers</div>');
+      expect(output).not.toContain("report-preview-link");
+      expect(output).not.toContain("/api/account/report-preview/");
+    }
     expect(checkoutRpc).not.toHaveBeenCalled();
     expect(planOffer).not.toHaveBeenCalled();
     expect(loadPreview).not.toHaveBeenCalled();

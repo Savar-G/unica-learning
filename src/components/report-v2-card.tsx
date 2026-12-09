@@ -11,11 +11,49 @@ import { ReportReading } from "@/components/report-reading";
 import { ReportCardLayout, ReportCardSection, ReportRoadTopics } from "@/components/report-v2-card-layout";
 import "./report-v2-print.css";
 
+// Generic exercises from the report illustration, separate from the owned workbook preview.
+const SAMPLE_WORKSHEETS = [
+  {
+    title: "Adding three fractions",
+    example: "1/2 + 1/4 + 1/8 = 7/8",
+    exercises: ["1/3 + 1/6 + 1/2", "1/4 + 1/8 + 1/2", "2/5 + 1/10 + 1/2", "1/6 + 1/3 + 1/4", "3/8 + 1/4 + 1/8"],
+  },
+  {
+    title: "Adding mixed numbers",
+    example: "1 1/2 + 2 1/4 = 3 3/4",
+    exercises: ["1 1/3 + 2 1/6", "2 1/4 + 1 3/8", "3 1/2 + 1 1/3", "1 2/5 + 2 1/10", "2 3/4 + 1 1/2"],
+  },
+];
+
+function SampleExpression({ expression }: { expression: string }) {
+  return <span className="report-v2-sample-expression">
+    {expression.split(" ").map((token, index) => {
+      const [numerator, denominator] = token.split("/");
+      return denominator ? <span className="report-v2-sample-fraction" key={index}>
+        <span>{numerator}</span><span>{denominator}</span>
+      </span> : <span key={index}>{token}</span>;
+    })}
+  </span>;
+}
+
+function SampleWorksheets() {
+  return <div className="report-v2-paper-stack">
+    {SAMPLE_WORKSHEETS.map(({ title, example, exercises }) => <div className="report-v2-sample-sheet" key={title}>
+      <div className="report-v2-sample-heading">Workbook 1</div>
+      <div className="report-v2-sample-title">{title}</div>
+      <div className="report-v2-sample-example"><SampleExpression expression={example} /></div>
+      <ol>{exercises.map((exercise, index) => <li key={exercise}>
+        <span>{index + 1}.</span><SampleExpression expression={exercise} /><span>=</span><span className="report-v2-sample-answer" />
+      </li>)}</ol>
+    </div>)}
+  </div>;
+}
+
 function IncludedVisual({ item }: { item: string }) {
   switch (item) {
     case "workbook":
       return <div className="report-v2-included-visual" data-product="workbook" aria-hidden="true">
-        <span className="report-v2-paper-stack"><i /><i /></span>
+        <SampleWorksheets />
       </div>;
     case "marking":
       return <div className="report-v2-included-visual" data-product="marking" aria-hidden="true">
