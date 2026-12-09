@@ -68,7 +68,9 @@ vi.mock("@/lib/family-plan-offer-server", () => ({ loadFamilyPlanOffer: planOffe
 vi.mock("@/lib/first-pages-server", () => ({ firstPagesForReport: firstPages }));
 vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => state.dashboard }));
 vi.mock("@/lib/report-loading", () => ({ loadReportView: async () => state.report }));
-const { loadV2 } = vi.hoisted(() => ({ loadV2: vi.fn<(admin: unknown, parent: string, id: string) => Promise<import("@/lib/assessment-v2-report/server").V2ReportLoad>>(async () => ({ status: "not_found" })) }));
+const { loadV2 } = vi.hoisted(() => ({
+  loadV2: vi.fn<typeof import("@/lib/assessment-v2-report/server").loadV2ReportView>(async () => ({ status: "not_found" })),
+}));
 vi.mock("@/lib/assessment-v2-report/server", () => ({ loadV2ReportView: loadV2 }));
 const reportRushState = vi.hoisted(() => vi.fn<typeof import("@/lib/assessment-v2-report/rush-server").reportRushState>());
 vi.mock("@/lib/assessment-v2-report/rush-server", async (original) => ({
@@ -598,6 +600,33 @@ describe("a v2 attempt id", () => {
     expect(banner).not.toContain("inbox");
     expect(out.indexOf("rpt-ready")).toBeLessThan(out.indexOf('class="rpt"'));
     expect(out.replace(banner!, "")).toBe(await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", name));
+  });
+
+  it.each([
+    { report: "on", rollout: undefined, redesigned: false },
+    { report: "on", rollout: "true", redesigned: false },
+    { report: "off", rollout: "on", redesigned: false },
+    { report: "on", rollout: "on", redesigned: true },
+  ])("gates the full report for an ordinary parent (%o)", async ({ report, rollout, redesigned }) => {
+    vi.stubEnv("REPORT_V2_ENABLED", report);
+    vi.stubEnv("REPORT_V2_PUBLIC", rollout);
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    state.testAccount = false;
+    state.adminAvailable = true;
+    previewRequestable.mockResolvedValue(true);
+
+    const query = { src: "email", step: "waitlist" };
+    const output = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, redesigned, query);
+    expect(loadV2.mock.calls[0]?.[3]).toEqual(redesigned ? { src: "email" } : undefined);
+    expect(output.includes('class="report-v2-card"')).toBe(redesigned);
+    expect(output.includes('<button type="button">Report</button>')).toBe(redesigned);
+    expect(output.includes('<button type="button">Report with every topic and full results</button>')).toBe(redesigned);
+    expect(output).toContain("Join the waitlist");
+    expect(planOffer).not.toHaveBeenCalled();
+    expect(loadPreview).not.toHaveBeenCalled();
+    expect(previewRequestable).not.toHaveBeenCalled();
+    expect(reportRushState).not.toHaveBeenCalled();
+    expect(keyFor).not.toHaveBeenCalled();
   });
 
   it.each([

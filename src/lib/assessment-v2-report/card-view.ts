@@ -136,7 +136,7 @@ export function reportCardView(input: ReportCardInput) {
     title: fill("header.title", { child }),
     topTitle: fill("header.topReport", { child }),
     help: word("header.topHelp"),
-    schoolGrade: fill("header.schoolGrade", { S, region: input.regionLabel }),
+    schoolGrade: input.regionLabel ? fill("header.schoolGrade", { S, region: input.regionLabel }) : null,
     date: fill("header.resultsFrom", { testDate: dateLabel }),
     placement: {
       title: fill("where.title", { child }),
