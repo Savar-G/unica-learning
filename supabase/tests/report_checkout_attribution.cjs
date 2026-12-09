@@ -184,6 +184,20 @@ async function checkReportCheckoutAttribution({ db, migration, read, family, com
   assert.equal((await record(broken, "attr-ledger-error", { report_event_key: brokenKey })).status, "saved");
   assert.equal(await accepted(broken, "attr-ledger-error"), 1);
   assert.equal(await eventCount(brokenKey, "report_plan_started"), 0);
+
+  // Conversion reporting joins on the acceptance time even when a legacy
+  // session credited another report. Every start must keep exactly one match.
+  const unmatchedStarts = await read(`select count(*)::int as value from (
+    select e.id
+    from public.report_events e
+    join public.report_event_keys k on k.report_key = e.report_key
+    join public.assessment_v2_attempts a on a.id = k.attempt_id
+    left join public.report_checkout_acceptance r on r.child_id = a.child_id
+      and r.accepted_at = e.created_at
+    where e.event = 'report_plan_started'
+    group by e.id having count(r.id) <> 1
+  ) mismatches`);
+  assert.equal(unmatchedStarts, 0);
   console.log("PASS checkout attribution preserves R7 acceptance, legacy routes, tracking and booking, with owner scope, exact and fallback keys, retry and ledger failure isolation");
 }
 

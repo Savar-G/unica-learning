@@ -45,6 +45,16 @@ versions, or establish a replay order for the old files. Do not use a blanket
    check constraint changes, also run `npm run db:checks`. Follow the generation
    rules in [AGENTS.md](../../AGENTS.md); do not edit generated files by hand.
 
+## Report checkout attribution dependencies
+
+Before applying `20261209051458_report_checkout_attribution.sql` to a new environment,
+verify that report conversion events (`20261206051518`), report call bookings
+(`20261206052454`), card offer recheck (`20261207180000`), and report checkout
+acceptance (`20261207192154`) are installed. The attribution functions also
+read `bank_snapshot_items`, `child_bank_state`, and the attempt's
+`ladder_versions` and `committed_start` columns. Use the hosted migration
+history and the catalog to verify the actual versions and objects.
+
 ## SQL probes and CI
 
 Files in `supabase/tests/` are individual probes with their own prerequisites;

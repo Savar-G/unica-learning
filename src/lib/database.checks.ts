@@ -549,7 +549,7 @@ export const DATABASE_CHECKS: readonly { table: string; name: string; definition
   {"table":"report_call_bookings","name":"report_call_bookings_booking_hash_check","definition":"CHECK ((octet_length(booking_hash) = 32))"},
   {"table":"report_checkout_acceptance","name":"report_checkout_acceptance_check","definition":"CHECK (((voided_at IS NULL) OR (finalized_at IS NULL)))"},
   {"table":"report_checkout_sessions","name":"report_checkout_sessions_version_check","definition":"CHECK ((version = ANY (ARRAY['v1'::text, 'v2'::text])))"},
-  {"table":"report_events","name":"report_events_event_check","definition":"CHECK ((event = ANY (ARRAY['report_viewed'::text, 'report_call_clicked'::text, 'report_call_booked'::text])))"},
+  {"table":"report_events","name":"report_events_event_check","definition":"CHECK ((event = ANY (ARRAY['report_viewed'::text, 'report_call_clicked'::text, 'report_call_booked'::text, 'report_plan_started'::text, 'report_plan_failed'::text, 'report_start_mismatch'::text])))"},
   {"table":"report_events","name":"report_events_modifiers_check","definition":"CHECK ((modifiers <@ ARRAY['already-has-plan'::text, 'start-written'::text]))"},
   {"table":"report_events","name":"report_events_status_check","definition":"CHECK ((status = ANY (ARRAY['placed'::text, 'early-sign'::text, 'clear'::text])))"},
   {"table":"report_retries","name":"report_retries_alert_email_id_check","definition":"CHECK ((char_length(alert_email_id) <= 100))"},
