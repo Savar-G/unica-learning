@@ -83,7 +83,8 @@ describe("the letters of a child's name", () => {
   });
 });
 
-describe.skipIf(skipTypstTests())("the cover of a real book drawn by Typst", () => {
+// The unit shards have no Typst: this block runs in the engine job, which installs it and sets WORKBOOK_V2_REQUIRE_TYPST.
+describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("the cover of a real book drawn by Typst", () => {
   let folder = "";
   beforeAll(() => { folder = mkdtempSync(join(tmpdir(), "cover-plan-test-")); });
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
