@@ -12,6 +12,7 @@ import type { StartState } from "@/lib/assessment";
 import type { AssessmentV2Access } from "./access-server";
 import { hasOpenV2, withV2Attempts, type V2ChildAttempt } from "./account-state";
 import { startParentAttemptV2, type ParentStartV2Deps } from "./parent-start";
+import { assessmentWaitlistPath, gradeIsLive, placementLiveLevels } from "./live-levels";
 import { isV2Grade } from "./service";
 import { assessmentV2Mode, V2_START_PATH } from "./switch";
 import { attemptPath } from "./test-client";
@@ -100,6 +101,8 @@ export async function parentTestTarget(input: ParentTestInput): Promise<string |
   if (v1State && !opensNewTest(merged?.state ?? v1State)) return null;
   if (!(await gateOpen())) return null;
   if (!v1State) throw new Error("assessment v2 cut-over: the child's v1 tests cannot be read");
+  const range = placementLiveLevels(input.env.ASSESSMENT_V2_LIVE_LEVELS);
+  if (range && !gradeIsLive(input.grade, range)) return assessmentWaitlistPath(input.grade);
   const deps = await input.deps();
   if (!deps) throw new Error("assessment v2 cut-over: the secret key is not set");
   const started = await (input.start ?? startParentAttemptV2)({ parentId: input.parentId, childId: input.childId, ...deps });

@@ -1,7 +1,7 @@
 // The request of a child's next book: the first sheets of the queue, an even number of them, each day starting on its
 // first sheet, with a QR text for each page and the child's history. Pure: the caller gives the ids and the QR texts, and
 // the result is plain JSON for `planBook` and `buildBook`.
-import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES, dayOf, volumeSchedule, type Volume } from "./physical-schedule";
+import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES, dayOf, volumeSchedule, type DayPlan, type Volume } from "./physical-schedule";
 import { plainCopy } from "../bank/plain";
 import type { Snapshot } from "../bank/snapshot";
 import { historyItems, phrasingOf, type BookHistory, type LastAttempt, type SeenPhrasing } from "../build/book-history";
@@ -18,7 +18,7 @@ export { COVER_PAGES, MAX_TOTAL_PAGES, MAX_SHEETS } from "./physical-schedule";
 
 export interface BookSheetJson { sheetId: string; attempt: number; qr: { front: string; back: string }; startsDay?: true }
 /** A book request as plain JSON, as `readBookRequest` reads it. */
-export interface BookRequestJson { bookId: string; childId: string; sheets: BookSheetJson[]; region?: string; scenario?: string; history?: BookHistory }
+export interface BookRequestJson { bookId: string; childId: string; sheets: BookSheetJson[]; dayPlan?: DayPlan; region?: string; scenario?: string; history?: BookHistory }
 
 export interface BookSize {
   /** Pages a day: a whole-number average. */

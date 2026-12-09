@@ -31,7 +31,7 @@ const MAX_BOX_CHARS = 64;
 
 const STATUS: Record<AttemptV2ErrorCode, number> = {
   bad_request: 400, forbidden: 403, not_found: 404, expired: 410, not_in_progress: 409, already_answered: 409, wrong_question: 409, bank_unavailable: 503, email_failed: 502, rate_limited: 429,
-  busy: 503, bad_answer: 400, step_ended: 409, step_full: 409, not_current_fact: 409, attempt_finished: 409, attempt_expired: 410, facts_damaged: 500,
+  grade_not_open: 409, busy: 503, bad_answer: 400, step_ended: 409, step_full: 409, not_current_fact: 409, attempt_finished: 409, attempt_expired: 410, facts_damaged: 500,
 };
 /** Writes refused because another write came first are read again and made again this many times, then refused as busy. */
 export const WRITE_TRIES = 3;

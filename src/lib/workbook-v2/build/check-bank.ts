@@ -1,7 +1,7 @@
 // The checks of a level before it is frozen: every sheet and row of a snapshot is made with many seeds, the widest question
 // of each form is drawn at each place of its template, and every text that a row can print is measured in its place. A
 // sheet that passes makes no book that cannot be printed.
-import { ShapeFault, validateSnapshot, type SnapshotResult, type SnapshotRow, type SnapshotSheet, type TemplateLibrary } from "../bank/snapshot";
+import { ShapeFault, supplementalPreviewSheet, validateSnapshot, type SnapshotResult, type SnapshotRow, type SnapshotSheet, type TemplateLibrary } from "../bank/snapshot";
 import { checkDrawing } from "../checks/drawn";
 import { flowProblems, mathProblem, textProblem } from "../checks/fit";
 import { checkItemImage } from "../checks/images";
@@ -471,6 +471,13 @@ export async function checkBank(snapshot: unknown, renderer: Renderer, { shapes 
     check.sheetSeeds(sheet);
     check.rows(sheet);
     await check.draw(false);
+    for (const face of sheet.supplementalFaces ?? []) {
+      // The same authored face must fit the left and right margins. This test sheet exists only for the bank check.
+      const supplemental = supplementalPreviewSheet(sheet, face);
+      check.sheetSeeds(supplemental);
+      check.rows(supplemental);
+      await check.draw(false);
+    }
   }
   await check.draw(true);
   const coverageFindings = [...check.coverageFindings.values()];

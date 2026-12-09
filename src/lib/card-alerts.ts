@@ -1,6 +1,8 @@
 // Card alerts (UNI-360, /admin/card-alerts): a card a parent added in Stripe after the report stopped offering a plan.
 // The site did not record it, so no plan starts from it; a person follows up with the family. Pure: no network or clock.
 
+export const CARD_ALERT_REASONS = ["offer_ended"] as const;
+
 /** One row of admin_card_setup_alerts. */
 export interface CardAlert {
   id: string;

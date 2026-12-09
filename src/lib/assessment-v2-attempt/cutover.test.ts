@@ -109,6 +109,15 @@ describe("ASSESSMENT_V2_ENABLED=on cuts new tests over to v2", () => {
     const refused = vi.fn<NonNullable<ParentTestInput["start"]>>(async () => ({ ok: false, code: "bank_unavailable", status: 503, message: "No." }));
     await expect(parentTestTarget(parentInput(env, { start: refused }))).rejects.toThrow("assessment v2 cut-over: bank_unavailable");
   });
+
+  it.each([["3-6", "/start/test?waitlist-grade=8"], ["3-8", `/start/resume?attempt=${ATTEMPT}`]])(
+    "uses the %s setting before starting an owned Grade 8 test",
+    async (range, path) => {
+      const input = parentInput({ ...env, ASSESSMENT_V2_LIVE_LEVELS: range }, { grade: 8 });
+      expect(await parentTestTarget(input)).toBe(path);
+      expect(input.start).toHaveBeenCalledTimes(range === "3-8" ? 1 : 0);
+    },
+  );
 });
 
 describe("a signup pause with ASSESSMENT_V2_ENABLED=on", () => {

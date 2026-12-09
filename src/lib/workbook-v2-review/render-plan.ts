@@ -4,7 +4,10 @@
 // check that needs no drawing. The pages then go to the same renderer as books (render-cache.ts). The render key is
 // the hash of the engine version and the input hash of each seed's plan, so the same sheet revision is drawn once.
 import { ENGINE_VERSION, type PageModel, type Side } from "@/lib/workbook-v2/contract";
-import { planBook } from "@/lib/workbook-v2/build/build-book";
+import { supplementalPreviewSheet, validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
+import { sheetItems } from "@/lib/workbook-v2/build/items";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
+import { planBook, planPages } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { sheetSnapshot } from "@/lib/workbook-v2-bank/sheet-inputs";
 import type { LevelRows } from "@/lib/workbook-v2-bank/types";
@@ -33,9 +36,11 @@ export function reviewBook(sheetId: string, seed: ReviewSeed): Rec {
 /** The one-sheet snapshot that the pages of a review draw (sheet-inputs.ts). */
 export const reviewSnapshot = sheetSnapshot;
 
-/** One seed of a review: its two pages and its input hash, or the problems that stop it. */
+/** One seed of a review, including the physical margins of supplemental faces when the sheet owns any. */
+interface SupplementalPreview { faceId: string; pages: PageModel[] }
+
 export type SeedPlan =
-  | { seed: ReviewSeed; ok: true; inputHash: string; pages: PageModel[]; notices: string[] }
+  | { seed: ReviewSeed; ok: true; inputHash: string; pages: PageModel[]; notices: string[]; supplemental?: SupplementalPreview[] }
   | { seed: ReviewSeed; ok: false; problems: string[] };
 
 export interface ReviewPlan {
@@ -49,12 +54,23 @@ export interface ReviewPlan {
 export function planReview(rows: LevelRows, sheetId: string): ReviewPlan | null {
   const snapshot = reviewSnapshot(rows, sheetId);
   if (!snapshot) return null;
+  const bank = validateSnapshot(snapshot);
+  const sheet = bank.ok ? bank.snapshot.sheets.get(sheetId) : undefined;
   const seeds = REVIEW_SEEDS.map((seed): SeedPlan => {
     const plan = planBook({ snapshot, book: reviewBook(sheetId, seed) });
     if (!plan.ok) return { seed, ok: false, problems: plan.problems };
     // The cache and the page read the pages front first, then back.
     const pages = REVIEW_SIDES.flatMap((side) => plan.pages.filter((page) => page.side === side));
-    return { seed, ok: true, inputHash: plan.inputHash, pages, notices: plan.notices };
+    const supplemental: SupplementalPreview[] = [];
+    if (sheet) for (const face of sheet.supplementalFaces ?? []) {
+      const preview = supplementalPreviewSheet(sheet, face);
+      const items = sheetItems(preview, `sheet-review-seed-${seed}`, 1);
+      const qr = (side: Side) => `https://unicalearning.com/tutor/p/face-review-${sha256(canonicalJson([preview.id, seed, side])).slice(0, 24)}`;
+      const made = planPages([{ sheet: preview, levelName: plan.pages[0].levelName, attempt: 1, qr: { front: qr("front"), back: qr("back") }, items }], SHAPES);
+      if (!made.ok) return { seed, ok: false, problems: made.problems.map((problem) => `Supplemental face "${face.id}": ${problem}`) };
+      supplemental.push({ faceId: face.id, pages: made.pages });
+    }
+    return { seed, ok: true, inputHash: plan.inputHash, pages, notices: plan.notices, ...(supplemental.length && { supplemental }) };
   });
   return { sheetId, seeds, renderKey: renderKey(seeds) };
 }
@@ -67,6 +83,11 @@ export function renderKey(seeds: readonly SeedPlan[]): string | null {
 }
 
 /** The page files that the cache holds for a plan, in seed and side order. */
-export function planFiles(plan: ReviewPlan): { seed: ReviewSeed; side: Side; name: string }[] {
-  return plan.seeds.flatMap((s) => (s.ok ? REVIEW_SIDES.map((side) => ({ seed: s.seed, side, name: pageFile(s.seed, side) })) : []));
+export function planFiles(plan: ReviewPlan): { seed: ReviewSeed; side: Side; name: string; faceId?: string }[] {
+  return plan.seeds.flatMap((s) => s.ok ? [
+    ...REVIEW_SIDES.map((side) => ({ seed: s.seed, side, name: pageFile(s.seed, side) })),
+    ...(s.supplemental ?? []).flatMap(({ faceId }) => REVIEW_SIDES.map((side) => ({
+      seed: s.seed, side, faceId, name: `seed-${s.seed}-face-${faceId}-${side}.png`,
+    }))),
+  ] : []);
 }

@@ -181,6 +181,7 @@ export type AttemptV2View =
 
 export type AttemptV2ErrorCode =
   | "bad_request"
+  | "grade_not_open"
   | "not_found"
   | "forbidden"
   | "expired"

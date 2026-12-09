@@ -6,7 +6,7 @@ import { adjustedPlan, pendingPlanControl } from "@/lib/plan-controls-server";
 import { supabaseCardRows } from "@/lib/card-reconcile-server";
 import type { Database } from "@/lib/database";
 import { stripePlanProvider, supabasePlanStore } from "@/lib/plan-state-server";
-import { stripe } from "@/lib/stripe";
+import { CARD_UPDATE_SOURCE, stripe } from "@/lib/stripe";
 import { stripeCards } from "@/lib/stripe-subscriptions";
 import { adminClient } from "@/lib/supabase-auth";
 
@@ -14,7 +14,7 @@ import { adminClient } from "@/lib/supabase-auth";
 // secret key and always filtered on the signed-in parent, because parents may not read stripe_customer_id; and Stripe.
 
 /** Marks a Checkout Session as a card update, so no other setup session can make a card the default. */
-export const CARD_UPDATE_SOURCE = "card_update";
+export { CARD_UPDATE_SOURCE };
 
 /** More invoices than these pages hold is not a list this page can show whole: the read throws. */
 const INVOICE_PAGES = 12;
@@ -40,7 +40,10 @@ const providerInvoice = (invoice: Stripe.Invoice): ProviderInvoice => ({
 });
 
 /** Stripe as the billing provider. Without a key it cannot tell, so every call throws. */
-export function stripeBillingProvider(client: Stripe | null): BillingProvider {
+export function stripeBillingProvider(
+  client: Stripe | null,
+  updateIssuedAt?: (parentId: string, cardId: string) => Promise<string>,
+): BillingProvider {
   const s = () => {
     if (!client) throw new Error("No Stripe key");
     return client;
@@ -61,7 +64,8 @@ export function stripeBillingProvider(client: Stripe | null): BillingProvider {
       throw new Error("Too many invoices");
     },
     async createCardUpdate({ ref, customer, parentId, childId, returnUrl, cancelUrl }) {
-      const metadata = { ref, source: CARD_UPDATE_SOURCE, parent_id: parentId, child_id: childId };
+      const issuedAt = await updateIssuedAt?.(parentId, ref);
+      const metadata = { ref, source: CARD_UPDATE_SOURCE, parent_id: parentId, child_id: childId, ...(issuedAt && { card_update_issued_at: issuedAt }) };
       // client_reference_id and metadata.ref are the row's, as on the first card: saved-card's check still reads this
       // customer's sessions, and keeps the first card saved for the row.
       const session = await s().checkout.sessions.create({
@@ -93,7 +97,9 @@ export function stripeBillingProvider(client: Stripe | null): BillingProvider {
       const intent = session.setup_intent;
       // A SetupIntent on another customer saved no card for this one.
       const saved = session.status === "complete" && intent && typeof intent !== "string" && intent.status === "succeeded" && idOf(intent.customer) === customer;
-      return { id: session.id, ref, customer, created: session.created, paymentMethod: saved ? idOf(intent.payment_method) : null };
+      const issuedAt = session.metadata?.card_update_issued_at;
+      if (issuedAt && !Number.isFinite(Date.parse(issuedAt))) throw new Error("Invalid card update order");
+      return { id: session.id, ref, customer, created: session.created, ...(issuedAt && { issuedAt }), paymentMethod: saved ? idOf(intent.payment_method) : null };
     },
     cardState: (customer) => stripeCards(s()).cardState(customer),
     setSubscriptionCard: (subscription, card) => stripeCards(s()).setSubscriptionCard(subscription, card),
@@ -132,7 +138,12 @@ export function liveCardUpdates(): CardUpdates | null {
   const db = adminClient();
   const client = stripe();
   if (!db || !client) return null;
-  return { store: supabaseBillingStore(db), provider: stripeBillingProvider(client) };
+  const provider = stripeBillingProvider(client, async (parentId, cardId) => {
+    const { data, error } = await db.rpc("card_update_issued_at", { p_parent: parentId, p_card: cardId });
+    if (error || !data) throw new Error("Could not order the card update");
+    return data;
+  });
+  return { store: supabaseBillingStore(db), provider };
 }
 
 /** The module's seams on the live site, or null without the secret key or the Stripe key. */

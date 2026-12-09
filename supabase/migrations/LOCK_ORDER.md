@@ -13,7 +13,11 @@ When a function or transaction locks more than one resource, acquire locks stric
 | 3 | `public.parents` | **`FOR SHARE` only** (never `FOR UPDATE` outside deletion workers annotated `-- lock-order: deletion-only`). `FOR SHARE` stays compatible with `fence_family_write`, `UPDATE children`, `workbook_delivery_receipts`, and concurrent claims. |
 | 4 | `pg_advisory_xact_lock(...)` | Per-parent serialization lock (`assessment_v2_claim:<parent_id>` etc.). Must come **after** `parents FOR SHARE` so an in-flight legacy caller holding `parents FOR UPDATE` can never cycle. |
 | 5 | `public.assessment_v2_attempts` | `FOR UPDATE` (matches `assessment_v2_commit_start` and `start_report_retake`). |
-| 6 | `public.children` | `FOR NO KEY UPDATE`. |
+| 6 | `public.children` | `FOR NO KEY UPDATE` or `FOR KEY SHARE` where the transaction only needs to preserve the child. |
+| 7 | `report-checkout:<child_id>` | Per-child checkout advisory lock. Take this after the applicable attempt and child row locks. |
+| 8 | `child-bank-state:<child_id>`, then `unica.bank_freeze_level` | The R2 bank lock order. Checkout settles its start in this same order. |
+
+Checkout registration, completion, card update and Workbook 1 publication take the parent before the child. Completion locks its completed attempt before the child, and the R2 start writer reacquires those same rows. The completion trigger on an attempt already owns the attempt and takes the checkout lock without adding a child lock. The region trigger already owns the child. The active-plan and test-unmark triggers hold the parent and need only the checkout lock (test-unmark visits children in ID order). Retake expires old attempts before acquiring the checkout lock. Results email locks parent, attempt and child first. Moving the per-child lock to rank 4 would invert the order for the row triggers. Rank 4 continues to cover per-parent serialization such as the claim lock.
 
 `record_report_card_v1` (UNI-360) takes ranks 3, 5 (`FOR SHARE` on the attempt the purchase decision read) and 6, then writes the `public.card_setups` row. Nothing locks `card_setups` and then a child, so the card row write comes after rank 6. Region writes (`update_child_region`, the v2 claim) wait on the child lock while a card record holds it.
 

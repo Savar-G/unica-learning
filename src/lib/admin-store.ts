@@ -1582,10 +1582,9 @@ function subscriptionRow(sub: Stripe.Subscription): DashboardRows["subscriptions
 }
 
 /**
- * The site records a saved card when the parent returns to the thank-you page or opens the report again. A parent who
- * does neither has a saved card in Stripe that the site never recorded. For each card setup with no saved time, ask
- * the saved-card module what Stripe says, with the same rules as the report, and take the card's time. Read only;
- * nothing is written back.
+ * When the parent skips the thank-you page and the report, the site may have missed a saved card.
+ * Ask Stripe about setups with no saved time, using the report's saved-card rules.
+ * Use the saved time for display only.
  */
 async function confirmCardsInStripe(cards: RawCard[]): Promise<void> {
   const s = stripe();
@@ -1594,8 +1593,9 @@ async function confirmCardsInStripe(cards: RawCard[]): Promise<void> {
   const provider = stripeCardProvider(s);
   await Promise.all(open.map(async (c) => {
     const answer = await findSavedCard(c, provider);
-    if (answer.state === "saved") Object.assign(c, { card_saved_at: answer.evidence.savedAt, saved_in_stripe_only: true });
-    else if (answer.state === "unknown") console.error("[admin] stripe saved card check failed", c.id);
+    if (answer.state === "unknown") console.error("[admin] stripe saved card check failed", c.id);
+    if (answer.state !== "saved" || answer.evidence.metadata.v2_attempt_id || answer.evidence.metadata.checkout_version === "v2") return;
+    Object.assign(c, { card_saved_at: answer.evidence.savedAt, saved_in_stripe_only: true });
   }));
 }
 

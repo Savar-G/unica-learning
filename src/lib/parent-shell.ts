@@ -13,6 +13,12 @@ export function lastChildCookie(childId: string, secure: boolean): string {
 
 export const ACCOUNT_PATH = "/account/settings";
 
+export function cardUpdateReturn(session: unknown): string | null {
+  return typeof session === "string" && /^cs_(?:test|live)_[A-Za-z0-9]+$/.test(session)
+    ? `/api/account/card-update/return?session_id=${session}`
+    : null;
+}
+
 /** What the Account tab says after a parent comes back from Stripe's card page (`?card=`). */
 export type CardNotice = "updated" | "unchanged" | "unconfirmed" | "failed";
 

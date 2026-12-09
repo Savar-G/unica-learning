@@ -7,15 +7,21 @@ import { EmailView } from "@/components/admin-email";
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
+import type { CardEvidence, StripeAnswer } from "@/lib/saved-card";
 
-const fake = vi.hoisted(() => ({ subscriptionLists: [] as (string | null)[], cardChecks: [] as string[] }));
+const fake = vi.hoisted(() => ({ subscriptionLists: [] as (string | null)[], cardChecks: [] as string[], metadata: {} as CardEvidence["metadata"] }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/lib/saved-card-server", () => ({ stripeCardProvider: () => ({}) }));
 vi.mock("@/lib/saved-card", () => ({
-  findSavedCard: async (c: { id: string }) => {
+  findSavedCard: async (c: { id: string }): Promise<StripeAnswer> => {
     fake.cardChecks.push(c.id);
-    return c.id === CARD_A2 ? { state: "saved", evidence: { savedAt: "2026-11-05T00:00:00.000Z" } } : { state: "none" };
+    if (c.id !== CARD_A2) return { state: "absent" };
+    const evidence: CardEvidence = {
+      ref: c.id, customer: "cus_a", savedFor: null, savedAt: "2026-11-05T00:00:00.000Z", metadata: fake.metadata,
+      session: "cs_fixture", setupIntent: null, paymentMethod: null,
+    };
+    return { state: "saved", evidence, all: [evidence] };
   },
 }));
 vi.mock("@/lib/stripe", () => ({
@@ -136,6 +142,7 @@ beforeEach(() => {
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fake");
   fake.subscriptionLists = [];
   fake.cardChecks = [];
+  fake.metadata = {};
 });
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -181,6 +188,14 @@ it("filters every database read by the family or by id, and asks Stripe only abo
   expect(unfiltered).toEqual([]);
   expect(fake.cardChecks).toEqual([CARD_A2]);
   expect(fake.subscriptionLists).toEqual(["cus_a"]);
+});
+
+it.each(["v2_attempt_id", "checkout_version"] as const)("leaves a Stripe-only v2 card unsaved on the admin dashboard (%s)", async (marker) => {
+  fake.metadata = { [marker]: marker === "v2_attempt_id" ? id(25) : "v2" };
+  const rows = await familyDashboardRows(server().admin, [A]);
+  const card = rows.cards.find((c) => c.id === CARD_A2);
+  expect(card).toMatchObject({ card_saved_at: null });
+  expect(card?.saved_in_stripe_only).toBeUndefined();
 });
 
 it("the whole read still lists every subscription and checks every unsaved card", async () => {

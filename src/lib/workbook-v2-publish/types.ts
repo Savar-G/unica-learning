@@ -1,4 +1,4 @@
-import type { Volume } from "../workbook-v2/assemble/physical-schedule";
+import type { DayPlan, Volume } from "../workbook-v2/assemble/physical-schedule";
 // The seams of the v2 book job (UNI-141, docs/workbook-v2-engine.md "Publishing"): the store of allocations and books, and
 // the file store. Each has a memory adapter (memory-store.ts) and a Supabase adapter (supabase-store.ts), and both pass the
 // tests of publish-store.test.ts. The engine (src/lib/workbook-v2) knows none of this.
@@ -21,7 +21,12 @@ export interface PublishRequest {
   snapshot: unknown;
   sheets: PlannedBookSheet[];
   volume?: Volume;
-  /** Requested daily average. Older requests infer it from the first day. */
+  /**
+   * Trusted server input in whole sheets per day, in book order. A caller that exposes this choice must record the
+   * approver and bind approval to the child and request key before submitting the plan.
+   */
+  dayPlan?: DayPlan;
+  /** Required rounded daily average for an explicit plan. Fixed-pace requests may infer it from the first day. */
   pagesPerDay?: number;
   /** The region pack and the interest of the word problems; the snapshot's defaults when absent. */
   region?: string;
@@ -37,7 +42,7 @@ export interface PaceHistory {
 }
 
 /** Server-side plan request. The caller supplies the sample minimum, estimator and child's position. */
-export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pagesPerDay" | "volume"> {
+export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pagesPerDay" | "volume" | "dayPlan"> {
   position: ChildPosition;
   levelConfig: LevelConfig;
   /** The saved parent choice, when the caller has one for this schedule. */
@@ -54,6 +59,7 @@ export interface BookInputJson {
   bookId: string;
   childId: string;
   sheets: { sheetId: string; attempt: number; startsDay: boolean; qr: { front: string; back: string } }[];
+  dayPlan?: DayPlan;
   region?: string;
   scenario?: string;
   history?: BookHistory;

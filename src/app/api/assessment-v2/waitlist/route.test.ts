@@ -1,0 +1,59 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { POST } from "./route";
+
+const { access, rpc } = vi.hoisted(() => ({ access: vi.fn(), rpc: vi.fn() }));
+vi.mock("@/lib/assessment-v2-attempt/access-server", () => ({ assessmentV2Access: access }));
+vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => ({ rpc }) }));
+
+const email = "parent@example.invalid";
+const join = (fields: object, contentType = "application/json") => POST(new Request("https://example.invalid/api/assessment-v2/waitlist", {
+  method: "POST", headers: { "content-type": contentType }, body: JSON.stringify(fields),
+}));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-6");
+  access.mockResolvedValue({ open: true, parentId: null });
+  rpc.mockResolvedValue({ error: null, data: true });
+});
+afterEach(() => vi.unstubAllEnvs());
+
+it("joins with the grade, normalized email and optional recognized code only", async () => {
+  const reply = await join({ grade: 8, email: " PARENT@example.invalid ", promoCode: " stmatTHEWS " });
+  expect(reply.status).toBe(200);
+  expect(await reply.json()).toEqual({ ok: true });
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("join_assessment_waitlist", { p_email: email, p_grade: 8, p_promo_code: "STMATTHEWS" });
+});
+
+it("does not save an unrecognized promo code", async () => {
+  expect((await join({ grade: 12, email, promoCode: "random-code" })).status).toBe(200);
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("join_assessment_waitlist", { p_email: email, p_grade: 12 });
+});
+
+it.each([{ grade: 13, email }, { grade: "7", email }, { grade: 7, email: "not an email" }, { grade: 7, email, childName: "Sam" }])(
+  "rejects invalid or unexpected fields %o before touching the store",
+  async (fields) => {
+    expect((await join(fields)).status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  },
+);
+
+it("does not accept a waitlist join for a grade that is now open", async () => {
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-8");
+  expect((await join({ grade: 8, email })).status).toBe(409);
+  expect((await join({ grade: 9, email })).status).toBe(200);
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("join_assessment_waitlist", { p_email: email, p_grade: 9 });
+});
+
+it("returns a limit response without echoing the email", async () => {
+  rpc.mockResolvedValue({ error: null, data: false });
+  const reply = await join({ grade: 7, email });
+  expect(reply.status).toBe(429);
+  expect(await reply.json()).toEqual({ ok: false });
+});
+
+it("refuses when the assessment switch is closed", async () => {
+  access.mockResolvedValue({ open: false, parentId: null });
+  expect((await join({ grade: 7, email })).status).toBe(404);
+  expect(rpc).not.toHaveBeenCalled();
+});

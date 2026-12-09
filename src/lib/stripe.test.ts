@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { describe, expect, it, vi } from "vitest";
-import { keepSavedPlan, reportCardCustomer, reportCardSetupUrl, type ReportCardSetup } from "@/lib/stripe";
+import { keepSavedPlan, reportCardCustomer, reportCardCheckout, type ReportCardSetup } from "@/lib/stripe";
 
 vi.mock("server-only", () => ({}));
 
@@ -22,7 +22,7 @@ describe("shipping at card setup", () => {
           : { id: "cs_test_shipping", url: "https://checkout.stripe.com/test-shipping" }), { status: 200 });
       }),
     });
-    await reportCardSetupUrl(client, "cus_shipping", setup);
+    await reportCardCheckout(client, "cus_shipping", setup);
 
     const checkout = requests.find((r) => r.url.endsWith("/checkout/sessions"))?.body;
     expect(checkout).toBeDefined();
@@ -45,23 +45,39 @@ describe("card setup metadata", () => {
         return new Response(JSON.stringify({ id: "cs_test_metadata", url: "https://checkout.stripe.com/test-metadata" }), { status: 200 });
       }),
     });
-    await reportCardSetupUrl(client, "cus_shipping", p);
+    await reportCardCheckout(client, "cus_shipping", p);
     return requests.find((r) => r.url.endsWith("/checkout/sessions"))!.body;
   };
 
   it("names the v1 test and report", async () => {
-    const body = await checkoutOf(setup);
+    const body = await checkoutOf({ ...setup, reportEventKey: "opaque-key" });
+    expect(body.get("metadata[report_event_key]")).toBeNull();
     expect(body.get("metadata[assessment_id]")).toBe("assessment");
     expect(body.get("metadata[report_id]")).toBe("report");
+    expect(body.get("metadata[checkout_version]")).toBe("v1");
+    expect(body.get("metadata[report_key]")).toBe("report");
     expect(body.get("metadata[v2_attempt_id]")).toBeNull();
   });
 
   it("names a v2 attempt (UNI-324), never as a v1 report or test", async () => {
     const body = await checkoutOf({ ...setup, assessmentId: null, reportId: null, v2AttemptId: "attempt-1" });
+    expect(body.get("metadata[report_event_key]")).toBe("unavailable");
     expect(body.get("metadata[v2_attempt_id]")).toBe("attempt-1");
+    expect(body.get("metadata[report_key]")).toBe("attempt-1");
+    expect(body.get("metadata[checkout_version]")).toBe("v2");
+    expect(body.get("setup_intent_data[metadata][report_key]")).toBe("attempt-1");
     expect(body.get("metadata[report_id]")).toBeNull();
     expect(body.get("metadata[assessment_id]")).toBeNull();
     expect(body.get("currency")).toBe("cad");
+  });
+
+  it("saves the opaque attribution key on the Session and SetupIntent without changing the R7 binding", async () => {
+    const body = await checkoutOf({
+      ...setup, assessmentId: null, reportId: null, v2AttemptId: "attempt-1", reportEventKey: "opaque-key",
+    });
+    expect(body.get("metadata[report_event_key]")).toBe("opaque-key");
+    expect(body.get("setup_intent_data[metadata][report_event_key]")).toBe("opaque-key");
+    expect(body.get("metadata[report_key]")).toBe("attempt-1");
   });
 });
 
@@ -108,10 +124,10 @@ describe("the customer's record after a card is saved", () => {
   ] as const)("%s, A finished first: names A only", async (_case, a, b) => {
     const { client, customers, sessions } = fakeStripe();
     const customer = await reportCardCustomer(client, { ...a, customerId: null });
-    await reportCardSetupUrl(client, customer, a);
+    await reportCardCheckout(client, customer, a);
     expect(recordOf(customers.get(customer)!)).toEqual(expected(a));
     await reportCardCustomer(client, { ...b, customerId: customer });
-    await reportCardSetupUrl(client, customer, b);
+    await reportCardCheckout(client, customer, b);
     expect(recordOf(customers.get(customer)!)).toEqual(expected(b));
 
     await keepSavedPlan(client, customer, sessions[0]);

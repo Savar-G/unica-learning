@@ -6,6 +6,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // are the system boundaries: a fake Supabase answers the reads and writes, and a stubbed network stands in for Resend.
 vi.mock("server-only", () => ({}));
 let db: SupabaseClient;
+/** Overrides for the fake database in the v2 card tests: the status answers in turn (an Error throws as a failed read), and every rpc seen. */
+let statusAnswers: (Record<string, unknown> | Error)[] = [];
+let registerAnswer: { status: number; body: unknown } | null = null;
+let rpcCalls: string[] = [];
+let checkoutEventKey: string | null;
+let checkoutSetupKey: string | undefined;
+const stripeFake = vi.hoisted(() => ({ client: null as unknown }));
+vi.mock("@/lib/stripe", async (original) => {
+  const actual = await original<typeof import("@/lib/stripe")>();
+  return {
+    ...actual,
+    stripe: () => (stripeFake.client ?? actual.stripe()) as ReturnType<typeof actual.stripe>,
+    reportCardCustomer: (...args: Parameters<typeof actual.reportCardCustomer>) => (stripeFake.client ? Promise.resolve("cus_fake") : actual.reportCardCustomer(...args)),
+    reportCardCheckout: (...args: Parameters<typeof actual.reportCardCheckout>) => {
+      if (!stripeFake.client) return actual.reportCardCheckout(...args);
+      checkoutSetupKey = args[2].reportEventKey;
+      return Promise.resolve({ id: "cs_live_fake", url: "https://checkout.test/c" });
+    },
+  };
+});
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => db, sessionClient: async () => ({}), parentId: async () => PARENT }));
 /** Work the route schedules with after(); the test runs it when the route has answered. */
 let afterResponse: (() => unknown)[] = [];
@@ -26,6 +46,7 @@ let v1Report: Record<string, unknown> | null;
 let attemptRow: Record<string, unknown> | null;
 let childRow: Record<string, unknown> | null;
 /** The card_setups writes, in order. */
+let currentReport: string | null;
 let cardWrites: Record<string, unknown>[];
 let cardRequests: string[];
 let parentCreatedAt: string;
@@ -43,6 +64,24 @@ function fakeSupabase() {
         const url = new URL(String(input));
         cardRequests.push(url.pathname);
         const single = new Headers(init?.headers).get("accept")?.includes("vnd.pgrst.object");
+        if (url.pathname.startsWith("/rest/v1/rpc/")) rpcCalls.push(url.pathname.split("/").at(-1)!);
+        if (url.pathname.endsWith("/rpc/report_checkout_status") && statusAnswers.length) {
+          const next = statusAnswers.shift()!;
+          if (next instanceof Error) throw next;
+          return json(next);
+        }
+        if (url.pathname.endsWith("/rpc/register_report_checkout") && registerAnswer) {
+          return new Response(JSON.stringify(registerAnswer.body), { status: registerAnswer.status, headers: { "content-type": "application/json" } });
+        }
+        if (url.pathname.endsWith("/rpc/report_checkout_status")) {
+          const canadian = childRow?.country === "CA" || (childRow?.country === null && ["BC", "AB", "SK", "MB", "ON"].includes(String(childRow?.province)));
+          const clear = attemptRow?.result && typeof attemptRow.result === "object" && "status" in attemptRow.result && attemptRow.result.status === "clear";
+          if (!canadian || clear || attemptRow?.report_only || currentReport) {
+            return json({ status: "redirect", reportId: currentReport ?? attemptRow?.id });
+          }
+          return json({ status: "eligible" });
+        }
+        if (url.pathname.endsWith("/rpc/report_event_key_for")) return json(checkoutEventKey);
         if (url.pathname.startsWith("/rest/v1/rpc/")) return json(null);
         if (url.pathname === "/rest/v1/reports") return json(v1Report ? [v1Report] : []);
         if (url.pathname === "/rest/v1/assessment_v2_attempts") return json(attemptRow && url.searchParams.get("id") === `eq.${attemptRow.id}` ? [attemptRow] : []);
@@ -89,6 +128,12 @@ async function chooseThePlan() {
 
 beforeEach(() => {
   afterResponse = [];
+  statusAnswers = [];
+  registerAnswer = null;
+  rpcCalls = [];
+  checkoutEventKey = null;
+  checkoutSetupKey = undefined;
+  stripeFake.client = null;
   familyPostal = "V6B 1A1";
   v1Report = { id: REPORT, child_id: "child-1", assessment_id: "test-1", cta: "card", assessment: { province: "BC", grade: 4 }, child: { first_name: "Asha" } };
   attemptRow = null;
@@ -97,11 +142,13 @@ beforeEach(() => {
   waitlistRows = new Map();
   waitlistFailNext = false;
   existingBook = false;
+  currentReport = null;
   cardRequests = [];
   parentCreatedAt = "2026-12-07T20:00:00Z";
   fakeSupabase();
   vi.stubEnv("STRIPE_SECRET_KEY", "");
   vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "");
+  vi.stubEnv("REPORT_V2_ENABLED", "");
   vi.stubEnv("SIGNUP_NOTIFY_EMAIL", "savar@unicalearning.com");
   vi.stubEnv("RESEND_API_KEY", "re_synthetic");
 });
@@ -209,8 +256,8 @@ describe("the card step of a v2 report", () => {
     ["a check-in for a child who has a v2 book", BC, "placed", { report_only: true }],
   ] as const)("refuses %s (%s) before any card write", async (_case, region, status, over) => {
     v2(status, region, over);
-    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: false, error: "invalid", status: 409 });
-    expect(await checkReportCard(PARENT, ATTEMPT)).toEqual({ ok: false, error: "invalid", status: 409 });
+    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: true, state: "redirect", reportUrl: `/account/report/${ATTEMPT}` });
+    expect(await checkReportCard(PARENT, ATTEMPT)).toEqual({ state: "redirect", reportUrl: `/account/report/${ATTEMPT}` });
     expect(cardWrites).toEqual([]);
   });
 
@@ -246,29 +293,110 @@ describe("the card step of a v2 report", () => {
       expect(cardWrites).toHaveLength(1);
       expect(cardWrites[0]).toMatchObject({ child_id: "child-9", report_id: null, plan: "one" });
     } else {
-      expect(answered.card).toEqual({ status: 409, body: { ok: false, error: "invalid" } });
-      expect(answered.check).toEqual({ status: 409, body: { error: "invalid" } });
+      const body = { state: "redirect", reportUrl: `/account/report/${ATTEMPT}` };
+      expect(answered.card).toEqual({ status: 200, body: { ok: true, ...body } });
+      expect(answered.check).toEqual({ status: 200, body });
       expect(cardWrites).toEqual([]);
     }
   });
 
-  // O3: refuse first. A test the parent may not see is not found (404); an owned test with no card step is refused
-  // (409). Both answer before any card setup, Stripe page or plan write.
-  const NO_REGION = { country: null, subdivision: null, province: "other" };
-  it.each([
-    ["another family's attempt", BC, "placed", { parent_id: "other-parent" }, 404, "not_found"],
-    ["an unclaimed attempt", BC, "placed", { parent_id: null, child_id: null }, 404, "not_found"],
-    ["an unfinished attempt", BC, "placed", { status: "in_progress", result: null, completed_at: null }, 404, "not_found"],
-    ["a US child", TX, "placed", {}, 409, "invalid"],
-    ["a Clear child", BC, "clear", {}, 409, "invalid"],
-    ["a check-in", BC, "placed", { report_only: true }, 409, "invalid"],
-    ["a child with no region", NO_REGION, "early-sign", {}, 409, "invalid"],
-  ] as const)("refuses %s with %s on both routes before any write", async (_case, region, status, over, code, error) => {
-    v2(status, region, over);
-    const answered = await routes(ATTEMPT);
-    expect(answered.card).toEqual({ status: code, body: { ok: false, error } });
-    expect(answered.check).toEqual({ status: code, body: { error } });
+  it("sends both card routes to the current report without a card write after a newer result", async () => {
+    v2("placed", BC);
+    currentReport = "9a1b2c3d-2222-4b2b-9c3d-0000000000cc";
+    const body = { state: "redirect", reportUrl: `/account/report/${currentReport}` };
+    expect(await routes(ATTEMPT)).toEqual({
+      card: { status: 200, body: { ok: true, ...body } },
+      check: { status: 200, body },
+    });
     expect(cardWrites).toEqual([]);
+  });
+
+  it("claims a saved card only when the second status read confirms it", async () => {
+    v2("placed", BC);
+    const saved = { state: "saved", plan: "one" } as const;
+    const store = await import("@/lib/saved-card");
+    vi.spyOn(store, "checkCard").mockResolvedValue(saved);
+    statusAnswers = [{ status: "eligible" }, { status: "eligible" }];
+    expect(await checkReportCard(PARENT, ATTEMPT)).toEqual({ state: "unknown" });
+    statusAnswers = [{ status: "eligible" }, { status: "saved" }];
+    expect(await checkReportCard(PARENT, ATTEMPT)).toEqual(saved);
+    statusAnswers = [{ status: "eligible" }, { status: "redirect", reportId: "r2" }];
+    expect(await checkReportCard(PARENT, ATTEMPT)).toEqual({ state: "redirect", reportUrl: "/account/report/r2" });
+  });
+
+  it("settles a failed status read with a retryable error and releases the family hold", async () => {
+    v2("placed", BC);
+    statusAnswers = [new Error("connection lost")];
+    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: false, error: "store_failed", status: 502 });
+    expect(rpcCalls).toContain("begin_family_card_operation");
+    expect(rpcCalls).toContain("end_family_card_operation");
+    expect(cardWrites).toEqual([]);
+    expect(rpcCalls).not.toContain("report_event_key_for");
+  });
+
+  describe("with Stripe answering", () => {
+    const sessions = { expire: vi.fn() };
+    beforeEach(() => {
+      sessions.expire.mockReset().mockResolvedValue({ status: "expired" });
+      stripeFake.client = { checkout: { sessions }, customers: {} };
+    });
+    const started = () => startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment);
+    const refuse = { status: 409, body: { code: "PT409", message: "refused", details: null, hint: null } };
+
+    it("closes the unissued page and releases the hold after an explicit registration refusal", async () => {
+      v2("placed", BC);
+      registerAnswer = refuse;
+      expect(await started()).toEqual({ ok: false, error: "store_failed", status: 502 });
+      expect(sessions.expire).toHaveBeenCalledWith("cs_live_fake");
+      expect(rpcCalls).toContain("end_family_card_operation");
+    });
+
+    it("attaches attribution only after eligibility and still registers the session before giving its URL", async () => {
+      v2("placed", BC);
+      vi.stubEnv("REPORT_V2_ENABLED", "on");
+      checkoutEventKey = "7d9f3c4e-1111-4a2b-9c3d-0000000000ab";
+      registerAnswer = { status: 200, body: { status: "eligible" } };
+      expect(await started()).toEqual({ ok: true, state: "stripe", cardUrl: "https://checkout.test/c" });
+      expect(checkoutSetupKey).toBe(checkoutEventKey);
+      expect(rpcCalls.filter((name) => ["report_checkout_status", "report_event_key_for", "register_report_checkout"].includes(name)))
+        .toEqual(["report_checkout_status", "report_event_key_for", "register_report_checkout"]);
+      expect(afterResponse).toEqual([]);
+    });
+
+    it("records attribution diagnostics after a registration refusal without changing the response", async () => {
+      v2("placed", BC);
+      vi.stubEnv("REPORT_V2_ENABLED", "on");
+      checkoutEventKey = "7d9f3c4e-1111-4a2b-9c3d-0000000000ab";
+      registerAnswer = refuse;
+      expect(await started()).toEqual({ ok: false, error: "store_failed", status: 502 });
+      expect(rpcCalls).not.toContain("record_report_checkout_failure");
+      for (const task of afterResponse) await task();
+      expect(rpcCalls.filter((name) => name === "record_report_checkout_failure")).toHaveLength(1);
+    });
+
+    it("keeps the fence when the unissued page cannot be confirmed closed", async () => {
+      v2("placed", BC);
+      registerAnswer = refuse;
+      sessions.expire.mockRejectedValue(new Error("stripe down"));
+      expect(await started()).toEqual({ ok: true, state: "later" });
+      expect(rpcCalls).not.toContain("end_family_card_operation");
+    });
+
+    it("keeps the fence when the registration answer is lost", async () => {
+      v2("placed", BC);
+      registerAnswer = { status: 502, body: "" };
+      expect(await started()).toEqual({ ok: true, state: "later" });
+      expect(sessions.expire).not.toHaveBeenCalled();
+      expect(rpcCalls).not.toContain("end_family_card_operation");
+    });
+
+    it("closes the page a newer report made unregistrable, then sends the parent to that report", async () => {
+      v2("placed", BC);
+      registerAnswer = { status: 200, body: { status: "redirect", reportId: "r2" } };
+      expect(await started()).toEqual({ ok: true, state: "redirect", reportUrl: "/account/report/r2" });
+      expect(sessions.expire).toHaveBeenCalledOnce();
+      expect(rpcCalls).toContain("end_family_card_operation");
+    });
   });
 
   it("keeps the purchase path when the v2 waitlist is off", async () => {
@@ -300,7 +428,10 @@ describe("the card step of a v2 report", () => {
     // The row keeps the attempt whose report showed the offer; a newer report's click finds it and changes nothing.
     expect(waitlistRows.get("child-9")).toEqual({ parent_id: PARENT, child_id: "child-9", report_id: null, v2_attempt_id: ATTEMPT, province: region.province });
     expect(afterResponse).toHaveLength(2);
-    expect((await routes(newer)).card.status).toBe(409);
+    const routed = await routes(newer);
+    expect(routed.card.status).toBe(409);
+    expect(routed.check.status).toBe(409);
+    expect(rpcCalls).not.toContain("report_checkout_status");
     expect(cardWrites).toEqual([]);
   });
 

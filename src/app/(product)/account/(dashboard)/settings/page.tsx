@@ -8,7 +8,7 @@ import { PlanClosedNote, closedNoteFor } from "@/components/plan-closed-note";
 import { planManagementAccess } from "@/lib/parent-dashboard-access";
 import { parentDashboard } from "@/lib/parent-dashboard-server";
 import { childDetails } from "@/components/account-child-details";
-import { ACCOUNT_PATH } from "@/lib/parent-shell";
+import { ACCOUNT_PATH, cardUpdateReturn } from "@/lib/parent-shell";
 import { familyRegion } from "@/lib/child-region";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 
@@ -24,7 +24,7 @@ export default async function AccountSettings({ searchParams }: PageProps<"/acco
   if (!parent) redirect(`/sign-in?next=${ACCOUNT_PATH}`);
   const dashboard = await parentDashboard();
   if (!dashboard && !(await planManagementAccess(parent))) redirect("/account");
-  const [{ card }, { data: family }, { data: kids }, { data: cards }] = await Promise.all([
+  const [{ card, retryCard }, { data: family }, { data: kids }, { data: cards }] = await Promise.all([
     searchParams,
     db.from("parents").select("postal, time_zone").maybeSingle(),
     db.from("children").select("id, created_at, province, country, subdivision").order("created_at").order("id"),
@@ -34,7 +34,7 @@ export default async function AccountSettings({ searchParams }: PageProps<"/acco
   // Only a stopped family reads the note, whatever opens the dashboard (#709); a marked family reads none.
   const note = await closedNoteFor(parent, !!dashboard), closed = note?.closed ?? null;
   const snapshot = crypto.randomUUID();
-  return <ParentAccountSettings note={note ? <PlanClosedNote closed={note.closed} dashboardOpen={note.dashboardOpen} on="account" /> : undefined} card={card} hasCard={!!cards?.some(c => c.card_saved_at)} region={familyRegion(kids ?? [])}
+  return <ParentAccountSettings note={note ? <PlanClosedNote closed={note.closed} dashboardOpen={note.dashboardOpen} on="account" /> : undefined} card={card} retryCard={cardUpdateReturn(retryCard)} hasCard={!!cards?.some(c => c.card_saved_at)} region={familyRegion(kids ?? [])}
     snapshot={snapshot} details={await childDetails(db, snapshot)}
     billing={<Suspense fallback={<p role="status">Loading billing...</p>}><BillingSection parent={parent} zone={zone} closed={closed} /></Suspense>} />;
 }
