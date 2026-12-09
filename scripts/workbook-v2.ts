@@ -3,22 +3,24 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } fr
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { composeWorkbookFaces } from "@/lib/workbook-v2/assemble/compose-faces";
 import { buildBook, PART_OF_BOOK, type BuiltBook } from "@/lib/workbook-v2/build/build-book";
 import { openRenderer, projectAssets } from "@/lib/workbook-v2/render/typst";
 
-const USAGE = "Usage: npm run workbook:v2 -- --snapshot FILE --book FILE --out FOLDER";
+const USAGE = "Usage: npm run workbook:v2 -- --snapshot FILE --book FILE --out FOLDER [--face-plan FILE]";
 
-interface Args { snapshot: string; book: string; out: string }
+interface Args { snapshot: string; book: string; out: string; facePlan?: string }
 
 function readArgs(args: string[]): Args {
   const text = { type: "string", multiple: true } as const;
   try {
-    const { values } = parseArgs({ args, options: { snapshot: text, book: text, out: text } });
+    const { values } = parseArgs({ args, options: { snapshot: text, book: text, out: text, "face-plan": text } });
     const one = (list: string[] | undefined) => {
       if (list?.length !== 1 || list[0] === "") throw new Error(USAGE);
       return list[0];
     };
-    return { snapshot: one(values.snapshot), book: one(values.book), out: one(values.out) };
+    return { snapshot: one(values.snapshot), book: one(values.book), out: one(values.out),
+      ...(values["face-plan"] === undefined ? {} : { facePlan: one(values["face-plan"]) }) };
   } catch {
     throw new Error(USAGE);
   }
@@ -65,14 +67,14 @@ function filesOf(book: BuiltBook): [string, string | Uint8Array][] {
  * Writes the whole book beside the folder, on the same disk, and gives it the name of the folder in one step. The system
  * refuses that step when the folder holds something, so of two processes one wins and a reader never sees a part.
  */
-async function publish(out: string, book: BuiltBook): Promise<void> {
+async function publish(out: string, book: BuiltBook, inputs: [string, string][]): Promise<void> {
   const folder = await realpath(out).catch(() => resolve(out));
   await mkdir(dirname(folder), { recursive: true });
   const staging = await mkdtemp(join(dirname(folder), ".workbook-v2-"));
   try {
     const whole = join(staging, "book");
     await mkdir(whole);
-    for (const [name, content] of filesOf(book)) await writeFile(join(whole, name), content);
+    for (const [name, content] of [...filesOf(book), ...inputs]) await writeFile(join(whole, name), content);
     await rename(whole, folder).catch((error: unknown) => {
       throw placeError(error, out);
     });
@@ -82,12 +84,20 @@ async function publish(out: string, book: BuiltBook): Promise<void> {
 }
 
 const args = readArgs(process.argv.slice(2));
-const input = { snapshot: await readJson(args.snapshot), book: await readJson(args.book) };
+const snapshot = await readJson(args.snapshot);
+const book = await readJson(args.book);
+const facePlan = args.facePlan === undefined ? undefined : composeWorkbookFaces(snapshot, await readJson(args.facePlan));
+if (facePlan && !facePlan.ok) throw new Error(facePlan.problems.join("\n"));
+const input = { snapshot: facePlan?.snapshot ?? snapshot, book };
+const sourceFiles: [string, string][] = facePlan ? [
+  ["snapshot.json", `${JSON.stringify(facePlan.snapshot, null, 2)}\n`],
+  ["face-sources.json", `${JSON.stringify({ sourceHash: facePlan.sourceHash, pairs: facePlan.pairs }, null, 2)}\n`],
+] : [];
 await checkEmpty(args.out);
 const renderer = await openRenderer(projectAssets(process.cwd(), homedir(), process.platform, process.arch));
 // A book from the command line is any input for a person to look at; it is not published, so it is checked as a part of a book.
 const result = await buildBook(input, renderer, PART_OF_BOOK);
 if (result.status === "failed") throw new Error(result.problems.join("\n"));
-await publish(args.out, result);
+await publish(args.out, result, sourceFiles);
 for (const notice of result.notices) console.log(`Notice: ${notice}`);
 console.log(`Built ${result.pages.length} pages, ${result.items.length} questions: ${args.out}`);
