@@ -945,13 +945,13 @@ describe("a v2 attempt id", () => {
     expect(planPage).toContain("This report does not offer a plan right now.");
   });
 
-  it("opens the newer report when the redesigned landing page receives a Checkout redirect", async () => {
-    vi.stubEnv("REPORT_V2_ENABLED", "on");
-    state.testAccount = true;
+  it.each([false, true])("opens the newer report from the landing page (redesigned: %s)", async (redesigned) => {
+    vi.stubEnv("REPORT_V2_ENABLED", redesigned ? "on" : "off");
+    state.testAccount = redesigned;
     const newer = "22222222-2222-4222-8222-222222222222";
     checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: newer }, error: null });
 
-    await expect(v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, true))
+    await expect(v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, redesigned))
       .rejects.toThrow(`REDIRECT /account/report/${newer}`);
   });
 
@@ -1020,6 +1020,16 @@ describe("a v2 attempt id", () => {
     expect(checkoutRpc).not.toHaveBeenCalled();
     expect(out).not.toContain("Try again");
     expect(out.includes("This report does not offer a plan right now.")).toBe(askForPlan);
+  });
+
+  it.each([false, true])("skips checkout when the report has no price (plan requested: %s)", async (askForPlan) => {
+    checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
+    const query: Record<string, string> = askForPlan ? { step: "plan" } : {};
+    const out = await v2Report("placed", { country: "US", province: "other" }, "Washington", "Sam", false, false, query);
+
+    expect(checkoutRpc).not.toHaveBeenCalled();
+    expect(out).not.toContain("Try again");
+    expect(planOffer).not.toHaveBeenCalled();
   });
 
   it("offers a retry, and no plan step, when the checkout status read fails", async () => {

@@ -220,7 +220,7 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
     return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
   }
   if (report.purchase.kind === "none") {
-    if (report.purchase.reason === "report-only") return null;
+    if (report.purchase.reason === "report-only" || report.purchase.reason === "no-price") return null;
     if (report.purchase.reason === "clear") return ctx.step === "plan" ? checkoutUnavailable() : null;
   }
   const admin = adminClient();
@@ -234,11 +234,10 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
   const status = await checkout;
   if (status === "failed") return checkoutRetry(report.attemptId, ctx);
   if (status.status !== "eligible" && status.status !== "saved") {
-    if (ctx.step !== "plan") return null;
     if (status.status === "redirect" && status.reportId !== report.attemptId) {
       redirect(reportPath(status.reportId));
     }
-    return checkoutUnavailable();
+    return ctx.step === "plan" ? checkoutUnavailable() : null;
   }
   const [start, offer] = await (prefetched ?? details());
   const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does
