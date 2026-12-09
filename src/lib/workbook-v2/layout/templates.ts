@@ -534,7 +534,7 @@ function storiesTemplate(id: string, rows: number): PageTemplate<StoryPlace> {
 const BASE: readonly PageTemplate[] = [
   columns2x4, columns2x4Wide,
   endBlank("facts-2x10", 2, FACT_LINE, FACT_GAP, TWO.w, 3),
-  practiceFacts("facts-2x8"), bookMathRows("book-facts-2x8", 2, TWO.pitch, endBlankPlace), bookMathRows("book-lcm-1x8", 1, TWO.pitch, endBlankPlace),
+  practiceFacts("facts-2x8"),
   endBlank("sums-1x10", 1, SUM_LINE, 0, LIVE, 2),
   innerBlank("blanks-1x10"),
   ladders("sequences-2x2", 5, 2),
@@ -583,7 +583,7 @@ export const LEVEL_3_LAYOUTS: readonly string[] = [
   ...LEVEL_3_EXAMPLES.map((t) => t.id),
 ];
 
-const WITH_EXAMPLES = [...BASE, ...LEVEL_3_EXAMPLES];
+const WITH_EXAMPLES = [...BASE, bookMathRows("book-facts-2x8", 2, TWO.pitch, endBlankPlace), bookMathRows("book-lcm-1x8", 1, TWO.pitch, endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),

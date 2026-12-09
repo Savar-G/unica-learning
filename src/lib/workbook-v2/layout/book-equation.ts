@@ -5,9 +5,12 @@ import type { ItemPlace, TokenPlace } from "./template-types";
 type EquationItem = Pick<BookItem, "face" | "answer" | "number">;
 export const bookLinePlace = (place: ItemPlace): place is TokenPlace & { run: "book" } => "run" in place && place.run === "book";
 
-function wordsOf({ face }: EquationItem): string[] | null {
-  if (face.kind !== "equation" || !face.tokens.every(token => "text" in token || "blank" in token)) return null;
-  const parts = face.tokens.flatMap(token => "text" in token ? [token.text] : []);
+function wordsOf({ face, answer }: EquationItem): string[] | null {
+  if (face.kind !== "equation") return null;
+  const blank = face.tokens.at(-1);
+  const prompt = face.tokens.slice(0, -1);
+  if (!blank || !("blank" in blank) || blank.blank !== answer.parts[0]?.name || !prompt.every(token => "text" in token)) return null;
+  const parts = prompt.map(token => token.text);
   const lex = parts.join("").match(/\d+|[×÷+=−-]/g);
   return lex?.join("") === parts.join("").replaceAll(" ", "") ? lex : parts;
 }
