@@ -44,8 +44,8 @@ export const TITLE_ESTIMATE_BAND = 0.03;
 export const WRAPPED_DAY_TITLE = { top: 31, line: 16 } as const;
 
 /** Break a title only when it clearly exceeds its first-day space and fits on two lines. */
-export function dayTitleLines(title: string, room: number): readonly [string, string] | null {
-  if (roleAdvanceWidth(title, PRINTED_ROLES.heading) <= room * (1 + TITLE_ESTIMATE_BAND)) return null;
+export function dayTitleLines(title: string, room: number, measuredOverflow = false): readonly [string, string] | null {
+  if (!measuredOverflow && roleAdvanceWidth(title, PRINTED_ROLES.heading) <= room * (1 + TITLE_ESTIMATE_BAND)) return null;
   const fits = (line: string) => roleTextWidth(line, PRINTED_ROLES.heading) <= room - 3;
   const words = title.split(" ");
   for (let split = words.length - 1; split > 0; split--) {

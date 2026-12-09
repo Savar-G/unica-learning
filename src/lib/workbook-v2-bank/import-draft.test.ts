@@ -134,7 +134,7 @@ describe("level names of a draft", () => {
     for (const topic of draft.topics as Rec[]) topic.code = `Calc 1-${String(topic.code).split("-")[1]}`;
     const title = "W".repeat(24);
     (draft.topics as Rec[])[0].title = title;
-    expect(checkDraft(draft)).toEqual({ ok: false, problems: [expect.stringMatching(/Topic "Calc 1-20": the title "W{24}".*168\.75, more than 3% less\./)] });
+    expect(checkDraft(draft)).toEqual({ ok: false, problems: [expect.stringMatching(/Topic "Calc 1-20": the title "W{24}".*168\.75\. It does not fit in two lines beside the Time field\./)] });
     const store = memoryBankStore();
     expect(await importDraft(draft, store)).toMatchObject({ ok: false });
     expect(store.tables.levels.size + store.tables.topics.size).toBe(0);

@@ -61,7 +61,7 @@ function headingWanted(page: PageModel, region: Region, left: number, timeLog: b
   const codeWidth = [...(code?.kind === "text" ? code.text : page.topicCode)].length * 0.6 * codeSize;
   const titleLeft = left + Math.max(HEADING.title.from, codeWidth + HEADING.title.gap);
   const width = end - titleLeft;
-  const lines = timeLog ? dayTitleLines(page.topicTitle, width) : null;
+  const lines = timeLog ? dayTitleLines(page.topicTitle, width, region.ink.length === 3) : null;
   const { top, line } = WRAPPED_DAY_TITLE;
   const style = { role: ROLE.heading, align: "left" } as const;
   const title = lines

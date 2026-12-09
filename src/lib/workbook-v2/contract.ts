@@ -7,7 +7,7 @@ import type { TypeRoleName } from "./type-roles";
 export type { Notation } from "./notation";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s30";
+export const ENGINE_VERSION = "2.0.0-s31";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -258,8 +258,8 @@ export const PRINT_RULES = {
   /** The widths of the number outside a bracket and of its sign. */
   bracket: { outside: 28, sign: 12 },
   /**
-   * The frame of a page. The heading is the unit code and the title on one line that its letters stand on (`baseline`); the
-   * title starts `title.from` right of the code, or `title.gap` after a longer code. The footer says the page; the QR code
+   * The frame of a page. The title starts `title.from` right of the code, or `title.gap` after a longer code. A day-start
+   * title that needs two lines starts above the ordinary content top so the code and Time keep their positions. The footer says the page; the QR code
    * stands in the outer bottom corner with its middle `qr.middle.outer` inside the outer content edge.
    */
   frame: {

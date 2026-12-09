@@ -1,3 +1,4 @@
+import { fitDrawnDayHeadings, optionalDayHeading } from "../layout/fit-day-heading";
 // The checks of a level before it is frozen: every sheet and row of a snapshot is made with many seeds, the widest question
 // of each form is drawn at each place of its template, and every text that a row can print is measured in its place. A
 // sheet that passes makes no book that cannot be printed.
@@ -167,7 +168,14 @@ class BankCheck {
           if (!this.coverageFindings.has(key)) this.coverageFindings.set(key, `${owner}${label}, seed ${seed}: ${problem}.`);
         }
         if (coverageOnly) continue;
-        for (const region of page.regions) for (const ink of region.ink) if (ink.kind !== "flow") this.measure(ownerOf.get(region.item) ?? whole, ink, regionName(region).slice(1, -1), page.side);
+        // The combined drawing measures the actual one-line title and chooses when to wrap it.
+        const wrapped = optionalDayHeading(page);
+        for (const region of page.regions) {
+          const candidate = region.role === "heading" && wrapped ? wrapped : region;
+          for (const ink of candidate.ink) {
+            if (ink.kind !== "flow") this.measure(ownerOf.get(region.item) ?? whole, ink, regionName(region).slice(1, -1), page.side);
+          }
+        }
       }
     }
   }
@@ -302,8 +310,11 @@ class BankCheck {
 
   private async groupProblems(groups: readonly Group[]): Promise<string[]> {
     const [pages, items] = [groups.flatMap((g) => g.pages), groups.flatMap((g) => g.items)];
-    const drawn = await drawing(() => this.renderer.render(pages));
-    return drawn.ok ? checkDrawing(pages, items, drawn.value) : drawn.problems;
+    const drawn = await drawing(async () => {
+      const fitted = await fitDrawnDayHeadings(this.renderer, pages);
+      return { pages: fitted, result: await this.renderer.render(fitted) };
+    });
+    return drawn.ok ? checkDrawing(drawn.value.pages, items, drawn.value.result) : drawn.problems;
   }
 
   /** Each problem of some questions that are drawn alone, or why they could not be drawn. */

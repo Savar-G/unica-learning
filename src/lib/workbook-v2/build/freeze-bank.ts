@@ -140,10 +140,14 @@ export function titleFit(content: Record<string, unknown>): TitleFit {
     const width = roleAdvanceWidth(title, PRINTED_ROLES.heading);
     const place = headingTexts(heading, code, true).title.w;
     const ordinary = headingTexts(heading, code, false).title.w;
-    if (width <= ordinary * (1 + TITLE_ESTIMATE_BAND) && dayTitleLines(title, place)) continue;
+    if (width > ordinary * (1 + TITLE_ESTIMATE_BAND)) {
+      fit.problems.push(`Topic "${code}": the title "${title}" needs ${points(width)} points on one line and its place on pages without a Time field is ${points(ordinary)} points.`);
+      continue;
+    }
+    if (dayTitleLines(title, place)) continue;
     const said = `Topic "${code}": the title "${title}" is ${points(width)} points wide by the advances of its letters and its place on a first page of a day is ${points(place)}`;
     const band = `${TITLE_ESTIMATE_BAND * 100}%`;
-    if (width > place * (1 + TITLE_ESTIMATE_BAND)) fit.problems.push(`${said}, more than ${band} less.`);
+    if (width > place * (1 + TITLE_ESTIMATE_BAND)) fit.problems.push(`${said}. It does not fit in two lines beside the Time field.`);
     else if (width >= place * (1 - TITLE_ESTIMATE_BAND)) fit.warnings.push(`${said}, within ${band}: the drawn check of the freeze decides whether it fits.`);
   }
   return fit;

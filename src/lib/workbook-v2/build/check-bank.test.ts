@@ -967,7 +967,7 @@ describe("the freeze of a draft", () => {
     ["a template that a row does not fit", (d) => { d.sheets[1].front.template = "places-2x2"; }, /Sheet "equal-groups-1", front side, row "two-or-three-bars": the template "places-2x2" has no place for a figure question/],
     ["a row that asks for more questions than its limits allow", (d) => { d.sheets[1].front.rows[0].limits = { groups: { min: 2, max: 2 }, size: { min: 2, max: 2 }, product: { min: 4, max: 4 } }; }, /row "two-or-three-bars": the row asks for 2 different questions and its limits allow 1/],
     ["a level of one topic when a full level is asked for", (d) => { Object.assign(d, { full: true }); }, /^The level has 1 topic and a full level has 20\.\nTopic "topic-20" has 3 sheets and a topic of a full level has 10\.$/],
-    ["an indivisible title that does not fit on a day start", (d) => { d.topics[0].title = "W".repeat(24); }, /^Topic "3-20": the title "W{24}" is [0-9.]+ points wide by the advances of its letters and its place on a first page of a day is 213\.75, more than 3% less\.$/],
+    ["an indivisible title that does not fit on a day start", (d) => { d.topics[0].title = "W".repeat(24); }, /^Topic "3-20": the title "W{24}" is [0-9.]+ points wide by the advances of its letters and its place on a first page of a day is 213\.75\. It does not fit in two lines beside the Time field\.$/],
   ])("refuses %s and gives no snapshot", async (_name, change, problem) => {
     const draft = draftWith((d) => { cut(d); change(d); });
     const full = Reflect.get(draft, "full") === true;
@@ -1031,13 +1031,18 @@ describe("the freeze of a draft", () => {
       beforeAll(() => { folder = mkdtempSync(join(tmpdir(), "workbook-v2-title-")); });
       afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-      it("refuses a title that the estimate passes and Typst draws wider than its place, and gives no snapshot", async () => {
+      it("freezes a title that the estimate passes and Typst must wrap beside Time", async () => {
         const draft = draftWith((d) => { cut(d); d.topics[0].title = "Count each value in 3 -> 7 -> 11"; });
         expect(freezeContent(draft, QUICK).problems).toEqual([]);
-        const result = await freezeBank(draft, await quickRenderer(folder), QUICK);
-        expect(result.ok).toBe(false);
-        expect("snapshot" in result).toBe(false);
-        if (!result.ok) expect(result.problems.join("\n")).toMatch(/: Page \d+: the text "Count each value in 3 -> 7 -> 11" of "heading" is 21[4-9]\.\d+ points wide and its place is 213\.75\./);
+        const real = await quickRenderer(folder);
+        const fronts: PageModel[] = [];
+        const renderer: Renderer = { ...real, render: (pages) => {
+          fronts.push(...pages.filter(page => page.captures.some(capture => capture.kind === "time-log")));
+          return real.render(pages);
+        } };
+        const result = await freezeBank(draft, renderer, QUICK);
+        if (!result.ok) throw new Error(result.problems.join("\n"));
+        expect(fronts[0].regions.find(region => region.role === "heading")?.ink).toHaveLength(3);
       });
 
       it("freezes a long title printed on two lines beside Time", async () => {
