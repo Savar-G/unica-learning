@@ -33,7 +33,8 @@ describe("the words of the front cover", () => {
   it("put the level, the book and the level title on the cover, and the level again when there is no title", () => {
     const front = coverModel(input({ book: 4, levelTitle: "Multiplication and division" })).front;
     expect(front).toMatchObject({ brand: "Unica Learning", headline: { lead: "Level ", mark: "3" }, book: "Book 4", topic: "Multiplication and division" });
-    expect(coverModel(input()).front.topic).toBe("Level 3");
+    expect(coverModel(input()).front.topic).toBe("Multiplication and division");
+    expect(coverModel(input({ levelName: "4" })).front.topic).toBe("Level 4");
     expect(coverModel(input({ levelName: "12" })).front.headline).toEqual({ lead: "Level ", mark: "12" });
     expect(coverModel(input({ levelName: "Calc 1" })).front.headline).toEqual({ lead: "Calc ", mark: "1" });
   });

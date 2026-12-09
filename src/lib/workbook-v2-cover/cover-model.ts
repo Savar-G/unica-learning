@@ -20,11 +20,18 @@ export interface CoverInput {
   levelName: string;
   /**
    * The words under the level on the front cover, such as "Multiplication and division". No v2 snapshot or level holds a
-   * title yet, so the cover prints the level as the dashboard names it ("Level 3") when there is none.
+   * title yet, so the cover takes LEVEL_TITLES, and prints the level as the dashboard names it ("Level 4") for a level
+   * with no title there.
    */
   levelTitle?: string;
   days: readonly CoverFacts["days"][number][];
 }
+
+/**
+ * The words under the level on the front cover, by snapshot level name, until a level holds its own title. Level 3 is the
+ * title of the approved front cover (FigJam "UNI-178 · 10 Final cover"); its 20 topics are multiplication and division.
+ */
+export const LEVEL_TITLES: Readonly<Record<string, string>> = { "3": "Multiplication and division" };
 
 /** The steps of "How each day works" and the note of the plan page (FigJam "Plan-final"). */
 const STEPS = [
@@ -71,7 +78,7 @@ export function coverModel(input: CoverInput): CoverModel {
       brand: "Unica Learning",
       headline: headline(input.levelName),
       book: `Book ${input.book}`,
-      topic: title || levelLabel(input.levelName),
+      topic: title || LEVEL_TITLES[input.levelName] || levelLabel(input.levelName),
       label: madeFromLabel(child, input.book),
       paragraph: madeFromParagraph(child, input.book, input.levelName),
       bullets: coverBullets(input.days),
