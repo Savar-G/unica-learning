@@ -601,6 +601,33 @@ describe("a v2 attempt id", () => {
   });
 
   it.each([
+    { report: "on", rollout: undefined, redesigned: false },
+    { report: "on", rollout: "true", redesigned: false },
+    { report: "off", rollout: "on", redesigned: false },
+    { report: "on", rollout: "on", redesigned: true },
+  ])("gates the full report for an ordinary parent (%o)", async ({ report, rollout, redesigned }) => {
+    vi.stubEnv("REPORT_V2_ENABLED", report);
+    vi.stubEnv("REPORT_V2_PUBLIC", rollout);
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    state.testAccount = false;
+    state.adminAvailable = true;
+    previewRequestable.mockResolvedValue(true);
+
+    const query = { src: "email", step: "waitlist" };
+    const output = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, redesigned, query);
+    expect(loadV2.mock.calls[0]?.[3]).toEqual(redesigned ? { src: "email" } : undefined);
+    expect(output.includes('class="report-v2-card"')).toBe(redesigned);
+    expect(output.includes('<button type="button">Report</button>')).toBe(redesigned);
+    expect(output.includes('<button type="button">Report with every topic and full results</button>')).toBe(redesigned);
+    expect(output).toContain("Join the waitlist");
+    expect(planOffer).not.toHaveBeenCalled();
+    expect(loadPreview).not.toHaveBeenCalled();
+    expect(previewRequestable).not.toHaveBeenCalled();
+    expect(reportRushState).not.toHaveBeenCalled();
+    expect(keyFor).not.toHaveBeenCalled();
+  });
+
+  it.each([
     { flag: "on", testFamily: true, prefetch: false, card: true, tracks: true },
     { flag: "on", testFamily: true, prefetch: true, card: true, tracks: false },
     { flag: "on", testFamily: true, prefetch: false, card: false, tracks: false },

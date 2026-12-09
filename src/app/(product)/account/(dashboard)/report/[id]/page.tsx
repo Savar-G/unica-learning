@@ -133,14 +133,15 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
  */
 async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean; ready: boolean; paused: boolean }) {
   const admin = adminClient();
-  // The first report slice is only for test families, even with the redesign switched on.
-  const test = process.env.REPORT_V2_ENABLED === "on" && admin
+  const reportEnabled = process.env.REPORT_V2_ENABLED === "on";
+  const test = reportEnabled && admin
     ? await admin.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle()
     : null;
-  const redesigned = !test?.error && test?.data?.parent_id === parent;
+  const testFamily = !test?.error && test?.data?.parent_id === parent;
+  const redesigned = reportEnabled && (testFamily || process.env.REPORT_V2_PUBLIC === "on");
   const waitlistReturn = ctx.step === "waitlist" && process.env.REPORT_V2_WORKBOOK_WAITLIST === "on";
   const showRedesign = !ctx.paused && redesigned && (ctx.step === null || waitlistReturn) && !ctx.cancelled;
-  const rush = redesigned && admin ? await reportRushState(admin, parent, id) : null;
+  const rush = testFamily && admin ? await reportRushState(admin, parent, id) : null;
   if (rush?.state && rush.state.latest !== id) redirect(reportPath(rush.state.latest));
   const gated = Boolean(rush?.rushed && rush.state?.available && !rush.state.seen);
   const v2 = rush?.unavailable ? { status: "unavailable" as const }
@@ -153,16 +154,16 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const notice = words && <ReportRushNotice words={ctx.paused ? { ...words, retake: null } : words} retake={startReportRetake.bind(null, id)} seeAnyway={acknowledgeRushedReport.bind(null, id)} />;
   const card = !gated && v2.status === "found" ? v2.report.card : undefined;
   const waitlistReport = !gated && !ctx.paused && v2.status === "found" && v2.report.purchase.kind === "waitlist" ? v2.report : null;
-  const track = admin && showRedesign && card && !isReportPrefetch(await headers());
+  const track = admin && testFamily && showRedesign && card && !isReportPrefetch(await headers());
   const [preview, reportKey, joined] = await Promise.all([
-    admin && card && v2.status === "found"
+    admin && testFamily && card && v2.status === "found"
       ? workbookPreviewFor(admin, parent, id, v2.report.planning?.plan ?? null) : null,
     admin && track ? reportEventKey(admin, parent, id) : null,
     waitlistReport ? waitlistJoined(db, waitlistReport.childId) : false,
   ]);
   const waitlist = waitlistReport ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined) : null;
   // No planning or dispatch while a failed set waits for its retry delay or the account is at the limit.
-  const requestPreview = admin && card && !preview && await previewRequestable(admin, parent, id);
+  const requestPreview = admin && testFamily && card && !preview && await previewRequestable(admin, parent, id);
   if (admin && reportKey) {
     after(async () => { await recordReportEvent(admin, parent, reportKey, "report_viewed"); });
   }
