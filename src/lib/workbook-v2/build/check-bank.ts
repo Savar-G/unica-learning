@@ -14,7 +14,7 @@ import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer } from "../renderer";
 import { SHAPES, type Item, type ShapeLibrary } from "../shapes";
 import { formsOf, questionKey } from "../shapes/shape";
-import { seedFrom } from "../hash";
+import { seedFrom, sha256 } from "../hash";
 import { TYPE_ROLES } from "../type-roles";
 import { planPages } from "./build-book";
 import { itemRegions } from "../layout/build-pages";
@@ -471,6 +471,13 @@ export async function checkBank(snapshot: unknown, renderer: Renderer, { shapes 
     check.sheetSeeds(sheet);
     check.rows(sheet);
     await check.draw(false);
+    for (const { id, side } of sheet.supplementalFaces ?? []) {
+      // The same authored face must fit the left and right margins. This test sheet exists only for the bank check.
+      const supplemental = { ...sheet, id: `${sheet.id}-extra-${sha256(id).slice(0, 8)}`, front: side, back: side };
+      check.sheetSeeds(supplemental);
+      check.rows(supplemental);
+      await check.draw(false);
+    }
   }
   await check.draw(true);
   const coverageFindings = [...check.coverageFindings.values()];
