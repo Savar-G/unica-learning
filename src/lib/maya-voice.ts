@@ -14,7 +14,6 @@
 // - When the worker gives the session a tick (`nextTickAt`): only when the session can act on it (the pause policy or
 //   the time limits), never while Maya is still speaking.
 import { limitsOf, PAUSES, TIME_LIMITS, type Session } from "@/lib/maya";
-import type { AnswerValue, QuestionPackage } from "@/lib/question-package";
 
 /** The worker's agent name: LiveKit sends a job to this worker only when the token's room asks for it. */
 export const VOICE_AGENT_NAME = "maya-voice";
@@ -137,8 +136,8 @@ export type SpeechToTextConfig =
   | { provider: "inference"; model: InferenceSttModel; apiKey: string; apiSecret: string };
 export type VoiceConfig =
   | { provider: "fake" }
-  | { provider: "inworld"; model: string; voice: string; apiKey: string }
-  | { provider: "inference"; model: InferenceTtsModel; voice: string; apiKey: string; apiSecret: string; modelOptions: Readonly<Record<string, string | boolean>> };
+  | { provider: "inworld"; model: string; voice: string; apiKey: string; style?: string }
+  | { provider: "inference"; model: InferenceTtsModel; voice: string; apiKey: string; apiSecret: string; modelOptions: Readonly<Record<string, string | boolean>>; style?: string };
 
 export const STT_DEFAULT_MODEL = "universal-3-6-pro";
 export const TTS_DEFAULT_MODEL = "inworld-tts-2";
@@ -166,7 +165,11 @@ export const INFERENCE_TTS_MODELS = {
   "cartesia/sonic-3.6": { add_timestamps: true },
 } as const satisfies Record<string, Readonly<Record<string, string | boolean>>>;
 export type InferenceTtsModel = keyof typeof INFERENCE_TTS_MODELS;
-/** Maya's voice, D-338: Savar chose "Voice 12" from a 12-voice blind set on 2026-11-12, Cartesia Sonic 3.6 "Katie". */
+/**
+ * The code default voice, D-338: Savar chose "Voice 12" from a 12-voice blind set on 2026-11-12, Cartesia Sonic 3.6
+ * "Katie". Production uses Inworld TTS-2 "Sarah" with a steering tag (D-351), set by the worker's secrets, so a rollback
+ * to Katie is one setting (docs/maya-voice-deploy.md).
+ */
 export const INFERENCE_TTS_DEFAULT: InferenceTtsModel = "cartesia/sonic-3.6";
 /** Katie's Cartesia voice id: the voice when `MAYA_VOICE` is not set and the model is the default. */
 export const INFERENCE_VOICE_DEFAULT = "f786b574-daa5-4673-aa0c-cbe3e8534c02";
@@ -317,6 +320,24 @@ export type ProvidersResult =
 const value = (env: Readonly<Record<string, string | undefined>>, name: string) => env[name]?.trim() || "";
 /** A voice id as a provider names it (Inworld "Ashley", a Cartesia UUID): no colon, slash or space, which the model string uses. */
 const VOICE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
+/** The longest steering text (MAYA_VOICE_STYLE) the worker sends, without its brackets. */
+export const VOICE_STYLE_MAX_CHARS = 200;
+
+/**
+ * The steering tag of MAYA_VOICE_STYLE (D-351): Inworld TTS-2 reads a bracketed instruction at the start of a request as
+ * how to speak, and does not say it. Brackets in the setting are optional. Empty: no tag. A bracket inside the text, a
+ * line break or more than VOICE_STYLE_MAX_CHARS characters is a problem: Inworld would read part of it out.
+ */
+function voiceStyle(env: Readonly<Record<string, string | undefined>>, problems: string[]): string | undefined {
+  const raw = value(env, "MAYA_VOICE_STYLE");
+  const text = (raw.startsWith("[") && raw.endsWith("]") ? raw.slice(1, -1) : raw).trim();
+  if (!text) return undefined;
+  if (/[[\]\r\n]/.test(text) || text.length > VOICE_STYLE_MAX_CHARS) {
+    problems.push(`MAYA_VOICE_STYLE must be one line of at most ${VOICE_STYLE_MAX_CHARS} characters with no brackets inside`);
+    return undefined;
+  }
+  return `[${text}]`;
+}
 const has = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
 
 /**
@@ -328,7 +349,8 @@ const has = <T extends string>(list: readonly T[], v: string): v is T => (list a
  *
  * `MAYA_TTS`: `fake` (default); `inference` (the LiveKit key, voice `MAYA_VOICE`, model `MAYA_TTS_MODEL` from
  * INFERENCE_TTS_MODELS, default cartesia/sonic-3.6 with Katie's voice, D-338); or `inworld` (the direct plugin, `INWORLD_API_KEY`, voice
- * `MAYA_VOICE`, model `MAYA_TTS_MODEL`, default inworld-tts-2).
+ * `MAYA_VOICE`, model `MAYA_TTS_MODEL`, default inworld-tts-2). Only Inworld TTS-2 uses `MAYA_VOICE_STYLE`
+ * at the start of each speech request (D-351).
  *
  * The tuning settings (`voiceTuning`: the silence limits, the turn delay and the interruption options) are read here too.
  *
@@ -363,7 +385,9 @@ export function voiceProviders(env: Readonly<Record<string, string | undefined>>
     const id = value(env, "MAYA_VOICE");
     if (!apiKey) problems.push("MAYA_TTS is inworld, but INWORLD_API_KEY is not set");
     if (!id) problems.push("MAYA_TTS is inworld, but MAYA_VOICE (the Inworld voice id) is not set");
-    voice = { provider: "inworld", model: value(env, "MAYA_TTS_MODEL") || TTS_DEFAULT_MODEL, voice: id, apiKey };
+    const model = value(env, "MAYA_TTS_MODEL") || TTS_DEFAULT_MODEL;
+    const style = model === "inworld-tts-2" ? voiceStyle(env, problems) : undefined;
+    voice = { provider: "inworld", model, voice: id, apiKey, ...(style ? { style } : {}) };
   } else if (tts === "inference") {
     const { apiKey, apiSecret, missing } = livekit();
     if (missing) problems.push("MAYA_TTS is inference, but LIVEKIT_API_KEY and LIVEKIT_API_SECRET are not both set");
@@ -372,7 +396,8 @@ export function voiceProviders(env: Readonly<Record<string, string | undefined>>
     const id = value(env, "MAYA_VOICE") || (model === INFERENCE_TTS_DEFAULT ? INFERENCE_VOICE_DEFAULT : "");
     if (!id) problems.push("MAYA_TTS is inference, but MAYA_VOICE (the voice id) is not set");
     else if (!VOICE_ID.test(id)) problems.push("MAYA_VOICE must be a voice id: letters, digits, '.', '_' or '-', at most 100");
-    if (has(Object.keys(INFERENCE_TTS_MODELS) as InferenceTtsModel[], model)) voice = { provider: "inference", model, voice: id, apiKey, apiSecret, modelOptions: INFERENCE_TTS_MODELS[model] };
+    const style = model === "inworld/inworld-tts-2" ? voiceStyle(env, problems) : undefined;
+    if (has(Object.keys(INFERENCE_TTS_MODELS) as InferenceTtsModel[], model)) voice = { provider: "inference", model, voice: id, apiKey, apiSecret, modelOptions: INFERENCE_TTS_MODELS[model], ...(style ? { style } : {}) };
     else problems.push(`MAYA_TTS is inference, but MAYA_TTS_MODEL "${model}" is not one of ${Object.keys(INFERENCE_TTS_MODELS).join(", ")}`);
   } else if (tts !== "fake") problems.push(`MAYA_TTS must be fake, inference or inworld, not "${tts}"`);
   const { tuning, problems: tuningProblems } = voiceTuning(env);
@@ -482,104 +507,9 @@ function lastAsksForNumber(say: string): boolean {
   return (last.endsWith("?") ? NUMBER_QUESTION : NUMBER_REQUEST).test(last);
 }
 
-// ---------- keyterms (the words the speech-to-text is told to expect) ----------
+// ---------- keyterms: src/lib/maya-voice-keyterms.ts ----------
 
-/** AssemblyAI takes at most 100 keyterms, each at most 50 characters. */
-export const MAX_KEYTERMS = 100;
-export const MAX_KEYTERM_CHARS = 50;
-
-/** The number words children confuse by sound: thirteen and thirty, fourteen and forty, and so on to nineteen and ninety. */
-export const CONFUSABLE_NUMBER_WORDS = [
-  "thirteen", "thirty", "fourteen", "forty", "fifteen", "fifty", "sixteen", "sixty", "seventeen", "seventy", "eighteen", "eighty", "nineteen", "ninety",
-] as const;
-/** A few words a child uses in math. */
-export const MATH_KEYTERMS = [
-  "carried", "regroup", "regrouped", "borrow", "ones", "tens", "hundreds", "plus", "minus", "times", "divided by", "equals", "remainder", "numerator", "denominator", "decimal",
-] as const;
-
-const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
-const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
-
-/** A whole number from 0 to 9999 in words ("forty-seven", "one hundred five"), or null outside that. */
-function wholeWords(n: number): string | null {
-  if (!Number.isInteger(n) || n < 0 || n > 9999) return null;
-  if (n < 20) return ONES[n];
-  if (n < 100) return n % 10 ? `${TENS[Math.floor(n / 10)]}-${ONES[n % 10]}` : TENS[n / 10];
-  if (n < 1000) return `${ONES[Math.floor(n / 100)]} hundred${n % 100 ? ` ${wholeWords(n % 100)}` : ""}`;
-  return `${ONES[Math.floor(n / 1000)]} thousand${n % 1000 ? ` ${wholeWords(n % 1000)}` : ""}`;
-}
-
-/** A non-negative number as the words a child says: "0.85" is "zero point eight five". Null when code has no words for it. */
-function spokenNumber(n: number): string | null {
-  if (!Number.isFinite(n) || n < 0) return null;
-  if (Number.isInteger(n)) return wholeWords(n);
-  const [whole, decimals] = String(n).split(".");
-  const head = wholeWords(Number(whole));
-  if (head === null || !decimals || !/^\d{1,4}$/.test(decimals)) return null;
-  return `${head} point ${[...decimals].map((d) => ONES[Number(d)]).join(" ")}`;
-}
-
-/** The numbers an answer value holds: a number or amount, the parts of a fraction, a remainder form, a time. */
-function numbersOfValue(v: AnswerValue): number[] {
-  switch (v.type) {
-    case "number": case "quantity": return [v.value];
-    case "fraction": return [v.numerator, v.denominator];
-    case "mixed": return [v.whole, v.numerator, v.denominator];
-    case "remainder": return [v.quotient, v.remainder];
-    case "compound": return v.parts.map((p) => p.value);
-    case "time": return [v.hours, v.minutes];
-    default: return [];
-  }
-}
-
-/** The number of an operand: a plain number, or an answer value; an expression (a string) holds none. */
-const numbersOfOperand = (o: unknown): number[] =>
-  typeof o === "number" ? [o] : o !== null && typeof o === "object" && "type" in o ? numbersOfValue(o as AnswerValue) : [];
-
-/** The number written backwards: 47 is 74, 70 is 7. Null for a number with one digit, or one that reads the same. */
-function reversed(n: number): number | null {
-  if (!Number.isInteger(n) || n < 10) return null;
-  const r = Number([...String(n)].reverse().join(""));
-  return r === n ? null : r;
-}
-
-/**
- * The terms the speech-to-text is told to expect in a call, from the call's question package: the right answer AND the
- * wrong answers a child is likely to say, so no answer is favoured over another (a model told to expect only the right
- * answer can hear it in what was said). In order, each as digits and as words: the answer, the stored wrong answers, the
- * operands, the answer and its neighbours (plus or minus 1 and 10) and its digits reversed; then the number words that
- * sound alike (thirteen and thirty) and a few math words. At most MAX_KEYTERMS terms of MAX_KEYTERM_CHARS characters.
- * It reads only the package's numbers and codes, never its text, so no name can be in it. Null package: the fixed words.
- */
-export function callKeyterms(pkg: QuestionPackage | null): string[] {
-  const numbers: number[] = [];
-  if (pkg) {
-    const answers = pkg.answer ? numbersOfValue(pkg.answer.value) : [];
-    numbers.push(...answers);
-    for (const w of pkg.wrongAnswers) numbers.push(...numbersOfValue(w.value));
-    for (const o of (pkg.operation?.operands ?? []) as unknown[]) numbers.push(...numbersOfOperand(o));
-    const main = pkg.answer && (pkg.answer.value.type === "number" || pkg.answer.value.type === "quantity") ? pkg.answer.value.value : null;
-    if (main !== null) {
-      for (const near of [main + 1, main - 1, main + 10, main - 10]) numbers.push(near);
-      const flipped = reversed(main);
-      if (flipped !== null) numbers.push(flipped);
-    }
-  }
-  const terms: string[] = [];
-  const add = (term: string | null) => { if (term && term.length <= MAX_KEYTERM_CHARS) terms.push(term); };
-  const fixed = CONFUSABLE_NUMBER_WORDS.length + MATH_KEYTERMS.length;
-  const seenNumbers = new Set<string>();
-  for (const n of numbers) {
-    if (!Number.isFinite(n) || n < 0 || seenNumbers.has(String(n))) continue;
-    seenNumbers.add(String(n));
-    add(String(n));
-    add(spokenNumber(n));
-  }
-  const questionTerms = [...new Set(terms.map((t) => t.toLowerCase()))].slice(0, MAX_KEYTERMS - fixed);
-  const out = [...questionTerms];
-  for (const w of [...CONFUSABLE_NUMBER_WORDS, ...MATH_KEYTERMS]) if (!out.includes(w)) out.push(w);
-  return out.slice(0, MAX_KEYTERMS);
-}
+export { CONFUSABLE_NUMBER_WORDS, MATH_KEYTERMS, MAX_KEYTERM_CHARS, MAX_KEYTERMS, callKeyterms } from "@/lib/maya-voice-keyterms";
 
 // ---------- the greeting ----------
 

@@ -143,6 +143,7 @@ Use the pricing page wording. Keep the full rules on `/terms#referrals`. Do not 
 | Unsaved v2 placement tests become eligible for deletion after seven days. A daily job removes them. A report email goes to the confirmed account address after a save, and the saved report remains available if the email does not arrive. | `docs/assessment-v2-claim.md` | 2026-12-06 |
 | Unica counts visits to public pages with no cookie and no IP address. | `src/app/(site)/privacy/page.tsx:59` | 2026-11-14 |
 | Unica does not send account names, email addresses or account identifiers to the AI that reviews a child's work. | `src/app/(site)/privacy/page.tsx:39` | 2026-11-14 |
+| For Maya's voice, LiveKit sends Maya's words to Inworld or Cartesia, depending on the voice in use. Those words can include the child's first name. Use this claim only in the privacy disclosure. | `src/app/(site)/privacy/page.tsx` (In a call), D-336, D-338, D-351 | 2026-11-20 |
 
 Name no provider outside `/privacy`. Write "our payment provider" and "an AI service", not the company names.
 
