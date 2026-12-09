@@ -1,4 +1,5 @@
 import type { Ink, PageModel, Region } from "../contract";
+import { EPSILON } from "../checks/rects";
 import { placeTexts, type TextInk } from "../checks/texts";
 import { RenderError, type Renderer } from "../renderer";
 import { PRINTED_ROLES } from "../type-roles";
@@ -46,7 +47,7 @@ export async function fitDrawnDayHeadings(renderer: Renderer, pages: readonly Pa
   const placed = placeTexts(samples, report.texts);
   if (placed.problems.length) throw new RenderError(placed.problems.join("\n"));
   const overflow = new Set(placed.texts.filter(({ ink, drawn }) =>
-    ink.role === PRINTED_ROLES.heading && drawn.natural.w > ink.rect.w + 1e-6).map(({ ink }) => key(ink)));
+    ink.role === PRINTED_ROLES.heading && drawn.natural.w > ink.rect.w + EPSILON).map(({ ink }) => key(ink)));
   if (!overflow.size) return pages;
   return pages.map(page => {
     const candidate = uncertainTitle(page);

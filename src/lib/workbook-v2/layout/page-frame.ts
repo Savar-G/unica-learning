@@ -48,7 +48,12 @@ export function dayTitleLines(title: string, room: number, measuredOverflow = fa
   if (!measuredOverflow && roleAdvanceWidth(title, PRINTED_ROLES.heading) <= room * (1 + TITLE_ESTIMATE_BAND)) return null;
   const fits = (line: string) => roleTextWidth(line, PRINTED_ROLES.heading) <= room - 3;
   const words = title.split(" ");
-  for (let split = words.length - 1; split > 0; split--) {
+  const oneWord = words.length === 2 ? 1 : 2;
+  const operator = /^(?:->|→|[×÷+=−])$/;
+  const link = /^(?:and|by|for|in|of|the|to|with)$/i;
+  for (let split = words.length - oneWord; split > 0; split--) {
+    const before = words[split - 1], after = words[split];
+    if (operator.test(before) || operator.test(after) || link.test(before) || (/^\d+$/.test(before) && /^digits?$/i.test(after))) continue;
     const first = words.slice(0, split).join(" ");
     const second = words.slice(split).join(" ");
     if (fits(first) && fits(second)) return [first, second];
