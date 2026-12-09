@@ -110,6 +110,10 @@ export function reportCardView(input: ReportCardInput) {
     : weak && namedGaps.length === 2 ? fill("found.causeWorkbookTwo", { weak })
     : weak && namedGaps.length === 1 ? fill("found.causeWorkbookOne", { weak }) : null;
   const topicCount = path.steps.reduce((sum, step) => sum + step.topics.length, 0);
+  const showReach = starting && (start !== null || topicCount > 0);
+  const goalLine = !showReach || !G ? null : months === null
+    ? fill(catchUp ? "reach.goalCatchUpPace" : "reach.goalPace", { child, W, G })
+    : fill(catchUp ? "reach.goalCatchUpMonths" : "reach.goalMonths", { child, W, G, months });
   const { callHref } = input;
 
   const state: ReportState = {
@@ -149,7 +153,7 @@ export function reportCardView(input: ReportCardInput) {
       foundations: starting && start && result.status === "early-sign" ? word("where.early") : null,
       goalLabel: word("where.goalLabel"),
       goal: G ? fill("where.goal", { G }) : null,
-      timing: !G ? null : months === null ? word("where.goalTimingPace") : fill("where.goalTiming", { months }),
+      timing: G ? goalLine ?? word("where.goalTimingPace") : null,
     },
     found: {
       ...findings,
@@ -160,12 +164,9 @@ export function reportCardView(input: ReportCardInput) {
       cause,
       causeDetail,
     },
-    reach: starting && (start || topicCount > 0) ? {
+    reach: showReach ? {
       title: fill("reach.title", { child }),
       heading: topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
-      goalLine: !G ? null : months === null
-        ? fill(catchUp ? "reach.goalCatchUpPace" : "reach.goalPace", { child, W, G })
-        : fill(catchUp ? "reach.goalCatchUpMonths" : "reach.goalMonths", { child, W, G, months }),
       steps: roadSteps(path.steps),
       startMarker: fill("reach.startsHere", { child }),
       // The label sits on the child's own school grade, whatever level was measured.

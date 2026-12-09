@@ -66,7 +66,7 @@ describe("at-grade report view", () => {
     expect(view.emailComparison).toBe("Grade 3 work, where Sam starts");
     expect(view.placement.schoolLine).toBe(`Sam is in ${label} at school.`);
     expect(view.emailPlacementDetails).toContain(`Sam is in ${label} at school.`);
-    expect(view.placement.timing).toBe("At their own pace");
+    expect(view.placement.timing).not.toContain("months");
     expect(renderToStaticMarkup(createElement(PlacementReportCard, { view }))).toContain("Grade 3 work, where Sam starts");
   });
 
@@ -141,9 +141,8 @@ describe("at-grade report view", () => {
     const view = reportCardView(testData());
     expect(view?.placement).toMatchObject({
       label: "Starts at", level: "Level 6", subline: "Grade 6 work",
-      goal: "Grade 7", timing: "In about 2 months",
+      goal: "Grade 7", timing: "In about 2 months, Sam can master Grade 6 and move on to Grade 7.",
     });
-    expect(view?.reach?.goalLine).toBe("In about 2 months, Sam can master Grade 6 and move on to Grade 7.");
     expect(view?.reach?.heading).toBe("Sam's road to Grade 7: 1 topic.");
     expect(view?.reach?.start).toBe("Workbook 1 starts with adding unlike fractions, topic 4 of 20 in Grade 6.");
     expect(view?.next.plan?.href).toBe("/account/report/test?step=plan#rpt-next");
@@ -173,7 +172,7 @@ describe("at-grade report view", () => {
     expect(renderToStaticMarkup(createElement(PlacementReportCard, { view: noCheckout! }))).not.toContain("report-v2-print-qr");
   });
 
-  it("shows the timing in the header and the full goal sentence in the road", () => {
+  it("shows the full calculated goal sentence in the Goal panel once", () => {
     const input = testData();
     input.planning.path.months = 1;
     const view = reportCardView(input);
@@ -181,9 +180,10 @@ describe("at-grade report view", () => {
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
     const placement = html.match(/<section id="report-v2-placement"[^]*?<\/section>/)?.[0];
     const road = html.match(/<section[^>]+data-report-section="reach"[^]*?<\/section>/)?.[0];
-    expect(placement).toContain('<p class="report-v2-placement-subline">In about 1 month</p>');
-    expect(placement).not.toContain("can master");
-    expect(road).toContain("In about 1 month, Sam can master Grade 6 and move on to Grade 7.");
+    const goal = "In about 1 month, Sam can master Grade 6 and move on to Grade 7.";
+    expect(placement).toContain(`<p class="report-v2-placement-subline">${goal}</p>`);
+    expect(road).toContain("Sam&#x27;s road to Grade 7");
+    expect(road).not.toContain(goal);
   });
 
   it.each(["placed", "clear"] as const)("uses the tracked link for the %s report's call", (status) => {
@@ -324,8 +324,8 @@ describe("at-grade report view", () => {
     input.planning.path.steps = [];
     expect(reportCardView(input)).toMatchObject({
       found: { cause: "The test didn't get far enough to check the skills underneath.", causeDetail: null },
-      placement: { timing: "At their own pace" },
-      reach: { heading: null, goalLine: "At their own pace, Sam can master Grade 6 and move on to Grade 7." },
+      placement: { timing: "At their own pace, Sam can master Grade 6 and move on to Grade 7." },
+      reach: { heading: null },
     });
   });
 
@@ -351,9 +351,9 @@ describe("at-grade report view", () => {
       placement: {
         subline: "Grade 6 work",
         goal: "Secondary 1",
+        timing: "In about 2 months, Sam can master Grade 6 and catch up to Secondary 1, Sam's school grade.",
       },
       reach: {
-        goalLine: "In about 2 months, Sam can master Grade 6 and catch up to Secondary 1, Sam's school grade.",
         afterGoal: "Then keep going through Secondary 2, at Sam's own pace.",
       },
     });
@@ -374,8 +374,7 @@ describe("at-grade report view", () => {
     input.attempt.levels = [{ levelId: "six", levelName: "Calc 1" }];
     input.planning.path.goal = { label: "Calc 2", levelName: "Calc 2" };
     expect(reportCardView(input)).toMatchObject({
-      placement: { level: "Calc 1", subline: "Ahead of Sam's grade at school", goal: "Calc 2" },
-      reach: { goalLine: "In about 2 months, Sam can master Calc 1 and move on to Calc 2." },
+      placement: { level: "Calc 1", subline: "Ahead of Sam's grade at school", goal: "Calc 2", timing: "In about 2 months, Sam can master Calc 1 and move on to Calc 2." },
     });
   });
 

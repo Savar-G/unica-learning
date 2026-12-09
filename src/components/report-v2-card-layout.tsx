@@ -181,7 +181,6 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
     </ReportCardSection>
     {reach && <ReportCardSection id="report-v2-reach" name="reach" title={reach.title} tone="road">
       {reach.heading && <h3>{reach.heading}</h3>}
-      {reach.goalLine && <p className="report-v2-road-goal">{reach.goalLine}</p>}
       {reach.steps.length > 0 && <ReportRoad reach={reach} goal={placement.goal} />}
       {reach.start && <p className="report-v2-start">{reach.start}</p>}
       {reach.below && <p>{reach.below}</p>}

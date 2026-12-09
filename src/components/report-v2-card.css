@@ -86,7 +86,6 @@
 .report-v2-questions > li { background: #f8f7f4; border-radius: .4rem; padding: .5rem .75rem; margin-bottom: .4rem; }
 .report-v2-cause { border-inline-start: .18rem solid #e27b59; background: #fff5ee; padding: .55rem .75rem; }
 
-.report-v2-road-goal { color: var(--report-muted); }
 .report-v2-road-climb { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .report-v2-road-grade-headings, .report-v2-track { grid-column: 1 / -1; }
 .report-v2-road {

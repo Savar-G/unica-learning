@@ -152,7 +152,6 @@ export const WORDING = {
   "where.retakeLink": entry("Retake the test", "where", { ...PLACED, rush: ["seenAnyway"] }, "v11", "Only while a retake is available."),
   "where.goalLabel": entry("Goal", "where", PLACED, "v11"),
   "where.goal": entry("[G]", "where", PLACED, "v11", "The big goal label: the school grade when behind, else the next grade (Calc 1 after Level 12)."),
-  "where.goalTiming": entry("In about [months]", "where", STARTING, "new"),
   "where.goalTimingPace": entry("At their own pace", "where", PLACED, "new"),
   "where.floorSchool": entry("[child] is in [S] at school.", "where", { ...PLACED, status: ["placed"] }, "new", "School grade for a measured placement at the first available topic.", "both"),
   "where.floorEarly": entry("The assessment suggests starting with [W] work.", "where", { ...PLACED, status: ["early"] }, "new", "Recommendation when the floor check ended early.", "both"),

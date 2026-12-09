@@ -116,8 +116,8 @@ function pageRequired(state: ReportState): WordingKey[] {
   if (state.status === "clear") return [...keys, "where.label", "where.clearLevel", "where.clearLine", "next.clearHead", "next.clearButton", ...(has(state) ? ["next.dashboard" as const] : [])];
   const fit = state.fit;
   keys.push("where.startLabel", "where.level", "where.goalLabel", "where.goal", "where.goalTimingPace", ...placementSublines(state), "found.causeChecked", "found.causeNotChecked");
-  // M and its "In about [months]" line are hidden when the child already has a plan (spec v19).
-  if (!has(state)) keys.push("where.goalTiming", "reach.goalMonths", "reach.goalPace");
+  // The goal-road projection is hidden when the child already has a plan.
+  if (!has(state)) keys.push("reach.goalMonths", "reach.goalPace");
   if (!has(state) && fit === "behind") keys.push("reach.goalCatchUpMonths", "reach.goalCatchUpPace");
   // Section 3, the road, is hidden when the child already has a plan (spec v18.1).
   if (!has(state)) keys.push("reach.title", "reach.head", fit === "behind" ? "reach.thenBehind" : "reach.then", "reach.steps", "reach.startsHere", "reach.goal", "reach.stepMeta", "reach.seeEvery");
@@ -138,13 +138,13 @@ function pageForbidden(state: ReportState): WordingKey[] {
   if (state.rush === "rushed") keys.push(...of("where."), ...of("found."), ...of("reach."), ...of("next."), ...of("included."), ...of("full."));
   else keys.push(...of("rushed."));
   if (state.rush !== "seenAnyway") keys.push("where.caution", "where.retakeLink");
-  if (state.status === "clear") keys.push(...of("reach."), ...of("included."), "next.start", "next.head", "next.callLink", "where.startLabel", "where.level", "where.goal", "where.goalTiming", "where.goalTimingPace", "where.early", "found.causeChecked", "found.causeWorkbookOne");
+  if (state.status === "clear") keys.push(...of("reach."), ...of("included."), "next.start", "next.head", "next.callLink", "where.startLabel", "where.level", "where.goal", "where.goalTimingPace", "where.early", "found.causeChecked", "found.causeWorkbookOne");
   else keys.push("where.label", "where.clearLevel", "where.clearLine", "next.clearHead", "next.clearButton");
   if (!starting(state)) keys.push(...of("included."), "next.start", "next.head", "next.callAsk", "next.callLink", "reach.workbookStart", "reach.workbookStill", "where.early", "found.causeWorkbookOne", "found.causeWorkbookTwo");
   if (state.start !== "new") keys.push("reach.workbookStart", "reach.workbookBelow");
   if (state.start !== "written") keys.push("reach.workbookStill");
   if (!has(state)) keys.push("next.dashboard");
-  else keys.push(...of("reach."), "where.goalTiming");
+  else keys.push(...of("reach."));
   if (state.status !== "early") keys.push("where.early");
   if (state.fit !== "behind") keys.push("reach.thenBehind", "reach.goalCatchUpMonths", "reach.goalCatchUpPace");
   keys.push(...COMPARISONS);
