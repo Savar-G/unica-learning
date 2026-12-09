@@ -251,7 +251,7 @@ describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst",
     const args = ["--snapshot", fixture("snapshot.json"), "--book", fixture("book.json"), "--out", join(folder, "duplex-native")];
     expect(await command([...args, "--face-plan", file])).toMatchObject({ code: 0 });
     expect(files("duplex-native")).toEqual(expect.arrayContaining(["book.pdf", "book-input.json", "face-sources.json", "snapshot.json"]));
-    expect(json("duplex-native", "face-sources.json")).toMatchObject({ sourceHash: bank.hash, pairs: [{ id, topicId: source.topics[0].id, composedSheetId: expect.stringMatching(/^composed-/) }] });
+    expect(json("duplex-native", "face-sources.json")).toMatchObject({ sourceHash: bank.hash, requestHash: sha256(canonicalJson(book)), pairs: [{ id, topicId: source.topics[0].id, composedSheetId: expect.stringMatching(/^composed-/) }] });
   });
 
   it("writes the book, and a second fresh process on a computer with other settings writes the same bytes", async () => {

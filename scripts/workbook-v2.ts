@@ -92,7 +92,7 @@ const input = { snapshot: facePlan?.snapshot ?? snapshot, book: facePlan ? bookF
 const sourceFiles: [string, string][] = facePlan ? [
   ["snapshot.json", `${JSON.stringify(facePlan.snapshot, null, 2)}\n`],
   ["book-input.json", `${JSON.stringify(input.book, null, 2)}\n`],
-  ["face-sources.json", `${JSON.stringify({ sourceHash: facePlan.sourceHash, pairs: facePlan.pairs }, null, 2)}\n`],
+  ["face-sources.json", `${JSON.stringify({ sourceHash: facePlan.sourceHash, requestHash: facePlan.requestHash, pairs: facePlan.pairs }, null, 2)}\n`],
 ] : [];
 await checkEmpty(args.out);
 const renderer = await openRenderer(projectAssets(process.cwd(), homedir(), process.platform, process.arch));

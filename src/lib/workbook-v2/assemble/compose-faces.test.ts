@@ -130,6 +130,23 @@ describe("native workbook face composition", () => {
     });
   });
 
+  it("refuses a continuation whose opening face comes after the next sheet", () => {
+    const plan = makePlan();
+    const pairs = plan.topics[0].pairs;
+    const earlyRegular = pairs[2].front;
+    const guide = pairs[1].back;
+    const guideBack = pairs[2].back;
+    const nextRegular = { front: pairs[3].front, back: pairs[3].back };
+    pairs[1].back = earlyRegular;
+    pairs[2].front = nextRegular.front;
+    pairs[2].back = nextRegular.back;
+    pairs[3].front = guide;
+    pairs[3].back = guideBack;
+    expect(composeWorkbookFaces(snapshot, plan)).toMatchObject({
+      ok: false, problems: expect.arrayContaining([expect.stringContaining("must open before")]),
+    });
+  });
+
   it("binds pins to the exact book request and rejects pins on ordinary sheets", () => {
     const composed = composeWorkbookFaces(snapshot, makePlan());
     if (!composed.ok) throw new Error(composed.problems.join("\n"));

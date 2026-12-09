@@ -97,11 +97,17 @@ function topicProblems(r: FieldReader, plan: TopicPlan, topic: SourceTopic, shee
   }
   const physicalOrder = new Map(sources.map((face, i) => [faceKey(face), i]));
   for (const id of continuation) {
-    const previous = topic.sheets[topic.sheets.indexOf(id) - 1];
+    const at = topic.sheets.indexOf(id);
+    const previous = topic.sheets[at - 1];
+    const next = topic.sheets[at + 1];
+    const start = physicalOrder.get(`${id}/front`);
     const before = physicalOrder.get(`${previous}/front`);
-    const after = physicalOrder.get(`${id}/front`);
-    if (before !== undefined && after !== undefined && after <= before) {
+    const after = physicalOrder.get(`${next}/front`);
+    if (start !== undefined && before !== undefined && start <= before) {
       r.problem(place, `continuation sheet "${id}" must follow the opening face of "${previous}"`);
+    }
+    if (start !== undefined && after !== undefined && start >= after) {
+      r.problem(place, `continuation sheet "${id}" must open before "${next}"`);
     }
   }
   if (sources[0] && faceKey(sources[0]) !== `${topic.sheets[0]}/front`) r.problem(place, "the topic's opening face must print first");
