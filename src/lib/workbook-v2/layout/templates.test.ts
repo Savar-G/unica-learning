@@ -71,7 +71,14 @@ function widestFor(template: PageTemplate, place: ItemPlace, all: readonly Candi
  */
 function fullSheet(template: PageTemplate, index: number, all: readonly Candidate[], count?: number): { pages: PageModel[]; items: BookItem[] } | string {
   const sheetId = `template-${index + 1}`;
-  const side = () => ({ instruction: "Answer each question.", template, rows: [] });
+  const side = () => ({
+    instruction: "Answer each question.", template, rows: [],
+    ...(template.id.startsWith("example-book-") && {
+      authoredExample: template.id.includes("facts")
+        ? { equation: "7 × 3 = 21", explanation: "Multiply the two numbers." }
+        : { equation: "LCM(8, 12) = 24", explanation: "Find the first common multiple." },
+    }),
+  });
   const sheet = { id: sheetId, firstPage: 2 * index + 1, topic: { id: "t", code: "3-1", title: "Every layout" }, front: side(), back: side() } as unknown as SnapshotSheet;
   const items: BookItem[] = [];
   for (const s of SIDES) {

@@ -903,7 +903,7 @@ describe("the place of the time log", () => {
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
     // Examples, open variants, division reviews, compact equations, rewrites and the guided worksheet have their own frames.
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 5 + 3 + 4 + 1);
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 7 + 3 + 4 + 1);
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;

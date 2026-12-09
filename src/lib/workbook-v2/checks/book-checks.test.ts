@@ -652,7 +652,7 @@ describe("the order of the pages and the place of a typesetter's page", () => {
     it("finds the worked example of each side of every example template only in its planned place", () => {
       const [page] = plannedOf(shortFactsInput("facts-2x10")).pages;
       const examples = [...TEMPLATES.values()].filter((t) => t.sides.front.example);
-      expect(examples).toHaveLength(22);
+      expect(examples).toHaveLength(24);
       for (const template of examples) {
         for (const side of ["front", "back"] as const) {
           const rect = template.sides[side].example!;

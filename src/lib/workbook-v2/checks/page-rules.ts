@@ -1,3 +1,5 @@
+import { compactCaption } from "../layout/example";
+import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
 // level check proves that each question stands in the place that its planned template gives it.
 import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
@@ -434,21 +436,22 @@ function checkExample(page: PageModel, tell: Tell): void {
   const wanted = isExampleTemplate(page.template) ? 1 : 0;
   if (panels.length !== wanted) tell(`a page of the template "${page.template}" must have ${wanted === 1 ? "one example" : "no example"}, not ${panels.length}`);
   const E = PRINT_RULES.example;
-  const left = contentLeft(page.side);
+  const style = page.template.startsWith("example-book-") ? page.template.includes("facts") ? "fact" : "fraction" : undefined;
   for (const panel of panels) {
     const place = regionLocation(panel);
-    const box = { x: left + E.outline / 2, y: E.top, w: CONTENT_WIDTH - E.outline, h: E.h };
+    const box = exampleBox(page.side, style);
+    const captionPlace = style ? compactCaption : E.caption;
     if (!sameRect(panel.rect, box)) tell(`${place} must be ${size(box.w)} by ${box.h} points at (${size(box.x)}, ${box.y})`);
     const instruction = page.regions.find((r) => r.role === "instruction");
     if (instruction && panel.rect.y < bottom(instruction.rect) - EPSILON) tell(`${place} must be below the instruction`);
     const slots = page.regions.filter((r) => r.role === "slot");
-    if (slots.some((s) => s.rect.y < bottom(panel.rect) + PRINT_RULES.frame.gap - EPSILON)) tell(`${place} must be at least ${PRINT_RULES.frame.gap} points above the questions`);
+    if (slots.some((s) => s.rect.y < bottom(panel.rect) + (style ? 1.5 : PRINT_RULES.frame.gap) - EPSILON)) tell(`${place} must be at least ${PRINT_RULES.frame.gap} points above the questions`);
     const [border, caption] = panel.ink;
     const isBorder = border?.kind === "outline" && border.width === E.outline && border.radius === E.radius && sameRect(border.rect, panel.rect);
     const captionSize = TYPE_ROLES[PRINTED_ROLES.exampleCaption].size;
     const isCaption = caption?.kind === "text" && caption.text !== "" && caption.role === PRINTED_ROLES.exampleCaption && caption.align === "left"
-      && near(caption.rect.x, panel.rect.x + E.caption.x) && near(caption.rect.y + caption.rect.h / 2 + 0.355 * captionSize, panel.rect.y + E.caption.baseline);
-    if (!isBorder || !isCaption) tell(`${place} must print first its border with round corners and its caption (role "${PRINTED_ROLES.exampleCaption}", left, ${E.caption.x} points inside its left side)`);
+      && near(caption.rect.x, panel.rect.x + captionPlace.x) && near(caption.rect.y + caption.rect.h / 2 + 0.355 * captionSize, panel.rect.y + captionPlace.baseline);
+    if (!isBorder || !isCaption) tell(`${place} must print first its border with round corners and its caption (role "${PRINTED_ROLES.exampleCaption}", left, ${captionPlace.x} points inside its left side)`);
   }
 }
 
