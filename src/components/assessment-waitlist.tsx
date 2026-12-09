@@ -1,9 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { DeskTop, focusOnShow } from "@/components/placement-v2-desk";
 
 export function AssessmentWaitlist({ grade, onBack }: { grade: number; onBack: () => void }) {
+  const router = useRouter();
   const pending = useRef(false);
   const [state, setState] = useState<"ready" | "saving" | "joined" | "failed" | "open">("ready");
 
@@ -29,6 +31,12 @@ export function AssessmentWaitlist({ grade, onBack }: { grade: number; onBack: (
     }
   }
 
+  function startAssessment() {
+    router.replace("/start/test");
+    router.refresh();
+    onBack();
+  }
+
   return <>
     <DeskTop right={<button type="button" className="pv2-quiet" onClick={onBack}>← Back</button>} />
     <main className="pv2-desk-main pv2-solo pv2-enter">
@@ -37,7 +45,7 @@ export function AssessmentWaitlist({ grade, onBack }: { grade: number; onBack: (
           {`The assessment for Grade ${grade} isn't open yet. Join the waitlist and we'll let you know when it opens.`}
         </h1>
         {state === "joined" ? <p role="status" ref={focusOnShow} tabIndex={-1}>You are on the waitlist.</p> :
-          state === "open" ? <a className="pv2-btn" href="/start/test">Start the assessment →</a> :
+          state === "open" ? <button type="button" className="pv2-btn" onClick={startAssessment}>Start the assessment →</button> :
             <form className="pv2-parent-form ph-no-capture" onSubmit={join}>
               <div className="pv2-field">
                 <label className="pv2-label" htmlFor="pv2-waitlist-email">Your email</label>
