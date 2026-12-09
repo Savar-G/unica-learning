@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { planBook } from "../build/build-book";
 import type { Answer, EquationFace, FaceToken } from "../contract";
+import { lcmPair } from "../shapes/lcm-pair";
+import { lcmThree } from "../shapes/lcm-three";
 import { PRINTED_ROLES } from "../type-roles";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
+import { fitProblem } from "./template-fit";
 import { LAYOUTS, TEMPLATES } from "./templates";
 
 const item = (text: string, number: number) => {
@@ -16,6 +20,39 @@ describe("compact worksheet equations", () => {
     expect(template?.sides.front.places).toHaveLength(count);
     expect(template?.sides.back.places).toHaveLength(count);
     expect(LAYOUTS.has(id)).toBe(false);
+  });
+
+  it("admits full two- and three-number LCM prompts on a one-column sheet", () => {
+    const side = { template: "book-lcm-1x8", instruction: "Find the least common multiple." };
+    const snapshot = {
+      format: 1, id: "compact-lcm", level: { id: "level-5", name: "5" },
+      topics: [{ id: "lcm-topic", code: "5-1", title: "Least common multiples", sheets: ["lcm-sheet"] }],
+      sheets: [{
+        id: "lcm-sheet", firstPage: 1,
+        front: { ...side, rows: [
+          { id: "pair", shape: "lcm.pair", items: 1, limits: { numbers: { min: 10, max: 12 }, form: "shared-factor" } },
+          { id: "triple", shape: "lcm.three", items: 1, limits: { numbers: { min: 10, max: 12 }, multiple: { min: 660, max: 660 }, form: "coprime-third" } },
+        ] },
+        back: { ...side, rows: [
+          { id: "short-pair", shape: "lcm.pair", items: 1, limits: { numbers: { min: 4, max: 6 }, form: "shared-factor" } },
+        ] },
+      }],
+    };
+    const plan = planBook({
+      snapshot, book: { bookId: "lcm-test", childId: "test-child", sheets: [{ sheetId: "lcm-sheet", attempt: 1, qr: { front: "lcm-front", back: "lcm-back" } }] },
+    });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    expect(plan.items.filter(question => question.side === "front")).toMatchObject([
+      { face: { tokens: [{ text: "LCM(10,12)" }, { text: "=" }, { blank: "answer" }] }, answer: { parts: [{ name: "answer", value: "60" }] } },
+      { face: { tokens: [{ text: "LCM(10,11,12)" }, { text: "=" }, { blank: "answer" }] }, answer: { parts: [{ name: "answer", value: "660" }] } },
+    ]);
+  });
+
+  it("retains the two-column prompt limit and the one-column answer limit", () => {
+    const pair = { a: 10, b: 12 };
+    expect(fitProblem(TEMPLATES.get("book-facts-2x8")!, lcmPair.face(pair), lcmPair.answer(pair))).toContain("has 9");
+    const oversized = { a: 34, b: 35, c: 36 };
+    expect(fitProblem(TEMPLATES.get("book-lcm-1x8")!, lcmThree.face(oversized), lcmThree.answer(oversized))).toContain("characters in an answer");
   });
 
   it.each<{ name: string; tokens: FaceToken[] }>([

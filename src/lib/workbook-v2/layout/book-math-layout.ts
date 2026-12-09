@@ -20,7 +20,7 @@ export function bookMathRows(id: string, columns: 1 | 2, columnPitch: number, en
   });
   return {
     id, faces: ["equation"],
-    holds: { "places in its line": columns === 2 ? 5 : 3, "characters in a number": 9, "characters in an answer": AREA_CHARACTERS },
+    holds: { "places in its line": columns === 2 ? 5 : 3, "characters in a number": columns === 2 ? 9 : 13, "characters in an answer": AREA_CHARACTERS },
     sides: { front: side("front"), back: side("back") },
   };
 }
