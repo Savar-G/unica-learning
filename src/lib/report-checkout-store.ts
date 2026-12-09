@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { CARD_READ } from "@/lib/stripe-subscriptions";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
+import type { ReportCheckoutVersion } from "@/lib/saved-card";
 
 type CheckoutStatus =
   | { status: "eligible" | "saved" | "not_found" }
@@ -26,7 +27,7 @@ export async function reportCheckoutStatus(db: SupabaseClient<Database>, parentI
 export class ReportCheckoutRefused extends Error {}
 
 export async function registerReportCheckout(db: SupabaseClient<Database>, checkout: {
-  cardId: string; customer: string; sessionId: string; version: "v1" | "v2"; reportId: string;
+  cardId: string; customer: string; sessionId: string; version: ReportCheckoutVersion; reportId: string;
 }) {
   const { data, error } = await db.rpc("register_report_checkout", {
     p_card: checkout.cardId, p_customer: checkout.customer, p_session: checkout.sessionId,

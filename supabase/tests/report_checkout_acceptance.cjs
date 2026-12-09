@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- standalone, like workbook_start_once_locks.cjs */
 // Run with node on a disposable PostgreSQL cluster. No connection URL is used.
-// This fixture loads the real attempt table, R2 start writer and R7 SQL. All
+// This fixture loads the real attempt table, R2 start writer with UNI-408's family gates, and R7 SQL. All
 // writes occur in this process's cluster and are discarded after the checks.
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
@@ -74,6 +74,16 @@ async function run() {
   assert(attemptTable);
   await db.query(attemptTable);
   await db.query(migration("20261205230338_workbook_start_once.sql"));
+  const familyMigration = migration("20261208183257_workbook_v2_families.sql");
+  const familyFunction = familyMigration.match(/create or replace function public\.is_v2_family\(p uuid\)[\s\S]*?\$\$;/)?.[0];
+  const gateSwap = familyMigration.match(/do \$migration\$[\s\S]*?\$migration\$;/)?.[0];
+  const gateLoop = ") as gates(fn, old_gate, new_gate) loop";
+  assert(familyFunction && gateSwap?.includes(gateLoop));
+  await db.query("create table public.workbook_v2_families (parent_id uuid primary key references public.parents(id))");
+  await db.query(familyFunction);
+  // Only the R2 writer is present in this fixture. Apply its exact production substitutions.
+  await db.query(gateSwap.replace(gateLoop, `${gateLoop}
+    continue when g.fn <> 'public.assessment_v2_commit_start(uuid, text, text)';`));
   const read = async (sql, args, client = db) => (await client.query(sql, args)).rows[0]?.value;
   // Preserve a concurrent failure for its await after the blocker releases.
   const tracked = (pending) => {
@@ -201,7 +211,13 @@ async function run() {
   const real = await family({ test: false });
   assert.deepEqual(await status(real), { status: "redirect", reportId: real.attempt });
   assert.deepEqual(await register(real, "prelaunch"), { status: "redirect", reportId: real.attempt });
-  console.log("PASS v2 checkout remains limited to test families before launch");
+  await db.query("begin");
+  await db.query("insert into workbook_v2_families values ($1)", [real.parent]);
+  const enrolledStart = await read("select assessment_v2_commit_start($1,'sheet1','hash1') as value", [real.attempt]);
+  assert.equal(enrolledStart.outcome, "written");
+  assert.deepEqual(await status(real), { status: "redirect", reportId: real.attempt });
+  await db.query("rollback");
+  console.log("PASS UNI-408 admits a v2 family to the start writer while R7 checkout stays limited to test families");
 
   const markedLater = await family({ test: false });
   const decided = await read("select assessment_v2_commit_start($1,'sheet1','hash1') as value", [markedLater.attempt]);

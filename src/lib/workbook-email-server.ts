@@ -246,7 +246,8 @@ export async function runWorkbookWelcomes(db: SupabaseClient<Database>, { transp
       .order("workbook_email_checked_at", { nullsFirst: true }).order("id").limit(2);
     if (candidates.error) throw Error("store_failed");
     const v2 = await db.rpc("due_report_checkouts", { p_limit: 2 });
-    if (v2.error) throw Error("store_failed");
+    // V1 recovery and queued welcomes still run during a PostgREST schema-cache delay.
+    if (v2.error && v2.error.code !== "PGRST202") throw Error("store_failed");
     const v1 = candidates.data ?? [];
     const [firstV2, ...otherV2] = v2.data ?? [];
     const rows = [...new Map([...(firstV2 ? [firstV2] : []), ...v1, ...otherV2].map((row) => [row.id, row])).values()].slice(0, 2);

@@ -6,6 +6,9 @@ import { CUSTOMER_ACTIVITY_KINDS, ACTIVITY_PAGES } from "@/lib/customer-activity
 import { AD_STEPS } from "@/lib/ad-visit-steps";
 import { ATTEMPT_STATUSES } from "@/lib/assessment";
 import { ASSESSMENT_V2_STATUSES, REGION_COUNTRIES } from "@/lib/assessment-v2-attempt/types";
+import { TIMING_SOURCES } from "@/lib/assessment-v2-attempt/timing-store";
+import { CARD_ALERT_REASONS } from "@/lib/card-alerts";
+import { REPORT_CHECKOUT_VERSIONS } from "@/lib/saved-card";
 import { FAMILY_BUCKETS } from "@/lib/assessment/deletion";
 import { allowedValues, enumCheck } from "@/lib/database-checks";
 import { DATABASE_CHECKS } from "@/lib/database.checks";
@@ -34,6 +37,7 @@ import { LEVEL_TEST_STATES, PAGES_REQUESTS } from "@/lib/workbook-v2-results/typ
 import { REPORT_EVENTS, REPORT_EVENT_STATUSES } from "@/lib/report-events";
 import { START_OUTCOMES } from "@/lib/workbook-v2-publish/workbook-start";
 import { CURRICULUM_FOUNDERS, CURRICULUM_SHEET_STATUSES, CURRICULUM_SIGNOFF_SCOPES } from "@/lib/admin-curriculum";
+import { ASSESSMENT_WAITLIST_PROMO_CODES } from "@/lib/signup-promo";
 
 const LISTS: { name: string; list: readonly string[]; table: string; column: string }[] = [
   { name: "CUSTOMER_ACTIVITY_KINDS", list: CUSTOMER_ACTIVITY_KINDS, table: "customer_activity", column: "event" },
@@ -105,9 +109,13 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "CURRICULUM_SHEET_STATUSES", list: CURRICULUM_SHEET_STATUSES, table: "bank_curriculum_missing_sheets", column: "status" },
   // UNI-316: the v2 placement test attempt and the child's region (migration 20261204171000_assessment_v2_attempts).
   { name: "ASSESSMENT_V2_STATUSES", list: ASSESSMENT_V2_STATUSES, table: "assessment_v2_attempts", column: "status" },
+  { name: "ASSESSMENT_WAITLIST_PROMO_CODES", list: ASSESSMENT_WAITLIST_PROMO_CODES, table: "assessment_waitlist", column: "promo_code" },
   { name: "REGION_COUNTRIES", list: REGION_COUNTRIES, table: "children", column: "country" },
   // UNI-364: the attempt's start decision (migration 20261205230338_workbook_start_once).
   { name: "START_OUTCOMES", list: START_OUTCOMES, table: "assessment_v2_attempts", column: "start_outcome" },
+  { name: "TIMING_SOURCES", list: TIMING_SOURCES, table: "assessment_v2_timing_benchmarks", column: "source" },
+  { name: "CARD_ALERT_REASONS", list: CARD_ALERT_REASONS, table: "card_setup_alerts", column: "reason" },
+  { name: "REPORT_CHECKOUT_VERSIONS", list: REPORT_CHECKOUT_VERSIONS, table: "report_checkout_sessions", column: "version" },
   { name: "REPORT_EVENTS", list: REPORT_EVENTS, table: "report_events", column: "event" },
   { name: "REPORT_EVENT_STATUSES", list: REPORT_EVENT_STATUSES, table: "report_events", column: "status" },
 ];

@@ -13,6 +13,9 @@ import type { PlanId, SavedPlanId } from "@/lib/site";
 // before that check, and a plan start charges the customer's newest card, so a refused card is then removed from the
 // customer (CardProvider.release), unless a plan uses it.
 
+export const REPORT_CHECKOUT_VERSIONS = ["v1", "v2"] as const;
+export type ReportCheckoutVersion = (typeof REPORT_CHECKOUT_VERSIONS)[number];
+
 /** One child's row of public.card_setups. */
 export interface CardRecord {
   id: string;
