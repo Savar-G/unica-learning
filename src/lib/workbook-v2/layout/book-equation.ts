@@ -32,7 +32,7 @@ export function bookEquationRails(places: readonly ItemPlace[], items: readonly 
 export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number) {
   const words = wordsOf(item), part = item.answer.parts[0];
   const area = place.forms[0].at(-1)?.area;
-  if (!words?.length || !part || !area || item.answer.parts.length !== 1) return null;
+  if (!words?.length || part?.kind !== "whole-number" || !area || item.answer.parts.length !== 1) return null;
   const answer = { ...area.answer, x };
   const reach = { x: x - WORKSHEET_MATH_GAP, y: answer.y - 3.5, w: answer.w + 2 * WORKSHEET_MATH_GAP, h: answer.h + 7 };
   if (reach.x + reach.w > place.slot.x + place.slot.w + 0.01) return null;
