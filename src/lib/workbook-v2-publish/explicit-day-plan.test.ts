@@ -11,7 +11,7 @@ const uneven = () => {
   return request({ sheets, pagesPerDay: 4, dayPlan: [1, 3] });
 };
 
-describe("an explicit day plan on an authorized book request", () => {
+describe("an explicit day plan from trusted server input", () => {
   it("preserves the given sheet order and prints each Time field on the front that starts its day", async () => {
     const { store, files } = memory();
     const job = deps(store, files);

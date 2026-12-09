@@ -392,4 +392,4 @@ Savar approved team actions with saved actor identity and private contact notes.
 
 | ID | Date | Status | Decision | Why | Evidence | Supersedes |
 |---|---|---|---|---|---|---|
-| D-355 | 2026-12-08 | proposed | An authorized single workbook may carry explicit counts of whole sheets for its days. Every day starts on a sheet front with its Time field. Books without a per-book day plan keep standard pacing. | A workbook can preserve its selected question order and use the writing time needed for different kinds of practice. | Workbook planner and publisher | - |
+| D-355 | 2026-12-08 | accepted | Trusted server input may set the number of whole sheets for each day of one workbook. Every day starts on a sheet front with its Time field. Books without a per-book day plan keep standard pacing. | A workbook can preserve its selected question order and use the writing time needed for different kinds of practice. | Workbook planner and publisher | - |
