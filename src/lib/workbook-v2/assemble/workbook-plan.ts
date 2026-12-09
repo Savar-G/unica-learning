@@ -72,8 +72,12 @@ export function workbookSheets(chosen: readonly QueueEntry[], snapshot: Snapshot
   });
 }
 
-/** The facts that the cover prints: its size and, for each day that has sheets, the sheets, pages and topics. */
-export function coverFactsOf(sheets: readonly WorkbookSheet[], snapshot: Snapshot, pace: ReadLevelConfig): CoverFacts {
+/**
+ * The facts that the cover prints: its size and, for each day that has sheets, the sheets, pages and topics. It reads only
+ * the sheet, attempt and day of each sheet and the pace's pages a day and minutes a page, so a stored book's cover is made
+ * again from its saved input with the same code.
+ */
+export function coverFactsOf(sheets: readonly Pick<WorkbookSheet, "sheetId" | "attempt" | "day">[], snapshot: Snapshot, pace: Pick<ReadLevelConfig, "pagesPerDay" | "minutesPerPage">): CoverFacts {
   const days: DayCoverFact[] = [];
   sheets.forEach((planned, i) => {
     const sheet = snapshot.sheets.get(planned.sheetId);

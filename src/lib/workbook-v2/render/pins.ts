@@ -42,3 +42,13 @@ export const PINS: Pins = {
     "STIXTwoMath-Regular.otf": "3a5f3f26f40d5698b3c62dd085d48d6663696a3f80825aab8b553d5097518e8c",
   },
 };
+
+/**
+ * The fonts of a cover (UNI-252): the Geist files of the book and Geist Light, of the same Geist v1.9.2 release, for the
+ * cover level and cover topic roles. A book's record names `PINS.fonts` alone and a book is drawn with those alone, so
+ * this list never changes a book's bytes or the identity that its replay compares.
+ */
+export const COVER_FONTS: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(Object.entries(PINS.fonts).filter(([file]) => file.endsWith(".ttf"))),
+  "Geist-Light.ttf": "be502e5a3216a6fee1d92e1914ad1e76b633b00373ed4b99b32da2bf60227cea",
+};
