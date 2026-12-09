@@ -15,17 +15,18 @@ are made when they are needed, from the book's saved input, and never change the
      interior page unchanged, then the inside back and the back. Its page count is a multiple of 4.
 4. Send the print PDF to the print partner, then "Mark printed".
 
-The cover and the print PDF are refused (with the reason on the page) when the stored interior PDF is not the approved
-file, when the saved input is not the one the book was made from, when the cover fonts cannot print a letter of the
+The cover and the print PDF are refused (with the reason on the page) when the saved input is not the one the book was made from, when the cover fonts cannot print a letter of the
 child's name or of another text ("The cover font cannot print some letters of this name: ..."), or when a text of the
-cover does not fit its box. Nothing is written in any of these cases.
+cover does not fit its box. The print PDF is also refused when the stored interior PDF is not the approved file (its
+SHA-256 differs); the cover PDF alone does not read the interior. Nothing is written in any of these cases.
 
 ## What the cover holds
 
 - Page 1, the front cover (FigJam "UNI-178 · 10 Final cover", frame "C5-final"): the level, the book number, the
   level title, and a white box with "Made from <name>'s placement test" (Book 1) or "Made from <name>'s last workbook"
   (later books), one plain sentence, and up to 5 bullets: the distinct topics of the book in book order. The name is
-  printed with each run of spaces as one space, and the label wraps inside the box.
+  printed as its first word only ("Ava" for a stored "Ava Rose"), because the first name field can hold a full name and
+  a workbook prints no last names; the label wraps inside the box.
 - Page 2, the inside front (frame "Plan-final", section 09): one row a day with the day's topics (code and title) and
   the page numbers printed on its pages ("1–12", or "41–48, 13–14" for a day with a repeat), then "How each day works"
   and the note on Maya.
@@ -37,8 +38,9 @@ codes and its first title ("3-1 · Number facts, 3-2, 3-3"); "How each day works
 for the longest books (up to a sheet a day) the table goes on to the inside back, and the back, under
 "<n>-day workbook plan, continued".
 
-No v2 snapshot or level holds a level title yet, so the line under the book number prints the level as the dashboard
-names it ("Level 3") until one does.
+No v2 snapshot or level holds a level title yet. The line under the book number takes `LEVEL_TITLES` in
+`cover-model.ts` (Level 3: "Multiplication and division", from the approved cover), and prints the level as the
+dashboard names it ("Level 4") for a level with no title there.
 
 ## For engineers
 
