@@ -96,6 +96,9 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
 }) {
   const { reach, next, included } = view;
   const booking = safeBookingUrl(BOOKING_URL);
+  const call = next.call && <p className="report-v2-call">{next.call.ask} <a className="report-v2-screen-call" href={reportCallHref ?? next.call.href}>{next.call.label}</a>
+    {booking && <span className="report-v2-print-only">{next.call.label} <a href={booking}>{booking.slice("https://".length)}</a></span>}
+  </p>;
   return <ReportCardLayout view={view} notice={notice}
     headerActions={<ReportPrintMenu label={fixedWording("header.print")} summary={fixedWording("header.printShort")} full={fixedWording("header.printFull")} />}
     roadLink={reach && <Link href="/curriculum">{reach.curriculum}</Link>}
@@ -110,9 +113,9 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
               <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>
               <ReportPrintQr href={next.plan.href} />
             </>}
+            {call}
           </div>}
-          {next.call && <p className="report-v2-call">{next.call.ask} <a className="report-v2-screen-call" href={reportCallHref ?? next.call.href}>{next.call.label}</a>
-            {booking && <span className="report-v2-print-only">{next.call.label} <a href={booking}>{booking.slice("https://".length)}</a></span>}</p>}
+          {!waitlist && !next.plan && call}
           {next.clearCall && <>
             <h3>{next.clearCall.heading}</h3>
             <a className="report-v2-action" href={reportCallHref ?? next.clearCall.href}>{next.clearCall.label}</a>

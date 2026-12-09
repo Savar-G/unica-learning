@@ -114,11 +114,15 @@
   content: "";
 }
 .report-v2-screen-topics[open] > summary::after { transform: translateY(1px) rotate(225deg); }
-.report-v2-next { display: flex; justify-content: space-between; align-items: center; gap: .75rem 1rem; flex-wrap: wrap; }
-.report-v2-next h3 { flex: 1 1 16rem; font-size: clamp(1.2rem, 3vw, 1.65rem); }
+.report-v2-next { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 32px; }
+.report-v2-next > h3 { grid-column: 1; font-size: clamp(1.2rem, 3vw, 1.65rem); }
+.report-v2-next > :is(.report-v2-action, .report-v2-waitlist) { grid-column: 2; grid-row: 1 / span 2; }
+.report-v2-card .report-v2-next > .report-v2-call { grid-column: 1; margin: 10px 0 0; color: var(--report-muted); }
+.report-v2-next .report-v2-call a { color: var(--report-ink); font-weight: 500; }
 .report-v2-card .report-v2-waitlist { margin: 0; }
+.report-v2-card .report-v2-next > .report-v2-waitlist[open] { grid-area: 2 / 1 / auto / -1; margin-block-start: 16px; }
+.report-v2-next > .report-v2-waitlist[open] ~ .report-v2-call { grid-column: 1 / -1; }
 .report-v2-waitlist-body { margin-block-start: 16px; }
-.report-v2-waitlist[open] { flex-basis: 100%; }
 .report-v2-waitlist-body > .rpt-next { background: transparent; margin: 0; padding: 0; }
 .report-v2-waitlist-body > .rpt-next > h3 { margin-bottom: 8px; font-size: 1.125rem; font-weight: 500; }
 .report-v2-action {
@@ -136,8 +140,8 @@
 }
 .report-v2-action:visited { color: white; }
 .report-v2-card .report-v2-next .report-v2-action {
-  min-height: 54px;
-  padding: 16px 34px;
+  min-height: 55px;
+  padding: 18px 34px;
   border: 1px solid var(--report-ink);
   border-radius: 6px;
   background: var(--report-ink);
@@ -148,7 +152,6 @@
 .pd-shell .report-v2-card .report-v2-next .report-v2-action { font-weight: 500; }
 .report-v2-waitlist > summary::-webkit-details-marker { display: none; }
 .report-v2-card .report-v2-fact-examples > summary { min-height: 44px; padding-block: 12px; }
-.report-v2-next + .report-v2-call { margin-top: .95rem; padding-top: .8rem; border-top: 1px solid var(--report-line); }
 
 .report-v2-card .report-v2-contents {
   display: grid;
@@ -360,7 +363,7 @@
   .report-v2-placement .report-v2-where { background: transparent; }
   .report-v2-card .report-v2-section[data-tone="action"] > h2 {
     border: 0;
-    padding: 27px 32px 0;
+    padding: 28px 32px 0;
     font-size: .92em;
     line-height: 1.2;
     letter-spacing: normal;
@@ -468,7 +471,11 @@
   .report-v2-findings .report-v2-segments i { width: 12px; height: 11px; }
   .report-v2-card .report-v2-section[data-tone="action"] > h2 { padding: 22px 18px 0; }
   .report-v2-section[data-tone="action"] > .report-v2-section-body { padding: 8px 18px 22px; }
-  .report-v2-card .report-v2-next > h3 { font-size: 27px; }
+  .report-v2-next { grid-template-columns: minmax(0, 1fr); }
+  .report-v2-card .report-v2-next > h3 { font-size: 27px; margin-block-end: 16px; }
+  .report-v2-next > :is(.report-v2-action, .report-v2-waitlist) { grid-area: 2 / 1; }
+  .report-v2-card .report-v2-next > .report-v2-waitlist[open] { margin-block-start: 0; }
+  .report-v2-card .report-v2-next > .report-v2-call { margin-block-start: 12px; }
   .report-v2-contents { gap: 22px; }
   .report-v2-included-visual { height: 200px; }
   .report-v2-card .report-v2-full > summary { flex-direction: column; align-items: stretch; gap: 10px; }

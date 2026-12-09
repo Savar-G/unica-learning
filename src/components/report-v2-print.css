@@ -97,6 +97,7 @@
 
   .report-v2-card > [data-tone="action"] { break-before: page; background: white; }
   .report-v2-card > [data-tone="action"] > h2 { padding-block-end: .08in; }
+  .report-v2-next { display: block; }
   .report-v2-next h3 { font-size: 13pt; }
   .report-v2-print-only { display: revert; }
   .report-v2-print-qr, .report-v2-print-pages { display: flex; align-items: center; flex-wrap: wrap; gap: .06in; }
