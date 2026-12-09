@@ -1,6 +1,6 @@
 // A bank snapshot: the frozen content of one level, as a file. `validateSnapshot` is the only way to get one, so every
 // other module can trust its ids, references, limits and item counts.
-import { CONTENT_WIDTH, PRINT_RULES, type Side } from "../contract";
+import { DIVISION_REVIEW, CONTENT_WIDTH, PRINT_RULES, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
 import { oversizedEquationAnswer } from "../layout/template-needs";
@@ -142,6 +142,7 @@ function checkRowsRise(r: FieldReader, place: string, rows: readonly SnapshotRow
 function checkFit(r: FieldReader, place: string, side: Side, template: PageTemplate, rows: readonly SnapshotRow[], stories: StoryBank | null | undefined): void {
   const asked = rows.reduce((sum, row) => sum + row.items, 0);
   const places = template.sides[side].places.length;
+  if (template.id === DIVISION_REVIEW.template && asked % 2 !== 0) r.problem(place, "long-division review questions must come in pairs");
   if (asked > places) r.problem(place, `${asked} questions do not fit the template "${template.id}", which has ${places} places`);
   for (const row of rows) {
     const at = `${place}, row "${row.id}"`;

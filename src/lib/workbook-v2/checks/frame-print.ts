@@ -2,9 +2,10 @@
 // instruction, the footer and the number of each question, at its place, in its role of the type table. A page has no scan
 // marks. The places follow from the paper, the print rules, the QR code and the print of the question (face-print.ts), never
 // from a template. The words are for the rules of the page.
-import { CAPTURE_KINDS, CONTENT_WIDTH, contentLeft, PRINT_RULES, TIME_FIELD, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { CAPTURE_KINDS, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, TIME_FIELD, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { faceTokens, type Area } from "./face-print";
+import { roleTextWidth } from "../layout/text-width";
 import { bottom, near } from "./rects";
 
 const { frame: { gap: GAP, heading: HEADING, instruction: INSTRUCTION, footer: FOOTER }, label: LABEL, cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, figure: FIGURE, story: STORY } = PRINT_RULES;
@@ -111,7 +112,7 @@ const COLUMN_LABEL = { above: 44.3, inset: 4, rule: 6 };
  * starts on. The number of a stack stands above its upper number, and the number of a word problem on the line of the first
  * line of its text. A line of practice facts sets its number `inset` into the slot (`labelInset`).
  */
-export function labelProblems(face: Face, label: Region, slot: Region, question: Region, areas: ReadonlyMap<string, Area>, number?: number, inset = 0): string[] {
+export function labelProblems(face: Face, label: Region, slot: Region, question: Region, areas: ReadonlyMap<string, Area>, number?: number, inset = 0, pairedDivision = false): string[] {
   const size = TYPE_ROLES[ROLE.number].size;
   const text = number === undefined ? undefined : `(${number})`;
   const wanted = (rect: Rect) => regionProblems(label, { name: "its label", rect, prints: [{ rect, style: { role: ROLE.number, align: "left" }, text }] });
@@ -122,6 +123,11 @@ export function labelProblems(face: Face, label: Region, slot: Region, question:
   if (face.kind === "story") {
     const flowTop = question.rect.y + STORY.top;
     return wanted(onBaseline(slot.rect.x, flowTop + 1.005 * TYPE_ROLES[ROLE.story].size, LABEL.w, STORY.label, size));
+  }
+  const quotient = pairedDivision ? areas.get("quotient")?.answer : undefined;
+  if (quotient && text) {
+    const w = roleTextWidth(text, ROLE.number);
+    return wanted({ x: quotient.x - DIVISION_REVIEW.gap - w, y: quotient.y + (quotient.h - CELL.h) / 2, w, h: CELL.h });
   }
   const y = lineTop(face, question, areas);
   if (y === null) return [];

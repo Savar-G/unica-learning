@@ -9,7 +9,7 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { checkLayout } from "../checks/layout-check";
 import { placeProblems } from "../checks/level-check";
 import { checkPage } from "../checks/page-rules";
-import { contentLeft, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
+import { contentLeft, DIVISION_REVIEW, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
 import { lineGraphOf } from "../line-graph";
 import type { Renderer } from "../renderer";
 import { SHAPES } from "../shapes";
@@ -161,8 +161,12 @@ describe("every template", () => {
     it("with each count of questions on both sides, has each question in its planned place and passes the page rules", () => {
       const problems: string[] = [];
       let checked = 0;
+      const countsFor = (template: PageTemplate) => {
+        const step = template.id === DIVISION_REVIEW.template ? 2 : 1;
+        return Array.from({ length: template.sides.front.places.length / step }, (_, i) => (i + 1) * step);
+      };
       ALL.forEach((template, i) => {
-        for (let count = 1; count <= template.sides.front.places.length; count++) {
+        for (const count of countsFor(template)) {
           const sheet = fullSheet(template, i, all, count);
           if (typeof sheet === "string") { problems.push(`${template.id} with ${count}: ${sheet}`); continue; }
           for (const page of sheet.pages) {
@@ -174,7 +178,7 @@ describe("every template", () => {
         }
       });
       expect(problems).toEqual([]);
-      expect(checked).toBe(2 * ALL.reduce((sum, t) => sum + t.sides.front.places.length, 0));
+      expect(checked).toBe(2 * ALL.reduce((sum, t) => sum + countsFor(t).length, 0));
     });
 
     const skip = skipTypstTests();

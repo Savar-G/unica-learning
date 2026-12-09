@@ -1,4 +1,4 @@
-import type { Rect } from "../contract";
+import type { Rect, Region } from "../contract";
 
 /** Lengths are sums of decimals, so equal positions can differ in the last digits. */
 export const EPSILON = 0.01;
@@ -22,3 +22,6 @@ export function outlineLines({ x, y, w, h }: Rect, line: number): Rect[] {
   const [left, top, width, height] = [x - line / 2, y - line / 2, w + line, h + line];
   return [{ x: left, y: top, w: width, h: line }, { x: left, y: y + h - line / 2, w: width, h: line }, { x: left, y: top, w: line, h: height }, { x: x + w - line / 2, y: top, w: line, h: height }];
 }
+
+/** The last part of the id of a region, as problems show it. */
+export const regionName = (region: Region) => `"${region.id.slice(region.id.lastIndexOf("/") + 1)}"`;

@@ -1,5 +1,5 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { answerLine, BRACKET_SIGN, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { answerLine, BRACKET_SIGN, DIVISION_REVIEW, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { needsOf, type Needs } from "./template-needs";
 import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
 import { unitFits } from "./story-unit";
@@ -54,6 +54,15 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
   if (!template.faces.includes(face.kind)) return `is ${face.kind === "equation" ? "an" : "a"} ${face.kind} question and the template "${template.id}" has no place for one`;
   const problem = needsProblem(template, needsOf(face, answer, template.holds));
   if (problem) return problem;
+  if (template.id === DIVISION_REVIEW.template && face.kind === "bracket") {
+    const [quotient, marker, remainder] = face.above;
+    const [q, r] = answer.parts;
+    if (!/^[2-9]$/.test(face.outside) || face.above.length !== 3 || !("blank" in quotient) || quotient.blank !== "quotient" ||
+        !("text" in marker) || marker.text !== "R" || !("blank" in remainder) || remainder.blank !== "remainder" ||
+        answer.parts.length !== 2 || q.name !== "quotient" || r.name !== "remainder" || !/^\d$/.test(r.value)) {
+      return `needs a one-digit divisor and named quotient and one-digit remainder answers in the template "${template.id}"`;
+    }
+  }
   if (face.kind === "column" && answer.parts.length !== 1) return `has ${answer.parts.length} answer parts and a stack has one answer area`;
   if (face.kind === "story" && "flow" in place && !unitFits(place, face.unit)) return `has the unit "${face.unit}", which is too wide to stand right of its answer box`;
   if ("forms" in place && place.run) {
