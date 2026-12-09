@@ -1,5 +1,5 @@
--- Run as database owner after applying 20261206211500. Every row is generated
--- for this probe. The final PROBE_OK exception rolls the transaction back.
+-- Run as database owner after applying the report claim locks and goal-only claim migrations.
+-- Every row is generated for this probe. The final PROBE_OK exception rolls the transaction back.
 do $$
 declare
   f text := 'public.assessment_v2_save_report(uuid, uuid, timestamptz, integer, uuid, text, text, text, text, text, text, text, text, text, boolean, uuid)';
@@ -19,6 +19,7 @@ declare
   v_a4 uuid := gen_random_uuid();
   v_a5 uuid := gen_random_uuid();
   v_a6 uuid := gen_random_uuid();
+  v_goal_only uuid := gen_random_uuid();
   v_late_child uuid := gen_random_uuid();
   v_old uuid := gen_random_uuid();
   v_child uuid := gen_random_uuid();
@@ -87,15 +88,15 @@ begin
   insert into public.parents (id, name, email, created_at) values
     (v_family, 'Probe Parent', v_family_email, v_now - interval '1 hour'),
     (v_team, 'Probe Team', v_team || '@example.invalid', v_now - interval '1 hour');
-  insert into public.children (id, parent_id, first_name, grade, province, created_at)
-    values (v_child, v_family, E'  kAi\t', 4, 'BC', v_now - interval '3 days'),
-           (v_other_child, v_family, 'Leo', 4, 'BC', v_now - interval '2 days');
+  insert into public.children (id, parent_id, first_name, grade, province, created_at, math_feeling, math_help)
+    values (v_child, v_family, E'  kAi\t', 4, 'BC', v_now - interval '3 days', 'enjoys', 'app'),
+           (v_other_child, v_family, 'Leo', 4, 'BC', v_now - interval '2 days', null, null);
 
   insert into public.assessment_v2_attempts
     (id, access_token_hash, status, grade, seed, rules_version, rules, ladder_versions, started_at, resume_until, completed_at, result)
     select id, md5(id::text) || md5(id::text), 'completed', 4, 1, 'probe', '{}', '[]',
       case when id = v_old then v_now - interval '168 hours' else v_now end, v_now, v_now, '{"status":"probe"}'
-    from unnest(array[v_a1, v_a2, v_a3, v_a4, v_a5, v_a6, v_old]) as a(id);
+    from unnest(array[v_a1, v_a2, v_a3, v_a4, v_a5, v_a6, v_goal_only, v_old]) as a(id);
 
   for test in select * from (values
     (v_a1, v_new, v_new_email, 'session_changed'),
@@ -155,6 +156,21 @@ begin
   if (select created_child_on_claim from public.assessment_v2_attempts where id = v_a2) is not false then
     raise exception 'a save to an existing child must record that it chose one';
   end if;
+  if not exists (
+    select 1 from public.children where id = v_child and math_feeling = 'okay' and math_help = 'parent'
+  ) then raise exception 'legacy save did not replace both historical answers'; end if;
+
+  -- A separate claim exercises the profile writer again. Retrying v_a2 would return without updating the child.
+  v_result := public.assessment_v2_save_report(v_goal_only, v_family, v_now, 5, v_child, null,
+    'BC', 'CA', 'BC', 'next_grade', null, null, v_family_email, null, false, null);
+  if v_result->>'status' is distinct from 'claimed' or v_result->>'childId' is distinct from v_child::text then
+    raise exception 'goal-only save to an existing child: %', v_result;
+  end if;
+  if not exists (
+    select 1 from public.children where id = v_child and learning_goal = 'next_grade'
+      and math_feeling = 'okay' and math_help = 'parent'
+  ) then raise exception 'goal-only save did not update the goal and preserve both historical answers'; end if;
+
   v_result := public.assessment_v2_save_report(v_a2, v_family, v_now, 5, null, 'Kai',
     'BC', 'CA', 'BC', 'catch_up', 'okay', 'parent', v_family_email, null, false, null);
   if v_result->>'status' is distinct from 'already_claimed_by_self' then raise exception 'repeat save: %', v_result; end if;
