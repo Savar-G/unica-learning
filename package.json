@@ -51,6 +51,7 @@
     "workbooks:worker": "node scripts/workbook-worker.mjs",
     "generate:family-zones": "node scripts/generate-family-zones.mjs",
     "test:family-zones": "node --expose-gc supabase/tests/maya_window_zones.cjs --bootstrap",
+    "test:report-checkout": "node supabase/tests/report_checkout_acceptance.cjs",
     "reference:convert": "node scripts/reference-convert.mjs",
     "reference:view": "node scripts/reference-view.mjs",
     "reference:import": "node scripts/reference-import.mjs",

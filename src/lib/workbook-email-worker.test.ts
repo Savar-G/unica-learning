@@ -7,7 +7,8 @@ import { runWorkbookWelcomes, sendQueuedWorkbookWelcome } from "@/lib/workbook-e
 
 vi.mock("server-only", () => ({}));
 
-function fixture(find: () => Promise<CardEvidence[]>) {
+function fixture(find: () => Promise<CardEvidence[]>, options: { v2Only?: boolean; missingV2Rpc?: boolean } = {}) {
+  const { v2Only, missingV2Rpc } = options;
   let saved = false, queued = false, claimed = false;
   const mutations: string[] = [], messages: EmailMessage[] = [], reads: URL[] = [];
   const record = vi.fn(async () => {
@@ -26,10 +27,16 @@ function fixture(find: () => Promise<CardEvidence[]>) {
       const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
       if (method !== "GET" && method !== "HEAD") mutations.push(url.pathname);
       if (url.pathname.endsWith("/test_accounts")) return json([]);
+      if (url.pathname.endsWith("/rpc/due_report_checkouts")) {
+        if (missingV2Rpc) return new Response(JSON.stringify({ code: "PGRST202", message: "Function not found" }), {
+          status: 404, headers: { "content-type": "application/json" },
+        });
+        return json(v2Only ? [{ id: "card-1", stripe_customer_id: "cus_1" }] : []);
+      }
       if (method === "HEAD") return new Response(null, { status: 200, headers: { "content-range": `0-0/${queued ? 1 : 0}` } });
       if (url.pathname.endsWith("/card_setups")) {
         if (method === "PATCH") return json(null);
-        return json(url.searchParams.has("workbook_welcome_enabled") ? [{ id: "card-1", stripe_customer_id: "cus_1" }]
+        return json(url.searchParams.has("workbook_welcome_enabled") ? (v2Only ? [] : [{ id: "card-1", stripe_customer_id: "cus_1" }])
           : [{ parent_id: "parent-1", child_id: "child-1", card_saved_at: saved ? "2026-11-01T00:00:00Z" : null }]);
       }
       if (url.pathname.endsWith("/parents")) return json([{ name: "Priya", email: "parent@example.com" }]);
@@ -61,6 +68,23 @@ describe("automatic workbook welcomes", () => {
     const scan = f.reads.find((r) => r.searchParams.has("workbook_welcome_enabled"));
     expect(scan?.searchParams.get("workbook_welcome_enabled")).toBe("eq.true");
     expect(scan?.searchParams.get("order")).toBe("workbook_email_checked_at.asc.nullsfirst,id.asc");
+  });
+  it("recovers a v1 card and sends its welcome when the v2 recovery RPC is missing", async () => {
+    const evidence: CardEvidence = {
+      ref: "card-1", customer: "cus_1", session: "cs_1", setupIntent: "seti_1", paymentMethod: "pm_1",
+      savedFor: { plan: "one", price: 79.99 }, savedAt: "2026-11-01T00:00:00Z", metadata: {},
+    };
+    const f = fixture(async () => [evidence], { missingV2Rpc: true });
+    expect(await runWorkbookWelcomes(f.db, { cards: f.cards, transport: f.transport })).toMatchObject({ checked: 1, sent: 1 });
+    expect(f.record).toHaveBeenCalledExactlyOnceWith(evidence);
+    expect(f.messages).toHaveLength(1);
+  });
+  it("recovers a v2 session outside the welcome candidate list", async () => {
+    const evidence: CardEvidence = { ref: "card-1", customer: "cus_1", session: "cs_test_report", setupIntent: "seti_report", paymentMethod: "pm_winner",
+      savedFor: { plan: "one", price: 79.99 }, savedAt: "2026-11-01T00:00:00Z", metadata: { checkout_version: "v2" } };
+    const f = fixture(async () => [evidence], { v2Only: true });
+    expect(await runWorkbookWelcomes(f.db, { cards: f.cards, transport: f.transport })).toMatchObject({ checked: 1 });
+    expect(f.record).toHaveBeenCalledExactlyOnceWith(evidence);
   });
   it("does no work after a Stripe read times out, even if that read finishes later", async () => {
     vi.useFakeTimers();
@@ -94,6 +118,7 @@ function deletionQueue(race: boolean) {
     global: { fetch: async (input, init) => {
       const u = new URL(String(input)), method = init?.method ?? "GET";
       const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+      if (u.pathname.endsWith("/rpc/due_report_checkouts")) return json([]);
       if (u.pathname.endsWith("/test_accounts")) return json([]);
       if (u.pathname.endsWith("/card_setups")) return json([{ parent_id: "parent", child_id: "child", card_saved_at: "2026-11-01T00:00:00Z" }]);
       if (u.pathname.endsWith("/parents")) return json([{ name: "Parent", email: "parent@example.com" }]);
@@ -156,6 +181,7 @@ function testFamilyQueue() {
       const u = new URL(String(input)), method = init?.method ?? "GET";
       const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
       const marked = ["test-parent"];
+      if (u.pathname.endsWith("/rpc/due_report_checkouts")) return json([]);
       if (u.pathname.endsWith("/test_accounts")) {
         const only = u.searchParams.get("parent_id");
         return json(marked.filter((p) => !only || only === `eq.${p}`).map((parent_id) => ({ parent_id })));

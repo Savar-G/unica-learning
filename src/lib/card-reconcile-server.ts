@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { CardUpdateDeferred } from "@/lib/billing";
 import type { CardRecord, CardRow, CardRows, CardSettle, PlanEmail, PlanStart, PlanStartState } from "@/lib/card-reconcile";
 import type { Database } from "@/lib/database";
 import { adminClient } from "@/lib/supabase-admin";
@@ -98,8 +99,9 @@ export function supabaseCardRows(db: SupabaseClient<Database>): CardRows {
     },
     async recordCard(cardId, card) {
       const { data, error } = await db.rpc("record_card_update", {
-        p_parent: card.parentId, p_card: cardId, p_session: card.session, p_session_created_at: new Date(card.created * 1000).toISOString(), p_payment_method: card.paymentMethod,
+        p_parent: card.parentId, p_card: cardId, p_session: card.session, p_session_created_at: card.issuedAt ?? new Date(card.created * 1000).toISOString(), p_payment_method: card.paymentMethod,
       });
+      if (error?.code === "PT409" && error.message === "report_checkout_plan_start_pending") throw new CardUpdateDeferred();
       if (error) throw new Error(`card row record: ${error.message}`);
       return readRecord(data);
     },

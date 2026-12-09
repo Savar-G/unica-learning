@@ -6,6 +6,7 @@ import Stripe from "stripe";
 import { gradeName } from "@/lib/assessment/grades";
 import { PLAN_KEY_MS, PLAN_RETRY_MS, planNotOver, pressStep, settleNewestCard, startedOutcome, writeWindow, type CardRow, type CardRows, type PlanCard, type PlanStartOutcome } from "@/lib/card-reconcile";
 import { liveCardRows } from "@/lib/card-reconcile-server";
+import { legacyReportCardStatus } from "@/lib/report-checkout-store";
 import { RUNNING_PLAN } from "@/lib/parent-plan";
 import { ADDITIONAL_CHILD_PRICE, PLANS, cad, priceWithOffer } from "@/lib/site";
 import { CARD_READ, CARD_WRITE, cancelSubscriptionNow, customerSubscriptions, planCancelTerms, planCard as planCardOf, refusedByStripe, stripeCards } from "@/lib/stripe-subscriptions";
@@ -66,7 +67,7 @@ const cardDescription = (p: CardSetup) => `${p.subject}, ${gradeName(p.grade)}, 
 
 /** A hosted Checkout page in setup mode for this customer. The parent sees cardTerms above the button. */
 async function checkoutUrl(s: Stripe, customer: string, p: CardSetup, metadata: Record<string, string>, description: string, urls: { success: string; cancel: string }, options?: Stripe.RequestOptions) {
-  const session = await s.checkout.sessions.create({
+  return s.checkout.sessions.create({
     mode: "setup",
     currency: "cad",
     customer,
@@ -82,11 +83,12 @@ async function checkoutUrl(s: Stripe, customer: string, p: CardSetup, metadata: 
     success_url: urls.success,
     cancel_url: urls.cancel,
   }, options);
-  return session.url;
 }
 
 /** Marks a Checkout session that started on the report (#66), so /thank-you shows the report wording. */
 export const REPORT_SOURCE = "report";
+/** A signed-in card update's Checkout metadata source. It is billing history, never report consent. */
+export const CARD_UPDATE_SOURCE = "card_update";
 
 /** A card setup from the report page (#66): the same fields, plus the parent, child and assessment it belongs to. */
 export interface ReportCardSetup extends CardSetup {
@@ -171,8 +173,13 @@ export async function keepSavedPlan(s: Stripe, customer: string, metadata: Recor
 }
 
 /** The Checkout page for a report card setup. Returns to /thank-you, or to the report when the parent goes back. */
-export function reportCardSetupUrl(s: Stripe, customer: string, p: ReportCardSetup): Promise<string | null> {
-  return checkoutUrl(s, customer, p, reportMetadata(p), cardDescription(p), {
+export function reportCardCheckout(s: Stripe, customer: string, p: ReportCardSetup) {
+  const metadata = {
+    ...reportMetadata(p),
+    checkout_version: p.v2AttemptId ? "v2" : "v1",
+    report_key: p.v2AttemptId ?? p.reportId ?? "",
+  };
+  return checkoutUrl(s, customer, p, metadata, cardDescription(p), {
     success: `${p.origin}/thank-you?session_id={CHECKOUT_SESSION_ID}&from=${REPORT_SOURCE}`,
     cancel: `${p.origin}${p.cancelPath}`,
   });
@@ -227,13 +234,21 @@ const PLAN_METHOD_TYPES: readonly string[] = ["card", "link"];
  * newest card, else the Customer's newest saved Link method (a parent who chose Link at the report's Checkout has no card).
  * Only a card or Link: a default of another type is not one the plan start charges.
  */
-async function planCard(s: Stripe, customer: string): Promise<string | undefined> {
+async function planCard(s: Stripe, customer: string, excluded: ReadonlySet<string>): Promise<string | undefined> {
   const found = await s.customers.retrieve(customer, { expand: ["invoice_settings.default_payment_method"] }, CARD_READ);
   const chosen = found.deleted ? null : found.invoice_settings?.default_payment_method;
-  if (chosen && typeof chosen !== "string" && PLAN_METHOD_TYPES.includes(chosen.type)) return chosen.id;
+  if (chosen && typeof chosen !== "string" && PLAN_METHOD_TYPES.includes(chosen.type) && !excluded.has(chosen.id)) return chosen.id;
   for (const type of ["card", "link"] as const) {
-    const methods = await s.paymentMethods.list({ customer, type, limit: 1 }, CARD_READ);
-    if (methods.data[0]) return methods.data[0].id;
+    let after: string | undefined;
+    while (true) {
+      const methods = await s.paymentMethods.list({ customer, type, limit: Math.min(excluded.size + 1, 100), starting_after: after }, CARD_READ);
+      const eligible = methods.data.find(method => !excluded.has(method.id));
+      if (eligible) return eligible.id;
+      if (!methods.has_more) break;
+      const last = methods.data.at(-1)?.id;
+      if (!last || last === after) throw new Error("Payment method pagination did not advance");
+      after = last;
+    }
   }
   return undefined;
 }
@@ -252,7 +267,7 @@ async function planCard(s: Stripe, customer: string): Promise<string | undefined
  * finds. A card update during the start is corrected right after it and, for a late creation, by the webhook or the sweep. When that
  * last step fails the plan has still started, so the answer says so.
  */
-export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string }, now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral): Promise<StartPlanOutcome> {
+export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string; excludedMethods?: readonly string[]; recoverOnly?: boolean; checkLegacyReportSave?: boolean; acceptance?: { id: string; paymentMethod: string } }, now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral): Promise<StartPlanOutcome> {
   const purpose = p.purpose ?? "initial";
   if (purpose === "initial" && p.deliveryConfirmed !== true) return { ok: false, error: "not_delivered" };
   if (!rows) throw new Error("No card rows");
@@ -283,20 +298,32 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
       return { ok: false, error: step.step };
   }
 
+  // A refused billing decision permits matching-key recovery above, but no new Stripe create.
+  if (p.recoverOnly) return { ok: false, error: "unconfirmed" };
   // No repeat path grants a second free month, including legacy plans without a local start record.
   if (purpose === "initial" && (current.length > 0 || row?.planStart?.state === "started" || row?.planStart?.state === "other")) return { ok: false, error: "restart_required" };
   if (purpose === "restart" && !current.some((plan) => !planNotOver(plan.status))) return { ok: false, error: "not_ended" };
   // An older open record has no frozen price. Only matching-key recovery can resolve it safely.
   if (row?.planStart?.state === "open" && (row.planStart.monthlyCents == null || row.planStart.familyTerms !== true)) return { ok: false, error: "unconfirmed" };
-  const card = step.card ?? row?.paymentMethod ?? await planCard(s, p.customer);
+  // Matching-key recovery above settles an already-landed restart without reading legacy customer metadata.
+  if (p.checkLegacyReportSave) {
+    const legacy = await legacyReportCardStatus(s, p.customer);
+    if (legacy !== "allowed") return { ok: false, error: legacy === "no_card" ? "no_card" : "unconfirmed" };
+  }
+  const acceptance = purpose === "initial" ? p.acceptance : undefined;
+  // An accepted report checkout names its own method: it already includes a signed-in card update made after the acceptance. A saved row from before it must not override it.
+  const excluded = new Set(p.excludedMethods);
+  if (step.card && excluded.has(step.card)) return { ok: false, error: "unconfirmed" };
+  const card = step.card ?? acceptance?.paymentMethod ?? row?.paymentMethod ?? await planCard(s, p.customer, excluded);
   if (!card) return { ok: false, error: "no_card" };
   const terms = planTerms(p.price);
   await planProduct(s);
   let held;
   try {
-    held = await rows.admitPlanStart(p.cardSetup, step.generation, `start-plan-${p.cardSetup}-${randomUUID()}`, card, { purpose, monthlyCents: terms.monthlyCents, revision: p.restartRevision });
+    const key = acceptance ? `report-plan-${acceptance.id}-${step.generation}` : `start-plan-${p.cardSetup}-${randomUUID()}`;
+    held = await rows.admitPlanStart(p.cardSetup, step.generation, key, card, { purpose, monthlyCents: terms.monthlyCents, revision: p.restartRevision });
   } catch (e) {
-    if (e instanceof Error && e.message.includes("family_start_pending")) return { ok: false, error: "unconfirmed" };
+    if (e instanceof Error && /family_start_pending|report_checkout_payment_method_changed|report_checkout_acceptance_required/.test(e.message)) return { ok: false, error: "unconfirmed" };
     throw e;
   }
   if (held.state === "started" || held.state === "other") {
@@ -312,6 +339,12 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   const trialEnd = held.trialEnd ? Math.floor(Date.parse(held.trialEnd) / 1000) : null;
   // Do not convert an expired, possibly dispatched trial request into an immediate charge under the same key.
   if (trialEnd !== null && (!Number.isFinite(trialEnd) || trialEnd * 1000 <= Date.now())) return { ok: false, error: "unconfirmed" };
+  // An open generation keeps its card so a request already sent can still be recovered under its key. If a later signed-in update
+  // changed the applicable method, no new request may go to the superseded card, whether it charges at once or starts a trial,
+  // and the key cannot carry another card. The database also fences new generations: admission checks the
+  // method and record_card_update defers a conflicting change while the generation is open.
+  const applicable = acceptance?.paymentMethod ?? row?.paymentMethod;
+  if (applicable && held.card !== applicable) return { ok: false, error: "unconfirmed" };
   const item = await monthlyPrice(s, monthlyCents);
   // Freeze the referral choice under the durable plan-start key before an immediate charge.
   const referral = trialEnd === null && referrals ? await referrals.reserve({ card: p.cardSetup, customer: p.customer, key: held.key, cents: monthlyCents }) : null;
@@ -325,7 +358,7 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
       ...(referral ? { discounts: [{ coupon: referral.coupon }] } : {}),
       ...(trialEnd !== null ? { trial_end: trialEnd } : { payment_behavior: "error_if_incomplete" as const, billing_mode: { type: "flexible" as const } }),
       default_payment_method: held.card,
-      metadata: { card_setup: p.cardSetup, start_key: held.key, price: cad(monthlyCents / 100), ...(trialEnd !== null ? { trial_start_reason: "workbook_delivered", delivery_confirmed: "true" } : { start_reason: purpose === "restart" ? "paid_restart" : "family_window_ended" }) },
+      metadata: { card_setup: p.cardSetup, start_key: held.key, ...(acceptance ? { report_checkout_acceptance: acceptance.id } : {}), price: cad(monthlyCents / 100), ...(trialEnd !== null ? { trial_start_reason: "workbook_delivered", delivery_confirmed: "true" } : { start_reason: purpose === "restart" ? "paid_restart" : "family_window_ended" }) },
     }, { ...CARD_WRITE, idempotencyKey: held.key });
   } catch (e) {
     if (refusedByStripe(e)) {

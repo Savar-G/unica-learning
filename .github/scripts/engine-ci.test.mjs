@@ -158,7 +158,7 @@ test("the required test job shell fails when engine is required and does not suc
   assert.ok(testJob, "test job must exist");
   assert.match(testJob, /needs: \[[^\]]*\bengine\b[^\]]*\]/, "test job must depend on engine");
   assert.match(testJob, /RUN_ENGINE:\s*\$\{\{\s*needs\.scope\.outputs\.run_engine\s*\}\}/);
-  for (const [name, job] of [["ENGINE", "engine"], ["SCAN_BINDING", "scan-binding-scale"], ["UNIT", "unit"], ["PR_UNIT", "pr-unit"], ["MAYA", "maya-behaviour"], ["ZONES", "family-zones"], ["LINT", "lint-and-types"], ["VOICE", "voice-worker"], ["BARS", "assessment-bars"]]) {
+  for (const [name, job] of [["ENGINE", "engine"], ["SCAN_BINDING", "scan-binding-scale"], ["UNIT", "unit"], ["PR_UNIT", "pr-unit"], ["MAYA", "maya-behaviour"], ["ZONES", "family-zones"], ["REPORT_CHECKOUT", "report-checkout"], ["LINT", "lint-and-types"], ["VOICE", "voice-worker"], ["BARS", "assessment-bars"]]) {
     assert.equal(testJob.split(`\n          ${name}_RESULT: \${{ needs.${job}.result }}\n`).length, 2, `${name}_RESULT is the result of ${job}`);
   }
 
@@ -181,6 +181,7 @@ test("the required test job shell fails when engine is required and does not suc
     ENGINE_RESULT: "success",
     MAYA_RESULT: "skipped",
     ZONES_RESULT: "skipped",
+    REPORT_CHECKOUT_RESULT: "skipped",
     LINT_RESULT: "success",
     VOICE_RESULT: "skipped",
     BARS_RESULT: "skipped",
@@ -220,6 +221,7 @@ test("the required test job shell fails when engine is required and does not suc
     ENGINE_RESULT: "success",
     MAYA_RESULT: "success",
     ZONES_RESULT: "success",
+    REPORT_CHECKOUT_RESULT: "success",
     LINT_RESULT: "success",
     VOICE_RESULT: "success",
     BARS_RESULT: "success",
@@ -238,6 +240,7 @@ test("the required test job shell fails when engine is required and does not suc
     ENGINE_RESULT: "skipped",
     MAYA_RESULT: "success",
     ZONES_RESULT: "success",
+    REPORT_CHECKOUT_RESULT: "success",
     LINT_RESULT: "success",
     VOICE_RESULT: "success",
     BARS_RESULT: "success",
@@ -246,8 +249,8 @@ test("the required test job shell fails when engine is required and does not suc
   // The flags cannot turn a full run off or a skip run on.
   const jobs = ["ENGINE", "MAYA", "ZONES", "LINT", "VOICE", "BARS"];
   const all = (result, flagValue) => Object.fromEntries(jobs.flatMap((j) => [[`RUN_${j}`, flagValue], [`${j}_RESULT`, result]]));
-  const full = { MODE: "full", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", UNIT_RESULT: "success", SCAN_BINDING_RESULT: "success", ...all("success", "true") };
-  const skip = { MODE: "skip", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", ...all("skipped", "false") };
+  const full = { MODE: "full", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", UNIT_RESULT: "success", SCAN_BINDING_RESULT: "success", ...all("success", "true"), REPORT_CHECKOUT_RESULT: "success" };
+  const skip = { MODE: "skip", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", ...all("skipped", "false"), REPORT_CHECKOUT_RESULT: "skipped" };
   assert.equal(runGate(full).status, 0);
   assert.equal(runGate(skip).status, 0);
   for (const job of jobs) {
@@ -261,6 +264,12 @@ test("the required test job shell fails when engine is required and does not suc
   for (const bad of ["failure", "cancelled", "skipped"]) assert.notEqual(runGate({ ...full, SCAN_BINDING_RESULT: bad }).status, 0, `full scan matrix ${bad}`);
   assert.notEqual(runGate({ SCAN_BINDING_RESULT: "success" }).status, 0);
   assert.notEqual(runGate({ ...skip, SCAN_BINDING_RESULT: "success" }).status, 0);
+
+  for (const bad of ["failure", "cancelled", "skipped"]) {
+    assert.notEqual(runGate({ ...full, REPORT_CHECKOUT_RESULT: bad }).status, 0);
+  }
+  assert.notEqual(runGate({ REPORT_CHECKOUT_RESULT: "success" }).status, 0);
+  assert.notEqual(runGate({ ...skip, REPORT_CHECKOUT_RESULT: "success" }).status, 0);
 
   // Guard against silent empty/typo flags or unknown mode.
   assert.notEqual(runGate({ RUN_ENGINE: "", ENGINE_RESULT: "skipped" }).status, 0);
@@ -416,6 +425,7 @@ test("CI job timeout-minutes ceilings never increase without an explicit budget 
     "maya-behaviour": 8,
     "scan-binding-scale": 12,
     "family-zones": 8,
+    "report-checkout": 5,
     "lint-and-types": 8,
     "voice-worker": 8,
     "assessment-bars": 8,

@@ -1,5 +1,6 @@
 import "server-only";
 import { after } from "next/server";
+import type Stripe from "stripe";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
@@ -13,13 +14,14 @@ import type { CardCheckResult, CardResult, NextStepError, ReportSrc, WaitlistRes
 import { REPORT_PLANS, reportPath, type PlanOption } from "@/lib/report-view";
 import { CURRICULA, curriculumOf } from "@/lib/signup";
 import { priceWithOffer, type PlanId } from "@/lib/site";
-import { reportCardCustomer, reportCardSetupUrl, stripe, type ReportCardSetup } from "@/lib/stripe";
+import { reportCardCustomer, reportCardCheckout, stripe, type ReportCardSetup } from "@/lib/stripe";
 import { signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient } from "@/lib/supabase-auth";
 import { checkCard, chooseCardPlan, recordSavedCard, type CardEvidence, type CardUnavailable, type RecordedCard } from "@/lib/saved-card";
 import { savedCards } from "@/lib/saved-card-server";
 import { beginCardOperation, endCardOperation } from "@/lib/family-deletion-store";
 import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
+import { registerReportCheckout, ReportCheckoutRefused, reportCheckoutStatus } from "@/lib/report-checkout-store";
 import { v2Offer } from "@/lib/card-offer-server";
 
 // The report's next step (#66), on the server. The routes pass the signed-in parent from the session cookie, never
@@ -56,6 +58,7 @@ interface ReportRow {
   assessment: { province: Province; grade: number } | null;
   child: { first_name: string } | null;
   v2?: boolean;
+  cardOffered?: boolean;
 }
 
 interface ParentRow {
@@ -91,13 +94,14 @@ async function load(admin: SupabaseClient<Database>, parentId: string, reportId:
   return { report: found, parent };
 }
 
-/** A finished, owned v2 attempt and the action its report offers. */
+/** The owned placement and its launch action. Checkout independently checks current eligibility. */
 async function v2ReportRow(admin: SupabaseClient<Database>, parentId: string, attemptId: string): Promise<ReportRow | null> {
   const offer = await v2Offer(admin, parentId, attemptId);
   if (!offer) return null;
   const { attempt, child } = offer;
   return {
-    id: attempt.id, child_id: attempt.childId, assessment_id: null, v2: true, cta: offer.purchase.kind === "waitlist" ? "waitlist" : offer.card ? "card" : null,
+    id: attempt.id, child_id: attempt.childId, assessment_id: null, v2: true,
+    cta: offer.purchase.kind === "waitlist" ? "waitlist" : "card", cardOffered: offer.card,
     assessment: { province: curriculumOf(child.province), grade: attempt.grade }, child: { first_name: child.firstName ?? "your child" },
   };
 }
@@ -112,7 +116,20 @@ export async function checkReportCard(parentId: string, reportId: string): Promi
   if (!admin) return { state: "unknown" };
   const loaded = await load(admin, parentId, reportId, "card");
   if ("ok" in loaded) return loaded;
-  return checkCard({ parentId, childId: loaded.report.child_id }, savedCards(admin, stripe()));
+  if (loaded.report.v2) {
+    const status = await reportCheckoutStatus(admin, parentId, reportId).catch(() => null);
+    if (!status || status.status === "not_found") return { state: "unknown" };
+    if (status.status === "redirect") return { state: "redirect", reportUrl: reportPath(status.reportId) };
+    if (!loaded.report.cardOffered) return { state: "unknown" };
+  }
+  const checked = await checkCard({ parentId, childId: loaded.report.child_id }, savedCards(admin, stripe()));
+  if (loaded.report.v2 && checked.state === "saved") {
+    // The card read and this read are not one snapshot. Claim a save only when the second read confirms it.
+    const status = await reportCheckoutStatus(admin, parentId, reportId).catch(() => null);
+    if (status?.status === "redirect") return { state: "redirect", reportUrl: reportPath(status.reportId) };
+    if (status?.status !== "saved") return { state: "unknown" };
+  }
+  return checked;
 }
 
 /**
@@ -148,9 +165,16 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   const loaded = await load(admin, parentId, reportId, "card");
   if ("ok" in loaded) return loaded;
   const { report, parent } = loaded;
+  if (report.v2) {
+    // A failed read settles here, before any Stripe work: the hold is released and a retry can start cleanly.
+    const decision = await reportCheckoutStatus(admin, parentId, reportId).catch(() => null);
+    if (!decision) return fail("store_failed", 502);
+    if (decision.status === "redirect") return { ok: true, state: "redirect", reportUrl: reportPath(decision.reportId) };
+    if (decision.status === "not_found") return fail("not_found", 404);
+    if (!report.cardOffered) return fail("invalid", 409);
+  }
   const option = REPORT_PLANS.find((p) => p.plan === plan);
-  if (!option) return fail("invalid", 400);
-  // Before any card row or Stripe page: an enrolled child is not offered Workbook 1 again.
+  if (!option || (report.v2 && plan !== "one")) return fail("invalid", 400);
   const enrolled = await refuseEnrolled(admin, parentId, report, readEnrolment, "card");
   if (enrolled) return enrolled;
 
@@ -159,7 +183,16 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   // tell, it opens no payment page.
   const s = stripe();
   const chosen = await chooseCardPlan({ parentId, childId: report.child_id }, { reportId: report.v2 ? null : report.id, plan, price: option.price }, savedCards(admin, s));
-  if (chosen.state === "saved") return { ok: true, state: "saved", plan: chosen.plan };
+  if (chosen.state === "saved") {
+    if (report.v2) {
+      // Claim a save only when this read confirms it. Anything else is retryable and claims nothing.
+      const decision = await reportCheckoutStatus(admin, parentId, reportId).catch(() => null);
+      if (!decision) return fail("store_failed", 502);
+      if (decision.status === "redirect") return { ok: true, state: "redirect", reportUrl: reportPath(decision.reportId) };
+      if (decision.status !== "saved") return { ok: true, state: "unknown" };
+    }
+    return { ok: true, state: "saved", plan: chosen.plan };
+  }
   if (chosen.state === "unknown" || chosen.state === "absent") return { ok: true, state: "unknown" };
   if (chosen.state === "failed") {
     console.error("[next-step] card row save failed", report.child_id);
@@ -199,12 +232,30 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
       // Never return an untracked Checkout. Retention must be able to find and close every open session.
       if (setError) throw new Error("Customer id save failed");
     }
-    const cardUrl = await reportCardSetupUrl(s, customer, setup);
-    if (!cardUrl) {
+    const session = await reportCardCheckout(s, customer, setup);
+    if (!session.url) {
       alert("Stripe returned no Checkout page");
       return { ok: true, state: "later" };
     }
-    return { ok: true, state: "stripe", cardUrl };
+    let registered: Awaited<ReturnType<typeof registerReportCheckout>>;
+    try {
+      registered = await registerReportCheckout(admin, {
+        cardId: row.id, customer, sessionId: session.id, version: report.v2 ? "v2" : "v1", reportId,
+      });
+    } catch (e) {
+      // The database answered and refused, so the link was never issued. Close it and settle with a retryable error.
+      // A lost answer is uncertain: the fence stays.
+      if (e instanceof ReportCheckoutRefused && await closeUnissued(s, session.id)) return fail("store_failed", 502);
+      throw e;
+    }
+    if (registered.status !== "eligible") {
+      // Not registered, so the link is not issued. Release the hold only once Stripe confirms it is closed.
+      if (!await closeUnissued(s, session.id)) throw new Error("Unissued Checkout page was not confirmed closed");
+      if (registered.status === "redirect") return { ok: true, state: "redirect", reportUrl: reportPath(registered.reportId) };
+      if (registered.status === "saved") return { ok: true, state: "saved", plan };
+      return fail("not_found", 404);
+    }
+    return { ok: true, state: "stripe", cardUrl: session.url };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     console.error("[next-step] stripe failed", row.id, message);
@@ -213,13 +264,20 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   }
 }
 
+/** Expires a Checkout page whose URL was never returned. True only when Stripe confirms it; any doubt keeps the family fence. */
+async function closeUnissued(s: Stripe, sessionId: string): Promise<boolean> {
+  try {
+    const closed = await s.checkout.sessions.expire(sessionId);
+    return closed.status === "expired";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * /thank-you confirmed a saved card with Stripe for a Checkout session from the report: marks the child's row saved,
  * on the plan of that session, so the report shows the saved card. The ref and the customer must both match the row,
  * and the first confirmation stays: a second tab cannot move a saved row to a plan the card was not saved for.
- * UNI-360: the report's purchase decision is asked again inside the locked write; a report that no longer offers the
- * plan records nothing, the team gets an alert on /admin/health, and this answers `refused`. Unknown when the site
- * cannot record (no key, a ref that is no id, a write that did not finish).
  */
 export async function recordCardSaved(evidence: CardEvidence): Promise<RecordedCard | CardUnavailable> {
   const admin = adminClient();
@@ -227,8 +285,8 @@ export async function recordCardSaved(evidence: CardEvidence): Promise<RecordedC
   const recorded = await recordSavedCard(evidence, savedCards(admin, stripe()));
   if (recorded.state === "refused") console.warn("[next-step] card saved for a plan the report no longer offers", evidence.ref, recorded.removed ? "removed" : "kept");
   else if (recorded.state === "unavailable") console.warn("[next-step] card not recorded: the family or child is being deleted", evidence.ref);
-  else if (recorded.state !== "saved") console.error("[next-step] card saved record failed", evidence.ref);
-  else if (!emailConfigProblem()) after(async () => {
+  else if (recorded.state === "unknown") console.error("[next-step] card saved record failed", evidence.ref);
+  if (recorded.state === "saved" && !emailConfigProblem()) after(async () => {
     try { await sendQueuedWorkbookWelcome(admin, evidence.ref); }
     catch { console.error("[workbook email] welcome remains queued", evidence.ref); }
   });

@@ -54,15 +54,17 @@ const state = vi.hoisted(() => ({
   retake: null as Awaited<ReturnType<typeof import("@/lib/test-attempt-server").parentRetakeState>>,
   offer: { monthly: 79.99, window: "new" } as import("@/lib/family-plan-words").FamilyPlanOffer | null,
   saved: false,
+  checkout: null as { status: string; reportId?: string } | null,
   joined: false,
   testAccount: false,
   adminAvailable: false,
   previewFlow: false,
   createdAt: "2026-12-07T20:00:00Z",
 }));
-const { planOffer, firstPages } = vi.hoisted(() => ({
+const { planOffer, firstPages, checkoutRpc } = vi.hoisted(() => ({
   planOffer: vi.fn(async () => state.offer),
   firstPages: vi.fn<() => Promise<import("@/components/report-first-pages").FirstPagesView["pages"] | null>>(async () => null),
+  checkoutRpc: vi.fn(async () => ({ data: state.checkout, error: null })),
 }));
 vi.mock("@/lib/family-plan-offer-server", () => ({ loadFamilyPlanOffer: planOffer }));
 vi.mock("@/lib/first-pages-server", () => ({ firstPagesForReport: firstPages }));
@@ -83,7 +85,8 @@ vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { childr
 vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undefined }));
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
-  adminClient: () => state.previewFlow ? flowDb : state.testAccount || state.adminAvailable ? {
+  adminClient: () => state.previewFlow ? flowDb : state.testAccount || state.adminAvailable || state.checkout ? {
+    rpc: checkoutRpc,
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.testAccount ? { parent_id: "p1" } : null }) }) }) }),
   } : null,
   parentId: async () => state.previewFlow ? flowParent : "p1",
@@ -155,6 +158,10 @@ const flowDb = {
       flow.open = true;
       return { data: flowRetake, error: null };
     }
+    if (name === "report_checkout_status") {
+      expect(args).toEqual({ p_parent: flowParent, p_attempt: ID });
+      return { data: { status: "eligible" }, error: null };
+    }
     if (name === "report_event_key_for") {
       expect(args).toEqual({ p_parent: flowParent, p_attempt: ID });
       return { data: REPORT_KEY, error: null };
@@ -224,6 +231,7 @@ const open = async (query: Record<string, string> = {}) =>
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 beforeEach(() => {
+  checkoutRpc.mockReset().mockImplementation(async () => ({ data: state.checkout, error: null }));
   reportRushState.mockReset().mockResolvedValue({ state: null, rushed: false });
   loadV2.mockReset();
   loadV2.mockResolvedValue({ status: "not_found" });
@@ -235,6 +243,7 @@ beforeEach(() => {
   state.retake = null;
   state.offer = { monthly: 79.99, window: "new" };
   state.saved = false;
+  state.checkout = null;
   state.joined = false;
   state.testAccount = false;
   state.adminAvailable = false;
@@ -567,6 +576,8 @@ describe("a v2 attempt id", () => {
       result, levels, topicTitles: { "4-2": "Rounding", "4-1": "Place value" },
     });
     state.report = null;
+    const purchase = attemptPurchase({ result, reportOnly }, region);
+    state.checkout = purchase.kind === "purchase" ? { status: state.saved ? "saved" : "eligible" } : { status: "redirect", reportId: ID };
     // regionKnown by the loader's rule (server.ts): the purchase step's region evidence, apart from the purchase step.
     const planning: ReportPlanning = {
       enrolment: "none", workbook1: null, plan: state.previewFlow ? plan : null, liveSnapshotMatches: state.previewFlow,
@@ -575,11 +586,12 @@ describe("a v2 attempt id", () => {
     const card = withCard ? reportCardView({
       attempt: { result, grade: 4, levels, topicTitles: { "4-1": "Place value" } },
       childName, regionLabel, schoolGrade: "Grade 4", dateLabel: "December 4, 2026",
-      startPlanHref: null, callHref: "https://cal.com/unicalearning/15min", dashboardHref: "/account",
+      startPlanHref: purchase.kind === "purchase" ? `/account/report/${ID}?step=plan#rpt-next` : null,
+      callHref: "https://cal.com/unicalearning/15min", dashboardHref: "/account",
       planning,
       questions: new Map(),
     }) : null;
-    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase: attemptPurchase({ result, reportOnly }, region), province: region.province, regionKnown: purchaseCurrency(region) !== null, card: card ?? undefined, planning } });
+    loadV2.mockResolvedValue({ status: "found", report: { view, childId: CHILD, attemptId: ID, purchase, province: region.province, regionKnown: purchaseCurrency(region) !== null, card: card ?? undefined, planning } });
     return open(query);
   }
 
@@ -622,6 +634,7 @@ describe("a v2 attempt id", () => {
     expect(output.includes('<button type="button">Report</button>')).toBe(redesigned);
     expect(output.includes('<button type="button">Report with every topic and full results</button>')).toBe(redesigned);
     expect(output).toContain("Join the waitlist");
+    expect(checkoutRpc).not.toHaveBeenCalled();
     expect(planOffer).not.toHaveBeenCalled();
     expect(loadPreview).not.toHaveBeenCalled();
     expect(previewRequestable).not.toHaveBeenCalled();
@@ -777,7 +790,7 @@ describe("a v2 attempt id", () => {
     });
 
     afterEach(() => {
-      expect(flowDb.rpc.mock.calls.map(([name]) => name).filter((name) => name.includes("checkout"))).toEqual([]);
+      expect(flowDb.rpc.mock.calls.map(([name]) => name).filter((name) => name.includes("checkout") && name !== "report_checkout_status")).toEqual([]);
     });
 
     it("defers on claim and gated report load, then admits one preview after the parent sees the result", async () => {
@@ -791,6 +804,7 @@ describe("a v2 attempt id", () => {
       await flush();
       expect(queued()).toBe(0);
       expect(calls("report_event_key_for")).toBe(0);
+      expect(calls("report_checkout_status")).toBe(0);
 
       await expect(acknowledgeRushedReport(ID)).rejects.toThrow(`REDIRECT /account/report/${ID}`);
       expect(await open()).toContain('id="rpt-next"');
@@ -862,6 +876,7 @@ describe("a v2 attempt id", () => {
     expect(returned).toContain("You are on the waitlist.");
     expect(returned).not.toContain("Join the waitlist");
     expect(returned).not.toContain("payment page");
+    expect(checkoutRpc).not.toHaveBeenCalled();
   });
 
   it("names a child with no first name \"your child\" on the card step", async () => {
@@ -893,8 +908,75 @@ describe("a v2 attempt id", () => {
     expect(out).toContain('id="child-region-' + CHILD + '-country"');
     expect(out).not.toMatch(/<dt>Region<\/dt>|CAD|Start Kai/);
     expect(out.match(/<dl class="rpt-facts">.*?<\/dl>/)?.[0]).not.toContain("Canada");
+    expect(checkoutRpc).not.toHaveBeenCalled();
+    expect(planOffer).not.toHaveBeenCalled();
     const named = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
     expect(named).toContain("<dt>Region</dt><dd>British Columbia</dd>");
+  });
+
+  it("loads the plan offer while checkout eligibility is still pending for a candidate card page", async () => {
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof checkoutRpc>>>();
+    checkoutRpc.mockReturnValueOnce(pending.promise);
+    const rendered = v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    try {
+      await vi.waitFor(() => expect(planOffer).toHaveBeenCalledWith("p1", CHILD));
+      expect(checkoutRpc).toHaveBeenCalledTimes(1);
+    } finally {
+      pending.resolve({ data: { status: "eligible" }, error: null });
+    }
+    expect(await rendered).toContain("Start Sam&#x27;s plan");
+  });
+
+  it("shows the redesigned plan link only when checkout accepts the report", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.testAccount = true;
+    const region = { country: "CA", province: "BC" };
+    const allowed = await v2Report("placed", region, "British Columbia", "Kai", false, true);
+    expect(allowed).toContain(`href="/account/report/${ID}?step=plan#rpt-next"`);
+
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
+    const denied = await v2Report("placed", region, "British Columbia", "Kai", false, true);
+    expect(denied).not.toContain("?step=plan");
+    expect(denied).not.toContain("Try again");
+    expect(denied).toContain("https://cal.com/unicalearning/15min");
+
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
+    const planPage = await v2Report("placed", region, "British Columbia", "Kai", false, false, { step: "plan" });
+    expect(planPage).toContain("This report does not offer a plan right now.");
+  });
+
+  it.each([false, true])("opens the newer report from the landing page (redesigned: %s)", async (redesigned) => {
+    vi.stubEnv("REPORT_V2_ENABLED", redesigned ? "on" : "off");
+    state.testAccount = redesigned;
+    const newer = "22222222-2222-4222-8222-222222222222";
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: newer }, error: null });
+
+    await expect(v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, redesigned))
+      .rejects.toThrow(`REDIRECT /account/report/${newer}`);
+  });
+
+  it("keeps a report-only retake on the report without opening the card step", async () => {
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "eligible" }, error: null });
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", true, false, { step: "plan" });
+
+    expect(out).not.toMatch(/Start Sam|Checking your card|Card saved/);
+    expect(checkoutRpc).not.toHaveBeenCalled();
+  });
+
+  it("renders a checkout denial while the speculative offer is pending, even if the offer later rejects", async () => {
+    const offer = Promise.withResolvers<Awaited<ReturnType<typeof planOffer>>>();
+    planOffer.mockReturnValueOnce(offer.promise);
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
+    const rendered = v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    const settled = vi.fn();
+    void rendered.then(settled, settled);
+    try {
+      await vi.waitFor(() => expect(settled).toHaveBeenCalledWith(expect.any(String)));
+      expect(planOffer).toHaveBeenCalledWith("p1", CHILD);
+      expect(await rendered).not.toContain("Start Sam&#x27;s plan");
+    } finally {
+      offer.reject(new Error("Offer read failed"));
+    }
   });
 
   // UNI-346: the region form shows whenever the child's region is not known, apart from the purchase step: every result
@@ -920,6 +1002,65 @@ describe("a v2 attempt id", () => {
     const out = await v2Report("placed", { country: "CA", province: "other" }, "Yukon");
     expect(out).toContain("Card saved");
     expect(out).not.toContain("Checking your card");
+  });
+
+  it("does not trust a prefetched saved card when checkout reports the child eligible", async () => {
+    state.saved = true;
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "eligible" }, error: null });
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
+    expect(out).toContain("Checking your card");
+    expect(out).not.toContain("Card saved");
+  });
+
+  it.each([false, true])("skips checkout on a Clear report even if the plan panel is requested (%s)", async (askForPlan) => {
+    checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
+    const query: Record<string, string> = askForPlan ? { step: "plan" } : {};
+    const out = await v2Report("clear", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, false, query);
+
+    expect(checkoutRpc).not.toHaveBeenCalled();
+    expect(out).not.toContain("Try again");
+    expect(out.includes("This report does not offer a plan right now.")).toBe(askForPlan);
+  });
+
+  it.each([false, true])("skips checkout when the report has no price (plan requested: %s)", async (askForPlan) => {
+    checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
+    const query: Record<string, string> = askForPlan ? { step: "plan" } : {};
+    const out = await v2Report("placed", { country: "US", province: "other" }, "Washington", "Sam", false, false, query);
+
+    expect(checkoutRpc).not.toHaveBeenCalled();
+    expect(out).not.toContain("Try again");
+    expect(planOffer).not.toHaveBeenCalled();
+  });
+
+  it("offers a retry, and no plan step, when the checkout status read fails", async () => {
+    checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
+    expect(out).toContain("We could not check your plan options right now.");
+    expect(out).toContain(`href="/account/report/${ID}">Try again</a>`);
+    expect(out).not.toMatch(/Start Kai|Card saved|Join the waitlist/);
+    // A conclusive refusal still shows nothing.
+    checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
+    const refused = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia");
+    expect(refused).not.toContain("Try again");
+  });
+
+  it("offers a retry on the redesigned landing page when checkout status is unavailable", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.testAccount = true;
+    checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, true, { src: "email" });
+    expect(out).toContain('class="report-v2-card"');
+    expect(out).toContain("We could not check your plan options right now.");
+    expect(out).toContain(`href="/account/report/${ID}?src=email">Try again</a>`);
+    expect(out).not.toContain("step=plan");
+  });
+
+  it("retries the requested plan step when the Checkout read fails on a redesigned report", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.testAccount = true;
+    checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Kai", false, false, { step: "plan", src: "email" });
+    expect(out).toContain(`href="/account/report/${ID}?src=email&amp;step=plan#rpt-next">Try again</a>`);
   });
 
   it.each(["placed", "early-sign"] as const)("stops a US child (%s) before the card step while no USD price exists (R4)", async (status) => {

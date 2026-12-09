@@ -51,7 +51,8 @@ Files in `supabase/tests/` are individual probes with their own prerequisites;
 their presence does not mean that CI runs them or replays this folder. The
 [CI workflow](../../.github/workflows/ci.yml) runs `npm run test:family-zones`
 (`supabase/tests/maya_window_zones.cjs --bootstrap`) against an empty local
-PostgreSQL database using its selected bootstrap. That check is not a full
-migration replay or coverage of every SQL probe. When changing SQL, run the
-relevant probes according to their headers and record the commands and results
-in the PR.
+PostgreSQL database using its selected bootstrap. Full CI also runs
+`npm run test:report-checkout` in a separate disposable PostgreSQL cluster
+using the checkout migration and selected dependencies. When changing SQL, run
+the relevant probes according to their headers and record the commands and
+results in the PR.

@@ -1,4 +1,4 @@
-import type { PlanId } from "@/lib/site";
+import type { PlanId, SavedPlanId } from "@/lib/site";
 
 // Saved cards from the report (#66). Stripe is the record of a saved card; card_setups.card_saved_at is the site's copy
 // of it. Once the copy is written it stays: a later confirmation never changes its plan, price or time, and a Stripe
@@ -13,10 +13,13 @@ import type { PlanId } from "@/lib/site";
 // before that check, and a plan start charges the customer's newest card, so a refused card is then removed from the
 // customer (CardProvider.release), unless a plan uses it.
 
+export const REPORT_CHECKOUT_VERSIONS = ["v1", "v2"] as const;
+export type ReportCheckoutVersion = (typeof REPORT_CHECKOUT_VERSIONS)[number];
+
 /** One child's row of public.card_setups. */
 export interface CardRecord {
   id: string;
-  plan: PlanId;
+  plan: SavedPlanId;
   price: number;
   stripe_customer_id: string | null;
   card_saved_at: string | null;
@@ -42,7 +45,7 @@ export interface CardEvidence {
 }
 
 /** What the site can tell a parent: a card saved on this plan, no saved card, or that it could not tell. */
-export type CardCheck = { state: "saved"; plan: PlanId } | { state: "absent" } | { state: "unknown" };
+export type CardCheck = { state: "saved"; plan: SavedPlanId } | { state: "absent" } | { state: "unknown" };
 
 /** A plan click: a saved card, an unknown answer, a write that failed, or the unsaved row with this choice on it. */
 export type CardStart = CardCheck | { state: "failed" } | { state: "chosen"; row: CardRecord };
@@ -54,7 +57,8 @@ export type CardStart = CardCheck | { state: "failed" } | { state: "chosen"; row
  * or a plan start), so it stays. `savedBefore`: the child's row was saved before by another Checkout Session's card,
  * which stays saved; only this session's card was refused.
  */
-export type RecordedCard = CardCheck | { state: "refused"; savedBefore: boolean; removed: boolean };
+type CardRejected = { state: "rejected"; reportId: string | null };
+export type RecordedCard = CardCheck | CardRejected | { state: "refused"; savedBefore: boolean; removed: boolean; reportId?: string };
 
 /** The family or the child is being deleted: nothing was recorded, and nothing will be. */
 export type CardUnavailable = { state: "unavailable" };
@@ -71,8 +75,8 @@ export type StripeAnswer = { state: "saved"; evidence: CardEvidence; all: CardEv
  * refused on its own. `unverified`: a row saved before the site kept the saving session; this session is not offered
  * now, so it has an alert, but the row stays saved and nothing is removed.
  */
-export type CardWrite = { state: "saved"; plan: PlanId; recorded: boolean; unverified?: true }
-  | { state: "refused"; alerted: boolean; savedBefore: boolean } | CardUnavailable;
+export type CardWrite = { state: "saved"; plan: SavedPlanId; recorded: boolean; unverified?: true }
+  | { state: "refused"; alerted: boolean; savedBefore: boolean; reportId?: string } | CardUnavailable | CardRejected;
 
 /** A child's row, for the parent signed in: every read and write is filtered by both. */
 export interface CardKey {
@@ -114,6 +118,7 @@ export interface CardProvider {
    * Throws when it cannot tell: a failed or unfinished read, or a finished setup that it cannot match to the row.
    */
   find(row: { id: string; customer: string }): Promise<CardEvidence[]>;
+  candidates?(row: { id: string; customer: string }): Promise<{ found: CardEvidence[]; unclear: boolean }>;
   /** The customer's plan in Stripe follows the card it saved, for the subscription that starts when the first workbook arrives at your home. */
   keepPlan(evidence: CardEvidence): Promise<void>;
   /**
@@ -155,11 +160,7 @@ export async function checkCard(key: CardKey, cards: SavedCards): Promise<CardCh
   }
   if (!row) return { state: "absent" };
   if (row.card_saved_at) return { state: "saved", plan: row.plan };
-  const answer = await findSavedCard(row, cards.provider);
-  if (answer.state !== "saved") return answer;
-  const recorded = await recordFoundCards(answer.all, cards);
-  // A card the report no longer offers is not this child's saved card, and no second payment page may open for it.
-  return recorded.state === "refused" ? { state: "unknown" } : recorded;
+  return recoverSavedCard(row, cards);
 }
 
 /**
@@ -185,13 +186,13 @@ export async function recordConfirmedCard(evidence: CardEvidence, cards: SavedCa
     return { state: "unknown" };
   }
   if (!result) return { state: "missing" };
-  if (result.state === "unavailable") return result;
+  if (result.state === "unavailable" || result.state === "rejected") return result;
   if (result.state === "refused") {
     // Every path that meets the refused session removes its card the same way; a removal that cannot finish is unknown,
     // so the webhook comes back and no page says the card was removed.
     try {
       const removed = await cards.provider.release(evidence, await cards.store.methodsInUse(evidence.customer));
-      return { state: "refused", savedBefore: result.savedBefore, removed: removed === "removed" };
+      return { state: "refused", savedBefore: result.savedBefore, removed: removed === "removed", ...(result.reportId ? { reportId: result.reportId } : {}) };
     } catch {
       return { state: "unknown" };
     }
@@ -210,13 +211,46 @@ export async function recordConfirmedCard(evidence: CardEvidence, cards: SavedCa
 export async function recordFoundCards(found: readonly CardEvidence[], cards: SavedCards): Promise<RecordedCard> {
   let unknown = false;
   let removed = true;
+  let refused = false;
   for (const evidence of found) {
     const recorded = await recordSavedCard(evidence, cards);
     if (recorded.state === "saved") return recorded;
-    if (recorded.state === "refused") removed &&= recorded.removed;
-    else unknown = true;
+    if (recorded.state === "refused") {
+      // A removed, rejected v2 session can be skipped when recovery looks for a later eligible one.
+      if (recorded.removed && evidence.metadata.checkout_version === "v2") continue;
+      removed &&= recorded.removed;
+      refused = true;
+    } else if (recorded.state !== "rejected") unknown = true;
   }
-  return unknown || !found.length ? { state: "unknown" } : { state: "refused", savedBefore: false, removed };
+  if (unknown || !found.length) return { state: "unknown" };
+  return refused ? { state: "refused", savedBefore: false, removed } : { state: "absent" };
+}
+
+/** Recover completed sessions in order. An uncertain provider read cannot open another Checkout. */
+export async function recoverSavedCard(row: Pick<CardRecord, "id" | "stripe_customer_id">, cards: SavedCards, readTimeoutMs?: number): Promise<CardCheck> {
+  if (!row.stripe_customer_id) return { state: "absent" };
+  try {
+    const answer = cards.provider.candidates
+      ? await boundedRead(cards.provider.candidates({ id: row.id, customer: row.stripe_customer_id }), readTimeoutMs)
+      : { found: await boundedRead(cards.provider.find({ id: row.id, customer: row.stripe_customer_id }), readTimeoutMs), unclear: false };
+    if (answer.found.some((evidence) => evidence.ref !== row.id || evidence.customer !== row.stripe_customer_id)) return { state: "unknown" };
+    const recorded = answer.found.length ? await recordFoundCards(answer.found, cards) : { state: "absent" as const };
+    if (recorded.state === "saved") return recorded;
+    return recorded.state === "absent" && !answer.unclear ? recorded : { state: "unknown" };
+  } catch {
+    return { state: "unknown" };
+  }
+}
+
+/** A timed-out Stripe read cannot later record a card. */
+async function boundedRead<T>(work: Promise<T>, timeoutMs: number | undefined): Promise<T> {
+  if (timeoutMs === undefined) return work;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Card read timed out")), timeoutMs);
+  });
+  try { return await Promise.race([work, expired]); }
+  finally { clearTimeout(timer); }
 }
 
 /**
