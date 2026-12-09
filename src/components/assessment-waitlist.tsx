@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { DeskTop, focusOnShow } from "@/components/placement-v2-desk";
+import { assessmentWaitlistMessage } from "@/lib/assessment-v2-attempt/live-levels";
 
 export function AssessmentWaitlist({ grade, onBack }: { grade: number; onBack: () => void }) {
   const router = useRouter();
@@ -42,7 +43,7 @@ export function AssessmentWaitlist({ grade, onBack }: { grade: number; onBack: (
     <main className="pv2-desk-main pv2-solo pv2-enter">
       <section className="pv2-parent-card">
         <h1 className="pv2-parent-h2" ref={focusOnShow} tabIndex={-1}>
-          {`The assessment for Grade ${grade} isn't open yet. Join the waitlist and we'll let you know when it opens.`}
+          {assessmentWaitlistMessage(grade)}
         </h1>
         {state === "joined" ? <p role="status" ref={focusOnShow} tabIndex={-1}>You are on the waitlist.</p> :
           state === "open" ? <button type="button" className="pv2-btn" onClick={startAssessment}>Start the assessment →</button> :

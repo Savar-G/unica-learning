@@ -19,7 +19,7 @@ export interface AttemptRef { attemptId: string; token: string | null }
 /** "bad_reply": a success whose body has the wrong shape, so the screen treats it as a failed request. */
 export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: V2ReplyError; message: string | null; children?: ClaimChildChoice[]; savedChildName?: string };
 /** The attempt routes' error codes, the claim's own (signed_out, unconfirmed, already_claimed, ...), "network" or "bad_reply". */
-export type V2ReplyError = AttemptV2ErrorCode | ClaimV2ErrorCode | "network" | "store_failed" | "rate_limited" | "bad_reply" | "grade_not_open";
+export type V2ReplyError = AttemptV2ErrorCode | ClaimV2ErrorCode | "network" | "store_failed" | "rate_limited" | "bad_reply";
 
 /** An attempt that is open, as its question screen shows it. */
 export type InProgressView = Extract<AttemptV2View, { status: "in_progress" }>;
