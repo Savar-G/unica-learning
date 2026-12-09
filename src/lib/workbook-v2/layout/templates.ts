@@ -588,7 +588,6 @@ const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
 ];
-/** Every template a snapshot may name: each layout, its example sheet and its variant with no answer boxes. All are frozen. */
 export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, deepFrozen(t)]));
 /** The room of a line of the words of a note on a side of a template: its panel less the padding at each side. */
 export const noteRoom = (template: PageTemplate, side: Side): number => (template.sides[side].noteSpan?.w ?? LIVE) - 2 * PRINT_RULES.note.pad;

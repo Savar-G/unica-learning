@@ -70,7 +70,7 @@ export function rewritePrintProblems(style: RewriteStyle, item: BookItem, label:
   }
   const name = label.ink[0];
   const firstAxis = style === "slash" ? middle(answers[0]) : bottom(answers[0]);
-  if (label.ink.length !== 1 || name?.kind !== "text" || name.role !== PRINTED_ROLES.number || name.align !== "left" ||
+  if (label.ink.length !== 1 || name?.kind !== "text" || name.role !== PRINTED_ROLES.tokens || name.align !== "left" ||
       !sameRect(name.rect, label.rect) || !near(right(name.rect) + REWRITE_GAP, question.rect.x) || !near(middle(name.rect), firstAxis)) {
     return ["needs its question label immediately before the first rewrite line"];
   }

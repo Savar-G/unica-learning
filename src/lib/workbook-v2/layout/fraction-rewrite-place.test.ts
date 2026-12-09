@@ -23,6 +23,13 @@ describe("numerator-only rewrite worksheets", () => {
       expect(boxes.map(({ rect, part }) => [rect.w, rect.h, part])).toEqual(answer.parts.map(({ name }) => [42, 34, name]));
       const expected = style === "pair" ? ["1/5=□/35", "2/7=□/35"] : ["1/5=□/35"];
       expect(questionRows(regions, face)).toEqual(expected);
+      const label = regions.find((r) => r.role === "label")!;
+      expect(label.ink[0]).toMatchObject({ kind: "text", role: PRINTED_ROLES.tokens });
+      if (id === "book-rewrite-pairs-1x8") {
+        expect(template.sides[side].places).toHaveLength(8);
+        expect(boxes[0].rect.y).toBe(boxes[1].rect.y);
+        expect(boxes[1].rect.x).toBeGreaterThan(boxes[0].rect.x + boxes[0].rect.w);
+      }
       const question = regions.find((r) => r.role === "question")!;
       if (style !== "slash") {
         expect(question.ink.filter((ink) => ink.kind === "fill")).toHaveLength(boxes.length);

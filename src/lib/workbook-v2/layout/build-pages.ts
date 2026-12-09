@@ -193,7 +193,7 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   if ("rewrite" in place) {
     const placed = placeRewrite(place, item.face, item.answer, number);
     if (!placed) throw new Error("the fraction rewrite does not fit");
-    return [make("slot", place.slot), make("label", placed.label, [text(placed.label, labelText(number), ROLE.number, "left")]),
+    return [make("slot", place.slot), make("label", placed.label, [text(placed.label, labelText(number), ROLE.tokens, "left")]),
       make("question", placed.question, placed.ink), ...placed.areas.flatMap((area) => areaRegions(make, area, area.part))];
   }
   const graphPlace = "graph" in place ? place.graph : null;
