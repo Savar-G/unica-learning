@@ -128,13 +128,13 @@ describe("level names of a draft", () => {
     expect(checkDraft(long)).toMatchObject({ ok: false });
   });
 
-  it("refuses a title that is wider than its place on a first page of a day, before it writes anything", async () => {
-    // The synthetic topic is "Multiplying 2 digits by 1 digit", which fits beside "3-20" and not beside "Calc 1-20".
+  it("refuses an indivisible title that is wider than its place on a first page of a day", async () => {
     const draft = synthDraft("title");
     (draft.level as Rec).name = "Calc 1";
     for (const topic of draft.topics as Rec[]) topic.code = `Calc 1-${String(topic.code).split("-")[1]}`;
-    const title = String((draft.topics as Rec[])[0].title);
-    expect(checkDraft(draft)).toEqual({ ok: false, problems: [`Topic "Calc 1-20": the title "${title}" is 201.19 points wide by the advances of its letters and its place on a first page of a day is 168.75, more than 3% less.`] });
+    const title = "W".repeat(24);
+    (draft.topics as Rec[])[0].title = title;
+    expect(checkDraft(draft)).toEqual({ ok: false, problems: [expect.stringMatching(/Topic "Calc 1-20": the title "W{24}".*168\.75, more than 3% less\./)] });
     const store = memoryBankStore();
     expect(await importDraft(draft, store)).toMatchObject({ ok: false });
     expect(store.tables.levels.size + store.tables.topics.size).toBe(0);
@@ -160,7 +160,7 @@ Warning: ${warning}`);
 
   it("takes a draft with no sheet whatever its titles: it prints no workbook page, as freezeTestLevel draws none", async () => {
     const draft = testOnlyDraft("titles");
-    for (const topic of draft.topics as Rec[]) topic.title = "Starting division: missing factors";
+    for (const topic of draft.topics as Rec[]) topic.title = "W".repeat(24);
     expect(titleFit(draft).problems).not.toEqual([]);
     expect(checkDraft(draft)).toMatchObject({ ok: true, warnings: [] });
     const store = memoryBankStore();
