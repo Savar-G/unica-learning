@@ -4,12 +4,16 @@ import { gradeIsLive, placementLiveLevels } from "@/lib/assessment-v2-attempt/li
 import { isV2Grade } from "@/lib/assessment-v2-attempt/service";
 import { findUnknownKeysDeep, isValidEmail } from "@/lib/input-validation";
 import { ST_MATTHEWS_PROMO_CODE } from "@/lib/signup-promo";
+import { signupPauseCutoff, signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient } from "@/lib/supabase-auth";
 
 const failed = (status: number) => v2Json({ ok: false }, status);
 
 export async function POST(request: Request) {
-  if (!(await assessmentV2Access()).open) return v2Closed();
+  const access = await assessmentV2Access();
+  if (!access.open) return v2Closed();
+  const cutoff = signupPauseCutoff();
+  if (cutoff !== null && await signupPauseState(access.parentId, { db: adminClient(), cutoff }) !== "open") return v2Closed();
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") return failed(415);
   const body = await readJsonBody(request);
   if (!body.ok) return failed(body.status);

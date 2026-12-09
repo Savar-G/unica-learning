@@ -6,6 +6,7 @@
 import { FAMILY_ACCOUNT_ONLY } from "./claim-copy";
 import { MAX_CHILDREN } from "@/lib/account";
 import { cleanGoals, type ChildGoals } from "@/lib/child-goals";
+import { signupPauseAt, signupPauseCutoff } from "@/lib/signup-pause-server";
 import type { ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
 import { hasNul, isAttemptId as isUuid } from "./http";
 import { cleanRegion, regionColumns, type Region } from "./regions";
@@ -123,6 +124,8 @@ export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | C
   }
   if (attempt.status === "expired") return CLAIM_REFUSED.expired();
   if (attempt.status !== "completed") return CLAIM_REFUSED.not_completed();
+  // A pre-cutoff guest can save the test they started. A newer unclaimed attempt must not bypass account-first signup.
+  if (!attempt.parentId && signupPauseAt(signupPauseCutoff(), attempt.startedAt) !== "open") return CLAIM_REFUSED.not_found();
   if (attempt.grade < V2_MIN_GRADE || attempt.grade > V2_MAX_GRADE) return refuse("bad_request", `The test is for grades ${V2_MIN_GRADE} to ${V2_MAX_GRADE}.`);
   const body = parseClaimBody(input.body);
   if (isError(body)) return body;

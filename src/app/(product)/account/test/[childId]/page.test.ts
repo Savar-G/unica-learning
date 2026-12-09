@@ -85,10 +85,12 @@ it("keeps the v1 test for a child below Grade 3 when ASSESSMENT_V2_ENABLED is on
   expect(start).not.toHaveBeenCalled();
 });
 
-it("keeps the v1 test for a family the signup pause closes v2 to", async () => {
+it("does not offer new tests during the pause and keeps the existing owner resume route", async () => {
   vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
-  access.mockResolvedValue({ open: false, parentId: null });
-  expect((await open()).props.mode).toBe("new");
+  vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-09T18:00:00Z");
+  await expect(open()).rejects.toThrow("REDIRECT /account");
+  v2.attempts = [{ id: ATTEMPT, childId: CHILD, status: "in_progress", resumeUntil: Date.now() + 60_000, completedAt: null }];
+  await expect(open()).rejects.toThrow(`REDIRECT /start/resume?attempt=${ATTEMPT}`);
   expect(start).not.toHaveBeenCalled();
 });
 

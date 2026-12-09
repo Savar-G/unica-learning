@@ -7,6 +7,7 @@ import { MATH_FEELINGS, MATH_HELPS, SIGNUP_GOALS } from "@/lib/learning-style";
 
 vi.mock("server-only", () => ({}));
 
+const { assessmentV2Access } = await import("./access-server");
 const { fakeAttemptsDb } = await import("./attempt.fixtures");
 const { CLAIM_FIRST_NAME_MAX, claimAttemptV2, parseClaimBody } = await import("./claim");
 const { REGION_SUBDIVISIONS } = await import("./regions");
@@ -412,7 +413,9 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(session).not.toHaveBeenCalled();
     expect((await claimAttemptRoute(request({}), id, async () => ({ open: true, parentId: PARENT }), session, deps)).status).toBe(404);
     expect((await claimAttemptRoute(request(), id, async () => ({ open: true, parentId: PARENT }), session, () => null)).status).toBe(503);
-    const ok = await claimAttemptRoute(request({ "x-attempt-token": token }), id, async () => ({ open: true, parentId: PARENT }), session, deps);
+    const pause = { ASSESSMENT_V2_ENABLED: "on", SIGNUP_PAUSE_FROM: "2026-12-07T20:00:00Z" };
+    const access = () => assessmentV2Access(pause, { signedIn: async () => PARENT, db: null });
+    const ok = await claimAttemptRoute(request({ "x-attempt-token": token }), id, access, session, deps);
     expect(ok.status).toBe(200);
     const json = await ok.json() as Rec;
     expect(Object.keys(json).sort()).toEqual(["alreadyClaimed", "attemptId", "childId", "reportOnly", "reportPath"]);
