@@ -20,7 +20,8 @@ const { default: ResumePage } = await import("./resume/page");
 const { StartTestVisit } = await import("@/components/visit-tags");
 
 const resume = () => ResumePage({ params: Promise.resolve({}), searchParams: Promise.resolve({ attempt: "44444444-4444-4444-8444-444444444444" }) } as PageProps<"/start/resume">);
-const pages = [["/start/test", () => TestPage()], ["/start/resume", resume]] as const;
+const start = (query = {}) => TestPage({ params: Promise.resolve({}), searchParams: Promise.resolve(query) });
+const pages = [["/start/test", start], ["/start/resume", resume]] as const;
 
 beforeEach(() => {
   access.mockReset().mockResolvedValue({ open: false, parentId: null });
@@ -48,7 +49,14 @@ describe.each(pages)("%s", (_path, open) => {
 
 it("counts /start/test as /start opening only from the page that renders", async () => {
   access.mockResolvedValue({ open: true, parentId: null });
-  const page = (await TestPage()) as ReactElement<{ children: ReactElement[] }>;
+  const page = (await start()) as ReactElement<{ children: ReactElement[] }>;
   expect(isValidElement(page)).toBe(true);
   expect(page.props.children.some((child) => isValidElement(child) && child.type === StartTestVisit)).toBe(true);
+});
+
+it.each([["3-6", 8], ["3-8", undefined]])("reads closed grade links against the server's current %s range", async (setting, waitlistGrade) => {
+  access.mockResolvedValue({ open: true, parentId: null });
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", setting);
+  const page = (await start({ "waitlist-grade": "8" })) as ReactElement<{ children: ReactElement<{ waitlistGrade?: number }>[] }>;
+  expect(page.props.children[1].props.waitlistGrade).toBe(waitlistGrade);
 });

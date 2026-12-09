@@ -183,6 +183,25 @@ afterEach(async () => {
 });
 
 describe("Start and Rules", () => {
+  it.each([7, 8, 9, 10, 11, 12])("shows the Grade %i waitlist before asking for a name or creating an attempt", async (grade) => {
+    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper: 6 } });
+    await click(String(grade));
+    await click(/^Continue/);
+    expect(host.querySelector("h1")?.textContent).toBe(`The assessment for Grade ${grade} isn't open yet. Join the waitlist and we'll let you know when it opens.`);
+    expect(host.querySelector('input[type="email"]')).not.toBeNull();
+    expect(host.querySelector("#pv2-child-name")).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it("opens Grade 8 through the existing rules screen once the range expands", async () => {
+    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper: 8 } });
+    await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Sam");
+    await click("8");
+    await click(/^Continue/);
+    expect(button(/I understand/).textContent).toBe("I understand. Start the warm-up →");
+    expect(host.querySelector('input[type="email"]')).toBeNull();
+  });
+
   it("asks only the first name and the grade, with what to expect and no stated time (D3)", async () => {
     await render({ mode: "new", phone: false });
     expect(button(/^Continue/).disabled).toBe(true);

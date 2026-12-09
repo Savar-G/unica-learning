@@ -8,6 +8,7 @@ import { importAndFreeze, levelDraft, levelIdOf } from "./attempt.fixtures";
 import { placementLiveLevels } from "./live-levels";
 import { memoryAssessmentV2Store } from "./memory-store";
 import { publicQuestion } from "./replay";
+import { startAttemptRoute } from "./routes";
 import { prepareAttempt, readAttempt, startAnonymousAttempt, submitAttemptAnswer } from "./service";
 import { hashAttemptToken } from "./token";
 
@@ -29,7 +30,26 @@ it.each(["8-3", "0-8", "3", "3-8.5", ""])("rejects a malformed live range %j", (
   expect(placementLiveLevels(value)).toBeNull();
 });
 
+it("defaults to Grades 3 through 6", () => {
+  expect(placementLiveLevels()).toEqual({ lower: 3, upper: 6 });
+});
+
+it.each(["3-6", "3-8"])("rejects a grade above %s before reading the bank or writing an attempt", async (range) => {
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", range);
+  const nextGrade = Number(range.at(-1)) + 1;
+  const request = new Request("https://example.invalid/api/assessment-v2/attempts", {
+    method: "POST", body: JSON.stringify({ grade: nextGrade }),
+  });
+  const deps = vi.fn();
+  const response = await startAttemptRoute(request, async () => ({ open: true, parentId: null }), deps);
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: "grade_not_open" });
+  expect(deps).not.toHaveBeenCalled();
+});
+
 describe("new placement on a frozen live range", () => {
+  beforeEach(() => vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-8"));
+
   beforeAll(async () => {
     for (const draft of drafts) await importAndFreeze(bank, draft);
   }, 180_000);

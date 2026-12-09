@@ -87,8 +87,8 @@ function DeviceNote() {
 const continueLabel = (name: string) => (name.trim() ? `Continue for ${name.trim()} →` : "Continue →");
 
 /** Start: the child's first name and school grade (they stay in this browser until Rules starts the test), and what comes next (D3). */
-export function StartScreen({ name, onName, grade, onGrade, onContinue }: { name: string; onName: (name: string) => void; grade: number | null; onGrade: (grade: number) => void; onContinue: () => void }) {
-  const ready = name.trim().length > 0 && grade !== null;
+export function StartScreen({ name, onName, grade, onGrade, onContinue, waitlist }: { name: string; onName: (name: string) => void; grade: number | null; onGrade: (grade: number) => void; onContinue: () => void; waitlist?: boolean }) {
+  const ready = grade !== null && (waitlist || name.trim().length > 0);
   return (
     <>
       <DeskTop />

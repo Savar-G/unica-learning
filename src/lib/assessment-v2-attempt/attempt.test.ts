@@ -358,7 +358,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       expect(response.status).toBe(400);
     }
     expect(attemptCount()).toBe(0);
-    const response = await startAttemptRoute(post({ grade: 5 }), open, deps);
+    const response = await startAttemptRoute(post({ grade: 3 }), open, deps);
     expect(response.status).toBe(201);
     const body = await response.json();
     expect(Object.keys(body).sort()).toEqual(["answeredCount", "attemptId", "grade", "question", "resumeUntil", "status", "token", "twoBoxAnswered"]);
@@ -480,7 +480,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     const open = async () => ({ open: true, parentId: null });
     const post = (body: unknown, headers: Record<string, string> = {}) => new Request("https://x.invalid/", { method: "POST", body: JSON.stringify(body), headers });
     expect((await startAttemptRoute(post({ grade: 4 }), closed, deps)).status).toBe(404);
-    const started = await (await startAttemptRoute(post({ grade: 4 }), open, deps)).json();
+    const started = await (await startAttemptRoute(post({ grade: 3 }), open, deps)).json();
     const id: string = started.attemptId;
     const get = (headers: Record<string, string>) => new Request("https://x.invalid/", { headers });
     expect((await readAttemptRoute(get({ authorization: `Bearer ${started.token}` }), id, closed, deps)).status).toBe(404);
@@ -988,7 +988,8 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
   it("F6: a finished attempt's GET and POST replies hold the facts lines, never their answers, seed or rules", async () => {
     const open = async () => ({ open: true, parentId: null });
     const post = (body: unknown, token: string) => new Request("https://x.invalid/", { method: "POST", body: JSON.stringify(body), headers: { "x-attempt-token": token } });
-    const started = await (await startAttemptRoute(new Request("https://x.invalid/", { method: "POST", body: JSON.stringify({ grade: 4 }) }), open, deps)).json();
+    const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+    if (!started.ok) throw new Error(started.message);
     const caller = { attemptId: started.attemptId as string, token: started.token as string, ...deps() };
     expect(await startFactsStep(caller)).toMatchObject({ ok: true });
     for (let i = 0; i < 6; i++) {
@@ -999,7 +1000,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       await submitFactAnswer({ ...caller, factId: read.facts.facts[0].id, response: String(solve(read.facts.facts[0])) });
     }
     const ladder = await pinned(store, caller.attemptId);
-    let body = started;
+    let body: { status: string; question: typeof started.question } = started;
     for (let n = 0; body.status === "in_progress"; n++) {
       if (n > 400) throw new Error("the test never finished");
       state.clock += 20;
