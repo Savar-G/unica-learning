@@ -100,6 +100,8 @@ export interface ReportCardSetup extends CardSetup {
   assessmentId: string | null;
   reportId: string | null;
   v2AttemptId: string | null;
+  /** The opaque analytics key, separate from the attempt binding. */
+  reportEventKey?: string;
   /** The child's Stripe customer from an earlier click, or null the first time. */
   customerId: string | null;
   /** Where Stripe's back link returns: the report page at its next step. */
@@ -178,6 +180,8 @@ export function reportCardCheckout(s: Stripe, customer: string, p: ReportCardSet
     ...reportMetadata(p),
     checkout_version: p.v2AttemptId ? "v2" : "v1",
     report_key: p.v2AttemptId ?? p.reportId ?? "",
+    // Only sessions created before attribution shipped may infer a key from a previous view.
+    ...(p.v2AttemptId && { report_event_key: p.reportEventKey ?? "unavailable" }),
   };
   return checkoutUrl(s, customer, p, metadata, cardDescription(p), {
     success: `${p.origin}/thank-you?session_id={CHECKOUT_SESSION_ID}&from=${REPORT_SOURCE}`,

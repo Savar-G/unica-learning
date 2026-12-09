@@ -8,6 +8,7 @@ const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 const { Client } = require("pg");
+const { checkReportCheckoutAttribution } = require("./report_checkout_attribution.cjs");
 
 const dir = mkdtempSync("/tmp/uni367-pg-");
 const bin = process.env.PG_BIN ?? "/opt/homebrew/bin";
@@ -624,6 +625,7 @@ async function run() {
     }
   }
   console.log("PASS mixed v1/v2 sessions keep the winning version in either order");
+  await checkReportCheckoutAttribution({ db, migration, read, family, completeAttempt, register });
 }
 
 let cleanupPromise;

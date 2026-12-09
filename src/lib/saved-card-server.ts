@@ -236,12 +236,16 @@ export function savedCards(db: SupabaseClient<Database>, client: Stripe | null):
       const { checkout_version: version, v2_attempt_id: attempt, report_id: report, report_key: key } = evidence.metadata;
       if (version === "v2" || attempt) {
         if (evidence.metadata.source !== REPORT_SOURCE) return null;
-        const { data, error } = await db.rpc("record_report_checkout", {
+        const args = {
           p_card: evidence.ref, p_customer: evidence.customer, p_session: evidence.session,
           p_metadata: evidence.metadata, p_payment_method: evidence.paymentMethod ?? "",
           p_saved_at: evidence.savedAt, p_plan: evidence.savedFor?.plan ?? "", p_price: evidence.savedFor?.price ?? 0,
           ...(evidence.setupIntent ? { p_setup_intent: evidence.setupIntent } : {}),
-        });
+        };
+        const result = await db.rpc("record_report_checkout_with_events", args);
+        // A missing schema-cache function did not run. Preserve R7 completion during rollout or rollback.
+        const { data, error } = result.error?.code === "PGRST202"
+          ? await db.rpc("record_report_checkout", args) : result;
         if (error) throw new Error(`Card saved mark failed: ${error.message}`);
         if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid card completion");
         if (data.status === "ignored") return { state: "rejected", reportId: null };

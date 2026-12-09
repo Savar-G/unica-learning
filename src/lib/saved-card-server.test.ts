@@ -195,4 +195,28 @@ it("returns the saved row's plan when it differs from the Checkout choice", asyn
   } }))!;
   expect(evidence.savedFor?.plan).toBe("one");
   expect(await store.record(evidence)).toEqual({ state: "saved", plan: "both", recorded: false });
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("record_report_checkout_with_events", expect.objectContaining({
+    p_session: evidence.session, p_setup_intent: evidence.setupIntent,
+  }));
+});
+
+it.each(["PGRST202", "57014"])("keeps R7 completion available for a missing wrapper only (%s)", async (code) => {
+  const error = { code, message: "checkout RPC failed" };
+  const rpc = vi.fn()
+    .mockResolvedValueOnce({ data: null, error })
+    .mockResolvedValueOnce({ data: { status: "saved", plan: "one", recorded: true }, error: null });
+  const store = savedCards({ rpc } as unknown as Parameters<typeof savedCards>[0], null).store;
+  const evidence = checkoutEvidence(session({ metadata: {
+    ref: "card-a", source: "report", plan: "one", checkout_version: "v2", v2_attempt_id: "attempt", report_key: "attempt",
+  } }))!;
+  if (code === "PGRST202") {
+    expect(await store.record(evidence)).toEqual({ state: "saved", plan: "one", recorded: true });
+    expect(rpc.mock.calls).toEqual([
+      ["record_report_checkout_with_events", expect.objectContaining({ p_setup_intent: "seti_1", p_session: evidence.session })],
+      ["record_report_checkout", rpc.mock.calls[0][1]],
+    ]);
+  } else {
+    await expect(store.record(evidence)).rejects.toThrow(error.message);
+    expect(rpc).toHaveBeenCalledOnce();
+  }
 });

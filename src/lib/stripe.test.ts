@@ -50,7 +50,8 @@ describe("card setup metadata", () => {
   };
 
   it("names the v1 test and report", async () => {
-    const body = await checkoutOf(setup);
+    const body = await checkoutOf({ ...setup, reportEventKey: "opaque-key" });
+    expect(body.get("metadata[report_event_key]")).toBeNull();
     expect(body.get("metadata[assessment_id]")).toBe("assessment");
     expect(body.get("metadata[report_id]")).toBe("report");
     expect(body.get("metadata[checkout_version]")).toBe("v1");
@@ -60,6 +61,7 @@ describe("card setup metadata", () => {
 
   it("names a v2 attempt (UNI-324), never as a v1 report or test", async () => {
     const body = await checkoutOf({ ...setup, assessmentId: null, reportId: null, v2AttemptId: "attempt-1" });
+    expect(body.get("metadata[report_event_key]")).toBe("unavailable");
     expect(body.get("metadata[v2_attempt_id]")).toBe("attempt-1");
     expect(body.get("metadata[report_key]")).toBe("attempt-1");
     expect(body.get("metadata[checkout_version]")).toBe("v2");
@@ -67,6 +69,15 @@ describe("card setup metadata", () => {
     expect(body.get("metadata[report_id]")).toBeNull();
     expect(body.get("metadata[assessment_id]")).toBeNull();
     expect(body.get("currency")).toBe("cad");
+  });
+
+  it("saves the opaque attribution key on the Session and SetupIntent without changing the R7 binding", async () => {
+    const body = await checkoutOf({
+      ...setup, assessmentId: null, reportId: null, v2AttemptId: "attempt-1", reportEventKey: "opaque-key",
+    });
+    expect(body.get("metadata[report_event_key]")).toBe("opaque-key");
+    expect(body.get("setup_intent_data[metadata][report_event_key]")).toBe("opaque-key");
+    expect(body.get("metadata[report_key]")).toBe("attempt-1");
   });
 });
 
