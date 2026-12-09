@@ -80,14 +80,16 @@ function Questions({ questions, copy }: { questions: ReportQuestion[]; copy: Rep
 function FindingRow({ row, copy, examples }: { row: Finding; copy: ReportCardView["question"]; examples: boolean }) {
   const wrong = examples ? row.questions.filter((question) => !question.right).slice(0, 3) : [];
   return <li>
-    <h4>{row.title}{row.grade && <small> {row.grade}</small>}</h4>
+    <div className="report-v2-finding-description">
+      <h4>{row.title}{row.grade && <small> {row.grade}</small>}</h4>
+      {row.note && <p>{row.note}</p>}
+    </div>
     <div className="report-v2-score">
       <span className="report-v2-segments" aria-hidden="true">{Array.from({ length: row.asked }, (_, index) => (
         <i key={index} data-right={index < row.right} />
       ))}</span>
       <span>{row.caption}</span>
     </div>
-    {row.note && <p>{row.note}</p>}
     {wrong.length > 0 && <details data-report-open="question" data-report-print-expand>
       <summary>{wrong.length === 1 ? copy.seeOne : copy.seeMany}</summary>
       <Questions questions={wrong} copy={copy} />
@@ -104,12 +106,11 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["que
 }
 
 /** Shared presentation. The owning route supplies actions and private media after its own checks. */
-export function ReportCardLayout({ view, notice, topActions, headerActions, placementAction, roadLink, afterRoad, children }: {
+export function ReportCardLayout({ view, notice, topActions, headerActions, roadLink, afterRoad, children }: {
   view: ReportCardView;
   notice?: ReactNode;
   topActions?: ReactNode;
   headerActions?: ReactNode;
-  placementAction?: ReactNode;
   roadLink?: ReactNode;
   afterRoad?: ReactNode;
   children?: ReactNode;
@@ -123,42 +124,47 @@ export function ReportCardLayout({ view, notice, topActions, headerActions, plac
     <header className="report-v2-header">
       <div>
         <span className="report-v2-brand">{BRAND}</span>
-        <h1 id="report-v2-title">{view.title}</h1>
+        <h1 id="report-v2-title"><span>{view.title}</span><svg viewBox="0 0 28 28" aria-hidden="true">
+          <rect width="28" height="28" rx="1" fill="currentColor" />
+          {["#ffd23f", "#fff", "#3366f0", "#fff", "#ff6430", "#fff", "#08965f", "#fff", "#d4d4d8"].map((fill, i) => (
+            <rect key={i} x={1 + (i % 3) * 9} y={1 + Math.floor(i / 3) * 9} width="8" height="8" rx=".5" fill={fill} />
+          ))}
+        </svg></h1>
       </div>
       <div className="report-v2-meta">
-        <p>{view.schoolGrade}</p><p>{view.date}</p>
+        <dl>{[view.schoolGrade, view.date].flatMap((row) => {
+          if (!row) return [];
+          const [label, value] = row.split(": ", 2);
+          return [<dt key={`${label}-label`}>{label}</dt>, <dd key={label}>{value}</dd>];
+        })}</dl>
         {headerActions}
       </div>
     </header>
     {notice}
-    <section id="report-v2-placement" className="report-v2-placement" data-report-section="placement" aria-label={placement.title ?? undefined}>
+    <section id="report-v2-placement" className="report-v2-placement" data-report-section="placement" aria-labelledby="report-v2-where">
+      <h2 id="report-v2-where" className="report-v2-where">{placement.title}</h2>
       <div className="report-v2-placement-halves" data-goal={!!placement.goal}>
         <div className="report-v2-placement-start">
-          <h2>{placement.label}</h2>
-          <div className="report-v2-placement-value-row">
-            <p className="report-v2-value">{placement.level}</p>
-            {placement.goal && <span className="report-v2-connector-space" aria-hidden="true">
-              <svg className="report-v2-connector" height="14" fill="none" stroke="currentColor"
-                strokeLinecap="round" strokeLinejoin="round">
-                <line x1="0" y1="7" x2="100%" y2="7" />
-                <svg x="100%" width="1" height="14" overflow="visible">
-                  <path d="M-5 3 0 7-5 11" />
-                </svg>
-              </svg>
-            </span>}
-          </div>
+          <h3 className="report-v2-placement-label">{placement.label}</h3>
+          <p className="report-v2-value">{placement.level}</p>
           {placement.subline && <p className="report-v2-placement-subline">{placement.subline}</p>}
           {placement.schoolLine && <p className="report-v2-comparison">{placement.schoolLine}</p>}
           {placement.clearLine && <p className="report-v2-comparison">{placement.clearLine}</p>}
+          {placement.earlySign && <p className="report-v2-comparison">{placement.earlySign}</p>}
           {placement.foundations && <p className="report-v2-comparison">{placement.foundations}</p>}
+          {placement.goal && <span className="report-v2-connector" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M1 8h13m-5-5 5 5-5 5" />
+            </svg>
+          </span>}
         </div>
         {placement.goal && <div className="report-v2-goal">
-          <h2>{placement.goalLabel}</h2>
+          <h3 className="report-v2-placement-label">{placement.goalLabel}</h3>
           <p className="report-v2-value">{placement.goal}</p>
           {placement.timing && <p className="report-v2-placement-subline">{placement.timing}</p>}
         </div>}
+
       </div>
-      {placementAction}
     </section>
     <ReportCardSection id="report-v2-found" name="found" title={found.title} tone="findings">
       <div className="report-v2-columns">
@@ -207,6 +213,7 @@ export function ReportCardLayout({ view, notice, topActions, headerActions, plac
         </div>)}
       </details>
     </ReportCardSection>
+    {headerActions && <div className="report-v2-mobile-print">{headerActions}</div>}
     <footer className="report-v2-footer">{view.footer}</footer>
     {children}
   </article>;

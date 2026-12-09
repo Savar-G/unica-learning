@@ -969,25 +969,6 @@ describe("buildV2ReportFromStore", () => {
       expect(named.headline).toContain("Maya");
     });
 
-    it("adds only served pinned evidence after the preview's verified rollout check", async () => {
-      const { store, id, token } = await unclaimed({ pinnedQuestions: true });
-      const allowCard = vi.fn(async () => true);
-      const load = (key: string, enabled: () => Promise<boolean>) =>
-        buildV2TokenReport({ attemptStore: store, bankStore: bank, child, now, attemptId: id, token: key, allowCard: enabled });
-      expect(await load(generateAttemptToken(), allowCard)).toEqual({ status: "not_found" });
-      expect(allowCard).not.toHaveBeenCalled();
-      expect(await load(token, async () => false)).not.toHaveProperty("evidence");
-
-      const withCard = await load(token, allowCard);
-      if (withCard.status !== "found") throw new Error("Expected a token report");
-      expect(withCard.evidence).toEqual([["3-1", [
-        expect.objectContaining({ id: "0", prompt: expect.any(String), wrote: "1", answer: expect.any(String) }),
-        expect.objectContaining({ id: "1", prompt: expect.any(String), wrote: "1", answer: expect.any(String) }),
-      ]]]);
-      expect(withCard.input).not.toHaveProperty("childName");
-      expect(Object.keys(withCard).sort()).toEqual(["evidence", "input", "status"]);
-    });
-
     it("distinguishes saved, expired, and inaccessible attempts", async () => {
       const base = await unclaimed();
       const load = (over: Partial<Parameters<typeof buildV2TokenReport>[0]> = {}) =>

@@ -1,6 +1,7 @@
 // Pure report data. The engine's working level is independent of the sheet where Workbook 1 starts.
-import { DEFAULT_DAYS, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-paces";
+import { DEFAULT_DAYS } from "@/lib/workbook-v2/assemble/level-config";
 import { ladderPosition } from "@/lib/workbook-v2-bank/level-names";
+import { DEFAULT_NEXT_BOOK_POLICY } from "@/lib/workbook-v2-publish/next-book-policy";
 import type { ReportStart, ReportTopic } from "./workbook-plan";
 
 const LEVEL_NAMES = [...Array.from({ length: 12 }, (_, i) => String(i + 1)), "Calc 1", "Calc 2"];
@@ -36,7 +37,7 @@ export function projectionMonths(topics: number, topicsPerMonth: number): number
 }
 
 function sheetsPerBook(levelName: string): number | null {
-  const pace = WORKBOOK_1_PACES.find(({ names }) => names.includes(levelName))?.config;
+  const pace = DEFAULT_NEXT_BOOK_POLICY.levelConfig(levelName);
   return pace ? (pace.pagesPerDay * (pace.days ?? DEFAULT_DAYS)) / 2 : null;
 }
 

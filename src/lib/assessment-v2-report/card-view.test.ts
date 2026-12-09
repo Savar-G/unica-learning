@@ -83,10 +83,22 @@ describe("at-grade report view", () => {
     const view = reportCardView(input);
     if (!view) throw new Error("Expected the report card");
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
-    expect(html).toContain(">Test recommendation</h2>");
+    expect(html).toContain(">Test recommendation</h3>");
     expect(html).toContain("The test recommends Level 3, Topic 1, the first available topic.");
     expect(html).toContain("Workbook 1 still starts with adding unlike fractions.");
     expect(html).not.toContain("Sam starts at Level 3");
+  });
+
+  it("explains an early result without a workbook plan or a workbook promise", () => {
+    const input = testData();
+    const view = reportCardView({
+      ...input, planning: undefined, attempt: {
+        ...input.attempt, questionLimit: 37, result: { ...input.attempt.result, status: "early-sign" },
+      },
+    });
+    expect(view?.placement.earlySign).toBe("The test reached its 37-question limit before it checked every topic.");
+    expect(view?.placement.foundations).toBeNull();
+    expect(view?.reach).toBeNull();
   });
 
   it("prints the full top result at the bounded ceiling", () => {
@@ -105,7 +117,7 @@ describe("at-grade report view", () => {
       clearLine: "Sam passed the highest level checked in this test. Higher levels are coming soon.",
     });
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
-    expect(html).toContain(">Math placement</h2>");
+    expect(html).toContain(">Math placement</h3>");
     expect(html).toContain(">Passed Level 8.</p>");
     expect(html).not.toContain(">Clear<");
     expect(html.replaceAll("&#x27;", "'")).toContain(

@@ -5,10 +5,10 @@ import { ladderPosition, levelLabel, topicCodeParts } from "@/lib/workbook-v2-ba
 import { reportFindings, type ReportQuestion } from "./findings";
 import { goalMonthsOf, reportGradeLabel, reportPath, type ReportPath } from "./path";
 import type { ReportPlanning } from "./planning";
-import { floorPlacement, liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput, type V2ReportView } from "./view";
+import { earlySignLimitNote, floorPlacement, liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput } from "./view";
 
 interface ReportCardInput {
-  attempt: Pick<V2ReportInput, "grade" | "levels" | "liveLevels" | "higherLevelsComing" | "topicTitles"> & { result: AttemptV2Result };
+  attempt: Pick<V2ReportInput, "grade" | "levels" | "liveLevels" | "higherLevelsComing" | "questionLimit" | "topicTitles"> & { result: AttemptV2Result };
   childName: string | null;
   regionLabel: string | null;
   dateLabel: string;
@@ -147,6 +147,7 @@ export function reportCardView(input: ReportCardInput) {
       subline,
       schoolLine: floorCopy?.schoolLine ?? null,
       clearLine,
+      earlySign: !floor && result.status === "early-sign" ? earlySignLimitNote(attempt.questionLimit) : null,
       foundations: starting && start && result.status === "early-sign" ? word("where.early") : null,
       goalLabel: word("where.goalLabel"),
       goal: G ? fill("where.goal", { G }) : null,
@@ -238,18 +239,3 @@ export function reportCardView(input: ReportCardInput) {
 }
 
 export type ReportCardView = NonNullable<ReturnType<typeof reportCardView>>;
-
-/** Only questions served to this completed attempt. No account, plan, links, or preview media. */
-export type ReportPreviewEvidence = readonly (readonly [topic: string, questions: ReportQuestion[]])[];
-
-export function reportPreviewCard(input: V2ReportInput, view: V2ReportView, evidence: ReportPreviewEvidence, subdivision: string) {
-  if (!Array.isArray(evidence) || !evidence.every((pair) => Array.isArray(pair) && typeof pair[0] === "string"
-      && Array.isArray(pair[1]) && pair[1].every((question) => question && typeof question.id === "string"
-        && typeof question.prompt === "string" && typeof question.wrote === "string" && typeof question.answer === "string"
-        && typeof question.right === "boolean" && (question.note === null || typeof question.note === "string")))) return null;
-  return reportCardView({
-    attempt: input, childName: view.childName, regionLabel: view.regionLabel, dateLabel: view.dateLabel,
-    schoolGrade: input.schoolGrade ?? schoolGradeLabel(input.grade, subdivision), subdivision,
-    questions: new Map(evidence), startPlanHref: null, callHref: "", dashboardHref: "",
-  });
-}

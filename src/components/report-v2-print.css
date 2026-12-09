@@ -52,7 +52,7 @@
   .pd-shell:has(.report-v2-card) > .pd-main > .pd-top,
   .support-root:has(.report-v2-card) > :not(main),
   .support-page:has(> .report-v2-card) > :is(.rpt-back, .rpt-ready),
-  .report-v2-card :is(.report-v2-bar, .report-v2-print-menu, .report-v2-action, .report-v2-screen-call,
+  .report-v2-card :is(.report-v2-bar, .report-v2-print-menu, .report-v2-mobile-print, .report-v2-connector, .report-v2-header h1 svg, .report-v2-action, .report-v2-screen-call,
     .report-v2-screen-topics, .report-v2-included-visual, summary, button, dialog) { display: none !important; }
 
   .support-root .support-page:has(> .report-v2-card) { width: 100%; margin: 0; padding: 0; }
@@ -78,6 +78,7 @@
   .report-v2-brand { margin-block-end: .1in; }
   .report-v2-placement { background: white; }
   .report-v2-placement-halves { padding: .11in .15in; }
+  .report-v2-placement .report-v2-where { padding: .08in .15in 0; font-size: 10pt; }
   .report-v2-placement-halves[data-goal="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .12in; }
   .report-v2-placement .report-v2-value { font-size: 26pt; }
   .report-v2-section { overflow: visible; border-color: #aaa; }
