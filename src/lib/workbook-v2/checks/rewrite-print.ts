@@ -17,7 +17,9 @@ export function readStackedRewrites(ink: readonly Ink[], answers: readonly Rect[
   for (const [i, answer] of answers.entries()) {
     const [numerator, rule, denominator, equals, target] = ink.slice(5 * i, 5 * i + 5);
     if (!isText(numerator) || rule.kind !== "fill" || !isText(denominator) || !isText(equals) ||
-        equals.text !== "=" || !isText(target) || ![numerator.text, denominator.text].every((x) => /^[1-9]\d?$/.test(x)) ||
+        equals.text !== "=" || !isText(target) ||
+        numerator.align !== "center" || denominator.align !== "center" || target.align !== "center" ||
+        ![numerator.text, denominator.text].every((x) => /^[1-9]\d?$/.test(x)) ||
         !/^[1-9]\d{0,2}$/.test(target.text)) return null;
     const level = bottom(answer);
     const targetTop = bottom(numeratorReach(answer, "stack"));

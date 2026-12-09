@@ -35,6 +35,13 @@ describe("numerator-only rewrite worksheets", () => {
         expect(question.ink.filter((ink) => ink.kind === "fill")).toHaveLength(boxes.length);
         const changed = regions.map((r) => r.role !== "question" ? r : { ...r, ink: r.ink.map((ink, i) => i === 4 ? { ...ink, rect: { ...ink.rect, x: ink.rect.x + 8 } } : ink) });
         expect(questionRows(changed, face)).toEqual([]);
+        const markIndexes = boxes.flatMap((_, row) => [0, 2, 4].map((position) => 5 * row + position));
+        const reads = markIndexes.map((index) => {
+          const leftAligned = { ...question, ink: question.ink.map((mark, i) =>
+            i === index && mark.kind === "text" ? { ...mark, align: "left" as const } : mark) };
+          return questionRows(regions.map((region) => region === question ? leftAligned : region), face);
+        });
+        expect(reads).toEqual(markIndexes.map(() => []));
       }
       expect(question.ink.filter((ink) => ink.kind === "text").every(({ role }) => role === PRINTED_ROLES.tokens)).toBe(true);
     }
