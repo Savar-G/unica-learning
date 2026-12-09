@@ -1,3 +1,4 @@
+import type { RewritePlace } from "./fraction-rewrite-place";
 // The shapes of the page templates: a template, its sides and the places of its questions, in points (templates.ts).
 import type { Face, Rect, Side, TimeField } from "../contract";
 import type { Needs } from "./template-needs";
@@ -15,7 +16,7 @@ export interface PageFrame {
 /** The area that an answer is written in, and the clear space around it. */
 export interface AnswerArea { answer: Rect; reach: Rect }
 
-interface PlaceFrame { slot: Rect; label: Rect; question: Rect }
+export interface PlaceFrame { slot: Rect; label: Rect; question: Rect }
 
 /**
  * A place for one column stack. `topCells` and `bottomCells` are the digit places of its two numbers, left to right, each
@@ -68,7 +69,7 @@ export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; brack
  */
 export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect }
 
-export type ItemPlace = ColumnPlace | TokenPlace | GraphPlace | BracketPlace | FieldsPlace | FigurePlace | StoryPlace;
+export type ItemPlace = ColumnPlace | TokenPlace | GraphPlace | BracketPlace | FieldsPlace | FigurePlace | StoryPlace | RewritePlace;
 
 /**
  * One side of a template. `example` is the box of a worked example above the questions, on a template that has one.
