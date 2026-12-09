@@ -11,6 +11,7 @@ import { graphInk } from "../layout/graph-ink";
 import { checkParts, checkWork } from "./answer-regions";
 import { needsLongPrompt } from "../layout/fraction-places";
 import { isAcross, ROWS_BOTTOM } from "../layout/beside-frame";
+import { dayTitleSplits } from "../layout/page-frame";
 import { notationNumbers, notationText, readNotation } from "../notation";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
@@ -183,7 +184,16 @@ export const footerText = ({ page, attempt }: Pick<PageModel, "page" | "attempt"
 function checkFrame(page: PageModel, tell: Tell): void {
   const slots = page.regions.filter((r) => r.role === "slot");
   const firstSlot = Math.min(...slots.map((s) => s.rect.y));
-  const heading = checkPart(page, "heading", `${page.topicCode} ${page.topicTitle}`, tell);
+  const heading = checkPart(page, "heading", null, tell);
+  if (heading) {
+    const printed = texts(heading.ink);
+    const [code, ...title] = printed;
+    const matchesTitle = title.length === 1 ? title[0] === page.topicTitle
+      : title.length === 2 && dayTitleSplits(page.topicTitle).some(([a, b]) => a === title[0] && b === title[1]);
+    if (code !== page.topicCode || !matchesTitle) {
+      tell(`the heading must be "${page.topicCode} ${page.topicTitle}" and it is "${printed.join(" ")}"`);
+    }
+  }
   const instruction = checkPart(page, "instruction", page.instruction, tell);
   const footer = checkPart(page, "footer", footerText(page), tell);
   if (heading && bottom(heading.rect) > Math.min(instruction?.rect.y ?? firstSlot, firstSlot) + EPSILON) tell("the heading must be above the instruction and the questions");

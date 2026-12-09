@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
+import { checkPage } from "../checks/page-rules";
 import rawBook from "../fixtures/book.json";
 import rawSnapshot from "../fixtures/snapshot.json";
 import { openRenderer } from "../render/typst";
@@ -36,6 +37,7 @@ const namedTitles: readonly (readonly [string, string, readonly [string, string]
   ["3-6", "Multiply 2 digits by 1 digit: first carries", ["Multiply 2 digits", "by 1 digit: first carries"]],
   ["3-11", "Multiplying 3 and 4 digits by 1 digit", ["Multiplying 3 and 4 digits", "by 1 digit"]],
   ["3-17", "Long division: 2 digits by 1 digit", ["Long division:", "2 digits by 1 digit"]],
+  ["3-17", "Long division:  2 digits by 1 digit", ["Long division:", "2 digits by 1 digit"]],
   ["3-19", "Long division: 3 digits by 1 digit", ["Long division:", "3 digits by 1 digit"]],
   ["4-15", "Long division with 3- and 4-digit answers", ["Long division", "with 3- and 4-digit answers"]],
 ];
@@ -69,19 +71,20 @@ describe("day-start title breaks", () => {
   });
 
   it.skipIf(skipTypstTests())("keeps the named phrases together at their actual printed widths", async () => {
-    const pages = namedTitles.map(([code, title]) => {
+    const plans = namedTitles.map(([code, title]) => {
       const snapshot = structuredClone(rawSnapshot);
       snapshot.level.name = code.split("-")[0];
       Object.assign(snapshot.topics[0], { code, title });
       const book = { ...rawBook, sheets: rawBook.sheets.map(sheet => ({ ...sheet, startsDay: true })) };
       const plan = planBook({ snapshot, book });
       if (!plan.ok) throw new Error(plan.problems.join("\n"));
-      return plan.pages[0];
+      return plan;
     });
-    const fitted = await fitDrawnDayHeadings(await openRenderer(testAssets()), pages);
+    const fitted = await fitDrawnDayHeadings(await openRenderer(testAssets()), plans.map(plan => plan.pages[0]));
     fitted.forEach((page, i) => {
       const lines = page.regions.find(region => region.role === "heading")?.ink.slice(1);
       expect(lines?.map(ink => ink.kind === "text" ? ink.text : null), page.topicCode).toEqual(namedTitles[i][2]);
+      expect(checkPage(page, plans[i].items), namedTitles[i][1]).toEqual([]);
     });
   });
 
