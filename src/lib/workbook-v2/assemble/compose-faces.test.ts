@@ -65,6 +65,33 @@ describe("native workbook face composition", () => {
     expect(new Set(made.pages.map((page) => page.qr)).size).toBe(10);
   });
 
+  it("keeps supplemental faces with their owning sheet when its regular front moves to another back", () => {
+    const source = structuredClone(snapshot);
+    const owner = source.sheets[2];
+    const supplementalFaces = [{
+      ...structuredClone(owner.front), id: "extra-practice",
+      rows: owner.front.rows.map(row => ({ ...row, id: `extra-${row.id}` })),
+    }];
+    Object.assign(owner.front, { supplementalFaces });
+
+    const result = composeWorkbookFaces(source, makePlan(source));
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const [moved, owning] = result.pairs.slice(1, 3);
+    expect(moved.back).toMatchObject({ sheetId: owner.id, side: "front" });
+    const output = result.snapshot.sheets as typeof source.sheets;
+    const destination = output.find(sheet => sheet.id === moved.composedSheetId)!;
+    expect(destination.back).not.toHaveProperty("supplementalFaces");
+    expect(destination.front).not.toHaveProperty("supplementalFaces");
+    expect(output.find(sheet => sheet.id === owning.composedSheetId)?.front)
+      .toHaveProperty("supplementalFaces", supplementalFaces);
+    expect(output.filter(sheet => Object.hasOwn(sheet.front, "supplementalFaces"))).toHaveLength(1);
+    expect(owner.front).toHaveProperty("supplementalFaces", supplementalFaces);
+    const replay = planBook({ snapshot: result.snapshot, book: bookForComposition(book, result) });
+    if (!replay.ok) throw new Error(replay.problems.join("\n"));
+    expect(replay.items.filter(item => item.sheetId === moved.composedSheetId && item.side === "back")
+      .map(({ rowId, question, answer }) => ({ rowId, question, answers: answer.parts }))).toEqual(moved.back.questions);
+  });
+
   it.skipIf(skipTypstTests())("renders the moved faces, reads back the QR and verifies all pinned answers with real Typst", async () => {
     const composed = composeWorkbookFaces(snapshot, makePlan());
     if (!composed.ok) throw new Error(composed.problems.join("\n"));
