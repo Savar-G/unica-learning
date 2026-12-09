@@ -87,8 +87,7 @@ export function reportCardView(input: ReportCardInput) {
     : floorRecommendation ? floorRecommendation
     : floorCopy ? floorCopy.headline
     : level.startsWith("Calc ") ? fill("where.startCalc", { child })
-    : difference === 0 ? fill("where.startAt", { child, W, S })
-    : fill("where.startDifferent", { W, S });
+    : fill("where.startWork", { level, W }, { onMissing: onMissingTopic });
   const names = topicNames(topicTitles, { testData: false });
   const findings = reportFindings(result, names, questions, onMissingTopic);
   const startName = start ? topicNames({ [start.code]: start.title }, { testData: false }).name(start.code) : null;

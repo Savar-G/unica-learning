@@ -140,7 +140,7 @@ describe("at-grade report view", () => {
   it("uses the measured level, planned goal and ordered topics", () => {
     const view = reportCardView(testData());
     expect(view?.placement).toMatchObject({
-      label: "Starts at", level: "Level 6", subline: "Grade 6 work, Sam's grade at school",
+      label: "Starts at", level: "Level 6", subline: "Grade 6 work",
       goal: "Grade 7", timing: "In about 2 months",
     });
     expect(view?.reach?.goalLine).toBe("In about 2 months, Sam can master Grade 6 and move on to Grade 7.");
@@ -329,6 +329,18 @@ describe("at-grade report view", () => {
     });
   });
 
+  it("keeps the school grade in the header and uses the measured work grade with no plan", () => {
+    const input = testData();
+    const report = reportCardView({
+      ...input, schoolGrade: "Grade 7", planning: undefined, attempt: { ...input.attempt, grade: 7 },
+    });
+    expect(report).toMatchObject({
+      schoolGrade: "School grade: Grade 7, British Columbia",
+      placement: { label: "Starts at", level: "Level 6", subline: "Grade 6 work", schoolLine: null, timing: "At their own pace" },
+      reach: null,
+    });
+  });
+
   it("gives a behind child their school grade as the goal, using Quebec labels", () => {
     const input = testData();
     input.attempt.grade = 7;
@@ -337,7 +349,7 @@ describe("at-grade report view", () => {
     input.planning.path.goal = { label: "Grade 7", levelName: "7" };
     expect(reportCardView(input)).toMatchObject({
       placement: {
-        subline: "Grade 6 work · Secondary 1 at school",
+        subline: "Grade 6 work",
         goal: "Secondary 1",
       },
       reach: {
@@ -354,7 +366,7 @@ describe("at-grade report view", () => {
     const input = testData();
     input.attempt.grade = grade;
     input.schoolGrade = schoolGrade;
-    expect(reportCardView(input)?.placement).toMatchObject({ subline: `Grade 6 work · ${schoolGrade} at school`, goal: "Grade 7" });
+    expect(reportCardView(input)?.placement).toMatchObject({ subline: "Grade 6 work", goal: "Grade 7" });
   });
 
   it("uses Calc names for placement and goals", () => {

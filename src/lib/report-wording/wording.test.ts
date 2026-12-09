@@ -103,9 +103,9 @@ const has = (state: ReportState) => state.start === "hasPlan";
 const comparisonLines = (state: ReportState): WordingKey[] =>
   state.fit === "behind" ? ["where.behind"] : state.fit === "at" ? ["where.at"] : state.fit === "ahead" ? ["where.ahead", "where.aheadMore", "where.aheadCalc"] : [];
 const COMPARISONS: readonly WordingKey[] = ["where.behind", "where.at", "where.ahead", "where.aheadMore", "where.aheadCalc"];
-const PLACEMENT_SUBLINES: readonly WordingKey[] = ["where.startAt", "where.startDifferent", "where.startCalc"];
+const PLACEMENT_SUBLINES: readonly WordingKey[] = ["where.startWork", "where.startCalc"];
 const placementSublines = (state: ReportState): WordingKey[] =>
-  state.fit === "at" ? ["where.startAt"] : state.fit === "behind" ? ["where.startDifferent"] : ["where.startDifferent", "where.startCalc"];
+  state.fit === "ahead" ? ["where.startWork", "where.startCalc"] : ["where.startWork"];
 const starting = (state: ReportState) => state.status !== "clear" && state.rush !== "rushed" && !has(state);
 
 function pageRequired(state: ReportState): WordingKey[] {
@@ -311,7 +311,7 @@ describe("the sentences of each state", () => {
 
   it("keeps the measured level and goal when the child already has a plan, and hides the road", () => {
     const shown = wordingFor({ status: "placed", fit: "behind", rush: "none", start: "hasPlan" }, "page");
-    expect(shown).toEqual(expect.arrayContaining(["where.startLabel", "where.level", "where.startDifferent", "where.goal", "where.goalTimingPace", "next.dashboard"]));
+    expect(shown).toEqual(expect.arrayContaining(["where.startLabel", "where.level", "where.startWork", "where.goal", "where.goalTimingPace", "next.dashboard"]));
     expect(shown.filter((key) => key.startsWith("reach."))).toEqual([]);
   });
 
@@ -551,11 +551,11 @@ describe("every template, filled", () => {
   // The level lines need a school grade that fits them; the Calc lines take only a Calc level, the others only a
   // numbered one, so each sample refuses the other's lines as a mismatch.
   const FITTING_S: Partial<Record<WordingKey, string>> = {
-    "where.at": "Grade 6", "where.ahead": "Grade 5", "where.aheadMore": "Grade 4", "where.startAt": "Grade 6",
+    "where.at": "Grade 6", "where.ahead": "Grade 5", "where.aheadMore": "Grade 4",
   };
   const NOT_FOR: Record<"a level" | "Calc", readonly WordingKey[]> = {
     "a level": ["where.aheadCalc", "full.levelCalc"],
-    Calc: ["where.behind", "where.at", "where.ahead", "where.aheadMore", "where.startAt", "where.startDifferent", "full.level"],
+    Calc: ["where.behind", "where.at", "where.ahead", "where.aheadMore", "where.startWork", "full.level"],
   };
   it.each([["a level", SAMPLE], ["Calc", CALC_SAMPLE]] as const)("fills with %s and keeps the copy rules", (name, sample) => {
     for (const key of WORDING_KEYS) {
@@ -743,14 +743,12 @@ describe("Cedric's 2026-12-05 wording", () => {
     expect(events.map((e) => [e.slot, e.reason])).toEqual([["k", "bad-value"], ["k", "bad-value"]]);
   });
 
-  it("checks the grades behind the compact placement sublines", () => {
+  it("checks that the work grade matches the numbered placement", () => {
     const { events, onMissing } = collect();
-    expect(fillWording("where.startAt", { child: "Sam", W: "Grade 7", S: "Secondary 1" }, { onMissing }))
-      .toBe("Grade 7 work, Sam's grade at school");
-    expect(fillWording("where.startAt", { child: "Sam", W: "Grade 6", S: "Grade 7" }, { onMissing })).toBeNull();
-    expect(fillWording("where.startDifferent", { W: "Grade 7", S: "Secondary 1" }, { onMissing })).toBeNull();
-    expect(fillWording("where.startDifferent", { W: "Calc 1", S: "Grade 12" }, { onMissing })).toBeNull();
-    expect(events.map(({ reason }) => reason)).toEqual(["mismatch", "mismatch", "mismatch"]);
+    expect(fillWording("where.startWork", { level: "Level 6", W: "Grade 6" }, { onMissing })).toBe("Grade 6 work");
+    expect(fillWording("where.startWork", { level: "Level 6", W: "Grade 7" }, { onMissing })).toBeNull();
+    expect(fillWording("where.startWork", { level: "Calc 1", W: "Calc 1" }, { onMissing })).toBeNull();
+    expect(events.map(({ reason }) => reason)).toEqual(["mismatch", "mismatch"]);
   });
 
   it.each(["Calc 1", "Calc 2"])("writes the approved ahead line for %s", (level) => {
