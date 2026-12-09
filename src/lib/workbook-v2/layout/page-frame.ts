@@ -43,7 +43,7 @@ export function headingTexts(heading: Rect, code: string, timeLog: boolean): { c
 export const TITLE_ESTIMATE_BAND = 0.03;
 export const WRAPPED_DAY_TITLE = { top: 31, line: 16 } as const;
 
-const LINK_WORD = /^(?:and|by|for|in|of|or|the|to|with)$/i;
+const INCOMPLETE_ENDING = /^(?:and|by|for|in|of|or|the|to|with|\d+|\S+-)$/i;
 
 const titleWidth = (line: string) => roleAdvanceWidth(line, PRINTED_ROLES.heading);
 
@@ -59,8 +59,9 @@ export function bestDayTitleSplit(title: string, room: number, width = titleWidt
     if (first > room || second > room) continue;
     const [a, b] = lines;
 
-    // Prefer two complete phrases. If none fits, avoid stranding the first word or ending the first line on a link word.
-    const preference = !a.includes(" ") ? 3 : LINK_WORD.test(a.split(" ").at(-1) ?? "") ? 2 : !b.includes(" ") ? 1 : 0;
+    // Prefer complete phrases. Keep linking words, counts and hanging prefixes with the words they introduce.
+    const last = a.slice(a.lastIndexOf(" ") + 1);
+    const preference = !a.includes(" ") ? 3 : INCOMPLETE_ENDING.test(last) ? 2 : !b.includes(" ") ? 1 : 0;
     const difference = Math.abs(first - second);
     if (!best || preference < best.preference || (preference === best.preference && difference < best.difference)) {
       best = { lines, preference, difference };
