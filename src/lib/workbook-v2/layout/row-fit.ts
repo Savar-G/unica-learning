@@ -35,9 +35,10 @@ export function rowTargets(
   last: number,
   minimumGap: number,
 ): { tops: number[] } | { problem: string } {
+  const usableBottom = last - (rows.at(-1)?.clearBelow ?? 0);
   const heights = rows.map((row) => row.bottom - row.top);
-  const gap = rows.length > 1 ? (last - first - heights.reduce((sum, h) => sum + h, 0)) / (rows.length - 1) : 0;
-  if (rows.length === 1 && first + heights[0] > last + ROW_FIT.tolerance) return { problem: "the row does not fit above the footer" };
+  const gap = rows.length > 1 ? (usableBottom - first - heights.reduce((sum, h) => sum + h, 0)) / (rows.length - 1) : 0;
+  if (rows.length === 1 && first + heights[0] > usableBottom + ROW_FIT.tolerance) return { problem: "the row does not fit above the footer" };
   const required = Math.max(minimumGap, ...rows.slice(1).map((row, i) => rows[i].clearBelow + row.clearAbove));
   if (rows.length > 1 && gap < required - ROW_FIT.tolerance) {
     return { problem: `the rows leave ${gap.toFixed(2)} points between them and need at least ${required.toFixed(2)}` };

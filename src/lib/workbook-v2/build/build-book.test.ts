@@ -1354,8 +1354,9 @@ describe("balanced print rows", () => {
   it("holds the empty gaps equal when the middle row is taller", () => {
     const bounds = (height: number) => ({ top: 0, bottom: height, clearAbove: 5, clearBelow: 5 });
     const rows = [bounds(20), bounds(75), bounds(35)];
-    expect(rowTargets(rows, 90, 280, 23)).toEqual({ tops: [90, 140, 245] });
-    expect(rowTargets(rows, 90, 250, 23)).toEqual({ problem: "the rows leave 15.00 points between them and need at least 23.00" });
+    expect(rowTargets(rows, 90, 280, 23)).toEqual({ tops: [90, 137.5, 240] });
+    expect(rowTargets(rows, 90, 250, 23)).toEqual({ problem: "the rows leave 12.50 points between them and need at least 23.00" });
+    expect(rowTargets([bounds(20)], 90, 112, 23)).toEqual({ problem: "the row does not fit above the footer" });
   });
   it.skipIf(skipTypstTests())("fits a drawn sheet and rejects a moved middle row", async () => {
     const input = shortFactsInput("facts-2x8", 8);
@@ -1365,6 +1366,7 @@ describe("balanced print rows", () => {
     snapshot.sheets[0].front.rowFit = "balanced";
     const result = await buildBook(input, engine, PART_OF_BOOK);
     expect(result.status === "built" ? [] : result.problems).toEqual([]);
+    expect(baseline.status === "built" ? [] : baseline.problems).toEqual([]);
     if (baseline.status !== "built" || result.status !== "built") return;
     const [front, back] = result.pages.map((p) => p.model);
     expect(back).toEqual(baseline.pages[1].model);
