@@ -1,6 +1,7 @@
 // One input becomes one book, or a list of problems. Everything that decides the book is in the input and in the
 // renderer's pinned program and fonts: no network, database, clock, random source or AI. The renderer is the edge: only
 // it touches files and starts a program (render/typst.ts). Every check runs before anything is returned.
+import type { DayPlan } from "../assemble/physical-schedule";
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type TemplateLibrary } from "../bank/snapshot";
 import { checkBook, formatFinding, type BookCheckInput, type BookCheckOptions, type BookFinding, type CheckedSheet } from "../checks/book-checks";
@@ -79,7 +80,7 @@ export interface BookPlan {
   pages: PageModel[];
   notices: string[];
   /** What the three checks of each book read of the input: the snapshot, the sheets in printed order, and the history. */
-  source: { snapshot: Snapshot; sheets: CheckedSheet[]; history: BookHistory | null };
+  source: { snapshot: Snapshot; sheets: CheckedSheet[]; history: BookHistory | null; dayPlan?: DayPlan };
 }
 
 /** A plan that stops has its problems in plain words and, when its pages were made, the findings that name each place. */
@@ -175,7 +176,8 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
     ok: true, bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
-    source: { snapshot: bank.snapshot, sheets: sheets.map(({ sheet, attempt, startsDay }) => ({ sheet, attempt, startsDay })), history },
+    source: { snapshot: bank.snapshot, sheets: sheets.map(({ sheet, attempt, startsDay }) => ({ sheet, attempt, startsDay })), history,
+      ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };
 }
 
@@ -185,8 +187,8 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
  * them again with the drawing.
  */
 export function wholeBookFindings(plan: BookPlan, pagesPerDay: number, volume?: import("../assemble/physical-schedule").Volume): BookFinding[] {
-  const { snapshot, sheets } = plan.source;
-  return [...pageCountFindings(plan.pages, true), ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, book: "whole", pagesPerDay, volume })];
+  const { snapshot, sheets, dayPlan } = plan.source;
+  return [...pageCountFindings(plan.pages, true), ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, dayPlan, book: "whole", pagesPerDay, volume })];
 }
 
 /** What the three checks of each book read of a planned book and its drawing. */

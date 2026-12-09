@@ -388,3 +388,9 @@ Savar selected option B for AI usage and rejected the standalone prototype styli
 ### 2026-11-16: customer activity scope accepted
 
 Savar approved team actions with saved actor identity and private contact notes. Savar also approved page visits and unfinished scanner and Maya attempts. Extend the existing admin system through the direct design route. Optional telemetry follows the existing consent setting. Retained source records supply historical product facts. A missing completion is not proof of abandonment. Canonical required-page scan completion suppresses inactivity; marking stays separate.
+
+### Workbook pacing
+
+| ID | Date | Status | Decision | Why | Evidence | Supersedes |
+|---|---|---|---|---|---|---|
+| D-355 | 2026-12-08 | accepted | Trusted server input may set the number of whole sheets for each day of one workbook. Every day starts on a sheet front with its Time field. Books without a per-book day plan keep standard pacing. | A workbook can preserve its selected question order and use the writing time needed for different kinds of practice. | Workbook planner and publisher | - |
