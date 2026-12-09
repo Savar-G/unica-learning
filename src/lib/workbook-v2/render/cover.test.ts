@@ -102,6 +102,8 @@ describe("the layout of the plan", () => {
     expect(linesOf("3-1 · Number facts, 3-2 · Dividing in brackets, 3-3 · Multiplying 2 digits by 1 digit", COVER_ROLES.cell, 0.75 * PLAN_BOX.topicWidth)).toBe(2);
     expect(linesOf("41–48, 13–14", COVER_ROLES.pages, 0.75 * PLAN_BOX.pagesWidth)).toBe(2);
     expect(linesOf("115–116", COVER_ROLES.pages, 0.75 * PLAN_BOX.pagesWidth)).toBe(1);
+    // A run of 4-digit pages is wider than the column and breaks after its dash, as Typst breaks it.
+    expect(linesOf("1001–1012", COVER_ROLES.pages, 0.75 * PLAN_BOX.pagesWidth)).toBe(2);
   });
 
   it("is as approved for 10 rows of a line", () => {

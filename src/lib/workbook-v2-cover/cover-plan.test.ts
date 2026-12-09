@@ -97,6 +97,7 @@ describe.skipIf(skipTypstTests())("the cover of a real book drawn by Typst", () 
     ["a 20-day book", () => book(days(20, 1))],
     ["a book of 12 days of 6 topics", () => book(days(12, 6))],
     ["the longest book, 58 days of a sheet", () => book(days(58, 1))],
+    ["the full-size book with page numbers from 1001", () => book(fullBookDays().map((d) => ({ ...d, pages: d.pages.map((p) => p + 1000) })))],
   ])("draws the plan of %s with every day on its pages", async (_, make) => {
     const m = make();
     const drawn = await (await renderer()).render(m);
@@ -106,11 +107,11 @@ describe.skipIf(skipTypstTests())("the cover of a real book drawn by Typst", () 
     expect(drawn.fits.filter((f) => f.name === "plan" || f.name === "plan-more")).toHaveLength(new Set([...layout.tables.map((_, i) => i + 2), layout.steps]).size);
   }, 120_000);
 
-  it("wraps a long hyphenated name in the box, and prints accented names", async () => {
+  it("wraps a long name at its hyphens or dashes in the box, and prints accented names", async () => {
     const r = await renderer();
     const long = "Maximiliana-Rose-Wolfeschlegelsteinhausen";
     expect(long).toHaveLength(41);
-    for (const child of [long.slice(0, 40), "Zoé Iñaki-Jürgen François"]) {
+    for (const child of [long.slice(0, 40), "Maximiliana–Rose–Wolfeschlegelsteinhausenbergerdorff", "Zoé Iñaki-Jürgen François"]) {
       const drawn = await r.render(book(days(10, 4), child));
       expect([child, drawn.problems]).toEqual([child, []]);
     }

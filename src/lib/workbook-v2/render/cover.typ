@@ -55,11 +55,9 @@
 #let natural(key, body) = measure(styled(key, body)).width
 // The lines of a text set `width` wide: n lines are n line heights less the room after the last.
 #let lines-of(key, body, width) = calc.round((measure(block(width: width, styled(key, body))).height + points(role(key).leading)) / pitch(key))
-// The parts of a text that a line cannot break: Typst breaks a line at a space and after a hyphen ("Mary-" and "Kate").
-#let unbroken(words) = words.split(" ").map(word => {
-  let parts = word.split("-")
-  parts.enumerate().map(((i, part)) => if i < parts.len() - 1 { part + "-" } else { part })
-}).flatten()
+// The parts of a text that a line cannot break: Typst breaks a line at a space and after a hyphen or a dash ("Mary-" and
+// "Kate", "41–" and "48"). The same breaks as BREAK_AFTER in cover.ts.
+#let unbroken(words) = words.split(" ").map(word => word.matches(regex("[^-–—]*[-–—]|[^-–—]+$")).map(m => m.text)).flatten().filter(part => part != "")
 // The widest of them: it must fit the width of its box.
 #let widest(key, words) = unbroken(words).map(word => natural(key, word)).fold(0pt, (a, b) => if b > a { b } else { a })
 

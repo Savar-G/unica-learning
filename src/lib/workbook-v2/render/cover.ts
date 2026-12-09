@@ -142,14 +142,20 @@ export function linesOf(text: string, role: TypeRoleName, width: number): number
   let lines = 1;
   let line = "";
   for (const word of text.split(" ")) {
-    const next = line ? `${line} ${word}` : word;
-    if (line && roleTextWidth(next, role) > width) {
-      lines += 1;
-      line = word;
-    } else line = next;
+    // A word breaks after a hyphen or a dash too, as Typst breaks it ("1001–" and "1012"): its parts join with no space.
+    (word.match(BREAK_AFTER) ?? [word]).forEach((part, i) => {
+      const next = line ? `${line}${i === 0 ? " " : ""}${part}` : part;
+      if (line && roleTextWidth(next, role) > width) {
+        lines += 1;
+        line = part;
+      } else line = next;
+    });
   }
   return lines;
 }
+
+/** The parts of a word that a line cannot break: up to and with each hyphen or dash, then the rest. As unbroken in cover.typ. */
+export const BREAK_AFTER = /[^-–—]*[-–—]|[^-–—]+$/gu;
 
 /** The height in px of How each day works and its note, from the top of its heading. */
 function stepsHeight(plan: CoverModel["plan"]): number {
