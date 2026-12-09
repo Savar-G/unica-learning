@@ -32,7 +32,8 @@ export const PAIR_SIGNS = ["+", "×"] as const;
  */
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
 /** `method` is the caption of the worked example of a side whose template has one: it says the method in one line. */
-export interface SnapshotSide { instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; note?: SnapshotNote; method?: string }
+export interface ExampleSource { sheetId: string; side: Side }
+export interface SnapshotSide { exampleSource?: ExampleSource; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; note?: SnapshotNote; method?: string }
 /**
  * `buildsOn` names up to two topics earlier in the ladder that the topic builds on, by their codes ("3-4", "2-18"). The
  * bank freeze checks where they point (src/lib/workbook-v2-bank/ladder.ts); this file reads only their form. `test`
@@ -162,11 +163,27 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
   }
 }
 
+function readExampleSource(r: FieldReader, place: string, raw: unknown): ExampleSource | null {
+  const fields = r.object(`${place}, example source`, raw, ["sheetId", "side"]);
+  if (!fields) return null;
+  const id = fields.sheetId;
+  if (!isId(id)) {
+    r.problem(place, "the example source needs a sheet ID");
+    return null;
+  }
+  if (fields.side !== "front" && fields.side !== "back") {
+    r.problem(place, "the example source side must be front or back");
+    return null;
+  }
+  return { sheetId: id, side: fields.side };
+}
+
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
   const { templates, stories } = libraries;
   const place = `${sheet}, ${side} side`;
-  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "note", "method"]);
+  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "note", "method", "exampleSource"]);
   if (!fields) return null;
+  const exampleSource = Object.hasOwn(fields, "exampleSource") ? readExampleSource(r, place, fields.exampleSource) : undefined;
   const note = Object.hasOwn(fields, "note") ? readNote(r, `${place}, note`, fields.note) : undefined;
   const method = Object.hasOwn(fields, "method") ? r.text(place, fields, "method", MAX_METHOD_CHARACTERS) : undefined;
   const rowOrder = fields.rowOrder === "authored" ? "authored" : undefined;
@@ -184,7 +201,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   // A worked pair takes the room under the words, so they keep to one line of the panel of this template.
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
-    ? { instruction, template, rows, ...(rowOrder && { rowOrder }), ...(note && { note }), ...(method && { method }) }
+    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(rowOrder && { rowOrder }), ...(note && { note }), ...(method && { method }) }
     : null;
 }
 
@@ -327,6 +344,10 @@ function readSheet(r: FieldReader, raw: unknown, index: number, libraries: Libra
   const regularFront = hasSupplemental ? Object.fromEntries(Object.entries(rawFront).filter(([key]) => key !== "supplementalFaces")) : rawFront;
   const front = readSide(r, place, "front", regularFront, libraries);
   const back = readSide(r, place, "back", fields.back, libraries);
+  const composed = id !== null && /^composed-[0-9a-f]{24}$/.test(id);
+  if (front && back && (composed ? !front.exampleSource || !back.exampleSource : front.exampleSource || back.exampleSource)) {
+    r.problem(place, "only composed sheets have source faces, one for each side");
+  }
   const rows = [...(front?.rows ?? []), ...(back?.rows ?? []), ...(supplementalFaces ?? []).flatMap((face) => face.side.rows)];
   r.unique("row id", rows.map((row) => row.id), place);
   return id !== null && firstPage !== null && front && back

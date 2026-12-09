@@ -5,6 +5,8 @@ import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { validateSnapshot } from "../bank/snapshot";
+import { canonicalJson, sha256 } from "../hash";
+import { planBook } from "./build-book";
 import { answerLine, type Answer, type Step } from "../contract";
 import rawSnapshot from "../fixtures/snapshot.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
@@ -235,8 +237,16 @@ describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst",
     const bank = validateSnapshot(source);
     if (!bank.ok) throw new Error(bank.problems.join("\n"));
     const file = join(folder, "duplex-plan.json");
-    writeFileSync(file, JSON.stringify({ sourceHash: bank.hash, snapshotId: "cli-composed", topics: [{
-      id: source.topics[0].id, pairs: [{ id, front: { sheetId: id, side: "front" }, back: { sheetId: id, side: "back" } }],
+    const book = JSON.parse(readFileSync(fixture("book.json"), "utf8"));
+    const approved = planBook({ snapshot: source, book });
+    if (!approved.ok) throw new Error(approved.problems.join("\n"));
+    const face = (side: "front" | "back") => ({
+      sheetId: id, side, questions: approved.items.filter(item => item.side === side)
+        .map(({ rowId, question, answer }) => ({ rowId, question, answers: answer.parts })),
+    });
+    writeFileSync(file, JSON.stringify({
+      sourceHash: bank.hash, requestHash: sha256(canonicalJson(book)), snapshotId: "cli-composed", topics: [{
+      id: source.topics[0].id, pairs: [{ id, front: face("front"), back: face("back") }],
     }] }));
     const args = ["--snapshot", fixture("snapshot.json"), "--book", fixture("book.json"), "--out", join(folder, "duplex-native")];
     expect(await command([...args, "--face-plan", file])).toMatchObject({ code: 0 });

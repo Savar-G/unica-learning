@@ -8,17 +8,18 @@ import { canonicalJson, sha256 } from "../hash";
 import type { Side } from "../contract";
 import { isRecord } from "../shapes/shape";
 
-interface FaceSource { sheetId: string; side: Side; questions?: PinnedQuestion[] }
+interface SourceFace { sheetId: string; side: Side }
+interface FaceSource extends SourceFace { questions: PinnedQuestion[] }
 interface Pair { id: string; front: FaceSource; back: FaceSource }
 interface TopicPlan { id: string; pairs: Pair[]; continuationSheets: string[] }
 interface ComposedPair extends Pair { topicId: string; composedSheetId: string }
 
 export type FaceComposition =
-  | { ok: true; snapshot: Record<string, unknown>; sourceHash: string; pairs: ComposedPair[] }
+  | { ok: true; snapshot: Record<string, unknown>; sourceHash: string; requestHash: string; pairs: ComposedPair[] }
   | { ok: false; problems: string[] };
 
 const SIDES = ["front", "back"] as const;
-const faceKey = ({ sheetId, side }: FaceSource) => `${sheetId}/${side}`;
+const faceKey = ({ sheetId, side }: SourceFace) => `${sheetId}/${side}`;
 
 function readFace(r: FieldReader, raw: unknown, place: string): FaceSource | null {
   const face = r.object(place, raw, ["sheetId", "side"], ["questions"]);
@@ -28,8 +29,11 @@ function readFace(r: FieldReader, raw: unknown, place: string): FaceSource | nul
     r.problem(place, "give the source sheet ID and its front or back");
     return null;
   }
-  const questions = Object.hasOwn(face, "questions") ? readPinnedQuestions(r, place, face, "questions") : undefined;
-  return { sheetId, side, ...(questions && { questions }) };
+  if (!Object.hasOwn(face, "questions")) {
+    r.problem(place, `source face ${faceKey({ sheetId, side })} needs its approved question pins`);
+    return null;
+  }
+  return { sheetId, side, questions: readPinnedQuestions(r, place, face, "questions") };
 }
 
 function readPair(r: FieldReader, raw: unknown, place: string): Pair | null {
@@ -58,7 +62,7 @@ function readTopicPlan(r: FieldReader, raw: unknown, index: number): TopicPlan |
 }
 
 interface SourceTopic { id: string; sheets: string[] }
-interface SourceSheet { id: string; firstPage: number; front: unknown; back: unknown }
+interface SourceSheet { id: string; firstPage: number; front: Record<string, unknown>; back: Record<string, unknown> }
 
 function faceRows(sheet: SourceSheet, side: Side): string[] {
   const face = sheet[side] as { rows: { id: string }[] };
@@ -91,14 +95,17 @@ function topicProblems(r: FieldReader, plan: TopicPlan, topic: SourceTopic, shee
       r.problem(place, `keep the ${isContinuation ? "continuation" : "regular"} faces in their authored reading order`);
     }
   }
+  const physicalOrder = new Map(sources.map((face, i) => [faceKey(face), i]));
+  for (const id of continuation) {
+    const previous = topic.sheets[topic.sheets.indexOf(id) - 1];
+    const before = physicalOrder.get(`${previous}/front`);
+    const after = physicalOrder.get(`${id}/front`);
+    if (before !== undefined && after !== undefined && after <= before) {
+      r.problem(place, `continuation sheet "${id}" must follow the opening face of "${previous}"`);
+    }
+  }
   if (sources[0] && faceKey(sources[0]) !== `${topic.sheets[0]}/front`) r.problem(place, "the topic's opening face must print first");
   for (const pair of plan.pairs) {
-    for (const side of SIDES) {
-      const face = pair[side];
-      if ((face.sheetId !== pair.id || face.side !== side) && !face.questions) {
-        r.problem(place, `moved source face ${faceKey(face)} needs its approved question pins`);
-      }
-    }
     const a = sheets.get(pair.front.sheetId), b = sheets.get(pair.back.sheetId);
     if (!a || !b) continue;
     const backIds = new Set(faceRows(b, pair.back.side));
@@ -118,11 +125,15 @@ export function composeWorkbookFaces(rawSnapshot: unknown, rawPlan: unknown): Fa
   if (!plan.ok) return plan;
   const r = new FieldReader();
   const place = "The face plan";
-  const fields = r.object(place, plan.value, ["sourceHash", "snapshotId", "topics"]);
+  const fields = r.object(place, plan.value, ["sourceHash", "requestHash", "snapshotId", "topics"]);
   if (!fields) return { ok: false, problems: r.problems };
 
   if (fields.sourceHash !== bank.hash) r.problem(place, "the plan pins another source snapshot");
-  const { snapshotId } = fields;
+  const { snapshotId, requestHash } = fields;
+  if (typeof requestHash !== "string" || !/^[0-9a-f]{64}$/.test(requestHash)) {
+    r.problem(place, "give the approved book request SHA-256");
+    return { ok: false, problems: r.problems };
+  }
   if (!isId(snapshotId) || snapshotId === bank.snapshot.id) r.problem(place, "give the composed snapshot a new ID");
   const plans = r.list(place, fields, "topics").map((raw, i) => readTopicPlan(r, raw, i)).filter((topic) => topic !== null);
   r.unique("topic", plans.map((topic) => topic.id), place);
@@ -144,23 +155,31 @@ export function composeWorkbookFaces(rawSnapshot: unknown, rawPlan: unknown): Fa
   })));
   const pairsById = new Map(pairs.map((pair) => [pair.id, pair]));
   const nextTopics = snapshot.topics.map((topic) => ({ ...topic, sheets: topic.sheets.map((id) => pairsById.get(id)?.composedSheetId ?? id) }));
+  const faceOf = ({ sheetId, side }: SourceFace) => ({
+    ...sheets.get(sheetId)![side], exampleSource: { sheetId, side },
+  });
   const outputSheets = snapshot.sheets.map((sheet) => {
     const pair = pairsById.get(sheet.id);
     if (!pair) return sheet;
     return {
       ...sheet, id: pair.composedSheetId,
-      front: sheets.get(pair.front.sheetId)![pair.front.side],
-      back: sheets.get(pair.back.sheetId)![pair.back.side],
+      front: faceOf(pair.front),
+      back: faceOf(pair.back),
     };
   });
   const output = { ...snapshot, id: snapshotId, topics: nextTopics, sheets: outputSheets };
   const checked = validateSnapshot(output);
-  return checked.ok ? { ok: true, snapshot: output, sourceHash: bank.hash, pairs } : checked;
+  return checked.ok ? { ok: true, snapshot: output, sourceHash: bank.hash, requestHash, pairs } : checked;
 }
 
-/** Bind the selected proofs to this book's physical sheet IDs and its ordinary engine input hash. */
+/**
+ * Bind the selected proofs to the exact approved request, including the child, book, ordered sheets and attempts.
+ * The issuance caller must authorize that request against the frozen source and store the approver before binding it.
+ */
 export function bookForComposition(raw: unknown, composition: Extract<FaceComposition, { ok: true }>): unknown {
-  if (!isRecord(raw) || !Array.isArray(raw.sheets)) return raw;
+  if (!isRecord(raw) || !Array.isArray(raw.sheets) || sha256(canonicalJson(raw)) !== composition.requestHash) {
+    throw new Error("The face proof belongs to another book request.");
+  }
   const pairs = new Map(composition.pairs.map((pair) => [pair.id, pair]));
   const pages = new Map((composition.snapshot.sheets as SourceSheet[]).map((sheet) => [sheet.id, sheet.firstPage]));
   let previous = -1;
@@ -174,8 +193,9 @@ export function bookForComposition(raw: unknown, composition: Extract<FaceCompos
       previous = page;
     }
     if (!pair) return request;
-    const pins = Object.fromEntries(SIDES.flatMap((side) => pair[side].questions ? [[side, pair[side].questions]] : []));
-    return { ...request, sheetId: id, ...(Object.keys(pins).length && { pins }) };
+    return { ...request, sheetId: id, pins: { front: pair.front.questions, back: pair.back.questions } };
   });
-  return { ...raw, sheets };
+  const request = { ...raw, sheets };
+  return sheets.some((sheet: unknown) => isRecord(sheet) && Object.hasOwn(sheet, "pins"))
+    ? { ...request, compositionHash: sha256(canonicalJson(request)) } : request;
 }

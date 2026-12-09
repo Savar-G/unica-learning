@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { validateSnapshot } from "../bank/snapshot";
 import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
 import type { PinnedQuestion } from "../build/pinned-questions";
+import { canonicalJson, sha256 } from "../hash";
+import { exampleSheetInput } from "../testing/sample";
 import book from "../fixtures/book-facts.json";
 import snapshot from "../fixtures/snapshot-facts.json";
 import { openRenderer } from "../render/typst";
@@ -27,7 +29,7 @@ const makePlan = (source: unknown = snapshot) => {
   const pairs = sheets.map((id) => ({ id, front: sourceFace(id, "front"), back: sourceFace(id, "back") }));
   pairs[1].back = sourceFace(continuation, "front");
   pairs[2].front = sourceFace(sheets[1], "back");
-  return { sourceHash: checked.hash, snapshotId: "duplex-composition", topics: [{ id: topic.id, pairs, continuationSheets: [continuation] }] };
+  return { sourceHash: checked.hash, requestHash: sha256(canonicalJson(book)), snapshotId: "duplex-composition", topics: [{ id: topic.id, pairs, continuationSheets: [continuation] }] };
 };
 
 describe("native workbook face composition", () => {
@@ -50,7 +52,9 @@ describe("native workbook face composition", () => {
       expect(chosen.firstPage).toBe(prior.get(pair.id)!.firstPage);
       for (const [j, side] of sides.entries()) {
         const source = pair[side];
-        expect(chosen[side]).toEqual(prior.get(source.sheetId)![source.side]);
+        expect(chosen[side]).toEqual({
+          ...prior.get(source.sheetId)![source.side], exampleSource: { sheetId: source.sheetId, side: source.side },
+        });
         expect(made.pages[2 * i + j]).toMatchObject({
           page: chosen.firstPage + j, side, template: chosen[side].template, qr: book.sheets[i].qr[side],
         });
@@ -110,6 +114,63 @@ describe("native workbook face composition", () => {
     expect(composeWorkbookFaces(extended, wrongTarget)).toMatchObject({
       ok: false, problems: expect.arrayContaining([expect.stringContaining("source topic's sheet order")]),
     });
+  });
+
+  it("refuses an unpinned stationary face and an early continuation", () => {
+    const unpinned = makePlan();
+    Reflect.deleteProperty(unpinned.topics[0].pairs[0].front, "questions");
+    expect(composeWorkbookFaces(snapshot, unpinned)).toMatchObject({
+      ok: false, problems: expect.arrayContaining([expect.stringContaining("needs its approved question pins")]),
+    });
+    const early = makePlan();
+    const [first, second] = early.topics[0].pairs;
+    [first.back, second.back] = [second.back, first.back];
+    expect(composeWorkbookFaces(snapshot, early)).toMatchObject({
+      ok: false, problems: expect.arrayContaining([expect.stringContaining("must follow the opening face")]),
+    });
+  });
+
+  it("binds pins to the exact book request and rejects pins on ordinary sheets", () => {
+    const composed = composeWorkbookFaces(snapshot, makePlan());
+    if (!composed.ok) throw new Error(composed.problems.join("\n"));
+    for (const altered of [
+      { ...book, childId: "other-child" },
+      { ...book, bookId: "another-book" },
+      { ...book, sheets: book.sheets.map(sheet => ({ ...sheet, attempt: sheet.attempt + 1 })) },
+    ]) {
+      expect(() => bookForComposition(altered, composed)).toThrow("belongs to another book request");
+    }
+    const remapped = bookForComposition(book, composed) as { childId: string };
+    expect(planBook({ snapshot: composed.snapshot, book: { ...remapped, childId: "wrong-child" } })).toMatchObject({
+      ok: false, problems: expect.arrayContaining([expect.stringContaining("no longer matches its approved face binding")]),
+    });
+    const ordinary = { ...book, sheets: book.sheets.map(sheet => ({ ...sheet, pins: { front: [], back: [] } })) };
+    expect(planBook({ snapshot, book: ordinary })).toMatchObject({
+      ok: false, problems: expect.arrayContaining([expect.stringContaining("only a composed sheet accepts question pins")]),
+    });
+  });
+
+  it("keeps the exact worked example of the approved source face", () => {
+    const input = exampleSheetInput();
+    const source = input.snapshot as typeof snapshot;
+    const before = planBook(input);
+    if (!before.ok) throw new Error(before.problems.join("\n"));
+    const sideProof = (sheetId: string, side: typeof sides[number]) => ({
+      sheetId, side, questions: before.items.filter(item => item.sheetId === sheetId && item.side === side)
+        .map(({ rowId, question, answer }) => ({ rowId, question, answers: answer.parts })),
+    });
+    const proof = composeWorkbookFaces(source, {
+      sourceHash: before.snapshot.hash, requestHash: sha256(canonicalJson(input.book)), snapshotId: "composed-example",
+      topics: source.topics.map(topic => ({
+        id: topic.id, pairs: topic.sheets.map(id => ({ id, front: sideProof(id, "front"), back: sideProof(id, "back") })),
+      })),
+    });
+    if (!proof.ok) throw new Error(proof.problems.join("\n"));
+    const after = planBook({ snapshot: proof.snapshot, book: bookForComposition(input.book, proof) });
+    if (!after.ok) throw new Error(after.problems.join("\n"));
+    const example = before.pages[0].regions.find(region => region.role === "example");
+    expect(example?.ink.length).toBeGreaterThan(2);
+    expect(after.pages[0].regions.find(region => region.role === "example")?.ink).toEqual(example?.ink);
   });
 
   it("refuses a moved face without proof and a valid operand with incorrect entered keys", () => {

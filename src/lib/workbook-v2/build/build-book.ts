@@ -170,7 +170,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   for (const s of book.sheets) {
     const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
     const own = exposure?.forSheet(s.sheet.id, s.attempt) ?? null;
-    const planned = s.pins?.front && s.pins.back ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
+    const planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
     const items: BookItem[] = [];
     for (const side of ["front", "back"] as const) {
       const pins = s.pins?.[side];
