@@ -42,6 +42,8 @@ const ALWAYS_FULL_PATTERNS = [
   /^src\/lib\/question-package.*\.ts$/,
   // The answer registry and its algebra readers reach both workbook publication and scan marking. Use the sharded suite.
   /^src\/lib\/workbook-v2\/(answer-kinds|advanced-answers|interval-answer|polynomial-answer)\.ts$/,
+  // A registry change reaches the bank freeze and publisher tests. Spread them across unit shards.
+  /^src\/lib\/workbook-v2\/shapes\/index\.ts$/,
   /^src\/lib\/workbook-render\.ts$/,
   /^src\/lib\/workbook-template.*\.ts$/,
   /^src\/lib\/print-engine-chromium\.ts$/,
