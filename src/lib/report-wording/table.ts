@@ -262,6 +262,7 @@ export const WORDING = {
   "full.laterNote": entry("The test asked these while it looked for [child]'s starting point. They come later in the plan, so [child] isn't expected to know them yet.", "full", PLACED, "v11"),
   "full.quickCheck": entry("Quick check: one question on each of [count] key topics", "full", REPORT, "v11"),
   "full.question": entry("Question", "full", REPORT, "v11"),
+  "full.resultStatus": entry("Result", "full", REPORT, "new"),
   "full.yourAnswer": entry("[child]'s answer", "full", REPORT, "v11"),
   "full.answer": entry("Answer", "full", REPORT, "v11"),
   "full.right": entry("Right", "full", REPORT, "v11"),

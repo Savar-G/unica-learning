@@ -16,7 +16,7 @@ import { FACTS_READ_BACKOFF_MS, FACTS_RECOVERY_LIMIT_MS } from "./placement-v2-f
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const auth = vi.hoisted(() => ({ signInWithOtp: vi.fn(), verifyOtp: vi.fn() }));
+const auth = vi.hoisted(() => ({ getSession: vi.fn(), signInWithOtp: vi.fn(), verifyOtp: vi.fn() }));
 const familyRow = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/supabase-browser", () => ({
   browserClient: () => ({
@@ -83,6 +83,7 @@ function server() {
   claims = [];
   familyRow.mockReset().mockResolvedValue({ data: { id: ID, name: "Morgan" }, error: null });
   auth.signInWithOtp.mockReset().mockResolvedValue({ error: null });
+  auth.getSession.mockReset().mockResolvedValue({ data: { session: { user: { id: ID } } }, error: null });
   auth.verifyOtp.mockReset().mockResolvedValue({ error: null, data: { user: { id: ID, email: "parent@example.com" } } });
   answers = [];
   reads = [];
@@ -1695,6 +1696,28 @@ describe("the parent after the test (UNI-345)", () => {
     await click("Continue →");
     expect(claimCalls().at(-1)?.body).toEqual({ ...profile, ...account, parentName: "Priya" });
     expect(nav.push).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([null, { user: { id: "other-parent" } }])("asks for an email code when the captured account session changed to %j", async (session) => {
+    await finishTest({ parentId: ID, email: "parent@example.com" });
+    auth.getSession.mockResolvedValueOnce({ data: { session }, error: null });
+    await click("Continue →");
+    expect(emailInput().readOnly).toBe(false);
+    expect(familyRow).not.toHaveBeenCalled();
+    expect(claimCalls()).toHaveLength(0);
+    await signIn();
+    expect(heading()).toBe("Where do you live?");
+  });
+
+  it("asks for email verification if sign-out races the parent lookup", async () => {
+    await finishTest();
+    familyRow.mockResolvedValueOnce({ data: null, error: { code: "not_authorized" } });
+    auth.getSession.mockResolvedValueOnce({ data: { session: { user: { id: ID } } }, error: null })
+      .mockResolvedValueOnce({ data: { session: null }, error: null });
+    await signIn();
+    expect(emailInput().readOnly).toBe(false);
+    expect(claimCalls()).toHaveLength(0);
+    expect(nav.push).not.toHaveBeenCalled();
   });
 
   it("retries a failed parent lookup on the email step without sending another code", async () => {

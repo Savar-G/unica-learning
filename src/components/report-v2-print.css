@@ -64,7 +64,6 @@
     line-height: 1.25;
     --report-muted: #333;
     --report-strength-ink: #212121;
-    --report-road: #555;
   }
   .report-v2-card > * { margin-block: 0 .07in; }
   .report-v2-card :is(.report-v2-header, .report-v2-placement, .report-v2-section, .report-v2-questions > li,
@@ -94,20 +93,7 @@
   .report-v2-score { margin-top: .12em; font-size: 9pt; }
   .report-v2-segments i { border: 1px solid #777; background: white; }
   .report-v2-card .report-v2-segments i[data-right="true"] { background: #555; print-color-adjust: exact; }
-  .report-v2-cause, .report-v2-start { padding: .04in .08in; background: white; border-color: #aaa; }
-
-  .report-v2-road { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: .1in; margin-block: .04in; }
-  .report-v2-road-climb { display: grid; }
-  .report-v2-road-grade-headings { display: grid; }
-  .report-v2-card .report-v2-road-grade-mobile { display: none; }
-  .report-v2-road-flag { margin: .08in 0 0; }
-  .report-v2-road-flag svg { height: .16in; }
-  .report-v2-road-flag[data-end="goal"] { order: 0; flex-direction: row-reverse; text-align: end; }
-  .report-v2-road-flag[data-end="goal"] svg { transform: none; }
-  .report-v2-track { grid-template-columns: var(--report-road-proportions); grid-template-rows: auto; margin: 0; }
-  .report-v2-track > li { border: 0; border-top: 2px solid #555; padding: .075in .03in 0 0; }
-  .report-v2-track > li > div { padding: .035in; min-height: 0; background: white; }
-  .report-v2-road-point { top: -.095in; bottom: auto; left: auto; right: -.095in; width: .16in; height: .16in; }
+  .report-v2-card .report-v2-cause { padding: .04in .08in; background: white; border-color: #aaa; }
 
   .report-v2-card > [data-tone="action"] { break-before: page; background: white; }
   .report-v2-card > [data-tone="action"] > h2 { padding-block-end: .08in; }

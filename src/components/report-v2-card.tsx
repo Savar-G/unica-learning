@@ -15,7 +15,7 @@ function IncludedVisual({ item }: { item: string }) {
   switch (item) {
     case "workbook":
       return <div className="report-v2-included-visual" data-product="workbook" aria-hidden="true">
-        <span className="report-v2-paper-stack"><i /><i /><i /></span>
+        <span className="report-v2-paper-stack"><i /><i /></span>
       </div>;
     case "marking":
       return <div className="report-v2-included-visual" data-product="marking" aria-hidden="true">
@@ -23,11 +23,14 @@ function IncludedVisual({ item }: { item: string }) {
       </div>;
     case "maya":
       return <div className="report-v2-included-visual" data-product="maya" aria-hidden="true">
-        <Image src="/whats-included/maya.png" alt="" width={240} height={240} />
+        <div className="report-v2-maya-board">
+          <span className="report-v2-maya-sum"><span>300</span><span>− 128</span><span>172</span></span>
+          <span className="report-v2-maya-demo"><Image src="/whats-included/maya.png" alt="" width={240} height={240} /><span>Maya</span></span>
+        </div>
       </div>;
     case "dashboard":
       return <div className="report-v2-included-visual" data-product="dashboard" aria-hidden="true">
-        <span className="report-v2-dashboard-crop"><Image src="/whats-included/app-progress.png" alt="" width={412} height={872} /></span>
+        <span className="report-v2-dashboard-crop"><Image src="/whats-included/dash.jpg" alt="" width={1080} height={860} /></span>
       </div>;
     default:
       return null;
@@ -76,8 +79,8 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
         </ReportCardSection>}
         {included && <ReportCardSection id="report-v2-included" name="included" title={included.title} tone="quiet">
           <ul className="report-v2-contents">{included.items.map(({ id, title, description }) => <li key={id}>
-            <h3>{title}</h3><p>{description}</p>
             <IncludedVisual item={id} />
+            <h3>{title}</h3><p>{description}</p>
             {id === "workbook" && (previewPages?.length && included.previewLabel
               ? <ReportWorkbookPreview view={{
                 label: included.previewLabel, close: included.close, previous: included.previous, next: included.next,

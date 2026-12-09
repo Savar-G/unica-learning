@@ -51,9 +51,10 @@ function roadSteps(steps: ReportPath["steps"]) {
     first.size += next.size;
     stretches.splice(adjacent + 1, 1);
   }
-  return stretches.map(({ name, grade, size }) => ({
-    name, grade, size, label: grade ? fill("reach.stepMeta", { W: grade, topics: size }) : fill("reach.topicCount", { topics: size }),
-  }));
+  return stretches.map(({ name, grade, size }) => {
+    const topicCount = fill("reach.topicCount", { topics: size });
+    return { name, grade, size, topicCount, label: grade ? fill("reach.stepMeta", { W: grade, topics: size }) : topicCount };
+  });
 }
 
 /** The redesigned card uses the measured level and the separately resolved Workbook 1 start. */
@@ -109,6 +110,10 @@ export function reportCardView(input: ReportCardInput) {
     ? word("found.causeNotCheckedRest")
     : weak && namedGaps.length === 2 ? fill("found.causeWorkbookTwo", { weak })
     : weak && namedGaps.length === 1 ? fill("found.causeWorkbookOne", { weak }) : null;
+  const steps = roadSteps(path.steps);
+  const stepGrades = new Set(steps.map(({ grade }) => grade));
+  const continuation = [...path.towardGoal, ...path.afterGoal].filter(({ label }) => !stepGrades.has(label)).slice(0, 2);
+  const firstAhead = continuation.findIndex(({ levelName }) => (ladderPosition(levelName) ?? 0) > grade);
   const topicCount = path.steps.reduce((sum, step) => sum + step.topics.length, 0);
   const showReach = starting && (start !== null || topicCount > 0);
   const goalLine = !showReach || !G ? null : months === null
@@ -162,16 +167,24 @@ export function reportCardView(input: ReportCardInput) {
       workTitle: fill("found.work", { child }),
       emptyWork: word("found.emptyWork"),
       cause,
+      causeHasGap: namedGaps.length > 0,
       causeDetail,
     },
     reach: showReach ? {
       title: fill("reach.title", { child }),
       heading: topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
-      steps: roadSteps(path.steps),
+      steps,
       startMarker: fill("reach.startsHere", { child }),
-      // The label sits on the child's own school grade, whatever level was measured.
       schoolGrade: { grade: reportGradeLabel(String(grade)), label: fill("reach.schoolGrade", { child }) },
-      aheadOfSchool: word("reach.aheadOfSchool"),
+      continuation: continuation.map(({ levelName, label }, index) => {
+        const position = ladderPosition(levelName);
+        const relation = position === grade ? "school" : position !== null && position > grade ? "ahead" : null;
+        return {
+          grade: label, relation,
+          annotation: relation === "school" ? fill("reach.schoolGrade", { child })
+            : index === firstAhead ? word("reach.aheadOfSchool") : null,
+        };
+      }),
       goalMarker: word("reach.goal"),
       // The next grade after Grade 12 is Calc, which the school-grade slot never takes: that child gets the plain line.
       afterGoal: difference < 0 && grade < 12
@@ -212,6 +225,13 @@ export function reportCardView(input: ReportCardInput) {
       title: fill("full.title", { child }),
       lead: fill("full.lead", { child }),
       open: fill("full.open", { child }),
+      hide: word("full.close"),
+      prompt: word("full.question"),
+      yourAnswer: fill("full.yourAnswer", { child }),
+      resultLabel: word("full.resultStatus"),
+      answer: word("full.answer"),
+      right: word("full.right"),
+      incorrect: word("full.incorrect"),
       adapts: fill("full.adapts", { child }),
       groups: [
         { id: "facts", title: word("full.facts"), rows: findings.full.filter((row) => row.levelId === null) },

@@ -42,6 +42,12 @@ function testData(): Parameters<typeof reportCardView>[0] & { planning: ReportPl
   };
 }
 
+function renderCard(input: Parameters<typeof reportCardView>[0]): string {
+  const view = reportCardView(input);
+  if (!view) throw new Error("Expected the report card");
+  return renderToStaticMarkup(createElement(PlacementReportCard, { view }));
+}
+
 describe("at-grade report view", () => {
   it.each([
     { grade: 6, subdivision: "BC", label: "Grade 6" },
@@ -237,8 +243,8 @@ describe("at-grade report view", () => {
     const view = reportCardView(input);
     expect(view?.placement.level).toBe("Level 12");
     expect(view?.reach?.steps).toEqual([
-      { name: start.title, grade: "Grade 11", label: "Grade 11 · 2 topics", size: 2 },
-      { name: later12.title, grade: "Grade 12", label: "Grade 12 · 1 topic", size: 1 },
+      { name: start.title, grade: "Grade 11", label: "Grade 11 · 2 topics", size: 2, topicCount: "2 topics" },
+      { name: later12.title, grade: "Grade 12", label: "Grade 12 · 1 topic", size: 1, topicCount: "1 topic" },
     ]);
     expect(view?.reach?.heading).toBe("Sam's road to Calc 1: 3 topics.");
     expect(view?.found.work.map(({ id }) => id)).toEqual([start.code]);
@@ -302,6 +308,53 @@ describe("at-grade report view", () => {
     const input = testData();
     input.attempt.levels = [{ levelId: "six", levelName }];
     expect(reportCardView(input)?.reach?.schoolGrade.grade).toBe("Grade 6");
+  });
+
+  it("labels the same-grade continuation and genuinely higher work using school grade", () => {
+    const input = testData();
+    input.attempt.grade = 7;
+    input.schoolGrade = "Grade 7";
+    input.planning.path.afterGoal = [
+      { levelName: "7", label: "Grade 7", topics: [{ code: "7-1", title: "Integers" }] },
+      { levelName: "8", label: "Grade 8", topics: [{ code: "8-1", title: "Ratios" }] },
+    ];
+    const view = reportCardView(input);
+    expect(view?.reach?.continuation).toEqual([
+      { grade: "Grade 7", relation: "school", annotation: "Sam's school grade" },
+      { grade: "Grade 8", relation: "ahead", annotation: "Ahead of school grade" },
+    ]);
+    if (!view) throw new Error("Expected the report card");
+    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
+    expect(html).toContain('<strong>Grade 7</strong><span>Sam&#x27;s school grade</span>');
+    expect(html).toContain('<strong>Grade 8</strong><span>Ahead of school grade</span>');
+    input.attempt.grade = 6;
+    expect(reportCardView(input)?.reach?.continuation).toMatchObject([
+      { grade: "Grade 7", relation: "ahead", annotation: "Ahead of school grade" },
+      { grade: "Grade 8", relation: "ahead", annotation: null },
+    ]);
+  });
+
+  it("keeps the question, submitted answer and correct answer in the full results", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [{
+      id: "recorded", prompt: "1/2 + 1/3", wrote: "2/5", answer: "5/6", right: false, note: null,
+    }]]]);
+    const html = renderCard(input);
+    expect(html).toContain('<table class="report-v2-result-table" aria-label="Equivalent fractions">');
+    expect(html).toContain("Sam&#x27;s answer</th>");
+    expect(html).toContain('<td>1/2 + 1/3</td><td>2/5</td><td class="report-v2-result-status">Incorrect</td><td>5/6</td>');
+  });
+
+  it("places the named cause below the work rows and keeps the no-gap state neutral", () => {
+    const input = testData();
+    const html = renderCard(input);
+    const callout = html.indexOf('<p class="report-v2-cause" data-evidence="true">');
+    expect(callout).toBeGreaterThan(html.indexOf("What Sam needs to work on"));
+    expect(html.slice(callout)).toContain("<strong>Likely cause:</strong> equivalent fractions.");
+    input.attempt.result.gapTopics = [];
+    const noGapHtml = renderCard(input);
+    expect(noGapHtml).toContain('<p class="report-v2-cause" data-evidence="false">The test checked the skills under');
+    expect(noGapHtml).not.toContain("Likely cause:");
   });
 
   it("sends a Grade 12 child placed behind to the plain road line, with no missing text", () => {

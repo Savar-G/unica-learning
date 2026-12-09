@@ -98,6 +98,14 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   /** The parent gave an email here (UNI-332): once per test, never the address. */
   const emailEntered = (src: "code" | "account") => placementFunnel.emailEntered(attempt.attemptId, channelOf(phone), src);
 
+  const returnToEmail = () => {
+    setEmailAccount(null);
+    setVerified(null);
+    setParentName("");
+    setClaimStep(null);
+    setStep(0);
+  };
+
   const claim = async (fields: ClaimFields, confirmed: ReportAccount, options: SaveOptions = {}) => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -138,11 +146,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
       setClaimStep({ kind: "closed" });
       setError(done.message ?? CLAIM_FAILED);
     } else if (done.error === "session_changed" || done.error === "signed_out" || done.error === "unconfirmed") {
-      setEmailAccount(null);
-      setVerified(null);
-      setParentName("");
-      setClaimStep(null);
-      setStep(0);
+      returnToEmail();
       setError(done.message);
     } else {
       setClaimStep({ kind: "retry", account: confirmed, options, children: previousChildren, full: wasFull });
@@ -165,21 +169,31 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     setSaving(true);
     setError(null);
     setEmailAccount(confirmed);
-    // This read happens only after verification. RLS allows the signed-in parent to read their own row.
+    // This browser check recovers from a stale tab. RLS and the verified claim enforce ownership on the server.
+    const stillSignedIn = async () => {
+      const { data, error } = await browserClient().auth.getSession();
+      if (error && error.status !== 401 && error.code !== "session_not_found" && error.name !== "AuthSessionMissingError") throw error;
+      return data.session?.user.id === confirmed.parentId;
+    };
+    let checked: VerifiedAccount | null = null;
     try {
+      if (!await stillSignedIn()) {
+        returnToEmail();
+        return;
+      }
       const { data, error: readError } = await browserClient().from("parents").select("id").eq("id", confirmed.parentId)
         .abortSignal(AbortSignal.timeout(REQUEST_LIMIT_MS)).maybeSingle();
       if (readError) throw readError;
-      const checked = { account: confirmed, needsName: data === null };
+      checked = { account: confirmed, needsName: data === null };
       setVerified(checked);
-      inFlight.current = false;
-      setSaving(false);
-      if (!checked.needsName) continueWithAccount(checked);
     } catch {
+      if (await stillSignedIn().catch(() => true)) setError(ACCOUNT_READ_FAILED);
+      else returnToEmail();
+    } finally {
       inFlight.current = false;
       setSaving(false);
-      setError(ACCOUNT_READ_FAILED);
     }
+    if (checked && !checked.needsName) continueWithAccount(checked);
   };
 
   if (step === CLAIM_STEP && claimFields) {

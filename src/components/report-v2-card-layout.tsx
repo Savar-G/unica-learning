@@ -1,8 +1,9 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import type { Finding, ReportQuestion } from "@/lib/assessment-v2-report/findings";
 import type { ReportSection } from "@/lib/report-reading";
 import { BRAND } from "@/lib/site";
+import { ReportRoad } from "./report-v2-road";
 import "./report-v2-card.css";
 
 export function ReportCardSection({ id, name, title, tone, children }: {
@@ -18,54 +19,21 @@ export function ReportCardSection({ id, name, title, tone, children }: {
   </section>;
 }
 
-function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView["reach"]>; goal: string | null }) {
-  const sizes = reach.steps.map(({ size }) => `minmax(0,${size}fr)`).join(" ");
-  const style: CSSProperties & { "--report-road-proportions": string } = { "--report-road-proportions": sizes };
-  const grades = new Map<string, number>();
-  for (const { grade, size } of reach.steps) if (grade) grades.set(grade, (grades.get(grade) ?? 0) + size);
-  const after = reach.topics.filter(({ label }) => !grades.has(label)).slice(0, 2);
-  return <div className="report-v2-road" style={style}>
-    <div className="report-v2-road-climb">
-      <div className="report-v2-road-grade-headings" style={{ gridTemplateColumns: [...grades.values()].map((size) => `minmax(0,${size}fr)`).join(" ") }}>
-        {[...grades.keys()].map((grade) => <p key={grade} className="report-v2-road-grade">
-          <strong>{grade}</strong> {grade === reach.schoolGrade.grade && <span>{reach.schoolGrade.label}</span>}
-        </p>)}
-      </div>
-      <span className="report-v2-road-flag" data-end="start">
-        <svg aria-hidden="true" viewBox="0 0 20 30"><path fill="currentColor" d="M0 0h2v30H0zM2 1h16l-4 5 4 5H2z" /></svg>
-        {reach.startMarker}
-      </span>
-      <span className="report-v2-road-flag" data-end="goal">
-        <svg aria-hidden="true" viewBox="0 0 20 30">
-          <path fill="currentColor" d="M18 0h2v30h-2z" /><path fill="white" stroke="currentColor" d="M1 1h17v12H1z" />
-          <path fill="currentColor" d="M1 1h4v4H1zM9 1h4v4H9zM5 5h4v4H5zM13 5h5v4h-5zM1 9h4v4H1zM9 9h4v4H9z" />
-        </svg>
-        {reach.goalMarker}{goal && <> · {goal}</>}
-      </span>
-      <ol className="report-v2-track">
-        {reach.steps.map(({ name, label, grade }, index) => <li key={index}>
-          <span className="report-v2-road-point" aria-hidden="true">{index + 1}</span>
-          {grade && grade !== reach.steps[index - 1]?.grade && <p className="report-v2-road-grade report-v2-road-grade-mobile">
-            <strong>{grade}</strong> {grade === reach.schoolGrade.grade && <span>{reach.schoolGrade.label}</span>}
-          </p>}
-          <div><strong>{name}</strong><span>{label}</span></div>
-        </li>)}
-      </ol>
-    </div>
-    <div className="report-v2-road-ahead">
-      {after.map(({ label }, index) => <p key={label} className="report-v2-road-grade">
-        <strong>{label}</strong> {index === 0 && <span>{reach.aheadOfSchool}</span>}
-      </p>)}
-      <p>{reach.afterGoal}</p>
-    </div>
-  </div>;
-}
-
 export function ReportRoadTopics({ reach }: { reach: NonNullable<ReportCardView["reach"]> }) {
   return <>{reach.topics.map(({ label, topics }) => <div key={label}>
     <h4>{label}</h4>
     <ul>{topics.map(({ code, title }) => <li key={code}>{title}</li>)}</ul>
   </div>)}{reach.nextLevel && <p>{reach.nextLevel}</p>}</>;
+}
+
+function Cause({ found }: { found: ReportCardView["found"] }) {
+  if (!found.cause && !found.causeDetail) return null;
+  const split = found.causeHasGap ? (found.cause?.indexOf(":") ?? -1) + 1 : 0;
+  return <p className="report-v2-cause" data-evidence={found.causeHasGap}>
+    {split > 0 && <strong>{found.cause?.slice(0, split)}</strong>}
+    {found.cause?.slice(split)}
+    {found.causeDetail && <span>{found.causeDetail}</span>}
+  </p>;
 }
 
 function Questions({ questions, copy }: { questions: ReportQuestion[]; copy: ReportCardView["question"] }) {
@@ -97,11 +65,21 @@ function FindingRow({ row, copy, examples }: { row: Finding; copy: ReportCardVie
   </li>;
 }
 
-function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["question"] }) {
+function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["full"] }) {
   return <ul className="report-v2-results">{rows.map((row) => <li key={row.id}>
-    <h4>{row.title}</h4>
-    <p>{row.caption}</p>
-    <Questions questions={row.questions} copy={copy} />
+    <div className="report-v2-result-heading"><h4>{row.title}</h4><p>{row.caption}</p></div>
+    <table className="report-v2-result-table" aria-label={row.title}>
+      <colgroup><col /><col /><col className="report-v2-result-status-col" /><col /></colgroup>
+      <thead><tr>
+        <th scope="col">{copy.prompt}</th><th scope="col">{copy.yourAnswer}</th>
+        <th scope="col"><span className="sr-only">{copy.resultLabel}</span></th><th scope="col">{copy.answer}</th>
+      </tr></thead>
+      <tbody>{row.questions.map((question) => <tr key={question.id} data-right={question.right}>
+        <td>{question.prompt}{question.note && <small>{question.note}</small>}</td><td>{question.wrote || "—"}</td>
+        <td className="report-v2-result-status">{question.right ? copy.right : copy.incorrect}</td>
+        <td>{!question.right && question.answer}</td>
+      </tr>)}</tbody>
+    </table>
   </li>)}</ul>;
 }
 
@@ -172,10 +150,7 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
           {found.work.length > 0
             ? <ul className="report-v2-findings">{found.work.map((row) => <FindingRow key={row.id} row={row} copy={question} examples />)}</ul>
             : <p>{found.emptyWork}</p>}
-          {(found.cause || found.causeDetail) && <div className="report-v2-cause">
-            {found.cause && <p>{found.cause}</p>}
-            {found.causeDetail && <p>{found.causeDetail}</p>}
-          </div>}
+          <Cause found={found} />
         </div>
       </div>
     </ReportCardSection>
@@ -187,23 +162,26 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
       {reach.topics.length > 0 && <details className="report-v2-screen-topics" data-report-open="every-topic">
         <summary>{reach.seeEvery}</summary>
         <ReportRoadTopics reach={reach} />
+        {roadLink}
       </details>}
-      {roadLink}
+      {reach.topics.length === 0 && roadLink}
     </ReportCardSection>}
     {afterRoad}
     <ReportCardSection id="report-v2-full" name="full" title={full.title} tone="quiet">
-      <p>{full.lead}</p>
-      <details data-report-open="full-results" data-report-print-expand>
-        <summary>{full.open}</summary>
-        <p>{full.adapts}</p>
-        {full.groups.map(({ id, title, rows }) => <div key={id}>
+      <details className="report-v2-full" data-report-open="full-results" data-report-print-expand>
+        <summary>
+          <span>{full.lead}</span>
+          <span className="report-v2-full-trigger"><span>{full.open}</span><span>{full.hide}</span></span>
+        </summary>
+        <p className="report-v2-full-note">{full.adapts}</p>
+        {full.groups.map(({ id, title, rows }) => <div key={id} className="report-v2-result-group">
           <h3>{title}</h3>
-          <ResultRows rows={rows} copy={question} />
+          <ResultRows rows={rows} copy={full} />
         </div>)}
-        {full.laterGroups.map(({ id, title, rows }) => <div key={id}>
+        {full.laterGroups.map(({ id, title, rows }) => <div key={id} className="report-v2-result-group">
           <h3>{title}</h3>
-          <p>{full.laterNote}</p>
-          <ResultRows rows={rows} copy={question} />
+          <p className="report-v2-full-note">{full.laterNote}</p>
+          <ResultRows rows={rows} copy={full} />
         </div>)}
       </details>
     </ReportCardSection>
