@@ -55,7 +55,9 @@ it("joins once with the current report and displays confirmation outside the gra
   });
   expect(button().disabled).toBe(true);
   expect(status().textContent).toBe("");
+  expect(status().querySelector("svg")).toBeNull();
   await act(async () => pending.resolve(Response.json({ ok: true, state: "joined" })));
+  expect(status().querySelector('h3 svg[aria-hidden="true"]')).not.toBeNull();
   expect(host.querySelector("section")?.contains(status())).toBe(false);
   expect(status().querySelector("h3")?.textContent).toBe("You’re on the waitlist.");
   expect(status().querySelector("p")?.textContent).toBe("We’ll email you when workbooks are available for Sam.");

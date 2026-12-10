@@ -126,7 +126,8 @@
   border-radius: 10px;
   background: var(--soft);
 }
-.report-v2-plan-feedback h3 { font-size: 1rem; font-weight: 500; }
+.report-v2-plan-feedback h3 { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: 500; }
+.report-v2-plan-feedback h3 > svg { flex: none; color: var(--report-strength-ink); }
 .report-v2-card .report-v2-plan-feedback p { margin: 4px 0 0; }
 .report-v2-action {
   display: inline-flex;

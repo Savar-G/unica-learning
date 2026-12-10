@@ -63,7 +63,16 @@ export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTit
       </div>
     </ReportCardSection>
     <div ref={confirmation} tabIndex={-1} role="status" className={joined ? "report-v2-plan-feedback" : "sr-only"}>
-      {joined && <><h3>{joinedTitle}</h3><p>{joinedMessage}</p></>}
+      {joined && <>
+        <h3>
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <circle cx="10" cy="10" r="8" />
+            <path d="m6.5 10 2.3 2.3 4.7-4.7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {joinedTitle}
+        </h3>
+        <p>{joinedMessage}</p>
+      </>}
     </div>
     {result === "error" && <p role="alert" className="report-v2-plan-feedback">We couldn’t add you to the waitlist. Select Start Plan to try again.</p>}
   </>;
