@@ -1,5 +1,6 @@
 import { PRINT_RULES, type BookItem, type Ink, type Rect, type Region } from "../contract";
-import { numeratorReach, REWRITE_BOX, REWRITE_GAP, rewriteTerms, type RewriteStyle } from "../layout/fraction-rewrite-place";
+import { numeratorReach, REWRITE_BOX, REWRITE_EQUALS_OFFSET, REWRITE_GAP, rewriteTerms, type RewriteStyle } from "../layout/fraction-rewrite-place";
+import { WORKSHEET_EQUALS_BOX_GAP, worksheetMathWidth } from "../layout/worksheet-math-ink";
 import { PRINTED_ROLES, tokenRole } from "../type-roles";
 import { bottom, near, right } from "./rects";
 
@@ -25,8 +26,9 @@ export function readStackedRewrites(ink: readonly Ink[], answers: readonly Rect[
     const targetTop = bottom(numeratorReach(answer, "stack"));
     if (!near(rule.rect.h, PRINT_RULES.line.height) || !near(middle(rule.rect), level) ||
         !near(center(numerator.rect), center(rule.rect)) || !near(center(denominator.rect), center(rule.rect)) ||
-        !near(right(rule.rect) + REWRITE_GAP, equals.rect.x) || bottom(numerator.rect) > rule.rect.y ||
-        !near(denominator.rect.y, targetTop) || !near(right(equals.rect) + REWRITE_GAP, answer.x) ||
+        !near(right(rule.rect) + REWRITE_EQUALS_OFFSET, equals.rect.x) || bottom(numerator.rect) > rule.rect.y ||
+        !near(denominator.rect.y, targetTop) || !near(equals.rect.w, worksheetMathWidth("=")) ||
+        !near(right(equals.rect) + WORKSHEET_EQUALS_BOX_GAP, answer.x) ||
         !near(middle(equals.rect), level) || !near(center(target.rect), center(answer)) || !near(target.rect.y, targetTop)) return null;
     rows.push(`${numerator.text}/${denominator.text}=□/${target.text}`);
   }
@@ -37,7 +39,8 @@ function slashRow(ink: readonly Ink[], answer: Rect): string | null {
   const [source, equals, slash, target] = ink;
   if (ink.length !== 4 || !isText(source) || !isText(equals) || equals.text !== "=" ||
       !isText(slash) || slash.text !== "/" || !isText(target)) return null;
-  if (!near(right(source.rect) + REWRITE_GAP, equals.rect.x) || !near(right(equals.rect) + REWRITE_GAP, answer.x) ||
+  if (!near(right(source.rect) + REWRITE_EQUALS_OFFSET, equals.rect.x) || !near(equals.rect.w, worksheetMathWidth("=")) ||
+      !near(right(equals.rect) + WORKSHEET_EQUALS_BOX_GAP, answer.x) ||
       !near(right(answer) + REWRITE_GAP, slash.rect.x) || !near(right(slash.rect), target.rect.x) ||
       ![source, equals, slash, target].every(({ rect }) => near(middle(rect), middle(answer)))) return null;
   return `${source.text}=□/${target.text}`;

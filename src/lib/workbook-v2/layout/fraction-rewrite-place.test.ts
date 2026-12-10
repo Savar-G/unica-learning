@@ -31,6 +31,11 @@ describe("numerator-only rewrite worksheets", () => {
         expect(boxes[1].rect.x).toBeGreaterThan(boxes[0].rect.x + boxes[0].rect.w);
       }
       const question = regions.find((r) => r.role === "question")!;
+      const equals = question.ink.filter((ink) => ink.kind === "text" && ink.text === "=");
+      expect(equals).toHaveLength(boxes.length);
+      for (const [i, mark] of equals.entries()) {
+        expect(boxes[i].rect.x - mark.rect.x - mark.rect.w).toBeCloseTo(3.18);
+      }
       if (style !== "slash") {
         expect(question.ink.filter((ink) => ink.kind === "fill")).toHaveLength(boxes.length);
         const changed = regions.map((r) => r.role !== "question" ? r : { ...r, ink: r.ink.map((ink, i) => i === 4 ? { ...ink, rect: { ...ink.rect, x: ink.rect.x + 8 } } : ink) });

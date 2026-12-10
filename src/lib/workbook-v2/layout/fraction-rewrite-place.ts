@@ -3,6 +3,7 @@ import { PRINTED_ROLES, tokenRole } from "../type-roles";
 import { frame } from "./page-frame";
 import { roleTextWidth } from "./text-width";
 import type { AnswerArea, PageTemplate, PlaceFrame } from "./template-types";
+import { WORKSHEET_EQUALS_BOX_GAP, worksheetMathWidth } from "./worksheet-math-ink";
 
 export const REWRITE_TEMPLATES = {
   "fraction-rewrite-singles-2x6": "slash",
@@ -14,6 +15,9 @@ export type RewriteStyle = (typeof REWRITE_TEMPLATES)[keyof typeof REWRITE_TEMPL
 export const rewriteStyle = (id: string): RewriteStyle | undefined => Object.hasOwn(REWRITE_TEMPLATES, id) ? REWRITE_TEMPLATES[id as keyof typeof REWRITE_TEMPLATES] : undefined;
 export const REWRITE_BOX = { w: 42, h: 34 };
 export const REWRITE_GAP = 4;
+// Keep the existing box edge while using the real advance of the equals sign.
+export const REWRITE_EQUALS_OFFSET = 2 * REWRITE_GAP - WORKSHEET_EQUALS_BOX_GAP
+  + roleTextWidth("=", PRINTED_ROLES.tokens) - worksheetMathWidth("=");
 const BELOW_BOX = 2;
 const SUBROW = 74;
 const TEXT_HEIGHT = PRINT_RULES.textHeight;
@@ -67,8 +71,8 @@ function drawTerm(term: Term, style: RewriteStyle, x: number, y: number, compact
   const slashPrompt = `${term.numerator}/${term.denominator}`;
   const sourceWidth = stacked ? Math.max(roleTextWidth(term.numerator, tokenRole(term.numerator)), roleTextWidth(term.denominator, tokenRole(term.denominator))) + 4
     : roleTextWidth(slashPrompt, tokenRole(slashPrompt));
-  const equals = print("=", x + sourceWidth + REWRITE_GAP, lineTop);
-  const answer = rect(right(equals.rect) + REWRITE_GAP, boxTop, REWRITE_BOX.w, REWRITE_BOX.h);
+  const equals = print("=", x + sourceWidth + REWRITE_EQUALS_OFFSET, lineTop, worksheetMathWidth("="));
+  const answer = rect(right(equals.rect) + WORKSHEET_EQUALS_BOX_GAP, boxTop, REWRITE_BOX.w, REWRITE_BOX.h);
   const reach = numeratorReach(answer, style);
   const source: Ink[] = stacked ? [
     print(term.numerator, x, axis - height - 2, sourceWidth, "center"),
