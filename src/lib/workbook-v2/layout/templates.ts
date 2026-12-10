@@ -5,7 +5,7 @@
 import { PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
-import { bookMathRows } from "./book-math-layout";
+import { bookMathLayouts } from "./book-math-layout";
 import { divisionReview } from "./division-review";
 import { deepFrozen } from "./copies";
 import { fractionPlaces } from "./fraction-places";
@@ -583,13 +583,7 @@ export const LEVEL_3_LAYOUTS: readonly string[] = [
   "brackets-2x6", "brackets-2x4", "brackets-2x3", "brackets-1x4", "brackets-1x3", "figures-1x4", "stories-1x3",
   ...LEVEL_3_EXAMPLES.map((t) => t.id),
 ];
-
-const WITH_EXAMPLES = [
-  ...BASE, ...rewriteLayouts,
-  bookMathRows("book-facts-2x8", 2, TWO.pitch, endBlankPlace),
-  bookMathRows("book-lcm-1x8", 1, TWO.pitch, endBlankPlace),
-  ...LEVEL_3_EXAMPLES,
-];
+const WITH_EXAMPLES = [...BASE, ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),

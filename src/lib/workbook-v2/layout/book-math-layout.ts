@@ -7,7 +7,7 @@ const AREA_CHARACTERS = Math.floor((72 - PRINT_RULES.answer.extra) / PRINT_RULES
 
 type EndBlankPlace = (layout: EndBlankLayout, x: number, y: number) => TokenPlace;
 
-export function bookMathRows(id: string, columns: 1 | 2, columnPitch: number, endBlankPlace: EndBlankPlace): PageTemplate<TokenPlace> {
+function bookMathRows(id: string, columns: 1 | 2, columnPitch: number, endBlankPlace: EndBlankPlace): PageTemplate<TokenPlace> {
   const rows = 8, top = 98, pitch = (ROWS_BOTTOM - top) / rows;
   const layout: EndBlankLayout = {
     columns, texts: columns === 2 ? [33, 13, 36, 13] : [104, 13],
@@ -23,4 +23,11 @@ export function bookMathRows(id: string, columns: 1 | 2, columnPitch: number, en
     holds: { "places in its line": columns === 2 ? 5 : 3, "characters in a number": columns === 2 ? 9 : 13, "characters in an answer": AREA_CHARACTERS },
     sides: { front: side("front"), back: side("back") },
   };
+}
+
+export function bookMathLayouts(columnPitch: number, endBlankPlace: EndBlankPlace): readonly PageTemplate<TokenPlace>[] {
+  return [
+    bookMathRows("book-facts-2x8", 2, columnPitch, endBlankPlace),
+    bookMathRows("book-lcm-1x8", 1, columnPitch, endBlankPlace),
+  ];
 }
