@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
-import { GOAL_QUESTIONS, type ChildGoals, type GoalKey } from "@/lib/child-goals";
+import { GOAL_QUESTIONS, type ChildGoals } from "@/lib/child-goals";
 import { COUNTRY_LABELS, REGION_SUBDIVISIONS } from "@/lib/assessment-v2-attempt/regions";
 import { reportPathOf, reportReadyPath, REQUEST_LIMIT_MS, saveReport, type AttemptRef, type ClaimFields, type ReportAccount, type ReportChildSelection } from "@/lib/assessment-v2-attempt/test-client";
 import { goalOptionLabel, goalQuestionText, parentEyebrow } from "@/lib/assessment-v2-attempt/test-screen";
@@ -30,8 +30,6 @@ type ClaimStep =
 type VerifiedAccount = { account: ReportAccount; needsName: boolean };
 type SaveOptions = { parentName?: string; child?: ReportChildSelection };
 
-type Draft = { [K in GoalKey]: ChildGoals[K] | null };
-const NO_GOALS: Draft = { goal: null, feeling: null, help: null };
 const CLAIM_STEP = GOAL_QUESTIONS.length + 2;
 
 /** The region select's words for each country. */
@@ -69,7 +67,7 @@ export function preselectedChild(choices: ClaimChildChoice[], firstName: string)
 
 /**
  * The End screen and the parent's steps. `name`: the first name this device keeps (undefined while the server renders,
- * so the card waits for it). The region comes before the three goal questions.
+ * so the card waits for it). The region comes before the main goal.
  */
 export function ParentFinish({ attempt, name, account = null, phone = false }: { attempt: AttemptRef | null; name: string | null | undefined; account?: ReportAccount | null; phone?: boolean }) {
   const router = useRouter();
@@ -79,7 +77,6 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   const [typedName, setTypedName] = useState("");
   const [country, setCountry] = useState<RegionCountry>("CA");
   const [subdivision, setSubdivision] = useState("");
-  const [goals, setGoals] = useState<Draft>(NO_GOALS);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -266,7 +263,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
           ) : (
             <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount requireValidEmail onVerified={(confirmed) => void checkAccount(confirmed)}
               focusOnShow={false} onCodeRequested={() => emailEntered("code")}
-              intro="Enter your email. We will send you a code. Then answer four questions to see the report." />
+              intro="Enter your email. We will send you a code. Then answer two questions to see the report." />
           )}
         </section>
       </EndScreen>
@@ -301,23 +298,14 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     );
   }
 
-  const index = step - 2;
-  const question = GOAL_QUESTIONS[index];
-  const last = index === GOAL_QUESTIONS.length - 1;
-  const pick = (value: string) => {
-    if (inFlight.current) return;
-    const next = { ...goals, [question.key]: value } as Draft;
-    setGoals(next);
-    if (!last) return setStep(step + 1);
-    const { goal, feeling, help } = next;
-    if (goal && feeling && help && verified) {
-      const fields = { firstName: childName, region: { country, subdivision }, goals: { goal, feeling, help } };
-      setClaimFields(fields);
-      setStep(step + 1);
-      void claim(fields, verified.account, verified.needsName ? { parentName: parentName.trim() } : {});
-    }
+  const [question] = GOAL_QUESTIONS;
+  const pick = (goal: ChildGoals["goal"]) => {
+    if (inFlight.current || !verified) return;
+    const fields = { firstName: childName, region: { country, subdivision }, goals: { goal } };
+    setClaimFields(fields);
+    setStep(CLAIM_STEP);
+    void claim(fields, verified.account, verified.needsName ? { parentName: parentName.trim() } : {});
   };
-  const chosen = goals[question.key];
   return (
     <>
       <DeskTop right={back} />
@@ -327,7 +315,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
           <h1 id={`${id}-q`} className="pv2-ask-h" tabIndex={-1} ref={focusOnShow}>{goalQuestionText(question.question, childName)}</h1>
           <div className="pv2-cards" role="group" aria-labelledby={`${id}-q`}>
             {question.options.map((o) => (
-              <button key={o.id} type="button" aria-pressed={chosen === o.id} disabled={saving} onClick={() => pick(o.id)}>{goalOptionLabel(o)}</button>
+              <button key={o.id} type="button" aria-pressed={claimFields?.goals.goal === o.id} disabled={saving} onClick={() => pick(o.id)}>{goalOptionLabel(o)}</button>
             ))}
           </div>
         </div>

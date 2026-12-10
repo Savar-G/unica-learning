@@ -1626,10 +1626,8 @@ describe("the parent after the test (UNI-345)", () => {
     await choose("BC");
     await click("Next →");
   }
-  const answerGoals = async (...labels: string[]) => { for (const label of labels) await click(label); };
-
-  const goalAnswers = () => answerGoals("Catch up to grade level", "Finds it hard", "Only school");
-  const profile = { firstName: "Asha", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up", feeling: "finds_hard", help: "school_only" } };
+  const goalAnswers = () => click("Catch up to grade level");
+  const profile = { firstName: "Asha", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up" } };
   const account = { accountId: ID, accountEmail: "parent@example.com" };
 
   it("asks where to send the report and verifies the email code on the End screen card first (P1)", async () => {
@@ -1929,9 +1927,8 @@ describe("the parent after the test (UNI-345)", () => {
     await finishTest();
     await toGoals();
     claims.push(hang);
-    await answerGoals("Catch up to grade level", "Finds it hard");
-    const last = button("Only school");
-    await act(async () => { last.click(); last.click(); });
+    const goalOption = button("Catch up to grade level");
+    await act(async () => { goalOption.click(); goalOption.click(); });
     expect(claimCalls()).toHaveLength(1);
     expect(nav.push).not.toHaveBeenCalled();
     await act(async () => vi.advanceTimersByTimeAsync(45_000));
@@ -1972,7 +1969,7 @@ describe("the parent after the test (UNI-345)", () => {
   it("asks the region with Canada or the United States, and allows Next only with a province or state (P4)", async () => {
     await finishTest();
     await signIn();
-    expect(eyebrow()).toBe("For parents · Question 1 of 4");
+    expect(eyebrow()).toBe("For parents · Question 1 of 2");
     expect(heading()).toBe("Where do you live?");
     expect(document.activeElement).toBe(host.querySelector(".pv2-ask-h"));
     expect(button("Canada").getAttribute("aria-pressed")).toBe("true");
@@ -1988,35 +1985,21 @@ describe("the parent after the test (UNI-345)", () => {
     expect(button("Next →").disabled).toBe(true);
     await choose("WA");
     await click("Next →");
-    expect(eyebrow()).toBe("For parents · Question 2 of 4");
+    expect(eyebrow()).toBe("For parents · Question 2 of 2");
   });
 
-  it("asks each goal question on its own screen with full-width answer cards, counting the region step (P5)", async () => {
+  it("asks only the main goal after the region, with the original options", async () => {
     await finishTest();
     await toGoals();
-    const seen: [string | undefined, string | undefined, string[]][] = [];
-    for (const pick of ["Get ready for the next grade", "Enjoys it", "Only school"]) {
-      seen.push([eyebrow(), heading(), [...host.querySelectorAll(".pv2-cards button")].map((b) => b.textContent ?? "")]);
-      await click(pick);
-    }
-    expect(seen.map(([e, h]) => [e, h])).toEqual([
-      ["For parents · Question 2 of 4", "What is your main goal for Asha in math?"],
-      ["For parents · Question 3 of 4", "How does Asha feel about math right now?"],
-      ["For parents · Question 4 of 4", "What math help does Asha get now, other than school?"],
-    ]);
-    expect(seen.map(([, , cards]) => cards)).toEqual(GOAL_QUESTIONS.map((q) => q.options.map(goalOptionLabel)));
-    expect(seen.flatMap(([, , cards]) => cards).join(" ")).not.toMatch(/tutor/i);
-  });
-
-  it("goes back a step without losing an answer", async () => {
-    await finishTest();
-    await toGoals();
-    await click("Catch up to grade level");
-    await click("← Back");
-    expect(eyebrow()).toBe("For parents · Question 2 of 4");
-    expect(button("Catch up to grade level").getAttribute("aria-pressed")).toBe("true");
+    expect(eyebrow()).toBe("For parents · Question 2 of 2");
+    expect(heading()).toBe("What is your main goal for Asha in math?");
+    expect([...host.querySelectorAll(".pv2-cards button")].map((b) => b.textContent)).toEqual(GOAL_QUESTIONS[0].options.map(goalOptionLabel));
     await click("← Back");
     expect(select().value).toBe("BC");
+    await click("Next →");
+    await click("Get ready for the next grade");
+    expect(claimCalls()[0].body).toMatchObject({ goals: { goal: "next_grade" } });
+    expect(nav.push).toHaveBeenCalledTimes(1);
   });
 
   // D11: a signed-in parent's own attempt already belongs to the child, so there is no card and no claim.
@@ -2115,7 +2098,7 @@ describe("the launch funnel (UNI-332)", () => {
     await click(/^Sign in/);
     await choose("BC");
     await click("Next →");
-    for (const label of ["Catch up to grade level", "Finds it hard", "Only school"]) await click(label);
+    await click("Catch up to grade level");
     expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
     expect(funnel().map(([event]) => event)).toEqual([
       "placement_test_started", "placement_test_finished", "placement_questions_asked", "placement_early_sign", "placement_email_entered",

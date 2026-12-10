@@ -137,6 +137,23 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
   const attempt = async (id: string) => env.store.readAttempt(id);
   const goodBody = { firstName: "Maya", region: BC, goals: GOALS };
 
+  it("makes a goal-only child and keeps omitted legacy answers on an existing child", async () => {
+    const first = env.seed({ grade: 7 });
+    const created = await claim(first.id, first.token, { ...goodBody, goals: { goal: "catch_up" } });
+    if (!created.ok) throw new Error(created.message);
+    expect(env.children().find((child) => child.id === created.childId)).toMatchObject({
+      learning_goal: "catch_up", math_feeling: null, math_help: null,
+    });
+    const legacy = env.seed({ grade: 7 });
+    expect(await claim(legacy.id, legacy.token, { existingChildId: created.childId, region: BC, goals: GOALS })).toMatchObject({ ok: true });
+    const next = env.seed({ grade: 7 });
+    const goalOnly = { existingChildId: created.childId, region: BC, goals: { goal: "next_grade" } };
+    expect(await claim(next.id, next.token, goalOnly)).toMatchObject({ ok: true });
+    expect(await claim(next.id, next.token, goalOnly)).toMatchObject({ ok: true, alreadyClaimed: true });
+    expect(env.children()).toHaveLength(1);
+    expect(env.children()[0]).toMatchObject({ learning_goal: "next_grade", math_feeling: "okay", math_help: "parent" });
+  });
+
   it.each([
     { region: { country: "ca", subdivision: "bc" }, saved: { country: "CA", subdivision: "BC", province: "BC" } },
     { region: { country: "CA", subdivision: "NS" }, saved: { country: "CA", subdivision: "NS", province: "other" } },
@@ -356,7 +373,7 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     { name: "grade 13", seed: { grade: 13 }, code: "bad_request", status: 400 },
     { name: "unknown region", body: { ...goodBody, region: { country: "CA", subdivision: "TX" } }, code: "bad_request", status: 400 },
     { name: "no region", body: { firstName: "Maya", goals: GOALS }, code: "bad_request", status: 400 },
-    { name: "a missing goal", body: { ...goodBody, goals: { goal: "catch_up", feeling: "okay" } }, code: "bad_request", status: 400 },
+    { name: "a missing goal", body: { ...goodBody, goals: { feeling: "okay" } }, code: "bad_request", status: 400 },
     { name: "an unknown goal", body: { ...goodBody, goals: { ...GOALS, goal: "keep_up" } }, code: "bad_request", status: 400 },
     { name: "an empty name", body: { ...goodBody, firstName: "   " }, code: "bad_request", status: 400 },
     { name: "a 41-character name", body: { ...goodBody, firstName: "a".repeat(41) }, code: "bad_request", status: 400 },

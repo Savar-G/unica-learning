@@ -134,7 +134,7 @@ export const reportPathOf = (attemptId: string): string => `/account/report/${at
  */
 export const reportReadyPath = (attemptId: string): string => `${reportPathOf(attemptId)}?ready=1`;
 
-/** What the parent gives after the test (UNI-345): a first name for a new child, the region and the three goal answers. */
+/** What the parent gives after the test (UNI-345): a first name for a new child, the region and the main goal. */
 export interface ClaimFields { firstName: string; region: Region; goals: ChildGoals }
 export interface ClaimReply { attemptId: string; childId: string; alreadyClaimed: boolean; reportOnly: boolean; reportPath: string }
 

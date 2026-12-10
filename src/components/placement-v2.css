@@ -227,6 +227,44 @@
 }
 .pv2-frac .pv2-box { min-width: 112px; height: 84px; --pv2-font: 48px; }
 .pv2-rem .pv2-box, .pv2-mixed .pv2-box { --pv2-room: calc(50vw - 100px); }
+.pv2-arithmetic { max-width: 100%; }
+.pv2-arithmetic > .pv2-answer { margin-top: 0; }
+.pv2-division-line {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: clamp(8px, 2vw, 20px);
+}
+.pv2-division-line > .pv2-question { white-space: nowrap; font-size: clamp(24px, 7vw, 64px); }
+.pv2-division-bracket {
+  display: grid; grid-template-columns: repeat(4, auto); align-items: start; gap: 8px clamp(6px, 1vw, 12px);
+}
+.pv2-bracket-notation {
+  display: grid; grid-column: 1 / 3; grid-row: 2; grid-template-columns: subgrid; align-items: baseline; max-width: none;
+}
+.pv2-divisor { justify-self: end; }
+.pv2-dividend {
+  border-block-start: 2px solid currentColor; border-inline-start: 2px solid currentColor;
+  border-start-start-radius: 6px; padding-inline: 0.15em; text-align: end;
+}
+.pv2-division-bracket > .pv2-answer {
+  display: grid; grid-column: 2 / -1; grid-row: 1; grid-template-columns: subgrid;
+}
+.pv2-division-bracket .pv2-rem {
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: inherit;
+}
+.pv2-division-bracket :is(.pv2-one, .pv2-rem > .pv2-box:first-child) { justify-self: end; }
+.pv2-division-bracket .pv2-one .pv2-box, .pv2-division-bracket .pv2-rem > .pv2-box {
+  --pv2-entry-width: clamp(84px, 11vw, 132px);
+  --pv2-room: calc(var(--pv2-entry-width) - 28px);
+  inline-size: var(--pv2-entry-width); min-inline-size: 0; padding-inline: 10px;
+}
+.pv2-division-bracket .pv2-rem > .pv2-box:last-child { --pv2-entry-width: clamp(54px, 7vw, 84px); }
+.pv2-multiplication-column { display: grid; justify-items: center; gap: 12px; }
+.pv2-column {
+  display: grid; grid-template-columns: auto auto; justify-items: end; column-gap: 0.25em;
+  border-block-end: 2px solid currentColor; padding-inline: 0.14em;
+}
+.pv2-column-top { grid-column: 2; }
+.pv2-column-sign { grid-column: 1; }
+.pv2-column-bottom { grid-column: 2; }
 .pv2-box.is-on { border: 3px solid var(--sky); box-shadow: 0 0 0 5px rgba(91, 141, 239, 0.14); }
 .pv2-box:focus-visible { outline-offset: 5px; }
 .pv2-caret { display: inline-block; width: 2px; height: 0.82em; margin-left: 3px; background: var(--sky); animation: pv2-blink 1.05s steps(1) infinite; }

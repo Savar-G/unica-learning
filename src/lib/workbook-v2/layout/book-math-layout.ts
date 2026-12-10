@@ -1,0 +1,33 @@
+import { CONTENT_WIDTH, PRINT_RULES, contentLeft, type Side } from "../contract";
+import { ROWS_BOTTOM } from "./beside-frame";
+import { frame } from "./page-frame";
+import type { EndBlankLayout, PageTemplate, TokenPlace } from "./template-types";
+
+const AREA_CHARACTERS = Math.floor((72 - PRINT_RULES.answer.extra) / PRINT_RULES.answer.perCharacter);
+
+type EndBlankPlace = (layout: EndBlankLayout, x: number, y: number) => TokenPlace;
+
+function bookMathRows(id: string, columns: 1 | 2, columnPitch: number, endBlankPlace: EndBlankPlace): PageTemplate<TokenPlace> {
+  const rows = 8, top = 98, pitch = (ROWS_BOTTOM - top) / rows;
+  const layout: EndBlankLayout = {
+    columns, texts: columns === 2 ? [33, 13, 36, 13] : [104, 13],
+    gap: 0, width: columns === 2 ? columnPitch - 3 : CONTENT_WIDTH,
+    rows: { top, pitch, count: rows },
+    area: { x: columns === 2 ? 130 : 160, w: 72, h: 40 }, run: "book",
+  };
+  const side = (side: Side) => ({ frame: frame(side), places: Array.from({ length: rows * columns }, (_, i) =>
+    endBlankPlace(layout, contentLeft(side) + (i % columns) * (columnPitch - 3), top + Math.floor(i / columns) * pitch)),
+  });
+  return {
+    id, faces: ["equation"],
+    holds: { "places in its line": columns === 2 ? 5 : 3, "characters in a number": columns === 2 ? 9 : 13, "characters in an answer": AREA_CHARACTERS },
+    sides: { front: side("front"), back: side("back") },
+  };
+}
+
+export function bookMathLayouts(columnPitch: number, endBlankPlace: EndBlankPlace): readonly PageTemplate<TokenPlace>[] {
+  return [
+    bookMathRows("book-facts-2x8", 2, columnPitch, endBlankPlace),
+    bookMathRows("book-lcm-1x8", 1, columnPitch, endBlankPlace),
+  ];
+}
