@@ -12,6 +12,7 @@ import { pageMetadata } from "@/lib/metadata";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 import { goalsPath } from "@/lib/child-goals";
 import { childNeedsGoals } from "@/lib/child-goals-server";
+import { assessmentStartsPaused } from "@/lib/signup-pause-server";
 import { TakeTest } from "@/components/test";
 
 export const metadata = pageMetadata({
@@ -48,7 +49,7 @@ export default async function TestPage(props: PageProps<"/account/test/[childId]
   ]);
   if (!child) notFound();
   // D-325: a child with no test yet starts only after the parent's goals, then comes back here.
-  if (await childNeedsGoals(db, parent, child.id)) redirect(goalsPath(`/account/test/${child.id}`, child.id));
+  if (!assessmentStartsPaused() && await childNeedsGoals(db, parent, child.id)) redirect(goalsPath(`/account/test/${child.id}`, child.id));
   // UNI-333 (D-352): the child's own v2 attempt comes first (an open one resumes at /start/resume, a test completed in the
   // last 30 days opens its report), and once ASSESSMENT_V2_ENABLED is exactly `on`, a new test for a child in Grades 3 to
   // 12 is the v2 test, started here. An open v1 test still continues and finishes below, on v1. When the child's tests

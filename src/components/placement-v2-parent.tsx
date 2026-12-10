@@ -4,8 +4,8 @@
 // report on this device. The preview request carries no name; the device adds the first name it keeps (D-348).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
-import { GOAL_QUESTIONS, type ChildGoals, type GoalKey } from "@/lib/child-goals";
+import { useId, useRef, useState } from "react";
+import { GOAL_QUESTIONS, type ChildGoals } from "@/lib/child-goals";
 import { COUNTRY_LABELS, REGION_SUBDIVISIONS } from "@/lib/assessment-v2-attempt/regions";
 import { previewReport, reportPathOf, reportReadyPath, saveReport, type AttemptRef, type ClaimFields, type ReportAccount, type ReportChildSelection } from "@/lib/assessment-v2-attempt/test-client";
 import { v2ReportView, type V2ReportView } from "@/lib/assessment-v2-report/view";
@@ -33,9 +33,6 @@ type SaveStep =
   | { kind: "family-only" };
 
 type SaveOptions = { parentName?: string; child?: ReportChildSelection };
-
-type Draft = { [K in GoalKey]: ChildGoals[K] | null };
-const NO_GOALS: Draft = { goal: null, feeling: null, help: null };
 
 /** The region select's words for each country. */
 const REGION_WORD: Readonly<Record<RegionCountry, string>> = { CA: "Province or territory", US: "State" };
@@ -72,7 +69,7 @@ export function preselectedChild(choices: ClaimChildChoice[], firstName: string)
 
 /**
  * The End screen and the parent's steps. `name`: the first name this device keeps (undefined while the server renders,
- * so the card waits for it). The region comes before the three goal questions.
+ * so the card waits for it). The region comes before the main goal.
  */
 export function ParentFinish({ attempt, name, account = null, phone = false }: { attempt: AttemptRef | null; name: string | null | undefined; account?: ReportAccount | null; phone?: boolean }) {
   const router = useRouter();
@@ -82,7 +79,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   const [typedName, setTypedName] = useState("");
   const [country, setCountry] = useState<RegionCountry>("CA");
   const [subdivision, setSubdivision] = useState("");
-  const [goals, setGoals] = useState<Draft>(NO_GOALS);
+  const [goal, setGoal] = useState<ChildGoals["goal"] | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reportSaved, setReportSaved] = useState(false);
@@ -90,6 +87,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   const [saveStep, setSaveStep] = useState<SaveStep>({ kind: "sign-in" });
   const [parentName, setParentName] = useState("");
   const [verified, setVerified] = useState<ReportAccount | null>(null);
+  const previewPending = useRef(false);
 
   const kept = name?.trim() || null;
   const childName = kept ?? typedName.trim();
@@ -145,13 +143,16 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     }
   };
 
-  const show = async (all: ChildGoals) => {
-    if (saving) return;
+  const show = async (selectedGoal: ChildGoals["goal"]) => {
+    if (saving || previewPending.current) return;
+    previewPending.current = true;
+    setGoal(selectedGoal);
     setSaving(true);
     setReportSaved(false);
     setError(null);
-    const fields = { firstName: childName, region: { country, subdivision }, goals: all };
+    const fields = { firstName: childName, region: { country, subdivision }, goals: { goal: selectedGoal } };
     const result = await previewReport(attempt, fields.region);
+    previewPending.current = false;
     if (!result.ok) {
       setSaving(false);
       if (result.error === "already_claimed" && current) {
@@ -242,7 +243,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
             </form>
           ) : (
             <EmailCodeForm email={email} onEmail={setEmail} allowNewAccount requireValidEmail onVerified={verify} focusOnShow={false} onCodeRequested={() => emailEntered("code")}
-              intro="Enter your email. We will send you a code. Then answer four questions to see the report." />
+              intro="Enter your email. We will send you a code. Then answer two questions to see the report." />
           )}
         </section>
       </EndScreen>
@@ -277,18 +278,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     );
   }
 
-  const index = step - 2;
-  const question = GOAL_QUESTIONS[index];
-  const last = index === GOAL_QUESTIONS.length - 1;
-  const pick = (value: string) => {
-    if (saving) return;
-    const next = { ...goals, [question.key]: value } as Draft;
-    setGoals(next);
-    if (!last) return setStep(step + 1);
-    const { goal, feeling, help } = next;
-    if (goal && feeling && help) void show({ goal, feeling, help });
-  };
-  const chosen = goals[question.key];
+  const [question] = GOAL_QUESTIONS;
   return (
     <>
       <DeskTop right={back} />
@@ -298,7 +288,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
           <h1 id={`${id}-q`} className="pv2-ask-h" tabIndex={-1} ref={focusOnShow}>{goalQuestionText(question.question, childName)}</h1>
           <div className="pv2-cards" role="group" aria-labelledby={`${id}-q`}>
             {question.options.map((o) => (
-              <button key={o.id} type="button" aria-pressed={chosen === o.id} disabled={saving} onClick={() => pick(o.id)}>{goalOptionLabel(o)}</button>
+              <button key={o.id} type="button" aria-pressed={goal === o.id} disabled={saving} onClick={() => void show(o.id)}>{goalOptionLabel(o)}</button>
             ))}
           </div>
           {error && (
@@ -306,7 +296,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
               <p className="pv2-error" role="alert">{error}</p>
               {reportSaved ? (
                 <Link className="pv2-btn" href={`/sign-in?next=${encodeURIComponent(reportPathOf(attempt.attemptId))}`}>Sign in to see the report →</Link>
-              ) : chosen && <button type="button" className="pv2-btn" disabled={saving} onClick={() => pick(chosen)}>Try again →</button>}
+              ) : goal && <button type="button" className="pv2-btn" disabled={saving} onClick={() => void show(goal)}>Try again →</button>}
             </>
           )}
         </div>

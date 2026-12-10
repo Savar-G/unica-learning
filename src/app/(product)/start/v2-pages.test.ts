@@ -1,8 +1,6 @@
 import { isValidElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// /start/test and /start/resume when the v2 gate is closed (UNI-333): a closed switch shows no page, but with
-// ASSESSMENT_V2_ENABLED=on a visitor a signup pause closes it to goes to /start, which shows the pause.
 const { access } = vi.hoisted(() => ({ access: vi.fn<typeof import("@/lib/assessment-v2-attempt/access-server").assessmentV2Access>() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -29,22 +27,26 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe.each(pages)("%s", (_path, open) => {
-  it("sends a guest a signup pause closes v2 to on to /start with ASSESSMENT_V2_ENABLED=on", async () => {
-    vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
-    access.mockResolvedValue({ open: false, parentId: null, paused: true });
-    await expect(open()).rejects.toThrow("REDIRECT /start");
-  });
-
-  it.each(["test-only", "off"])("keeps the 404 for a paused guest with ASSESSMENT_V2_ENABLED=%s", async (value) => {
-    vi.stubEnv("ASSESSMENT_V2_ENABLED", value);
-    access.mockResolvedValue({ open: false, parentId: null, paused: true });
-    await expect(open()).rejects.toThrow("NOT FOUND");
-  });
-
   it.each(["on", "test-only", "off"])("keeps the 404 when the switch, not a pause, closes v2 (%s)", async (value) => {
     vi.stubEnv("ASSESSMENT_V2_ENABLED", value);
     await expect(open()).rejects.toThrow("NOT FOUND");
   });
+});
+
+it.each(["on", "test-only", "off"])("sends direct new entry to signup during the pause (%s)", async (mode) => {
+  vi.stubEnv("ASSESSMENT_V2_ENABLED", mode);
+  vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-09T18:00:00Z");
+  access.mockResolvedValue({ open: true, parentId: null });
+  await expect(start({ utm_source: "flyer", referral: "U-SOURCE1", token: "never-forward" }))
+    .rejects.toThrow(/^REDIRECT \/start\?utm_source=flyer&referral=U-SOURCE1$/);
+  expect(access).not.toHaveBeenCalled();
+});
+
+it("leaves the existing guest resume page on the v2 engine during the pause", async () => {
+  vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-09T18:00:00Z");
+  access.mockResolvedValue({ open: true, parentId: null });
+  const page = await resume();
+  expect(isValidElement(page) && page.props).toMatchObject({ mode: "resume", opening: { kind: "tab" } });
 });
 
 it("counts /start/test as /start opening only from the page that renders", async () => {
