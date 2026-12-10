@@ -3,6 +3,7 @@ import { answerLine, BRACKET_SIGN, DIVISION_REVIEW, faceTokenText, tokenText, ty
 import { needsOf, type Needs } from "./template-needs";
 import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
 import { unitFits } from "./story-unit";
+import { placeRewrite } from "./fraction-rewrite-place";
 import { runCells } from "./text-run";
 
 /** The cells of the form of a place that has a text cell for each text of the question, and an area for each blank. */
@@ -62,6 +63,10 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
         answer.parts.length !== 2 || q.name !== "quotient" || r.name !== "remainder" || !/^\d$/.test(r.value)) {
       return `needs a one-digit divisor and named quotient and one-digit remainder answers in the template "${template.id}"`;
     }
+  }
+  if ("rewrite" in place) {
+    const largestLabel = template.sides.front.places.length;
+    return placeRewrite(place, face, answer, largestLabel) ? null : "needs a rewrite with one numerator blank per given denominator";
   }
   if (face.kind === "column" && answer.parts.length !== 1) return `has ${answer.parts.length} answer parts and a stack has one answer area`;
   if (face.kind === "story" && "flow" in place && !unitFits(place, face.unit)) return `has the unit "${face.unit}", which is too wide to stand right of its answer box`;

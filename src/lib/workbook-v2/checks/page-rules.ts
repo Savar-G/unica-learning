@@ -12,6 +12,8 @@ import { checkParts, checkWork } from "./answer-regions";
 import { needsLongPrompt } from "../layout/fraction-places";
 import { isAcross, ROWS_BOTTOM } from "../layout/beside-frame";
 import { notationNumbers, notationText, readNotation } from "../notation";
+import { rewriteStyle } from "../layout/fraction-rewrite-place";
+import { rewritePrintProblems } from "./rewrite-print";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
 
@@ -137,7 +139,6 @@ function isInLine(question: Region, area: Region, withWork: boolean, withLabel: 
   return question.role === "question" && role && inside(area.rect, question.rect) && question.ink.every((i) => !overlaps(i.rect, area.rect));
 }
 
-/** Slots, reaches and their parts lie inside each other on purpose; everything else is apart. `stories` are items of word problems. */
 /**
  * A part of a question may go below the bottom of the rows only where it does not stand over the QR code across the page:
  * a row that a note moves runs beside the QR code (beside-frame.ts). checkOverlaps keeps it off the QR code with its quiet
@@ -262,6 +263,11 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   } else if (graphs.length) tell(`question ${item.number} has a graph outside a graph template`);
   if (slot) for (const part of page.regions.filter((r) => r.item === item.id)) if (!inside(part.rect, slot.rect)) tell(`${regionName(part)} is not inside ${regionName(slot)}`);
   if (label && texts(label.ink).join("") !== `(${item.number})`) tell(`question ${item.number} has the label "${texts(label.ink).join("")}"`);
+  const rewrite = rewriteStyle(page.template);
+  if (rewrite && label && question) {
+    for (const problem of rewritePrintProblems(rewrite, item, label, question, page.regions.filter((r) => r.item === item.id))) tell(`question ${item.number} ${problem}`);
+    return;
+  }
   if (item.face.kind === "figure") {
     const { figure: { parts, totalLabel }, prompt } = item.face;
     if (parts.length === 0) tell(`question ${item.number} has a figure with no bar`);
@@ -494,7 +500,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
   checkFrameParts(page, live, tell);
   const onPage = items.filter((i) => i.sheetId === page.sheetId && i.side === page.side && i.id.startsWith(`${page.id}/`));
   if (page.template === DIVISION_REVIEW.template && onPage.length % 2 !== 0) tell("long-division review questions must come in pairs");
-  checkColumns(page, onPage, tell);
+  if (!rewriteStyle(page.template)) checkColumns(page, onPage, tell);
   checkFactWidth(page, live, onPage.length, tell);
   if (requireFullPage) for (const problem of pageCoverageProblems(page)) tell(problem);
   checkBelowRows(page, tell);

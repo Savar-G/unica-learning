@@ -8,6 +8,7 @@ import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { divisionReview } from "./division-review";
 import { deepFrozen } from "./copies";
 import { fractionPlaces } from "./fraction-places";
+import { rewriteLayouts } from "./fraction-rewrite-place";
 import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, StoryPlace, TokenCell, TokenPlace } from "./template-types";
 import type { Needs } from "./template-needs";
 import { frame, onBaseline } from "./page-frame";
@@ -582,12 +583,11 @@ export const LEVEL_3_LAYOUTS: readonly string[] = [
   ...LEVEL_3_EXAMPLES.map((t) => t.id),
 ];
 
-const WITH_EXAMPLES = [...BASE, ...LEVEL_3_EXAMPLES];
+const WITH_EXAMPLES = [...BASE, ...rewriteLayouts, ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
 ];
-/** Every template a snapshot may name: each layout, its example sheet and its variant with no answer boxes. All are frozen. */
 export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, deepFrozen(t)]));
 /** The room of a line of the words of a note on a side of a template: its panel less the padding at each side. */
 export const noteRoom = (template: PageTemplate, side: Side): number => (template.sides[side].noteSpan?.w ?? LIVE) - 2 * PRINT_RULES.note.pad;

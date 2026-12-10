@@ -7,6 +7,8 @@ import type { Shape, ShapeLibrary } from "../shapes";
 import { STORY_SHAPE_ID, storyShape } from "../shapes/story";
 import { answerProblem } from "./answer-form";
 import { storyAnswerProblem } from "./story-answers";
+import { rewriteTerms } from "../layout/fraction-rewrite-place";
+import { readStackedRewrites } from "./rewrite-print";
 import { bottom, EPSILON } from "./rects";
 
 /** How a blank reads in a row: a character that no page prints. */
@@ -59,7 +61,9 @@ export function questionRows(regions: readonly Region[], face: Face): string[] {
       ? [flow.tokens.map(tokenText).join(" ") + BLANK]
       : [];
   }
-  return printedRows(ink, regions.filter((r) => r.role === "answer" && r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON).map((r) => r.rect), rowSeparator(face));
+  const blanks = regions.filter((r) => r.role === "answer" && r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON).map((r) => r.rect);
+  if (ink.some((mark) => mark.kind === "fill") && rewriteTerms(face)) return readStackedRewrites(ink, blanks) ?? [];
+  return printedRows(ink, blanks, rowSeparator(face));
 }
 
 const shown = (answer: Answer): string => (answer.parts.length === 1 ? answerLine(answer) : answer.parts.map((p) => `${p.name} ${p.value}`).join(", "));
