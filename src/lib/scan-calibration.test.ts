@@ -315,6 +315,50 @@ describe("a photo and its printed revision", () => {
   }, 20_000);
 });
 
+describe("answerPlacement at the shift limit", () => {
+  const box: Box = { x: 60, y: 64, width: 108, height: 84 };
+  const firstEdgeShift = 9;
+  const boundedShift = 3;
+  const markless = { version: 3, side: "front" } as const;
+  const calibration: Calibration = {
+    version: CALIBRATION_VERSION, revision: REVISION, photo: { width: 224, height: 224 },
+    marks: POINTS, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1], quarterTurns: 0, pageFit: 1,
+  };
+
+  function edges(topShift: number, bottomShift: number) {
+    const raster = blankPage(calibration.photo.width, calibration.photo.height);
+    // Keep the vertical stroke fixed and move the horizontal strokes independently.
+    fill(raster, box.x, box.y + 10, 2, box.height - 20);
+    fill(raster, box.x + 10, box.y + topShift, box.width - 20, 2);
+    fill(raster, box.x + 10, box.y + box.height + bottomShift, box.width - 20, 2);
+    return raster;
+  }
+
+  function placement(bottomShift: number) {
+    return {
+      printed: edges(0, 0), photo: edges(firstEdgeShift, bottomShift),
+      calibration, writing: [box],
+    };
+  }
+
+  it("recovers a markless answer at the opposite printed edge", () => {
+    const input = placement(boundedShift);
+    expect(answerPlacement(input)(box, false)).toEqual({
+      box, offset: { x: 0, y: firstEdgeShift }, issue: "alignment",
+    });
+    expect(answerPlacement({ ...input, layout: markless })(box, false)).toEqual({
+      box: { ...box, y: box.y + boundedShift }, offset: { x: 0, y: boundedShift },
+    });
+  });
+
+  it("holds a markless answer when both printed edge fits exceed the limit", () => {
+    const input = placement(firstEdgeShift);
+    expect(answerPlacement({ ...input, layout: markless })(box, false)).toEqual({
+      box, offset: { x: 0, y: firstEdgeShift }, issue: "alignment",
+    });
+  });
+});
+
 describe("warpBox", () => {
   it("is the identity through the identity map, and white off the photo", () => {
     const r: Raster = { width: 4, height: 4, channels: 3, data: new Uint8Array(48).map((_, i) => i * 5) };
