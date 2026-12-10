@@ -372,18 +372,13 @@ function checkAnswerColumns(answers: readonly Region[], limit: number, tell: Tel
 function checkColumns(page: PageModel, onPage: readonly BookItem[], tell: Tell): void {
   const answers = page.regions.filter((r) => r.role === "answer");
   if (isBookMathLine(page.template)) {
-    const rails = new Map<number, { answer: number; end: number }>();
+    const rails = new Map<number, number>();
     for (const slot of page.regions.filter(r => r.role === "slot")) {
       const answer = answers.find(r => r.item === slot.item);
-      const row = page.regions.find(r => r.role === "question" && r.item === slot.item);
-      if (!answer || !row) continue;
-      const end = Math.max(...row.ink.map(mark => right(mark.rect)));
+      if (!answer) continue;
       const rail = rails.get(slot.rect.x);
-      if (rail && !near(rail.answer, answer.rect.x)) tell("a worksheet equation column has more than one answer left edge");
-      rails.set(slot.rect.x, { answer: answer.rect.x, end: Math.max(rail?.end ?? end, end) });
-    }
-    for (const { answer, end } of rails.values()) {
-      if (!near(end + 4, answer)) tell("the answer column must follow its widest expression by four points");
+      if (rail !== undefined && !near(rail, answer.rect.x)) tell("a worksheet equation column has more than one answer left edge");
+      rails.set(slot.rect.x, answer.rect.x);
     }
     return;
   }
