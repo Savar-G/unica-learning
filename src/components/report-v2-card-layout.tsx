@@ -1,23 +1,10 @@
 import type { ReactNode } from "react";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import type { Finding, ReportQuestion } from "@/lib/assessment-v2-report/findings";
-import type { ReportSection } from "@/lib/report-reading";
 import { BRAND } from "@/lib/site";
 import { ReportRoad } from "./report-v2-road";
+import { ReportCardSection } from "./report-v2-section";
 import "./report-v2-card.css";
-
-export function ReportCardSection({ id, name, title, tone, children }: {
-  id: string;
-  name: ReportSection;
-  title: string | null;
-  tone: "findings" | "road" | "action" | "quiet";
-  children: ReactNode;
-}) {
-  return <section className="report-v2-section" data-report-section={name} data-tone={tone} aria-labelledby={id}>
-    <h2 id={id}>{title}</h2>
-    <div className="report-v2-section-body">{children}</div>
-  </section>;
-}
 
 export function ReportRoadTopics({ reach }: { reach: NonNullable<ReportCardView["reach"]> }) {
   return <>{reach.topics.map(({ label, topics }) => <div key={label}>

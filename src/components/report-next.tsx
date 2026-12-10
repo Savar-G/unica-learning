@@ -7,12 +7,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Province } from "@/lib/assessment";
 import { BOOKING_URL, SUPPORT_EMAIL, SUPPORT_HREF, safeBookingUrl } from "@/lib/contact";
-import { CARD_CHECK_ROUTE, CARD_ROUTE, WAITLIST_ROUTE, type CardCheckResult, type CardRequest, type CardResult, type ReportSrc, type WaitlistRequest, type WaitlistResult } from "@/lib/next-step";
+import { CARD_CHECK_ROUTE, CARD_ROUTE, type CardCheckResult, type CardResult, type ReportSrc } from "@/lib/next-step";
 import type { FreeMonthWords } from "@/lib/parent-assessment";
 import type { NextStep, PlanOption } from "@/lib/report-view";
 import { CURRICULA } from "@/lib/signup";
 import type { PlanId, SavedPlanId } from "@/lib/site";
 import { track } from "@/lib/track";
+import { joinReportWaitlist, postNextStep, reportStepSignInPath } from "@/components/report-next-request";
 import { getConsent, subscribeConsent, openConsentSettings } from "@/lib/consent";
 
 export interface NextStepStart {
@@ -26,21 +27,6 @@ export interface NextStepStart {
 
 export type CardState = "choose" | "later" | "saved" | "error" | "checking" | "unknown";
 export type WaitState = "join" | "joined" | "error";
-
-const post = async <T,>(url: string, body: CardRequest | WaitlistRequest): Promise<{ status: number; result: T | null }> => {
-  try {
-    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return { status: res.status, result: (await res.json()) as T };
-  } catch {
-    return { status: 0, result: null };
-  }
-};
-
-/** Only a 200 that says the child joined (or was already on) the waitlist confirms it; anything else can be retried. */
-export function waitlistAnswer(status: number, result: WaitlistResult | null): "joined" | "already" | null {
-  if (status !== 200 || result?.ok !== true) return null;
-  return result.state === "joined" || result.state === "already" ? result.state : null;
-}
 
 export interface ReportNextActionsProps {
   reportId: string;
@@ -71,7 +57,7 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
   const router = useRouter();
 
   /** The session ended in another tab: sign in again and come back to this step. */
-  const signInAgain = () => router.push(`/sign-in?next=${encodeURIComponent(`${location.pathname}${location.search}${location.hash}`)}`);
+  const signInAgain = () => router.push(reportStepSignInPath());
 
   // No saved card in card_setups: ask Stripe while the report stays readable, with the plan buttons off. Only a
   // finished answer of "no card" turns them on; a failed, slow or unreadable answer is "could not check".
@@ -138,7 +124,7 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
     sending.current = true;
     setBusy(option.plan);
     if (referral.current && !await referral.current.confirm()) { sending.current = false; setBusy(null); return; }
-    const { status, result } = await post<CardResult>(CARD_ROUTE, { report: reportId, plan: option.plan, src });
+    const { status, result } = await postNextStep<CardResult>(CARD_ROUTE, { report: reportId, plan: option.plan, src });
     if (status === 401) return signInAgain();
     if (result?.ok && result.state === "redirect") {
       window.location.assign(result.reportUrl);
@@ -162,10 +148,9 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
     if (sending.current) return;
     sending.current = true;
     setBusy("waitlist");
-    const { status, result } = await post<WaitlistResult>(WAITLIST_ROUTE, { report: reportId });
-    if (status === 401) return signInAgain();
-    const joined = waitlistAnswer(status, result);
-    if (joined) track("waitlist_join", { src, curriculum: province, status: joined });
+    const result = await joinReportWaitlist(reportId, src, province);
+    if (result === "signed_out") return signInAgain();
+    const joined = result !== "error";
     setWait(joined ? "joined" : "error");
     setAnnounce(joined ? "You are on the waitlist." : "");
     setBusy(null);

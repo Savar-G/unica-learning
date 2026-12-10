@@ -114,5 +114,5 @@
 }
 
 @media print {
-  .report-v2-waitlist { display: none !important; }
+  .report-v2-plan-feedback { display: none !important; }
 }

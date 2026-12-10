@@ -634,7 +634,8 @@ describe("a v2 attempt id", () => {
     expect(output).toContain('class="sr-only" role="status" data-part="report-ready"');
     expect(output).not.toContain('class="rpt-ready"');
     expect(output).not.toContain('class="small rpt-back"');
-    expect(output).toContain("Join the waitlist");
+    expect(output).toContain("Start Sam&#x27;s Plan");
+    expect(output).not.toContain("Join the waitlist");
   });
 
   it.each([
@@ -656,7 +657,8 @@ describe("a v2 attempt id", () => {
     expect(output.includes('class="report-v2-card"')).toBe(redesigned);
     expect(output.includes('<button type="button">Report</button>')).toBe(redesigned);
     expect(output.includes('<button type="button">Report with every topic and full results</button>')).toBe(redesigned);
-    expect(output).toContain("Join the waitlist");
+    expect(output).toContain(redesigned ? "Start Sam&#x27;s Plan" : "Join the waitlist");
+    expect(output.includes("Join the waitlist")).toBe(!redesigned);
     if (redesigned) {
       expect(output).toContain('data-product="workbook" aria-hidden="true"');
       expect(output).toContain('<div class="report-v2-sample-title">Adding mixed numbers</div>');
@@ -888,24 +890,32 @@ describe("a v2 attempt id", () => {
     expect(output).toContain(`id="${location.hash.slice(1)}"`);
   });
 
-  it.each([false, true])("uses the existing next-step waitlist and confirmation (redesigned: %s)", async (redesigned) => {
+  it.each([false, true])("lands the email link without joining and reads the existing membership (redesigned: %s)", async (redesigned) => {
     vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
     vi.stubEnv("REPORT_V2_ENABLED", redesigned ? "on" : "");
     state.testAccount = redesigned;
     const query = { src: "email", step: "waitlist" };
     const first = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, redesigned, query);
     expect(first).toContain('id="rpt-next"');
-    expect(first).toContain("Books for the British Columbia curriculum are coming");
-    expect(first).toContain("Join the waitlist");
     if (redesigned) {
       expect(first).toContain('data-report-section="next"');
-      expect(first).toContain('<details class="report-v2-waitlist" open=""><summary class="report-v2-action">Start Sam&#x27;s Plan</summary>');
+      expect(first).toContain('<button type="button" class="report-v2-action">Start Sam&#x27;s Plan</button>');
+      expect(first).not.toContain("Books for the British Columbia curriculum are coming");
+      expect(first).not.toContain("Join the waitlist");
+    } else {
+      expect(first).toContain("Books for the British Columbia curriculum are coming");
+      expect(first).toContain("Join the waitlist");
     }
     expect(planOffer).not.toHaveBeenCalled();
 
     state.joined = true;
     const returned = await open(query);
-    expect(returned).toContain("You are on the waitlist.");
+    expect(returned).toContain(redesigned ? "You’re on the waitlist." : "You are on the waitlist.");
+    if (redesigned) {
+      const next = returned.match(/<section[^>]*data-report-section="next"[^>]*>.*?<\/section>/)?.[0];
+      expect(next).not.toContain("You’re on the waitlist.");
+      expect(returned).toContain("We’ll email you when workbooks are available for Sam.");
+    }
     expect(returned).not.toContain("Join the waitlist");
     expect(returned).not.toContain("payment page");
     expect(checkoutRpc).not.toHaveBeenCalled();
@@ -959,17 +969,19 @@ describe("a v2 attempt id", () => {
     expect(await rendered).toContain("Start Sam&#x27;s plan");
   });
 
-  it("keeps the redesigned waitlist action inside the closed plan disclosure on an ordinary visit", async () => {
+  it("offers just Start Plan on the redesigned waitlist card on an ordinary visit", async () => {
     vi.stubEnv("REPORT_V2_ENABLED", "on");
     vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
     state.testAccount = true;
     const report = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, true);
-    expect(report).toContain("<h3>Ready to start Sam&#x27;s learning program?</h3>");
-    const disclosure = report.match(/<details class="report-v2-waitlist">(.*?)<\/details>/)?.[1];
-    expect(disclosure).toContain('<summary class="report-v2-action">Start Sam&#x27;s Plan</summary>');
-    expect(disclosure).toContain("Books for the British Columbia curriculum are coming");
-    expect(disclosure).toContain("Join the waitlist");
-    expect(disclosure).not.toContain("You are on the waitlist");
+    const card = report.match(/<section[^>]*data-report-section="next"[^>]*>.*?<\/section>/)?.[0];
+    expect(card).toContain("<h2 id=\"rpt-next\">Next step</h2>");
+    expect(card).toContain("<h3>Ready to start Sam&#x27;s learning program?</h3>");
+    expect(card).toContain('<button type="button" class="report-v2-action">Start Sam&#x27;s Plan</button>');
+    expect(card).toContain("Want to go over the results or ask about the program?");
+    expect(card).toContain("Book a free call with our founders.");
+    expect(card).not.toMatch(/Books for|Join the waitlist|<details/);
+    expect(report).not.toContain("You’re on the waitlist.");
     expect(report).not.toContain("?step=plan");
     expect(checkoutRpc).not.toHaveBeenCalled();
   });

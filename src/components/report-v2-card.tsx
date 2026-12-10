@@ -8,7 +8,9 @@ import { fillWording, fixedWording } from "@/lib/report-wording";
 import type { ReactNode } from "react";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import { ReportReading } from "@/components/report-reading";
-import { ReportCardLayout, ReportCardSection, ReportRoadTopics } from "@/components/report-v2-card-layout";
+import { ReportCardLayout, ReportRoadTopics } from "@/components/report-v2-card-layout";
+import { ReportCardSection } from "@/components/report-v2-section";
+import { ReportPlanWaitlist, type ReportPlanWaitlistState } from "@/components/report-plan-waitlist";
 import "./report-v2-print.css";
 
 // Generic exercises from the report illustration, separate from the owned workbook preview.
@@ -92,30 +94,31 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
   previewPages?: readonly { href: string; title: string }[] | null;
   reading?: { status: string; reportKey?: string | null };
   reportCallHref?: string;
-  waitlist?: { actions: ReactNode; open: boolean };
+  waitlist?: ReportPlanWaitlistState & { childName: string };
 }) {
   const { reach, next, included } = view;
   const booking = safeBookingUrl(BOOKING_URL);
   const call = next.call && <p className="report-v2-call">{next.call.ask} <a className="report-v2-screen-call" href={reportCallHref ?? next.call.href}>{next.call.label}</a>
     {booking && <span className="report-v2-print-only">{next.call.label} <a href={booking}>{booking.slice("https://".length)}</a></span>}
   </p>;
+  const waitlistCard = waitlist && next.startLabel && <ReportPlanWaitlist key={waitlist.reportId} state={waitlist}
+    id={next.id} title={next.title} heading={next.heading} label={next.startLabel}
+    joinedTitle={fixedWording("next.waitlistJoined")}
+    joinedMessage={fillWording("next.waitlistAvailability", { child: waitlist.childName })
+      ?? fillWording("next.waitlistAvailability", { child: "your child" })}>
+    {call}
+  </ReportPlanWaitlist>;
   return <ReportCardLayout view={view} notice={notice}
     headerActions={<ReportPrintMenu label={fixedWording("header.print")} summary={fixedWording("header.printShort")} full={fixedWording("header.printFull")} />}
     roadLink={reach && <Link href="/curriculum">{reach.curriculum}</Link>}
     afterRoad={<>
-        {(waitlist || next.plan || next.call || next.clearCall || next.dashboard) && <ReportCardSection id={next.id} name="next" title={next.title} tone="action">
-          {(waitlist || next.plan) && <div className="report-v2-next">
+        {waitlistCard || (next.plan || next.call || next.clearCall || next.dashboard) && <ReportCardSection id={next.id} name="next" title={next.title} tone="action">
+          {next.plan ? <div className="report-v2-next">
             <h3>{next.heading}</h3>
-            {waitlist ? <details className="report-v2-waitlist" open={waitlist.open || undefined}>
-              <summary className="report-v2-action">{next.startLabel}</summary>
-              <div className="report-v2-waitlist-body">{waitlist.actions}</div>
-            </details> : next.plan && <>
-              <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>
-              <ReportPrintQr href={next.plan.href} />
-            </>}
+            <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>
+            <ReportPrintQr href={next.plan.href} />
             {call}
-          </div>}
-          {!waitlist && !next.plan && call}
+          </div> : call}
           {next.clearCall && <>
             <h3>{next.clearCall.heading}</h3>
             <a className="report-v2-action" href={reportCallHref ?? next.clearCall.href}>{next.clearCall.label}</a>
