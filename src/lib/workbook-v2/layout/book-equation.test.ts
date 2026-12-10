@@ -76,6 +76,19 @@ describe("compact worksheet equations", () => {
     expect(checkPage(moved, items)).toEqual(["Page 1: question 2 must keep its compact equation on one baseline."]);
   });
 
+  it("allows an equals sign's side bearing to enter the reach and rejects ink entering it", () => {
+    const { page, items } = compactFactPlan();
+    expect(checkPage(page, items)).toEqual([]);
+    const question = page.regions.find(region => region.role === "question" && region.item === items[0].id)!;
+    const moved = { ...page, regions: page.regions.map(region => {
+      if (region !== question) return region;
+      const ink = region.ink.map(mark => mark.kind === "text" && mark.text === "=" ?
+        { ...mark, rect: { ...mark.rect, x: mark.rect.x + 1 } } : mark);
+      return { ...region, rect: { ...region.rect, w: region.rect.w + 1 }, ink };
+    }) };
+    expect(checkPage(moved, items)).toContain('Page 1: "question-1" enters the reach "reach-1".');
+  });
+
   it("admits full two- and three-number LCM prompts on a one-column sheet", () => {
     const side = { template: "book-lcm-1x8", instruction: "Find the least common multiple." };
     const snapshot = {

@@ -15,6 +15,15 @@ export const WORKSHEET_EQUALS_BOX_GAP =
 export const worksheetAnswerGap = (last: string): number =>
   last.endsWith("=") ? WORKSHEET_EQUALS_BOX_GAP : WORKSHEET_MATH_GAP;
 
+/** Keep the text advance for drawing and use the glyph's right edge for the reach check. */
+export function worksheetMathInkRect(mark: Ink): Rect {
+  if (mark.kind === "text" && mark.role === role && mark.align === "left" &&
+      mark.text.endsWith("=") && mark.rect.w >= worksheetMathWidth(mark.text) - 0.01) {
+    return { ...mark.rect, w: worksheetMathWidth(mark.text) - WORKSHEET_EQUALS_RIGHT_BEARING };
+  }
+  return mark.rect;
+}
+
 export function worksheetMathWidth(text: string): number {
   const glyphs = [...text].length;
   // Typst applies tracking between glyphs, with no tracking after the final glyph.

@@ -11,7 +11,7 @@ import { graphInk } from "../layout/graph-ink";
 import { checkParts, checkWork } from "./answer-regions";
 import { needsLongPrompt } from "../layout/fraction-places";
 import { isAcross, ROWS_BOTTOM } from "../layout/beside-frame";
-import { WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathBaseline } from "../layout/worksheet-math-ink";
+import { WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathBaseline, worksheetMathInkRect } from "../layout/worksheet-math-ink";
 import { notationNumbers, notationText, readNotation } from "../notation";
 import { rewriteStyle } from "../layout/fraction-rewrite-place";
 import { rewritePrintProblems } from "./rewrite-print";
@@ -155,6 +155,7 @@ function checkBelowRows(page: PageModel, tell: Tell): void {
 
 function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stories: ReadonlySet<string | null>, tell: Tell): void {
   const withLabel = page.template === DIVISION_REVIEW.template;
+  const opticalAnswerGap = isBookMathLine(page.template) || rewriteStyle(page.template) !== undefined;
   page.regions.forEach((a, i) => {
     for (const b of page.regions.slice(i + 1)) {
       if (!overlaps(a.rect, b.rect)) continue;
@@ -163,6 +164,8 @@ function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stor
       if (sameItem && inLine.has(a.item) && (isInLine(a, b, stories.has(a.item), withLabel) || isInLine(b, a, stories.has(a.item), withLabel))) continue;
       const reach = a.role === "reach" ? a : b.role === "reach" ? b : null;
       const other = reach === a ? b : a;
+      if (reach && sameItem && opticalAnswerGap && other.role === "question" &&
+          other.ink.every(mark => !overlaps(worksheetMathInkRect(mark), reach.rect))) continue;
       if (!reach) tell(`${regionName(a)} and ${regionName(b)} overlap`);
       else if (!(sameItem && other.role === "answer" && other.part === reach.part)) tell(`${regionName(other)} enters the reach ${regionName(reach)}`);
     }
