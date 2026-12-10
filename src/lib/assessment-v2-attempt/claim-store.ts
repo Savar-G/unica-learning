@@ -63,7 +63,7 @@ export interface MemoryClaimV2Store extends ClaimV2Store {
 
 const profileColumns = (p: ClaimChildProfile) => ({
   province: p.province, country: p.country, subdivision: p.subdivision,
-  learning_goal: p.goals.goal, math_feeling: p.goals.feeling, math_help: p.goals.help,
+  learning_goal: p.goals.goal, math_feeling: p.goals.feeling ?? null, math_help: p.goals.help ?? null,
 });
 
 export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = randomUUID }: { uuid?: () => string } = {}): MemoryClaimV2Store {
@@ -108,7 +108,10 @@ export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = r
         if (existing?.parent_id !== parentId) return { status: "child_not_found", children: choices() };
         if (deleting.has(existing.id)) return { status: "child_unavailable", children: choices() };
         childId = existing.id;
-        children.set(childId, { ...existing, ...profileColumns(profile) });
+        const columns = profileColumns(profile);
+        children.set(childId, { ...existing, ...columns,
+          math_feeling: columns.math_feeling ?? existing.math_feeling, math_help: columns.math_help ?? existing.math_help,
+        });
         reportOnly = v2Books.has(childId);
       } else {
         if (family.length && !createNewChild) return { status: "choose_child", children: choices() };
@@ -165,7 +168,7 @@ export function supabaseClaimV2Store(db: AssessmentV2Db, attempts: AssessmentV2S
         p_existing_child_id: "existingChildId" in child ? child.existingChildId : null,
         p_first_name: "firstName" in child ? child.firstName : null,
         p_province: profile.province, p_country: profile.country, p_subdivision: profile.subdivision,
-        p_goal: profile.goals.goal, p_feeling: profile.goals.feeling, p_help: profile.goals.help,
+        p_goal: profile.goals.goal, p_feeling: profile.goals.feeling ?? null, p_help: profile.goals.help ?? null,
       });
       const resultOf = ({ data, error }: Awaited<ReturnType<typeof save>>): ClaimV2Result => {
         if (error?.code === "55000" && error.message === "child_unavailable") return { status: "child_unavailable" };

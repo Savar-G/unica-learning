@@ -183,22 +183,19 @@ describe("what the question screen says", () => {
 describe("the parent's steps after the test (UNI-345)", () => {
   // P5: the region is question 1, so every goal question's count includes it.
   it.each([
-    [1, "the region", "For parents · Question 1 of 4"],
-    [2, "the main goal", "For parents · Question 2 of 4"],
-    [3, "the feeling about math", "For parents · Question 3 of 4"],
-    [4, "the math help now", "For parents · Question 4 of 4"],
+    [1, "the region", "For parents · Question 1 of 2"],
+    [2, "the main goal", "For parents · Question 2 of 2"],
   ])("numbers step %i (%s) out of every parent question", (n, _step, eyebrow) => {
     expect(parentEyebrow(n)).toBe(eyebrow);
   });
 
   it("counts the region step and one step per goal question", () => {
     expect(PARENT_QUESTION_COUNT).toBe(1 + GOAL_QUESTIONS.length);
-    expect(PARENT_QUESTION_COUNT).toBe(4);
+    expect(PARENT_QUESTION_COUNT).toBe(2);
   });
 
   it("puts the child's first name in a goal question, or \"your child\" when this device has none", () => {
     expect(goalQuestionText(GOAL_QUESTIONS[0].question, "Asha")).toBe("What is your main goal for Asha in math?");
-    expect(goalQuestionText(GOAL_QUESTIONS[1].question, " ")).toBe("How does your child feel about math right now?");
-    expect(goalQuestionText(GOAL_QUESTIONS[2].question, null)).toBe("What math help does your child get now, other than school?");
+    expect(goalQuestionText(GOAL_QUESTIONS[0].question, " ")).toBe("What is your main goal for your child in math?");
   });
 });
