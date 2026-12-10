@@ -142,7 +142,7 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
             </div>}
           </li>)}</ul>
         </ReportCardSection>}
-        {reach && reach.topics.length > 0 && <section className="report-v2-print-only report-v2-print-topics" aria-labelledby="report-v2-print-topics">
+        {reach && reach.topicGroups.length > 0 && <section className="report-v2-print-only report-v2-print-topics" aria-labelledby="report-v2-print-topics">
           <h2 id="report-v2-print-topics">{reach.seeEvery}</h2>
           <ReportRoadTopics reach={reach} />
         </section>}

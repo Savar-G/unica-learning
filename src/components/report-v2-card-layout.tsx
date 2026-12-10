@@ -7,7 +7,7 @@ import { ReportCardSection } from "./report-v2-section";
 import "./report-v2-card.css";
 
 export function ReportRoadTopics({ reach }: { reach: NonNullable<ReportCardView["reach"]> }) {
-  return <>{reach.topics.map(({ label, topics }) => <div key={label}>
+  return <>{reach.topicGroups.map(({ label, topics }) => <div key={label}>
     <h4>{label}</h4>
     <ul>{topics.map(({ code, title }) => <li key={code}>{title}</li>)}</ul>
   </div>)}{reach.nextLevel && <p>{reach.nextLevel}</p>}</>;
@@ -148,12 +148,12 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
       {reach.steps.length > 0 && <ReportRoad reach={reach} goal={placement.goal} />}
       {reach.start && <p className="report-v2-start">{reach.start}</p>}
       {reach.below && <p>{reach.below}</p>}
-      {reach.topics.length > 0 && <details className="report-v2-screen-topics" data-report-open="every-topic">
+      {reach.topicGroups.length > 0 && <details className="report-v2-screen-topics" data-report-open="every-topic">
         <summary>{reach.seeEvery}</summary>
         <ReportRoadTopics reach={reach} />
         {roadLink}
       </details>}
-      {reach.topics.length === 0 && roadLink}
+      {reach.topicGroups.length === 0 && roadLink}
     </ReportCardSection>}
     {afterRoad}
     <ReportCardSection id="report-v2-full" name="full" title={full.title} tone="quiet">

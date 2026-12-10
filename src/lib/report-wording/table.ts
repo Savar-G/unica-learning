@@ -216,6 +216,8 @@ export const WORDING = {
   "reach.workbookStill": entry("Workbook 1 still starts with [start].", "reach", { ...ROAD, start: ["written"] }, "spec", "A start was already written. The start line in the email too.", "both"),
   "reach.workbookBelow": entry("That's [L] work, to make sure the basics are solid.", "reach", { ...ROAD, start: ["new"] }, "spec", "Only when the start is this attempt's and below the working level."),
   "reach.seeEvery": entry("See every topic", "reach", ROAD, "v11"),
+  "reach.moreBeforeGoal": entry("More before the goal", "reach", ROAD, "new"),
+  "reach.moreAfterGoal": entry("After the goal", "reach", ROAD, "new"),
   "reach.hideEvery": entry("Hide the topics", "reach", ROAD, "v11"),
   "reach.restOf": entry("Rest of [W]", "reach", ROAD, "v11"),
   "reach.restSteps": entry("Steps 1 to [n], up to the goal", "reach", ROAD, "v11"),
