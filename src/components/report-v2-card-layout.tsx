@@ -64,7 +64,8 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["ful
         <th scope="col"><span className="sr-only">{copy.resultLabel}</span></th><th scope="col">{copy.answer}</th>
       </tr></thead>
       <tbody>{row.questions.map((question) => <tr key={question.id} data-right={question.right}>
-        <td>{question.prompt}{question.note && <small>{question.note}</small>}</td><td>{question.wrote || "—"}</td>
+        <td><span className="report-v2-result-prompt">{question.prompt}</span>{question.note && <small>{question.note}</small>}</td>
+        <td>{question.wrote || "—"}</td>
         <td className="report-v2-result-status">{question.right ? copy.right : copy.incorrect}</td>
         <td>{!question.right && question.answer}</td>
       </tr>)}</tbody>

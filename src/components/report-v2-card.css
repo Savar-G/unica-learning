@@ -297,6 +297,7 @@ button.report-v2-action:disabled { cursor: wait; }
   letter-spacing: .05em;
   text-transform: uppercase;
 }
+.report-v2-result-prompt { white-space: pre-wrap; }
 .report-v2-result-table td small { display: block; color: var(--report-muted); }
 .report-v2-result-table tr + tr { border-top: 1px solid var(--report-line); }
 .report-v2-result-status { color: var(--report-strength-ink); font-size: .86em; font-weight: 500; }

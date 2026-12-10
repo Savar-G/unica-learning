@@ -395,15 +395,15 @@ describe("at-grade report view", () => {
     ]);
   });
 
-  it("keeps the question, submitted answer and correct answer in the full results", () => {
+  it.each(["1/2 + 1/3", " 1/2\n+1/3"])("keeps the prompt formatting, submitted answer and correct answer in the full results (%j)", (prompt) => {
     const input = testData();
     input.questions = new Map([["6-2", [{
-      id: "recorded", prompt: "1/2 + 1/3", wrote: "2/5", answer: "5/6", right: false, note: null,
+      id: "recorded", prompt, wrote: "2/5", answer: "5/6", right: false, note: null,
     }]]]);
     const html = renderCard(input);
     expect(html).toContain('<table class="report-v2-result-table" aria-label="Equivalent fractions">');
     expect(html).toContain("Sam&#x27;s answer</th>");
-    expect(html).toContain('<td>1/2 + 1/3</td><td>2/5</td><td class="report-v2-result-status">Incorrect</td><td>5/6</td>');
+    expect(html).toContain(`<td><span class="report-v2-result-prompt">${prompt}</span></td><td>2/5</td><td class="report-v2-result-status">Incorrect</td><td>5/6</td>`);
   });
 
   it("places the named cause below the work rows and keeps the no-gap state neutral", () => {
