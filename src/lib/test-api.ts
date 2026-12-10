@@ -16,6 +16,7 @@ export type TestError =
   | "not_found"
   /** The question bank cannot cover this grade yet (the sample bank covers grades 3-5). */
   | "not_ready"
+  | "signup_paused"
   /** The answer was for another question, or the test is already complete. The current step comes back with it. */
   | "conflict"
   | "incomplete"
@@ -80,7 +81,8 @@ export function refusalResponse(refusal: Refusal | FactsRefusal): Response {
     case "incomplete":
       return testFail("incomplete", 409);
     case "not_ready":
-      return testFail("not_ready", 409);
+    case "signup_paused":
+      return testFail(refusal.error, 409);
     case "busy":
       return testFail("store_failed", 503);
     case "retake_closed":

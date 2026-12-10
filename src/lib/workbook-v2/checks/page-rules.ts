@@ -11,8 +11,10 @@ import { graphInk } from "../layout/graph-ink";
 import { checkParts, checkWork } from "./answer-regions";
 import { needsLongPrompt } from "../layout/fraction-places";
 import { isAcross, ROWS_BOTTOM } from "../layout/beside-frame";
-import { WORKSHEET_MATH_ROW_BASELINE, worksheetMathBaseline } from "../layout/worksheet-math-ink";
+import { WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathBaseline } from "../layout/worksheet-math-ink";
 import { notationNumbers, notationText, readNotation } from "../notation";
+import { rewriteStyle } from "../layout/fraction-rewrite-place";
+import { rewritePrintProblems } from "./rewrite-print";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
 
@@ -138,7 +140,6 @@ function isInLine(question: Region, area: Region, withWork: boolean, withLabel: 
   return question.role === "question" && role && inside(area.rect, question.rect) && question.ink.every((i) => !overlaps(i.rect, area.rect));
 }
 
-/** Slots, reaches and their parts lie inside each other on purpose; everything else is apart. `stories` are items of word problems. */
 /**
  * A part of a question may go below the bottom of the rows only where it does not stand over the QR code across the page:
  * a row that a note moves runs beside the QR code (beside-frame.ts). checkOverlaps keeps it off the QR code with its quiet
@@ -263,6 +264,11 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   } else if (graphs.length) tell(`question ${item.number} has a graph outside a graph template`);
   if (slot) for (const part of page.regions.filter((r) => r.item === item.id)) if (!inside(part.rect, slot.rect)) tell(`${regionName(part)} is not inside ${regionName(slot)}`);
   if (label && texts(label.ink).join("") !== `(${item.number})`) tell(`question ${item.number} has the label "${texts(label.ink).join("")}"`);
+  const rewrite = rewriteStyle(page.template);
+  if (rewrite && label && question) {
+    for (const problem of rewritePrintProblems(rewrite, item, label, question, page.regions.filter((r) => r.item === item.id))) tell(`question ${item.number} ${problem}`);
+    return;
+  }
   if (item.face.kind === "figure") {
     const { figure: { parts, totalLabel }, prompt } = item.face;
     if (parts.length === 0) tell(`question ${item.number} has a figure with no bar`);
@@ -295,13 +301,17 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   if (!question) return;
   if (isBookMathLine(page.template)) {
     const mark = label?.ink[0];
+    const last = question.ink.at(-1);
     const answer = areas.get(item.answer.parts[0]?.name)?.answer;
     if (mark?.kind !== "text" || mark.role !== PRINTED_ROLES.tokens ||
-        !near(right(mark.rect) + 4, question.rect.x) ||
+        right(mark.rect) + WORKSHEET_MATH_GAP - EPSILON > question.rect.x ||
         question.ink.some(mark => mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens)) {
-      tell(`question ${item.number} must use the worksheet maths type and leave four points after its label`);
+      tell(`question ${item.number} must use the worksheet maths type and leave at least four points after its label`);
     }
-    if (!answer || !near(right(question.rect) + 4, answer.x)) tell(`question ${item.number} must clear its answer column`);
+    if (!answer || last?.kind !== "text" || !near(right(question.rect), right(last.rect)) ||
+        !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x)) {
+      tell(`question ${item.number} must clear its answer column`);
+    }
     if (answer && question.ink.some(mark => !near(worksheetMathBaseline(mark.rect), answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE))) {
       tell(`question ${item.number} must keep its compact equation on one baseline`);
     }
@@ -526,7 +536,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
   checkFrameParts(page, live, tell);
   const onPage = items.filter((i) => i.sheetId === page.sheetId && i.side === page.side && i.id.startsWith(`${page.id}/`));
   if (page.template === DIVISION_REVIEW.template && onPage.length % 2 !== 0) tell("long-division review questions must come in pairs");
-  checkColumns(page, onPage, tell);
+  if (!rewriteStyle(page.template)) checkColumns(page, onPage, tell);
   checkFactWidth(page, live, onPage.length, tell);
   if (requireFullPage) for (const problem of pageCoverageProblems(page)) tell(problem);
   checkBelowRows(page, tell);

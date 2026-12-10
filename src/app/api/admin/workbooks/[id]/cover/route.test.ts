@@ -1,0 +1,148 @@
+import { PDFDocument } from "pdf-lib";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import type { WorkbookCoverRow } from "@/lib/admin-workbook-cover";
+import type { CoverModel } from "@/lib/workbook-v2/render/cover";
+
+vi.mock("server-only", () => ({}));
+
+// UNI-252: the cover route over the real cover model, saved-input reader and print merge, with stand-ins for the admin
+// gate, the book row, the bucket and the Typst renderer. Admins only (404); a v1 book or one with no PDF or input is 409.
+const h = vi.hoisted(() => ({
+  admin: true as boolean,
+  row: null as WorkbookCoverRow | null,
+  files: new Map<string, Uint8Array>(),
+  models: [] as CoverModel[],
+  problems: [] as string[],
+  fail: false as boolean,
+}));
+vi.mock("@/lib/admin-store", () => ({
+  adminSession: async () => (h.admin ? { userId: "00000000-0000-4000-8000-0000000000ad", email: "admin@example.com" } : null),
+}));
+vi.mock("@/lib/admin-workbook-cover", () => ({
+  workbookCoverRow: async (_admin: unknown, id: string) => (h.row && h.row.id === id ? h.row : null),
+  workbookFile: async (_admin: unknown, path: string) => h.files.get(path) ?? null,
+}));
+// Any computer runs these tests, also one with no pinned Typst: the renderer below never reads the assets.
+vi.mock("@/lib/workbook-v2/render/typst", async (original) => ({
+  ...(await original<typeof import("@/lib/workbook-v2/render/typst")>()),
+  projectAssets: () => ({ program: "typst", target: "test", fontsDir: "fonts", template: "page.typ" }),
+}));
+vi.mock("@/lib/workbook-v2/render/cover", async (original) => ({
+  ...(await original<typeof import("@/lib/workbook-v2/render/cover")>()),
+  openCoverRenderer: async () => {
+    if (h.fail) throw new Error("no Typst here");
+    return {
+      render: async (model: CoverModel) => {
+        h.models.push(model);
+        const doc = await PDFDocument.create({ updateMetadata: false });
+        for (let i = 0; i < 4; i++) doc.addPage([100 + i, 792]);
+        return { pdf: await doc.save(), fits: [], problems: h.problems };
+      },
+      images: async () => [],
+    };
+  },
+}));
+
+import { sha256 } from "@/lib/workbook-v2/hash";
+import { allocationOf } from "@/lib/workbook-v2-publish/input";
+import { PARENT, fullRequest } from "@/lib/workbook-v2-publish/publish.fixtures";
+import { GET } from "./route";
+
+const BOOK = "77777777-7777-4777-8777-777777777777";
+let input: Uint8Array = new Uint8Array();
+let interior: Uint8Array = new Uint8Array();
+let row: WorkbookCoverRow;
+
+beforeAll(async () => {
+  const request = fullRequest();
+  const qrTokens = Array.from({ length: 2 * request.sheets.length }, (_, i) => `cover${String(i).padStart(19, "0")}`);
+  const made = allocationOf(request, { workbookId: BOOK, qrTokens, allocatedAt: "2026-12-01T00:00:00Z", parentId: PARENT });
+  if (!made.ok) throw new Error(made.problems.join("\n"));
+  input = made.input;
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  for (let i = 0; i < 8; i++) doc.addPage([200 + i, 792]);
+  interior = await doc.save();
+  const { allocation, inputHash, inputPath } = made.candidate;
+  row = {
+    id: BOOK, generator: "v2", number: 1, childName: "Ava", levels: [3], levelName: null, pdfPath: `${PARENT}/${BOOK}/book.pdf`, pdfSha256: sha256(interior),
+    inputPath, inputHash, snapshotId: allocation.snapshotId, snapshotHash: allocation.snapshotHash, pagesPerDay: allocation.pagesPerDay,
+  };
+});
+
+beforeEach(() => {
+  h.admin = true; h.models = []; h.problems = []; h.fail = false;
+  h.row = { ...row };
+  h.files = new Map([[row.inputPath!, input], [row.pdfPath!, interior]]);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+const get = (o: { id?: string; print?: boolean } = {}) => GET(new Request(`https://unicalearning.com/api/admin/workbooks/${o.id ?? BOOK}/cover${o.print ? "?print=1" : ""}`),
+  { params: Promise.resolve({ id: o.id ?? BOOK }) } as never);
+const widths = async (res: Response) => (await PDFDocument.load(new Uint8Array(await res.arrayBuffer()))).getPages().map((p) => p.getWidth());
+
+it("gives an admin the 4 cover pages of a v2 book, made from its saved input", async () => {
+  const res = await get();
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type")).toBe("application/pdf");
+  expect(res.headers.get("content-disposition")).toBe('inline; filename="unica-ava-workbook-1-cover.pdf"');
+  expect(await widths(res)).toEqual([100, 101, 102, 103]);
+  expect(h.models).toHaveLength(1);
+  expect(h.models[0].front).toMatchObject({ headline: { lead: "Level ", mark: "3" }, book: "Book 1", label: "Made from Ava's placement test" });
+  expect(h.models[0].plan.rows).toHaveLength(9);
+});
+
+it("gives the whole book with its cover in reading order with ?print=1", async () => {
+  const res = await get({ print: true });
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-disposition")).toBe('attachment; filename="unica-ava-workbook-1-print.pdf"');
+  expect(await widths(res)).toEqual([100, 101, 200, 201, 202, 203, 204, 205, 206, 207, 102, 103]);
+});
+
+it("refuses to print with the cover when the stored PDF is not the approved file", async () => {
+  h.row = { ...row, pdfSha256: "0".repeat(64) };
+  const res = await get({ print: true });
+  expect(res.status).toBe(409);
+  expect(await res.json()).toEqual({ ok: false, reason: expect.stringMatching(/not the approved file/) });
+});
+
+it("is a 404 for anyone who is not an admin, for a bad id and for an unknown book", async () => {
+  h.admin = false;
+  expect((await get()).status).toBe(404);
+  h.admin = true;
+  expect((await get({ id: "not-a-book" })).status).toBe(404);
+  expect((await get({ id: "88888888-8888-4888-8888-888888888888" })).status).toBe(404);
+  expect(h.models).toEqual([]);
+});
+
+it("answers 409 with a plain reason for a v1 book, a book with no PDF and a book with no saved input", async () => {
+  const cases: [Partial<WorkbookCoverRow>, RegExp][] = [
+    [{ generator: "v1" }, /v1 workbook/],
+    [{ pdfPath: null }, /no PDF yet/],
+    [{ inputPath: null }, /no saved input/],
+  ];
+  for (const [change, reason] of cases) {
+    h.row = { ...row, ...change };
+    const res = await get();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ ok: false, reason: expect.stringMatching(reason) });
+  }
+  h.row = { ...row };
+  h.files.delete(row.inputPath!);
+  expect(await (await get()).json()).toEqual({ ok: false, reason: expect.stringMatching(/could not be read from storage/) });
+  expect(h.models).toEqual([]);
+});
+
+it("answers 409 when the saved input is not the book's, or a text does not fit", async () => {
+  h.row = { ...row, inputHash: "0".repeat(64) };
+  expect(await (await get()).json()).toEqual({ ok: false, reason: expect.stringMatching(/not the input the book was made from/) });
+  h.row = { ...row };
+  h.problems = ["The cover does not fit: the plan page (its bottom) needs 800 and has room for 756."];
+  const res = await get();
+  expect(res.status).toBe(409);
+  expect(await res.json()).toEqual({ ok: false, reason: h.problems[0] });
+});
+
+it("answers 503 when the cover cannot be drawn", async () => {
+  h.fail = true;
+  expect((await get()).status).toBe(503);
+});

@@ -9,6 +9,7 @@ import { bookMathRows } from "./book-math-layout";
 import { divisionReview } from "./division-review";
 import { deepFrozen } from "./copies";
 import { fractionPlaces } from "./fraction-places";
+import { rewriteLayouts } from "./fraction-rewrite-place";
 import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, StoryPlace, TokenCell, TokenPlace } from "./template-types";
 import type { Needs } from "./template-needs";
 import { frame, onBaseline } from "./page-frame";
@@ -583,7 +584,12 @@ export const LEVEL_3_LAYOUTS: readonly string[] = [
   ...LEVEL_3_EXAMPLES.map((t) => t.id),
 ];
 
-const WITH_EXAMPLES = [...BASE, bookMathRows("book-facts-2x8", 2, TWO.pitch, endBlankPlace), bookMathRows("book-lcm-1x8", 1, TWO.pitch, endBlankPlace), ...LEVEL_3_EXAMPLES];
+const WITH_EXAMPLES = [
+  ...BASE, ...rewriteLayouts,
+  bookMathRows("book-facts-2x8", 2, TWO.pitch, endBlankPlace),
+  bookMathRows("book-lcm-1x8", 1, TWO.pitch, endBlankPlace),
+  ...LEVEL_3_EXAMPLES,
+];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),

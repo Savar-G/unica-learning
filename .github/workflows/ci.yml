@@ -238,6 +238,13 @@ jobs:
           WORKBOOK_V2_REQUIRE_TYPST: '1'
         run: npx vitest run src/lib/workbook-v2-review/render-cache.test.ts
         timeout-minutes: 3
+      - name: Cover pages (with pinned Typst)
+        # Shard 3: the cover of a real book, drawn for the longest and widest plans (UNI-252).
+        if: matrix.shard == 3
+        env:
+          WORKBOOK_V2_REQUIRE_TYPST: '1'
+        run: npx vitest run src/lib/workbook-v2-cover/cover-plan.test.ts
+        timeout-minutes: 4
 
   maya-behaviour:
     name: Maya behaviour and word limits

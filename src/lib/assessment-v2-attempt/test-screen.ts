@@ -9,6 +9,30 @@ export type AnswerForm = PublicQuestionV2["form"];
 export type NumericAnswerForm = Exclude<AnswerForm, "collected_polynomial" | "complete_factorization">;
 export type PadKey = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "-" | "del";
 
+export type ArithmeticPrompt =
+  | { kind: "division-line" | "division-bracket"; dividend: string; divisor: string }
+  | { kind: "multiplication-column"; top: string; bottom: string };
+
+// Frozen placement rows carry the printed notation. Recognize complete arithmetic prompts for on-screen layout
+// without changing the pinned prompt, question identity or answer form.
+export function arithmeticPrompt(prompt: string, form: NumericAnswerForm): ArithmeticPrompt | null {
+  if (form !== "number" && form !== "quotient_remainder") return null;
+  const rows = prompt.trim().split(/\r?\n/).map((row) => row.trim().replace(/[\t ]+/g, ""));
+  const blanks = form === "number" ? "□" : "□R□";
+  if (rows.length === 1) {
+    const line = /^(\d{1,6})÷([1-9]\d?)=(□(?:R□)?)?$/.exec(rows[0]);
+    if (line && (line[3] ?? blanks) === blanks) return { kind: "division-line", dividend: line[1], divisor: line[2] };
+  }
+  if (rows.length !== 2) return null;
+  const bracket = /^([1-9]\d?)\)(\d{1,6})$/.exec(rows[1]);
+  if (bracket && rows[0] === blanks) return { kind: "division-bracket", dividend: bracket[2], divisor: bracket[1] };
+  const multiplier = /^×(\d{1,3})$/.exec(rows[1]);
+  if (form === "number" && multiplier && /^\d{1,6}$/.test(rows[0])) {
+    return { kind: "multiplication-column", top: rows[0], bottom: multiplier[1] };
+  }
+  return null;
+}
+
 /** The pad, in the order it is drawn: digits, then the decimal point, minus and delete. Submit sits after them. */
 export const PAD_KEYS: readonly PadKey[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", ".", "-", "del"];
 

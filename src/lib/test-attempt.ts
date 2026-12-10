@@ -253,8 +253,8 @@ export type Refusal =
   | { ok: false; error: "work_too_big"; message: string }
   /** Finish before every answer is in. */
   | { ok: false; error: "incomplete" }
-  /** The question bank cannot cover the child's grade. */
-  | { ok: false; error: "not_ready" }
+  | { ok: false; error: "not_ready" } // The question bank cannot cover the child's grade.
+  | { ok: false; error: "signup_paused" }
   /** Other requests kept opening a test first. */
   | { ok: false; error: "busy" }
   /** A new test opens 30 days after the last completed one (#72). */
@@ -284,14 +284,14 @@ const ROUNDS = 3;
  * Starts or continues the parent's child's test at `now`. `restart` is the family's "Start again" after the test
  * expired. Continuing writes nothing: only a stored answer moves the deadline. Two requests at once (a double click,
  * two tabs) end on the same test: the store lets only one test be open, and the request that loses reads again and
- * continues the winner's test. `refuseNew` (UNI-333), asked only before a new test: true refuses it, a throw fails closed.
+ * continues the winner's test. `refuseNew` is asked only before creating a test. A throw fails closed.
  */
 export async function startTest(
   store: AttemptStore,
   parent: string,
   childId: string,
   now: number,
-  { restart, newSeed, refuseNew }: { restart: boolean; newSeed: () => number; refuseNew?: (child: AttemptChild) => Promise<boolean> },
+  { restart, newSeed, refuseNew }: { restart: boolean; newSeed: () => number; refuseNew?: (child: AttemptChild) => Promise<"use_v2" | "signup_paused" | null> },
 ): Promise<StartOutcome> {
   let child: AttemptChild | null;
   try {
@@ -314,15 +314,15 @@ async function startFor(
   parent: string,
   child: AttemptChild,
   now: number,
-  { restart, newSeed, refuseNew }: { restart: boolean; newSeed: () => number; refuseNew?: (child: AttemptChild) => Promise<boolean> },
+  { restart, newSeed, refuseNew }: { restart: boolean; newSeed: () => number; refuseNew?: (child: AttemptChild) => Promise<"use_v2" | "signup_paused" | null> },
 ): Promise<StartOutcome> {
   for (let round = 0; round < ROUNDS; round++) {
     const attempts = await withAnswers(store, parent, child.id);
     const decision = decideStart(attempts, now, { restart });
     if (decision.action === "refuse") return decision.error === "expired" ? { ok: false, error: "expired" } : { ok: false, error: "retake_closed", opensAt: decision.opensAt };
-    // If the test runs out of time before the next answer, the answer route says so and the screen offers Start again.
     if (decision.action === "resume") return { ok: true, id: decision.attemptId, resumed: true };
-    if (refuseNew && await refuseNew(child)) return { ok: false, error: "use_v2" };
+    const newError = await refuseNew?.(child);
+    if (newError) return { ok: false, error: newError };
     if (decision.expire) await store.expire(decision.expire, now);
     // A new test never repeats a seed the child had, so "Start again" and a retake always get new questions.
     const used = new Set(attempts.map((a) => a.seed));

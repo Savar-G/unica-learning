@@ -32,6 +32,18 @@ describe("rushed report actions", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
+  it("blocks a new retake during the pause and still follows an existing retake", async () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const open = "22222222-2222-4222-8222-222222222222";
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-09T18:00:00Z");
+    attempt.mockResolvedValue({ grade: 4 });
+    start.mockResolvedValueOnce({ latest: id, available: true, openId: null });
+    await expect(startReportRetake(id)).rejects.toThrow(`/account/report/${id}`);
+    start.mockResolvedValueOnce({ latest: id, available: true, openId: open });
+    await expect(startReportRetake(id)).rejects.toThrow(`/start/resume?attempt=${open}`);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it.each([startReportRetake, acknowledgeRushedReport])("denies %s before touching attempts for either rollout gate", async (action) => {
     const id = "11111111-1111-4111-8111-111111111111";
     state.member = false;

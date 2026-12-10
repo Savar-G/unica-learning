@@ -10,6 +10,7 @@ import { PRINTED_ROLES } from "../type-roles";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 import { fitProblem } from "./template-fit";
 import { LAYOUTS, TEMPLATES } from "./templates";
+import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
 
 const item = (text: string, number: number) => {
   const face: EquationFace = { kind: "equation", tokens: [{ text }, { text: "=" }, { blank: "answer" }] };
@@ -43,7 +44,7 @@ describe("compact worksheet equations", () => {
     expect(LAYOUTS.has(id)).toBe(false);
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("prints four points after tracked labels and operands", async () => {
+  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("keeps tracked operands and reserves the optical gap after equals", async () => {
     const { page, items } = compactFactPlan();
     const renderer = await openRenderer(testAssets());
     const { texts } = await renderer.report([page]);
@@ -55,11 +56,12 @@ describe("compact worksheet equations", () => {
       const drawn = [label.ink[0], ...question.ink].map(mark => texts.find(text =>
         mark.kind === "text" && text.text === mark.text && Math.abs(text.start.x - mark.rect.x) <= 0.01,
       )!);
-      for (let i = 1; i < drawn.length; i++) {
+      expect(drawn[1].start.x - drawn[0].end.x).toBeGreaterThanOrEqual(4);
+      for (let i = 2; i < drawn.length; i++) {
         expect(drawn[i].start.x - drawn[i - 1].end.x, `after ${drawn[i - 1].text}`).toBeCloseTo(4, 2);
         expect(drawn[i].start.y).toBeCloseTo(drawn[1].start.y, 2);
       }
-      expect(answer.rect.x - drawn[drawn.length - 1].end.x).toBeCloseTo(4, 2);
+      expect(answer.rect.x - drawn[drawn.length - 1].end.x).toBeCloseTo(3.18, 2);
     }
   });
 
@@ -129,11 +131,14 @@ describe("compact worksheet equations", () => {
     const drawn = places.map((place, i) => bookEquationOf(place, items[i], rails.get(place.slot.x)!)!);
     expect(drawn[0].area.answer.x).toBe(drawn[2].area.answer.x);
     expect(drawn[1].area.answer.x).toBe(drawn[3].area.answer.x);
-    for (const row of drawn) {
+    for (const [i, row] of drawn.entries()) {
       expect([row.label, ...row.ink].every(mark => mark.kind === "text" && mark.role === PRINTED_ROLES.tokens)).toBe(true);
-      expect(row.question.x - row.label.rect.x - row.label.rect.w).toBeCloseTo(4);
+      expect(row.question.x - row.label.rect.x - row.label.rect.w).toBeGreaterThanOrEqual(4);
+      const end = row.ink.at(-1)!.rect;
+      expect(row.area.answer.x - end.x - end.w).toBeCloseTo(WORKSHEET_EQUALS_BOX_GAP);
+      expect(row.area.reach.x + row.area.reach.w).toBeLessThanOrEqual(places[i].slot.x + places[i].slot.w);
     }
-    const inkEnd = Math.max(...drawn[2].ink.map(mark => mark.rect.x + mark.rect.w));
-    expect(drawn[2].area.answer.x - inkEnd).toBeCloseTo(4);
+    expect(drawn[0].question.x).toBeGreaterThan(drawn[2].question.x);
+    expect(drawn[1].question.x).toBeGreaterThan(drawn[3].question.x);
   });
 });

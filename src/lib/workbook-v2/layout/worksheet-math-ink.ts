@@ -1,4 +1,4 @@
-import type { Ink, Rect } from "../contract";
+import { PRINT_RULES, type Ink, type Rect } from "../contract";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 
 export const WORKSHEET_MATH_GAP = 4;
@@ -6,6 +6,14 @@ export const WORKSHEET_MATH_ROW_BASELINE = 5;
 const role = PRINTED_ROLES.tokens;
 const { size, tracking } = TYPE_ROLES[role];
 const capHalfHeight = 0.355 * size;
+
+// Geist Mono Regular's equals sign ends at 520 of its 600 advance units per 1000 em.
+export const WORKSHEET_EQUALS_RIGHT_BEARING = 0.08 * size;
+export const WORKSHEET_EQUALS_BOX_GAP =
+  WORKSHEET_MATH_GAP - WORKSHEET_EQUALS_RIGHT_BEARING + PRINT_RULES.answer.outline / 2;
+
+export const worksheetAnswerGap = (last: string): number =>
+  last.endsWith("=") ? WORKSHEET_EQUALS_BOX_GAP : WORKSHEET_MATH_GAP;
 
 export function worksheetMathWidth(text: string): number {
   const glyphs = [...text].length;

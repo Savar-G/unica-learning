@@ -6,6 +6,7 @@
 import { FAMILY_ACCOUNT_ONLY } from "./claim-copy";
 import { MAX_CHILDREN } from "@/lib/account";
 import { cleanGoals, type ChildGoals } from "@/lib/child-goals";
+import { signupPauseAt, signupPauseCutoff } from "@/lib/signup-pause-server";
 import type { ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
 import { hasNul, isAttemptId as isUuid } from "./http";
 import { cleanRegion, regionColumns, type Region } from "./regions";
@@ -43,7 +44,7 @@ const nestedExtra = (body: Record<string, unknown>) => (Object.keys(NESTED_KEYS)
   return Object.keys(nested).filter((key) => !NESTED_KEYS[name].has(key)).map((key) => `${name}.${key}`);
 });
 
-/** The claim body, checked: exactly one of `existingChildId` or `firstName`, a known region, and all three goal answers. */
+/** The claim body, checked: exactly one of `existingChildId` or `firstName`, a known region, and a main goal. */
 export function parseClaimBody(body: Record<string, unknown>): ClaimBody | ClaimV2Error {
   const extra = [...Object.keys(body).filter((key) => !BODY_KEYS.has(key)), ...nestedExtra(body)];
   if (extra.length > 0) return refuse("bad_request", `Unknown field: ${extra.join(", ")}.`);
@@ -62,7 +63,7 @@ export function parseClaimBody(body: Record<string, unknown>): ClaimBody | Claim
   const region = cleanRegion(body.region);
   if (!region) return refuse("bad_request", "Choose Canada or the United States, and the province or state.");
   const goals = cleanGoals(body.goals);
-  if (!goals) return refuse("bad_request", "Answer all three questions about your child.");
+  if (!goals) return refuse("bad_request", "Choose your main math goal for your child.");
   return { child, region, goals };
 }
 
@@ -123,6 +124,8 @@ export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | C
   }
   if (attempt.status === "expired") return CLAIM_REFUSED.expired();
   if (attempt.status !== "completed") return CLAIM_REFUSED.not_completed();
+  // A pre-cutoff guest can save the test they started. A newer unclaimed attempt must not bypass account-first signup.
+  if (!attempt.parentId && signupPauseAt(signupPauseCutoff(), attempt.startedAt) !== "open") return CLAIM_REFUSED.not_found();
   if (attempt.grade < V2_MIN_GRADE || attempt.grade > V2_MAX_GRADE) return refuse("bad_request", `The test is for grades ${V2_MIN_GRADE} to ${V2_MAX_GRADE}.`);
   const body = parseClaimBody(input.body);
   if (isError(body)) return body;

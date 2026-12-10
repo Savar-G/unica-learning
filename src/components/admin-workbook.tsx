@@ -6,7 +6,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { WorkbookDetail } from "@/lib/admin-store";
-import { ADMIN_PATH, adminParentPath, adminWorkbookRunPath, when, workbookPdfPath } from "@/lib/admin-view";
+import { ADMIN_PATH, adminParentPath, adminWorkbookRunPath, when, workbookCoverPath, workbookPdfPath } from "@/lib/admin-view";
 import { V2_FAMILY_LEFT } from "@/lib/workbook-ship";
 import { checkQuestionPackage, hasOperation, packageItem, stepText, valueText, type AnswerRegion, type QuestionPackage } from "@/lib/question-package";
 import { workbookLevelsText, type WorkbookPage, type WorkbookQuestion, type WorkbookStatus } from "@/lib/workbook-content";
@@ -195,6 +195,8 @@ export function PrintAndShip({ detail, generator = "v1", child = "Child", v2Fami
       <Step state={state("print")} n={2} title="Print">
         <div className="adm-row">
           {w.pdfPath && <a className={`btn adm-btn${state("print") === "now" ? "" : " ghost"}`} href={`${workbookPdfPath(w.id)}?download=1`}>Download PDF for print</a>}
+          {w.pdfPath && generator === "v2" && <a className="btn adm-btn ghost" href={workbookCoverPath(w.id)} target="_blank" rel="noopener">Cover PDF</a>}
+          {w.pdfPath && generator === "v2" && <a className="btn adm-btn ghost" href={`${workbookCoverPath(w.id)}?print=1`}>Print PDF with cover</a>}
           {w.status === "approved" && <MarkWorkbook workbookId={w.id} to="printed" number={w.number} />}
         </div>
         {!w.pdfPath && <p className="adm-note">No PDF yet.</p>}

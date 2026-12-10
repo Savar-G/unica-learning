@@ -1,4 +1,5 @@
 // Puts the content of a sheet into its template rectangles. Type roles set the pitch of stack digits.
+import { placeRewrite, type RewritePlace } from "./fraction-rewrite-place";
 import type { PairStack, SnapshotSheet } from "../bank/snapshot";
 import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, TIME_FIELD, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, TYPE_ROLES, tokenRole, type TypeRoleName } from "../type-roles";
@@ -174,7 +175,7 @@ function storyRegions(make: MakeRegion, place: StoryPlace, { face }: LaidOut): R
 }
 
 /** The rectangles of a question that the kind of its place decides. */
-function faceRegions(make: MakeRegion, place: ItemPlace, item: LaidOut): Region[] {
+function faceRegions(make: MakeRegion, place: Exclude<ItemPlace, RewritePlace>, item: LaidOut): Region[] {
   if ("flow" in place) return storyRegions(make, place, item);
   if ("frame" in place) return figureRegions(make, place, item);
   if ("fields" in place) return fieldsRegions(make, place, item);
@@ -196,6 +197,12 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
     if (!line) throw new Error("the compact equation does not fit");
     return [make("slot", place.slot), make("label", line.label.rect, [line.label]), make("question", line.question, line.ink),
       ...areaRegions(make, line.area, line.name)];
+  }
+  if ("rewrite" in place) {
+    const placed = placeRewrite(place, item.face, item.answer, number);
+    if (!placed) throw new Error("the fraction rewrite does not fit");
+    return [make("slot", place.slot), make("label", placed.label, [text(placed.label, labelText(number), ROLE.tokens, "left")]),
+      make("question", placed.question, placed.ink), ...placed.areas.flatMap((area) => areaRegions(make, area, area.part))];
   }
   const graphPlace = "graph" in place ? place.graph : null;
   const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);
