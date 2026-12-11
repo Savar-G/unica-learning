@@ -7,7 +7,7 @@ import { divFact } from "@/lib/workbook-v2/shapes/div-fact";
 import { exactApprovalDigest, APPROVAL_MISMATCH, type ApprovedBookSource } from "./approved-request";
 import type { ApprovedComposition } from "./approved-composition";
 import { publishApprovedV2Book, resumeApprovedV2Book } from "./job";
-import { SECOND_CHILD, deps, fakeSupabase, memory } from "./publish.fixtures";
+import { SECOND_CHILD, approvedDeps as deps, fakeSupabase, memory } from "./publish.fixtures";
 import { v2Files, v2PublishStore } from "./supabase-store";
 
 const hash = (value: unknown) => sha256(canonicalJson(value));

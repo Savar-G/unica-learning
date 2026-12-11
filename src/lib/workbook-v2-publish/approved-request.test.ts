@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { APPROVAL_MISMATCH, APPROVED_INPUT_UNAVAILABLE, UNTRUSTED_ISSUANCE_FIELDS, ISSUE_AUTHORITY_REQUIRED, FIRST_BOOK_ONLY, type ApprovedBookSource } from "./approved-request";
 import { publishApprovedV2Book, publishV2Book, resumeApprovedV2Book, resumeV2Book } from "./job";
-import { CHILD, SECOND_CHILD, deps, fakeSupabase, memory, request } from "./publish.fixtures";
+import { CHILD, SECOND_CHILD, approvedDeps as deps, deps as ordinaryDeps, fakeSupabase, memory, request } from "./publish.fixtures";
 import { v2Files, v2PublishStore } from "./supabase-store";
 
 const ordinary = request({ childId: SECOND_CHILD });
@@ -27,6 +27,34 @@ function approvals(): ApprovedBookSource {
 }
 
 describe("approved workbook publication", () => {
+  it("keeps a staged input when the authorized binding port is unavailable", async () => {
+    const { store, files } = memory();
+    const source = approvals();
+    const staging = ordinaryDeps(store, files);
+    const publish = vi.spyOn(store, "publish");
+    await expect(publishApprovedV2Book(staging, source, selections()))
+      .resolves.toMatchObject({ status: "refused", detail: ISSUE_AUTHORITY_REQUIRED });
+    const [a] = store.tables.allocations;
+    const bytes = await files.get(a.inputPath);
+    expect(bytes && sha256(bytes)).toBe(a.allocation.inputDigest);
+    expect([...files.files.keys()]).toEqual([a.inputPath]);
+    expect(staging.opened()).toBe(0);
+    expect(publish).not.toHaveBeenCalled();
+
+    const authorized = deps(store, files);
+    const bind = vi.spyOn(authorized, "bindFirstBook");
+    await expect(resumeApprovedV2Book(authorized, source, { childId, requestKey })).resolves.toMatchObject({ status: "published" });
+    expect(bind).toHaveBeenCalledExactlyOnceWith(selections(), {
+      parentId: a.parentId, workbookId: a.workbookId, inputHash: a.inputHash, inputPath: a.inputPath,
+      inputDigest: a.allocation.inputDigest, approval: a.allocation.approval,
+    });
+    expect(bind.mock.invocationCallOrder[0]).toBeLessThan(publish.mock.invocationCallOrder[0]);
+    expect(await files.get(a.inputPath)).toEqual(bytes);
+    await expect(resumeApprovedV2Book(staging, source, { childId, requestKey })).resolves.toMatchObject({ status: "existing" });
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(bind).toHaveBeenCalledTimes(1);
+  });
+
   it.each([false, true])("rejects another approval with the same request key (published: %s)", async (published) => {
     const world = memory();
     const source = approvals();

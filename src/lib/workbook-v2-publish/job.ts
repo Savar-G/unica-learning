@@ -3,7 +3,7 @@
 //    A split paced book reserves both volumes in one transaction; each is built and published later from its reservation.
 //    A retry with the same request key reuses them; resumeV2Book publishes them from the saved reservations alone. A book
 //    that is published under that input hash already is given back with no build.
-// 2. Build with buildBook.
+// 2. For a trusted first book, bind the approved authority to the saved input. Then build with buildBook.
 // 3. Upload the PDF and each page image, each named by its SHA-256; a path that exists already counts as stored.
 // 4. Write all rows in one call to publish_v2_workbook. When that call fails or its answer is lost, read the book by its
 //    input hash before one retry. Approved completions also recheck the exact saved reservation at the SQL fence.
@@ -15,7 +15,7 @@ import { bookInputHash } from "@/lib/workbook-v2/build/book-input";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { writeBook } from "./contract-writer";
-import { APPROVAL_MISMATCH, FIRST_BOOK_ONLY, hasIssuanceFields, readApprovedBook, sameApproval, UNTRUSTED_ISSUANCE_FIELDS, type ApprovedBookKeys, type ApprovedBookSource } from "./approved-request";
+import { APPROVAL_MISMATCH, FIRST_BOOK_ONLY, hasIssuanceFields, ISSUE_AUTHORITY_REQUIRED, readApprovedBook, sameApproval, UNTRUSTED_ISSUANCE_FIELDS, type ApprovedBookKeys, type ApprovedBookSource } from "./approved-request";
 import { allocationOf, bookInput, familyPackProblem, pagesPerDayOf, reasonsOf, requestProblem } from "./input";
 import { planPace, preparePace, reservedPace, savedRequest, secondPaceVolume, type PaceIntent } from "./pace-plan";
 import { historyScope, STALE_HISTORY, type IssuedHistory } from "./printed-history";
@@ -36,6 +36,15 @@ export interface JobDeps {
   /** A QR token: 24 URL-safe characters. */
   token: () => string;
 }
+
+export type SavedFirstBook = Pick<Allocation, "parentId" | "workbookId" | "inputHash" | "inputPath"> & {
+  inputDigest: string;
+  approval: ApprovalBinding;
+};
+
+/** Supplied only by the trusted caller with an explicit bind grant for this request. */
+export type FirstBookBinding = (keys: ApprovedBookKeys, saved: SavedFirstBook) => Promise<boolean>;
+type ApprovedJobDeps = JobDeps & { bindFirstBook?: FirstBookBinding };
 
 export interface TimingRecord {
   httpStatus: 200 | 201;
@@ -177,21 +186,25 @@ export async function publishV2Book(deps: JobDeps, request: PublishRequest | Pac
 }
 
 /** Trusted prepared-book entry. The ordinary request cannot supply its own approval. */
-export async function publishApprovedV2Book(deps: JobDeps, source: ApprovedBookSource, keys: ApprovedBookKeys): Promise<JobResult> {
+export async function publishApprovedV2Book(deps: ApprovedJobDeps, source: ApprovedBookSource, keys: ApprovedBookKeys): Promise<JobResult> {
   const resolved = await readApprovedBook(source, keys);
   if (!resolved.ok) return { status: "invalid", problems: [resolved.problem] };
-  return publishBook(deps, resolved.request, approvedRun(source, keys, resolved.binding));
+  return publishBook(deps, resolved.request, approvedRun(deps, source, keys, resolved.binding));
 }
 
 interface ApprovedRun {
   binding: ApprovalBinding;
   checkAuthority: () => Promise<string | null>;
+  bindSaved: (saved: SavedFirstBook) => Promise<boolean>;
   reservation?: Allocation;
 }
 
-function approvedRun(source: ApprovedBookSource, keys: ApprovedBookKeys, binding: ApprovalBinding, reservation?: Allocation): ApprovedRun {
+function approvedRun(deps: ApprovedJobDeps, source: ApprovedBookSource, keys: ApprovedBookKeys, binding: ApprovalBinding, reservation?: Allocation): ApprovedRun {
   return {
     binding, reservation,
+    async bindSaved(saved) {
+      return await deps.bindFirstBook?.(keys, saved) === true;
+    },
     async checkAuthority() {
       const current = await readApprovedBook(source, keys, binding);
       return current.ok ? null : current.problem;
@@ -199,7 +212,7 @@ function approvedRun(source: ApprovedBookSource, keys: ApprovedBookKeys, binding
   };
 }
 
-export async function resumeApprovedV2Book(deps: JobDeps, source: ApprovedBookSource, keys: Omit<ApprovedBookKeys, "approvalId">): Promise<JobResult | null> {
+export async function resumeApprovedV2Book(deps: ApprovedJobDeps, source: ApprovedBookSource, keys: Omit<ApprovedBookKeys, "approvalId">): Promise<JobResult | null> {
   const family = await deps.store.family(keys.childId);
   if (family.status === "unknown-child") return { status: "refused", reason: "unknown-child", detail: "the child is not known" };
   if (family.status === "not-test") return { status: "refused", reason: "not-test-family", detail: "v2 books are only for test families" };
@@ -212,7 +225,7 @@ export async function resumeApprovedV2Book(deps: JobDeps, source: ApprovedBookSo
   if (!resolved.ok) return { status: "invalid", problems: [resolved.problem] };
   const problem = requestProblem(resolved.request);
   return problem ? { status: "invalid", problems: [problem] }
-    : publishWithRetries(deps, resolved.request, family, deps.clock(), undefined, approvedRun(source, approvedKeys, resolved.binding, active));
+    : publishWithRetries(deps, resolved.request, family, deps.clock(), undefined, approvedRun(deps, source, approvedKeys, resolved.binding, active));
 }
 
 async function publishBook(deps: JobDeps, request: PublishRequest | PacedPublishRequest, run?: ApprovedRun): Promise<JobResult> {
@@ -419,10 +432,12 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     if (sameInput(active, planned.candidate)) inputPlan = planned.input;
   }
   const pinned = active;
+  const { parentId, workbookId, inputHash, inputPath } = pinned;
   const checks = wholeBook(pinned.allocation.pagesPerDay, pinned.allocation.volume);
   const digest = pinned.allocation.inputDigest;
   const versioned = pinned.allocation.historyVersion !== undefined;
   if ((versioned && !digest) || (approval && !versioned)) return INPUT_CHANGED;
+  if (run && inputPath !== `${parentId}/${workbookId}/${inputHash}.json`) return INPUT_CHANGED;
   // Recheck the full preflight of an unfinished legacy request before it writes a file.
   if (!versioned && !inputPlan) {
     const planned = await planInput(deps, request, family, pinned, false, { approval });
@@ -470,6 +485,14 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   if (!versioned && (canonicalJson(saved.book) !== canonicalJson(pinned.allocation.book) ||
     canonicalJson(saved.snapshot) !== canonicalJson(request.snapshot) ||
     (pinned.allocation.volume && canonicalJson(saved.checks ?? null) !== canonicalJson(checks)))) return INPUT_CHANGED;
+  if (run) {
+    if (!digest) return INPUT_CHANGED;
+    const denied = await run.checkAuthority();
+    if (denied) return { status: "refused", reason: "database", detail: denied };
+    const bound = await run.bindSaved({ parentId, workbookId, inputHash, inputPath, inputDigest: digest, approval: run.binding });
+    // A competing publisher may have completed during staging. Confirm it under the zero-write fence.
+    if (!bound) return await existing(pinned) ?? { status: "refused", reason: "database", detail: ISSUE_AUTHORITY_REQUIRED };
+  }
   const allocate = deps.clock() - started;
 
   const buildStart = deps.clock();
