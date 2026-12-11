@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync, readdirSync } from "node:fs";
+import { relative, resolve } from "node:path";
+import ts from "typescript";
 import { affectedWorkloadScope, classifyScope, DYNAMIC_READ_RULES, MAX_AFFECTED_FILES } from "./pr-scope.mjs";
 
 test("affected unit work uses full CI when it represents a majority by count or runtime", () => {
@@ -323,4 +326,46 @@ test("workbook-v2 has no DYNAMIC_READ_RULES entry now that engine owns its tests
   const hits = DYNAMIC_READ_RULES.filter((rule) =>
     rule.match("src/lib/workbook-v2/render/page.typ") || rule.match("src/lib/workbook-v2/build/build-book.ts"));
   assert.deepEqual(hits, []);
+});
+
+test("curriculum data runs its consuming tests and checks the bundled JSON imports", () => {
+  for (const name of ["ladders", "missing-pages", "shape-map", "topic-map"]) {
+    const path = `docs/workbook-v2-levels/level-3/${name}.json`;
+    const scope = classifyScope({ eventName: "pull_request", changedFiles: [path] });
+    assert.ok(scope.runLintAndTypes && scope.runPrUnit, path);
+    assert.ok(scope.extraTests.includes("src/lib/admin-curriculum.test.ts"), path);
+  }
+  const mixed = classifyScope({ eventName: "pull_request", changedFiles: ["docs/workbook-v2-levels/level-9/topic-map.json", "src/components/contact-form.tsx"] });
+  assert.ok(mixed.extraTests.includes("src/lib/report-wording/wording.test.ts"));
+});
+
+test("Typst suites outside the engine and cover inputs select the renderer job", () => {
+  for (const file of ["cover/cover-model.ts", "cover/cover-plan.test.ts", "publish/equation-notation.test.ts", "publish/bug-fixture.test.ts"]) {
+    assert.ok(classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/workbook-v2-" + file] }).runEngine, file);
+  }
+});
+
+test("shared voice dependencies select the worker even without a worker edit", () => {
+  for (const name of ["board/index", "board-protocol", "board-rpc", "board-speech", "ai-usage", "product-monitoring", "product-monitoring-delivery", "sentry-options"]) {
+    assert.ok(classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/" + name + ".ts"] }).runVoiceWorker, name);
+  }
+});
+
+test("each shared module imported directly by the voice project selects the worker", () => {
+  const dir = "worker/maya-voice";
+  const config = ts.readConfigFile(dir + "/tsconfig.json", ts.sys.readFile);
+  const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, resolve(dir));
+  const shared = new Set();
+  for (const file of readdirSync(dir + "/src", { recursive: true }).filter(f => f.endsWith(".ts"))) {
+    const source = resolve(dir, "src", file);
+    for (const { fileName } of ts.preProcessFile(readFileSync(source, "utf8")).importedFiles) {
+      if (!fileName.startsWith("@/") && !fileName.startsWith(".")) continue;
+      const target = ts.resolveModuleName(fileName, source, options, ts.sys).resolvedModule;
+      assert.ok(target, fileName);
+      const path = relative(process.cwd(), target.resolvedFileName).replaceAll("\\", "/");
+      if (path.startsWith("src/")) shared.add(path);
+    }
+  }
+  assert.ok(shared.has("src/lib/board/index.ts"));
+  for (const file of shared) assert.ok(classifyScope({ eventName: "pull_request", changedFiles: [file] }).runVoiceWorker, file);
 });

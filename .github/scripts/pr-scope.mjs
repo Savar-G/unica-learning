@@ -12,7 +12,10 @@ const WORKBOOK_SCAN_INPUT = /^src\/lib\/(?:scan-(?:answer-(?:reach|crops|snap)|c
  * Non-code files dynamically read by tests via `fs.readFileSync` / `spawnSync` (not visible to Vitest's static import
  * graph). Changing one of these maps to its exact consumer test(s) instead of being skipped.
  */
+const curriculumData = /^docs\/workbook-v2-levels\/level-3\/(ladders|missing-pages|shape-map|topic-map)\.json$/;
 export const DYNAMIC_READ_RULES = [
+  { match: (f) => curriculumData.test(f), tests: ["src/lib/admin-curriculum.test.ts"] },
+  { match: (f) => /^docs\/workbook-v2-levels\/[^/]+\/topic-map\.json$/.test(f), tests: ["src/lib/report-wording/wording.test.ts"] },
   { match: (f) => f === "docs/facts.md", tests: ["src/lib/facts.test.ts"] },
   { match: (f) => f === "docs/maya-practice-lines.md", tests: ["src/lib/maya/session-regressions.test.ts"] },
   { match: (f) => f === "docs/maya-practice.md", tests: ["src/lib/maya-practice/practice.test.ts"] },
@@ -65,7 +68,8 @@ const SKIPPABLE_DOC_PATTERNS = [
 const CODE_LINT_PATTERN = /^(?:(src\/|scripts\/).*\.[cm]?[jt]sx?|docs\/feature-map\.md|AGENTS\.md)$/;
 const MAYA_BEHAVIOUR_PATTERN = /^(src\/lib\/(maya|number-words|question-package)|docs\/maya-gate\.md)/;
 const FAMILY_ZONES_PATTERN = /^(supabase\/|src\/lib\/(family-time|canada-postal-zones|supported-time-zones)|scripts\/generate-family-zones)/;
-const VOICE_WORKER_PATTERN = /^(worker\/|src\/lib\/maya)/;
+// Scope runs before npm ci. The tooling test checks these paths against the worker's imports.
+const VOICE_WORKER_PATTERN = /^(worker\/|src\/lib\/(maya|board[./-]|assessment\/index\.ts$|(?:learning-events(?:-memory)?|ai-usage|product-monitoring(?:-delivery)?|sentry-options)\.ts$))/;
 // The placement engine and its launch-bar simulation (UNI-311). The CLI is in scripts/, which already runs full.
 const ASSESSMENT_BARS_PATTERN = /^src\/lib\/assessment-v2(-sim)?\//;
 const FULL_HISTORY_PATTERN = /^src\/lib\/(workbook-book1|workbook-plan|workbook-placement|child-profile|workbook-sample-profiles)/;
@@ -153,9 +157,11 @@ export function classifyScope({ eventName, changedFiles }) {
   const runMayaBehaviour = files.some((f) => MAYA_BEHAVIOUR_PATTERN.test(f));
   const runFamilyZones = files.some((f) => FAMILY_ZONES_PATTERN.test(f));
   const runVoiceWorker = files.some((f) => VOICE_WORKER_PATTERN.test(f));
-  const runLintAndTypes = files.some((f) => CODE_LINT_PATTERN.test(f));
+  const runLintAndTypes = files.some((f) => CODE_LINT_PATTERN.test(f) || curriculumData.test(f));
   const runAssessmentBars = files.some((f) => ASSESSMENT_BARS_PATTERN.test(f));
   const runEngine = files.some((f) => f.startsWith(ENGINE_PREFIX) || f.startsWith("src/lib/workbook-v2-publish/bug-fixtures/") || WORKBOOK_SCAN_INPUT.test(f)
+    || f.startsWith("src/lib/workbook-v2-cover/")
+    || /^src\/lib\/workbook-v2-publish\/(bug-fixture|equation-notation)\.test\.ts$/.test(f)
     // The sheet review draws with Typst: its real render test runs only in the engine job (WORKBOOK_V2_REQUIRE_TYPST).
     || /^src\/lib\/workbook-v2-review\/render-cache(?:\.test)?\.ts$/.test(f));
   const hasSrcChanges = files.some((f) => f.startsWith("src/"));
