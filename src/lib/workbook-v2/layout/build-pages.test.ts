@@ -844,8 +844,8 @@ describe("the place of the time log", () => {
   const overlap = (a: Rect, b: Rect) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.01 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.01;
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
-    // The 11 Level 3 example sheets and 27 open variants have their own frames too.
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38);
+    // Examples, open variants, compact layouts and rewrite layouts each have their own frame.
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 2 + 4);
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;

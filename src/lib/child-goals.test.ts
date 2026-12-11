@@ -5,17 +5,13 @@ const row = (r: Partial<{ learning_goal: string | null; math_feeling: string | n
   ({ learning_goal: null, math_feeling: null, math_help: null, ...r });
 
 describe("the goal questions (D-325)", () => {
-  it("asks three select-one questions with Savar's options, and no keep_up at signup", () => {
+  it("asks one select-one question with Savar's options, and no keep_up at signup", () => {
     expect(GOAL_QUESTIONS.map((q) => q.question.replace("{name}", "Ava"))).toEqual([
       "What is your main goal for Ava in math?",
-      "How does Ava feel about math right now?",
-      "What math help does Ava get now, other than school?",
     ]);
     expect(GOAL_QUESTIONS[0].options.map((o) => o.label)).toEqual([
       "Catch up to grade level", "Feel confident at grade level", "Get ready for the next grade", "Get ahead with more challenge", "Not sure yet",
     ]);
-    expect(GOAL_QUESTIONS[1].options.map((o) => o.label)).toEqual(["Enjoys it", "It's okay", "Finds it hard", "Gets upset or avoids it"]);
-    expect(GOAL_QUESTIONS[2].options.map((o) => o.label)).toEqual(["Only school", "A parent or family member", "A tutor or learning centre", "A math app or website"]);
   });
 });
 
@@ -24,8 +20,9 @@ describe("cleanGoals", () => {
     expect(cleanGoals({ goal: "next_grade", feeling: "finds_hard", help: "tutor" })).toEqual({ goal: "next_grade", feeling: "finds_hard", help: "tutor" });
   });
 
-  it("refuses a missing answer, an unknown answer, keep_up and a body that is not an object", () => {
-    expect(cleanGoals({ goal: "catch_up", feeling: "okay" })).toBeNull();
+  it("refuses a missing goal, an unknown answer, keep_up and a body that is not an object", () => {
+    expect(cleanGoals({ feeling: "okay" })).toBeNull();
+    expect(cleanGoals({ goal: "catch_up" })).toEqual({ goal: "catch_up" });
     expect(cleanGoals({ goal: "catch_up", feeling: "okay", help: "school" })).toBeNull();
     expect(cleanGoals({ goal: "keep_up", feeling: "okay", help: "app" })).toBeNull();
     expect(cleanGoals(["catch_up"])).toBeNull();
@@ -34,9 +31,9 @@ describe("cleanGoals", () => {
 });
 
 describe("needsGoals", () => {
-  it("asks a child with no test until all three answers are stored", () => {
+  it("asks a child with no test until the goal is stored", () => {
     expect(needsGoals(row(), false)).toBe(true);
-    expect(needsGoals(row({ learning_goal: "catch_up", math_feeling: "okay" }), false)).toBe(true);
+    expect(needsGoals(row({ learning_goal: "catch_up", math_feeling: "okay" }), false)).toBe(false);
     expect(needsGoals(row({ learning_goal: "catch_up", math_feeling: "okay", math_help: "parent" }), false)).toBe(false);
   });
 
@@ -44,8 +41,8 @@ describe("needsGoals", () => {
     expect(needsGoals(row(), true)).toBe(false);
   });
 
-  it("asks again when a stored value is one this code does not know", () => {
-    expect(needsGoals(row({ learning_goal: "catch_up", math_feeling: "okay", math_help: "robot" }), false)).toBe(true);
+  it("asks again when the stored goal is not recognised", () => {
+    expect(needsGoals(row({ learning_goal: "unknown", math_feeling: "okay", math_help: "robot" }), false)).toBe(true);
   });
 });
 

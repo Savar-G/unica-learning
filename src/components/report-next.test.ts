@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { WaitlistResult } from "@/lib/next-step";
-import { waitlistAnswer } from "@/components/report-next";
+import { waitlistAnswer } from "@/components/report-next-request";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 

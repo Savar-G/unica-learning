@@ -104,10 +104,29 @@ describe("POST /api/account/assessments (start or continue)", () => {
     expect(memory.tests).toMatchObject([{ id: "a1", parentId: P1, childId: CHILD, status: "in_progress", startedAt: T0 }]);
   });
 
-  it("continues the open test", async () => {
+  it("refuses a new test or an expired restart during the pause and reopens after rollback", async () => {
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "off");
+    vi.stubEnv("SIGNUP_PAUSE_FROM", new Date(T0).toISOString());
+    const paused = { status: 409, body: { ok: false, error: "signup_paused" } };
+    expect(await sent(await start({ childId: CHILD, resume: true }))).toEqual(paused);
+    expect(memory.tests).toEqual([]);
+    family(stored(startAttempt(TEST, T0), { answered: 3 }));
+    vi.setSystemTime(T0 + 25 * HOUR);
+    expect((await start({ childId: CHILD })).status).toBe(410);
+    const before = structuredClone(memory.tests);
+    expect(await sent(await start({ childId: CHILD, restart: true }))).toEqual(paused);
+    expect(memory.tests).toEqual(before);
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "");
+    expect(await sent(await start({ childId: CHILD, restart: true }))).toEqual({ status: 200, body: { ok: true, id: "a2", resumed: false } });
+  });
+
+  it("continues the open test during the pause", async () => {
     family(stored(startAttempt(TEST, T0), { answered: 3 }));
     vi.setSystemTime(T0 + 2 * HOUR);
+    vi.stubEnv("SIGNUP_PAUSE_FROM", new Date(T0 + HOUR).toISOString());
     expect(await sent(await start({ childId: CHILD }))).toEqual({ status: 200, body: { ok: true, id: TEST, resumed: true } });
+    expect((await step(TEST)).status).toBe(200);
+    expect(memory.tests.map(({ id }) => id)).toEqual([TEST]);
   });
 
   it("answers 410 expired when the open test ran out of time, and 200 with a new test on Start again", async () => {
@@ -733,8 +752,9 @@ describe("POST /api/account/assessments/[id]/finish (score the test)", () => {
     expect(reportJobs).toEqual([[TEST, "https://unica.test"], [TEST, "https://unica.test"]]);
   });
 
-  it("scores a test with every answer in long after its deadline", async () => {
+  it("scores a test with every answer in long after its deadline, including during the signup pause", async () => {
     allIn();
+    vi.stubEnv("SIGNUP_PAUSE_FROM", new Date(T0 + HOUR).toISOString());
     vi.setSystemTime(T0 + 3 * DAY);
     expect(await sent(await finish({ help: "no" }))).toEqual({ status: 200, body: { ok: true } });
     expect(memory.tests[0]).toMatchObject({ status: "completed", completedAt: T0 + 3 * DAY });

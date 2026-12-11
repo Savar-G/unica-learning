@@ -1,8 +1,10 @@
 // Puts the content of a sheet into its template rectangles. Type roles set the pitch of stack digits.
+import { placeRewrite, type RewritePlace } from "./fraction-rewrite-place";
 import type { PairStack, SnapshotSheet } from "../bank/snapshot";
 import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, TIME_FIELD, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, TYPE_ROLES, tokenRole, type TypeRoleName } from "../type-roles";
 import { ownCopy } from "./copies";
+import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 import { exampleInk, workedExample, type Worked } from "./example";
 import { dayTitleLines, WRAPPED_DAY_TITLE } from "./page-frame";
 import { qrSquares } from "./qr";
@@ -174,7 +176,7 @@ function storyRegions(make: MakeRegion, place: StoryPlace, { face }: LaidOut): R
 }
 
 /** The rectangles of a question that the kind of its place decides. */
-function faceRegions(make: MakeRegion, place: ItemPlace, item: LaidOut): Region[] {
+function faceRegions(make: MakeRegion, place: Exclude<ItemPlace, RewritePlace>, item: LaidOut): Region[] {
   if ("flow" in place) return storyRegions(make, place, item);
   if ("frame" in place) return figureRegions(make, place, item);
   if ("fields" in place) return fieldsRegions(make, place, item);
@@ -186,10 +188,23 @@ function faceRegions(make: MakeRegion, place: ItemPlace, item: LaidOut): Region[
 export const labelText = (number: number): string => `(${number})`;
 
 /** The rectangles of one question that fits its place (`placeProblem`). */
-export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true): Region[] {
+export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, bookRail?: number): Region[] {
   const { number } = item;
   const place = placeForFace(basePlace, item.face);
   const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
+  if (bookLinePlace(place)) {
+    const left = bookRail ?? bookEquationRails([place], [item]).get(place.slot.x);
+    const line = left === undefined ? null : bookEquationOf(place, item, left);
+    if (!line) throw new Error("the compact equation does not fit");
+    return [make("slot", place.slot), make("label", line.label.rect, [line.label]), make("question", line.question, line.ink),
+      ...areaRegions(make, line.area, line.name)];
+  }
+  if ("rewrite" in place) {
+    const placed = placeRewrite(place, item.face, item.answer, number);
+    if (!placed) throw new Error("the fraction rewrite does not fit");
+    return [make("slot", place.slot), make("label", placed.label, [text(placed.label, labelText(number), ROLE.tokens, "left")]),
+      make("question", placed.question, placed.ink), ...placed.areas.flatMap((area) => areaRegions(make, area, area.part))];
+  }
   const graphPlace = "graph" in place ? place.graph : null;
   const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);
   return [
@@ -307,6 +322,15 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
     if (problem) return fail(`slot-${number}`, `question ${number} ${problem}`);
     if ("graph" in places[i] && !lineGraphOf(shape, question)) return fail(`slot-${number}`, `question ${number} has no supported line drawing`);
   }
+  const rails = bookEquationRails(places, onSide);
+  for (const [i, item] of onSide.entries()) {
+    const place = places[i];
+    if (!bookLinePlace(place)) continue;
+    const left = rails.get(place.slot.x);
+    if (left === undefined || !bookEquationOf(place, item, left)) {
+      return fail(`slot-${item.number}`, `question ${item.number} does not fit the compact answer column`);
+    }
+  }
   const timeLog = startsDay && side === "front" ? timeLogOf(frame, at("time-log")) : null;
   if (typeof timeLog === "string") return fail("time-log", timeLog);
   const { footer } = frame;
@@ -331,7 +355,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
       region("instruction", "instruction", frame.instruction, [text(frame.instruction, instruction, ROLE.instruction, "left")]),
       ...(example ? [region("example", "example", example, exampleInk(example, worked, method))] : []),
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
-      ...onSide.flatMap((item, i) => itemRegions(places[i], item, at, !template.open)),
+      ...onSide.flatMap((item, i) => itemRegions(places[i], item, at, !template.open, rails.get(places[i].slot.x))),
       ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text, note.pair))] : []),
       // A repeated sheet says its attempt after the page (#2); the first attempt prints as it always did.
       region("footer", "footer", footer, [text(footer, pageText(page, attempt), ROLE.footer, side === "front" ? "left" : "right")]),

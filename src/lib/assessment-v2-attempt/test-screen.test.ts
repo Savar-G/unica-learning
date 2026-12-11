@@ -5,11 +5,34 @@ import { MAX_ANSWER_DIGITS } from "@/lib/workbook-v2/bank/test-rows";
 import { markAnswerV2 } from "./marking";
 import { twoBoxAnsweredOf } from "./replay";
 import {
-  ARROW_STEP, BOX_NAMES, BOX_RULES, MAX_BOX_DIGITS, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, applyPadKey, boxHintVisible, doneDots, emptyBoxes,
+  ARROW_STEP, BOX_NAMES, BOX_RULES, MAX_BOX_DIGITS, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, applyPadKey, arithmeticPrompt, boxHintVisible, doneDots, emptyBoxes,
   PARENT_QUESTION_COUNT, endHeading, goalQuestionText, isTwoBox, moveFocus, parentEyebrow, pressBox, progressLabel, serverBoxes,
   type NumericAnswerForm as AnswerForm, type Boxes, type PadKey,
 } from "./test-screen";
 import { GOAL_QUESTIONS } from "@/lib/child-goals";
+
+describe("arithmetic question layout", () => {
+  it.each([
+    ["35÷7=□", "number", { kind: "division-line", dividend: "35", divisor: "7" }],
+    ["□R□\n27)351", "quotient_remainder", { kind: "division-bracket", dividend: "351", divisor: "27" }],
+    ["□R□\n4)458", "quotient_remainder", { kind: "division-bracket", dividend: "458", divisor: "4" }],
+    ["79\n×65", "number", { kind: "multiplication-column", top: "79", bottom: "65" }],
+    ["□R□\n9)81", "quotient_remainder", { kind: "division-bracket", dividend: "81", divisor: "9" }],
+    ["81 ÷ 9 = □", "number", { kind: "division-line", dividend: "81", divisor: "9" }],
+    ["□\n9)81", "number", { kind: "division-bracket", dividend: "81", divisor: "9" }],
+    ["458 ÷ 4 = □ R □", "quotient_remainder", { kind: "division-line", dividend: "458", divisor: "4" }],
+  ] as const)("recognizes the full prompt %j from its served form", (prompt, form, layout) => {
+    expect(arithmeticPrompt(prompt, form)).toEqual(layout);
+  });
+
+  it.each([
+    ["35÷7=□", "quotient_remainder"], ["□R□\n4)458", "number"], ["79\n×65", "fraction"],
+    ["35÷□=5", "number"], ["35÷0=□", "number"], ["35÷7=□ + 1", "number"], ["1.5\n×2", "number"],
+    ["81÷9=□\nExplain your work", "number"],
+  ] as const)("preserves unmatched or incompatible prompt %j", (prompt, form) => {
+    expect(arithmeticPrompt(prompt, form)).toBeNull();
+  });
+});
 
 const FORMS = ["number", "fraction", "quotient_remainder", "mixed_number"] as const;
 const KEYS: Record<(typeof FORMS)[number], QuestionAnswer> = {
@@ -160,22 +183,19 @@ describe("what the question screen says", () => {
 describe("the parent's steps after the test (UNI-345)", () => {
   // P5: the region is question 1, so every goal question's count includes it.
   it.each([
-    [1, "the region", "For parents · Question 1 of 4"],
-    [2, "the main goal", "For parents · Question 2 of 4"],
-    [3, "the feeling about math", "For parents · Question 3 of 4"],
-    [4, "the math help now", "For parents · Question 4 of 4"],
+    [1, "the region", "For parents · Question 1 of 2"],
+    [2, "the main goal", "For parents · Question 2 of 2"],
   ])("numbers step %i (%s) out of every parent question", (n, _step, eyebrow) => {
     expect(parentEyebrow(n)).toBe(eyebrow);
   });
 
   it("counts the region step and one step per goal question", () => {
     expect(PARENT_QUESTION_COUNT).toBe(1 + GOAL_QUESTIONS.length);
-    expect(PARENT_QUESTION_COUNT).toBe(4);
+    expect(PARENT_QUESTION_COUNT).toBe(2);
   });
 
   it("puts the child's first name in a goal question, or \"your child\" when this device has none", () => {
     expect(goalQuestionText(GOAL_QUESTIONS[0].question, "Asha")).toBe("What is your main goal for Asha in math?");
-    expect(goalQuestionText(GOAL_QUESTIONS[1].question, " ")).toBe("How does your child feel about math right now?");
-    expect(goalQuestionText(GOAL_QUESTIONS[2].question, null)).toBe("What math help does your child get now, other than school?");
+    expect(goalQuestionText(GOAL_QUESTIONS[0].question, " ")).toBe("What is your main goal for your child in math?");
   });
 });

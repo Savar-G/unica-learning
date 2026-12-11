@@ -371,6 +371,9 @@ export const DIVISION_REVIEW = {
 } as const;
 
 export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], label: 6 } as const;
+export const isBookMathLine = (id: string): boolean =>
+  id === "book-facts-2x8" || id === "book-lcm-1x8";
+
 export const isPracticeFacts = (id: string): boolean => (PRACTICE_FACTS.templates as readonly string[]).includes(isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id);
 export const labelInset = (id: string): number => (isPracticeFacts(id) ? PRACTICE_FACTS.label : 0);
 

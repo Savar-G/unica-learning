@@ -6,7 +6,7 @@ import type { Database } from "@/lib/database";
 vi.mock("server-only", () => ({}));
 
 const { assessmentV2Access } = await import("./access-server");
-const { newV1Refused, parentTestTarget, pausedV2Redirect, publicStartTarget } = await import("./cutover");
+const { newV1Refused, parentTestTarget, publicStartTarget } = await import("./cutover");
 type ParentTestInput = import("./cutover").ParentTestInput;
 type ParentStartV2Deps = import("./parent-start").ParentStartV2Deps;
 
@@ -120,25 +120,38 @@ describe("ASSESSMENT_V2_ENABLED=on cuts new tests over to v2", () => {
   );
 });
 
-describe("a signup pause with ASSESSMENT_V2_ENABLED=on", () => {
+describe("the signup pause blocks new starts on both engines", () => {
   const env = { ASSESSMENT_V2_ENABLED: "on", SIGNUP_PAUSE_FROM: PAUSE };
 
-  it("keeps a signed-out visitor on the v1 signup, which shows the pause", async () => {
-    expect(await publicStartTarget(env, {}, gateFor(env, null))).toBeNull();
+  it("keeps a signed-out visitor on the account-first signup", async () => {
+    const gate = gateFor(env, null);
+    expect(await publicStartTarget(env, {}, gate)).toBeNull();
+    expect(gate).not.toHaveBeenCalled();
   });
 
-  it("still starts v2 for a family saved before the cutoff", async () => {
-    expect(await parentTestTarget(parentInput(env))).toBe(`/start/resume?attempt=${ATTEMPT}`);
-  });
-
-  it("starts no v2 test for a family created after the cutoff", async () => {
-    const input = parentInput(env, { gate: gateFor(env, PARENT, familyDb({ [PARENT]: "2026-12-02T00:00:00Z" })) });
-    expect(await parentTestTarget(input)).toBeNull();
+  it.each([
+    ["on", 5, START],
+    ["on", 2, START],
+    ["off", 6, { kind: "expired", attemptId: ATTEMPT }],
+  ] satisfies [string, number, StartState][])("returns the owner to their account for a new test (%s, grade %s)", async (mode, grade, v1State) => {
+    const input = parentInput({ ...env, ASSESSMENT_V2_ENABLED: mode }, { grade, v1State });
+    expect(await parentTestTarget(input)).toBe("/account");
     expect(input.start).not.toHaveBeenCalled();
   });
 
-  it("starts no v2 test when the family's creation time cannot be read", async () => {
-    const input = parentInput(env, { gate: gateFor(env, PARENT, familyDb({})) });
+  it("still routes an owner to their open attempt or the saved report", async () => {
+    const now = Date.parse("2026-12-08T00:00:00Z");
+    const v2 = { id: ATTEMPT, childId: CHILD, resumeUntil: now + 60_000 };
+    const open = parentInput(env, { now, v2Attempts: async () => [{ ...v2, status: "in_progress", completedAt: null }] });
+    expect(await parentTestTarget(open)).toBe(`/start/resume?attempt=${ATTEMPT}`);
+    expect(open.start).not.toHaveBeenCalled();
+    const saved = parentInput(env, { now, v2Attempts: async () => [{ ...v2, status: "completed", completedAt: now - 60_000 }] });
+    expect(await parentTestTarget(saved)).toBe(`/account/report/${ATTEMPT}`);
+    expect(saved.start).not.toHaveBeenCalled();
+  });
+
+  it("leaves an in-progress v1 test on its engine", async () => {
+    const input = parentInput(env, { v1State: { kind: "resume", attemptId: ATTEMPT, resumeUntil: Date.now() + 60_000 } });
     expect(await parentTestTarget(input)).toBeNull();
     expect(input.start).not.toHaveBeenCalled();
   });
@@ -183,8 +196,8 @@ describe("the v1 start request refuses a brand-new v1 test while v2 is the child
     expect(await newV1Refused({ env: { ASSESSMENT_V2_ENABLED: "on" }, grade, gate: openGate, openV2: async () => true })).toBe(false);
   });
 
-  it("never refuses a family the v2 gate closes (created after a signup pause's cutoff)", async () => {
-    expect(await newV1Refused({ env: { ASSESSMENT_V2_ENABLED: "on", SIGNUP_PAUSE_FROM: PAUSE }, grade: 5, gate: closed, openV2: async () => true })).toBe(false);
+  it("does not apply the v2 cut-over to a family with the v2 gate closed", async () => {
+    expect(await newV1Refused({ env: { ASSESSMENT_V2_ENABLED: "on" }, grade: 5, gate: closed, openV2: async () => true })).toBe(false);
   });
 
   it("under test-only refuses only beside an open v2 attempt", async () => {
@@ -200,22 +213,5 @@ describe("the v1 start request refuses a brand-new v1 test while v2 is the child
 
   it("throws when the open v2 attempts cannot be read, so the start fails closed", async () => {
     await expect(newV1Refused({ env: { ASSESSMENT_V2_ENABLED: "test-only" }, grade: 5, gate: openGate, openV2: async () => { throw new Error("read failed"); } })).rejects.toThrow("read failed");
-  });
-});
-
-describe("a guest a signup pause closes v2 to, at /start/test or /start/resume", () => {
-  it("is told apart from a closed switch by the gate", async () => {
-    const env = { ASSESSMENT_V2_ENABLED: "on", SIGNUP_PAUSE_FROM: PAUSE };
-    expect(await assessmentV2Access(env, { signedIn: async () => null, db: familyDb({}) })).toEqual({ open: false, parentId: null, paused: true });
-    expect(await assessmentV2Access({ ASSESSMENT_V2_ENABLED: "off", SIGNUP_PAUSE_FROM: PAUSE }, { signedIn: async () => null, db: familyDb({}) })).toEqual({ open: false, parentId: null });
-    expect(await assessmentV2Access({ ASSESSMENT_V2_ENABLED: "test-only" }, { signedIn: async () => PARENT, db: familyDb(BEFORE_PAUSE) })).toEqual({ open: false, parentId: PARENT });
-  });
-
-  it("goes to /start (which shows the pause) only with ASSESSMENT_V2_ENABLED=on", () => {
-    const paused = { open: false, parentId: null, paused: true } as const;
-    expect(pausedV2Redirect({ ASSESSMENT_V2_ENABLED: "on" }, paused)).toBe("/start");
-    expect(pausedV2Redirect({ ASSESSMENT_V2_ENABLED: "test-only" }, paused)).toBeNull();
-    expect(pausedV2Redirect({ ASSESSMENT_V2_ENABLED: "on" }, { open: false, parentId: null })).toBeNull();
-    expect(pausedV2Redirect({ ASSESSMENT_V2_ENABLED: "on" }, { open: true, parentId: null })).toBeNull();
   });
 });

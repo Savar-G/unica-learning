@@ -1,0 +1,153 @@
+.report-v2-road {
+  --road-blue: #5b8def;
+  --road-ink: #2f5fc4;
+  --road-rail: 22px;
+  --road-flag-space: 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 6px;
+  margin-block: 16px 10px;
+}
+.report-v2-road[data-continuations="1"] { grid-template-columns: minmax(0, 30fr) minmax(0, 13fr); }
+.report-v2-road[data-continuations="2"] { grid-template-columns: minmax(0, 30fr) minmax(0, 13fr) minmax(0, 7fr); }
+.report-v2-road-grades { display: grid; grid-template-columns: var(--road-grades); grid-area: 1 / 1; }
+.report-v2-road .report-v2-road-grade { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0 0 5px; }
+.report-v2-road-grade strong { font-weight: 600; letter-spacing: -.01em; }
+.report-v2-road-grade span { color: var(--report-muted); font-size: .84em; font-weight: 500; }
+.report-v2-road-course { position: relative; grid-area: 2 / 1; padding-block-start: var(--road-flag-space); }
+.report-v2-road-flag {
+  position: absolute;
+  inset-block-start: calc(var(--road-flag-space) - 28px);
+  inset-inline-start: -2px;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: .9em;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.report-v2-road-flag svg { width: 22px; height: 38px; flex: none; }
+.report-v2-road-flag[data-end="goal"] {
+  inset-inline: auto -2px;
+  flex-direction: row-reverse;
+  color: #08965f;
+  text-align: end;
+}
+.report-v2-card .report-v2-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--road-widths);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.report-v2-track::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--road-rail);
+  border-radius: 3px;
+  background: repeating-linear-gradient(90deg, #fffffff2 0 10px, transparent 10px 20px) center / 100% 2px no-repeat, var(--road-blue);
+  content: "";
+}
+.report-v2-card .report-v2-track > li { position: relative; margin: 0; min-width: 0; padding-block-start: calc(var(--road-rail) + 38px); }
+.report-v2-road-point {
+  position: absolute;
+  inset-block-start: calc(var(--road-rail) / 2);
+  inset-inline-end: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--road-ink);
+  border-radius: 50%;
+  background: white;
+  color: var(--road-ink);
+  font: 600 11px/1 "Geist Mono", var(--mono, monospace);
+  transform: translate(50%, -50%);
+}
+.report-v2-road-step { position: relative; margin-inline: 2px; padding: 17px 5px 0; line-height: 1.28; }
+.report-v2-road-step::before, .report-v2-road-step::after { position: absolute; content: ""; }
+.report-v2-road-step::before { inset: 0 0 auto; height: 2px; border-radius: 1px; background: var(--road-blue); }
+.report-v2-road-step::after { inset: 2px auto auto 7px; width: 1px; height: 12px; background: var(--road-blue); }
+.report-v2-road-step-number {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  margin: 0 0 6px -5px;
+  border-radius: 50%;
+  color: white;
+  background: var(--road-ink);
+  font: 600 11px/1 "Geist Mono", var(--mono, monospace);
+}
+.report-v2-road-step strong { display: block; font-weight: 500; }
+.report-v2-road-step :is(.report-v2-road-step-meta, .report-v2-road-step-count) {
+  display: block;
+  margin-top: 2px;
+  color: var(--report-muted);
+  font-size: .88em;
+}
+.report-v2-road-step .report-v2-road-step-count, .report-v2-road-step .report-v2-road-new-grade { display: none; }
+.report-v2-road-continuation { display: grid; grid-template-rows: subgrid; grid-row: 1 / span 2; align-content: start; }
+.report-v2-road-continuation[data-relation="ahead"] .report-v2-road-grade { color: var(--report-muted); }
+.report-v2-road-dashes {
+  align-self: start;
+  height: var(--road-rail);
+  margin-top: var(--road-flag-space);
+  border-radius: 3px;
+  background: repeating-linear-gradient(90deg, #a9c2f6 0 6px, transparent 6px 11px) center / 100% 4px no-repeat, #f2f0eb;
+}
+.report-v2-road-continuation[data-relation="school"] .report-v2-road-dashes {
+  background-image: repeating-linear-gradient(90deg, #9fdcbf 0 6px, transparent 6px 11px);
+}
+.report-v2-road .report-v2-road-after {
+  grid-area: 2 / 2 / 3 / -1;
+  align-self: start;
+  margin: calc(var(--road-flag-space) + var(--road-rail) + 7px) 0 0;
+  color: var(--report-muted);
+  text-align: end;
+  font-size: .86em;
+  font-weight: 500;
+}
+.report-v2-card .report-v2-start { margin-block: 10px 0; color: var(--report-muted); font-size: .9em; line-height: 1.4; }
+
+@media screen and (max-width: 42rem) {
+  .report-v2-road:is([data-continuations]) { display: block; margin-top: 10px; }
+  .report-v2-road-grades { display: block; }
+  .report-v2-road-grades .report-v2-road-grade:not(:first-child) { display: none; }
+  .report-v2-road-course { padding: 0; }
+  .report-v2-road-flag { position: static; align-items: flex-start; margin-inline-start: 9px; gap: 8px; }
+  .report-v2-road-flag svg { width: 20px; height: 34px; }
+  .report-v2-road-flag[data-end="goal"] { flex-direction: row; padding-top: 12px; text-align: start; }
+  .report-v2-road-flag[data-end="goal"] svg { transform: scaleX(-1); }
+  .report-v2-card .report-v2-track { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--road-heights); }
+  .report-v2-track::before {
+    inset: 0 auto 0 10px;
+    width: 18px;
+    height: auto;
+    background: repeating-linear-gradient(180deg, #fffffff2 0 8px, transparent 8px 16px) center / 2px 100% no-repeat, var(--road-blue);
+  }
+  .report-v2-card .report-v2-track > li { padding: 0 0 8px 52px; }
+  .report-v2-road-point { inset: auto auto 0 19px; transform: translate(-50%, 50%); }
+  .report-v2-road-step { margin: 0; padding: 0; }
+  .report-v2-road-step::before { inset: 10px auto auto -23px; width: 22px; height: 1px; }
+  .report-v2-road-step::after, .report-v2-road-step :is(.report-v2-road-step-meta, .report-v2-road-step-number) { display: none; }
+  .report-v2-road-step .report-v2-road-step-count, .report-v2-road-step .report-v2-road-new-grade { display: block; }
+  .report-v2-road-new-grade { margin-bottom: 3px; font-size: .88em; }
+  .report-v2-road-continuation { display: block; padding: 10px 0 4px; border-top: 1px solid var(--report-line); }
+  .report-v2-road-dashes { height: 14px; margin-top: 4px; }
+  .report-v2-road .report-v2-road-after { margin: 9px 0 0; text-align: start; }
+}
+
+@media print {
+  .report-v2-road { --road-blue: #777; --road-ink: #333; --road-rail: .11in; --road-flag-space: .2in; margin-block: .04in; }
+  .report-v2-track::before, .report-v2-road-dashes { print-color-adjust: exact; }
+  .report-v2-road-flag { inset-block-start: 0; }
+  .report-v2-road-flag svg { width: .14in; height: .23in; }
+  .report-v2-road-point { width: .16in; height: .16in; font-size: 8px; }
+  .report-v2-card .report-v2-track > li { padding-block-start: calc(var(--road-rail) + 6px); }
+  .report-v2-road-step { padding-block-start: 6px; }
+  .report-v2-road-step::after { height: 4px; }
+}

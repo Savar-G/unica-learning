@@ -1,5 +1,6 @@
 // The handlers behind /api/assessment-v2/attempts/*, with the gate and the deps passed in so they are tested without
 // Next. The route files only wire the server gate and deps. No response holds an expected answer or the flags.
+import { assessmentStartsPaused } from "@/lib/signup-pause-server";
 import { attemptTokenOf, isAttemptId, parseStartBody, readJsonBody, v2Closed, v2Error, v2Json } from "./http";
 import type { AssessmentV2Access } from "./access-server";
 import { gradeIsLive, placementLiveLevels } from "./live-levels";
@@ -14,7 +15,7 @@ const unavailable = () => v2Json({ error: "store_failed", message: "The test can
 const notFound = () => v2Json({ error: "not_found", message: "No test was found." }, 404);
 
 export async function startAttemptRoute(request: Request, gate: V2Gate, deps: V2Deps): Promise<Response> {
-  if (!(await gate()).open) return v2Closed();
+  if (assessmentStartsPaused() || !(await gate()).open) return v2Closed();
   const body = await readJsonBody(request);
   if (!body.ok) return v2Error(body);
   const start = parseStartBody(body.value);

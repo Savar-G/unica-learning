@@ -1,4 +1,4 @@
-import { DIVISION_REVIEW, PRINT_RULES, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
+import { DIVISION_REVIEW, PRINT_RULES, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
 import { tokenRole } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
 import { ROWS_BOTTOM, isAcross } from "../layout/beside-frame";
@@ -16,7 +16,7 @@ type Tell = (problem: string) => void;
  * box: a word problem has its unit after the box, so its reach ends before the ink of the unit. `topClear` is the clear
  * space above it: the reach of a stack ends below its rule.
  */
-function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, rightClear: number = CLEAR.right, topClear: number = CLEAR.top, pairedDivision = false): void {
+function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, rightClear: number = CLEAR.right, topClear: number = CLEAR.top, pairedDivision = false, compactLine = false): void {
   const { rect } = answer;
   const dimensions = pairedDivision ? part.name === "quotient" ? DIVISION_REVIEW.quotient : DIVISION_REVIEW.remainder : null;
   const needed = dimensions?.w ?? Math.max(ANSWER.minWidth, part.value.length * ANSWER.perCharacter + ANSWER.extra);
@@ -24,12 +24,12 @@ function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolea
   if (dimensions ? !near(rect.w, needed) || !near(rect.h, height) : rect.w < needed - EPSILON || rect.h < height - EPSILON) {
     tell(`${regionName(answer)} is ${size(rect.w)} by ${size(rect.h)} points and needs ${size(needed)} by ${height}`);
   }
-  const left = pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
+  const left = compactLine ? 4 : pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
   const space: [boolean, string][] = [
     [rect.x - reach.rect.x < left - EPSILON, "on the left of"],
     [right(reach.rect) - right(rect) < rightClear - EPSILON, "on the right of"],
     [rect.y - reach.rect.y < topClear - EPSILON, "above"],
-    [bottom(reach.rect) - bottom(rect) < CLEAR.bottom - EPSILON, "below"],
+    [bottom(reach.rect) - bottom(rect) < (compactLine ? 3.5 : CLEAR.bottom) - EPSILON, "below"],
   ];
   const [line, ...more] = answer.ink;
   const isOutline = line?.kind === "outline" && near(line.rect.x, rect.x) && near(line.rect.y, rect.y) && near(line.rect.w, rect.w) && near(line.rect.h, rect.h) && line.width === ANSWER.outline && line.radius === ANSWER.radius;
@@ -79,6 +79,7 @@ export function checkWork(work: Region, { face, answer }: BookItem, question: Re
 /** Each part of the answer has one answer area with one reach, and the areas come in the order of the parts. */
 export function checkParts(page: PageModel, item: BookItem, question: Region | undefined, tell: Tell): ReadonlyMap<string, Area> {
   const { parts } = item.answer;
+  const compactLine = isBookMathLine(page.template);
   const pairedDivision = page.template === DIVISION_REVIEW.template && item.face.kind === "bracket";
   const names = parts.map((p) => p.name);
   if (parts.length === 0) tell(`question ${item.number} has no answer part`);
@@ -104,7 +105,7 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
     const rightClear = pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? PRINT_RULES.story.answer.reach : CLEAR.right;
     const topClear = item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
-    checkArea(answer, reach, part, isOpenTemplate(page.template), tell, rightClear, topClear, pairedDivision);
+    checkArea(answer, reach, part, isOpenTemplate(page.template), tell, compactLine ? 4 : rightClear, compactLine ? 3.5 : topClear, pairedDivision, compactLine);
     if (question && item.face.kind === "column") checkBelow(answer, question, tell);
     else if (question) checkInLine(answer, question, item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);
