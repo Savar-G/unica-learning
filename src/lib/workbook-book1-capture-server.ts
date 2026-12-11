@@ -6,7 +6,6 @@ import type { Database } from "./database";
 import { isUuid } from "./workbook-content";
 import { reconcileBook1Baselines, settleBook1Baseline, type Book1PendingStore, type Book1ReconcileResult, type Book1Settled, type Book1SiteDeps } from "./workbook-book1-capture";
 import { book1BaselineRepository, book1BaselineSql, type Book1CaptureDeps } from "./workbook-book1-store";
-import { workbookShipStore } from "./workbook-ship-store";
 
 /** Due revisions one reminders run takes. Each capture reads a whole draft, so the step stays small. */
 export const BOOK1_RECONCILE_LIMIT = 3;
@@ -14,7 +13,10 @@ export const BOOK1_RECONCILE_LIMIT = 3;
 /** What the capture reads: the draft as approval reads it, the run's frame row, and the baseline functions. */
 export function book1CaptureDeps(db: SupabaseClient<Database>): Omit<Book1CaptureDeps, "recovery"> {
   return {
-    draft: (runId) => workbookShipStore(db).draftForApproval(runId),
+    async draft(runId) {
+      const { workbookShipStore } = await import("./workbook-ship-store");
+      return workbookShipStore(db).draftForApproval(runId);
+    },
     async frame(runId) {
       if (!isUuid(runId)) return null;
       const { data, error } = await db.from("workbook_run_frames").select("run_id, created_at, frame").eq("run_id", runId).maybeSingle();

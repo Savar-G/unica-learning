@@ -1,0 +1,111 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { freezeTestLevel } from "@/lib/workbook-v2-bank/freeze-level";
+import { testOnlyDraft, withOwnPrompts } from "@/lib/workbook-v2-bank/freeze.fixtures";
+import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
+import { readLadder, readLadderAtVersions } from "@/lib/workbook-v2-bank/ladder-reader";
+import { fakeBankSupabase, named } from "@/lib/workbook-v2-bank/store.fixtures";
+import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
+import { levelIdOf } from "./attempt.fixtures";
+import { memoryAssessmentV2Store } from "./memory-store";
+import { submitAnswerRoute } from "./routes";
+import { prepareAttempt } from "./service";
+
+vi.mock("server-only", () => ({}));
+afterEach(() => vi.unstubAllEnvs());
+
+async function frozenBank() {
+  const fake = fakeBankSupabase();
+  for (const grade of [3, 4, 5, 6]) {
+    const draft = withOwnPrompts(named(testOnlyDraft(`performance-${grade}`), String(grade)), `L${grade}`);
+    const imported = await importDraft(draft, fake.memory);
+    if (!imported.ok) throw new Error(imported.problems.join("\n"));
+    const frozen = await freezeTestLevel(fake.memory, levelIdOf(draft), { frozenBy: "Test admin" });
+    if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
+  }
+  return fake;
+}
+
+it("batches frozen levels and reuses verified question data across independent submissions", async () => {
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-6");
+  const fake = await frozenBank();
+  const deps = { store: memoryAssessmentV2Store(), now: Date.now, newSeed: () => 42, newToken: () => "synthetic" };
+  const start = await prepareAttempt(3, { ...deps, bankStore: fake.memory });
+  if (!start.ok) throw new Error(start.message);
+  const { attempt } = start;
+  const pins = attempt.ladderVersions;
+  const original = await readLadderAtVersions(fake.memory, pins);
+  if (!original.ok) throw new Error(original.problems.join("\n"));
+  const questionId = start.question.question.id;
+  const body = JSON.stringify({ questionId, boxes: original.answers[questionId].boxes, timeMs: 2000 });
+  async function submit() {
+    const id = await deps.store.insertAttempt(attempt);
+    const request = new Request("https://example.invalid/answers", {
+      method: "POST", headers: { "content-type": "application/json", "x-attempt-token": "synthetic" }, body,
+    });
+    const response = await submitAnswerRoute(request, id, async () => ({ open: true, parentId: null }), () => ({ ...deps, bankStore: supabaseBankStore(fake.db) }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ attemptId: id, answeredCount: 1 });
+  }
+  await Promise.all([submit(), submit()]);
+  const cold = fake.calls.length;
+  const count = process.env.BENCH_ANSWERS ? 100 : 2;
+  const times: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const t = performance.now();
+    await submit();
+    times.push(performance.now() - t);
+  }
+  if (process.env.BENCH_ANSWERS) {
+    const p99 = times.sort((a, b) => a - b)[98];
+    console.log({ p99, rps: count * 1000 / times.reduce((a, b) => a + b), reads: (fake.calls.length - cold) / count });
+  }
+  expect(cold).toBe(2);
+  expect(fake.calls).toHaveLength(cold);
+}, 60_000);
+
+it("checks the live versions on every start and isolates copies, clients, and mismatched pins", async () => {
+  const fake = await frozenBank();
+  const bank = supabaseBankStore(fake.db);
+  const first = await readLadder(bank);
+  if (!first.ok) throw new Error(first.problems.join("\n"));
+  expect(fake.calls).toHaveLength(4);
+  fake.calls.length = 0;
+  first.ladder.length = 0;
+  const again = await readLadder(bank);
+  expect(again.ok && again.ladder.length).toBe(4);
+  expect(fake.calls).toEqual(["GET /rest/v1/bank_levels?0", "GET /rest/v1/bank_snapshots?0"]);
+  const next = await freezeTestLevel(fake.memory, first.versions[0].levelId, { frozenBy: "Test admin" });
+  if (!next.ok) throw new Error(next.problems.join("\n"));
+  const updated = await readLadder(bank);
+  expect(updated.ok && updated.versions[0].snapshotId).toBe(next.snapshotId);
+  expect(next.snapshotId).not.toBe(first.versions[0].snapshotId);
+  expect(await readLadderAtVersions(bank, first.versions)).toEqual(again);
+  const other = supabaseBankStore(fakeBankSupabase().db);
+  expect(await readLadderAtVersions(other, first.versions)).toMatchObject({ ok: false });
+  const wrong = structuredClone(first.versions);
+  wrong[0].contentHash = "0".repeat(64);
+  expect(await readLadderAtVersions(bank, wrong)).toMatchObject({ ok: false });
+});
+
+it("retries incomplete and failed reads and evicts old combinations", async () => {
+  const fake = await frozenBank();
+  const bank = supabaseBankStore(fake.db);
+  const original = await readLadder(fake.memory);
+  if (!original.ok) throw new Error(original.problems.join("\n"));
+  const pins = original.versions;
+  const id = pins[0].snapshotId;
+  const items = fake.memory.tables.snapshotItems.get(id)!;
+  fake.memory.tables.snapshotItems.delete(id);
+  expect(await readLadderAtVersions(bank, pins)).toMatchObject({ ok: false });
+  fake.memory.tables.snapshotItems.set(id, items);
+  const broken = { ...bank, readSnapshotBatch: async () => { throw new Error("offline"); } };
+  await expect(readLadderAtVersions(broken, pins)).rejects.toThrow("offline");
+  expect(await readLadderAtVersions(bank, pins)).toEqual(original);
+  for (let i = 1; i <= 8; i++) {
+    const moved = pins.map(pin => ({ ...pin, position: pin.position + i }));
+    expect((await readLadderAtVersions(bank, moved)).ok).toBe(true);
+  }
+  fake.calls.length = 0;
+  expect(await readLadderAtVersions(bank, pins)).toEqual(original);
+  expect(fake.calls).toHaveLength(2);
+});

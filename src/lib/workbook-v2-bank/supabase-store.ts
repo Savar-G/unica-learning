@@ -78,5 +78,5 @@ export function supabaseBankStore(db: SupabaseClient<Database>): BankStore {
     .select("id, display_name, position, status").order("position").order("id").range(from, to)))
     .map(({ id, display_name, position, status }) => ({ id, display_name, position, status }));
 
-  return { readLevels, readLevel, writeLevel, exportLevelDraft: async (levelId) => draftFromRows(await readLevel(levelId)), ...supabaseSnapshotStore(db, allPages) };
+  return { snapshotCacheScope: db, readLevels, readLevel, writeLevel, exportLevelDraft: async (levelId) => draftFromRows(await readLevel(levelId)), ...supabaseSnapshotStore(db, allPages) };
 }

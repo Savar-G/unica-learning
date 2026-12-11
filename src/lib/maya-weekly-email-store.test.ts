@@ -88,6 +88,13 @@ const child = (id: string, parentId: string) => ({ id, parent_id: parentId, firs
 const dayBefore = (n: number) => new Date(Date.UTC(2026, 9, 31) - n * 24 * 60 * 60_000).toISOString().slice(0, 10);
 
 describe("the weekly Maya email store under the 1,000-row limit", () => {
+  it("skips notes and family reads when no calls ended in the window", async () => {
+    const tables: string[] = [];
+    const db = fakeDb({ maya_calls: [] }, table => { tables.push(table); });
+    expect(dueWeeklyEmails(await mayaWeeklyStore(db).load(NOW), NOW)).toEqual([]);
+    expect(tables).toEqual(["maya_calls"]);
+  });
+
   it("reads only recent call coverage, the current slot and unsubscribe state, while keeping audit rows", async () => {
     const log: Row[] = Array.from({ length: 1200 }, (_, i) => ({ id: `old-${i}`, parent_id: "p1", kind: "maya_weekly", week_start: dayBefore(i), status: "sent", attempts: 1, call_ids: [`old-call-${i}`] }));
     log.push(

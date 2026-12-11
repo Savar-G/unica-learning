@@ -5,7 +5,8 @@ import type { Database } from "@/lib/database";
 import type { EmailMessage, MailTransport, SendResult } from "@/lib/email-delivery";
 import { NOT_ADMITTED } from "@/lib/email-admit";
 import { loadV2ReportView } from "./server";
-import { recoverV2ResultsEmails, sendV2ResultsEmail } from "./results-email-server";
+import { recoverV2ResultsEmails } from "./results-email-recovery";
+import { sendV2ResultsEmail } from "./results-email-server";
 
 vi.mock("server-only", () => ({}));
 

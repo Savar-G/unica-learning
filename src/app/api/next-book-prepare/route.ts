@@ -1,12 +1,11 @@
 import { monitored } from "@/lib/sentry-cron";
 import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { createNextBookStepServer } from "@/lib/next-book-step-server";
+import { nextBookRelease } from "@/lib/next-book-step";
 import { monitorProduct, productAfter } from "@/lib/product-monitoring";
 import { productAlertsWebhook } from "@/lib/product-monitoring-delivery";
 import { adminClient } from "@/lib/supabase-auth";
-import { v2NextBookEnabled } from "@/lib/workbook-v2-publish/make-book";
-import { runV2NextBooks, type V2PhaseResult } from "@/lib/workbook-v2-publish/next-book-claims";
+import { v2NextBookEnabled, runV2NextBooks, type V2PhaseResult } from "@/lib/workbook-v2-publish/next-book-claims";
 import type { V2NextBookServer } from "@/lib/workbook-v2-publish/make-book-server";
 
 // The next-book step (#476, src/lib/next-book-step.ts): prepares book 2 from the frozen snapshot of a delivered book 1.
@@ -90,11 +89,12 @@ async function run(request: Request) {
   const setup = await v2Setup({ WORKBOOK_V2_NEXT_BOOK: process.env.WORKBOOK_V2_NEXT_BOOK });
   let v1: Record<string, unknown> | null;
   try {
-    const step = createNextBookStepServer({
+    const env = {
       NEXT_BOOK_PREPARE_ENABLED: process.env.NEXT_BOOK_PREPARE_ENABLED,
       WORKBOOK_SCAN_TEST_PARENT_IDS: process.env.WORKBOOK_SCAN_TEST_PARENT_IDS,
       ...(setup.on && setup.server ? { WORKBOOK_V2_NEXT_BOOK: process.env.WORKBOOK_V2_NEXT_BOOK } : {}),
-    });
+    };
+    const step = nextBookRelease(env) ? (await import("@/lib/next-book-step-server")).createNextBookStepServer(env) : null;
     const result = step ? await step.run({ now: () => Date.now(), endAt }) : { status: "off" as const };
     if (result.status === "ran" && result.due > 0) console.info("[next book] run", JSON.stringify(result));
     v1 = result;

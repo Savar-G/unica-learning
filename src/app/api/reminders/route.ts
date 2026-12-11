@@ -13,7 +13,7 @@ import { mayaWeeklyStore } from "@/lib/maya-weekly-email-store";
 import { dueMonthlyEmails, runMonthlyEmails } from "@/lib/monthly-summary-email";
 import { monthlySummaryEmailStore } from "@/lib/monthly-summary-email-store";
 import { reminderMessage, reminderStore } from "@/lib/reminder-store";
-import { recoverV2ResultsEmails } from "@/lib/assessment-v2-report/results-email-server";
+import { recoverV2ResultsEmails } from "@/lib/assessment-v2-report/results-email-recovery";
 import { retryReportsNow } from "@/lib/report-retry-server";
 import { REMINDER_KINDS, dueReminders, runReminders, type DueReminder } from "@/lib/reminders";
 import { newToken } from "@/lib/sign-in-link";
