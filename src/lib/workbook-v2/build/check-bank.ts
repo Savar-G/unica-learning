@@ -11,6 +11,7 @@ import { checkImageFiles, checkReport } from "../checks/rendering";
 import { placeTexts, type FlowInk, type MathInk, type TextInk } from "../checks/texts";
 import { IMAGE_PIXELS_PER_INCH, PAPER, type BookItem, type Ink, type PageModel, type Rect, type Region, type Side } from "../contract";
 import type { PlannedSheet } from "../layout/build-pages";
+import { fitDrawnWorkbookPages } from "../layout/row-fit";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer } from "../renderer";
 import { SHAPES, type Item, type ShapeLibrary } from "../shapes";
@@ -311,7 +312,7 @@ class BankCheck {
   private async groupProblems(groups: readonly Group[]): Promise<string[]> {
     const [pages, items] = [groups.flatMap((g) => g.pages), groups.flatMap((g) => g.items)];
     const drawn = await drawing(async () => {
-      const fitted = await fitDrawnDayHeadings(this.renderer, pages);
+      const fitted = await fitDrawnWorkbookPages(this.renderer, pages);
       return { pages: fitted, result: await this.renderer.render(fitted) };
     });
     return drawn.ok ? checkDrawing(drawn.value.pages, items, drawn.value.result) : drawn.problems;

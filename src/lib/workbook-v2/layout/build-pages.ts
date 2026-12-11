@@ -303,7 +303,7 @@ function around(ink: readonly Ink[]): Rect {
 }
 
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: PlannedSheet, side: Side): PageModel | PageFailure {
-  const { template, instruction, note, method } = sheet[side];
+  const { template, instruction, note, method, rowFit } = sheet[side];
   const { frame, places: fullPlaces, example } = template.sides[side];
   const page = side === "front" ? sheet.firstPage : sheet.firstPage + 1;
   const id = `${sheet.id}/${attempt}/${side}`;
@@ -349,7 +349,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   // change to the template that the checks judge it by.
   return ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
-    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, size: { ...PAPER },
+    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),
       region("instruction", "instruction", frame.instruction, [text(frame.instruction, instruction, ROLE.instruction, "left")]),

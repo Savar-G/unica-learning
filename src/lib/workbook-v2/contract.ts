@@ -172,6 +172,9 @@ export interface PageModel {
   topicTitle: string;
   instruction: string;
   template: string;
+  rowFit?: "balanced";
+  /** The first row’s measured top below a worked example, saved before moving rows. */
+  measuredExampleRowTop?: number;
   size: { w: number; h: number };
   /** The text that the QR code of this page holds. */
   qr: string;

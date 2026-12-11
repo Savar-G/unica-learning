@@ -1,4 +1,3 @@
-import { fitDrawnDayHeadings } from "../layout/fit-day-heading";
 // One input becomes one book, or a list of problems. Everything that decides the book is in the input and in the
 // renderer's pinned program and fonts: no network, database, clock, random source or AI. The renderer is the edge: only
 // it touches files and starts a program (render/typst.ts). Every check runs before anything is returned.
@@ -14,6 +13,7 @@ import { checkPage } from "../checks/page-rules";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerProblem, regionsByItem } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
+import { fitDrawnWorkbookPages } from "../layout/row-fit";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
@@ -66,7 +66,7 @@ const failed = (problems: string[], findings: readonly BookFinding[] = []): Buil
 
 async function draw(renderer: Renderer, pages: readonly PageModel[]): Promise<{ pages: readonly PageModel[]; drawn: Rendering } | string> {
   try {
-    const fitted = await fitDrawnDayHeadings(renderer, pages);
+    const fitted = await fitDrawnWorkbookPages(renderer, pages);
     return { pages: fitted, drawn: await renderer.render(fitted) };
   } catch (error) {
     if (error instanceof RenderError) return error.message;
