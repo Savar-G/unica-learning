@@ -49,6 +49,7 @@ function standardOf(shape: string): string {
 /** Stored kind for the complete answer, including the two-part discriminant question. */
 export function answerKindOf(item: BookItem): AnswerKind {
   if (isDiscriminantAnswer(item.answer.parts)) return "solution-kind";
+  if (item.shape === "frac.add-guided" || item.shape === "frac.add-both-guided") return "fraction";
   const kinds = [...new Set(item.answer.parts.map((p) => p.kind))];
   if (kinds.length !== 1) throw new Error(`question ${item.id}: its answer parts have ${kinds.length} kinds`);
   return kinds[0];

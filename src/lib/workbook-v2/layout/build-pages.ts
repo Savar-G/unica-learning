@@ -16,6 +16,7 @@ import { graphInk } from "./graph-ink";
 import { roleTextWidth } from "./text-width";
 import { runCells } from "./text-run";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "./division-continuations";
+import { guidedFractionPlace, type GuidedFractionPlace } from "./guided-fraction";
 
 export interface PlannedSheet {
   sheet: SnapshotSheet;
@@ -182,7 +183,7 @@ function storyRegions(make: MakeRegion, place: StoryPlace, { face }: LaidOut): R
 }
 
 /** The rectangles of a question that the kind of its place decides. */
-function faceRegions(make: MakeRegion, place: Exclude<ItemPlace, RewritePlace>, item: LaidOut): Region[] {
+function faceRegions(make: MakeRegion, place: Exclude<ItemPlace, RewritePlace | GuidedFractionPlace>, item: LaidOut): Region[] {
   if ("flow" in place) return storyRegions(make, place, item);
   if ("frame" in place) return figureRegions(make, place, item);
   if ("fields" in place) return fieldsRegions(make, place, item);
@@ -210,6 +211,19 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
     if (!placed) throw new Error("the fraction rewrite does not fit");
     return [make("slot", place.slot), make("label", placed.label, [text(placed.label, labelText(number), ROLE.tokens, "left")]),
       make("question", placed.question, placed.ink), ...placed.areas.flatMap((area) => areaRegions(make, area, area.part))];
+  }
+  if ("guidedFraction" in place) {
+    if (item.face.kind !== "equation") throw new Error("guided fraction regions require an equation");
+    const geometry = guidedFractionPlace(place, item.face, item.answer);
+    if (!geometry) throw new Error("the guided fraction needs more room");
+    const { cells, label, question, work } = geometry;
+    const { ink, areas } = tokenInk(make, cells, item.face.tokens);
+    return [
+      make("slot", place.slot),
+      make("label", label, [text(label, labelText(number), ROLE.number, "left")]),
+      make("question", question, ink), ...areas,
+      ...(work ? [make("work", work)] : []),
+    ];
   }
   const graphPlace = "graph" in place ? place.graph : null;
   const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);

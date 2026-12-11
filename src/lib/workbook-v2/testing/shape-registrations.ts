@@ -23,6 +23,8 @@ import { signedRewriteFacts } from "./registrations/int-signed-rewrite";
 import { numberLineMoveFacts } from "./registrations/int-number-line-move";
 import { fracMulMixedProductsLastRegistration } from "./registrations/frac-mul-mixed-products-last";
 import { fracAddRegistration } from "./registrations/frac-add";
+import { fracAddGuidedRegistration } from "./registrations/frac-add-guided";
+import { fracAddBothGuidedRegistration } from "./registrations/frac-add-both-guided";
 import { fracAddCarryOrReduceRegistration } from "./registrations/frac-add-carry-or-reduce";
 import { addWholeThenFractionsRegistration } from "./registrations/frac-add-whole-then-fractions";
 import { fracAddFractionsThenMixedRegistration } from "./registrations/frac-add-fractions-then-mixed";
@@ -237,6 +239,8 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   signedRewriteFacts,
   numberLineMoveFacts,
   fracAddRegistration,
+  fracAddGuidedRegistration,
+  fracAddBothGuidedRegistration,
   mulColumnTwoDigitRegistration,
   fracSubRegistration,
   reduceSelectedRegistration,

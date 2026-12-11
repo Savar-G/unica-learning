@@ -20,6 +20,7 @@ import { signedRewrite } from "./signed-rewrite";
 import { numberLineMove } from "./number-line-move";
 import { fractionMixedProductsLast } from "./fraction-mixed-products-last";
 import { fractionAdd, fractionAddCarryOrReduce } from "./fraction-add";
+import { fractionAddBothGuided, fractionAddGuided } from "./fraction-add-guided";
 import { addWholeThenFractions } from "./add-whole-then-fractions";
 import { addFractionsThenMixed } from "./add-fractions-then-mixed";
 import { addLargestDenominatorLast } from "./add-largest-denominator-last";
@@ -243,6 +244,8 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   fractionMixedAlternation,
   fractionAddSubReview,
   fractionAddCarryOrReduce,
+  fractionAddGuided,
+  fractionAddBothGuided,
   addWholeThenFractions,
   addFractionsThenMixed,
   addLargestDenominatorLast,

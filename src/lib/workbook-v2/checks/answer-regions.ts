@@ -2,6 +2,7 @@ import { isDivisionReviewTemplate } from "../layout/division-continuations";
 import { COMPACT_STORY_WORK, FRACTION_STORY_BOX, isFractionStoryTemplate } from "../layout/story-place";
 import { DIVISION_REVIEW, PRINT_RULES, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
 import { tokenRole } from "../type-roles";
+import { GUIDED_FRACTION_TEMPLATE, isNumerator, NUMERATOR_RIGHT_REACH } from "../layout/guided-fraction";
 import { roleTextWidth } from "../layout/text-width";
 import { ROWS_BOTTOM, isAcross } from "../layout/beside-frame";
 import { faceBlanks, type Area } from "./face-print";
@@ -18,10 +19,10 @@ type Tell = (problem: string) => void;
  * box: a word problem has its unit after the box, so its reach ends before the ink of the unit. `topClear` is the clear
  * space above it: the reach of a stack ends below its rule.
  */
-function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, rightClear: number = CLEAR.right, topClear: number = CLEAR.top, pairedDivision = false, compactLine = false, compactStory = false): void {
+function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, rightClear: number = CLEAR.right, topClear: number = CLEAR.top, pairedDivision = false, compactLine = false, compactStory = false, guidedNumerator = false): void {
   const { rect } = answer;
   const dimensions = pairedDivision ? part.name === "quotient" ? DIVISION_REVIEW.quotient : DIVISION_REVIEW.remainder : null;
-  const needed = dimensions?.w ?? Math.max(ANSWER.minWidth, part.value.length * ANSWER.perCharacter + ANSWER.extra);
+  const needed = dimensions?.w ?? Math.max(guidedNumerator ? 0 : ANSWER.minWidth, part.value.length * ANSWER.perCharacter + ANSWER.extra);
   const height = dimensions?.h ?? ANSWER.minHeight;
   if (dimensions ? !near(rect.w, needed) || !near(rect.h, height) : rect.w < needed - EPSILON || rect.h < height - EPSILON) {
     tell(`${regionName(answer)} is ${size(rect.w)} by ${size(rect.h)} points and needs ${size(needed)} by ${height}`);
@@ -108,10 +109,11 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
     }
     areas.push(answer);
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
-    const rightClear = pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? isFractionStoryTemplate(page.template) ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
+    const guidedNumerator = page.template === GUIDED_FRACTION_TEMPLATE && isNumerator(part);
+    const rightClear = guidedNumerator ? NUMERATOR_RIGHT_REACH : pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? isFractionStoryTemplate(page.template) ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
     const topClear = item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
     const compactStory = item.face.kind === "story" && page.template.startsWith("book-");
-    checkArea(answer, reach, part, isOpenTemplate(page.template), tell, compactLine ? 4 : rightClear, compactLine ? 3.5 : topClear, pairedDivision, compactLine, compactStory);
+    checkArea(answer, reach, part, isOpenTemplate(page.template), tell, compactLine ? 4 : rightClear, compactLine ? 3.5 : topClear, pairedDivision, compactLine, compactStory, guidedNumerator);
     if (question && item.face.kind === "column") checkBelow(answer, question, tell);
     else if (question) checkInLine(answer, question, item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);

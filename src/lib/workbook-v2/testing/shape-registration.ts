@@ -1,6 +1,7 @@
 // What a shape registers for the harness: independent facts about its printed questions, as data where possible. A
 // registration shares no code with its shape.
 import fc from "fast-check";
+import type { TemplateLibrary } from "../bank/snapshot";
 import type { Answer, Step, StepMark } from "../contract";
 import type { ShapeLibrary } from "../shapes";
 import type { Range } from "../shapes/shape";
@@ -137,8 +138,12 @@ export interface ShapeRegistration {
    */
   working: "columns" | "division" | "lines" | "places" | "fractions" | "signed-expressions" | "place-name" | "polynomial" | "collect-terms" | "polynomial-products" | "polynomial-identities" | "common-bracket" | "polynomial-substitution-factors" | "integer-quadratic-factors" | "root" | "radical" | "inequality" | "complex" | "line-equation" | "point-slope" | "rationalize" | "paired-roots" | "quadratic-surd-formula" | "pythagoras" | "intersection" | "radical-arithmetic" | "quadratic-factor" | "common-base" | "polynomial-quotients" | "log-domain" | "log-power" | "polynomial-derivative" | "monomial-products" | "monomial-powers" | "monomial-distribution" | "monomial-division" | "literal-equations" | "fraction-equations" | "common-monomial-factor" | "quadratic-surd-square";
   limits: Readonly<Record<string, LimitRule>>;
+  /** Explicit worksheets for a shape that uses an opt-in layout. */
+  templates?: TemplateLibrary;
   /** Null for rows that print no question of the shape. */
   read(rows: Rows): Printed | null;
+  /** Whether a hand-written example and its printed question can differ only in line breaks. */
+  samePrintedRows?(expected: Rows, actual: Rows): boolean;
   /** Only a shape that prints rows in the order of a table: whether limits ask for one, and what comes after a question. */
   ordered?: {
     asked(limits: Limits): boolean;

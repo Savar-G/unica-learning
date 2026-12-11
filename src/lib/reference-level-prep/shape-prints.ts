@@ -38,6 +38,8 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "frac.add-mostly-carrying-review": "ordered unlike-denominator proper and mixed sums, three carrying in each four-question row",
   "frac.add-mixed-addition-pairs": "ordered addition review pairing stacked proper-fraction, mixed-number and whole-number forms",
   "frac.add": "two whole, proper-fraction or mixed operands added with stacked fractions and answered in simplest form",
+  "frac.add-guided": "add two fractions with one missing numerator in the equivalent fractions and one finished answer",
+  "frac.add-both-guided": "add two fractions with both equivalent numerators missing and one finished answer",
   "frac.add-carry-or-reduce": "stacked fraction sums that carry into another whole or require reduction",
   "frac.add-whole-then-fractions": "a whole number plus a mixed number, followed by two proper fractions with unlike denominators",
   "frac.to-mixed": "a stacked improper fraction, a bottom of 2 to 20 and a whole number of 1 to 12, answered as a mixed or a whole number",
