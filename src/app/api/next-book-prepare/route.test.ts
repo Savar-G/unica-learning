@@ -62,6 +62,8 @@ beforeEach(() => {
   vi.stubEnv("CRON_SECRET", "cron");
   vi.stubEnv("VERCEL_ENV", "");
   vi.stubEnv("SLACK_PRODUCT_ALERTS_WEBHOOK_URL", "");
+  vi.stubEnv("NEXT_BOOK_PREPARE_ENABLED", "families");
+  vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "");
   h.real = false;
   h.stalledRequests = 0;
 });
@@ -102,8 +104,11 @@ describe("the next-book cron route", () => {
   });
 
   it("answers off when the switch is off, and hides a stopped step's details", async () => {
+    vi.stubEnv("NEXT_BOOK_PREPARE_ENABLED", "");
     h.create.mockReturnValue(null);
     expect(await (await post()).json()).toEqual({ ok: true, status: "off" });
+    expect(h.create).not.toHaveBeenCalled();
+    vi.stubEnv("NEXT_BOOK_PREPARE_ENABLED", "families");
     h.create.mockReturnValue({ run: async () => { throw new Error("private family diagnostic"); } });
     const res = await post();
     expect(res.status).toBe(500);
@@ -206,6 +211,7 @@ describe("the next-book cron route", () => {
 describe("workbook job alerts on the cron route", () => {
   beforeEach(() => {
     vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("NEXT_BOOK_PREPARE_ENABLED", "");
     vi.stubEnv("SLACK_PRODUCT_ALERTS_WEBHOOK_URL", "https://hooks.slack.com/services/test/alerts/example");
     h.create.mockReturnValue(null);
   });

@@ -9,10 +9,11 @@ import { isSameDecision, REQUEST_USED } from "./reviews";
 import type { BankStore, JsonObject, ReviewDecision, ReviewKind, ReviewResult, ReviewRow, SnapshotItemKind, SnapshotItemRow, SnapshotManifestEntry, SnapshotMeta, SnapshotScope, SnapshotWriteResult } from "./types";
 import { REVIEW_DECISIONS, REVIEW_KINDS, SNAPSHOT_ITEM_KINDS, SNAPSHOT_SCOPES } from "./types";
 
-type SnapshotMethods = Pick<BankStore, "readReviews" | "addReview" | "readSnapshots" | "readSnapshotMeta" | "readSnapshotItems" | "readSnapshotManifest" | "writeSnapshot">;
+type SnapshotMethods = Pick<BankStore, "readReviews" | "addReview" | "readSnapshots" | "readSnapshotsForLevels" | "readSnapshotBatch" | "readSnapshotMeta" | "readSnapshotItems" | "readSnapshotManifest" | "writeSnapshot">;
 type Page<T> = (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
 type AllPages = <T>(what: string, page: Page<T>, signal?: AbortSignal) => Promise<T[]>;
 
+const SNAPSHOT_BATCH_SIZE = 16;
 const SNAPSHOT_COLUMNS = "id, level_id, version, name, content_hash, manifest_hash, min_engine_version, item_count, frozen_by, frozen_at, scope";
 const ITEM_COLUMNS = "kind, key, position, content, hash";
 const MANIFEST_COLUMNS = "kind, key, position, hash";
@@ -121,6 +122,33 @@ export function supabaseSnapshotStore(db: SupabaseClient<Database>, allPages: Al
 
     readSnapshots: async (levelId) => (await allPages("snapshots", (from, to) => db.from("bank_snapshots")
       .select(SNAPSHOT_COLUMNS).eq("level_id", levelId).order("version").range(from, to))).map(metaOf),
+
+    async readSnapshotsForLevels(levelIds) {
+      const rows: SnapshotMeta[] = [];
+      for (let i = 0; i < levelIds.length; i += SNAPSHOT_BATCH_SIZE) {
+        const page = await allPages("snapshots", (from, to) => db.from("bank_snapshots").select(SNAPSHOT_COLUMNS)
+          .in("level_id", levelIds.slice(i, i + SNAPSHOT_BATCH_SIZE)).order("id").range(from, to));
+        rows.push(...page.map(metaOf));
+      }
+      return rows;
+    },
+
+    async readSnapshotBatch(ids) {
+      const snapshots = new Map<string, { meta: SnapshotMeta; items: SnapshotItemRow[] }>();
+      // Bound the size of each IN filter and keep the order stable across PostgREST pages.
+      for (let i = 0; i < ids.length; i += SNAPSHOT_BATCH_SIZE) {
+        const batch = ids.slice(i, i + SNAPSHOT_BATCH_SIZE);
+        const [metadata, items] = await Promise.all([
+          allPages("snapshots", (from, to) => db.from("bank_snapshots").select(SNAPSHOT_COLUMNS)
+            .in("id", batch).order("id").range(from, to)),
+          allPages("snapshot items", (from, to) => db.from("bank_snapshot_items").select(`snapshot_id, ${ITEM_COLUMNS}`)
+            .in("snapshot_id", batch).order("snapshot_id").order("kind").order("key").range(from, to)),
+        ]);
+        for (const row of metadata) snapshots.set(row.id, { meta: metaOf(row), items: [] });
+        for (const row of items) snapshots.get(row.snapshot_id)?.items.push(itemOf(row));
+      }
+      return snapshots;
+    },
 
     readSnapshotMeta: async (snapshotId, signal) => {
       const { data, error } = await stoppable(db.from("bank_snapshots").select(SNAPSHOT_COLUMNS).eq("id", snapshotId), signal).maybeSingle();

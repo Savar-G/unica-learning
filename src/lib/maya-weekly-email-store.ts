@@ -59,6 +59,7 @@ export function mayaWeeklyStore(admin: SupabaseClient<Database>): WeeklyStore {
           .eq("status", "ended").gte("ended_at", since).order("ended_at").order("id").limit(PAGE);
         return after ? query.or(`ended_at.gt.${after.ended_at},and(ended_at.eq.${after.ended_at},id.gt.${after.id})`) : query;
       });
+      if (!callRows.length) return { parents: [], children: [], calls: [], notes: [], log: [] };
       const noteRows = await allPages<NoteRow>((after) => {
         const query = admin.from("maya_call_notes").select("*").gte("call_ended_at", since).order("call_ended_at").order("call_id").limit(PAGE);
         return after ? query.or(`call_ended_at.gt.${after.call_ended_at},and(call_ended_at.eq.${after.call_ended_at},call_id.gt.${after.call_id})`) : query;

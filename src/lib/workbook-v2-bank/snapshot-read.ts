@@ -24,8 +24,26 @@ const missing = (snapshotId: string): SnapshotRead => ({ ok: false, problem: `Th
 export async function readSnapshot(store: BankStore, snapshotId: string): Promise<SnapshotRead> {
   const meta = await store.readSnapshotMeta(snapshotId);
   if (!meta) return missing(snapshotId);
-  const assembled = assembleSnapshot(meta, await store.readSnapshotItems(snapshotId));
+  return checkedSnapshot(meta, await store.readSnapshotItems(snapshotId));
+}
+
+function checkedSnapshot(meta: SnapshotMeta, items: SnapshotItemRow[]): SnapshotRead {
+  const assembled = assembleSnapshot(meta, items);
   return assembled.ok ? found(meta, assembled.snapshot, meta.content_hash) : assembled;
+}
+
+/** Preserve ladder order and apply the same integrity checks as the single-snapshot reader. */
+export async function readSnapshotGroup(store: BankStore, ids: string[]): Promise<SnapshotRead[]> {
+  if (!store.readSnapshotBatch) {
+    const reads: SnapshotRead[] = [];
+    for (const id of ids) reads.push(await readSnapshot(store, id));
+    return reads;
+  }
+  const rows = await store.readSnapshotBatch([...new Set(ids)]);
+  return ids.map(id => {
+    const row = rows.get(id);
+    return row ? checkedSnapshot(row.meta, row.items) : missing(id);
+  });
 }
 
 /** One book's items and the manifest of the whole snapshot, read side by side. */

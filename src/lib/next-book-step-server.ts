@@ -14,7 +14,7 @@ import { inBank, isTestAccount, nextBookDueStore } from "./next-book-step-store"
 import { childPlanAccess } from "./plan-access";
 import { adminClient } from "./supabase-auth";
 import { isV2Family } from "./workbook-v2-family";
-import { v2NextBookEnabled } from "./workbook-v2-publish/make-book";
+import { v2NextBookEnabled } from "./workbook-v2-publish/next-book-claims";
 
 /** Null when the switch is off: the step does not run. */
 export function createNextBookStepServer(env: NextBookStepEnvironment,

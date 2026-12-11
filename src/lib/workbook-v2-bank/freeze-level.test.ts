@@ -18,7 +18,7 @@ import { memoryBankStore } from "./memory-store";
 import { approvalProblems, reviewItem } from "./reviews";
 import type { MemoryBankTables } from "./memory-store";
 import { displayCode, frontPage, frozenItems, frozenSnapshot, hashOf, manifestHash, snapshotItems, withDisplayCodes } from "./snapshot-items";
-import { readBookSnapshot, readSnapshot } from "./snapshot-read";
+import { readBookSnapshot, readSnapshot, readSnapshotGroup } from "./snapshot-read";
 import { testReport, withTestedFlags } from "./test-topics";
 import { fakeBankSupabase, named as renamed, withExtraQuestions } from "./store.fixtures";
 import { supabaseBankStore } from "./supabase-store";
@@ -877,6 +877,8 @@ describe("snapshot reads past the PostgREST row cap", () => {
     expect(part.whole).toEqual({ id: write.name, hash: write.contentHash, partHash: hashOf(part.snapshot) });
     // The second page of the whole read, of the book's items that are not sheets, and of the manifest.
     expect(fake.calls.filter((call) => call.startsWith("GET /rest/v1/bank_snapshot_items?1000"))).toHaveLength(3);
+
+    expect(await readSnapshotGroup(store, [written.snapshotId])).toEqual([whole]);
 
     // An aborted read stops before its next page.
     fake.calls.length = 0;

@@ -5,6 +5,12 @@
 // v2 book; this phase then uses the time that is left.
 import type { MakeBookResult } from "./make-book";
 
+/**
+ * WORKBOOK_V2_NEXT_BOOK: "test-only" turns the next v2 book on for the v2 group (public.is_v2_family: families in
+ * public.test_accounts or on public.workbook_v2_families, UNI-408). Anything else is off. The value's name predates the list.
+ */
+export const v2NextBookEnabled = (env: { WORKBOOK_V2_NEXT_BOOK?: string }): boolean => env.WORKBOOK_V2_NEXT_BOOK === "test-only";
+
 export interface V2ClaimItem { claimId: string; workbookId: string; parentId: string; childId: string; claimedAt: string }
 
 /** The v2 group's (test families and the v2 list, UNI-408) newest claim of each child that has no published next v2 book yet, oldest first. Throws on a failed read. */
