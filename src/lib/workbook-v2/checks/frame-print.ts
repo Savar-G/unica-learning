@@ -56,7 +56,7 @@ const onBaseline = (x: number, baseline: number, w: number, h: number, size: num
  */
 function headingWanted(page: PageModel, region: Region, left: number, timeLog: boolean): Wanted {
   const end = timeLog ? TIME_FIELD.rect.x - GAP : left + CONTENT_WIDTH;
-  const divisionTitle = divisionReviewHeading(page.template, timeLog, page.topicTitle);
+  const divisionTitle = divisionReviewHeading(page.template, timeLog, page.topicTitle, page.instruction);
   const rect = { x: left, y: HEADING.top, w: end - left, h: HEADING.h + divisionTitle.extra };
   const codeSize = TYPE_ROLES[ROLE.unitCode].size;
   const code = region.ink.find((i) => i.kind === "text" && i.role === ROLE.unitCode);
@@ -64,9 +64,10 @@ function headingWanted(page: PageModel, region: Region, left: number, timeLog: b
   const titleLeft = left + Math.max(HEADING.title.from, codeWidth + HEADING.title.gap);
   const width = end - titleLeft;
   const printed = region.ink.slice(1).map(ink => ink.kind === "text" ? ink.text : null);
-  const lines = timeLog && !isDivisionReviewTemplate(page.template) && printed.length === 2
-    ? dayTitleSplits(page.topicTitle).find(([a, b]) => a === printed[0] && b === printed[1])
-    : null;
+  const lines = divisionTitle.compact ? divisionTitle.lines
+    : timeLog && !isDivisionReviewTemplate(page.template) && printed.length === 2
+      ? dayTitleSplits(page.topicTitle).find(([a, b]) => a === printed[0] && b === printed[1])
+      : null;
   const { top, line } = WRAPPED_DAY_TITLE;
   const style = { role: ROLE.heading, align: "left" } as const;
   const title = lines
@@ -95,7 +96,7 @@ export function framePrintProblems(page: PageModel): string[] {
   const heading = find("heading");
   const timeLog = page.captures.some((c) => c.kind === "time-log");
   const divisionReview = isDivisionReviewTemplate(page.template);
-  const { extra } = divisionReviewHeading(page.template, timeLog, page.topicTitle);
+  const { extra } = divisionReviewHeading(page.template, timeLog, page.topicTitle, page.instruction);
   const instruction = { x: left, y: INSTRUCTION.top + extra, w: CONTENT_WIDTH, h: INSTRUCTION.h * (divisionReview && extra === 0 ? 2 : 1) };
   const instr = textIn("the instruction", instruction, ROLE.instruction, "left");
   if (divisionReview) instr.prints = divisionReviewInstruction(instruction, page.instruction)

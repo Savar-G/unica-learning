@@ -342,12 +342,13 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   if (typeof timeLog === "string") return fail("time-log", timeLog);
   const { footer } = frame;
   // On the first page of a day the heading line ends before the time field.
-  const title = divisionReviewHeading(template.id, timeLog !== null, sheet.topic.title);
+  const title = divisionReviewHeading(template.id, timeLog !== null, sheet.topic.title, instruction);
   const heading = timeLog
     ? { ...frame.heading, w: TIME_FIELD.rect.x - PRINT_RULES.frame.gap - frame.heading.x, h: frame.heading.h + title.extra }
     : frame.heading;
   const head = headingTexts(heading, sheet.topic.code, timeLog !== null);
-  const lines = timeLog && !divisionReview ? dayTitleLines(sheet.topic.title, head.title.w) : null;
+  const lines = title.compact ? title.lines
+    : timeLog && !divisionReview ? dayTitleLines(sheet.topic.title, head.title.w) : null;
   const { top, line } = WRAPPED_DAY_TITLE;
   const titleInk = lines
     ? lines.map((title, i) => text({ ...head.title, y: top + i * line, h: line }, title, ROLE.heading, "left"))

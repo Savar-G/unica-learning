@@ -19,6 +19,7 @@ import factsRequest from "../fixtures/book-facts.json";
 import carrySnapshot from "../fixtures/snapshot.json";
 import carryRequest from "../fixtures/book.json";
 import { buildPages } from "./build-pages";
+import { DIVISION_REVIEW_TEMPLATE } from "./division-continuations";
 import { answerLine as printedLine, ANSWER_KINDS } from "../contract";
 import { exampleInk, workedExample } from "./example";
 import { carryPlaceOf } from "./carry-place";
@@ -57,6 +58,48 @@ describe("the two pages of a sheet", () => {
     expect(front.captures).toEqual(baseline.pages[0].captures);
     expect(front.regions.filter((r) => r.role !== "heading")).toEqual(baseline.pages[0].regions.filter((r) => r.role !== "heading"));
     expect(checkPage(front, items.filter((i) => i.side === "front"))).toEqual([]);
+  });
+
+  it("plans a day-start division review with both the title and instruction on two lines", () => {
+    const title = "Long division with quotient and remainder";
+    const instruction = "Divide. For (3)–(6), write the quotient above the number and the remainder in the R box.";
+    const snapshot = {
+      ...carrySnapshot,
+      topics: carrySnapshot.topics.map(topic => ({ ...topic, title })),
+      sheets: carrySnapshot.sheets.map(sheet => ({
+        ...sheet,
+        front: {
+          instruction, template: DIVISION_REVIEW_TEMPLATE, rows: [
+            { id: "division-facts", shape: "div.fact", items: 2, limits: {
+              divisors: [7, 8, 9], quotient: { min: 2, max: 9 }, order: "mixed", form: "line",
+            } },
+            { id: "division-brackets", shape: "div.mental-bracket", items: 4, limits: {
+              dividend: { min: 12, max: 99 }, divisor: { min: 2, max: 9 }, remainder: "some",
+            } },
+          ],
+        },
+      })),
+    };
+    const book = { ...carryRequest, sheets: carryRequest.sheets.map(sheet => ({ ...sheet, startsDay: true })) };
+    const baseline = planBook({ snapshot: {
+      ...snapshot, topics: snapshot.topics.map(topic => ({ ...topic, title: "Division review" })),
+    }, book });
+    const result = planBook({ snapshot, book });
+    if (!baseline.ok) throw new Error(baseline.problems.join("\n"));
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const [front] = result.pages;
+    const heading = texts(one(front, "heading")).slice(1);
+    const directions = one(front, "instruction");
+    expect(heading).toHaveLength(2);
+    expect(heading.join(" ")).toBe(title);
+    expect(texts(directions)).toHaveLength(2);
+    expect(texts(directions).join(" ")).toBe(instruction);
+    expect(directions.rect).toEqual(one(baseline.pages[0], "instruction").rect);
+    const firstSlot = Math.min(...regions(front, "slot").map(slot => slot.rect.y));
+    expect(firstSlot - directions.rect.y - directions.rect.h).toBeGreaterThanOrEqual(PRINT_RULES.frame.gap);
+    expect(front.captures).toEqual(baseline.pages[0].captures);
+    expect(front.regions.filter(region => region.item !== null))
+      .toEqual(baseline.pages[0].regions.filter(region => region.item !== null));
   });
 
   it("print the unit code and the title, the instruction and the page number", () => {

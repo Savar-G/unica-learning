@@ -28,21 +28,25 @@ export const DIVISION_REVIEW = {
   maxInstructionCharacters: 100,
 } as const;
 
+function divisionInstructionSplit(instruction: string): number {
+  // The Section 09 text column is narrower, so keep the wording and wrap it across the two instruction lines.
+  return instruction.startsWith("Divide. ") && instruction.length > 62 ? instruction.lastIndexOf(" ", 62) : -1;
+}
+
 export function divisionReviewInstruction(rect: Rect, instruction: string): { rect: Rect; text: string }[] {
   const h = PRINT_RULES.frame.instruction.h;
-  // The Section 09 text column is narrower, so keep the wording and wrap it across the two instruction lines.
-  const split = instruction.startsWith("Divide. ") && instruction.length > 62 ? instruction.lastIndexOf(" ", 62) : -1;
+  const split = divisionInstructionSplit(instruction);
   const lines = split > 0 ? [instruction.slice(0, split), instruction.slice(split + 1)] : [instruction];
   return lines.map((text, i) => ({ rect: { ...rect, y: rect.y + i * h, h }, text }));
 }
 
-/** Keep long division titles legible beside the Section 09 time field in its fixed scan position. */
-export function divisionReviewHeading(template: string, timeLog: boolean, title: string): { lines: string[]; pitch: number; extra: number } {
+/** Use the compact day heading when a wrapped instruction needs both lines above the first question. */
+export function divisionReviewHeading(template: string, timeLog: boolean, title: string, instruction: string) {
   const pitch = TYPE_ROLES[PRINTED_ROLES.heading].lineHeight;
   const split = isDivisionReviewTemplate(template) && timeLog && title.length > 30 ? title.lastIndexOf(" ", Math.ceil(title.length * 0.6)) : -1;
-  return split > 0
-    ? { lines: [title.slice(0, split), title.slice(split + 1)], pitch, extra: pitch }
-    : { lines: [title], pitch, extra: 0 };
+  if (split <= 0) return { lines: [title], pitch, extra: 0, compact: false };
+  const compact = divisionInstructionSplit(instruction) > 0;
+  return { lines: [title.slice(0, split), title.slice(split + 1)], pitch, extra: compact ? 0 : pitch, compact };
 }
 
 const { bracket, cell, line, outerMargin, spineZone, textHeight, answer } = PRINT_RULES;
