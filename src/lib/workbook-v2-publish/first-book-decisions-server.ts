@@ -26,7 +26,7 @@ interface IssueDecision extends ApprovedBookKeys {
 /** Private read contract. The scope checks require explicit grants independent of admin membership. */
 export interface FirstBookDecisionStore {
   /** Current heads (including withdrawals) joined to authenticated reviews and their separately authorized freeze. */
-  owners(releaseId: string): Promise<readonly FrozenOwnerDecision[]>;
+  owners(release: CheckedRelease): Promise<readonly FrozenOwnerDecision[] | null>;
   /** Current head for the entire request, including withdrawals, with the authenticated actor captured at decision time. */
   issue(keys: ApprovedBookKeys): Promise<IssueDecision | null>;
   canApproveSupplement(accountId: string, levelId: string, sheetId: string): Promise<boolean>;
@@ -36,7 +36,8 @@ export interface FirstBookDecisionStore {
 const nonempty = (value: unknown) => typeof value === "string" && value.trim().length > 0;
 
 async function readOwners(bank: BankStore, store: FirstBookDecisionStore, { meta, snapshot }: CheckedRelease) {
-  const decisions = await store.owners(meta.id);
+  const decisions = await store.owners({ meta, snapshot });
+  if (decisions === null) return null;
   if (!decisions.length || !Array.isArray(snapshot.sheets)) return [];
   const rows = await bank.readLevel(meta.level_id);
   if (rows.level?.id !== meta.level_id || rows.level.status === "retired") return [];

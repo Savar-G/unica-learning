@@ -7,7 +7,7 @@ export type CheckedRelease = Pick<Extract<SnapshotRead, { ok: true }>, "meta" | 
 
 interface ApprovedBookDecisions extends Pick<ApprovedBookSource, "approval" | "issue"> {
   /** Reads current decisions by authenticated owners that were bound to this stored release. */
-  owners(release: CheckedRelease): Promise<readonly SupplementalOwnerApproval[]>;
+  owners(release: CheckedRelease): Promise<readonly SupplementalOwnerApproval[] | null>;
 }
 
 /** Read the actual stored items and verify both release hashes before consulting its owner decisions. */
@@ -19,9 +19,11 @@ export function approvedBookSource(bank: BankStore, decisions: ApprovedBookDecis
       const read = await readSnapshot(bank, id);
       if (!read.ok || read.meta.id !== id || read.meta.scope === "test") return null;
       const { meta, snapshot } = read;
+      const ownerApprovals = await decisions.owners({ meta, snapshot });
+      if (ownerApprovals === null) return null;
       return {
         id, name: meta.name, version: meta.version, contentHash: meta.content_hash, manifestHash: meta.manifest_hash,
-        scope: "full", snapshot, ownerApprovals: await decisions.owners({ meta, snapshot }),
+        scope: "full", snapshot, ownerApprovals,
       };
     },
   };

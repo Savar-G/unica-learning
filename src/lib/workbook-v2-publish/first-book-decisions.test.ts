@@ -4,9 +4,14 @@ import { sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { frozenSnapshot, hashOf, manifestHash, snapshotItems } from "@/lib/workbook-v2-bank/snapshot-items";
 import type { LevelRows, ReviewRow, SnapshotMeta } from "@/lib/workbook-v2-bank/types";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
+import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { divFact } from "@/lib/workbook-v2/shapes/div-fact";
 import { exactApprovalDigest, ISSUE_AUTHORITY_REQUIRED, readApprovedBook } from "./approved-request";
+import { prepareFirstBookIssueBinding, readFirstBookApproval, type FirstBookAuthorityRecords } from "./first-book-authority-server";
 import { firstBookDecisionSource, type FirstBookDecisionStore } from "./first-book-decisions-server";
+import { allocationOf } from "./input";
+import { historyFold } from "./printed-history";
+import type { Allocation } from "./types";
 
 vi.mock("server-only", () => ({}));
 
@@ -24,7 +29,7 @@ const face = (rowId: string) => ({
 function fixture() {
   const rows: LevelRows = {
     level: { id: levelId, display_name: "5", position: 1, status: "draft", config: { draft: { format: 1, id: "test-draft" } }, basis: null, default_region: null },
-    version: "test-version",
+    version: "2026-01-02T00:00:00.000002Z",
     topics: [{
       level_id: levelId, id: "dividing", code: "5-1", position: 1, title: "Dividing", child_title: null, standards_tags: [], basis: null, status: "draft",
     }],
@@ -44,7 +49,7 @@ function fixture() {
   const frozenSheet = items.find(item => item.kind === "sheet" && item.key === sheetId);
   if (!frozenSheet) throw new Error("missing synthetic frozen sheet");
   const meta: SnapshotMeta = {
-    id: "test-release", level_id: levelId, name, version: 1, scope: "full", content_hash: hashOf(snapshot),
+    id: "55555555-5555-4555-8555-555555555555", level_id: levelId, name, version: 1, scope: "full", content_hash: hashOf(snapshot),
     manifest_hash: manifestHash(items), item_count: items.length, frozen_by: "Synthetic admin", frozen_at: "test-time", min_engine_version: ENGINE_VERSION,
   };
   const bank = memoryBankStore();
@@ -57,7 +62,7 @@ function fixture() {
   };
   bank.tables.reviews.push(review);
   const owner = { sheetId, revision: 3, decisionId: review.id, approvedBy: OWNER, inputsHash, frozenSheetHash: frozenSheet.hash };
-  const decision: Awaited<ReturnType<FirstBookDecisionStore["owners"]>>[number] = {
+  const decision: NonNullable<Awaited<ReturnType<FirstBookDecisionStore["owners"]>>>[number] = {
     ...owner, levelId, releaseId: meta.id, status: "approved",
   };
   const release = { id: meta.id, name, version: 1, contentHash: meta.content_hash, manifestHash: meta.manifest_hash };
@@ -183,5 +188,154 @@ describe("private first-book decision reads", () => {
     f.store.issue.mockRejectedValue(new Error("store unavailable"));
     await expect(readApprovedBook(f.source, keys)).rejects.toThrow("store unavailable");
     expect(f.store.owners).not.toHaveBeenCalled();
+  });
+});
+
+const FREEZER = "66666666-6666-4666-8666-666666666666";
+const PARENT = "77777777-7777-4777-8777-777777777777";
+const BOOK = "88888888-8888-4888-8888-888888888888";
+
+function authorityFixture() {
+  const f = fixture();
+  type PlanHead = NonNullable<Awaited<ReturnType<FirstBookAuthorityRecords["plan"]>>>;
+  const plan: PlanHead = { record: f.approval, grantId: "plan-grant", withdrawnAt: null };
+  const issue = { ...f.issue, grantId: "issue-grant" };
+  const freeze: NonNullable<Awaited<ReturnType<FirstBookAuthorityRecords["freeze"]>>> = {
+    release_id: f.meta.id, gate_id: "freeze-go", frozen_by: FREEZER, level_version: "2026-01-02T00:00:00.000001Z",
+    owners: { [sheetId]: { ...f.owner, grantId: "owner-grant" } }, withdrawn_at: null,
+  };
+  const issueScope = { ...keys, action: "authorize-issue", approvalDigest: f.approvalDigest };
+  const grants = [
+    ["plan-grant", OWNER, { ...keys, action: "approve-plan", approvalDigest: f.approvalDigest }],
+    ["issue-grant", ISSUER, issueScope],
+    ["freeze-go", FREEZER, { action: "freeze", release: f.approval.release, levelId, levelVersion: freeze.level_version }],
+    ["owner-grant", OWNER, { action: "approve-supplement", levelId, sheetId }],
+  ].map(hashOf);
+  const records = {
+    plan: vi.fn<FirstBookAuthorityRecords["plan"]>(async id => id === keys.approvalId ? plan : null),
+    issue: vi.fn<FirstBookAuthorityRecords["issue"]>(async () => issue),
+    freeze: vi.fn<FirstBookAuthorityRecords["freeze"]>(async (id, version) =>
+      id === f.meta.id && version === f.rows.version && freeze.level_version <= version ? freeze : null),
+    hasGrant: vi.fn<FirstBookAuthorityRecords["hasGrant"]>(async (...checked) => grants.includes(hashOf(checked))),
+  };
+  const read = () => readFirstBookApproval(f.bank, keys, records);
+  return { ...f, plan, issue, freeze, grants, records, read };
+}
+
+async function reservationFixture() {
+  const f = authorityFixture();
+  const checked = await f.read();
+  if (!checked) throw new Error("missing synthetic authority");
+  const issued = historyFold(keys.childId).finish([]);
+  const planned = allocationOf(checked.request, {
+    parentId: PARENT, workbookId: BOOK, allocatedAt: "2026-01-02T00:01:00Z",
+    qrTokens: Array.from({ length: 4 }, (_, i) => String(i).repeat(24)),
+    history: issued.history, historyVersion: issued.version, approval: checked.binding,
+  });
+  if (!planned.ok) throw new Error(planned.problems.join("\n"));
+  const active: Allocation = { ...planned.candidate, parentId: PARENT, workbookNumber: 1 };
+  const store = {
+    family: vi.fn(async () => ({ status: "test" as const, parentId: PARENT })),
+    findAllocation: vi.fn(async (): Promise<Allocation | null> => active),
+    history: vi.fn(async () => issued),
+  };
+  const files = { get: vi.fn(async (): Promise<Uint8Array | null> => planned.input) };
+  const prepare = () => prepareFirstBookIssueBinding({ bank: f.bank, records: f.records, store, files }, keys);
+  return { ...f, active, issued, store, files, prepare, checked, input: planned.input };
+}
+
+describe("private first-book authority records", () => {
+  it("reads an issue decision before a reservation exists and prepares no binding without one", async () => {
+    const f = await reservationFixture();
+    f.store.findAllocation.mockResolvedValue(null);
+    await expect(f.read()).resolves.toMatchObject({ binding: { issue: { id: f.issue.id, authorizedBy: ISSUER } } });
+    await expect(f.prepare()).resolves.toBeNull();
+    expect(f.files.get).not.toHaveBeenCalled();
+  });
+
+  it("reads back exactly the reserved identity, saved bytes and current authority", async () => {
+    const f = await reservationFixture();
+    const expected = {
+      child_id: keys.childId, parent_id: PARENT, request_key: keys.requestKey, workbook_id: BOOK,
+      input_hash: f.active.inputHash, input_digest: sha256(f.input),
+      checked_level_version: f.rows.version, plan_actor: OWNER, plan_grant_id: "plan-grant",
+      issue_actor: ISSUER, issue_grant_id: "issue-grant", approval: f.checked.binding,
+    };
+    await expect(f.prepare()).resolves.toEqual(expected);
+    await expect(f.prepare()).resolves.toEqual(expected);
+    f.issue.status = "withdrawn";
+    await expect(f.prepare()).resolves.toBeNull();
+    expect(f.store.findAllocation).toHaveBeenCalledWith(keys.requestKey, keys.childId, PARENT);
+    expect(f.files.get).toHaveBeenCalledWith(f.active.inputPath);
+  });
+
+  it.each(["approve-plan", "authorize-issue", "freeze", "approve-supplement"])("denies when the %s grant is gone", async action => {
+    const f = await reservationFixture();
+    const activeGrant = f.records.hasGrant.getMockImplementation()!;
+    f.records.hasGrant.mockImplementation(async (id, actor, scope) => scope.action !== action && activeGrant(id, actor, scope));
+    await expect(f.prepare()).resolves.toBeNull();
+    expect(f.store.findAllocation).not.toHaveBeenCalled();
+  });
+
+  it("requires a current independent freeze even for a plan with no selected supplements", async () => {
+    const f = authorityFixture();
+    f.plan.record = { ...f.approval };
+    delete f.plan.record.exact;
+    f.issue.approvalDigest = hashOf(f.plan.record);
+    f.grants[0] = hashOf(["plan-grant", OWNER, { ...keys, action: "approve-plan", approvalDigest: f.issue.approvalDigest }]);
+    f.grants[1] = hashOf(["issue-grant", ISSUER, { ...keys, action: "authorize-issue", approvalDigest: f.issue.approvalDigest }]);
+    f.freeze.owners = {};
+    await expect(f.read()).resolves.toMatchObject({ binding: { issue: { id: f.issue.id } } });
+    f.freeze.withdrawn_at = "2026-01-02T00:02:00Z";
+    await expect(f.read()).resolves.toBeNull();
+  });
+
+  type ReservedFixture = Awaited<ReturnType<typeof reservationFixture>>;
+  const refusals: [string, (f: ReservedFixture) => void][] = [
+    ["no current plan", f => { f.records.plan.mockResolvedValue(null); }],
+    ["a withdrawn plan", f => { f.plan.withdrawnAt = "2026-01-02T00:02:00Z"; }],
+    ["no current issue", f => { f.records.issue.mockResolvedValue(null); }],
+    ["a withdrawn issue", f => { f.issue.status = "withdrawn"; }],
+    ["a replacement issue for the same digest", f => { f.issue.id = "replacement-issue"; }],
+    ["a substituted issue grant", f => { f.issue.grantId = "plan-grant"; }],
+    ["a changed approval digest", f => { f.issue.approvalDigest = hashOf("another plan"); }],
+    ["no current freeze", f => { f.records.freeze.mockResolvedValue(null); }],
+    ["a stale level read", f => { f.rows.version = "2026-01-02T00:00:00.000000Z"; }],
+    ["a label as freeze executor", f => { f.freeze.frozen_by = f.meta.frozen_by; }],
+    ["a later hold on the same revision", f => { f.bank.tables.reviews.push({ ...f.review, id: f.review.id + 1, decision: "changes_requested" }); }],
+    ["a changed frozen manifest", f => { f.meta.manifest_hash = hashOf("another manifest"); }],
+    ["another child", f => { f.active.childId = ADMIN; }],
+    ["another family", f => { f.active.parentId = ADMIN; }],
+    ["another request", f => { f.active.requestKey = "another-key"; }],
+    ["a later book", f => { f.active.workbookNumber = 2; }],
+    ["a different storage path", f => { f.active.inputPath += ".other"; }],
+    ["missing bytes", f => { f.files.get.mockResolvedValue(null); }],
+    ["extra bytes", f => { f.files.get.mockResolvedValue(new Uint8Array([...f.input, 10])); }],
+    ["a recomputed digest on altered bytes", f => {
+      const altered = { ...JSON.parse(new TextDecoder().decode(f.input)), format: 2 };
+      const bytes = new TextEncoder().encode(canonicalJson(altered));
+      f.active.allocation.inputDigest = sha256(bytes);
+      f.files.get.mockResolvedValue(bytes);
+    }],
+    ["an unrelated engine input hash at the corresponding path", f => {
+      f.active.inputHash = hashOf("another engine input");
+      f.active.inputPath = `${PARENT}/${BOOK}/${f.active.inputHash}.json`;
+    }],
+    ["a changed allocation envelope", f => { f.active.allocation.days.reverse(); }],
+    ["a changed issued-history version", f => { f.issued.version = hashOf("other history"); }],
+  ];
+  it.each(refusals)("refuses a binding for %s", async (_name, change) => {
+    const f = await reservationFixture();
+    change(f);
+    await expect(f.prepare()).resolves.toBeNull();
+  });
+
+  it("denies an absent provider and propagates authority errors before looking for a reservation", async () => {
+    const f = await reservationFixture();
+    const deps = { bank: f.bank, store: f.store, files: f.files };
+    await expect(prepareFirstBookIssueBinding(deps, keys)).resolves.toBeNull();
+    f.records.issue.mockRejectedValue(new Error("synthetic authority outage"));
+    await expect(f.prepare()).rejects.toThrow("synthetic authority outage");
+    expect(f.store.findAllocation).not.toHaveBeenCalled();
   });
 });
