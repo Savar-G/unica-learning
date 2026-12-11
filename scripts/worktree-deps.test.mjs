@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -170,4 +172,32 @@ test("an older lock with a live owner cannot be taken over", (t) => {
   assert.throws(() => withDirLock(join(root, "lock"), () => withDirLock(join(root, "lock"), () => {}, {
     staleMs: 0, pollMs: 2, timeoutMs: 25,
   })), /Timed out/);
+});
+
+test("checkout warns about a matching pre-receipt link without breaking it or certifying a new link", (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const donor = makeWorktree(root, "donor", "{}");
+  fakeInstall(donor);
+  const target = makeWorktree(root, "target", "{}");
+  const nm = join(target, "node_modules");
+  symlinkSync(join(donor, "node_modules"), nm, "dir");
+  const hook = spawnSync(process.execPath, [fileURLToPath(new URL("./worktree-deps.mjs", import.meta.url)), "--hook"], { cwd: target, encoding: "utf8" });
+  assert.equal(hook.status, 0);
+  assert.match(hook.stderr, /npm run worktree:deps/);
+  assert.ok(lstatSync(nm).isSymbolicLink());
+  assert.equal(findDonorWorktree(target, [donor], lockfileHash(target)), null);
+});
+
+test("an explicit refresh cannot replace a real install while another worktree links to it", (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const donor = makeWorktree(root, "donor", "{}");
+  fakeInstall(donor);
+  const target = makeWorktree(root, "target", "{}");
+  symlinkSync(join(donor, "node_modules"), join(target, "node_modules"), "dir");
+  const options = { install: true, candidates: [donor, target], lockDir: join(root, "fixture.lock"), installFn: fakeInstall };
+  assert.throws(() => ensureWorktreeDeps(donor, options), /linked.*worktree/i);
+  assert.equal(ensureWorktreeDeps(target, options).action, "installed");
+  assert.equal(ensureWorktreeDeps(donor, options).action, "installed");
 });

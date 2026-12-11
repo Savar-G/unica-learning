@@ -156,6 +156,7 @@ export function ensureWorktreeDeps(targetDir, {
   timeoutMs = 600_000,
 } = {}) {
   const nmPath = join(targetDir, "node_modules");
+  const siblings = () => typeof candidates === "function" ? candidates() : candidates ?? listSiblingWorktrees(targetDir);
   const check = () => {
     // Re-read both the target and donors after waiting for the shared installation lock.
     const targetHash = lockfileHash(targetDir);
@@ -165,24 +166,35 @@ export function ensureWorktreeDeps(targetDir, {
       if (matchesInstall(nmPath, targetHash)) return { action: "noop", reason: "already-installed" };
       // A checkout hook never removes or overwrites a real dependency directory.
       if (!install) return { action: "skipped", reason: "unverified-install" };
+      // npm ci empties a real directory before installing. Don't interrupt another checkout's tests.
+      const real = realpathSync(nmPath);
+      const borrowers = siblings().filter(dir => {
+        const link = join(dir, "node_modules");
+        return lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() && safeRealpath(link) === real;
+      });
+      if (borrowers.length) {
+        throw new Error(`node_modules is linked from other worktrees. Run npm run worktree:deps there first: ${borrowers.join(", ")}`);
+      }
     } else {
       if (existing?.isSymbolicLink()) {
         const target = safeRealpath(nmPath);
-        if (target === join(dirname(target), "node_modules") && matchesInstall(target, targetHash)
-          && lockfileHash(dirname(target)) === targetHash) {
-          return { action: "noop", reason: "already-linked", target };
+        if (target === join(dirname(target), "node_modules") && lockfileHash(dirname(target)) === targetHash) {
+          if (matchesInstall(target, targetHash)) return { action: "noop", reason: "already-linked", target };
+          // Keep pre-upgrade links usable until the explicit refresh, but never offer one as a donor.
+          if (!install && existsSync(join(target, ".package-lock.json")) && !existsSync(join(target, STAMP))) {
+            return { action: "skipped", reason: "unverified-install" };
+          }
         }
         unlinkSync(nmPath);
       } else if (existing) {
         throw new Error("node_modules must be a directory or symlink");
       }
-      const siblings = typeof candidates === "function" ? candidates() : candidates ?? listSiblingWorktrees(targetDir);
-      const donor = findDonorWorktree(targetDir, siblings, targetHash);
+      const donor = findDonorWorktree(targetDir, siblings(), targetHash);
       if (donor) {
         symlinkSync(donor, nmPath, "dir");
         return { action: "symlinked", target: donor, lockHash: targetHash };
       }
-      if (!install) return { action: "skipped", reason: "no-matching-donor" };
+      if (!install) return { action: "skipped", reason: existing ? "detached-link" : "no-matching-donor" };
     }
     // Invalidate any old receipt before npm touches the directory, even if it later fails.
     const stamp = join(nmPath, STAMP);
@@ -203,6 +215,9 @@ function main() {
   const quiet = args.has("--hook") || args.has("--quiet");
   const cwd = process.cwd();
   const res = ensureWorktreeDeps(cwd, { install });
+  if (res.reason === "detached-link") {
+    process.stderr.write("[worktree-deps] Removed a stale node_modules link. Run npm run worktree:deps to restore dependencies.\n");
+  }
   if (res.reason === "unverified-install") {
     process.stderr.write("[worktree-deps] Unverified node_modules. Run npm run worktree:deps to refresh it.\n");
   }

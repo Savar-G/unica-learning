@@ -198,6 +198,9 @@ describe("the next-book cron route", () => {
     const started = Date.now();
     let answeredAt = 0;
     const answer = post().then(async (res) => { answeredAt = Date.now(); return res.json(); });
+    // A cold dynamic import must finish before the simulated clock can expire the request.
+    await vi.dynamicImportSettled();
+    expect(h.stalledRequests).toBe(1);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(await answer).toMatchObject({ ok: true, status: "ran", timedOut: true, prepared: 0 });
     expect(answeredAt - started).toBeLessThan(55_000);
