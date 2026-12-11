@@ -360,6 +360,7 @@ Keep history here; keep `DESIGN.md` current.
 
 | D-372 | 2026-12-09 | proposed | A mixed review page can put two least-common-multiple questions above six two-fraction rewrites. Each rewrite shows both fractions on one line with a separate numerator writing box above each given denominator. | The two fractions can be read together and each numerator can be marked separately. | UNI-387, native mixed review worksheet | - |
 | D-374 | 2026-12-11 | accepted for implementation | Every whole-number division question in the adaptive assessment shows a quotient box and a separate R box. Leave R blank if there is no remainder. A blank R counts as zero only with a valid quotient. Two empty boxes leave the question unanswered. | The same answer layout works for exact division and division with a remainder. | Assessment arithmetic | D-366 for remainder entry |
+| D-375 | 2026-12-11 | accepted for implementation | The report card renders text with the browser's default font smoothing, as in the Round 8 report prototype. This is an exception to the antialiased smoothing in the app base styles and applies only inside the report card. | With antialiased smoothing the report's headings and Next Step button look lighter than the approved prototype on a Mac, although the declared weights match. | Report parity, Next Step band | - |
 
 ### Decisions added independently on main and the Maya branch
 
