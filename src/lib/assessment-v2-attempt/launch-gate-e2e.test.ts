@@ -20,6 +20,7 @@
 // What this does not replace: the human timing of each level's test rows (UNI-332) before docs/facts.md and the start
 // page name a test length.
 import { act } from "react";
+import { isAttemptView } from "./reply";
 import { createRoot } from "react-dom/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PlacementStatus } from "@/lib/assessment-v2";
@@ -430,6 +431,7 @@ async function runFamily(grade: (typeof GRADES)[number], device: FunnelChannel, 
     const reply = await submitAttemptAnswer({ ...caller, ...deps, questionId, boxes, timeMs });
     if (!reply.ok) throw new Error(`Grade ${grade} on a ${device}: ${reply.message}`);
     view = reply.view;
+    expect(isAttemptView(view)).toBe(true);
     if (view.status === "completed") {
       // A repeat of the last answer (its reply was lost) gives the same finished test and stores nothing again.
       const again = await submitAttemptAnswer({ ...caller, ...deps, questionId, boxes, timeMs });

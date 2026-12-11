@@ -49,3 +49,13 @@ test('failure and cancellation remain separate from success, split by event', ()
 test('corrupt work timestamps fail instead of becoming a fast pass', () => {
   assert.throws(() => jobTiming(run, { ...job, completed_at: time(20) }), /Invalid interval/);
 });
+
+test('skipped jobs with reversed timestamps neither abort the report nor extend feedback', () => {
+  const skipped = { ...job, id: 3, conclusion: 'skipped', steps: [], started_at: time(41), completed_at: time(40) };
+  const report = summarize([run], new Map([[run.id, [job, skipped]]]));
+  assert.equal(report.jobCount, 2);
+  const row = report.rows[1];
+  assert.deepEqual([row.waiting, row.setup, row.running, row.cleanup, row.duration], [null, null, null, null, null]);
+  assert.equal(report.feedback[0].p50, 30);
+  assert.equal(report.roundedRunnerMinutes, 1);
+});

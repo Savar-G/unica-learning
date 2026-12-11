@@ -691,8 +691,12 @@ describe("more date forms", () => {
         Object.values(o).forEach(walk);
       }
     };
-    for (const level of readdirSync(dir)) {
-      try { walk(JSON.parse(readFileSync(join(dir, level, "topic-map.json"), "utf8"))); } catch { /* a level with no topic map */ }
+    const levels = readdirSync(dir).filter((name) => /^level-\d+$/.test(name));
+    for (let n = 3; n <= 12; n++) expect(levels).toContain(`level-${n}`);
+    for (const level of levels) {
+      const before = titles.length;
+      walk(JSON.parse(readFileSync(join(dir, level, "topic-map.json"), "utf8")));
+      expect(titles.length, level).toBeGreaterThan(before);
     }
     expect(titles.length).toBeGreaterThan(100);
     const names = topicNames(Object.fromEntries(titles.map((t, i) => [`t${i}`, t])), LIVE);

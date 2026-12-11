@@ -1,0 +1,68 @@
+import { afterAll, describe, expect, inject, it } from "vitest";
+import type { Rect } from "../contract";
+import { TEMPLATES, type PageTemplate, type TokenPlace } from "../layout/templates";
+import { SHAPES } from "../shapes";
+import { readShapeFingerprints } from "./shape-fingerprints";
+import { checkShape, SAMPLE_SEED, SEEDS, type ShapeReport } from "./shape-harness";
+import { SHAPE_REGISTRATIONS } from "./shape-registrations";
+
+declare module "vitest" {
+  interface ProvidedContext {
+    shapeShard?: { index: number; count: number };
+  }
+}
+
+// Exhaust each registered limit space when there are fewer than 60.
+const finiteLimitCounts = new Map([
+  ["geometry.intersection-distance", 4],
+  ["geometry.intersection-area", 50],
+  ["poly.factor-completely", 15], // All nonempty subsets of four registered polynomials.
+  ["eq.fraction", 28], // All nonempty ranges of seven right sides.
+]);
+const expansionId = "poly.expand-forms";
+const rewriteId = "frac.rewrite";
+
+describe("registered shapes", () => {
+  const { index, count } = inject("shapeShard") ?? { index: 1, count: 1 };
+  const assigned = SHAPE_REGISTRATIONS.filter((_, i) => i % count === index - 1);
+  const reports: ShapeReport[] = [];
+  const fingerprints = readShapeFingerprints();
+  const wide = TEMPLATES.get("expressions-wide-1x10")!;
+  const diagnosticReadback = { ...wide, id: "diagnostic-expansion-readback", holds: { ...wide.holds, "characters in an answer": 64 } };
+  const blanks = TEMPLATES.get("blanks-1x10")! as PageTemplate<TokenPlace>;
+  // Read two equations in one item before the production pair layout lands.
+  const rewriteSide = ({ frame, places }: PageTemplate<TokenPlace>["sides"]["front"]) => {
+    const base = places[0];
+    const one = base.forms[1];
+    const down = (rect: Rect): Rect => ({ ...rect, y: rect.y + base.slot.h });
+    const two = one.map(({ text, area }) => ({
+      text: text && down(text),
+      area: area && { answer: down(area.answer), reach: down(area.reach) },
+    }));
+    return { frame, places: [{ ...base, forms: [one, [...one, ...two]],
+      question: { ...base.question, h: base.question.h * 2 } }] };
+  };
+  const rewriteReadback = { ...blanks, id: "diagnostic-rewrite-readback",
+    holds: { "places in its line": 10, "characters in a number": 5, "characters in an answer": 3 },
+    sides: { front: rewriteSide(blanks.sides.front), back: rewriteSide(blanks.sides.back) } };
+
+  // Generate only inside a selected test. Collection also runs for --list and focused tests.
+  it.each(assigned)("$id passes every check on at least 1,000 seeds", (registration) => {
+    const { id } = registration;
+    const report = checkShape(SHAPES.get(id)!, registration, {
+      fingerprints,
+      diagnosticReadback: id === expansionId ? diagnosticReadback : id === rewriteId ? rewriteReadback : undefined,
+    });
+    reports.push(report);
+    expect(report.failures.map((f) => f.message)).toEqual([]);
+    expect(report.evidence.seeds).toBeGreaterThanOrEqual(1000);
+    const finite = finiteLimitCounts.get(id);
+    if (finite === undefined) expect(report.evidence.spaces).toBeGreaterThanOrEqual(60);
+    else expect(report.evidence.spaces).toBe(finite);
+    expect(SEEDS).toBe(1000);
+  });
+
+  afterAll(() => {
+    if (reports.length) console.info(`[shape-harness] ${reports.map((r) => `${r.shape} v${r.version}: ${Math.round(r.durationMs)} ms, ${r.evidence.seeds} seeds, ${r.evidence.spaces} of ${r.evidence.limits} limits, ${r.evidence.questions} questions`).join("; ")} (fast-check seed ${SAMPLE_SEED})`);
+  });
+});

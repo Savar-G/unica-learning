@@ -18,7 +18,7 @@ import { settleAttemptStart, type AttemptStartDeps } from "./start";
 import { hasNul } from "./http";
 import { hashAttemptToken, verifyAttemptToken } from "./token";
 import {
-  V2_MAX_GRADE, V2_MIN_GRADE, V2_RESUME_HOURS,
+  isV2Grade, V2_MAX_GRADE, V2_MIN_GRADE, V2_RESUME_HOURS,
   type AnswerInsert, type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Error, type AttemptV2ErrorCode, type AttemptV2Outcome,
   type AttemptV2Result, type AttemptV2Row, type AttemptV2View, type FactsColumn, type FactsStepRecord, type NewAttemptV2, type PublicAttemptV2Result,
   type PublicQuestionV2, type StoredAttemptV2,
@@ -56,7 +56,7 @@ export interface Caller { attemptId: string; token?: string | null; parentId?: s
 
 export interface StartedV2 { attemptId: string; token: string; grade: number; status: "in_progress"; resumeUntil: string; answeredCount: 0; twoBoxAnswered: 0; question: PublicQuestionV2 }
 
-export const isV2Grade = (grade: unknown): grade is number => typeof grade === "number" && Number.isInteger(grade) && grade >= V2_MIN_GRADE && grade <= V2_MAX_GRADE;
+export { isV2Grade } from "./types";
 
 /** A new attempt on the live frozen ladder, pinned, with its first question and its token (only the hash is stored). */
 export async function prepareAttempt(grade: number, deps: Omit<StartDeps, "store">): Promise<AttemptV2Outcome<{ attempt: NewAttemptV2; token: string; question: PublicQuestionV2 }>> {

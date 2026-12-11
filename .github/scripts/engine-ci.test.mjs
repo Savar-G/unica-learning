@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -324,21 +324,25 @@ test("engine summary reports seconds and 15 s budget, and never fails on slow or
     assert.match(engineJob, /- name: Report engine test time\n\s+if: \$\{\{ always\(\) \}\}/);
 
     const testStepScript = extractIndentedRunBlock(engineJob, "Engine tests");
-      const outPass = path.join(dir, "out-pass.txt");
+    const outPass = path.join(dir, "out-pass.txt");
     const outFail = path.join(dir, "out-fail.txt");
     writeFileSync(outPass, "");
     writeFileSync(outFail, "");
 
     const runWithFakeNpm = (exitCode, outFile) => {
-      const binDir = path.join(dir, `bin-${exitCode}`);
-      spawnSync("mkdir", ["-p", binDir]);
-      const npmStub = path.join(binDir, "npm");
-      writeFileSync(npmStub, `#!/usr/bin/env bash\nexit ${exitCode}\n`);
-      chmodSync(npmStub, 0o755);
-      return spawnSync("bash", ["-e", "-c", testStepScript], {
-        env: { PATH: `${binDir}:${process.env.PATH}`, GITHUB_OUTPUT: outFile, ENGINE_SHARD: "1/2" },
+      // Bind npm inside this shell. Shell startup can replace an inherited PATH.
+      const marker = path.join(dir, `called-${exitCode}`);
+      const script = [
+        'npm() { printf "%s" "$*" > "$MARKER"; return "$NPM_EXIT"; }',
+        '[[ $(type -t npm) == function ]] || exit 99',
+        testStepScript,
+      ].join("\n");
+      const result = spawnSync("bash", ["-e", "-c", script], {
+        env: { PATH: process.env.PATH, GITHUB_OUTPUT: outFile, ENGINE_SHARD: "1/2", MARKER: marker, NPM_EXIT: String(exitCode) },
         encoding: "utf8",
       });
+      assert.equal(readFileSync(marker, "utf8"), "test -- src/lib/workbook-v2/ --shard=1/2");
+      return result;
     };
 
     const passRes = runWithFakeNpm(0, outPass);
@@ -404,7 +408,7 @@ test("engine job uses a dedicated tsconfig, runs fast without Chromium or DB, an
 
   // CI tooling self-tests must run this test file.
   const lintJob = getJobBlock(workflow, "lint-and-types");
-  assert.ok(lintJob.includes(".github/scripts/engine-ci.test.mjs"), "lint-and-types must run engine-ci.test.mjs");
+  assert.ok(lintJob.includes("node --test .github/scripts/*.test.mjs scripts/*.test.mjs"), "lint-and-types must run engine-ci.test.mjs");
 });
 
 test("engine CI job runs guardrails, engine typecheck, and workbook-v2 tests", () => {

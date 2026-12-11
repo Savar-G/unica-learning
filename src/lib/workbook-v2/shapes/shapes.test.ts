@@ -1,20 +1,20 @@
 import { readdirSync } from "node:fs";
 import fc from "fast-check";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ANSWER_RULES, matchAnswer } from "../answer-kinds";
 import { buildBook, PART_OF_BOOK } from "../build/build-book";
-import { ANSWER_KINDS, FACE_KINDS, faceTokenText, REGION_ROLES, type Rect } from "../contract";
+import { ANSWER_KINDS, FACE_KINDS, faceTokenText, REGION_ROLES } from "../contract";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import rawSnapshot from "../fixtures/snapshot.json";
 import { canonicalJson, pick, seedFrom } from "../hash";
-import { fitProblem, TEMPLATES, type PageTemplate, type TokenPlace } from "../layout/templates";
+import { fitProblem, TEMPLATES } from "../layout/templates";
 import { oversizedEquationAnswer } from "../layout/template-needs";
 import { openRenderer } from "../render/typst";
-import { FINGERPRINTS_DIR, readShapeFingerprints } from "../testing/shape-fingerprints";
-import { checkShape, checkShapes, SAMPLE_SEED, SEEDS } from "../testing/shape-harness";
+import { FINGERPRINTS_DIR } from "../testing/shape-fingerprints";
+import { registryProblems } from "../testing/shape-registration";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { commonBracketStepProblem } from "../testing/polynomial-steps";
 import { skipTypstTests, testAssets } from "../testing/typst";
@@ -22,49 +22,11 @@ import { SHAPES } from "./index";
 import { figureBar, type FigureBarLimits } from "./figure-bar";
 import { placeValue, type PlaceValueLimits } from "./place-value";
 
-// Exhaust each registered limit space when there are fewer than 60.
-const finiteLimitCounts = new Map([
-  ["geometry.intersection-distance", 4],
-  ["geometry.intersection-area", 50],
-  ["poly.factor-completely", 15], // All nonempty subsets of four registered polynomials.
-  ["eq.fraction", 28], // All nonempty ranges of seven right sides.
-]);
-const expansionId = "poly.expand-forms";
 const rewriteId = "frac.rewrite";
-const diagnosticIds = new Set([expansionId, rewriteId]);
 
 describe("registered shapes", () => {
-  const fingerprints = readShapeFingerprints();
-  const { problems, reports } = checkShapes(
-    new Map([...SHAPES].filter(([id]) => !diagnosticIds.has(id))),
-    SHAPE_REGISTRATIONS.filter(({ id }) => !diagnosticIds.has(id)),
-    { fingerprints },
-  );
-  const expansion = SHAPES.get(expansionId)!;
-  const registration = SHAPE_REGISTRATIONS.find(({ id }) => id === expansionId)!;
+  const expansion = SHAPES.get("poly.expand-forms")!;
   const wide = TEMPLATES.get("expressions-wide-1x10")!;
-  const diagnosticReadback = { ...wide, id: "diagnostic-expansion-readback", holds: { ...wide.holds, "characters in an answer": 64 } };
-  reports.push(checkShape(expansion, registration, { fingerprints, diagnosticReadback }));
-  const rewrite = SHAPES.get(rewriteId)!;
-  const rewriteRegistration = SHAPE_REGISTRATIONS.find(({ id }) => id === rewriteId)!;
-  const blanks = TEMPLATES.get("blanks-1x10")! as PageTemplate<TokenPlace>;
-  // Read two equations in one item before the production pair layout lands.
-  const rewriteSide = ({ frame, places }: PageTemplate<TokenPlace>["sides"]["front"]) => {
-    const base = places[0];
-    const one = base.forms[1];
-    const down = (rect: Rect): Rect => ({ ...rect, y: rect.y + base.slot.h });
-    const two = one.map(({ text, area }) => ({
-      text: text && down(text),
-      area: area && { answer: down(area.answer), reach: down(area.reach) },
-    }));
-    return { frame, places: [{ ...base, forms: [one, [...one, ...two]],
-      question: { ...base.question, h: base.question.h * 2 } }] };
-  };
-  const rewriteReadback = { ...blanks, id: "diagnostic-rewrite-readback",
-    holds: { "places in its line": 10, "characters in a number": 5, "characters in an answer": 3 },
-    sides: { front: rewriteSide(blanks.sides.front), back: rewriteSide(blanks.sides.back) } };
-  reports.push(checkShape(rewrite, rewriteRegistration, { fingerprints, diagnosticReadback: rewriteReadback }));
-
   it("marks collected expansions exactly and keeps oversized answers out of the production slot", () => {
     const limits = { form: "cube", n: { min: 6, max: 6 } };
     const { question, answer } = expansion.worstCase(limits);
@@ -74,9 +36,8 @@ describe("registered shapes", () => {
     expect(matchAnswer("(x-6y)^3", part)?.result).not.toBe("right");
     expect(fitProblem(wide, expansion.face(question), answer)).toContain("characters in an answer");
   });
-  afterAll(() => console.info(`[shape-harness] ${reports.map((r) => `${r.shape} v${r.version}: ${Math.round(r.durationMs)} ms, ${r.evidence.seeds} seeds, ${r.evidence.spaces} of ${r.evidence.limits} limits, ${r.evidence.questions} questions`).join("; ")} (fast-check seed ${SAMPLE_SEED})`));
 
-  it("are registered, each one time", () => expect(problems).toEqual([]));
+  it("are registered, each one time", () => expect(registryProblems(SHAPES, SHAPE_REGISTRATIONS)).toEqual([]));
 
   it("have one registration file and one fingerprint file each, with the name of the shape", () => {
     const regFiles = readdirSync("src/lib/workbook-v2/testing/registrations").sort();
@@ -84,16 +45,6 @@ describe("registered shapes", () => {
     expect(regFiles).toEqual([...SHAPES.keys()].map((id) => `${id.replaceAll(".", "-")}.ts`).sort());
     expect(fpFiles).toEqual([...SHAPES.keys()].map((id) => `${id}.json`).sort());
     expect(SHAPE_REGISTRATIONS.map((r) => r.id).sort()).toEqual([...SHAPES.keys()].sort());
-  });
-
-  it.each([...SHAPES.keys()])("%s passes every check on at least 1,000 seeds", (id) => {
-    const report = reports.find((r) => r.shape === id);
-    expect(report?.failures.map((f) => f.message)).toEqual([]);
-    expect(report?.evidence.seeds).toBeGreaterThanOrEqual(1000);
-    const finite = finiteLimitCounts.get(id);
-    if (finite === undefined) expect(report?.evidence.spaces).toBeGreaterThanOrEqual(60);
-    else expect(report?.evidence.spaces).toBe(finite);
-    expect(SEEDS).toBe(1000);
   });
 
   // Product rule: a child writes every answer. A true or false, tick or circle question would need another face, kind or rectangle.
