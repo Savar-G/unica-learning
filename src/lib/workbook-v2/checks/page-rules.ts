@@ -1,6 +1,6 @@
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
 // level check proves that each question stands in the place that its planned template gives it.
-import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { faceText, printProblems } from "./face-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
@@ -15,6 +15,7 @@ import { WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, wo
 import { dayTitleSplits } from "../layout/page-frame";
 import { notationNumbers, notationText, readNotation } from "../notation";
 import { rewriteStyle } from "../layout/fraction-rewrite-place";
+import { MIXED_REWRITE_NUMERATOR_DIGITS, MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { rewritePrintProblems } from "./rewrite-print";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
@@ -280,9 +281,12 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   } else if (graphs.length) tell(`question ${item.number} has a graph outside a graph template`);
   if (slot) for (const part of page.regions.filter((r) => r.item === item.id)) if (!inside(part.rect, slot.rect)) tell(`${regionName(part)} is not inside ${regionName(slot)}`);
   if (label && texts(label.ink).join("") !== `(${item.number})`) tell(`question ${item.number} has the label "${texts(label.ink).join("")}"`);
-  const rewrite = rewriteStyle(page.template);
+  const mixedRewrite = page.template === MIXED_REWRITE_TEMPLATE && item.number > MIXED_REWRITE_ROWS[0].count;
+  const rewrite = mixedRewrite ? "pair" : rewriteStyle(page.template);
   if (rewrite && label && question) {
-    for (const problem of rewritePrintProblems(rewrite, item, label, question, page.regions.filter((r) => r.item === item.id))) tell(`question ${item.number} ${problem}`);
+    const own = page.regions.filter((r) => r.item === item.id);
+    const maxDigits = mixedRewrite ? MIXED_REWRITE_NUMERATOR_DIGITS : undefined;
+    for (const problem of rewritePrintProblems(rewrite, item, label, question, own, maxDigits)) tell(`question ${item.number} ${problem}`);
     return;
   }
   if (item.face.kind === "figure") {
@@ -385,8 +389,12 @@ function checkAnswerColumns(answers: readonly Region[], limit: number, tell: Tel
 function checkColumns(page: PageModel, onPage: readonly BookItem[], tell: Tell): void {
   const answers = page.regions.filter((r) => r.role === "answer");
   if (isBookMathLine(page.template)) {
+    const compactItems = page.template === MIXED_REWRITE_TEMPLATE
+      ? new Set(onPage.filter(({ number }) => number <= MIXED_REWRITE_ROWS[0].count).map(({ id }) => id))
+      : null;
     const rails = new Map<number, number>();
     for (const slot of page.regions.filter(r => r.role === "slot")) {
+      if (compactItems && (slot.item === null || !compactItems.has(slot.item))) continue;
       const answer = answers.find(r => r.item === slot.item);
       if (!answer) continue;
       const rail = rails.get(slot.rect.x);

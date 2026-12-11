@@ -1,5 +1,8 @@
 import { PRINT_RULES, type BookItem, type Ink, type Rect, type Region } from "../contract";
-import { numeratorReach, REWRITE_BOX, REWRITE_EQUALS_OFFSET, REWRITE_GAP, rewriteTerms, type RewriteStyle } from "../layout/fraction-rewrite-place";
+import {
+  DEFAULT_REWRITE_NUMERATOR_DIGITS, numeratorReach, REWRITE_BOX, REWRITE_EQUALS_OFFSET, REWRITE_GAP,
+  rewriteNumeratorFits, rewriteTerms, type RewriteStyle,
+} from "../layout/fraction-rewrite-place";
 import { WORKSHEET_EQUALS_BOX_GAP, worksheetMathWidth } from "../layout/worksheet-math-ink";
 import { PRINTED_ROLES, tokenRole } from "../type-roles";
 import { bottom, near, right } from "./rects";
@@ -46,7 +49,10 @@ function slashRow(ink: readonly Ink[], answer: Rect): string | null {
   return `${source.text}=□/${target.text}`;
 }
 
-export function rewritePrintProblems(style: RewriteStyle, item: BookItem, label: Region, question: Region, own: readonly Region[]): string[] {
+export function rewritePrintProblems(
+  style: RewriteStyle, item: BookItem, label: Region, question: Region, own: readonly Region[],
+  maxNumeratorDigits = DEFAULT_REWRITE_NUMERATOR_DIGITS,
+): string[] {
   const terms = rewriteTerms(item.face);
   const slots = own.filter(({ role }) => role === "answer" || role === "reach");
   if (!terms || terms.length !== (style === "pair" ? 2 : 1) || slots.length !== 2 * terms.length || item.answer.parts.length !== terms.length) {
@@ -55,12 +61,14 @@ export function rewritePrintProblems(style: RewriteStyle, item: BookItem, label:
   const answers: Rect[] = [];
   for (const [i, term] of terms.entries()) {
     const key = item.answer.parts[i];
+    if (key.name !== term.blank || key.kind !== "whole-number" || !rewriteNumeratorFits(key.value, maxNumeratorDigits)) {
+      return [`needs a whole-number numerator of at most ${maxNumeratorDigits} digits for "${term.blank}"`];
+    }
     const found = slots.filter(({ part }) => part === term.blank);
     const answer = found.find(({ role }) => role === "answer");
     const reach = found.find(({ role }) => role === "reach");
     const [outline] = answer?.ink ?? [];
-    if (key.name !== term.blank || key.kind !== "whole-number" || !/^\d{1,2}$/.test(key.value) ||
-        found.length !== 2 || !answer || !reach || reach.ink.length !== 0 ||
+    if (found.length !== 2 || !answer || !reach || reach.ink.length !== 0 ||
         !near(answer.rect.w, REWRITE_BOX.w) || !near(answer.rect.h, REWRITE_BOX.h) ||
         !sameRect(reach.rect, numeratorReach(answer.rect, style)) ||
         answer.ink.length !== 1 || outline?.kind !== "outline" || !sameRect(outline.rect, answer.rect) ||
