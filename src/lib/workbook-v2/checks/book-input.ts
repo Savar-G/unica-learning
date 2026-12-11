@@ -6,6 +6,7 @@ import type { BookHistory } from "../build/book-history";
 import type { BookItem, PageModel } from "../contract";
 import type { Rendering } from "../renderer";
 import type { ShapeLibrary } from "../shapes";
+import type { EarlierSheetRepeat } from "./earlier-sheet-repeats";
 
 /** A sheet of the book: the rows that made its questions (word problems bound to the book's theme), its attempt, and whether it starts a day. */
 export interface CheckedSheet { sheet: SnapshotSheet; attempt: number; startsDay: boolean }
@@ -16,7 +17,8 @@ export interface CheckedSheet { sheet: SnapshotSheet; attempt: number; startsDay
  * and at most 120, its sheets are in level order with repeats first, and each day has this many pages. A part of a book
  * (a fixture or a test of some sheets) says so: it skips only those rules.
  */
-export type BookCheckOptions = { book: "whole"; pagesPerDay: number; volume?: Volume } | { book: "part" };
+interface RepeatCheckOptions { earlierSheetRepeats?: readonly EarlierSheetRepeat[] }
+export type BookCheckOptions = ({ book: "whole"; pagesPerDay: number; volume?: Volume } | { book: "part" }) & RepeatCheckOptions;
 
 /** A whole planned book with this many pages a day. */
 export const wholeBook = (pagesPerDay: number, volume?: Volume): BookCheckOptions => ({ book: "whole", pagesPerDay, ...(volume && { volume }) });
@@ -26,7 +28,7 @@ export const PART_OF_BOOK: BookCheckOptions = { book: "part" };
 /** The pages a day of a whole book, or undefined for a part of a book. */
 export const pagesPerDayOf = (options: BookCheckOptions): number | undefined => (options.book === "whole" ? options.pagesPerDay : undefined);
 
-export interface BookCheckData {
+export interface BookCheckData extends RepeatCheckOptions {
   snapshot: Snapshot;
   sheets: readonly CheckedSheet[];
   dayPlan?: DayPlan;

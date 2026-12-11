@@ -6,6 +6,7 @@
 // any page model, then any page's pixels, and last the PDF, so a later difference that only follows from an earlier one is
 // never reported as the cause.
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BookCheckOptions } from "@/lib/workbook-v2/build/build-book";
+import { REPEAT_APPROVAL_MISMATCH, validRepeatApproval } from "./approved-request";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
@@ -59,11 +60,17 @@ export function readSavedInput(raw: unknown): SavedInput | string {
   if (!isPlainObject(raw) || raw.format !== 1 || !isPlainObject(raw.book) || raw.snapshot === undefined) return "the saved input is not a v2 book input of format 1";
   const checks = readChecks(raw.checks);
   if (typeof checks === "string") return checks;
+  if (isPlainObject(raw.approval) && Object.hasOwn(raw.approval, "repeatApproval")
+      && (checks?.book !== "whole" || !isPlainObject(raw.approval.composition) || !validRepeatApproval(raw.approval.repeatApproval))) {
+    return REPEAT_APPROVAL_MISMATCH;
+  }
   return { ...(raw as unknown as SavedInput), ...(checks ? { checks } : {}) };
 }
 
 /** What the checks of a saved input's book are: its own, or a part of a book for an input saved before they were kept. */
-export const checksOf = (saved: Pick<SavedInput, "checks">): BookCheckOptions => saved.checks ?? PART_OF_BOOK;
+export function checksOf(saved: Pick<SavedInput, "checks" | "approval">, checks = saved.checks ?? PART_OF_BOOK): BookCheckOptions {
+  return saved.approval?.repeatApproval ? { ...checks, earlierSheetRepeats: saved.approval.repeatApproval.occurrences } : checks;
+}
 
 const isNonEmptyString = (v: unknown): v is string => typeof v === "string" && v !== "";
 
