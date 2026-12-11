@@ -231,7 +231,7 @@ export const WORDING = {
   "next.head": entry("Ready to start [child]'s learning program?", "next", STARTING, "v11"),
   "next.start": entry("Start [child]'s Plan", "next", STARTING, "spec", "Also the small button in the top bar when the plan is available."),
   "next.waitlistJoined": entry("You’re on the waitlist.", "next", STARTING, "spec"),
-  "next.waitlistAvailability": entry("We’ll email you when workbooks are available for [child].", "next", STARTING, "spec"),
+  "next.waitlistAvailability": entry("We'll email you when [child]'s workbooks are ready to order. You won't pay anything until then.", "next", STARTING, "new"),
   "next.callAsk": entry("Want to go over the results or ask about the program?", "next", STARTING, "v11", "Page only: the email has its own call line."),
   "next.callLink": entry("Book a free call with our founders.", "next", STARTING, "v11", "Page only: the email has its own call line."),
   "next.paperScan": entry("Scan or visit [planLink]", "next", STARTING, "v11", "On paper, under the QR code."),

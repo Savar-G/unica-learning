@@ -11,7 +11,8 @@ import { factsGuardOf, isFactsDamaged } from "./facts-record";
 import { computeAttemptV2Flags } from "./flags";
 import { placementLiveLevels } from "./live-levels";
 import { markAnswerV2 } from "./marking";
-import { publicQuestion, replayAttempt, twoBoxAnsweredOf } from "./replay";
+import { isQuotientOnlyDivision } from "./test-screen";
+import { pinnedQuestion, publicQuestion, replayAttempt, twoBoxAnsweredOf } from "./replay";
 import { isClearlyRushed } from "./report-reliability";
 import { settleAttemptStart, type AttemptStartDeps } from "./start";
 import { hasNul } from "./http";
@@ -248,6 +249,15 @@ const ANSWER_REFUSED: Record<Exclude<AnswerInsert, { ok: true }>["reason"], () =
 
 export interface AnswerInputV2 { questionId: unknown; boxes: unknown; timeMs: unknown; awayCount?: unknown; awayMs?: unknown }
 
+/** Grade the live remainder box for exact division while retaining the pinned key and legacy zero-remainder storage. */
+function markPlacementAnswer(boxes: string[], key: LadderInput["answers"][string], prompt: string) {
+  if (boxes.length !== 2 || !isQuotientOnlyDivision(prompt, key.form)) return markAnswerV2(boxes, key);
+  const [quotient] = key.boxes;
+  const marked = markAnswerV2(boxes, { ...key, form: "quotient_remainder", boxes: [quotient.replace(/\.0*$/, ""), "0"] });
+  if (!marked.ok || marked.normalized[1] !== "0") return marked;
+  return { ...marked, normalized: marked.normalized.slice(0, 1) };
+}
+
 const count = (value: unknown, fallback?: number): number | null => {
   const n = value === undefined ? fallback : value;
   return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= INT4_MAX ? n : null;
@@ -288,7 +298,8 @@ async function repeatedAnswer(input: Deps, stored: StoredAttemptV2, fields: { qu
     return { ok: true, view: closed };
   }
   const key = read.answers[fields.questionId];
-  const marked = key ? markAnswerV2(fields.boxes, key) : null;
+  const question = pinnedQuestion(read, last);
+  const marked = key && question ? markPlacementAnswer(fields.boxes, key, question.prompt) : null;
   if (!marked?.ok || marked.normalized.length !== last.boxes.length || marked.normalized.some((box, i) => box !== last.boxes[i])) return alreadyAnswered();
   if (closed) {
     await settleAttemptStart(input.start, stored);
@@ -319,7 +330,7 @@ export async function submitAttemptAnswer(input: Caller & Deps & AnswerInputV2):
   // saved last answer may finish it, never an answer to another question.
   if (step === "finished") return refuse("wrong_question", "This is not the question the test is on.");
   if (step.question.id !== fields.questionId) return refuse("wrong_question", "This is not the question the test is on.");
-  const marked = markAnswerV2(fields.boxes, read.answers[step.question.id]);
+  const marked = markPlacementAnswer(fields.boxes, read.answers[step.question.id], step.question.prompt);
   if (!marked.ok) return refuse("bad_request", marked.error);
   const row: AttemptV2AnswerRow = {
     position: stored.answers.length, levelId: step.levelId, topicId: step.topicId, questionId: step.question.id, boxes: marked.normalized,

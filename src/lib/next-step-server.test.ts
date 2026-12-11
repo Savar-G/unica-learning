@@ -40,6 +40,7 @@ const waitlistRoute = await import("@/app/api/account/waitlist/route");
 const PARENT = "5e55-parent";
 const REPORT = "7d9f3c4e-1111-4a2b-9c3d-0000000000aa";
 let familyPostal: string | null;
+let parentName: string;
 /** The v1 report row the fake answers for REPORT; null when the id is a v2 attempt's. */
 let v1Report: Record<string, unknown> | null;
 /** The v2 attempt row and the child row (UNI-324). */
@@ -86,7 +87,7 @@ function fakeSupabase() {
         if (url.pathname === "/rest/v1/reports") return json(v1Report ? [v1Report] : []);
         if (url.pathname === "/rest/v1/assessment_v2_attempts") return json(attemptRow && url.searchParams.get("id") === `eq.${attemptRow.id}` ? [attemptRow] : []);
         if (url.pathname === "/rest/v1/children") return json(childRow && url.searchParams.get("parent_id") === `eq.${PARENT}` ? [childRow] : []);
-        if (url.pathname === "/rest/v1/parents") return json([{ name: "Priya Shah", email: "priya@family.ca", postal: familyPostal, time_zone: null, created_at: parentCreatedAt }]);
+        if (url.pathname === "/rest/v1/parents") return json([{ name: parentName, email: "priya@family.ca", postal: familyPostal, time_zone: null, created_at: parentCreatedAt }]);
         if (url.pathname === "/rest/v1/workbooks") return json(existingBook ? [{ generator: "v2" }] : []);
         if (url.pathname === "/rest/v1/waitlist_joins" && init?.method === "POST") {
           if (waitlistFailNext) {
@@ -135,6 +136,7 @@ beforeEach(() => {
   checkoutSetupKey = undefined;
   stripeFake.client = null;
   familyPostal = "V6B 1A1";
+  parentName = "Priya Shah";
   v1Report = { id: REPORT, child_id: "child-1", assessment_id: "test-1", cta: "card", assessment: { province: "BC", grade: 4 }, child: { first_name: "Asha" } };
   attemptRow = null;
   childRow = null;
@@ -411,6 +413,28 @@ describe("the card step of a v2 report", () => {
     const response = await waitlistRoute.POST(request);
     return { status: response.status, body: await response.json() };
   }
+
+  it.each([
+    ["Priya Shah", "Hi Priya,"],
+    ["", "Hi,"],
+    ["   ", "Hi,"],
+  ])("sends the report waitlist greeting for stored name %j once", async (name, greeting) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    vi.stubEnv("EMAIL_FROM", "help@example.invalid");
+    parentName = name;
+    resendAnswers(200, { id: "re_waitlist" });
+    v2("placed", BC);
+
+    expect(await postWaitlist(ATTEMPT)).toEqual({ status: 200, body: { ok: true, state: "joined" } });
+    expect(await postWaitlist(ATTEMPT)).toEqual({ status: 200, body: { ok: true, state: "already" } });
+    for (const task of afterResponse) await task();
+
+    const ownerMail = resend.filter(({ body }) => Array.isArray(body.to) && body.to.includes("priya@family.ca"));
+    expect(ownerMail).toHaveLength(1);
+    expect(String(ownerMail[0].body.text).split("\n")[0]).toBe(greeting);
+    expect(ownerMail[0].body.html).toContain(`>${greeting}</p>`);
+    expect(cardWrites).toEqual([]);
+  });
 
   it.each([BC, TX])("reuses the one-per-child waitlist without opening checkout for %o", async (region) => {
     vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");

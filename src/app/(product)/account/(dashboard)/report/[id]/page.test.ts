@@ -914,7 +914,7 @@ describe("a v2 attempt id", () => {
     if (redesigned) {
       const next = returned.match(/<section[^>]*data-report-section="next"[^>]*>.*?<\/section>/)?.[0];
       expect(next).not.toContain("You’re on the waitlist.");
-      expect(returned).toContain("We’ll email you when workbooks are available for Sam.");
+      expect(returned).toContain("We&#x27;ll email you when Sam&#x27;s workbooks are ready to order. You won&#x27;t pay anything until then.");
     }
     expect(returned).not.toContain("Join the waitlist");
     expect(returned).not.toContain("payment page");

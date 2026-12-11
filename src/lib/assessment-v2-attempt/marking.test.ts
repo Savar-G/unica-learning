@@ -85,11 +85,14 @@ describe("markAnswerV2: quotient and remainder", () => {
     [["7", "3"], ["7", "2"], false],
     [["6", "2"], ["7", "2"], false],
     [["7", "0"], ["7", "0"], true],
+    [["7", ""], ["7", "0"], true],
+    [["6", ""], ["7", "0"], false],
+    [["7", ""], ["7", "2"], false],
   ])("%j against %j is right=%s", (given, expected, right) => {
     expect(markAnswerV2(given, key("quotient_remainder", expected))).toMatchObject({ ok: true, right });
   });
 
-  it.each([[["7", "-1"]], [["7"]], [["7", "2.0"]], [["x", "2"]]])("refuses %j", (given) => {
+  it.each([[["7", "-1"]], [["7"]], [["7", "2.0"]], [["x", "2"]], [["", ""]], [["", "2"]]])("refuses %j", (given) => {
     expect(markAnswerV2(given, key("quotient_remainder", ["7", "2"])).ok).toBe(false);
   });
 

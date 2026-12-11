@@ -23,9 +23,9 @@ export interface FounderEmail {
   html: string;
 }
 
-function build({ subject, preview, parentName, blocks, why }: { subject: string; preview: string; parentName: string; blocks: Block[]; why: string }): FounderEmail {
+function build({ subject, preview, parentName, blocks, why }: { subject: string; preview: string; parentName: string | null; blocks: Block[]; why: string }): FounderEmail {
   const footer = { why, signer: "founders" as const };
-  const first = firstName(parentName);
+  const greeting = parentName === null ? "Hi," : `Hi ${firstName(parentName)},`;
   const textBlock = (b: Block) => {
     if ("p" in b) return b.p;
     if ("button" in b) return `${b.button}: ${b.url}`;
@@ -40,12 +40,12 @@ function build({ subject, preview, parentName, blocks, why }: { subject: string;
     const items = b.list.map((i) => `<li style="margin:0 0 8px">${i.lead ? `<strong style="font-weight:600">${esc(i.lead)}</strong> ` : ""}${esc(i.text)}</li>`).join("");
     return `<${tag} style="margin:0 0 14px;padding-left:22px">${items}</${tag}>`;
   };
-  const text = [`Hi ${first},`, ...blocks.map(textBlock), emailSignatureText(undefined, "founders"), emailFooterText(footer)].join("\n\n");
+  const text = [greeting, ...blocks.map(textBlock), emailSignatureText(undefined, "founders"), emailFooterText(footer)].join("\n\n");
   const html = emailDocument({
     title: subject,
     preview,
     footer,
-    body: `<tr><td style="padding:0 24px 4px">\n<p style="margin:0 0 14px">Hi ${esc(first)},</p>\n${blocks.map(htmlBlock).join("\n")}\n</td></tr>`,
+    body: `<tr><td style="padding:0 24px 4px">\n<p style="margin:0 0 14px">${esc(greeting)}</p>\n${blocks.map(htmlBlock).join("\n")}\n</td></tr>`,
   });
   return { subject, text, html };
 }
@@ -100,11 +100,11 @@ export function phoneWelcomeEmail({ parentName, childName, url }: { parentName: 
 }
 
 /** A child outside BC joined the waitlist from the report. `curriculum`: the province's name, or null for "other". */
-export function waitlistEmail({ parentName, childName, curriculum, reportUrl, bookingUrl }: { parentName: string; childName: string; curriculum: string | null; reportUrl: string; bookingUrl: string | null }): FounderEmail {
+export function waitlistEmail({ parentName, childName, curriculum, reportUrl, bookingUrl }: { parentName: string | null; childName: string; curriculum: string | null; reportUrl: string; bookingUrl: string | null }): FounderEmail {
   return build({
     subject: curriculum ? `You're on the list for ${curriculum} workbooks` : "You're on the workbook waitlist",
     preview: "We'll email you as soon as they're ready.",
-    parentName,
+    parentName: parentName?.trim() || null,
     why: `You get this email because you joined the workbook waitlist from ${childName}'s report.`,
     blocks: [
       {

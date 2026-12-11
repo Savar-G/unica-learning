@@ -2,7 +2,11 @@ import fc from "fast-check";
 import { isDeepStrictEqual } from "node:util";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
-import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
+import { memoryBankStore, type MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
+import { testOnlyDraft } from "@/lib/workbook-v2-bank/freeze.fixtures";
+import { freezeTestLevel } from "@/lib/workbook-v2-bank/freeze-level";
+import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
+import { reportQuestions } from "@/lib/assessment-v2-report/findings";
 
 vi.mock("server-only", () => ({}));
 
@@ -200,6 +204,60 @@ it("keeps the pinned ladder and rules when a level is frozen again mid-attempt, 
     expect(last.status === "completed" && last.result).toEqual(baseline);
   }
 }, 120_000);
+
+it("scores a live remainder box against pinned one-box division and retries the original stored format", async () => {
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-3");
+  const store = memoryAssessmentV2Store();
+  const bankStore = memoryBankStore();
+  const draft = testOnlyDraft("division-remainder");
+  (draft.topics as Record<string, unknown>[]).forEach((topic, index) => {
+    topic.test = Array.from({ length: 16 }, (_, offset) => {
+      const quotient = 2 + 16 * index + offset;
+      return {
+        id: `division-${offset}`, form: "number", prompt: `${3 * quotient}÷3=`,
+        entries: ["Test admin A", "Test admin B"].map((by) => ({ by, answer: [`${quotient}.0`] })),
+      };
+    });
+  });
+  const imported = await importDraft(draft, bankStore);
+  if (!imported.ok) throw new Error(imported.problems.join("\n"));
+  const frozen = await freezeTestLevel(bankStore, levelIdOf(draft), { frozenBy: "Test admin" });
+  if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
+
+  const deps = { store, bankStore, now: () => T0, newSeed: () => 7, newToken: () => "division-token" };
+  const started = await startAnonymousAttempt({ ...deps, grade: 3 });
+  if (!started.ok) throw new Error(started.message);
+  const caller = { ...deps, attemptId: started.attemptId, token: started.token };
+  const startRow = (await store.readAttempt(started.attemptId))!;
+  const ladder = await readLadderAtVersions(bankStore, startRow.attempt.ladderVersions);
+  if (!ladder.ok) throw new Error(ladder.problems.join("\n"));
+  const post = (questionId: string, boxes: string[]) => submitAttemptAnswer({ ...caller, questionId, boxes, timeMs: 9000 });
+  const firstId = started.question.question.id;
+  for (const boxes of [["", ""], ["", "1"]]) {
+    expect(await post(firstId, boxes)).toMatchObject({ ok: false, code: "bad_request" });
+  }
+  expect((await store.readAttempt(started.attemptId))!.answers).toEqual([]);
+
+  const quotientOf = (id: string) => String(Number(ladder.answers[id].boxes[0]));
+  const quotient = quotientOf(firstId);
+  let reply = await post(firstId, [quotient, "1"]);
+  let finalId = firstId;
+  for (let step = 0; reply.ok && reply.view.status === "in_progress" && step < 40; step++) {
+    finalId = reply.view.question.question.id;
+    reply = await post(finalId, [quotientOf(finalId), ""]);
+  }
+  expect(reply).toMatchObject({ ok: true, view: { status: "completed" } });
+  const completed = (await store.readAttempt(started.attemptId))!;
+  expect(completed.answers[0]).toMatchObject({ boxes: [quotient, "1"], right: false });
+  const reported = reportQuestions(ladder, completed.answers);
+  expect(reported.get(completed.answers[0].topicId)?.[0]).toMatchObject({ wrote: `${quotient} r 1`, answer: `${quotient}.0 r 0`, right: false });
+  const lastQuotient = quotientOf(finalId);
+  expect(completed.answers.at(-1)).toMatchObject({ boxes: [lastQuotient], right: true });
+  for (const boxes of [[`${lastQuotient}.0`], [lastQuotient, "0"], [lastQuotient, ""]]) {
+    expect(await post(finalId, boxes)).toEqual(reply);
+  }
+  expect((await store.readAttempt(started.attemptId))!.answers).toEqual(completed.answers);
+}, 30_000);
 
 describe.each(CASES)("attempt tracer over $name", (storeCase) => {
   let store: AssessmentV2Store;
