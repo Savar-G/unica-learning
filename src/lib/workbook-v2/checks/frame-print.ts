@@ -134,7 +134,7 @@ const COLUMN_LABEL = { above: 44.3, inset: 4, rule: 6 };
  * starts on. The number of a stack stands above its upper number, and the number of a word problem on the line of the first
  * line of its text. A line of practice facts sets its number `inset` into the slot (`labelInset`).
  */
-export function labelProblems(face: Face, label: Region, slot: Region, question: Region, areas: ReadonlyMap<string, Area>, number?: number, inset = 0, pairedDivision = false, continuation = false): string[] {
+export function labelProblems(face: Face, label: Region, slot: Region, question: Region, areas: ReadonlyMap<string, Area>, number?: number, inset = 0, pairedDivision = false, continuation = false, guidedTop?: number): string[] {
   const size = TYPE_ROLES[ROLE.number].size;
   const text = number === undefined ? undefined : `(${number})`;
   const wanted = (rect: Rect) => regionProblems(label, { name: "its label", rect, prints: [{ rect, style: { role: ROLE.number, align: "left" }, text }] });
@@ -151,7 +151,7 @@ export function labelProblems(face: Face, label: Region, slot: Region, question:
     const w = roleTextWidth(text, ROLE.number);
     return wanted({ x: quotient.x - DIVISION_REVIEW.gap - w, y: quotient.y + (quotient.h - CELL.h) / 2, w, h: CELL.h });
   }
-  const y = continuation && face.kind === "bracket" ? slot.rect.y : lineTop(face, question, areas);
+  const y = guidedTop ?? (continuation && face.kind === "bracket" ? slot.rect.y : lineTop(face, question, areas));
   if (y === null) return [];
   const h = face.kind === "bracket" ? CELL.h : TEXT_HEIGHT;
   return wanted({ x: slot.rect.x + inset, y, w: LABEL.w, h });

@@ -190,6 +190,24 @@ describe("an answer that has no good form, in both computations", () => {
   });
 });
 
+describe("a guided fraction key", () => {
+  const numerator = { name: "blank-1", kind: "whole-number" as const, value: "4" };
+  const sum = { name: "blank-2", kind: "fraction" as const, value: "5/6" };
+  it("keeps numerator and sum as separate answer kinds", () => {
+    expect(answerProblem({ parts: [numerator, sum] }, "fraction")).toBeNull();
+    expect(answerProblem({ parts: [numerator, { ...numerator, name: "blank-2", value: "1" }, { ...sum, name: "blank-3" }] }, "fraction")).toBeNull();
+  });
+
+  it.each([
+    [numerator, { ...sum, name: "blank-3" }],
+    [numerator, { ...numerator, name: "blank-2" }],
+    [{ ...numerator, value: "8/2" }, sum],
+    [sum, numerator],
+  ])("refuses mismatched parts", (...parts) => {
+    expect(answerProblem({ parts }, "fraction")).not.toBeNull();
+  });
+});
+
 describe("an answer of digits, one for each place", () => {
   const places = (...values: string[]) => ({ parts: ["thousands", "hundreds", "tens", "ones"].slice(4 - values.length).map((name, i) => ({ name, kind: "digit" as const, value: values[i] })) });
   it.each([["4", "3", "0", "7"], ["9", "0"], ["1", "0", "0"]])("is good with the digits %s", (...values) => expect(answerProblem(places(...values), "digit")).toBeNull());

@@ -5,6 +5,7 @@ import { COMPACT_STORY_FLOW, storyUnitRect } from "../layout/story-place";
 import { BRACKET_SIGN, faceTokenText, PRINT_RULES, tokenText, type BracketFace, type ColumnFace, type Face, type FaceToken, type FieldsFace, type FigureFace, type FlowToken, type Ink, type Notation, type Rect, type Region, type StoryFace } from "../contract";
 import { canonicalJson } from "../hash";
 import { DIVISION_REVIEW } from "../layout/division-continuations";
+import type { TokenCell } from "../layout/templates";
 import { notationText } from "../notation";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, tokenRole, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { bottom, EPSILON, near, right } from "./rects";
@@ -34,7 +35,7 @@ export const faceBlanks = (face: Face): string[] | null => (face.kind === "colum
 interface Print { text: string | null; role?: TypeRoleName; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
 export interface Area { answer: Rect; reach: Rect }
 /** `line`: a page of practice facts, which prints each fact in one line (linePrint). */
-export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean }
+export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; guidedCells?: readonly TokenCell[] }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, role: TypeRoleName, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, role, rect: { x, y, w, h }, align });
@@ -234,6 +235,16 @@ function facePrint(face: Face, question: Region, areas: ReadonlyMap<string, Area
   if (face.kind === "fields") return fieldsPrint(face, areas, question.rect, isBelow);
   if (face.kind === "bracket") return bracketPrint(face, areas, room.divisionReview === true);
   if (face.kind === "figure") return figurePrint(face, areas, question.rect);
+  if (face.kind === "equation" && room.guidedCells) {
+    const cells = room.guidedCells;
+    return face.tokens.flatMap((token, i): Print[] => {
+      const cell = cells[i];
+      if ("blank" in token || !cell?.text) return [];
+      const value = faceTokenText(token);
+      const print: Print = { text: value, rect: cell.text, align: cell.align ?? "center" };
+      return ["notation" in token ? { ...print, role: ROLE.tokens, notation: token.notation } : { ...print, role: tokenRole(value) }];
+    });
+  }
   if (face.kind === "equation") return room.line ? linePrint(face.tokens, areas, question) : equationPrint(face.tokens, areas, question, room);
   return sequencePrint(face.tokens, areas, question.rect, isBelow);
 }

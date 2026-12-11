@@ -5,10 +5,12 @@ import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { isFractionStoryTemplate } from "../layout/story-place";
 import { faceText, printProblems } from "./face-print";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
+import { guidedFractionPrint } from "./guided-fraction-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { checkFactWidth, pageCoverageProblems } from "./page-coverage";
 import { bottom, EPSILON, inside, near, outlineLines, overlaps, regionName, right } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
+import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { graphInk } from "../layout/graph-ink";
 import { checkParts, checkWork } from "./answer-regions";
 import { needsLongPrompt } from "../layout/fraction-places";
@@ -264,7 +266,8 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
   const workLines = item.face.kind === "bracket" ? item.face.workLines : 0;
   const pairedDivision = page.template === DIVISION_REVIEW.template && item.face.kind === "bracket";
   const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision;
-  const mayHaveWork = needsWork || item.face.kind === "bracket";
+  const guided = page.template === GUIDED_FRACTION_TEMPLATE;
+  const mayHaveWork = needsWork || item.face.kind === "bracket" || guided;
   for (const role of needsWork ? [...ITEM_ROLES, "work" as const] : ITEM_ROLES) {
     const found = page.regions.filter((r) => r.item === item.id && r.role === role);
     if (found.length === 0) tell(`question ${item.number} has no "${role}" rectangle`);
@@ -341,14 +344,15 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
     }
     return;
   }
-  if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template))) tell(`question ${item.number}: ${problem}`);
+  const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell) : null;
+  if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y)) tell(`question ${item.number}: ${problem}`);
   const height = slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
   // (A staggered fraction row is right-aligned; an equation too long for it takes the full row from the left.)
   const align = templateFamily(page.template) !== "fractions" ? "center" : needsLongPrompt(item.face) ? "left" : "right";
-  if (item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
+  if (!geometry && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }
-  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isFractionStoryTemplate(page.template), compactStory: page.template.startsWith("book-") })) tell(`question ${item.number} ${problem}`);
+  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isFractionStoryTemplate(page.template), compactStory: page.template.startsWith("book-"), guidedCells: geometry?.cells })) tell(`question ${item.number} ${problem}`);
   const work = parts.get("work");
   if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell, pairedDivision, item.face.kind === "story" && page.template.startsWith("book-"));
 }
@@ -391,6 +395,7 @@ function checkAnswerColumns(answers: readonly Region[], limit: number, tell: Tel
 }
 
 function checkColumns(page: PageModel, onPage: readonly BookItem[], tell: Tell): void {
+  if (page.template === GUIDED_FRACTION_TEMPLATE) return;
   const answers = page.regions.filter((r) => r.role === "answer");
   if (isBookMathLine(page.template)) {
     const compactItems = page.template === MIXED_REWRITE_TEMPLATE
@@ -535,7 +540,7 @@ export function checkPageFrame(page: PageModel, slotRects: readonly Rect[] = [])
 }
 
 /** The problems of one page, in plain words. `items` may hold the items of other pages too. */
-export function checkPage(page: PageModel, items: readonly BookItem[], requireFullPage = templateFamily(page.template) === "fractions"): string[] {
+export function checkPage(page: PageModel, items: readonly BookItem[], requireFullPage = templateFamily(page.template) === "fractions" || page.template === GUIDED_FRACTION_TEMPLATE): string[] {
   const problems: string[] = [];
   const tell: Tell = (problem) => {
     const text = `Page ${page.page}: ${problem}.`;

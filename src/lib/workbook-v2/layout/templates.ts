@@ -11,6 +11,7 @@ import { deepFrozen } from "./copies";
 import { divisionContinuationTemplates, divisionReviewPlaces } from "./division-continuations";
 import { fractionPlaces } from "./fraction-places";
 import { rewriteLayouts } from "./fraction-rewrite-place";
+import { guidedFractionSlots, guidedFractions } from "./guided-fraction";
 import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
 import type { Needs } from "./template-needs";
 import { frame, onBaseline } from "./page-frame";
@@ -272,8 +273,9 @@ function movedDown<T>(value: T, dy: number): T {
 
 function basePlaces(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
   const { places } = template.sides[side];
-  if (template.fractionLayout && count > 0 && count < places.length) {
-    return fractionSidePlaces(side, count, Math.min(...places.map(({ slot }) => slot.y)), Math.max(...places.map(({ slot }) => slot.y + slot.h)));
+  if (count > 0 && count < places.length) {
+    if (template.id === guidedFractions.id) return guidedFractionSlots(side, count);
+    if (template.fractionLayout) return fractionSidePlaces(side, count, Math.min(...places.map(({ slot }) => slot.y)), Math.max(...places.map(({ slot }) => slot.y + slot.h)));
   }
   const layout = template.endBlankLayout;
   if (!layout || count >= places.length) return places;
@@ -560,15 +562,12 @@ const mixedDivisionReview = divisionReviewPlaces(bothSides, (x, y, answerOffset)
 }, x, y));
 const WITH_EXAMPLES = [...BASE, mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
-  ...WITH_EXAMPLES,
+  ...WITH_EXAMPLES, guidedFractions,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
 ];
 export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, deepFrozen(t)]));
 /** The room of a line of the words of a note on a side of a template: its panel less the padding at each side. */
 export const noteRoom = (template: PageTemplate, side: Side): number => (template.sides[side].noteSpan?.w ?? LIVE) - 2 * PRINT_RULES.note.pad;
-/**
- * One template for each way of laying out questions. An example sheet and a variant with no boxes take the same questions
- * in a subset of the same rectangles, so the shape checks try only these; the template test checks every one (TEMPLATES).
- */
+/** Stock templates for shape checks. Guided fraction sheets opt in to their dedicated layout. */
 export const LAYOUTS: ReadonlyMap<string, PageTemplate> = new Map(BASE.map((t) => [t.id, t]));
 export const supportsGraphTemplate = (template: PageTemplate, shape: string): boolean => template.id !== LINE_GRAPH_TEMPLATE || GRAPH_SHAPES.has(shape);

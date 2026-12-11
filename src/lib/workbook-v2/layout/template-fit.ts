@@ -1,6 +1,7 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
 import { answerLine, BRACKET_SIGN, DIVISION_REVIEW, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
+import { guidedFractionPlace } from "./guided-fraction";
 import { needsOf, type Needs } from "./template-needs";
 import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
 import { unitFits } from "./story-unit";
@@ -77,6 +78,8 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
     const left = bookEquationRails([place], [item]).get(place.slot.x);
     return left !== undefined && bookEquationOf(place, item, left) ? null : "does not fit the compact equation row";
   }
+  if ("guidedFraction" in place) return face.kind === "equation" && guidedFractionPlace(place, face, answer)
+    ? null : "does not fit the guided fraction row";
   if ("forms" in place && place.run) {
     const cells = cellsFor(place, tokensOf(face));
     const line = cells && runCells(cells, tokensOf(face));

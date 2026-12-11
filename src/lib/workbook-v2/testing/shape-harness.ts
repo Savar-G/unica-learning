@@ -200,7 +200,9 @@ class Harness {
     if (known !== undefined) return known;
     const solved = this.guard("solve-again", () => this.shape.solveAgain(rows));
     const asked = solved ? this.inspect(solved.question) : this.tell("solve-again", `solveAgain finds no question in ${show(rows)}`);
-    if (asked && keyOf(asked.rows) !== key) this.tell("printed", `${show(rows)} is printed as ${show(asked.rows)}`);
+    if (asked && keyOf(asked.rows) !== key && !this.reg.samePrintedRows?.(rows, asked.rows)) {
+      this.tell("printed", `${show(rows)} is printed as ${show(asked.rows)}`);
+    }
     this.byRows.set(key, asked);
     return asked;
   }
@@ -539,7 +541,7 @@ class Harness {
 /** All checks with a given number of seeds. Only a test of the harness itself calls this. */
 export function runChecks(shape: Shape, registration: ShapeRegistration, seeds: number, options: HarnessOptions): ShapeReport {
   const started = performance.now();
-  const h = new Harness(shape, registration, seeds, options);
+  const h = new Harness(shape, registration, seeds, { ...options, templates: options.templates ?? registration.templates });
   for (const problem of registryProblems(new Map([[shape.id, shape]]), [registration])) h.tell("registration", problem);
   if (h.failures.size === 0) {
     h.guard("registration", () => h.prepare());
