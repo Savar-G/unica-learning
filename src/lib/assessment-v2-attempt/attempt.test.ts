@@ -1,3 +1,4 @@
+import { testPin } from "./stored-placement.fixtures";
 import fc from "fast-check";
 import { isDeepStrictEqual } from "node:util";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -564,7 +565,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     const token = "bare-token";
     const attemptId = await store.insertAttempt({
       accessTokenHash: hashAttemptToken(token), grade: 4, seed: over.seed ?? 7, rulesVersion: DEFAULT_PLACEMENT_RULES.version, rules: DEFAULT_PLACEMENT_RULES,
-      ladderVersions: [], startedAt: iso(T0), resumeUntil: iso(T0 + (over.dueMs ?? 24 * HOUR)),
+      ladderVersions: [testPin(3)], startedAt: iso(T0), resumeUntil: iso(T0 + (over.dueMs ?? 24 * HOUR)),
     });
     return { attemptId, token };
   }

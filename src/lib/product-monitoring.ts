@@ -2,6 +2,7 @@
 import { SCAN_REJECT_REASONS } from "@/lib/scan-states";
 
 export const PRODUCT_EVENTS = {
+  "assessment.invalid_attempt": { failure: true, alert: false },
   "scan.upload_committed": { failure: false, alert: true },
   "scan.upload_refused": { failure: false, alert: false },
   "scan.upload_failed": { failure: true, alert: true },

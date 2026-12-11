@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_PLACEMENT_RULES } from "@/lib/assessment-v2";
+import { computeAttemptV2Flags } from "./flags";
+import { testPin } from "./stored-placement.fixtures";
 import { MAX_CHILDREN } from "@/lib/account";
 import { MATH_FEELINGS, MATH_HELPS, SIGNUP_GOALS } from "@/lib/learning-style";
 
@@ -52,10 +55,10 @@ function attemptRow(id: string, token: string, seed: Seed): AttemptV2Row {
   const startedAt = seed.startedAt ?? new Date(T0 - HOUR).toISOString();
   const status = seed.status ?? "completed";
   return {
-    id, accessTokenHash: hashAttemptToken(token), grade: seed.grade ?? 4, seed: 7, rulesVersion: "r1", rules: { version: "r1" } as unknown as AttemptV2Row["rules"],
-    ladderVersions: [], startedAt, resumeUntil: seed.resumeUntil ?? new Date(T0 + 23 * HOUR).toISOString(), status, lastAnswerAt: null,
+    id, accessTokenHash: hashAttemptToken(token), grade: seed.grade ?? 4, seed: 7, rulesVersion: "r1", rules: { ...DEFAULT_PLACEMENT_RULES, version: "r1" },
+    ladderVersions: [testPin(2, "2")], startedAt, resumeUntil: seed.resumeUntil ?? new Date(T0 + 23 * HOUR).toISOString(), status, lastAnswerAt: null,
     completedAt: status === "completed" ? new Date(T0).toISOString() : null, result: status === "completed" ? RESULT : null,
-    flags: status === "completed" ? { answerCount: 1 } as unknown as AttemptV2Row["flags"] : null, facts: null,
+    flags: status === "completed" ? computeAttemptV2Flags(Array.from({ length: seed.answers ?? 2 }, (_, i) => answerRow(i))) : null, facts: null,
     parentId: seed.parentId ?? null, childId: seed.childId ?? null, claimedAt: seed.parentId ? new Date(T0).toISOString() : null, reportOnly: false,
   };
 }

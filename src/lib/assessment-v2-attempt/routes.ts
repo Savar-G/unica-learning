@@ -1,17 +1,31 @@
 // The handlers behind /api/assessment-v2/attempts/*, with the gate and the deps passed in so they are tested without
 // Next. The route files only wire the server gate and deps. No response holds an expected answer or the flags.
+import { monitorProduct } from "@/lib/product-monitoring";
 import { assessmentStartsPaused } from "@/lib/signup-pause-server";
 import { attemptTokenOf, isAttemptId, parseStartBody, readJsonBody, v2Closed, v2Error, v2Json } from "./http";
 import type { AssessmentV2Access } from "./access-server";
 import { gradeIsLive, placementLiveLevels } from "./live-levels";
 import { readResumeAddress } from "./resume-client";
 import { isV2Grade, readAttempt, startAnonymousAttempt, submitAttemptAnswer, type StartDeps } from "./service";
+import { InvalidAttemptData } from "./stored-placement";
+import type { AttemptV2Outcome, AttemptV2View } from "./types";
 import { finishedTestOf, type ResumeOpening } from "./test-client";
 
 export type V2Gate = () => Promise<AssessmentV2Access>;
 export type V2Deps = () => StartDeps | null;
 
 const unavailable = () => v2Json({ error: "store_failed", message: "The test cannot be saved right now." }, 503);
+async function attemptReply(pending: Promise<AttemptV2Outcome<{ view: AttemptV2View }>>) {
+  try {
+    const result = await pending;
+    return result.ok ? v2Json(result.view) : v2Error(result);
+  } catch (error) {
+    if (!(error instanceof InvalidAttemptData)) throw error;
+    monitorProduct("assessment.invalid_attempt");
+    return unavailable();
+  }
+}
+
 const notFound = () => v2Json({ error: "not_found", message: "No test was found." }, 404);
 
 export async function startAttemptRoute(request: Request, gate: V2Gate, deps: V2Deps): Promise<Response> {
@@ -37,8 +51,7 @@ export async function readAttemptRoute(request: Request, id: string, gate: V2Gat
   if (!isAttemptId(id)) return notFound();
   const d = deps();
   if (!d) return unavailable();
-  const read = await readAttempt({ attemptId: id, token: attemptTokenOf(request.headers), parentId: access.parentId, ...d });
-  return read.ok ? v2Json(read.view) : v2Error(read);
+  return attemptReply(readAttempt({ attemptId: id, token: attemptTokenOf(request.headers), parentId: access.parentId, ...d }));
 }
 
 export async function submitAnswerRoute(request: Request, id: string, gate: V2Gate, deps: V2Deps): Promise<Response> {
@@ -50,8 +63,7 @@ export async function submitAnswerRoute(request: Request, id: string, gate: V2Ga
   const d = deps();
   if (!d) return unavailable();
   const { questionId, boxes, timeMs, awayCount, awayMs } = body.value;
-  const done = await submitAttemptAnswer({ attemptId: id, token: attemptTokenOf(request.headers), parentId: access.parentId, questionId, boxes, timeMs, awayCount, awayMs, ...d });
-  return done.ok ? v2Json(done.view) : v2Error(done);
+  return attemptReply(submitAttemptAnswer({ attemptId: id, token: attemptTokenOf(request.headers), parentId: access.parentId, questionId, boxes, timeMs, awayCount, awayMs, ...d }));
 }
 
 /**

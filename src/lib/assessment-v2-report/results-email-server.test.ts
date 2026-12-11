@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PLACEMENT_RULES, type PlacementLevelRange } from "@/lib/assessment-v2";
+import { testPin } from "@/lib/assessment-v2-attempt/stored-placement.fixtures";
 import type { Database } from "@/lib/database";
 import type { EmailMessage, MailTransport, SendResult } from "@/lib/email-delivery";
 import { NOT_ADMITTED } from "@/lib/email-admit";
@@ -40,10 +41,15 @@ function fixture({ clear = false, rushed = false, liveLevels, retained, firstFlo
     topics: [retainedTopic],
     books: [{ sheets: [{ sheetId: retained?.saved === "matching" ? "retained-first-sheet" : "stale-first-sheet", attempt: 1 }], volume: null }],
   };
+  const selected = testPin(floor ? 3 : clear ? liveLevels?.upper ?? 12 : 6, floor ? "three" : "six", "snapshot");
+  const ladder = liveLevels ? Array.from({ length: liveLevels.upper - liveLevels.lower + 1 }, (_, i) => {
+    const number = liveLevels.lower + i;
+    return number === selected.position ? selected : testPin(number);
+  }) : [selected];
   const attempt = {
     id: owner.attemptId, parent_id: owner.parentId, child_id: owner.childId, grade: school.grade, seed: 1, status: "completed",
-    access_token_hash: "fixture", rules_version: "fixture", rules: { ...DEFAULT_PLACEMENT_RULES, liveLevels },
-    ladder_versions: [{ levelId: floor ? "three" : "six", levelName: floor ? "3" : clear ? String(liveLevels?.upper ?? 12) : "6", snapshotId: "snapshot", position: 0 }],
+    access_token_hash: "fixture", rules_version: "fixture", rules: { ...DEFAULT_PLACEMENT_RULES, version: "fixture", liveLevels },
+    ladder_versions: ladder,
     report_only: retained?.reportOnly ?? false, committed_start: false, workbook_1_plan: firstFloor ? firstPlan : retained?.saved ? retainedPlan : null,
     started_at: time, resume_until: time, completed_at: time, facts_text: null,
     result: { status: clear ? "clear" : "placed", rulesVersion: "fixture", start: floor ? { levelId: "three", topicId: "3-1" } : null,

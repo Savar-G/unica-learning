@@ -37,7 +37,7 @@ const reportDamagedFacts: ReportDamagedFacts = (attemptId) => {
  * Only a test family's rushed attempt waits for a retake: the report page shows the retake to test families alone, so a
  * real family's rushed attempt records its start as before.
  */
-function rushDuringReportRollout(db: NonNullable<ReturnType<typeof adminClient>>): NonNullable<AttemptStartDeps["isRushed"]> {
+function rushDuringReportRollout(db: NonNullable<ReturnType<typeof adminClient>>): AttemptStartDeps["isRushed"] {
   return async (stored) => {
     const parent = stored.attempt.parentId;
     if (process.env.REPORT_V2_ENABLED !== "on" || !parent || !isClearlyRushed(stored)) return false;

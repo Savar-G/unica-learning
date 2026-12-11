@@ -9,6 +9,8 @@ export function placementLiveLevels(value = process.env.ASSESSMENT_V2_LIVE_LEVEL
   return lower <= upper ? { lower, upper } : null;
 }
 
+export const levelVersionSuffix = ({ lower, upper }: PlacementLevelRange) => `/levels-${lower}-${upper}`;
+
 /** School grades that can start a new assessment on the configured levels. */
 export function gradeIsLive(grade: number, range: PlacementLevelRange): boolean {
   return grade >= range.lower && grade <= range.upper;

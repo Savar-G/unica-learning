@@ -1,3 +1,4 @@
+import { storedPlacementFixture } from "./assessment-v2-attempt/stored-placement.fixtures";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateAttemptToken, hashAttemptToken } from "@/lib/assessment-v2-attempt/token";
@@ -173,7 +174,7 @@ function supabase(world: World) {
     if (url.pathname === "/rest/v1/assessment_v2_attempts") {
       return json([{
         id: ATTEMPT, access_token_hash: hashAttemptToken(ATTEMPT_TOKEN), status: "completed", grade: 4,
-        seed: 1, rules_version: "r1", rules: {}, ladder_versions: [],
+        seed: 1, ...storedPlacementFixture("r1", 4, "lvl-4"),
         started_at: world.attemptStartedAt ?? new Date().toISOString(), resume_until: new Date().toISOString(), parent_id: null, child_id: null,
       }]);
     }
