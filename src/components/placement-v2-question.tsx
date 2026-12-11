@@ -9,7 +9,7 @@ import { boxesProblem } from "@/lib/assessment-v2-attempt/marking";
 import { MAX_POLYNOMIAL_ANSWER_CHARS } from "@/lib/workbook-v2/placement-polynomial";
 import {
   ARROW_STEP, BOX_NAMES, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, arithmeticPrompt, boxHintVisible, doneDots, emptyBoxes, focusBox, focusRule,
-  keyAllowed, moveFocus, pressBox, progressLabel, type ArithmeticPrompt, type NumericAnswerForm, type PadKey,
+  isQuotientOnlyDivision, keyAllowed, moveFocus, pressBox, progressLabel, type ArithmeticPrompt, type NumericAnswerForm, type PadKey,
 } from "@/lib/assessment-v2-attempt/test-screen";
 import { focusOnShow, Wordmark } from "@/components/placement-v2-desk";
 
@@ -136,6 +136,11 @@ function ArithmeticNotation({ math, describedBy }: { math: ArithmeticPrompt; des
       <span className="pv2-column-bottom" aria-hidden="true">{math.bottom}</span>
     </p>;
   }
+  if (math.kind === "multiplication-line") {
+    return <p {...focus} className="pv2-question" aria-label={`${math.top} times ${math.bottom}`}>
+      <span aria-hidden="true">{math.top} × {math.bottom} =</span>
+    </p>;
+  }
   if (math.kind === "division-bracket") {
     return <p {...focus} className="pv2-question pv2-bracket-notation" aria-label={`${math.dividend} divided by ${math.divisor}`}>
       <span className="pv2-divisor" aria-hidden="true">{math.divisor}</span>
@@ -244,8 +249,11 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
   );
 }
 
-function NumericQuestionScreen({ view, form, phone, saving, frozen, error, onSubmit, under }: QuestionScreenProps & { form: NumericAnswerForm }) {
+function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, error, onSubmit, under }: QuestionScreenProps & { form: NumericAnswerForm }) {
   const { lowestTerms, question } = view.question;
+  const math = arithmeticPrompt(question.prompt, keyForm);
+  const groupedMath = math && math.kind !== "multiplication-line" ? math : null;
+  const form = isQuotientOnlyDivision(question.prompt, keyForm) ? "quotient_remainder" : keyForm;
   const multipleBoxes = BOX_NAMES[form].length > 1;
   const mixed = form === "mixed_number";
   const triple = form === "solution_triple";
@@ -268,7 +276,6 @@ function NumericQuestionScreen({ view, form, phone, saving, frozen, error, onSub
   }, [canSubmit, values, onSubmit, readClock]);
   const keysRef = useAnswerKeys(press, submit, multipleBoxes ? move : null);
   const rule = focusRule(boxes);
-  const math = arithmeticPrompt(question.prompt, form);
   const describedBy = remainder ? `${progressId} ${remainderNoteId}` : progressId;
   const answer = <AnswerBoxes form={form} values={values} focus={boxes.focus} onPick={(i) => setBoxes((b) => focusBox(b, i))} />;
   return (
@@ -280,19 +287,19 @@ function NumericQuestionScreen({ view, form, phone, saving, frozen, error, onSub
           <span aria-hidden="true" />
         </header>
         <main className="pv2-stage pv2-q-in">
-          {math ? (
-            <div className={`pv2-arithmetic pv2-${math.kind}`}>
-              <ArithmeticNotation math={math} describedBy={describedBy} />
+          {groupedMath ? (
+            <div className={`pv2-arithmetic pv2-${groupedMath.kind}`}>
+              <ArithmeticNotation math={groupedMath} describedBy={describedBy} />
               <div className="pv2-answer">{answer}</div>
             </div>
-          ) : (
+          ) : math ? <ArithmeticNotation math={math} describedBy={describedBy} /> : (
             <p className={triple ? "pv2-question pv2-system" : "pv2-question"} tabIndex={-1} ref={focusOnShow} aria-describedby={describedBy}>{triple ? question.prompt.replaceAll("; ", "\n") : question.prompt}</p>
           )}
-          {remainder && <p className="pv2-question-note" id={remainderNoteId}>Enter 0 if there is no remainder.</p>}
+          {remainder && <p className="pv2-question-note" id={remainderNoteId}>Leave R blank if there is no remainder.</p>}
           {mixed
             ? <p className="pv2-question-note">{lowestTerms ? "Write the mixed number in lowest terms." : "Write a mixed number."}</p>
             : lowestTerms && <p className="pv2-question-note">Write the fraction in lowest terms.</p>}
-          {!math && <div className="pv2-answer">
+          {!groupedMath && <div className="pv2-answer">
             {coordinates ? (
               <form className="pv2-answer-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>
                 <fieldset className="pv2-coordinate-fields">

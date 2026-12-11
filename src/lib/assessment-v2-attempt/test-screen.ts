@@ -11,7 +11,8 @@ export type PadKey = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" |
 
 export type ArithmeticPrompt =
   | { kind: "division-line" | "division-bracket"; dividend: string; divisor: string }
-  | { kind: "multiplication-column"; top: string; bottom: string };
+  | { kind: "multiplication-column"; top: string; bottom: string }
+  | { kind: "multiplication-line"; top: string; bottom: string };
 
 // Frozen placement rows carry the printed notation. Recognize complete arithmetic prompts for on-screen layout
 // without changing the pinned prompt, question identity or answer form.
@@ -22,6 +23,8 @@ export function arithmeticPrompt(prompt: string, form: NumericAnswerForm): Arith
   if (rows.length === 1) {
     const line = /^(\d{1,6})÷([1-9]\d?)=(□(?:R□)?)?$/.exec(rows[0]);
     if (line && (line[3] ?? blanks) === blanks) return { kind: "division-line", dividend: line[1], divisor: line[2] };
+    const product = form === "number" && /^(\d+(?:\.\d+)?)×(\d+(?:\.\d+)?)=□$/.exec(rows[0]);
+    if (product) return { kind: "multiplication-line", top: product[1], bottom: product[2] };
   }
   if (rows.length !== 2) return null;
   const bracket = /^([1-9]\d?)\)(\d{1,6})$/.exec(rows[1]);
@@ -31,6 +34,13 @@ export function arithmeticPrompt(prompt: string, form: NumericAnswerForm): Arith
     return { kind: "multiplication-column", top: rows[0], bottom: multiplier[1] };
   }
   return null;
+}
+
+export function isQuotientOnlyDivision(prompt: string, form: AnswerForm): boolean {
+  if (form !== "number") return false;
+  const math = arithmeticPrompt(prompt, form);
+  // A number key can also ask for a decimal quotient, which still takes one box.
+  return (math?.kind === "division-line" || math?.kind === "division-bracket") && Number(math.dividend) % Number(math.divisor) === 0;
 }
 
 /** The pad, in the order it is drawn: digits, then the decimal point, minus and delete. Submit sits after them. */

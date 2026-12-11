@@ -1160,7 +1160,7 @@ describe("a question", () => {
     ["fraction", ["3", "ArrowDown", "0"], ["3", "0"], false],
     ["fraction", ["3", "ArrowDown", "-", "4"], ["3", "−4"], true],
     ["quotient_remainder", ["7", "ArrowRight", "-", "1"], ["7", "1"], true],
-    ["quotient_remainder", ["7", "ArrowRight", "."], ["7", ""], false],
+    ["quotient_remainder", ["7", "ArrowRight", "."], ["7", ""], true],
   ])("on a %s question the keyboard keys %j show %j, Submit on: %s", async (form, typed, shown, ready) => {
     forms = [form];
     await startTest();
