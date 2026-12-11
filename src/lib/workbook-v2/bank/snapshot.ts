@@ -4,6 +4,7 @@ import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 import { DIVISION_REVIEW, CONTENT_WIDTH, MIXED_REWRITE_TEMPLATE, PRINT_RULES, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
+import { authoredEquationFits } from "../layout/example";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { oversizedEquationAnswer } from "../layout/template-needs";
@@ -214,7 +215,14 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (maxInstruction === PRINT_RULES.maxInstructionCharacters && instruction !== null && roleTextWidth(instruction, PRINTED_ROLES.instruction) > CONTENT_WIDTH) r.problem(place, "the instruction does not fit on one line of the content");
   if (!template) r.problem(place, `there is no template ${JSON.stringify(fields.template)}`);
   const authoredExample = Object.hasOwn(fields, "authoredExample") ? readAuthoredExample(r, place, fields.authoredExample) : undefined;
-  if (authoredExample && !template?.sides[side].example) r.problem(place, "an authored example needs a worksheet with a Solution panel");
+  const panel = template?.sides[side].example;
+  if (panel && panel.h < PRINT_RULES.example.h && !Object.hasOwn(fields, "authoredExample")) {
+    r.problem(place, "a compact Solution panel requires an authored example");
+  }
+  if (authoredExample && !panel) r.problem(place, "an authored example needs a worksheet with a Solution panel");
+  if (authoredExample && panel && !authoredEquationFits(authoredExample.equation, panel)) {
+    r.problem(place, "the authored equation is too wide for the Solution panel");
+  }
   if (authoredExample && roleTextWidth(authoredExample.explanation, PRINTED_ROLES.exampleStep) > METHOD_ROOM) {
     r.problem(place, "the authored explanation does not fit across the Solution panel");
   }

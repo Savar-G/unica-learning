@@ -240,14 +240,11 @@ function lineInk(box: Rect, { face, answer, steps }: Worked): Ink[] {
  */
 export const compactCaption = { x: 10, baseline: 13 } as const;
 
-function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
-  const left = box.x + compactCaption.x;
-  const full = box.h > 60;
-  const baseline = box.y + (full ? 35 : 33);
+function authoredEquationInk(equation: string, left: number, baseline: number): Ink[] {
   const ink: Ink[] = [];
   let x = left;
-  if (example.equation.includes("/")) {
-    for (const word of example.equation.split(" ")) {
+  if (equation.includes("/")) {
+    for (const word of equation.split(" ")) {
       const fraction = /^(\d+)\/(\d+)$/.exec(word);
       if (!fraction) {
         ink.push(worksheetMathText(word === "−" ? "-" : word, x, baseline + 4));
@@ -264,11 +261,26 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
       x += w + WORKSHEET_MATH_GAP + 1;
     }
   } else {
-    ink.push(worksheetMathText(example.equation.replaceAll("−", "-"), left, baseline));
+    ink.push(worksheetMathText(equation.replaceAll("−", "-"), left, baseline));
   }
+  return ink;
+}
+
+/** Measure the same ink rectangles the panel draws, including the space between stacked fractions. */
+export function authoredEquationFits(equation: string, box: Rect): boolean {
+  const room = box.w - 2 * compactCaption.x;
+  return authoredEquationInk(equation, 0, 0).every(({ rect }) => rect.x + rect.w <= room);
+}
+
+function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
+  const left = box.x + compactCaption.x;
+  const standard = box.h >= E.h;
+  const tall = box.h > 60;
+  const baseline = box.y + (standard ? 48 : tall ? 35 : 33);
+  const ink = authoredEquationInk(example.equation, left, baseline);
   const role = ROLE.exampleStep;
-  const explanationBaseline = box.y + (full ? 62 : 51);
-  const h = box.y + box.h - explanationBaseline + 2 * 0.355 * size(role);
+  const explanationBaseline = box.y + (standard ? 76 : tall ? 62 : 51);
+  const h = standard ? LINE_H : box.y + box.h - explanationBaseline + 2 * 0.355 * size(role);
   return [...ink, text(onBaseline(left, explanationBaseline, box.w - 2 * compactCaption.x, h, size(role)), example.explanation, role, "left")];
 }
 
