@@ -357,6 +357,8 @@ Keep history here; keep `DESIGN.md` current.
 
 | D-370 | 2026-12-10 | accepted for implementation | Group the expanded topic list by the steps shown on the report road, with a separate after-goal group. Keep every topic in order. Use the existing at-own-pace wording under the Goal grade until repeat assessments can support an estimate. | Let parents find the same steps in the road and the full list, and show timing the assessment can support. | [Report parity](https://github.com/Savar-G/unica-learning/issues/1614) | D-369 for Goal timing |
 
+| D-372 | 2026-12-09 | proposed | A mixed review page can put two least-common-multiple questions above six two-fraction rewrites. Each rewrite shows both fractions on one line with a separate numerator writing box above each given denominator. | The two fractions can be read together and each numerator can be marked separately. | UNI-387, native mixed review worksheet | - |
+
 ### Decisions added independently on main and the Maya branch
 
 The two branches each used D-338, D-339, D-340 and D-341 before integration. The rows below retain their original identifiers and approvals. Parent-review and home-hero references mean the main-branch rows. Maya voice and teaching references mean the Maya-branch rows.

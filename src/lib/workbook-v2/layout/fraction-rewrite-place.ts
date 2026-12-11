@@ -15,6 +15,7 @@ export type RewriteStyle = (typeof REWRITE_TEMPLATES)[keyof typeof REWRITE_TEMPL
 export const rewriteStyle = (id: string): RewriteStyle | undefined => Object.hasOwn(REWRITE_TEMPLATES, id) ? REWRITE_TEMPLATES[id as keyof typeof REWRITE_TEMPLATES] : undefined;
 export const REWRITE_BOX = { w: 42, h: 34 };
 export const REWRITE_GAP = 4;
+export const DEFAULT_REWRITE_NUMERATOR_DIGITS = 2;
 // Keep the existing box edge while using the real advance of the equals sign.
 export const REWRITE_EQUALS_OFFSET = 2 * REWRITE_GAP - WORKSHEET_EQUALS_BOX_GAP
   + roleTextWidth("=", PRINTED_ROLES.tokens) - worksheetMathWidth("=");
@@ -25,8 +26,12 @@ const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h
 const right = (r: Rect) => r.x + r.w;
 const bottom = (r: Rect) => r.y + r.h;
 
-export interface RewritePlace extends PlaceFrame { rewrite: RewriteStyle; pairedOnLine?: true }
+export interface RewritePlace extends PlaceFrame { rewrite: RewriteStyle; pairedOnLine?: true; maxNumeratorDigits?: 3 }
 interface Term { numerator: string; denominator: string; blank: string; target: string }
+
+export function rewriteNumeratorFits(value: string, maxDigits = DEFAULT_REWRITE_NUMERATOR_DIGITS): boolean {
+  return value.length <= maxDigits && /^\d+$/.test(value);
+}
 
 /** The native single or double rewrite face retains its slash notation for replay. */
 export function rewriteTerms(face: Face): Term[] | null {
@@ -86,10 +91,10 @@ function drawTerm(term: Term, style: RewriteStyle, x: number, y: number, compact
 }
 
 export function placeRewrite(place: RewritePlace, face: Face, key: Answer, number: number): { label: Rect; question: Rect; ink: Ink[]; areas: (AnswerArea & { part: string })[] } | null {
-  const { slot, rewrite: style } = place;
+  const { slot, rewrite: style, maxNumeratorDigits } = place;
   const terms = rewriteTerms(face);
   if (!terms || terms.length !== termCount(style) || key.parts.length !== terms.length ||
-      !key.parts.every((part, i) => part.name === terms[i].blank && part.kind === "whole-number" && /^\d{1,2}$/.test(part.value))) return null;
+      !key.parts.every((part, i) => part.name === terms[i].blank && part.kind === "whole-number" && rewriteNumeratorFits(part.value, maxNumeratorDigits))) return null;
   const width = labelWidth(number);
   const x = slot.x + width + REWRITE_GAP;
   const draws = terms.map((term, i) => drawTerm(
@@ -116,7 +121,7 @@ function layoutOf(id: string, rewrite: RewriteStyle, columns: number, rows: numb
     return { rewrite, ...(pairedOnLine && { pairedOnLine: true as const }), slot, label: rect(slot.x, slot.y, PRINT_RULES.label.w, TEXT_HEIGHT), question: slot };
   }) });
   return {
-    id, faces: ["equation"], holds: { "places in its line": termCount(rewrite) * 5, "characters in a number": 5, "characters in an answer": 2 },
+    id, faces: ["equation"], holds: { "places in its line": termCount(rewrite) * 5, "characters in a number": 5, "characters in an answer": DEFAULT_REWRITE_NUMERATOR_DIGITS },
     sides: { front: sideOf("front"), back: sideOf("back") },
   };
 }

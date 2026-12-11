@@ -1,5 +1,6 @@
 import { CONTENT_WIDTH, PRINT_RULES, contentLeft, type Side } from "../contract";
 import { ROWS_BOTTOM } from "./beside-frame";
+import { mixedRewriteReview } from "./mixed-rewrite-review";
 import { frame } from "./page-frame";
 import type { EndBlankLayout, PageTemplate, TokenPlace } from "./template-types";
 
@@ -25,9 +26,11 @@ function bookMathRows(id: string, columns: 1 | 2, columnPitch: number, endBlankP
   };
 }
 
-export function bookMathLayouts(columnPitch: number, endBlankPlace: EndBlankPlace): readonly PageTemplate<TokenPlace>[] {
+export function bookMathLayouts(columnPitch: number, endBlankPlace: EndBlankPlace): readonly PageTemplate[] {
+  const lcm = bookMathRows("book-lcm-1x8", 1, columnPitch, endBlankPlace);
   return [
     bookMathRows("book-facts-2x8", 2, columnPitch, endBlankPlace),
-    bookMathRows("book-lcm-1x8", 1, columnPitch, endBlankPlace),
+    lcm,
+    mixedRewriteReview(lcm),
   ];
 }

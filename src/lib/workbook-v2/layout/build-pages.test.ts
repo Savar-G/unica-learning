@@ -845,7 +845,7 @@ describe("the place of the time log", () => {
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
     // Examples, open variants, compact layouts and rewrite layouts each have their own frame.
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 2 + 4);
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 3 + 4);
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;

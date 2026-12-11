@@ -1,10 +1,11 @@
 // A bank snapshot: the frozen content of one level, as a file. `validateSnapshot` is the only way to get one, so every
 // other module can trust its ids, references, limits and item counts.
-import { DIVISION_REVIEW, CONTENT_WIDTH, PRINT_RULES, type Side } from "../contract";
+import { DIVISION_REVIEW, CONTENT_WIDTH, MIXED_REWRITE_TEMPLATE, PRINT_RULES, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
+import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { oversizedEquationAnswer } from "../layout/template-needs";
-import { fitProblem, noteRoom, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
+import { fitProblem, noteRoom, placeProblem, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
 import { roleTextWidth } from "../layout/text-width";
 import { PRINTED_ROLES } from "../type-roles";
 import { SHAPES, type Shape, type ShapeLibrary } from "../shapes";
@@ -145,7 +146,16 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
   const places = template.sides[side].places.length;
   if (template.id === DIVISION_REVIEW.template && asked % 2 !== 0) r.problem(place, "long-division review questions must come in pairs");
   if (asked > places) r.problem(place, `${asked} questions do not fit the template "${template.id}", which has ${places} places`);
+  const mixed = template.id === MIXED_REWRITE_TEMPLATE;
+  if (mixed && (rows.length !== MIXED_REWRITE_ROWS.length || MIXED_REWRITE_ROWS.some(({ shape, count }, i) =>
+    rows[i].shape.id !== shape || rows[i].items !== count))) {
+    r.problem(place, "the mixed rewrite template needs two LCM questions followed by six paired rewrites");
+    return;
+  }
+  let offset = 0;
   for (const row of rows) {
+    const positions = mixed ? template.sides[side].places.slice(offset, offset + row.items) : null;
+    offset += row.items;
     const at = `${place}, row "${row.id}"`;
     if (!supportsGraphTemplate(template, row.shape.id)) {
       r.problem(at, "the graph template requires a supported line shape");
@@ -156,7 +166,9 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
     const oversized = ofShape(at, () => oversizedEquationAnswer(template, row.shape, row.limits));
     for (const { question, answer } of oversized ? [...forms, oversized] : forms) {
       const face = ofShape(at, () => row.shape.face(question));
-      const problem = fitProblem(template, face, answer);
+      const problem = positions
+        ? positions.map((position) => placeProblem(template, position, face, answer)).find((problem) => problem !== null)
+        : fitProblem(template, face, answer);
       if (problem) r.problem(at, template.faces.includes(face.kind) ? `the widest question, ${questionText(face, answer)}, ${problem}` : `the template "${template.id}" has no place for ${face.kind === "equation" ? "an" : "a"} ${face.kind} question`);
       // One form says what is wrong: a template that is too small is too small for many of them.
       if (problem) break;
