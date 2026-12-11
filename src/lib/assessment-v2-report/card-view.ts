@@ -17,6 +17,7 @@ interface ReportCardInput {
   subdivision?: string | null;
   dashboardHref: string;
   planning?: ReportPlanning;
+  curriculumPath?: ReportPath;
   questions: ReadonlyMap<string, ReportQuestion[]>;
   startPlanHref: string | null;
   callHref: string;
@@ -72,7 +73,7 @@ export function reportCardView(input: ReportCardInput) {
   const W = measured ? reportGradeLabel(measured) : "";
   const S = schoolGrade;
   const difference = measured ? (ladderPosition(measured) ?? grade) - grade : 0;
-  const path = planning?.path ?? reportPath({
+  const path = input.curriculumPath ?? planning?.path ?? reportPath({
     workingLevelName: measured ?? null, schoolGrade: grade, start: null, showProjection: false, topicsByLevel: new Map(),
   });
   const goal = path.goal;
@@ -118,7 +119,7 @@ export function reportCardView(input: ReportCardInput) {
   const otherTowardGoalTopics = path.towardGoal.flatMap(({ topics }) => topics.filter(({ code }) => !roadTopics.has(code)));
   const afterGoalTopics = path.afterGoal.flatMap(({ topics }) => topics);
   const topicCount = steps.reduce((sum, step) => sum + step.size, 0);
-  const showReach = starting && (start !== null || topicCount > 0);
+  const showReach = !clear && !enrolled && (starting && start !== null || topicCount > 0);
   const startLabel = clear ? null : fill("next.start", { child }) ?? fill("next.start", { child: "your child" });
   const { callHref } = input;
 

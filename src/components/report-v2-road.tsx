@@ -19,22 +19,22 @@ function RoadFlag({ end, label }: { end: "start" | "goal"; label: string | null 
 
 export function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView["reach"]>; goal: string | null }) {
   const { steps, continuation, schoolGrade } = reach;
-  const grades = steps.reduce<{ grade: string | null; size: number }[]>((bands, { grade, size }) => {
+  const grades = steps.reduce<{ grade: string | null; span: number }[]>((bands, { grade }) => {
     const last = bands.at(-1);
-    if (last?.grade === grade) last.size += size;
-    else bands.push({ grade, size });
+    if (last?.grade === grade) last.span += 1;
+    else bands.push({ grade, span: 1 });
     return bands;
   }, []);
-  const widths = (bands: readonly { size: number }[]) => bands.map(({ size }) => `minmax(0,${size}fr)`).join(" ");
+  // Short stretches still need room for their labels. Both desktop rows use the same columns.
+  const minWidth = `min(8rem, ${100 / steps.length}%)`;
   const style = {
-    "--road-widths": widths(steps),
+    "--road-widths": steps.map(({ size }) => `minmax(${minWidth}, ${size}fr)`).join(" "),
     "--road-heights": steps.map(({ size }) => `minmax(${20 * size}px,${size}fr)`).join(" "),
-    "--road-grades": widths(grades),
   } as CSSProperties;
   const goalLabel = goal ? `${reach.goalMarker}: ${goal}` : reach.goalMarker;
   return <div className="report-v2-road" data-continuations={continuation.length} style={style}>
     <div className="report-v2-road-grades">
-      {grades.map(({ grade }, index) => <p key={index} className="report-v2-road-grade">
+      {grades.map(({ grade, span }, index) => <p key={index} className="report-v2-road-grade" style={{ gridColumn: `span ${span}` }}>
         {grade && <strong>{grade}</strong>}
         {grade === schoolGrade.grade && <span>{schoolGrade.label}</span>}
       </p>)}

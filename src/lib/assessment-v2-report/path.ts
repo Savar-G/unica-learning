@@ -2,6 +2,7 @@
 import { DEFAULT_DAYS } from "@/lib/workbook-v2/assemble/level-config";
 import { ladderPosition } from "@/lib/workbook-v2-bank/level-names";
 import { DEFAULT_NEXT_BOOK_POLICY } from "@/lib/workbook-v2-publish/next-book-policy";
+import type { Ladder, PlacementResult } from "@/lib/assessment-v2";
 import type { ReportStart, ReportTopic } from "./workbook-plan";
 
 const LEVEL_NAMES = [...Array.from({ length: 12 }, (_, i) => String(i + 1)), "Calc 1", "Calc 2"];
@@ -73,6 +74,35 @@ function levelRows(levelName: string, topicsByLevel: ReadonlyMap<string, readonl
   return { rows, stopsAt: null };
 }
 
+/** The road can use the measured curriculum even when a workbook cannot be planned. */
+export function measuredReportPath(
+  result: Pick<PlacementResult, "start" | "workingLevel">,
+  ladder: Ladder,
+  titles: Readonly<Record<string, string>>,
+  schoolGrade: number,
+  workbookStart: ReportStart | null,
+  workbookPath: ReportPath,
+): ReportPath | undefined {
+  const level = ladder.find(({ id }) => id === result.start?.levelId);
+  const code = result.start?.topicId;
+  if (!level || !code || !titles[code]) return undefined;
+  const topicsByLevel = new Map<string, readonly ReportTopic[]>(ladder.map(({ name, groups }) => [
+    name,
+    groups.flatMap(({ topics }) => topics.flatMap(({ id }) => titles[id] ? [{ code: id, title: titles[id] }] : [])),
+  ]));
+  // A real Workbook 1 start can precede the assessment range. Preserve its known topics and fill catalogue gaps
+  // from the curriculum the attempt pinned.
+  for (const row of [...workbookPath.towardGoal, ...workbookPath.afterGoal]) topicsByLevel.set(row.levelName, row.topics);
+  const useWorkbookStart = workbookStart && topicsByLevel.get(workbookStart.levelName)?.some(({ code }) => code === workbookStart.code);
+  return reportPath({
+    workingLevelName: ladder.find(({ id }) => id === result.workingLevel)?.name ?? null,
+    schoolGrade,
+    start: useWorkbookStart ? workbookStart : { code, title: titles[code], levelId: level.id, levelName: level.name, index: null, total: null },
+    topicsByLevel,
+    showProjection: true,
+  });
+}
+
 export function reportPath(input: {
   workingLevelName: string | null; schoolGrade: number; start: ReportStart | null; showProjection: boolean;
   topicsByLevel: ReadonlyMap<string, readonly ReportTopic[]>;
@@ -92,9 +122,10 @@ export function reportPath(input: {
   // work from that topic through the end of the assessed working level.
   const lastProjectedLevel = LEVEL_NAMES[Math.max(working, begins)];
   const lastProjectedRow = rows.findIndex((row) => row.levelName === lastProjectedLevel);
-  const topics = rows.slice(0, lastProjectedRow + 1).flatMap((row) => row.topics);
+  const topics = (lastProjectedRow < 0 ? rows : rows.slice(0, lastProjectedRow + 1)).flatMap((row) => row.topics);
   const capacity = sheetsPerBook(start.levelName);
-  const months = capacity === null ? null : projectionMonths(topics.length, capacity * BOOKS_PER_MONTH / SHEETS_PER_TOPIC);
+  const months = capacity === null || lastProjectedRow < 0 ? null
+    : projectionMonths(topics.length, capacity * BOOKS_PER_MONTH / SHEETS_PER_TOPIC);
   const count = Math.min(3, topics.length);
   const steps = Array.from({ length: count }, (_, i) => {
     const group = topics.slice(Math.floor(i * topics.length / count), Math.floor((i + 1) * topics.length / count));
