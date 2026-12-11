@@ -6,7 +6,7 @@ import { localChildNameKey, tabTokenKey } from "@/lib/assessment-v2-attempt/resu
 import { GOAL_QUESTIONS } from "@/lib/child-goals";
 import type { RunningFactsV2View } from "@/lib/assessment-v2-attempt/facts-step";
 import type { ResumeOpening } from "@/lib/assessment-v2-attempt/test-client";
-import { goalOptionLabel, isTwoBox } from "@/lib/assessment-v2-attempt/test-screen";
+import { BOX_NAMES, goalOptionLabel, isTwoBox } from "@/lib/assessment-v2-attempt/test-screen";
 import type { AttemptV2View, PublicQuestionV2 } from "@/lib/assessment-v2-attempt/types";
 import { placementFunnel, PLACEMENT_FUNNEL_EVENTS } from "@/lib/assessment-v2-attempt/funnel";
 import { OPEN_FAILED, PlacementTestV2, SAVE_FAILED, TAB_NOT_KEPT, type PlacementTestProps } from "@/components/placement-v2";
@@ -41,13 +41,20 @@ type InProgress = Extract<AttemptV2View, { status: "in_progress" }>;
 
 const question = (n: number, form: Form = "number"): PublicQuestionV2 => ({
   levelId: "L5", topicId: "5-1", question: { id: `q-${n}`, prompt: `Question ${n}` }, form,
-  boxesCount: form === "mixed_number" || form === "solution_triple" ? 3 : form === "number" ? 1 : 2, lowestTerms: false,
+  boxesCount: BOX_NAMES[form].length, lowestTerms: false,
 });
 /** Question n; the two-box count is the server's, from the forms of the questions before it. */
 const asking = (n: number, form: Form = "number", twoBoxAnswered = 0): InProgress => ({
   status: "in_progress", attemptId: ID, grade: 5, answeredCount: n - 1, twoBoxAnswered, resumeUntil: "2026-12-05T17:00:00.000Z", question: question(n, form),
 });
-const finished = { status: "completed", attemptId: ID, grade: 5, answeredCount: 20, completedAt: "2026-12-04T18:00:00.000Z", result: {} } as unknown as AttemptV2View;
+const done = (status: "placed" | "early-sign" | "clear", answeredCount = 20): AttemptV2View => ({
+  status: "completed", attemptId: ID, grade: 5, answeredCount, completedAt: "2026-12-04T18:00:00.000Z",
+  result: {
+    status, start: status === "clear" ? null : { levelId: "L5", topicId: "5-1" }, rulesVersion: "test",
+    cutStep: null, rootCauseStatus: "not-needed", gapTopics: [], levelEvidence: [], topicStates: [], levels: [], answers: [],
+  },
+});
+const finished = done("placed");
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 /** A finished test as the server's End opening carries it (UNI-332): the status and the question count only. */
 const FINISHED = { status: "placed", answeredCount: 20 } as const;
@@ -100,7 +107,7 @@ function server() {
       return json(nth(calls.filter((c) => c.url.endsWith("/answers")).length + 1));
     }
     if (url.endsWith("/resume-link")) return json({ ok: true, resumeUntil: "2026-12-05T17:00:00.000Z" });
-    if (url.endsWith("/claim")) return claims.shift()?.(call) ?? json({ attemptId: ID, reportPath: `/account/report/${ID}` });
+    if (url.endsWith("/claim")) return claims.shift()?.(call) ?? json({ attemptId: ID, childId: "child", alreadyClaimed: false, reportOnly: false, reportPath: `/account/report/${ID}` });
     const read = reads.shift();
     return typeof read === "function" ? read(call) : json(read ?? nth(1));
   }));
@@ -201,6 +208,15 @@ describe("Start and Rules", () => {
     expect(window.location.search).toBe("");
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it("leaves Start retryable and saves no attempt after a malformed success", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(json({ ...asking(1), token: TOKEN, question: {} }, 201));
+    await startWarmup();
+    expect(alertShown()).toBe("Something went wrong, and the test did not start. Press the button to try again.");
+    expect(button(/I understand/).disabled).toBe(false);
+    expect(sessionStorage.getItem(tabTokenKey(ID))).toBeNull();
+    expect(location.search).not.toContain(ID);
   });
 
   it("shows the grade waitlist when the server closes the selected grade after rules opened", async () => {
@@ -1366,9 +1382,12 @@ describe("saving an answer (S1)", () => {
     expect(alertShown()).toBeNull();
   });
 
-  it("keeps the same answer through a failed save, reading once to see it was not stored", async () => {
+  it.each([
+    ["server failure", () => json({ error: "store_failed", message: "The test cannot be saved right now." }, 503)],
+    ["malformed success", () => json({ status: "completed" })],
+  ] as const)("keeps the same answer through a %s, reading once to see it was not stored", async (_, reply) => {
     await startTest();
-    answers.push(() => json({ error: "store_failed", message: "The test cannot be saved right now." }, 503));
+    answers.push(reply);
     reads.push(nth(1));
     await press("4", "2");
     await act(async () => submit().click());
@@ -2082,8 +2101,6 @@ describe("the launch funnel (UNI-332)", () => {
   const FUNNEL = new Set<string>(Object.values(PLACEMENT_FUNNEL_EVENTS));
   /** The funnel events sent, in order, with their props. */
   const funnel = () => tracked.mock.calls.filter(([event]) => FUNNEL.has(event)).map(([event, props]) => [event, props]);
-  const done = (status: "placed" | "early-sign" | "clear", answeredCount = 20) =>
-    ({ status: "completed", attemptId: ID, grade: 5, answeredCount, completedAt: "2026-12-04T18:00:00.000Z", result: { status, start: null } }) as unknown as AttemptV2View;
   const emailInput = () => host.querySelector<HTMLInputElement>('input[type="email"]')!;
   const codeInput = () => host.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')!;
   const select = () => host.querySelector<HTMLSelectElement>("select")!;

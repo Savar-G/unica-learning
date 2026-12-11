@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { startAttempt } from "./test-client";
 import type { TablesInsert } from "@/lib/database";
 import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
@@ -277,7 +278,14 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     vi.stubEnv("SIGNUP_PAUSE_FROM", "");
     const afterRollback = await startAttemptRoute(request({ grade: 3 }), gate, () => deps(generateAttemptToken()));
     expect(afterRollback.status).toBe(201);
-    expect((await afterRollback.json()).attemptId).not.toBe(attemptId);
+    const body = await afterRollback.clone().json();
+    expect(body.attemptId).not.toBe(attemptId);
+    const fetchStub = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(afterRollback);
+    try {
+      expect(await startAttempt(3)).toEqual({ ok: true, body });
+    } finally {
+      fetchStub.mockRestore();
+    }
   });
 
   it("refuses a wrong token, an unknown attempt, a finished test, a bad address and a closed gate, sending nothing", async () => {

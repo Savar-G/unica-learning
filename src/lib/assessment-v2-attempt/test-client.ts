@@ -4,6 +4,8 @@
 import type { PlacementStatus } from "@/lib/assessment-v2";
 import type { ChildGoals } from "@/lib/child-goals";
 import type { V2PreviewInput } from "@/lib/assessment-v2-report/view";
+import { isPlainObject } from "@/lib/input-validation";
+import { isAttemptView, isCount, isPreview, isText, isTimestamp } from "./reply";
 import type { ClaimV2ErrorCode } from "./claim";
 import type { FactsStepV2View } from "./facts-step";
 import type { Region } from "./regions";
@@ -48,7 +50,7 @@ export const finishedTestOf = (view: Extract<AttemptV2View, { status: "completed
  * `signal` replaces the time limit with the caller's own; `cancel` ends the request early and keeps the time limit.
  * `isBody` checks a successful reply's shape: one that fails it reads as "bad_reply", like any other failed request.
  */
-interface RequestOptions<T> { method: "GET" | "POST"; body?: unknown; token?: string | null; signal?: AbortSignal; cancel?: AbortSignal; isBody?: (body: object) => body is object & T }
+interface RequestOptions<T> { method: "GET" | "POST"; body?: unknown; token?: string | null; signal?: AbortSignal; cancel?: AbortSignal; successStatus?: 201; isBody: (body: unknown) => body is T }
 
 async function request<T>(url: string, init: RequestOptions<T>): Promise<V2Reply<T>> {
   const limit = init.signal ? null : new AbortController();
@@ -63,11 +65,12 @@ async function request<T>(url: string, init: RequestOptions<T>): Promise<V2Reply
     signal?.throwIfAborted();
     const res = await fetch(url, { method: init.method, headers, cache: "no-store", signal, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
     const body: unknown = await res.json().catch(() => null);
-    if (res.ok && body && typeof body === "object") {
-      if (!init.isBody) return { ok: true, body: body as T };
-      return init.isBody(body) ? { ok: true, body } : { ok: false, status: res.status, error: "bad_reply", message: null };
+    if (res.ok) {
+      return res.status === (init.successStatus ?? 200) && init.isBody(body)
+        ? { ok: true, body }
+        : { ok: false, status: res.status, error: "bad_reply", message: null };
     }
-    const error = body && typeof body === "object" ? (body as { error?: unknown; message?: unknown; children?: unknown; savedChildName?: unknown }) : {};
+    const error = isPlainObject(body) ? body : {};
     return {
       ok: false,
       status: res.status,
@@ -84,18 +87,24 @@ async function request<T>(url: string, init: RequestOptions<T>): Promise<V2Reply
   }
 }
 
+const forAttempt = ({ attemptId }: AttemptRef) => (v: unknown): v is AttemptV2View =>
+  isAttemptView(v) && v.attemptId === attemptId;
+
 const attemptUrl = (attemptId: string) => `/api/assessment-v2/attempts/${encodeURIComponent(attemptId)}`;
 
 /** Starts an anonymous attempt. Only the grade is sent: the first name stays in this browser (D-348). */
-export const startAttempt = (grade: number) => request<StartReply>("/api/assessment-v2/attempts", { method: "POST", body: { grade } });
+export const startAttempt = (grade: number) => request<StartReply>("/api/assessment-v2/attempts", {
+  method: "POST", body: { grade }, successStatus: 201,
+  isBody: (v): v is StartReply => isAttemptView(v) && v.status === "in_progress" && v.grade === grade
+    && v.answeredCount === 0 && v.twoBoxAnswered === 0 && "token" in v && isText(v.token) && /^[A-Za-z0-9_-]{43}$/.test(v.token),
+});
 
-export const readAttemptView = (ref: AttemptRef, cancel?: AbortSignal) => request<AttemptV2View>(attemptUrl(ref.attemptId), { method: "GET", token: ref.token, cancel });
+export const readAttemptView = (ref: AttemptRef, cancel?: AbortSignal) => request<AttemptV2View>(attemptUrl(ref.attemptId), { method: "GET", token: ref.token, cancel, isBody: forAttempt(ref) });
 
 export interface AnswerBody { questionId: string; boxes: string[]; timeMs: number; awayCount: number; awayMs: number }
 
-export const submitAnswer = (ref: AttemptRef, body: AnswerBody) => request<AttemptV2View>(`${attemptUrl(ref.attemptId)}/answers`, { method: "POST", body, token: ref.token });
+export const submitAnswer = (ref: AttemptRef, body: AnswerBody) => request<AttemptV2View>(`${attemptUrl(ref.attemptId)}/answers`, { method: "POST", body, token: ref.token, isBody: forAttempt(ref) });
 
-const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 const isTime = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const isFact = (fact: unknown) => {
   const { id, a, op, b } = (fact && typeof fact === "object" ? fact : {}) as Record<string, unknown>;
@@ -103,8 +112,8 @@ const isFact = (fact: unknown) => {
 };
 
 /** Every field the facts screen reads, of the right type: anything else from a facts route is a failed request. */
-export function isFactsStepView(body: object): body is FactsStepV2View {
-  const view = body as Record<string, unknown>;
+export function isFactsStepView(view: unknown): view is FactsStepV2View {
+  if (!isPlainObject(view)) return false;
   if (!isCount(view.seconds) || view.seconds === 0) return false;
   if (view.status === "not_started") return true;
   const progress = isTime(view.elapsedMs) && isCount(view.answered);
@@ -124,7 +133,11 @@ export interface FactAnswerBody { factId: string; response: string; browserMs: n
 
 export const submitFact = (ref: AttemptRef, body: FactAnswerBody, signal: AbortSignal) => factsRequest(`${factsUrl(ref)}/answers`, ref, signal, "POST", body);
 
-export const sendResumeLink = (ref: AttemptRef, email: string) => request<{ ok: true; resumeUntil: string }>(`${attemptUrl(ref.attemptId)}/resume-link`, { method: "POST", body: { email }, token: ref.token });
+type ResumeReply = { ok: true; resumeUntil: string };
+export const sendResumeLink = (ref: AttemptRef, email: string) => request<ResumeReply>(`${attemptUrl(ref.attemptId)}/resume-link`, {
+  method: "POST", body: { email }, token: ref.token,
+  isBody: (v): v is ResumeReply => isPlainObject(v) && v.ok === true && isTimestamp(v.resumeUntil),
+});
 
 /** The parent's report of a claimed attempt (UNI-323). */
 export const reportPathOf = (attemptId: string): string => `/account/report/${attemptId}`;
@@ -144,8 +157,12 @@ export const claimBodyOf = ({ firstName, region, goals }: ClaimFields) => ({ fir
 export interface ReportAccount { parentId: string; email: string }
 
 /** The preview sends only the region (D-348): the device keeps the first name and adds it when it renders the view. */
+type PreviewReply = { status: "found"; input: V2PreviewInput };
 export const previewReport = (ref: AttemptRef, region: Region) =>
-  request<{ status: "found"; input: V2PreviewInput }>(`${attemptUrl(ref.attemptId)}/report`, { method: "POST", body: { region }, token: ref.token });
+  request<PreviewReply>(`${attemptUrl(ref.attemptId)}/report`, {
+    method: "POST", body: { region }, token: ref.token,
+    isBody: (v): v is PreviewReply => isPlainObject(v) && v.status === "found" && isPreview(v.input) && v.input.attemptId === ref.attemptId,
+  });
 
 export type ReportChildSelection = { existingChildId: string } | { createNewChild: true };
 
@@ -154,6 +171,8 @@ export function saveReport(ref: AttemptRef, fields: ClaimFields, account: Report
   const child = options.child && "existingChildId" in options.child ? options.child : { firstName, ...options.child };
   return request<ClaimReply>(`${attemptUrl(ref.attemptId)}/claim`, {
     method: "POST", token: ref.token,
+    isBody: (v): v is ClaimReply => isPlainObject(v) && v.attemptId === ref.attemptId && v.reportPath === reportPathOf(ref.attemptId)
+      && isText(v.childId) && typeof v.alreadyClaimed === "boolean" && typeof v.reportOnly === "boolean",
     body: { ...profile, ...child, accountId: account.parentId, accountEmail: account.email, parentName: options.parentName },
   });
 }

@@ -19,7 +19,7 @@ export function isValidEmail(raw: string): boolean {
  */
 export type AllowedKeyShape = { readonly [key: string]: true | "primitive" | AllowedKeyShape };
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
