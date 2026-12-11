@@ -789,21 +789,36 @@ describe("buildV2ReportFromStore", () => {
     });
   });
 
-  it("keeps the earlier report when the planning read fails", async () => {
-    const { store, id, childReader } = await seeded({ child: { firstName: "Sam" }, pinnedQuestions: true, reportOnly: false });
+  it.each([false, true])("keeps measured Grade 3 results without a supported plan (planning error: %s)", async (failed) => {
+    const { store, id, high, childReader } = await seeded({ child: { firstName: "Sam" }, pinnedQuestions: true, reportOnly: false });
+    const row = store.attempts.get(id)!;
+    const result = row.result!;
+    store.attempts.set(id, {
+      ...row, grade: 5, rules: { ...row.rules, liveLevels: { lower: 3, upper: 6 } },
+      result: { ...result, start: { levelId: high.levelId, topicId: "3-1" }, workingLevel: high.levelId, gapTopics: [],
+        topicStates: [{ levelId: high.levelId, topicId: "3-1", state: "passed-test-questions", verdict: true, answers: [true, true] }] },
+    });
     const problems: string[] = [];
     const loaded = await buildV2ReportFromStore({
       attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id, card: { src: "account" },
       planningStore: {
         readSavedPlan: async () => null,
-        state: async () => { throw new Error("planning is down"); },
+        state: async () => {
+          if (failed) throw new Error("planning is down");
+          return { enrolment: "none", committed: null };
+        },
         planOnce: async () => ({ status: "failed" }), liveLevels: async () => [], snapshot: async () => null, interests: async () => [],
         report: (problem) => { problems.push(problem); },
       },
     });
     if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
-    expect(loaded.report.card).toBeUndefined();
-    expect(problems).toContain("report_plan_failed");
+    expect(loaded.report.card).toMatchObject({
+      placement: { level: "Level 3", subline: "Grade 3 work, where Sam starts", schoolLine: "Sam is in Grade 5 at school.",
+        goal: "Grade 5", timing: "At their own pace" },
+      reach: null, next: { plan: null, call: null, dashboard: null },
+      full: { groups: [{ rows: [{ questions: [expect.objectContaining({ right: true }), expect.objectContaining({ right: true })] }] }] },
+    });
+    expect(problems.includes("report_plan_failed")).toBe(failed);
   });
 
   // UNI-346: whether the region is known does not depend on the result: a Clear child and a check-in with no region still
