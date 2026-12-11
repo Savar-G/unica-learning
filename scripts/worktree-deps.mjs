@@ -4,14 +4,14 @@
  *
  * Prevents concurrent worktrees from triggering parallel `npm ci` disk storms:
  *  - Default / `--hook` (wired into `.githooks/post-checkout`): if `node_modules` is missing or a stale symlink,
- *    reuses a sibling worktree's real `node_modules` via symlink when `package-lock.json` SHA-256 matches. Never runs
+ *    reuses a sibling worktree's real `node_modules` via symlink when the recorded install and the current runtime match. Never runs
  *    network installs or fails `git checkout`.
  *  - `--install` (`npm run worktree:deps`): tries sibling reuse first; if none matches, acquires an atomic lock in the
  *    shared `.git` common dir so at most one `npm ci` runs at a time, re-checking siblings after waiting.
  */
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -53,12 +53,20 @@ function safeRealpath(p) {
   }
 }
 
-function isValidRealNodeModules(dir) {
-  const nm = join(dir, "node_modules");
+const STAMP = ".worktree-install.json";
+
+function installIdentity(nm, lockHash) {
+  return {
+    lockHash, abi: process.versions.modules, platform: process.platform, arch: process.arch,
+    installedLock: createHash("sha256").update(readFileSync(join(nm, ".package-lock.json"))).digest("hex"),
+  };
+}
+
+function matchesInstall(nm, lockHash) {
   try {
-    const st = lstatSync(nm);
-    if (st.isSymbolicLink() || !st.isDirectory()) return false;
-    return readdirSync(nm).length > 0;
+    if (!lstatSync(nm).isDirectory()) return false;
+    const recorded = JSON.parse(readFileSync(join(nm, STAMP), "utf8"));
+    return Object.entries(installIdentity(nm, lockHash)).every(([key, value]) => recorded[key] === value);
   } catch {
     return false;
   }
@@ -69,7 +77,7 @@ export function findDonorWorktree(targetDir, candidates, targetHash) {
   const selfReal = safeRealpath(targetDir);
   for (const cand of candidates) {
     if (!cand || safeRealpath(cand) === selfReal) continue;
-    if (!isValidRealNodeModules(cand)) continue;
+    if (!matchesInstall(join(cand, "node_modules"), targetHash)) continue;
     if (lockfileHash(cand) === targetHash) return join(safeRealpath(cand), "node_modules");
   }
   return null;
@@ -90,7 +98,8 @@ function clearIfStaleLock(lockDir, staleMs = STALE_LOCK_MS) {
     const ownerPath = join(lockDir, "owner.json");
     if (existsSync(ownerPath)) {
       const meta = JSON.parse(readFileSync(ownerPath, "utf8"));
-      if (meta?.pid && !isPidAlive(meta.pid)) {
+      if (meta?.pid && isPidAlive(meta.pid)) return false;
+      if (meta?.pid) {
         rmSync(lockDir, { recursive: true, force: true });
         return true;
       }
@@ -146,54 +155,46 @@ export function ensureWorktreeDeps(targetDir, {
   pollMs = 250,
   timeoutMs = 600_000,
 } = {}) {
-  const targetHash = lockfileHash(targetDir);
-  if (!targetHash) return { action: "noop", reason: "no-lockfile" };
-
   const nmPath = join(targetDir, "node_modules");
-  let existing = null;
-  try {
-    existing = lstatSync(nmPath);
-  } catch {
-    existing = null;
-  }
-
-  if (existing) {
-    if (!existing.isSymbolicLink()) {
-      return { action: "noop", reason: "already-installed" };
-    }
-    try {
-      const resolvedNm = realpathSync(nmPath);
-      const donorDir = dirname(resolvedNm);
-      if (statSync(resolvedNm).isDirectory() && lockfileHash(donorDir) === targetHash) {
-        return { action: "noop", reason: "already-linked", target: resolvedNm };
+  const check = () => {
+    // Re-read both the target and donors after waiting for the shared installation lock.
+    const targetHash = lockfileHash(targetDir);
+    if (!targetHash) return { action: "noop", reason: "no-lockfile" };
+    const existing = lstatSync(nmPath, { throwIfNoEntry: false });
+    if (existing?.isDirectory()) {
+      if (matchesInstall(nmPath, targetHash)) return { action: "noop", reason: "already-installed" };
+      // A checkout hook never removes or overwrites a real dependency directory.
+      if (!install) return { action: "skipped", reason: "unverified-install" };
+    } else {
+      if (existing?.isSymbolicLink()) {
+        const target = safeRealpath(nmPath);
+        if (target === join(dirname(target), "node_modules") && matchesInstall(target, targetHash)
+          && lockfileHash(dirname(target)) === targetHash) {
+          return { action: "noop", reason: "already-linked", target };
+        }
+        unlinkSync(nmPath);
+      } else if (existing) {
+        throw new Error("node_modules must be a directory or symlink");
       }
-    } catch {
-      // Broken symlink; fall through to unlink and re-resolve.
+      const siblings = typeof candidates === "function" ? candidates() : candidates ?? listSiblingWorktrees(targetDir);
+      const donor = findDonorWorktree(targetDir, siblings, targetHash);
+      if (donor) {
+        symlinkSync(donor, nmPath, "dir");
+        return { action: "symlinked", target: donor, lockHash: targetHash };
+      }
+      if (!install) return { action: "skipped", reason: "no-matching-donor" };
     }
-    unlinkSync(nmPath);
-  }
-
-  const getCandidates = () => (typeof candidates === "function" ? candidates() : candidates ?? listSiblingWorktrees(targetDir));
-  const donor = findDonorWorktree(targetDir, getCandidates(), targetHash);
-  if (donor) {
-    symlinkSync(donor, nmPath, "dir");
-    return { action: "symlinked", target: donor, lockHash: targetHash };
-  }
-
-  if (!install) {
-    return { action: "skipped", reason: "no-matching-donor" };
-  }
-
-  const resolvedLockDir = lockDir ?? join(gitCommonDir(targetDir) ?? targetDir, "unica-npm-ci.lock");
-  return withDirLock(resolvedLockDir, () => {
-    const donorAfterWait = findDonorWorktree(targetDir, getCandidates(), targetHash);
-    if (donorAfterWait) {
-      symlinkSync(donorAfterWait, nmPath, "dir");
-      return { action: "symlinked", target: donorAfterWait, lockHash: targetHash };
-    }
+    // Invalidate any old receipt before npm touches the directory, even if it later fails.
+    const stamp = join(nmPath, STAMP);
+    rmSync(stamp, { force: true });
     installFn(targetDir);
+    if (lockfileHash(targetDir) !== targetHash) throw new Error("package-lock.json changed during npm ci");
+    writeFileSync(stamp, JSON.stringify(installIdentity(nmPath, targetHash)) + "\n", { flag: "wx" });
     return { action: "installed", lockHash: targetHash };
-  }, { pollMs, timeoutMs });
+  };
+  if (!install) return check();
+  const shared = lockDir ?? join(gitCommonDir(targetDir) ?? targetDir, "unica-npm-ci.lock");
+  return withDirLock(shared, check, { pollMs, timeoutMs });
 }
 
 function main() {
@@ -202,6 +203,9 @@ function main() {
   const quiet = args.has("--hook") || args.has("--quiet");
   const cwd = process.cwd();
   const res = ensureWorktreeDeps(cwd, { install });
+  if (res.reason === "unverified-install") {
+    process.stderr.write("[worktree-deps] Unverified node_modules. Run npm run worktree:deps to refresh it.\n");
+  }
   if (!quiet || res.action === "symlinked" || res.action === "installed") {
     const detail = res.target ? ` -> ${res.target}` : res.reason ? ` (${res.reason})` : "";
     process.stdout.write(`[worktree-deps] ${res.action}${detail}\n`);

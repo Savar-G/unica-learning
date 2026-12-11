@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { lstatSync, mkdirSync, mkdtempSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -14,8 +14,7 @@ function makeWorktree(root, name, lockContent, { withNodeModules = false } = {})
   mkdirSync(dir, { recursive: true });
   if (lockContent !== null) writeFileSync(join(dir, "package-lock.json"), lockContent);
   if (withNodeModules) {
-    mkdirSync(join(dir, "node_modules/.bin"), { recursive: true });
-    writeFileSync(join(dir, "node_modules/.package-lock.json"), lockContent ?? "{}");
+    ensureWorktreeDeps(dir, { install: true, candidates: [], lockDir: join(root, "fixture.lock"), installFn: fakeInstall });
   }
   return dir;
 }
@@ -93,7 +92,7 @@ test("install mode serializes with an atomic lock, recovers stale dead-PID locks
       lockDir,
       installFn: (dir) => {
         installCalls++;
-        mkdirSync(join(dir, "node_modules/.bin"), { recursive: true });
+        fakeInstall(dir);
       },
     });
     assert.equal(res.action, "installed");
@@ -105,4 +104,70 @@ test("install mode serializes with an atomic lock, recovers stale dead-PID locks
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+function installedFixture(root, name) {
+  const dir = makeWorktree(root, name, '{"lockfileVersion":3}\n');
+  ensureWorktreeDeps(dir, { install: true, lockDir: join(root, "fixture.lock"), candidates: [], installFn: fakeInstall });
+  return dir;
+}
+
+function fakeInstall(dir) {
+  mkdirSync(join(dir, "node_modules/.bin"), { recursive: true });
+  writeFileSync(join(dir, "node_modules/.package-lock.json"), '{"packages":{}}');
+}
+
+test("a changed root lock cannot certify an old install, locally or through a symlink", (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const donor = installedFixture(root, "donor");
+  const borrower = makeWorktree(root, "borrower", '{"lockfileVersion":3}\n');
+  assert.equal(ensureWorktreeDeps(borrower, { candidates: [donor] }).action, "symlinked");
+  for (const dir of [donor, borrower]) writeFileSync(join(dir, "package-lock.json"), '{"changed":true}');
+  assert.equal(ensureWorktreeDeps(donor, { candidates: [] }).action, "skipped");
+  assert.ok(lstatSync(join(donor, "node_modules")).isDirectory());
+  assert.equal(ensureWorktreeDeps(borrower, { candidates: [donor] }).action, "skipped");
+  assert.equal(lstatSync(join(borrower, "node_modules"), { throwIfNoEntry: false }), undefined);
+  const options = { install: true, candidates: [], lockDir: join(root, "fixture.lock"), installFn: fakeInstall };
+  assert.equal(ensureWorktreeDeps(donor, options).action, "installed");
+  assert.equal(ensureWorktreeDeps(donor, options).reason, "already-installed");
+  assert.equal(ensureWorktreeDeps(borrower, { candidates: [donor] }).action, "symlinked");
+});
+
+test("missing, corrupt, incompatible or superseded install metadata prevents reuse", (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const borrower = makeWorktree(root, "target", '{"lockfileVersion":3}\n');
+  for (const key of ["missing", "corrupt", "abi", "arch", "platform", "installedLock"]) {
+    const dir = installedFixture(root, key);
+    const stamp = join(dir, "node_modules/.worktree-install.json");
+    if (key === "missing") rmSync(stamp, { force: true });
+    else if (key === "corrupt") writeFileSync(stamp, "{");
+    else if (key === "installedLock") writeFileSync(join(dir, "node_modules/.package-lock.json"), "{}");
+    else writeFileSync(stamp, JSON.stringify({ ...JSON.parse(readFileSync(stamp, "utf8")), [key]: "different" }));
+    assert.equal(findDonorWorktree(borrower, [dir], lockfileHash(borrower)), null, key);
+    assert.equal(ensureWorktreeDeps(dir, { candidates: [] }).action, "skipped", key);
+  }
+});
+
+test("a failed install or a lockfile changed during install never produces a donor", (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const mode of ["throw", "changed"]) {
+    const dir = makeWorktree(root, mode, "{}");
+    assert.throws(() => ensureWorktreeDeps(dir, { install: true, lockDir: join(root, "fixture.lock"), candidates: [], installFn(d) {
+      fakeInstall(d);
+      if (mode === "throw") throw new Error("failed");
+      writeFileSync(join(d, "package-lock.json"), '{"changed":true}');
+    } }));
+    assert.equal(ensureWorktreeDeps(dir, { candidates: [] }).action, "skipped");
+  }
+});
+
+test("an older lock with a live owner cannot be taken over", (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  assert.throws(() => withDirLock(join(root, "lock"), () => withDirLock(join(root, "lock"), () => {}, {
+    staleMs: 0, pollMs: 2, timeoutMs: 25,
+  })), /Timed out/);
 });

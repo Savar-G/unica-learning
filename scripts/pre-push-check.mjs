@@ -58,6 +58,10 @@ export function buildChecks(rootDir) {
       name: "voice-typecheck",
       steps: [{ cmd: binPath(rootDir, "tsgo"), args: ["-p", "worker/maya-voice/tsconfig.json"] }],
     },
+    {
+      name: "voice-packaging",
+      steps: [{ cmd: binPath(rootDir, "vitest"), args: ["run", "--config", "worker/maya-voice/vitest.config.mts", "src/packaging.test.ts"] }],
+    },
   ];
 }
 
