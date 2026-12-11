@@ -1,8 +1,9 @@
-import { CONTENT_WIDTH, contentLeft, faceTokenText, PRINT_RULES, type Answer, type AnswerPart, type EquationFace, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, contentLeft, faceTokenText, PRINT_RULES, type Answer, type AnswerPart, type BookItem, type EquationFace, type Face, type Rect, type Side } from "../contract";
 import type { ItemPlace, PageTemplate, TokenCell } from "./template-types";
 import { tokenRole } from "../type-roles";
 import { frame } from "./page-frame";
 import { roleTextWidth } from "./text-width";
+import { WORKSHEET_MATH_GAP, worksheetAnswerGap, worksheetMathWidth } from "./worksheet-math-ink";
 
 export const GUIDED_FRACTION_TEMPLATE = "guided-fractions-1x6";
 export const NUMERATOR_RIGHT_REACH = 5;
@@ -17,6 +18,14 @@ const bottom = ({ y, h }: Rect) => y + h;
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
 export const isNumerator = (part: AnswerPart) => part.kind === "whole-number";
+
+export function guidedFinalBlank(face: Face, answer: Answer): string | undefined {
+  if (face.kind !== "equation") return undefined;
+  const equals = face.tokens.at(-2), last = face.tokens.at(-1), part = answer.parts.at(-1);
+  return equals && "text" in equals && equals.text === "=" &&
+    last && "blank" in last && part?.kind === "fraction" && part.name === last.blank ? part.name : undefined;
+}
+
 export function guidedBoxWidth(part: AnswerPart): number {
   return Math.max(isNumerator(part) ? 24 + 12 * part.value.length : box.minWidth, (part.value.length + 1) * box.perCharacter);
 }
@@ -50,10 +59,11 @@ function isFractionPrompt({ tokens: [first] }: EquationFace): boolean {
   return left.kind === "frac" && right.kind === "frac" && sign.kind === "sign" && sign.sign === "+";
 }
 
-export function guidedFractionPlace(place: ItemPlace, face: EquationFace, answer: Answer) {
+export function guidedFractionPlace(place: ItemPlace, face: EquationFace, answer: Answer, finalColumn?: number) {
   if (!("guidedFraction" in place) || !isFractionPrompt(face)) return null;
   const { slot } = place;
   const { tokens } = face;
+  const finalBlank = guidedFinalBlank(face, answer);
   const parts = new Map(answer.parts.map(part => [part.name, part]));
   const leftReach = (part: AnswerPart) => isNumerator(part) ? NUMERATOR_LEFT_REACH : reach.left;
   const widthOf = (token: EquationFace["tokens"][number]) => {
@@ -66,26 +76,41 @@ export function guidedFractionPlace(place: ItemPlace, face: EquationFace, answer
   };
   const widths = tokens.map(widthOf);
   const available = slot.w - inset;
-  const tooWide = widths.reduce((sum, width) => sum + width, 0) > available;
+  const totalWidth = widths.reduce((sum, width) => sum + width, 0);
+  const left = slot.x + inset;
+  const finalAdvance = widths.at(-1) ?? 0;
+  const inlineFinal = left + totalWidth - finalAdvance + reach.left;
+  const needsFold = totalWidth > available || (finalBlank !== undefined && finalColumn !== undefined && finalColumn < inlineFinal - 1e-8);
   const guided = answer.parts.length > 1 && answer.parts.at(-1)?.kind === "fraction";
-  const split = guided && (answer.parts.length === 3 || tooWide)
+  const split = guided && (answer.parts.length === 3 || needsFold)
     ? tokens.findIndex(token => "text" in token && token.text === "=") + 1 : 0;
-  const rewriteWidth = widths.slice(split).reduce((sum, part) => sum + part, 0);
+  const finalLineWidth = widths.slice(split).reduce((sum, part) => sum + part, 0);
+  // Move the whole line ending in the result, so its working stays together.
+  const finalLineStart = finalBlank !== undefined && finalColumn !== undefined
+    ? finalColumn - finalLineWidth + finalAdvance - reach.left
+    : left + (split ? Math.max(0, (available - finalLineWidth) / 2) : 0);
+  if (finalLineStart < left - 1e-8) return null;
   const lineTop = slot.y + (split ? 0 : rowStart + (box.minHeight - textHeight) / 2);
   const rowY = (i: number) => slot.y + (split === 0 ? rowStart : i < split ? -(box.minHeight - textHeight) / 2 : secondLineStart);
-  let x = slot.x + inset;
+  let x = left;
   let end = x;
   const cells: TokenCell[] = [];
   for (const [i, token] of tokens.entries()) {
-    if (split && i === split) x = slot.x + inset + Math.max(0, (available - rewriteWidth) / 2);
+    if (i === split) x = finalLineStart;
     const y = rowY(i), width = widths[i];
     if (!Number.isFinite(width) || x + width > right(slot) + 1e-8) return null;
     if ("blank" in token) {
       const part = parts.get(token.blank)!;
+      const answerX = x + leftReach(part);
+      const trim = part.name === finalBlank ? reach.left - WORKSHEET_MATH_GAP : 0;
       cells.push({ text: null, area: {
-        answer: rect(x + leftReach(part), y, guidedBoxWidth(part), box.minHeight),
-        reach: rect(x, y - reach.top, width, box.minHeight + reach.top + reach.bottom),
+        answer: rect(answerX, y, guidedBoxWidth(part), box.minHeight),
+        reach: rect(x + trim, y - reach.top, width - trim, box.minHeight + reach.top + reach.bottom),
       } });
+    } else if (finalBlank !== undefined && i === tokens.length - 2) {
+      const equalsWidth = worksheetMathWidth("=");
+      const equalsX = x + width + reach.left - worksheetAnswerGap("=") - equalsWidth;
+      cells.push({ area: null, align: "left", text: rect(equalsX, y + (box.minHeight - textHeight) / 2, equalsWidth, textHeight) });
     } else {
       const previous = tokens[i - 1];
       const denominator = ("text" in token && token.text.startsWith("/")) || (previous && "text" in previous && previous.text === "/");
@@ -107,6 +132,21 @@ export function guidedFractionPlace(place: ItemPlace, face: EquationFace, answer
   };
 }
 
+/** Use the widest natural row where possible, reserving enough space for every result and its reach. */
+export function guidedFinalColumn(places: readonly (ItemPlace | undefined)[], items: readonly Pick<BookItem, "face" | "answer">[]): number | undefined {
+  let left: number | undefined;
+  let limit = Infinity;
+  for (const [i, { face, answer }] of items.entries()) {
+    const place = places[i];
+    if (!place || !("guidedFraction" in place) || face.kind !== "equation" || guidedFinalBlank(face, answer) === undefined) continue;
+    const area = guidedFractionPlace(place, face, answer)?.cells.at(-1)?.area;
+    if (!area) continue;
+    const edge = area.answer.x;
+    left = Math.max(edge, left ?? edge);
+    limit = Math.min(limit, right(place.slot) - (right(area.reach) - edge));
+  }
+  return left === undefined ? undefined : Math.min(left, limit);
+}
 
 const guidedSide = (side: Side) => ({ frame: frame(side), places: guidedFractionSlots(side, 6) });
 export const guidedFractions: PageTemplate<GuidedFractionPlace> = {

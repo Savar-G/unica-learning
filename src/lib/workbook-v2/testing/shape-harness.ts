@@ -520,7 +520,9 @@ class Harness {
       printedRowsOf.set(row, [...(printedRowsOf.get(row) ?? []), rows]);
       const limits = limitsOf.get(row);
       if (known && limits && !isInside(this.reg, known.printed, limits)) this.tell("inside", `${id} prints ${show(rows)}, which is outside the limits of its row ${canonicalJson(limits)}`);
-      if (known && keyOf(known.rows) !== keyOf(rows)) this.tell("layout", `${id} prints ${show(rows)} and the first place prints ${show(known.rows)}`);
+      if (known && keyOf(known.rows) !== keyOf(rows) && !this.reg.samePrintedRows?.(known.rows, rows)) {
+        this.tell("layout", `${id} prints ${show(rows)} and the first place prints ${show(known.rows)}`);
+      }
       if (known && (known.steps !== canonicalJson(steps) || !Object.is(known.score, difficulty))) this.tell("determinism", `${id}: the steps or the score of ${canonicalJson(question)} changed`);
     }
     for (const [row, all] of printedRowsOf) {

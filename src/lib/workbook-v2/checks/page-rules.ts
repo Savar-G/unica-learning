@@ -5,12 +5,12 @@ import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { isFractionStoryTemplate } from "../layout/story-place";
 import { faceText, printProblems } from "./face-print";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
-import { guidedFractionPrint } from "./guided-fraction-print";
+import { checkGuidedFinalColumn, guidedFractionPrint } from "./guided-fraction-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { checkFactWidth, pageCoverageProblems } from "./page-coverage";
 import { bottom, EPSILON, inside, near, outlineLines, overlaps, regionName, right } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
-import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
+import { GUIDED_FRACTION_TEMPLATE, guidedFinalBlank } from "../layout/guided-fraction";
 import { graphInk } from "../layout/graph-ink";
 import { checkParts, checkWork } from "./answer-regions";
 import { needsLongPrompt } from "../layout/fraction-places";
@@ -159,7 +159,7 @@ function checkBelowRows(page: PageModel, tell: Tell): void {
   }
 }
 
-function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stories: ReadonlySet<string | null>, tell: Tell): void {
+function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stories: ReadonlySet<string | null>, tell: Tell, guidedFinals?: ReadonlyMap<string, string | undefined>): void {
   const withLabel = page.template === DIVISION_REVIEW.template;
   const opticalAnswerGap = isBookMathLine(page.template) || rewriteStyle(page.template) !== undefined;
   page.regions.forEach((a, i) => {
@@ -173,7 +173,7 @@ function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stor
       if (sameItem && inLine.has(a.item) && (isInLine(a, b, stories.has(a.item), withLabel) || isInLine(b, a, stories.has(a.item), withLabel))) continue;
       const reach = a.role === "reach" ? a : b.role === "reach" ? b : null;
       const other = reach === a ? b : a;
-      if (reach && sameItem && opticalAnswerGap && other.role === "question" &&
+      if (reach && sameItem && (opticalAnswerGap || (reach.item !== null && reach.part !== null && guidedFinals?.get(reach.item) === reach.part)) && other.role === "question" &&
           other.ink.every(mark => !overlaps(worksheetMathInkRect(mark), reach.rect))) continue;
       if (!reach) tell(`${regionName(a)} and ${regionName(b)} overlap`);
       else if (!(sameItem && other.role === "answer" && other.part === reach.part)) tell(`${regionName(other)} enters the reach ${regionName(reach)}`);
@@ -260,7 +260,7 @@ function isBelowAnother(page: PageModel, item: BookItem): boolean {
 
 const ITEM_ROLES = ["slot", "label", "question"] as const;
 
-function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
+function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: number): void {
   const parts = new Map<RegionRole, Region>();
   // A stack and a bracket with lines of work are worked on the page. Other brackets may still sit in a template with a work area; all other faces are worked in the head and have none.
   const workLines = item.face.kind === "bracket" ? item.face.workLines : 0;
@@ -344,7 +344,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell): void {
     }
     return;
   }
-  const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell) : null;
+  const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell, finalColumn) : null;
   if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y)) tell(`question ${item.number}: ${problem}`);
   const height = slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
   // (A staggered fraction row is right-aligned; an equation too long for it takes the full row from the left.)
@@ -554,9 +554,12 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
   checkFactWidth(page, live, onPage.length, tell);
   if (requireFullPage) for (const problem of pageCoverageProblems(page)) tell(problem);
   checkBelowRows(page, tell);
-  checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story").map((i) => i.id)), tell);
+  const guided = page.template === GUIDED_FRACTION_TEMPLATE;
+  const guidedFinals = guided ? new Map(onPage.map(item => [item.id, guidedFinalBlank(item.face, item.answer)])) : undefined;
+  checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story").map((i) => i.id)), tell, guidedFinals);
   checkIds(page, new Map(onPage.map((i) => [i.id, i])), tell);
   if (onPage.length === 0) tell("the page has no question");
-  for (const item of onPage) checkItem(page, item, tell);
+  const finalColumn = guided ? checkGuidedFinalColumn(page, onPage, tell) : undefined;
+  for (const item of onPage) checkItem(page, item, tell, finalColumn);
   return problems;
 }
