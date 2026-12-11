@@ -3,13 +3,13 @@
 // One question of the v2 test (UNI-321, design UNI-320 "r4-final", Spotlight): the progress dots, the question, its answer
 // boxes, the answer pad and the keyboard. Keyed by question, so a
 // new question starts with empty boxes. No whiteboard, audio, break, help question or review grid.
-import { useCallback, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { Fragment, useCallback, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import type { InProgressView } from "@/lib/assessment-v2-attempt/test-client";
 import { boxesProblem } from "@/lib/assessment-v2-attempt/marking";
 import { MAX_POLYNOMIAL_ANSWER_CHARS } from "@/lib/workbook-v2/placement-polynomial";
 import {
   ARROW_STEP, BOX_NAMES, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, arithmeticPrompt, boxHintVisible, doneDots, emptyBoxes, focusBox, focusRule,
-  isQuotientOnlyDivision, keyAllowed, moveFocus, pressBox, progressLabel, type ArithmeticPrompt, type NumericAnswerForm, type PadKey,
+  isQuotientOnlyDivision, keyAllowed, moveFocus, pressBox, progressLabel, questionPrompt, type ArithmeticPrompt, type NumericAnswerForm, type PadKey,
 } from "@/lib/assessment-v2-attempt/test-screen";
 import { focusOnShow, Wordmark } from "@/components/placement-v2-desk";
 
@@ -109,9 +109,7 @@ function Box({ name, value, active, onPick }: { name: string; value: string; act
   );
 }
 
-function AnswerBoxes({ form, values, focus, onPick }: { form: InProgressView["question"]["form"]; values: readonly string[]; focus: number; onPick: (i: number) => void }) {
-  const names = BOX_NAMES[form];
-  const box = (i: number) => <Box key={i} name={names[i]} value={values[i] ?? ""} active={focus === i} onPick={() => onPick(i)} />;
+function AnswerBoxes({ form, box }: { form: NumericAnswerForm; box: (i: number) => ReactNode }) {
   const fraction = (top: number, bottom: number) => (
     <span className="pv2-frac" role="group" aria-label="Fraction answer">
       {box(top)}<i className="pv2-bar" aria-hidden="true" />{box(bottom)}
@@ -126,6 +124,11 @@ function AnswerBoxes({ form, values, focus, onPick }: { form: InProgressView["qu
   }
   return <span className="pv2-one">{box(0)}</span>;
 }
+
+// Use the length to budget for the expression after reserving the live answer's width.
+const inlinePromptStyle = (length: number): CSSProperties => ({
+  "--pv2-prompt-length": Math.max(1, length),
+} as CSSProperties);
 
 function ArithmeticNotation({ math, describedBy }: { math: ArithmeticPrompt; describedBy: string }) {
   const focus = { role: "math", tabIndex: -1, ref: focusOnShow, "aria-describedby": describedBy } as const;
@@ -224,6 +227,15 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
   const [clockRef, readClock] = useQuestionClock();
   const values = frozen ?? [text];
   const canSubmit = !saving && boxesProblem(form, values) === null;
+  const layout = questionPrompt(view.question.question.prompt, form);
+  const prompt = <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}>{layout.text}</p>;
+  const label = <label htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>;
+  const field = <div className="pv2-field">
+    {!layout.inline && label}
+    <input className="pv2-input" id={inputId} type="text" inputMode="text" maxLength={MAX_POLYNOMIAL_ANSWER_CHARS} aria-required="true"
+      autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
+      value={values[0]} readOnly={frozen !== null} onChange={(event) => setText(event.target.value)} />
+  </div>;
   return (
     <div className="pv2-spot" ref={clockRef}>
       <header className="pv2-spot-top">
@@ -232,14 +244,14 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
         <span aria-hidden="true" />
       </header>
       <main className="pv2-stage pv2-q-in">
-        <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}>{view.question.question.prompt}</p>
-        <form className="pv2-answer-form" onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit([...values], readClock()); }}>
-          <div className="pv2-field">
-            <label htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>
-            <input className="pv2-input" id={inputId} type="text" inputMode="text" maxLength={MAX_POLYNOMIAL_ANSWER_CHARS} aria-required="true"
-              autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
-              value={values[0]} readOnly={frozen !== null} onChange={(event) => setText(event.target.value)} />
-          </div>
+        {!layout.inline && prompt}
+        <form className={`pv2-answer-form${layout.inline ? " pv2-symbolic-form" : ""}`} onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit([...values], readClock()); }}>
+          {layout.inline
+            ? <>
+              {label}
+              <div className="pv2-inline-entry pv2-inline-equation pv2-inline-symbolic" style={inlinePromptStyle(layout.text.length)}>{prompt}{field}</div>
+            </>
+            : field}
           <button type="submit" className="pv2-submit" disabled={!canSubmit}>Submit</button>
         </form>
         {error && <p className="pv2-error" role="alert">{error}</p>}
@@ -252,7 +264,10 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
 function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, error, onSubmit, under }: QuestionScreenProps & { form: NumericAnswerForm }) {
   const { lowestTerms, question } = view.question;
   const math = arithmeticPrompt(question.prompt, keyForm);
-  const groupedMath = math && math.kind !== "multiplication-line" ? math : null;
+  const layout = questionPrompt(question.prompt, keyForm);
+  const inlineArithmetic = math?.kind === "division-line" || math?.kind === "multiplication-line";
+  const groupedMath = math && !inlineArithmetic ? math : null;
+  const inline = inlineArithmetic || layout.inline;
   const form = isQuotientOnlyDivision(question.prompt, keyForm) ? "quotient_remainder" : keyForm;
   const multipleBoxes = BOX_NAMES[form].length > 1;
   const mixed = form === "mixed_number";
@@ -266,8 +281,8 @@ function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, err
   const locked = frozen !== null;
   const press = useCallback((key: PadKey) => {
     if (!locked) setBoxes((b) => pressBox(b, key));
-  }, [locked]);
-  const move = useCallback((step: 1 | -1) => setBoxes((b) => moveFocus(b, step)), []);
+  }, [locked, setBoxes]);
+  const move = useCallback((step: 1 | -1) => setBoxes((b) => moveFocus(b, step)), [setBoxes]);
   const values: readonly string[] = frozen ?? boxes.values;
   const canSubmit = !saving && (locked || answerReady(boxes));
   const problem = locked ? null : answerProblem(boxes);
@@ -277,7 +292,18 @@ function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, err
   const keysRef = useAnswerKeys(press, submit, multipleBoxes ? move : null);
   const rule = focusRule(boxes);
   const describedBy = remainder ? `${progressId} ${remainderNoteId}` : progressId;
-  const answer = <AnswerBoxes form={form} values={values} focus={boxes.focus} onPick={(i) => setBoxes((b) => focusBox(b, i))} />;
+  const box = (i: number) => <Box name={BOX_NAMES[form][i]} value={values[i] ?? ""} active={boxes.focus === i}
+    onPick={() => setBoxes((b) => focusBox(b, i))} />;
+  const answer = <AnswerBoxes form={form} box={box} />;
+  const prompt = math ? <ArithmeticNotation math={math} describedBy={describedBy} /> : (
+    <p className={`pv2-question${triple ? " pv2-system" : ""}${layout.parts ? " pv2-inline-entry pv2-in-place" : ""}`}
+      tabIndex={-1} ref={focusOnShow} aria-describedby={describedBy} data-form={layout.parts ? form : undefined}
+      style={layout.parts ? inlinePromptStyle(layout.text.length) : undefined}>
+      {layout.parts
+        ? layout.parts.map((part, i) => <Fragment key={i}>{i > 0 && box(i - 1)}{part}</Fragment>)
+        : triple ? layout.text.replaceAll("; ", "\n") : layout.text}
+    </p>
+  );
   return (
     <div className="pv2-spot" ref={clockRef}>
       <div className="pv2-keys" ref={coordinates ? undefined : keysRef}>
@@ -289,17 +315,21 @@ function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, err
         <main className="pv2-stage pv2-q-in">
           {groupedMath ? (
             <div className={`pv2-arithmetic pv2-${groupedMath.kind}`}>
-              <ArithmeticNotation math={groupedMath} describedBy={describedBy} />
+              {prompt}
               <div className="pv2-answer">{answer}</div>
             </div>
-          ) : math ? <ArithmeticNotation math={math} describedBy={describedBy} /> : (
-            <p className={triple ? "pv2-question pv2-system" : "pv2-question"} tabIndex={-1} ref={focusOnShow} aria-describedby={describedBy}>{triple ? question.prompt.replaceAll("; ", "\n") : question.prompt}</p>
-          )}
+          ) : inline ? (
+            <div className="pv2-inline-entry pv2-inline-equation" data-form={form}
+              style={inlinePromptStyle(layout.text.length + (inlineArithmetic ? 4 : 0))}>
+              {prompt}
+              <div className="pv2-answer">{answer}</div>
+            </div>
+          ) : prompt}
           {remainder && <p className="pv2-question-note" id={remainderNoteId}>Leave R blank if there is no remainder.</p>}
           {mixed
             ? <p className="pv2-question-note">{lowestTerms ? "Write the mixed number in lowest terms." : "Write a mixed number."}</p>
             : lowestTerms && <p className="pv2-question-note">Write the fraction in lowest terms.</p>}
-          {!groupedMath && <div className="pv2-answer">
+          {!groupedMath && !inline && !layout.parts && <div className="pv2-answer">
             {coordinates ? (
               <form className="pv2-answer-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>
                 <fieldset className="pv2-coordinate-fields">

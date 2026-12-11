@@ -194,6 +194,7 @@
 .pv2-stage {
   flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 20px; min-width: 0; padding: 12px 24px 24px; text-align: center;
+  container-type: inline-size;
 }
 /* Headings and the question take focus when their screen shows (D12); they are not controls, so no focus ring. */
 .pv2-root .pv2-question:focus, .pv2-root .pv2-end-title:focus, .pv2-root .pv2-h1:focus { outline: none; }
@@ -229,10 +230,32 @@
 .pv2-rem .pv2-box, .pv2-mixed .pv2-box { --pv2-room: calc(50vw - 100px); }
 .pv2-arithmetic { max-width: 100%; }
 .pv2-arithmetic > .pv2-answer { margin-top: 0; }
-.pv2-division-line {
-  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: clamp(8px, 2vw, 20px);
+.pv2-inline-entry {
+  --pv2-inline-box-width: clamp(72px, 11cqi, 120px);
+  --pv2-answer-width: var(--pv2-inline-box-width);
+  --pv2-inline-gap: clamp(6px, 1cqi, 12px);
+  --pv2-inline-font: min(clamp(34px, 5vw, 72px),
+    calc((100cqi - var(--pv2-answer-width) - var(--pv2-inline-gap)) / (0.65 * var(--pv2-prompt-length))));
 }
-.pv2-division-line > .pv2-question { white-space: nowrap; font-size: clamp(24px, 7vw, 64px); }
+.pv2-inline-entry[data-form="mixed_number"] { --pv2-answer-width: calc(2 * var(--pv2-inline-box-width) + 16px); }
+.pv2-inline-entry[data-form="quotient_remainder"] { --pv2-answer-width: calc(2 * var(--pv2-inline-box-width) + 48px); }
+.pv2-inline-equation {
+  display: flex; align-items: center; justify-content: center; gap: var(--pv2-inline-gap); max-width: 100%;
+}
+.pv2-inline-equation > .pv2-question, .pv2-question.pv2-in-place {
+  font-size: var(--pv2-inline-font); max-width: 100%; white-space: nowrap; overflow-wrap: normal;
+}
+.pv2-inline-equation > .pv2-answer { margin-top: 0; flex: none; }
+.pv2-inline-equation .pv2-bar { width: 100%; }
+.pv2-inline-entry .pv2-box {
+  inline-size: var(--pv2-inline-box-width); min-inline-size: 0; --pv2-room: calc(var(--pv2-inline-box-width) - 28px);
+}
+.pv2-in-place .pv2-box { vertical-align: middle; }
+.pv2-in-place[data-form="fraction"] { --pv2-answer-width: calc(2 * var(--pv2-inline-box-width)); }
+.pv2-symbolic-form { width: 100%; justify-items: center; }
+.pv2-inline-symbolic { --pv2-answer-width: clamp(105px, 27cqi, 340px); }
+.pv2-inline-symbolic .pv2-field { width: var(--pv2-answer-width); flex: none; }
+.pv2-symbolic-form > .pv2-submit { width: min(100%, 420px); }
 .pv2-division-bracket {
   display: grid; grid-template-columns: repeat(4, auto); align-items: start; gap: 8px clamp(6px, 1vw, 12px);
 }

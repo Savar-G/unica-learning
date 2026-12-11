@@ -1147,6 +1147,55 @@ describe("the facts warm-up", () => {
 });
 
 describe("a question", () => {
+  it.each([
+    ["19-2=□", "number", "19-2=", 0, 1],
+    ["79×65=□", "number", "79 × 65 =", 0, 1],
+    ["□ + 4 = 9", "number", " + 4 = 9", 1, 1],
+    ["3×□=12", "number", "3×=12", 1, 1],
+    ["2/4=□/8", "number", "2/4=/8", 1, 1],
+    ["1/2=3/□", "number", "1/2=3/", 1, 1],
+    ["1/2=□/□", "fraction", "1/2=", 0, 2],
+    ["2/4=□", "fraction", "2/4=", 0, 2],
+    ["32⁄14=□", "mixed_number", "32⁄14=", 0, 3],
+    ["4 < □ < 6", "number", "4 <  < 6", 1, 1],
+    ["□/8 + □/8 = 1", "fraction", "/8 + /8 = 1", 2, 2],
+    ["81 ÷ 9 = □", "number", "81 ÷ 9 =", 0, 2],
+    ["458 ÷ 4 = □ R □", "quotient_remainder", "458 ÷ 4 =", 0, 2],
+    ["□\n9)81", "number", "981", 0, 2],
+    ["□R□\n4)458", "quotient_remainder", "4458", 0, 2],
+    ["79\n×65", "number", "79×65", 0, 1],
+    ["37\n+27", "number", "37\n+27", 0, 1],
+    ["145\n-18", "number", "145\n-18", 0, 1],
+    ["y=2x+1; x+y=10:□", "solution_pair", "y=2x+1; x+y=10:", 0, 2],
+    ["x+y+z=6; x+2y+3z=14; x+3y+7z=28", "solution_triple", "x+y+z=6\nx+2y+3z=14\nx+3y+7z=28", 0, 3],
+    ["4x + 3 + 2x=□", "collected_polynomial", "4x + 3 + 2x=", 0, 1],
+    ["10x − 18=□", "complete_factorization", "10x − 18=", 0, 1],
+    ["What is half of 4?", "number", "What is half of 4?", 0, 1],
+  ] as const)("renders the answer controls for %j", async (printed, form, displayed, inline, total) => {
+    const view = asking(2, form);
+    view.question.question.prompt = printed;
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    await resume({ kind: "test", attemptId: ID, token: TOKEN, view });
+    const question = host.querySelector(".pv2-question")!;
+    expect(question.textContent).toBe(displayed);
+    expect(question.querySelectorAll(".pv2-box")).toHaveLength(inline);
+    expect(host.querySelectorAll(".pv2-box, input.pv2-input")).toHaveLength(total);
+    if (displayed.endsWith("=") && inline === 0) {
+      expect(question.closest(".pv2-inline-equation")?.querySelectorAll(".pv2-box, input.pv2-input")).toHaveLength(total);
+    }
+  });
+
+  it("types a missing numerator into the equation and submits only that numerator", async () => {
+    const view = asking(2);
+    view.question.question.prompt = "2/4=□/8";
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    await resume({ kind: "test", attemptId: ID, token: TOKEN, view });
+    await keydown("4");
+    expect(prompt()).toBe("2/4=4/8");
+    await keydown("Enter");
+    expect(answerCalls()[0]?.body).toMatchObject({ boxes: ["4"] });
+  });
+
   it("has a pad with digits, a decimal point, minus and delete, and allows Submit only with every box filled (D5)", async () => {
     forms = ["fraction"];
     await startTest();
