@@ -9,7 +9,7 @@ import { divFact } from "@/lib/workbook-v2/shapes/div-fact";
 import { exactApprovalDigest, ISSUE_AUTHORITY_REQUIRED, readApprovedBook } from "./approved-request";
 import { prepareFirstBookIssueBinding, readFirstBookApproval, type FirstBookAuthorityRecords } from "./first-book-authority-server";
 import { firstBookDecisionSource, type FirstBookDecisionStore } from "./first-book-decisions-server";
-import { firstBookOperations, type FirstBookConnection } from "./first-book-operations-server";
+import { firstBookOperations, firstBookPublisher, type FirstBookConnection } from "./first-book-operations-server";
 import { allocationOf } from "./input";
 import { historyFold } from "./printed-history";
 import type { Allocation } from "./types";
@@ -347,7 +347,6 @@ describe("private bind and revoke operations", () => {
   async function operationsFixture() {
     const f = await reservationFixture();
     const calls: string[] = [];
-    const heads: { ok: boolean }[] = [];
     const query = vi.fn(async (sql: string, args: unknown[] = []) => {
       const answer = (name: string, ...rows: object[]) => {
         calls.push(name);
@@ -371,7 +370,6 @@ describe("private bind and revoke operations", () => {
       if (sql.includes('plan as record')) return answer("plan", { ...f.plan, digest: f.approvalDigest });
       if (sql.includes('issue_id as id')) return answer("issue", f.issue);
       if (sql.includes('level_version <= ')) return answer("freeze", f.freeze);
-      if (sql.includes("h is not distinct from")) return answer("read binding", ...heads);
       if (sql.startsWith("select workbook_ops.bind_first_book_issue")) {
         return answer("bind", { ok: hashOf(args[0]) === hashOf(await f.prepare()) && args[1] === ISSUER && args[2] === "bind-grant" });
       }
@@ -388,7 +386,7 @@ describe("private bind and revoke operations", () => {
       calls.push("bytes");
       return f.input;
     });
-    return { ...f, calls, heads, use, operations };
+    return { ...f, calls, use, operations };
   }
 
   it("verifies the current session before opening a transaction", async () => {
@@ -426,25 +424,50 @@ describe("private bind and revoke operations", () => {
     expect(f.calls.slice(-4)).toEqual(["begin", "set", "revoke", "commit"]);
   });
 
-  it("checks the staged identity before binding and only acknowledges a current exact head on retry", async () => {
-    const f = await operationsFixture();
+  it("checks the verified session, scoped evidence and staged bytes before calling the publisher binder", async () => {
+    const f = await reservationFixture();
     const { parentId, workbookId, inputHash, inputPath } = f.active;
     const saved = { parentId, workbookId, inputHash, inputPath, inputDigest: sha256(f.input), approval: f.checked.binding };
-    const bind = f.operations.forPublish("bind-grant");
+    const { approvalDigest, issue, plan, freeze } = f;
+    const grants = [
+      { id: plan.grantId, actor: OWNER, scope: { ...keys, action: "approve-plan", approvalDigest } },
+      { id: issue.grantId, actor: ISSUER, scope: { ...keys, action: "authorize-issue", approvalDigest } },
+      { id: freeze.gate_id, actor: freeze.frozen_by, scope: {
+        action: "freeze", release: f.approval.release, levelId, levelVersion: freeze.level_version,
+      } },
+      { id: freeze.owners[sheetId].grantId, actor: OWNER, scope: { action: "approve-supplement", levelId, sheetId } },
+    ];
+    const write = vi.fn(async () => ({ rows: [{ ok: true }] }));
+    const release = vi.fn();
+    const query = vi.fn(async (sql: string, args?: unknown[]) => {
+      if (sql.includes("open_first_book_for_publisher")) {
+        expect(args?.slice(0, 5)).toEqual([keys.childId, keys.requestKey, keys.approvalId, ISSUER, "bind-grant"]);
+        return { rows: [{ evidence: { plan, issue, freeze, grants } }] };
+      }
+      if (sql.includes("bind_first_book_for_publisher")) return write();
+      return { rows: [{ ok: true }] };
+    });
+    const pool = { connect: vi.fn(async () => ({ query: query as FirstBookConnection["query"], release })) };
+    const bind = firstBookPublisher({ bank: f.bank, store: f.store, files: f.files, pool }, "bind-grant");
+    getUser.mockResolvedValue({ data: { user: null }, error: null });
+    await expect(bind(keys, saved)).resolves.toBe(false);
+    expect(pool.connect).not.toHaveBeenCalled();
+
+    getUser.mockResolvedValue({ data: { user: { id: ISSUER } }, error: null });
     for (const wrong of [
       { ...saved, inputDigest: hashOf("other bytes") },
       { ...saved, workbookId: ADMIN },
       { ...saved, approval: { ...saved.approval, digest: hashOf("other plan") } },
     ]) await expect(bind(keys, wrong)).resolves.toBe(false);
-    expect(f.calls).not.toContain("bind");
-    expect(f.calls).not.toContain("read binding");
+    expect(write).not.toHaveBeenCalled();
+    expect(query.mock.lastCall?.[0]).toBe("rollback");
 
     await expect(bind(keys, saved)).resolves.toBe(true);
-    f.heads.push({ ok: true });
-    await expect(bind(keys, saved)).resolves.toBe(true);
-    f.heads[0].ok = false;
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(query.mock.lastCall?.[0]).toBe("commit");
+    expect(release).toHaveBeenLastCalledWith(false);
+    write.mockResolvedValueOnce({ rows: [{ ok: false }] });
     await expect(bind(keys, saved)).resolves.toBe(false);
-    expect(f.calls.filter(call => call === "bind")).toHaveLength(1);
-    expect(f.calls.at(-1)).toBe("rollback");
+    expect(query.mock.lastCall?.[0]).toBe("rollback");
   });
 });

@@ -76,27 +76,98 @@ async function verifiedActor() {
   return !error && isUuid(actor) ? actor : null;
 }
 
-/** Private operations. There is no default connection, public handler or service-role RPC.
+async function firstBookTransaction(db: FirstBookConnection, run: (db: FirstBookConnection) => Promise<boolean>) {
+  await db.query("begin isolation level read committed");
+  try {
+    await db.query("set local lock_timeout = '5s'; set local statement_timeout = '15s'; set local idle_in_transaction_session_timeout = '15s'");
+    const done = await run(db);
+    await db.query(done ? "commit" : "rollback");
+    return done;
+  } catch (error) {
+    await db.query("rollback").catch(() => {});
+    throw error;
+  }
+}
+
+function matchesSaved(candidate: NonNullable<Awaited<ReturnType<typeof prepareFirstBookIssueBinding>>>, saved: SavedFirstBook) {
+  const inputPath = `${candidate.parent_id}/${candidate.workbook_id}/${candidate.input_hash}.json`;
+  return candidate.parent_id === saved.parentId && candidate.workbook_id === saved.workbookId
+    && candidate.input_hash === saved.inputHash && candidate.input_digest === saved.inputDigest
+    && inputPath === saved.inputPath && sameApproval(candidate.approval, saved.approval);
+}
+
+/** The structural subset of pg.Pool used to check out and release the dedicated login. */
+interface PublisherPool {
+  connect(): Promise<FirstBookConnection & { release(destroy?: boolean): void }>;
+}
+
+interface PublisherEvidence {
+  plan: PlanHead;
+  issue: IssueHead;
+  freeze: FreezeHead;
+  grants: { id: string; actor: string; scope: object }[];
+}
+
+function publisherRecords(db: FirstBookConnection, evidence: PublisherEvidence): FirstBookAuthorityRecords {
+  return {
+    plan: async id => evidence.plan.record.id === id ? evidence.plan : null,
+    issue: async keys => evidence.issue.approvalId === keys.approvalId
+      && evidence.issue.childId === keys.childId && evidence.issue.requestKey === keys.requestKey ? evidence.issue : null,
+    async freeze(id, version) {
+      if (id !== evidence.freeze.release_id) return null;
+      // Postgres timestamps retain microseconds. A JS Date would round both versions.
+      return await yes(db, "select $1::timestamptz <= $2::timestamptz as ok",
+        [evidence.freeze.level_version, version]) ? evidence.freeze : null;
+    },
+    hasGrant: async (ref, actor, scope) => evidence.grants.some(grant => grant.id === ref && grant.actor === actor
+      && canonicalJson(grant.scope) === canonicalJson(scope)),
+  };
+}
+
+/** Supply a pg pool authenticated as workbook_first_book_publisher to the same primary
+ * as the job's bank and reservation adapters. Wire this port into bindFirstBook.
+ */
+export function firstBookPublisher(deps: Preparation & { pool: PublisherPool }, grantRef: string): FirstBookBinding {
+  return async (keys, saved) => {
+    if (!isUuid(keys.childId) || !REQUEST_KEY.test(keys.requestKey) || !keys.approvalId.trim() || !grantRef.trim()) return false;
+    const actor = await verifiedActor();
+    if (!actor) return false;
+
+    const db = await deps.pool.connect();
+    let discard = true;
+    try {
+      const result = await firstBookTransaction(db, async connection => {
+        // Reject an accidental owner or replica connection before opening the scoped records.
+        if (!await yes(connection, `select session_user = 'workbook_first_book_publisher'
+          and current_user = session_user and not pg_catalog.pg_is_in_recovery()
+          and pg_catalog.current_setting('transaction_read_only') = 'off' as ok`, [])) return false;
+        const scope = [keys.childId, keys.requestKey, keys.approvalId, actor, grantRef, saved];
+        const { rows: [row] } = await connection.query<{ evidence: PublisherEvidence | null }>(
+          "select workbook_ops.open_first_book_for_publisher($1,$2,$3,$4,$5,$6) as evidence", scope);
+        if (!row?.evidence) return false;
+        const candidate = await prepareFirstBookIssueBinding({ ...deps, records: publisherRecords(connection, row.evidence) }, keys);
+        return !!candidate && matchesSaved(candidate, saved) && await yes(connection,
+          "select workbook_ops.bind_first_book_for_publisher($1,$2,$3,$4,$5,$6,$7) as ok", [...scope, candidate]);
+      });
+      discard = false;
+      return result;
+    } finally {
+      db.release(discard);
+    }
+  };
+}
+
+/** Owner-side operations. There is no default connection, public handler or service-role RPC.
  * The bank and reservation read adapters must use the same primary as the connection. The
  * family, bank and authority locks stay held while those reads and the immutable object read run.
  */
 export function firstBookOperations(deps: Preparation & {
   withConnection(run: (db: FirstBookConnection) => Promise<boolean>): Promise<boolean>;
 }) {
-  const transaction = (run: (db: FirstBookConnection) => Promise<boolean>) => deps.withConnection(async db => {
-    await db.query("begin isolation level read committed");
-    try {
-      await db.query("set local lock_timeout = '5s'; set local statement_timeout = '15s'; set local idle_in_transaction_session_timeout = '15s'");
-      const done = await run(db);
-      await db.query(done ? "commit" : "rollback");
-      return done;
-    } catch (error) {
-      await db.query("rollback").catch(() => {});
-      throw error;
-    }
-  });
+  const transaction = (run: (db: FirstBookConnection) => Promise<boolean>) =>
+    deps.withConnection(db => firstBookTransaction(db, run));
 
-  async function bind(keys: ApprovedBookKeys, grantRef: string, saved?: SavedFirstBook): Promise<boolean> {
+  async function bind(keys: ApprovedBookKeys, grantRef: string): Promise<boolean> {
     if (!isUuid(keys.childId) || !REQUEST_KEY.test(keys.requestKey) || !keys.approvalId.trim() || !grantRef.trim()) return false;
     const actor = await verifiedActor();
     if (!actor) return false;
@@ -112,35 +183,12 @@ export function firstBookOperations(deps: Preparation & {
         })) return false;
       const candidate = await prepareFirstBookIssueBinding({ ...deps, records: storedFirstBookAuthority(db, d.release) }, keys);
       if (!candidate) return false;
-      if (saved) {
-        const inputPath = `${candidate.parent_id}/${candidate.workbook_id}/${candidate.input_hash}.json`;
-        if (candidate.parent_id !== saved.parentId || candidate.workbook_id !== saved.workbookId
-          || candidate.input_hash !== saved.inputHash || candidate.input_digest !== saved.inputDigest
-          || inputPath !== saved.inputPath || !sameApproval(candidate.approval, saved.approval)) return false;
-        // The child lock also serializes the missing-head case. An existing head is only
-        // acknowledged for the same exact binding and grant, without attempting another insert.
-        const { rows: [head] } = await db.query<{ ok: boolean }>(`
-          select case when a.id is not null
-            and h is not distinct from jsonb_populate_record(null::workbook_ops.first_book_issue_authority, $1)
-          then workbook_ops.current_first_book_authority(a, jsonb_build_object(
-            'bankSnapshotId', a.allocation->>'snapshotId', 'bankSnapshotHash', a.allocation->>'snapshotHash'
-          )) and workbook_ops.lock_v2_allocation(a.id) is null
-          else false end as ok
-          from workbook_ops.first_book_issue_authority h
-          left join public.workbook_v2_allocations a on a.child_id = h.child_id and a.parent_id = h.parent_id
-            and a.request_key = h.request_key and a.workbook_id = h.workbook_id and a.input_hash = h.input_hash
-          where h.child_id = $2 and h.request_key = $3`, [
-          { ...candidate, binding_actor: actor, binding_grant_id: grantRef }, keys.childId, keys.requestKey,
-        ]);
-        if (head) return head.ok === true;
-      }
       return yes(db, "select workbook_ops.bind_first_book_issue($1,$2,$3) as ok", [candidate, actor, grantRef]);
     });
   }
 
   return {
-    bind: (keys: ApprovedBookKeys, grantRef: string) => bind(keys, grantRef),
-    forPublish: (grantRef: string): FirstBookBinding => (keys, saved) => bind(keys, grantRef, saved),
+    bind,
     /** Withdraw or supersede a grant. A successor to a withdrawn decision uses a fresh request. */
     async revoke(targetRef: string, grantRef: string): Promise<boolean> {
       if (!targetRef.trim() || !grantRef.trim()) return false;
