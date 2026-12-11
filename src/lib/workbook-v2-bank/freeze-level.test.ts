@@ -853,6 +853,26 @@ runFreezeContract("memory", () => { const store = memoryBankStore(); return { st
 runFreezeContract("Supabase (fake PostgREST)", () => { const fake = fakeBankSupabase(); return { store: supabaseBankStore(fake.db), tables: fake.memory.tables, calls: fake.calls }; });
 
 describe("snapshot reads past the PostgREST row cap", () => {
+  it("keeps snapshots in request order across an item page and a second ID batch", async () => {
+    const fake = fakeBankSupabase();
+    const draft = withExtraQuestions(fullLevelDraft(freshTag(), { topics: 1 }), 70);
+    const imported = await importDraft(draft, fake.memory);
+    if (!imported.ok) throw new Error(imported.problems.join("\n"));
+    await approveAll(fake.memory, levelOf(draft));
+    const rows = await fake.memory.readLevel(levelOf(draft));
+    const ids: string[] = [];
+    for (let version = 1; version <= 17; version++) {
+      const written = await fake.memory.writeSnapshot(writeOf(rows, version));
+      if (!written.ok) throw new Error(written.problem);
+      ids.push(written.snapshotId);
+    }
+    ids.reverse();
+    const group = await readSnapshotGroup(supabaseBankStore(fake.db), ids);
+    expect(fake.calls.filter(call => call === "GET /rest/v1/bank_snapshot_items?0")).toHaveLength(2);
+    expect(fake.calls).toContain("GET /rest/v1/bank_snapshot_items?1000");
+    expect(group).toEqual(await Promise.all(ids.map(id => readSnapshot(fake.memory, id))));
+  });
+
   it("reads a snapshot of more than 1,000 items whole and for one book, with a question from the second page", async () => {
     const fake = fakeBankSupabase();
     const store = supabaseBankStore(fake.db);
