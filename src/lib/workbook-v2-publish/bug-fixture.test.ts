@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -62,7 +62,7 @@ describe("a bug fixture", () => {
   it("is written for an invented book, as one file that reproduces the failure", async () => {
     const { fixtures } = places();
     const { file, actual } = await createBugFixture(request(fixtures), fakeRenderer());
-    expect(file).toBe(join(fixtures, "missing-page-number.json"));
+    expect(file).toBe(join(realpathSync(fixtures), "missing-page-number.json"));
     expect(actual).toBe("page 1 does not print \"Page Nine\"");
     const fixture = readBugFixture(JSON.parse(readFileSync(file, "utf8")));
     if (typeof fixture === "string") throw new Error(fixture);
