@@ -15,7 +15,8 @@ const unavailable = () => v2Json({ error: "store_failed", message: "The test can
 const notFound = () => v2Json({ error: "not_found", message: "No test was found." }, 404);
 
 export async function startAttemptRoute(request: Request, gate: V2Gate, deps: V2Deps): Promise<Response> {
-  if (assessmentStartsPaused() || !(await gate()).open) return v2Closed();
+  if (!(await gate()).open) return v2Closed();
+  if (assessmentStartsPaused()) return v2Json({ error: "signup_paused" }, 409);
   const body = await readJsonBody(request);
   if (!body.ok) return v2Error(body);
   const start = parseStartBody(body.value);

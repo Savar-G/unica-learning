@@ -244,15 +244,25 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
   it("blocks a new guest start while the existing token resumes and submits", async () => {
     const { attemptId, token, question } = await start();
     const gate = () => assessmentV2Access(process.env, { signedIn: async () => null, db: null });
-    const routeDeps = () => deps(token);
+    const routeDeps = vi.fn(() => deps(token));
     const request = (body: unknown, bearer = token) => new Request(ORIGIN, {
       method: "POST", headers: { authorization: `Bearer ${bearer}` }, body: JSON.stringify(body),
     });
     vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
     vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00Z");
     const before = dump();
-    expect((await startAttemptRoute(request({ grade: 3 }), gate, routeDeps)).status).toBe(404);
-    expect((await startAttemptRoute(request({ grade: 3, attemptId }), gate, routeDeps)).status).toBe(404);
+    for (const body of [{ grade: 3 }, { grade: 3, attemptId }]) {
+      const paused = await startAttemptRoute(request(body), gate, routeDeps);
+      expect(paused.status).toBe(409);
+      expect(paused.headers.get("cache-control")).toBe("no-store");
+      expect(await paused.json()).toEqual({ error: "signup_paused" });
+    }
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "off");
+    const closed = await startAttemptRoute(request({ grade: 3 }), gate, routeDeps);
+    expect(closed.status).toBe(404);
+    expect(await closed.json()).toEqual({ error: "not_found" });
+    expect(routeDeps).not.toHaveBeenCalled();
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
     expect(await resumePageState(new URLSearchParams({ attempt: attemptId, token: generateAttemptToken() }), gate, routeDeps)).toEqual({ kind: "missing" });
     expect(dump()).toBe(before);
     expect(await resumePageState(new URLSearchParams({ attempt: attemptId, token }), gate, routeDeps)).toMatchObject({ kind: "test", attemptId, token });

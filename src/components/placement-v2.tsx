@@ -170,8 +170,11 @@ export function PlacementTestV2(props: PlacementTestProps) {
     setError(null);
     const started = await startAttempt(grade);
     setBusy(false);
-    if (!started.ok && started.error === "grade_not_open") return setStage({ name: "waitlist", grade });
-    if (!started.ok) return setError(START_FAILED);
+    if (!started.ok) {
+      if (started.error === "grade_not_open") return setStage({ name: "waitlist", grade });
+      if (started.status === 409 && started.error === "signup_paused") return setError("New math tests are paused for now.");
+      return setError(START_FAILED);
+    }
     const { token, ...view } = started.body;
     const ref = { attemptId: view.attemptId, token };
     saveLocalChildName(ref.attemptId, typedName, browserStorage("localStorage"));
