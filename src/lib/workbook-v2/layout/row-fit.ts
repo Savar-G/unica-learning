@@ -133,7 +133,11 @@ function measureRows(page: PageModel, printed: ReadonlyMap<Region, Span[]>): Mea
   });
 }
 
-function rowPlan(page: PageModel, printed: ReadonlyMap<Region, Span[]>): { rows: MeasuredRow[]; tops: number[] } | { problem: string } {
+function rowPlan(
+  page: PageModel,
+  printed: ReadonlyMap<Region, Span[]>,
+  checking = false,
+): { rows: MeasuredRow[]; tops: number[]; exampleRowTop?: number } | { problem: string } {
   if (page.regions.some((r) => r.role === "carry")) return { problem: "balanced rows need a template without separate carry guides" };
   const rows = measureRows(page, printed);
   const instruction = page.regions.find((r) => r.role === "instruction");
@@ -142,12 +146,15 @@ function rowPlan(page: PageModel, printed: ReadonlyMap<Region, Span[]>): { rows:
     return { problem: "the instruction or a question row could not be measured" };
   }
   if (rows.length === 0) return { problem: "there is no question row to fit" };
-  const first = page.regions.some((r) => r.role === "example")
-    ? rows[0].bounds.top
-    : extent(measured).bottom + ROW_FIT.headerGap;
+  let exampleRowTop: number | undefined;
+  if (page.regions.some((region) => region.role === "example")) {
+    exampleRowTop = page.measuredExampleRowTop ?? (checking ? undefined : rows[0].bounds.top);
+    if (exampleRowTop === undefined) return { problem: "the first row below the worked example was not measured before fitting" };
+  }
+  const first = exampleRowTop ?? extent(measured).bottom + ROW_FIT.headerGap;
   const mixed = rows.some((r) => r.bracketDepth !== null) && rows.some((r) => r.bracketDepth === null);
   const target = rowTargets(rows.map((row) => row.bounds), first, ROW_FIT.bottom, mixed ? ROW_FIT.mixedBracketGap : ROW_FIT.minimumGap);
-  return "problem" in target ? target : { rows, tops: target.tops };
+  return "problem" in target ? target : { rows, tops: target.tops, exampleRowTop };
 }
 
 /** Fit only the authored sides that opt in. The same measured placements feed checks and marking. */
@@ -163,7 +170,11 @@ export async function fitDrawnRows(renderer: Renderer, pages: readonly PageModel
     if ("problem" in plan) throw new RenderError(`Page ${page.page}: ${plan.problem}.`);
     const moved = plan.rows.flatMap((row, i) => moveRow(row.groups, plan.tops[i] - row.bounds.top).flat());
     const byId = new Map(moved.map((region) => [region.id, region]));
-    return [page, { ...page, regions: page.regions.map((region) => byId.get(region.id) ?? region) }];
+    return [page, {
+      ...page,
+      ...(plan.exampleRowTop === undefined ? {} : { measuredExampleRowTop: plan.exampleRowTop }),
+      regions: page.regions.map((region) => byId.get(region.id) ?? region),
+    }];
   }));
   return pages.map((page) => replacement.get(page) ?? page);
 }
@@ -174,7 +185,7 @@ export function drawnRowProblems(pages: readonly PageModel[], placed: PlacedText
   if (!fitted.length) return [];
   const printed = paintedRegions(placed);
   return fitted.flatMap((page) => {
-    const plan = rowPlan(page, printed);
+    const plan = rowPlan(page, printed, true);
     if ("problem" in plan) return [{ page, problem: plan.problem }];
     const missed = plan.rows.findIndex((row, i) => Math.abs(row.bounds.top - plan.tops[i]) > ROW_FIT.measuredTolerance);
     return missed < 0 ? [] : [{ page, problem: `row ${missed + 1} misses its measured vertical placement` }];

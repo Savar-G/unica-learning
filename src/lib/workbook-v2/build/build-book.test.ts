@@ -28,7 +28,7 @@ import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
 import { shortFactsInput, stackOf } from "../testing/sample";
 import type { StoryQuestion } from "../shapes/story";
 import { skipTypstTests, testAssets } from "../testing/typst";
-import { drawnRowProblems, ROW_FIT, rowTargets } from "../layout/row-fit";
+import { drawnRowProblems, fitDrawnRows, ROW_FIT, rowTargets } from "../layout/row-fit";
 import { placeTexts } from "../checks/texts";
 import { STACK_DIGIT_PITCH } from "../type-roles";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BuiltBook } from "./build-book";
@@ -1358,6 +1358,29 @@ describe("balanced print rows", () => {
     expect(rowTargets(rows, 90, 250, 23)).toEqual({ problem: "the rows leave 12.50 points between them and need at least 23.00" });
     expect(rowTargets([bounds(20)], 90, 112, 23)).toEqual({ problem: "the row does not fit above the footer" });
   });
+  it.skipIf(skipTypstTests())("rejects a moved single row beneath a worked example", async () => {
+    const input = shortFactsInput("example-facts-2x7", 1);
+    const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" } }[] };
+    snapshot.sheets[0].front.rowFit = "balanced";
+    const planned = planBook(input);
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const engine = await openRenderer(testAssets());
+    const [front] = await fitDrawnRows(engine, [planned.pages[0]]);
+    expect(front.regions.some((region) => region.role === "example")).toBe(true);
+    expect(front.regions.filter((region) => region.role === "slot")).toHaveLength(1);
+    const problems = async (page: PageModel) => {
+      const report = await engine.report([page]);
+      return drawnRowProblems([page], placeTexts([page], report.texts)).map((finding) => finding.problem);
+    };
+    expect(await problems(front)).toEqual([]);
+
+    const move = <R extends { y: number }>(rect: R) => ({ ...rect, y: rect.y + 2 * ROW_FIT.measuredTolerance });
+    const shifted = { ...front, regions: front.regions.map((region) => region.item
+      ? { ...region, rect: move(region.rect), ink: region.ink.map((ink) => ({ ...ink, rect: move(ink.rect) })) }
+      : region) };
+    expect(await problems(shifted)).toEqual(["row 1 misses its measured vertical placement"]);
+  });
+
   it.skipIf(skipTypstTests())("fits a drawn sheet and rejects a moved middle row", async () => {
     const input = shortFactsInput("facts-2x8", 8);
     const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" } }[] };
@@ -1366,7 +1389,7 @@ describe("balanced print rows", () => {
     snapshot.sheets[0].front.rowFit = "balanced";
     const result = await buildBook(input, engine, PART_OF_BOOK);
     expect(result.status === "built" ? [] : result.problems).toEqual([]);
-    expect(baseline.status === "built" ? [] : baseline.problems).toEqual([]);
+    expect(baseline.status, baseline.status === "failed" ? baseline.problems.join("\n") : undefined).toBe("built");
     if (baseline.status !== "built" || result.status !== "built") return;
     const [front, back] = result.pages.map((p) => p.model);
     expect(back).toEqual(baseline.pages[1].model);
