@@ -145,8 +145,12 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   const offer = purchase.kind === "waitlist" && planning?.enrolment !== "none" ? { kind: "none", reason: "report-only" } as const : purchase;
   const regionKnown = purchaseCurrency(child) !== null;
   let redesigned: ReportCardView | undefined;
-  // A planning read that failed leaves no enrolment to go on: the card step keeps the earlier report.
-  if (card && regionKnown && planning && planning.enrolment !== null && !unresolvedFloor) {
+  // A title from the assessment snapshot can name the measured topic. A floor without a live start or a retained
+  // plan cannot promise that topic for Workbook 1.
+  const fallbackFloor = floor && workbook && workbook.total === null && !workbook.stillStarts && !planning?.plan;
+  const cardPlanning = planning?.enrolment == null || (planning.enrolment === "none" && (unresolvedFloor || fallbackFloor))
+    ? undefined : planning;
+  if (card && regionKnown) {
     try {
       const findingsSnapshots = titledSnapshotIds(attempt.result, pins, true).filter((id) => !baselineSnapshots.includes(id));
       const [read, findingsTitles] = await Promise.all([
@@ -156,12 +160,13 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
       if (!read.ok) throw new Error("The report's pinned questions could not be read.");
       redesigned = reportCardView({
         attempt: { ...reportInput, topicTitles: { ...topicTitles, ...findingsTitles } },
-        planning, questions: reportQuestions(read, answers), childName: view.childName,
+        planning: cardPlanning,
+        questions: reportQuestions(read, answers), childName: view.childName,
         regionLabel: view.regionLabel, dateLabel: view.dateLabel, schoolGrade: reportInput.schoolGrade,
         subdivision: child.subdivision, dashboardHref: childSwitchPath(attempt.childId),
-        startPlanHref: opensCardPage(purchase)
+        startPlanHref: cardPlanning && opensCardPage(offer)
           ? reportReturnPath(attempt.id, { src: card.src, step: "plan" }) : null,
-        callHref: safeBookingUrl(BOOKING_URL),
+        callHref: cardPlanning ? safeBookingUrl(BOOKING_URL) : "",
         onMissingTopic: () => monitorProduct("report_text_missing"),
       }) ?? undefined;
     } catch {

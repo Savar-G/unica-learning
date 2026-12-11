@@ -4,11 +4,12 @@
 // nothing here: every family stays on the v1 test, and test families and admins reach v2 only at its own pages
 // (/start/test, /start/resume) and routes. With `on`, these still stay on v1: a v1 test already open for the child (it
 // finishes on the v1 engine), the 30-day wait after a completed v1 test, a child outside Grades 3 to 12, and anyone the
-// v2 gate closes (access-server.ts: during a signup pause, a guest or a family created after the cutoff). Old v1
+// v2 gate closes. The signup pause blocks new starts on both engines. Old v1
 // reports (/account/report/<id>) are never routed here. Whatever the switch, "Start test" first sends the parent to the
 // child's own v2 attempt (account-state.ts): the open one, or the report of a test completed in the last 30 days, so it
 // never opens a second attempt. The v1 start request refuses a new v1 test while v2 is the child's test (newV1Refused).
 import type { StartState } from "@/lib/assessment";
+import { assessmentStartsPaused } from "@/lib/signup-pause-server";
 import type { AssessmentV2Access } from "./access-server";
 import { hasOpenV2, withV2Attempts, type V2ChildAttempt } from "./account-state";
 import { startParentAttemptV2, type ParentStartV2Deps } from "./parent-start";
@@ -28,7 +29,7 @@ export async function publicStartTarget(
   query: Readonly<Record<string, string | string[] | undefined>>,
   gate: () => Promise<AssessmentV2Access>,
 ): Promise<string | null> {
-  if (assessmentV2Mode(env) !== "on") return null;
+  if (assessmentStartsPaused(env) || assessmentV2Mode(env) !== "on") return null;
   if (!(await gate()).open) return null;
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
@@ -36,14 +37,6 @@ export async function publicStartTarget(
   }
   const qs = search.toString();
   return qs ? `${V2_START_PATH}?${qs}` : V2_START_PATH;
-}
-
-/**
- * Where /start/test and /start/resume send a visitor the v2 gate closes: with `on`, a signup pause (not the switch)
- * closed it, so the visitor goes to /start, which shows the pause, instead of a 404. Null keeps the 404.
- */
-export function pausedV2Redirect(env: Env, access: AssessmentV2Access): string | null {
-  return !access.open && access.paused && assessmentV2Mode(env) === "on" ? "/start" : null;
 }
 
 /** A v1 start state that would open a new v1 test: a first test, a retake, or "Start again" after one ran out of time. */
@@ -96,6 +89,7 @@ export async function parentTestTarget(input: ParentTestInput): Promise<string |
   // Without a readable v1 state, only a v2 route that writes nothing (a resume, a report) is taken here.
   const merged = withV2Attempts(v1State ?? { kind: "start", retake: false }, attempts, input.childId, now, { resumable });
   if (merged?.route) return merged.route.path;
+  if (assessmentStartsPaused(input.env) && (!v1State || opensNewTest(merged?.state ?? v1State))) return "/account";
 
   if (!cutOver) return null;
   if (v1State && !opensNewTest(merged?.state ?? v1State)) return null;
@@ -121,8 +115,8 @@ export interface NewV1Input {
 /**
  * Whether the v1 start request must refuse a brand-new v1 test (UNI-333): a v1 intro tab opened before the cut-over (or
  * a test family's v1 tab beside an open v2 attempt) must not open a v1 test once v2 is the child's test. Asked only for
- * a new test: resuming or finishing an open v1 test is never refused. Never for a child outside Grades 3 to 12, nor when
- * the v2 gate is closed (a family created after a signup pause's cutoff stays on v1). With `on`, every other new v1
+ * a new test: resuming or finishing an open v1 test is never refused. The separate pause applies to every grade.
+ * This cut-over check only applies in Grades 3 to 12 while the v2 gate is open. With `on`, every other new v1
  * test is refused; otherwise only one beside an open v2 attempt. A failed read throws, so the start fails closed.
  */
 export async function newV1Refused(input: NewV1Input): Promise<boolean> {

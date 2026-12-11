@@ -58,6 +58,7 @@ const WEAK = "password123";
 
 interface World {
   createdAt?: string;
+  attemptStartedAt?: string;
   pauseReadDown?: boolean;
   /** A parent row already exists for this user. */
   existing?: boolean;
@@ -173,7 +174,7 @@ function supabase(world: World) {
       return json([{
         id: ATTEMPT, access_token_hash: hashAttemptToken(ATTEMPT_TOKEN), status: "completed", grade: 4,
         seed: 1, rules_version: "r1", rules: {}, ladder_versions: [],
-        started_at: new Date().toISOString(), resume_until: new Date().toISOString(), parent_id: null, child_id: null,
+        started_at: world.attemptStartedAt ?? new Date().toISOString(), resume_until: new Date().toISOString(), parent_id: null, child_id: null,
       }]);
     }
     if (url.pathname === "/rest/v1/rpc/assessment_v2_save_report") {
@@ -814,9 +815,18 @@ describe("finishing during the signup pause", () => {
     expect(afterResponse).toEqual([]);
   });
 
-  it("blocks a verified account from creating a first family via the v2 report claim", async () => {
+  it("lets a verified parent save a guest test begun before the signup pause", async () => {
     vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
-    supabase({});
+    supabase({ attemptStartedAt: "2026-12-07T19:59:59.999Z" });
+    expect((await claimReport({ firstName: "Sam" })).status).toBe(200);
+    expect(familyMade).toBe(true);
+    expect(paths()).toContain("POST /rest/v1/rpc/assessment_v2_save_report");
+    expect(paths()).not.toContain("POST /rest/v1/rpc/create_family");
+  });
+
+  it("blocks an unclaimed guest test at the cutoff from bypassing account-first signup", async () => {
+    vi.stubEnv("SIGNUP_PAUSE_FROM", cutoff);
+    supabase({ attemptStartedAt: cutoff });
     expect((await claimReport({ firstName: "Sam" })).status).toBe(404);
     expect(calls.some((call) => call.method === "POST")).toBe(false);
   });

@@ -1,8 +1,9 @@
 // A bank snapshot: the frozen content of one level, as a file. `validateSnapshot` is the only way to get one, so every
 // other module can trust its ids, references, limits and item counts.
-import { DIVISION_REVIEW, CONTENT_WIDTH, PRINT_RULES, type Side } from "../contract";
+import { DIVISION_REVIEW, CONTENT_WIDTH, MIXED_REWRITE_TEMPLATE, PRINT_RULES, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
+import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { oversizedEquationAnswer } from "../layout/template-needs";
 import { fitProblem, noteRoom, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
@@ -34,7 +35,7 @@ export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
 /** `method` is the caption of the worked example of a side whose template has one: it says the method in one line. */
 export interface ExampleSource { sheetId: string; side: Side }
-export interface SnapshotSide { exampleSource?: ExampleSource; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; note?: SnapshotNote; method?: string }
+export interface SnapshotSide { exampleSource?: ExampleSource; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; note?: SnapshotNote; method?: string }
 /**
  * `buildsOn` names up to two topics earlier in the ladder that the topic builds on, by their codes ("3-4", "2-18"). The
  * bank freeze checks where they point (src/lib/workbook-v2-bank/ladder.ts); this file reads only their form. `test`
@@ -146,12 +147,19 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
   const places = template.sides[side].places;
   if (template.id === DIVISION_REVIEW.template && asked % 2 !== 0) r.problem(place, "long-division review questions must come in pairs");
   if (asked > places.length) r.problem(place, `${asked} questions do not fit the template "${template.id}", which has ${places.length} places`);
-  if (isDivisionReviewTemplate(template.id) && template.id !== DIVISION_CONTINUATIONS.brackets && asked < places.length) {
+  const divisionReview = isDivisionReviewTemplate(template.id);
+  if (divisionReview && template.id !== DIVISION_CONTINUATIONS.brackets && asked < places.length) {
     r.problem(place, `the template "${template.id}" requires all ${places.length} places`);
+  }
+  const mixed = template.id === MIXED_REWRITE_TEMPLATE;
+  if (mixed && (rows.length !== MIXED_REWRITE_ROWS.length || MIXED_REWRITE_ROWS.some(({ shape, count }, i) =>
+    rows[i].shape.id !== shape || rows[i].items !== count))) {
+    r.problem(place, "the mixed rewrite template needs two LCM questions followed by six paired rewrites");
+    return;
   }
   let start = 0;
   for (const row of rows) {
-    const rowPlaces = isDivisionReviewTemplate(template.id) ? places.slice(start, start + row.items) : undefined;
+    const rowPlaces = mixed || divisionReview ? places.slice(start, start + row.items) : undefined;
     start += row.items;
     const at = `${place}, row "${row.id}"`;
     if (!supportsGraphTemplate(template, row.shape.id)) {
@@ -189,13 +197,16 @@ function readExampleSource(r: FieldReader, place: string, raw: unknown): Example
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
   const { templates, stories } = libraries;
   const place = `${sheet}, ${side} side`;
-  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "note", "method", "exampleSource"]);
+  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "rowFit", "note", "method", "exampleSource"]);
   if (!fields) return null;
   const exampleSource = Object.hasOwn(fields, "exampleSource") ? readExampleSource(r, place, fields.exampleSource) : undefined;
   const note = Object.hasOwn(fields, "note") ? readNote(r, `${place}, note`, fields.note) : undefined;
   const method = Object.hasOwn(fields, "method") ? r.text(place, fields, "method", MAX_METHOD_CHARACTERS) : undefined;
   const rowOrder = fields.rowOrder === "authored" ? "authored" : undefined;
   if (Object.hasOwn(fields, "rowOrder") && !rowOrder) r.problem(place, 'rowOrder must be "authored"');
+  const rowFit = fields.rowFit === "balanced" ? "balanced" : undefined;
+  if (Object.hasOwn(fields, "rowFit") && !rowFit) r.problem(place, 'rowFit must be "balanced"');
+  if (rowFit && note) r.problem(place, "balanced rows cannot move the panel of a note");
   const template = typeof fields.template === "string" ? templates.get(fields.template) : undefined;
   const maxInstruction = template && isDivisionReviewTemplate(template.id) ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
   const instruction = r.text(place, fields, "instruction", maxInstruction);
@@ -210,7 +221,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   // A worked pair takes the room under the words, so they keep to one line of the panel of this template.
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
-    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(rowOrder && { rowOrder }), ...(note && { note }), ...(method && { method }) }
+    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(note && { note }), ...(method && { method }) }
     : null;
 }
 

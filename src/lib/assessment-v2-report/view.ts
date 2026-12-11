@@ -10,6 +10,9 @@ import { ladderPosition, levelLabel } from "@/lib/workbook-v2-bank/level-names";
 /** The question limit of the default placement rules (DEFAULT_PLACEMENT_RULES.safetyNetQuestions). */
 export const DEFAULT_QUESTION_LIMIT = 40;
 
+export const earlySignLimitNote = (limit = DEFAULT_QUESTION_LIMIT) =>
+  `The test reached its ${limit}-question limit before it checked every topic.`;
+
 export interface V2ReportInput {
   attemptId: string;
   /** The child's first name; missing, empty or only spaces is no name. */
@@ -277,7 +280,7 @@ export function v2ReportView(
     workingLevelLabel: level,
     startTopicLabel: retainedFloor || (floorCopy && result.status === "early-sign") ? null : topic,
     earlySignNote: placed && result.status === "early-sign"
-      ? `The test reached its ${limit}-question limit before it checked every topic.`
+      ? earlySignLimitNote(limit)
         + (retainedFloor ? "" : ` This starting point is a safe early sign, and it will become clearer as ${who} works through the first pages.`)
       : null,
     whereText: retainedFloor ? retainedFloor.workbookStart

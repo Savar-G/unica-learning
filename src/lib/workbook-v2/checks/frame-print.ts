@@ -4,6 +4,7 @@
 // from a template. The words are for the rules of the page.
 import { CAPTURE_KINDS, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, TIME_FIELD, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
+import { dayTitleSplits, WRAPPED_DAY_TITLE } from "../layout/page-frame";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { faceTokens, type Area } from "./face-print";
 import { roleTextWidth } from "../layout/text-width";
@@ -55,20 +56,29 @@ const onBaseline = (x: number, baseline: number, w: number, h: number, size: num
  */
 function headingWanted(page: PageModel, region: Region, left: number, timeLog: boolean): Wanted {
   const end = timeLog ? TIME_FIELD.rect.x - GAP : left + CONTENT_WIDTH;
-  const title = divisionReviewHeading(page.template, timeLog, page.topicTitle);
-  const rect = { x: left, y: HEADING.top, w: end - left, h: HEADING.h + title.extra };
+  const divisionTitle = divisionReviewHeading(page.template, timeLog, page.topicTitle);
+  const rect = { x: left, y: HEADING.top, w: end - left, h: HEADING.h + divisionTitle.extra };
   const codeSize = TYPE_ROLES[ROLE.unitCode].size;
   const code = region.ink.find((i) => i.kind === "text" && i.role === ROLE.unitCode);
   const codeWidth = [...(code?.kind === "text" ? code.text : page.topicCode)].length * 0.6 * codeSize;
   const titleLeft = left + Math.max(HEADING.title.from, codeWidth + HEADING.title.gap);
+  const width = end - titleLeft;
+  const printed = region.ink.slice(1).map(ink => ink.kind === "text" ? ink.text : null);
+  const lines = timeLog && !isDivisionReviewTemplate(page.template) && printed.length === 2
+    ? dayTitleSplits(page.topicTitle).find(([a, b]) => a === printed[0] && b === printed[1])
+    : null;
+  const { top, line } = WRAPPED_DAY_TITLE;
+  const style = { role: ROLE.heading, align: "left" } as const;
+  const title = lines
+    ? lines.map((text, i) => ({ rect: { x: titleLeft, y: top + i * line, w: width, h: line }, style, text }))
+    : divisionTitle.lines.map((text, i) => ({
+      rect: onBaseline(titleLeft, HEADING.baseline + i * divisionTitle.pitch, width, HEADING.text, TYPE_ROLES[ROLE.heading].size), style, text,
+    }));
   return {
-    name: "the heading", rect,
+    name: "the heading", rect: lines ? { ...rect, y: top, h: 2 * line } : rect,
     prints: [
       { rect: onBaseline(left, HEADING.baseline, codeWidth + 1, HEADING.text, codeSize), style: { role: ROLE.unitCode, align: "left" }, text: page.topicCode },
-      ...title.lines.map((text, i): Print => ({
-        rect: onBaseline(titleLeft, HEADING.baseline + i * title.pitch, end - titleLeft, HEADING.text, TYPE_ROLES[ROLE.heading].size),
-        style: { role: ROLE.heading, align: "left" }, text,
-      })),
+      ...title,
     ],
   };
 }

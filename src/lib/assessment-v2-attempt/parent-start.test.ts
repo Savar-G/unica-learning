@@ -162,12 +162,20 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
   it("lets the parent finish the test with the session alone, while another parent gets 404", async () => {
     const childId = family.addChild(parent, 4);
     const other = randomUUID();
-    const gateFor = (who: string) => async () => ({ open: true, parentId: who });
+    const gateFor = (who: string) => () => assessmentV2Access({ ...process.env, ASSESSMENT_V2_ENABLED: "on" }, { signedIn: async () => who });
     const post = (body: unknown) => new Request("https://x.invalid/", { method: "POST", body: JSON.stringify(body) });
     const startResponse = await parentStartRoute(post({ childId }), async () => parent, async () => ({ open: true, parentId: parent }), deps);
     expect(startResponse.status).toBe(201);
     const started = await startResponse.json();
     expect(JSON.stringify(started)).not.toMatch(/token/i);
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00Z");
+    const open = await parentStartRoute(post({ childId }), async () => parent, gateFor(parent), deps);
+    expect(open.status).toBe(200);
+    expect(await open.json()).toMatchObject({ attemptId: started.attemptId, resumed: true });
+    const freshChild = family.addChild(parent, 4);
+    expect((await parentStartRoute(post({ childId: freshChild, attemptId: started.attemptId }), async () => parent, gateFor(parent), deps)).status).toBe(404);
+    expect((await parentStartRoute(post({ childId }), async () => other, gateFor(other), deps)).status).toBe(404);
+    expect(family.attemptIds()).toEqual([started.attemptId]);
     const id: string = started.attemptId;
     const ladder = await pinned(id);
     const noHeaders = new Request("https://x.invalid/");
@@ -301,6 +309,10 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     const first = await start(childId);
     if (!first.ok) throw new Error(first.message);
     clock += 25 * HOUR;
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00Z");
+    expect(await start(childId)).toMatchObject({ ok: false, code: "not_found" });
+    expect(family.attemptIds()).toEqual([first.attemptId]);
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "");
     const fresh = await start(childId);
     if (!fresh.ok) throw new Error(fresh.message);
     expect(fresh).toMatchObject({ resumed: false, status: "in_progress", answeredCount: 0, resumeUntil: new Date(clock + 24 * HOUR).toISOString() });

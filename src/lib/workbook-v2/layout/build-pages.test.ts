@@ -36,6 +36,29 @@ const one = (page: PageModel, role: RegionRole): Region => {
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
 describe("the two pages of a sheet", () => {
+  it("wraps an overwide day-start title without moving the Time field, instruction or questions", () => {
+    const loaded = validateSnapshot(carrySnapshot);
+    if (!loaded.ok) throw new Error(loaded.problems.join("\n"));
+    const request = carryRequest.sheets[0];
+    const sheet = loaded.snapshot.sheets.get(request.sheetId)!;
+    const items = sheetItems(sheet, carryRequest.childId, request.attempt);
+    const input = { sheet, items, attempt: request.attempt, qr: request.qr, levelName: "3", startsDay: true };
+    const baseline = buildPages([input]);
+    const topic = { ...sheet.topic, title: "Multiplication strategies with regrouping" };
+    const result = buildPages([{ ...input, sheet: { ...sheet, topic } }]);
+    expect(result.ok && baseline.ok).toBe(true);
+    if (!result.ok || !baseline.ok) return;
+    const [front, back] = result.pages;
+    const heading = one(front, "heading");
+    const titleLines = texts(heading).slice(1);
+    expect(titleLines).toHaveLength(2);
+    expect(titleLines.join(" ")).toBe(topic.title);
+    expect(texts(one(back, "heading"))).toEqual([topic.code, topic.title]);
+    expect(front.captures).toEqual(baseline.pages[0].captures);
+    expect(front.regions.filter((r) => r.role !== "heading")).toEqual(baseline.pages[0].regions.filter((r) => r.role !== "heading"));
+    expect(checkPage(front, items.filter((i) => i.side === "front"))).toEqual([]);
+  });
+
   it("print the unit code and the title, the instruction and the page number", () => {
     const [front, back] = pages();
     expect(texts(one(front, "heading"))).toEqual(["3-20", "Multiplying 2 digits by 1 digit"]);
@@ -833,8 +856,8 @@ describe("the place of the time log", () => {
   const overlap = (a: Rect, b: Rect) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.01 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.01;
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
-    // The 11 Level 3 example sheets and 27 open variants have their own frames too.
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 43);
+    // Examples, open variants, division reviews, compact equations and rewrites have their own frames.
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 5 + 3 + 4);
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;

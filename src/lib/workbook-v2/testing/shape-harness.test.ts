@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import type { Answer, Face, Step } from "../contract";
+import { isBookMathLine, type Answer, type Face, type Step } from "../contract";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import * as layout from "../layout/build-pages";
 import { columns2x4, TEMPLATES, type PageTemplate } from "../layout/templates";
@@ -93,6 +93,8 @@ const first = columns2x4;
 const short: PageTemplate = { ...first, sides: { front: { ...first.sides.front, places: first.sides.front.places.slice(0, 4) }, back: { ...first.sides.back, places: first.sides.back.places.slice(0, 4) } } };
 const narrow: PageTemplate = { ...first, id: "narrow", holds: { "digit places": 2 } };
 const withNarrow = { templates: new Map([first, narrow].map((t) => [t.id, t])) };
+// Keep the corrupt-list fixture's seeded book on the stock layouts.
+const LIST_FIXTURE_LAYOUTS = new Map([...TEMPLATES].filter(([id]) => !isBookMathLine(id)));
 const DIVISION = new Map(["facts-2x10", "brackets-2x6"].flatMap((id) => [...TEMPLATES.entries()].filter(([name]) => name === id)));
 /** Rows with the larger number first, for a shape and a reader that take both orders. */
 const largeFirst = (rows: Rows): Rows => (rows.length === 2 && /^\d$/.test(rows[0]) && /^\+[1-9]\d$/.test(rows[1]) ? [rows[1].slice(1), `+${rows[0]}`] : rows);
@@ -296,7 +298,8 @@ const REFUSED: readonly Refused[] = [
     ["a question too few", (l) => ((l.tables.length > 5 ? factMul.list?.(l).slice(1) : factMul.list?.(l)) ?? []), /the list of .* has 120 questions, 120 of them different, and the limits allow 121/],
     ["a question twice in the place of another", (l) => { const all = factMul.list?.(l) ?? []; return all.length > 100 ? [...all.slice(1), all[1]] : all; }, /has 121 questions, 120 of them different/],
     ["a question outside the limits in the place of another", (l) => { const all = factMul.list?.(l) ?? []; return l.second.min > 1 ? [{ a: all[0].a, b: 0 }, ...all.slice(1)] : all; }, /has \["\d+×0=□"\], which is outside the limits/],
-  ] as [string, (l: FactLimits) => FactQuestion[], RegExp][]).map(([fault, list, message]): Refused => ["list", `a list with ${fault}`, () => ({ shape: fact({ list }) }), message]),
+  ] as [string, (l: FactLimits) => FactQuestion[], RegExp][]).map(([fault, list, message]): Refused =>
+    ["list", `a list with ${fault}`, () => ({ shape: fact({ list }), options: { templates: LIST_FIXTURE_LAYOUTS } }), message]),
   ...([
     ["rows that go down in the place of up", (row, l) => (l.order === "up" ? row.reverse() : row), /has \["\d+×\d+=□"\] after \["\d+×\d+=□"\]/],
     ["no rows for limits that ask for some", (row, l) => (l.order === "down" ? null : row), /gave no rows and the limits ask for some/],

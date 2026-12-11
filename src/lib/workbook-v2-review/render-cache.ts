@@ -5,6 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { Side } from "@/lib/workbook-v2/contract";
+import { fitDrawnWorkbookPages } from "@/lib/workbook-v2/layout/row-fit";
 import { RenderError, type Renderer } from "@/lib/workbook-v2/renderer";
 import { planFiles, REVIEW_SEEDS, REVIEW_SIDES, type ReviewPlan, type ReviewSeed } from "./render-plan";
 
@@ -117,7 +118,10 @@ export async function drawReview(plan: ReviewPlan, cache: RenderCache, renderer:
       state = "miss";
       const pages = plan.seeds.flatMap((s) => (s.ok ? [...s.pages, ...(s.supplemental ?? []).flatMap((f) => f.pages)] : []));
       // A renderer that cannot open (no Typst on this computer) or draw: the page says so and keeps working.
-      const images = await step("render", async () => (await renderer()).images(pages));
+      const images = await step("render", async () => {
+        const opened = await renderer();
+        return opened.images(await fitDrawnWorkbookPages(opened, pages));
+      });
       if (images.length !== files.length) return { cache: "miss", pages: [], problem: `The renderer drew ${images.length} pages for ${files.length}.`, ms };
       await step("store", () => Promise.all(files.map((f, i) => cache.put(key, f.name, images[i]))));
       files.forEach((f, i) => stored.set(f.name, images[i].length));

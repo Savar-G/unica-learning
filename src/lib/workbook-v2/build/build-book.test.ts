@@ -25,9 +25,11 @@ import { pagesPdf } from "../testing/fake-pdf";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { drawPage, paint, pagePng, toPng } from "../testing/raster";
 import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
-import { stackOf } from "../testing/sample";
+import { shortFactsInput, stackOf } from "../testing/sample";
 import type { StoryQuestion } from "../shapes/story";
 import { skipTypstTests, testAssets } from "../testing/typst";
+import { drawnRowProblems, fitDrawnRows, ROW_FIT, rowTargets } from "../layout/row-fit";
+import { placeTexts } from "../checks/texts";
 import { STACK_DIGIT_PITCH } from "../type-roles";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BuiltBook } from "./build-book";
 
@@ -1348,7 +1350,84 @@ describe("a book of word problems", () => {
   });
 });
 
+describe("balanced print rows", () => {
+  it("holds the empty gaps equal when the middle row is taller", () => {
+    const bounds = (height: number) => ({ top: 0, bottom: height, clearAbove: 5, clearBelow: 5 });
+    const rows = [bounds(20), bounds(75), bounds(35)];
+    expect(rowTargets(rows, 90, 280, 23)).toEqual({ tops: [90, 137.5, 240] });
+    expect(rowTargets(rows, 90, 250, 23)).toEqual({ problem: "the rows leave 12.50 points between them and need at least 23.00" });
+    expect(rowTargets([bounds(20)], 90, 112, 23)).toEqual({ problem: "the row does not fit above the footer" });
+  });
+  it.skipIf(skipTypstTests())("rejects a moved single row beneath a worked example", async () => {
+    const input = shortFactsInput("example-facts-2x7", 1);
+    const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" } }[] };
+    snapshot.sheets[0].front.rowFit = "balanced";
+    const planned = planBook(input);
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const engine = await openRenderer(testAssets());
+    const [front] = await fitDrawnRows(engine, [planned.pages[0]]);
+    expect(front.regions.some((region) => region.role === "example")).toBe(true);
+    expect(front.regions.filter((region) => region.role === "slot")).toHaveLength(1);
+    const problems = async (page: PageModel) => {
+      const report = await engine.report([page]);
+      return drawnRowProblems([page], placeTexts([page], report.texts)).map((finding) => finding.problem);
+    };
+    expect(await problems(front)).toEqual([]);
+
+    const move = <R extends { y: number }>(rect: R) => ({ ...rect, y: rect.y + 2 * ROW_FIT.measuredTolerance });
+    const shifted = { ...front, regions: front.regions.map((region) => region.item
+      ? { ...region, rect: move(region.rect), ink: region.ink.map((ink) => ({ ...ink, rect: move(ink.rect) })) }
+      : region) };
+    expect(await problems(shifted)).toEqual(["row 1 misses its measured vertical placement"]);
+  });
+
+  it.skipIf(skipTypstTests())("fits a drawn sheet and rejects a moved middle row", async () => {
+    const input = shortFactsInput("facts-2x8", 8);
+    const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" } }[] };
+    const engine = await openRenderer(testAssets());
+    const baseline = await buildBook(input, engine, PART_OF_BOOK);
+    snapshot.sheets[0].front.rowFit = "balanced";
+    const result = await buildBook(input, engine, PART_OF_BOOK);
+    expect(result.status === "built" ? [] : result.problems).toEqual([]);
+    expect(baseline.status, baseline.status === "failed" ? baseline.problems.join("\n") : undefined).toBe("built");
+    if (baseline.status !== "built" || result.status !== "built") return;
+    const [front, back] = result.pages.map((p) => p.model);
+    expect(back).toEqual(baseline.pages[1].model);
+    expect(result.items).toEqual(baseline.items);
+    expect(front.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y).not.toEqual(baseline.pages[0].model.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y);
+    expect(front.regions.find((r) => r.id.endsWith("/footer"))).toEqual(baseline.pages[0].model.regions.find((r) => r.id.endsWith("/footer")));
+    const slots = front.regions.filter((r) => r.role === "slot");
+    const secondY = [...new Set(slots.map((slot) => slot.rect.y))][1];
+    const shifted = new Set(slots.filter((slot) => slot.rect.y === secondY).map((slot) => slot.item));
+    const move = <R extends { y: number }>(r: R) => ({ ...r, y: r.y + 2 * ROW_FIT.measuredTolerance });
+    const tampered = { ...front, regions: front.regions.map((r) => shifted.has(r.item)
+      ? { ...r, rect: move(r.rect), ink: r.ink.map((ink) => ({ ...ink, rect: move(ink.rect) })) }
+      : r) };
+    const report = await engine.report([tampered]);
+    expect(drawnRowProblems([tampered], placeTexts([tampered], report.texts)).map((p) => p.problem)).toEqual(["row 2 misses its measured vertical placement"]);
+  });
+});
+
 describe.skipIf(skipTypstTests())("with the real Typst", () => {
+  it.each([
+    ["Count each value in 3 -> 7 -> 11", ["Count each value", "in 3 -> 7 -> 11"]],
+    ["Dividing by any 2-digit number", ["Dividing by any 2-digit number"]],
+  ])("uses the drawn day-title width for %s", async (title, lines) => {
+    const request = input(({ snapshot, book }) => {
+      snapshot.topics[0].title = title;
+      put(book.sheets[0], "startsDay", true);
+    });
+    const planned = planBook(request);
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const result = await buildBook(request, await openRenderer(testAssets()), PART_OF_BOOK);
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    const [front, back] = result.pages.map(page => page.model);
+    const heading = front.regions.find(region => region.role === "heading");
+    expect(heading?.ink.slice(1).map(mark => mark.kind === "text" ? mark.text : null)).toEqual(lines);
+    expect(front.regions.filter(region => region.role !== "heading")).toEqual(planned.pages[0].regions.filter(region => region.role !== "heading"));
+    expect(back).toEqual(planned.pages[1]);
+  });
+
   it("builds Book 1, takes invented marks, builds Book 2 from the position with every check, and replays Book 1 to the same bytes", async () => {
     const renderer = await openRenderer(testAssets());
     const bank = validateSnapshot(structuredClone(factsSnapshotFixture));

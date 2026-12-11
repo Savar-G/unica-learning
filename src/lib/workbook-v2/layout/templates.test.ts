@@ -44,6 +44,19 @@ function candidates(): Candidate[] {
   for (const item of inventedBook().items.filter((i) => i.face.kind === "story")) {
     found.push({ shape: item.shape, shapeVersion: item.shapeVersion, question: item.question, face: item.face, answer: item.answer, size: sizeOf(item.face, item.answer) + (item.face.kind === "story" ? item.face.tokens.length : 0) });
   }
+  // Literal rewrite faces exercise the printer independently of which banks register the shape.
+  const examples = [
+    [{ text: "1/2" }, { text: "=" }, { blank: "blank-1" }, { text: "/" }, { text: "14" }],
+    [{ text: "1/5" }, { text: "=" }, { blank: "blank-1" }, { text: "/" }, { text: "35" },
+      { text: "2/7" }, { text: "=" }, { blank: "blank-2" }, { text: "/" }, { text: "35" }],
+  ];
+  examples.forEach((tokens, i) => {
+    const face: Face = { kind: "equation", tokens };
+    const answer: Answer = { parts: (i === 0 ? ["7"] : ["7", "10"]).map((value, j) => ({
+      name: `blank-${j + 1}`, kind: "whole-number", value,
+    })) };
+    found.push({ shape: "frac.rewrite", shapeVersion: 1, question: {}, face, answer, size: sizeOf(face, answer) });
+  });
   return found.sort((a, b) => b.size - a.size);
 }
 

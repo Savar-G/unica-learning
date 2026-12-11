@@ -9,7 +9,7 @@ export type { Notation } from "./notation";
 export { pagePixels, type Rect } from "./page-geometry";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s30";
+export const ENGINE_VERSION = "2.0.0-s32";
 
 export type Side = "front" | "back";
 
@@ -172,6 +172,9 @@ export interface PageModel {
   topicTitle: string;
   instruction: string;
   template: string;
+  rowFit?: "balanced";
+  /** The first row’s measured top below a worked example, saved before moving rows. */
+  measuredExampleRowTop?: number;
   size: { w: number; h: number };
   /** The text that the QR code of this page holds. */
   qr: string;
@@ -258,8 +261,8 @@ export const PRINT_RULES = {
   /** The widths of the number outside a bracket and of its sign. */
   bracket: { outside: 28, sign: 12 },
   /**
-   * The frame of a page. The heading is the unit code and the title on one line that its letters stand on (`baseline`); the
-   * title starts `title.from` right of the code, or `title.gap` after a longer code. The footer says the page; the QR code
+   * The frame of a page. The title starts `title.from` right of the code, or `title.gap` after a longer code. A day-start
+   * title that needs two lines starts above the ordinary content top so the code and Time keep their positions. The footer says the page; the QR code
    * stands in the outer bottom corner with its middle `qr.middle.outer` inside the outer content edge.
    */
   frame: {
@@ -371,6 +374,10 @@ export const DIVISION_REVIEW = {
 } as const;
 
 export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], label: 6 } as const;
+export const MIXED_REWRITE_TEMPLATE = "fraction-rewrite-review-2-plus-4";
+export const isBookMathLine = (id: string): boolean =>
+  id === "book-facts-2x8" || id === "book-lcm-1x8" || id === MIXED_REWRITE_TEMPLATE;
+
 export const isPracticeFacts = (id: string): boolean => (PRACTICE_FACTS.templates as readonly string[]).includes(isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id);
 export const labelInset = (id: string): number => (isPracticeFacts(id) ? PRACTICE_FACTS.label : 0);
 

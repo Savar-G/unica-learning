@@ -25,6 +25,41 @@ const drop = (target: object, key: string) => { Reflect.deleteProperty(target, k
 const front = (s: Raw) => s.sheets[0].front;
 const back = (s: Raw) => s.sheets[0].back;
 
+describe("mixed LCM and rewrite sides", () => {
+  const lcm = { id: "lcm-review", shape: "lcm.pair", items: 2, limits: { numbers: { min: 3, max: 7 }, form: "any" } };
+  const rewrites = { id: "rewrite-review", shape: "frac.rewrite", items: 6, limits: { bottom: { min: 3, max: 7 }, target: { min: 6, max: 35 }, mode: "pair" } };
+  const useMixedFront = (snapshot: Raw, rows: readonly unknown[]) => {
+    put(front(snapshot), "template", "fraction-rewrite-review-2-plus-4");
+    put(front(snapshot), "rowOrder", "authored");
+    put(front(snapshot), "rows", rows);
+  };
+
+  it("accepts the authored two LCM and six paired rewrite rows", () => {
+    const withThreeDigits = { ...rewrites, limits: { bottom: { min: 10, max: 11 }, target: { min: 110, max: 110 }, mode: "pair" } };
+    expect(problemsAfter((s) => useMixedFront(s, [lcm, withThreeDigits]))).toEqual([]);
+  });
+
+  it("refuses a valid single rewrite row in the mixed template", () => {
+    const single = { ...rewrites, limits: { bottom: { min: 10, max: 10 }, target: { min: 20, max: 20 }, mode: "one" } };
+    expect(problemsAfter((s) => useMixedFront(s, [lcm, single]))).toEqual([
+      expect.stringContaining("needs a rewrite with one numerator blank per given denominator"),
+    ]);
+    expect(problemsAfter((s) => {
+      put(front(s), "template", "fraction-rewrite-stacked-1x6");
+      put(front(s), "rows", [single]);
+    })).toEqual([]);
+  });
+
+  it.each([
+    [rewrites, lcm],
+    [lcm, { ...rewrites, items: 5 }],
+  ])("refuses a mixed side whose rows do not match its places", (first, second) => {
+    expect(problemsAfter((s) => useMixedFront(s, [first, second]))).toEqual([
+      'Sheet "column-multiplication-1", front side: the mixed rewrite template needs two LCM questions followed by six paired rewrites.',
+    ]);
+  });
+});
+
 describe("a good snapshot", () => {
   it("is accepted with its topics, sheets and rows", () => {
     const result = validateSnapshot(copy());

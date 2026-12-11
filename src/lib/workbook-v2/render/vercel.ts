@@ -23,6 +23,7 @@ export function workbookV2TraceFiles(pins: Pins = PINS): readonly string[] {
   return [
     `./${bundledTypstRelPath(pins.version, VERCEL_TYPST_TARGET)}`,
     "./src/lib/workbook-v2/render/page.typ",
+    "./src/lib/workbook-v2/render/cover.typ",
     "./src/lib/workbook-v2/render/fonts/**",
     "./THIRD_PARTY_NOTICES.md",
     "./node_modules/qrcode/license",

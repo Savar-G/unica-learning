@@ -13,6 +13,7 @@ import { checkPage } from "../checks/page-rules";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerProblem, regionsByItem } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
+import { fitDrawnWorkbookPages } from "../layout/row-fit";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
@@ -63,9 +64,10 @@ export type BuildResult = BuiltBook | { status: "failed"; problems: string[]; fi
 const failed = (problems: string[], findings: readonly BookFinding[] = []): BuildResult =>
   (findings.length > 0 ? { status: "failed", problems: [...new Set(findings.map(formatFinding))], findings: [...findings] } : { status: "failed", problems });
 
-async function draw(renderer: Renderer, pages: readonly PageModel[]): Promise<Rendering | string> {
+async function draw(renderer: Renderer, pages: readonly PageModel[]): Promise<{ pages: readonly PageModel[]; drawn: Rendering } | string> {
   try {
-    return await renderer.render(pages);
+    const fitted = await fitDrawnWorkbookPages(renderer, pages);
+    return { pages: fitted, drawn: await renderer.render(fitted) };
   } catch (error) {
     if (error instanceof RenderError) return error.message;
     throw error;
@@ -223,10 +225,11 @@ export async function buildBook(input: BuildInput, renderer: Renderer, checks: B
     const findings = wholeBookFindings(plan, checks.pagesPerDay, checks.volume);
     if (findings.length > 0) return failed([], findings);
   }
-  const { pages, items } = plan;
-  const drawn = await draw(renderer, pages);
-  if (typeof drawn === "string") return failed([drawn]);
-  const findings = checkBook(bookCheckInput(plan, drawn, checks, shapes));
+  const { items } = plan;
+  const drawing = await draw(renderer, plan.pages);
+  if (typeof drawing === "string") return failed([drawing]);
+  const { pages, drawn } = drawing;
+  const findings = checkBook({ ...bookCheckInput(plan, drawn, checks, shapes), pages });
   if (findings.length > 0) return failed([], findings);
 
   return {

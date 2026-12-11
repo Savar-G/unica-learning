@@ -1,3 +1,4 @@
+import type { RewritePlace } from "./fraction-rewrite-place";
 // The shapes of the page templates: a template, its sides and the places of its questions, in points (templates.ts).
 import type { Face, Rect, Side, TimeField } from "../contract";
 import type { Needs } from "./template-needs";
@@ -15,7 +16,7 @@ export interface PageFrame {
 /** The area that an answer is written in, and the clear space around it. */
 export interface AnswerArea { answer: Rect; reach: Rect }
 
-interface PlaceFrame { slot: Rect; label: Rect; question: Rect }
+export interface PlaceFrame { slot: Rect; label: Rect; question: Rect }
 
 /**
  * A place for one column stack. `topCells` and `bottomCells` are the digit places of its two numbers, left to right, each
@@ -39,7 +40,7 @@ export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?:
  * A `rule` is a line above a question that stands below another one. `longPrompt` is the full-width alternative.
  */
 /** `run`: the texts stand in one line from the first text cell, a space apart (text-run.ts), and not each in its cell. */
-export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; longPrompt?: TokenPlace; run?: true }
+export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; longPrompt?: TokenPlace; run?: true | "book" }
 export interface GraphPlace extends TokenPlace { graph: Rect }
 
 /**
@@ -68,7 +69,7 @@ export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; brack
  */
 export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect }
 
-export type ItemPlace = ColumnPlace | TokenPlace | GraphPlace | BracketPlace | FieldsPlace | FigurePlace | StoryPlace;
+export type ItemPlace = ColumnPlace | TokenPlace | GraphPlace | BracketPlace | FieldsPlace | FigurePlace | StoryPlace | RewritePlace;
 
 /**
  * One side of a template. `example` is the box of a worked example above the questions, on a template that has one.
@@ -105,5 +106,5 @@ export interface EndBlankLayout {
   area?: { w: number; h: number; x: number };
   label?: number;
   /** The texts stand in one line, a space apart (text-run.ts). */
-  run?: true;
+  run?: true | "book";
 }

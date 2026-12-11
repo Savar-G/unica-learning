@@ -8,6 +8,7 @@ import { dayLengths, endsSnapshot, isWholeDay } from "../assemble/plan-book";
 import { PRINT_RULES, tokenText, type BookItem, type PageModel, type Rect, type RegionRole, type Side } from "../contract";
 import type { SnapshotNote } from "../bank/snapshot";
 import { carryInk, itemRegions, noteInk } from "../layout/build-pages";
+import { bookEquationRails } from "../layout/book-equation";
 import { exampleInk, workedExample, type Worked } from "../layout/example";
 import { canonicalJson } from "../hash";
 import { carryPlaceOf } from "../layout/carry-place";
@@ -186,6 +187,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
   const { places } = laid;
   const at = (name: string) => `${page.id}/${name}`;
   const used = places.slice(0, onPage.length);
+  const rails = bookEquationRails(used, onPage);
   return [...panelProblems(page, template, method, worked), ...noteProblems(page, laid.note, note), ...carryProblems(page, used, worked), ...onPage.flatMap((item, i) => {
     const problem = (message: string) => [{ slot: `slot-${item.number}`, message: `question ${item.number} ${message}` }];
     const place = places[i];
@@ -194,16 +196,22 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
     if (misfit) return problem(misfit);
     let wanted;
     try {
-      wanted = itemRegions(place, item, at).filter((r) => PLACED.has(r.role));
+      wanted = itemRegions(place, item, at, !template.open, rails.get(place.slot.x)).filter((r) => PLACED.has(r.role));
     } catch (error) {
       return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);
     }
     const printed = page.regions.filter((r) => r.item === item.id && PLACED.has(r.role));
+    const answerY = printed.find((r) => r.role === "answer")?.rect.y;
+    const baseY = wanted.find((r) => r.role === "answer")?.rect.y;
+    const dy = page.rowFit && answerY !== undefined && baseY !== undefined ? answerY - baseY : 0;
     for (const want of wanted) {
       const got = printed.find((r) => r.id === want.id && r.role === want.role);
       const name = tailOf(want.id);
       if (!got) return problem(`has no ${want.role} "${name}", and its place on the template "${template.id}" has one`);
-      const { rect: a } = got, { rect: b } = want;
+      const { rect: a } = got;
+      const b = { ...want.rect, y: want.rect.y + dy };
+      // A balanced slot encloses the moved regions. The page rules check its contents and its separation from other rows.
+      if (page.rowFit && want.role === "slot" && near(a.x, b.x) && near(a.w, b.w)) continue;
       if (!sameRect(a, b)) return problem(`has "${name}" at ${show(a)}, and its place on the template "${template.id}" puts it at ${show(b)}`);
     }
     return printed.length === wanted.length ? [] : problem(`has ${printed.length} slots, answer areas and reaches, and its place on the template "${template.id}" has ${wanted.length}`);
@@ -226,7 +234,8 @@ function pageOrder(sheets: readonly CheckedSheet[], pages: readonly PageModel[],
       return;
     }
     // Each page prints the template that the plan gives its side, so the page rules judge it by the template of the plan.
-    const { template } = plan.sheet[plan.side];
+    const { template, rowFit } = plan.sheet[plan.side];
+    if (page.rowFit !== rowFit) tell("page-template", pagePlace(page), "the page row placement does not match its sheet");
     if (page.template !== template.id) tell("page-template", pagePlace(page), `page ${i + 1} of the book prints the template "${page.template}", and the plan has the template "${template.id}" for the ${plan.side} of "${plan.sheet.id}"`);
     else {
       const onPage = items.filter((item) => item.sheetId === page.sheetId && item.side === page.side && item.id.startsWith(`${page.id}/`));
