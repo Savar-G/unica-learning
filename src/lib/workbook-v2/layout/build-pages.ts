@@ -16,7 +16,7 @@ import { graphInk } from "./graph-ink";
 import { roleTextWidth } from "./text-width";
 import { runCells } from "./text-run";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "./division-continuations";
-import { guidedFractionPlace, type GuidedFractionPlace } from "./guided-fraction";
+import { guidedFinalColumn, guidedFractionPlace, type GuidedFractionPlace } from "./guided-fraction";
 
 export interface PlannedSheet {
   sheet: SnapshotSheet;
@@ -195,12 +195,12 @@ function faceRegions(make: MakeRegion, place: Exclude<ItemPlace, RewritePlace | 
 export const labelText = (number: number): string => `(${number})`;
 
 /** The rectangles of one question that fits its place (`placeProblem`). */
-export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, bookRail?: number): Region[] {
+export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, answerRail?: number): Region[] {
   const { number } = item;
   const place = placeForFace(basePlace, item.face);
   const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
   if (bookLinePlace(place)) {
-    const left = bookRail ?? bookEquationRails([place], [item]).get(place.slot.x);
+    const left = answerRail ?? bookEquationRails([place], [item]).get(place.slot.x);
     const line = left === undefined ? null : bookEquationOf(place, item, left);
     if (!line) throw new Error("the compact equation does not fit");
     return [make("slot", place.slot), make("label", line.label.rect, [line.label]), make("question", line.question, line.ink),
@@ -214,7 +214,7 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   }
   if ("guidedFraction" in place) {
     if (item.face.kind !== "equation") throw new Error("guided fraction regions require an equation");
-    const geometry = guidedFractionPlace(place, item.face, item.answer);
+    const geometry = guidedFractionPlace(place, item.face, item.answer, answerRail);
     if (!geometry) throw new Error("the guided fraction needs more room");
     const { cells, label, question, work } = geometry;
     const { ink, areas } = tokenInk(make, cells, item.face.tokens);
@@ -344,8 +344,13 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
     if ("graph" in places[i] && !lineGraphOf(shape, question)) return fail(`slot-${number}`, `question ${number} has no supported line drawing`);
   }
   const rails = bookEquationRails(places, onSide);
+  const finalColumn = guidedFinalColumn(places, onSide);
   for (const [i, item] of onSide.entries()) {
     const place = places[i];
+    if ("guidedFraction" in place && finalColumn !== undefined && item.face.kind === "equation" &&
+        !guidedFractionPlace(place, item.face, item.answer, finalColumn)) {
+      return fail(`slot-${item.number}`, `question ${item.number} does not fit the guided final answer column`);
+    }
     if (!bookLinePlace(place)) continue;
     const left = rails.get(place.slot.x);
     if (left === undefined || !bookEquationOf(place, item, left)) {
@@ -385,7 +390,10 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
         : [text(instructionRect, instruction, ROLE.instruction, "left")]),
       ...(example ? [region("example", "example", example, exampleInk(example, worked, method))] : []),
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
-      ...onSide.flatMap((item, i) => itemRegions(places[i], item, at, !template.open, rails.get(places[i].slot.x))),
+      ...onSide.flatMap((item, i) => {
+        const place = places[i];
+        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? finalColumn : rails.get(place.slot.x));
+      }),
       ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text, note.pair))] : []),
       // A repeated sheet says its attempt after the page (#2); the first attempt prints as it always did.
       region("footer", "footer", footer, [text(footer, pageText(page, attempt), ROLE.footer, side === "front" ? "left" : "right")]),

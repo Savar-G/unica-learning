@@ -142,7 +142,7 @@ export interface ShapeRegistration {
   templates?: TemplateLibrary;
   /** Null for rows that print no question of the shape. */
   read(rows: Rows): Printed | null;
-  /** Whether a hand-written example and its printed question can differ only in line breaks. */
+  /** Whether different line breaks represent the same printed question. */
   samePrintedRows?(expected: Rows, actual: Rows): boolean;
   /** Only a shape that prints rows in the order of a table: whether limits ask for one, and what comes after a question. */
   ordered?: {
