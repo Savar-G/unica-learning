@@ -16,6 +16,7 @@ import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace,
 import type { Needs } from "./template-needs";
 import { frame, onBaseline } from "./page-frame";
 import { openVariant, withExample } from "./variants";
+import { WIDE_FACTS_ID, wideFactPlaces, wideFacts } from "./wide-facts";
 import { storyPlaces } from "./story-unit";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, storiesTemplate } from "./story-place";
 import { besideFrame, ROWS_BOTTOM } from "./beside-frame";
@@ -82,7 +83,6 @@ function place(side: Side, digits: number, column: number, boxTop: number): Colu
 }
 
 const right = (r: Rect) => r.x + r.w;
-
 const bothSides = <P extends ItemPlace>(count: number, place: (side: Side, index: number) => P, noteSpan?: (side: Side) => { x: number; w: number }): PageTemplate<P>["sides"] => {
   const side = (s: Side) => ({ frame: frame(s), places: Array.from({ length: count }, (_, i) => place(s, i)), ...(noteSpan ? { noteSpan: noteSpan(s) } : {}) });
   return { front: side("front"), back: side("back") };
@@ -138,7 +138,6 @@ const SUM_NUMBERS = 9;
 const FACT_LINE = [FACT.number, FACT.sign, FACT.number, FACT.sign];
 const FACT_GAP = TWO.w - LABEL - CLEAR_WIDTH - FACT_LINE.reduce((sum, cell) => sum + cell, 0);
 const SUM_LINE = Array.from({ length: SUM_NUMBERS }, () => [SUM.number, SUM.sign]).flat();
-
 
 /** One equation ending in its answer box. `gap` is the space before the box's reach. */
 function endBlankPlace({ texts, gap, width, rows, area: wide, label = 0, run }: EndBlankLayout, x: number, y: number): TokenPlace {
@@ -275,6 +274,7 @@ function basePlaces(template: PageTemplate, side: Side, count: number): readonly
   const { places } = template.sides[side];
   if (count > 0 && count < places.length) {
     if (template.id === guidedFractions.id) return guidedFractionSlots(side, count);
+    if (template.id === WIDE_FACTS_ID) return wideFactPlaces(side, count, endBlankPlace);
     if (template.fractionLayout) return fractionSidePlaces(side, count, Math.min(...places.map(({ slot }) => slot.y)), Math.max(...places.map(({ slot }) => slot.y + slot.h)));
   }
   const layout = template.endBlankLayout;
@@ -560,7 +560,7 @@ const mixedDivisionReview = divisionReviewPlaces(bothSides, (x, y, answerOffset)
   columns: 1, texts: [30, 13, 30, 13], gap: PRINT_RULES.equationGap,
   width: answerOffset + CLEAR_WIDTH - PRINT_RULES.reach.left,
 }, x, y));
-const WITH_EXAMPLES = [...BASE, mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), ...LEVEL_3_EXAMPLES];
+const WITH_EXAMPLES = [...BASE, mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
