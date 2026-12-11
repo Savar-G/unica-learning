@@ -9,7 +9,7 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { checkLayout } from "../checks/layout-check";
 import { placeProblems } from "../checks/level-check";
 import { checkPage } from "../checks/page-rules";
-import { contentLeft, DIVISION_REVIEW, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
+import { contentLeft, DIVISION_REVIEW, PRINT_RULES, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
 import { lineGraphOf } from "../line-graph";
 import type { Renderer } from "../renderer";
 import { SHAPES } from "../shapes";
@@ -18,6 +18,7 @@ import { inventedBook } from "../testing/sample";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { quickRenderer, skipTypstTests } from "../testing/typst";
 import { buildPages } from "./build-pages";
+import { isDivisionReviewTemplate } from "./division-continuations";
 import { LAYOUTS, LEVEL_3_LAYOUTS, needsOf, placeProblem, placesForPage, sidePlaces, supportsGraphTemplate, TEMPLATES, type ItemPlace, type PageTemplate } from "./templates";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -126,7 +127,9 @@ describe("every template", () => {
     expect(front.places.length).toBeGreaterThan(0);
     // The margins are mirrored: the wide one is at the spine, on the left of a front page and the right of a back page,
     // and everything on the page moves with the content.
-    const shift = contentLeft("back") - contentLeft("front");
+    const shift = isDivisionReviewTemplate(template.id)
+      ? PRINT_RULES.outerMargin - PRINT_RULES.spineZone
+      : contentLeft("back") - contentLeft("front");
     expect(rectsOf(back.places).map(rounded)).toEqual(rectsOf(front.places).map((r) => moved(r, shift)));
     expect(back.example && rounded(back.example)).toEqual(front.example && moved(front.example, shift));
     // The QR code is in the outer bottom corner of each side, the same size on both.
@@ -167,6 +170,11 @@ describe("every template", () => {
       for (const page of pages) {
         const answers = page.regions.filter((r) => r.role === "answer");
         expect(answers.every((a) => a.ink.length === (isOpenTemplate(page.template) ? 0 : 1)), page.template).toBe(true);
+        if (isDivisionReviewTemplate(page.template)) {
+          for (const area of answers.filter((a) => a.part === "remainder")) {
+            expect([area.rect.w, area.rect.h]).toEqual([PRINT_RULES.answer.minWidth, PRINT_RULES.answer.minHeight]);
+          }
+        }
         expect(page.regions.filter((r) => r.role === "example").length, page.template).toBe(isExampleTemplate(page.template) ? 1 : 0);
       }
     });

@@ -15,6 +15,7 @@ import { lineGraphOf } from "../line-graph";
 import { graphInk } from "./graph-ink";
 import { roleTextWidth } from "./text-width";
 import { runCells } from "./text-run";
+import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "./division-continuations";
 
 export interface PlannedSheet {
   sheet: SnapshotSheet;
@@ -110,7 +111,12 @@ function bracketRegions(make: MakeRegion, place: BracketPlace, { face }: LaidOut
       ...ink,
       text(place.outside, face.outside, ROLE.bracketNumber, "right"),
       text(place.sign, BRACKET_SIGN, ROLE.bracketSign, "center"),
-      ...[...face.inside].map((digit, i) => text(place.inside[i], digit, ROLE.bracketNumber, "center")),
+      ...[...face.inside].map((digit, i) => {
+        const { x, y, h } = place.inside[0];
+        const quotient = place.alignedQuotient && place.above[0].area?.answer;
+        const w = quotient ? quotient.w / face.inside.length : PRINT_RULES.cell.w;
+        return text(quotient ? { x: x + i * w, y, w, h } : place.inside[i], digit, ROLE.bracketNumber, "center");
+      }),
       fill(place.line),
     ]),
     ...areas,
@@ -304,6 +310,7 @@ function around(ink: readonly Ink[]): Rect {
 
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: PlannedSheet, side: Side): PageModel | PageFailure {
   const { template, instruction, note, method, rowFit } = sheet[side];
+  const divisionReview = isDivisionReviewTemplate(template.id);
   const { frame, places: fullPlaces, example } = template.sides[side];
   const page = side === "front" ? sheet.firstPage : sheet.firstPage + 1;
   const id = `${sheet.id}/${attempt}/${side}`;
@@ -335,14 +342,21 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   if (typeof timeLog === "string") return fail("time-log", timeLog);
   const { footer } = frame;
   // On the first page of a day the heading line ends before the time field.
-  const heading = timeLog ? { ...frame.heading, w: TIME_FIELD.rect.x - PRINT_RULES.frame.gap - frame.heading.x } : frame.heading;
+  const title = divisionReviewHeading(template.id, timeLog !== null, sheet.topic.title, instruction);
+  const heading = timeLog
+    ? { ...frame.heading, w: TIME_FIELD.rect.x - PRINT_RULES.frame.gap - frame.heading.x, h: frame.heading.h + title.extra }
+    : frame.heading;
   const head = headingTexts(heading, sheet.topic.code, timeLog !== null);
-  const lines = timeLog ? dayTitleLines(sheet.topic.title, head.title.w) : null;
+  const lines = title.compact ? title.lines
+    : timeLog && !divisionReview ? dayTitleLines(sheet.topic.title, head.title.w) : null;
   const { top, line } = WRAPPED_DAY_TITLE;
   const titleInk = lines
     ? lines.map((title, i) => text({ ...head.title, y: top + i * line, h: line }, title, ROLE.heading, "left"))
-    : [text(head.title, sheet.topic.title, ROLE.heading, "left")];
+    : title.lines.map((line, i) => text({ ...head.title, y: head.title.y + i * title.pitch }, line, ROLE.heading, "left"));
   const headingRect = lines ? { ...heading, y: top, h: 2 * line } : heading;
+  const instructionRect = title.extra > 0
+    ? { ...frame.instruction, y: frame.instruction.y + title.extra, h: PRINT_RULES.frame.instruction.h }
+    : frame.instruction;
   const worked = example ? workedExample(sheet, side, onSide) : null;
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   // The rectangles come from the template; the page gets its own copy of each, so that a change to the page is not a
@@ -352,7 +366,9 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
     topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),
-      region("instruction", "instruction", frame.instruction, [text(frame.instruction, instruction, ROLE.instruction, "left")]),
+      region("instruction", "instruction", instructionRect, divisionReview
+        ? divisionReviewInstruction(instructionRect, instruction).map(line => text(line.rect, line.text, ROLE.instruction, "left"))
+        : [text(instructionRect, instruction, ROLE.instruction, "left")]),
       ...(example ? [region("example", "example", example, exampleInk(example, worked, method))] : []),
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => itemRegions(places[i], item, at, !template.open, rails.get(places[i].slot.x))),

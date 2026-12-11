@@ -2,14 +2,14 @@
 // it, so it imports only the notation types, the names of the type roles and the readers of written numbers, from modules that import nothing. All
 // lengths are points (72 to the inch) from the top left corner of the page.
 import { notationText, type Notation } from "./notation";
+import { rect, type Rect } from "./page-geometry";
 import type { TypeRoleName } from "./type-roles";
 
 export type { Notation } from "./notation";
+export { pagePixels, type Rect } from "./page-geometry";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
 export const ENGINE_VERSION = "2.0.0-s32";
-
-export interface Rect { x: number; y: number; w: number; h: number }
 
 export type Side = "front" | "back";
 
@@ -391,8 +391,6 @@ export type ScanLayoutVersion = (typeof SCAN_LAYOUT_VERSIONS)[number];
 export const SCAN_LAYOUT_VERSION: ScanLayoutVersion = V3_SCAN_LAYOUT_VERSION;
 export const SCAN_QR_QUIET_MODULES = 4;
 
-const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
-
 /** One field of a time log: the box that a child writes the time in, and the clear space round it. */
 export interface TimeLogField { name: string; box: Rect; reach: Rect }
 export interface TimeLogPlace { rect: Rect; fields: TimeLogField[] }
@@ -522,11 +520,6 @@ export function timeLogCapture(place: TimeLogPlace, id: string): Capture {
 }
 
 export interface ScanLayoutId { version: ScanLayoutVersion; side: Side }
-
-export function pagePixels(rect: Rect, paper: { w: number; h: number }, image: { width: number; height: number }) {
-  const x = image.width / paper.w, y = image.height / paper.h;
-  return { x: rect.x * x, y: rect.y * y, width: rect.w * x, height: rect.h * y };
-}
 
 /** The characters that every bundled font holds. The typesetter prints an empty box, with no warning, for any other. */
 const PRINTABLE = /^[ -~×÷·–‘’“”°½¼¾①②←→]*$/;

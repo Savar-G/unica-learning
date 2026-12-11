@@ -4,8 +4,9 @@ import { DIVISION_REVIEW, CONTENT_WIDTH, MIXED_REWRITE_TEMPLATE, PRINT_RULES, ty
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
+import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { oversizedEquationAnswer } from "../layout/template-needs";
-import { fitProblem, noteRoom, placeProblem, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
+import { fitProblem, noteRoom, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
 import { roleTextWidth } from "../layout/text-width";
 import { PRINTED_ROLES } from "../type-roles";
 import { SHAPES, type Shape, type ShapeLibrary } from "../shapes";
@@ -143,19 +144,23 @@ function checkRowsRise(r: FieldReader, place: string, rows: readonly SnapshotRow
 
 function checkFit(r: FieldReader, place: string, side: Side, template: PageTemplate, rows: readonly SnapshotRow[], stories: StoryBank | null | undefined): void {
   const asked = rows.reduce((sum, row) => sum + row.items, 0);
-  const places = template.sides[side].places.length;
+  const places = template.sides[side].places;
   if (template.id === DIVISION_REVIEW.template && asked % 2 !== 0) r.problem(place, "long-division review questions must come in pairs");
-  if (asked > places) r.problem(place, `${asked} questions do not fit the template "${template.id}", which has ${places} places`);
+  if (asked > places.length) r.problem(place, `${asked} questions do not fit the template "${template.id}", which has ${places.length} places`);
+  const divisionReview = isDivisionReviewTemplate(template.id);
+  if (divisionReview && template.id !== DIVISION_CONTINUATIONS.brackets && asked < places.length) {
+    r.problem(place, `the template "${template.id}" requires all ${places.length} places`);
+  }
   const mixed = template.id === MIXED_REWRITE_TEMPLATE;
   if (mixed && (rows.length !== MIXED_REWRITE_ROWS.length || MIXED_REWRITE_ROWS.some(({ shape, count }, i) =>
     rows[i].shape.id !== shape || rows[i].items !== count))) {
     r.problem(place, "the mixed rewrite template needs two LCM questions followed by six paired rewrites");
     return;
   }
-  let offset = 0;
+  let start = 0;
   for (const row of rows) {
-    const positions = mixed ? template.sides[side].places.slice(offset, offset + row.items) : null;
-    offset += row.items;
+    const rowPlaces = mixed || divisionReview ? places.slice(start, start + row.items) : undefined;
+    start += row.items;
     const at = `${place}, row "${row.id}"`;
     if (!supportsGraphTemplate(template, row.shape.id)) {
       r.problem(at, "the graph template requires a supported line shape");
@@ -166,9 +171,7 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
     const oversized = ofShape(at, () => oversizedEquationAnswer(template, row.shape, row.limits));
     for (const { question, answer } of oversized ? [...forms, oversized] : forms) {
       const face = ofShape(at, () => row.shape.face(question));
-      const problem = positions
-        ? positions.map((position) => placeProblem(template, position, face, answer)).find((problem) => problem !== null)
-        : fitProblem(template, face, answer);
+      const problem = fitProblem(template, face, answer, rowPlaces);
       if (problem) r.problem(at, template.faces.includes(face.kind) ? `the widest question, ${questionText(face, answer)}, ${problem}` : `the template "${template.id}" has no place for ${face.kind === "equation" ? "an" : "a"} ${face.kind} question`);
       // One form says what is wrong: a template that is too small is too small for many of them.
       if (problem) break;
@@ -204,9 +207,10 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   const rowFit = fields.rowFit === "balanced" ? "balanced" : undefined;
   if (Object.hasOwn(fields, "rowFit") && !rowFit) r.problem(place, 'rowFit must be "balanced"');
   if (rowFit && note) r.problem(place, "balanced rows cannot move the panel of a note");
-  const instruction = r.text(place, fields, "instruction", PRINT_RULES.maxInstructionCharacters);
-  if (instruction !== null && roleTextWidth(instruction, PRINTED_ROLES.instruction) > CONTENT_WIDTH) r.problem(place, "the instruction does not fit on one line of the content");
   const template = typeof fields.template === "string" ? templates.get(fields.template) : undefined;
+  const maxInstruction = template && isDivisionReviewTemplate(template.id) ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
+  const instruction = r.text(place, fields, "instruction", maxInstruction);
+  if (maxInstruction === PRINT_RULES.maxInstructionCharacters && instruction !== null && roleTextWidth(instruction, PRINTED_ROLES.instruction) > CONTENT_WIDTH) r.problem(place, "the instruction does not fit on one line of the content");
   if (!template) r.problem(place, `there is no template ${JSON.stringify(fields.template)}`);
   const rows = r.list(place, fields, "rows").map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
   if (!rowOrder) checkRowsRise(r, place, rows, stories);

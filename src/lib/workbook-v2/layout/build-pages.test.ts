@@ -1,3 +1,4 @@
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE } from "./story-place";
 import { roleTextWidth } from "./text-width";
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
@@ -18,6 +19,7 @@ import factsRequest from "../fixtures/book-facts.json";
 import carrySnapshot from "../fixtures/snapshot.json";
 import carryRequest from "../fixtures/book.json";
 import { buildPages } from "./build-pages";
+import { DIVISION_REVIEW_TEMPLATE } from "./division-continuations";
 import { answerLine as printedLine, ANSWER_KINDS } from "../contract";
 import { exampleInk, workedExample } from "./example";
 import { carryPlaceOf } from "./carry-place";
@@ -56,6 +58,48 @@ describe("the two pages of a sheet", () => {
     expect(front.captures).toEqual(baseline.pages[0].captures);
     expect(front.regions.filter((r) => r.role !== "heading")).toEqual(baseline.pages[0].regions.filter((r) => r.role !== "heading"));
     expect(checkPage(front, items.filter((i) => i.side === "front"))).toEqual([]);
+  });
+
+  it("plans a day-start division review with both the title and instruction on two lines", () => {
+    const title = "Long division with quotient and remainder";
+    const instruction = "Divide. For (3)–(6), write the quotient above the number and the remainder in the R box.";
+    const snapshot = {
+      ...carrySnapshot,
+      topics: carrySnapshot.topics.map(topic => ({ ...topic, title })),
+      sheets: carrySnapshot.sheets.map(sheet => ({
+        ...sheet,
+        front: {
+          instruction, template: DIVISION_REVIEW_TEMPLATE, rows: [
+            { id: "division-facts", shape: "div.fact", items: 2, limits: {
+              divisors: [7, 8, 9], quotient: { min: 2, max: 9 }, order: "mixed", form: "line",
+            } },
+            { id: "division-brackets", shape: "div.mental-bracket", items: 4, limits: {
+              dividend: { min: 12, max: 99 }, divisor: { min: 2, max: 9 }, remainder: "some",
+            } },
+          ],
+        },
+      })),
+    };
+    const book = { ...carryRequest, sheets: carryRequest.sheets.map(sheet => ({ ...sheet, startsDay: true })) };
+    const baseline = planBook({ snapshot: {
+      ...snapshot, topics: snapshot.topics.map(topic => ({ ...topic, title: "Division review" })),
+    }, book });
+    const result = planBook({ snapshot, book });
+    if (!baseline.ok) throw new Error(baseline.problems.join("\n"));
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const [front] = result.pages;
+    const heading = texts(one(front, "heading")).slice(1);
+    const directions = one(front, "instruction");
+    expect(heading).toHaveLength(2);
+    expect(heading.join(" ")).toBe(title);
+    expect(texts(directions)).toHaveLength(2);
+    expect(texts(directions).join(" ")).toBe(instruction);
+    expect(directions.rect).toEqual(one(baseline.pages[0], "instruction").rect);
+    const firstSlot = Math.min(...regions(front, "slot").map(slot => slot.rect.y));
+    expect(firstSlot - directions.rect.y - directions.rect.h).toBeGreaterThanOrEqual(PRINT_RULES.frame.gap);
+    expect(front.captures).toEqual(baseline.pages[0].captures);
+    expect(front.regions.filter(region => region.item !== null))
+      .toEqual(baseline.pages[0].regions.filter(region => region.item !== null));
   });
 
   it("print the unit code and the title, the instruction and the page number", () => {
@@ -301,7 +345,7 @@ describe("the templates of tokens", () => {
       ["remainders-1x10", 10, 10], ["expressions-1x10", 10, 10], ["expressions-wide-1x10", 10, 10],
       ["fractions-1x4", 4, 4], ["fractions-1x6", 6, 6], ["fractions-1x8", 8, 8],
       ["line-graphs-1x3", 3, 3], ["brackets-2x6", 12, 12], ["brackets-2x4", 8, 8], ["brackets-2x3", 6, 6], ["brackets-1x4", 4, 4], ["brackets-1x3", 3, 3], [DIVISION_REVIEW.template, 6, 6],
-      ["places-2x2", 4, 4], ["places-2x3", 6, 6], ["figures-1x4", 4, 4], ["stories-1x3", 3, 3],
+      ["places-2x2", 4, 4], ["places-2x3", 6, 6], ["figures-1x4", 4, 4], ["stories-1x3", 3, 3], [FRACTION_STORY_TEMPLATE, 3, 3], [BOOK_STORY_TEMPLATE, 3, 3], [BOOK_FRACTION_STORY_TEMPLATE, 3, 3],
     ]);
     // One row more would reach the QR code: a row is an answer area with its reach.
     const [qr] = regions(facts, "qr");
@@ -723,8 +767,19 @@ describe("the template of word problems", () => {
     const stories = TEMPLATES.get("stories-1x3")!;
     expect(fitProblem(stories, story.face, story.answer)).toBeNull();
     expect(fitProblem(stories, stack.face, stack.answer)).toBe('is a column question and the template "stories-1x3" has no place for one');
-    for (const template of LAYOUTS.values()) if (template.id !== "stories-1x3") expect(fitProblem(template, story.face, story.answer)).toMatch(/is a story question and the template .* has no place for one/);
+    const fractionStories = TEMPLATES.get(FRACTION_STORY_TEMPLATE)!;
+    for (const template of LAYOUTS.values()) if (!template.faces.includes("story")) expect(fitProblem(template, story.face, story.answer)).toMatch(/is a story question and the template .* has no place for one/);
     expect(fitProblem(stories, story.face, { parts: [{ ...story.answer.parts[0], value: "12345" }] })).toBe('needs 5 characters in an answer and the template "stories-1x3" has 4');
+    expect(fitProblem(fractionStories, story.face, { parts: [{ ...story.answer.parts[0], value: "1 2/11" }] })).toBeNull();
+    for (const { places } of Object.values(fractionStories.sides)) {
+      for (const place of places) {
+        if (!("flow" in place)) throw new Error("expected a story place");
+        expect([place.answer.w, place.answer.h]).toEqual([100.8, 42]);
+        expect(place.unit.x - (place.answer.x + place.answer.w)).toBeCloseTo(9.6);
+        expect(place.unit.x).toBeGreaterThan(place.reach.x + place.reach.w);
+        expect(place.unit.y + place.unit.h / 2).toBeCloseTo(place.answer.y + place.answer.h / 2);
+      }
+    }
   });
 });
 
@@ -844,8 +899,8 @@ describe("the place of the time log", () => {
   const overlap = (a: Rect, b: Rect) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.01 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.01;
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
-    // Examples, open variants, compact layouts and rewrite layouts each have their own frame.
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 3 + 4);
+    // Examples, open variants, division reviews, compact equations and rewrites have their own frames.
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 5 + 3 + 4);
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;

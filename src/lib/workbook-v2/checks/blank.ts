@@ -2,6 +2,7 @@
 // It knows no face, part or template: the model says where ink may be, and the paper and the print rules say where not.
 import { IMAGE_PIXELS_PER_INCH, PRINT_RULES, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { roleOverhang } from "../layout/text-width";
+import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import type { PageImage } from "./page-image";
 import { regionName } from "./page-rules";
 import { outlineLines } from "./rects";
@@ -36,6 +37,12 @@ export const tailOf = (id: string): string => id.slice(id.lastIndexOf("/") + 1);
 
 /** The rectangles that an ink covers. A round corner of an outline curves inside the lines of its sides: a square of the radius at each corner holds it. */
 export const inkRects = (ink: Ink): Rect[] => {
+  if (ink.kind === "flow" && ink.role === PRINTED_ROLES.story) {
+    // Geist Regular has a negative left side bearing of up to 10 font units in printable ASCII.
+    const overhang = TYPE_ROLES[ink.role].size * 0.015;
+    const { x, w } = ink.rect;
+    return [{ ...ink.rect, x: x - overhang, w: w + overhang }];
+  }
   if (ink.kind !== "outline") return [ink.rect];
   const lines = outlineLines(ink.rect, ink.width);
   const r = ink.radius ?? 0;

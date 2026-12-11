@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../fixtures/snapshot.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
+import { DIVISION_REVIEW_TEMPLATE } from "../layout/division-continuations";
 import { TEMPLATES, type PageTemplate } from "../layout/templates";
 import { gcd as gcdOf, lcm as lcmOf } from "../shapes/fraction";
 import { wholeNumber } from "../shapes/shape";
@@ -124,6 +125,27 @@ describe("a good snapshot", () => {
     expect(hashOf(turned)).toBe(hashOf(copy()));
     expect(hashOf(copy())).toMatch(/^[0-9a-f]{64}$/);
     expect(hashOf(changed)).not.toBe(hashOf(copy()));
+  });
+});
+
+describe("the two-fact, four-bracket review", () => {
+  const facts = { id: "division-facts", shape: "div.fact", items: 2, limits: {
+    divisors: [7, 8, 9], quotient: { min: 2, max: 9 }, order: "mixed", form: "line",
+  } };
+  const brackets = { id: "division-brackets", shape: "div.mental-bracket", items: 4, limits: {
+    dividend: { min: 12, max: 99 }, divisor: { min: 2, max: 9 }, remainder: "some",
+  } };
+  const putReview = (rows: readonly unknown[]) => (s: Raw) => put(s.sheets[0], "back", {
+    instruction: "Divide. For (3)–(6), write the quotient above the number and the remainder in the R box.",
+    template: DIVISION_REVIEW_TEMPLATE, rows,
+  });
+
+  it("admits the full review with the bracket row after the facts", () => {
+    expect(problemsAfter(putReview([facts, brackets]))).toEqual([]);
+    expect(problemsAfter(putReview([brackets, facts]))).toEqual(expect.arrayContaining([
+      expect.stringContaining('row "division-brackets"'),
+      expect.stringContaining('row "division-facts"'),
+    ]));
   });
 });
 
