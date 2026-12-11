@@ -184,6 +184,42 @@ afterEach(async () => {
 });
 
 describe("Start and Rules", () => {
+  it.each([false, true])("shows the pause on an already open rules screen (phone: %s)", async (phone) => {
+    await render({ mode: "new", phone, liveLevels: { lower: 3, upper: 6 } });
+    await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Asha");
+    await click("5");
+    await click(/^Continue/);
+    expect(fetch).not.toHaveBeenCalled();
+    vi.mocked(fetch).mockResolvedValueOnce(json({ error: "signup_paused" }, 409));
+
+    await click(/I understand/);
+
+    expect(alertShown()).toBe("New math tests are paused for now.");
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/assessment-v2/attempts", expect.objectContaining({
+      method: "POST", body: JSON.stringify({ grade: 5 }),
+    }));
+    expect(window.location.search).toBe("");
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("shows the grade waitlist when the server closes the selected grade after rules opened", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(json({ error: "grade_not_open" }, 409));
+    await startWarmup();
+    expect(host.querySelector("h1")?.textContent).toBe("The assessment for Grade 5 isn't open yet. Join the waitlist and we'll let you know when it opens.");
+    expect(host.querySelector('input[type="email"]')).not.toBeNull();
+  });
+
+  it.each([
+    { status: 404, error: "not_found" },
+    { status: 503, error: "store_failed" },
+  ])("keeps the start retry for a $status $error reply", async ({ status, error }) => {
+    vi.mocked(fetch).mockResolvedValueOnce(json({ error }, status));
+    await startWarmup();
+    expect(alertShown()).toBe("Something went wrong, and the test did not start. Press the button to try again.");
+    expect(button(/I understand/).disabled).toBe(false);
+  });
+
   it.each([7, 8, 9, 10, 11, 12])("shows the Grade %i waitlist before asking for a name or creating an attempt", async (grade) => {
     await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper: 6 } });
     await click(String(grade));
