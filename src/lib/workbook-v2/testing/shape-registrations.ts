@@ -78,6 +78,7 @@ import type { ShapeRegistration } from "./shape-registration";
 import { addColumnRegistration } from "./registrations/add-column";
 import { mulColumnRegistration } from "./registrations/mul-column";
 import { mulLineRegistration } from "./registrations/mul-line";
+import { mulLineRecallRegistration } from "./registrations/mul-line-recall";
 import { mulLineTenPairsRegistration } from "./registrations/mul-line-ten-pairs";
 import { mulLineTensFirstRegistration } from "./registrations/mul-line-tens-first";
 import { subColumnRegistration } from "./registrations/sub-column";
@@ -157,6 +158,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   addColumnRegistration,
   mulColumnRegistration,
   mulLineRegistration,
+  mulLineRecallRegistration,
   subColumnRegistration,
   factAddRegistration,
   factSubRegistration,

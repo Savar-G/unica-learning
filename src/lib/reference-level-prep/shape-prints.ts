@@ -18,6 +18,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "fact.add": "a + b = □ on one line, each number and the sum up to 20",
   "fact.sub": "a - b = □ on one line, numbers up to 20",
   "fact.mul": "a × b = □ on one line, each number up to 10",
+  "mul.line-recall": "mental recall of a two- or three-digit number times a one-digit number, with one answer on the line",
   "mul.line": "a two- or three-digit number times a one-digit or whole tens factor, with one answer on the line",
   "add.repeated": "2 to 9 equal numbers from 1 to 10 added on one line",
   "count.skip": "5 to 10 terms down the page (vertical sequence) by a step of 2 to 10, a start up to 100, 1 to 5 blanks and two printed neighbours",

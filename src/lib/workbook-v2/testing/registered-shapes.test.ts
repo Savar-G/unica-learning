@@ -21,6 +21,7 @@ const finiteLimitCounts = new Map([
 ]);
 const expansionId = "poly.expand-forms";
 const rewriteId = "frac.rewrite";
+const recallId = "mul.line-recall";
 
 describe("registered shapes", () => {
   const { index, count } = inject("shapeShard") ?? { index: 1, count: 1 };
@@ -28,6 +29,7 @@ describe("registered shapes", () => {
   const reports: ShapeReport[] = [];
   const fingerprints = readShapeFingerprints();
   const wide = TEMPLATES.get("expressions-wide-1x10")!;
+  const recallTemplate = TEMPLATES.get("facts-2x10-wide-answer")!;
   const diagnosticReadback = { ...wide, id: "diagnostic-expansion-readback", holds: { ...wide.holds, "characters in an answer": 64 } };
   const blanks = TEMPLATES.get("blanks-1x10")! as PageTemplate<TokenPlace>;
   // Read two equations in one item before the production pair layout lands.
@@ -51,6 +53,7 @@ describe("registered shapes", () => {
     const { id } = registration;
     const report = checkShape(SHAPES.get(id)!, registration, {
       fingerprints,
+      ...(id === recallId ? { templates: new Map([[recallTemplate.id, recallTemplate]]) } : {}),
       diagnosticReadback: id === expansionId ? diagnosticReadback : id === rewriteId ? rewriteReadback : undefined,
     });
     reports.push(report);
