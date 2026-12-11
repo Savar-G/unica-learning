@@ -7,6 +7,7 @@ import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { STORY_SHAPE_ID, type StoryLimits } from "@/lib/workbook-v2/shapes/story";
 import { bindSheet } from "@/lib/workbook-v2/themes/sheets";
 import type { AnswerMembership } from "./contract-writer";
+import type { CompiledComposition } from "./approved-composition";
 import { bookInput } from "./input";
 import type { PublishRequest } from "./types";
 
@@ -24,12 +25,12 @@ export interface HistoryScope {
   previousCompactFormat?: boolean;
 }
 
-export function historyScope(request: PublishRequest, region: string | undefined, previousCompactFormat = false): HistoryScope | string[] {
+export function historyScope(request: PublishRequest, region: string | undefined, previousCompactFormat = false, composition?: CompiledComposition): HistoryScope | string[] {
   const bank = validateSnapshot(request.snapshot);
   if (!bank.ok) return bank.problems;
   const { snapshot } = bank;
   const tokens = request.sheets.flatMap((_, i) => [`front-${i}`, `back-${i}`]);
-  const book = readBookRequest(bookInput(request, "history", tokens, undefined, snapshot.stories ? region : undefined), snapshot);
+  const book = readBookRequest(bookInput(request, "history", tokens, undefined, snapshot.stories ? region : undefined, composition), snapshot);
   if (Array.isArray(book)) return book;
   const attempts = new Map<string, number[]>();
   const rows = new Map<string, SnapshotRow[]>();

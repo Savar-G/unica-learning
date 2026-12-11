@@ -4,6 +4,7 @@
 // writes nothing. allocatePair keeps the rules of allocate_v2_workbook_pair: both volumes of a split book or neither.
 // publish-store.test.ts runs the same tests on this store and on the Supabase store.
 import { canonicalJson } from "@/lib/workbook-v2/hash";
+import { APPROVAL_MISMATCH, FIRST_BOOK_ONLY, sameApproval } from "./approved-request";
 import { payloadProblem } from "./contract-writer";
 import { historyFold, issuedVersion, STALE_HISTORY } from "./printed-history";
 import type { Allocation, AllocatePairResult, AllocateResult, AllocationCandidate, FamilyCheck, PublishPayload, PublishResult, PublishedRef, ReadPracticeDay, StoredV2Book, V2File, V2PublishStore, V2Storage } from "./types";
@@ -71,6 +72,10 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
     if (found && (found.childId !== c.childId || found.parentId !== parentId)) return { status: "refused", reason: "the request key belongs to another child" };
     const replaces = found && c.allocation.historyVersion === current && found.allocation.historyVersion !== current
       && found.requestKey === c.requestKey && found.workbookId === c.workbookId && !byHash(found.inputHash);
+    if (found && (found.allocation.approval || c.allocation.approval)
+      && (replaces || !sameApproval(found.allocation.approval, c.allocation.approval))) {
+      return { status: "refused", reason: APPROVAL_MISMATCH };
+    }
     if (replaces && !sameReservation(found, c)) return { status: "refused", reason: "the request key was used for another book" };
     if (found && !replaces) return { status: "existing", ...structuredClone(found) };
     if (c.allocation.historyVersion !== undefined && c.allocation.historyVersion !== current) return { status: "refused", reason: STALE_HISTORY };
@@ -90,6 +95,7 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
     const used = [...(o.numbers?.[c.childId] ?? []), ...books.map((book) => book.number), ...childAllocations.map((a) => a.workbookNumber),
       ...(o.issuedPaceBooks ?? []).filter((book) => book.childId === c.childId && book.parentId === parentId).map((book) => book.number)];
     const allocation: Allocation = { ...structuredClone(c), parentId, workbookNumber: found?.workbookNumber ?? Math.max(0, ...used) + 1 };
+    if (c.allocation.approval && allocation.workbookNumber !== 1) return { status: "refused", reason: FIRST_BOOK_ONLY };
     if (replaces) {
       // Older compact writers omit the pace identity. Only the reservation can supply it.
       if (found.allocation.paceRequestHash !== undefined) allocation.allocation.paceRequestHash = found.allocation.paceRequestHash;

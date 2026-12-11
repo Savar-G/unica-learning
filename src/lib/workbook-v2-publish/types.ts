@@ -1,3 +1,5 @@
+import type { ApprovedQuestion, CompiledComposition } from "./approved-composition";
+import type { Side } from "../workbook-v2/contract";
 import type { DayPlan, Volume } from "../workbook-v2/assemble/physical-schedule";
 // The seams of the v2 book job (UNI-141, docs/workbook-v2-engine.md "Publishing"): the store of allocations and books, and
 // the file store. Each has a memory adapter (memory-store.ts) and a Supabase adapter (supabase-store.ts), and both pass the
@@ -58,11 +60,30 @@ export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pa
 export interface BookInputJson {
   bookId: string;
   childId: string;
-  sheets: { sheetId: string; attempt: number; startsDay: boolean; qr: { front: string; back: string } }[];
+  sheets: { sheetId: string; attempt: number; startsDay: boolean; qr: { front: string; back: string }; pins?: Record<Side, ApprovedQuestion[]> }[];
+  compositionHash?: string;
   dayPlan?: DayPlan;
   region?: string;
   scenario?: string;
   history?: BookHistory;
+}
+
+export interface FrozenReleasePin {
+  id: string;
+  name: string;
+  version: number;
+  contentHash: string;
+  manifestHash: string;
+}
+
+/** Authorization of one preplanned request, separate from its engine input hash. */
+export interface ApprovalBinding {
+  id: string;
+  approvedBy: string;
+  release: FrozenReleasePin;
+  digest: string;
+  issue: { id: string; authorizedBy: string };
+  composition?: CompiledComposition;
 }
 
 /** What an allocation saves before the build, so that a retry builds the same book. */
@@ -73,6 +94,7 @@ export interface AllocationRecord {
   /** Absent on the first compact input format. */
   historyFormat?: 2;
   inputDigest?: string;
+  approval?: ApprovalBinding;
   snapshotId: string;
   snapshotHash: string;
   /** The number of a numbered level; empty for Calc 1 and Calc 2, which have no number. */

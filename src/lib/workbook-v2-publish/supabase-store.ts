@@ -4,17 +4,27 @@
 // public.workbook_v2_families, UNI-408), as family() does here first. With `testFamiliesOnly` (the synthetic publish check,
 // /api/workbook-v2-publish), family() lets only a test family (public.test_accounts) through, never a real v2 family.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { toJson, type Database, type Json } from "@/lib/database";
+import type { Database, Json } from "@/lib/database";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 import { isTestAccount, isV2Family } from "@/lib/workbook-v2-family";
+import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { workbookRegionForPostal } from "./input";
 import { readPaceHistory } from "./pace-history";
 import { historyFold, issuedVersion } from "./printed-history";
 import { readIssuedBooks, verifiedAnswers } from "./verify-history";
-import type { AllocatePairResult, AllocateResult, Allocation, AllocationRecord, FamilyCheck, PublishResult, StoredV2Book, V2PublishStore, V2Storage } from "./types";
+import type { AllocatePairResult, AllocateResult, Allocation, AllocationCandidate, AllocationRecord, FamilyCheck, PublishResult, StoredV2Book, V2PublishStore, V2Storage } from "./types";
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === "string";
+
+/** Exact worksheet operands are JSON values with shape-specific nesting. Check that copy at the RPC boundary. */
+function allocationJson(candidate: AllocationCandidate): Json {
+  // Ordinary candidates are already JSON from allocationOf. Recursive pin operands exceed toJson's type check.
+  if (!candidate.allocation.approval) return candidate as unknown as Json;
+  const copied = plainCopy("The allocation", candidate);
+  if (!copied.ok) throw new Error(copied.problems.join("\n"));
+  return copied.value as Json;
+}
 
 /** One reservation in an allocator answer. */
 function readAllocation(data: Record<string, unknown>): Allocation {
@@ -126,13 +136,13 @@ export function v2PublishStore(db: SupabaseClient<Database>, o: { testFamiliesOn
     paceHistory: (childId, parentId) => readPaceHistory(db, childId, parentId),
 
     async allocate(candidate) {
-      const { data, error } = await db.rpc("allocate_v2_workbook", { p_allocation: toJson(candidate) });
+      const { data, error } = await db.rpc("allocate_v2_workbook", { p_allocation: allocationJson(candidate) });
       if (error) throw new Error(`v2 allocation: ${error.message}`);
       return allocateAnswer(data);
     },
 
     async allocatePair(first, second) {
-      const { data, error } = await db.rpc("allocate_v2_workbook_pair", { p_first: toJson(first), p_second: toJson(second) });
+      const { data, error } = await db.rpc("allocate_v2_workbook_pair", { p_first: allocationJson(first), p_second: allocationJson(second) });
       if (error) throw new Error(`v2 pair allocation: ${error.message}`);
       return allocatePairAnswer(data);
     },
