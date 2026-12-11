@@ -1349,6 +1349,25 @@ describe("a book of word problems", () => {
 });
 
 describe.skipIf(skipTypstTests())("with the real Typst", () => {
+  it.each([
+    ["Count each value in 3 -> 7 -> 11", ["Count each value", "in 3 -> 7 -> 11"]],
+    ["Dividing by any 2-digit number", ["Dividing by any 2-digit number"]],
+  ])("uses the drawn day-title width for %s", async (title, lines) => {
+    const request = input(({ snapshot, book }) => {
+      snapshot.topics[0].title = title;
+      put(book.sheets[0], "startsDay", true);
+    });
+    const planned = planBook(request);
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const result = await buildBook(request, await openRenderer(testAssets()), PART_OF_BOOK);
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    const [front, back] = result.pages.map(page => page.model);
+    const heading = front.regions.find(region => region.role === "heading");
+    expect(heading?.ink.slice(1).map(mark => mark.kind === "text" ? mark.text : null)).toEqual(lines);
+    expect(front.regions.filter(region => region.role !== "heading")).toEqual(planned.pages[0].regions.filter(region => region.role !== "heading"));
+    expect(back).toEqual(planned.pages[1]);
+  });
+
   it("builds Book 1, takes invented marks, builds Book 2 from the position with every check, and replays Book 1 to the same bytes", async () => {
     const renderer = await openRenderer(testAssets());
     const bank = validateSnapshot(structuredClone(factsSnapshotFixture));

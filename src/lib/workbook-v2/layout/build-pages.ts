@@ -6,6 +6,7 @@ import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, TYPE_ROLES, tokenRole, type T
 import { ownCopy } from "./copies";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 import { exampleInk, workedExample, type Worked } from "./example";
+import { dayTitleLines, WRAPPED_DAY_TITLE } from "./page-frame";
 import { qrSquares } from "./qr";
 import { carryPlaceOf } from "./carry-place";
 import { cellsFor, headingTexts, onBaseline, placeProblem, sidePlaces, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
@@ -336,6 +337,12 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   // On the first page of a day the heading line ends before the time field.
   const heading = timeLog ? { ...frame.heading, w: TIME_FIELD.rect.x - PRINT_RULES.frame.gap - frame.heading.x } : frame.heading;
   const head = headingTexts(heading, sheet.topic.code, timeLog !== null);
+  const lines = timeLog ? dayTitleLines(sheet.topic.title, head.title.w) : null;
+  const { top, line } = WRAPPED_DAY_TITLE;
+  const titleInk = lines
+    ? lines.map((title, i) => text({ ...head.title, y: top + i * line, h: line }, title, ROLE.heading, "left"))
+    : [text(head.title, sheet.topic.title, ROLE.heading, "left")];
+  const headingRect = lines ? { ...heading, y: top, h: 2 * line } : heading;
   const worked = example ? workedExample(sheet, side, onSide) : null;
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   // The rectangles come from the template; the page gets its own copy of each, so that a change to the page is not a
@@ -344,7 +351,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
     topicCode: sheet.topic.code, topicTitle: sheet.topic.title, size: { ...PAPER },
     regions: [
-      region("heading", "heading", heading, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), text(head.title, sheet.topic.title, ROLE.heading, "left")]),
+      region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),
       region("instruction", "instruction", frame.instruction, [text(frame.instruction, instruction, ROLE.instruction, "left")]),
       ...(example ? [region("example", "example", example, exampleInk(example, worked, method))] : []),
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
