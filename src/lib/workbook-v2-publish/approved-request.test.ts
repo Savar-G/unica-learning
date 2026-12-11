@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { APPROVAL_MISMATCH, APPROVED_INPUT_UNAVAILABLE, UNTRUSTED_ISSUANCE_FIELDS, ISSUE_AUTHORITY_REQUIRED, FIRST_BOOK_ONLY, type ApprovedBookSource } from "./approved-request";
 import { publishApprovedV2Book, publishV2Book, resumeApprovedV2Book, resumeV2Book } from "./job";
-import { CHILD, SECOND_CHILD, deps, memory, request } from "./publish.fixtures";
+import { CHILD, SECOND_CHILD, deps, fakeSupabase, memory, request } from "./publish.fixtures";
+import { v2Files, v2PublishStore } from "./supabase-store";
 
 const ordinary = request({ childId: SECOND_CHILD });
 const { snapshot, ...plan } = ordinary;
@@ -151,5 +152,137 @@ describe("approved workbook publication", () => {
     expect(await cold.files.get(reservation.inputPath)).toEqual(saved);
     expect(cold.store.tables.allocations).toEqual([reservation]);
     expect(cold.store.tables.books).toHaveLength(1);
+  });
+
+  it.each(["warm", "cold"])("rechecks a %s completion against the saved bytes and uses the fenced receipt", async (resume) => {
+    const { store, files } = memory();
+    const source = approvals();
+    const initial = await publishApprovedV2Book(deps(store, files), source, selections());
+    if (initial.status !== "published") throw new Error("fixture did not publish");
+    const [a] = store.tables.allocations;
+    vi.spyOn(store, "findByInputHash").mockResolvedValue({ workbookId: a.workbookId, printedRevision: "stale-readback" });
+    const confirm = vi.spyOn(store, "confirmApproved");
+    const get = vi.spyOn(files, "get");
+    const allocate = vi.spyOn(store, "allocate");
+    const put = vi.spyOn(files, "put");
+    const publish = vi.spyOn(store, "publish");
+    const job = deps(store, files);
+    const result = resume === "warm" ? await publishApprovedV2Book(job, source, selections())
+      : await resumeApprovedV2Book(job, source, { childId, requestKey });
+    expect(result).toMatchObject({ status: "existing", record: { workbookId: a.workbookId, printedRevision: initial.record.printedRevision } });
+    expect(get).toHaveBeenCalledExactlyOnceWith(a.inputPath);
+    expect(confirm).toHaveBeenCalledExactlyOnceWith({
+      workbook: { id: a.workbookId, childId, number: 1, inputHash: a.inputHash, inputPath: a.inputPath,
+        bankSnapshotId: a.allocation.snapshotId, bankSnapshotHash: a.allocation.snapshotHash },
+      confirmApproved: { parentId: a.parentId, requestKey, inputDigest: sha256(files.files.get(a.inputPath)!.bytes) },
+    });
+    expect([allocate, put, publish].map(spy => spy.mock.calls.length)).toEqual([0, 0, 0]);
+    expect(job.opened()).toBe(0);
+  });
+
+  it("refuses a missing or tampered completed input and receipts for another book", async () => {
+    const { store, files } = memory();
+    const source = approvals();
+    const job = deps(store, files);
+    expect(await publishApprovedV2Book(job, source, selections())).toMatchObject({ status: "published" });
+    const get = vi.spyOn(files, "get");
+    const confirm = vi.spyOn(store, "confirmApproved");
+    const put = vi.spyOn(files, "put");
+    const retry = () => resumeApprovedV2Book(job, source, { childId, requestKey });
+    get.mockResolvedValueOnce(null).mockResolvedValueOnce(new Uint8Array([1]));
+    for (let i = 0; i < 2; i++) {
+      expect(await retry()).toMatchObject({ status: "refused", detail: "the saved input does not match its allocation" });
+    }
+    const wrongRef = { workbookId: CHILD, printedRevision: "wrong-book" };
+    vi.spyOn(store, "findByInputHash").mockResolvedValueOnce(wrongRef);
+    expect(await retry()).toMatchObject({ status: "refused", detail: "the book does not match its allocation" });
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockResolvedValueOnce({ status: "existing", ...wrongRef });
+    expect(await retry()).toMatchObject({ status: "refused", detail: "the book does not match its allocation" });
+    expect(await retry()).toMatchObject({ status: "existing" });
+    expect(put).not.toHaveBeenCalled();
+    expect(job.opened()).toBe(1);
+  });
+
+  it("refuses when withdrawal wins after the resume has read current authority", async () => {
+    const { store, files } = memory();
+    const source = approvals();
+    const job = deps(store, files);
+    expect(await publishApprovedV2Book(job, source, selections())).toMatchObject({ status: "published" });
+    const confirm = store.confirmApproved;
+    let withdrawn = false;
+    const lookup = store.findByInputHash;
+    vi.spyOn(store, "findByInputHash").mockImplementation(async hash => {
+      withdrawn = true;
+      return lookup(hash);
+    });
+    vi.spyOn(store, "confirmApproved").mockImplementation(payload => withdrawn
+      ? Promise.resolve({ status: "refused", reason: ISSUE_AUTHORITY_REQUIRED }) : confirm(payload));
+    const write = vi.spyOn(files, "put");
+    expect(await resumeApprovedV2Book(job, source, { childId, requestKey }))
+      .toMatchObject({ status: "refused", detail: ISSUE_AUTHORITY_REQUIRED });
+    expect(store.tables.books).toHaveLength(1);
+    expect(write).not.toHaveBeenCalled();
+    expect(job.opened()).toBe(1);
+  });
+
+  it("confirms a completion that becomes visible after the first lookup", async () => {
+    const { store, files } = memory();
+    const source = approvals();
+    expect(await publishApprovedV2Book(deps(store, files), source, selections())).toMatchObject({ status: "published" });
+    const lookup = vi.spyOn(store, "findByInputHash").mockResolvedValueOnce(null);
+    const confirm = vi.spyOn(store, "confirmApproved");
+    const publish = vi.spyOn(store, "publish");
+    const write = vi.spyOn(files, "put");
+    const retry = deps(store, files);
+    expect(await resumeApprovedV2Book(retry, source, { childId, requestKey })).toMatchObject({ status: "existing" });
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(publish).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+    expect(retry.opened()).toBe(0);
+  });
+
+  it.each(["lost", "existing", "withdrawn", "confirmation unavailable"])("fences the %s publication readback", async scenario => {
+    const { store, files } = memory();
+    const source = approvals();
+    const realPublish = store.publish;
+    const publish = vi.spyOn(store, "publish").mockImplementationOnce(async payload => {
+      const committed = await realPublish(payload);
+      if (committed.status !== "published") throw new Error("fixture did not publish");
+      if (scenario === "existing") return { ...committed, status: "existing" };
+      throw new Error("publish answer lost");
+    });
+    const confirm = vi.spyOn(store, "confirmApproved");
+    if (scenario === "withdrawn") confirm.mockResolvedValue({ status: "refused", reason: ISSUE_AUTHORITY_REQUIRED });
+    if (scenario === "confirmation unavailable") confirm.mockRejectedValueOnce(new Error("confirmation answer lost"));
+    const job = deps(store, files);
+    const attempt = publishApprovedV2Book(job, source, selections());
+    if (scenario === "withdrawn") await expect(attempt).resolves.toMatchObject({ status: "refused", detail: ISSUE_AUTHORITY_REQUIRED });
+    else if (scenario === "confirmation unavailable") await expect(attempt).rejects.toThrow("confirmation answer lost");
+    else await expect(attempt).resolves.toMatchObject({ status: "existing" });
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    const savedPaths = [...files.files.keys()];
+    const retry = await resumeApprovedV2Book(deps(store, files), source, { childId, requestKey });
+    expect(retry).toMatchObject({ status: scenario === "withdrawn" ? "refused" : "existing" });
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(store.tables.books).toHaveLength(1);
+    expect([...files.files.keys()]).toEqual(savedPaths);
+  });
+
+  it("sends a completed-only RPC through the Supabase adapter after a lost answer", async () => {
+    const fake = fakeSupabase();
+    const source = approvals();
+    const publish = vi.spyOn(fake.memory.store, "publish");
+    const confirm = vi.spyOn(fake.memory.store, "confirmApproved");
+    const store = v2PublishStore(fake.db);
+    const files = v2Files(fake.db);
+    fake.loseNext.add("publish_v2_workbook");
+    expect(await publishApprovedV2Book(deps(store, files), source, selections())).toMatchObject({ status: "existing" });
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(fake.calls.filter(call => call === "POST /rest/v1/rpc/publish_v2_workbook")).toHaveLength(2);
+    expect(fake.memory.store.tables.books).toHaveLength(1);
   });
 });

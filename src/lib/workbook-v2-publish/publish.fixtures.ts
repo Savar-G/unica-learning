@@ -206,6 +206,10 @@ export function fakeSupabase(
     if (method === "POST" && path.startsWith("/rest/v1/rpc/")) {
       const name = path.slice("/rest/v1/rpc/".length);
       const body = JSON.parse(String(init?.body));
+      if (name === "publish_v2_workbook" && body.p_payload.confirmApproved) {
+        const result = await m.store.confirmApproved(body.p_payload);
+        return json(200, result.status === "existing" ? { ...result, confirmedApproved: true } : result);
+      }
       const answer = name === "allocate_v2_workbook" ? await m.store.allocate(body.p_allocation)
         : name === "allocate_v2_workbook_pair" ? pairAnswer(await m.store.allocatePair(body.p_first, body.p_second))
         : name === "publish_v2_workbook" ? await m.store.publish(body.p_payload) : null;

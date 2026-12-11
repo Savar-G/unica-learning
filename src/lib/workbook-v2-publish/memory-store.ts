@@ -119,6 +119,16 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
     async historyVersion(childId, parentId) {
       return issuedVersion(issued(childId, parentId));
     },
+    async confirmApproved({ workbook: w, confirmApproved: expected }) {
+      const a = tables.allocations.find(a => a.workbookId === w.id && a.childId === w.childId && a.parentId === expected.parentId
+        && a.requestKey === expected.requestKey && a.workbookNumber === w.number && a.inputHash === w.inputHash && a.inputPath === w.inputPath);
+      if (!a?.allocation.approval || a.allocation.inputDigest !== expected.inputDigest
+        || a.allocation.snapshotId !== w.bankSnapshotId || a.allocation.snapshotHash !== w.bankSnapshotHash) {
+        return { status: "refused", reason: "the book does not match its allocation" };
+      }
+      const book = byHash(w.inputHash);
+      return book ? { status: "existing", ...ref(book) } : { status: "refused", reason: "the approved book is not published" };
+    },
     async paceHistory(childId, parentId) {
       const books = (o.issuedPaceBooks ?? []).filter((book) => book.childId === childId && book.parentId === parentId)
         .sort((a, b) => b.number - a.number);

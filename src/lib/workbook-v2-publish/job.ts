@@ -6,7 +6,7 @@
 // 2. Build with buildBook.
 // 3. Upload the PDF and each page image, each named by its SHA-256; a path that exists already counts as stored.
 // 4. Write all rows in one call to publish_v2_workbook. When that call fails or its answer is lost, read the book by its
-//    input hash before one retry: a book that was written is given back, never written twice.
+//    input hash before one retry. Approved completions also recheck the exact saved reservation at the SQL fence.
 // The record of each run says the time of each step and the bytes and rows it wrote.
 import { isUuid } from "@/lib/workbook-content";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
@@ -81,20 +81,29 @@ async function uploadAll(files: V2Storage, list: readonly V2File[]): Promise<voi
   if (failed) throw firstError;
 }
 
-/** One write; on a throw (a failed call or a lost answer), read the book first, and try one more time only if it is not there. */
-export async function publishOnce(store: V2PublishStore, payload: PublishPayload, checkAuthority?: () => Promise<string | null>): Promise<{ status: "published" | "existing"; ref: PublishedRef } | { status: "refused"; reason: string }> {
+type PublishOutcome = { status: "published" | "existing"; ref: PublishedRef } | { status: "refused"; reason: string };
+type ConfirmedCompletion = { status: "existing"; ref: PublishedRef } | { status: "refused"; reason: string };
+
+/** On a lost answer, read first. An approved book's reference is only a hint until the fence confirms it. */
+export async function publishOnce(store: V2PublishStore, payload: PublishPayload, approved?: {
+  checkAuthority: () => Promise<string | null>;
+  confirmExisting: (ref: PublishedRef) => Promise<ConfirmedCompletion>;
+}): Promise<PublishOutcome> {
   for (let attempt = 1; ; attempt++) {
-    const denied = await checkAuthority?.();
+    const denied = await approved?.checkAuthority();
     if (denied) return { status: "refused", reason: denied };
+    let result;
     try {
-      const result = await store.publish(payload);
-      if (result.status === "refused") return result;
-      return { status: result.status, ref: { workbookId: result.workbookId, printedRevision: result.printedRevision } };
+      result = await store.publish(payload);
     } catch (error) {
       const found = await store.findByInputHash(payload.workbook.inputHash);
-      if (found) return { status: "existing", ref: found };
+      if (found) return approved ? approved.confirmExisting(found) : { status: "existing", ref: found };
       if (attempt >= 2) throw error;
+      continue;
     }
+    if (result.status === "refused") return result;
+    const ref = { workbookId: result.workbookId, printedRevision: result.printedRevision };
+    return result.status === "existing" && approved ? approved.confirmExisting(ref) : { status: result.status, ref };
   }
 }
 
@@ -120,7 +129,8 @@ function sameBook(request: PublishRequest, a: Allocation, approval?: ApprovalBin
 
 const NO_COUNTS = { pages: 0, questions: 0, itemAnswers: 0, sheets: 0, timeLogs: 0 };
 const ALLOCATION_CHANGED = "the book does not match its allocation";
-const INPUT_CHANGED: JobResult = { status: "failed", problems: ["the saved input does not match its allocation"] };
+const SAVED_INPUT_CHANGED = "the saved input does not match its allocation";
+const INPUT_CHANGED: JobResult = { status: "failed", problems: [SAVED_INPUT_CHANGED] };
 type TestFamily = { parentId: string; region?: string };
 type InputPlan = ReturnType<typeof allocationOf>;
 
@@ -142,6 +152,23 @@ function alreadyPublished(deps: JobDeps, allocation: Allocation, ref: PublishedR
     record: recordBook(deps, allocation, started, "existing", ref, NO_COUNTS, 0, 0, 0,
       { allocate: deps.clock() - started, build: 0, upload: 0, publish: 0 }),
   };
+}
+
+async function confirmApprovedCompletion(deps: JobDeps, a: Allocation, hint: PublishedRef): Promise<ConfirmedCompletion> {
+  if (hint.workbookId !== a.workbookId) return { status: "refused", reason: ALLOCATION_CHANGED };
+  const { inputDigest, historyVersion, snapshotId, snapshotHash } = a.allocation;
+  const canonicalPath = `${a.parentId}/${a.workbookId}/${a.inputHash}.json`;
+  if (!inputDigest || historyVersion === undefined || a.inputPath !== canonicalPath) return { status: "refused", reason: SAVED_INPUT_CHANGED };
+  const bytes = await deps.files.get(a.inputPath);
+  if (bytes === null || sha256(bytes) !== inputDigest) return { status: "refused", reason: SAVED_INPUT_CHANGED };
+  const result = await deps.store.confirmApproved({
+    workbook: { id: a.workbookId, childId: a.childId, number: a.workbookNumber, inputHash: a.inputHash, inputPath: a.inputPath,
+      bankSnapshotId: snapshotId, bankSnapshotHash: snapshotHash },
+    confirmApproved: { parentId: a.parentId, requestKey: a.requestKey, inputDigest },
+  });
+  if (result.status === "refused") return result;
+  if (result.status !== "existing" || result.workbookId !== a.workbookId) return { status: "refused", reason: ALLOCATION_CHANGED };
+  return { status: "existing", ref: { workbookId: result.workbookId, printedRevision: result.printedRevision } };
 }
 
 export async function publishV2Book(deps: JobDeps, request: PublishRequest | PacedPublishRequest): Promise<JobResult> {
@@ -322,6 +349,7 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   const find = () => deps.store.findAllocation(requestKey, childId, family.parentId);
   const matchingRequest = (a: Allocation): PublishRequest | null => {
     if (a.parentId !== family.parentId || a.childId !== childId) return null;
+    if (run && a.requestKey !== requestKey) return null;
     if (companionPaceHash !== undefined && (a.requestKey !== requestKey || a.allocation.paceRequestHash !== companionPaceHash)) return null;
     const request = "position" in intent ? reservedPace(intent, a) : intent;
     if (!request) return null;
@@ -339,9 +367,13 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     }
     return { status: "invalid", problems };
   };
-  const existing = async (a: Allocation) => {
+  const existing = async (a: Allocation): Promise<JobResult | null> => {
     const issued = await deps.store.findByInputHash(a.inputHash);
-    return issued?.workbookId === a.workbookId ? alreadyPublished(deps, a, issued, started) : null;
+    if (!issued) return null;
+    if (!run) return issued.workbookId === a.workbookId ? alreadyPublished(deps, a, issued, started) : null;
+    const confirmed = await confirmApprovedCompletion(deps, a, issued);
+    return confirmed.status === "existing" ? alreadyPublished(deps, a, confirmed.ref, started)
+      : { status: "refused", reason: "database", detail: confirmed.reason };
   };
   let request: PublishRequest;
   let companion: PublishRequest | undefined;
@@ -360,7 +392,7 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   let inputPlan: Uint8Array | undefined;
   const compact = active ? active.allocation.historyVersion !== undefined : approval !== undefined || deps.historyWriter === "compact";
   const historyChanged = active && compact && active.allocation.historyVersion !== await deps.store.historyVersion(request.childId, family.parentId);
-  if (historyChanged && approval) return INPUT_CHANGED;
+  if (active && historyChanged && approval) return await existing(active) ?? INPUT_CHANGED;
   if (!active || historyChanged) {
     const paceRequestHash = "position" in intent ? intent.paceRequestHash : companionPaceHash;
     const planned = await planInput(deps, request, family, active, compact, { paceRequestHash, approval });
@@ -458,7 +490,10 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   const upload = deps.clock() - uploadStart;
 
   const publishStart = deps.clock();
-  const result = await publishOnce(deps.store, payload, run?.checkAuthority);
+  const result = await publishOnce(deps.store, payload, run && {
+    checkAuthority: run.checkAuthority,
+    confirmExisting: ref => confirmApprovedCompletion(deps, pinned, ref),
+  });
   if (result.status === "refused") {
     if (result.reason === STALE_HISTORY) return null;
     if (result.reason === ALLOCATION_CHANGED) {

@@ -152,6 +152,12 @@ export interface PublishedRef { workbookId: string; printedRevision: string | nu
 
 export type PublishResult = ({ status: "published" | "existing" } & PublishedRef) | { status: "refused"; reason: string };
 
+/** Exact reservation and saved bytes for a completed-only publisher RPC call. */
+export interface ApprovedCompletion {
+  workbook: Pick<PublishPayload["workbook"], "id" | "childId" | "number" | "inputHash" | "inputPath" | "bankSnapshotId" | "bankSnapshotHash">;
+  confirmApproved: { parentId: string; requestKey: string; inputDigest: string };
+}
+
 export interface PayloadPage {
   number: number;
   dayLabel: string;
@@ -253,6 +259,8 @@ export interface V2PublishStore {
   findByInputHash(inputHash: string): Promise<PublishedRef | null>;
   /** Writes every row of the book, or nothing; the same input hash again writes nothing and gives back the book. */
   publish(payload: PublishPayload): Promise<PublishResult>;
+  /** Rechecks completion and current authority under the publish locks without writing workbook rows. */
+  confirmApproved(payload: ApprovedCompletion): Promise<PublishResult>;
   /** A v2 book's identity and fingerprints, or null. */
   storedBook(workbookId: string): Promise<StoredV2Book | null>;
 }
