@@ -1707,9 +1707,10 @@ export function answerPlacement(o: { photo: Raster; printed: Raster; calibration
       samples.push({ ...p, grey });
     };
     // Detect long printed strokes at the box perimeter. Both directions constrain the translation.
-    const axis = (vertical: boolean) => {
+    const axis = (vertical: boolean, reverse = false) => {
       const start = vertical ? box.y : box.x, length = vertical ? box.height : box.width;
       const sides = vertical ? [box.x, box.x + box.width] : [box.y, box.y + box.height];
+      if (reverse) sides.reverse();
       const step = Math.max(2, Math.floor(length / 48));
       for (const side of sides) {
         const point = (along: number, across: number) => vertical ? { x: across, y: along } : { x: along, y: across };
@@ -1734,7 +1735,16 @@ export function answerPlacement(o: { photo: Raster; printed: Raster; calibration
       for (const c of nearest.slice(0, 3)) for (let y = 0; y < FIT_CELL; y++) for (let x = 0; x < FIT_CELL; x++) append((c.x + x) * 2 + 1, (c.y + y) * 2 + 1);
     }
     if (!samples.length) return original;
-    const match = snapPrint(across && down ? [vertical, samples] : [samples], photoGrey, photo.width, SNAP_LIMIT);
+    let match = snapPrint(across && down ? [vertical, samples] : [samples], photoGrey, photo.width, SNAP_LIMIT);
+    // A neighbouring printed rule can pull the first edge match outside the allowed shift.
+    // Retry with the opposite edge and keep the same limit and vertical evidence.
+    if (o.layout?.version === 3 && across && down && match?.atLimit) {
+      samples.length = 0;
+      if (axis(false, true)) {
+        const retry = snapPrint([vertical, samples], photoGrey, photo.width, SNAP_LIMIT);
+        if (retry && !retry.atLimit) match = retry;
+      }
+    }
     if (!match) return checkPrint || (across && down) ? { ...original, issue: "alignment" } : original;
     const { offset } = match;
     if (match.atLimit) return { ...original, offset, issue: "alignment" };
