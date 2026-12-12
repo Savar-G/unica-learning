@@ -386,7 +386,7 @@ describe("private bind and revoke operations", () => {
       calls.push("bytes");
       return f.input;
     });
-    return { ...f, calls, use, operations };
+    return { ...f, calls, use, query, operations };
   }
 
   it("verifies the current session before opening a transaction", async () => {
@@ -411,6 +411,7 @@ describe("private bind and revoke operations", () => {
     expect(f.calls.indexOf("freeze")).toBeLessThan(f.calls.indexOf("bytes"));
     expect(f.calls.indexOf("bytes")).toBeLessThan(f.calls.indexOf("bind"));
     expect(f.calls.at(-1)).toBe("commit");
+    expect(f.query.mock.calls[1]?.[0]).toContain("set local idle_in_transaction_session_timeout = '15s'");
   });
 
   it("rolls back changed saved bytes and commits only a separately scoped revocation", async () => {
@@ -469,5 +470,12 @@ describe("private bind and revoke operations", () => {
     write.mockResolvedValueOnce({ rows: [{ ok: false }] });
     await expect(bind(keys, saved)).resolves.toBe(false);
     expect(query.mock.lastCall?.[0]).toBe("rollback");
+
+    // SET LOCAL limits this setting to each checked-out publisher transaction.
+    const transactions = query.mock.calls.map(([sql]) => sql).filter(sql =>
+      sql.startsWith("begin") || sql.startsWith("set local") || sql === "commit" || sql === "rollback");
+    const settings = "set local lock_timeout = '5s'; set local statement_timeout = '15s'; set local idle_in_transaction_session_timeout = '60s'";
+    expect(transactions).toEqual(["rollback", "rollback", "rollback", "commit", "rollback"].flatMap(end =>
+      ["begin isolation level read committed", settings, end]));
   });
 });

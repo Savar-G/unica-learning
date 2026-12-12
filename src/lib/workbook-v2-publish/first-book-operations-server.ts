@@ -76,10 +76,14 @@ async function verifiedActor() {
   return !error && isUuid(actor) ? actor : null;
 }
 
-async function firstBookTransaction(db: FirstBookConnection, run: (db: FirstBookConnection) => Promise<boolean>) {
+async function firstBookTransaction(
+  db: FirstBookConnection,
+  run: (db: FirstBookConnection) => Promise<boolean>,
+  idleTimeout: "15s" | "60s" = "15s",
+) {
   await db.query("begin isolation level read committed");
   try {
-    await db.query("set local lock_timeout = '5s'; set local statement_timeout = '15s'; set local idle_in_transaction_session_timeout = '15s'");
+    await db.query(`set local lock_timeout = '5s'; set local statement_timeout = '15s'; set local idle_in_transaction_session_timeout = '${idleTimeout}'`);
     const done = await run(db);
     await db.query(done ? "commit" : "rollback");
     return done;
@@ -148,7 +152,7 @@ export function firstBookPublisher(deps: Preparation & { pool: PublisherPool }, 
         const candidate = await prepareFirstBookIssueBinding({ ...deps, records: publisherRecords(connection, row.evidence) }, keys);
         return !!candidate && matchesSaved(candidate, saved) && await yes(connection,
           "select workbook_ops.bind_first_book_for_publisher($1,$2,$3,$4,$5,$6,$7) as ok", [...scope, candidate]);
-      });
+      }, "60s");
       discard = false;
       return result;
     } finally {
