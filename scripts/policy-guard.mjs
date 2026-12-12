@@ -343,7 +343,11 @@ function checkNoThirdPartySkills(rootDir) {
     const lock = readFileSync(lockPath, "utf8").replaceAll("\r\n", "\n");
     // Only the reviewed mattpocock/skills manifest at abeeaf9 is approved.
     if (createHash("sha256").update(lock).digest("hex") === "fa5bcac8c689d66367da033f502612f2bfd2dda178638b8bff27f084988bce92") {
+      const content = createHash("sha256");
       for (const name of Object.keys(JSON.parse(lock).skills)) {
+        for (const file of walkByExt(rootDir, `.agents/skills/${name}`, /.*/).sort()) {
+          content.update(file).update("\0").update(readFileSync(join(rootDir, file), "utf8").replaceAll("\r\n", "\n")).update("\0");
+        }
         const dir = join(rootDir, ".agents/skills", name);
         const config = join(dir, "agents/openai.yaml");
         if (existsSync(join(dir, "SKILL.md")) && existsSync(config) &&
@@ -356,6 +360,13 @@ function checkNoThirdPartySkills(rootDir) {
             message: `Restore ${name} with explicit invocation only.`,
           });
         }
+      }
+      if (content.digest("hex") !== "54102311dbfe308ced2fbfb0aba60a983a65e44fc23cc2c8a9c4457195ba80a3") {
+        violations.push({
+          rule: "no-third-party-skills",
+          file: ".agents/skills",
+          message: "The installed Matt Pocock skill files differ from the reviewed Codex version.",
+        });
       }
     } else {
       violations.push({

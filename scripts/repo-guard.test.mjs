@@ -530,6 +530,9 @@ test("the pinned Matt Pocock pack requires explicit invocation for every skill",
     }
     const violations = () => checkRepo(root, {}).violations.filter(v => v.rule === "no-third-party-skills");
     assert.deepEqual(violations(), []);
+    writeFileSync(join(root, ".agents/skills/tdd/SKILL.md"), "# Replacement\n");
+    assert.ok(violations().length > 0);
+    cpSync(new URL("../.agents/skills/tdd/SKILL.md", import.meta.url), join(root, ".agents/skills/tdd/SKILL.md"));
     writeFileSync(join(root, ".agents/skills/tdd/agents/openai.yaml"), "policy:\n  allow_implicit_invocation: true\n");
     assert.ok(violations().some(v => v.file === ".agents/skills/tdd"));
   } finally {
