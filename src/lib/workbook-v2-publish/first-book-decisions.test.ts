@@ -9,11 +9,14 @@ import { divFact } from "@/lib/workbook-v2/shapes/div-fact";
 import { exactApprovalDigest, ISSUE_AUTHORITY_REQUIRED, readApprovedBook } from "./approved-request";
 import { prepareFirstBookIssueBinding, readFirstBookApproval, type FirstBookAuthorityRecords } from "./first-book-authority-server";
 import { firstBookDecisionSource, type FirstBookDecisionStore } from "./first-book-decisions-server";
+import { firstBookOperations, type FirstBookConnection } from "./first-book-operations-server";
 import { allocationOf } from "./input";
 import { historyFold } from "./printed-history";
 import type { Allocation } from "./types";
 
 vi.mock("server-only", () => ({}));
+const { getUser } = vi.hoisted(() => ({ getUser: vi.fn() }));
+vi.mock("@/lib/supabase-auth", () => ({ sessionClient: async () => ({ auth: { getUser } }) }));
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const ISSUER = "22222222-2222-4222-8222-222222222222";
@@ -337,5 +340,87 @@ describe("private first-book authority records", () => {
     f.records.issue.mockRejectedValue(new Error("synthetic authority outage"));
     await expect(f.prepare()).rejects.toThrow("synthetic authority outage");
     expect(f.store.findAllocation).not.toHaveBeenCalled();
+  });
+});
+
+describe("private bind and revoke operations", () => {
+  async function operationsFixture() {
+    const f = await reservationFixture();
+    const calls: string[] = [];
+    const query = vi.fn(async (sql: string, args: unknown[] = []) => {
+      const answer = (name: string, ...rows: object[]) => {
+        calls.push(name);
+        return { rows };
+      };
+      if (sql.startsWith("select workbook_ops.lock_first_book_scope")) return answer("lock", { ok: true });
+      if (sql.startsWith("select workbook_ops.first_book_grant_matches")) {
+        const [ref, actor, release, child, request, scope] = args;
+        if ((scope as { action: string }).action === "bind-issue") {
+          return answer("bind grant", { ok: ref === "bind-grant" && actor === ISSUER && release === f.meta.id
+            && child === keys.childId && request === keys.requestKey && hashOf(scope) === hashOf({
+              ...keys, action: "bind-issue", approvalDigest: f.approvalDigest, issueId: f.issue.id,
+            }) });
+        }
+        return answer("decision grant", { ok: await f.records.hasGrant(ref as string, actor as string,
+          scope as Parameters<FirstBookAuthorityRecords["hasGrant"]>[2]) });
+      }
+      if (sql.includes('release_id as release')) {
+        return answer("immutable scope", { release: f.meta.id, digest: f.approvalDigest, issue: f.issue.id });
+      }
+      if (sql.includes('plan as record')) return answer("plan", { ...f.plan, digest: f.approvalDigest });
+      if (sql.includes('issue_id as id')) return answer("issue", f.issue);
+      if (sql.includes('level_version <= ')) return answer("freeze", f.freeze);
+      if (sql.startsWith("select workbook_ops.bind_first_book_issue")) {
+        return answer("bind", { ok: hashOf(args[0]) === hashOf(await f.prepare()) && args[1] === ISSUER && args[2] === "bind-grant" });
+      }
+      if (sql.startsWith("select workbook_ops.revoke_first_book_grant")) {
+        return answer("revoke", { ok: hashOf(args) === hashOf(["issue-grant", ISSUER, "revoke-grant"]) });
+      }
+      return answer(sql.split(" ")[0]);
+    });
+    const use = vi.fn(async (work: (db: FirstBookConnection) => Promise<boolean>) =>
+      work({ query: query as FirstBookConnection["query"] }));
+    const operations = firstBookOperations({ ...f, withConnection: use });
+    getUser.mockResolvedValue({ data: { user: { id: ISSUER } }, error: null });
+    f.files.get.mockImplementation(async () => {
+      calls.push("bytes");
+      return f.input;
+    });
+    return { ...f, calls, use, operations };
+  }
+
+  it("verifies the current session before opening a transaction", async () => {
+    const f = await operationsFixture();
+    getUser.mockResolvedValue({ data: { user: { id: ISSUER } }, error: new Error("session invalid") });
+    await expect(f.operations.bind(keys, "bind-grant")).resolves.toBe(false);
+    await expect(f.operations.revoke("issue-grant", "revoke-grant")).resolves.toBe(false);
+    expect(f.use).not.toHaveBeenCalled();
+  });
+
+  it("denies ordinary admins even with the exact reservation and a known grant reference", async () => {
+    const f = await operationsFixture();
+    getUser.mockResolvedValue({ data: { user: { id: ADMIN } }, error: null });
+    await expect(f.operations.bind(keys, "bind-grant")).resolves.toBe(false);
+    expect(f.calls).toEqual(["begin", "set", "immutable scope", "lock", "bind grant", "rollback"]);
+  });
+
+  it("locks before reading current decisions and saved bytes, then binds with the verified actor", async () => {
+    const f = await operationsFixture();
+    await expect(f.operations.bind(keys, "bind-grant")).resolves.toBe(true);
+    expect(f.calls.indexOf("lock")).toBeLessThan(f.calls.indexOf("plan"));
+    expect(f.calls.indexOf("freeze")).toBeLessThan(f.calls.indexOf("bytes"));
+    expect(f.calls.indexOf("bytes")).toBeLessThan(f.calls.indexOf("bind"));
+    expect(f.calls.at(-1)).toBe("commit");
+  });
+
+  it("rolls back changed saved bytes and commits only a separately scoped revocation", async () => {
+    const f = await operationsFixture();
+    f.files.get.mockResolvedValue(Buffer.from("changed input"));
+    await expect(f.operations.bind(keys, "bind-grant")).resolves.toBe(false);
+    expect(f.calls).not.toContain("bind");
+    expect(f.calls.at(-1)).toBe("rollback");
+    await expect(f.operations.revoke("issue-grant", "bind-grant")).resolves.toBe(false);
+    await expect(f.operations.revoke("issue-grant", "revoke-grant")).resolves.toBe(true);
+    expect(f.calls.slice(-4)).toEqual(["begin", "set", "revoke", "commit"]);
   });
 });
