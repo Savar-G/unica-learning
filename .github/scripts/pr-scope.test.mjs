@@ -50,9 +50,6 @@ test("docs-only and design-only PRs skip when no dynamic-read file is touched", 
       "docs/workbook-v2-engine.md",
       ".design/mockups/dashboard.html",
       "DESIGN.md",
-      ".agents/skills/tdd/SKILL.md",
-      ".claude/skills/tdd",
-      "skills-lock.json",
     ],
   });
   assert.equal(scope.mode, "skip");
@@ -232,16 +229,15 @@ test("shared workbook marks run full CI while isolated struggle report changes s
   assert.equal(isolated.needsFullHistory, false);
 });
 
-test("bulk skill-only updates over MAX_AFFECTED_FILES still skip CI", () => {
-  const manySkills = Array.from({ length: MAX_AFFECTED_FILES + 20 }, (_, i) => `.agents/skills/s${i}/SKILL.md`);
-  const scope = classifyScope({
-    eventName: "pull_request",
-    changedFiles: [...manySkills, "skills-lock.json"],
-  });
-  assert.equal(scope.mode, "skip");
-  assert.equal(scope.runEngine, false);
-  assert.equal(scope.runPrUnit, false);
-  assert.equal(scope.runLintAndTypes, false);
+test("individual and bulk skill edits always run the repo allowlist", () => {
+  const bulk = Array.from({ length: MAX_AFFECTED_FILES + 20 }, (_, i) => `.agents/skills/s${i}/SKILL.md`);
+  for (const changedFiles of [[".agents/skills/tdd/SKILL.md"], [".claude/skills/tdd"], ["skills-lock.json"], bulk]) {
+    const scope = classifyScope({ eventName: "pull_request", changedFiles });
+    assert.equal(scope.mode, "affected");
+    assert.equal(scope.runLintAndTypes, true);
+    assert.equal(scope.runEngine, false);
+    assert.equal(scope.runPrUnit, false);
+  }
 });
 
 test("an engine-only PR runs the engine job and no full suite, Maya, zones or voice job", () => {
@@ -332,8 +328,11 @@ test("curriculum data runs its consuming tests and checks the bundled JSON impor
   for (const name of ["ladders", "missing-pages", "shape-map", "topic-map"]) {
     const path = `docs/workbook-v2-levels/level-3/${name}.json`;
     const scope = classifyScope({ eventName: "pull_request", changedFiles: [path] });
-    assert.ok(scope.runLintAndTypes && scope.runPrUnit, path);
+    assert.ok(scope.runLintAndTypes && scope.runPrUnit && scope.runChangedUnit, path);
     assert.ok(scope.extraTests.includes("src/lib/admin-curriculum.test.ts"), path);
+  }
+  for (const file of ["docs/workbook-v2-levels/level-3/approvals.json", "docs/workbook-gate-set.json"]) {
+    assert.equal(classifyScope({ eventName: "pull_request", changedFiles: [file] }).runChangedUnit, true, file);
   }
   const mixed = classifyScope({ eventName: "pull_request", changedFiles: ["docs/workbook-v2-levels/level-9/topic-map.json", "src/components/contact-form.tsx"] });
   assert.ok(mixed.extraTests.includes("src/lib/report-wording/wording.test.ts"));

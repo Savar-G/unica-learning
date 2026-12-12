@@ -22,6 +22,8 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
+import { checkBaseline } from "./baseline-guard.mjs";
+import { checkGuides } from "./guide-links.mjs";
 import { checkEngine } from "./engine-guard.mjs";
 import { checkMigrations } from "./migration-guard.mjs";
 import { checkPolicy, scanPolicy } from "./policy-guard.mjs";
@@ -294,6 +296,7 @@ export function checkRepo(rootDir, baseline, { maxLines = DEFAULT_MAX_LINES } = 
     }
   }
 
+  violations.push(...checkBaseline(rootDir, baseline, DEFAULT_MAX_LINES), ...checkGuides(rootDir));
   const policy = checkPolicy(rootDir, baseline, { pageRoutes: scan.pageRoutes, stripComments: stripCommentsPreservingStrings });
   violations.push(...policy.violations);
   tightenable.push(...policy.tightenable);
@@ -315,7 +318,7 @@ export function buildRatchetedBaseline(scan, existing = null, { maxLines = DEFAU
   for (const [file, lines] of Object.entries(scan.lineCounts)) {
     if (lines <= maxLines) continue;
     const prev = existing?.maxLines?.[file];
-    nextMaxLines.push([file, prev === undefined ? lines : Math.min(prev, lines)]);
+    if (!existing || prev !== undefined) nextMaxLines.push([file, prev === undefined ? lines : Math.min(prev, lines)]);
   }
 
   const nextUseEffect = [];

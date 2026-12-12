@@ -59,7 +59,7 @@ The sandbox includes PostgreSQL 17 for disposable database fixtures. The build c
 
 ### Configuration
 
-The example file lists common settings. [docs/environment.md](docs/environment.md) has the full list and defaults. Features that use external services need the applicable credentials.
+See `.env.example` for common settings and [the Supabase defaults](src/lib/supabase-public.ts) for local setup. Features that use external services need the applicable credentials.
 
 | Variable | Purpose |
 | --- | --- |
@@ -68,15 +68,20 @@ The example file lists common settings. [docs/environment.md](docs/environment.m
 | `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_ALLOW_INDEX` | Set the public URL and control search indexing. Keep indexing off for local work. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Enable Stripe card setup, plans and webhook verification. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Configure outgoing email. |
-| `MAYA_OPENROUTER_API_KEY`, `SCAN_MARKING_OPENROUTER_API_KEY`, `PARENT_EXPLANATION_API_KEY`, `WORKBOOK_OPENROUTER_API_KEY`, `ASSESSMENT_OPENROUTER_API_KEY`, `PROFILE_OPENROUTER_API_KEY` | Dedicated OpenRouter keys per AI product ([docs/ai-product-keys.md](docs/ai-product-keys.md)). Shared `OPENROUTER_API_KEY` is disabled. |
+| `MAYA_OPENROUTER_API_KEY`, `SCAN_MARKING_OPENROUTER_API_KEY`, `PARENT_EXPLANATION_API_KEY`, `WORKBOOK_OPENROUTER_API_KEY`, `ASSESSMENT_OPENROUTER_API_KEY`, `PROFILE_OPENROUTER_API_KEY` | Dedicated OpenRouter keys per AI product ([key assignments](src/lib/ai-product-keys.ts)). Shared `OPENROUTER_API_KEY` is disabled. |
 | `NEXT_PUBLIC_POSTHOG_KEY` | Enable optional analytics after visitor consent. |
 
 ### Checks
 
-Run the project checks before opening a pull request:
+Run `npm run check:plan` to see the branch, merge base and checks selected by the changed paths. CI can expand this plan after measuring test workload. Stage the intended inputs before the sandbox and build checks.
+
+Run the project checks before opening a pull request.
 
 ```bash
+npm run check:fast
+npm run test:changed
 npm test
+npm run check:guard
 npx eslint src
 npm run typecheck
 npm run build
@@ -88,9 +93,9 @@ For a production-mode local run, use `npm run build` followed by `npm run start`
 
 - [Design system and copy rules](DESIGN.md)
 - [Product and service conventions](AGENTS.md)
-- [Workbook generation](docs/workbook-fast-loop.md)
-- [Maya tutor](docs/maya-tutor.md) and [voice](docs/maya-voice.md)
-- [Parent dashboard](docs/parent-dashboard.md)
+- [Workbook generation](docs/workbook-v2.md)
+- [Maya tutor](src/lib/maya/index.ts) and [voice](worker/maya-voice/src/main.ts)
+- [Parent dashboard](src/lib/parent-dashboard-server.ts)
 - [Design decisions](.design/decisions.md)
 
 ## License and assets

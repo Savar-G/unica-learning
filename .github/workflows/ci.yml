@@ -1,6 +1,6 @@
 name: CI
 
-# Two-tier CI (docs/ci/README.md):
+# See .github/scripts/pr-scope.mjs for job selection.
 # - On every `push` to `main`, `workflow_dispatch`, or high-blast-radius PR (configs, CI, DB, data, scripts, core shared
 #   modules, >40 files), the full suite runs: 8 duration-balanced vitest shards (`unit`) plus `engine` (the workbook v2
 #   engine tests and type check), `scan-binding-scale` (3 machines), `maya-behaviour`, `family-zones`, `report-checkout`, `lint-and-types`, and `voice-worker`.
@@ -59,6 +59,8 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '22.23.1'
+      - name: Check links in repository instructions
+        run: node scripts/guide-links.mjs
       - id: initial-scope
         run: node .github/scripts/pr-scope.mjs >> "$GITHUB_OUTPUT"
       - name: Measure affected test workload
@@ -405,7 +407,7 @@ jobs:
         run: npx oxlint src worker/maya-voice/src scripts/workbook-worker.ts scripts/retention-worker.ts
         timeout-minutes: 2
       # Full runs (main pushes, workflow_dispatch, high-blast-radius PRs including lint config edits) also run ESLint
-      # to enforce the 4 ESLint-only rules not yet implemented in Oxlint (docs/ci/README.md).
+      # to enforce the 4 ESLint-only rules not yet implemented in Oxlint.
       - name: Full lint (ESLint)
         if: needs.scope.outputs.mode == 'full'
         run: npx eslint src scripts/workbook-worker.ts scripts/retention-worker.ts
@@ -455,7 +457,7 @@ jobs:
         run: npm run voice:test
         timeout-minutes: 5
 
-  # The Assessment v2 launch bars (UNI-311, docs/assessment-v2-bars.md): 2,400,000 simulated placement tests through the
+  # The Assessment v2 launch bars (UNI-311): 2,400,000 simulated placement tests through the
   # real engine on the 12-level simulation ladder (UNI-331: the real groups, tested flags and builds-on links of every
   # level in src/lib/assessment-v2-sim/real-ladder.json, invented structure elsewhere), the three fixed answer sequences
   # and the random-child rule check. Runs on every full run and on PRs that change src/lib/assessment-v2/ or its
