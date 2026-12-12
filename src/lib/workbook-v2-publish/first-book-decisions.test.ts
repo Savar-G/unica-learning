@@ -439,22 +439,55 @@ describe("private bind and revoke operations", () => {
       { id: freeze.owners[sheetId].grantId, actor: OWNER, scope: { action: "approve-supplement", levelId, sheetId } },
     ];
     const write = vi.fn(async () => ({ rows: [{ ok: true }] }));
+    const publish = vi.fn();
     const release = vi.fn();
+    const primaryPublisher = vi.fn(() => true);
+    const scopeEvidence = vi.fn((): { plan: typeof plan; issue: typeof issue; freeze: typeof freeze; grants: typeof grants } | null =>
+      ({ plan, issue, freeze, grants }));
+    const settings = "set local lock_timeout = '5s'; set local statement_timeout = '15s'; set local idle_in_transaction_session_timeout = '60s'";
     const query = vi.fn(async (sql: string, args?: unknown[]) => {
+      if (["begin isolation level read committed", settings, "commit", "rollback"].includes(sql)) return { rows: [] };
+      if (sql.startsWith("select session_user = 'workbook_first_book_publisher'")) {
+        expect(sql).toContain("current_user = session_user");
+        expect(sql).toContain("not pg_catalog.pg_is_in_recovery()");
+        expect(sql).toContain("pg_catalog.current_setting('transaction_read_only') = 'off'");
+        return { rows: [{ ok: primaryPublisher() }] };
+      }
       if (sql.includes("open_first_book_for_publisher")) {
         expect(args?.slice(0, 5)).toEqual([keys.childId, keys.requestKey, keys.approvalId, ISSUER, "bind-grant"]);
-        return { rows: [{ evidence: { plan, issue, freeze, grants } }] };
+        return { rows: [{ evidence: scopeEvidence() }] };
       }
+      if (sql === "select $1::timestamptz <= $2::timestamptz as ok") return { rows: [{ ok: true }] };
       if (sql.includes("bind_first_book_for_publisher")) return write();
-      return { rows: [{ ok: true }] };
+      throw new Error("unexpected publisher SQL: " + sql);
     });
     const pool = { connect: vi.fn(async () => ({ query: query as FirstBookConnection["query"], release })) };
-    const bind = firstBookPublisher({ bank: f.bank, store: f.store, files: f.files, pool }, "bind-grant");
+    const store = { ...f.store, publish };
+    const bind = firstBookPublisher({ bank: f.bank, store, files: f.files, pool }, "bind-grant");
     getUser.mockResolvedValue({ data: { user: null }, error: null });
     await expect(bind(keys, saved)).resolves.toBe(false);
     expect(pool.connect).not.toHaveBeenCalled();
 
     getUser.mockResolvedValue({ data: { user: { id: ISSUER } }, error: null });
+    const sessionCheck = (user: string, current: string, recovery: boolean, readOnly: boolean) =>
+      user === "workbook_first_book_publisher" && current === user && !recovery && !readOnly;
+    const role = "workbook_first_book_publisher";
+    for (const qualified of [
+      sessionCheck("owner", "owner", false, false),
+      sessionCheck(role, "owner", false, false),
+      sessionCheck(role, role, true, false),
+      sessionCheck(role, role, false, true),
+    ]) {
+      primaryPublisher.mockReturnValueOnce(qualified);
+      await expect(bind(keys, saved)).resolves.toBe(false);
+    }
+    expect(scopeEvidence).not.toHaveBeenCalled();
+    scopeEvidence.mockReturnValueOnce(null);
+    await expect(bind(keys, saved)).resolves.toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    query.mockClear();
+
     for (const wrong of [
       { ...saved, inputDigest: hashOf("other bytes") },
       { ...saved, workbookId: ADMIN },
@@ -474,7 +507,6 @@ describe("private bind and revoke operations", () => {
     // SET LOCAL limits this setting to each checked-out publisher transaction.
     const transactions = query.mock.calls.map(([sql]) => sql).filter(sql =>
       sql.startsWith("begin") || sql.startsWith("set local") || sql === "commit" || sql === "rollback");
-    const settings = "set local lock_timeout = '5s'; set local statement_timeout = '15s'; set local idle_in_transaction_session_timeout = '60s'";
     expect(transactions).toEqual(["rollback", "rollback", "rollback", "commit", "rollback"].flatMap(end =>
       ["begin isolation level read committed", settings, end]));
   });

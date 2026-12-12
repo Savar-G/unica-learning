@@ -22,9 +22,14 @@ begin
   if not found then return null; end if;
   v_scope := jsonb_build_object('action', 'bind-issue', 'approvalId', p_approval, 'childId', p_child,
     'requestKey', p_request, 'approvalDigest', d.approval_digest, 'issueId', d.issue_id);
-  if not workbook_ops.first_book_grant_matches(p_grant, p_actor, d.release_id, p_child, p_request, v_scope)
-    or not workbook_ops.lock_first_book_scope(d.release_id, p_child, p_request)
-    or not workbook_ops.first_book_grant_matches(p_grant, p_actor, d.release_id, p_child, p_request, v_scope) then
+  if not workbook_ops.first_book_grant_matches(p_grant, p_actor, d.release_id, p_child, p_request, v_scope) then
+    return null;
+  end if;
+  if not workbook_ops.lock_first_book_scope(d.release_id, p_child, p_request) then
+    return null;
+  end if;
+  -- A separate statement reads the grant after any lock wait.
+  if not workbook_ops.first_book_grant_matches(p_grant, p_actor, d.release_id, p_child, p_request, v_scope) then
     return null;
   end if;
 
