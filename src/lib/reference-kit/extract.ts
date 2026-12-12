@@ -422,7 +422,8 @@ function checkRetainedReadings(ctx: RunContext, skipped: ScannedPhoto[]): void {
       const sha = entry.photo_sha256;
       if (!sha || !remaining.has(sha) || entry.status !== "ok") continue;
       if (checkedRefsForPhoto(ctx.finalDir, ctx.checked, sha).length) continue;
-      if (entry.source_ref && kept.has(entry.source_ref) && !ctx.checked.digests.pages.has(entry.source_ref)) continue;
+      const refs = refsForDigest(sha, ctx.manifest, ctx.entriesA, ctx.entriesB);
+      if (refs.some(ref => kept.has(ref) && !ctx.checked.digests.pages.has(ref))) continue;
       if (entry.reading_sha256 !== readingDigest(sha, ctx.opts.source, family, model)) {
         throw new Error("A page outside --limit needs a new reading. Run without --limit to refresh the affected pages.");
       }

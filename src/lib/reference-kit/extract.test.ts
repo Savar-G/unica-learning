@@ -704,6 +704,24 @@ describe("extractFolder (reference:extract)", () => {
     expect(runB.photos.map((p: { photo_sha256: string }) => p.photo_sha256).sort()).toEqual(
       [prep1.sha256, prep2.sha256].sort(),
     );
+
+    // A legacy human check without a digest still protects both readings when only one named the checked page.
+    const ref = "sample:M:4a";
+    checkAndMarkPage({ workDir: outDir, page: ref, repoRoot: repo, photoCompared: true });
+    const final = join(outDir, "final", "sample-M-4a.json");
+    const checked = readFileSync(final);
+    writeFileSync(join(outDir, "final", CHECKED_DIGESTS_FILE), JSON.stringify({ version: 1, pages: [], checked_before: [ref] }));
+    const b = runB.photos.find((entry: { source_ref: string }) => entry.source_ref === ref);
+    b.source_ref = "sample:M:5a";
+    const file = join(outDir, "reader-b", b.record_file);
+    const record = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...record, source_ref: b.source_ref }));
+    writeFileSync(join(outDir, "reader-b", "run.json"), JSON.stringify(runB));
+    const partial = await extractFolder({
+      photosDir, outDir, source: "sample", repoRoot: repo, runCli: fakeCli, limit: 1, modelB: "claude-new",
+    });
+    expect(partial.exitCode).toBe(0);
+    expect(readFileSync(final)).toEqual(checked);
   });
 
   it("cleans up removed or replaced photos while keeping human_checked removed photos, and keeps manifest import-valid", async () => {

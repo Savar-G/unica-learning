@@ -41,7 +41,7 @@ Use one work folder for the level: `~/unica-reference/level-<LEVEL>` (for exampl
    `npm run reference:board -- --pick --out <work>`
    It copies one image for each photo to `<work>/photos-in` and lists each photo that is too small to read and each photo with no image.
 
-5. **Run the extraction.** Allow about half a minute per photo. Repeat the command if it stops. The kit reuses matching readings and keeps pages checked by a person. When a model or its instructions change, run without `--limit` to refresh affected readings.
+5. **Run the extraction.** Allow about half a minute per photo. Repeat the command if it stops. The kit reuses matching readings and keeps pages checked by a person. Run without `--limit` after a model or instruction change. The first run with older records refreshes every unchecked photo. A failed refresh leaves the page pending for a retry.
    `npm run reference:extract -- --photos <work>/photos-in --out <work>/run --source <source key from step 2>`
 
 6. **Tell the person the result.** Give the summary line, the path of `<work>/run/final/report.md`, and:
