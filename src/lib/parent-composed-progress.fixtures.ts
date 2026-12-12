@@ -46,7 +46,7 @@ const face = (faceId: string, rowId: string, dividend: number) => {
 
 type Row = Record<string, unknown>;
 
-export async function composedProgressFixture() {
+export async function composedProgressFixture(changeSource?: (source: typeof snapshot) => typeof snapshot) {
   const faces: ApprovedComposition = { owners: [ownerApproval], pairs: [
     { id: "pair-one", front: face("front", "regular-front", 4), back: face("extra-one", "extra-front", 6) },
     { id: "pair-two", front: face("back", "regular-back", 8), back: face("extra-two", "extra-back", 10) },
@@ -74,12 +74,25 @@ export async function composedProgressFixture() {
     bank_snapshot_hash: printed.bankSnapshotHash, pages_per_day: printed.pagesPerDay };
   const reservation = { ...own, workbook_number: reserved.workbookNumber, input_hash: reserved.inputHash,
     input_path: reserved.inputPath, allocation: reserved.allocation };
-  const frozen = { id: release.id, name: release.name, version: release.version, level_id: snapshot.level.id,
-    content_hash: release.contentHash, manifest_hash: release.manifestHash, item_count: items.length, scope: "full" };
+  const frozenSource = changeSource?.(structuredClone(snapshot)) ?? snapshot;
+  const frozenItems = snapshotItems(frozenSource);
+  const frozen = { id: release.id, name: frozenSource.id, version: release.version, level_id: frozenSource.level.id,
+    content_hash: hash(frozenSource), manifest_hash: manifestHash(frozenItems), item_count: frozenItems.length, scope: "full" };
+  // Model a book printed by an engine that supported this source. The composed input
+  // and its physical pairs came from the synthetic publisher above.
+  const savedFile = world.files.files.get(reservation.input_path)!;
+  if (changeSource) {
+    const saved = JSON.parse(new TextDecoder().decode(savedFile.bytes));
+    const pin = { ...release, name: frozen.name, contentHash: frozen.content_hash, manifestHash: frozen.manifest_hash };
+    const approval = { ...reservation.allocation.approval!, release: pin };
+    const sealed = new TextEncoder().encode(canonicalJson({ ...saved, approval }));
+    reservation.allocation = { ...reservation.allocation, approval, inputDigest: sha256(sealed) };
+    savedFile.bytes = sealed;
+  }
   const receipts: Row[] = [];
   const marks: Row[] = [];
   const rows: Record<string, Row[]> = {
-    workbooks: [book], bank_snapshots: [frozen], bank_snapshot_items: items.map(item => ({ ...item, snapshot_id: release.id })),
+    workbooks: [book], bank_snapshots: [frozen], bank_snapshot_items: frozenItems.map(item => ({ ...item, snapshot_id: release.id })),
     workbook_v2_allocations: [reservation], child_bank_state: [], child_sheet_results: [],
     scan_marking_revisions: [{ child_id: SECOND_CHILD, parent_id: PARENT, revision: 2, sheet_results_revision: 2 }],
     workbook_pages: printedRows.workbook_pages, workbook_scan_receipts: receipts,
@@ -142,5 +155,6 @@ export async function composedProgressFixture() {
   const progress = (child = SECOND_CHILD) => readProgress({
     ...reader, sheetProgress: (id) => parentSheetProgress(db, PARENT, id),
   }, child, Date.parse("2026-12-12T00:00:00Z"));
-  return { db, filePage, book, reservation, frozen, snapshot, rows, calls, progress };
+  const tamperSavedInput = () => { savedFile.bytes = new TextEncoder().encode("{}"); };
+  return { db, filePage, book, reservation, frozen, snapshot, rows, calls, progress, tamperSavedInput };
 }

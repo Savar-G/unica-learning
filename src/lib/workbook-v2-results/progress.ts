@@ -2,7 +2,7 @@
 // the child's v2 books, their accepted page scans and the stored sheet results. Nothing here is stored: position is
 // computed each time (architecture spec 9.3).
 import type { Snapshot } from "@/lib/workbook-v2/bank/snapshot";
-import { position, type BookScanCoverage, type IssuedSheet, type PositionOutcome, type ScanReceipt, type SheetResultRecord } from "@/lib/workbook-v2/assemble/position";
+import { position, type BookScanCoverage, type IssuedSheet, type PositionOutcome, type PositionSnapshot, type ScanReceipt, type SheetResultRecord } from "@/lib/workbook-v2/assemble/position";
 import { isComposedSheet } from "./composed-history";
 import { firstIssuedAttempts, issuedReason } from "./issuance";
 import type { BookStore } from "./types";
@@ -21,7 +21,7 @@ export interface ChildHistory {
  * only active snapshot sheets enter the queue. Supplemental faces do not count toward mastery or coverage. Queue reasons come from workbook_sheets.queue_reason when stored, falling
  * back only on pre-migration rows where queue_reason is null.
  */
-export async function childHistory(books: BookStore, childId: string, snapshot: Snapshot): Promise<ChildHistory> {
+export async function childHistory(books: BookStore, childId: string, snapshot: PositionSnapshot): Promise<ChildHistory> {
   const [own, sheets, scans, stored] = await Promise.all([books.books(childId), books.issuedSheets(childId), books.receipts(childId), books.sheetResults(childId)]);
   const numberOf = new Map(own.map((b) => [b.workbookId, b.number]));
   const allSheets = sheets.filter((s) => numberOf.has(s.workbookId));
@@ -63,7 +63,9 @@ export async function childHistory(books: BookStore, childId: string, snapshot: 
 }
 
 /** A missing start uses the saved start for this level. Explicit null uses the level's default start. */
-export async function childPosition(books: BookStore, childId: string, snapshot: Snapshot, startSheetId?: string | null): Promise<PositionOutcome> {
+type ProgressSource = PositionSnapshot & { level: Pick<Snapshot["level"], "id"> };
+
+export async function childPosition(books: BookStore, childId: string, snapshot: ProgressSource, startSheetId?: string | null): Promise<PositionOutcome> {
   const [{ issued, receipts, results, bookCoverage }, saved] = await Promise.all([
     childHistory(books, childId, snapshot),
     startSheetId === undefined ? books.childState(childId, snapshot.level.id) : null,

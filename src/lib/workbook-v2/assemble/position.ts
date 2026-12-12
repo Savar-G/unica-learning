@@ -1,6 +1,6 @@
 // Where a child is in a level, computed each time from what happened and never stored: the sheets that are issued, the
 // pages whose scans were accepted and the results of the sheets. Pure: the same history always gives the same queue.
-import type { Snapshot, SnapshotSheet } from "../bank/snapshot";
+import type { SnapshotSheet } from "../bank/snapshot";
 import { SHEET_RESULTS, type SheetResultKind } from "../results/sheet-results";
 
 export interface ChildState { childId: string; startSheetId?: string }
@@ -40,10 +40,13 @@ const isName = (value: unknown): value is string => typeof value === "string" &&
 const isCount = (value: unknown, min: number): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= min;
 
 /** The sheets of a level in the order of its topics and of the sheets in each topic. */
-export const levelOrder = (snapshot: Snapshot): SnapshotSheet[] => [...snapshot.sheets.values()];
+export const levelOrder = <Sheet extends Pick<SnapshotSheet, "id">>(snapshot: { sheets: ReadonlyMap<string, Sheet> }): Sheet[] =>
+  [...snapshot.sheets.values()];
+
+export type PositionSnapshot = { sheets: ReadonlyMap<string, Pick<SnapshotSheet, "id">> };
 
 /** Each problem of the history, or none. */
-function problemsOf(state: ChildState, issued: readonly IssuedSheet[], receipts: readonly ScanReceipt[], results: readonly SheetResultRecord[], snapshot: Snapshot): string[] {
+function problemsOf(state: ChildState, issued: readonly IssuedSheet[], receipts: readonly ScanReceipt[], results: readonly SheetResultRecord[], snapshot: PositionSnapshot): string[] {
   const problems: string[] = [];
   const tell = (text: string) => { if (!problems.includes(text)) problems.push(text); };
   if (!isName(state.childId)) tell("The child id must use only letters, digits and dashes.");
@@ -116,7 +119,7 @@ export function position(
   issued: readonly IssuedSheet[],
   receipts: readonly ScanReceipt[],
   results: readonly SheetResultRecord[],
-  snapshot: Snapshot,
+  snapshot: PositionSnapshot,
   bookCoverage?: ReadonlyMap<string, BookScanCoverage>,
 ): PositionOutcome {
   const problems = problemsOf(state, issued, receipts, results, snapshot);

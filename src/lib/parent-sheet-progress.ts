@@ -3,11 +3,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { ParentSheetProgress } from "@/lib/parent-view";
 import { readComposedSnapshot } from "@/lib/parent-composed-snapshot";
+import { readProgressSnapshot } from "@/lib/parent-progress-snapshot";
 import { bookLevelLabel } from "@/lib/parent-workbook-view";
 import { parentSheetHelp } from "@/lib/sheet-help-server";
 import { DEFAULT_DAYS, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
 import { nextBookSheets } from "@/lib/workbook-v2/assemble/plan-book";
-import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
@@ -39,9 +39,8 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
       : readFrozenSnapshot(db, book.bank_snapshot_id, book.bank_snapshot_hash),
     parentSheetHelp(parent, child),
   ]);
-  const parsed = read.ok && validateSnapshot(read.snapshot);
-  if (!parsed || !parsed.ok) throw new Error("Invalid workbook level");
-  const { snapshot } = parsed;
+  const snapshot = read.ok && readProgressSnapshot(read.snapshot);
+  if (!snapshot) throw new Error("Invalid workbook level");
   const level = levelLabel(snapshot.level.name);
   if (named !== level) throw new Error("Invalid workbook level");
   const position = await childPosition(supabaseBookStore(db, { parentId: parent, throughBook: book.number }, scanMarkSource(db).marks), child, snapshot);
