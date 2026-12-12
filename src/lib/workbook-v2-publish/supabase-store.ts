@@ -173,6 +173,17 @@ export function v2PublishStore(db: SupabaseClient<Database>, o: { testFamiliesOn
       return publishAnswer(data);
     },
 
+    async confirmApproved(payload) {
+      const { data, error } = await db.rpc("publish_v2_workbook", { p_payload: { ...payload } });
+      if (error) throw new Error(`v2 approved completion: ${error.message}`);
+      const result = publishAnswer(data);
+      if (result.status === "refused") return result;
+      if (result.status !== "existing" || !isObject(data) || data.confirmedApproved !== true) {
+        throw new Error("v2 approved completion: unexpected answer");
+      }
+      return result;
+    },
+
     async storedBook(workbookId): Promise<StoredV2Book | null> {
       const [book, pages] = await Promise.all([
         db.from("workbooks").select("id, generator, input_hash, input_path, engine_version, renderer_version, font_hashes, pdf_sha256").eq("id", workbookId).maybeSingle(),
