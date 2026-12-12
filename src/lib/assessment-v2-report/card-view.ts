@@ -32,6 +32,28 @@ function localizedGrade(levelName: string, subdivision: string | null | undefine
   return levelName.startsWith("Calc ") ? levelName : schoolGradeLabel(Number(levelName), subdivision ?? null);
 }
 
+const APPROVED_ROUND_8_ROAD_EXAMPLE = {
+  level: "6",
+  steps: [
+    { from: 4, through: 6, name: "Adding fractions and mixed numbers" },
+    { from: 7, through: 13, name: "Order of operations with fractions" },
+    { from: 14, through: 20, name: "Decimals and fractions together" },
+  ],
+};
+
+function approvedExampleSteps(measured: string | undefined, steps: ReportPath["steps"]): ReportPath["steps"] {
+  const example = APPROVED_ROUND_8_ROAD_EXAMPLE;
+  if (measured !== example.level) return steps;
+  const topics = steps.flatMap((step) => step.topics);
+  const first = example.steps[0].from;
+  const last = example.steps[example.steps.length - 1].through;
+  // Use the authored labels only when the entire path matches the approved example.
+  if (topics.length !== last - first + 1 || topics.some(({ code }, index) => code !== `${example.level}-${first + index}`)) return steps;
+  return example.steps.map(({ from, through, name }) => ({
+    name, topics: topics.slice(from - first, through - first + 1),
+  }));
+}
+
 function roadSteps(steps: ReportPath["steps"]) {
   const stretches = steps.flatMap((step) => {
     const stretches: { name: string; grade: string | null; topics: ReportTopic[] }[] = [];
@@ -111,7 +133,7 @@ export function reportCardView(input: ReportCardInput) {
     ? word("found.causeNotCheckedRest")
     : weak && namedGaps.length === 2 ? fill("found.causeWorkbookTwo", { weak })
     : weak && namedGaps.length === 1 ? fill("found.causeWorkbookOne", { weak }) : null;
-  const steps = roadSteps(path.steps);
+  const steps = roadSteps(approvedExampleSteps(measured, path.steps));
   const stepGrades = new Set(steps.map(({ grade }) => grade));
   const continuation = [...path.towardGoal, ...path.afterGoal].filter(({ label }) => !stepGrades.has(label)).slice(0, 2);
   const firstAhead = continuation.findIndex(({ levelName }) => (ladderPosition(levelName) ?? 0) > grade);

@@ -167,9 +167,17 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
       ]);
       if (!read.ok) throw new Error("The report's pinned questions could not be read.");
       const titles = { ...topicTitles, ...cardTitles };
+      // A test-only level can supply the caption's position even without a live Workbook 1 catalogue.
+      const start = cardPlanning?.workbook1;
+      const pinnedTopics = start?.total === null
+        ? read.ladder.find(({ id, name }) => id === start.levelId && name === start.levelName)?.groups.flatMap(({ topics }) => topics)
+        : undefined;
+      const pinnedIndex = pinnedTopics?.findIndex(({ id }) => id === start?.code) ?? -1;
       redesigned = reportCardView({
         attempt: { ...reportInput, topicTitles: titles },
-        planning: cardPlanning,
+        planning: cardPlanning && start && pinnedTopics && pinnedIndex >= 0
+          ? { ...cardPlanning, workbook1: { ...start, index: pinnedIndex + 1, total: pinnedTopics.length } }
+          : cardPlanning,
         curriculumPath: roadPlanning
           ? measuredReportPath(attempt.result, read.ladder, titles, attempt.grade, roadPlanning)
           : undefined,
