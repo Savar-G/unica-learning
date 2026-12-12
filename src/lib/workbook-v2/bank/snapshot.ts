@@ -1,8 +1,10 @@
+import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 // A bank snapshot: the frozen content of one level, as a file. `validateSnapshot` is the only way to get one, so every
 // other module can trust its ids, references, limits and item counts.
 import { DIVISION_REVIEW, CONTENT_WIDTH, MIXED_REWRITE_TEMPLATE, PRINT_RULES, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
+import { authoredEquationFits } from "../layout/example";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { oversizedEquationAnswer } from "../layout/template-needs";
@@ -35,7 +37,7 @@ export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
 /** `method` is the caption of the worked example of a side whose template has one: it says the method in one line. */
 export interface ExampleSource { sheetId: string; side: Side }
-export interface SnapshotSide { exampleSource?: ExampleSource; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; note?: SnapshotNote; method?: string }
+export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; note?: SnapshotNote; method?: string }
 /**
  * `buildsOn` names up to two topics earlier in the ladder that the topic builds on, by their codes ("3-4", "2-18"). The
  * bank freeze checks where they point (src/lib/workbook-v2-bank/ladder.ts); this file reads only their form. `test`
@@ -197,7 +199,7 @@ function readExampleSource(r: FieldReader, place: string, raw: unknown): Example
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
   const { templates, stories } = libraries;
   const place = `${sheet}, ${side} side`;
-  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "rowFit", "note", "method", "exampleSource"]);
+  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample"]);
   if (!fields) return null;
   const exampleSource = Object.hasOwn(fields, "exampleSource") ? readExampleSource(r, place, fields.exampleSource) : undefined;
   const note = Object.hasOwn(fields, "note") ? readNote(r, `${place}, note`, fields.note) : undefined;
@@ -212,6 +214,18 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   const instruction = r.text(place, fields, "instruction", maxInstruction);
   if (maxInstruction === PRINT_RULES.maxInstructionCharacters && instruction !== null && roleTextWidth(instruction, PRINTED_ROLES.instruction) > CONTENT_WIDTH) r.problem(place, "the instruction does not fit on one line of the content");
   if (!template) r.problem(place, `there is no template ${JSON.stringify(fields.template)}`);
+  const authoredExample = Object.hasOwn(fields, "authoredExample") ? readAuthoredExample(r, place, fields.authoredExample) : undefined;
+  const panel = template?.sides[side].example;
+  if (panel && panel.h < PRINT_RULES.example.h && !Object.hasOwn(fields, "authoredExample")) {
+    r.problem(place, "a compact Solution panel requires an authored example");
+  }
+  if (authoredExample && !panel) r.problem(place, "an authored example needs a worksheet with a Solution panel");
+  if (authoredExample && panel && !authoredEquationFits(authoredExample.equation, panel)) {
+    r.problem(place, "the authored equation is too wide for the Solution panel");
+  }
+  if (authoredExample && roleTextWidth(authoredExample.explanation, PRINTED_ROLES.exampleStep) > METHOD_ROOM) {
+    r.problem(place, "the authored explanation does not fit across the Solution panel");
+  }
   const rows = r.list(place, fields, "rows").map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
   if (!rowOrder) checkRowsRise(r, place, rows, stories);
   if (template) checkFit(r, place, side, template, rows, stories);
@@ -221,7 +235,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   // A worked pair takes the room under the words, so they keep to one line of the panel of this template.
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
-    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(note && { note }), ...(method && { method }) }
+    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(note && { note }), ...(method && { method }) }
     : null;
 }
 

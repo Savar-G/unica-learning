@@ -323,7 +323,7 @@ function around(ink: readonly Ink[]): Rect {
 }
 
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: PlannedSheet, side: Side): PageModel | PageFailure {
-  const { template, instruction, note, method, rowFit } = sheet[side];
+  const { template, instruction, note, method, rowFit, authoredExample } = sheet[side];
   const divisionReview = isDivisionReviewTemplate(template.id);
   const { frame, places: fullPlaces, example } = template.sides[side];
   const page = side === "front" ? sheet.firstPage : sheet.firstPage + 1;
@@ -376,7 +376,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   const instructionRect = title.extra > 0
     ? { ...frame.instruction, y: frame.instruction.y + title.extra, h: PRINT_RULES.frame.instruction.h }
     : frame.instruction;
-  const worked = example ? workedExample(sheet, side, onSide) : null;
+  const worked = example && !authoredExample ? workedExample(sheet, side, onSide) : null;
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   // The rectangles come from the template; the page gets its own copy of each, so that a change to the page is not a
   // change to the template that the checks judge it by.
@@ -388,7 +388,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
       region("instruction", "instruction", instructionRect, divisionReview
         ? divisionReviewInstruction(instructionRect, instruction).map(line => text(line.rect, line.text, ROLE.instruction, "left"))
         : [text(instructionRect, instruction, ROLE.instruction, "left")]),
-      ...(example ? [region("example", "example", example, exampleInk(example, worked, method))] : []),
+      ...(example ? [region("example", "example", example, exampleInk(example, worked, method, authoredExample))] : []),
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => {
         const place = places[i];

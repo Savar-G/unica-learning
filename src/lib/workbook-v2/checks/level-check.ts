@@ -1,3 +1,4 @@
+import type { AuthoredExample } from "../bank/authored-example";
 // Check 3 of each book, the level (architecture 11.3): every sheet belongs to the child's level (its snapshot); the pages
 // print the planned sheets in their order, front then back, each side in its planned template with each question in the
 // place that the planner gives it, and only the first page of a day has a time log; in a whole planned book the sheets are in the order of the snapshot with repeats first, and
@@ -115,7 +116,7 @@ const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(
  * the side, or "Solution"), or no panel. With the worked question of the side (`worked`), every ink of its working too: the
  * digits, the carry boxes and the words of each step.
  */
-function panelProblems(page: PageModel, template: PageTemplate, method: string | null, worked?: Worked | null): { slot: string; message: string }[] {
+function panelProblems(page: PageModel, template: PageTemplate, method: string | null, worked?: Worked | null, authoredExample?: AuthoredExample): { slot: string; message: string }[] {
   const example = template.sides[page.side].example;
   const panels = page.regions.filter((r) => r.role === "example");
   const problem = (message: string) => [{ slot: "example", message: `the example panel ${message}` }];
@@ -130,8 +131,8 @@ function panelProblems(page: PageModel, template: PageTemplate, method: string |
   const caption = panel.ink[1], want = wanted[1];
   const said = (ink: typeof caption) => (ink?.kind === "text" ? ink.text : "");
   if (said(caption) !== said(want)) return problem(`has the caption "${said(caption)}", and its side has "${said(want)}"`);
-  if (worked === undefined) return [];
-  const all = method === null ? exampleInk(example, worked) : exampleInk(example, worked, method);
+  if (worked === undefined && !authoredExample) return [];
+  const all = exampleInk(example, worked ?? null, method ?? undefined, authoredExample);
   return canonicalJson(panel.ink) === canonicalJson(all) ? [] : problem("does not print the working of the worked question of its side");
 }
 
@@ -182,7 +183,7 @@ function carryProblems(page: PageModel, places: readonly ItemPlace[], worked?: W
  * example panel must be the side's `example` rectangle, with its border and label, and a side with none has no panel. The
  * template is the plan's, from the library that the planner read, so a supplied template is judged by its own places.
  */
-export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null): { slot: string; message: string }[] {
+export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null, authoredExample?: AuthoredExample): { slot: string; message: string }[] {
   const laid = sidePlaces(template, page.side, onPage.length, note, onPage.map((item) => item.face));
   if (typeof laid.note === "string") return [{ slot: "note", message: `the note has no room: ${laid.note}` }];
   const { places } = laid;
@@ -190,7 +191,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
   const used = places.slice(0, onPage.length);
   const rails = bookEquationRails(used, onPage);
   const finalColumn = guidedFinalColumn(used, onPage);
-  return [...panelProblems(page, template, method, worked), ...noteProblems(page, laid.note, note), ...carryProblems(page, used, worked), ...onPage.flatMap((item, i) => {
+  return [...panelProblems(page, template, method, worked, authoredExample), ...noteProblems(page, laid.note, note), ...carryProblems(page, used, worked), ...onPage.flatMap((item, i) => {
     const problem = (message: string) => [{ slot: `slot-${item.number}`, message: `question ${item.number} ${message}` }];
     const place = places[i];
     if (!place) return problem(`has no place on the template "${template.id}"`);
@@ -242,10 +243,10 @@ function pageOrder(sheets: readonly CheckedSheet[], pages: readonly PageModel[],
     if (page.template !== template.id) tell("page-template", pagePlace(page), `page ${i + 1} of the book prints the template "${page.template}", and the plan has the template "${template.id}" for the ${plan.side} of "${plan.sheet.id}"`);
     else {
       const onPage = items.filter((item) => item.sheetId === page.sheetId && item.side === page.side && item.id.startsWith(`${page.id}/`));
-      const { note, method } = plan.sheet[plan.side];
+      const { note, method, authoredExample } = plan.sheet[plan.side];
       // The worked question is the one the planner shows: the same seed, never a question or an answer of the page.
-      const worked = template.sides[plan.side].example ? workedExample(plan.sheet, plan.side, onPage) : null;
-      for (const { slot, message } of placeProblems(page, template, onPage, note ?? null, method ?? null, worked)) tell("page-template", pagePlace(page, slot), message);
+      const worked = template.sides[plan.side].example && !authoredExample ? workedExample(plan.sheet, plan.side, onPage) : null;
+      for (const { slot, message } of placeProblems(page, template, onPage, note ?? null, method ?? null, worked, authoredExample)) tell("page-template", pagePlace(page, slot), message);
     }
     const log = timeLogOf(page);
     const starts = plan.side === "front" && plan.startsDay;

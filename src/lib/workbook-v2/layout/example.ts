@@ -4,6 +4,8 @@
 // after its number and place in bold. The question is one more question of the first row of the side, from a seed of the
 // sheet, so every child sees the same example, and it is never one of the questions of the page nor shows the answer of
 // one. The crossing out of a borrow is not drawn here (UNI-250).
+import type { AuthoredExample } from "../bank/authored-example";
+import { worksheetMathText, worksheetMathWidth, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 import type { SnapshotSheet } from "../bank/snapshot";
 import { answerLine, PRINT_RULES, type Answer, type Face, type Ink, type Rect, type Side, type Step } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
@@ -236,11 +238,59 @@ function lineInk(box: Rect, { face, answer, steps }: Worked): Ink[] {
  * The box of a worked example: its round border, its caption (the method of the side, or "Solution"), and the working of
  * its question when it has one.
  */
-export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text): Ink[] {
+export const compactCaption = { x: 10, baseline: 13 } as const;
+
+function authoredEquationInk(equation: string, left: number, baseline: number): Ink[] {
+  const ink: Ink[] = [];
+  let x = left;
+  if (equation.includes("/")) {
+    for (const word of equation.split(" ")) {
+      const fraction = /^(\d+)\/(\d+)$/.exec(word);
+      if (!fraction) {
+        ink.push(worksheetMathText(word === "−" ? "-" : word, x, baseline + 4));
+        x += worksheetMathWidth(word) + WORKSHEET_MATH_GAP + 1;
+        continue;
+      }
+      const [, top, bottom] = fraction;
+      const w = Math.max(worksheetMathWidth(top), worksheetMathWidth(bottom)) + WORKSHEET_MATH_GAP;
+      ink.push(
+        worksheetMathText(top, x, baseline - 6, w, "center"),
+        { kind: "fill", rect: { x, y: baseline - 1 - PRINT_RULES.line.height / 2, w, h: PRINT_RULES.line.height }, color: "black" },
+        worksheetMathText(bottom, x, baseline + 14, w, "center"),
+      );
+      x += w + WORKSHEET_MATH_GAP + 1;
+    }
+  } else {
+    ink.push(worksheetMathText(equation.replaceAll("−", "-"), left, baseline));
+  }
+  return ink;
+}
+
+/** Measure the same ink rectangles the panel draws, including the space between stacked fractions. */
+export function authoredEquationFits(equation: string, box: Rect): boolean {
+  const room = box.w - 2 * compactCaption.x;
+  return authoredEquationInk(equation, 0, 0).every(({ rect }) => rect.x + rect.w <= room);
+}
+
+function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
+  const left = box.x + compactCaption.x;
+  const standard = box.h >= E.h;
+  const tall = box.h > 60;
+  const baseline = box.y + (standard ? 48 : tall ? 35 : 33);
+  const ink = authoredEquationInk(example.equation, left, baseline);
+  const role = ROLE.exampleStep;
+  const explanationBaseline = box.y + (standard ? 76 : tall ? 62 : 51);
+  const h = standard ? LINE_H : box.y + box.h - explanationBaseline + 2 * 0.355 * size(role);
+  return [...ink, text(onBaseline(left, explanationBaseline, box.w - 2 * compactCaption.x, h, size(role)), example.explanation, role, "left")];
+}
+
+export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
+  const captionPlace = box.h < E.h ? compactCaption : E.caption;
   const ink: Ink[] = [
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },
-    text(onBaseline(box.x + E.caption.x, box.y + E.caption.baseline, box.w - 2 * E.caption.x, 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
+    text(onBaseline(box.x + captionPlace.x, box.y + captionPlace.baseline, box.w - 2 * captionPlace.x, box.h < E.h ? 12 : 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
   ];
+  if (authored) return [...ink, ...authoredInk(box, authored)];
   if (!worked) return ink;
   const working = worked.face.kind === "column" ? columnInk(box, worked.face, worked.answer, worked.steps) : null;
   return [...ink, ...(working ?? lineInk(box, worked))];
