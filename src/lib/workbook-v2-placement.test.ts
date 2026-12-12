@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeV2Workbook, type V2WorkbookLevel } from "@/lib/workbook-v2-placement";
+import { placeV2Workbook, type V2WorkbookLevel } from "@/lib/workbook-v2-from-v1-assessment";
 
 const noEvidence = { questions: [], answers: [] };
 const SEED = 659;

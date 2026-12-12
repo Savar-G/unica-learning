@@ -1,10 +1,10 @@
 // The live price check of the decision models (the #855 comment, from the PR #863 review). The cost bound of a request
-// (requestCostBound in src/lib/decision-client.ts) holds only while the provider bills at the prices pinned in
+// (requestCostBound in src/lib/decision-contract.ts) holds only while the provider bills at the prices pinned in
 // DECISION_MODELS. Before a process sends its first decision request to a model, and again once a day, this reads the live
 // prices of the model's pinned endpoint from OpenRouter's public endpoint list (GET /api/v1/models/<id>/endpoints, no key).
 // A price above the pinned one, a price the bound does not count (per request, per image), a missing endpoint, or a check
 // that fails or does not answer in time refuses the request ("price"). Never a pass by default.
-import { DecisionError, decisionModelTerms, type DecisionClient } from "@/lib/decision-client";
+import { DecisionError, decisionModelTerms, type DecisionClient } from "@/lib/decision-contract";
 
 export const ENDPOINTS_URL = (model: string) => `https://openrouter.ai/api/v1/models/${model}/endpoints`;
 /** How long a good price check holds. */

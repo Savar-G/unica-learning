@@ -6,7 +6,7 @@
 // `state` array as `image_url` parts with a base64 data URL; text items in that array are plain strings. A question's
 // answer can be `{"type":"refusal"}`. Jev gives no `confidence` on a yes/no answer: it is max(p, 1 - p) here. The
 // endpoint is alpha: its shape can change, and any answer that is not the typed answer asked for is "malformed".
-import { DecisionError, type DecisionAnswer, type DecisionClient, type DecisionErrorKind, type DecisionPart, type DecisionQuestion, type DecisionRequest, type DecisionResult } from "@/lib/decision-client";
+import { DecisionError, type DecisionAnswer, type DecisionClient, type DecisionErrorKind, type DecisionPart, type DecisionQuestion, type DecisionRequest, type DecisionResult } from "@/lib/decision-contract";
 
 export const DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";
 /** One try stops after this long. A time-out, a lost connection, a 408, a 429 or a 5xx gets one more try. */

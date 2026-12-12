@@ -1,8 +1,9 @@
-import { ADAPTIVE_BREAK_AFTER, ADAPTIVE_SECOND_BREAK_AFTER, assessmentQuestionsOnly, scoreStoredAdaptivePlacement, adaptiveEvidence, adaptiveQuestions, adaptiveTop, LEVEL_EVIDENCE_MINIMUM, UNKNOWN_RESPONSE } from "./adaptive";
+import { ADAPTIVE_BREAK_AFTER, ADAPTIVE_SECOND_BREAK_AFTER, assessmentQuestionsOnly, scoreStoredAdaptivePlacement, adaptiveEvidence, adaptiveQuestions, adaptiveTop, LEVEL_EVIDENCE_MINIMUM } from "./adaptive";
 // The assessment session: pure functions over plain data.
 // No network, database, clock or Math.random: the caller passes the seed and every time value.
 import {
   QUESTION_TIME_CAP_MS,
+  UNKNOWN_RESPONSE,
   REPORTED_STRAND,
   ROUTE_DOWN_BELOW_PERCENT,
   ROUTE_UP_PERCENT,
@@ -21,6 +22,8 @@ import { factsResult, type FactsSession } from "./facts";
 import { flagsFor, type HelpAnswer } from "./flags";
 import { leftOutOfScore, paceOf, takeYourTime } from "./rushing";
 import { rngFor } from "./rng";
+import { fillTemplate, levelFor, sameQuestion, scoredAgainst } from "./question-template";
+export { fillTemplate, levelFor, sameQuestion, scoredAgainst } from "./question-template";
 import type {
   AdaptiveTest,
   Answer,
@@ -28,7 +31,6 @@ import type {
   Level,
   LevelResult,
   Placement,
-  Province,
   PublicQuestion,
   Question,
   ReportedStrand,
@@ -38,42 +40,9 @@ import type {
   Stage3Route,
   StrandResult,
   StoredTest,
-  TaggedProvince,
   Template,
   TestStep,
 } from "./types";
-
-/** "Another province" is scored against BC (D-083). */
-export const scoredAgainst = (province: Province): TaggedProvince => (province === "other" ? "BC" : province);
-
-/** The template's level for a child in this province: that province's grade tag, else BC's. */
-export const levelFor = (template: Template, province: Province): Level =>
-  template.grades[scoredAgainst(province)] ?? template.grades.BC;
-
-/**
- * Fills a template with numbers from the seed. The same template, seed and province always give the same question.
- * Used by the session, and by the offline template checker (#74).
- */
-export function fillTemplate(template: Template, seed: number, province: Province = "BC", id = template.id): Question {
-  const rng = rngFor(seed, `fill:${id}`);
-  const filled = template.fill(rng);
-  return {
-    id,
-    templateId: template.id,
-    level: levelFor(template, province),
-    strand: template.strand,
-    format: template.format,
-    whiteboard: template.whiteboard,
-    prompt: filled.prompt,
-    readAloud: filled.readAloud,
-    choices: template.format === "choice" ? rng.shuffle([filled.answer, ...filled.wrong.map((w) => w.value)]) : undefined,
-    ...(filled.say ? { say: filled.say } : {}),
-    ...(filled.figure ? { figure: filled.figure } : {}),
-    values: filled.values,
-    answer: filled.answer,
-    wrong: filled.wrong,
-  };
-}
 
 /** What the browser may see: no answer and no coded wrong answers. */
 export function toPublicQuestion(q: Question): PublicQuestion {
@@ -89,10 +58,6 @@ export interface SessionOptions {
   /** The question bank. Defaults to the bank for the child's grade band (bank/index.ts). */
   bank?: readonly Template[];
 }
-
-/** Two questions with this key look the same to the child. */
-// A drawn figure (#79) is part of the question: two bar graphs with the same words are different questions.
-export const sameQuestion = (q: Question) => `${q.prompt}|${[...(q.choices ?? [])].sort().join("|")}|${q.figure ? JSON.stringify(q.figure) : ""}`;
 
 // One stage: `count` questions at `level`, rotating through the band's strands.
 // A strand with no questions at this level (fractions below level 3) gives its turns to the others.

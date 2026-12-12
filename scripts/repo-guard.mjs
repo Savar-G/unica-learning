@@ -27,6 +27,7 @@ import { checkGuides } from "./guide-links.mjs";
 import { checkEngine } from "./engine-guard.mjs";
 import { checkMigrations } from "./migration-guard.mjs";
 import { checkPolicy, scanPolicy } from "./policy-guard.mjs";
+import { checkPlacementImports } from "./placement-imports.mjs";
 import { checkPrintedBookImports } from "./printed-book-guard.mjs";
 import { checkWorkbookType } from "./workbook-type-guard.mjs";
 
@@ -305,7 +306,9 @@ export function checkRepo(rootDir, baseline, { maxLines = DEFAULT_MAX_LINES } = 
   tightenable.push(...migs.tightenable);
   violations.push(...checkEngine(rootDir));
   violations.push(...checkWorkbookType(rootDir));
-  violations.push(...checkPrintedBookImports(rootDir, [...walkFiles(rootDir, "src"), ...walkFiles(rootDir, "scripts")]));
+  const sources = walkFiles(rootDir, "src");
+  violations.push(...checkPlacementImports(rootDir, sources));
+  violations.push(...checkPrintedBookImports(rootDir, [...sources, ...walkFiles(rootDir, "scripts")]));
 
   return { ok: violations.length === 0, violations, tightenable, scan };
 }

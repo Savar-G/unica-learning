@@ -192,6 +192,8 @@ test("high-blast-radius, unknown, empty, and large PRs fall back to full suite i
     "src/lib/workbook-v2/polynomial-answer.ts",
     "src/lib/print-engine-chromium.ts",
     "src/lib/assessment/adaptive.ts",
+    "src/lib/assessment/question-template.ts",
+    "src/lib/assessment/constants.ts",
     "src/lib/assessment/grades.ts",
     "unknown-root-config.toml",
   ]) {
