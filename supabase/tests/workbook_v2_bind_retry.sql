@@ -6,8 +6,8 @@ begin;
 \ir workbook_v2_bind_fixture.sql
 
 -- The approved family uses ordinary v2 membership and one exact scope.
-insert into public.workbook_v2_families
-  select (candidate->>'parent_id')::uuid from bind_case;
+insert into public.workbook_v2_families (parent_id,added_by)
+  select (candidate->>'parent_id')::uuid,actor from bind_case;
 delete from public.test_accounts t using bind_case c where t.parent_id=(c.candidate->>'parent_id')::uuid;
 insert into workbook_ops.first_book_family_scope (parent_id,child_id,request_key,release_id,approval_digest)
   select (candidate->>'parent_id')::uuid,(candidate->>'child_id')::uuid,candidate->>'request_key',
@@ -32,6 +32,35 @@ grant select on retry_args to workbook_first_book_publisher;
 commit;
 
 begin;
+savepoint allocator_retry;
+do $allocator_retry$
+declare
+  reserved public.workbook_v2_allocations;
+  candidate jsonb;
+  referenced jsonb;
+  inline jsonb;
+  entry record;
+  refused jsonb := '{"status":"refused","reason":"the approved plan does not match this workbook request"}';
+begin
+  select a.* into strict reserved from public.workbook_v2_allocations a join retry_args r
+    on a.child_id=r.child and a.request_key=r.request;
+  referenced := jsonb_set(reserved.allocation, '{approval,composition,pairsSha256}',
+    to_jsonb(encode(sha256(convert_to('[]','UTF8')),'hex')));
+  inline := jsonb_set(referenced #- '{approval,composition,pairsSha256}', '{approval,composition,pairs}', '[]');
+  candidate := jsonb_build_object('childId',reserved.child_id,'workbookId',reserved.workbook_id,
+    'requestKey',reserved.request_key,'inputHash',reserved.input_hash,'inputPath',reserved.input_path,'allocatedAt',reserved.allocated_at);
+  for entry in select * from (values (inline,referenced),(referenced,inline)) as cases(saved,changed) loop
+    update public.workbook_v2_allocations set allocation=entry.saved where id=reserved.id;
+    perform pg_temp.assert_equal(public.allocate_v2_workbook(candidate || jsonb_build_object('allocation',entry.changed)),
+      refused, 'allocator refuses an equivalent approval with a different representation');
+    perform pg_temp.assert_equal(public.allocate_v2_workbook(candidate || jsonb_build_object('allocation',entry.saved))->'status',
+      '"existing"', 'allocator accepts the identical approval representation');
+  end loop;
+end
+$allocator_retry$;
+rollback to savepoint allocator_retry;
+\echo inline and referenced allocator retries match PostgreSQL exact approval equality
+
 -- Verbatim acknowledgement query from the staged-binding layer, then the
 -- exact query extracted from the final server source by the test runner.
 create function pg_temp.staged_acknowledgement(jsonb, uuid, text) returns table(ok boolean)
@@ -51,6 +80,18 @@ create function pg_temp.publisher_acknowledgement(uuid, text, text, uuid, text, 
 returns table(ok boolean) language sql as :'publisher_query';
 
 set local role workbook_first_book_publisher;
+select pg_temp.assert_equal(to_jsonb(workbook_ops.open_first_book_for_publisher(
+  child,request,approval_id,actor,'bind-publisher-grant',saved) #>> '{freeze,owners,selected-sheet,grantId}'),
+  '"bind-supplement-grant"','publisher opens the selected inline owner from compact approval') from retry_args;
+select pg_temp.assert_equal(workbook_ops.open_first_book_for_publisher(
+  child,request,approval_id,actor,'bind-publisher-grant',
+  jsonb_set(saved,'{approval,composition,pairsSha256}',to_jsonb(repeat('0',64)))),
+  null,'publisher refuses to open an altered pairs reference') from retry_args;
+select pg_temp.assert_equal(to_jsonb(q.ok),'false','publisher refuses to bind an altered pairs reference')
+  from retry_args r left join lateral pg_temp.publisher_acknowledgement(
+    r.child,r.request,r.approval_id,r.actor,'bind-publisher-grant',
+    jsonb_set(r.saved,'{approval,composition,pairsSha256}',to_jsonb(repeat('0',64))),
+    jsonb_set(r.candidate,'{approval,composition,pairsSha256}',to_jsonb(repeat('0',64)))) q on true;
 select pg_temp.assert_equal(to_jsonb(q.ok),'true','dedicated publisher binds the exact reservation')
   from retry_args r left join lateral pg_temp.publisher_acknowledgement(
     r.child,r.request,r.approval_id,r.actor,'bind-publisher-grant',r.saved,r.candidate) q on true;
@@ -94,6 +135,40 @@ select pg_temp.assert_equal(to_jsonb(q.ok),'false','final publisher refuses a di
   from retry_args r left join lateral pg_temp.publisher_acknowledgement(
     r.child,r.request,r.approval_id,r.actor,'bind-other-grant',r.saved,r.candidate) q on true;
 reset role;
+
+savepoint unchanged_pairs;
+update public.workbook_v2_allocations a
+  set allocation = jsonb_set(a.allocation,'{approval,composition,pairsSha256}',to_jsonb(repeat('0',64)))
+  from retry_args r where a.child_id = r.child and a.request_key = r.request;
+select pg_temp.assert_equal(to_jsonb(q.ok),'false','L6 acknowledgement refuses changed reservation')
+  from retry_args r left join lateral pg_temp.staged_acknowledgement(r.acknowledged,r.child,r.request) q on true;
+set local role workbook_first_book_publisher;
+select pg_temp.assert_equal(to_jsonb(q.ok),'false','final acknowledgement refuses changed reservation')
+  from retry_args r left join lateral pg_temp.publisher_acknowledgement(
+    r.child,r.request,r.approval_id,r.actor,'bind-publisher-grant',r.saved,r.candidate) q on true;
+reset role;
+set local role service_role;
+select pg_temp.assert_equal(public.publish_v2_workbook(retry_payload),
+  '{"status":"refused","reason":"this approved plan has no current authority to issue"}','publish rejects the altered bound reservation')
+  from bind_case;
+reset role;
+select pg_temp.assert_equal(to_jsonb(count(*)),'0','refused compact reservation writes zero books')
+  from public.workbooks w join bind_case c on w.id=(c.candidate->>'workbook_id')::uuid;
+rollback to unchanged_pairs;
+
+-- The same planted reservation, real member gate and full bound authority
+-- must publish when its exact hash reference is restored.
+savepoint correct_pairs;
+set local role service_role;
+select pg_temp.assert_equal(public.publish_v2_workbook(retry_payload),
+  jsonb_build_object('status','published','workbookId',candidate->>'workbook_id',
+    'printedRevision',retry_payload #>> '{workbook,printedRevision}'),'same compact reservation publishes')
+  from bind_case;
+reset role;
+select pg_temp.assert_equal(to_jsonb(count(*)), '4','published compact reservation exposes exactly its four pages')
+  from public.workbook_pages p join bind_case c on p.workbook_id=(c.candidate->>'workbook_id')::uuid;
+rollback to correct_pairs;
+
 
 select pg_temp.assert_equal(
   (select jsonb_agg(jsonb_build_array(to_jsonb(h),h.xmin::text)) from workbook_ops.first_book_issue_authority h

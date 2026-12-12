@@ -85,7 +85,7 @@ export async function composedProgressFixture(changeSource?: (source: typeof sna
     const saved = JSON.parse(new TextDecoder().decode(savedFile.bytes));
     const pin = { ...release, name: frozen.name, contentHash: frozen.content_hash, manifestHash: frozen.manifest_hash };
     const approval = { ...reservation.allocation.approval!, release: pin };
-    const sealed = new TextEncoder().encode(canonicalJson({ ...saved, approval }));
+    const sealed = new TextEncoder().encode(canonicalJson({ ...saved, approval: { ...saved.approval, release: pin } }));
     reservation.allocation = { ...reservation.allocation, approval, inputDigest: sha256(sealed) };
     savedFile.bytes = sealed;
   }
@@ -116,11 +116,16 @@ export async function composedProgressFixture(changeSource?: (source: typeof sna
     }
   }
   const calls: string[] = [];
+  let storageFailures = 0;
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     const path = decodeURIComponent(url.pathname);
     calls.push(path);
     if (path.startsWith("/storage/")) {
+      if (storageFailures > 0) {
+        storageFailures--;
+        return Response.json({ message: "Temporary Storage failure" }, { status: 503 });
+      }
       const saved = await world.files.get(path.split("/workbook-pages/")[1]);
       return saved ? new Response(new Uint8Array(saved)) : Response.json({ message: "not found" }, { status: 404 });
     }
@@ -156,5 +161,10 @@ export async function composedProgressFixture(changeSource?: (source: typeof sna
     ...reader, sheetProgress: (id) => parentSheetProgress(db, PARENT, id),
   }, child, Date.parse("2026-12-12T00:00:00Z"));
   const tamperSavedInput = () => { savedFile.bytes = new TextEncoder().encode("{}"); };
-  return { db, filePage, book, reservation, frozen, snapshot, rows, calls, progress, tamperSavedInput };
+  const removeSavedInput = () => { world.files.files.delete(reservation.input_path); };
+  const failStorage = (count: number) => { storageFailures = count; };
+  const useFullApproval = () => {
+    reservation.allocation.approval = JSON.parse(new TextDecoder().decode(savedFile.bytes)).approval;
+  };
+  return { db, filePage, book, reservation, frozen, snapshot, rows, calls, progress, tamperSavedInput, removeSavedInput, failStorage, useFullApproval };
 }

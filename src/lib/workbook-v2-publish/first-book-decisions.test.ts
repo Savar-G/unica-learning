@@ -6,12 +6,12 @@ import type { LevelRows, ReviewRow, SnapshotMeta } from "@/lib/workbook-v2-bank/
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { divFact } from "@/lib/workbook-v2/shapes/div-fact";
-import { exactApprovalDigest, ISSUE_AUTHORITY_REQUIRED, readApprovedBook } from "./approved-request";
+import { APPROVAL_MISMATCH, exactApprovalDigest, ISSUE_AUTHORITY_REQUIRED, readApprovedBook } from "./approved-request";
 import { prepareFirstBookIssueBinding, readFirstBookApproval, type FirstBookAuthorityRecords } from "./first-book-authority-server";
 import { firstBookDecisionSource, type FirstBookDecisionStore } from "./first-book-decisions-server";
 import { firstBookOperations, firstBookPublisher, verifiedFirstBookPublisherActor, type FirstBookConnection } from "./first-book-operations-server";
 import { allocationOf } from "./input";
-import { publishApprovedV2Book } from "./job";
+import { publishApprovedV2Book, resumeApprovedV2Book, resumeV2Book } from "./job";
 import { memoryFiles, memoryPublishStore } from "./memory-store";
 import { historyFold } from "./printed-history";
 import type { Allocation } from "./types";
@@ -292,7 +292,7 @@ describe("private first-book authority records", () => {
       child_id: keys.childId, parent_id: PARENT, request_key: keys.requestKey, workbook_id: BOOK,
       input_hash: f.active.inputHash, input_digest: sha256(f.input),
       checked_level_version: f.rows.version, plan_actor: OWNER, plan_grant_id: "plan-grant",
-      issue_actor: ISSUER, issue_grant_id: "issue-grant", approval: f.checked.binding,
+      issue_actor: ISSUER, issue_grant_id: "issue-grant", approval: f.active.allocation.approval,
     };
     await expect(f.prepare()).resolves.toEqual(expected);
     await expect(f.prepare()).resolves.toEqual(expected);
@@ -301,6 +301,100 @@ describe("private first-book authority records", () => {
     expect(f.store.findAllocation).toHaveBeenCalledWith(keys.requestKey, keys.childId, PARENT);
     expect(f.files.get).toHaveBeenCalledWith(f.active.inputPath);
   });
+
+  it("reserves the ordered pairs by hash and keeps every pair in the signed and saved inputs", async () => {
+    const f = await reservationFixture();
+    const composition = f.checked.binding.composition!;
+    const stored = f.active.allocation.approval!.composition!;
+    const saved = JSON.parse(new TextDecoder().decode(f.input));
+    expect(composition.pairs).toHaveLength(2);
+    expect(stored).toEqual({ snapshotHash: composition.snapshotHash, owners: composition.owners,
+      pairsSha256: hashOf(composition.pairs) });
+    expect(saved.approval).toEqual(f.checked.binding);
+    expect(await f.prepare()).toMatchObject({ approval: f.active.allocation.approval });
+  });
+
+  it("still checks an older reservation with full approved pairs", async () => {
+    const f = await reservationFixture();
+    f.active.allocation.approval = f.checked.binding;
+    await expect(f.prepare()).resolves.toMatchObject({ approval: f.checked.binding });
+  });
+
+  it.each(["inline", "referenced"] as const)("refuses an allocator retry that changes the %s approval representation", async (form) => {
+    const f = await reservationFixture();
+    const inline = f.checked.binding;
+    const referenced = f.active.allocation.approval!;
+    const [first, other] = form === "inline" ? [inline, referenced] : [referenced, inline];
+    const store = memoryPublishStore({ children: [{ id: keys.childId, parentId: PARENT }], testParents: [PARENT] });
+    const reserve = (approval: typeof first) => store.allocate({
+      ...f.active, allocation: { ...f.active.allocation, approval },
+    });
+
+    await expect(reserve(first)).resolves.toMatchObject({ status: "allocated", workbookNumber: 1 });
+    await expect(reserve(other)).resolves.toEqual({ status: "refused", reason: APPROVAL_MISMATCH });
+    await expect(reserve(first)).resolves.toMatchObject({ status: "existing", workbookNumber: 1 });
+    expect(store.tables.allocations).toHaveLength(1);
+  });
+
+  it.each(["wrong pairs reference", "missing immutable input", "tampered immutable input"])(
+    "does not bind, render, file or publish a reservation with %s", async (problem) => {
+      const f = await reservationFixture();
+      if (problem === "wrong pairs reference") {
+        const composition = f.active.allocation.approval!.composition!;
+        if (!("pairsSha256" in composition)) throw Error("expected a compact production allocation");
+        composition.pairsSha256 = "0".repeat(64);
+      }
+      if (problem === "missing immutable input") f.files.get.mockResolvedValue(null);
+      if (problem === "tampered immutable input") {
+        const saved = JSON.parse(new TextDecoder().decode(f.input));
+        saved.approval.composition.pairs[0].front.questions[0].answers = [];
+        const changed = new TextEncoder().encode(canonicalJson(saved));
+        f.active.allocation.inputDigest = sha256(changed);
+        f.files.get.mockResolvedValue(changed);
+      }
+      const publish = vi.fn();
+      const bindFirstBook = vi.fn();
+      const renderer = vi.fn();
+      const put = vi.fn();
+      const store = { ...memoryPublishStore({ children: [{ id: keys.childId, parentId: PARENT }], testParents: [PARENT] }),
+        ...f.store, publish,
+        historyVersion: async () => f.issued.version };
+      const deps = { store, files: { ...memoryFiles(), ...f.files, put }, renderer, historyWriter: "compact" as const,
+        clock: () => 0, now: () => new Date(0), uuid: () => BOOK, token: () => "", bindFirstBook };
+      const started = await resumeApprovedV2Book(deps, f.checked.source, keys);
+      expect(started?.status).toMatch(/invalid|failed/);
+      await expect(resumeV2Book(deps, { ...keys, secondRequestKey: "unused-second-volume" }, f.checked.request.snapshot)).resolves.toMatchObject({ status: "invalid" });
+      await expect(f.prepare()).resolves.toBeNull();
+      expect(put).not.toHaveBeenCalled();
+      expect(bindFirstBook).not.toHaveBeenCalled();
+      expect(renderer).not.toHaveBeenCalled();
+      expect(publish).not.toHaveBeenCalled();
+    });
+
+  it.each(["missing", "wrong reference", "invalid digest"] as const)(
+    "refuses an approved completion before calling its SQL fence when input is %s", async problem => {
+      const f = await reservationFixture();
+      const confirmApproved = vi.fn();
+      const bindFirstBook = vi.fn();
+      const world = memoryPublishStore({ children: [{ id: keys.childId, parentId: PARENT }], testParents: [PARENT] });
+      const store = { ...world, ...f.store, confirmApproved,
+        findByInputHash: async () => ({ workbookId: BOOK, printedRevision: "synthetic-version" }) };
+      const deps = { store, files: { ...memoryFiles(), ...f.files }, historyWriter: "compact" as const,
+        renderer: vi.fn(), clock: () => 0, now: () => new Date(0), uuid: () => BOOK, token: () => "", bindFirstBook };
+      if (problem === "missing") f.files.get.mockResolvedValue(null);
+      if (problem === "invalid digest") f.files.get.mockResolvedValue(new TextEncoder().encode("{}"));
+      if (problem === "wrong reference") {
+        const composition = f.active.allocation.approval!.composition!;
+        if (!("pairsSha256" in composition)) throw Error("expected a compact production allocation");
+        composition.pairsSha256 = "0".repeat(64);
+      }
+      const result = await resumeApprovedV2Book(deps, f.checked.source, keys);
+      expect(result?.status).toMatch(/invalid|refused/);
+      expect(confirmApproved).not.toHaveBeenCalled();
+      expect(bindFirstBook).not.toHaveBeenCalled();
+      expect(deps.renderer).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(["approve-plan", "authorize-issue", "freeze", "approve-supplement"])("denies when the %s grant is gone", async action => {
     const f = await reservationFixture();
@@ -460,7 +554,7 @@ describe("private bind and revoke operations", () => {
   it("checks the verified session, scoped evidence and staged bytes before calling the publisher binder", async () => {
     const f = await reservationFixture();
     const { parentId, workbookId, inputHash, inputPath } = f.active;
-    const saved = { parentId, workbookId, inputHash, inputPath, inputDigest: sha256(f.input), approval: f.checked.binding };
+    const saved = { parentId, workbookId, inputHash, inputPath, inputDigest: sha256(f.input), approval: f.active.allocation.approval! };
     const { approvalDigest, issue, plan, freeze } = f;
     const grants = [
       { id: plan.grantId, actor: OWNER, scope: { ...keys, action: "approve-plan", approvalDigest } },
@@ -525,6 +619,7 @@ describe("private bind and revoke operations", () => {
     for (const wrong of [
       { ...saved, inputDigest: hashOf("other bytes") },
       { ...saved, workbookId: ADMIN },
+      { ...saved, approval: f.checked.binding },
       { ...saved, approval: { ...saved.approval, digest: hashOf("other plan") } },
     ]) await expect(bind(keys, wrong)).resolves.toBe(false);
     expect(write).not.toHaveBeenCalled();
@@ -541,7 +636,7 @@ describe("private bind and revoke operations", () => {
     // SET LOCAL limits this setting to each checked-out publisher transaction.
     const transactions = query.mock.calls.map(([sql]) => sql).filter(sql =>
       sql.startsWith("begin") || sql.startsWith("set local") || sql === "commit" || sql === "rollback");
-    expect(transactions).toEqual(["rollback", "rollback", "rollback", "commit", "rollback"].flatMap(end =>
+    expect(transactions).toEqual(["rollback", "rollback", "rollback", "rollback", "commit", "rollback"].flatMap(end =>
       ["begin isolation level read committed", settings, end]));
   });
 

@@ -8,6 +8,7 @@ import { exactApprovalDigest, APPROVAL_MISMATCH, type ApprovedBookSource } from 
 import type { ApprovedComposition } from "./approved-composition";
 import { publishApprovedV2Book, resumeApprovedV2Book } from "./job";
 import { SECOND_CHILD, approvedDeps as deps, fakeSupabase, memory } from "./publish.fixtures";
+import { parseSavedBook } from "./saved-approved-input";
 import { v2Files, v2PublishStore } from "./supabase-store";
 
 const hash = (value: unknown) => sha256(canonicalJson(value));
@@ -70,9 +71,16 @@ describe("trusted exact workbook composition", () => {
     });
     const [reserved] = world.store.tables.allocations;
     const [{ payload }] = world.store.tables.books;
+    const input = await world.files.get(reserved.inputPath);
+    if (!input) throw new Error("the workbook has no saved input");
+    const saved = parseSavedBook(input);
+    if (!saved || typeof saved === "string" || !saved.approval?.composition) throw new Error("the saved composition is missing");
+    const { pairs, snapshotHash } = saved.approval.composition;
+    expect(pairs).toMatchObject([{ id: expect.stringMatching(/^composed-/) }, { id: expect.stringMatching(/^composed-/) }]);
     expect(reserved.allocation.approval).toMatchObject({
-      release, composition: { owners: [ownerApproval], pairs: [{ id: expect.stringMatching(/^composed-/) }, { id: expect.stringMatching(/^composed-/) }] },
+      release, composition: { owners: [ownerApproval], snapshotHash, pairsSha256: hash(pairs) },
     });
+    expect(reserved.allocation.approval?.composition).not.toHaveProperty("pairs");
     const expected = approval.exact.faces.pairs.flatMap(pair => [pair.front, pair.back]).map(f => f.questions[0]);
     expect(payload.itemAnswers.map(item => [item.pageNumber, item.rowId, item.params])).toEqual(expected.map((item, i) => [i + 1, item.rowId, item.question]));
     expect(payload.pages.map(p => p.qrToken)).toEqual(reserved.allocation.qrTokens);
@@ -109,7 +117,7 @@ describe("trusted exact workbook composition", () => {
     await expect(publishApprovedV2Book(failure, source, keys)).rejects.toThrow("synthetic renderer stop");
     const [allocation] = first.store.tables.allocations;
     const bytes = await first.files.get(allocation.inputPath);
-    expect(bytes).not.toBeNull();
+    if (!bytes) throw new Error("the interrupted job did not save its input");
     const cold = memory();
     cold.store.tables.allocations.push(structuredClone(allocation));
     const retry = deps(cold.store, cold.files);
@@ -117,9 +125,16 @@ describe("trusted exact workbook composition", () => {
       .toMatchObject({ status: "invalid", problems: [expect.stringContaining("missing frozen-owner approval")] });
     expect(retry.opened()).toBe(0);
     expect(cold.files.files.size).toBe(0);
+    await expect(resumeApprovedV2Book(retry, source, keys))
+      .resolves.toEqual({ status: "failed", problems: ["the saved input does not match its allocation"] });
+    expect(retry.opened()).toBe(0);
+    expect(cold.files.files.size).toBe(0);
+    expect(cold.store.tables.books).toHaveLength(0);
+    expect(await cold.files.put({ path: allocation.inputPath, contentType: "application/json", bytes })).toBe("stored");
     expect(await resumeApprovedV2Book(retry, source, keys)).toMatchObject({ status: "published" });
     expect(await cold.files.get(allocation.inputPath)).toEqual(bytes);
     expect(cold.store.tables.allocations).toEqual([allocation]);
+    expect(cold.store.tables.books[0].payload.pages.map(page => page.qrToken)).toEqual(allocation.allocation.qrTokens);
   });
 
   it("rejects another independently sealed proof on the same key", async () => {

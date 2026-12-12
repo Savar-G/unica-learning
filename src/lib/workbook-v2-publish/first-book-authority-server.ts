@@ -123,8 +123,8 @@ export async function prepareFirstBookIssueBinding(
   if (!active || active.workbookNumber !== 1 || active.childId !== keys.childId || active.requestKey !== keys.requestKey
     || active.parentId !== family.parentId || !isUuid(active.workbookId) || !INPUTS_HASH.test(active.inputHash)) return null;
   const { allocation } = active;
-  const inputDigest = allocation.inputDigest;
-  if (!sameApproval(allocation.approval, binding) || !inputDigest || !INPUTS_HASH.test(inputDigest)
+  const { approval, inputDigest } = allocation;
+  if (!approval || !sameApproval(approval, binding) || !inputDigest || !INPUTS_HASH.test(inputDigest)
     || !allocation.historyVersion || active.inputPath !== `${active.parentId}/${active.workbookId}/${active.inputHash}.json`) return null;
 
   const bytes = await deps.files.get(active.inputPath);
@@ -136,7 +136,7 @@ export async function prepareFirstBookIssueBinding(
   if (issued.version !== allocation.historyVersion) return null;
   const planned = allocationOf(request, {
     workbookId: active.workbookId, qrTokens: allocation.qrTokens, allocatedAt: active.allocatedAt, parentId: active.parentId,
-    history: issued.history, historyVersion: issued.version, familyRegion, approval: binding,
+    history: issued.history, historyVersion: issued.version, familyRegion, approval: binding, previousApproval: approval,
   });
   if (!planned.ok || planned.candidate.inputHash !== active.inputHash || sha256(planned.input) !== inputDigest
     || canonicalJson(planned.candidate.allocation) !== canonicalJson(allocation)) return null;
@@ -147,6 +147,6 @@ export async function prepareFirstBookIssueBinding(
     input_hash: active.inputHash, input_digest: inputDigest, checked_level_version: current.checkedLevelVersion,
     plan_actor: binding.approvedBy, plan_grant_id: current.planGrantId,
     issue_actor: binding.issue.authorizedBy, issue_grant_id: current.issueGrantId,
-    approval: binding,
+    approval,
   };
 }

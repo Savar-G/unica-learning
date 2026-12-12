@@ -16,11 +16,13 @@ import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { writeBook } from "./contract-writer";
 import { APPROVAL_MISMATCH, FIRST_BOOK_ONLY, hasIssuanceFields, ISSUE_AUTHORITY_REQUIRED, readApprovedBook, sameApproval, UNTRUSTED_ISSUANCE_FIELDS, type ApprovedBookKeys, type ApprovedBookSource } from "./approved-request";
+import { hasPairsReference } from "./allocation-approval";
 import { allocationOf, bookInput, familyPackProblem, pagesPerDayOf, reasonsOf, requestProblem } from "./input";
 import { planPace, preparePace, reservedPace, savedRequest, secondPaceVolume, type PaceIntent } from "./pace-plan";
 import { historyScope, STALE_HISTORY, type IssuedHistory } from "./printed-history";
-import { checksOf, readSavedInput } from "./replay";
-import type { AllocateResult, Allocation, ApprovalBinding, PacedPublishRequest, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
+import { checksOf } from "./replay";
+import { matchesSavedApproval, parseSavedBook } from "./saved-approved-input";
+import type { AllocateResult, Allocation, AllocationApprovalBinding, ApprovalBinding, PacedPublishRequest, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface JobDeps {
   /** Format for new reservations. Existing keys always resume with their saved format. */
@@ -39,7 +41,7 @@ export interface JobDeps {
 
 export type SavedFirstBook = Pick<Allocation, "parentId" | "workbookId" | "inputHash" | "inputPath"> & {
   inputDigest: string;
-  approval: ApprovalBinding;
+  approval: AllocationApprovalBinding;
 };
 
 /** Supplied only by the trusted caller with an explicit bind grant for this request. */
@@ -170,6 +172,12 @@ async function confirmApprovedCompletion(deps: JobDeps, a: Allocation, hint: Pub
   if (!inputDigest || historyVersion === undefined || a.inputPath !== canonicalPath) return { status: "refused", reason: SAVED_INPUT_CHANGED };
   const bytes = await deps.files.get(a.inputPath);
   if (bytes === null || sha256(bytes) !== inputDigest) return { status: "refused", reason: SAVED_INPUT_CHANGED };
+  if (hasPairsReference(a.allocation.approval)) {
+    const saved = parseSavedBook(bytes);
+    if (!saved || typeof saved === "string" || !matchesSavedApproval(saved, a.allocation.approval)) {
+      return { status: "refused", reason: SAVED_INPUT_CHANGED };
+    }
+  }
   const result = await deps.store.confirmApproved({
     workbook: { id: a.workbookId, childId: a.childId, number: a.workbookNumber, inputHash: a.inputHash, inputPath: a.inputPath,
       bankSnapshotId: snapshotId, bankSnapshotHash: snapshotHash },
@@ -341,14 +349,15 @@ async function planInput(deps: JobDeps, request: PublishRequest, family: TestFam
     qrTokens: active?.allocation.qrTokens ?? Array.from({ length: request.sheets.length * 2 }, () => deps.token()),
     allocatedAt: active?.allocatedAt ?? deps.now().toISOString(),
     parentId: family.parentId, history: issued?.history ?? active?.allocation.book.history, historyVersion: issued?.version,
-    familyRegion: region, paceRequestHash: active?.allocation.paceRequestHash ?? options.paceRequestHash, approval: options.approval,
+    familyRegion: region, paceRequestHash: active?.allocation.paceRequestHash ?? options.paceRequestHash,
+    approval: options.approval, previousApproval: active?.allocation.approval,
   });
 }
 
 function sameInput(a: Allocation, b: Pick<Allocation, "workbookId" | "inputHash" | "inputPath" | "allocation">): boolean {
   return a.workbookId === b.workbookId && a.inputHash === b.inputHash && a.inputPath === b.inputPath
     && a.allocation.inputDigest === b.allocation.inputDigest && a.allocation.historyVersion === b.allocation.historyVersion
-    && sameApproval(a.allocation.approval, b.allocation.approval)
+    && canonicalJson(a.allocation.approval) === canonicalJson(b.allocation.approval)
     && a.allocation.paceRequestHash === b.allocation.paceRequestHash
     && canonicalJson(a.allocation.volume ?? null) === canonicalJson(b.allocation.volume ?? null);
 }
@@ -449,6 +458,7 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   let input = await deps.files.get(pinned.inputPath);
   if (input === null) {
     if (!inputPlan) {
+      if (hasPairsReference(pinned.allocation.approval)) return INPUT_CHANGED;
       // A reservation can survive an interrupted upload. Rebuild the exact input from its pinned values.
       const planned = await planInput(deps, request, family, pinned, true, { previousCompactFormat: pinned.allocation.historyFormat === undefined, approval });
       if (!planned.ok) return { status: "invalid", problems: planned.problems };
@@ -471,25 +481,19 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   }
 
   if (!input || digest && sha256(input) !== digest) return INPUT_CHANGED;
-  const json = new TextDecoder().decode(input);
-  let raw: unknown;
-  try {
-    raw = JSON.parse(json);
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
-    return INPUT_CHANGED;
-  }
-  const saved = readSavedInput(raw);
+  const saved = parseSavedBook(input);
+  if (!saved) return INPUT_CHANGED;
   if (typeof saved === "string") return { status: "failed", problems: [saved] };
-  if (!sameApproval(saved.approval, pinned.allocation.approval)) return INPUT_CHANGED;
+  if (!matchesSavedApproval(saved, pinned.allocation.approval)) return INPUT_CHANGED;
   if (!versioned && (canonicalJson(saved.book) !== canonicalJson(pinned.allocation.book) ||
     canonicalJson(saved.snapshot) !== canonicalJson(request.snapshot) ||
     (pinned.allocation.volume && canonicalJson(saved.checks ?? null) !== canonicalJson(checks)))) return INPUT_CHANGED;
   if (run) {
-    if (!digest) return INPUT_CHANGED;
+    const reservedApproval = pinned.allocation.approval;
+    if (!digest || !reservedApproval) return INPUT_CHANGED;
     const denied = await run.checkAuthority();
     if (denied) return { status: "refused", reason: "database", detail: denied };
-    const bound = await run.bindSaved({ parentId, workbookId, inputHash, inputPath, inputDigest: digest, approval: run.binding });
+    const bound = await run.bindSaved({ parentId, workbookId, inputHash, inputPath, inputDigest: digest, approval: reservedApproval });
     // A competing publisher may have completed during staging. Confirm it under the zero-write fence.
     if (!bound) return await existing(pinned) ?? { status: "refused", reason: "database", detail: ISSUE_AUTHORITY_REQUIRED };
   }
