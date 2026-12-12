@@ -658,14 +658,18 @@ describe("buildV2ReportFromStore", () => {
     return { store, id, childReader, reads, low, high };
   }
 
-  it.each(["6", "7"])("shows the measured Level %s road without a live book", async (level) => {
+  it.each([
+    { level: "6", start: 4, sizes: [3, 7, 7] },
+    { level: "6", start: 8, sizes: [4, 4, 5] },
+    { level: "7", start: 8, sizes: [4, 4, 5] },
+  ])("shows the measured Level $level road from topic $start without a live book", async ({ level, start, sizes }) => {
     const source = memoryBankStore();
     await importAndFreeze(source, withOwnPrompts(levelDraft(`road-${level}`, level, {}), `Road ${level}`));
     const { store, id, childReader, high } = await seeded({ reportOnly: false, pinnedQuestions: true }, source);
     const row = store.attempts.get(id)!;
     store.attempts.set(id, {
       ...row, grade: Number(level),
-      result: { ...row.result!, workingLevel: high.levelId, gapTopics: [] },
+      result: { ...row.result!, start: { levelId: high.levelId, topicId: `${level}-${start}` }, workingLevel: high.levelId, gapTopics: [] },
     });
     const planningStore: ReportPlanningStore = {
       readSavedPlan: async () => null, savedPlan: async () => null,
@@ -680,8 +684,17 @@ describe("buildV2ReportFromStore", () => {
     if (loaded.status !== "found") throw new Error("Expected an owned report");
     expect(loaded.report.planning?.plan).toBeNull();
     const { reach, next } = loaded.report.card!;
+    expect(reach?.start).toContain(`topic ${start} of 20 in Grade ${level}.`);
+    expect(reach?.steps.map(({ size }) => size)).toEqual(sizes);
     expect(reach?.steps.flatMap(({ topics }) => topics.map(({ code }) => code)))
-      .toEqual(Array.from({ length: 13 }, (_, i) => `${level}-${i + 8}`));
+      .toEqual(Array.from({ length: 21 - start }, (_, i) => `${level}-${i + start}`));
+    const names = start === 4
+      ? ["Adding fractions and mixed numbers", "Order of operations with fractions", "Decimals and fractions together"]
+      : reach?.steps.map(({ topics }) => topics[0].title);
+    expect(reach?.steps.map(({ name }) => name)).toEqual(names);
+    expect(reach?.topicGroups.slice(0, sizes.length)).toEqual(reach?.steps.map(({ name, topics }, index) => ({
+      label: `Step ${index + 1}: ${name}`, topics,
+    })));
     expect(next.call?.href).toBeTruthy();
   });
 
