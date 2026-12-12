@@ -5,8 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { hasPairsReference } from "@/lib/workbook-v2-publish/allocation-approval";
-import { savedApprovedInputReader } from "@/lib/workbook-v2-publish/saved-approved-input";
-import { v2Files } from "@/lib/workbook-v2-publish/supabase-store";
+import type { savedApprovedInputReader } from "@/lib/workbook-v2-publish/saved-approved-input";
 import { sourceHistory } from "./composed-history";
 import { QUEUE_REASONS, type QueueReason } from "@/lib/workbook-v2/assemble/position";
 import { SHEET_RESULTS, type SheetResultKind } from "@/lib/workbook-v2/results/sheet-results";
@@ -121,7 +120,15 @@ export function supabaseBookStore(
       if (!inputDigest || !data.input_hash || data.input_path !== `${book.parentId}/${book.workbookId}/${data.input_hash}.json`) {
         throw new Error("composed book history: invalid input identity");
       }
-      const readInput = requestInput ?? savedApprovedInputReader(v2Files(db));
+      let readInput = requestInput;
+      if (!readInput) {
+        // Marking also uses this store. Only compact composed history needs the publisher's replay dependencies.
+        const [{ savedApprovedInputReader: createReader }, { v2Files }] = await Promise.all([
+          import("@/lib/workbook-v2-publish/saved-approved-input"),
+          import("@/lib/workbook-v2-publish/supabase-store"),
+        ]);
+        readInput = createReader(v2Files(db));
+      }
       const saved = await readInput(data.input_path, inputDigest, approval);
       if (saved.book.bookId !== book.workbookId || saved.book.childId !== childId) {
         throw new Error("composed book history: saved book identity differs");
