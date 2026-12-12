@@ -375,7 +375,7 @@ jobs:
 
   # The completed Workbook 1 approval fence needs real PostgreSQL 17.
   workbook-completed-retry:
-    name: Workbook completed retry SQL
+    name: Workbook publish authority SQL
     needs: [scope]
     if: needs.scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
@@ -385,7 +385,7 @@ jobs:
         timeout-minutes: 2
         with:
           persist-credentials: false
-      - name: Run completed retry SQL fixtures
+      - name: Run workbook publish authority SQL fixtures
         timeout-minutes: 3
         run: |
           docker run --rm --network none --user postgres \

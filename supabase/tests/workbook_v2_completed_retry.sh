@@ -18,13 +18,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Pull the last ordinary publisher body from its source migration. The fixture
-# exercises its completed branch, which runs before the payload insert code.
-awk '
-  /^create or replace function public[.]publish_v2_workbook[(]p_payload jsonb[)]$/ { found = 1 }
-  found { print }
-  found && /^end [$][$];$/ { exit }
-' "$test_dir/../migrations/20261203190000_calc_level_names.sql" > "$work/publisher.sql"
+# Use the original publisher and the two real reservation helpers. The
+# fixtures supply the tables the completed and bound paths read.
+function_sql() {
+  awk -v start="$2" '
+    $0 ~ start { found = 1 }
+    found { print }
+    found && /^(end )?[$][$];$/ { exit }
+  ' "$test_dir/../migrations/$1"
+}
+{
+  function_sql 20261203190000_calc_level_names.sql '^create or replace function public[.]publish_v2_workbook[(]'
+  function_sql 20261202090000_workbook_v2_issued_history.sql '^create or replace function public[.]workbook_v2_history_version[(]'
+  function_sql 20261202140240_workbook_v2_retire_unpublished_allocation.sql '^create function workbook_ops[.]lock_v2_allocation[(]'
+} > "$work/publisher.sql"
 test -s "$work/publisher.sql"
 "$pg_bin/initdb" -D "$data" -A trust --no-locale -E UTF8 -U fixture_owner >/dev/null
 "$pg_bin/pg_ctl" -D "$data" -l "$work/postgres.log" -w -t 10 \

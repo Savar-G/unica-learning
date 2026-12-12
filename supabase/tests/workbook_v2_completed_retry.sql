@@ -14,19 +14,24 @@ create role authenticated;
 create role service_role;
 create schema workbook_ops;
 
-create table public.parents (id uuid primary key);
+create table public.parents (id uuid primary key, deletion_requested_at timestamptz);
 create table public.children (
   id uuid primary key, parent_id uuid not null references public.parents, unique (id, parent_id)
 );
 create table public.test_accounts (parent_id uuid primary key references public.parents);
+create table public.child_deletions (child_id uuid, parent_id uuid);
 create table public.workbooks (
   id uuid primary key, child_id uuid not null references public.children,
-  number int not null, input_hash text not null unique, input_path text not null, printed_revision text not null
+  number int not null, input_hash text not null unique, input_path text not null, printed_revision text not null,
+  parent_id uuid references public.parents, generator text not null default 'v2'
 );
 create table public.workbook_v2_allocations (
   id uuid primary key default gen_random_uuid(), workbook_id uuid not null, parent_id uuid not null, child_id uuid not null,
   workbook_number int not null, request_key text not null, input_hash text not null, input_path text not null,
   allocation jsonb not null
+);
+create table workbook_ops.v2_allocation_state (
+  allocation_id uuid primary key references public.workbook_v2_allocations, retired_at timestamptz
 );
 create table public.bank_levels (id text primary key, status text not null, updated_at timestamptz not null);
 create table public.bank_snapshots (
@@ -74,7 +79,7 @@ declare
   payload_book jsonb;
   original jsonb := (select body from prior_payload);
 begin
-  insert into public.parents values (family);
+  insert into public.parents (id) values (family);
   insert into public.test_accounts values (family);
   insert into public.bank_levels values ('fixture','draft',clock_timestamp());
   insert into public.bank_snapshots values (release,'fixture','full',1,'fixture-v1',repeat('b',64),repeat('c',64));
@@ -92,7 +97,8 @@ begin
     insert into public.children values (child,family);
     insert into public.workbook_v2_allocations (workbook_id,parent_id,child_id,workbook_number,request_key,input_hash,input_path,allocation)
       values (workbook,family,child,1,request,hash,input_path,allocation);
-    insert into public.workbooks values (workbook,child,1,hash,input_path,'fixture-revision');
+    insert into public.workbooks (id,child_id,number,input_hash,input_path,printed_revision,parent_id)
+      values (workbook,child,1,hash,input_path,'fixture-revision',family);
     payload_book := original->'workbook' || jsonb_build_object('id',workbook,'childId',child,'number',1,
       'inputHash',hash,'inputPath',input_path,'bankSnapshotId','fixture-v1','bankSnapshotHash',repeat('b',64));
     insert into completion_cases values (approved,
@@ -199,3 +205,5 @@ begin
 end
 $unchanged$;
 \echo completed workbook retries fenced with zero book or allocation writes
+
+\ir workbook_v2_bind_revoke.sql
