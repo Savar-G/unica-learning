@@ -180,6 +180,33 @@ describe("approved workbook publication", () => {
     expect(job.opened()).toBe(0);
   });
 
+  it("refuses both retries for a pre-fence completed book with no current authority", async () => {
+    const { store, files } = memory();
+    const source = approvals();
+    expect(await publishApprovedV2Book(deps(store, files), source, selections())).toMatchObject({ status: "published" });
+    const before = structuredClone(store.tables);
+    const savedPaths = [...files.files.keys()];
+
+    // The old decision source still agrees. The new private tables have no matching authority.
+    const detail = "this approved plan has no current authority to issue";
+    const confirm = vi.spyOn(store, "confirmApproved").mockResolvedValue({ status: "refused", reason: detail });
+    const publish = vi.spyOn(store, "publish");
+    const write = vi.spyOn(files, "put");
+    const retry = deps(store, files);
+    for (const result of [
+      await publishApprovedV2Book(retry, source, selections()),
+      await resumeApprovedV2Book(retry, source, { childId, requestKey }),
+    ]) {
+      expect(result).toMatchObject({ status: "refused", reason: "database", detail });
+    }
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(publish).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+    expect(retry.opened()).toBe(0);
+    expect(store.tables).toEqual(before);
+    expect([...files.files.keys()]).toEqual(savedPaths);
+  });
+
   it("refuses a missing or tampered completed input and receipts for another book", async () => {
     const { store, files } = memory();
     const source = approvals();
