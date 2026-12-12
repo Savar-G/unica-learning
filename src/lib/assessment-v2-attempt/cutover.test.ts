@@ -110,14 +110,22 @@ describe("ASSESSMENT_V2_ENABLED=on cuts new tests over to v2", () => {
     await expect(parentTestTarget(parentInput(env, { start: refused }))).rejects.toThrow("assessment v2 cut-over: bank_unavailable");
   });
 
-  it.each([["3-6", "/start/test?waitlist-grade=8"], ["3-8", `/start/resume?attempt=${ATTEMPT}`]])(
-    "uses the %s setting before starting an owned Grade 8 test",
-    async (range, path) => {
-      const input = parentInput({ ...env, ASSESSMENT_V2_LIVE_LEVELS: range }, { grade: 8 });
-      expect(await parentTestTarget(input)).toBe(path);
-      expect(input.start).toHaveBeenCalledTimes(range === "3-8" ? 1 : 0);
-    },
-  );
+  describe.each([
+    { range: "3-6", live: [6], closed: [7, 8, 9, 12] },
+    { range: "3-8", live: [6, 7, 8], closed: [9, 12] },
+  ])("signed-in Start test with $range", ({ range, live, closed }) => {
+    it.each(live)("starts an owned attempt for Grade %i", async (grade) => {
+      const input = parentInput({ ...env, ASSESSMENT_V2_LIVE_LEVELS: range }, { grade });
+      expect(await parentTestTarget(input)).toBe(`/start/resume?attempt=${ATTEMPT}`);
+      expect(input.start).toHaveBeenCalledOnce();
+    });
+
+    it.each(closed)("opens the waitlist for Grade %i", async (grade) => {
+      const input = parentInput({ ...env, ASSESSMENT_V2_LIVE_LEVELS: range }, { grade });
+      expect(await parentTestTarget(input)).toBe(`/start/test?waitlist-grade=${grade}`);
+      expect(input.start).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe("the signup pause blocks new starts on both engines", () => {

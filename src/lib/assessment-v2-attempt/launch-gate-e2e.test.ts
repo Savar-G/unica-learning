@@ -24,6 +24,8 @@ import { isAttemptView } from "./reply";
 import { createRoot } from "react-dom/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PlacementStatus } from "@/lib/assessment-v2";
+import { createAnalytics } from "@/lib/analytics";
+import type { ConsentState } from "@/lib/consent";
 import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
 import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import { freezeTestLevel } from "@/lib/workbook-v2-bank/freeze-level";
@@ -106,6 +108,7 @@ const LIVE = ["3", "4", "5"];
 const TEST_ONLY = ["6", "7", "8"];
 /** The level whose test questions take mixed numbers, fractions, coordinates and collected polynomials (PR #1557). */
 const MIXED_FORMS_LEVEL = "7";
+const LEVEL_8_UNTESTED = ["8-11", "8-18"];
 const MIXED_FORMS = ["mixed_number", "fraction", "solution_pair", "solution_triple", "collected_polynomial"] as const;
 const CLAIM_BODY = { firstName: "Testchild", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up", feeling: "okay", help: "parent" } };
 const PARENT_EMAIL = "launch-gate-parent@example.invalid";
@@ -149,6 +152,12 @@ function testOnlyLevel(name: string): Rec {
   const draft = withOwnPrompts(named(testOnlyDraft(`gate${name}`), name), `L${name}`);
   recs(draft.topics)[7].buildsOn = [`${name}-7`, `${Number(name) - 1}-20`];
   if (name === MIXED_FORMS_LEVEL) recs(draft.topics).forEach((topic, i) => { topic.test = mixedFormRows(name, i + 1); });
+  if (name === "8") {
+    // Reproduce the placement snapshot's two untested positions without using its bank content.
+    for (const topic of recs(draft.topics)) {
+      if (LEVEL_8_UNTESTED.includes(String(topic.code))) delete topic.test;
+    }
+  }
   return draft;
 }
 
@@ -373,18 +382,27 @@ function boxesFor(ladder: LadderInput, questionId: string, knows: number): strin
  * One whole run: a new synthetic family's child of `grade` on `device`. `rushed`: the same child answers every question
  * in about a second, so most wrong answers are fast; the report flags the test (REPORT_RUSH_RULE) and no start is written.
  */
-async function launchRun(grade: (typeof GRADES)[number], device: FunnelChannel, { rushed = false } = {}): Promise<RunResult> {
+interface RunOptions {
+  rushed?: boolean;
+  consent?: ConsentState;
+  level8Frontier?: boolean;
+}
+
+async function launchRun(grade: (typeof GRADES)[number], device: FunnelChannel, options: RunOptions = {}): Promise<RunResult> {
   // This run's product events only: the observer is set for the run and removed after it.
   const productEvents: ProductEvent[] = [];
   setProductObserver((event) => { productEvents.push(event); });
   try {
-    return await runFamily(grade, device, rushed, productEvents);
+    return await runFamily(grade, device, options, productEvents);
   } finally {
     setProductObserver(null);
   }
 }
 
-async function runFamily(grade: (typeof GRADES)[number], device: FunnelChannel, rushed: boolean, productEvents: ProductEvent[]): Promise<RunResult> {
+async function runFamily(
+  grade: (typeof GRADES)[number], device: FunnelChannel,
+  { rushed = false, consent = "granted", level8Frontier = false }: RunOptions, productEvents: ProductEvent[],
+): Promise<RunResult> {
   const fake = fakeAttemptsDb();
   const store = supabaseAssessmentV2Store(fake.db);
   const startDb = memoryWorkbookStartStore();
@@ -402,12 +420,24 @@ async function runFamily(grade: (typeof GRADES)[number], device: FunnelChannel, 
   const clock = { now: T0 + grade * 3_600_000 + (device === "phone" ? 60_000 : 0) };
   const deps = { store, bankStore: gate.bank, now: () => clock.now, start };
   const sent: [string, Record<string, unknown>][] = [];
-  const funnel = createPlacementFunnel({ track: (event, props) => void sent.push([event, props]), marks: () => null });
+  const analytics = createAnalytics({
+    key: "synthetic", getConsent: () => consent, path: () => "/start/test",
+    subscribe: () => vi.fn(), clearStorage: () => undefined, whenIdle: (run) => run(),
+    load: async () => ({
+      init: () => undefined, reset: () => undefined,
+      opt_in_capturing: () => undefined, opt_out_capturing: () => undefined,
+      capture: (event, props) => void sent.push([event, props ?? {}]),
+    }),
+  });
+  analytics.begin();
+  const funnel = createPlacementFunnel({ track: analytics.track, marks: () => sessionStorage });
+  sessionStorage.clear();
 
   // Start: the grade only, as the Rules screen sends it.
   const started = await startAnonymousAttempt({ grade, ...deps, newSeed: () => grade * 101 + (device === "phone" ? 7 : 0), newToken: () => `gate-token-${grade}-${device}` });
   if (!started.ok) throw new Error(started.message);
   const { attemptId, token } = started;
+  funnel.started(attemptId, device);
   funnel.started(attemptId, device);
   expect(fake.attempts).toHaveLength(1);
   expect(fake.attempts[0]).toMatchObject({ status: "in_progress", grade, parent_id: null, child_id: null });
@@ -421,13 +451,20 @@ async function runFamily(grade: (typeof GRADES)[number], device: FunnelChannel, 
   // Every question to the end, answered by the scripted child; one answer is sent twice, as a lost reply's retry does.
   const ladder = await pinnedLadder(store, attemptId);
   const forms = new Set<string>();
+  if (grade === 7 || grade === 8) {
+    expect(ladder.versions.map(({ levelName }) => levelName)).toEqual(["3", "4", "5", "6", "7", "8"]);
+    expect((await store.readAttempt(attemptId))?.attempt.ladderVersions).toEqual(ladder.versions);
+  }
   let view: AttemptV2View = { status: "in_progress", attemptId, grade, answeredCount: 0, twoBoxAnswered: 0, resumeUntil: started.resumeUntil, question: started.question };
   for (let n = 0; view.status === "in_progress"; n++) {
     if (n > 200) throw new Error(`Grade ${grade} on a ${device}: the test never finished`);
     const questionId = view.question.question.id;
     forms.add(view.question.form);
     clock.now += timeMs + 1_000;
-    const boxes = boxesFor(ladder, questionId, knows);
+    const key = ladder.answers[questionId];
+    expect(LEVEL_8_UNTESTED).not.toContain(key.topicId);
+    const beforeFrontier = level8Frontier && key.levelId === gate.ids.get("8") && Number(key.topicId.split("-")[1]) < 12;
+    const boxes = boxesFor(ladder, questionId, beforeFrontier ? 8 : knows);
     const reply = await submitAttemptAnswer({ ...caller, ...deps, questionId, boxes, timeMs });
     if (!reply.ok) throw new Error(`Grade ${grade} on a ${device}: ${reply.message}`);
     view = reply.view;
@@ -453,6 +490,10 @@ async function runFamily(grade: (typeof GRADES)[number], device: FunnelChannel, 
 
   // The parent's email, then the claim with the region and goals (createNewChild: the family's first child).
   funnel.emailEntered(attemptId, device, "code");
+  const reloadedFunnel = createPlacementFunnel({ track: analytics.track, marks: () => sessionStorage });
+  reloadedFunnel.started(attemptId, device);
+  reloadedFunnel.finished(attemptId, device, { status: view.result.status, answeredCount: view.answeredCount });
+  reloadedFunnel.emailEntered(attemptId, device, "code");
   clock.now += 120_000;
   const claimStore = supabaseClaimV2Store(fake.db, store, async () => { throw new Error("The parent account already exists."); });
   const claimed = await claimAttemptV2({
@@ -500,6 +541,18 @@ async function runFamily(grade: (typeof GRADES)[number], device: FunnelChannel, 
   expect(productEvents.filter(({ code }) => code === "report_text_missing" || code.startsWith("workbook."))).toEqual([]);
   expect(JSON.stringify(report.view)).not.toMatch(/undefined|NaN|\[object Object\]/);
   expect(report.card).toBeDefined();
+  if (level8Frontier) {
+    expect(view.result.start).toEqual({ levelId: gate.ids.get("8"), topicId: "8-11" });
+    expect(report.view.startTopicLabel).toBe("Word problems with two unknowns");
+    const card = report.card!;
+    const rows = [...card.full.groups, ...card.full.laterGroups].flatMap((group) => group.rows);
+    const answers = (await store.readAttempt(attemptId))!.answers;
+    const observedTopics = new Set(answers.map(({ topicId }) => topicId));
+    expect(new Set(rows.map(({ id }) => id))).toEqual(observedTopics);
+    for (const finding of [...card.found.strong, ...card.found.work]) expect(observedTopics.has(finding.id)).toBe(true);
+    expect(rows.flatMap(({ questions }) => questions.map(({ id }) => Number(id))).sort((a, b) => a - b))
+      .toEqual(answers.map(({ position }) => position).sort((a, b) => a - b));
+  }
   if (expected.start === "written") {
     expect(report.planning?.workbook1).toMatchObject({ levelId: gate.ids.get(expected.level!) });
     expect(report.planning?.plan?.books[0]?.sheets[0]?.sheetId).toBe(startDb.rows[0].startSheetId);
@@ -549,6 +602,18 @@ describe("the launch gate: one run per grade from 3 to 12, on a computer and on 
       }, 120_000);
     }
   }
+
+  it.each([7, 8] as const)("drops all Grade %i placement events when consent is denied", async (grade) => {
+    const run = await launchRun(grade, "phone", { consent: "denied" });
+    expect(run.asked).toBeGreaterThan(0);
+    expect(run.funnel).toEqual([]);
+  }, 120_000);
+
+  it("can recommend the untested Level 8 topic below the first miss without inventing any findings", async () => {
+    const run = await launchRun(8, "computer", { level8Frontier: true });
+    expect(run.start).toBe("deferred");
+    expectRunFunnel(run);
+  }, 120_000);
 
   it.each(DEVICES)("a rushed Grade 6 test on a %s is flagged on its report page, writes no start, and still opens its report", async (device) => {
     const run = await launchRun(6, device, { rushed: true });
