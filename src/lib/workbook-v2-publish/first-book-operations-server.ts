@@ -3,7 +3,7 @@ import "server-only";
 import { sessionClient } from "@/lib/supabase-auth";
 import { isUuid } from "@/lib/workbook-content";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
-import { sameApproval, type ApprovedBookKeys } from "./approved-request";
+import type { ApprovedBookKeys } from "./approved-request";
 import { prepareFirstBookIssueBinding, type FirstBookAuthorityRecords } from "./first-book-authority-server";
 import { REQUEST_KEY } from "./input";
 import type { FirstBookBinding, SavedFirstBook } from "./job";
@@ -115,7 +115,7 @@ function matchesSaved(candidate: NonNullable<Awaited<ReturnType<typeof prepareFi
   const inputPath = `${candidate.parent_id}/${candidate.workbook_id}/${candidate.input_hash}.json`;
   return candidate.parent_id === saved.parentId && candidate.workbook_id === saved.workbookId
     && candidate.input_hash === saved.inputHash && candidate.input_digest === saved.inputDigest
-    && inputPath === saved.inputPath && sameApproval(candidate.approval, saved.approval);
+    && inputPath === saved.inputPath && canonicalJson(candidate.approval) === canonicalJson(saved.approval);
 }
 
 /** The structural subset of pg.Pool used to check out and release the dedicated login. */

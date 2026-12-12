@@ -340,7 +340,8 @@ describe("private first-book authority records", () => {
       const bindFirstBook = vi.fn();
       const renderer = vi.fn();
       const put = vi.fn();
-      const store = { ...memoryPublishStore(), ...f.store, publish,
+      const store = { ...memoryPublishStore({ children: [{ id: keys.childId, parentId: PARENT }], testParents: [PARENT] }),
+        ...f.store, publish,
         historyVersion: async () => f.issued.version };
       const deps = { store, files: { ...memoryFiles(), ...f.files, put }, renderer, historyWriter: "compact" as const,
         clock: () => 0, now: () => new Date(0), uuid: () => BOOK, token: () => "", bindFirstBook };
@@ -353,6 +354,31 @@ describe("private first-book authority records", () => {
       expect(renderer).not.toHaveBeenCalled();
       expect(publish).not.toHaveBeenCalled();
     });
+
+  it.each(["missing", "wrong reference", "invalid digest"] as const)(
+    "refuses an approved completion before calling its SQL fence when input is %s", async problem => {
+      const f = await reservationFixture();
+      const confirmApproved = vi.fn();
+      const bindFirstBook = vi.fn();
+      const world = memoryPublishStore({ children: [{ id: keys.childId, parentId: PARENT }], testParents: [PARENT] });
+      const store = { ...world, ...f.store, confirmApproved,
+        findByInputHash: async () => ({ workbookId: BOOK, printedRevision: "synthetic-version" }) };
+      const deps = { store, files: { ...memoryFiles(), ...f.files }, historyWriter: "compact" as const,
+        renderer: vi.fn(), clock: () => 0, now: () => new Date(0), uuid: () => BOOK, token: () => "", bindFirstBook };
+      if (problem === "missing") f.files.get.mockResolvedValue(null);
+      if (problem === "invalid digest") f.files.get.mockResolvedValue(new TextEncoder().encode("{}"));
+      if (problem === "wrong reference") {
+        const composition = f.active.allocation.approval!.composition!;
+        if (!("pairsSha256" in composition)) throw Error("expected a compact production allocation");
+        composition.pairsSha256 = "0".repeat(64);
+      }
+      const result = await resumeApprovedV2Book(deps, f.checked.source, keys);
+      expect(result?.status).toMatch(/invalid|refused/);
+      expect(confirmApproved).not.toHaveBeenCalled();
+      expect(bindFirstBook).not.toHaveBeenCalled();
+      expect(deps.renderer).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(["approve-plan", "authorize-issue", "freeze", "approve-supplement"])("denies when the %s grant is gone", async action => {
     const f = await reservationFixture();

@@ -725,7 +725,8 @@ export async function readProgress(reader: ParentViewReader, childId: string, no
     try {
       const sheets = await reader.sheetProgress(child.id);
       if (sheets) return { child, sheets, progress: null, unavailable: false };
-    } catch {
+    } catch (error) {
+      console.error("[parent-view] sheet progress read failed", error instanceof Error ? error.message : "failed");
       return { child, progress: null, unavailable: true };
     }
   }

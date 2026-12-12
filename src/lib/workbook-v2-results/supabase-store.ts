@@ -4,6 +4,9 @@
 // boundary rows past PostgREST's cap of 1,000 rows.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { hasPairsReference } from "@/lib/workbook-v2-publish/allocation-approval";
+import { savedApprovedInputReader } from "@/lib/workbook-v2-publish/saved-approved-input";
+import { v2Files } from "@/lib/workbook-v2-publish/supabase-store";
 import { sourceHistory } from "./composed-history";
 import { QUEUE_REASONS, type QueueReason } from "@/lib/workbook-v2/assemble/position";
 import { SHEET_RESULTS, type SheetResultKind } from "@/lib/workbook-v2/results/sheet-results";
@@ -79,7 +82,10 @@ export function writeAnswer(data: unknown): WriteResultsOutcome {
   throw new Error("child sheet results: unexpected answer");
 }
 
-export function supabaseBookStore(db: SupabaseClient<Database>, shipped?: { parentId: string; throughBook: number }, readMarks?: MarkSource["marks"]): BookStore {
+export function supabaseBookStore(
+  db: SupabaseClient<Database>, shipped?: { parentId: string; throughBook: number }, readMarks?: MarkSource["marks"],
+  requestInput?: ReturnType<typeof savedApprovedInputReader>,
+): BookStore {
   const books = async (childId: string): Promise<BookRow[]> => (await allKeysetPages("books", (after: number | null) => {
     const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels, level_name, bank_snapshot_id, bank_snapshot_hash, input_hash, input_path", { count: "exact" })
       .eq("child_id", childId).eq("generator", "v2").order("number", { ascending: true }).limit(BOOK_PAGE_ROWS);
@@ -109,7 +115,18 @@ export function supabaseBookStore(db: SupabaseClient<Database>, shipped?: { pare
       if (error) throw new Error(`composed book history: ${error.message}`);
       if (!data || data.workbook_number !== book.number || data.input_hash !== book.publication?.inputHash ||
         data.input_path !== book.publication?.inputPath) throw new Error("composed book history: source reservation differs");
-      return sourceHistory(book, physical, data.allocation, items, marks);
+      const allocation = data.allocation;
+      if (!hasPairsReference(allocation.approval)) return sourceHistory(book, physical, allocation, items, marks);
+      const { approval, inputDigest } = allocation;
+      if (!inputDigest || !data.input_hash || data.input_path !== `${book.parentId}/${book.workbookId}/${data.input_hash}.json`) {
+        throw new Error("composed book history: invalid input identity");
+      }
+      const readInput = requestInput ?? savedApprovedInputReader(v2Files(db));
+      const saved = await readInput(data.input_path, inputDigest, approval);
+      if (saved.book.bookId !== book.workbookId || saved.book.childId !== childId) {
+        throw new Error("composed book history: saved book identity differs");
+      }
+      return sourceHistory(book, physical, { ...allocation, approval: saved.approval }, items, marks);
     },
 
     async issuedSheets(childId, scope) {

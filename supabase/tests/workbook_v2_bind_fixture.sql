@@ -18,6 +18,7 @@ declare
   actor uuid;
   r jsonb;
   approval jsonb;
+  owner jsonb;
   scope jsonb;
   reserved uuid;
   payload jsonb;
@@ -27,8 +28,11 @@ begin
   select frozen_by into strict actor from workbook_ops.first_book_freeze_authority where release_id = release.id;
   r := jsonb_build_object('id',release.id,'name',release.name,'version',release.version,
     'contentHash',release.content_hash,'manifestHash',release.manifest_hash);
+  select owners->'selected-sheet' into strict owner from workbook_ops.first_book_freeze_authority where release_id = release.id;
   approval := jsonb_build_object('id',plan_id,'approvedBy',actor,'digest',digest,'release',r,
-    'issue',jsonb_build_object('id',issue_id,'authorizedBy',actor));
+    'issue',jsonb_build_object('id',issue_id,'authorizedBy',actor),
+    'composition',jsonb_build_object('snapshotHash',release.content_hash,
+      'owners',jsonb_build_array(owner - 'grantId'),'pairsSha256',repeat('6',64)));
   scope := jsonb_build_object('approvalId',plan_id,'childId',target,'requestKey',request,'approvalDigest',digest);
 
   insert into public.children values (target,family);
@@ -48,6 +52,7 @@ begin
     ('bind-plan-grant',actor,release.id,target,request,scope || '{"action":"approve-plan"}'),
     ('bind-issue-grant',actor,release.id,target,request,scope || '{"action":"authorize-issue"}'),
     ('bind-publisher-grant',actor,release.id,target,request,scope || jsonb_build_object('action','bind-issue','issueId',issue_id)),
+    ('bind-supplement-grant',actor,release.id,null,null,jsonb_build_object('action','approve-supplement','levelId',release.level_id,'sheetId',owner->>'sheetId')),
     ('bind-revoke-grant',actor,release.id,target,request,'{"action":"revoke-grant","targetGrantId":"bind-publisher-grant"}');
   payload := (select body from prior_payload);
   payload := jsonb_set(payload,'{workbook}',payload->'workbook' || jsonb_build_object('id',book,'childId',target,

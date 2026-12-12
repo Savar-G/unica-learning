@@ -69,7 +69,8 @@ declare
   actor uuid := gen_random_uuid();
   stored_approval jsonb := jsonb_build_object('id','fixture-approval','digest',repeat('a',64),'approvedBy',actor,
     'issue',jsonb_build_object('id','fixture-issue','authorizedBy',actor),
-    'release',jsonb_build_object('id',release,'name','fixture-v1','version',1,'contentHash',repeat('b',64),'manifestHash',repeat('c',64)));
+    'release',jsonb_build_object('id',release,'name','fixture-v1','version',1,'contentHash',repeat('b',64),'manifestHash',repeat('c',64)),
+    'composition',jsonb_build_object('snapshotHash',repeat('b',64),'owners','[]'::jsonb,'pairsSha256',repeat('7',64)));
   approved boolean;
   child uuid;
   workbook uuid;
@@ -165,8 +166,15 @@ reset role;
 
 -- A positive control distinguishes the completed-only mode from the ordinary
 -- early return once the exact private grant records exist.
+insert into public.bank_sheets values ('fixture','selected-sheet','draft',1);
+insert into public.bank_snapshot_items select id,'sheet','selected-sheet',repeat('4',64) from public.bank_snapshots;
+insert into public.bank_reviews values (1,'fixture','sheet','selected-sheet',1,'approved');
+insert into public.bank_sheet_decisions values (1,'fixture','selected-sheet',1,'approved',repeat('5',64));
 insert into workbook_ops.first_book_freeze_authority (release_id, gate_id, frozen_by, level_version, owners)
-select b.id, 'fixture-freeze', (a.allocation #>> '{approval,approvedBy}')::uuid, l.updated_at, '{}'
+select b.id, 'fixture-freeze', (a.allocation #>> '{approval,approvedBy}')::uuid, l.updated_at,
+  jsonb_build_object('selected-sheet',jsonb_build_object(
+    'sheetId','selected-sheet','revision',1,'decisionId',1,'approvedBy',a.allocation #>> '{approval,approvedBy}',
+    'frozenSheetHash',repeat('4',64),'inputsHash',repeat('5',64),'grantId','bind-supplement-grant'))
 from public.workbook_v2_allocations a
 join public.bank_snapshots b on b.id = (a.allocation #>> '{approval,release,id}')::uuid
 join public.bank_levels l on l.id = b.level_id
@@ -190,6 +198,19 @@ select pg_temp.assert_equal(public.publish_v2_workbook(jsonb_set(completion_payl
     '{"status":"refused","reason":"the book does not match its allocation"}', 'wrong completion digest')
   from completion_cases where approved;
 reset role;
+
+begin;
+update public.workbook_v2_allocations
+  set allocation = jsonb_set(allocation,'{approval,composition,pairsSha256}',to_jsonb(repeat('9',64)))
+  where allocation ? 'approval';
+set local role service_role;
+select pg_temp.assert_equal(public.publish_v2_workbook(completion_payload),
+    '{"status":"refused","reason":"this approved plan has no current authority to issue"}', 'completed-only rejects altered pairs reference')
+  from completion_cases where approved;
+select pg_temp.assert_equal(public.publish_v2_workbook(full_payload),
+    '{"status":"refused","reason":"this approved plan has no current authority to issue"}', 'full completed retry rejects altered pairs reference')
+  from completion_cases where approved;
+rollback;
 
 do $unchanged$
 begin

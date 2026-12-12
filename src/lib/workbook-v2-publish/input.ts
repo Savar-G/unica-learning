@@ -15,7 +15,8 @@ import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
 import { bookLevelName, isLevelName, levelLabel, levelNumber } from "@/lib/workbook-v2-bank/level-names";
-import type { AllocationCandidate, AllocationRecord, ApprovalBinding, BookInputJson, PublishRequest } from "./types";
+import { approvalForAllocation } from "./allocation-approval";
+import type { AllocationApprovalBinding, AllocationCandidate, AllocationRecord, ApprovalBinding, BookInputJson, PublishRequest } from "./types";
 
 /** The most pages a book may have, and the count a book's pages are a multiple of (architecture 11.3). */
 /** The most pages of a printed book with its cover, and its pages and cover come in sheets of 4 (assemble/plan-book.ts). */
@@ -155,6 +156,7 @@ export interface AllocationSource {
   familyRegion?: string;
   paceRequestHash?: string;
   approval?: ApprovalBinding;
+  previousApproval?: AllocationApprovalBinding;
 }
 
 /**
@@ -207,12 +209,13 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   const input = new TextEncoder().encode(canonicalJson(saved));
   // The approval already keeps the exact pins. The compact book just needs the schedule and QR values.
   const pinnedBook = bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion);
+  const reservedApproval = approvalForAllocation(approval, source.previousApproval);
   const allocation: AllocationRecord = {
     format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, ...(levels.length === 0 && { levelName }), pagesPerDay, ...(request.volume && { volume: request.volume }), maxItems, itemCount,
     book: source.historyVersion === undefined ? book : pinnedBook,
     ...(source.historyVersion === undefined ? {} : { historyVersion: source.historyVersion }),
     ...(source.historyVersion !== undefined || approval ? { inputDigest: sha256(input) } : {}),
-    ...(approval && { approval }),
+    ...(reservedApproval && { approval: reservedApproval }),
     ...(source.historyVersion !== undefined && source.history?.latestIssuedBook !== undefined ? { historyFormat: 2 as const } : {}),
     days: request.sheets.map((s) => s.day), reasons: reasonsOf(request), qrTokens: source.qrTokens,
     ...(source.paceRequestHash === undefined ? {} : { paceRequestHash: source.paceRequestHash }),

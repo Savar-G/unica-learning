@@ -88,6 +88,12 @@ export interface ApprovalBinding {
   repeatApproval?: { digest: string; occurrences: readonly EarlierSheetRepeat[] };
 }
 
+/** New composed reservations keep only the ordered pairs' hash. The saved input keeps the full binding. */
+export type ReferencedApprovalBinding = Omit<ApprovalBinding, "composition"> & {
+  composition: Omit<CompiledComposition, "pairs"> & { pairsSha256: string };
+};
+export type AllocationApprovalBinding = ApprovalBinding | ReferencedApprovalBinding;
+
 /** What an allocation saves before the build, so that a retry builds the same book. */
 export interface AllocationRecord {
   format: 1;
@@ -96,7 +102,7 @@ export interface AllocationRecord {
   /** Absent on the first compact input format. */
   historyFormat?: 2;
   inputDigest?: string;
-  approval?: ApprovalBinding;
+  approval?: AllocationApprovalBinding;
   snapshotId: string;
   snapshotHash: string;
   /** The number of a numbered level; empty for Calc 1 and Calc 2, which have no number. */

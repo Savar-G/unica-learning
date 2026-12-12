@@ -51,6 +51,18 @@ create function pg_temp.publisher_acknowledgement(uuid, text, text, uuid, text, 
 returns table(ok boolean) language sql as :'publisher_query';
 
 set local role workbook_first_book_publisher;
+select pg_temp.assert_equal(to_jsonb(workbook_ops.open_first_book_for_publisher(
+  child,request,approval_id,actor,'bind-publisher-grant',saved) #>> '{freeze,owners,selected-sheet,grantId}'),
+  '"bind-supplement-grant"','publisher opens the selected inline owner from compact approval') from retry_args;
+select pg_temp.assert_equal(workbook_ops.open_first_book_for_publisher(
+  child,request,approval_id,actor,'bind-publisher-grant',
+  jsonb_set(saved,'{approval,composition,pairsSha256}',to_jsonb(repeat('0',64)))),
+  null,'publisher refuses to open an altered pairs reference') from retry_args;
+select pg_temp.assert_equal(to_jsonb(q.ok),'false','publisher refuses to bind an altered pairs reference')
+  from retry_args r left join lateral pg_temp.publisher_acknowledgement(
+    r.child,r.request,r.approval_id,r.actor,'bind-publisher-grant',
+    jsonb_set(r.saved,'{approval,composition,pairsSha256}',to_jsonb(repeat('0',64))),
+    jsonb_set(r.candidate,'{approval,composition,pairsSha256}',to_jsonb(repeat('0',64)))) q on true;
 select pg_temp.assert_equal(to_jsonb(q.ok),'true','dedicated publisher binds the exact reservation')
   from retry_args r left join lateral pg_temp.publisher_acknowledgement(
     r.child,r.request,r.approval_id,r.actor,'bind-publisher-grant',r.saved,r.candidate) q on true;
@@ -94,6 +106,26 @@ select pg_temp.assert_equal(to_jsonb(q.ok),'false','final publisher refuses a di
   from retry_args r left join lateral pg_temp.publisher_acknowledgement(
     r.child,r.request,r.approval_id,r.actor,'bind-other-grant',r.saved,r.candidate) q on true;
 reset role;
+
+savepoint unchanged_pairs;
+update public.workbook_v2_allocations a
+  set allocation = jsonb_set(a.allocation,'{approval,composition,pairsSha256}',to_jsonb(repeat('0',64)))
+  from retry_args r where a.child_id = r.child and a.request_key = r.request;
+select pg_temp.assert_equal(to_jsonb(q.ok),'false','L6 acknowledgement refuses changed reservation')
+  from retry_args r left join lateral pg_temp.staged_acknowledgement(r.acknowledged,r.child,r.request) q on true;
+set local role workbook_first_book_publisher;
+select pg_temp.assert_equal(to_jsonb(q.ok),'false','final acknowledgement refuses changed reservation')
+  from retry_args r left join lateral pg_temp.publisher_acknowledgement(
+    r.child,r.request,r.approval_id,r.actor,'bind-publisher-grant',r.saved,r.candidate) q on true;
+reset role;
+set local role service_role;
+select pg_temp.assert_equal(public.publish_v2_workbook(retry_payload),
+  '{"status":"refused","reason":"this approved plan has no current authority to issue"}','publish rejects the altered bound reservation')
+  from bind_case;
+reset role;
+select pg_temp.assert_equal(to_jsonb(count(*)),'0','refused compact reservation writes zero books')
+  from public.workbooks w join bind_case c on w.id=(c.candidate->>'workbook_id')::uuid;
+rollback to unchanged_pairs;
 
 select pg_temp.assert_equal(
   (select jsonb_agg(jsonb_build_array(to_jsonb(h),h.xmin::text)) from workbook_ops.first_book_issue_authority h
