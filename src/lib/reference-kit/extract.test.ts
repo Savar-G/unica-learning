@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHECKED_DIGESTS_FILE, importReferenceRecords } from "@/lib/reference-record";
 import { MemoryReferenceStore } from "@/lib/reference-record/import-store.fixtures";
 import { checkAndMarkPage } from "./check";
@@ -315,6 +315,21 @@ describe("extractFolder (reference:extract)", () => {
     delete prior.photos[0].reading_sha256;
     writeFileSync(report, JSON.stringify(prior));
     expect(await run("gpt-test")).toEqual(["claude"]);
+    const failed = await extractFolder({
+      photosDir, outDir, repoRoot, source: "sample", modelA: "gpt-new",
+      runCli: async () => ({ code: 1, stdout: "", stderr: "unavailable" }),
+    });
+    expect(failed.counts.double_read).toBe(0);
+    expect(await run("gpt-new")).toEqual(["codex"]);
+    const prompts = await import("./read-prompt");
+    const changed = prompts.REFERENCE_READ_PROMPT + "\nRead every item.";
+    const prompt = vi.spyOn(prompts, "REFERENCE_READ_PROMPT", "get").mockReturnValue(changed);
+    try {
+      expect(await run("gpt-new")).toEqual(["claude", "codex"]);
+      expect(await run("gpt-new")).toEqual([]);
+    } finally {
+      prompt.mockRestore();
+    }
   });
 
   it("resumes by skipping cached digests without --force, and with --force deletes old readings and final record before re-reading", async () => {
@@ -586,6 +601,7 @@ describe("extractFolder (reference:extract)", () => {
       outDir,
       source: "sample",
       repoRoot: repo,
+      modelA: "gpt-new",
       onProgress: (line) => run4Progress.push(line),
       runCli: async (cmd) => {
         run4Calls.push(cmd);
@@ -659,6 +675,14 @@ describe("extractFolder (reference:extract)", () => {
 
     const full = await extractFolder({ photosDir, outDir, source: "sample", repoRoot: repo, runCli: fakeCli });
     expect(full.counts.double_read).toBe(2);
+
+    // The second photo would retain the old reading under the new model name.
+    const meta = join(outDir, "reader-a", "reader.json");
+    const original = readFileSync(meta, "utf8");
+    await expect(extractFolder({
+      photosDir, outDir, source: "sample", repoRoot: repo, runCli: fakeCli, limit: 1, modelA: "gpt-new",
+    })).rejects.toThrow(/without --limit/);
+    expect(readFileSync(meta, "utf8")).toEqual(original);
 
     const limited = await extractFolder({
       photosDir,

@@ -412,6 +412,26 @@ function writeRunState(ctx: RunContext, metaA: ReaderMeta, metaB: ReaderMeta): v
   );
 }
 
+// A limited run still compares all retained pages. Never report an old machine reading under new settings.
+function checkRetainedReadings(ctx: RunContext, skipped: ScannedPhoto[]): void {
+  if (!skipped.length) return;
+  const kept = keptCheckedRefs(ctx.finalDir, ctx.checked);
+  const remaining = new Set(skipped.flatMap(p => p.kind === "ready" ? [p.sha256] : []));
+  function check(entries: PhotoRunEntry[], family: ReaderFamily, model?: string) {
+    for (const entry of entries) {
+      const sha = entry.photo_sha256;
+      if (!sha || !remaining.has(sha) || entry.status !== "ok") continue;
+      if (checkedRefsForPhoto(ctx.finalDir, ctx.checked, sha).length) continue;
+      if (entry.source_ref && kept.has(entry.source_ref) && !ctx.checked.digests.pages.has(entry.source_ref)) continue;
+      if (entry.reading_sha256 !== readingDigest(sha, ctx.opts.source, family, model)) {
+        throw new Error("A page outside --limit needs a new reading. Run without --limit to refresh the affected pages.");
+      }
+    }
+  }
+  check(ctx.entriesA, ctx.readerA, ctx.opts.modelA);
+  check(ctx.entriesB, ctx.readerB, ctx.opts.modelB);
+}
+
 export async function extractFolder(opts: ExtractFolderOptions): Promise<ExtractFolderResult> {
   const { readerA, readerB } = validateExtractOptions(opts);
   const repoRoot = resolve(opts.repoRoot);
@@ -462,11 +482,6 @@ export async function extractFolder(opts: ExtractFolderOptions): Promise<Extract
       `The work folder holds readings with the source key "${foreign.source_ref.split(":")[0]}", not "${opts.source}". Use the same --source or a new --out folder.`,
     );
   }
-  const metaA: ReaderMeta = { family: readerA, model: opts.modelA ?? "default" };
-  const metaB: ReaderMeta = { family: readerB, model: opts.modelB ?? "default" };
-  writeSafeOutputFile(join(slotDirA, "reader.json"), `${JSON.stringify(metaA, null, 2)}\n`, repoRoot);
-  writeSafeOutputFile(join(slotDirB, "reader.json"), `${JSON.stringify(metaB, null, 2)}\n`, repoRoot);
-
   const scanned = await scanPhotoFolder({
     photosDir,
     names: allPhotoNames,
@@ -475,6 +490,12 @@ export async function extractFolder(opts: ExtractFolderOptions): Promise<Extract
     preparedPhotosDir,
     repoRoot,
   });
+
+  checkRetainedReadings(ctx, scanned.slice(selectedCount));
+  const metaA: ReaderMeta = { family: readerA, model: opts.modelA ?? "default" };
+  const metaB: ReaderMeta = { family: readerB, model: opts.modelB ?? "default" };
+  writeSafeOutputFile(join(slotDirA, "reader.json"), `${JSON.stringify(metaA, null, 2)}\n`, repoRoot);
+  writeSafeOutputFile(join(slotDirB, "reader.json"), `${JSON.stringify(metaB, null, 2)}\n`, repoRoot);
 
   // An empty or unreadable photos folder (a wrong --photos path) never deletes earlier work.
   const presentDigests = new Set(scanned.flatMap((p) => ("sha256" in p ? [p.sha256] : [])));
