@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { checkDatabaseTests } from "./database-tests.mjs";
 import { baseRevision } from "./rpc-compat.mjs";
 
 // Compare to the deployed base, even when the proposed code and its proposed limits agree.
@@ -13,7 +14,7 @@ export function checkBaseline(root, next, defaultLimit) {
     return [{ rule: "baseline-unreadable", file,
       message: "Cannot compare limits. Check that " + file + " exists and contains valid JSON at " + base + "." }];
   }
-  const violations = [];
+  const violations = checkDatabaseTests(root, base);
   function reject(name) {
     violations.push({ rule: "baseline-increase", file,
       message: file + " relaxes " + name + ". Keep the previous limit or review a change to the rule." });

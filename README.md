@@ -55,6 +55,8 @@ npm run check:build
 
 Both commands use the Git index. Unstaged edits, untracked files, local environment files and Git history are unavailable. Docker prepares Node, lockfile dependencies and pinned Typst with network access. The command then runs as an unprivileged user in a disposable container with no host mounts and only loopback networking. Start fixtures inside that container. A missing Docker service stops the check.
 
+Register new tests in `supabase/tests/` in [database-tests.json](scripts/database-tests.json) with the `checkout` or `first-book` fixture. The report checkout command runs each SQL file or calls the default export of a `.cjs` or `.mjs` module with `{ db, migration }` in a disposable cluster. Use synthetic data and roll back SQL fixtures.
+
 The sandbox includes PostgreSQL 17 for disposable database fixtures. The build check compares two clean runs using the deployment's separate typecheck policy and an 8 GiB Node heap limit. It uses the repository's Latin fonts through a local Google Fonts fixture. It compares routes, renderer assets, the voice bundle and a rendered workbook PDF. Run `npm run typecheck` separately. The sandbox applies only to commands launched through it.
 
 ### Configuration
