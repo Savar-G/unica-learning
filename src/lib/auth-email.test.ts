@@ -9,7 +9,7 @@ describe("hosted account email templates", () => {
       expect(email.html).toContain("{{ .Token }}");
       expect(email.html).toContain("Enter your code on the page where you asked for it.");
       expect(email.html).not.toMatch(/ConfirmationURL|TokenHash|RedirectTo/);
-      expect(email.html).toContain(kind === "confirmation" ? "Enter it on the signup page." : "Enter it on the page where you asked for it.");
+      expect(email.html).toContain(kind === "confirmation" ? "Enter it on the sign-up page." : "Enter it on the page where you asked for it.");
     }
   });
   it("keeps the password reset token hash and recovery redirect", () => {
@@ -20,9 +20,14 @@ describe("hosted account email templates", () => {
   it("uses design A with a support link and no marketing unsubscribe", () => {
     for (const kind of AUTH_EMAIL_KINDS) {
       const email = authEmail(kind);
-      expect(email.html).toContain("The Unica Learning team");
+      expect(email.html).toContain("Cedric and Savar");
+      expect(email.html).toContain("Co-founders, Unica Learning");
+      expect(email.html).toContain('Questions? Email <a href="mailto:contact@unicalearning.com"');
       expect(email.html).toContain("16557 87A Ave");
-      expect(email.html).toContain('href="mailto:contact@unicalearning.com"');
+      expect(email.html.indexOf("Questions?")).toBeGreaterThan(email.html.indexOf("You get this email because"));
+      expect(email.html.indexOf("you can ignore this email")).toBeLessThan(email.html.indexOf(
+        kind === "recovery" ? "Reset password</a>" : "{{ .Token }}",
+      ));
       expect(email.html).not.toMatch(/Reply to this email|unsubscribe/i);
       expect(email.html).not.toMatch(/<script|<form|<link|<img/);
       expect(readFileSync(`supabase/templates/${kind}.html`, "utf8")).toBe(email.html);

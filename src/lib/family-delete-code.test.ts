@@ -21,7 +21,7 @@ it("binds a child's code to that child, and cannot use it to delete the family",
     send: async (message) => { mail.push(message); return { status: "sent", emailId: "sent" }; },
   });
   expect(mail[0].subject).toContain("delete one child");
-  expect(mail[0].text).toContain("Your account and other children stay");
+  expect(mail[0].text).toContain("Your account and your other children stay");
   expect(await codeProof(codes, PARENT, EMAIL)("123456")).toBe("wrong");
   expect(await codeProof(codes, PARENT, EMAIL, { child: PARENT })("123456")).toBe("wrong");
   expect(await codeProof(codes, PARENT, EMAIL, action)("123456")).toBe("ok");
@@ -65,7 +65,7 @@ describe("asking for a code", () => {
     expect(await h.ask()).toEqual({ ok: true, sentTo: EMAIL, unsure: false });
     expect(h.mail).toHaveLength(1);
     expect(h.mail[0].to).toBe(EMAIL);
-    expect(h.mail[0].sender).toEqual({ to: "parent" });
+    expect(h.mail[0].sender).toEqual({ to: "parent", from: "results-founders" });
     const code = h.codeIn(h.mail[0]);
     expect(JSON.stringify(h.family.code)).not.toContain(code);
     expect(h.family.code?.hash.startsWith("scrypt$")).toBe(true);
@@ -168,21 +168,25 @@ describe("asking for a code", () => {
 });
 
 describe("the email", () => {
-  const { subject, text, html } = deleteCodeEmail("123456");
-  it("says what it is for and keeps the code out of the subject", () => {
-    expect(subject).toMatch(/delete/i);
-    expect(subject).not.toContain("123456");
-    expect(text).toContain("123456");
-    expect(html).toContain("123456");
-    expect(text).toMatch(/10 minutes/);
-    expect(text).toMatch(/cannot undo/);
-  });
-  it("says what to do when the parent did not ask, in both versions", () => {
-    for (const body of [text, html]) {
-      expect(body).toMatch(/did not ask/);
-      expect(body).toMatch(/change your password/i);
-      expect(body).toContain("contact@unicalearning.com");
-    }
+  describe.each([["family", false], ["child", true]] as const)("%s deletion", (_label, child) => {
+    const { subject, text, html } = deleteCodeEmail("123456", child);
+    it("says what it is for and keeps the code out of the subject", () => {
+      expect(subject).toMatch(/delete/i);
+      expect(subject).not.toContain("123456");
+      expect(text).toContain("123456");
+      expect(html).toContain("123456");
+      expect(text).toMatch(/10 minutes/);
+      expect(text).toMatch(/can't undo/);
+      expect(text).toContain("It ends in 10 minutes and works once.\n\n123456\n\nThank you,\nCedric and Savar");
+      expect(html).not.toContain('href=');
+    });
+    it("says what to do when the parent did not ask, in both versions", () => {
+      for (const body of [text, html]) {
+        expect(body).toMatch(/If this wasn/);
+        expect(body).toMatch(/change your password/i);
+        expect(body).toContain("contact@unicalearning.com");
+      }
+    });
   });
 });
 
