@@ -2,7 +2,7 @@ import { monitored } from "@/lib/sentry-cron";
 import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
 import { nextBookRelease } from "@/lib/next-book-step";
-import { monitorProduct, productAfter } from "@/lib/product-monitoring";
+import { monitorProduct, productAfter, productEvent } from "@/lib/product-monitoring";
 import { productAlertsWebhook } from "@/lib/product-monitoring-delivery";
 import { adminClient } from "@/lib/supabase-auth";
 import { v2NextBookEnabled, runV2NextBooks, type V2PhaseResult } from "@/lib/workbook-v2-publish/next-book-claims";
@@ -26,8 +26,26 @@ export const maxDuration = 60;
 /** The step's budget: it answers by this long after the request began, inside the 60-second limit. */
 const STEP_MS = 55_000;
 
+// Keep the start check independent of the job queue. A successful assessment
+// can still leave setup pending without creating a workbook job.
+async function checkStarts() {
+  const db = adminClient(AbortSignal.timeout(2_000), { retry: false });
+  if (!db) throw Error("workbook_alert_database_unavailable");
+  const { data, error } = await db.rpc("claim_workbook_start_alerts", { p_report_enabled: process.env.REPORT_V2_ENABLED === "on" });
+  if (error || !data || typeof data !== "object" || Array.isArray(data)) throw Error("workbook_start_check_failed");
+  const { state, count, oldest_minutes: oldestMinutes, missed } = data;
+  const pending = productEvent("workbook.start_stalled", { count, oldestMinutes });
+  const empty = count === 0 && oldestMinutes === 0;
+  if (typeof missed !== "boolean" || !(state === "opened" && pending || state === "recovered" && empty
+    || state === "unchanged" && (pending || empty))) throw Error("workbook_start_check_invalid");
+  if (missed) monitorProduct("workbook.start_check_missed");
+  if (state === "opened") monitorProduct("workbook.start_stalled", { count, oldestMinutes });
+  if (state === "recovered") monitorProduct("workbook.start_recovered");
+}
+
 function scheduleWorkbookAlerts() {
   if (process.env.VERCEL_ENV !== "production" || !productAlertsWebhook(process.env.SLACK_PRODUCT_ALERTS_WEBHOOK_URL)) return;
+  productAfter(after, checkStarts, "workbook.start_check_failed");
   // Leave time for this read and the Slack request even when preparation uses its full budget.
   productAfter(after, async () => {
     const db = adminClient(AbortSignal.timeout(2_000), { retry: false });

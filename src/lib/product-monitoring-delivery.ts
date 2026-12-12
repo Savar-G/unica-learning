@@ -16,7 +16,7 @@ export function productAlertText(event: ProductEvent): string {
   const safe = productEvent(event.code, event.attributes);
   if (!safe) return "";
   const a = safe.attributes;
-  const counts = ["count", "scored", "pending", "total"].flatMap((key) => typeof a[key] === "number" ? [`${key}=${a[key]}`] : []);
+  const counts = ["count", "scored", "pending", "total", "oldestMinutes"].flatMap((key) => typeof a[key] === "number" ? [`${key}=${a[key]}`] : []);
   const link = a.callId ? `https://unicalearning.com/admin/maya/${a.callId}`
     : safe.code.startsWith("scan.") ? "https://unicalearning.com/admin/scans"
     : safe.code.startsWith("workbook.") ? "https://unicalearning.com/admin/workbooks"

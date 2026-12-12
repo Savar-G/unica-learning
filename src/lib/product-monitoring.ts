@@ -31,6 +31,10 @@ export const PRODUCT_EVENTS = {
   "workbook.job_failed": { failure: false, alert: true },
   "workbook.job_stalled": { failure: false, alert: true },
   "workbook.job_waiting": { failure: false, alert: true },
+  "workbook.start_stalled": { failure: false, alert: true },
+  "workbook.start_recovered": { failure: false, alert: true },
+  "workbook.start_check_missed": { failure: true, alert: false },
+  "workbook.start_check_failed": { failure: true, alert: false },
   "workbook.alert_check_failed": { failure: true, alert: false },
   // The next v2 book of a test family (UNI-260) stopped: the step only, never the child or the family.
   "workbook.v2_book_failed": { failure: true, alert: true },
@@ -61,6 +65,15 @@ const ENUMS: Record<string, readonly string[]> = {
 export function productEvent(code: ProductCode, input: Record<string, unknown> = {}): ProductEvent | null {
   if (!Object.hasOwn(PRODUCT_EVENTS, code)) return null;
   const attributes: ProductEvent["attributes"] = {};
+  if (code === "workbook.start_stalled") {
+    const { count, oldestMinutes } = input;
+    if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1 || count > 1_000_000
+      || typeof oldestMinutes !== "number" || ![15, 60, 360, 1440].includes(oldestMinutes)) return null;
+    return { code, attributes: { count, oldestMinutes } };
+  }
+  if (code === "workbook.start_recovered" || code === "workbook.start_check_missed" || code === "workbook.start_check_failed") {
+    return { code, attributes };
+  }
   for (const key of ["photoId", "callId"] as const) {
     if (typeof input[key] === "string" && UUID.test(input[key])) attributes[key] = input[key].toLowerCase();
   }
