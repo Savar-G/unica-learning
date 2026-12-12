@@ -2,7 +2,7 @@ import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPL
 import { roleTextWidth } from "./text-width";
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
-import { answerLine, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, SCAN_LAYOUTS, templateFamily, tokenText, V3_SCAN_LAYOUT_VERSION, type Answer, type BracketFace, type Face, type FaceToken, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { answerLine, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, SCAN_LAYOUTS, templateFamily, tokenText, V3_SCAN_LAYOUT_VERSION, type Answer, type BookItem, type BracketFace, type Face, type FaceToken, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import wideBook from "../fixtures/book-4-digits.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import { canonicalJson, sha256 } from "../hash";
@@ -24,7 +24,7 @@ import { answerLine as printedLine, ANSWER_KINDS } from "../contract";
 import { exampleInk, workedExample } from "./example";
 import { carryPlaceOf } from "./carry-place";
 import { GUIDED_FRACTION_TEMPLATE } from "./guided-fraction";
-import { fitProblem, LAYOUTS, needsOf, questionText, TEMPLATES, type ColumnPlace, type ItemPlace } from "./templates";
+import { fitProblem, LAYOUTS, needsOf, questionText, sidePlaces, TEMPLATES, type ColumnPlace, type ItemPlace } from "./templates";
 import { LINE_BOX_EMS, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 
 const pages = () => goodPages();
@@ -399,7 +399,7 @@ describe("the templates of tokens", () => {
 
   const factGrids = [...TEMPLATES.keys()].filter((id) => templateFamily(id) === "facts");
   it("know each fact grid by its family: with and without answer boxes, and as an example sheet", () => {
-    expect(factGrids).toEqual(["facts-2x10", "facts-2x8", "example-facts-2x7", "example-facts-2x6", "facts-2x10-open", "facts-2x8-open", "example-facts-2x7-open", "example-facts-2x6-open"]);
+    expect(factGrids).toEqual(["facts-2x10", "facts-2x8", "facts-2x10-wide-answer", "example-facts-2x7", "example-facts-2x6", "facts-2x10-open", "facts-2x8-open", "example-facts-2x7-open", "example-facts-2x6-open"]);
   });
 
   // A short side has fewer facts than its template has places: 13, or 11 on the example sheet of 12 places.
@@ -411,8 +411,17 @@ describe("the templates of tokens", () => {
       expect(columnsOf(page)).toHaveLength(2);
       const labels = regions(page, "label");
       expect(labels).toHaveLength(count);
-      // The columns of practice facts stand 230 apart (Practice-final), the other grids of facts 226.
-      expect(labels[Math.ceil(count / 2)].rect.x - labels[0].rect.x).toBe(template.includes("2x8") || template.includes("2x6") ? 230 : 226);
+      if (template === "facts-2x10-wide-answer") {
+        const step = page.side === "front" ? 226 : 223;
+        for (const [i, label] of labels.entries()) {
+          expect(label.rect.x - labels[0].rect.x).toBe(i % 2 === 0 ? 0 : step);
+          if (i % 2 === 1) expect(label.rect.y).toBe(labels[i - 1].rect.y);
+          else if (i > 0) expect(label.rect.y).toBeGreaterThan(labels[i - 2].rect.y);
+        }
+      } else {
+        // Practice facts stand 230 points apart. The other stock grids stand 226 points apart.
+        expect(labels[Math.ceil(count / 2)].rect.x - labels[0].rect.x).toBe(template.includes("2x8") || template.includes("2x6") ? 230 : 226);
+      }
       const [example] = regions(page, "example");
       if (example) expect(regions(page, "slot").every(({ rect }) => rect.y >= example.rect.y + example.rect.h)).toBe(true);
       expect(checkPage(page, shortBook.items)).toEqual([]);
@@ -449,6 +458,9 @@ describe("the templates of tokens", () => {
     ["a line that is too long", "facts-2x10", equation("4", "+", "4", "+", "4", "=", "□"), 12, 'needs 7 places in its line and the template "facts-2x10" has 5'],
     ["a number that is too long", "sums-1x10", equation("100", "+", "100", "=", "□"), 200, 'needs 3 characters in a number and the template "sums-1x10" has 2'],
     ["an answer that is too long", "facts-2x10", equation("5", "×", "7", "=", "□"), 1035, 'needs 4 characters in a number and the template "facts-2x10" has 3'],
+    ["a four-digit product", "facts-2x10-wide-answer", equation("716", "×", "8", "=", "□"), 5728, null],
+    ["a four-digit operand", "facts-2x10-wide-answer", equation("1076", "×", "2", "=", "□"), 2152, 'needs 4 characters in a number and the template "facts-2x10-wide-answer" has 3'],
+    ["a five-digit answer", "facts-2x10-wide-answer", equation("828", "×", "5", "=", "□"), 10000, 'needs 5 characters in an answer and the template "facts-2x10-wide-answer" has 4'],
     ["a stack", "facts-2x10", column, 72, 'is a column question and the template "facts-2x10" has no place for one'],
     ["an equation in a template of stacks", "columns-2x4", equation("5", "×", "7", "=", "□"), 35, 'is an equation question and the template "columns-2x4" has no place for one'],
     ["a sequence in a template of equations", "facts-2x10", { kind: "sequence" as const, tokens: [{ text: "5" }, { blank: "answer" }] }, 10, 'is a sequence question and the template "facts-2x10" has no place for one'],
@@ -461,6 +473,53 @@ describe("the templates of tokens", () => {
   it.each([0, 2, 3])("say that a stack with %s answer parts does not fit", (count) => {
     const parts = Array.from({ length: count }, (_, i) => ({ ...wholeNumber(72).parts[0], name: `blank-${i + 1}` }));
     for (const id of ["columns-2x4", "columns-2x4-wide"]) expect(fitProblem(TEMPLATES.get(id)!, column, { parts })).toBe(`has ${count} answer parts and a stack has one answer area`);
+  });
+
+  it("lays compact four-digit facts across each row in the original page frame", () => {
+    const base = TEMPLATES.get("facts-2x10")!;
+    const wide = TEMPLATES.get("facts-2x10-wide-answer")!;
+    for (const side of ["front", "back"] as const) {
+      expect(wide.sides[side].frame).toEqual(base.sides[side].frame);
+      expect(wide.sides[side].places).toHaveLength(20);
+      const { places } = sidePlaces(wide, side, 16);
+      expect(places).toHaveLength(16);
+      expect(places.every((place) => "run" in place && place.run === "book")).toBe(true);
+      expect(places[0].slot.y).toBe(places[1].slot.y);
+      expect(places[0].slot.x).toBeLessThan(places[1].slot.x);
+      expect(places[2].slot.y).toBeGreaterThan(places[1].slot.y);
+      expect(places[2].slot.x).toBe(places[0].slot.x);
+    }
+  });
+
+  it("prints regular mono labels and keeps a shared answer line for compact facts in each column", () => {
+    const template = TEMPLATES.get("facts-2x10-wide-answer")!;
+    const spec = { instruction: "Find each answer.", template, rows: [] };
+    const sheet = { id: "compact-facts", firstPage: 1, topic: { id: "t", code: "5-1", title: "Facts" }, front: spec, back: spec };
+    const faces = [
+      equation("231", "×", "5", "=", "□"),
+      equation("75", "×", "4+3", "=", "□"),
+      equation("8", "×", "6", "=", "□"),
+      equation("176", "×", "6", "=", "□"),
+    ];
+    const items: BookItem[] = faces.map((face, i) => ({
+      id: `${sheet.id}/1/front/${i + 1}`, sheetId: sheet.id, side: "front", rowId: "r", number: i + 1, face,
+      shape: "fact.mul", shapeVersion: 1, question: {}, steps: [], difficulty: 0,
+      answer: wholeNumber([1155, 303, 48, 1056][i]),
+    }));
+    const result = buildPages([{ sheet, items, levelName: "5", attempt: 1, qr: { front: "https://example.test/1", back: "https://example.test/2" } }]);
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const [page] = result.pages;
+    expect(checkPage(page, items)).toEqual([]);
+    const label = regions(page, "label")[0].ink[0];
+    const question = regions(page, "question")[0].ink;
+    expect(label).toMatchObject({ text: "(1)", role: PRINTED_ROLES.tokens });
+    expect(question.every((ink) => ink.kind === "text" && ink.role === PRINTED_ROLES.tokens)).toBe(true);
+    expect(question[0].rect.x - label.rect.x - label.rect.w).toBeGreaterThanOrEqual(4);
+    expect(texts(regions(page, "question")[1])).toEqual(["75", "×", "4", "+", "3", "="]);
+    const answers = regions(page, "answer").map(({ rect }) => rect);
+    expect(answers[0].x).toBeCloseTo(answers[2].x);
+    expect(answers[1].x).toBeCloseTo(answers[3].x);
+    expect(answers.every((answer) => answer.w === 72 && answer.h === 40)).toBe(true);
   });
 
   it("show a question with its answer, and how large it is", () => {
@@ -902,8 +961,8 @@ describe("the place of the time log", () => {
   const overlap = (a: Rect, b: Rect) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.01 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.01;
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
-    // Examples, open variants, division reviews, compact equations, rewrites and the guided worksheet have their own frames.
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 7 + 3 + 4 + 1);
+    // Examples, open variants, division reviews, compact equations, rewrites the guided worksheet and wide facts have their own frames.
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 7 + 3 + 4 + 1 + 1);
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;

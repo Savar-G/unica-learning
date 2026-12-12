@@ -128,16 +128,21 @@ describe("every template", () => {
     for (const template of ALL) for (const s of SIDES) expect(template.sides[s].example !== undefined, `${template.id} ${s}`).toBe(isExampleTemplate(template.id));
   });
 
-  it.each(ALL.map((t) => [t.id, t] as const))("%s holds the same number of questions on both sides, and the back is the front moved by the spine zone", (_id, template) => {
+  it.each(ALL.map((t) => [t.id, t] as const))("%s holds the same number of questions on both sides, and the back respects the spine zone", (id, template) => {
     const { front, back } = template.sides;
     expect(back.places.length).toBe(front.places.length);
     expect(front.places.length).toBeGreaterThan(0);
     // The margins are mirrored: the wide one is at the spine, on the left of a front page and the right of a back page,
     // and everything on the page moves with the content.
-    const shift = isDivisionReviewTemplate(template.id)
+    const shift = isDivisionReviewTemplate(id)
       ? PRINT_RULES.outerMargin - PRINT_RULES.spineZone
       : contentLeft("back") - contentLeft("front");
-    expect(rectsOf(back.places).map(rounded)).toEqual(rectsOf(front.places).map((r) => moved(r, shift)));
+    const expected = front.places.flatMap((place, i) => {
+      // The outside column of the reviewed wide grid starts three points closer on the back.
+      const inset = id === "facts-2x10-wide-answer" && i % 2 === 1 ? 3 : 0;
+      return rectsOf(place).map((r) => moved(r, shift - inset));
+    });
+    expect(rectsOf(back.places).map(rounded)).toEqual(expected);
     expect(back.example && rounded(back.example)).toEqual(front.example && moved(front.example, shift));
     // The QR code is in the outer bottom corner of each side, the same size on both.
     expect(front.frame.qr.x + front.frame.qr.w).toBeGreaterThan(PAPER.w / 2);

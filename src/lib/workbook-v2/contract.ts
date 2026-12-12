@@ -361,7 +361,7 @@ export const isExampleTemplate = (id: string): boolean => id.startsWith(EXAMPLE_
  */
 export function templateFamily(id: string): string {
   const boxed = isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id;
-  return (isExampleTemplate(boxed) ? boxed.slice(EXAMPLE_TEMPLATE_PREFIX.length) : boxed).replace(/-\d+x\d+/, "");
+  return (isExampleTemplate(boxed) ? boxed.slice(EXAMPLE_TEMPLATE_PREFIX.length) : boxed).replace(/-\d+x\d+(?:-wide-answer)?/, "");
 }
 
 /**
@@ -377,7 +377,7 @@ export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], l
 export const MIXED_REWRITE_TEMPLATE = "fraction-rewrite-review-2-plus-4";
 export const isBookMathLine = (id: string): boolean =>
   id === "book-facts-2x8" || id === "book-lcm-1x8" || id === "example-book-facts-2x8" || id === "example-book-lcm-1x8"
-  || id === MIXED_REWRITE_TEMPLATE;
+  || id === MIXED_REWRITE_TEMPLATE || id === "facts-2x10-wide-answer";
 
 export const isPracticeFacts = (id: string): boolean => (PRACTICE_FACTS.templates as readonly string[]).includes(isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id);
 export const labelInset = (id: string): number => (isPracticeFacts(id) ? PRACTICE_FACTS.label : 0);
