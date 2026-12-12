@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -517,6 +517,21 @@ test("policy-guard catches heavy parent weights (explicit, shorthand, and var fa
       "parent-font-weight-cap:src/components/parent-fallback.css",
       "parent-font-weight-cap:src/components/parent-shorthand.css",
     ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the pinned Matt Pocock pack requires explicit invocation for every skill", () => {
+  const root = makeTempRepo(CLEAN_FILES);
+  try {
+    for (const path of ["skills-lock.json", ".agents/skills"]) {
+      cpSync(new URL("../" + path, import.meta.url), join(root, path), { recursive: true });
+    }
+    const violations = () => checkRepo(root, {}).violations.filter(v => v.rule === "no-third-party-skills");
+    assert.deepEqual(violations(), []);
+    writeFileSync(join(root, ".agents/skills/tdd/agents/openai.yaml"), "policy:\n  allow_implicit_invocation: true\n");
+    assert.ok(violations().some(v => v.file === ".agents/skills/tdd"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

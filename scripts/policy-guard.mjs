@@ -2,6 +2,7 @@
  * Executable repo-policy guardrails converted from prose rules (AGENTS.md, DESIGN.md, docs/supabase-ops.md).
  * Invoked by scripts/repo-guard.mjs and tested in scripts/repo-guard.test.mjs.
  */
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import ts from "typescript";
@@ -336,23 +337,45 @@ export function scanPolicy(rootDir) {
 
 function checkNoThirdPartySkills(rootDir) {
   const violations = [];
-  if (existsSync(join(rootDir, "skills-lock.json"))) {
-    violations.push({
-      rule: "no-third-party-skills",
-      file: "skills-lock.json",
-      message: "Third-party skill packs (skills-lock.json) are forbidden; generic skills degraded eval scores (-3.5 median pts).",
-    });
+  const approved = new Set();
+  const lockPath = join(rootDir, "skills-lock.json");
+  if (existsSync(lockPath)) {
+    const lock = readFileSync(lockPath, "utf8").replaceAll("\r\n", "\n");
+    // Only the reviewed mattpocock/skills manifest at abeeaf9 is approved.
+    if (createHash("sha256").update(lock).digest("hex") === "fa5bcac8c689d66367da033f502612f2bfd2dda178638b8bff27f084988bce92") {
+      for (const name of Object.keys(JSON.parse(lock).skills)) {
+        const dir = join(rootDir, ".agents/skills", name);
+        const config = join(dir, "agents/openai.yaml");
+        if (existsSync(join(dir, "SKILL.md")) && existsSync(config) &&
+            /^policy:\r?\n  allow_implicit_invocation: false$/m.test(readFileSync(config, "utf8"))) {
+          approved.add(name);
+        } else {
+          violations.push({
+            rule: "no-third-party-skills",
+            file: `.agents/skills/${name}`,
+            message: `Restore ${name} with explicit invocation only.`,
+          });
+        }
+      }
+    } else {
+      violations.push({
+        rule: "no-third-party-skills",
+        file: "skills-lock.json",
+        message: "Only the reviewed Matt Pocock skill pack is approved.",
+      });
+    }
   }
   for (const dir of [".agents/skills", ".claude/skills"]) {
     const full = join(rootDir, dir);
     if (!existsSync(full)) continue;
     for (const entry of readdirSync(full, { withFileTypes: true })) {
       if (entry.name.startsWith(".")) continue;
+      if (dir === ".agents/skills" && approved.has(entry.name)) continue;
       if (!ALLOWED_REPO_SKILLS.has(entry.name)) {
         violations.push({
           rule: "no-third-party-skills",
           file: `${dir}/${entry.name}`,
-          message: `${dir}/${entry.name} is not an approved repo skill (allowed: ${[...ALLOWED_REPO_SKILLS].join(", ")}).`,
+          message: `${dir}/${entry.name} is not an approved repo skill.`,
         });
       }
     }
