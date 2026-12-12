@@ -96,6 +96,8 @@ test("ratchet freezes legacy files and only lowers ceilings, never raises them",
   try {
     const initial = buildRatchetedBaseline(scanRepo(root), null);
     assert.equal(initial.useEffectCounts["src/components/legacy.tsx"], 2);
+    const grown = { ...scanRepo(root), lineCounts: { "src/lib/new.ts": 900 } };
+    assert.deepEqual(buildRatchetedBaseline(grown, initial).maxLines, {});
     assert.equal(checkRepo(root, initial).ok, true);
 
     // Growing legacy file past baseline fails.
@@ -670,4 +672,44 @@ test("the render and layout code of the workbook engine names no font, weight or
     [`${ENGINE}/layout/pages.ts`, "export const page = { size: { w: 612, h: 792 } }; // Geist"],
     [`${ENGINE}/layout/pages.test.ts`, 'export const font = "Geist";'],
   ]) assert.deepEqual(engineViolations({ [file]: `${line}\n` }), [], line);
+});
+
+test("a raised baseline cannot hide a regression even if the source fits the new limits", async t => {
+  const { execFileSync } = await import("node:child_process");
+  const root = makeTempRepo({ ...CLEAN_FILES, "scripts/repo-guard-baseline.json": JSON.stringify({
+    maxLinesDefault: 600, maxLines: { "src/legacy.ts": 700 }, suppressionCounts: { "src/legacy.ts": 1 },
+    legacyMigrations: ["old.sql"], migrationSqlHistoricThrough: "20260101000000",
+  }) });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "pipe", env: {
+    PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1",
+  } });
+  git("init", "-q");
+  git("add", ".");
+  git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "base");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  const check = candidate => checkRepo(root, candidate).violations.filter(v => v.rule === "baseline-increase");
+  assert.deepEqual(check({ maxLines: { "src/legacy.ts": 650 }, legacyMigrations: [] }), []);
+  for (const candidate of [
+    { maxLinesDefault: 601 }, { maxLines: { "src/legacy.ts": 701 } }, { maxLines: { "src/new.ts": 800 } },
+    { suppressionCounts: { "src/legacy.ts": 2 } }, { useEffectCounts: { "src/new.tsx": 1 } },
+    { legacyMigrations: ["new.sql"] }, { migrationSqlHistoricThrough: "20261201000000" },
+    { migrationSqlEnforceAfter: "20261201000000" }, { suppressionCounts: { x: "invalid" } },
+  ]) assert.equal(check(candidate).length, 1, JSON.stringify(candidate));
+});
+
+test("guide references resolve across onboarding, skills and CI", t => {
+  const root = makeTempRepo({
+    ...CLEAN_FILES,
+    "README.md": "[setup](docs/guide.md#setup) [external](https://example.com/a.md)",
+    "docs/guide.md": "# Setup",
+    ".agents/skills/reference-extract/SKILL.md": "See `docs/guide.md` and `<work>/report.md`",
+    ".github/workflows/ci.yml": "# See docs/guide.md",
+    "AGENTS.md": "Follow `docs/guide.md`.",
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const check = () => checkRepo(root, {}).violations.filter(v => v.rule === "missing-guide");
+  assert.deepEqual(check(), []);
+  rmSync(join(root, "docs/guide.md"));
+  assert.equal(check().length, 4);
 });

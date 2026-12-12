@@ -50,9 +50,6 @@ test("docs-only and design-only PRs skip when no dynamic-read file is touched", 
       "docs/workbook-v2-engine.md",
       ".design/mockups/dashboard.html",
       "DESIGN.md",
-      ".agents/skills/tdd/SKILL.md",
-      ".claude/skills/tdd",
-      "skills-lock.json",
     ],
   });
   assert.equal(scope.mode, "skip");
@@ -232,16 +229,15 @@ test("shared workbook marks run full CI while isolated struggle report changes s
   assert.equal(isolated.needsFullHistory, false);
 });
 
-test("bulk skill-only updates over MAX_AFFECTED_FILES still skip CI", () => {
-  const manySkills = Array.from({ length: MAX_AFFECTED_FILES + 20 }, (_, i) => `.agents/skills/s${i}/SKILL.md`);
-  const scope = classifyScope({
-    eventName: "pull_request",
-    changedFiles: [...manySkills, "skills-lock.json"],
-  });
-  assert.equal(scope.mode, "skip");
-  assert.equal(scope.runEngine, false);
-  assert.equal(scope.runPrUnit, false);
-  assert.equal(scope.runLintAndTypes, false);
+test("individual and bulk skill edits always run the repo allowlist", () => {
+  const bulk = Array.from({ length: MAX_AFFECTED_FILES + 20 }, (_, i) => `.agents/skills/s${i}/SKILL.md`);
+  for (const changedFiles of [[".agents/skills/tdd/SKILL.md"], [".claude/skills/tdd"], ["skills-lock.json"], bulk]) {
+    const scope = classifyScope({ eventName: "pull_request", changedFiles });
+    assert.equal(scope.mode, "affected");
+    assert.equal(scope.runLintAndTypes, true);
+    assert.equal(scope.runEngine, false);
+    assert.equal(scope.runPrUnit, false);
+  }
 });
 
 test("an engine-only PR runs the engine job and no full suite, Maya, zones or voice job", () => {

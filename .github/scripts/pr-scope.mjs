@@ -65,6 +65,8 @@ const SKIPPABLE_DOC_PATTERNS = [
   /^[^/]+\.md$/,
 ];
 
+// Skill-only changes still need the allowlist in scripts/policy-guard.mjs.
+const SKILL_POLICY_PATTERN = /^(?:\.(?:agents|claude)\/skills(?:\/|$)|skills-lock\.json$)/;
 const CODE_LINT_PATTERN = /^(?:(src\/|scripts\/).*\.[cm]?[jt]sx?|docs\/feature-map\.md|AGENTS\.md)$/;
 const MAYA_BEHAVIOUR_PATTERN = /^(src\/lib\/(maya|number-words|question-package)|docs\/maya-gate\.md)/;
 const FAMILY_ZONES_PATTERN = /^(supabase\/|src\/lib\/(family-time|canada-postal-zones|supported-time-zones)|scripts\/generate-family-zones)/;
@@ -125,7 +127,7 @@ function measureAffectedScope(scope, baseSha) {
  *
  * - Non-PR events (`push` to `main`, `workflow_dispatch`, etc.) ALWAYS run `full`.
  * - PRs touching high-blast-radius configs, CI, DB migrations, data, scripts, or core shared modules ALWAYS run `full`.
- * - PRs touching only non-tested docs/design/skill files run `skip` (even when >40 files).
+ * - PRs touching only non-tested docs/design files run `skip` (even when >40 files).
  * - PRs touching >40 non-skippable files or with an empty/unreadable diff ALWAYS fall back to `full`.
  * - Scoped PRs run `affected`: `engine` when workbook v2 or its scan inputs changed, `pr-unit` (`vitest --changed`, excluding
  *   engine tests) when `src/` changed, explicit dynamically-read consumer tests, `lint-and-types` when code changed, and path-scoped `maya-behaviour` / `family-zones` / `voice-worker` / `assessment-bars`.
@@ -158,7 +160,7 @@ export function classifyScope({ eventName, changedFiles }) {
   const runMayaBehaviour = files.some((f) => MAYA_BEHAVIOUR_PATTERN.test(f));
   const runFamilyZones = files.some((f) => FAMILY_ZONES_PATTERN.test(f));
   const runVoiceWorker = files.some((f) => VOICE_WORKER_PATTERN.test(f));
-  const runLintAndTypes = files.some((f) => CODE_LINT_PATTERN.test(f) || curriculumData.test(f));
+  const runLintAndTypes = files.some((f) => CODE_LINT_PATTERN.test(f) || SKILL_POLICY_PATTERN.test(f) || curriculumData.test(f));
   const runAssessmentBars = files.some((f) => ASSESSMENT_BARS_PATTERN.test(f));
   const runEngine = files.some((f) => f.startsWith(ENGINE_PREFIX) || f.startsWith("src/lib/workbook-v2-publish/bug-fixtures/") || WORKBOOK_SCAN_INPUT.test(f)
     || f.startsWith("src/lib/workbook-v2-cover/")
