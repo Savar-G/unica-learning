@@ -11,6 +11,8 @@ import { prepareFirstBookIssueBinding, readFirstBookApproval, type FirstBookAuth
 import { firstBookDecisionSource, type FirstBookDecisionStore } from "./first-book-decisions-server";
 import { firstBookOperations, firstBookPublisher, verifiedFirstBookPublisherActor, type FirstBookConnection } from "./first-book-operations-server";
 import { allocationOf } from "./input";
+import { publishApprovedV2Book } from "./job";
+import { memoryFiles, memoryPublishStore } from "./memory-store";
 import { historyFold } from "./printed-history";
 import type { Allocation } from "./types";
 
@@ -251,6 +253,31 @@ async function reservationFixture() {
 }
 
 describe("private first-book authority records", () => {
+  it.each(["withdrawn plan", "other child", "other request"] as const)(
+    "does not reserve, bind or publish using a checked source for a %s", async (scenario) => {
+      const f = await reservationFixture();
+      const { source } = f.checked;
+      const target = scenario === "other child" ? { ...keys, childId: ADMIN }
+        : scenario === "other request" ? { ...keys, requestKey: "another-test-request" } : keys;
+      if (scenario === "withdrawn plan") f.plan.withdrawnAt = "2026-01-02T00:02:00Z";
+      const store = memoryPublishStore({ children: [{ id: keys.childId, parentId: PARENT }], testParents: [PARENT] });
+      const family = vi.spyOn(store, "family");
+      const allocate = vi.spyOn(store, "allocate");
+      const publish = vi.spyOn(store, "publish");
+      const bindFirstBook = vi.fn();
+      const deps = { store, files: memoryFiles(), historyWriter: "compact" as const,
+        renderer: vi.fn(), clock: () => 0, now: () => new Date(0), uuid: () => BOOK, token: () => "",
+        bindFirstBook };
+      await expect(publishApprovedV2Book(deps, source, target)).resolves.toMatchObject({ status: "invalid" });
+      await expect(prepareFirstBookIssueBinding({ bank: f.bank, records: f.records, store: f.store, files: f.files }, target))
+        .resolves.toBeNull();
+      expect(family).not.toHaveBeenCalled();
+      expect(allocate).not.toHaveBeenCalled();
+      expect(bindFirstBook).not.toHaveBeenCalled();
+      expect(publish).not.toHaveBeenCalled();
+      expect(f.store.findAllocation).not.toHaveBeenCalled();
+    });
+
   it("reads an issue decision before a reservation exists and prepares no binding without one", async () => {
     const f = await reservationFixture();
     f.store.findAllocation.mockResolvedValue(null);
