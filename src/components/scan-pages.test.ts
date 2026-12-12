@@ -832,6 +832,23 @@ it.each([
   expect(card.textContent).toContain("Retake page 11");
 });
 
+it.each([false, true])("returns focus to the photo details opener on Escape (thumbnail %s)", async (retakeThumbnail) => {
+  seed("bad", "p11", { check: "refused", reason: "retake" });
+  await render({ retakeThumbnail });
+  const opener = button("Open your photo of Page 11 · Day 4")!;
+  opener.focus();
+  await act(async () => opener.click());
+  const dialog = host.querySelector<HTMLDialogElement>("dialog.scan-sheet")!;
+  const close = dialog.querySelector<HTMLButtonElement>(".scan-sheet-x")!;
+  close.focus();
+  expect(document.activeElement).toBe(close);
+
+  // Escape on a native dialog triggers cancel. The browser delivers that event after the key press.
+  await act(async () => dialog.dispatchEvent(new Event("cancel", { cancelable: true })));
+  expect(host.querySelector("dialog.scan-sheet")).toBeNull();
+  expect(document.activeElement).toBe(opener);
+});
+
 it("puts the page that needs another photo above the day, and the dock's main button retakes it (F5)", async () => {
   seed("bad", "p11", { check: "refused", reason: "corner-covered" });
   await render();

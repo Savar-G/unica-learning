@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
 import Image from "next/image";
 import { retakeLine } from "@/lib/scan-day-strip";
 import { PHOTO_PROBLEM_TEXT, type PhotoProblem } from "@/lib/scan-photo-check-text";
@@ -23,7 +23,7 @@ export function ScanRetakeCard({ tile, thumb, showThumbnail, remaining, next, on
   showThumbnail: boolean;
   remaining: number;
   next?: { position: number; total: number; onClick: () => void };
-  onOpen: () => void;
+  onOpen: MouseEventHandler<HTMLButtonElement>;
   guidance?: string;
   problem?: PhotoProblem;
   children: ReactNode;
