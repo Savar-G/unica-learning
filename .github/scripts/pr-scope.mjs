@@ -71,7 +71,7 @@ const CODE_LINT_PATTERN = /^(?:(src\/|scripts\/).*\.[cm]?[jt]sx?|docs\/feature-m
 const MAYA_BEHAVIOUR_PATTERN = /^(src\/lib\/(maya|number-words|question-package)|docs\/maya-gate\.md)/;
 const FAMILY_ZONES_PATTERN = /^(supabase\/|src\/lib\/(family-time|canada-postal-zones|supported-time-zones)|scripts\/generate-family-zones)/;
 // Scope runs before npm ci. The tooling test checks these paths against the worker's imports.
-const VOICE_WORKER_PATTERN = /^(worker\/|src\/lib\/(maya|board[./-]|assessment\/index\.ts$|(?:learning-events(?:-memory)?|ai-usage|product-monitoring(?:-delivery)?|sentry-options)\.ts$))/;
+export const VOICE_WORKER_PATTERN = /^(worker\/|src\/lib\/(maya|board[./-]|assessment\/index\.ts$|(?:learning-events(?:-memory)?|ai-usage|product-monitoring(?:-delivery)?|sentry-options)\.ts$))/;
 // The placement engine and its launch-bar simulation (UNI-311). The CLI is in scripts/, which already runs full.
 const ASSESSMENT_BARS_PATTERN = /^src\/lib\/assessment-v2(-sim)?\//;
 const FULL_HISTORY_PATTERN = /^src\/lib\/(workbook-book1|workbook-plan|workbook-placement|child-profile|workbook-sample-profiles)/;
@@ -123,7 +123,7 @@ function measureAffectedScope(scope, baseSha) {
 }
 
 /**
- * Classifies a CI trigger into `full`, `affected`, or `skip` mode.
+ * Maps paths to their consumers. hostedScope applies the stricter pull request policy.
  *
  * - Non-PR events (`push` to `main`, `workflow_dispatch`, etc.) ALWAYS run `full`.
  * - PRs touching high-blast-radius configs, CI, DB migrations, data, scripts, or core shared modules ALWAYS run `full`.
@@ -224,6 +224,17 @@ export function classifyScope({ eventName, changedFiles }) {
   };
 }
 
+// Local checks use the path map above. GitHub verifies the entire suite for code,
+// including scripts located under otherwise skippable documentation or skill directories.
+export function hostedScope(input) {
+  const scope = classifyScope(input);
+  if (scope.mode === "full") return scope;
+  const code = input.changedFiles.some(file =>
+    !SKIPPABLE_DOC_PATTERNS.some(pattern => pattern.test(file)) ||
+    /\.(?:[cm]?[jt]sx?|py|sh|bash|sql|css)$/i.test(file));
+  return code ? fullScope("code-change") : scope;
+}
+
 // Build production inputs. Pure tests and docs can stay on the fast path.
 export function needsStagedBuild(event, files) {
   return event !== "pull_request" || !files.length || files.some(file =>
@@ -240,15 +251,15 @@ function main() {
   if (eventName === "pull_request") {
     try {
       baseSha = execFileSync("git", ["rev-parse", "HEAD^1"], { encoding: "utf8" }).trim();
-      const raw = execFileSync("git", ["diff", "--no-renames", "--name-only", baseSha, "HEAD"], { encoding: "utf8" });
-      changedFiles = raw.split(/\r?\n/).filter(Boolean);
+      const raw = execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", baseSha, "HEAD"], { encoding: "utf8" });
+      changedFiles = raw.split("\0").filter(Boolean);
     } catch (error) {
       console.error(`[pr-scope] failed to read PR diff, falling back to full: ${error.message}`);
       changedFiles = [];
     }
   }
 
-  const scope = classifyScope({ eventName, changedFiles });
+  const scope = hostedScope({ eventName, changedFiles });
   let result = scope;
   if (scope.runChangedUnit) {
     if (process.argv.includes("--affected-workload-unavailable")) result = fullScope("affected-workload-unavailable");
