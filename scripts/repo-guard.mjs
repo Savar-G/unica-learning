@@ -361,6 +361,7 @@ export function buildRatchetedBaseline(scan, existing = null, { maxLines = DEFAU
     accentContrastCounts: sortObj(nextAccentContrast),
     adhocEmailRegexCounts: sortObj(nextEmailRegex),
     legacyMigrations: nextLegacyMig,
+    ...(existing?.migrationSqlHistoricThrough ? { migrationSqlHistoricThrough: existing.migrationSqlHistoricThrough } : {}),
     ...(migrationSqlEnforceAfter ? { migrationSqlEnforceAfter } : {}),
   };
 }

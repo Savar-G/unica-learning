@@ -23,7 +23,7 @@ Checkout registration, completion, card update and Workbook 1 publication take t
 
 ## Migration-first safety rules (enforced by `repo-guard`)
 
-1. **Bound every `ALTER TABLE`:** set `set local lock_timeout = '5s';` (and `statement_timeout`) in the transaction before any `ALTER TABLE` so an `ACCESS EXCLUSIVE` lock never queues traffic indefinitely.
-2. **Never break live `origin/main` callers:** migrations apply **before** the new app code deploys. If a migration runs `CREATE OR REPLACE FUNCTION` on an RPC already called in `src/`, keep every returned status code and column shape accepted by live `origin/main` (or introduce a new RPC name for new status codes) and add a `-- compat:` note explaining why live callers stay safe.
+1. **Bound every `ALTER TABLE`:** use an explicit transaction with `BEGIN; SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '30s';` before any `ALTER TABLE` so an `ACCESS EXCLUSIVE` lock never queues traffic indefinitely.
+2. **Never break live `origin/main` callers:** migrations apply **before** the new app code deploys. If a migration runs `CREATE OR REPLACE FUNCTION` on an RPC already called in `src/`, keep every returned status code and column shape accepted by live `origin/main` (or introduce a new RPC name for new status codes) and immediately precede each function with a `-- compat:` note explaining why live callers stay safe.
 3. **`SECURITY DEFINER`:** always specify `SET search_path = ''` (or `pg_catalog, public`).
 4. **Verify before PR:** run the relevant hosted probe (`supabase/tests/*_hosted.sql`) and any multi-session race tests on local Postgres 17 before opening a PR.

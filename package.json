@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "sandbox": "bash scripts/synthetic.sh",
+    "check:build": "bash scripts/synthetic.sh --verify-build",
     "start": "next start",
     "lint": "eslint",
     "lint:fast": "oxlint src worker/maya-voice/src scripts/workbook-worker.ts scripts/retention-worker.ts",
@@ -116,6 +118,7 @@
     "eslint-config-next": "16.5.1",
     "fast-check": "^4.11.0",
     "happy-dom": "^21.0.4",
+    "libpg-query": "18.3.0",
     "oxlint": "^1.94.0",
     "pg": "8.16.3",
     "read-excel-file": "^9.3.14",

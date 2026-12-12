@@ -166,6 +166,8 @@ test("the required test job shell fails when engine is required and does not suc
   const baseEnv = {
     PATH: process.env.PATH,
     SCOPE_RESULT: "success",
+    RUN_BUILD: "false",
+    BUILD_RESULT: "skipped",
     MODE: "affected",
     REASON: "scoped-pr",
     RUN_PR_UNIT: "true",
@@ -192,6 +194,11 @@ test("the required test job shell fails when engine is required and does not suc
     encoding: "utf8",
   });
 
+  assert.equal(runGate({ RUN_BUILD: "true", BUILD_RESULT: "success" }).status, 0);
+  for (const bad of ["skipped", "failure", "cancelled"]) {
+    assert.notEqual(runGate({ RUN_BUILD: "true", BUILD_RESULT: bad }).status, 0);
+  }
+  assert.notEqual(runGate({ RUN_BUILD: "", BUILD_RESULT: "skipped" }).status, 0);
   // Required engine job: only success passes; failure, cancelled, skipped all fail.
   assert.equal(runGate({ RUN_ENGINE: "true", ENGINE_RESULT: "success" }).status, 0);
   for (const bad of ["failure", "cancelled", "skipped"]) {
@@ -411,6 +418,12 @@ test("engine job uses a dedicated tsconfig, runs fast without Chromium or DB, an
   assert.ok(lintJob.includes("node --test .github/scripts/*.test.mjs scripts/*.test.mjs"), "lint-and-types must run engine-ci.test.mjs");
 });
 
+test("migration checks cover the whole push and compare PR merges with their first parent", () => {
+  const lint = getJobBlock(readWorkflow(), "lint-and-types");
+  assert.ok(lint.includes("fetch-depth: ${{ github.event_name == 'push' && github.event.commits[1].id && '0' || '2' }}"));
+  assert.ok(lint.includes("MIGRATION_BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}"));
+});
+
 test("engine CI job runs guardrails, engine typecheck, and workbook-v2 tests", () => {
   const engineJob = getJobBlock(readWorkflow(), "engine");
   assert.ok(engineJob, "engine job must exist");
@@ -431,6 +444,7 @@ test("CI job timeout-minutes ceilings never increase without an explicit budget 
     "family-zones": 8,
     "report-checkout": 5,
     "lint-and-types": 8,
+    "staged-build": 12,
     "voice-worker": 8,
     "assessment-bars": 8,
     test: 3,

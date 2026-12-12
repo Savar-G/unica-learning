@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import ts from "typescript";
-import { affectedWorkloadScope, classifyScope, DYNAMIC_READ_RULES, MAX_AFFECTED_FILES } from "./pr-scope.mjs";
+import { needsStagedBuild, affectedWorkloadScope, classifyScope, DYNAMIC_READ_RULES, MAX_AFFECTED_FILES } from "./pr-scope.mjs";
 
 test("affected unit work uses full CI when it represents a majority by count or runtime", () => {
   const scope = classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/workbook-v2/contract.ts"] });
@@ -368,4 +368,13 @@ test("each shared module imported directly by the voice project selects the work
   }
   assert.ok(shared.has("src/lib/board/index.ts"));
   for (const file of shared) assert.ok(classifyScope({ eventName: "pull_request", changedFiles: [file] }).runVoiceWorker, file);
+});
+
+test("production inputs stage a build, including locks, runtime modules, fonts and voice packaging", () => {
+  for (const file of ["src/lib/new-runtime.ts", "src/app/page.tsx", "src/ds/fonts/Geist.woff2", "public/photo.jpg",
+    "worker/maya-voice/Dockerfile", "vercel.json", "scripts/stage-typst.ts", "package-lock.json", "next.config.ts",
+    "docs/workbook-v2-levels/level-3/topic-map.json"]) assert.equal(needsStagedBuild("pull_request", [file]), true, file);
+  assert.equal(needsStagedBuild("pull_request", ["docs/facts.md", "src/lib/name.test.ts"]), false);
+  assert.equal(needsStagedBuild("pull_request", []), true);
+  assert.equal(needsStagedBuild("push", []), true);
 });

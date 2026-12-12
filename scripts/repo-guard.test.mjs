@@ -578,9 +578,12 @@ test("migration-guard catches unbounded ALTER TABLE, parents FOR UPDATE, lock in
       "$$;",
     ].join("\n"),
     "supabase/migrations/20261207010200_good_migration.sql": [
-      "-- compat: live_rpc keeps all existing status codes accepted by origin/main",
+      "begin;",
+      "set local statement_timeout = 15000;",
       "set local lock_timeout = '5s';",
       "alter table public.assessment_v2_attempts add column if not exists ok boolean;",
+      "commit;",
+      "-- compat: live_rpc keeps all existing status codes accepted by origin/main",
       "create or replace function public.live_rpc(p_parent_id uuid, p_attempt_id uuid, p_child_id uuid) returns void language plpgsql security definer set search_path = '' as $$",
       "begin",
       "  perform 1 from public.parents where id = p_parent_id for share;",

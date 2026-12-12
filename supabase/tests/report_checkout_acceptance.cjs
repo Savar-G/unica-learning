@@ -626,6 +626,7 @@ async function run() {
   }
   console.log("PASS mixed v1/v2 sessions keep the winning version in either order");
   await checkReportCheckoutAttribution({ db, migration, read, family, completeAttempt, register });
+  await require("./waitlist_compat.cjs")({ db, other, migration });
 }
 
 let cleanupPromise;

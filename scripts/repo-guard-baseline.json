@@ -377,5 +377,6 @@
     "src/lib/workbook-scan-maintenance-server.ts": 1,
     "src/lib/workbook-v2-publish/bug-fixture.ts": 1
   },
+  "migrationSqlHistoricThrough": "20261209223504",
   "migrationSqlEnforceAfter": "20261206235500"
 }
