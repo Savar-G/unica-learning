@@ -10,6 +10,7 @@ import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import rawSnapshot from "../fixtures/snapshot.json";
+import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { placesForPage, TEMPLATES, type ItemPlace, type PageTemplate } from "../layout/templates";
 import { RenderError, type Renderer } from "../renderer";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
@@ -180,6 +181,24 @@ describe("the texts of a row", () => {
     expect(report.problems).toEqual([]);
     expect([...texts]).toEqual(expect.arrayContaining(["1", "7", "10", "20", "0", "2", "3", "+", "="]));
     expect(texts.has("4") && texts.has("21")).toBe(false);
+  });
+
+  it("measures only legal denominator guides on the registered guided fraction template", () => {
+    const shape = SHAPES.get("frac.add-guided");
+    const template = TEMPLATES.get(GUIDED_FRACTION_TEMPLATE);
+    if (!shape || !template) throw new Error("missing guided fraction shape or template");
+    const limits = shape.readLimits({
+      bottom: { min: 2, max: 4 }, common: { min: 4, max: 4 }, pairs: "any",
+      relation: "multiple", regroup: "any", reduction: "any", result: "any",
+    });
+    if (!limits.ok) throw new Error(limits.problem);
+    const { texts, problems } = rowTexts({ id: "guided", shape, limits: limits.limits, items: 1 }, template);
+    expect(problems).toEqual([]);
+    for (const side of ["front", "back"] as const) {
+      const guides = texts.flatMap(({ side: printed, ink }) => printed === side && ink.kind === "text"
+        && /^\/\d+$/.test(ink.text) ? [ink.text] : []);
+      expect(new Set(guides)).toEqual(new Set(["/4"]));
+    }
   });
 
   it("have every digit in each place of a stack that a shape with no list can fill, on both sides", () => {

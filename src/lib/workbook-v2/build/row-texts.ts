@@ -3,6 +3,7 @@
 import type { SnapshotRow } from "../bank/snapshot";
 import type { Answer, Face, Ink, Side } from "../contract";
 import { itemRegions } from "../layout/build-pages";
+import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { fitProblem, needsOf, questionText, type ItemPlace, type PageTemplate } from "../layout/templates";
 import type { FlowInk, MathInk, TextInk } from "../checks/texts";
 import { fillNotation } from "../notation";
@@ -87,7 +88,7 @@ export function rowTexts(row: SnapshotRow, template: PageTemplate): RowTexts {
   const { shape, limits } = row;
   const listed = shape.list?.(limits).map((question): Asked => ({ face: shape.face(question), answer: shape.answer(question) }));
   const printedAsFragments = INLINE_INK_SPACES.has(shape)
-    || (FRACTION_INK_SPACES.has(shape) && /^(?:example-)?book-guided-fractions$/.test(template.id));
+    || (FRACTION_INK_SPACES.has(shape) && template.id === GUIDED_FRACTION_TEMPLATE);
   const space = !listed && printedAsFragments ? shape.space?.(limits) : undefined;
   const indexed = space && space.count <= MAX_EXACT_INK_CASES ? indexedInk(shape, space) : undefined;
   const exact = listed !== undefined || indexed !== undefined;
