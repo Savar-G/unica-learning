@@ -346,7 +346,7 @@ describe("private first-book authority records", () => {
         clock: () => 0, now: () => new Date(0), uuid: () => BOOK, token: () => "", bindFirstBook };
       const started = await resumeApprovedV2Book(deps, f.checked.source, keys);
       expect(started?.status).toMatch(/invalid|failed/);
-      await expect(resumeV2Book(deps, keys.childId, keys.requestKey)).resolves.toMatchObject({ status: "invalid" });
+      await expect(resumeV2Book(deps, { ...keys, secondRequestKey: "unused-second-volume" }, f.checked.request.snapshot)).resolves.toMatchObject({ status: "invalid" });
       await expect(f.prepare()).resolves.toBeNull();
       expect(put).not.toHaveBeenCalled();
       expect(bindFirstBook).not.toHaveBeenCalled();

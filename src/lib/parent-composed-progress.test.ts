@@ -94,6 +94,65 @@ describe("progress for a shipped composed workbook", () => {
     expect(view?.sheets).toBeUndefined();
   });
 
+  it("downloads and verifies the compact input once per progress view", async () => {
+    const fixture = await composedProgressFixture();
+    expect(fixture.reservation.allocation.approval?.composition).toHaveProperty("pairsSha256");
+    fixture.filePage(1);
+    await expect(fixture.progress()).resolves.toMatchObject({ unavailable: false, sheets: { mastered: 0 } });
+    expect(fixture.calls.filter(path => path.startsWith("/storage/"))).toHaveLength(1);
+    fixture.tamperSavedInput();
+    await expect(fixture.progress()).resolves.toMatchObject({ unavailable: true, progress: null });
+    expect(fixture.calls.filter(path => path.startsWith("/storage/"))).toHaveLength(2);
+  });
+
+  it("retries one transient Storage read in the same view", async () => {
+    const fixture = await composedProgressFixture();
+    fixture.filePage(1);
+    fixture.failStorage(1);
+    await expect(fixture.progress()).resolves.toMatchObject({ unavailable: false, sheets: { mastered: 0 } });
+    expect(fixture.calls.filter(path => path.startsWith("/storage/"))).toHaveLength(2);
+  });
+
+  it.each([
+    ["a missing object", 1, (f: Fixture) => f.removeSavedInput()],
+    ["tampered bytes", 1, (f: Fixture) => f.tamperSavedInput()],
+    ["a wrong pairs reference", 1, (f: Fixture) => {
+      const composition = f.reservation.allocation.approval?.composition;
+      if (!composition || !("pairsSha256" in composition)) throw new Error("expected pairs reference");
+      composition.pairsSha256 = "0".repeat(64);
+    }],
+    ["a repeated transient error", 2, (f: Fixture) => f.failStorage(2)],
+  ] as const)("withholds progress and blocks next-book history on %s", async (_condition, reads, change) => {
+    const fixture = await composedProgressFixture();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      fixture.filePage(1);
+      change(fixture);
+      const view = await fixture.progress();
+      expect(view).toMatchObject({ unavailable: true, progress: null });
+      expect(view?.sheets).toBeUndefined();
+      expect(log).toHaveBeenCalledWith("[parent-view] sheet progress read failed", expect.any(String));
+      expect(fixture.calls.filter(path => path.startsWith("/storage/"))).toHaveLength(reads);
+      const parsed = validateSnapshot(fixture.snapshot);
+      if (!parsed.ok) throw new Error(parsed.problems.join("\n"));
+      if (reads === 2) fixture.failStorage(2);
+      const store = supabaseBookStore(fixture.db, undefined, scanMarkSource(fixture.db).marks);
+      await expect(childPosition(store, SECOND_CHILD, parsed.snapshot)).rejects.toThrow();
+      expect(fixture.rows.child_sheet_results).toEqual([]);
+      expect(fixture.calls).not.toContain("/rest/v1/rpc/write_child_sheet_results");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("keeps legacy inline composition readable", async () => {
+    const fixture = await composedProgressFixture();
+    fixture.useFullApproval();
+    fixture.filePage(1);
+    await expect(fixture.progress()).resolves.toMatchObject({ unavailable: false, sheets: { mastered: 0 } });
+    expect(fixture.calls.filter(path => path.startsWith("/storage/"))).toHaveLength(1);
+  });
+
   it("keeps a sibling's progress on history when only the other child has a composed book", async () => {
     const { filePage, progress, calls } = await composedProgressFixture();
     filePage(1);
