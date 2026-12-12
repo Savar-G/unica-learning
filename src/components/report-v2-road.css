@@ -1,6 +1,7 @@
 .report-v2-road {
   --road-blue: #5b8def;
   --road-ink: #2f5fc4;
+  --road-continuation-dash: #a9c2f6;
   --road-rail: 22px;
   --road-flag-space: 44px;
   display: grid;
@@ -97,10 +98,26 @@
   height: var(--road-rail);
   margin-top: var(--road-flag-space);
   border-radius: 3px;
-  background: repeating-linear-gradient(90deg, #a9c2f6 0 6px, transparent 6px 11px) center / 100% 4px no-repeat, #f2f0eb;
+  background: repeating-linear-gradient(90deg, var(--road-continuation-dash) 0 6px, transparent 6px 11px) center / 100% 4px no-repeat, #f2f0eb;
 }
-.report-v2-road-continuation[data-relation="school"] .report-v2-road-dashes {
+.report-v2-road-continuation[data-relation="school"] .report-v2-road-dashes,
+.report-v2-road-continuation[data-relation="ahead"]:is([data-level="7"], [data-level="8"]):has(.report-v2-road-grade span) .report-v2-road-dashes {
   background-image: repeating-linear-gradient(90deg, #9fdcbf 0 6px, transparent 6px 11px);
+}
+.report-v2-road-continuation[data-relation="ahead"]:is([data-level="7"], [data-level="8"]) .report-v2-road-grade span {
+  color: var(--report-strength-ink);
+}
+.report-v2-road-continuation[data-relation="ahead"]:is([data-level="7"], [data-level="8"]):not(:has(.report-v2-road-grade span)) .report-v2-road-grade {
+  color: #75757e;
+}
+.report-v2-road-continuation[data-level="8"] {
+  --road-muted-dash: var(--road-continuation-dash);
+  --road-muted-opacity: .85;
+}
+.report-v2-road-continuation[data-relation="ahead"]:is([data-level="7"], [data-level="8"]):not(:has(.report-v2-road-grade span)) .report-v2-road-dashes {
+  background: repeating-linear-gradient(90deg, var(--road-muted-dash, var(--report-line)) 0 6px, transparent 6px 11px) center / 100% 4px no-repeat,
+    linear-gradient(90deg, #f2f0eb, transparent);
+  opacity: var(--road-muted-opacity, 1);
 }
 .report-v2-road .report-v2-road-after {
   grid-area: 2 / 2 / 3 / -1;
@@ -137,6 +154,10 @@
   .report-v2-road-step .report-v2-road-step-count, .report-v2-road-step .report-v2-road-new-grade { display: block; }
   .report-v2-road-new-grade { margin-bottom: 3px; font-size: .88em; }
   .report-v2-road-continuation { display: block; padding: 10px 0 4px; border-top: 1px solid var(--report-line); }
+  .report-v2-road-continuation[data-level="8"] {
+    --road-muted-dash: #cfd9ee;
+    --road-muted-opacity: 1;
+  }
   .report-v2-road-dashes { height: 14px; margin-top: 4px; }
   .report-v2-road .report-v2-road-after { margin: 9px 0 0; text-align: start; }
 }

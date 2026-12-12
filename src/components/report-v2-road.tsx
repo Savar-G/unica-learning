@@ -57,8 +57,8 @@ export function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView[
       </ol>
       <RoadFlag end="goal" label={goalLabel} />
     </div>
-    {continuation.map(({ grade, relation, annotation }, index) => <div key={grade}
-      className="report-v2-road-continuation" data-relation={relation} style={{ gridColumn: index + 2 }}>
+    {continuation.map(({ grade, levelName, relation, annotation }, index) => <div key={grade}
+      className="report-v2-road-continuation" data-relation={relation} data-level={levelName} style={{ gridColumn: index + 2 }}>
       <p className="report-v2-road-grade"><strong>{grade}</strong>{annotation && <span>{annotation}</span>}</p>
       <div className="report-v2-road-dashes" aria-hidden="true" />
     </div>)}
