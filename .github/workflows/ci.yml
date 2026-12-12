@@ -373,6 +373,26 @@ jobs:
         run: npm run test:report-checkout
         timeout-minutes: 2
 
+  # The completed Workbook 1 approval fence needs real PostgreSQL 17.
+  workbook-completed-retry:
+    name: Workbook completed retry SQL
+    needs: [scope]
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+      - name: Run completed retry SQL fixtures
+        timeout-minutes: 3
+        run: |
+          docker run --rm --network none --user postgres \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/repo,readonly" \
+            --entrypoint bash postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5 \
+            /repo/supabase/tests/workbook_v2_completed_retry.sh
+
   # Lint, app type check, retention worker bundle check, and CI script self-tests.
   lint-and-types:
     name: Lint and app types
@@ -497,7 +517,7 @@ jobs:
 
   # The required check. Keep this name exactly `test`: Vercel's Deployment Check and branch rules use it.
   test:
-    needs: [scope, staged-build, unit, pr-unit, engine, scan-binding-scale, maya-behaviour, family-zones, report-checkout, lint-and-types, voice-worker, assessment-bars]
+    needs: [scope, staged-build, unit, pr-unit, engine, scan-binding-scale, maya-behaviour, family-zones, report-checkout, workbook-completed-retry, lint-and-types, voice-worker, assessment-bars]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -524,12 +544,13 @@ jobs:
           ZONES_RESULT: ${{ needs.family-zones.result }}
           RUN_REPORT_CHECKOUT: ${{ needs.scope.outputs.run_report_checkout }}
           REPORT_CHECKOUT_RESULT: ${{ needs.report-checkout.result }}
+          WORKBOOK_COMPLETED_RETRY_RESULT: ${{ needs.workbook-completed-retry.result }}
           LINT_RESULT: ${{ needs.lint-and-types.result }}
           VOICE_RESULT: ${{ needs.voice-worker.result }}
           BARS_RESULT: ${{ needs.assessment-bars.result }}
         run: |
           echo "scope=$SCOPE_RESULT mode=$MODE ($REASON)"
-          echo "unit=$UNIT_RESULT pr-unit=$PR_UNIT_RESULT engine=$ENGINE_RESULT scan-binding=$SCAN_BINDING_RESULT maya=$MAYA_RESULT zones=$ZONES_RESULT report-checkout=$REPORT_CHECKOUT_RESULT lint=$LINT_RESULT voice=$VOICE_RESULT bars=$BARS_RESULT"
+          echo "unit=$UNIT_RESULT pr-unit=$PR_UNIT_RESULT engine=$ENGINE_RESULT scan-binding=$SCAN_BINDING_RESULT maya=$MAYA_RESULT zones=$ZONES_RESULT report-checkout=$REPORT_CHECKOUT_RESULT workbook-completed-retry=$WORKBOOK_COMPLETED_RETRY_RESULT lint=$LINT_RESULT voice=$VOICE_RESULT bars=$BARS_RESULT"
           test "$SCOPE_RESULT" = "success"
           case "$MODE" in
             full|affected|skip) ;;
@@ -569,6 +590,7 @@ jobs:
           check_job "maya-behaviour" "$(flag "$RUN_MAYA")" "$MAYA_RESULT"
           check_job "family-zones" "$(flag "$RUN_ZONES")" "$ZONES_RESULT"
           check_job "report-checkout" "$(flag "$RUN_REPORT_CHECKOUT")" "$REPORT_CHECKOUT_RESULT"
+          check_job "workbook-completed-retry" "$(flag false)" "$WORKBOOK_COMPLETED_RETRY_RESULT"
           check_job "lint-and-types" "$(flag "$RUN_LINT")" "$LINT_RESULT"
           check_job "voice-worker" "$(flag "$RUN_VOICE")" "$VOICE_RESULT"
           check_job "assessment-bars" "$(flag "$RUN_BARS")" "$BARS_RESULT"
