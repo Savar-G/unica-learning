@@ -10,7 +10,7 @@ import { factsStandards, type FactsResult } from "./facts";
 import { TOO_FAST_MS, helpLikely, type Flag, type HelpAnswer } from "./flags";
 import { testedGrade } from "./grades";
 import { RUSH_RUN, paceOf } from "./rushing";
-import { fromRemovedRound } from "./session";
+import { fromRemovedRound } from "./question-template";
 import type { Interest, LearningGoal, LearningStyle, MathFeeling, WeeklyTime } from "@/lib/learning-style";
 import { ASSESSMENT_SKILL_MAP } from "./skill-map";
 import type { SkillTestResult } from "./skill-state";

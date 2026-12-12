@@ -1,12 +1,12 @@
 // Six-question assessment blocks drawn from a stored pool. A lock alone advances the search.
-import { placeV2Workbook, workbookStartFromPrerequisites } from "@/lib/workbook-v2-placement";
+import { placeV2Workbook, workbookStartFromPrerequisites } from "@/lib/workbook-v2-from-v1-assessment";
 import { ALL_TEMPLATES, difficultyOf } from "./bank";
 import { atLeast, bandFor, REPORTED_STRAND, STRAND_MINIMUM_QUESTIONS, WORKING_LEVEL_PERCENT } from "./constants";
 import { LEGACY_TOP_LEVEL, TOP_LEVEL, UP_ROUTE_TOP } from "./grades";
 import { leftOutOfScore, paceOf } from "./rushing";
 import { rngFor } from "./rng";
 import { SKILL_TAGS, tagSkills } from "./skill-tags";
-import { fillTemplate, levelFor, sameQuestion } from "./session";
+import { fillTemplate, levelFor, sameQuestion } from "./question-template";
 import type { AdaptiveBlock, AdaptiveTest, Answer, ChildProfile, Level, Question, ReportedStrand, Session, StoredTest, Template } from "./types";
 
 export const BLOCK_SIZE = 6;
@@ -17,7 +17,7 @@ export const SEARCH_QUESTION_LIMIT = 36;
 export const ADAPTIVE_QUESTION_LIMIT = 72;
 export const LEVEL_EVIDENCE_MINIMUM = 12;
 const SECOND_LOOK_MINIMUM = LEVEL_EVIDENCE_MINIMUM + BLOCK_SIZE;
-export const UNKNOWN_RESPONSE = "I don't know yet";
+export { UNKNOWN_RESPONSE } from "./constants";
 export const UNKNOWN_WAIT_MS = 15_000;
 
 export const adaptiveQuestions = (a: AdaptiveTest): Question[] => a.blocks.flatMap(b => b.questions);

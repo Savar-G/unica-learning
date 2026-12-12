@@ -1,6 +1,6 @@
 // Workbook placement uses assessment evidence without changing the assessment report's working level.
 import { GRADE_1_2_BANK } from "@/lib/assessment/bank";
-import { fillTemplate, sameQuestion } from "@/lib/assessment/session";
+import { fillTemplate, sameQuestion } from "@/lib/assessment/question-template";
 import type { Answer, Question } from "@/lib/assessment/types";
 
 export type V2WorkbookLevel = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;

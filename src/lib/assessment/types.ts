@@ -245,7 +245,7 @@ export interface Placement {
   scoredAgainst: TaggedProvince;
   workingLevel: Level | null;
   adaptiveVersion?: 2;
-  workbookStart?: import("@/lib/workbook-v2-placement").V2WorkbookStart;
+  workbookStart?: import("@/lib/workbook-v2-from-v1-assessment").V2WorkbookStart;
   /** The measured level cleared the placement bar. */
   mastered?: boolean;
   /** "low" when no level reached the working-level bar, so the level is an estimate below the lowest level seen. */
@@ -279,7 +279,7 @@ export interface AdaptiveTest {
   /** Absent on v2 attempts started before the above-grade confirmation rule. */
   placementRules?: "above-grade-confirmation";
   workbookPlacement?: true;
-  workbookStart?: import("@/lib/workbook-v2-placement").V2WorkbookStart;
+  workbookStart?: import("@/lib/workbook-v2-from-v1-assessment").V2WorkbookStart;
   pool: Question[];
   blocks: AdaptiveBlock[];
   locked: number;

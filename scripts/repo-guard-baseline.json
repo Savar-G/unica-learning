@@ -20,7 +20,7 @@
     "src/lib/assessment/bank/grades-6-7/level-7.ts": 1048,
     "src/lib/assessment/bank/grades-6-7/level-9.ts": 826,
     "src/lib/assessment/sample-bank.ts": 919,
-    "src/lib/assessment/session.ts": 699,
+    "src/lib/assessment/session.ts": 656,
     "src/lib/board-history.ts": 840,
     "src/lib/board-protocol.ts": 848,
     "src/lib/board/scene.ts": 683,
