@@ -30,7 +30,7 @@ export async function v2Offer(admin: SupabaseClient<Database>, parentId: string,
   if (!attempt || attempt.parentId !== parentId || !attempt.childId || attempt.status !== "completed" || !attempt.result) return null;
   const child = await supabaseV2ChildReader(admin)(parentId, attempt.childId);
   if (!child) return null;
-  const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
+  const purchase = attemptPurchase({ ...attempt, result: attempt.result }, child);
   return { attempt: { ...attempt, childId: attempt.childId }, child, purchase, card: opensCardPage(purchase) };
 }
 

@@ -1,8 +1,10 @@
 // The Workbook 1 offer on an owned v2 report. A finished placement with a start topic can reach the
 // waitlist during launch or use the existing purchase rules. The report and its action routes share this decision.
-import type { PlacementResult, PlacementStatus } from "@/lib/assessment-v2";
+import type { PlacementResult, PlacementRules, PlacementStatus } from "@/lib/assessment-v2";
+import type { AttemptV2Row } from "@/lib/assessment-v2-attempt/types";
 import { LEGACY_PROVINCES } from "@/lib/assessment-v2-attempt/regions";
 import { PLANS } from "@/lib/site";
+import { verifiedTopPass } from "./view";
 
 export type PurchaseCurrency = "CAD" | "USD";
 
@@ -49,10 +51,26 @@ export function v2Purchase(input: V2PurchaseInput, prices: Readonly<Record<Purch
   return monthly === null ? { kind: "none", reason: "no-price" } : { kind: "purchase", currency, monthly };
 }
 
-/** The purchase step of a finished attempt: a result with no start topic reads "Clear", as the report shows it (view.ts). */
-export function attemptPurchase(attempt: { result: Pick<PlacementResult, "status" | "start">; reportOnly: boolean }, child: Pick<V2PurchaseInput, "country" | "province">): V2Purchase {
+type PurchaseAttempt = {
+  result: Pick<PlacementResult, "status" | "start"> & Partial<Pick<PlacementResult, "levels" | "levelEvidence">>;
+  reportOnly: boolean;
+  rules?: Pick<PlacementRules, "liveLevels">;
+  ladderVersions?: AttemptV2Row["ladderVersions"];
+};
+
+/** Clear can join the workbook waitlist after the verified ceiling of a pinned 3–8 attempt. */
+function clearsLevelEight({ result, rules, ladderVersions }: PurchaseAttempt) {
+  const range = rules?.liveLevels;
+  if (result.status !== "clear" || range?.lower !== 3 || range.upper !== 8 || !ladderVersions) return false;
+  const levels = ladderVersions.toSorted((a, b) => a.position - b.position);
+  return verifiedTopPass({ result, levels, liveLevels: range }) !== null;
+}
+
+/** The purchase step of a finished attempt, shared by the report and its action routes. */
+export function attemptPurchase(attempt: PurchaseAttempt, child: Pick<V2PurchaseInput, "country" | "province">): V2Purchase {
   const status = attempt.result.status !== "clear" && attempt.result.start ? attempt.result.status : "clear";
-  if (process.env.REPORT_V2_WORKBOOK_WAITLIST === "on" && status !== "clear" && !attempt.reportOnly && purchaseCurrency(child)) {
+  if (process.env.REPORT_V2_WORKBOOK_WAITLIST === "on" && !attempt.reportOnly && purchaseCurrency(child)
+    && (status !== "clear" || clearsLevelEight(attempt))) {
     return { kind: "waitlist" };
   }
   return v2Purchase({ status, reportOnly: attempt.reportOnly, country: child.country, province: child.province });

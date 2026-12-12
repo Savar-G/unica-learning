@@ -36,6 +36,7 @@ export interface ReportState {
   readonly fit: GradeFit | null;
   readonly rush: RushState;
   readonly start: StartState;
+  readonly clearWaitlist?: boolean;
 }
 
 /** Every state a report can be in. Clear has no grade comparison and is never rushed. */
@@ -43,6 +44,7 @@ export const REPORT_STATES: readonly ReportState[] = [
   ...(["placed", "early"] as const).flatMap((status) =>
     GRADE_FITS.flatMap((fit) => RUSH_STATES.flatMap((rush) => START_STATES.map((start) => ({ status, fit, rush, start }))))),
   ...START_STATES.map((start) => ({ status: "clear" as const, fit: null, rush: "none" as const, start })),
+  { status: "clear", fit: null, rush: "none", start: "new", clearWaitlist: true },
 ];
 
 /** The states an email is sent in: once, when the attempt finishes, so never after "See this result anyway". */
@@ -54,6 +56,7 @@ export interface StateRule {
   readonly fit?: readonly GradeFit[];
   readonly rush?: readonly RushState[];
   readonly start?: readonly StartState[];
+  readonly clearWaitlist?: boolean;
 }
 
 /** Words for each part of a state, for the review page. */
@@ -70,6 +73,7 @@ export function stateLabel(state: ReportState): string {
   if (state.fit) parts.push(STATE_PART_LABELS.fit[state.fit]);
   if (state.rush !== "none") parts.push(STATE_PART_LABELS.rush[state.rush]);
   if (state.start !== "new") parts.push(STATE_PART_LABELS.start[state.start]);
+  if (state.clearWaitlist) parts.push("Level 8 workbook waitlist");
   return parts.join(", ");
 }
 
@@ -119,6 +123,8 @@ const ROAD: StateRule = STARTING;
 /** The rushed card. */
 const CARD: StateRule = { status: MEASURED, rush: ["rushed"] };
 const CLEAR: StateRule = { status: ["clear"] };
+const CLEAR_WAITLIST: StateRule = { ...CLEAR, clearWaitlist: true };
+const WAITLIST = [STARTING, CLEAR_WAITLIST];
 const RUSHED_RESULT = "[child] answered a lot of questions very quickly, so this result may not show what they really know.";
 
 const entry = <T extends string>(text: T, section: WordingSection, states: StateRule | readonly StateRule[], source: WordingEntry["source"], when?: string, on: WordingEntry["on"] = "page") =>
@@ -229,13 +235,15 @@ export const WORDING = {
   // 4. Next step
   "next.band": entry("Next step", "next", REPORT, "v11"),
   "next.head": entry("Ready to start [child]'s learning program?", "next", STARTING, "v11"),
-  "next.start": entry("Start [child]'s Plan", "next", STARTING, "spec", "Also the small button in the top bar when the plan is available."),
-  "next.waitlistJoined": entry("You’re on the waitlist.", "next", STARTING, "spec"),
-  "next.waitlistAvailability": entry("We'll email you when [child]'s workbooks are ready to order. You won't pay anything until then.", "next", STARTING, "new"),
+  "next.start": entry("Start [child]'s Plan", "next", WAITLIST, "spec", "Also the small button in the top bar when the plan is available."),
+  "next.waitlistJoined": entry("You’re on the waitlist.", "next", WAITLIST, "spec"),
+  "next.waitlistAvailability": entry("We'll email you when [child]'s workbooks are ready to order. You won't pay anything until then.", "next", WAITLIST, "new"),
   "next.callAsk": entry("Want to go over the results or ask about the program?", "next", STARTING, "v11", "Page only: the email has its own call line."),
   "next.callLink": entry("Book a free call with our founders.", "next", STARTING, "v11", "Page only: the email has its own call line."),
   "next.paperScan": entry("Scan or visit [planLink]", "next", STARTING, "v11", "On paper, under the QR code."),
-  "next.clearHead": entry("Book a call with our founders and we'll talk about what's next for [child].", "next", CLEAR, "v11", "Page only: the Clear email's call is its main button."),
+  "next.clearWaitlistHead": entry("What’s next for [child]?", "next", CLEAR_WAITLIST, "new"),
+  "next.clearWaitlistBody": entry("Join the workbook waitlist. We’ll email you when [child]’s Level 9 workbooks are ready to order.", "next", CLEAR_WAITLIST, "new"),
+  "next.clearHead": entry("Book a call with our founders and we'll talk about what's next for [child].", "next", { ...CLEAR, clearWaitlist: false }, "v11", "Page only: the Clear email's call is its main button."),
   "next.clearButton": entry("Book a call", "next", CLEAR, "v11", "The main button of the Clear email too.", "both"),
   "next.dashboard": entry("Continue in [child]'s dashboard", "next", { rush: NOT_CARD, start: ["hasPlan"] }, "spec", "Clear shows it as a link only when a v2 book exists."),
 
@@ -311,7 +319,8 @@ const matches = (rule: StateRule, state: ReportState) =>
   (!rule.status || rule.status.includes(state.status)) &&
   (!rule.fit || (state.fit !== null && rule.fit.includes(state.fit))) &&
   (!rule.rush || rule.rush.includes(state.rush)) &&
-  (!rule.start || rule.start.includes(state.start));
+  (!rule.start || rule.start.includes(state.start)) &&
+  (rule.clearWaitlist === undefined || rule.clearWaitlist === Boolean(state.clearWaitlist));
 
 /** Whether `key` may show in `state` on the page or in the email. */
 export function wordingShows(key: WordingKey, state: ReportState, medium: "page" | "email"): boolean {
