@@ -6,7 +6,7 @@ import type { LevelRows, ReviewRow, SnapshotMeta } from "@/lib/workbook-v2-bank/
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { divFact } from "@/lib/workbook-v2/shapes/div-fact";
-import { exactApprovalDigest, ISSUE_AUTHORITY_REQUIRED, readApprovedBook } from "./approved-request";
+import { APPROVAL_MISMATCH, exactApprovalDigest, ISSUE_AUTHORITY_REQUIRED, readApprovedBook } from "./approved-request";
 import { prepareFirstBookIssueBinding, readFirstBookApproval, type FirstBookAuthorityRecords } from "./first-book-authority-server";
 import { firstBookDecisionSource, type FirstBookDecisionStore } from "./first-book-decisions-server";
 import { firstBookOperations, firstBookPublisher, verifiedFirstBookPublisherActor, type FirstBookConnection } from "./first-book-operations-server";
@@ -318,6 +318,22 @@ describe("private first-book authority records", () => {
     const f = await reservationFixture();
     f.active.allocation.approval = f.checked.binding;
     await expect(f.prepare()).resolves.toMatchObject({ approval: f.checked.binding });
+  });
+
+  it.each(["inline", "referenced"] as const)("refuses an allocator retry that changes the %s approval representation", async (form) => {
+    const f = await reservationFixture();
+    const inline = f.checked.binding;
+    const referenced = f.active.allocation.approval!;
+    const [first, other] = form === "inline" ? [inline, referenced] : [referenced, inline];
+    const store = memoryPublishStore({ children: [{ id: keys.childId, parentId: PARENT }], testParents: [PARENT] });
+    const reserve = (approval: typeof first) => store.allocate({
+      ...f.active, allocation: { ...f.active.allocation, approval },
+    });
+
+    await expect(reserve(first)).resolves.toMatchObject({ status: "allocated", workbookNumber: 1 });
+    await expect(reserve(other)).resolves.toEqual({ status: "refused", reason: APPROVAL_MISMATCH });
+    await expect(reserve(first)).resolves.toMatchObject({ status: "existing", workbookNumber: 1 });
+    expect(store.tables.allocations).toHaveLength(1);
   });
 
   it.each(["wrong pairs reference", "missing immutable input", "tampered immutable input"])(

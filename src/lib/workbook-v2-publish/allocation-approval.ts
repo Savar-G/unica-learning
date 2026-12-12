@@ -15,7 +15,7 @@ export function approvalForAllocation(
   return { ...approval, composition: { ...composition, pairsSha256: sha256(canonicalJson(pairs)) } };
 }
 
-/** Compare full inputs exactly. A reservation that references pairs must match the measured reference and every other field. */
+/** Read either reservation format against the full approval. Allocation retries compare their stored representation exactly. */
 export function sameApproval(left: AllocationApprovalBinding | undefined, right: AllocationApprovalBinding | undefined): boolean {
   if (hasPairsReference(left) && !hasPairsReference(right)) right = approvalForAllocation(right);
   if (hasPairsReference(right) && !hasPairsReference(left)) left = approvalForAllocation(left);

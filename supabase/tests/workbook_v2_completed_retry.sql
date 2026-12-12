@@ -60,7 +60,8 @@ create table public.assessment_v2_attempts (id uuid primary key);
 create table public.workbook_v2_allocations (
   id uuid primary key default gen_random_uuid(), workbook_id uuid not null, parent_id uuid not null, child_id uuid not null,
   workbook_number int not null, request_key text not null, input_hash text not null, input_path text not null,
-  allocation jsonb not null, allocated_at timestamptz not null default clock_timestamp()
+  allocation jsonb not null, allocated_at timestamptz not null default clock_timestamp(),
+  created_at timestamptz not null default clock_timestamp()
 );
 create table workbook_ops.v2_allocation_state (
   allocation_id uuid primary key references public.workbook_v2_allocations, retired_at timestamptz
@@ -178,6 +179,7 @@ end
 $red$;
 reset role;
 
+\ir ../migrations/20261211162000_workbook_v2_first_book_allocation.sql
 \ir ../migrations/20261211163000_workbook_v2_first_book_publish_authority.sql
 \ir ../migrations/20261211164000_workbook_v2_confirm_approved_completion.sql
 

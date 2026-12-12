@@ -32,6 +32,35 @@ grant select on retry_args to workbook_first_book_publisher;
 commit;
 
 begin;
+savepoint allocator_retry;
+do $allocator_retry$
+declare
+  reserved public.workbook_v2_allocations;
+  candidate jsonb;
+  referenced jsonb;
+  inline jsonb;
+  entry record;
+  refused jsonb := '{"status":"refused","reason":"the approved plan does not match this workbook request"}';
+begin
+  select a.* into strict reserved from public.workbook_v2_allocations a join retry_args r
+    on a.child_id=r.child and a.request_key=r.request;
+  referenced := jsonb_set(reserved.allocation, '{approval,composition,pairsSha256}',
+    to_jsonb(encode(sha256(convert_to('[]','UTF8')),'hex')));
+  inline := jsonb_set(referenced #- '{approval,composition,pairsSha256}', '{approval,composition,pairs}', '[]');
+  candidate := jsonb_build_object('childId',reserved.child_id,'workbookId',reserved.workbook_id,
+    'requestKey',reserved.request_key,'inputHash',reserved.input_hash,'inputPath',reserved.input_path,'allocatedAt',reserved.allocated_at);
+  for entry in select * from (values (inline,referenced),(referenced,inline)) as cases(saved,changed) loop
+    update public.workbook_v2_allocations set allocation=entry.saved where id=reserved.id;
+    perform pg_temp.assert_equal(public.allocate_v2_workbook(candidate || jsonb_build_object('allocation',entry.changed)),
+      refused, 'allocator refuses an equivalent approval with a different representation');
+    perform pg_temp.assert_equal(public.allocate_v2_workbook(candidate || jsonb_build_object('allocation',entry.saved))->'status',
+      '"existing"', 'allocator accepts the identical approval representation');
+  end loop;
+end
+$allocator_retry$;
+rollback to savepoint allocator_retry;
+\echo inline and referenced allocator retries match PostgreSQL exact approval equality
+
 -- Verbatim acknowledgement query from the staged-binding layer, then the
 -- exact query extracted from the final server source by the test runner.
 create function pg_temp.staged_acknowledgement(jsonb, uuid, text) returns table(ok boolean)

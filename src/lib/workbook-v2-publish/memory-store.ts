@@ -4,7 +4,7 @@
 // writes nothing. allocatePair keeps the rules of allocate_v2_workbook_pair: both volumes of a split book or neither.
 // publish-store.test.ts runs the same tests on this store and on the Supabase store.
 import { canonicalJson } from "@/lib/workbook-v2/hash";
-import { APPROVAL_MISMATCH, FIRST_BOOK_ONLY, sameApproval } from "./approved-request";
+import { APPROVAL_MISMATCH, FIRST_BOOK_ONLY } from "./approved-request";
 import { payloadProblem } from "./contract-writer";
 import { historyFold, issuedVersion, STALE_HISTORY } from "./printed-history";
 import type { Allocation, AllocatePairResult, AllocateResult, AllocationCandidate, FamilyCheck, PublishPayload, PublishResult, PublishedRef, ReadPracticeDay, StoredV2Book, V2File, V2PublishStore, V2Storage } from "./types";
@@ -72,8 +72,9 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
     if (found && (found.childId !== c.childId || found.parentId !== parentId)) return { status: "refused", reason: "the request key belongs to another child" };
     const replaces = found && c.allocation.historyVersion === current && found.allocation.historyVersion !== current
       && found.requestKey === c.requestKey && found.workbookId === c.workbookId && !byHash(found.inputHash);
+    // The SQL allocator compares stored JSONB exactly, including the representation of approved pairs.
     if (found && (found.allocation.approval || c.allocation.approval)
-      && (replaces || !sameApproval(found.allocation.approval, c.allocation.approval))) {
+      && (replaces || canonicalJson(found.allocation.approval) !== canonicalJson(c.allocation.approval))) {
       return { status: "refused", reason: APPROVAL_MISMATCH };
     }
     if (replaces && !sameReservation(found, c)) return { status: "refused", reason: "the request key was used for another book" };
