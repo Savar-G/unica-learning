@@ -20,8 +20,8 @@ const pg = (cmd, args) => {
 };
 const migration = (name) => readFileSync(path.join(__dirname, "../migrations", name), "utf8");
 const clients = [];
-const connect = async () => {
-  const db = new Client({ host: dir, port, database: "postgres", user: "fixture_owner" });
+const connect = async (database = "postgres") => {
+  const db = new Client({ host: dir, port, database, user: "fixture_owner" });
   clients.push(db);
   await db.connect();
   await db.query("set statement_timeout = '5s'");
@@ -631,6 +631,13 @@ async function run() {
   console.log("PASS mixed v1/v2 sessions keep the winning version in either order");
   await checkReportCheckoutAttribution({ db, migration, read, family, completeAttempt, register });
   await require("./waitlist_compat.cjs")({ db, other, migration });
+
+  const { installFirstBook } = await import("../../scripts/first-book-fixture.mjs");
+  const { runDatabaseTests } = await import("../../scripts/database-tests.mjs");
+  await db.query("create database first_book");
+  const firstBook = await connect("first_book");
+  await installFirstBook(firstBook, migration);
+  await runDatabaseTests({ checkout: db, firstBook, migration });
 }
 
 let cleanupPromise;

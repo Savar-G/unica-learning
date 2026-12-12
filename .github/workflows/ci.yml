@@ -366,7 +366,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
         timeout-minutes: 3
-      - name: Run report checkout SQL fixtures
+      - name: Run checkout and registered database tests
         env:
           # PostgreSQL is preinstalled on ubuntu-24.04. The fixture starts its own cluster.
           PG_BIN: /usr/lib/postgresql/16/bin
