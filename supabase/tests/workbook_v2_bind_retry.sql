@@ -112,3 +112,4 @@ reset role;
 rollback;
 \echo exact L6 and final publisher binding retry queries passed on the full authority schema
 \ir workbook_v2_publisher_withdrawal_race.sql
+\ir workbook_v2_family_scope_coordinates.sql
