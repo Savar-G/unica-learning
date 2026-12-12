@@ -462,17 +462,18 @@ describe("at-grade report view", () => {
     ];
     const view = reportCardView(input);
     expect(view?.reach?.continuation).toEqual([
-      { grade: "Grade 7", relation: "school", annotation: "Sam's school grade" },
-      { grade: "Grade 8", relation: "ahead", annotation: "Ahead of school grade" },
+      { grade: "Grade 7", levelName: "7", relation: "school", annotation: "Sam's school grade" },
+      { grade: "Grade 8", levelName: "8", relation: "ahead", annotation: "Ahead of school grade" },
     ]);
     if (!view) throw new Error("Expected the report card");
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
     expect(html).toContain('<strong>Grade 7</strong><span>Sam&#x27;s school grade</span>');
+    expect(html).toContain('data-relation="ahead" data-level="8"');
     expect(html).toContain('<strong>Grade 8</strong><span>Ahead of school grade</span>');
     input.attempt.grade = 6;
     expect(reportCardView(input)?.reach?.continuation).toMatchObject([
-      { grade: "Grade 7", relation: "ahead", annotation: "Ahead of school grade" },
-      { grade: "Grade 8", relation: "ahead", annotation: null },
+      { grade: "Grade 7", levelName: "7", relation: "ahead", annotation: "Ahead of school grade" },
+      { grade: "Grade 8", levelName: "8", relation: "ahead", annotation: null },
     ]);
   });
 
