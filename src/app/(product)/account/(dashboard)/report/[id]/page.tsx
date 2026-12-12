@@ -17,7 +17,7 @@ import { progressPreview } from "@/lib/progress-preview";
 import { TrackOnce } from "@/components/account";
 import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
-import { PlacementReportCard, ReportAccountNavigation } from "@/components/report-v2-card";
+import { LevelEightClearWaitlist, PlacementReportCard, ReportAccountNavigation } from "@/components/report-v2-card";
 import { ReportRushNotice } from "@/components/report-rush-notice";
 import { PlacementFlaggedOnce } from "@/components/placement-funnel-flagged";
 import { reportRushState, rushPresentation } from "@/lib/assessment-v2-report/rush-server";
@@ -171,6 +171,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const waitlist = waitlistReport ? {
     reportId: waitlistReport.attemptId,
     childName: waitlistReport.view.childName ?? "your child",
+    afterLevelEight: waitlistReport.view.status === "clear",
     province: curriculumOf(waitlistReport.province),
     src: ctx.src,
     joined,
@@ -195,7 +196,9 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
           ? card
             ? <PlacementReportCard view={card} notice={<>{notice}{checkoutFailed && checkoutRetry(id, ctx)}</>} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist}
                 reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
-            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : waitlistReport
+            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view}
+                nextSection={waitlist?.afterLevelEight ? <div className="report-v2-card"><LevelEightClearWaitlist state={waitlist} /></div> : undefined}
+                next={ctx.paused || waitlist?.afterLevelEight ? null : waitlistReport
                 ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
                 : await v2CardStep(db, parent, v2.report, ctx)} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}

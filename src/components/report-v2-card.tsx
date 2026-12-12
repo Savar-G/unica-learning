@@ -4,6 +4,7 @@ import { ReportPrintMenu } from "@/components/report-print-menu";
 import { ReportPrintQr } from "@/components/report-print-qr";
 import { ReportWorkbookPreview } from "@/components/report-workbook-preview";
 import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
+import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import { fillWording, fixedWording } from "@/lib/report-wording";
 import type { ReactNode } from "react";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
@@ -87,6 +88,27 @@ export function ReportAccountNavigation({ view, dashboard = false }: { view: Rep
   </nav>;
 }
 
+type ReportWaitlist = ReportPlanWaitlistState & { childName: string; afterLevelEight: boolean };
+
+export function LevelEightClearWaitlist({ state, callHref }: { state: ReportWaitlist; callHref?: string }) {
+  const child = state.childName;
+  const booking = safeBookingUrl(BOOKING_URL);
+  const href = callHref ?? booking;
+  const callLabel = fixedWording("next.clearButton");
+  return <ReportPlanWaitlist key={state.reportId} state={state}
+    id={NEXT_STEP_ANCHOR} title={fixedWording("next.band")}
+    heading={fillWording("next.clearWaitlistHead", { child })}
+    description={fillWording("next.clearWaitlistBody", { child })}
+    label={fillWording("next.start", { child }) ?? fillWording("next.start", { child: "your child" })!}
+    joinedTitle={fixedWording("next.waitlistJoined")}
+    joinedMessage={fillWording("next.waitlistAvailability", { child }) ?? fillWording("next.waitlistAvailability", { child: "your child" })}>
+    {href && <p className="report-v2-call">
+      <a className="report-v2-screen-call" href={href}>{callLabel}</a>
+      {booking && <span className="report-v2-print-only">{callLabel} <a href={booking}>{booking.slice("https://".length)}</a></span>}
+    </p>}
+  </ReportPlanWaitlist>;
+}
+
 /** `reading`: the report's status and key, for the reading events. Left out where no analytics belong (tests, previews). */
 export function PlacementReportCard({ view, notice, previewPages, reading, reportCallHref, waitlist }: {
   view: ReportCardView;
@@ -94,20 +116,22 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
   previewPages?: readonly { href: string; title: string }[] | null;
   reading?: { status: string; reportKey?: string | null };
   reportCallHref?: string;
-  waitlist?: ReportPlanWaitlistState & { childName: string };
+  waitlist?: ReportWaitlist;
 }) {
   const { reach, next, included } = view;
   const booking = safeBookingUrl(BOOKING_URL);
   const call = next.call && <p className="report-v2-call">{next.call.ask} <a className="report-v2-screen-call" href={reportCallHref ?? next.call.href}>{next.call.label}</a>
     {booking && <span className="report-v2-print-only">{next.call.label} <a href={booking}>{booking.slice("https://".length)}</a></span>}
   </p>;
-  const waitlistCard = waitlist && next.startLabel && <ReportPlanWaitlist key={waitlist.reportId} state={waitlist}
-    id={next.id} title={next.title} heading={next.heading} label={next.startLabel}
-    joinedTitle={fixedWording("next.waitlistJoined")}
-    joinedMessage={fillWording("next.waitlistAvailability", { child: waitlist.childName })
-      ?? fillWording("next.waitlistAvailability", { child: "your child" })}>
-    {call}
-  </ReportPlanWaitlist>;
+  const waitlistCard = waitlist?.afterLevelEight
+    ? <LevelEightClearWaitlist state={waitlist} callHref={reportCallHref ?? next.clearCall?.href} />
+    : waitlist && next.startLabel && <ReportPlanWaitlist key={waitlist.reportId} state={waitlist}
+      id={next.id} title={next.title} heading={next.heading} label={next.startLabel}
+      joinedTitle={fixedWording("next.waitlistJoined")}
+      joinedMessage={fillWording("next.waitlistAvailability", { child: waitlist.childName })
+        ?? fillWording("next.waitlistAvailability", { child: "your child" })}>
+      {call}
+    </ReportPlanWaitlist>;
   return <ReportCardLayout view={view} notice={notice}
     headerActions={<ReportPrintMenu label={fixedWording("header.print")} summary={fixedWording("header.printShort")} full={fixedWording("header.printFull")} />}
     roadLink={reach && <Link href="/curriculum">{reach.curriculum}</Link>}
