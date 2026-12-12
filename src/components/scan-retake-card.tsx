@@ -31,18 +31,21 @@ export function ScanRetakeCard({ tile, thumb, showThumbnail, remaining, next, on
   const checking = tile.status === "checking";
   const copy = tile.refusal ? refusalCopy(tile.refusal) : null;
   const instruction = problem ? PHOTO_PROBLEM_TEXT[problem] : guidance ?? (copy ? `${copy.title} ${copy.action}` : "");
+  const openLabel = `Open your photo of ${tile.title}`;
+  const title = showThumbnail ? <b>{tile.title}</b>
+    : <button type="button" className="scan-link" onClick={onOpen} aria-label={openLabel}>{tile.title}</button>;
   return <section className="scan-need" aria-label={checking ? "Checking your new photo" : "Pages that need another photo"}>
     <div className="scan-need-h">
       <h2>{checking ? `Checking your new photo of ${tile.label.toLowerCase()}…` : retakeLine(remaining)}</h2>
       {next && <button type="button" className="scan-link" onClick={next.onClick}>Next ({next.position} of {next.total})</button>}
     </div>
     <p className="scan-need-title" role={checking ? "status" : undefined}>
-      {checking ? <><span className="scan-spin" aria-hidden="true" /> <b>{tile.reason}</b></> : <b>{tile.title}</b>}
+      {checking ? <><span className="scan-spin" aria-hidden="true" /> <b>{tile.reason}</b></> : title}
       {tile.reason && !guidance && !checking ? ` · ${tile.reason}` : ""}
     </p>
     <div className="scan-pair">
       {showThumbnail && <figure>
-        <button type="button" className={guidance ? "scan-pair-ph scan-pair-source" : "scan-pair-ph"} onClick={onOpen} aria-label={`Open your photo of ${tile.title}`}>
+        <button type="button" className={guidance ? "scan-pair-ph scan-pair-source" : "scan-pair-ph"} onClick={onOpen} aria-label={openLabel}>
           {thumb ? <Image unoptimized width={300} height={400} src={thumb} alt="" /> : <span className="scan-ph-empty" />}
         </button>
         <figcaption>Your photo</figcaption>

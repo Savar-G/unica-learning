@@ -82,7 +82,7 @@ export default async function ScanPage({ searchParams }: PageProps<"/account/sca
 
   const retakeOptions = {
     angleRetakeCopy: process.env.SCAN_RETAKE_TIPS_ENABLED === "on",
-    retakeThumbnail: process.env.SCAN_RETAKE_TIP_THUMBNAIL_ENABLED !== "off",
+    retakeThumbnail: process.env.SCAN_RETAKE_TIP_THUMBNAIL_ENABLED === "on",
   };
 
   if (screen === "camera") {

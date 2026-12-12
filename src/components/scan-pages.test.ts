@@ -19,7 +19,6 @@ vi.mock("@/lib/scan-photo-browser", () => ({
 import { CAPTURE_CLASS, CAPTURE_ENTRY, PICK_RETURN_MS, ScanPages } from "./scan-pages";
 import type { RetakeCause } from "@/lib/scan-retake-cause";
 import { PHOTO_PROBLEM_TEXT } from "@/lib/scan-photo-check-text";
-import { REFUSED } from "@/lib/scan-refusal-copy";
 import { refusalCopy } from "@/lib/scan-stack";
 
 // A fake server: Day 4 has pages p10 to p13. A photo named "p11.jpg" shows page p11; "junk.jpg" has no page code;
@@ -264,7 +263,7 @@ it("closes an open photo with the corner Close button", async () => {
 
 it("steps through the pages that need another photo while a page that passed is sent on its own after Undo's wait", async () => {
   undoMs = 1;
-  await render();
+  await render({ retakeThumbnail: true });
   await choose("library", "junk.jpg", "p10.jpg", "two-p11.jpg");
   expect(text()).toContain("2 pages need another photo");
   expect(text()).toContain("Your photo");
@@ -811,18 +810,25 @@ it("asks to hold the phone closer, never says cut off, when a page with a read c
 });
 
 it.each([
-  { angleCopy: false, thumbnail: true, cause: "angle", text: REFUSED.retake },
+  { angleCopy: false, thumbnail: true, cause: "angle", text: refusalCopy("retake").action },
   { angleCopy: true, thumbnail: true, cause: "angle", text: "lay the page flat and hold your phone directly above it." },
   { angleCopy: true, thumbnail: true, cause: "unknown", text: refusalCopy("retake").action },
   { angleCopy: false, thumbnail: false, cause: "shadow", text: PHOTO_PROBLEM_TEXT.shadow },
+  { angleCopy: false, thumbnail: undefined, cause: "shadow", text: PHOTO_PROBLEM_TEXT.shadow },
 ] as const)("uses existing refusals with separate angle copy and thumbnail switches (%j)", async ({ angleCopy, thumbnail, cause, text: instruction }) => {
   seed("bad", "p11", { check: "refused", reason: "retake", retakeCause: cause });
   await render({ angleRetakeCopy: angleCopy, retakeThumbnail: thumbnail });
   const card = host.querySelector(".scan-need")!;
   expect(card.textContent).toContain("1 page needs another photo");
   expect(card.textContent).toContain("Like this");
-  expect(card.textContent?.includes("Your photo")).toBe(thumbnail);
+  expect(card.textContent?.includes("Your photo")).toBe(thumbnail ?? false);
+  expect(card.querySelector('[aria-label="Open your photo of Page 11 · Day 4"]')).not.toBeNull();
   expect(card.textContent).toContain(instruction);
+  if (cause === "angle" && !angleCopy) {
+    expect(card.textContent).toContain(refusalCopy("retake").short);
+    expect(card.textContent).not.toContain("To check it");
+    expect(card.textContent).not.toContain("hold your phone directly above it");
+  }
   expect(card.textContent).toContain("Retake page 11");
 });
 

@@ -27,7 +27,7 @@ export const REFUSED: Record<ScanRefusal, string> = {
 export function retakeGuidance(cause: RetakeCause | undefined, angleCopy: boolean): string | undefined {
   switch (cause) {
     case "shadow": return PHOTO_PROBLEM_TEXT.shadow;
-    case "angle": return angleCopy ? `${LINE_UP} To check it, lay the page flat and hold your phone directly above it.` : REFUSED.retake;
+    case "angle": return angleCopy ? `${LINE_UP} To check it, lay the page flat and hold your phone directly above it.` : undefined;
     case "clipped": return CORNERS_IN_VIEW;
     case "dark": return WHOLE_PAGE_GOOD_LIGHT;
     case "blur": return PHOTO_PROBLEM_TEXT.blurry;
