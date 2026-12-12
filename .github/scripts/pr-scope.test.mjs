@@ -378,3 +378,14 @@ test("production inputs stage a build, including locks, runtime modules, fonts a
   assert.equal(needsStagedBuild("pull_request", []), true);
   assert.equal(needsStagedBuild("push", []), true);
 });
+
+test("attempt and workbook start changes require the disposable SQL checks", () => {
+  for (const file of ["src/lib/assessment-v2-attempt/memory-store.ts", "src/lib/assessment-v2-attempt/claim-store.ts",
+    "src/lib/workbook-v2-publish/workbook-start-memory.ts", "src/lib/workbook-v2-bank/freeze-level.ts",
+    "supabase/migrations/new.sql", "supabase/tests/attempt_transitions.cjs"]) {
+    assert.equal(classifyScope({ eventName: "pull_request", changedFiles: [file] }).runReportCheckout, true, file);
+  }
+  for (const file of ["docs/notes.md", "src/components/title.tsx"]) {
+    assert.equal(classifyScope({ eventName: "pull_request", changedFiles: [file] }).runReportCheckout, false, file);
+  }
+});

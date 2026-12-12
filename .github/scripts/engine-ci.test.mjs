@@ -183,6 +183,7 @@ test("the required test job shell fails when engine is required and does not suc
     ENGINE_RESULT: "success",
     MAYA_RESULT: "skipped",
     ZONES_RESULT: "skipped",
+    RUN_REPORT_CHECKOUT: "false",
     REPORT_CHECKOUT_RESULT: "skipped",
     LINT_RESULT: "success",
     VOICE_RESULT: "skipped",
@@ -274,6 +275,10 @@ test("the required test job shell fails when engine is required and does not suc
 
   for (const bad of ["failure", "cancelled", "skipped"]) {
     assert.notEqual(runGate({ ...full, REPORT_CHECKOUT_RESULT: bad }).status, 0);
+  }
+  assert.equal(runGate({ RUN_REPORT_CHECKOUT: "true", REPORT_CHECKOUT_RESULT: "success" }).status, 0);
+  for (const result of ["skipped", "cancelled", "failure"]) {
+    assert.notEqual(runGate({ RUN_REPORT_CHECKOUT: "true", REPORT_CHECKOUT_RESULT: result }).status, 0);
   }
   assert.notEqual(runGate({ REPORT_CHECKOUT_RESULT: "success" }).status, 0);
   assert.notEqual(runGate({ ...skip, REPORT_CHECKOUT_RESULT: "success" }).status, 0);

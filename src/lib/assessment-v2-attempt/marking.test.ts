@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { QuestionAnswer } from "@/lib/workbook-v2-bank/ladder-reader";
-import { gcd, markAnswerV2 } from "./marking";
+import { markAnswerV2 } from "./marking";
 
 const BIG = BigInt(10) ** BigInt(12);
 const key = (form: QuestionAnswer["form"], boxes: string[], lowestTerms = false): QuestionAnswer => ({ levelId: "l", topicId: "3-1", form, boxes, lowestTerms });
@@ -68,11 +68,37 @@ describe("markAnswerV2: fraction", () => {
     expect(markAnswerV2(given, key("fraction", ["3", "4"])).ok).toBe(false);
   });
 
+  // Independent trial division, including zero. Do not share the production Euclidean algorithm.
+  function simplest(n: number, d: number) {
+    if (d <= 0) return false;
+    for (let factor = 2; factor <= d; factor++) if (n % factor === 0 && d % factor === 0) return false;
+    return true;
+  }
+
+  it("distinguishes equivalent values, incorrect forms, near misses and invalid denominators on every draw", () => {
+    const reduced = fc.tuple(fc.integer({ min: -60, max: 60 }), fc.integer({ min: 1, max: 60 }))
+      .filter(([n, d]) => simplest(n, d));
+    fc.assert(fc.property(reduced, fc.integer({ min: 2, max: 10 }), ([n, d], k) => {
+      for (const lowest of [false, true]) {
+        const expected = key("fraction", [String(n), String(d)], lowest);
+        for (const [top, bottom] of [[n, d], [n * k, d * k], [-n, -d], [-n * k, -d * k], [n * k + 1, d * k]]) {
+          const valueRight = top * d === bottom * n;
+          const formRight = simplest(top, bottom);
+          const normalized = [String(top), String(bottom)];
+          expect(markAnswerV2(normalized.map(s => " " + s + " "), expected)).toEqual({
+            ok: true, valueRight, formRight, right: valueRight && (!lowest || formRight), normalized,
+          });
+        }
+        expect(markAnswerV2([String(n), "0"], expected).ok).toBe(false);
+      }
+    }), { seed: 311, examples: [[[0, 1], 5], [[-3, 4], 2], [[1, 3], 3]] });
+  });
+
   it("is right exactly when the cross products are equal, and in lowest terms only for gcd 1 over a positive bottom (property)", () => {
     fc.assert(fc.property(fc.integer({ min: -500, max: 500 }), fc.integer({ min: -500, max: 500 }).filter((d) => d !== 0), fc.integer({ min: 0, max: 200 }), fc.integer({ min: 1, max: 200 }), (n, d, kn, kd) => {
       const equal = BigInt(n) * BigInt(kd) === BigInt(kn) * BigInt(d);
       expect(markAnswerV2([`${n}`, `${d}`], key("fraction", [`${kn}`, `${kd}`]))).toMatchObject({ ok: true, right: equal });
-      const lowest = d > 0 && gcd(BigInt(n), BigInt(d)) === BigInt(1);
+      const lowest = simplest(n, d);
       expect(markAnswerV2([`${n}`, `${d}`], key("fraction", [`${kn}`, `${kd}`], true))).toMatchObject({ ok: true, right: equal && lowest });
     }));
   });

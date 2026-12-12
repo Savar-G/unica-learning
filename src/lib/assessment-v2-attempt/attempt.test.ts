@@ -171,6 +171,79 @@ function harness({ make }: StoreCase) {
   return { store, attemptRow, attemptCount, setFacts, setResult, own, patches, state, deps, finishTest };
 }
 
+it("converges after a lost write or reply at either side of the last answer and completion", async () => {
+  // Get a real reachable last question once. Every trace starts from the same pinned prefix.
+  const baseline = harness(CASES[0]);
+  const started = await startAnonymousAttempt({ grade: 4, ...baseline.deps() });
+  if (!started.ok) throw new Error(started.message);
+  const { attemptId, token } = started;
+  const empty = (await baseline.store.readAttempt(attemptId))!;
+  await baseline.finishTest(attemptId, token, () => true);
+  const finished = (await baseline.store.readAttempt(attemptId))!;
+  const last = finished.answers.at(-1)!;
+  const boxes = [...(await pinned(baseline.store, attemptId)).answers[last.questionId].boxes];
+  const prefix = finished.answers.slice(0, -1);
+  const now = Date.parse(last.answeredAt);
+  for (const lost of ["before-answer", "after-answer", "before-finish", "after-finish"] as const) {
+    for (const retry of ["repeat", "reload"] as const) {
+      const store = memoryAssessmentV2Store();
+      store.attempts.set(attemptId, { ...empty.attempt, lastAnswerAt: prefix.at(-1)?.answeredAt ?? null,
+        resumeUntil: iso(Date.parse(prefix.at(-1)?.answeredAt ?? empty.attempt.startedAt) + 24 * HOUR) });
+      store.answers.set(attemptId, structuredClone(prefix));
+      const caller = { attemptId, token, bankStore: bank, store, now: () => now };
+      const post = (via: AssessmentV2Store) => submitAttemptAnswer({
+        ...caller, store: via, questionId: last.questionId, boxes, timeMs: last.timeMs,
+      });
+      const fail = (at: string) => { if (at === lost) throw new Error("lost " + at); };
+      await expect(post({
+        ...store,
+        async insertAnswer(...args) {
+          fail("before-answer");
+          const saved = await store.insertAnswer(...args);
+          fail("after-answer");
+          return saved;
+        },
+        async completeAttempt(...args) {
+          fail("before-finish");
+          const saved = await store.completeAttempt(...args);
+          fail("after-finish");
+          return saved;
+        },
+      })).rejects.toThrow("lost " + lost);
+      const durable = (await store.readAttempt(attemptId))!;
+      expect(durable.answers).toEqual(lost === "before-answer" ? prefix : finished.answers);
+      expect(durable.attempt.result).toEqual(lost === "after-finish" ? finished.attempt.result : null);
+      const recovered = retry === "repeat" ? await post(store) : await readAttempt(caller);
+      if (retry === "reload" && lost === "before-answer") {
+        expect(recovered).toMatchObject({ ok: true, view: { status: "in_progress", question: { question: { id: last.questionId } } } });
+        expect(await post(store)).toMatchObject({ ok: true, view: { status: "completed" } });
+      } else {
+        expect(recovered).toMatchObject({ ok: true, view: { status: "completed" } });
+      }
+      const final = await store.readAttempt(attemptId);
+      expect(final?.answers).toEqual(finished.answers);
+      expect(final?.attempt.result).toEqual(finished.attempt.result);
+      expect(await post(store)).toEqual(await readAttempt({ ...caller, now: () => now + 48 * HOUR }));
+      expect(await store.readAttempt(attemptId)).toEqual(final);
+      // A lost completion can be followed by a claim. Replaying the last answer must settle the start
+      // with or without the pinned bank, but must not enqueue completion mail a second time.
+      if (lost === "after-finish" && retry === "repeat") {
+        const row = store.attempts.get(attemptId)!;
+        store.attempts.set(attemptId, { ...row, parentId: "parent", childId: "child", claimedAt: iso(now) });
+        for (const bankStore of [bank, memoryBankStore()]) {
+          const decision = vi.fn(async () => ({ committed: false, outcome: "clear" as const }));
+          const onCompleted = vi.fn();
+          const view = await submitAttemptAnswer({ ...caller, bankStore, questionId: last.questionId, boxes, timeMs: last.timeMs,
+            onCompleted, start: { isRushed: () => false, store: { decision, liveSnapshot: vi.fn(), commit: vi.fn() } } });
+          expect(view).toMatchObject({ ok: true, view: { status: "completed" } });
+          expect(decision).toHaveBeenCalledWith(attemptId);
+          expect(onCompleted).not.toHaveBeenCalled();
+        }
+      }
+    }
+  }
+}, 60_000);
+
 // A freeze is the slow step, so one freeze again of level two serves every store: each has an attempt open across it.
 it("keeps the pinned ladder and rules when a level is frozen again mid-attempt, in every store", async () => {
   const open = await Promise.all(CASES.map(async (storeCase) => {

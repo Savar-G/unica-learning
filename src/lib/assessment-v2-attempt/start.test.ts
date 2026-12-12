@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { PlacementResult } from "@/lib/assessment-v2";
 import { setProductObserver } from "@/lib/product-monitoring";
@@ -101,6 +102,50 @@ describe("a parent's own finished test", () => {
     expect(await db.decision(id)).toEqual({ committed: true, outcome: "written" });
     await read(id, { parentId: PARENT });
     expect(commits).toBe(1);
+  });
+
+  it("replays start decisions across pauses, failures and lost acknowledgements without duplicating a start", async () => {
+    const actions = fc.array(fc.constantFrom("pause", "live", "fail", "lose", "repeat", "reload"), { maxLength: 10 });
+    await fc.assert(fc.asyncProperty(actions, async (steps) => {
+      const childId = "33333333-3333-4333-8333-333333333333";
+      const { id } = seed(PLACED, { parentId: PARENT, childId });
+      const answer = { position: 0, levelId: LEVEL, topicId: "3-7", questionId: "last", boxes: ["2"], right: true,
+        timeMs: 5000, awayCount: 0, awayMs: 0, answeredAt: new Date(T0).toISOString() };
+      attempts.answers.set(id, [answer]);
+      const snapshot = structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>;
+      db = memoryWorkbookStartStore();
+      db.snapshots.set(LEVEL, [snapshot]);
+      db.testFamilies.add(PARENT);
+      let live = false, written = false, writes = 0;
+      const delivered = vi.fn();
+      for (const action of [...steps, "live", "repeat", "reload"]) {
+        if (action === "live" || action === "pause") {
+          const changed = db.setStatus(LEVEL, action === "live" ? "live" : "retired");
+          expect(changed.ok).toBe(action === "live" || !written);
+          if (changed.ok) live = action === "live";
+          continue;
+        }
+        const writer = startStore();
+        const start: AttemptStartDeps = { isRushed: () => false, store: { ...writer, async commit(...args) {
+          if (action === "fail") throw new Error("before commit");
+          const result = await writer.commit(...args);
+          if (result.status === "decided" && result.committed && !result.already) writes++;
+          if (action === "lose") throw new Error("after commit");
+          return result;
+        } } };
+        const caller = { attemptId: id, parentId: PARENT, store: attempts, bankStore: memoryBankStore(),
+          start, now: () => T0, onCompleted: delivered };
+        const sent = delivered.mock.calls.length;
+        const view = action === "repeat" ? await submitAttemptAnswer({ ...caller, ...answer }) : await readAttempt(caller);
+        expect(view).toMatchObject({ ok: true, view: { status: "completed" } });
+        if (action === "repeat") expect(delivered).toHaveBeenCalledTimes(sent);
+        written ||= live && action !== "fail";
+        expect(writes).toBe(Number(written));
+        expect(db.rows).toHaveLength(Number(written));
+        expect(await db.decision(id)).toEqual(written ? { committed: true, outcome: "written" } : null);
+        expect(attempts.answers.get(id)).toEqual([answer]);
+      }
+    }), { seed: 364, numRuns: 24, examples: [[["live", "lose", "repeat"]], [["live", "fail", "reload"]], [["pause", "reload"]]] });
   });
 
   it("waits for an async rushed check, and records the start when it says no", async () => {
