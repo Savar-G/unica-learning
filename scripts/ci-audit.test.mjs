@@ -59,3 +59,11 @@ test('skipped jobs with reversed timestamps neither abort the report nor extend 
   assert.equal(report.feedback[0].p50, 30);
   assert.equal(report.roundedRunnerMinutes, 1);
 });
+
+test('the report preserves the original jobs and steps for other readers', () => {
+  const steps = [...job.steps, { ...step('Optional', 11, 12), conclusion: 'skipped' }];
+  const input = [{ ...job, steps }, { ...job, id: 3, conclusion: 'skipped', steps: [] }];
+  const before = structuredClone(input);
+  summarize([run], new Map([[run.id, input]]));
+  assert.deepEqual(input, before);
+});
