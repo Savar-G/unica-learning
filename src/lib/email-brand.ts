@@ -15,14 +15,15 @@ export interface EmailFooter {
   note?: string;
   unsubscribe?: { url: string; label: string };
   /** Hosted Auth mail has no app-owned Reply-To header. Give the support address instead. */
-  support?: "email";
+  support?: "email" | "none";
   /** The sign-off. Default: the team. */
   signer?: Signer;
 }
 
-export function emailSignatureText(support?: "email", signer: Signer = "team"): string {
+export function emailSignatureText(support?: EmailFooter["support"], signer: Signer = "team"): string {
   const by = signer === "results-founders" ? `Cedric and Savar\nCo-founders, ${BUSINESS_NAME}` : signer === "founders" ? `Savar & Cedric\nCo-founders, ${BUSINESS_NAME}` : `The ${BUSINESS_NAME} team`;
-  return `Thank you,\n${by}\n${support === "email" ? `Questions? Email ${SUPPORT_EMAIL}.` : "Questions? Reply to this email."}`;
+  const line = support === "email" ? `Questions? Email ${SUPPORT_EMAIL}.` : "Questions? Reply to this email.";
+  return support === "none" ? `Thank you,\n${by}` : `Thank you,\n${by}\n${line}`;
 }
 
 export function emailFooterText(f: EmailFooter): string {
@@ -51,11 +52,13 @@ Thank you,<br>${f.signer === "results-founders"
     : f.signer === "founders"
     ? `<strong style="font-weight:600">Savar &amp; Cedric</strong><br><span style="color:${SECONDARY}">Co-founders, ${esc(BUSINESS_NAME)}</span>`
     : `<strong style="font-weight:600">The ${esc(BUSINESS_NAME)} team</strong>`}<br>
-<span style="font-size:14px;color:${SECONDARY}">${support}</span>
+${f.support === "none" ? "" : `<span style="font-size:14px;color:${SECONDARY}">${support}</span>`}
 </td></tr>
 <tr><td style="padding:0 ${inset}px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #e4e4e7;padding:24px 0 0;font-size:13px;line-height:1.65;color:${SECONDARY}">
-${p(`<strong style="font-size:14px;font-weight:600;color:${INK}">${esc(BUSINESS_NAME)}</strong><br>${esc(MAILING_ADDRESS).replace(", Surrey", "<br>Surrey")}<br><a href="https://${WEBSITE}" style="color:${SECONDARY}">${WEBSITE}</a>`)}
+${p(f.support === "none"
+  ? `${esc(BUSINESS_NAME)} · ${esc(MAILING_ADDRESS)} · ${WEBSITE}`
+  : `<strong style="font-size:14px;font-weight:600;color:${INK}">${esc(BUSINESS_NAME)}</strong><br>${esc(MAILING_ADDRESS).replace(", Surrey", "<br>Surrey")}<br><a href="https://${WEBSITE}" style="color:${SECONDARY}">${WEBSITE}</a>`)}
 ${p(esc(f.why))}
 ${f.note ? p(esc(f.note)) : ""}
 ${f.unsubscribe ? p(`<a href="${esc(f.unsubscribe.url)}" style="color:${SECONDARY}">${esc(f.unsubscribe.label)}</a>`) : ""}

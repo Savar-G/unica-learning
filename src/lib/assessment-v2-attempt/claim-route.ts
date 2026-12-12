@@ -12,7 +12,7 @@ export interface ClaimDeps {
   start?: ClaimStartDeps;
   /**
    * After every successful claim (a retry too): the results email (Report v2) and the Workbook 1 preview. `saved`: the
-   * session's address when this claim saved the report now, for the saved report email.
+   * session's address when this claim saved the report now, for verified public results delivery.
    */
   onClaim?: (owner: Parameters<OnCompleted>[0], reportOnly: boolean, saved?: { email: string }) => void;
 }

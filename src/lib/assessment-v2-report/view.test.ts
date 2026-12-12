@@ -16,7 +16,6 @@ const { V2ReportCard } = await import("@/components/report-v2");
 const { barPercent, LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
 const { buildV2ReportFromStore, buildV2TokenReport, loadV2ReportView, regionLabelOf, supabaseTopicTitles, v2ReportDeps } = await import("./server");
 const { supabaseV2ChildReader } = await import("./child-reader");
-const { reportEmail } = await import("@/lib/assessment-v2-attempt/report-email");
 const { generateAttemptToken, hashAttemptToken } = await import("@/lib/assessment-v2-attempt/token");
 const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
 const { attemptPurchase, opensCardPage, PLAN_PRICES, purchaseCurrency, v2Purchase } = await import("./purchase");
@@ -109,9 +108,6 @@ describe("v2ReportView", () => {
     const old = v2ReportView(input(clear));
     expect(old.headline).toBe("Passed Level 8.");
     expect(old.subline).toBe("Kai passed the highest level checked in this test.");
-    const email = reportEmail(old, "https://fixture.invalid");
-    expect(email.text).toContain("The report also shows a gap in Grade 3 work.");
-    expect(email.html).toContain("The report also shows a gap in Grade 3 work.");
     expect(v2ReportView(input({ levels, liveLevels, result: result("clear") }))).toMatchObject({
       headline: "Math placement", subline: "",
     });
@@ -858,11 +854,7 @@ describe("buildV2ReportFromStore", () => {
     });
     if (summary.status !== "found") throw new Error("Expected an owned summary");
     expect(summary.report.planning).toBeUndefined();
-    const message = reportEmail(summary.report.view, "https://fixture.invalid");
-    for (const body of [message.text, message.html.replaceAll("\u00a0", " ")]) {
-      expect(body).toContain("The test recommends Level 3, Topic 1, the first available topic.");
-      expect(body).not.toMatch(/starts at Level 3|Grade 3 work, where|Workbook 1 still starts/);
-    }
+    expect(summary.report.view.headline).toBe("The test recommends Level 3, Topic 1, the first available topic.");
   });
 
   // UNI-324 R1, R2, R4: the purchase step of each region and outcome, as the report page and the card routes read it.

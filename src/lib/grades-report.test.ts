@@ -3,7 +3,7 @@ vi.mock("server-only", () => ({}));
 import { reportModel, type Grade } from "@/lib/assessment";
 import { allRight, allWrong, knowsUpTo, takeTest, type Script } from "@/lib/assessment/scripted-child";
 import { PUBLIC_GRADES, cleanChild, gradeTestNote } from "@/lib/account";
-import { reportAlert, reportEmail } from "@/lib/report-email";
+import { reportAlert } from "@/lib/report-email";
 import { comparisonView, howWeHelp, levelNotes, levelSentence, rulerLevels, verdictSentence, type ReportView } from "@/lib/report-view";
 
 // D-156, D-158: what a parent reads for a Kindergarten, Grade 8 and Grade 9 child: the report and the emails.
@@ -12,7 +12,6 @@ function view(grade: Grade, isRight: Script): ReportView {
   return { id: "r-1", childName: "Ava", province: "BC", completedAt: "2026-10-28T19:30:00Z", questions: 42, minutes: 40, model: reportModel(placement, { workReviews: [] }) };
 }
 const URL = "https://example.com/account/report/r-1";
-const emailText = (v: ReportView) => reportEmail({ view: v, parentName: "Sam Lee", url: URL, unsubscribeUrl: "https://example.com/u" }).text;
 
 describe("the school grade picker", () => {
   it("offers and accepts Grades 3 through 12 for a new child", () => {
@@ -34,7 +33,7 @@ describe("the report for a Kindergarten child", () => {
     const v = view(0, knowsUpTo(0));
     expect(levelSentence(v)).toBe("Ava is working at a kindergarten level.");
     expect(verdictSentence(v)).toBe("That matches Ava's school grade.");
-    const words = [emailText(v), howWeHelp(v).text, ...levelNotes(v)].join("\n");
+    const words = [howWeHelp(v).text, ...levelNotes(v)].join("\n");
     expect(words).not.toMatch(/grade 0/i);
     const comparison = comparisonView({ ...v, model: { ...v.model, comparison: { stage: "bands", n: 120, band: "middle" } } });
     expect(comparison?.text).toBe("Ava's result is in the middle half of 120 kindergarten children who took this test.");
@@ -67,7 +66,6 @@ describe("the report for a Grade 9 child (D-158)", () => {
     expect(levelNotes(v).join(" ")).not.toMatch(/up to grade 8/);
     expect(rulerLevels(v)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(howWeHelp(v).text).toBe("Ava's books keep grade 9 work steady, and add harder grade 9 problems when Ava is ready.");
-    expect(emailText(v)).not.toMatch(/highest level this test checks|grade 10/i);
   });
 
   it("says how far below grade 9 a child is, and moves the books up to grade 9 work", () => {

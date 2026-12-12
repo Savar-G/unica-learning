@@ -15,7 +15,6 @@ import { workbookStartStore } from "@/lib/workbook-v2-publish/make-book-server";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import type { ClaimDeps, ClaimSession } from "./claim-route";
 import { supabaseClaimV2Store, type FinishReportFamily } from "./claim-store";
-import { sendSavedReportEmail } from "./report-send-server";
 import type { ParentStartV2Deps } from "./parent-start";
 import type { ReportAccount } from "./test-client";
 import { supabaseParentStartV2Store } from "./parent-start-store";
@@ -111,9 +110,8 @@ function finishReportFamily(db: NonNullable<ReturnType<typeof adminClient>>): Fi
 }
 
 /**
- * The claim deps, or null when the secret key is not set. After the response, in order: the Report v2 results email,
- * then the saved report email, then the Workbook 1 preview. Both emails hold the attempt's one report email lease
- * (results_email_*), so a parent gets at most one of them and the results email recovery never sends a second.
+ * The claim deps, or null when the secret key is not set. After the response, send the results email
+ * under the attempt's existing lease and then queue the Workbook 1 preview.
  */
 export function claimV2ServerDeps(origin: string): ClaimDeps | null {
   const db = adminClient();
@@ -128,10 +126,8 @@ export function claimV2ServerDeps(origin: string): ClaimDeps | null {
       if (!reportV2 && !saved) return;
       after(async () => {
         try {
-          if (reportV2) await sendV2ResultsEmail(db, owner);
-          if (saved) await sendSavedReportEmail(db, owner, saved, origin);
+          await sendV2ResultsEmail(db, owner, saved ? { verifiedClaim: { email: saved.email, origin } } : undefined);
         } finally {
-          // Both jobs can plan Workbook 1. Let the preview reuse the email's saved plan.
           if (reportV2 && !reportOnly) await queueWorkbookPreview(owner.parentId, owner.attemptId);
         }
       });
