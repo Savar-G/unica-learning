@@ -1,4 +1,5 @@
 import type { ApprovedQuestion, CompiledComposition } from "./approved-composition";
+import type { EarlierSheetRepeat } from "../workbook-v2/checks/earlier-sheet-repeats";
 import type { Side } from "../workbook-v2/contract";
 import type { DayPlan, Volume } from "../workbook-v2/assemble/physical-schedule";
 // The seams of the v2 book job (UNI-141, docs/workbook-v2-engine.md "Publishing"): the store of allocations and books, and
@@ -84,6 +85,7 @@ export interface ApprovalBinding {
   digest: string;
   issue: { id: string; authorizedBy: string };
   composition?: CompiledComposition;
+  repeatApproval?: { digest: string; occurrences: readonly EarlierSheetRepeat[] };
 }
 
 /** What an allocation saves before the build, so that a retry builds the same book. */

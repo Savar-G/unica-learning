@@ -1,4 +1,4 @@
-import { pick } from "../hash";
+import { canonicalJson, pick } from "../hash";
 import { questionKey } from "../shapes/shape";
 import type { AskedRow, Question, Row, SeenBefore } from "./row-questions";
 import { ageOf, compareRank } from "./book-history";
@@ -37,7 +37,20 @@ function optionsOf(rows: readonly Row[], seen: SeenBefore) {
       const first = questionKey(row.shape, row.shape.generate(row.limits, row.seedOf(0, 0)).question);
       const options = rotate(row.list, pick(row.seedOf(0, 1), row.list.length));
       options.sort((a, b) => Number(b.key === first) - Number(a.key === first));
-      mixed.push({ row, facts: demand(row, options.map(fact)) });
+      const facts = options.map(fact);
+      if (!row.fixed) {
+        mixed.push({ row, facts: demand(row, facts) });
+        continue;
+      }
+      const fixed = new Set([...row.fixed.values()].map(canonicalJson));
+      const kept = facts.filter(({ question }) => fixed.has(canonicalJson(question.question)));
+      if (kept.length !== row.fixed.size || kept.length > row.items) throw new Error(`the row "${row.id}" cannot hold its fixed questions`);
+      for (const one of kept) mixed.push({ row, facts: { ...demand(row, [one]), count: 1 } });
+      const remaining = row.items - kept.length;
+      if (remaining > 0) {
+        const available = facts.filter(({ question }) => !fixed.has(canonicalJson(question.question)));
+        mixed.push({ row, facts: { ...demand(row, available), count: remaining } });
+      }
       continue;
     }
     const last = seen.lastOfRow.get(row.id)?.join("\n");
@@ -220,10 +233,11 @@ function selectGroup(rows: readonly Row[], seen: SeenBefore, work: SelectionWork
   search(0, [EMPTY, EMPTY], ZERO);
   const result = best!;
   const questions = (facts: Fact[]) => facts.map((f) => f.question);
-  return new Map([
-    ...ordered.map(({ row }, i) => [row, questions(result.runs[i].facts)] as const),
-    ...mixed.map(({ row }, i) => [row, questions(result.mixed[i])] as const),
-  ]);
+  const selected: Choice = new Map(ordered.map(({ row }, i) => [row, questions(result.runs[i].facts)]));
+  for (const [i, { row }] of mixed.entries()) {
+    selected.set(row, [...(selected.get(row) ?? []), ...questions(result.mixed[i])]);
+  }
+  return selected;
 }
 
 export function selectRuns(rows: readonly Row[], seen: SeenBefore, work: SelectionWork = { states: 0 }): Choice {

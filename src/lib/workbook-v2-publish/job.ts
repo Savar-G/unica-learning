@@ -19,7 +19,7 @@ import { APPROVAL_MISMATCH, FIRST_BOOK_ONLY, hasIssuanceFields, readApprovedBook
 import { allocationOf, bookInput, familyPackProblem, pagesPerDayOf, reasonsOf, requestProblem } from "./input";
 import { planPace, preparePace, reservedPace, savedRequest, secondPaceVolume, type PaceIntent } from "./pace-plan";
 import { historyScope, STALE_HISTORY, type IssuedHistory } from "./printed-history";
-import { readSavedInput } from "./replay";
+import { checksOf, readSavedInput } from "./replay";
 import type { AllocateResult, Allocation, ApprovalBinding, PacedPublishRequest, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface JobDeps {
@@ -442,7 +442,7 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
 
   const buildStart = deps.clock();
   // A published book is a whole book: its page count, order and days are checked at the pages a day of its allocation.
-  const built = await buildBook(saved, await deps.renderer(), checks);
+  const built = await buildBook(saved, await deps.renderer(), checksOf(saved, checks));
   if (built.status === "failed") return { status: "failed", problems: built.problems };
   if (built.record.inputHash !== pinned.inputHash) return { status: "failed", problems: ["the built book is not the book of its allocation"] };
   const build = deps.clock() - buildStart;

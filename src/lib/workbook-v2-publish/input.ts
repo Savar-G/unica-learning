@@ -7,7 +7,9 @@ import { DEFAULT_ITEMS_PER_BOOK, MOST_PAGES_A_DAY, WORKBOOK_1_PACES } from "@/li
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { isUuid } from "@/lib/workbook-content";
 import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, sheetsOfDay, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
-import { formatFinding } from "@/lib/workbook-v2/checks/findings";
+import { formatFinding, itemPlaces } from "@/lib/workbook-v2/checks/findings";
+import { rowMembership } from "@/lib/workbook-v2/checks/membership";
+import { repeatFindings } from "@/lib/workbook-v2/checks/repeat-rule";
 import { planBook, wholeBook, wholeBookFindings, type BookCheckOptions } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
@@ -192,6 +194,12 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   // A published book is a whole book: one that breaks its page count, order or days is refused before it is allocated.
   const whole = wholeBookFindings(plan, pagesPerDay, request.volume);
   if (whole.length > 0) return { ok: false, problems: [...new Set(whole.map(formatFinding))] };
+  if (approval?.repeatApproval) {
+    const repeats = repeatFindings({
+      ...plan.source, items: plan.items, earlierSheetRepeats: approval.repeatApproval.occurrences,
+    }, itemPlaces(plan.pages, plan.items), rowMembership());
+    if (repeats.length > 0) return { ok: false, problems: [...new Set(repeats.map(formatFinding))] };
+  }
   const saved: SavedInput = {
     format: 1, snapshot: request.snapshot, book, checks: wholeBook(pagesPerDay, request.volume),
     ...(approval && { approval }),
