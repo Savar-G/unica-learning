@@ -412,25 +412,37 @@ function writeRunState(ctx: RunContext, metaA: ReaderMeta, metaB: ReaderMeta): v
   );
 }
 
-// A limited run still compares all retained pages. Never report an old machine reading under new settings.
-function checkRetainedReadings(ctx: RunContext, skipped: ScannedPhoto[]): void {
-  if (!skipped.length) return;
+// Only selected, ready photos can refresh. With no readable input, pruning keeps every old page.
+function checkRetainedReadings(ctx: RunContext, scanned: ScannedPhoto[], selectedCount: number): Set<string> {
+  const present = new Set<string>();
+  const skipped = new Map<string, "too_small" | "limited">();
+  for (const [i, photo] of scanned.entries()) {
+    if (photo.kind === "unreadable" || photo.kind === "duplicate") continue;
+    present.add(photo.sha256);
+    if (photo.kind === "too_small") skipped.set(photo.sha256, "too_small");
+    else if (i >= selectedCount) skipped.set(photo.sha256, "limited");
+  }
+  if (present.size && !skipped.size) return present;
   const kept = keptCheckedRefs(ctx.finalDir, ctx.checked);
-  const remaining = new Set(skipped.flatMap(p => p.kind === "ready" ? [p.sha256] : []));
   function check(entries: PhotoRunEntry[], family: ReaderFamily, model?: string) {
     for (const entry of entries) {
       const sha = entry.photo_sha256;
-      if (!sha || !remaining.has(sha) || entry.status !== "ok") continue;
+      if (!sha || entry.status !== "ok" || (present.size && !skipped.has(sha))) continue;
       if (checkedRefsForPhoto(ctx.finalDir, ctx.checked, sha).length) continue;
       const refs = refsForDigest(sha, ctx.manifest, ctx.entriesA, ctx.entriesB);
       if (refs.some(ref => kept.has(ref) && !ctx.checked.digests.pages.has(ref))) continue;
       if (entry.reading_sha256 !== readingDigest(sha, ctx.opts.source, family, model)) {
+        if (!present.size) throw new Error("Saved readings need a refresh. Check the photos folder and restore the original photos.");
+        if (skipped.get(sha) === "too_small") {
+          throw new Error("A small photo needs a new reading. Run with --allow-small and without --limit to refresh it.");
+        }
         throw new Error("A page outside --limit needs a new reading. Run without --limit to refresh the affected pages.");
       }
     }
   }
   check(ctx.entriesA, ctx.readerA, ctx.opts.modelA);
   check(ctx.entriesB, ctx.readerB, ctx.opts.modelB);
+  return present;
 }
 
 export async function extractFolder(opts: ExtractFolderOptions): Promise<ExtractFolderResult> {
@@ -492,14 +504,13 @@ export async function extractFolder(opts: ExtractFolderOptions): Promise<Extract
     repoRoot,
   });
 
-  checkRetainedReadings(ctx, scanned.slice(selectedCount));
+  const presentDigests = checkRetainedReadings(ctx, scanned, selectedCount);
   const metaA: ReaderMeta = { family: readerA, model: opts.modelA ?? "default" };
   const metaB: ReaderMeta = { family: readerB, model: opts.modelB ?? "default" };
   writeSafeOutputFile(join(slotDirA, "reader.json"), `${JSON.stringify(metaA, null, 2)}\n`, repoRoot);
   writeSafeOutputFile(join(slotDirB, "reader.json"), `${JSON.stringify(metaB, null, 2)}\n`, repoRoot);
 
   // An empty or unreadable photos folder (a wrong --photos path) never deletes earlier work.
-  const presentDigests = new Set(scanned.flatMap((p) => ("sha256" in p ? [p.sha256] : [])));
   let removedPhotos: RemovedPhotoReport[] = [];
   if (presentDigests.size > 0) {
     ctx.checked = loadCheckedPages(finalDir);

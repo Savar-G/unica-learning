@@ -444,6 +444,51 @@ describe("extractFolder (reference:extract)", () => {
     expect(calls).toBe(2);
   });
 
+  it.each([
+    ["small photo outside the limit", 1, /--allow-small.*without --limit/],
+    ["small photo in a full run", undefined, /--allow-small/],
+    ["empty input folder", undefined, /photos folder/],
+  ] as const)("does not relabel stale readings (%s)", async (scenario, limit, message) => {
+    const repoRoot = mkdtempSync(join(tmpdir(), "ref-retain-repo-"));
+    const photosDir = mkdtempSync(join(tmpdir(), "ref-retain-in-"));
+    const outDir = mkdtempSync(join(tmpdir(), "ref-retain-out-"));
+    tempDirs.push(repoRoot, photosDir, outDir);
+    const normal = join(photosDir, "01.jpg"), small = join(photosDir, "02.jpg");
+    writeFileSync(normal, await makePhotoBytes(1600, 1200, 41));
+    writeFileSync(small, await makePhotoBytes(600, 400, 42));
+    const calls: string[] = [];
+    const runCli: RunCli = async (cmd, _args, opts) => {
+      calls.push(cmd);
+      const { width } = await sharp(join(opts.cwd, "page.jpg")).metadata();
+      return { code: 0, stdout: JSON.stringify(makeReaderPayload(width === 600 ? "4a" : "3a")), stderr: "" };
+    };
+    const opts = { photosDir, outDir, repoRoot, source: "sample", runCli };
+    expect((await extractFolder({ ...opts, allowSmall: true })).counts.double_read).toBe(2);
+    const files = ["reader-b/reader.json", "reader-b/run.json", "final/report.json", "final/sample-M-4a.json"];
+    const saved = () => files.map(file => readFileSync(join(outDir, file), "utf8"));
+    const before = saved();
+    if (scenario === "empty input folder") {
+      rmSync(normal);
+      rmSync(small);
+    }
+    calls.length = 0;
+    const changed = { ...opts, modelB: "claude-new" };
+    await expect(extractFolder({ ...changed, limit })).rejects.toThrow(message);
+    expect(calls).toEqual([]);
+    expect(saved()).toEqual(before);
+    if (scenario === "empty input folder") return;
+    expect((await extractFolder({ ...changed, allowSmall: true })).counts.double_read).toBe(2);
+    expect(calls).toEqual(["claude", "claude"]);
+    calls.length = 0;
+    expect((await extractFolder({ ...changed, limit })).exitCode).toBe(0);
+    expect(calls).toEqual([]);
+    checkAndMarkPage({ workDir: outDir, page: "sample:M:4a", repoRoot, photoCompared: true });
+    const checked = readFileSync(join(outDir, "final/sample-M-4a.json"));
+    expect((await extractFolder({ ...changed, limit, modelA: "gpt-new" })).exitCode).toBe(0);
+    expect(calls).toEqual(["codex"]);
+    expect(readFileSync(join(outDir, "final/sample-M-4a.json"))).toEqual(checked);
+  });
+
   it("refuses same reader families, mismatched model families, and invalid --source", async () => {
     const repo = mkdtempSync(join(tmpdir(), "ref-ext-err-repo-"));
     const photosDir = mkdtempSync(join(tmpdir(), "ref-ext-err-in-"));
