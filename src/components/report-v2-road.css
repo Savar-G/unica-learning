@@ -112,11 +112,15 @@
 }
 .report-v2-road-continuation[data-level="8"] {
   --road-muted-dash: var(--road-continuation-dash);
+  --road-muted-fade: linear-gradient(90deg, #ebe9e4, rgba(235, 233, 228, 0));
   --road-muted-opacity: .85;
+}
+.report-v2-road-continuation[data-relation="ahead"][data-level="8"] .report-v2-road-grade strong:only-child {
+  font-weight: 500;
 }
 .report-v2-road-continuation[data-relation="ahead"]:is([data-level="7"], [data-level="8"]):not(:has(.report-v2-road-grade span)) .report-v2-road-dashes {
   background: repeating-linear-gradient(90deg, var(--road-muted-dash, var(--report-line)) 0 6px, transparent 6px 11px) center / 100% 4px no-repeat,
-    linear-gradient(90deg, #f2f0eb, transparent);
+    var(--road-muted-fade, linear-gradient(90deg, #f2f0eb, transparent));
   opacity: var(--road-muted-opacity, 1);
 }
 .report-v2-road .report-v2-road-after {
