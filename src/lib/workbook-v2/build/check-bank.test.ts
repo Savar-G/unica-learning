@@ -225,6 +225,22 @@ describe("the texts of a row", () => {
     expect([...texts]).toEqual(expect.arrayContaining(["000", "444", "999"]));
   });
 
+  it("measures the legal quotient digits without copying a wider fragment's digit bound", async () => {
+    const limits = { dividend: { min: 31, max: 39 }, divisor: { min: 9, max: 9 }, remainder: "any" };
+    const snapshot = rowOf("facts-2x10", "div.check", limits);
+    const { report, texts } = await measured(snapshot);
+    expect(report.problems).toEqual([]);
+    expect(texts.has("3")).toBe(true);
+    expect(texts.has("4")).toBe(true);
+    expect(texts.has("999")).toBe(false);
+
+    const overflow = fakeRenderer({ report: ({ texts }) => {
+      for (const text of texts) if (text.text === "4") text.natural.w = 90;
+    } });
+    const checked = await checkBank(snapshot, overflow, { ...FEW, seeds: 1 });
+    expect(checked.problems.some((problem) => problem.includes('the text "4"') && problem.includes("90 points wide"))).toBe(true);
+  });
+
   it("that do not fit name every row that prints them", async () => {
     const renderer = fakeRenderer({ report: ({ texts }) => { for (const t of texts) if (t.text === "3") t.natural.w = 30; } });
     const limits = { tables: [3], second: { min: 0, max: 1 }, result: { min: 0, max: 9 }, order: "up" };
