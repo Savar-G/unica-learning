@@ -23,7 +23,7 @@ import { flagsFor, type HelpAnswer } from "./flags";
 import { leftOutOfScore, paceOf, takeYourTime } from "./rushing";
 import { rngFor } from "./rng";
 import { fillTemplate, levelFor, sameQuestion, scoredAgainst } from "./question-template";
-export { fillTemplate, levelFor, sameQuestion, scoredAgainst } from "./question-template";
+export { fillTemplate, fromRemovedRound, levelFor, sameQuestion, scoredAgainst } from "./question-template";
 import type {
   AdaptiveTest,
   Answer,
@@ -348,14 +348,6 @@ export const allAnswered = (session: Session): boolean => session.adaptive ? ada
  * question of the blocks drawn so far answered is not enough: the next block is drawn when that block locks.
  */
 export const adaptiveAnsweredAll = (adaptive: AdaptiveTest, answered: number): boolean => adaptive.complete && answered >= adaptiveQuestions(adaptive).length;
-
-/**
- * D-145: the optional extra round (#190, D-116) is removed, and migration drop_extra_round_data deleted its answers,
- * serves and stored parts. Its question ids were x-0, x-1 and so on (the main test's are s1-, up-, stay- and down-).
- * One stored learner profile still names such questions (probed 2026-11-11), so the reads of stored learner profiles
- * leave them out with this rule.
- */
-export const fromRemovedRound = (questionId: string): boolean => questionId.startsWith("x-");
 
 const MINUS = /[−–]/g;
 // Commas only as thousands separators: "1,200" is 1200, "1,2,0,0" is not a number.

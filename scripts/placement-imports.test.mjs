@@ -38,3 +38,17 @@ test("the v2 engine cannot reach legacy assessment through directory or emitted 
     assert.equal(problem?.rule, "placement-boundary", file);
   }
 });
+
+test("reading completed profiles must not load the assessment session or question selector", () => {
+  for (const entry of ["profile", "anonymous-copy"]) {
+    for (const target of ["adaptive", "session"]) {
+      const [problem] = check({
+        [`src/lib/assessment/${entry}.ts`]: 'import "./helper";',
+        "src/lib/assessment/helper.ts": `export * from "./${target}";`,
+        [`src/lib/assessment/${target}.ts`]: "",
+      });
+      assert.equal(problem?.rule, "assessment-read-boundary");
+      assert.ok(problem.message.includes(entry + ".ts") && problem.message.includes(target + ".ts"));
+    }
+  }
+});

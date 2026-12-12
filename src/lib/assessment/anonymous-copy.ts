@@ -10,7 +10,7 @@
 import { UNKNOWN_RESPONSE } from "./constants";
 import { BANKS } from "./bank";
 import { isGrade } from "./grades";
-import { fromRemovedRound } from "./session";
+import { fromRemovedRound } from "./question-template";
 import { INTERESTS, LEARNING_GOALS, LEARNING_STYLES, MATH_FEELINGS, WEEKLY_TIMES } from "@/lib/learning-style";
 import type { Placement, Province, Route } from "./types";
 

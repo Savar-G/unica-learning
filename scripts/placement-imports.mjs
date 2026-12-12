@@ -49,6 +49,10 @@ export function checkPlacementImports(root, files, read = file => readFileSync(j
     if (cycle) violations.push({ rule: "runtime-cycle", file: entry,
       message: cycle.join(" -> ") + ". Import shared values from " + leaf + "." });
   }
+  const readers = [v1 + "profile.ts", v1 + "anonymous-copy.ts"].filter(file => known.has(file));
+  const session = shortest(readers, edges, (_, to) => to === v1 + "session.ts" || to === v1 + "adaptive.ts");
+  if (session) violations.push({ rule: "assessment-read-boundary", file: session[0],
+    message: session.join(" -> ") + ". Import question helpers from assessment/question-template." });
   // Only the pure placement engine is isolated here. Attempt routing still supports open v1 sessions.
   // The two existing facts helpers are the only approved entry points into v1.
   const outsideV1 = file => file.startsWith(v1) ? [] : edges(file);

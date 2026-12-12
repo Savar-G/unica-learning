@@ -36,3 +36,11 @@ export function fillTemplate(template: Template, seed: number, province: Provinc
 /** Two questions with this key look the same to the child. */
 // A drawn figure (#79) is part of the question: two bar graphs with the same words are different questions.
 export const sameQuestion = (q: Question) => `${q.prompt}|${[...(q.choices ?? [])].sort().join("|")}|${q.figure ? JSON.stringify(q.figure) : ""}`;
+
+/**
+ * D-145: the optional extra round (#190, D-116) is removed, and migration drop_extra_round_data deleted its answers,
+ * serves and stored parts. Its question ids were x-0, x-1 and so on (the main test's are s1-, up-, stay- and down-).
+ * One stored learner profile still names such questions (probed 2026-11-11), so the reads of stored learner profiles
+ * leave them out with this rule.
+ */
+export const fromRemovedRound = (questionId: string): boolean => questionId.startsWith("x-");
