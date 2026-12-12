@@ -827,7 +827,9 @@ describe("a v2 attempt id", () => {
     it("defers on claim and gated report load, then admits one preview after the parent sees the result", async () => {
       await claimReport();
       expect(claimAttemptV2).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parentId: flowParent, attemptId: ID, emailVerified: true }));
-      expect(sendV2ResultsEmail).toHaveBeenCalledExactlyOnceWith(flowDb, { attemptId: ID, parentId: flowParent, childId: CHILD });
+      expect(sendV2ResultsEmail).toHaveBeenCalledExactlyOnceWith(flowDb, { attemptId: ID, parentId: flowParent, childId: CHILD }, {
+        verifiedClaim: { email: "fixture@example.test", origin: "https://fixture.invalid" },
+      });
       const gated = await loadReport();
       expect(gated).toContain("See this result anyway");
       expect(gated).not.toContain('id="rpt-next"');

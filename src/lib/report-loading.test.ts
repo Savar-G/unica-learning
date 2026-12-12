@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ReportCard } from "@/components/report";
-import { reportAlert, reportEmail } from "@/lib/report-email";
+import { reportAlert } from "@/lib/report-email";
 import { BANKS, BC_SKILL_MAP, createSession, learnerProfile, reportModel, storedProfile, storedTest, type LearnerProfile, type ProfileAi, type ShownWork } from "@/lib/assessment";
 import { knowsUpTo, takeTest } from "@/lib/assessment/scripted-child";
 import { loadReportInputs, loadReportView, type ComparisonRead } from "@/lib/report-loading";
@@ -96,22 +96,15 @@ describe("the report view (#161)", () => {
     const loaded = await loadReportView(memoryReportReaders(fixture).parent("parent-1"), "report-1");
     const view = loaded!.view;
     const note = "Workbook starting point: Level 2, topic 1.";
-    const reason = "Level 2 builds the adding and subtracting that Level 3 depends on.";
     const headline = "Asha has mastered Grade 3 work, which matches their school grade.";
     const url = "https://example.test/report";
     const parent = { name: "Sample Parent", email: "parent@example.test" };
 
     expect(view.model.level.working).toBe(3);
     const page = renderToStaticMarkup(createElement(ReportCard, { view, readOnly: true }));
-    const email = reportEmail({ view, parentName: parent.name, url, unsubscribeUrl: "https://example.test/unsubscribe" });
-    for (const html of [page, email.html]) {
-      expect(html).toContain(headline);
-      expect(html).toMatch(/Workbook starting point: Level 2, topic 1\.<\/p>\s*<p[^>]*>Level 2 builds the adding and subtracting that Level 3 depends on\./);
-    }
-    expect(email.text).toContain(`${note}\n${reason}`);
-    for (const surface of [page, email.html, email.text]) {
-      expect(surface).toMatch(/How sure:(?:<[^>]*>|\s)*Early sign/);
-    }
+    expect(page).toContain(headline);
+    expect(page).toMatch(/Workbook starting point: Level 2, topic 1\.<\/p>\s*<p[^>]*>Level 2 builds the adding and subtracting that Level 3 depends on\./);
+    expect(page).toMatch(/How sure:(?:<[^>]*>|\s)*Early sign/);
     expect(reportAlert({ view, parent, url, flags: [], parentEmail: { sent: true } }).text).toContain(note);
   });
 
@@ -147,13 +140,12 @@ describe("the report view (#161)", () => {
 });
 
 describe("a stored report reads with the rules of today (#242)", () => {
-  /** The report page, and the email in text and HTML, of one stored report model, read through the loader. */
+  /** The report page of one stored report model, read through the loader. */
   async function shown(stored: typeof model) {
     const t = tables();
     const readers = memoryReportReaders({ ...t, reports: t.reports?.map((r) => ({ ...r, model: stored })) });
     const { view } = (await loadReportView(readers.parent("parent-1"), "report-1"))!;
-    const email = reportEmail({ view, parentName: "Priya Shah", url: "https://unicalearning.com/account/report/report-1", unsubscribeUrl: "https://unicalearning.com/unsubscribe" });
-    return { view, places: [renderToStaticMarkup(createElement(ReportCard, { view, readOnly: true })), email.text, email.html] };
+    return { view, places: [renderToStaticMarkup(createElement(ReportCard, { view, readOnly: true }))] };
   }
 
   it("shows a report stored with the removed extra round (#190, D-145) without any word about it", async () => {
@@ -291,8 +283,7 @@ describe("the parent's part of the learner profile on the report view (#198)", (
     expect(view.findings).not.toHaveProperty("wordsOrNumbers");
     expect(JSON.stringify(view)).not.toContain(skill.text);
     const page = renderToStaticMarkup(createElement(ReportCard, { view, readOnly: true }));
-    const email = reportEmail({ view, parentName: "Priya Shah", url: "https://unicalearning.com/account/report/report-1", unsubscribeUrl: "https://unicalearning.com/unsubscribe" });
-    for (const place of [page, email.text, email.html]) {
+    for (const place of [page]) {
       expect(place).toMatch(/Gaps to fix|Next to learn/);
       expect(place).not.toContain("Word problems");
       expect(place).not.toContain("1 of 3");

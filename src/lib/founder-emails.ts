@@ -2,7 +2,7 @@
 // with the laptop sign-in link) and the waitlist. The card-saved welcome is the workbook welcome (workbook-email.ts).
 // Pure: the callers send them with `sender: { to: "parent", from: "founders" }`. Each goes once by its own guard: the
 // family is created once, a child joins the waitlist once.
-import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
+import { emailDocument, emailFooterText, emailSignatureText, type EmailFooter } from "@/lib/email-brand";
 
 /** The founders' one line on why they built Unica Learning, from the home page's "Our promise". */
 export const FOUNDERS_WHY = "We both grew up on workbooks and tutored other kids, so we built the middle ground: personal, on paper, and affordable.";
@@ -23,8 +23,9 @@ export interface FounderEmail {
   html: string;
 }
 
-function build({ subject, preview, parentName, blocks, why }: { subject: string; preview: string; parentName: string | null; blocks: Block[]; why: string }): FounderEmail {
-  const footer = { why, signer: "founders" as const };
+function build({ subject, preview, parentName, blocks, footer }: {
+  subject: string; preview: string; parentName: string | null; blocks: Block[]; footer: EmailFooter;
+}): FounderEmail {
   const greeting = parentName === null ? "Hi," : `Hi ${firstName(parentName)},`;
   const textBlock = (b: Block) => {
     if ("p" in b) return b.p;
@@ -40,7 +41,7 @@ function build({ subject, preview, parentName, blocks, why }: { subject: string;
     const items = b.list.map((i) => `<li style="margin:0 0 8px">${i.lead ? `<strong style="font-weight:600">${esc(i.lead)}</strong> ` : ""}${esc(i.text)}</li>`).join("");
     return `<${tag} style="margin:0 0 14px;padding-left:22px">${items}</${tag}>`;
   };
-  const text = [greeting, ...blocks.map(textBlock), emailSignatureText(undefined, "founders"), emailFooterText(footer)].join("\n\n");
+  const text = [greeting, ...blocks.map(textBlock), emailSignatureText(footer.support, footer.signer), emailFooterText(footer)].join("\n\n");
   const html = emailDocument({
     title: subject,
     preview,
@@ -56,7 +57,7 @@ export function welcomeEmail({ parentName, childName, url }: { parentName: strin
     subject: "Welcome to Unica Learning",
     preview: `What happens next with ${childName}'s free math test.`,
     parentName,
-    why: "You get this email because you made an account for the free math assessment.",
+    footer: { why: "You get this email because you made an account for the free math assessment.", signer: "founders" },
     blocks: [
       { p: `Thanks for signing up. We're Savar and Cedric, the founders of Unica Learning. ${FOUNDERS_WHY}` },
       { p: "Here's what happens next:" },
@@ -81,7 +82,7 @@ export function phoneWelcomeEmail({ parentName, childName, url }: { parentName: 
     subject: "Welcome to Unica Learning: open this on a laptop or tablet",
     preview: `${childName}'s free math test starts on the laptop or tablet ${childName} will use.`,
     parentName,
-    why: "You get this email because you made an account for the free math assessment.",
+    footer: { why: "You get this email because you made an account for the free math assessment.", signer: "founders" },
     blocks: [
       { p: `Thanks for signing up. We're Savar and Cedric, the founders of Unica Learning. ${FOUNDERS_WHY}` },
       { p: `Open this email on the laptop or tablet ${childName} will use. The button signs you in and opens ${childName}'s start screen.` },
@@ -99,22 +100,33 @@ export function phoneWelcomeEmail({ parentName, childName, url }: { parentName: 
   });
 }
 
-/** A child outside BC joined the waitlist from the report. `curriculum`: the province's name, or null for "other". */
-export function waitlistEmail({ parentName, childName, curriculum, reportUrl, bookingUrl }: { parentName: string | null; childName: string; curriculum: string | null; reportUrl: string; bookingUrl: string | null }): FounderEmail {
+/** A result or waitlist email has one action and the short founders' sign-off. */
+export function parentReportEmail({ subject, preview, parentName, message, label, reportUrl, why }: {
+  subject: string; preview: string; parentName: string | null; message: string; label: string; reportUrl: string; why: string;
+}): FounderEmail {
   return build({
-    subject: curriculum ? `You're on the list for ${curriculum} workbooks` : "You're on the workbook waitlist",
-    preview: "We'll email you as soon as they're ready.",
-    parentName: parentName?.trim() || null,
-    why: `You get this email because you joined the workbook waitlist from ${childName}'s report.`,
-    blocks: [
-      {
-        p: curriculum
-          ? `Thanks for joining the waitlist. We're building workbooks for the ${curriculum} curriculum now, and you'll be among the first to know when they're ready.`
-          : "Thanks for joining the waitlist. We're building workbooks for more provinces now, and you'll be among the first to know when yours is ready.",
-      },
-      { p: `Until then, ${childName}'s report stays in your account.` },
-      { button: `See ${childName}'s report`, url: reportUrl },
-      ...(bookingUrl ? [{ p: `If you'd like to talk through the results, book a free 15-minute call with one of us: ${bookingUrl}` }] : []),
-    ],
+    subject, preview, parentName: parentName?.trim() || null,
+    footer: { why, signer: "results-founders", support: "none" },
+    blocks: [{ p: message }, { button: label, url: reportUrl }],
+  });
+}
+
+export function waitlistEmail({ parentName, childName, curriculum, reportUrl }: {
+  parentName: string | null; childName: string; curriculum: string | null; reportUrl: string;
+}): FounderEmail {
+  const child = childName.replace(/\s+/g, " ").trim() || "your child";
+  const bc = curriculum === "BC";
+  const where = curriculum ? `the ${curriculum} curriculum` : `${child}'s curriculum`;
+  const outsideBcFollowUp = `We'll email you if we add workbooks for ${where}.`;
+  const ready = bc
+    ? `We're building workbooks for the BC curriculum, and we'll email you when ${child}'s are ready to order.`
+    : `Our workbooks follow the BC curriculum for now. ${outsideBcFollowUp}`;
+  return parentReportEmail({
+    subject: `You're on the waitlist for ${child}'s workbooks`,
+    preview: `${bc ? "We'll email you when they're ready." : outsideBcFollowUp} You won't pay anything until then.`,
+    parentName,
+    message: `Thanks for joining the waitlist. ${ready} You won't pay anything until then.`,
+    label: `See ${child}'s report`, reportUrl,
+    why: `You get this email because you joined the workbook waitlist from ${child}'s report.`,
   });
 }

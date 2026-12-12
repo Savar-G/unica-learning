@@ -1,29 +1,12 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isClearlyRushed } from "@/lib/assessment-v2-attempt/report-reliability";
 import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-store";
-import { BOOKING_URL, SUPPORT_EMAIL, WEBSITE, safeBookingUrl } from "@/lib/contact";
+import { SUPPORT_EMAIL, WEBSITE } from "@/lib/contact";
 import type { Database } from "@/lib/database";
-import { emailConfigProblem, sendEmail, type EmailMessage, type MailTransport } from "@/lib/email-delivery";
-import { familyZone, formatInZone } from "@/lib/family-time";
-import { childSwitchPath } from "@/lib/parent-shell";
-import { childPlanAccess } from "@/lib/plan-access";
-import { reportEventKey } from "@/lib/report-events-server";
-import { reportPath, reportReturnPath, waitlistStep } from "@/lib/report-view";
-import { curriculumOf } from "@/lib/signup";
-import { signupPauseState } from "@/lib/signup-pause-server";
-import { topicNames, type ReportState } from "@/lib/report-wording";
-import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
-import { reportCardView, schoolGradeLabel } from "./card-view";
+import { emailConfigProblem, sendEmail, type MailTransport } from "@/lib/email-delivery";
+import { reportPath } from "@/lib/report-view";
 import { supabaseV2ChildReader } from "./child-reader";
-import { buildReportPlanning, reportPlanningMode, unresolvedFloorStart } from "./planning";
-import { attemptPurchase } from "./purchase";
-import { reportPlanningData } from "./planning-data";
 import { renderResultsEmail } from "./results-email";
-import { isCurrentPlacementRange } from "@/lib/assessment-v2-attempt/live-levels";
-import { readReportRetake } from "./rush-server";
-import { supabaseTopicTitles, titledSnapshotIds } from "./topic-titles";
-import { floorRecommendation, liveFloorOf } from "./view";
 
 type DB = SupabaseClient<Database>;
 export interface ResultsEmailOwner { attemptId: string; parentId: string; childId: string }
@@ -50,153 +33,109 @@ async function recipient(db: DB, parentId: string) {
   const user = auth.data.user;
   if (parent.error || auth.error || !parent.data || parent.data.deletion_requested_at || !user?.email_confirmed_at
     || user.email?.toLowerCase() !== parent.data.email.toLowerCase()) return null;
-  return { email: parent.data.email, firstName: parent.data.name.trim().split(/\s+/)[0] || null };
+  return { email: parent.data.email, name: parent.data.name };
 }
 
-/**
- * Whether the child's plan is open, by the same gate the report page uses. A read that failed, or a plan row the gate
- * cannot place, stops this send: it is retried, never sent as if the child had no plan.
- */
-async function hasActivePlan(db: DB, owner: { parentId: string; childId: string }, now: () => number) {
-  const access = await childPlanAccess(owner, { db, now });
-  if (access.reason === "read_failed" || access.reason === "unknown") throw new Error("v2 results email: plan details unavailable");
-  return access.open;
+interface VerifiedClaim {
+  email: string;
+  origin: string;
 }
 
-async function currentRetake(db: DB, { parentId, attemptId }: ResultsEmailOwner) {
-  const state = await readReportRetake(db, parentId, attemptId);
-  if (!state) throw new Error("v2 results email: retake availability unknown");
-  return state.available;
+async function verifiedAddress(db: DB, { attemptId, parentId }: ResultsEmailOwner) {
+  const { data, error } = await db.rpc("assessment_v2_report_email", { p_attempt_id: attemptId, p_parent_id: parentId });
+  return error ? null : data;
 }
 
-async function prepareResults(db: DB, owner: ResultsEmailOwner, now: () => number): Promise<{ message: EmailMessage; retakeAvailable: boolean | null } | null> {
-  const { parentId, childId, attemptId } = owner;
-  const [stored, to, child] = await Promise.all([
-    supabaseAssessmentV2Store(db).readAttempt(attemptId),
-    recipient(db, parentId),
-    supabaseV2ChildReader(db)(parentId, childId),
-  ]);
-  const attempt = stored?.attempt;
-  if (!stored || !attempt || attempt.parentId !== parentId || attempt.childId !== childId
-    || attempt.status !== "completed" || !attempt.result || !attempt.completedAt || !to || !child) return null;
-  if (!["placed", "early-sign", "clear"].includes(attempt.result.status)) return null;
+async function claimRolloutLease(db: DB, owner: ResultsEmailOwner) {
+  const args = ownerArgs(owner);
+  const { data, error } = await db.rpc("claim_report_v2_results_email", args);
+  if (error) throw error;
+  return data ? { ...args, p_claimed_at: data } : null;
+}
 
-  const origin = `https://${WEBSITE}`;
-  const report = `${origin}${reportPath(attemptId)}?src=email`;
-  const links = { report, retake: `${report}#report-rush-title`, dashboard: `${origin}${childSwitchPath(childId)}`, call: "" };
-  let state: ReportState = { status: "placed", fit: null, start: "new", rush: "rushed" };
-  let retakeAvailable: boolean | null = null;
-  let v2Book = false;
-  let card = null;
-  let strength = null;
-  let waitlist = null;
+// This RPC admits and holds in one write. The attempt row fences recovery and the rollout lease.
+async function claimPublicLease(db: DB, owner: ResultsEmailOwner) {
+  const { data, error } = await db.rpc("assessment_v2_hold_report_email", {
+    p_attempt_id: owner.attemptId, p_parent_id: owner.parentId, p_child_id: owner.childId,
+  });
+  if (error) throw error;
+  return data ? { ...ownerArgs(owner), p_claimed_at: data } : null;
+}
 
-  if (isClearlyRushed(stored)) {
-    retakeAvailable = await currentRetake(db, owner);
-  } else {
-    const booking = safeBookingUrl(BOOKING_URL);
-    const pins = [...attempt.ladderVersions].sort((a, b) => a.position - b.position);
-    const readTitles = supabaseTopicTitles(db);
-    const baseline = titledSnapshotIds(attempt.result, pins);
-    const extras = titledSnapshotIds(attempt.result, pins, true).filter((id) => !baseline.includes(id));
-    const [topicTitles, extraTitles, key, latest] = await Promise.all([
-      readTitles(baseline),
-      readTitles(extras).catch(() => ({})),
-      booking ? reportEventKey(db, parentId, attemptId) : null,
-      attempt.result.status === "clear" && isCurrentPlacementRange(attempt.rules.liveLevels)
-        ? readReportRetake(db, parentId, attemptId).catch(() => null) : null,
-    ]);
-    links.call = key ? `${origin}/r/call?key=${key}` : booking;
+export interface DeliveryOptions { transport?: MailTransport; signal?: AbortSignal; verifiedClaim?: VerifiedClaim }
 
-    const floor = liveFloorOf(attempt.result.start, attempt.rules.liveLevels);
-    const mode = reportPlanningMode(floor, attempt.reportOnly);
-    const planning = await buildReportPlanning(reportPlanningData(db, supabaseBankStore(db), (childOwner) => hasActivePlan(db, childOwner, now)), {
-      attemptId, parentId, childId, result: attempt.result, pins, topicTitles, schoolGrade: attempt.grade, postal: child.postal,
-    }, mode);
-    if (planning.enrolment === null) return null;
-    const view = reportCardView({
-      attempt: { result: attempt.result, grade: attempt.grade, levels: pins, liveLevels: attempt.rules.liveLevels, higherLevelsComing: latest?.latest === attemptId, topicTitles: { ...topicTitles, ...extraTitles } },
-      planning, questions: new Map(), childName: child.firstName,
-      regionLabel: null,
-      dateLabel: formatInZone(attempt.completedAt, familyZone({ timeZone: child.timeZone, postal: child.postal, country: child.country, subdivision: child.subdivision, province: child.province }), { dateStyle: "long" }),
-      schoolGrade: schoolGradeLabel(attempt.grade, child.subdivision),
-      subdivision: child.subdivision, dashboardHref: links.dashboard, startPlanHref: null, callHref: links.call,
-    });
-    if (!view) return null;
-    const unresolvedStart = unresolvedFloorStart(floor, planning, attempt.reportOnly, mode);
-    card = unresolvedStart ? {
-      ...view,
-      emailComparison: floorRecommendation(unresolvedStart, attempt.result.status),
-      emailPlacementDetails: [],
-      reach: view.reach ? { ...view.reach, start: null } : null,
-    } : view;
-    state = card.state;
-    v2Book = planning.enrolment === "v2-book";
-    // The report and the join route hide the waitlist from a paused family; so does the email.
-    if (planning.enrolment === "none" && attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child).kind === "waitlist"
-      && await signupPauseState(parentId, { db }) === "open") {
-      const { email } = waitlistStep(child.firstName ?? "your child", curriculumOf(child.province));
-      waitlist = { label: email.label, href: `${origin}${reportReturnPath(attemptId, { src: "email", step: email.step })}` };
+/** Verified claims, owned completion and recovery send the same message under the attempt's existing lease. */
+export async function sendV2ResultsEmail(db: DB, owner: ResultsEmailOwner, options: DeliveryOptions = {}) {
+  const { transport, signal, verifiedClaim } = options;
+  if (signal?.aborted || (!transport && emailConfigProblem())) return;
+  if (process.env.REPORT_V2_ENABLED === "on") {
+    try {
+      const claim = await claimRolloutLease(db, owner);
+      if (claim && await deliver(db, owner, claim, true, options)) return;
+    } catch {
+      console.error("[v2 results email] could not claim the rollout lease");
     }
-    const row = card.found.strong[0];
-    if (row) strength = topicNames({ [row.id]: row.title }, { testData: false }).name(row.id);
   }
-
-  const words = renderResultsEmail({ childName: child.firstName, parentName: to.firstName, state,
-    facts: { retakeAvailable: retakeAvailable === true, v2Book }, card, strength, links, waitlist });
-  return words && {
-    retakeAvailable,
-    message: {
-      ...words, sender: { to: "parent", from: "results-founders" }, to: to.email, replyTo: SUPPORT_EMAIL,
-      idempotencyKey: `report-v2-results/${attemptId}`,
-    },
-  };
+  if (!verifiedClaim || signal?.aborted) return;
+  try {
+    const claim = await claimPublicLease(db, owner);
+    if (claim) await deliver(db, owner, claim, false, options);
+  } catch {
+    console.error("[v2 results email] could not claim the public lease");
+  }
 }
 
-export interface DeliveryOptions { transport?: MailTransport; signal?: AbortSignal; now?: () => number }
-
-/** Verified claims and completed attempts use the same lease and admission as scheduled recovery. */
-export async function sendV2ResultsEmail(db: DB, owner: ResultsEmailOwner, { transport, signal, now = Date.now }: DeliveryOptions = {}) {
-  if (process.env.REPORT_V2_ENABLED !== "on" || signal?.aborted || (!transport && emailConfigProblem())) return;
-  let claim: EmailClaim | undefined;
+/** Returns true once the message went or its transport outcome requires keeping the lease. */
+async function deliver(db: DB, owner: ResultsEmailOwner, claim: EmailClaim, admitAtTransport: boolean, options: DeliveryOptions): Promise<boolean> {
+  const { transport, signal, verifiedClaim } = options;
+  const { parentId, childId, attemptId } = owner;
+  let release = true;
   try {
-    const args = ownerArgs(owner);
-    const { data, error } = await db.rpc("claim_report_v2_results_email", args);
-    if (error) throw error;
-    if (!data) return;
-    const held = claim = { ...args, p_claimed_at: data };
+    const [stored, child, to] = await Promise.all([
+      supabaseAssessmentV2Store(db).readAttempt(attemptId),
+      supabaseV2ChildReader(db)(parentId, childId),
+      recipient(db, parentId),
+    ]);
+    const attempt = stored?.attempt;
+    const email = admitAtTransport ? to?.email : verifiedClaim?.email;
+    if (attempt?.parentId !== parentId || attempt.childId !== childId
+      || attempt.status !== "completed" || !attempt.result || !attempt.completedAt || !email || !child) return false;
+    if (!["placed", "early-sign", "clear"].includes(attempt.result.status)) return false;
 
-    // One rebuild when observed availability changed while the message was waiting for transport.
-    for (let pass = 0; pass < 2 && !signal?.aborted; pass++) {
-      const prepared = await prepareResults(db, owner, now);
-      if (!prepared) break;
-      const { message, retakeAvailable } = prepared;
-      let rebuild = false;
-      const result = await sendEmail(message, { transport, options: {
-        signal,
-        async admit() {
-          const to = await recipient(db, owner.parentId);
-          if (to?.email !== message.to || signal?.aborted) return false;
-          const { data, error } = await db.rpc("admit_report_v2_results_email", {
-            ...held, ...(retakeAvailable !== null && { p_retake_available: retakeAvailable }),
-          });
-          rebuild = !error && data === "retake_changed";
-          return !error && data === "admitted";
-        },
-      } });
-      if (result.status === "sent") {
-        await settle(db, held, result.emailId);
-        return;
-      }
-      if (result.status === "unknown") {
-        console.error("[v2 results email] transport outcome unknown");
-        return;
-      }
-      if (!rebuild) break;
+    const origin = verifiedClaim?.origin ?? `https://${WEBSITE}`;
+    const reportUrl = `${origin}${reportPath(attemptId)}?src=email`;
+    const words = renderResultsEmail({ childName: child.firstName, parentName: to?.name ?? null, reportUrl });
+    const result = await sendEmail({
+      ...words, sender: { to: "parent", from: "results-founders" }, to: email, replyTo: SUPPORT_EMAIL,
+      idempotencyKey: `report-v2-results/${attemptId}`,
+      ...(!admitAtTransport && { log: { kind: "assessment_v2_report", parentId, childId } }),
+    }, { transport, options: {
+      signal,
+      async admit() {
+        if (!admitAtTransport) {
+          const address = await verifiedAddress(db, owner);
+          return address?.toLowerCase() === email.toLowerCase() && !signal?.aborted;
+        }
+        const current = await recipient(db, parentId);
+        if (current?.email !== email || signal?.aborted) return false;
+        const { data, error } = await db.rpc("admit_report_v2_results_email", claim);
+        return !error && data === "admitted";
+      },
+    } });
+    if (result.status === "unknown") {
+      release = false;
+      console.error("[v2 results email] transport outcome unknown");
+      return true;
+    }
+    if (result.status === "sent") {
+      release = false;
+      await settle(db, claim, result.emailId);
+      return true;
     }
   } catch {
-    console.error("[v2 results email] could not prepare or claim the message");
+    console.error("[v2 results email] could not prepare the message");
+  } finally {
+    if (release) await settle(db, claim);
   }
-  // Preparation failed or transport confirmed it did not send. A new run can rebuild the message.
-  if (claim) await settle(db, claim);
+  return false;
 }

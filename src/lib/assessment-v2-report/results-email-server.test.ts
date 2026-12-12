@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_PLACEMENT_RULES, type PlacementLevelRange } from "@/lib/assessment-v2";
+import { DEFAULT_PLACEMENT_RULES, type PlacementLevelRange, type PlacementStatus } from "@/lib/assessment-v2";
 import { testPin } from "@/lib/assessment-v2-attempt/stored-placement.fixtures";
 import type { Database } from "@/lib/database";
 import type { EmailMessage, MailTransport, SendResult } from "@/lib/email-delivery";
@@ -20,15 +20,16 @@ const owner = {
 const time = "2026-12-06T04:00:00Z";
 const noRead = () => Response.json({ message: "failed read" }, { status: 503 });
 
-function fixture({ clear = false, rushed = false, liveLevels, retained, firstFloor = false, school = { grade: 6, province: "BC", subdivision: "BC" } }: {
-  school?: { grade: number; province: string; subdivision: string };
-  clear?: boolean; rushed?: boolean; liveLevels?: PlacementLevelRange; retained?: { resolved: boolean; reportOnly: boolean; saved?: "matching" | "different-sheet" }; firstFloor?: boolean;
+function fixture({ status = "placed", rushed = false, liveLevels, retained }: {
+  status?: PlacementStatus; rushed?: boolean; liveLevels?: PlacementLevelRange;
+  retained?: { reportOnly: boolean; saved: "matching" | "different-sheet" };
 } = {}) {
-  const state = { claimed: false, admitted: false, sent: false, deferred: false,
-    bookReadFailed: false, catalogueReadFailed: false, eventKeyReadFailed: false, unknownResult: false, generator: "v2", verified: true, retake: true, latest: owner.attemptId, plan: null as Record<string, unknown> | null,
-    parentCreatedAt: "2026-12-01T00:00:00Z" };
+  const state = {
+    claimed: false, admitted: false, sent: false, deferred: false, testAccount: true, catalogueReadFailed: false,
+    unknownResult: false, claimFailed: false, lostClaimResponse: false, verified: true, publicAddress: "parent@example.test", childDeleting: false, name: "", latest: owner.attemptId,
+  };
   const calls: string[] = [];
-  const floor = firstFloor || retained !== undefined;
+  const floor = retained !== undefined;
   const { code, title } = grade3Source.topics[0];
   const firstTopic = { code, title };
   const firstPlan = {
@@ -43,22 +44,22 @@ function fixture({ clear = false, rushed = false, liveLevels, retained, firstFlo
     topics: [retainedTopic],
     books: [{ sheets: [{ sheetId: retained?.saved === "matching" ? "retained-first-sheet" : "stale-first-sheet", attempt: 1 }], volume: null }],
   };
-  const selected = testPin(floor ? 3 : clear ? liveLevels?.upper ?? 12 : 6, floor ? "three" : "six", "snapshot");
+  const selected = testPin(floor ? 3 : status === "clear" ? liveLevels?.upper ?? 12 : 6, floor ? "three" : "six", "snapshot");
   const ladder = liveLevels ? Array.from({ length: liveLevels.upper - liveLevels.lower + 1 }, (_, i) => {
     const number = liveLevels.lower + i;
     return number === selected.position ? selected : testPin(number);
   }) : [selected];
   const attempt = {
-    id: owner.attemptId, parent_id: owner.parentId, child_id: owner.childId, grade: school.grade, seed: 1, status: "completed",
+    id: owner.attemptId, parent_id: owner.parentId, child_id: owner.childId, grade: 6, seed: 1, status: "completed",
     access_token_hash: "fixture", rules_version: "fixture", rules: { ...DEFAULT_PLACEMENT_RULES, version: "fixture", liveLevels },
     ladder_versions: ladder,
-    report_only: retained?.reportOnly ?? false, committed_start: false, workbook_1_plan: firstFloor ? firstPlan : retained?.saved ? retainedPlan : null,
+    report_only: retained?.reportOnly ?? false, committed_start: false, workbook_1_plan: retained ? retainedPlan : null,
     started_at: time, resume_until: time, completed_at: time, facts_text: null,
-    result: { status: clear ? "clear" : "placed", rulesVersion: "fixture", start: floor ? { levelId: "three", topicId: "3-1" } : null,
-      workingLevel: clear ? null : floor ? "three" : "six",
+    result: { status, rulesVersion: "fixture", start: floor ? { levelId: "three", topicId: "3-1" } : null,
+      workingLevel: status === "clear" ? null : floor ? "three" : "six",
       cutStep: null, rootCauseStatus: "skipped", gapTopics: [], levelEvidence: [],
-      topicStates: firstFloor ? [{ levelId: "three", topicId: code, state: "answered", verdict: true, answers: [true] }] : [],
-      levels: clear ? [{ levelId: "six", passed: true, by: "probe" }] : [], answers: [] },
+      topicStates: [],
+      levels: status === "clear" ? [{ levelId: "six", passed: true, by: "probe" }] : [], answers: [] },
   };
   const answers = rushed ? Array.from({ length: 15 }, (_, position) => ({
     position, level_id: "six", topic_id: "6-4", question_id: String(position), boxes: ["0"], right: false,
@@ -77,18 +78,28 @@ function fixture({ clear = false, rushed = false, liveLevels, retained, firstFlo
         case `/auth/v1/admin/users/${owner.parentId}`:
           return Response.json({ user: { id: owner.parentId, email: "parent@example.test", email_confirmed_at: state.verified ? time : null } });
         case "/rest/v1/rpc/due_report_v2_results_emails":
-          return Response.json(state.claimed || state.sent || state.deferred ? [] :
+          return Response.json(!state.testAccount || state.claimed || state.sent || state.deferred ? [] :
             [{ attempt_id: owner.attemptId, parent_id: owner.parentId, child_id: owner.childId }]);
         case "/rest/v1/rpc/claim_report_v2_results_email":
-          if (state.claimed || state.sent || state.deferred) return Response.json(null);
+          if (state.lostClaimResponse) {
+            state.claimed = true;
+            return noRead();
+          }
+          if (state.claimFailed) return noRead();
+          if (!state.testAccount || state.claimed || state.sent || state.deferred) return Response.json(null);
           state.claimed = true;
           return Response.json(time);
         case "/rest/v1/rpc/admit_report_v2_results_email":
-          if (typeof args.p_retake_available === "boolean" && args.p_retake_available !== state.retake) {
-            return Response.json("retake_changed");
-          }
+          if (!state.testAccount) return Response.json("denied");
           state.admitted = true;
           return Response.json("admitted");
+        case "/rest/v1/rpc/assessment_v2_hold_report_email":
+          if (state.claimed || state.sent) return Response.json(null);
+          state.claimed = true;
+          state.admitted = true;
+          return Response.json(time);
+        case "/rest/v1/rpc/assessment_v2_report_email":
+          return Response.json(state.verified && !state.childDeleting ? state.publicAddress : null);
         case "/rest/v1/rpc/settle_report_v2_results_email":
           state.sent = typeof args.p_email_id === "string";
           if (!state.sent) {
@@ -98,36 +109,30 @@ function fixture({ clear = false, rushed = false, liveLevels, retained, firstFlo
           }
           return Response.json(true);
         case "/rest/v1/rpc/report_retake_status":
-          return Response.json({ latest: state.latest, available: state.retake, seen: false, openId: null });
-        case "/rest/v1/rpc/report_event_key_for":
-          return state.eventKeyReadFailed ? noRead() : Response.json(null);
+          return Response.json({ latest: state.latest, available: true, seen: false, openId: null });
         case "/rest/v1/assessment_v2_attempts":
           return Response.json([state.unknownResult ? { ...attempt, result: { ...attempt.result, status: "unknown" } } : attempt]);
         case "/rest/v1/assessment_v2_answers":
           return Response.json(answers);
         case "/rest/v1/parents":
-          return Response.json([{ name: "", email: "parent@example.test", deletion_requested_at: null, time_zone: "America/Vancouver", created_at: state.parentCreatedAt }]);
+          return Response.json([{ name: state.name, email: "parent@example.test", deletion_requested_at: null, time_zone: "America/Vancouver", created_at: time }]);
         case "/rest/v1/children":
-          return Response.json([{ first_name: "Sam", province: school.province, country: "CA", subdivision: school.subdivision }]);
+          return Response.json([{ first_name: "Sam", province: "BC", country: "CA", subdivision: "BC" }]);
         case "/rest/v1/child_bank_state":
           return Response.json(retained ? [{ level_id: "two", start_sheet_id: "retained-first-sheet" }] : []);
         case "/rest/v1/bank_levels":
           if (state.catalogueReadFailed) return noRead();
-          return Response.json([firstFloor ? { id: "three", display_name: "3", status: "live" } : { id: "two", display_name: "2", status: "live" }]);
+          return Response.json([{ id: "two", display_name: "2", status: "live" }]);
         case "/rest/v1/bank_snapshots":
-          return Response.json([{ id: "live-snapshot", level_id: firstFloor ? "three" : "two", content_hash: "fixture", scope: "full" }]);
+          return Response.json([{ id: "live-snapshot", level_id: "two", content_hash: "fixture", scope: "full" }]);
         case "/rest/v1/bank_snapshot_items":
           return Response.json(url.searchParams.get("select")?.includes("code:content")
             ? [{ snapshot_id: "snapshot", ...firstTopic }]
-            : [{ snapshot_id: "live-snapshot", content: firstFloor
-                ? { ...firstTopic, sheets: ["first-sheet"] }
-                : { code: "2-3", title: "Earlier workbook topic", sheets: retained?.resolved ? ["retained-first-sheet"] : [] } }]);
+            : [{ snapshot_id: "live-snapshot", content: { code: "2-3", title: "Earlier workbook topic", sheets: [] } }]);
         case "/rest/v1/test_accounts":
-          return Response.json([{ parent_id: owner.parentId }]);
+          return Response.json(state.testAccount ? [{ parent_id: owner.parentId }] : []);
         case "/rest/v1/workbooks":
-          return state.bookReadFailed ? noRead() : Response.json(floor ? [] : [{ generator: state.generator }]);
         case "/rest/v1/child_plan_states":
-          return Response.json(state.plan ? [state.plan] : []);
         case "/rest/v1/card_setups":
           return Response.json([]);
         default:
@@ -149,7 +154,10 @@ function fixture({ clear = false, rushed = false, liveLevels, retained, firstFlo
   return { db, transport, calls, state, delivered, wait: (fn: () => void) => { wait = fn; },
     outcome: (next: SendResult) => { result = next; },
     recover: () => recoverV2ResultsEmails(db, { transport }),
-    send: (now?: () => number) => sendV2ResultsEmail(db, owner, { transport, now }),
+    send: () => sendV2ResultsEmail(db, owner, { transport }),
+    claim: () => sendV2ResultsEmail(db, owner, {
+      transport, verifiedClaim: { email: "parent@example.test", origin: "https://fixture.invalid" },
+    }),
   };
 }
 
@@ -180,48 +188,93 @@ describe("results email admission and recovery", () => {
     expect(f.calls).not.toContain("settle_report_v2_results_email");
   });
 
-  it.each([false, true])("waits for enrolment facts and recovers with the correct variant (Clear %s)", async (clear) => {
-    const f = fixture({ clear });
-    f.state.generator = clear ? "v2" : "v1";
-    f.state.bookReadFailed = true;
+  it.each([
+    { status: "placed", rushed: false }, { status: "early-sign", rushed: false },
+    { status: "clear", rushed: false }, { status: "placed", rushed: true },
+  ] as const)("sends the same owned-report message for $status (rushed: $rushed)", async (outcome) => {
+    const f = fixture(outcome);
     await f.send();
+    expect(f.delivered).toHaveLength(1);
+    const [message] = f.delivered;
+    expect(message).toMatchObject({
+      subject: "Sam's math results are ready", sender: { to: "parent", from: "results-founders" },
+      idempotencyKey: `report-v2-results/${owner.attemptId}`,
+    });
+    expect(message.text).toMatch(/^Hi,/);
+    expect(message.text).toContain(`See Sam's report: https://unicalearning.com/account/report/${owner.attemptId}?src=email`);
+    expect(message.html?.match(/href="/g)).toHaveLength(1);
+    expect(f.calls).not.toContain("workbooks");
+    expect(f.calls).not.toContain("report_retake_status");
+  });
+
+  it.each([true, false])("greets a known parent and sends once across claim, completion and recovery (test account: %s)", async (testAccount) => {
+    const f = fixture();
+    f.state.testAccount = testAccount;
+    f.state.name = "Pat Example";
+    await f.claim();
+    await Promise.all([f.claim(), f.send(), f.recover()]);
+    expect(f.delivered).toHaveLength(1);
+    expect(f.delivered[0].text).toContain("Hi Pat,");
+    expect(f.delivered[0].text).toContain(`https://fixture.invalid/account/report/${owner.attemptId}?src=email`);
+    expect(f.calls.includes("assessment_v2_report_email")).toBe(!testAccount);
+    expect(f.state).toMatchObject({ admitted: true, sent: true });
+  });
+
+  it.each([
+    { verified: false },
+    { publicAddress: "different@example.test" },
+    { childDeleting: true },
+  ])("rechecks the public address under the hold before sending (%j)", async change => {
+    const f = fixture();
+    f.state.testAccount = false;
+    f.wait(() => {
+      expect(f.state.claimed).toBe(true);
+      Object.assign(f.state, change);
+    });
+    await f.claim();
+    expect(f.calls).toContain("assessment_v2_report_email");
+    expect(f.calls).toContain("settle_report_v2_results_email");
     expect(f.delivered).toEqual([]);
-    expect(f.state).toMatchObject({ admitted: false, deferred: true });
-    f.state.bookReadFailed = false;
-    f.state.deferred = false;
-    await f.recover();
-    expect(f.delivered).toHaveLength(1);
-    expect(f.delivered[0]?.text).toContain(clear ? "Continue in Sam's dashboard" : "See the report");
-    expect(f.delivered[0]?.text).not.toContain("Workbook 1 starts with");
+    expect(f.state).toMatchObject({ claimed: false, admitted: false, sent: false });
   });
 
-  it.each([true, false])("emails a retained floor start without creating a plan (report only: %s)", async (reportOnly) => {
-    const f = fixture({ liveLevels: { lower: 3, upper: 8 }, retained: { resolved: true, reportOnly } });
-    await f.send();
+  it("uses the verified public lease if the rollout claim fails", async () => {
+    const f = fixture();
+    f.state.testAccount = false;
+    f.state.claimFailed = true;
+    await f.claim();
     expect(f.delivered).toHaveLength(1);
-    for (const body of [f.delivered[0]?.text, f.delivered[0]?.html]) {
-      expect(body).toContain("The test recommends Level 3, Topic 1, the first available topic.");
-      expect(body).toContain("Workbook 1 still starts with earlier workbook topic.");
-      expect(body).not.toContain("Grade 3 work, where Sam starts");
-    }
-    expect(f.calls).not.toContain("claim_report_workbook_1_plan");
-    expect(f.calls).not.toContain("finish_report_workbook_1_plan");
+    expect(f.calls).toContain("assessment_v2_hold_report_email");
   });
 
-  it("emails only the recommendation when the prior sheet cannot be resolved, without planning it", async () => {
-    const f = fixture({ liveLevels: { lower: 3, upper: 8 }, retained: { resolved: false, reportOnly: true } });
-    await f.send();
-    expect(f.delivered).toHaveLength(1);
-    for (const body of [f.delivered[0]?.text, f.delivered[0]?.html]) {
-      expect(body).toContain("The test recommends Level 3, Topic 1, the first available topic.");
-      expect(body).not.toMatch(/Workbook 1 still starts|Grade 3 work, where Sam starts/);
-    }
-    expect(f.calls).not.toContain("claim_report_workbook_1_plan");
-    expect(f.calls).not.toContain("finish_report_workbook_1_plan");
+  it("does not send via the public lease if the rollout claim may have committed", async () => {
+    const f = fixture();
+    f.state.lostClaimResponse = true;
+    await f.claim();
+    expect(f.calls).toContain("assessment_v2_hold_report_email");
+    expect(f.delivered).toEqual([]);
   });
 
-  it.each([true, false])("reads the saved start on the report and in email when the live catalogue fails (report only: %s)", async (reportOnly) => {
-    const f = fixture({ liveLevels: { lower: 3, upper: 8 }, retained: { resolved: false, reportOnly, saved: "matching" } });
+  it("uses the verified public lease if the rollout account is removed before admission", async () => {
+    const f = fixture();
+    f.wait(() => { f.state.testAccount = false; });
+    await f.claim();
+    expect(f.delivered).toHaveLength(1);
+    expect(f.calls).toContain("admit_report_v2_results_email");
+    expect(f.calls).toContain("assessment_v2_hold_report_email");
+  });
+
+  it("keeps the verified public send available while the report switch is off", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "off");
+    const f = fixture();
+    await f.claim();
+    expect(f.delivered).toHaveLength(1);
+    expect(f.calls).not.toContain("claim_report_v2_results_email");
+    expect(f.calls).toContain("assessment_v2_report_email");
+  });
+
+  it.each([true, false])("reads the saved start on the report when the live catalogue fails (report only: %s)", async (reportOnly) => {
+    const f = fixture({ liveLevels: { lower: 3, upper: 8 }, retained: { reportOnly, saved: "matching" } });
     f.state.catalogueReadFailed = true;
     const report = await loadV2ReportView(f.db, owner.parentId, owner.attemptId);
     expect(report).toMatchObject({
@@ -235,18 +288,11 @@ describe("results email admission and recovery", () => {
       } },
     });
 
-    await f.send();
-    expect(f.delivered).toHaveLength(1);
-    for (const body of [f.delivered[0]?.text, f.delivered[0]?.html]) {
-      expect(body).toContain("The test recommends Level 3, Topic 1, the first available topic.");
-      expect(body).toContain("Workbook 1 still starts with earlier workbook topic.");
-    }
-    expect(f.calls).not.toContain("claim_report_workbook_1_plan");
-    expect(f.calls).not.toContain("finish_report_workbook_1_plan");
+
   });
 
   it("rejects a saved plan for a different committed sheet in ordinary and paused report loads", async () => {
-    const f = fixture({ liveLevels: { lower: 3, upper: 8 }, retained: { resolved: false, reportOnly: false, saved: "different-sheet" } });
+    const f = fixture({ liveLevels: { lower: 3, upper: 8 }, retained: { reportOnly: false, saved: "different-sheet" } });
     f.state.catalogueReadFailed = true;
     for (const plan of [undefined, "saved-start"] as const) {
       const report = await loadV2ReportView(f.db, owner.parentId, owner.attemptId, undefined, { plan });
@@ -254,99 +300,6 @@ describe("results email admission and recovery", () => {
         planning: { workbook1: null, plan: null },
         view: { headline: "The test recommends Level 3, Topic 1, the first available topic.", whereText: null },
       } });
-    }
-    await f.send();
-    expect(f.delivered[0]?.text).toContain("The test recommends Level 3, Topic 1, the first available topic.");
-    expect(f.delivered[0]?.text).not.toContain("Workbook 1 still starts");
-    expect(f.calls).not.toContain("claim_report_workbook_1_plan");
-    expect(f.calls).not.toContain("finish_report_workbook_1_plan");
-  });
-
-  it("keeps the first-attempt floor email and its already prepared plan", async () => {
-    const f = fixture({ firstFloor: true, liveLevels: { lower: 3, upper: 8 } });
-    await f.send();
-    expect(f.delivered).toHaveLength(1);
-    expect(f.delivered[0]?.text).toContain("Grade 3 work, where Sam starts");
-    for (const body of [f.delivered[0]?.text, f.delivered[0]?.html]) {
-      expect(body).toContain("Workbook 1 starts with add and subtract warm-up, topic 1 of 20 in Grade 3.");
-      expect(body).toContain("Strong at add and subtract warm-up");
-      expect(body?.toLowerCase()).not.toContain(grade3Source.topics[0].title.toLowerCase());
-    }
-    expect(f.calls).not.toContain("claim_report_workbook_1_plan");
-    expect(f.calls).not.toContain("finish_report_workbook_1_plan");
-  });
-
-  it("uses the Quebec school grade in both the fallback report and results email", async () => {
-    const f = fixture({
-      firstFloor: true, liveLevels: { lower: 3, upper: 8 },
-      school: { grade: 9, province: "other", subdivision: "QC" },
-    });
-    const report = await loadV2ReportView(f.db, owner.parentId, owner.attemptId);
-    expect(report).toMatchObject({
-      status: "found", report: { view: { headline: "Grade 3 work, where Sam starts", subline: "Sam is in Secondary 3 at school." } },
-    });
-    await f.send();
-    expect(f.delivered[0]?.text).toContain("Sam is in Secondary 3 at school.");
-    expect(f.delivered[0]?.html).toContain("Sam is in Secondary 3 at school.");
-  });
-
-  it("returns to the report waitlist without reporting the unused region header as missing", async () => {
-    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
-    const f = fixture({ firstFloor: true, liveLevels: { lower: 3, upper: 8 } });
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      await f.send();
-      expect(warn).not.toHaveBeenCalledWith("[report] report_text_missing", expect.stringContaining('"key":"header.schoolGrade"'));
-    } finally {
-      warn.mockRestore();
-    }
-    const [message] = f.delivered;
-    expect(message?.text).toContain(`Join the waitlist: https://unicalearning.com/account/report/${owner.attemptId}?src=email&step=waitlist#rpt-next`);
-    expect(message?.html).toContain("step=waitlist#rpt-next");
-  });
-
-  it("leaves the waitlist out for a family whose sign-up is paused, as the report and join route do", async () => {
-    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
-    vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00Z");
-    const paused = fixture({ firstFloor: true, liveLevels: { lower: 3, upper: 8 } });
-    paused.state.parentCreatedAt = "2026-12-07T20:00:00Z";
-    await paused.send();
-    const [message] = paused.delivered;
-    expect(message?.text).toContain(`/account/report/${owner.attemptId}?src=email`);
-    expect(message?.text).not.toContain("Join the waitlist");
-    expect(message?.text).not.toContain("step=waitlist");
-    expect(message?.html).not.toContain("#rpt-next");
-
-    const open = fixture({ firstFloor: true, liveLevels: { lower: 3, upper: 8 } });
-    open.state.parentCreatedAt = "2026-12-07T19:59:59.999Z";
-    await open.send();
-    expect(open.delivered[0]?.text).toContain(`Join the waitlist: https://unicalearning.com/account/report/${owner.attemptId}?src=email&step=waitlist#rpt-next`);
-  });
-
-  it("rebuilds a rushed email when the retake is used before admission", async () => {
-    const f = fixture({ rushed: true });
-    f.wait(() => { f.state.retake = false; });
-    await f.send();
-    expect(f.calls.filter((name) => name === "admit_report_v2_results_email")).toHaveLength(2);
-    expect(f.calls.filter((name) => name === "claim_report_v2_results_email")).toHaveLength(1);
-    expect(f.delivered).toHaveLength(1);
-    expect(f.delivered[0]?.text).toContain("may not show what they really know.");
-    expect(f.delivered[0]?.text).not.toMatch(/Retake the test|A retake usually/);
-  });
-
-  it("holds the email back when the plan row cannot be placed, and reads a plan end by the injected clock", async () => {
-    const unplaceable = fixture();
-    unplaceable.state.plan = { kind: "free_month", next_charge_at: null, ends_at: null, monthly_cents: null, ending_free: null };
-    await unplaceable.send();
-    expect(unplaceable.delivered).toEqual([]);
-    expect(unplaceable.state).toMatchObject({ admitted: false, deferred: true });
-
-    // A plan that has ended by the injected clock is read, not failed: the email still goes.
-    for (const now of ["2026-12-08T00:00:00Z", "2026-12-12T00:00:00Z"]) {
-      const f = fixture();
-      f.state.plan = { kind: "ending", next_charge_at: null, ends_at: "2026-12-10T00:00:00Z", monthly_cents: null, ending_free: false };
-      await f.send(() => Date.parse(now));
-      expect(f.delivered).toHaveLength(1);
     }
   });
 
@@ -358,39 +311,9 @@ describe("results email admission and recovery", () => {
     expect(f.state).toMatchObject({ admitted: false, deferred: true });
   });
 
-  it("keeps the booking link when the optional conversion key lookup fails", async () => {
-    const f = fixture({ clear: true });
-    f.state.generator = "v1";
-    f.state.eventKeyReadFailed = true;
-    await f.send();
-    expect(f.calls).toContain("report_event_key_for");
-    expect(f.delivered).toHaveLength(1);
-    expect(f.delivered[0]?.text).toContain("https://cal.com/");
-    expect(f.delivered[0]?.text).not.toContain("/r/call");
-  });
-
-  it.each([
-    { range: "3-8", latest: true, current: true },
-    { range: "3-8", latest: false, current: false },
-    { range: "3-9", latest: true, current: false },
-  ])("sends the pinned pass with live range $range and latest result $latest", async ({ range, latest, current }) => {
-    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", range);
-    const f = fixture({ clear: true, liveLevels: { lower: 3, upper: 8 } });
-    if (!latest) f.state.latest = "44444444-4444-4444-8444-444444444444";
-    await f.send();
-    expect(f.delivered).toHaveLength(1);
-    const [message] = f.delivered;
-    expect(message?.text).toContain("Passed Level 8.");
-    expect(message?.html).toContain(">Passed Level\u00a08.</p>");
-    for (const content of [message?.text, message?.html]) {
-      expect(content).toContain("Sam passed the highest level checked in this test.");
-      expect(content?.includes("Higher levels are coming soon.")).toBe(current);
-    }
-  });
-
-  it("checks the recipient before admitting or rebuilding a queued email", async () => {
+  it("checks the recipient again before admitting a queued email", async () => {
     const f = fixture({ rushed: true });
-    f.wait(() => { f.state.verified = false; f.state.retake = false; });
+    f.wait(() => { f.state.verified = false; });
     await f.send();
     expect(f.delivered).toEqual([]);
     expect(f.calls).not.toContain("admit_report_v2_results_email");

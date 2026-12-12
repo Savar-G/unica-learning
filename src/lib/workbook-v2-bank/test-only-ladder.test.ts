@@ -127,11 +127,10 @@ describe("a placement test on levels frozen for the test only", () => {
     expect(card.placement.level).toBe(`Level ${placed.start?.topicId.split("-")[0]}`);
 
     const email = renderResultsEmail({
-      childName: "Sam", parentName: null, state: card.state, card, facts: { retakeAvailable: true, v2Book: false }, strength: null, links,
+      childName: "Sam", parentName: null, reportUrl: links.report,
     });
-    if (!email) throw new Error("Missing results email.");
     expect(email.subject).toBe("Sam's math results are ready");
-    expect(email.text).toContain(`${card.placement.level} is the right place for Sam to start.`);
+    expect(email.text).toContain("Sam's math placement report is ready.");
     expect(email.text).toContain(links.report);
     expect(email.text).not.toMatch(/undefined|null/);
   });

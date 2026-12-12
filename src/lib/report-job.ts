@@ -241,13 +241,11 @@ async function emailParent(
 ): Promise<ParentEmail | "busy" | "not_allowed"> {
   // The parent email went in an earlier run, so this run sends only the alert that did not go.
   if (await ledger.parentEmailSent(reportId)) return { sent: true };
-  // CASL (#80): the email offers a plan, so it carries an unsubscribe link. The token is new for each send; only its
-  // hash is kept, in the claim's own write, so the link works as soon as the email can go. A parent who already
-  // unsubscribed gets the report alone, without the plan or waitlist button and without the unsubscribe headers.
+  // Keep the existing one-click unsubscribe metadata for recipients who can previously have received offers.
   const offer = view.model.level.working !== null && !(await store.unsubscribed(parent.id));
   const { token, hash } = newToken();
   const origin = new URL(url).origin;
-  const email = reportEmail({ view, parentName: parent.name, url, unsubscribeUrl: `${origin}/unsubscribe?t=${token}`, offer });
+  const email = reportEmail({ view, parentName: parent.name, url });
   // #771: a retry asks again, last, by the database's clock, whether this email may go.
   if (mayEmail && !(await mayEmail().catch((e) => {
     console.error("[report] email check failed", reportId, message(e));
