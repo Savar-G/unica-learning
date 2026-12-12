@@ -39,25 +39,9 @@ async function install(db, migration) {
   await db.query(migration("20261209223504_assessment_v2_goal_only_claim.sql"));
 }
 
-module.exports = async function transitions({ db, other, observer, migration, read, waitForBlock, tracked, pid, dir }) {
+module.exports = async function transitions({ db, other, migration, read, contend, dir }) {
   const { memory, claims } = await loadStores(dir);
   await install(db, migration);
-  const primary = await pid(db), secondary = await pid(other);
-  // Force a known serialization order and prove the second session really waited for the first.
-  async function contend(first, second) {
-    await db.query("begin");
-    try {
-      const winner = await first();
-      const pending = tracked(second());
-      await waitForBlock(observer, secondary, primary);
-      await db.query("commit");
-      return [winner, await pending];
-    } catch (error) {
-      await db.query("rollback");
-      throw error;
-    }
-  }
-
   async function seed() {
     const parent = randomUUID(), child = randomUUID();
     await db.query("insert into parents(id) values ($1)", [parent]);

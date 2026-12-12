@@ -1,7 +1,8 @@
 name: CI
 
 # See .github/scripts/pr-scope.mjs for job selection.
-# Code PRs, main pushes and manual runs use the full suite. Documentation and design changes
+# Code PRs and manual runs use the full suite. Main can reuse an exact successful full PR run
+# and still checks the merged commit on GitHub. Documentation and design changes
 # keep their focused consumer tests or link checks.
 # - The final job, named exactly `test`, aggregates every job and verifies nothing required was skipped or failed.
 #   Vercel lists `test` as a Deployment Check (Settings → Build and Deployment), so a main commit whose full suite fails
@@ -26,10 +27,16 @@ concurrency:
 jobs:
   scope:
     name: Change scope
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     outputs:
       mode: ${{ steps.classify.outputs.mode }}
+      source_tree: ${{ steps.source.outputs.tree }}
+      verified_run: ${{ steps.proof.outputs.run }}
       reason: ${{ steps.classify.outputs.reason }}
       base_sha: ${{ steps.classify.outputs.base_sha }}
       run_pr_unit: ${{ steps.classify.outputs.run_pr_unit }}
@@ -55,6 +62,15 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '22.23.1'
+      - id: source
+        if: github.event_name == 'pull_request'
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - id: proof
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_BEFORE: ${{ github.event.before }}
+        run: node .github/scripts/verified-push.mjs >> "$GITHUB_OUTPUT"
       - name: Check links in repository instructions
         run: node scripts/guide-links.mjs
       - id: initial-scope
@@ -69,6 +85,7 @@ jobs:
           node .github/scripts/pr-scope.mjs --measure-affected > "$RUNNER_TEMP/ci-scope"
       - id: classify
         env:
+          VERIFIED_RUN: ${{ steps.proof.outputs.run }}
           WORKLOAD_OUTCOME: ${{ steps.workload.outcome }}
           RUN_CHANGED_UNIT: ${{ steps.initial-scope.outputs.run_changed_unit }}
         run: |
@@ -425,7 +442,7 @@ jobs:
       # Full runs (main pushes, workflow_dispatch and code PRs) also run ESLint
       # to enforce the 4 ESLint-only rules not yet implemented in Oxlint.
       - name: Full lint (ESLint)
-        if: needs.scope.outputs.mode == 'full'
+        if: needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'verified'
         run: npx eslint src scripts/workbook-worker.ts scripts/retention-worker.ts
         timeout-minutes: 4
       - name: App type check
@@ -528,6 +545,9 @@ jobs:
           BUILD_RESULT: ${{ needs.staged-build.result }}
           SCOPE_RESULT: ${{ needs.scope.result }}
           MODE: ${{ needs.scope.outputs.mode }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          VERIFIED_RUN: ${{ needs.scope.outputs.verified_run }}
           REASON: ${{ needs.scope.outputs.reason }}
           RUN_PR_UNIT: ${{ needs.scope.outputs.run_pr_unit }}
           RUN_ENGINE: ${{ needs.scope.outputs.run_engine }}
@@ -552,8 +572,16 @@ jobs:
           echo "scope=$SCOPE_RESULT mode=$MODE ($REASON)"
           echo "unit=$UNIT_RESULT pr-unit=$PR_UNIT_RESULT engine=$ENGINE_RESULT scan-binding=$SCAN_BINDING_RESULT maya=$MAYA_RESULT zones=$ZONES_RESULT report-checkout=$REPORT_CHECKOUT_RESULT workbook-completed-retry=$WORKBOOK_COMPLETED_RETRY_RESULT lint=$LINT_RESULT voice=$VOICE_RESULT bars=$BARS_RESULT"
           test "$SCOPE_RESULT" = "success"
+          if [[ "$EVENT" == push && "$MODE" != verified ]]; then
+            [[ "$MODE" == full && "$RUN_BUILD" == true ]] || exit 1
+          fi
           case "$MODE" in
             full|affected|skip) ;;
+            verified)
+              [[ "$EVENT" == push && "$REF" == refs/heads/main && "$VERIFIED_RUN" =~ ^[1-9][0-9]*$ ]] || exit 1
+              [[ "$RUN_LINT" == true && "$LINT_RESULT" == success ]] || exit 1
+              echo "Full tests and isolated build passed in PR run $VERIFIED_RUN" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+              ;;
             *)
               echo "FAIL: unexpected mode '$MODE'" >&2
               exit 1
@@ -594,3 +622,7 @@ jobs:
           check_job "lint-and-types" "$(flag "$RUN_LINT")" "$LINT_RESULT"
           check_job "voice-worker" "$(flag "$RUN_VOICE")" "$VOICE_RESULT"
           check_job "assessment-bars" "$(flag "$RUN_BARS")" "$BARS_RESULT"
+      # The jobs API records the evaluated step name and conclusion for this exact attempt.
+      - name: Full suite v1 ${{ github.event.pull_request.number }} ${{ needs.scope.outputs.base_sha }} ${{ github.event.pull_request.head.sha }} ${{ needs.scope.outputs.source_tree }}
+        if: success() && github.event_name == 'pull_request' && needs.scope.outputs.mode == 'full' && needs.staged-build.result == 'success'
+        run: echo "Full PR suite and isolated build passed."
