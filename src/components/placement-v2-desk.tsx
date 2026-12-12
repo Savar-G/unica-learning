@@ -3,8 +3,10 @@
 // The White Desk screens of the v2 test (UNI-321, design UNI-320 "r4-final"): Start, Rules and End on a white page with
 // the content in the middle. No pills in the top bars (D2). The question screens are in placement-v2-question.tsx.
 import Link from "next/link";
-import type { KeyboardEvent, ReactNode, Ref } from "react";
-import { V2_MAX_GRADE, V2_MIN_GRADE } from "@/lib/assessment-v2-attempt/types";
+import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { MAX_CHILDREN } from "@/lib/account";
+import { gradeLabel } from "@/lib/assessment/grades";
+import { V2_MAX_GRADE, V2_MIN_GRADE, type ClaimChildChoice } from "@/lib/assessment-v2-attempt/types";
 import { endHeading } from "@/lib/assessment-v2-attempt/test-screen";
 
 /** Focus moves to a screen's main text when it shows, so a keyboard or screen reader user lands on it (D12). */
@@ -86,9 +88,53 @@ function DeviceNote() {
 
 const continueLabel = (name: string) => (name.trim() ? `Continue for ${name.trim()} →` : "Continue →");
 
+// Use the same time zone in the server-rendered start form and the browser.
+const dateAdded = new Intl.DateTimeFormat("en-CA", { dateStyle: "long", timeZone: "UTC" });
+const timeAdded = new Intl.DateTimeFormat("en-CA", { timeStyle: "short", timeZone: "UTC" });
+const childLabel = (child: ClaimChildChoice) => `${child.firstName.trim()}, ${gradeLabel(child.grade)}, added ${dateAdded.format(new Date(child.createdAt))}`;
+
+/**
+ * Each chooser line. Children whose lines read the same, ignoring case (name, grade and day), also show the time added,
+ * then their order of creation when that is the same too (the list comes oldest first). Never an id.
+ */
+export function childChoiceLabels(choices: ClaimChildChoice[]): string[] {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const twins = (labels: string[], i: number) => labels.filter((label) => same(label, labels[i])).length > 1;
+  const base = choices.map(childLabel);
+  const timed = base.map((label, i) => twins(base, i) ? `${label} at ${timeAdded.format(new Date(choices[i].createdAt))}` : label);
+  return timed.map((label, i) => twins(timed, i) ? `${label} (#${timed.slice(0, i + 1).filter((other) => same(other, label)).length})` : label);
+}
+
+type ChildChoiceFieldsProps = {
+  choices: ClaimChildChoice[];
+  selected: string;
+  full?: boolean;
+  onSelect: (selected: string) => void;
+};
+
+export function ChildChoiceFields({ choices, selected, full = false, onSelect }: ChildChoiceFieldsProps) {
+  const id = useId();
+  const labels = childChoiceLabels(choices);
+  // A child being removed still counts toward the cap.
+  const atCap = full || choices.length >= MAX_CHILDREN;
+  return (
+    <div className="pv2-field" role="radiogroup" aria-label="Choose a child">
+      {choices.map((child, i) => (
+        <label key={child.id}>
+          <input type="radio" name={id} checked={selected === child.id} disabled={child.unavailable} onChange={() => onSelect(child.id)} />{" "}
+          {labels[i]}
+          {child.unavailable && " (being removed)"}
+        </label>
+      ))}
+      <label><input type="radio" name={id} checked={selected === "new"} disabled={atCap} onChange={() => onSelect("new")} /> Add a new child{atCap && " (your account is full)"}</label>
+    </div>
+  );
+}
+
 /** Start: the child's first name and school grade (they stay in this browser until Rules starts the test), and what comes next (D3). */
-export function StartScreen({ name, onName, grade, onGrade, onContinue, waitlist }: { name: string; onName: (name: string) => void; grade: number | null; onGrade: (grade: number) => void; onContinue: () => void; waitlist?: boolean }) {
-  const ready = grade !== null && (waitlist || name.trim().length > 0);
+export function StartScreen({ name, onName, grade, onGrade, onContinue, waitlist, childChoice }: { childChoice?: ChildChoiceFieldsProps; name: string; onName: (name: string) => void; grade: number | null; onGrade: (grade: number) => void; onContinue: () => void; waitlist?: boolean }) {
+  const needsName = !childChoice || childChoice.selected === "new";
+  const ready = grade !== null && (waitlist || (name.trim().length > 0 && (!childChoice || childChoice.selected !== "")));
   return (
     <>
       <DeskTop />
@@ -96,11 +142,12 @@ export function StartScreen({ name, onName, grade, onGrade, onContinue, waitlist
         <form className="pv2-start-form" onSubmit={(e) => { e.preventDefault(); if (ready) onContinue(); }}>
           <Eyebrow>Start here</Eyebrow>
           <h1 className="pv2-h1">Find a clear starting <span className="pv2-hl">math level.</span></h1>
-          <p className="pv2-lead">Enter a first name and current school grade to begin. No account is needed to start.</p>
-          <div className="pv2-field">
+          {!childChoice && <p className="pv2-lead">Enter a first name and current school grade to begin. No account is needed to start.</p>}
+          {childChoice && <ChildChoiceFields {...childChoice} />}
+          {needsName && <div className="pv2-field">
             <label className="pv2-label" htmlFor="pv2-child-name">Child&apos;s first name</label>
             <input id="pv2-child-name" className="pv2-input" type="text" value={name} maxLength={40} onChange={(e) => onName(e.target.value)} placeholder="First name" autoComplete="off" />
-          </div>
+          </div>}
           <fieldset className="pv2-grades">
             <legend className="pv2-label">Current grade ({V2_MIN_GRADE}–{V2_MAX_GRADE})</legend>
             <div className="pv2-grade-grid" role="radiogroup" aria-label="Current grade" onKeyDown={(e) => onGradeKey(e, grade, onGrade)}>

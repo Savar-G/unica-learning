@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { isPhone } from "@/lib/account-server";
 import { assessmentV2Access } from "@/lib/assessment-v2-attempt/access-server";
 import { assessmentStartsPaused } from "@/lib/signup-pause-server";
-import { reportAccount } from "@/lib/assessment-v2-attempt/server";
+import { reportAccount, reportChildChoices } from "@/lib/assessment-v2-attempt/server";
 import { gradeIsLive, placementLiveLevels } from "@/lib/assessment-v2-attempt/live-levels";
 import { isV2Grade } from "@/lib/assessment-v2-attempt/service";
 import { pageMetadata } from "@/lib/metadata";
@@ -37,8 +37,9 @@ export default async function PlacementTestPage({ searchParams }: PageProps<"/st
   const value = query["waitlist-grade"];
   const grade = typeof value === "string" && /^\d{1,2}$/.test(value) ? Number(value) : null;
   const waitlistGrade = range && isV2Grade(grade) && !gradeIsLive(grade, range) ? grade : undefined;
+  const childChoices = account && waitlistGrade === undefined ? await reportChildChoices(account.parentId) : undefined;
   return <>
     <StartTestVisit />
-    <PlacementTestV2 mode="new" phone={isPhone(hdrs)} account={account} liveLevels={range} waitlistGrade={waitlistGrade} />
+    <PlacementTestV2 mode="new" phone={isPhone(hdrs)} account={account} childChoices={childChoices} liveLevels={range} waitlistGrade={waitlistGrade} />
   </>;
 }

@@ -10,7 +10,8 @@ import { BOX_NAMES, goalOptionLabel, isTwoBox } from "@/lib/assessment-v2-attemp
 import type { AttemptV2View, PublicQuestionV2 } from "@/lib/assessment-v2-attempt/types";
 import { placementFunnel, PLACEMENT_FUNNEL_EVENTS } from "@/lib/assessment-v2-attempt/funnel";
 import { OPEN_FAILED, PlacementTestV2, SAVE_FAILED, TAB_NOT_KEPT, type PlacementTestProps } from "@/components/placement-v2";
-import { childChoiceLabels, preselectedChild, CLAIM_FAILED } from "@/components/placement-v2-parent";
+import { childChoiceLabels } from "@/components/placement-v2-desk";
+import { preselectedChild, CLAIM_FAILED } from "@/components/placement-v2-parent";
 import { PlacementFlaggedOnce } from "@/components/placement-funnel-flagged";
 import { FACTS_READ_BACKOFF_MS, FACTS_RECOVERY_LIMIT_MS } from "./placement-v2-facts";
 
@@ -1756,6 +1757,46 @@ describe("the parent after the test (UNI-345)", () => {
   const goalAnswers = () => click("Catch up to grade level");
   const profile = { firstName: "Asha", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up" } };
   const account = { accountId: ID, accountEmail: "parent@example.com" };
+
+  it.each(["one child", "same-name siblings", "add a child"] as const)(
+    "uses the signed-in family's choice at start and claim after reload (%s)", async (scenario) => {
+      const signedIn = { parentId: ID, email: "parent@example.com" };
+      const alex = { id: "33333333-3333-4333-8333-333333333333", firstName: "Alex", grade: 5, createdAt: "2026-09-08T12:00:00Z", unavailable: false };
+      const sibling = { ...alex, id: "55555555-5555-4555-8555-555555555555", createdAt: "2026-10-11T12:00:00Z" };
+      const siblings = scenario === "same-name siblings";
+      const adding = scenario === "add a child";
+      const children = siblings ? [alex, sibling] : [alex];
+      const expectedName = adding ? "Kai" : alex.firstName;
+      await render({ mode: "new", phone: false, account: signedIn, childChoices: children });
+      expect(host.querySelector("#pv2-child-name")).toBeNull();
+      await click("5");
+      expect(button("Continue →").disabled).toBe(true);
+      await act(async () => childRadio(siblings || adding ? 1 : 0).click());
+      if (adding) await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, expectedName);
+      else expect(host.querySelector("#pv2-child-name")).toBeNull();
+      await click(`Continue for ${expectedName} →`);
+      await click(/I understand/);
+      expect(calls[0]?.body).toEqual({ grade: 5 });
+      await click("Continue →");
+      answers.push(() => json(finished));
+      await press("5");
+      await act(async () => submit().click());
+
+      await act(async () => root.unmount());
+      root = createRoot(host);
+      reads.push(finished);
+      await render({ mode: "resume", phone: false, account: signedIn, opening: { kind: "tab", attemptId: ID } });
+      expect(host.querySelector('[data-part="parent-details"] h2')?.textContent).toContain(`${expectedName}'s placement report`);
+      await toGoals({ signedIn: true });
+      await goalAnswers();
+      const { region, goals } = profile;
+      expect(claimCalls().map((call) => call.body)).toEqual([{
+        region, goals, ...account,
+        ...(adding ? { firstName: expectedName, createNewChild: true } : { existingChildId: siblings ? sibling.id : alex.id }),
+      }]);
+      expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+    },
+  );
 
   it("asks where to send the report and verifies the email code on the End screen card first (P1)", async () => {
     await finishTest();

@@ -111,3 +111,23 @@ export function clearLocalChildName(attemptId: string, storage: NameStorage | nu
     return false;
   }
 }
+
+const localReportChildKey = (attemptId: string, parentId: string) => `unica_v2_report_child:${attemptId}:${parentId}`;
+
+/** Keep the explicit choice on this device, scoped to the account that made it. */
+export function readLocalReportChild(attemptId: string, parentId: string, storage: NameStorage | null): string | null {
+  try {
+    const selected = storage?.getItem(localReportChildKey(attemptId, parentId));
+    return selected && (selected === "new" || isAttemptId(selected)) ? selected : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLocalReportChild(attemptId: string, parentId: string, selected: string, storage: NameStorage | null): void {
+  try {
+    storage?.setItem(localReportChildKey(attemptId, parentId), selected);
+  } catch {
+    // The current page still holds the choice.
+  }
+}

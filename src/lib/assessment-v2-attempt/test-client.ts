@@ -166,6 +166,9 @@ export const previewReport = (ref: AttemptRef, region: Region) =>
 
 export type ReportChildSelection = { existingChildId: string } | { createNewChild: true };
 
+export const reportChildSelection = (selected: string): ReportChildSelection =>
+  selected === "new" ? { createNewChild: true } : { existingChildId: selected };
+
 export function saveReport(ref: AttemptRef, fields: ClaimFields, account: ReportAccount, options: { parentName?: string; child?: ReportChildSelection } = {}) {
   const { firstName, ...profile } = claimBodyOf(fields);
   const child = options.child && "existingChildId" in options.child ? options.child : { firstName, ...options.child };

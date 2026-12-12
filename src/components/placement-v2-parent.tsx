@@ -6,15 +6,13 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { GOAL_QUESTIONS, type ChildGoals } from "@/lib/child-goals";
 import { COUNTRY_LABELS, REGION_SUBDIVISIONS } from "@/lib/assessment-v2-attempt/regions";
-import { reportPathOf, reportReadyPath, REQUEST_LIMIT_MS, saveReport, type AttemptRef, type ClaimFields, type ReportAccount, type ReportChildSelection } from "@/lib/assessment-v2-attempt/test-client";
+import { reportPathOf, reportReadyPath, REQUEST_LIMIT_MS, saveReport, reportChildSelection, type AttemptRef, type ClaimFields, type ReportAccount, type ReportChildSelection } from "@/lib/assessment-v2-attempt/test-client";
 import { goalOptionLabel, goalQuestionText, parentEyebrow } from "@/lib/assessment-v2-attempt/test-screen";
 import { REGION_COUNTRIES, type ClaimChildChoice, type RegionCountry } from "@/lib/assessment-v2-attempt/types";
 import { channelOf, placementFunnel } from "@/lib/assessment-v2-attempt/funnel";
-import { DeskTop, EndScreen, Eyebrow, focusOnShow } from "@/components/placement-v2-desk";
+import { ChildChoiceFields, DeskTop, EndScreen, Eyebrow, focusOnShow } from "@/components/placement-v2-desk";
 
 import { EmailCodeForm } from "@/components/email-code-form";
-import { MAX_CHILDREN } from "@/lib/account";
-import { gradeLabel } from "@/lib/assessment/grades";
 import { browserClient } from "@/lib/supabase-browser";
 
 export const CLAIM_FAILED = "We could not save the report. Try again.";
@@ -39,22 +37,6 @@ const regionOptions = (country: RegionCountry) =>
 
 const possessive = (name: string) => `${name}'s`;
 const comparableName = (name: string) => name.trim().toLowerCase();
-const dateAdded = new Intl.DateTimeFormat("en-CA", { dateStyle: "long" });
-const timeAdded = new Intl.DateTimeFormat("en-CA", { timeStyle: "short" });
-const childLabel = (child: ClaimChildChoice) => `${child.firstName.trim()}, ${gradeLabel(child.grade)}, added ${dateAdded.format(new Date(child.createdAt))}`;
-
-/**
- * Each chooser line. Children whose lines read the same, ignoring case (name, grade and day), also show the time added,
- * then their order of creation when that is the same too (the list comes oldest first). Never an id.
- */
-export function childChoiceLabels(choices: ClaimChildChoice[]): string[] {
-  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-  const twins = (labels: string[], i: number) => labels.filter((label) => same(label, labels[i])).length > 1;
-  const base = choices.map(childLabel);
-  const timed = base.map((label, i) => twins(base, i) ? `${label} at ${timeAdded.format(new Date(choices[i].createdAt))}` : label);
-  return timed.map((label, i) => twins(timed, i) ? `${label} (#${timed.slice(0, i + 1).filter((other) => same(other, label)).length})` : label);
-}
-
 /**
  * The child to preselect: the only child whose trimmed name matches the test's, ignoring case, when that child is
  * available. A same-name child queued for deletion still counts, so the parent then chooses. Never a guess.
@@ -69,7 +51,7 @@ export function preselectedChild(choices: ClaimChildChoice[], firstName: string)
  * The End screen and the parent's steps. `name`: the first name this device keeps (undefined while the server renders,
  * so the card waits for it). The region comes before the main goal.
  */
-export function ParentFinish({ attempt, name, account = null, phone = false }: { attempt: AttemptRef | null; name: string | null | undefined; account?: ReportAccount | null; phone?: boolean }) {
+export function ParentFinish({ attempt, name, account = null, selectedChild, phone = false }: { attempt: AttemptRef | null; name: string | null | undefined; account?: ReportAccount | null; selectedChild?: ReportChildSelection; phone?: boolean }) {
   const router = useRouter();
   const id = useId();
   const [step, setStep] = useState(0);
@@ -151,12 +133,16 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     }
   };
 
+  const initialOptions = (confirmed: VerifiedAccount): SaveOptions => ({
+    parentName: confirmed.needsName ? parentName.trim() : undefined,
+    child: confirmed.account.parentId === account?.parentId ? selectedChild : undefined,
+  });
+
   const continueWithAccount = (confirmed: VerifiedAccount) => {
     if (!childName || (confirmed.needsName && parentName.trim().length < 2)) return;
     if (claimFields) {
-      const options = confirmed.needsName ? { parentName: parentName.trim() } : {};
       setStep(CLAIM_STEP);
-      void claim({ ...claimFields, firstName: childName }, confirmed.account, options);
+      void claim({ ...claimFields, firstName: childName }, confirmed.account, initialOptions(confirmed));
     } else setStep(1);
   };
 
@@ -203,9 +189,14 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
             <h1 className="pv2-ask-h" tabIndex={-1} ref={focusOnShow}>{claimStep?.kind === "choose-child" ? "Which child is this report for?" : "Opening the report"}</h1>
             {error && <p className="pv2-error" role="alert">{error}</p>}
             {saving ? <p role="status">Opening the report…</p> : claimStep?.kind === "choose-child" ? (
-              <ChildChoiceForm id={id} choices={claimStep.children} selected={claimStep.selected} full={claimStep.full}
-                onSelect={(selected) => setClaimStep({ ...claimStep, selected })}
-                onContinue={(child) => void claim(claimFields, claimStep.account, { child })} />
+              <form className="pv2-parent-form" onSubmit={(e) => {
+                e.preventDefault();
+                if (claimStep.selected) void claim(claimFields, claimStep.account, { child: reportChildSelection(claimStep.selected) });
+              }}>
+                <ChildChoiceFields choices={claimStep.children} selected={claimStep.selected} full={claimStep.full}
+                  onSelect={(selected) => setClaimStep({ ...claimStep, selected })} />
+                <button className="pv2-btn" disabled={!claimStep.selected}>Continue →</button>
+              </form>
             ) : claimStep?.kind === "saved-elsewhere" ? (
               <div className="pv2-parent-form" role="status">
                 <p>This report was already saved for {claimStep.name}.</p>
@@ -304,7 +295,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     const fields = { firstName: childName, region: { country, subdivision }, goals: { goal } };
     setClaimFields(fields);
     setStep(CLAIM_STEP);
-    void claim(fields, verified.account, verified.needsName ? { parentName: parentName.trim() } : {});
+    void claim(fields, verified.account, initialOptions(verified));
   };
   return (
     <>
@@ -321,34 +312,6 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
         </div>
       </main>
     </>
-  );
-}
-
-function ChildChoiceForm({ id, choices, selected, full = false, onSelect, onContinue }: {
-  id: string; choices: ClaimChildChoice[]; selected: string; full?: boolean;
-  onSelect: (selected: string) => void; onContinue: (child: ReportChildSelection) => void;
-}) {
-  const labels = childChoiceLabels(choices);
-  const options = choices.map((child, i) => ({ ...child, label: labels[i] }));
-  // The server's cap counts every child, one being removed too: at the cap Add a new child stays off.
-  const atCap = full || choices.length >= MAX_CHILDREN;
-  return (
-    <form className="pv2-parent-form" onSubmit={(e) => {
-      e.preventDefault();
-      if (selected) onContinue(selected === "new" ? { createNewChild: true } : { existingChildId: selected });
-    }}>
-      <div className="pv2-field" role="radiogroup" aria-label="Choose a child">
-        {options.map((child) => (
-          <label key={child.id}>
-            <input type="radio" name={`${id}-child`} checked={selected === child.id} disabled={child.unavailable} onChange={() => onSelect(child.id)} />{" "}
-            {child.label}
-            {child.unavailable && " (being removed)"}
-          </label>
-        ))}
-        <label><input type="radio" name={`${id}-child`} checked={selected === "new"} disabled={atCap} onChange={() => onSelect("new")} /> Add a new child{atCap && " (your account is full)"}</label>
-      </div>
-      <button className="pv2-btn" disabled={!selected}>Continue →</button>
-    </form>
   );
 }
 

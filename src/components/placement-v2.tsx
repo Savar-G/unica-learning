@@ -7,15 +7,15 @@
 // no token (D11). Every request has a time limit, and a failed answer is never sent again automatically.
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
-import { hasContinuedFacts, readTabToken, resolveResumeState, saveLocalChildName, saveTabToken, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
+import { hasContinuedFacts, readLocalReportChild, readTabToken, resolveResumeState, saveLocalChildName, saveLocalReportChild, saveTabToken, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
 import { serverBoxes } from "@/lib/assessment-v2-attempt/test-screen";
 import { gradeIsLive } from "@/lib/assessment-v2-attempt/live-levels";
 import type { PlacementLevelRange } from "@/lib/assessment-v2";
 import {
-  attemptPath, finishedTestOf, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type FinishedTest, type InProgressView, type ReportAccount,
+  attemptPath, finishedTestOf, readAttemptView, reportChildSelection, startAttempt, submitAnswer, type AttemptRef, type FinishedTest, type InProgressView, type ReportAccount,
   type ResumeOpening, type V2Reply,
 } from "@/lib/assessment-v2-attempt/test-client";
-import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
+import type { AttemptV2View, ClaimChildChoice } from "@/lib/assessment-v2-attempt/types";
 import { channelOf, placementFunnel } from "@/lib/assessment-v2-attempt/funnel";
 import { NameScreen, NoticeScreen, OpenFailedScreen, PlacementFrame, RulesScreen, StartScreen } from "@/components/placement-v2-desk";
 import { PlacementFacts, type ClosedStage } from "@/components/placement-v2-facts";
@@ -49,7 +49,7 @@ interface Pending { questionId: string; values: string[]; timing: AnswerTiming }
 
 /** `account`: a signed-in parent with a confirmed address, where the report goes (UNI-345); null or absent asks for one. */
 export type PlacementTestProps = { phone: boolean; account?: ReportAccount | null } & (
-  { mode: "new"; liveLevels?: PlacementLevelRange | null; waitlistGrade?: number } | { mode: "resume"; opening: ResumeOpening }
+  { mode: "new"; childChoices?: ClaimChildChoice[]; liveLevels?: PlacementLevelRange | null; waitlistGrade?: number } | { mode: "resume"; opening: ResumeOpening }
 );
 
 function browserStorage(kind: "localStorage" | "sessionStorage"): NameStorage | null {
@@ -108,13 +108,24 @@ export function PlacementTestV2(props: PlacementTestProps) {
   });
   const [grade, setGrade] = useState<number | null>(opening?.kind === "test" ? opening.view.grade : null);
   const [typedName, setTypedName] = useState("");
+  const [selected, setSelected] = useState("");
+  const children = props.mode === "new" ? props.childChoices : undefined;
+  const parentId = props.account?.parentId;
+  const selectedName = children?.find((child) => child.id === selected)?.firstName;
+  const enteredName = selectedName?.trim() ?? typedName.trim();
+  const storedSelection = useSyncExternalStore(
+    noSubscribe,
+    () => opening && parentId ? readLocalReportChild(opening.attemptId, parentId, browserStorage("localStorage")) : null,
+    () => null,
+  );
+  const reportChild = opening ? storedSelection : selected;
   const [nameDone, setNameDone] = useState(false);
   const storedName = useStoredName(opening?.attemptId ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [tabKept, setTabKept] = useState(true);
-  const name = nameDone || !opening ? typedName.trim() : storedName;
+  const name = nameDone || !opening ? enteredName : storedName;
   const waitlistGrade = props.mode === "new" && grade !== null && props.liveLevels && !gradeIsLive(grade, props.liveLevels) ? grade : null;
 
   /**
@@ -177,7 +188,9 @@ export function PlacementTestV2(props: PlacementTestProps) {
     }
     const { token, ...view } = started.body;
     const ref = { attemptId: view.attemptId, token };
-    saveLocalChildName(ref.attemptId, typedName, browserStorage("localStorage"));
+    const storage = browserStorage("localStorage");
+    saveLocalChildName(ref.attemptId, enteredName, storage);
+    if (parentId && selected) saveLocalReportChild(ref.attemptId, parentId, selected, storage);
     setTabKept(saveTabToken(ref.attemptId, token, browserStorage("sessionStorage")));
     window.history.replaceState(window.history.state, "", attemptPath(ref.attemptId));
     setAttempt(ref);
@@ -231,13 +244,15 @@ export function PlacementTestV2(props: PlacementTestProps) {
       }
     }
     if (stage.name === "waitlist") return <AssessmentWaitlist grade={stage.grade} onBack={() => setStage({ name: "start" })} />;
-    if (stage.name === "start") return <StartScreen name={typedName} onName={setTypedName} grade={grade} onGrade={setGrade}
+    if (stage.name === "start") return <StartScreen name={selectedName ?? typedName} onName={setTypedName} grade={grade} onGrade={setGrade}
+      childChoice={children?.length ? { choices: children, selected, onSelect: setSelected } : undefined}
       waitlist={waitlistGrade !== null}
       onContinue={() => setStage(waitlistGrade === null ? { name: "rules" } : { name: "waitlist", grade: waitlistGrade })} />;
     if (stage.name === "rules") {
-      return <RulesScreen name={typedName.trim()} grade={grade ?? 0} phone={props.phone} busy={busy} error={error} onBack={() => { setError(null); setStage({ name: "start" }); }} onStart={() => void begin()} />;
+      return <RulesScreen name={enteredName} grade={grade ?? 0} phone={props.phone} busy={busy} error={error} onBack={() => { setError(null); setStage({ name: "start" }); }} onStart={() => void begin()} />;
     }
-    if (stage.name === "end") return <ParentFinish attempt={attempt} name={name} account={props.account ?? null} phone={props.phone} />;
+    if (stage.name === "end") return <ParentFinish attempt={attempt} name={name} account={props.account ?? null}
+      selectedChild={reportChild ? reportChildSelection(reportChild) : undefined} phone={props.phone} />;
     if (stage.name === "facts") {
       return attempt && <PlacementFacts attempt={attempt} mode={stage.mode} onPlacement={show} onClosed={setStage} />;
     }

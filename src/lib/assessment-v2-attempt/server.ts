@@ -23,7 +23,7 @@ import { isClearlyRushed } from "./report-reliability";
 import { supabaseAssessmentV2Store } from "./supabase-store";
 import { generateAttemptToken } from "./token";
 import type { OnCompleted, ReportDamagedFacts } from "./service";
-import type { AssessmentV2Store } from "./types";
+import { isClaimChildChoice, type AssessmentV2Store, type ClaimChildChoice } from "./types";
 
 export interface AssessmentV2ServerDeps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts: ReportDamagedFacts; start: AttemptStartDeps; onCompleted?: OnCompleted }
 
@@ -153,4 +153,16 @@ export async function reportAccount(): Promise<ReportAccount | null> {
   } catch {
     return null;
   }
+}
+
+/** The start chooser uses the same order and deletion state as the claim chooser. */
+export async function reportChildChoices(parentId: string): Promise<ClaimChildChoice[]> {
+  const db = adminClient();
+  if (!db) throw new Error("assessment v2 start: the secret key is not set");
+  const reply = await db.rpc("assessment_v2_report_children", { p_parent_id: parentId });
+  const data: unknown = reply.data;
+  if (reply.error || !Array.isArray(data) || !data.every(isClaimChildChoice)) {
+    throw new Error("assessment v2 start: account children could not be read");
+  }
+  return data;
 }

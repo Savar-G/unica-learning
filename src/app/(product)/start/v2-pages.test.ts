@@ -1,7 +1,11 @@
 import { isValidElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { access } = vi.hoisted(() => ({ access: vi.fn<typeof import("@/lib/assessment-v2-attempt/access-server").assessmentV2Access>() }));
+const { access, reportAccount, reportChildChoices } = vi.hoisted(() => ({
+  access: vi.fn<typeof import("@/lib/assessment-v2-attempt/access-server").assessmentV2Access>(),
+  reportAccount: vi.fn<typeof import("@/lib/assessment-v2-attempt/server").reportAccount>(),
+  reportChildChoices: vi.fn<typeof import("@/lib/assessment-v2-attempt/server").reportChildChoices>(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
@@ -10,7 +14,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/account-server", () => ({ isPhone: () => false }));
 vi.mock("@/lib/assessment-v2-attempt/access-server", () => ({ assessmentV2Access: access }));
-vi.mock("@/lib/assessment-v2-attempt/server", () => ({ reportAccount: async () => null, assessmentV2ServerDeps: () => null }));
+vi.mock("@/lib/assessment-v2-attempt/server", () => ({ reportAccount, reportChildChoices, assessmentV2ServerDeps: () => null }));
 vi.mock("@/components/placement-v2", () => ({ PlacementTestV2: () => null }));
 vi.mock("@/components/placement-v2-desk", () => ({ NoticeScreen: () => null, PlacementFrame: () => null }));
 const { default: TestPage } = await import("./test/page");
@@ -23,6 +27,8 @@ const pages = [["/start/test", start], ["/start/resume", resume]] as const;
 
 beforeEach(() => {
   access.mockReset().mockResolvedValue({ open: false, parentId: null });
+  reportAccount.mockReset().mockResolvedValue(null);
+  reportChildChoices.mockReset().mockResolvedValue([]);
 });
 afterEach(() => { vi.unstubAllEnvs(); });
 
@@ -54,6 +60,18 @@ it("counts /start/test as /start opening only from the page that renders", async
   const page = (await start()) as ReactElement<{ children: ReactElement[] }>;
   expect(isValidElement(page)).toBe(true);
   expect(page.props.children.some((child) => isValidElement(child) && child.type === StartTestVisit)).toBe(true);
+  expect(reportChildChoices).not.toHaveBeenCalled();
+});
+
+it("passes only the signed-in account's child choices to the start form", async () => {
+  const account = { parentId: "parent-1", email: "parent@example.com" };
+  const children = [{ id: "child-1", firstName: "Alex", grade: 5, createdAt: "2026-09-08T12:00:00Z", unavailable: false }];
+  access.mockResolvedValue({ open: true, parentId: account.parentId });
+  reportAccount.mockResolvedValueOnce(account);
+  reportChildChoices.mockResolvedValueOnce(children);
+  const page = (await start()) as ReactElement<{ children: ReactElement[] }>;
+  expect(reportChildChoices).toHaveBeenCalledExactlyOnceWith(account.parentId);
+  expect(page.props.children[1].props).toMatchObject({ account, childChoices: children });
 });
 
 describe.each([7, 8])("direct waitlist URL for Grade %i", (grade) => {
