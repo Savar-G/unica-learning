@@ -11,7 +11,7 @@ import { prepareFirstBookIssueBinding, readFirstBookApproval, type FirstBookAuth
 import { firstBookDecisionSource, type FirstBookDecisionStore } from "./first-book-decisions-server";
 import { firstBookOperations, firstBookPublisher, verifiedFirstBookPublisherActor, type FirstBookConnection } from "./first-book-operations-server";
 import { allocationOf } from "./input";
-import { publishApprovedV2Book } from "./job";
+import { publishApprovedV2Book, resumeApprovedV2Book, resumeV2Book } from "./job";
 import { memoryFiles, memoryPublishStore } from "./memory-store";
 import { historyFold } from "./printed-history";
 import type { Allocation } from "./types";
@@ -292,7 +292,7 @@ describe("private first-book authority records", () => {
       child_id: keys.childId, parent_id: PARENT, request_key: keys.requestKey, workbook_id: BOOK,
       input_hash: f.active.inputHash, input_digest: sha256(f.input),
       checked_level_version: f.rows.version, plan_actor: OWNER, plan_grant_id: "plan-grant",
-      issue_actor: ISSUER, issue_grant_id: "issue-grant", approval: f.checked.binding,
+      issue_actor: ISSUER, issue_grant_id: "issue-grant", approval: f.active.allocation.approval,
     };
     await expect(f.prepare()).resolves.toEqual(expected);
     await expect(f.prepare()).resolves.toEqual(expected);
@@ -301,6 +301,58 @@ describe("private first-book authority records", () => {
     expect(f.store.findAllocation).toHaveBeenCalledWith(keys.requestKey, keys.childId, PARENT);
     expect(f.files.get).toHaveBeenCalledWith(f.active.inputPath);
   });
+
+  it("reserves the ordered pairs by hash and keeps every pair in the signed and saved inputs", async () => {
+    const f = await reservationFixture();
+    const composition = f.checked.binding.composition!;
+    const stored = f.active.allocation.approval!.composition!;
+    const saved = JSON.parse(new TextDecoder().decode(f.input));
+    expect(composition.pairs).toHaveLength(2);
+    expect(stored).toEqual({ snapshotHash: composition.snapshotHash, owners: composition.owners,
+      pairsSha256: hashOf(composition.pairs) });
+    expect(saved.approval).toEqual(f.checked.binding);
+    expect(await f.prepare()).toMatchObject({ approval: f.active.allocation.approval });
+  });
+
+  it("still checks an older reservation with full approved pairs", async () => {
+    const f = await reservationFixture();
+    f.active.allocation.approval = f.checked.binding;
+    await expect(f.prepare()).resolves.toMatchObject({ approval: f.checked.binding });
+  });
+
+  it.each(["wrong pairs reference", "missing immutable input", "tampered immutable input"])(
+    "does not bind, render, file or publish a reservation with %s", async (problem) => {
+      const f = await reservationFixture();
+      if (problem === "wrong pairs reference") {
+        const composition = f.active.allocation.approval!.composition!;
+        if (!("pairsSha256" in composition)) throw Error("expected a compact production allocation");
+        composition.pairsSha256 = "0".repeat(64);
+      }
+      if (problem === "missing immutable input") f.files.get.mockResolvedValue(null);
+      if (problem === "tampered immutable input") {
+        const saved = JSON.parse(new TextDecoder().decode(f.input));
+        saved.approval.composition.pairs[0].front.questions[0].answers = [];
+        const changed = new TextEncoder().encode(canonicalJson(saved));
+        f.active.allocation.inputDigest = sha256(changed);
+        f.files.get.mockResolvedValue(changed);
+      }
+      const publish = vi.fn();
+      const bindFirstBook = vi.fn();
+      const renderer = vi.fn();
+      const put = vi.fn();
+      const store = { ...memoryPublishStore(), ...f.store, publish,
+        historyVersion: async () => f.issued.version };
+      const deps = { store, files: { ...memoryFiles(), ...f.files, put }, renderer, historyWriter: "compact" as const,
+        clock: () => 0, now: () => new Date(0), uuid: () => BOOK, token: () => "", bindFirstBook };
+      const started = await resumeApprovedV2Book(deps, f.checked.source, keys);
+      expect(started?.status).toMatch(/invalid|failed/);
+      await expect(resumeV2Book(deps, keys.childId, keys.requestKey)).resolves.toMatchObject({ status: "invalid" });
+      await expect(f.prepare()).resolves.toBeNull();
+      expect(put).not.toHaveBeenCalled();
+      expect(bindFirstBook).not.toHaveBeenCalled();
+      expect(renderer).not.toHaveBeenCalled();
+      expect(publish).not.toHaveBeenCalled();
+    });
 
   it.each(["approve-plan", "authorize-issue", "freeze", "approve-supplement"])("denies when the %s grant is gone", async action => {
     const f = await reservationFixture();
