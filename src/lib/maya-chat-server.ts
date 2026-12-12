@@ -19,6 +19,7 @@ import { weekOf, type FamilyZone } from "@/lib/family-time";
 import { mayaSpendLedger } from "@/lib/maya-spend-server";
 import type { ChatSpend } from "@/lib/maya-chat";
 import type { WorkbookQuestionRef } from "@/lib/question-package";
+import { supabaseV2ItemReader } from "@/lib/maya-workbook-v2";
 import { familyWorkbookIsShipped, selectFamilyWorkbookQuestion, type FamilyWorkbookReader } from "@/lib/maya-workbook-question";
 
 type DB = SupabaseClient<Database>;
@@ -191,7 +192,7 @@ export async function runChat(ctx: ChatContext, action: ChatAction, options: { s
     const { data, error } = await db.from("workbook_pages").select("id").eq("workbook_id", workbookId).eq("page_number", page).maybeSingle();
     if (error) throw Error("Chat page could not be read");
     return data !== null;
-  } };
+  }, v2: supabaseV2ItemReader(db) };
   // The route rechecks plan and feature access before every request. The module keeps that authorization explicit.
   const calls = mayaCalls({ ...seams, canChat: async (p, c) => p === parent && c === child });
   const usage = () => readChatUsage(db, parent, child, zone);
