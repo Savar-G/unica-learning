@@ -4,7 +4,7 @@ import { PlacementReportCard } from "@/components/report-v2-card";
 import { REPORT_OPENERS, REPORT_SECTIONS } from "@/lib/report-reading";
 import { describe, expect, it, vi } from "vitest";
 import { reportCardView, schoolGradeLabel } from "./card-view";
-import { reportQuestions } from "./findings";
+import { reportQuestions, type ReportQuestion } from "./findings";
 import type { ReportPlanning } from "./planning";
 
 function testData(): Parameters<typeof reportCardView>[0] & { planning: ReportPlanning } {
@@ -244,6 +244,43 @@ describe("at-grade report view", () => {
     expect(view?.full.groups[0]?.rows.map(({ id }) => id)).toEqual(["6-1", "6-2", "6-3", "6-4"]);
     expect(view?.found.cause).toBe("Likely cause: equivalent fractions.");
     expect(view?.found.causeDetail).toBe("Workbook 1 practises this from the first pages, inside adding unlike fractions.");
+    expect(renderCard(testData())).not.toContain("quick check</h4>");
+  });
+
+  it("groups correct single-question strengths after facts in grade order and keeps the individual results", () => {
+    const input = testData();
+    const { attempt } = input;
+    attempt.levels = [{ levelId: "four", levelName: "4" }, { levelId: "five", levelName: "5" }, ...attempt.levels];
+    const topics = [
+      ["five", "5-1", "Adding fractions"], ["five", "5-2", "Subtracting fractions"],
+      ["four", "4-1", "Multiplying by two digits"], ["five", "5-3", "Dividing fractions"],
+      ["four", "4-2", "Dividing by two digits"],
+    ] as const;
+    for (const [levelId, topicId, title] of topics) {
+      attempt.topicTitles = { ...attempt.topicTitles, [topicId]: title };
+      attempt.result.topicStates.push({ levelId, topicId, state: "passed-test-questions", verdict: true, answers: [true] });
+    }
+    attempt.result.topicStates[0].answers = [true];
+    attempt.result.topicStates[1].answers = [false];
+    const questions = new Map<string, ReportQuestion[]>([["6-2", [
+      { id: "miss", prompt: "1/2 = ?/4", wrote: "3", answer: "2", right: false, note: null },
+    ]]]);
+    attempt.result.facts = {
+      rulesVersion: "test", seconds: 60, elapsedMs: 60_000, endedBy: "time",
+      operations: [{ op: "+", line: "secure", answered: 1, correct: 1, skipped: 0, medianMs: 1000 }],
+      answers: [{ id: "add", factId: "add", op: "+", a: 7, b: 5, answer: 12, response: "12", correct: true, atMs: 1, serverMs: 1, browserMs: 1 }],
+    };
+
+    const html = renderCard({ ...input, questions });
+    const strengths = html.split('class="report-v2-strong"')[1].split("</ul>")[0];
+    expect([...strengths.matchAll(/<h4>([^<]+)/g)].map((match) => match[1]))
+      .toEqual(["Addition facts", "Grade 4 quick check", "Grade 5 quick check", "Whole numbers"]);
+    expect(strengths).toMatch(/Grade 4 quick check.*One question each on 2 topics\..*2 of 2 right/);
+    expect(strengths).toMatch(/Grade 5 quick check.*One question each on 3 topics\..*3 of 3 right/);
+    expect(html).toMatch(/<h4>Equivalent fractions<small> Grade 6<\/small><\/h4>.*0 of 1 right.*See the question.*1\/2 = \?\/4/);
+    const full = html.split('data-report-section="full"')[1];
+    for (const [, , title] of topics) expect(full).toContain(`<h4>${title}</h4>`);
+    expect(full).toMatch(/Later in Grade 6.*Order of operations.*0 of 1 right/);
   });
 
   it("splits a Grade 11 start and the measured Grade 12 work into honest road stretches and later-result groups", () => {
