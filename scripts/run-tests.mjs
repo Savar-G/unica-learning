@@ -3,6 +3,7 @@
  * Cross-platform Vitest runner separating pure unit tests (no Chromium spawns)
  * from Chromium-backed print/scan suites. Works on macOS, Linux, and Windows cmd.exe.
  */
+import { localBudgetDir, withLocalBudget } from "./local-budget.mjs";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -44,13 +45,14 @@ function main() {
     return;
   }
 
-  if (mode === "--unit") {
+  if (mode === "--unit" || mode === "--run") {
     const res = spawnSync(process.execPath, [vitestBin, "run", ...rest], {
       cwd: rootDir,
       stdio: "inherit",
-      env: { ...process.env, SKIP_CHROMIUM_TESTS: "1" },
+      env: mode === "--unit" ? { ...process.env, SKIP_CHROMIUM_TESTS: "1" } : process.env,
     });
-    process.exit(res.status ?? 1);
+    process.exitCode = res.status ?? 1;
+    return;
   }
 
   if (mode === "--chromium") {
@@ -66,13 +68,15 @@ function main() {
       stdio: "inherit",
       env,
     });
-    process.exit(res.status ?? 1);
+    process.exitCode = res.status ?? 1;
+    return;
   }
 
-  process.stderr.write("Usage: node scripts/run-tests.mjs <--unit|--chromium|--list-chromium> [vitest args...]\n");
+  process.stderr.write("Usage: node scripts/run-tests.mjs <--run|--unit|--chromium|--list-chromium> [vitest args...]\n");
   process.exit(2);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main();
+  if (process.argv[2] === "--list-chromium") main();
+  else await withLocalBudget(localBudgetDir(process.cwd()), main);
 }

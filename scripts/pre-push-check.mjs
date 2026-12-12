@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { localBudgetDir, withLocalBudget } from "./local-budget.mjs";
+import { verifiedRun } from "./check-receipt.mjs";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -86,7 +88,16 @@ function defaultRunStep({ cmd, args, cwd }) {
 }
 
 // Two pipelines share the machine with the editor. Preserve step order within each pipeline.
-export async function runPrePushChecks({
+export function runPrePushChecks({ budgetDir, stdin, ...options } = {}) {
+  return withLocalBudget(budgetDir, () => {
+    const run = () => runPipelines(options);
+    return budgetDir && !options.runStep && !options.checks
+      ? verifiedRun({ root: options.rootDir, stdin, run })
+      : run();
+  });
+}
+
+async function runPipelines({
   rootDir,
   checks = buildChecks(rootDir),
   runStep = defaultRunStep,
@@ -145,8 +156,8 @@ function readStdin() {
 
 async function main() {
   const hookMode = process.argv.includes("--hook");
+  const stdinText = hookMode ? await readStdin() : undefined;
   if (hookMode) {
-    const stdinText = await readStdin();
     if (isDeleteOnlyPush(stdinText)) {
       process.stdout.write("[pre-push] remote ref deletion only; skipping local checks.\n");
       return;
@@ -154,7 +165,11 @@ async function main() {
   }
 
   const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const summary = await runPrePushChecks({ rootDir });
+  const summary = await runPrePushChecks({ rootDir, budgetDir: localBudgetDir(rootDir), stdin: stdinText });
+  if (!summary) {
+    console.log("[pre-push] Reusing recent check:fast success for this clean commit.");
+    return;
+  }
 
   for (const r of summary.results) {
     const status = r.ok ? "PASS" : `FAIL (exit ${r.code})`;

@@ -1,6 +1,9 @@
+import { localBudgetDir, withLocalBudget } from "./local-budget.mjs";
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { loadTimings, weightOf } from "../.github/scripts/unit-shards.mjs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, posix, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { classifyScope, DYNAMIC_READ_RULES, hostedScope, VOICE_WORKER_PATTERN } from "../.github/scripts/pr-scope.mjs";
 
@@ -22,11 +25,51 @@ export function planFor(files) {
   return { scope, hosted: hostedScope(input), checks, extraTests: [...new Set(consumers)].sort() };
 }
 
-// A shared dependency or config can make --changed select the entire suite.
-// Keep edited tests and their siblings first, then sample the rest deterministically.
-export function focusedTests(files, related) {
-  const direct = new Set(files.map(f => f.replace(/(?:\.test)?\.tsx?$/, ".test.ts")));
-  return [...new Set(related)].sort((a, b) => Number(direct.has(b)) - Number(direct.has(a)) || a.localeCompare(b)).slice(0, 12);
+// Last results are hints only. Never add a file outside Vitest's related set.
+export function failedTests(dir = ".vitest-local/vitest") {
+  const failed = new Set();
+  try {
+    for (const project of readdirSync(dir)) {
+      const { results } = JSON.parse(readFileSync(join(dir, project, "results.json"), "utf8"));
+      for (const [key, result] of results) {
+        if (result.failed === true) failed.add(key.slice(key.indexOf(":") + 1).replaceAll("\\", "/"));
+      }
+    }
+  } catch { /* Cold cache or a new Vitest format. */ }
+  return failed;
+}
+
+const require = createRequire(import.meta.url);
+const modulePath = path => path.replace(/\.[cm]?[jt]sx?$/, "").replace(/\/index$/, "");
+
+function importsChange(file, changed, read) {
+  if (!changed.size) return false;
+  let source;
+  try { source = read(file, "utf8"); } catch { return false; }
+  const { importedFiles } = require("typescript").preProcessFile(source, true, true);
+  return importedFiles.some(({ fileName }) => {
+    const path = fileName.startsWith("@/") ? "src/" + fileName.slice(2)
+      : fileName.startsWith(".") ? posix.join(posix.dirname(file), fileName) : null;
+    return path && changed.has(modulePath(path));
+  });
+}
+
+// Keep discovery in Vitest. Only rank when a shared dependency exceeds the cap.
+export function focusedTests(files, related, hints = {}) {
+  const candidates = [...new Set(related)];
+  if (candidates.length <= 12) return candidates;
+  const { failed = failedTests(), read = readFileSync,
+    timings = loadTimings(new URL("../.github/scripts/unit-timings.json", import.meta.url)) } = hints;
+  const edited = new Set(files);
+  const siblings = new Set(files.map(f => f.replace(/\.tsx?$/, ".test.ts")));
+  const changed = new Set(files.filter(f => f.startsWith("src/") && !f.endsWith(".test.ts")).map(modulePath));
+  const ranked = candidates.map(file => ({
+    file, edited: edited.has(file), failed: failed.has(file), sibling: siblings.has(file),
+    direct: importsChange(file, changed, read), ms: weightOf(file, timings),
+  }));
+  return ranked.sort((a, b) => Number(b.edited) - Number(a.edited) || Number(b.failed) - Number(a.failed)
+    || Number(b.sibling) - Number(a.sibling) || Number(b.direct) - Number(a.direct)
+    || a.ms - b.ms || a.file.localeCompare(b.file)).slice(0, 12).map(item => item.file);
 }
 
 function listRelated(base) {
@@ -56,7 +99,7 @@ export function runChanged({ base, files }, args, run, list = listRelated) {
   if (scope.mode === "affected" && !scope.runPrUnit && scope.runLintAndTypes) run(["scripts/repo-guard.mjs"]);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+function main() {
   let diff;
   try {
     diff = changes();
@@ -72,4 +115,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   } else {
     console.log(checks.join("\n"));
   }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  if (process.argv[2] === "--run") await withLocalBudget(localBudgetDir(process.cwd()), main);
+  else main();
 }

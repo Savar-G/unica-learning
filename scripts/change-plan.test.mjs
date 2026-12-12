@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { focusedTests, planFor, runChanged } from "./change-plan.mjs";
+import { failedTests, focusedTests, planFor, runChanged } from "./change-plan.mjs";
 
 function selected(files) {
   const runs = [];
@@ -72,8 +72,50 @@ test("large diffs prioritize changed tests and sibling tests, and tooling runs w
   const related = Array.from({ length: 100 }, (_, i) => `src/lib/case-${i}.test.ts`);
   const chosen = focusedTests(["src/lib/case-98.ts", "src/lib/case-99.test.ts"], related);
   assert.equal(chosen.length, 12);
-  assert.deepEqual(chosen.slice(0, 2), related.slice(-2));
+  assert.deepEqual(chosen.slice(0, 2), related.slice(-2).reverse());
   assert.deepEqual(selected(["scripts/change-plan.mjs", "scripts/change-plan.test.mjs"]), [
     ["--test", "--test-concurrency=2", "scripts/change-plan.test.mjs"],
   ]);
+});
+
+test("a broad edit puts recent failures and direct imports ahead of cheap indirect tests", () => {
+  const cheap = Array.from({ length: 15 }, (_, i) => "src/lib/cheap-" + i + ".test.ts");
+  const failed = "src/lib/yesterday.test.ts";
+  const direct = "src/app/results/summary.test.ts";
+  const dynamic = "src/lib/other/retry.test.ts";
+  const related = [...cheap, failed, direct, dynamic];
+  const chosen = focusedTests(["src/lib/work/index.ts"], related, {
+    failed: new Set([failed, "src/lib/unrelated.test.ts"]),
+    timings: { [cheap[14]]: 1, [direct]: 4, [dynamic]: 10, [failed]: 9000 },
+    read: file => file === direct ? "import { plan } from '@/lib/work'" :
+      file === dynamic ? "await import('../work/index.js')" : "",
+  });
+  assert.deepEqual(chosen.slice(0, 4), [failed, direct, dynamic, cheap[14]]);
+  assert.equal(chosen.length, 12);
+});
+
+test("the cap holds even if more than twelve tests are edited", () => {
+  const files = Array.from({ length: 15 }, (_, i) => "src/lib/edit-" + i + ".test.ts");
+  const chosen = focusedTests(files, files, { failed: new Set([files[9]]), timings: {} });
+  assert.equal(chosen.length, 12);
+  assert.equal(chosen[0], files[9]);
+});
+
+test("last failures are optional, localized to this Vitest cache and normalized for Windows", async t => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "last-failed-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  assert.equal(failedTests(dir).size, 0);
+  const cache = join(dir, "project");
+  mkdirSync(cache);
+  const results = join(cache, "results.json");
+  writeFileSync(results, "incomplete");
+  assert.equal(failedTests(dir).size, 0);
+  writeFileSync(results, JSON.stringify({ results: [
+    [":src\\lib\\broken.test.ts", { failed: true }],
+    [":src/lib/fixed.test.ts", { failed: false }],
+  ] }));
+  assert.deepEqual([...failedTests(dir)], ["src/lib/broken.test.ts"]);
 });
