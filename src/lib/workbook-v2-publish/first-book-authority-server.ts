@@ -54,12 +54,21 @@ export async function readFirstBookApproval(bank: BankStore, keys: ApprovedBookK
   if (!plan || plan.withdrawnAt !== null || plan.record.id !== keys.approvalId || !isUuid(plan.record.approvedBy)
     || !nonempty(plan.grantId)) return null;
   const approvalDigest = sha256(canonicalJson(plan.record));
-  if (await records.hasGrant(plan.grantId, plan.record.approvedBy, { ...keys, action: "approve-plan", approvalDigest }) !== true) return null;
+  const planGrantId = plan.grantId;
+  const planScope = { ...keys, action: "approve-plan", approvalDigest } as const;
+  if (await records.hasGrant(planGrantId, plan.record.approvedBy, planScope) !== true) return null;
   const issue = await records.issue(keys);
   if (!issue || !nonempty(issue.grantId)) return null;
   let checkedLevelVersion: string | undefined;
   let freeze: Awaited<ReturnType<FirstBookAuthorityRecords["freeze"]>> = null;
-  const source = firstBookDecisionSource(bank, async id => id === plan.record.id ? plan.record : null, {
+  const source = firstBookDecisionSource(bank, async id => {
+    if (id !== keys.approvalId) return null;
+    const current = await records.plan(id);
+    if (!current || current.withdrawnAt !== null || current.grantId !== planGrantId
+      || sha256(canonicalJson(current.record)) !== approvalDigest
+      || await records.hasGrant(planGrantId, current.record.approvedBy, planScope) !== true) return null;
+    return current.record;
+  }, {
     issue: async () => issue,
     canAuthorizeIssue: (accountId, target, digest) =>
       records.hasGrant(issue.grantId, accountId, { ...target, action: "authorize-issue", approvalDigest: digest }),
@@ -88,7 +97,9 @@ export async function readFirstBookApproval(bank: BankStore, keys: ApprovedBookK
   });
   const result = await readApprovedBook(source, keys);
   if (!result.ok || !checkedLevelVersion || result.binding.digest !== approvalDigest) return null;
-  return { ...result, checkedLevelVersion, planGrantId: plan.grantId, issueGrantId: issue.grantId };
+  // The private job can reuse the checked reader. It must read the current records
+  // again to reserve, and the binder still revalidates the saved reservation under lock.
+  return { ...result, source, checkedLevelVersion, planGrantId, issueGrantId: issue.grantId };
 }
 
 /** Derive a candidate for the installed commit fence from one locked transaction's reads.
