@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { composedProgressFixture } from "./parent-composed-progress.fixtures";
+import { parentSheetProgress } from "./parent-sheet-progress";
 import { nextBookSheets } from "./workbook-v2/assemble/plan-book";
 import { validateSnapshot } from "./workbook-v2/bank/snapshot";
 import { childHistory, childPosition } from "./workbook-v2-results/progress";
@@ -11,6 +12,35 @@ vi.mock("server-only", () => ({}));
 vi.mock("./sheet-help-server", () => ({ parentSheetHelp: async () => [] }));
 
 describe("progress for a shipped composed workbook", () => {
+  it("reads progress from a frozen source with an unknown layout and a long instruction", async () => {
+    const { filePage, progress } = await composedProgressFixture(source => {
+      source.sheets[0].front.template = "legacy-test-layout";
+      source.sheets[0].back.instruction = "Divide each number and write your answer. ".repeat(3).trim();
+      const last = source.topics[1].sheets.pop()!;
+      source.topics.push({ id: "review", code: "5-3", title: "Division review", sheets: [last] });
+      source.sheets.reverse();
+      return source;
+    });
+    filePage(1);
+    await expect(progress()).resolves.toMatchObject({
+      unavailable: false, sheets: { level: "Level 5", mastered: 0, topic: { code: "5-2" } },
+    });
+    filePage(3);
+    await expect(progress()).resolves.toMatchObject({
+      unavailable: false, sheets: { level: "Level 5", mastered: 1,
+        topic: { code: "5-2", title: "More dividing" }, pages: [] },
+    });
+  });
+
+  it("withholds progress when the sealed release lacks a sheet named in its topic order", async () => {
+    const { db, filePage } = await composedProgressFixture(source => {
+      source.sheets.pop();
+      return source;
+    });
+    filePage(1);
+    await expect(parentSheetProgress(db, PARENT, SECOND_CHILD)).rejects.toThrow("Invalid workbook level");
+  });
+
   it("reads the frozen ladder after the first filed regular page and counts mastery after its other face", async () => {
     const { filePage, progress } = await composedProgressFixture();
     filePage(1);
@@ -51,6 +81,7 @@ describe("progress for a shipped composed workbook", () => {
     ["the reserved release pin differs from the sealed input", (f: Fixture) => { f.reservation.allocation.approval!.release.id = CHILD; }],
     ["the frozen release is missing", (f: Fixture) => { f.rows.bank_snapshots.length = 0; }],
     ["the saved input digest differs", (f: Fixture) => { f.reservation.allocation.inputDigest = "b".repeat(64); }],
+    ["the saved input bytes are tampered with", (f: Fixture) => { f.tamperSavedInput(); }],
     ["the allocation belongs to a sibling", (f: Fixture) => { f.reservation.child_id = CHILD; }],
     ["issued sheets are missing", (f: Fixture) => { f.rows.workbook_sheets.length = 0; }],
   ])("withholds progress when %s", async (_name, change) => {
