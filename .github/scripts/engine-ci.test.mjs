@@ -418,6 +418,12 @@ test("engine job uses a dedicated tsconfig, runs fast without Chromium or DB, an
   assert.ok(lintJob.includes("node --test .github/scripts/*.test.mjs scripts/*.test.mjs"), "lint-and-types must run engine-ci.test.mjs");
 });
 
+test("migration checks cover the whole push and compare PR merges with their first parent", () => {
+  const lint = getJobBlock(readWorkflow(), "lint-and-types");
+  assert.ok(lint.includes("fetch-depth: ${{ github.event_name == 'push' && github.event.commits[1].id && '0' || '2' }}"));
+  assert.ok(lint.includes("MIGRATION_BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}"));
+});
+
 test("engine CI job runs guardrails, engine typecheck, and workbook-v2 tests", () => {
   const engineJob = getJobBlock(readWorkflow(), "engine");
   assert.ok(engineJob, "engine job must exist");

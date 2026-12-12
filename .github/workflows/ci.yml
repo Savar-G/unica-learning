@@ -386,7 +386,8 @@ jobs:
         timeout-minutes: 4
         with:
           persist-credentials: false
-          fetch-depth: 2
+          # The tip before a multi-commit push can be older than the first parent.
+          fetch-depth: ${{ github.event_name == 'push' && github.event.commits[1].id && '0' || '2' }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
@@ -396,7 +397,7 @@ jobs:
         timeout-minutes: 5
       - name: Architectural guardrails
         env:
-          MIGRATION_BASE: HEAD^1
+          MIGRATION_BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: npm run check:guard
         timeout-minutes: 1
       - name: Fast lint (Oxlint)
