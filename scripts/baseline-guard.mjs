@@ -6,7 +6,13 @@ export function checkBaseline(root, next, defaultLimit) {
   const base = baseRevision(root);
   if (!base) return [];
   const file = "scripts/repo-guard-baseline.json";
-  const old = JSON.parse(execFileSync("git", ["show", base + ":" + file], { cwd: root, encoding: "utf8" }));
+  let old;
+  try {
+    old = JSON.parse(execFileSync("git", ["show", base + ":" + file], { cwd: root, encoding: "utf8", stdio: "pipe" }));
+  } catch {
+    return [{ rule: "baseline-unreadable", file,
+      message: "Cannot compare limits. Check that " + file + " exists and contains valid JSON at " + base + "." }];
+  }
   const violations = [];
   function reject(name) {
     violations.push({ rule: "baseline-increase", file,

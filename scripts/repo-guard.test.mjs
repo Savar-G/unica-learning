@@ -696,6 +696,12 @@ test("a raised baseline cannot hide a regression even if the source fits the new
     { legacyMigrations: ["new.sql"] }, { migrationSqlHistoricThrough: "20261201000000" },
     { migrationSqlEnforceAfter: "20261201000000" }, { suppressionCounts: { x: "invalid" } },
   ]) assert.equal(check(candidate).length, 1, JSON.stringify(candidate));
+  git("rm", "-q", "scripts/repo-guard-baseline.json");
+  git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "missing baseline");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  const unreadable = checkRepo(root, {}).violations.filter(v => v.rule === "baseline-unreadable");
+  assert.equal(unreadable.length, 1);
+  assert.equal(unreadable[0].file, "scripts/repo-guard-baseline.json");
 });
 
 test("guide references resolve across onboarding, skills and CI", t => {
