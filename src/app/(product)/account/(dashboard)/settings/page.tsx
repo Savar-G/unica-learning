@@ -26,7 +26,7 @@ export default async function AccountSettings({ searchParams }: PageProps<"/acco
   if (!dashboard && !(await planManagementAccess(parent))) redirect("/account");
   const [{ card, retryCard }, { data: family }, { data: kids }, { data: cards }] = await Promise.all([
     searchParams,
-    db.from("parents").select("postal, time_zone").maybeSingle(),
+    db.from("parents").select("postal, time_zone, phone").maybeSingle(),
     db.from("children").select("id, created_at, province, country, subdivision").order("created_at").order("id"),
     db.from("card_setups").select("card_saved_at"),
   ]);
@@ -35,6 +35,6 @@ export default async function AccountSettings({ searchParams }: PageProps<"/acco
   const note = await closedNoteFor(parent, !!dashboard), closed = note?.closed ?? null;
   const snapshot = crypto.randomUUID();
   return <ParentAccountSettings note={note ? <PlanClosedNote closed={note.closed} dashboardOpen={note.dashboardOpen} on="account" /> : undefined} card={card} retryCard={cardUpdateReturn(retryCard)} hasCard={!!cards?.some(c => c.card_saved_at)} region={familyRegion(kids ?? [])}
-    snapshot={snapshot} details={await childDetails(db, snapshot)}
+    snapshot={snapshot} details={await childDetails(db, snapshot)} mobile={family?.phone ?? null}
     billing={<Suspense fallback={<p role="status">Loading billing...</p>}><BillingSection parent={parent} zone={zone} closed={closed} /></Suspense>} />;
 }

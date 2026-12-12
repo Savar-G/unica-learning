@@ -14,6 +14,7 @@ import { goalsPath } from "@/lib/child-goals";
 import { childNeedsGoals } from "@/lib/child-goals-server";
 import { assessmentStartsPaused } from "@/lib/signup-pause-server";
 import { TakeTest } from "@/components/test";
+import { ReturningParentMobile } from "@/components/parent-mobile";
 
 export const metadata = pageMetadata({
   path: "/account/test",
@@ -54,6 +55,7 @@ export default async function TestPage(props: PageProps<"/account/test/[childId]
   // last 30 days opens its report), and once ASSESSMENT_V2_ENABLED is exactly `on`, a new test for a child in Grades 3 to
   // 12 is the v2 test, started here. An open v1 test still continues and finishes below, on v1. When the child's tests
   // cannot be read, the cut-over throws rather than start a v2 test over an open v1 test or a 30-day wait.
+  const mobileForm = `/account/test/${child.id}?mobile=1`;
   const v2 = await parentTestTarget({
     env: process.env, parentId: parent, childId: child.id, grade: child.grade, v1State: states && stateFor(states, child.id),
     v2Attempts: async () => {
@@ -62,9 +64,15 @@ export default async function TestPage(props: PageProps<"/account/test/[childId]
       return res.attempts;
     },
     gate: () => assessmentV2Access(process.env, { signedIn: async () => parent }),
+    beforeNew: async () => {
+      const { data, error } = await db.from("parents").select("phone").eq("id", parent).maybeSingle();
+      if (error || !data) throw new Error("Unable to read parent mobile status");
+      return data.phone ? null : mobileForm;
+    },
     // Lazy-import the v2 server stack only when ASSESSMENT_V2_ENABLED="on" actually starts a new v2 attempt.
     deps: async () => (await import("@/lib/assessment-v2-attempt/server")).parentStartServerDeps(),
   });
+  if (v2 === mobileForm) return <ReturningParentMobile child={child.first_name} />;
   if (v2) redirect(v2);
   // #72: an open test continues where it stopped; after one ran out of time the next has new questions.
   const state = stateFor(states ?? new Map(), child.id);

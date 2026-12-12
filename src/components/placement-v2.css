@@ -162,6 +162,12 @@
 .pv2-ask-h { margin: 0; font: 300 clamp(28px, 3vw, 40px)/1.15 var(--sans); letter-spacing: -0.03em; }
 .pv2-root .pv2-ask-h:focus { outline: none; }
 .pv2-ask > .pv2-btn { width: min(100%, 300px); }
+.pv2-mobile-field { width: min(100%, 380px); text-align: left; }
+.pv2-mobile-consent { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 9px; color: var(--ink-2); font: 400 14px/1.45 var(--sans); cursor: pointer; }
+.pv2-mobile-consent input { accent-color: var(--sky); margin: 3px 0 0; width: 16px; height: 16px; }
+.pv2-mobile-field .pv2-mobile-sender { margin: 0 0 0 25px; color: var(--ink-2); font: 400 12.5px/1.45 var(--sans); }
+.pv2-mobile-sender a { color: inherit; text-decoration: underline; }
+.pv2-ask .pv2-mobile-region { font-size: 23px; margin-top: 9px; }
 .pv2-toggle {
   display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; width: min(100%, 440px); padding: 4px;
   border-radius: 10px; background: var(--soft);

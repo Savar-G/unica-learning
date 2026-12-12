@@ -121,6 +121,12 @@ export function claimV2ServerDeps(origin: string): ClaimDeps | null {
   const attempts = supabaseAssessmentV2Store(db);
   return {
     store: supabaseClaimV2Store(db, attempts, finishReportFamily(db)),
+    async hasMobile(parentId) {
+      const { data, error } = await db.from("parents").select("phone").eq("id", parentId).maybeSingle();
+      if (error) throw new Error("Unable to read parent mobile status");
+      return !!data?.phone;
+    },
+    saveMobile: async (parentId, mobile) => (await import("@/lib/parent-mobile-server")).storeParentMobile(db, parentId, mobile, true),
     now: Date.now,
     start: { store: workbookStartStore(db), attempts, isRushed: rushDuringReportRollout(db) },
     onClaim(owner, reportOnly, saved) {

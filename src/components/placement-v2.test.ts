@@ -88,7 +88,7 @@ const nth = (n: number) => asking(n, forms[n - 1] ?? "number", forms.slice(0, n 
 function server() {
   calls = [];
   claims = [];
-  familyRow.mockReset().mockResolvedValue({ data: { id: ID, name: "Morgan" }, error: null });
+  familyRow.mockReset().mockResolvedValue({ data: { id: ID, name: "Morgan", phone: "+16045550199" }, error: null });
   auth.signInWithOtp.mockReset().mockResolvedValue({ error: null });
   auth.getSession.mockReset().mockResolvedValue({ data: { session: { user: { id: ID } } }, error: null });
   auth.verifyOtp.mockReset().mockResolvedValue({ error: null, data: { user: { id: ID, email: "parent@example.com" } } });
@@ -1697,6 +1697,7 @@ describe("the parent after the test (UNI-345)", () => {
   const claimCalls = () => calls.filter((c) => c.url.endsWith("/claim"));
   const previewCalls = () => calls.filter((c) => c.url.endsWith("/report"));
   const parentNameInput = () => host.querySelector<HTMLInputElement>('input[autocomplete="name"]');
+  const mobileInput = () => host.querySelector<HTMLInputElement>('input[autocomplete="tel"]');
   const select = () => host.querySelector<HTMLSelectElement>("select")!;
   const choose = (value: string) => act(async () => {
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select(), value);
@@ -1727,6 +1728,7 @@ describe("the parent after the test (UNI-345)", () => {
   async function toGoals({ signedIn = false } = {}) {
     if (signedIn) await click("Continue →");
     else await signIn();
+    if (mobileInput()) await type(mobileInput()!, "(604) 555-0199");
     await choose("BC");
     await click("Next →");
   }
@@ -1782,7 +1784,7 @@ describe("the parent after the test (UNI-345)", () => {
     await type(field, " Priya ");
     await toGoals({ signedIn: true });
     await goalAnswers();
-    expect(claimCalls().map((c) => c.body)).toEqual([{ ...profile, ...account, parentName: "Priya" }]);
+    expect(claimCalls().map((c) => c.body)).toEqual([{ ...profile, ...account, parentName: "Priya", mobile: "+16045550199" }]);
     expect(previewCalls()).toHaveLength(0);
     expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
   });
@@ -1796,8 +1798,31 @@ describe("the parent after the test (UNI-345)", () => {
     expect(nav.push).not.toHaveBeenCalled();
     await type(parentNameInput()!, "Priya");
     await click("Continue →");
-    expect(claimCalls().at(-1)?.body).toEqual({ ...profile, ...account, parentName: "Priya" });
+    await type(mobileInput()!, "(604) 555-0199");
+    await click("Next →");
+    await goalAnswers();
+    expect(claimCalls().at(-1)?.body).toEqual({ ...profile, ...account, parentName: "Priya", mobile: "+16045550199" });
     expect(nav.push).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires a valid mobile number before the region step proceeds and keeps the founder opt-in unchecked", async () => {
+    familyRow.mockResolvedValue({ data: { id: ID, phone: null }, error: null });
+    await finishTest();
+    await signIn();
+    expect(mobileInput()?.labels?.[0].textContent).toBe("Mobile number");
+    const consent = host.querySelector<HTMLInputElement>(".pv2-mobile-consent input")!;
+    expect(consent.checked).toBe(false);
+    expect(consent.labels?.[0].textContent).toContain("Asha's results");
+    await choose("BC");
+    await click("Next →");
+    expect(alertShown()).toBe("Enter your mobile number.");
+    await type(mobileInput()!, "1234");
+    await click("Next →");
+    expect(alertShown()).toBe("Enter a valid Canadian or US mobile number.");
+    await type(mobileInput()!, "(212) 555-0199");
+    await click("Next →");
+    await goalAnswers();
+    expect(claimCalls().at(-1)?.body).toMatchObject({ mobile: "+12125550199" });
   });
 
   it.each([null, { user: { id: "other-parent" } }])("asks for an email code when the captured account session changed to %j", async (session) => {

@@ -45,6 +45,7 @@
 .support-page .plan-closed-note p + p { margin-top: 10px; }
 .support-page .plan-closed-note + .acct-alert:not(.acct-saved) { margin-top: 12px; }
 .acct-card { padding: 22px; border: 1px solid var(--line); border-radius: 10px; }
+.acct-mobile-settings { margin-block: 16px; }
 .support-page .acct-card h2 { margin: 0 0 8px; font-size: 21px; }
 /* Parent home: the prediction from the newest report (src/lib/progress-preview.ts). */
 .acct-goal { display: grid; gap: 6px; margin-top: 12px; background: #fff8dc; border-color: #f0e2a8; }

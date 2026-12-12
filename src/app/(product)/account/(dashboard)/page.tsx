@@ -29,6 +29,7 @@ import { PlanClosedNote, closedNoteFor } from "@/components/plan-closed-note";
 import { DeskRow, MayaNoticeCard, MayaChatRow, ProgressCard } from "@/components/parent-home-rows";
 import { homeProgress } from "@/lib/progress-preview-server";
 import { ParentDashboardHome } from "@/components/parent-dashboard-home";
+import { ParentMobileSettings } from "@/components/parent-mobile";
 import { dashboardOverview, parentDashboard } from "@/lib/parent-dashboard-server";
 import { openingPath } from "@/lib/parent-assessment";
 import { pickChild, signInPath } from "@/lib/parent-shell";
@@ -81,7 +82,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   });
   if (report) redirect(report);
   const [{ data: parent }, { data: cards }] = await Promise.all([
-    db.from("parents").select("name, email, postal, time_zone").maybeSingle(),
+    db.from("parents").select("name, email, postal, time_zone, phone").maybeSingle(),
     // A saved card opens the plan page, where the parent can see or cancel the plan.
     db.from("card_setups").select("card_saved_at"),
   ]);
@@ -162,6 +163,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
       {scansEnabled && <p><Link className="btn" href="/account/scan">Scan pages <span aria-hidden="true">→</span></Link></p>}
       {cards?.some((c) => c.card_saved_at) && <p><Link className="btn ghost" href="/account/plan">Manage or cancel plan</Link></p>}
       {!parent.time_zone && <SaveTimeZone />}
+      <ParentMobileSettings initial={parent.phone ?? null} />
       <AddChild region={familyRegion(children)} snapshot={crypto.randomUUID()} accountTab={accountTab} />
       <p className="small acct-out">Signed in. <Link href="/account/password">Add or change your password</Link>. <Link href="/account/pin">Set or change your PIN</Link>. <Link href="/account/maya-notice">Maya notice</Link>. <Link href="/account/referrals">Family referrals</Link>. <SignOut /></p>
     </SupportPage>

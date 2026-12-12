@@ -55,6 +55,7 @@ export interface ParentTestInput {
   /** The family's own v2 attempts of the child (account-state-server.ts); throws when they cannot be read. */
   v2Attempts: () => Promise<V2ChildAttempt[]>;
   gate: () => Promise<AssessmentV2Access>;
+  beforeNew?: () => Promise<string | null>;
   deps: () => ParentStartV2Deps | null | Promise<ParentStartV2Deps | null>;
   start?: typeof startParentAttemptV2;
   now?: number;
@@ -97,6 +98,8 @@ export async function parentTestTarget(input: ParentTestInput): Promise<string |
   if (!v1State) throw new Error("assessment v2 cut-over: the child's v1 tests cannot be read");
   const range = placementLiveLevels(input.env.ASSESSMENT_V2_LIVE_LEVELS);
   if (range && !gradeIsLive(input.grade, range)) return assessmentWaitlistPath(input.grade);
+  const destination = await input.beforeNew?.();
+  if (destination) return destination;
   const deps = await input.deps();
   if (!deps) throw new Error("assessment v2 cut-over: the secret key is not set");
   const started = await (input.start ?? startParentAttemptV2)({ parentId: input.parentId, childId: input.childId, ...deps });

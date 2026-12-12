@@ -5,11 +5,12 @@ import type { StartState } from "@/lib/assessment";
 const CHILD = "33333333-3333-4333-8333-333333333333";
 const ATTEMPT = "44444444-4444-4444-8444-444444444444";
 
-const { access, start, states, child, v2 } = vi.hoisted(() => ({
+const { access, start, states, child, v2, family } = vi.hoisted(() => ({
   access: vi.fn<typeof import("@/lib/assessment-v2-attempt/access-server").assessmentV2Access>(),
   start: vi.fn<typeof import("@/lib/assessment-v2-attempt/parent-start").startParentAttemptV2>(),
   states: { current: new Map<string, StartState>() as Map<string, StartState> | null },
   child: { grade: 5, goal: "catch_up" as string | null },
+  family: { phone: "+16045550199" as string | null },
   v2: { attempts: [] as import("@/lib/assessment-v2-attempt/account-state").V2ChildAttempt[], fail: false },
 }));
 vi.mock("server-only", () => ({}));
@@ -26,7 +27,7 @@ function client() {
         id: CHILD, first_name: "Sam", grade: child.grade, province: "BC",
         learning_goal: child.goal, math_feeling: null, math_help: null,
       }];
-      if (table === "parents") return [{ postal: null, time_zone: null }];
+      if (table === "parents") return [{ postal: null, time_zone: null, phone: family.phone }];
       if (table === "assessments") return states.current?.has(CHILD) ? [{ child_id: CHILD }] : [];
       if (table === "assessment_v2_attempts") return v2.attempts.map(({ childId }) => ({ child_id: childId }));
       throw new Error(`Unexpected table ${table}`);
@@ -75,6 +76,7 @@ beforeEach(() => {
   v2.fail = false;
   child.grade = 5;
   child.goal = "catch_up";
+  family.phone = "+16045550199";
   access.mockReset().mockResolvedValue({ open: true, parentId: "p1" });
   start.mockReset().mockResolvedValue({
     ok: true, status: "in_progress", attemptId: ATTEMPT, grade: 5, answeredCount: 0, twoBoxAnswered: 0, resumeUntil: "2026-12-08T00:00:00.000Z",
@@ -119,6 +121,17 @@ it("starts the child's v2 test and opens it once ASSESSMENT_V2_ENABLED is on", a
   await expect(open()).rejects.toThrow(`REDIRECT /start/resume?attempt=${ATTEMPT}`);
   expect(access).toHaveBeenCalledOnce();
   expect(start).toHaveBeenCalledWith(expect.objectContaining({ parentId: "p1", childId: CHILD }));
+});
+
+it("asks for a mobile number before a new signed-in start and proceeds once it has been saved", async () => {
+  vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
+  vi.stubEnv("SIGNUP_PAUSE_FROM", undefined);
+  family.phone = null;
+  expect((await open()).props).toMatchObject({ child: "Sam" });
+  expect(start).not.toHaveBeenCalled();
+  family.phone = "+12125550199";
+  await expect(open()).rejects.toThrow(`REDIRECT /start/resume?attempt=${ATTEMPT}`);
+  expect(start).toHaveBeenCalledTimes(1);
 });
 
 it.each([

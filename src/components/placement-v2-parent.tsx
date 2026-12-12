@@ -13,9 +13,11 @@ import { channelOf, placementFunnel } from "@/lib/assessment-v2-attempt/funnel";
 import { DeskTop, EndScreen, Eyebrow, focusOnShow } from "@/components/placement-v2-desk";
 
 import { EmailCodeForm } from "@/components/email-code-form";
+import { mobileError, PlacementMobileField } from "@/components/parent-mobile";
 import { MAX_CHILDREN } from "@/lib/account";
 import { gradeLabel } from "@/lib/assessment/grades";
 import { browserClient } from "@/lib/supabase-browser";
+import { normalizePhone } from "@/lib/phone-number";
 
 export const CLAIM_FAILED = "We could not save the report. Try again.";
 const ACCOUNT_READ_FAILED = "We could not check your account. Try again.";
@@ -27,7 +29,7 @@ type ClaimStep =
   | { kind: "saved-removed" }
   | { kind: "closed" };
 
-type VerifiedAccount = { account: ReportAccount; needsName: boolean };
+type VerifiedAccount = { account: ReportAccount; needsName: boolean; needsMobile: boolean };
 type SaveOptions = { parentName?: string; child?: ReportChildSelection };
 
 const CLAIM_STEP = GOAL_QUESTIONS.length + 2;
@@ -77,6 +79,8 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   const [typedName, setTypedName] = useState("");
   const [country, setCountry] = useState<RegionCountry>("CA");
   const [subdivision, setSubdivision] = useState("");
+  const [mobile, setMobile] = useState("");
+  const [mobileProblem, setMobileProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -99,6 +103,9 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     setEmailAccount(null);
     setVerified(null);
     setParentName("");
+    setMobile("");
+    setMobileProblem(null);
+    setClaimFields((previous) => previous && { ...previous, mobile: undefined });
     setClaimStep(null);
     setStep(0);
   };
@@ -118,9 +125,14 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     const previousChildren = claimStep?.kind === "choose-child" || claimStep?.kind === "retry" ? claimStep.children : [];
     const wasFull = (claimStep?.kind === "choose-child" || claimStep?.kind === "retry") && claimStep.full;
     if (done.error === "parent_name_required") {
-      setVerified({ account: confirmed, needsName: true });
+      setVerified({ account: confirmed, needsName: true, needsMobile: true });
       setClaimStep(null);
       setStep(0);
+    } else if (done.error === "mobile_required" || done.error === "invalid_mobile") {
+      setVerified({ account: confirmed, needsName: verified?.needsName ?? false, needsMobile: true });
+      setMobileProblem(done.message ?? "Enter your mobile number.");
+      setClaimStep(null);
+      setStep(1);
     } else if (done.error === "choose_child" && done.children) {
       setClaimStep({ kind: "choose-child", account: confirmed, children: done.children, selected: preselectedChild(done.children, fields.firstName) });
     } else if (done.error === "saved_for_other_child") {
@@ -153,7 +165,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
 
   const continueWithAccount = (confirmed: VerifiedAccount) => {
     if (!childName || (confirmed.needsName && parentName.trim().length < 2)) return;
-    if (claimFields) {
+    if (claimFields && (!confirmed.needsMobile || claimFields.mobile)) {
       const options = confirmed.needsName ? { parentName: parentName.trim() } : {};
       setStep(CLAIM_STEP);
       void claim({ ...claimFields, firstName: childName }, confirmed.account, options);
@@ -178,10 +190,10 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
         returnToEmail();
         return;
       }
-      const { data, error: readError } = await browserClient().from("parents").select("id").eq("id", confirmed.parentId)
+      const { data, error: readError } = await browserClient().from("parents").select("id, phone").eq("id", confirmed.parentId)
         .abortSignal(AbortSignal.timeout(REQUEST_LIMIT_MS)).maybeSingle();
       if (readError) throw readError;
-      checked = { account: confirmed, needsName: data === null };
+      checked = { account: confirmed, needsName: data === null, needsMobile: !data?.phone };
       setVerified(checked);
     } catch {
       if (await stillSignedIn().catch(() => true)) setError(ACCOUNT_READ_FAILED);
@@ -278,21 +290,34 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
       <>
         <DeskTop right={back} />
         <main key="region" className="pv2-desk-main pv2-ask-main pv2-enter">
-          <div className="pv2-ask" data-part="region-select">
+          <form className="pv2-ask" data-part="region-select" noValidate onSubmit={(event) => {
+            event.preventDefault();
+            const problem = verified?.needsMobile ? mobileError(mobile) : null;
+            setMobileProblem(problem);
+            if (problem) event.currentTarget.querySelector('input[type="tel"]')?.focus();
+            else if (subdivision) setStep(2);
+            else event.currentTarget.querySelector("select")?.reportValidity();
+          }}>
             <Eyebrow>{parentEyebrow(1)}</Eyebrow>
-            <h1 className="pv2-ask-h" tabIndex={-1} ref={focusOnShow}>Where do you live?</h1>
+            {verified?.needsMobile && <>
+              <h1 className="pv2-ask-h" tabIndex={-1} ref={focusOnShow}>Your contact details</h1>
+              <PlacementMobileField child={childName} value={mobile} error={mobileProblem}
+                onChange={(value) => { setMobile(value); setMobileProblem(null); }} />
+            </>}
+            {verified?.needsMobile ? <h2 className="pv2-ask-h pv2-mobile-region">Where do you live?</h2>
+              : <h1 className="pv2-ask-h" tabIndex={-1} ref={focusOnShow}>Where do you live?</h1>}
             <div className="pv2-toggle" role="group" aria-label="Country">
               {REGION_COUNTRIES.map((c) => (
                 <button key={c} type="button" aria-pressed={country === c} onClick={() => { setCountry(c); if (c !== country) setSubdivision(""); }}>{COUNTRY_LABELS[c]}</button>
               ))}
             </div>
             <label className="pv2-sr" htmlFor={`${id}-region`}>{word}</label>
-            <select id={`${id}-region`} className="pv2-input pv2-select" value={subdivision} onChange={(e) => setSubdivision(e.target.value)}>
+            <select id={`${id}-region`} className="pv2-input pv2-select" required value={subdivision} onChange={(e) => setSubdivision(e.target.value)}>
               <option value="">Choose a {word.toLowerCase()}</option>
               {regionOptions(country).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
             </select>
-            <button type="button" className="pv2-btn" disabled={!subdivision} onClick={() => setStep(2)}>Next →</button>
-          </div>
+            <button className="pv2-btn" disabled={!subdivision && !verified?.needsMobile}>Next →</button>
+          </form>
         </main>
       </>
     );
@@ -301,7 +326,13 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   const [question] = GOAL_QUESTIONS;
   const pick = (goal: ChildGoals["goal"]) => {
     if (inFlight.current || !verified) return;
-    const fields = { firstName: childName, region: { country, subdivision }, goals: { goal } };
+    const phoneNumber = verified.needsMobile ? normalizePhone(mobile) : null;
+    if (verified.needsMobile && !phoneNumber) {
+      setStep(1);
+      setMobileProblem(mobileError(mobile));
+      return;
+    }
+    const fields = { firstName: childName, region: { country, subdivision }, goals: { goal }, ...(phoneNumber && { mobile: phoneNumber }) };
     setClaimFields(fields);
     setStep(CLAIM_STEP);
     void claim(fields, verified.account, verified.needsName ? { parentName: parentName.trim() } : {});

@@ -5,6 +5,7 @@ import { SignOut } from "@/components/account";
 import { AddChild } from "@/components/account-add-child";
 import { FamilyDelete } from "@/components/family-delete";
 import { SupportPage } from "@/components/support-page";
+import { ParentMobileSettings } from "@/components/parent-mobile";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 import type { Region } from "@/lib/assessment-v2-attempt/regions";
 
@@ -16,8 +17,8 @@ function CardNote({ card, retryCard }: { card: unknown; retryCard?: string | nul
   return null;
 }
 
-export function ParentAccountSettings({ card, retryCard, billing, details, hasCard, region, snapshot, note }: {
-  card: unknown; retryCard?: string | null; billing: ReactNode; details: ReactNode; hasCard: boolean; region: Region | null; snapshot: string; note?: ReactNode;
+export function ParentAccountSettings({ card, retryCard, billing, details, hasCard, region, snapshot, note, mobile }: {
+  card: unknown; retryCard?: string | null; billing: ReactNode; details: ReactNode; hasCard: boolean; region: Region | null; snapshot: string; note?: ReactNode; mobile: string | null;
 }) {
   return (
     <SupportPage label="Your account" title="Account">
@@ -32,6 +33,7 @@ export function ParentAccountSettings({ card, retryCard, billing, details, hasCa
         <li><Link href="/account/pin">Set or change your PIN</Link></li>
         <li><Link href="/account/maya-notice">Maya notice</Link></li>
       </ul>
+      <ParentMobileSettings initial={mobile} />
       {details}
       <AddChild region={region} snapshot={snapshot} accountTab />
       <p className="small acct-out">Signed in. <SignOut /></p>
