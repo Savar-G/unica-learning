@@ -524,16 +524,19 @@ test("policy-guard catches heavy parent weights (explicit, shorthand, and var fa
   }
 });
 
-test("wizard saves apostrophes intact for Node dotenv readers", () => {
+test("wizard preserves spaces, backslashes and apostrophes for Node dotenv readers", () => {
   const root = makeTempRepo({});
   try {
     const template = readFileSync(new URL("../.agents/skills/wizard/template.sh", import.meta.url), "utf8");
-    const writer = template.match(/^write_env\(\) \{[^]*?^\}/m)[0];
+    const helpers = template.match(/^(?:_existing|ask_secret|write_env)\(\) \{[^]*?^\}/gm).join("\n");
     const file = join(root, ".env");
-    execFileSync("bash", ["-eu", "-c", `${writer}\nGREEN= RESET=\nwrite_env KEY "foo'bar"`], {
-      env: { ...process.env, ENV_FILE: file },
-    });
-    assert.equal(parseEnv(readFileSync(file, "utf8")).KEY, "foo'bar");
+    for (const secret of ["foo'bar", "  a\\b\\  "]) {
+      execFileSync("bash", ["-eu", "-c", `${helpers}\nGREEN= RESET= BOLD= DIM=\nask_secret KEY test\nwrite_env KEY "$KEY"`], {
+        env: { ...process.env, ENV_FILE: file },
+        input: secret + "\n",
+      });
+      assert.equal(parseEnv(readFileSync(file, "utf8")).KEY, secret);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
