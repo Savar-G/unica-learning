@@ -38,7 +38,7 @@ export function listSiblingWorktrees(cwd) {
 
 export function gitCommonDir(cwd) {
   try {
-    const raw = execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd, encoding: "utf8" }).trim();
+    const raw = execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
     return raw ? resolve(cwd, raw) : null;
   } catch {
     return null;
@@ -119,7 +119,7 @@ function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-export function withDirLock(lockDir, fn, { pollMs = 250, timeoutMs = 600_000, staleMs = STALE_LOCK_MS } = {}) {
+export function withDirLock(lockDir, fn, { pollMs = 250, timeoutMs = 600_000, staleMs = STALE_LOCK_MS, onBusy } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (true) {
     try {
@@ -128,6 +128,7 @@ export function withDirLock(lockDir, fn, { pollMs = 250, timeoutMs = 600_000, st
       break;
     } catch (err) {
       if (err?.code !== "EEXIST") throw err;
+      if (onBusy) return onBusy();
       if (clearIfStaleLock(lockDir, staleMs)) continue;
       if (Date.now() >= deadline) throw new Error(`Timed out waiting for worktree install lock: ${lockDir}`);
       sleepSync(pollMs);
@@ -204,9 +205,12 @@ export function ensureWorktreeDeps(targetDir, {
     writeFileSync(stamp, JSON.stringify(installIdentity(nmPath, targetHash)) + "\n", { flag: "wx" });
     return { action: "installed", lockHash: targetHash };
   };
-  if (!install) return check();
+  // Donor selection and linking must be atomic with respect to the installer's borrower check.
   const shared = lockDir ?? join(gitCommonDir(targetDir) ?? targetDir, "unica-npm-ci.lock");
-  return withDirLock(shared, check, { pollMs, timeoutMs });
+  return withDirLock(shared, check, {
+    pollMs, timeoutMs,
+    onBusy: install ? undefined : () => ({ action: "skipped", reason: "install-busy" }),
+  });
 }
 
 function main() {
@@ -215,6 +219,9 @@ function main() {
   const quiet = args.has("--hook") || args.has("--quiet");
   const cwd = process.cwd();
   const res = ensureWorktreeDeps(cwd, { install });
+  if (res.reason === "install-busy") {
+    process.stderr.write("[worktree-deps] Shared lock busy. Run npm run worktree:deps before using dependencies.\n");
+  }
   if (res.reason === "detached-link") {
     process.stderr.write("[worktree-deps] Removed a stale node_modules link. Run npm run worktree:deps to restore dependencies.\n");
   }

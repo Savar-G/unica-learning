@@ -189,6 +189,44 @@ test("checkout warns about a matching pre-receipt link without breaking it or ce
   assert.equal(findDonorWorktree(target, [donor], lockfileHash(target)), null);
 });
 
+test("checkout skips a busy installer and holds its lock from donor selection through linking", (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const donor = installedFixture(root, "donor");
+  const target = makeWorktree(root, "target", '{"lockfileVersion":3}\n');
+  const link = join(target, "node_modules");
+  const lockDir = join(root, "shared.lock");
+  withDirLock(lockDir, () => {
+    const result = ensureWorktreeDeps(target, { lockDir, candidates: [donor], timeoutMs: 0 });
+    assert.deepEqual(result, { action: "skipped", reason: "install-busy" });
+    assert.equal(lstatSync(link, { throwIfNoEntry: false }), undefined);
+  });
+  const result = ensureWorktreeDeps(target, { lockDir, candidates() {
+    assert.throws(() => withDirLock(lockDir, () => {}, { timeoutMs: 0 }), /Timed out/);
+    return [donor];
+  } });
+  assert.equal(result.action, "symlinked");
+  assert.equal(realpathSync(link), realpathSync(join(donor, "node_modules")));
+  assert.equal(lstatSync(lockDir, { throwIfNoEntry: false }), undefined);
+});
+
+test("the checkout hook warns and returns immediately when Git's shared lock is held", (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cwd = makeWorktree(root, "target", "{}");
+  const env = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1" };
+  assert.equal(spawnSync("git", ["init", "-q"], { cwd, env }).status, 0);
+  const lock = join(cwd, ".git/unica-npm-ci.lock");
+  withDirLock(lock, () => {
+    const hook = spawnSync(process.execPath, [fileURLToPath(new URL("./worktree-deps.mjs", import.meta.url)), "--hook"], {
+      cwd, env, encoding: "utf8", timeout: 5000,
+    });
+    assert.equal(hook.status, 0);
+    assert.match(hook.stderr, /Shared lock busy.*npm run worktree:deps/);
+    assert.equal(JSON.parse(readFileSync(join(lock, "owner.json"), "utf8")).pid, process.pid);
+  });
+});
+
 test("an explicit refresh cannot replace a real install while another worktree links to it", (t) => {
   const root = makeTempDir();
   t.after(() => rmSync(root, { recursive: true, force: true }));
