@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { parseEnv } from "node:util";
+import { readFileSync, cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -517,6 +519,47 @@ test("policy-guard catches heavy parent weights (explicit, shorthand, and var fa
       "parent-font-weight-cap:src/components/parent-fallback.css",
       "parent-font-weight-cap:src/components/parent-shorthand.css",
     ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wizard preserves spaces, backslashes and apostrophes for Node dotenv readers", () => {
+  const root = makeTempRepo({});
+  try {
+    const template = readFileSync(new URL("../.agents/skills/wizard/template.sh", import.meta.url), "utf8");
+    const helpers = template.match(/^(?:_existing|ask_secret|write_env)\(\) \{[^]*?^\}/gm).join("\n");
+    const file = join(root, ".env");
+    for (const secret of ["foo'bar", "  a\\b\\  "]) {
+      execFileSync("bash", ["-eu", "-c", `${helpers}\nGREEN= RESET= BOLD= DIM=\nask_secret KEY test\nwrite_env KEY "$KEY"`], {
+        env: { ...process.env, ENV_FILE: file },
+        input: secret + "\n",
+      });
+      assert.equal(parseEnv(readFileSync(file, "utf8")).KEY, secret);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the pinned Matt Pocock pack requires explicit invocation for every skill", () => {
+  const root = makeTempRepo(CLEAN_FILES);
+  try {
+    for (const path of ["skills-lock.json", ".agents/skills"]) {
+      cpSync(new URL("../" + path, import.meta.url), join(root, path), { recursive: true });
+    }
+    const violations = () => checkRepo(root, {}).violations.filter(v => v.rule === "no-third-party-skills");
+    assert.deepEqual(violations(), []);
+    const build = join(root, ".agents/skills/tdd/build");
+    mkdirSync(build);
+    writeFileSync(join(build, "extra.sh"), "exit 0");
+    assert.ok(violations().length > 0);
+    rmSync(build, { recursive: true });
+    writeFileSync(join(root, ".agents/skills/tdd/SKILL.md"), "# Replacement\n");
+    assert.ok(violations().length > 0);
+    cpSync(new URL("../.agents/skills/tdd/SKILL.md", import.meta.url), join(root, ".agents/skills/tdd/SKILL.md"));
+    writeFileSync(join(root, ".agents/skills/tdd/agents/openai.yaml"), "policy:\n  allow_implicit_invocation: true\n");
+    assert.ok(violations().some(v => v.file === ".agents/skills/tdd"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
