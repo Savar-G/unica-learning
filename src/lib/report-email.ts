@@ -21,7 +21,12 @@ const factsLine = (f: FactsView) =>
 
 /** Legacy assessments send the same owned-report link as adaptive assessments. */
 export function reportEmail({ view, parentName, url }: { view: ReportView; parentName: string; url: string }) {
-  return renderResultsEmail({ childName: view.childName, parentName, reportUrl: url });
+  return renderResultsEmail({
+    childName: view.childName,
+    parentName,
+    reportUrl: url,
+    hasStartingRecommendation: view.model.level.working !== null,
+  });
 }
 
 const COMPARISON_LABEL = { scale: "grade-level scale only", bands: "bands among Unica children", percentile: "percentile among Unica children" } as const;

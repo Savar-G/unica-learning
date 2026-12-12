@@ -21,13 +21,26 @@ function view(isRight: Script, { grade = 4, province = "BC", name = "Maya" }: { 
 }
 
 describe("legacy results email", () => {
-  it.each([3, null] as const)("links the owned report with a working level of %s", (working) => {
+  it("links the owned report and describes its starting recommendation", () => {
     const measured = view(knowsUpTo(3));
-    const model = { ...measured.model, level: { ...measured.model.level, working } };
-    const message = reportEmail({ view: { ...measured, model }, parentName: "Priya Shah", url: URL });
+    expect(measured.model.level.working).not.toBeNull();
+    const message = reportEmail({ view: measured, parentName: "Priya Shah", url: URL });
     expect(message.subject).toBe("Maya's math results are ready");
     expect(message.text).toContain("Hi Priya,\n\nMaya's math placement report is ready.");
     expect(message.text).toContain(`See Maya's report: ${URL}\n\nThank you,`);
+    expect(message.text).toContain("It shows where Maya should start");
+    expect(message.html.match(/href="/g)).toHaveLength(1);
+  });
+
+  it("links a legacy retake report without promising a starting recommendation", () => {
+    const measured = view(knowsUpTo(3));
+    const model = { ...measured.model, level: { ...measured.model.level, working: null } };
+    const message = reportEmail({ view: { ...measured, model }, parentName: "Priya Shah", url: URL });
+
+    expect(message.subject).toBe("Maya's math results are ready");
+    expect(message.text).toContain(`Maya's math placement report is ready.\n\nSee Maya's report: ${URL}`);
+    expect(message.html).toContain("Maya&#39;s math placement report is ready.</p>");
+    expect(message.html).not.toContain("should start");
     expect(message.html.match(/href="/g)).toHaveLength(1);
   });
 });
