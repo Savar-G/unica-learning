@@ -43,7 +43,12 @@ export async function markedFront(book: BuiltBook, view: (typeof views)[number])
     for (const [i, cx] of bits.entries()) {
       if (question.number & (1 << i)) fillBox(sheet, cx - 5, y - 6, 10, 12);
     }
-    return { number: question.number, itemId: "v2:" + item, part, x, y, bits };
+    // A crop can keep the number at its centre while losing handwriting near an edge.
+    const dx = 0.375 * rect.w * sheet.width / model.size.w;
+    const dy = 0.375 * rect.h * sheet.height / model.size.h;
+    const corners = [x - dx, x + dx].flatMap(cx => [y - dy, y + dy].map(cy => ({ cx, cy })));
+    for (const { cx, cy } of corners) fillBox(sheet, cx - 5, cy - 5, 10, 10);
+    return { number: question.number, itemId: "v2:" + item, part, x, y, bits, corners };
   });
   expect(marks.map(m => m.number).sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
   const { photo, project } = camera(sheet, view);
@@ -62,12 +67,16 @@ export async function markedFront(book: BuiltBook, view: (typeof views)[number])
       const actual = photoPoint(calibration, sheet, { x, y });
       expect(Math.hypot(expected.x - actual.x, expected.y - actual.y), "photo error at question " + number).toBeLessThan(4);
       const raster = await greyRaster(bytes);
-      const row = Math.floor((y - cut.y) * raster.height / cut.height);
-      const observed = bits.reduce((value, cx, i) => {
+      const hasInk = (cx: number, cy: number) => {
+        const row = Math.floor((cy - cut.y) * raster.height / cut.height);
         const col = Math.floor((cx - cut.x) * raster.width / cut.width);
         if (col < 0 || col >= raster.width || row < 0 || row >= raster.height) throw Error("Mark outside crop " + number);
-        return value + (raster.data[row * raster.width + col] < 120 ? 1 << i : 0);
-      }, 0);
+        return raster.data[row * raster.width + col] < 120;
+      };
+      for (const { cx, cy } of mark.corners) {
+        expect(hasInk(cx, cy), "missing corner mark on question " + number).toBe(true);
+      }
+      const observed = bits.reduce((value, cx, i) => value + (hasInk(cx, y) ? 1 << i : 0), 0);
       expect(observed, "stored pixels of question " + number).toBe(number);
     }
   }

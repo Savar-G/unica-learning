@@ -495,7 +495,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
   };
   const checkCrops = async (...args: Parameters<typeof cropFrame>) => (await cropFrame(...args)).result;
 
-  it.each(views)("preserves all twenty answer identities through a $name photo", async view => {
+  it.each(views)("preserves all twenty answer identities and their corner marks through a $name photo", async view => {
     const fixture = await markedFront(real, view);
     const { result, calibration, crop } = await cropFrame(0, fixture.bytes);
     if (result.status !== "ready" || !calibration) throw Error(JSON.stringify(result));
