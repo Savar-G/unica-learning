@@ -19,6 +19,7 @@ create table public.children (
   id uuid primary key, parent_id uuid not null references public.parents, unique (id, parent_id)
 );
 create table public.test_accounts (parent_id uuid primary key references public.parents);
+create table public.workbook_v2_families (parent_id uuid primary key references public.parents);
 create table public.child_deletions (child_id uuid, parent_id uuid);
 create table public.workbooks (
   id uuid primary key, child_id uuid not null references public.children,
@@ -207,3 +208,4 @@ $unchanged$;
 \echo completed workbook retries fenced with zero book or allocation writes
 
 \ir workbook_v2_bind_revoke.sql
+\ir workbook_v2_bind_retry.sql
