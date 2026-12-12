@@ -27,3 +27,14 @@ test("type dependencies are erased while mixed imports close a runtime cycle", (
   files["src/lib/decision-price.ts"] += 'import { type C, DecisionError } from "./decision-client";';
   assert.equal(check(files)[0].rule, "runtime-cycle");
 });
+
+test("the v2 engine cannot reach legacy assessment through directory or emitted extension imports", () => {
+  for (const [target, file] of [["../shared", "shared/index.js"], ["../shared.cjs", "shared.cts"], ["../shared", "shared/index.mts"], ["../shared", "shared.jsx"]]) {
+    const [problem] = check({
+      "src/lib/assessment-v2/steps.ts": "import " + JSON.stringify(target),
+      ["src/lib/" + file]: 'export * from "@/lib/assessment";',
+      "src/lib/assessment/index.ts": "",
+    });
+    assert.equal(problem?.rule, "placement-boundary", file);
+  }
+});

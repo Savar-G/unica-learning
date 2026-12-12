@@ -35,7 +35,7 @@ export const DEFAULT_MAX_LINES = 600;
 export const AGENTS_MD_MAX_LINES = 45;
 export const AGENTS_MD_MAX_BYTES = 3_500;
 
-const CODE_FILE = /\.(ts|tsx|mts|js|mjs)$/;
+const CODE_FILE = /\.[cm]?[jt]sx?$/;
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 const GENERATED_FILES = new Set([
   "src/lib/database.types.ts",

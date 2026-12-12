@@ -3,6 +3,7 @@ import { join, posix } from "node:path";
 import ts from "typescript";
 import { importsOf } from "./engine-guard.mjs";
 
+const extensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
 const v1 = "src/lib/assessment/";
 const v2 = "src/lib/assessment-v2/";
 
@@ -31,8 +32,9 @@ export function checkPlacementImports(root, files, read = file => readFileSync(j
     for (const { target } of importsOf(source, { runtimeOnly: true })) {
       if (!target || !(target.startsWith("@/") || target.startsWith("."))) continue;
       const path = target.startsWith("@/") ? posix.join("src", target.slice(2)) : posix.join(posix.dirname(file), target);
-      const stem = path.replace(/\.m?js$/, "");
-      const next = [path, stem + ".ts", stem + ".tsx", stem + ".mts", stem + ".js", stem + "/index.ts", stem + "/index.tsx"].find(f => known.has(f));
+      const stem = path.replace(/\.[cm]?jsx?$/, "");
+      const next = [path, ...extensions.map(ext => stem + ext), ...extensions.map(ext => stem + "/index" + ext)]
+        .find(f => known.has(f));
       if (next) resolved.push(next);
     }
     cache.set(file, resolved);
@@ -47,6 +49,7 @@ export function checkPlacementImports(root, files, read = file => readFileSync(j
     if (cycle) violations.push({ rule: "runtime-cycle", file: entry,
       message: cycle.join(" -> ") + ". Import shared values from " + leaf + "." });
   }
+  // Only the pure placement engine is isolated here. Attempt routing still supports open v1 sessions.
   // The two existing facts helpers are the only approved entry points into v1.
   const outsideV1 = file => file.startsWith(v1) ? [] : edges(file);
   const path = shortest([...known].filter(f => f.startsWith(v2)), outsideV1, (from, to) =>
