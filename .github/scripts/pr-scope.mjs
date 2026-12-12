@@ -215,7 +215,7 @@ export function classifyScope({ eventName, changedFiles }) {
     runLintAndTypes,
     runMayaBehaviour,
     runFamilyZones,
-    runReportCheckout: files.some(f => /^src\/lib\/(?:assessment-v2(?:-attempt)?\/|workbook-v2-publish\/workbook-start|workbook-v2-bank\/)/.test(f)),
+    runReportCheckout: files.some(f => /^src\/lib\/(?:assessment-v2(?:-attempt)?\/|assessment\/(?:constants|rng|facts)\.ts$|workbook-v2-publish\/workbook-start|workbook-v2-bank\/)/.test(f)),
     runVoiceWorker,
     runAssessmentBars,
     needsFullHistory,

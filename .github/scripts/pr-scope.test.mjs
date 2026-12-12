@@ -389,3 +389,15 @@ test("attempt and workbook start changes require the disposable SQL checks", () 
     assert.equal(classifyScope({ eventName: "pull_request", changedFiles: [file] }).runReportCheckout, false, file);
   }
 });
+
+test("every runtime dependency of the SQL comparison stores selects report checkout", async () => {
+  const { build } = await import("esbuild");
+  const { metafile } = await build({
+    entryPoints: ["memory-store", "claim-store"].map(name => "src/lib/assessment-v2-attempt/" + name + ".ts"),
+    outdir: "out", write: false, bundle: true, platform: "node", format: "esm", metafile: true,
+  });
+  const inputs = Object.keys(metafile.inputs).filter(file => file.startsWith("src/"));
+  assert.ok(inputs.length >= 2);
+  const missed = inputs.filter(file => !classifyScope({ eventName: "pull_request", changedFiles: [file] }).runReportCheckout);
+  assert.deepEqual(missed, []);
+});
