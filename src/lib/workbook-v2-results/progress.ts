@@ -26,8 +26,12 @@ export async function childHistory(books: BookStore, childId: string, snapshot: 
   const numberOf = new Map(own.map((b) => [b.workbookId, b.number]));
   const allSheets = sheets.filter((s) => numberOf.has(s.workbookId));
   const composed = await Promise.all(own.flatMap(book => {
-    const physical = allSheets.filter(sheet => sheet.workbookId === book.workbookId && isComposedSheet(sheet.sheetId));
-    if (physical.length === 0) return [];
+    const physical = allSheets.filter(sheet => sheet.workbookId === book.workbookId);
+    const composedId = book.publication && isComposedSheet(book.publication.snapshotId);
+    if (!composedId && !physical.some(sheet => isComposedSheet(sheet.sheetId))) return [];
+    if (physical.length === 0 || physical.some(sheet => !isComposedSheet(sheet.sheetId))) {
+      throw new Error("composed book history has incomplete physical sheets");
+    }
     if (!books.composedHistory) throw new Error("composed book history is unavailable");
     return [books.composedHistory(childId, book, physical)];
   }));

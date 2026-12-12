@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { ParentSheetProgress } from "@/lib/parent-view";
+import { readComposedSnapshot } from "@/lib/parent-composed-snapshot";
 import { bookLevelLabel } from "@/lib/parent-workbook-view";
 import { parentSheetHelp } from "@/lib/sheet-help-server";
 import { DEFAULT_DAYS, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
@@ -10,6 +11,7 @@ import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
+import { isComposedSheet } from "@/lib/workbook-v2-results/composed-history";
 import { childPosition } from "@/lib/workbook-v2-results/progress";
 import { supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
 import { scanMarkSource } from "@/lib/workbook-v2-results/server";
@@ -18,7 +20,7 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
   const readRevision = () => db.from("scan_marking_revisions").select("revision, sheet_results_revision")
     .eq("parent_id", parent).eq("child_id", child).maybeSingle();
   const [{ data: book, error }, revision] = await Promise.all([
-    db.from("workbooks").select("number, generator, levels, level_name, pages_per_day, bank_snapshot_id, bank_snapshot_hash")
+    db.from("workbooks").select("id, number, generator, levels, level_name, pages_per_day, bank_snapshot_id, bank_snapshot_hash, printed_revision, input_hash, input_path")
       .eq("parent_id", parent).eq("child_id", child).eq("status", "shipped").order("number", { ascending: false }).limit(1).maybeSingle(),
     readRevision(),
   ]);
@@ -31,13 +33,12 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
   if (revision.error || (revision.data && revision.data.sheet_results_revision < revision.data.revision)) {
     throw new Error("Workbook marks unavailable");
   }
-  const [frozen, help] = await Promise.all([
-    db.from("bank_snapshots").select("id")
-      .eq("name", book.bank_snapshot_id).eq("content_hash", book.bank_snapshot_hash).single(),
+  const [read, help] = await Promise.all([
+    isComposedSheet(book.bank_snapshot_id)
+      ? readComposedSnapshot(db, parent, child, book)
+      : readFrozenSnapshot(db, book.bank_snapshot_id, book.bank_snapshot_hash),
     parentSheetHelp(parent, child),
   ]);
-  if (frozen.error) throw new Error("Missing workbook snapshot");
-  const read = await readSnapshot(supabaseBankStore(db), frozen.data.id);
   const parsed = read.ok && validateSnapshot(read.snapshot);
   if (!parsed || !parsed.ok) throw new Error("Invalid workbook level");
   const { snapshot } = parsed;
@@ -65,4 +66,10 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
   });
   const notices = help.map(({ id, skill, child }) => ({ id, skill, child }));
   return { level, topic: topic && { code: topic.code, title: topic.title }, pages, mastered: position.done.length, notices };
+}
+
+async function readFrozenSnapshot(db: SupabaseClient<Database>, name: string, hash: string) {
+  const frozen = await db.from("bank_snapshots").select("id").eq("name", name).eq("content_hash", hash).single();
+  if (frozen.error) throw new Error("Missing workbook snapshot");
+  return readSnapshot(supabaseBankStore(db), frozen.data.id);
 }
