@@ -28,7 +28,13 @@ export const START_OUTCOMES = ["written", "clear", "not-test-family", "has-v2-bo
 export type StartOutcome = (typeof START_OUTCOMES)[number];
 
 /** The attempt's stored start decision. `committed` is true only when this attempt wrote the child's start row. */
-export interface StartDecision { committed: boolean; outcome: StartOutcome }
+export type StartDecision =
+  | { committed: true; outcome: "written" }
+  | { committed: false; outcome: Exclude<StartOutcome, "written"> };
+
+export function startDecision(outcome: StartOutcome): StartDecision {
+  return outcome === "written" ? { committed: true, outcome } : { committed: false, outcome };
+}
 
 /** What the child and the family have, read under the per-child lock. */
 export interface StartFacts {
@@ -130,7 +136,10 @@ export async function recordWorkbookStart(store: WorkbookStartStore, attempt: { 
     const notLive = found !== null && "problem" in found && found.notLive === true;
     if (found && "problem" in found) problem = found.problem;
     const done = await store.commit(attempt.id, sheet);
-    if (done.status === "decided") return { status: "decided", retry: done.already, committed: done.committed, outcome: done.outcome };
+    if (done.status === "decided") {
+      const { already, ...decision } = done;
+      return { ...decision, retry: already };
+    }
     if (done.status === "not-ready") return { status: "not-ready" };
     if (done.status === "no-sheet" && notLive) return { status: "deferred", reason: "not-live" };
     if (done.status === "no-sheet") return { status: "refused", problem: sheet ? "The start sheet is not the first sheet of the start topic." : problem };

@@ -16,7 +16,7 @@ import { makeBook, nextBookKeys, v2NextBookEnabled, type LevelSnapshot, type Mak
 import type { V2ClaimItem, V2ClaimReader } from "./next-book-claims";
 import { isV2Family, v2GroupParentIds } from "@/lib/workbook-v2-family";
 import { serverDeps } from "./server";
-import { placementStart, START_OUTCOMES, type ChildAttempt, type LiveSnapshot, type StartDecision, type StartOutcome, type WorkbookStartStore } from "./workbook-start";
+import { placementStart, startDecision, START_OUTCOMES, type ChildAttempt, type LiveSnapshot, type StartDecision, type StartOutcome, type WorkbookStartStore } from "./workbook-start";
 
 /** Claims are read in pages under PostgREST's 1,000-row cap, by id, so old claims never stop the read. */
 const CLAIMS_PAGE = 1000;
@@ -52,8 +52,8 @@ export function fitNotices(notices: readonly string[]): string[] {
 }
 const STATUSES: readonly WorkbookStatus[] = ["draft", "approved", "printed", "shipped"];
 
-function oneOf<T extends string>(list: readonly T[], value: string, what: string): T {
-  if (!(list as readonly string[]).includes(value)) throw new Error(`next v2 book: unexpected ${what}`);
+function oneOf<T extends string>(list: readonly T[], value: unknown, what: string): T {
+  if (typeof value !== "string" || !(list as readonly string[]).includes(value)) throw new Error(`next v2 book: unexpected ${what}`);
   return value as T;
 }
 
@@ -224,9 +224,9 @@ const isRow = (value: unknown): value is Record<string, unknown> => typeof value
 /** The stored start decision of an attempt row; a half-written or unknown one is a broken contract and throws. */
 function startDecisionOf(committed: unknown, outcome: unknown): StartDecision | null {
   if (committed === null && outcome === null) return null;
-  const decision = oneOf<StartOutcome>(START_OUTCOMES, String(outcome), "start outcome");
-  if (committed !== (decision === "written")) throw new Error("workbook start: the stored decision is malformed");
-  return { committed, outcome: decision };
+  const decision = startDecision(oneOf(START_OUTCOMES, outcome, "start outcome"));
+  if (committed !== decision.committed) throw new Error("workbook start: the stored decision is malformed");
+  return decision;
 }
 
 /**
@@ -256,7 +256,8 @@ export function workbookStartStore(db: SupabaseClient<Database>): WorkbookStartS
         if (!decision || typeof data.already !== "boolean") throw new Error("workbook start: start write answered no decision");
         return { status: "decided", already: data.already, ...decision };
       }
-      const status = Object.hasOwn(START_ANSWERS, String(data.status)) ? START_ANSWERS[String(data.status) as keyof typeof START_ANSWERS] : null;
+      const status = typeof data.status === "string" && Object.hasOwn(START_ANSWERS, data.status)
+        ? START_ANSWERS[data.status as keyof typeof START_ANSWERS] : null;
       if (!status) throw new Error("workbook start: start write gave an unknown answer");
       return { status };
     },
