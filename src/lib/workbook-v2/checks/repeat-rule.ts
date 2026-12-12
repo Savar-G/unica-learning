@@ -191,7 +191,14 @@ function listedCost(rows: ListedRow[], history: SheetHistory): Cost {
     keys.reduce((sum, key) => sum + ageOf(history.recency.get(key)), ZERO[4])];
 }
 
-function listedFindings(checked: CheckedSheet, rows: ReadonlyMap<string, Printed[]>, childId: string, history: SheetHistory, placeOf: (item: BookItem) => Place): BookFinding[] {
+function adjustedAge(actual: bigint, expected: bigint, approved: readonly Printed[], history: SheetHistory): bigint {
+  if (actual <= expected) return actual;
+  const credit = approved.reduce((sum, { key }) => sum + ageOf(history.recency.get(key)), ZERO[4]);
+  return actual - credit < expected ? expected : actual - credit;
+}
+
+function listedFindings(checked: CheckedSheet, rows: ReadonlyMap<string, Printed[]>, childId: string, history: SheetHistory,
+  placeOf: (item: BookItem) => Place, granted: ReadonlySet<string>): BookFinding[] {
   const expected = listedQuestions(checked.sheet, childId, checked.attempt, history);
   const found: BookFinding[] = [];
   const tell = finder("source", found);
@@ -204,8 +211,15 @@ function listedFindings(checked: CheckedSheet, rows: ReadonlyMap<string, Printed
       side: first.item.side, row: first.row, keys: [first.key, ...rest.map((item) => item.key)],
     })), history);
     const wanted = listedCost(reference, history);
-    const first = costs.findIndex((cost, i) => cost !== wanted[i]);
-    if (first >= 0 && costs[first] > wanted[first]) {
+    const approved = costs[2] > wanted[2] ? actual.flat().filter(({ item }) => granted.has(item.id)) : [];
+    // Credit the exact printed occurrences for their exposure cost. A grant cannot improve the seen cost
+    // beyond the ordinary assignment or cover its same-sheet repeats or previous-run order.
+    const adjusted: Cost = approved.length ? [
+      costs[0], costs[1], Math.max(wanted[2], costs[2] - approved.length), costs[3],
+      adjustedAge(costs[4], wanted[4], approved, history),
+    ] : costs;
+    const first = adjusted.findIndex((cost, i) => cost !== wanted[i]);
+    if (first >= 0 && adjusted[first] > wanted[first]) {
       const rule = ["no-repeat", "no-repeat", "unseen-first", "new-order", "oldest-first"][first];
       tell(rule, placeOf(actual[0][0].item), `the "${shapeId}" rows have a better complete question assignment`);
     }
@@ -223,6 +237,14 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
   const earlier = new Map<string, BookItem>();
   let previousPrints: Printed[] = [];
   let consumed = 0;
+  const claim = ({ item, key }: Printed) => {
+    const grant = mayGrant ? earlierSheetRepeats[consumed] : undefined;
+    const predecessor = earlier.get(key);
+    if (!grant || grant.itemId !== item.id || grant.key !== key || predecessor?.id !== grant.predecessorId
+      || printedRepeatDigest(item) !== grant.itemDigest || printedRepeatDigest(predecessor) !== grant.predecessorDigest) return false;
+    consumed++;
+    return true;
+  };
   let previous: HistoryItem[] = [];
   for (const checked of sheets) {
     if (previous.length > 0) exposure?.afterSheet(previous);
@@ -243,10 +265,10 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
     }
 
     const selection = own?.selection;
-    const planned = own?.selection === 2 && history?.childId
-      ? listedFindings(checked, rows, history.childId, own, placeOf)
-      : orderedRunFindings(rows, own?.bookWide || checked.attempt >= 2 ? own : null, placeOf);
-    found.push(...planned);
+    const listedChild = selection === 2 ? history?.childId : undefined;
+    const listedPosition = found.length;
+    const approvedListed = new Set<string>();
+    if (!listedChild) found.push(...orderedRunFindings(rows, own?.bookWide || checked.attempt >= 2 ? own : null, placeOf));
 
     // A question twice on a sheet only when its row has no question that the sheet does not print.
     const met = new Set<string>();
@@ -257,32 +279,33 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
       if (twice && pool && hasOther(pool, onSheet, () => true, [])) tell("no-repeat", placeOf(one.item), `question ${one.item.number} is on the sheet more than once, and its row "${one.row.id}" has questions that the sheet does not print`);
     }
 
-    if (!own || (!own.bookWide && checked.attempt < 2)) continue;
-    const before = own.last ? keysOf(own.last) : new Set<string>();
-    const seen = (key: string) => own.recency.has(key);
-
-    // A question the child saw comes only when its row has no unseen question left; a swap of the last attempt is not such a choice.
-    for (const one of printed) {
-      const pool = selection === 2 && one.row.shape.list ? null : poolOf(one.row, cache, has, selection);
-      if (!seen(one.key) || !pool) continue;
-      const swappedFrom = turnedKey(one);
-      if (swappedFrom !== null && before.has(swappedFrom)) continue;
-      if (hasOther(pool, onSheet, (key) => !seen(key), own.recency.keys())) {
-        const grant = mayGrant ? earlierSheetRepeats[consumed] : undefined;
-        const predecessor = earlier.get(one.key);
-        if (grant && grant.itemId === one.item.id && grant.key === one.key && predecessor?.id === grant.predecessorId
-            && printedRepeatDigest(one.item) === grant.itemDigest && printedRepeatDigest(predecessor) === grant.predecessorDigest) {
-          consumed++;
-        } else {
-          tell("unseen-first", placeOf(one.item), `question ${one.item.number} was in an earlier book, and its row "${one.row.id}" has questions that the child has not seen`);
+    const historyApplies = own && (own.bookWide || checked.attempt >= 2) ? own : null;
+    const before = historyApplies?.last ? keysOf(historyApplies.last) : new Set<string>();
+    if (historyApplies) {
+      const seen = (key: string) => historyApplies.recency.has(key);
+      // Read grants in physical order across listed assignments and independently checked pools.
+      for (const one of printed) {
+        if (!seen(one.key)) continue;
+        if (selection === 2 && one.row.shape.list) {
+          if (claim(one)) approvedListed.add(one.item.id);
+          continue;
         }
-      } else if (own.selection === 2 && one.row.shape.id === skipCount.id) {
-        const rank = own.recency.get(one.key)!;
-        const older = [...own.recency].some(([key, previous]) => previous < rank && !onSheet.has(key) && ("keys" in pool ? pool.keys.has(key) : pool.holds(key) === true));
-        if (older) tell("oldest-first", placeOf(one.item), `question ${one.item.number} was printed more recently than another eligible question`);
+        const pool = poolOf(one.row, cache, has, selection);
+        if (!pool) continue;
+        // A swap of the last attempt does not count as an unseen choice.
+        const swappedFrom = turnedKey(one);
+        if (swappedFrom !== null && before.has(swappedFrom)) continue;
+        if (hasOther(pool, onSheet, (key) => !seen(key), historyApplies.recency.keys())) {
+          if (!claim(one)) tell("unseen-first", placeOf(one.item), `question ${one.item.number} was in an earlier book, and its row "${one.row.id}" has questions that the child has not seen`);
+        } else if (selection === 2 && one.row.shape.id === skipCount.id) {
+          const rank = historyApplies.recency.get(one.key)!;
+          const older = [...historyApplies.recency].some(([key, previous]) => previous < rank && !onSheet.has(key) && ("keys" in pool ? pool.keys.has(key) : pool.holds(key) === true));
+          if (older) tell("oldest-first", placeOf(one.item), `question ${one.item.number} was printed more recently than another eligible question`);
+        }
       }
     }
-    if (!own.last) continue;
+    if (listedChild && own) found.splice(listedPosition, 0, ...listedFindings(checked, rows, listedChild, own, placeOf, approvedListed));
+    if (!own?.last || !historyApplies) continue;
 
     // A question of the last attempt prints in its swapped form when the limits allow it and the sheet does not print that form.
     for (const one of printed) {

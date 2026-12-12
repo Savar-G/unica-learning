@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { memoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { hashOf, manifestHash, snapshotItems } from "@/lib/workbook-v2-bank/snapshot-items";
@@ -5,24 +8,31 @@ import { historyItems, historyKey } from "@/lib/workbook-v2/build/book-history";
 import { planBook } from "@/lib/workbook-v2/build/build-book";
 import { printedRepeatDigest } from "@/lib/workbook-v2/checks/earlier-sheet-repeats";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
+import { factMul } from "@/lib/workbook-v2/shapes/facts";
+import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { mulColumn } from "@/lib/workbook-v2/shapes/mul-column";
 import { compileApprovedComposition, type ApprovedComposition } from "./approved-composition";
 import { APPROVAL_MISMATCH, ISSUE_AUTHORITY_REQUIRED, REPEAT_APPROVAL_MISMATCH, exactApprovalDigest, repeatApprovalDigest, type ApprovedBookSource } from "./approved-request";
 import { firstBookDecisionSource, type FirstBookDecisionStore } from "./first-book-decisions-server";
+import { createBugFixture, readBugFixture, runBugFixture } from "./bug-fixture";
 import { bookInput } from "./input";
 import { publishApprovedV2Book, publishV2Book, resumeApprovedV2Book } from "./job";
 import { CHILD, PARENT, SECOND_CHILD, deps, memory } from "./publish.fixtures";
 
 vi.mock("server-only", () => ({}));
 
-function fixture() {
+function fixture(kind: "space" | "listed" | "ordered" = "space", reversed = false) {
+  const listed = kind !== "space";
+  const perSide = kind === "ordered" ? 2 : 1;
   const keys = { approvalId: "repeat-approval", childId: SECOND_CHILD, requestKey: "repeat-fixture" };
   const limits = {
     digits: { min: 2, max: 2 }, a: { min: 10, max: 49 }, b: { min: 2, max: 4 },
     carries: { min: 0, max: 1 }, carryIntoTens: { min: 0, max: 8 }, carryIntoHundreds: { min: 0, max: 0 },
     carryIntoThousands: { min: 0, max: 0 }, product: { min: 20, max: 196 }, zeroInProduct: "allowed", wholeTens: "allowed",
   };
-  const side = (id: string) => ({ instruction: "Multiply.", template: "columns-2x4", rows: [{ id, shape: "mul.column", items: 1, limits }] });
+  const facts = { tables: [2, 3], second: { min: 1, max: 9 }, result: { min: 0, max: 100 }, order: kind === "ordered" ? "up" : "mixed" };
+  const side = (id: string) => ({ instruction: "Multiply.", template: listed ? "facts-2x10" : "columns-2x4",
+    rows: [{ id, shape: listed ? "fact.mul" : "mul.column", items: perSide, limits: listed ? facts : limits }] });
   const sheetIds = ["first", "second"];
   const snapshot = {
     format: 1, id: "repeat-source", level: { id: "test-level", name: "5" },
@@ -42,10 +52,12 @@ function fixture() {
     childId: keys.childId, requestKey: keys.requestKey, pagesPerDay: 4, dayPlan: [2],
     sheets: sheetIds.map((sheetId, i) => ({ sheetId, attempt: 1, startsDay: i === 0, day: 1 })),
   };
-  const pin = (sheetId: string, faceId: string, a: number) => {
-    const question = { a, b: 2 };
-    return { sheetId, faceId, questions: [{ rowId: faceId, question, answers: mulColumn.answer(question).parts }] };
-  };
+  const pin = (sheetId: string, faceId: string, a: number) => ({
+    sheetId, faceId, questions: Array.from({ length: perSide }, (_, i) => {
+      const question = listed ? { a: a - 10, b: reversed ? perSide + 1 - i : i + 2 } : { a, b: 2 };
+      return { rowId: faceId, question, answers: (listed ? factMul : mulColumn).answer(question).parts };
+    }),
+  });
   const faces: ApprovedComposition = {
     owners: [], pairs: sheetIds.map(sheetId => ({ id: sheetId, front: pin(sheetId, "front", 12), back: pin(sheetId, "back", 13) })),
   };
@@ -56,7 +68,7 @@ function fixture() {
   const syntheticBook = bookInput(compiled.request, CHILD, Array.from({ length: 4 }, (_, i) => String(i).repeat(24)), undefined, undefined, compiled.composition);
   const printed = planBook({ snapshot: compiled.request.snapshot, book: syntheticBook });
   if (!printed.ok) throw new Error(printed.problems.join("\n"));
-  const occurrences = printed.items.slice(2).map((item, i) => {
+  const occurrences = printed.items.slice(perSide * 2).map((item, i) => {
     const [identity] = historyItems([item]);
     const predecessor = printed.items[i];
     return {
@@ -79,6 +91,54 @@ function fixture() {
 }
 
 describe("exact earlier-sheet repeat grants", () => {
+  it.each(["listed", "ordered"] as const)("uses exact grants for %s questions and refuses every ungranted seen choice", async kind => {
+    const { source, keys, approval, grant } = fixture(kind);
+    const reseal = (occurrences: typeof grant.occurrences) => {
+      approval.repeatApproval = { digest: repeatApprovalDigest(keys.approvalId, approval.approvedBy, approval.exact!.digest, occurrences), occurrences };
+    };
+    const rejected = memory();
+    reseal(grant.occurrences.slice(0, -1));
+    await expect(publishApprovedV2Book(deps(rejected.store, rejected.files), source, keys))
+      .resolves.toMatchObject({ status: "invalid", problems: expect.arrayContaining([expect.stringContaining("better complete question assignment")]) });
+    expect(rejected.store.tables.allocations).toHaveLength(0);
+
+    const accepted = memory();
+    approval.repeatApproval = grant;
+    await expect(publishApprovedV2Book(deps(accepted.store, accepted.files), source, keys)).resolves.toMatchObject({ status: "published" });
+  });
+
+  it("still refuses pins that are not a legal ordered run", async () => {
+    const { source, keys } = fixture("ordered", true);
+    const world = memory();
+    await expect(publishApprovedV2Book(deps(world.store, world.files), source, keys)).resolves.toMatchObject({
+      status: "invalid", problems: expect.arrayContaining([expect.stringContaining("prints no run of the table")]),
+    });
+    expect(world.store.tables.allocations).toHaveLength(0);
+  });
+
+  it("retains exact repeat grants in a saved bug fixture round trip", async () => {
+    const { source, keys, grant } = fixture();
+    const world = memory();
+    await expect(publishApprovedV2Book(deps(world.store, world.files), source, keys)).resolves.toMatchObject({ status: "published" });
+    const [allocation] = world.store.tables.allocations;
+    const saved = await world.files.get(allocation.inputPath);
+    const outDir = mkdtempSync(join(tmpdir(), "repeat-bug-fixture-"));
+    try {
+      const renderer = fakeRenderer();
+      const made = await createBugFixture({
+        name: "repeat-grant-fixture", failure: "Synthetic page label does not print.", renderer: "fake",
+        input: JSON.parse(new TextDecoder().decode(saved!)), outDir,
+        expect: { kind: "page-text", page: 1, text: "Synthetic missing label", present: true },
+      }, renderer);
+      const fixture = readBugFixture(JSON.parse(readFileSync(made.file, "utf8")));
+      if (typeof fixture === "string") throw new Error(fixture);
+      expect(fixture.input.approval?.repeatApproval).toEqual(grant);
+      await expect(runBugFixture({ ...fixture, expect: { kind: "builds" } }, renderer)).resolves.toMatchObject({ ok: true });
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  });
+
   it("uses the same saved bytes on cold retry and refuses resealed changes and withdrawn authority", async () => {
     const { source, authority, keys, approval, grant } = fixture();
     const first = memory();
