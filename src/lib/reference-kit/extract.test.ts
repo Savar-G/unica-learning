@@ -287,6 +287,36 @@ describe("extractFolder (reference:extract)", () => {
     });
   });
 
+  it("only reuses readings from the same instructions and model, including on a resumed run", async () => {
+    const dir = () => {
+      const folder = mkdtempSync(join(tmpdir(), "ref-model-"));
+      tempDirs.push(folder);
+      return folder;
+    };
+    const photosDir = dir(), outDir = dir(), repoRoot = dir();
+    writeFileSync(join(photosDir, "one.jpg"), await makePhotoBytes(1600, 1200, 7));
+    const calls: string[] = [];
+    const runCli: RunCli = async cmd => {
+      calls.push(cmd);
+      return { code: 0, stdout: JSON.stringify(makeReaderPayload("3a")), stderr: "" };
+    };
+    const run = async (modelA?: string) => {
+      calls.length = 0;
+      const res = await extractFolder({ photosDir, outDir, repoRoot, source: "sample", runCli, modelA });
+      expect(res.exitCode).toBe(0);
+      return calls.sort();
+    };
+    expect(await run()).toEqual(["claude", "codex"]);
+    expect(await run()).toEqual([]);
+    expect(await run("gpt-test")).toEqual(["codex"]);
+    expect(await run("gpt-test")).toEqual([]);
+    const report = join(outDir, "reader-b", "run.json");
+    const prior = JSON.parse(readFileSync(report, "utf8"));
+    delete prior.photos[0].reading_sha256;
+    writeFileSync(report, JSON.stringify(prior));
+    expect(await run("gpt-test")).toEqual(["claude"]);
+  });
+
   it("resumes by skipping cached digests without --force, and with --force deletes old readings and final record before re-reading", async () => {
     const repo = mkdtempSync(join(tmpdir(), "ref-ext-res-repo-"));
     const photosDir = mkdtempSync(join(tmpdir(), "ref-ext-res-in-"));

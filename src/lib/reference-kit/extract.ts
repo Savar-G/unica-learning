@@ -47,6 +47,7 @@ import {
   assertValidSourceKey,
   isReaderFamily,
   readPhoto,
+  readingDigest,
   type PhotoRunEntry,
   type ReaderFamily,
   type ReaderMeta,
@@ -228,6 +229,7 @@ function settleSlot(opts: {
   result: ReadPhotoResult | null;
   old: PhotoRunEntry | undefined;
   oldValid: boolean;
+  digest: string;
   photo: ReadyPhoto;
 }): SlotOutcome {
   const { ctx, category, result, photo } = opts;
@@ -247,6 +249,7 @@ function settleSlot(opts: {
     existingEntries: category === "slotA" ? ctx.entriesA : ctx.entriesB,
     repoRoot: ctx.repoRoot,
   });
+  entry.reading_sha256 = opts.digest;
   const written = entry.record_file ?? entry.invalid_file;
   opts.shelter.markReplaced(category, written ? [join(slotDir, written)] : []);
   return { entry, label: entry.status };
@@ -326,8 +329,10 @@ async function readOnePhoto(
     return keptPhotoLine(checkedRef);
   }
 
-  const validA = isValidReading(ctx.slotDirA, oldA);
-  const validB = isValidReading(ctx.slotDirB, oldB);
+  const digestA = readingDigest(sha256, ctx.opts.source, ctx.readerA, ctx.opts.modelA);
+  const digestB = readingDigest(sha256, ctx.opts.source, ctx.readerB, ctx.opts.modelB);
+  const validA = oldA?.reading_sha256 === digestA && isValidReading(ctx.slotDirA, oldA);
+  const validB = oldB?.reading_sha256 === digestB && isValidReading(ctx.slotDirB, oldB);
   const runA = force || !validA;
   const runB = force || !validB;
   if (!runA && !runB) {
@@ -377,8 +382,8 @@ async function readOnePhoto(
       runB ? readerCall(ctx, ctx.readerB, ctx.opts.modelB, bytes) : Promise.resolve(null),
     ]);
     const common = { ctx, shelter, photo };
-    outcomeA = settleSlot({ ...common, category: "slotA", result: resA, old: oldA, oldValid: validA });
-    outcomeB = settleSlot({ ...common, category: "slotB", result: resB, old: oldB, oldValid: validB });
+    outcomeA = settleSlot({ ...common, category: "slotA", result: resA, old: oldA, oldValid: validA, digest: digestA });
+    outcomeB = settleSlot({ ...common, category: "slotB", result: resB, old: oldB, oldValid: validB, digest: digestB });
     shelter.markCommitted();
   } finally {
     process.off("SIGINT", onSignal);
