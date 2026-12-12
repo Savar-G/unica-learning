@@ -227,7 +227,7 @@
   font-size: min(var(--pv2-font), calc(var(--pv2-room) / (var(--pv2-chars, 1) * 0.66)));
 }
 .pv2-frac .pv2-box { min-width: 112px; height: 84px; --pv2-font: 48px; }
-.pv2-rem .pv2-box, .pv2-mixed .pv2-box { --pv2-room: calc(50vw - 100px); }
+:where(.pv2-rem, .pv2-mixed) .pv2-box { --pv2-room: calc(50vw - 100px); }
 .pv2-arithmetic { max-width: 100%; }
 .pv2-arithmetic > .pv2-answer { margin-top: 0; }
 .pv2-inline-entry {
@@ -456,7 +456,7 @@
   .pv2-answer { font-size: 44px; }
   .pv2-box { min-width: 72px; height: 62px; --pv2-font: 34px; --pv2-room: calc(100vw - 70px); border-radius: 12px; padding: 0 12px; }
   .pv2-frac .pv2-box { min-width: 66px; height: 54px; --pv2-font: 30px; }
-  .pv2-rem .pv2-box, .pv2-mixed .pv2-box { --pv2-room: calc(50vw - 66px); }
+  :where(.pv2-rem, .pv2-mixed) .pv2-box { --pv2-room: calc(50vw - 66px); }
   .pv2-box.is-on { box-shadow: 0 0 0 3px rgba(91, 141, 239, 0.14); }
   .pv2-rem, .pv2-mixed { gap: 10px; }
 
