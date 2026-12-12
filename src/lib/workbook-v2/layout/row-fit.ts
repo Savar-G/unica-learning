@@ -1,6 +1,6 @@
 import { fitDrawnDayHeadings } from "./fit-day-heading";
 // Space complete question rows between the heading and footer. Bracket working space is part of the row.
-import { BRACKET_SIGN, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
+import { BRACKET_SIGN, DIVISION_REVIEW, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
 import { bottom } from "../checks/rects";
 import { placeTexts, type PlacedTexts } from "../checks/texts";
 import { RenderError, type Renderer } from "../renderer";
@@ -8,6 +8,7 @@ import { ROWS_BOTTOM } from "./beside-frame";
 
 export const ROW_FIT = {
   headerGap: 8.5,
+  rasterClearance: 0.5,
   // The final row clears the protected footer band even with a full marking reach.
   bottom: ROWS_BOTTOM - PRINT_RULES.reach.bottom - 0.5,
   minimumGap: 4,
@@ -151,7 +152,16 @@ function rowPlan(
     exampleRowTop = page.measuredExampleRowTop ?? (checking ? undefined : rows[0].bounds.top);
     if (exampleRowTop === undefined) return { problem: "the first row below the worked example was not measured before fitting" };
   }
-  const first = exampleRowTop ?? extent(measured).bottom + ROW_FIT.headerGap;
+  const instructionBottom = extent(measured).bottom;
+  let first = exampleRowTop ?? instructionBottom + ROW_FIT.headerGap;
+  if (page.template === DIVISION_REVIEW.template) {
+    const quotients = rows[0].groups.flat().filter(region => region.role === "reach" && region.part === "quotient");
+    // Move the whole row when its full reach extends above the normal painted-ink gap.
+    for (const { rect } of quotients) {
+      const reachOverhang = rows[0].bounds.top - rect.y;
+      first = Math.max(first, instructionBottom + reachOverhang + ROW_FIT.rasterClearance);
+    }
+  }
   const mixed = rows.some((r) => r.bracketDepth !== null) && rows.some((r) => r.bracketDepth === null);
   const target = rowTargets(rows.map((row) => row.bounds), first, ROW_FIT.bottom, mixed ? ROW_FIT.mixedBracketGap : ROW_FIT.minimumGap);
   return "problem" in target ? target : { rows, tops: target.tops, exampleRowTop };
