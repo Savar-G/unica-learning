@@ -14,6 +14,8 @@ class ShapeSequencer extends BaseSequencer {
 }
 
 export default defineConfig({
+  // Linked worktrees can share node_modules, but each needs its own last failures.
+  cacheDir: process.env.GITHUB_ACTIONS === "true" ? undefined : ".vitest-local",
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   // The bank scans and board tests take a few seconds alone and can go past the 5 s default when several suites run at once.
   test: {

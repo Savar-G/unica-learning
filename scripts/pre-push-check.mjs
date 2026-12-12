@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process";
+import { localBudgetDir, runCheckProcess, withLocalBudget } from "./local-budget.mjs";
+import { verifiedRun } from "./check-receipt.mjs";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -72,21 +73,24 @@ export function spawnSpec({ cmd, args, platform = process.platform, comSpec = pr
   return { command: cmd, args };
 }
 
-function defaultRunStep({ cmd, args, cwd }) {
-  return new Promise((resolveStep) => {
-    const spec = spawnSpec({ cmd, args });
-    const env = { GOMAXPROCS: "2", RAYON_NUM_THREADS: "2", ...process.env };
-    const child = spawn(spec.command, spec.args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
-    let out = "";
-    child.stdout?.on("data", (chunk) => { out += chunk.toString(); });
-    child.stderr?.on("data", (chunk) => { out += chunk.toString(); });
-    child.on("error", (error) => resolveStep({ code: 1, output: `${out}${error.message}\n` }));
-    child.on("close", (code) => resolveStep({ code: code ?? 1, output: out }));
-  });
+function defaultRunStep({ cmd, args, cwd, signal }) {
+  const spec = spawnSpec({ cmd, args });
+  const env = { GOMAXPROCS: "2", RAYON_NUM_THREADS: "2", ...process.env };
+  return runCheckProcess(spec.command, spec.args, { cwd, env, signal, capture: true });
 }
 
 // Two pipelines share the machine with the editor. Preserve step order within each pipeline.
-export async function runPrePushChecks({
+export function runPrePushChecks({ budgetDir, stdin, ...options } = {}) {
+  return withLocalBudget(budgetDir, signal => {
+    const run = () => runPipelines({ ...options, signal });
+    return budgetDir && !options.runStep && !options.checks
+      ? verifiedRun({ root: options.rootDir, stdin, run })
+      : run();
+  });
+}
+
+async function runPipelines({
+  signal,
   rootDir,
   checks = buildChecks(rootDir),
   runStep = defaultRunStep,
@@ -97,7 +101,7 @@ export async function runPrePushChecks({
     const checkStart = now();
     let combinedOutput = "";
     for (const step of check.steps) {
-      const res = await runStep({ cmd: step.cmd, args: step.args, cwd: rootDir });
+      const res = await runStep({ cmd: step.cmd, args: step.args, cwd: rootDir, signal });
       combinedOutput += res.output ?? "";
       if (res.code !== 0) {
         return {
@@ -145,8 +149,8 @@ function readStdin() {
 
 async function main() {
   const hookMode = process.argv.includes("--hook");
+  const stdinText = hookMode ? await readStdin() : undefined;
   if (hookMode) {
-    const stdinText = await readStdin();
     if (isDeleteOnlyPush(stdinText)) {
       process.stdout.write("[pre-push] remote ref deletion only; skipping local checks.\n");
       return;
@@ -154,7 +158,11 @@ async function main() {
   }
 
   const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const summary = await runPrePushChecks({ rootDir });
+  const summary = await runPrePushChecks({ rootDir, budgetDir: localBudgetDir(rootDir), stdin: stdinText });
+  if (!summary) {
+    console.log("[pre-push] Reusing recent check:fast success for this clean commit.");
+    return;
+  }
 
   for (const r of summary.results) {
     const status = r.ok ? "PASS" : `FAIL (exit ${r.code})`;

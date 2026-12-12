@@ -12,6 +12,7 @@ worker/*/node_modules
 !.yarn/versions
 
 # testing
+/.vitest-local/
 /coverage
 
 # next.js

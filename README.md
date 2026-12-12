@@ -82,7 +82,11 @@ npm run check:fast
 npm run test:changed
 ```
 
-Local tests default to two workers. The change check runs up to 12 related app test files, prioritizing changed tests and tests beside edited code. It also includes known file readers, relevant tooling tests and the voice suite when affected. For a specific case, use `npm test -- path/to/example.test.ts`. A manual `npm test` still runs the full app suite.
+The commands above, the push hook and the app and voice test scripts share one queue across linked Git worktrees. Each run defaults to two workers. Direct Vitest calls and separate clones do not share this limit. GitHub keeps its own parallelism.
+
+The change check selects up to 12 related app test files. It prioritizes edited tests, recent failures, tests beside edited code and direct imports, using recorded test times to break ties. Known file readers, relevant tooling tests and the affected voice suite run separately. For a specific case, use `npm test -- path/to/example.test.ts`. A manual `npm test` still runs the full app suite.
+
+Commit before running the checks to let the next push reuse a successful `check:fast` for up to ten minutes. The hook checks that the commit, clean worktree, base, Node runtime and dependency installation still match. Run `npm run check:fast` to force a fresh check.
 
 GitHub runs the full suite for code pull requests. Documentation and design changes retain their targeted checks. Wait for both `test` and `Greptile Review` on the latest commit before merging. Stage the intended inputs before running sandbox or isolated build checks.
 

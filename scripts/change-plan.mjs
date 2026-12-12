@@ -1,6 +1,9 @@
+import { localBudgetDir, runCheckProcess, withLocalBudget } from "./local-budget.mjs";
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { loadTimings, weightOf } from "../.github/scripts/unit-shards.mjs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, posix, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { classifyScope, DYNAMIC_READ_RULES, hostedScope, VOICE_WORKER_PATTERN } from "../.github/scripts/pr-scope.mjs";
 
@@ -22,41 +25,86 @@ export function planFor(files) {
   return { scope, hosted: hostedScope(input), checks, extraTests: [...new Set(consumers)].sort() };
 }
 
-// A shared dependency or config can make --changed select the entire suite.
-// Keep edited tests and their siblings first, then sample the rest deterministically.
-export function focusedTests(files, related) {
-  const direct = new Set(files.map(f => f.replace(/(?:\.test)?\.tsx?$/, ".test.ts")));
-  return [...new Set(related)].sort((a, b) => Number(direct.has(b)) - Number(direct.has(a)) || a.localeCompare(b)).slice(0, 12);
+// Last results are hints only. Never add a file outside Vitest's related set.
+export function failedTests(dir = ".vitest-local/vitest") {
+  const failed = new Set();
+  try {
+    for (const project of readdirSync(dir)) {
+      const { results } = JSON.parse(readFileSync(join(dir, project, "results.json"), "utf8"));
+      for (const [key, result] of results) {
+        if (result.failed === true) failed.add(key.slice(key.indexOf(":") + 1).replaceAll("\\", "/"));
+      }
+    }
+  } catch { /* Cold cache or a new Vitest format. */ }
+  return failed;
 }
 
-function listRelated(base) {
-  return execFileSync(process.execPath, ["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--changed=" + base], {
-    encoding: "utf8",
-  }).split(/\r?\n/).map(file => relative(process.cwd(), file).replaceAll("\\", "/"))
+const require = createRequire(import.meta.url);
+const modulePath = path => path.replace(/\.[cm]?[jt]sx?$/, "").replace(/\/index$/, "");
+
+function importsChange(file, changed, read) {
+  if (!changed.size) return false;
+  let source;
+  try { source = read(file, "utf8"); } catch { return false; }
+  const { importedFiles } = require("typescript").preProcessFile(source, true, true);
+  return importedFiles.some(({ fileName }) => {
+    const path = fileName.startsWith("@/") ? "src/" + fileName.slice(2)
+      : fileName.startsWith(".") ? posix.join(posix.dirname(file), fileName) : null;
+    return path && changed.has(modulePath(path));
+  });
+}
+
+// Keep discovery in Vitest. Only rank when a shared dependency exceeds the cap.
+export function focusedTests(files, related, hints = {}) {
+  const candidates = [...new Set(related)];
+  if (candidates.length <= 12) return candidates;
+  const { failed = failedTests(), read = readFileSync,
+    timings = loadTimings(new URL("../.github/scripts/unit-timings.json", import.meta.url)) } = hints;
+  const edited = new Set(files);
+  const siblings = new Set(files.map(f => f.replace(/\.tsx?$/, ".test.ts")));
+  const changed = new Set(files.filter(f => f.startsWith("src/") && !f.endsWith(".test.ts")).map(modulePath));
+  const ranked = candidates.map(file => ({
+    file, edited: edited.has(file), failed: failed.has(file), sibling: siblings.has(file),
+    direct: importsChange(file, changed, read), ms: weightOf(file, timings),
+  }));
+  return ranked.sort((a, b) => Number(b.edited) - Number(a.edited) || Number(b.failed) - Number(a.failed)
+    || Number(b.sibling) - Number(a.sibling) || Number(b.direct) - Number(a.direct)
+    || a.ms - b.ms || a.file.localeCompare(b.file)).slice(0, 12).map(item => item.file);
+}
+
+async function nodeCheck(args, signal, capture = false) {
+  const { code, output } = await runCheckProcess(process.execPath, args, { signal, capture });
+  if (code !== 0) throw Error(output || "Check failed with exit code " + code);
+  return output;
+}
+
+async function listRelated(base, signal) {
+  const output = await nodeCheck(["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--changed=" + base], signal, "stdout");
+  return output.split(/\r?\n/).map(file => relative(process.cwd(), file).replaceAll("\\", "/"))
     .filter(f => f.startsWith("src/") && f.endsWith(".test.ts"));
 }
 
-export function runChanged({ base, files }, args, run, list = listRelated) {
+export async function runChanged({ base, files }, args, run, list = listRelated) {
   const { scope, extraTests } = planFor(files);
   const vitest = ["node_modules/vitest/vitest.mjs", "run", "--sequence.shuffle"];
-  if (scope.mode === "skip") run(["scripts/guide-links.mjs"]);
+  if (scope.mode === "skip") await run(["scripts/guide-links.mjs"]);
   const tooling = files.filter(f => /^(?:\.github\/)?scripts\/[^/]+\.mjs$/.test(f))
     .map(f => f.replace(/(?:\.test)?\.mjs$/, ".test.mjs")).filter(f => existsSync(f));
-  if (tooling.length) run(["--test", "--test-concurrency=2", ...new Set(tooling)]);
+  if (tooling.length) await run(["--test", "--test-concurrency=2", ...new Set(tooling)]);
   if (files.some(f => f.startsWith("src/") || (f.startsWith("docs/") && f.endsWith(".json")))) {
-    const related = list(base).filter(f => !extraTests.includes(f));
+    const related = (await list(base)).filter(f => !extraTests.includes(f));
     const selected = focusedTests(files, related);
     if (selected.length < related.length) console.log(`Running ${selected.length} of ${related.length} related files locally. GitHub runs the full suite.`);
-    if (selected.length) run([...vitest, ...selected, ...args]);
+    if (selected.length) await run([...vitest, ...selected, ...args]);
   }
-  if (extraTests.length) run([...vitest, ...extraTests]);
+  if (extraTests.length) await run([...vitest, ...extraTests]);
   if (files.some(f => VOICE_WORKER_PATTERN.test(f))) {
-    run([...vitest, "--config", "worker/maya-voice/vitest.config.mts"]);
+    await run([...vitest, "--config", "worker/maya-voice/vitest.config.mts"]);
   }
-  if (scope.mode === "affected" && !scope.runPrUnit && scope.runLintAndTypes) run(["scripts/repo-guard.mjs"]);
+  if (scope.mode === "affected" && !scope.runPrUnit && scope.runLintAndTypes) await run(["scripts/repo-guard.mjs"]);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+async function main(signal) {
   let diff;
   try {
     diff = changes();
@@ -68,8 +116,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const count = diff.files.length;
   console.log(diff.branch, "vs", diff.base.slice(0, 9), "(" + count + (count === 1 ? " file)" : " files)"), "GitHub", hosted.mode, hosted.reason);
   if (process.argv[2] === "--run") {
-    runChanged(diff, process.argv.slice(3), args => execFileSync(process.execPath, args, { stdio: "inherit" }));
+    try {
+      await runChanged(diff, process.argv.slice(3), args => nodeCheck(args, signal), base => listRelated(base, signal));
+    } catch (error) {
+      if (!signal?.aborted) console.error(error.message);
+      process.exitCode = 1;
+    }
   } else {
     console.log(checks.join("\n"));
   }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  if (process.argv[2] === "--run") await withLocalBudget(localBudgetDir(process.cwd()), main);
+  else await main();
 }
