@@ -8,6 +8,7 @@ import { NOT_ADMITTED } from "@/lib/email-admit";
 import { loadV2ReportView } from "./server";
 import { recoverV2ResultsEmails } from "./results-email-recovery";
 import { sendV2ResultsEmail } from "./results-email-server";
+import grade3Source from "../../../docs/workbook-v2-levels/level-3/topic-map.json";
 
 vi.mock("server-only", () => ({}));
 
@@ -28,7 +29,8 @@ function fixture({ clear = false, rushed = false, liveLevels, retained, firstFlo
     parentCreatedAt: "2026-12-01T00:00:00Z" };
   const calls: string[] = [];
   const floor = firstFloor || retained !== undefined;
-  const firstTopic = { code: "3-1", title: "Whole numbers" };
+  const { code, title } = grade3Source.topics[0];
+  const firstTopic = { code, title };
   const firstPlan = {
     snapshotHash: "fixture", start: { ...firstTopic, levelId: "three", levelName: "3", index: 1, total: 20 },
     topics: [firstTopic], region: null, scenario: null,
@@ -54,7 +56,8 @@ function fixture({ clear = false, rushed = false, liveLevels, retained, firstFlo
     started_at: time, resume_until: time, completed_at: time, facts_text: null,
     result: { status: clear ? "clear" : "placed", rulesVersion: "fixture", start: floor ? { levelId: "three", topicId: "3-1" } : null,
       workingLevel: clear ? null : floor ? "three" : "six",
-      cutStep: null, rootCauseStatus: "skipped", gapTopics: [], levelEvidence: [], topicStates: [],
+      cutStep: null, rootCauseStatus: "skipped", gapTopics: [], levelEvidence: [],
+      topicStates: firstFloor ? [{ levelId: "three", topicId: code, state: "answered", verdict: true, answers: [true] }] : [],
       levels: clear ? [{ levelId: "six", passed: true, by: "probe" }] : [], answers: [] },
   };
   const answers = rushed ? Array.from({ length: 15 }, (_, position) => ({
@@ -115,7 +118,7 @@ function fixture({ clear = false, rushed = false, liveLevels, retained, firstFlo
           return Response.json([{ id: "live-snapshot", level_id: firstFloor ? "three" : "two", content_hash: "fixture", scope: "full" }]);
         case "/rest/v1/bank_snapshot_items":
           return Response.json(url.searchParams.get("select")?.includes("code:content")
-            ? [{ snapshot_id: "snapshot", code: "3-1", title: "Whole numbers" }]
+            ? [{ snapshot_id: "snapshot", ...firstTopic }]
             : [{ snapshot_id: "live-snapshot", content: firstFloor
                 ? { ...firstTopic, sheets: ["first-sheet"] }
                 : { code: "2-3", title: "Earlier workbook topic", sheets: retained?.resolved ? ["retained-first-sheet"] : [] } }]);
@@ -264,7 +267,11 @@ describe("results email admission and recovery", () => {
     await f.send();
     expect(f.delivered).toHaveLength(1);
     expect(f.delivered[0]?.text).toContain("Grade 3 work, where Sam starts");
-    expect(f.delivered[0]?.text).toContain("Workbook 1 starts with whole numbers, topic 1 of 20 in Grade 3.");
+    for (const body of [f.delivered[0]?.text, f.delivered[0]?.html]) {
+      expect(body).toContain("Workbook 1 starts with add and subtract warm-up, topic 1 of 20 in Grade 3.");
+      expect(body).toContain("Strong at add and subtract warm-up");
+      expect(body?.toLowerCase()).not.toContain(grade3Source.topics[0].title.toLowerCase());
+    }
     expect(f.calls).not.toContain("claim_report_workbook_1_plan");
     expect(f.calls).not.toContain("finish_report_workbook_1_plan");
   });

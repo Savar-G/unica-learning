@@ -23,6 +23,7 @@ import type { PlacementResult } from "@/lib/assessment-v2";
 import { readLadderAtVersions } from "@/lib/workbook-v2-bank/ladder-reader";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
+import { ladderPosition } from "@/lib/workbook-v2-bank/level-names";
 import { supabaseV2ChildReader, type V2ChildReader, type V2ReportChild } from "./child-reader";
 import { buildReportPlanning, reportPlanningMode, unresolvedFloorStart, type ReportPlanning, type ReportPlanningStore } from "./planning";
 import { supabaseReportPlanningStore } from "./planning-store";
@@ -31,6 +32,7 @@ import { floorRecommendation, liveFloorOf, retainedFloorRecommendation, v2Report
 import { childSwitchPath } from "@/lib/parent-shell";
 import { reportCardView, schoolGradeLabel, type ReportCardView } from "./card-view";
 import { reportQuestions } from "./findings";
+import { measuredReportPath } from "./path";
 import { readReportRetake } from "./rush-server";
 import { bankTopicTitles, supabaseTopicTitles, titledSnapshotIds, type V2TopicTitleReader } from "./topic-titles";
 export { bankTopicTitles, supabaseTopicTitles, titledSnapshotIds } from "./topic-titles";
@@ -152,15 +154,25 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
     ? undefined : planning;
   if (card && regionKnown) {
     try {
-      const findingsSnapshots = titledSnapshotIds(attempt.result, pins, true).filter((id) => !baselineSnapshots.includes(id));
-      const [read, findingsTitles] = await Promise.all([
+      const working = pins.find(({ levelId }) => levelId === attempt.result?.workingLevel)?.levelName;
+      const stop = planning?.path.stopsAt;
+      const missingMeasuredTopics = stop && working && (ladderPosition(stop) ?? Infinity) <= (ladderPosition(working) ?? -Infinity);
+      const roadPlanning = attempt.result.status !== "clear" && attempt.result.start && planning?.enrolment === "none"
+        && (!planning.path.steps.length || missingMeasuredTopics) ? planning : null;
+      const cardSnapshots = (roadPlanning ? pins.map(({ snapshotId }) => snapshotId) : titledSnapshotIds(attempt.result, pins, true))
+        .filter((id) => !baselineSnapshots.includes(id));
+      const [read, cardTitles] = await Promise.all([
         readLadderAtVersions(bankStore, pins),
-        findingsSnapshots.length > 0 ? readTopicTitles(findingsSnapshots) : {},
+        cardSnapshots.length > 0 ? readTopicTitles(cardSnapshots) : {},
       ]);
       if (!read.ok) throw new Error("The report's pinned questions could not be read.");
+      const titles = { ...topicTitles, ...cardTitles };
       redesigned = reportCardView({
-        attempt: { ...reportInput, topicTitles: { ...topicTitles, ...findingsTitles } },
+        attempt: { ...reportInput, topicTitles: titles },
         planning: cardPlanning,
+        curriculumPath: roadPlanning
+          ? measuredReportPath(attempt.result, read.ladder, titles, attempt.grade, roadPlanning)
+          : undefined,
         questions: reportQuestions(read, answers), childName: view.childName,
         regionLabel: view.regionLabel, dateLabel: view.dateLabel, schoolGrade: reportInput.schoolGrade,
         subdivision: child.subdivision, dashboardHref: childSwitchPath(attempt.childId),

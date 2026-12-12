@@ -326,6 +326,15 @@ describe("report goal and path", () => {
     expect(report.months).toBe(5);
   });
 
+  it("keeps topics from the available starting grade when the measured grade has no live book", () => {
+    const report = reportPath({
+      workingLevelName: "4", schoolGrade: 4, start: start("3", 19), showProjection: true,
+      topicsByLevel: new Map([["3", topicsOf("3")], ["5", topicsOf("5")]]),
+    });
+    expect(report.steps.flatMap(({ topics }) => topics.map(({ code }) => code))).toEqual(["3-19", "3-20"]);
+    expect(report).toMatchObject({ months: null, stopsAt: "4" });
+  });
+
   it("starts the track and projection at a saved start above W", () => {
     const report = path("5", 5, start("7", 19));
     expect(report.goal?.label).toBe("Grade 6");

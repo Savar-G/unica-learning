@@ -43,6 +43,32 @@ export function isQuotientOnlyDivision(prompt: string, form: AnswerForm): boolea
   return (math?.kind === "division-line" || math?.kind === "division-bracket") && Number(math.dividend) % Number(math.divisor) === 0;
 }
 
+const PRINTED_BLANK = /[□☐▢]|_{2,}/g;
+
+/** Keep the printed equation and map its blanks to the controls that collect the answer. */
+export function questionPrompt(prompt: string, form: AnswerForm): { text: string; inline: boolean; parts?: string[] } {
+  const coordinates = form === "solution_pair" || form === "solution_triple";
+  const symbolic = form === "collected_polynomial" || form === "complete_factorization";
+  const oneLine = !/[\r\n]/.test(prompt);
+  const parts = prompt.split(PRINTED_BLANK);
+  const blanks = parts.length - 1;
+  // A printed blank for the complete answer can use the standard input group, including its fraction bar or R.
+  const trailingBlank = blanks === 1 && parts[1].trim() === "" && /[=:]\s*$/.test(parts[0]);
+  const separator = parts[1]?.trim();
+  const trailingPair = blanks === 2 && /=\s*$/.test(parts[0]) && parts[2].trim() === "" && (
+    form === "fraction" && (separator === "/" || separator === "⁄") || form === "quotient_remainder" && separator === "R"
+  );
+  if (trailingBlank || trailingPair) {
+    const text = parts[0].trimEnd();
+    return { text, inline: oneLine && !coordinates && text.endsWith("=") };
+  }
+  if (!coordinates && !symbolic && blanks > 0 && blanks === BOX_NAMES[form].length) {
+    return { text: parts.join(""), inline: false, parts };
+  }
+  const text = prompt.replace(PRINTED_BLANK, "blank").replace(/(=)\s*\?\s*$/, "$1").trimEnd();
+  return { text, inline: oneLine && !coordinates && blanks === 0 && text.endsWith("=") };
+}
+
 /** The pad, in the order it is drawn: digits, then the decimal point, minus and delete. Submit sits after them. */
 export const PAD_KEYS: readonly PadKey[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", ".", "-", "del"];
 
