@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
-import { addedLines, gaps, testsFor } from "./changed-coverage.mjs";
+import { addedLines, coverageGroups, gaps, testsFor } from "./changed-coverage.mjs";
 
 const file = "src/lib/assessment-v2-attempt/marking.ts";
 test("selects bounded suites for protected logic, including new placement modules", () => {
@@ -13,6 +13,14 @@ test("selects bounded suites for protected logic, including new placement module
   for (const path of ["README.md", "src/lib/assessment-v2/types.d.ts", "src/lib/assessment-v2/some.test.ts", "src/lib/assessment-v2-sim/example.ts"]) {
     assert.deepEqual(testsFor(path), []);
   }
+});
+
+test("stored placement cannot supply missing coverage for placement rules", () => {
+  const rules = ["src/lib/assessment-v2/rules.ts", new Set([74])];
+  const engine = ["src/lib/assessment-v2/engine.ts", new Set([1])];
+  const stored = ["src/lib/assessment-v2-attempt/stored-placement.ts", new Set([1])];
+  const groups = coverageGroups(new Map([rules, stored, engine]));
+  assert.deepEqual([...groups], [[testsFor(rules[0]), [rules, engine]], [testsFor(stored[0]), [stored]]]);
 });
 
 test("zero-context diff counts only new lines, including a one-line edit and excluding deletions", () => {

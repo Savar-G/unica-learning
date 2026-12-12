@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { localBudgetDir, runCheckProcess, withLocalBudget } from "./local-budget.mjs";
 
+const placement = ["src/lib/assessment-v2/placement.test.ts", "src/lib/assessment-v2/facts.test.ts"];
 const marking = ["src/lib/assessment-v2-attempt/marking.test.ts", "src/lib/assessment-v2-attempt/generated-marking.test.ts"];
 const suites = new Map([
   ["src/lib/assessment-v2-attempt/marking.ts", marking],
@@ -17,7 +18,7 @@ const suites = new Map([
 
 export function testsFor(file) {
   if (/^src\/lib\/assessment-v2\/[\w./-]+\.ts$/.test(file) && !/\.(?:test|fixtures|d)\.ts$/.test(file)) {
-    return ["src/lib/assessment-v2/placement.test.ts", "src/lib/assessment-v2/facts.test.ts"];
+    return placement;
   }
   return suites.get(file) ?? [];
 }
@@ -62,14 +63,17 @@ export function gaps(changed, report) {
   return [...missing];
 }
 
-export async function checkCoverage(changed, signal) {
+export function coverageGroups(changed) {
+  // A second edit must never bring in extra tests that hide a gap in the first.
+  return Map.groupBy(changed, ([file]) => testsFor(file));
+}
+
+async function measure(tests, changed, signal) {
   const files = [...changed.keys()];
-  if (!files.length) return console.log("No protected executable files changed.");
-  mkdirSync(".vitest-local", { recursive: true });
   const dir = mkdtempSync(".vitest-local/coverage-");
   try {
     const { code } = await runCheckProcess(process.execPath, [
-      "node_modules/vitest/vitest.mjs", "run", ...new Set(files.flatMap(testsFor)),
+      "node_modules/vitest/vitest.mjs", "run", ...tests,
       "--maxWorkers=2", "--coverage.enabled", "--coverage.provider=v8", "--coverage.reporter=json",
       "--coverage.reportsDirectory=" + dir, ...files.map(file => "--coverage.include=" + file),
     ], { signal });
@@ -79,6 +83,14 @@ export async function checkCoverage(changed, signal) {
     console.log("Covered changed statements and functions in " + files.join(", "));
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function checkCoverage(changed, signal) {
+  if (!changed.size) return console.log("No protected executable files changed.");
+  mkdirSync(".vitest-local", { recursive: true });
+  for (const [tests, entries] of coverageGroups(changed)) {
+    await measure(tests, new Map(entries), signal);
   }
 }
 
