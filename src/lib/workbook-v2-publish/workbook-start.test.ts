@@ -1,12 +1,12 @@
 import fc from "fast-check";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, expectTypeOf, it } from "vitest";
 import type { PlacementResult } from "@/lib/assessment-v2";
 import { validateSnapshot, type Snapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { levelOrder } from "@/lib/workbook-v2/assemble/position";
 import { FULL_BOOK_SNAPSHOT } from "./full-book";
 import { CHILD, PARENT } from "./publish.fixtures";
 import { memoryWorkbookStartStore, type MemoryWorkbookStartStore } from "./workbook-start-memory";
-import { placementStart, recordWorkbookStart, START_TRIES, startRule, startSheetOf, type ChildAttempt, type RecordStartResult, type StartFacts, type WorkbookStartStore } from "./workbook-start";
+import { placementStart, recordWorkbookStart, START_TRIES, startRule, startSheetOf, type ChildAttempt, type StartDecision, type RecordStartResult, type StartFacts, type WorkbookStartStore } from "./workbook-start";
 
 // Where Workbook 1 starts, once per child (UNI-325, UNI-364): the attempt that finishes first writes the first sheet of
 // its start topic and records that it did; a later test, a v1 family, a Clear and a family outside the test group write
@@ -31,6 +31,11 @@ const refrozen = (levelId: string) => {
   const snapshot = levelSnapshot(levelId);
   return { ...snapshot, id: `${String(snapshot.id)}-again` };
 };
+
+it("only a written start can be committed", () => {
+  expectTypeOf<{ outcome: "written"; committed: false }>().not.toExtend<StartDecision>();
+  expectTypeOf<{ outcome: "clear"; committed: true }>().not.toExtend<StartDecision>();
+});
 
 describe("startSheetOf", () => {
   it("names the first sheet of the start topic, in level order", () => {

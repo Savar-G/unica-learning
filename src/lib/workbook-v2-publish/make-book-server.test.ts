@@ -209,6 +209,7 @@ describe("the workbook start store", () => {
   it.each<[string, Row]>([
     ["a half-written decision", { id: "x", committed_start: true, start_outcome: null }],
     ["an unknown outcome", { id: "x", committed_start: false, start_outcome: "moved" }],
+    ["a stored outcome wrapped in an array", { id: "x", committed_start: true, start_outcome: ["written"] }],
     ["an inconsistent decision", { id: "x", committed_start: true, start_outcome: "has-start" }],
   ])("throws on %s", async (_name, row) => {
     await expect(workbookStartStore(fakeDb({ assessment_v2_attempts: [row] })).decision("x")).rejects.toThrow();
@@ -236,6 +237,8 @@ describe("the workbook start store", () => {
   it.each<[string, { data: unknown; error: unknown }]>([
     ["an error", { data: null, error: { message: "family_unavailable" } }],
     ["an answer it does not know", { data: { status: "moved" }, error: null }],
+    ["a write outcome wrapped in an array", { data: { status: "decided", committed: true, outcome: ["written"], already: false }, error: null }],
+    ["a refusal wrapped in an array", { data: { status: ["no_sheet"] }, error: null }],
     ["a decision with no outcome", { data: { status: "decided", committed: true, already: false }, error: null }],
     ["a decision whose committed flag is not true or false", { data: { status: "decided", committed: "yes", outcome: "written", already: false }, error: null }],
     ["no answer", { data: null, error: null }],
