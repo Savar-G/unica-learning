@@ -158,7 +158,7 @@ test("the required test job shell fails when engine is required and does not suc
   assert.ok(testJob, "test job must exist");
   assert.match(testJob, /needs: \[[^\]]*\bengine\b[^\]]*\]/, "test job must depend on engine");
   assert.match(testJob, /RUN_ENGINE:\s*\$\{\{\s*needs\.scope\.outputs\.run_engine\s*\}\}/);
-  for (const [name, job] of [["ENGINE", "engine"], ["SCAN_BINDING", "scan-binding-scale"], ["UNIT", "unit"], ["PR_UNIT", "pr-unit"], ["MAYA", "maya-behaviour"], ["ZONES", "family-zones"], ["REPORT_CHECKOUT", "report-checkout"], ["LINT", "lint-and-types"], ["VOICE", "voice-worker"], ["BARS", "assessment-bars"]]) {
+  for (const [name, job] of [["ENGINE", "engine"], ["SCAN_BINDING", "scan-binding-scale"], ["UNIT", "unit"], ["PR_UNIT", "pr-unit"], ["MAYA", "maya-behaviour"], ["ZONES", "family-zones"], ["REPORT_CHECKOUT", "report-checkout"], ["WORKBOOK_COMPLETED_RETRY", "workbook-completed-retry"], ["LINT", "lint-and-types"], ["VOICE", "voice-worker"], ["BARS", "assessment-bars"]]) {
     assert.equal(testJob.split(`\n          ${name}_RESULT: \${{ needs.${job}.result }}\n`).length, 2, `${name}_RESULT is the result of ${job}`);
   }
 
@@ -185,6 +185,7 @@ test("the required test job shell fails when engine is required and does not suc
     ZONES_RESULT: "skipped",
     RUN_REPORT_CHECKOUT: "false",
     REPORT_CHECKOUT_RESULT: "skipped",
+    WORKBOOK_COMPLETED_RETRY_RESULT: "skipped",
     LINT_RESULT: "success",
     VOICE_RESULT: "skipped",
     BARS_RESULT: "skipped",
@@ -230,6 +231,7 @@ test("the required test job shell fails when engine is required and does not suc
     MAYA_RESULT: "success",
     ZONES_RESULT: "success",
     REPORT_CHECKOUT_RESULT: "success",
+    WORKBOOK_COMPLETED_RETRY_RESULT: "success",
     LINT_RESULT: "success",
     VOICE_RESULT: "success",
     BARS_RESULT: "success",
@@ -249,6 +251,7 @@ test("the required test job shell fails when engine is required and does not suc
     MAYA_RESULT: "success",
     ZONES_RESULT: "success",
     REPORT_CHECKOUT_RESULT: "success",
+    WORKBOOK_COMPLETED_RETRY_RESULT: "success",
     LINT_RESULT: "success",
     VOICE_RESULT: "success",
     BARS_RESULT: "success",
@@ -257,7 +260,7 @@ test("the required test job shell fails when engine is required and does not suc
   // The flags cannot turn a full run off or a skip run on.
   const jobs = ["ENGINE", "MAYA", "ZONES", "LINT", "VOICE", "BARS"];
   const all = (result, flagValue) => Object.fromEntries(jobs.flatMap((j) => [[`RUN_${j}`, flagValue], [`${j}_RESULT`, result]]));
-  const full = { MODE: "full", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", UNIT_RESULT: "success", SCAN_BINDING_RESULT: "success", ...all("success", "true"), REPORT_CHECKOUT_RESULT: "success" };
+  const full = { MODE: "full", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", UNIT_RESULT: "success", SCAN_BINDING_RESULT: "success", ...all("success", "true"), REPORT_CHECKOUT_RESULT: "success", WORKBOOK_COMPLETED_RETRY_RESULT: "success" };
   const skip = { MODE: "skip", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", ...all("skipped", "false"), REPORT_CHECKOUT_RESULT: "skipped" };
   assert.equal(runGate(full).status, 0);
   assert.equal(runGate(skip).status, 0);
@@ -275,6 +278,7 @@ test("the required test job shell fails when engine is required and does not suc
 
   for (const bad of ["failure", "cancelled", "skipped"]) {
     assert.notEqual(runGate({ ...full, REPORT_CHECKOUT_RESULT: bad }).status, 0);
+    assert.notEqual(runGate({ ...full, WORKBOOK_COMPLETED_RETRY_RESULT: bad }).status, 0);
   }
   assert.equal(runGate({ RUN_REPORT_CHECKOUT: "true", REPORT_CHECKOUT_RESULT: "success" }).status, 0);
   for (const result of ["skipped", "cancelled", "failure"]) {
@@ -448,6 +452,7 @@ test("CI job timeout-minutes ceilings never increase without an explicit budget 
     "scan-binding-scale": 12,
     "family-zones": 8,
     "report-checkout": 5,
+    "workbook-completed-retry": 5,
     "lint-and-types": 8,
     "staged-build": 12,
     "voice-worker": 8,
