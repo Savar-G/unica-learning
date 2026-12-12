@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReferenceRecord, ValidationError } from "@/lib/reference-record";
 import { applyComputedAnswers, KIT_REF_SEGMENT_RE, type StoredAnswerNote } from "./answers";
-import { readRegularFileNoFollow } from "./prepare";
+import { readRegularFileNoFollow, sha256Hex } from "./prepare";
 import {
   assertModelMatchesFamily,
   buildCliInvocation,
@@ -48,6 +48,7 @@ export interface PhotoRunEntry {
   photo: string;
   original_name?: string;
   photo_sha256?: string;
+  reading_sha256?: string;
   status: "ok" | "invalid" | "refused" | "cli_error";
   source_ref?: string;
   record_file?: string;
@@ -56,6 +57,15 @@ export interface PhotoRunEntry {
   note_details?: StoredAnswerNote[];
   errors?: ValidationError[];
   reason?: string;
+}
+
+// Stable placeholders exclude temporary directory names. The rendered prompt includes the record schema.
+export function readingDigest(photo: string, source: string, family: ReaderFamily, model?: string): string {
+  const invocation = buildCliInvocation({
+    family, model, prompt: REFERENCE_READ_PROMPT, photoDir: "photo",
+    codexLastMessagePath: family === "codex" ? "last-message.txt" : undefined,
+  });
+  return sha256Hex(Buffer.from(JSON.stringify({ photo, source, invocation, retry: buildRetryPrompt([]) })));
 }
 
 export interface ReadRunReport {
