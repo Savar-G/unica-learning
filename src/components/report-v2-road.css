@@ -99,8 +99,19 @@
   border-radius: 3px;
   background: repeating-linear-gradient(90deg, #a9c2f6 0 6px, transparent 6px 11px) center / 100% 4px no-repeat, #f2f0eb;
 }
-.report-v2-road-continuation[data-relation="school"] .report-v2-road-dashes {
+.report-v2-road-continuation[data-relation="school"] .report-v2-road-dashes,
+.report-v2-road-continuation[data-relation="ahead"]:is([data-level="7"], [data-level="8"]):has(.report-v2-road-grade span) .report-v2-road-dashes {
   background-image: repeating-linear-gradient(90deg, #9fdcbf 0 6px, transparent 6px 11px);
+}
+.report-v2-road-continuation[data-relation="ahead"]:is([data-level="7"], [data-level="8"]) .report-v2-road-grade span {
+  color: var(--report-strength-ink);
+}
+.report-v2-road-continuation[data-relation="ahead"]:is([data-level="7"], [data-level="8"]):not(:has(.report-v2-road-grade span)) .report-v2-road-grade {
+  color: #75757e;
+}
+.report-v2-road-continuation[data-relation="ahead"]:is([data-level="7"], [data-level="8"]):not(:has(.report-v2-road-grade span)) .report-v2-road-dashes {
+  background: repeating-linear-gradient(90deg, var(--report-line) 0 6px, transparent 6px 11px) center / 100% 4px no-repeat,
+    linear-gradient(90deg, #f2f0eb, transparent);
 }
 .report-v2-road .report-v2-road-after {
   grid-area: 2 / 2 / 3 / -1;

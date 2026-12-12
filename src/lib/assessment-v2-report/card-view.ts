@@ -204,7 +204,7 @@ export function reportCardView(input: ReportCardInput) {
         const position = ladderPosition(levelName);
         const relation = position === grade ? "school" : position !== null && position > grade ? "ahead" : null;
         return {
-          grade: label, relation,
+          grade: label, levelName, relation,
           annotation: relation === "school" ? fill("reach.schoolGrade", { child })
             : index === firstAhead ? word("reach.aheadOfSchool") : null,
         };
