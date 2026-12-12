@@ -44,6 +44,7 @@ jobs:
       run_lint_and_types: ${{ steps.classify.outputs.run_lint_and_types }}
       run_maya_behaviour: ${{ steps.classify.outputs.run_maya_behaviour }}
       run_family_zones: ${{ steps.classify.outputs.run_family_zones }}
+      run_report_checkout: ${{ steps.classify.outputs.run_report_checkout }}
       run_voice_worker: ${{ steps.classify.outputs.run_voice_worker }}
       run_assessment_bars: ${{ steps.classify.outputs.run_assessment_bars }}
       needs_full_history: ${{ steps.classify.outputs.needs_full_history }}
@@ -352,7 +353,7 @@ jobs:
   report-checkout:
     name: Report checkout SQL
     needs: [scope]
-    if: needs.scope.outputs.mode == 'full'
+    if: needs.scope.outputs.run_report_checkout == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -523,6 +524,7 @@ jobs:
           ENGINE_RESULT: ${{ needs.engine.result }}
           MAYA_RESULT: ${{ needs.maya-behaviour.result }}
           ZONES_RESULT: ${{ needs.family-zones.result }}
+          RUN_REPORT_CHECKOUT: ${{ needs.scope.outputs.run_report_checkout }}
           REPORT_CHECKOUT_RESULT: ${{ needs.report-checkout.result }}
           LINT_RESULT: ${{ needs.lint-and-types.result }}
           VOICE_RESULT: ${{ needs.voice-worker.result }}
@@ -568,7 +570,7 @@ jobs:
           check_job "engine" "$(flag "$RUN_ENGINE")" "$ENGINE_RESULT"
           check_job "maya-behaviour" "$(flag "$RUN_MAYA")" "$MAYA_RESULT"
           check_job "family-zones" "$(flag "$RUN_ZONES")" "$ZONES_RESULT"
-          check_job "report-checkout" "$([ "$MODE" = "full" ] && echo true || echo false)" "$REPORT_CHECKOUT_RESULT"
+          check_job "report-checkout" "$(flag "$RUN_REPORT_CHECKOUT")" "$REPORT_CHECKOUT_RESULT"
           check_job "lint-and-types" "$(flag "$RUN_LINT")" "$LINT_RESULT"
           check_job "voice-worker" "$(flag "$RUN_VOICE")" "$VOICE_RESULT"
           check_job "assessment-bars" "$(flag "$RUN_BARS")" "$BARS_RESULT"

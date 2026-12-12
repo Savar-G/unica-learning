@@ -32,7 +32,7 @@ const fixture = `
   create role authenticated;
   create role service_role bypassrls;
   create table parents (id uuid primary key, deletion_requested_at timestamptz);
-  create table children (id uuid primary key, parent_id uuid references parents, province text, country text, unique (id, parent_id));
+  create table children (id uuid primary key, parent_id uuid references parents on delete cascade, province text, country text, unique (id, parent_id));
   create table test_accounts (parent_id uuid primary key);
   create table child_deletions (child_id uuid primary key);
   create table family_deletions (parent_id uuid primary key);
@@ -124,6 +124,10 @@ async function run() {
   const billing = (f) => read("select report_checkout_billing($1) as value", [f.card]);
   const book = (f, generator = "v2") => db.query("insert into workbooks (parent_id,child_id,generator,number) values ($1,$2,$3,1)",
     [f.parent, f.child, generator]);
+
+  await require("./attempt_transitions.cjs")({
+    db, other, observer: await connect(), migration, read, waitForBlock, tracked, pid, dir,
+  });
 
   const offerMigration = migration("20261207180000_card_offer_recheck.sql");
   for (const expression of [
