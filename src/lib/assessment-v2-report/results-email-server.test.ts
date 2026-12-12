@@ -26,7 +26,7 @@ function fixture({ status = "placed", rushed = false, liveLevels, retained }: {
 } = {}) {
   const state = {
     claimed: false, admitted: false, sent: false, deferred: false, testAccount: true, catalogueReadFailed: false,
-    unknownResult: false, claimFailed: false, lostClaimResponse: false, verified: true, name: "", latest: owner.attemptId,
+    unknownResult: false, claimFailed: false, lostClaimResponse: false, verified: true, publicAddress: "parent@example.test", childDeleting: false, name: "", latest: owner.attemptId,
   };
   const calls: string[] = [];
   const floor = retained !== undefined;
@@ -99,7 +99,7 @@ function fixture({ status = "placed", rushed = false, liveLevels, retained }: {
           state.admitted = true;
           return Response.json(time);
         case "/rest/v1/rpc/assessment_v2_report_email":
-          return Response.json(state.verified ? "parent@example.test" : null);
+          return Response.json(state.verified && !state.childDeleting ? state.publicAddress : null);
         case "/rest/v1/rpc/settle_report_v2_results_email":
           state.sent = typeof args.p_email_id === "string";
           if (!state.sent) {
@@ -218,6 +218,24 @@ describe("results email admission and recovery", () => {
     expect(f.delivered[0].text).toContain(`https://fixture.invalid/account/report/${owner.attemptId}?src=email`);
     expect(f.calls.includes("assessment_v2_report_email")).toBe(!testAccount);
     expect(f.state).toMatchObject({ admitted: true, sent: true });
+  });
+
+  it.each([
+    { verified: false },
+    { publicAddress: "different@example.test" },
+    { childDeleting: true },
+  ])("rechecks the public address under the hold before sending (%j)", async change => {
+    const f = fixture();
+    f.state.testAccount = false;
+    f.wait(() => {
+      expect(f.state.claimed).toBe(true);
+      Object.assign(f.state, change);
+    });
+    await f.claim();
+    expect(f.calls).toContain("assessment_v2_report_email");
+    expect(f.calls).toContain("settle_report_v2_results_email");
+    expect(f.delivered).toEqual([]);
+    expect(f.state).toMatchObject({ claimed: false, admitted: false, sent: false });
   });
 
   it("uses the verified public lease if the rollout claim fails", async () => {

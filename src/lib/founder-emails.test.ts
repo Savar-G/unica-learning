@@ -24,6 +24,10 @@ describe("the founders' emails (D-225)", () => {
   ])("sends one waitlist confirmation for the %s curriculum", (curriculum, message) => {
     const reportUrl = "https://example.invalid/account/report/r1";
     const note = waitlistEmail({ parentName: null, childName: "Asha", curriculum, reportUrl });
+    const preview = note.html.match(/mso-hide:all">([^<]+)<\/span>/)?.[1]?.replaceAll("&#39;", "'");
+    expect(preview).toBe(curriculum === "BC"
+      ? "We'll email you when they're ready. You won't pay anything until then."
+      : `We'll email you if we add workbooks for ${curriculum ? `the ${curriculum} curriculum` : "Asha's curriculum"}. You won't pay anything until then.`);
     expect(note.subject).toBe("You're on the waitlist for Asha's workbooks");
     expect(note.text).toContain(`Hi,\n\nThanks for joining the waitlist. ${message} You won't pay anything until then.`);
     expect(note.text).toContain(`See Asha's report: ${reportUrl}\n\nThank you,\nCedric and Savar`);

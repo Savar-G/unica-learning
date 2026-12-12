@@ -117,12 +117,13 @@ export function waitlistEmail({ parentName, childName, curriculum, reportUrl }: 
   const child = childName.replace(/\s+/g, " ").trim() || "your child";
   const bc = curriculum === "BC";
   const where = curriculum ? `the ${curriculum} curriculum` : `${child}'s curriculum`;
+  const outsideBcFollowUp = `We'll email you if we add workbooks for ${where}.`;
   const ready = bc
     ? `We're building workbooks for the BC curriculum, and we'll email you when ${child}'s are ready to order.`
-    : `Our workbooks follow the BC curriculum for now. We'll email you if we add workbooks for ${where}.`;
+    : `Our workbooks follow the BC curriculum for now. ${outsideBcFollowUp}`;
   return parentReportEmail({
     subject: `You're on the waitlist for ${child}'s workbooks`,
-    preview: "We'll email you when they're ready. You won't pay anything until then.",
+    preview: `${bc ? "We'll email you when they're ready." : outsideBcFollowUp} You won't pay anything until then.`,
     parentName,
     message: `Thanks for joining the waitlist. ${ready} You won't pay anything until then.`,
     label: `See ${child}'s report`, reportUrl,
