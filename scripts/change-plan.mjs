@@ -1,4 +1,4 @@
-import { localBudgetDir, withLocalBudget } from "./local-budget.mjs";
+import { localBudgetDir, runCheckProcess, withLocalBudget } from "./local-budget.mjs";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { loadTimings, weightOf } from "../.github/scripts/unit-shards.mjs";
@@ -72,34 +72,39 @@ export function focusedTests(files, related, hints = {}) {
     || a.ms - b.ms || a.file.localeCompare(b.file)).slice(0, 12).map(item => item.file);
 }
 
-function listRelated(base) {
-  return execFileSync(process.execPath, ["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--changed=" + base], {
-    encoding: "utf8",
-  }).split(/\r?\n/).map(file => relative(process.cwd(), file).replaceAll("\\", "/"))
+async function nodeCheck(args, signal, capture = false) {
+  const { code, output } = await runCheckProcess(process.execPath, args, { signal, capture });
+  if (code !== 0) throw Error(output || "Check failed with exit code " + code);
+  return output;
+}
+
+async function listRelated(base, signal) {
+  const output = await nodeCheck(["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--changed=" + base], signal, "stdout");
+  return output.split(/\r?\n/).map(file => relative(process.cwd(), file).replaceAll("\\", "/"))
     .filter(f => f.startsWith("src/") && f.endsWith(".test.ts"));
 }
 
-export function runChanged({ base, files }, args, run, list = listRelated) {
+export async function runChanged({ base, files }, args, run, list = listRelated) {
   const { scope, extraTests } = planFor(files);
   const vitest = ["node_modules/vitest/vitest.mjs", "run", "--sequence.shuffle"];
-  if (scope.mode === "skip") run(["scripts/guide-links.mjs"]);
+  if (scope.mode === "skip") await run(["scripts/guide-links.mjs"]);
   const tooling = files.filter(f => /^(?:\.github\/)?scripts\/[^/]+\.mjs$/.test(f))
     .map(f => f.replace(/(?:\.test)?\.mjs$/, ".test.mjs")).filter(f => existsSync(f));
-  if (tooling.length) run(["--test", "--test-concurrency=2", ...new Set(tooling)]);
+  if (tooling.length) await run(["--test", "--test-concurrency=2", ...new Set(tooling)]);
   if (files.some(f => f.startsWith("src/") || (f.startsWith("docs/") && f.endsWith(".json")))) {
-    const related = list(base).filter(f => !extraTests.includes(f));
+    const related = (await list(base)).filter(f => !extraTests.includes(f));
     const selected = focusedTests(files, related);
     if (selected.length < related.length) console.log(`Running ${selected.length} of ${related.length} related files locally. GitHub runs the full suite.`);
-    if (selected.length) run([...vitest, ...selected, ...args]);
+    if (selected.length) await run([...vitest, ...selected, ...args]);
   }
-  if (extraTests.length) run([...vitest, ...extraTests]);
+  if (extraTests.length) await run([...vitest, ...extraTests]);
   if (files.some(f => VOICE_WORKER_PATTERN.test(f))) {
-    run([...vitest, "--config", "worker/maya-voice/vitest.config.mts"]);
+    await run([...vitest, "--config", "worker/maya-voice/vitest.config.mts"]);
   }
-  if (scope.mode === "affected" && !scope.runPrUnit && scope.runLintAndTypes) run(["scripts/repo-guard.mjs"]);
+  if (scope.mode === "affected" && !scope.runPrUnit && scope.runLintAndTypes) await run(["scripts/repo-guard.mjs"]);
 }
 
-function main() {
+async function main(signal) {
   let diff;
   try {
     diff = changes();
@@ -111,7 +116,12 @@ function main() {
   const count = diff.files.length;
   console.log(diff.branch, "vs", diff.base.slice(0, 9), "(" + count + (count === 1 ? " file)" : " files)"), "GitHub", hosted.mode, hosted.reason);
   if (process.argv[2] === "--run") {
-    runChanged(diff, process.argv.slice(3), args => execFileSync(process.execPath, args, { stdio: "inherit" }));
+    try {
+      await runChanged(diff, process.argv.slice(3), args => nodeCheck(args, signal), base => listRelated(base, signal));
+    } catch (error) {
+      if (!signal?.aborted) console.error(error.message);
+      process.exitCode = 1;
+    }
   } else {
     console.log(checks.join("\n"));
   }
@@ -119,5 +129,5 @@ function main() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   if (process.argv[2] === "--run") await withLocalBudget(localBudgetDir(process.cwd()), main);
-  else main();
+  else await main();
 }

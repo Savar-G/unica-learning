@@ -3,8 +3,7 @@
  * Cross-platform Vitest runner separating pure unit tests (no Chromium spawns)
  * from Chromium-backed print/scan suites. Works on macOS, Linux, and Windows cmd.exe.
  */
-import { localBudgetDir, withLocalBudget } from "./local-budget.mjs";
-import { spawnSync } from "node:child_process";
+import { localBudgetDir, runCheckProcess, withLocalBudget } from "./local-budget.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -33,7 +32,7 @@ export function findChromiumTestFiles(rootDir) {
   return found.sort();
 }
 
-function main() {
+async function main(signal) {
   const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const args = process.argv.slice(2);
   const mode = args[0];
@@ -46,12 +45,13 @@ function main() {
   }
 
   if (mode === "--unit" || mode === "--run") {
-    const res = spawnSync(process.execPath, [vitestBin, "run", ...rest], {
+    const res = await runCheckProcess(process.execPath, [vitestBin, "run", ...rest], {
       cwd: rootDir,
-      stdio: "inherit",
+      signal,
       env: mode === "--unit" ? { ...process.env, SKIP_CHROMIUM_TESTS: "1" } : process.env,
     });
-    process.exitCode = res.status ?? 1;
+    if (res.output) console.error(res.output);
+    process.exitCode = res.code;
     return;
   }
 
@@ -63,12 +63,13 @@ function main() {
     }
     const env = { ...process.env };
     delete env.SKIP_CHROMIUM_TESTS;
-    const res = spawnSync(process.execPath, [vitestBin, "run", ...files, ...rest], {
+    const res = await runCheckProcess(process.execPath, [vitestBin, "run", ...files, ...rest], {
       cwd: rootDir,
-      stdio: "inherit",
+      signal,
       env,
     });
-    process.exitCode = res.status ?? 1;
+    if (res.output) console.error(res.output);
+    process.exitCode = res.code;
     return;
   }
 
