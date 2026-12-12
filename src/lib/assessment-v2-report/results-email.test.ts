@@ -52,6 +52,7 @@ describe("Assessment v2 results email", () => {
     const input = sample({ grade });
     const result = render(input);
     expect(result.subject).toBe("Sam's math results are ready");
+    expect(result.html).toContain(">Level\u00a06 is the right place for Sam to start.</p>");
     expect(result.text.split("\n\n").slice(0, 8)).toEqual([
       "Hi,",
       "Level 6 is the right place for Sam to start.",

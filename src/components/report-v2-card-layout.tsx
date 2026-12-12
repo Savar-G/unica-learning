@@ -159,7 +159,7 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
         </div>
         {placement.goal && <div className="report-v2-goal">
           <h3 className="report-v2-placement-label">{placement.goalLabel}</h3>
-          <p className="report-v2-value">{placement.goal}</p>
+          <p className="report-v2-value">{keepLevelNumber(placement.goal)}</p>
           {placement.timing && <p className="report-v2-placement-subline">{placement.timing}</p>}
         </div>}
 

@@ -186,6 +186,7 @@ describe("at-grade report view", () => {
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
     const placement = html.match(/<section id="report-v2-placement"[^]*?<\/section>/)?.[0];
     const road = html.match(/<section[^>]+data-report-section="reach"[^]*?<\/section>/)?.[0];
+    expect(placement).toContain('<p class="report-v2-value">Grade\u00a07</p>');
     expect(placement).toContain('<p class="report-v2-placement-subline">At their own pace</p>');
     expect(placement).not.toContain("In about");
     expect(road).toContain("Sam&#x27;s road to Grade 7");

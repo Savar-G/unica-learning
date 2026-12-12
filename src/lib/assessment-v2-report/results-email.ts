@@ -59,8 +59,8 @@ export function renderResultsEmail({ childName, parentName, state, facts, card, 
     ? "display:inline-block;background:#2b2622;color:white;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600"
     : "color:#252525;overflow-wrap:anywhere;word-break:break-word"}">${esc(label)}</a>`;
   const callHtml = call ? esc(call).replace(esc(links.call), () => link(links.call, links.call)) : "";
-  const htmlLines = lines.map(esc);
-  if (!rushed && clear && card?.emailHeadline) htmlLines[0] = esc(keepLevelNumber(card.emailHeadline));
+  const htmlLines = lines.map((line, index) =>
+    esc(!rushed && index === 0 && line === card?.emailHeadline ? keepLevelNumber(line) : line));
   const body = `<tr><td style="padding:0 24px">${[
     ...(greeting ? [esc(greeting)] : []),
     ...htmlLines,
