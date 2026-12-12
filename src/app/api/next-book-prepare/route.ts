@@ -1,4 +1,4 @@
-import { monitored } from "@/lib/sentry-cron";
+import { beginWorkbookAlertCheck, monitored } from "@/lib/sentry-cron";
 import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
 import { nextBookRelease } from "@/lib/next-book-step";
@@ -43,21 +43,35 @@ async function checkStarts() {
   if (state === "recovered") monitorProduct("workbook.start_recovered");
 }
 
+async function checkJobs() {
+  const db = adminClient(AbortSignal.timeout(2_000), { retry: false });
+  if (!db) throw Error("workbook_alert_database_unavailable");
+  const { data, error } = await db.rpc("claim_workbook_job_alerts");
+  if (error || !Array.isArray(data)) throw Error("workbook_alert_claim_failed");
+  let invalid = false;
+  for (const row of data) {
+    const reason = row?.reason;
+    if ((reason === "failed" || reason === "stalled" || reason === "waiting")
+      && Number.isSafeInteger(row.job_count) && row.job_count > 0 && row.job_count <= 1_000_000) {
+      monitorProduct(`workbook.job_${reason}`, { count: row.job_count });
+    } else invalid = true;
+  }
+  // Valid rows have already been claimed. Do not lose them to a malformed sibling.
+  if (invalid) throw Error("workbook_alert_claim_invalid");
+}
+
 function scheduleWorkbookAlerts() {
-  if (process.env.VERCEL_ENV !== "production" || !productAlertsWebhook(process.env.SLACK_PRODUCT_ALERTS_WEBHOOK_URL)) return;
-  productAfter(after, checkStarts, "workbook.start_check_failed");
-  // Leave time for this read and the Slack request even when preparation uses its full budget.
-  productAfter(after, async () => {
-    const db = adminClient(AbortSignal.timeout(2_000), { retry: false });
-    if (!db) throw Error("workbook_alert_database_unavailable");
-    const { data, error } = await db.rpc("claim_workbook_job_alerts");
-    if (error || !data) throw Error("workbook_alert_claim_failed");
-    for (const { reason, job_count } of data) {
-      if (reason === "failed" || reason === "stalled" || reason === "waiting") {
-        monitorProduct(`workbook.job_${reason}`, { count: job_count });
-      }
-    }
+  if (process.env.VERCEL_ENV !== "production") return;
+  const finish = beginWorkbookAlertCheck();
+  if (!productAlertsWebhook(process.env.SLACK_PRODUCT_ALERTS_WEBHOOK_URL)) return finish("error");
+  // Start both reads together so either can still report when the other fails.
+  const scheduled = productAfter(after, async () => {
+    const [starts, jobs] = await Promise.allSettled([checkStarts(), checkJobs()]);
+    if (starts.status === "rejected") monitorProduct("workbook.start_check_failed");
+    if (jobs.status === "rejected") monitorProduct("workbook.alert_check_failed");
+    finish(starts.status === "fulfilled" && jobs.status === "fulfilled" ? "ok" : "error");
   }, "workbook.alert_check_failed");
+  if (!scheduled) finish("error");
 }
 
 function authorized(header: string | null, secret: string): boolean {
