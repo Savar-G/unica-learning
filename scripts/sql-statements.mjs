@@ -1,14 +1,27 @@
-import { loadModule, parseSync } from "libpg-query";
+import { loadModule, parseSync, scanSync } from "libpg-query";
 
 await loadModule();
+
+// Scan from the previous statement boundary through the start of this function.
+// Only real leading line comments count, regardless of where stmt_location puts them.
+function leadingNotes(span) {
+  const lines = [];
+  for (const token of scanSync(span).tokens) {
+    if (token.text === ";") lines.length = 0;
+    else if (token.tokenName === "SQL_COMMENT") lines.push(token.text);
+    else if (token.tokenName !== "C_COMMENT") break;
+  }
+  return lines.join("\n");
+}
 
 // libpg_query reports UTF-8 byte offsets, including when the migration has non-ASCII comments.
 export function statements(sql) {
   const bytes = Buffer.from(sql);
   let end = 0;
   return parseSync(sql).stmts.map(({ stmt, stmt_location: start = 0, stmt_len: size }) => {
-    const before = bytes.toString("utf8", end, start).replace(/^;/, "");
+    const previous = end;
     end = size ? start + size : bytes.length;
+    const before = stmt.CreateFunctionStmt ? leadingNotes(bytes.toString("utf8", previous, end)) : "";
     return { stmt, before, source: bytes.toString("utf8", start, end) };
   });
 }

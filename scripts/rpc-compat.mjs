@@ -67,6 +67,46 @@ export function inspectCallers(file, text, names) {
   visit(tree);
 }
 
+const objectBuilder = /^jsonb?_build_object$/i;
+
+// Keep literal keys together with their status and nested fields. A union of keys
+// would miss a missing receipt on just one of two successful return paths.
+function objectShape(expr) {
+  const call = expr?.FuncCall;
+  if (!objectBuilder.test(call?.funcname.at(-1).String.sval)) return null;
+  const fields = [];
+  const args = call.args ?? [];
+  for (let i = 0; i < args.length; i += 2) {
+    const key = args[i].A_Const?.sval?.sval;
+    if (key === undefined) continue;
+    const value = args[i + 1];
+    fields.push([key, key === "status" ? value?.A_Const?.sval?.sval : objectShape(value)]);
+  }
+  return fields.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+}
+
+// PL/pgSQL bodies are opaque in CREATE FUNCTION. Isolate direct RETURN and SELECT
+// constructors with the scanner, then let PostgreSQL parse their argument lists.
+function replyShapes(body, tokens) {
+  const bytes = Buffer.from(body);
+  const shapes = new Set();
+  for (const [i, token] of tokens.entries()) {
+    if (!objectBuilder.test(token.text) || tokens[i + 1]?.text !== "(") continue;
+    const previous = tokens[i - 1]?.text === "." ? i - 3 : i - 1;
+    if (!/^(return|select)$/i.test(tokens[previous]?.text)) continue;
+    let depth = 0;
+    for (let j = i + 1; j < tokens.length; j++) {
+      if (tokens[j].text === "(") depth++;
+      if (tokens[j].text !== ")" || --depth !== 0) continue;
+      const expression = bytes.toString("utf8", token.start, tokens[j].end);
+      const [query] = statements("select " + expression);
+      shapes.add(JSON.stringify(objectShape(query.stmt.SelectStmt.targetList[0].ResTarget.val)));
+      break;
+    }
+  }
+  return [...shapes].sort();
+}
+
 function contract(def) {
   // Locations and parameter defaults are not part of the wire types. Removing a default is breaking.
   const signature = JSON.stringify([def.parameters ?? [], def.returnType],
@@ -82,7 +122,7 @@ function contract(def) {
       statuses.add(token.text);
     }
   }
-  return JSON.stringify([signature, [...statuses].sort()]);
+  return JSON.stringify([signature, [...statuses].sort(), replyShapes(body, tokens)]);
 }
 
 export function verifyRpc(root, base, def) {

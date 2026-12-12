@@ -187,7 +187,7 @@ export function checkMigrationSql(relFile, rawSql, calledRpcs = new Set(), { his
     if (calledRpcs.has(fn.name) && compatible && !compatible(def)) {
       violations.push({
         rule: "migration-rpc-contract", file: relFile,
-        message: relFile + ": cannot confirm base arguments, results and status literals for " + fn.name + ". Use a new versioned RPC.",
+        message: relFile + ": cannot confirm base arguments, results, literal JSON fields and statuses for " + fn.name + ". Use a new versioned RPC.",
       });
     }
     if (fn.isReplace && calledRpcs.has(fn.name) && !hasCompatNote) {
