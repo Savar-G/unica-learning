@@ -207,7 +207,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
     ...(approval && { approval }),
   };
   const input = new TextEncoder().encode(canonicalJson(saved));
-  // The approval already keeps the exact pins. The compact book just needs the schedule and QR values.
+  // The saved input keeps the exact pins. The allocation's book just needs the schedule and QR values.
   const pinnedBook = bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion);
   const reservedApproval = approvalForAllocation(approval, source.previousApproval);
   const allocation: AllocationRecord = {

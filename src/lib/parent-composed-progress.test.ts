@@ -160,6 +160,17 @@ describe("progress for a shipped composed workbook", () => {
     expect(calls).not.toContain("/rest/v1/workbook_v2_allocations");
   });
 
+  it("keeps a regular v2 book on the frozen snapshot path without a saved-input download", async () => {
+    const { book, frozen, rows, progress, calls } = await composedProgressFixture();
+    book.bank_snapshot_id = frozen.name;
+    book.bank_snapshot_hash = frozen.content_hash;
+    const regular = { ...rows.workbook_sheets[0], sheet_id: "source-sheet", front_page_number: 1, back_page_number: 2 };
+    rows.workbook_sheets.splice(0, rows.workbook_sheets.length, regular);
+    await expect(progress()).resolves.toMatchObject({ unavailable: false, sheets: { level: "Level 5", mastered: 0 } });
+    expect(calls).not.toContain("/rest/v1/workbook_v2_allocations");
+    expect(calls.filter(path => path.startsWith("/storage/"))).toEqual([]);
+  });
+
   it("fails closed on a regular v2 book with a wrong frozen hash without trying a composition", async () => {
     const { book, frozen, progress, calls } = await composedProgressFixture();
     book.bank_snapshot_id = frozen.name;
