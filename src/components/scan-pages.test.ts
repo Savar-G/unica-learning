@@ -17,11 +17,14 @@ vi.mock("@/lib/scan-photo-browser", () => ({
   PHOTO_ENCODING: { maxSide: 2800, qualities: [0.9] }, SMALLER_ENCODING: { maxSide: 2000, qualities: [0.75] },
 }));
 import { CAPTURE_CLASS, CAPTURE_ENTRY, PICK_RETURN_MS, ScanPages } from "./scan-pages";
+import type { RetakeCause } from "@/lib/scan-retake-cause";
+import { PHOTO_PROBLEM_TEXT } from "@/lib/scan-photo-check-text";
+import { REFUSED } from "@/lib/scan-refusal-copy";
 import { refusalCopy } from "@/lib/scan-stack";
 
 // A fake server: Day 4 has pages p10 to p13. A photo named "p11.jpg" shows page p11; "junk.jpg" has no page code;
 // "two-p12.jpg" shows two sheets, which the check refuses.
-type Photo = { id: string; pageId: string; workbookId: string; book: number; pageNumber: number; state: "pending" | "saved"; check: string; reason: string | null; sentAt: string | null; createdAt: string; marks?: unknown };
+type Photo = { id: string; pageId: string; workbookId: string; book: number; pageNumber: number; state: "pending" | "saved"; check: string; reason: string | null; retakeCause?: RetakeCause; sentAt: string | null; createdAt: string; marks?: unknown };
 const PAGES = [10, 11, 12, 13].map((n, i) => ({ id: `p${n}`, workbookId: "book", book: 1, pageNumber: n, day: "Day 4", pageOfDay: i + 1, pagesInDay: 4 }));
 // Earlier days of the same book, before Day 4, for the strip's ‹ and › (2026-11-14). Empty unless a test sets them.
 let earlierPages: typeof PAGES = [];
@@ -56,7 +59,7 @@ let duplicateMs: number, holdFailures: number, captureRenewMs: number;
 const buttons = () => [...document.querySelectorAll("button")];
 const button = (text: string) => buttons().find((b) => b.textContent === text || b.getAttribute("aria-label") === text);
 const settle = async () => { for (let i = 0; i < 30; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
-const render = async () => { await act(async () => root.render(createElement(ScanPages, { childrenList: kids, parent: "parent", noticeAcknowledged: acknowledged, undoMs, allPages, duplicateMs, captureRenewMs }))); await settle(); };
+const render = async (retakeOptions: { angleRetakeCopy?: boolean; retakeThumbnail?: boolean } = {}) => { await act(async () => root.render(createElement(ScanPages, { childrenList: kids, parent: "parent", noticeAcknowledged: acknowledged, undoMs, allPages, duplicateMs, captureRenewMs, ...retakeOptions }))); await settle(); };
 const dispatchFiles = async (input: "camera" | "library", ...names: string[]) => {
   const el = host.querySelector<HTMLInputElement>(input === "camera" ? "input[capture]" : "input[multiple]")!;
   Object.defineProperty(el, "files", { configurable: true, value: names.map((n) => new File(["x"], n, { type: "image/jpeg" })) });
@@ -805,6 +808,22 @@ it("asks to hold the phone closer, never says cut off, when a page with a read c
   await render();
   expect(text()).toContain("Hold the phone closer so the page fills the photo, and tilt it away from the light.");
   expect(text()).not.toMatch(/cut off/i);
+});
+
+it.each([
+  { angleCopy: false, thumbnail: true, cause: "angle", text: REFUSED.retake },
+  { angleCopy: true, thumbnail: true, cause: "angle", text: "lay the page flat and hold your phone directly above it." },
+  { angleCopy: true, thumbnail: true, cause: "unknown", text: refusalCopy("retake").action },
+  { angleCopy: false, thumbnail: false, cause: "shadow", text: PHOTO_PROBLEM_TEXT.shadow },
+] as const)("uses existing refusals with separate angle copy and thumbnail switches (%j)", async ({ angleCopy, thumbnail, cause, text: instruction }) => {
+  seed("bad", "p11", { check: "refused", reason: "retake", retakeCause: cause });
+  await render({ angleRetakeCopy: angleCopy, retakeThumbnail: thumbnail });
+  const card = host.querySelector(".scan-need")!;
+  expect(card.textContent).toContain("1 page needs another photo");
+  expect(card.textContent).toContain("Like this");
+  expect(card.textContent?.includes("Your photo")).toBe(thumbnail);
+  expect(card.textContent).toContain(instruction);
+  expect(card.textContent).toContain("Retake page 11");
 });
 
 it("puts the page that needs another photo above the day, and the dock's main button retakes it (F5)", async () => {

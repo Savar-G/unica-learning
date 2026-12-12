@@ -833,6 +833,7 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
     const result = calibratePhoto({ photo, printed: printedV3, contract: ready, pageLink: LINK, writing: boxes.map((a) => a.box) });
     if (result.status !== "calibrated") throw new Error(`refused: ${JSON.stringify(result)}`);
     expect(result.calibration).toMatchObject({ placedBy: "qr", quarterTurns: turns });
+    expect(result.details).not.toHaveProperty("retakeCause");
     expect(result.calibration.hiddenMarks ?? []).toEqual([]);
     expect(read(photo, result.calibration)).toEqual(want);
     const t = perspectiveTransform([{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }], placed)!;
@@ -976,11 +977,34 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
     }, 40_000);
   });
 
+  const diagnosisCases = {
+    shadow: async () => stored(shadowed(photographed(writtenV3, SIZE, square(SIZE, 95), { background: 45 }),
+      { x: 820, y: 1700 }, { x: 910, y: 130 }, 0.75, 24)),
+    angle: async () => stored(photographed(writtenV3, SIZE,
+      [{ x: 420, y: 1040 }, { x: 1080, y: 1040 }, { x: 1465, y: 1710 }, { x: 35, y: 1710 }])),
+    clipped: async () => stored(photographed(writtenV3, SIZE,
+      [{ x: 290, y: -170 }, { x: 1480, y: 75 }, { x: 1235, y: 1690 }, { x: 45, y: 1445 }])),
+    dark: async () => {
+      const photo = photographed(writtenV3, SIZE, square(SIZE, 95), { background: 48 });
+      return stored({ ...photo, data: photo.data.map((v) => 18 + v * 0.018) });
+    },
+    blur: async () => greyRaster(await rasterSharp(photographed(writtenV3, phoneSize, frontOn)).blur(3.5).jpeg().toBuffer()),
+  };
+  it.each(Object.entries(diagnosisCases))("diagnoses a refused synthetic %s photo", async (cause, takePhoto) => {
+    const result = calibratePhoto({ photo: await takePhoto(), printed: printedV3, contract: ready, pageLink: LINK, writing: boxes.map((a) => a.box) });
+    expect(result).toMatchObject({ status: "refused", reason: "retake", details: { retakeCause: cause } });
+  }, 40_000);
+
+  it.each(["dark", "blur"] as const)("keeps the %s diagnosis if the unreadable code fails at intake", async (cause) => {
+    const bytes = await photoJpeg(await diagnosisCases[cause]());
+    await expect(normalizeScanPhoto(bytes)).rejects.toMatchObject({ message: "qr", cause });
+  }, 40_000);
+
   it("refuses for a retake, never marks, when the page is too small to read its code or confirm its anchors", async () => {
     // Disproved if a page 500 px wide is calibrated: its code is not read and no placement can be confirmed.
     const photo = await stored(photographed(writtenV3, SIZE, square(SIZE, 500, { x: 620, y: 880 }), { shade: 0.3 }));
     const result = calibratePhoto({ photo, printed: printedV3, contract: ready, pageLink: LINK, writing: boxes.map((a) => a.box) });
-    expect(result).toMatchObject({ status: "refused", reason: "retake" });
+    expect(result).toMatchObject({ status: "refused", reason: "retake", details: { retakeCause: "unknown" } });
   }, 40_000);
 
   it("a control: the printed page with no answers reads no digit, and another page's code is refused", async () => {

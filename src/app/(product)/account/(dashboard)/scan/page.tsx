@@ -80,10 +80,15 @@ export default async function ScanPage({ searchParams }: PageProps<"/account/sca
   const screen = scanScreen(userAgent({ headers: h }).device.type, query[CONTINUE_HERE] === "1");
   const back = !dashboard && <p><Link href="/account">Back to your account</Link></p>;
 
+  const retakeOptions = {
+    angleRetakeCopy: process.env.SCAN_RETAKE_TIPS_ENABLED === "on",
+    retakeThumbnail: process.env.SCAN_RETAKE_TIP_THUMBNAIL_ENABLED !== "off",
+  };
+
   if (screen === "camera") {
     return <SupportPage label="Your account" title="Scan pages">
       {back}
-      <ScanPages timeZone={timeZone} childrenList={ordered} parent={parent} noticeAcknowledged={Boolean(notice.data)} focus={focus} allPages={allPages} />
+      <ScanPages {...retakeOptions} timeZone={timeZone} childrenList={ordered} parent={parent} noticeAcknowledged={Boolean(notice.data)} focus={focus} allPages={allPages} />
     </SupportPage>;
   }
 
@@ -102,7 +107,7 @@ export default async function ScanPage({ searchParams }: PageProps<"/account/sca
       </div>
       {inView && <section className="scan-away-stack" aria-label="From your phone">
         <h2>From your phone</h2>
-        <ScanPages timeZone={timeZone} mode="desktop" childrenList={ordered} parent={parent} noticeAcknowledged={Boolean(notice.data)} allPages={allPages} />
+        <ScanPages {...retakeOptions} timeZone={timeZone} mode="desktop" childrenList={ordered} parent={parent} noticeAcknowledged={Boolean(notice.data)} allPages={allPages} />
       </section>}
     </div>
   </SupportPage>;

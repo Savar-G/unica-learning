@@ -2,6 +2,7 @@
 // The store's `put` and `finish` carry the terminal-state rules: each needs an active, unexpired photo revision and this
 // job's current lease (fence_scan_object and finish_scan_calibration on the database). A job that lost either stops, and it
 // cannot bring a photo back. No AI runs here, and no mark or learning event is written.
+import { readRetakeCause, type RetakeCause } from "@/lib/scan-retake-cause";
 import type { CoveredRegionDetails, ScanCalibrationDetails } from "@/lib/scan-calibration-details";
 import { monitorProduct } from "@/lib/product-monitoring";
 import sharp from "sharp";
@@ -106,7 +107,7 @@ export const checkedReady = (result: { sheetCheck?: unknown } | null | undefined
 export type ScanPreview =
   | { status: "ready"; straight: { part: string; width: number; height: number }; crops: { part: string; number: number; width: number; height: number }[]; notSupported: number[]; cutOff?: number[]; original?: true }
   /** `retryInMs`, only for check-timeout: how long until the job's lease is over and another call can check again. */
-  | { status: "refused"; reason: ScanRefusal; retryInMs?: number }
+  | { status: "refused"; reason: ScanRefusal; retryInMs?: number; retakeCause?: RetakeCause }
   /** Checking is not available: a legacy book, an older revision, or a photo that is no longer active. The photo keeps its place unless it ended. */
   | { status: "unavailable"; reason: "no-contract" | "other-revision" | "photo-ended" }
   | { status: "not-started" }
@@ -253,7 +254,11 @@ export async function readScanPreview(store: ScanCropStore, ref: PhotoRef): Prom
   if (!stored) return { status: "not-started" };
   if (stored.revision !== frame.photo.printedRevision) return { status: "unavailable", reason: "other-revision" };
   if (stored.state === "running") return { status: "busy" };
-  if (stored.state === "refused") return { status: "refused", reason: stored.result?.reason ?? "failed" };
+  if (stored.state === "refused") {
+    const reason = stored.result?.reason ?? "failed";
+    const retakeCause = reason === "retake" ? readRetakeCause(stored.result?.details?.retakeCause) : undefined;
+    return { status: "refused", reason, ...(retakeCause ? { retakeCause } : {}) };
+  }
   // Made before today's sheet check: not checked, until a job checks it again.
   if (!checkedReady(stored.result)) return { status: "not-started" };
   const r = stored.result;
