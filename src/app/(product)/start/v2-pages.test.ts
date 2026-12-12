@@ -63,15 +63,16 @@ it("counts /start/test as /start opening only from the page that renders", async
   expect(reportChildChoices).not.toHaveBeenCalled();
 });
 
-it("passes only the signed-in account's child choices to the start form", async () => {
+it.each([undefined, 7])("loads the signed-in account's child choices at start (direct waitlist: %s)", async (grade) => {
   const account = { parentId: "parent-1", email: "parent@example.com" };
   const children = [{ id: "child-1", firstName: "Alex", grade: 5, createdAt: "2026-09-08T12:00:00Z", unavailable: false }];
   access.mockResolvedValue({ open: true, parentId: account.parentId });
   reportAccount.mockResolvedValueOnce(account);
   reportChildChoices.mockResolvedValueOnce(children);
-  const page = (await start()) as ReactElement<{ children: ReactElement[] }>;
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-6");
+  const page = (await start(grade ? { "waitlist-grade": String(grade) } : {})) as ReactElement<{ children: ReactElement[] }>;
   expect(reportChildChoices).toHaveBeenCalledExactlyOnceWith(account.parentId);
-  expect(page.props.children[1].props).toMatchObject({ account, childChoices: children });
+  expect(page.props.children[1].props).toMatchObject({ account, childChoices: children, waitlistGrade: grade });
 });
 
 it("keeps the signed-in start form available when the child lookup RPC fails", async () => {

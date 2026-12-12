@@ -262,6 +262,16 @@ describe("Start and Rules", () => {
     expect(host.querySelector('input[type="email"]')).toBeNull();
   });
 
+  it("shows the family child chooser after going Back from a direct grade waitlist", async () => {
+    const account = { parentId: ID, email: "parent@example.com" };
+    const childChoices = [{ id: "child-1", firstName: "Alex", grade: 5, createdAt: "2026-09-08T12:00:00Z", unavailable: false }];
+    await render({ mode: "new", phone: false, account, childChoices, waitlistGrade: 7 });
+    await click("← Back");
+    expect(host.querySelector('[aria-label="Choose a child"]')?.textContent).toContain("Alex");
+    expect(host.querySelector("#pv2-child-name")).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
   it("refreshes the grade picker if a grade opens while its waitlist form is displayed", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ ok: false }, 409)));
     await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper: 6 }, waitlistGrade: 8 });
