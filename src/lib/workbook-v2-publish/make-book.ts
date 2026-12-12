@@ -263,6 +263,7 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
     const newer = books.find((b) => b.number > (source?.number ?? 0) && !ours.has(b.workbookId));
     if (newer) return outcome(refused("newer-book", `Workbook ${newer.number} is newer than the last shipped workbook.`));
     if (first) {
+      if (first.allocation.approval) return outcome(failed("publish", ["The book requires its approved issuance entry."]));
       // The book is reserved: publish the reservation as it was saved. Its notices are written again when the position can be read.
       const reserved = () => deps.source.snapshot(null, first.allocation.snapshotHash);
       const done = await finished(store, first, second);

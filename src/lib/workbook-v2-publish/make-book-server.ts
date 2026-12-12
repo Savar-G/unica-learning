@@ -10,6 +10,7 @@ import type { WorkbookStatus } from "@/lib/workbook-content";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import { supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
+import { scanMarkSource } from "@/lib/workbook-v2-results/server";
 import { LEVEL_TEST_STATES, PAGES_REQUESTS, type LevelTestState, type PagesRequest } from "@/lib/workbook-v2-results/types";
 import { makeBook, nextBookKeys, v2NextBookEnabled, type LevelSnapshot, type MakeBookResult, type NextBookSource, type NextBookStep, type TeamNotices } from "./make-book";
 import type { V2ClaimItem, V2ClaimReader } from "./next-book-claims";
@@ -117,7 +118,7 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
       const read = await liveLevelSnapshot(db, levelId);
       return read.ok ? { ok: true, snapshot: read.snapshot } : read;
     },
-    results: supabaseBookStore(db),
+    results: supabaseBookStore(db, undefined, scanMarkSource(db).marks),
     async resultsCurrent(childId, parentId) {
       const { data, error } = await db.from("scan_marking_revisions").select("revision, sheet_results_revision")
         .eq("child_id", childId).eq("parent_id", parentId).maybeSingle();

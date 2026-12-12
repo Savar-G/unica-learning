@@ -47,18 +47,25 @@ export function sheetSnapshot(rows: LevelRows, sheetId: string): Rec | null {
   return whole ? oneSheet(whole, sheetId) : null;
 }
 
-/**
- * The inputs hash of each live sheet of these rows, or null for a sheet that is not live or a level that gives no
- * snapshot. The level snapshot and the hash of its word problems are made once, so a freeze can hash every sheet.
- */
-export function sheetInputsOf(rows: LevelRows): (sheetId: string) => string | null {
-  let whole: Rec | null | undefined;
+/** The same preview identity, computed from a level snapshot whose contents have already been checked. */
+export function snapshotSheetInputs(whole: Rec): (sheetId: string) => string | null {
   let stories: string | undefined;
   return (sheetId) => {
-    if (whole === undefined) whole = frozenSnapshot(rows, SHEET_SNAPSHOT_ID);
-    const one = whole ? oneSheet(whole, sheetId) : null;
-    if (!whole || !one) return null;
+    const one = oneSheet(whole, sheetId);
+    if (!one) return null;
     const story = STORY_FIELDS.some((key) => Object.hasOwn(one, key)) ? (stories ??= hashOf(storyFields(whole))) : null;
     return hashOf({ format: one.format, level: one.level, topic: without(recs(one.topics)[0], "code"), sheet: without(recs(one.sheets)[0], "firstPage"), story });
+  };
+}
+
+/** The inputs hash of each live sheet, or null when the level or sheet gives no snapshot. */
+export function sheetInputsOf(rows: LevelRows): (sheetId: string) => string | null {
+  let inputsOf: ReturnType<typeof snapshotSheetInputs> | undefined;
+  return (sheetId) => {
+    if (inputsOf === undefined) {
+      const whole = frozenSnapshot(rows, SHEET_SNAPSHOT_ID);
+      inputsOf = whole ? snapshotSheetInputs(whole) : () => null;
+    }
+    return inputsOf(sheetId);
   };
 }

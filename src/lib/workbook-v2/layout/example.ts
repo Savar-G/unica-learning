@@ -7,7 +7,7 @@
 import type { AuthoredExample } from "../bank/authored-example";
 import { worksheetMathText, worksheetMathWidth, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 import type { SnapshotSheet } from "../bank/snapshot";
-import { answerLine, PRINT_RULES, type Answer, type Face, type Ink, type Rect, type Side, type Step } from "../contract";
+import { answerLine, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type Ink, type Rect, type Side, type Step } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { onBaseline, questionText } from "./templates";
@@ -25,7 +25,9 @@ const EXAMPLE_TRIES = 20;
  */
 export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = []): Worked | null {
   const { exampleSource = { sheetId: sheet.id, side }, rows: [row] } = sheet[side];
-  const seed = [exampleSource.sheetId, exampleSource.side, "example"] as const;
+  const { sheetId, supplementalFaceId } = exampleSource;
+  const seedId = supplementalFaceId === undefined ? sheetId : supplementalPreviewId(sheetId, supplementalFaceId);
+  const seed = [seedId, exampleSource.side, "example"] as const;
   if (!row) return null;
   // An answer is compared as it prints: 4 stored as a fraction and 4 stored as a whole number read the same.
   const faces = new Set(asked.map((a) => canonicalJson(a.face))), answers = new Set(asked.map((a) => answerLine(a.answer)));

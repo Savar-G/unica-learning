@@ -60,7 +60,11 @@ export interface ChildBankState {
   pagesRequest: PagesRequest;
 }
 
+/** Logical first-book attempts projected from the immutable physical source faces and their marks. */
+export interface ComposedHistory { issued: IssuedSheetRow[]; results: SheetResultWrite[] }
+
 export interface BookStore {
+  composedHistory?(childId: string, book: BookRow, physical: readonly IssuedSheetRow[]): Promise<ComposedHistory>;
   /** The child's v2 books, by number. Empty for a child with v1 books only: one read, and a rebuild stops there. */
   books(childId: string): Promise<BookRow[]>;
   /** A supplied book set fixes the scope of the read. */

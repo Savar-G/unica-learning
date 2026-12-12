@@ -1,7 +1,7 @@
 import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 // A bank snapshot: the frozen content of one level, as a file. `validateSnapshot` is the only way to get one, so every
 // other module can trust its ids, references, limits and item counts.
-import { DIVISION_REVIEW, CONTENT_WIDTH, MIXED_REWRITE_TEMPLATE, PRINT_RULES, type Side } from "../contract";
+import { DIVISION_REVIEW, CONTENT_WIDTH, MIXED_REWRITE_TEMPLATE, PRINT_RULES, supplementalPreviewId, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
 import { authoredEquationFits } from "../layout/example";
@@ -36,7 +36,7 @@ export const PAIR_SIGNS = ["+", "×"] as const;
  */
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
 /** `method` is the caption of the worked example of a side whose template has one: it says the method in one line. */
-export interface ExampleSource { sheetId: string; side: Side }
+export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
 export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; note?: SnapshotNote; method?: string }
 /**
  * `buildsOn` names up to two topics earlier in the ladder that the topic builds on, by their codes ("3-4", "2-18"). The
@@ -182,7 +182,7 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
 }
 
 function readExampleSource(r: FieldReader, place: string, raw: unknown): ExampleSource | null {
-  const fields = r.object(`${place}, example source`, raw, ["sheetId", "side"]);
+  const fields = r.object(`${place}, example source`, raw, ["sheetId", "side"], ["supplementalFaceId"]);
   if (!fields) return null;
   const id = fields.sheetId;
   if (!isId(id)) {
@@ -193,7 +193,12 @@ function readExampleSource(r: FieldReader, place: string, raw: unknown): Example
     r.problem(place, "the example source side must be front or back");
     return null;
   }
-  return { sheetId: id, side: fields.side };
+  const { supplementalFaceId } = fields;
+  if (Object.hasOwn(fields, "supplementalFaceId") && !isId(supplementalFaceId)) {
+    r.problem(place, "the example source needs a supplemental face ID");
+    return null;
+  }
+  return { sheetId: id, side: fields.side, ...(typeof supplementalFaceId === "string" && { supplementalFaceId }) };
 }
 
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
@@ -359,7 +364,7 @@ function readSupplementalFaces(r: FieldReader, place: string, front: Fields, lib
 
 /** A render-only sheet that previews a supplemental face in each possible physical margin. */
 export function supplementalPreviewSheet({ id, topic, firstPage }: SnapshotSheet, face: SupplementalFace): SnapshotSheet {
-  return { id: `${id}.supplemental.${face.id}`, topic, firstPage, front: face.side, back: face.side };
+  return { id: supplementalPreviewId(id, face.id), topic, firstPage, front: face.side, back: face.side };
 }
 
 type ReadSheet = Omit<SnapshotSheet, "topic">;

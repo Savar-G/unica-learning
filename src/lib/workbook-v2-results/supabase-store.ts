@@ -4,9 +4,10 @@
 // boundary rows past PostgREST's cap of 1,000 rows.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { sourceHistory } from "./composed-history";
 import { QUEUE_REASONS, type QueueReason } from "@/lib/workbook-v2/assemble/position";
 import { SHEET_RESULTS, type SheetResultKind } from "@/lib/workbook-v2/results/sheet-results";
-import { LEVEL_TEST_STATES, PAGES_REQUESTS, type BookRow, type BookStore, type ChildBankState, type LevelTestState, type PagesRequest, type WriteResultsOutcome } from "./types";
+import { LEVEL_TEST_STATES, PAGES_REQUESTS, type BookRow, type BookStore, type ChildBankState, type LevelTestState, type MarkSource, type PagesRequest, type WriteResultsOutcome } from "./types";
 
 /** Rows of one read; PostgREST never gives more than 1,000, whatever the limit asks. */
 export const BOOK_PAGE_ROWS = 1000;
@@ -78,7 +79,7 @@ export function writeAnswer(data: unknown): WriteResultsOutcome {
   throw new Error("child sheet results: unexpected answer");
 }
 
-export function supabaseBookStore(db: SupabaseClient<Database>, shipped?: { parentId: string; throughBook: number }): BookStore {
+export function supabaseBookStore(db: SupabaseClient<Database>, shipped?: { parentId: string; throughBook: number }, readMarks?: MarkSource["marks"]): BookStore {
   const books = async (childId: string): Promise<BookRow[]> => (await allKeysetPages("books", (after: number | null) => {
     const q = db.from("workbooks").select("id, parent_id, number, printed_revision, levels, level_name, bank_snapshot_id, bank_snapshot_hash, input_hash, input_path", { count: "exact" })
       .eq("child_id", childId).eq("generator", "v2").order("number", { ascending: true }).limit(BOOK_PAGE_ROWS);
@@ -94,8 +95,22 @@ export function supabaseBookStore(db: SupabaseClient<Database>, shipped?: { pare
     };
   });
 
-  return {
+  const store: BookStore = {
     books,
+
+    async composedHistory(childId, book, physical) {
+      if (!readMarks) throw new Error("composed book history requires a mark reader");
+      const [{ data, error }, items, marks] = await Promise.all([
+        db.from("workbook_v2_allocations").select("allocation, input_hash, input_path, workbook_number")
+          .eq("child_id", childId).eq("parent_id", book.parentId).eq("workbook_id", book.workbookId).maybeSingle(),
+        store.bookItems(childId, [book]),
+        readMarks(book.parentId, childId),
+      ]);
+      if (error) throw new Error(`composed book history: ${error.message}`);
+      if (!data || data.workbook_number !== book.number || data.input_hash !== book.publication?.inputHash ||
+        data.input_path !== book.publication?.inputPath) throw new Error("composed book history: source reservation differs");
+      return sourceHistory(book, physical, data.allocation, items, marks);
+    },
 
     async issuedSheets(childId, scope) {
       const own = scope ?? await books(childId);
@@ -210,4 +225,5 @@ export function supabaseBookStore(db: SupabaseClient<Database>, shipped?: { pare
       if (error) throw new Error(`child bank state: ${error.message}`);
     },
   };
+  return store;
 }

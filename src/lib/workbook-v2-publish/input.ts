@@ -1,3 +1,4 @@
+import type { CompiledComposition } from "./approved-composition";
 import { explicitDayPlanProblem, volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
 // What a v2 book job is asked for, checked before anything is written, and the allocation it saves before the build: the
 // workbook id, a QR token for each page and the time, with the engine's input hash. The engine makes no id, token or date;
@@ -12,7 +13,7 @@ import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
 import { bookLevelName, isLevelName, levelLabel, levelNumber } from "@/lib/workbook-v2-bank/level-names";
-import type { AllocationCandidate, AllocationRecord, BookInputJson, PublishRequest } from "./types";
+import type { AllocationCandidate, AllocationRecord, ApprovalBinding, BookInputJson, PublishRequest } from "./types";
 
 /** The most pages a book may have, and the count a book's pages are a multiple of (architecture 11.3). */
 /** The most pages of a printed book with its cover, and its pages and cover come in sheets of 4 (assemble/plan-book.ts). */
@@ -46,22 +47,30 @@ export function familyPackProblem(snapshot: unknown, region: string | undefined)
 }
 
 /** The engine's book request for an allocation. */
-export function bookInput(request: PublishRequest, workbookId: string, qrTokens: readonly string[], history?: BookHistory, familyRegion?: string): BookInputJson {
+export function bookInput(request: PublishRequest, workbookId: string, qrTokens: readonly string[], history?: BookHistory, familyRegion?: string, composition?: CompiledComposition): BookInputJson {
   const region = hasStoryPacks(request.snapshot) ? familyRegion ?? request.region : undefined;
-  return {
+  const book: BookInputJson = {
     bookId: workbookId, childId: request.childId,
-    sheets: request.sheets.map((s, i) => ({ sheetId: s.sheetId, attempt: s.attempt, startsDay: s.startsDay, qr: { front: pageLink(qrTokens[2 * i]), back: pageLink(qrTokens[2 * i + 1]) } })),
+    sheets: request.sheets.map((s, i) => {
+      const pair = composition?.pairs[i];
+      return {
+        sheetId: s.sheetId, attempt: s.attempt, startsDay: s.startsDay,
+        qr: { front: pageLink(qrTokens[2 * i]), back: pageLink(qrTokens[2 * i + 1]) },
+        ...(pair && { pins: { front: pair.front.questions, back: pair.back.questions } }),
+      };
+    }),
     ...(request.dayPlan === undefined ? {} : { dayPlan: [...request.dayPlan] }),
     ...(region === undefined ? {} : { region }),
     ...(request.scenario === undefined ? {} : { scenario: request.scenario }),
     ...(history === undefined ? {} : { history }),
   };
+  return composition ? { ...book, compositionHash: sha256(canonicalJson(book)) } : book;
 }
 
 const isWhole = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
 /** What is wrong with a request's own fields, or null. The engine checks the snapshot and the sheets. */
-export function requestProblem(r: PublishRequest, legacyMissingReason = false): string | null {
+export function requestProblem(r: PublishRequest, legacyMissingReason = false, endsLevel = endsLevelOf(r)): string | null {
   if (typeof r.requestKey !== "string" || !REQUEST_KEY.test(r.requestKey)) return "the request key is not 8 to 120 letters, digits, :, _ or -";
   if (!isUuid(r.childId)) return "the child id is not a UUID";
   if (!Array.isArray(r.sheets) || r.sheets.length === 0) return "the book has no sheets";
@@ -95,7 +104,7 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false): 
       ? null : "the days do not match this volume of the schedule";
   }
   // A book that ends its level may end on a short last day (assemble/plan-book.ts); the level check holds the built book to it too.
-  const wrong = wrongDay(lengths, pagesPerDay, endsLevelOf(r));
+  const wrong = wrongDay(lengths, pagesPerDay, endsLevel);
   if (wrong >= 0) return `day ${wrong + 1} has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day this day needs ${sheetsOfDay(wrong, pagesPerDay)} (the last day may have one more, so that the book has an even number of sheets)`;
   return null;
 }
@@ -143,6 +152,7 @@ export interface AllocationSource {
   historyVersion?: string;
   familyRegion?: string;
   paceRequestHash?: string;
+  approval?: ApprovalBinding;
 }
 
 /**
@@ -156,7 +166,20 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
     return { ok: false, problems: ["each page needs its own QR token"] };
   }
   const familyRegion = hasStoryPacks(request.snapshot) ? source.familyRegion : undefined;
-  const book = bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion);
+  const { approval } = source;
+  const composition = approval?.composition;
+  if (approval && source.historyVersion === undefined) {
+    return { ok: false, problems: ["an approved book needs a versioned allocation"] };
+  }
+  if (composition && (composition.pairs.length !== request.sheets.length
+    || composition.pairs.some((pair, i) => pair.id !== request.sheets[i].sheetId)
+    || composition.snapshotHash !== sha256(canonicalJson(request.snapshot)))) {
+    return { ok: false, problems: ["the compiled input no longer matches the approved composition"] };
+  }
+  if (approval && familyRegion !== undefined && request.region !== familyRegion) {
+    return { ok: false, problems: ["the approved plan does not match the family's region"] };
+  }
+  const book = bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition);
   const plan = planBook({ snapshot: request.snapshot, book });
   if (!plan.ok) return { ok: false, problems: plan.problems };
   const snapshot = request.snapshot as { level: { name: string } };
@@ -169,18 +192,27 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   // A published book is a whole book: one that breaks its page count, order or days is refused before it is allocated.
   const whole = wholeBookFindings(plan, pagesPerDay, request.volume);
   if (whole.length > 0) return { ok: false, problems: [...new Set(whole.map(formatFinding))] };
-  const saved: SavedInput = { format: 1, snapshot: request.snapshot, book, checks: wholeBook(pagesPerDay, request.volume) };
+  const saved: SavedInput = {
+    format: 1, snapshot: request.snapshot, book, checks: wholeBook(pagesPerDay, request.volume),
+    ...(approval && { approval }),
+  };
   const input = new TextEncoder().encode(canonicalJson(saved));
+  // The approval already keeps the exact pins. The compact book just needs the schedule and QR values.
   const pinnedBook = bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion);
   const allocation: AllocationRecord = {
     format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, ...(levels.length === 0 && { levelName }), pagesPerDay, ...(request.volume && { volume: request.volume }), maxItems, itemCount,
     book: source.historyVersion === undefined ? book : pinnedBook,
-    ...(source.historyVersion === undefined ? {} : { historyVersion: source.historyVersion, inputDigest: sha256(input) }),
+    ...(source.historyVersion === undefined ? {} : { historyVersion: source.historyVersion }),
+    ...(source.historyVersion !== undefined || approval ? { inputDigest: sha256(input) } : {}),
+    ...(approval && { approval }),
     ...(source.historyVersion !== undefined && source.history?.latestIssuedBook !== undefined ? { historyFormat: 2 as const } : {}),
     days: request.sheets.map((s) => s.day), reasons: reasonsOf(request), qrTokens: source.qrTokens,
     ...(source.paceRequestHash === undefined ? {} : { paceRequestHash: source.paceRequestHash }),
     ...(familyRegion === undefined ? {} : { regionFromFamily: true as const }),
   };
+  if (composition && new TextEncoder().encode(canonicalJson(allocation)).length >= 500_000) {
+    return { ok: false, problems: ["the approved composition exceeds the allocation size limit"] };
+  }
   return {
     ok: true, input,
     candidate: {
@@ -195,4 +227,4 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
  * (a whole book with its pages a day). Replay builds from it. An input saved before `checks` was kept has none, and is
  * checked as a part of a book.
  */
-export interface SavedInput { format: 1; snapshot: unknown; book: BookInputJson; checks?: BookCheckOptions }
+export interface SavedInput { format: 1; snapshot: unknown; book: BookInputJson; checks?: BookCheckOptions; approval?: ApprovalBinding }
