@@ -1,4 +1,5 @@
-FROM node:22.23.1-bookworm@sha256:5647be709086c696ff32edaaf1c70cd26d1da6ab2b39c32f3c7b4c4a31957e37
+FROM postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5 AS postgres
+FROM node:22.23.1-bookworm@sha256:5647be709086c696ff32edaaf1c70cd26d1da6ab2b39c32f3c7b4c4a31957e37 AS build
 WORKDIR /home/node/app
 RUN chown node:node .
 USER node
@@ -26,3 +27,8 @@ for (const arch of new Set(["x86_64", process.arch === "arm64" ? "aarch64" : "x8
   if (hash(readFileSync(dir + "/typst")) !== pin.programSha256) throw Error("Invalid Typst binary");
 }
 JS
+
+# Keep the server out of production build checks. Fixtures create their own Unix-socket cluster.
+FROM build AS sandbox
+COPY --from=postgres /usr/lib/postgresql/17 /usr/lib/postgresql/17
+COPY --from=postgres /usr/share/postgresql /usr/share/postgresql

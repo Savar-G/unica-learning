@@ -49,12 +49,13 @@ For tests or scripts that could contact a provider, stage the files you want to 
 
 ```bash
 npm run sandbox -- npm run test:unit -- src/lib/assessment-v2/
+npm run sandbox -- npm run test:report-checkout
 npm run check:build
 ```
 
 Both commands use the Git index. Unstaged edits, untracked files, local environment files and Git history are unavailable. Docker prepares Node, lockfile dependencies and pinned Typst with network access. The command then runs as an unprivileged user in a disposable container with no host mounts and only loopback networking. Start fixtures inside that container. A missing Docker service stops the check.
 
-The build check compares two clean runs using the deployment's separate typecheck policy and an 8 GiB Node heap limit. It uses the repository's Latin fonts through a local Google Fonts fixture. It compares routes, renderer assets, the voice bundle and a rendered workbook PDF. Run `npm run typecheck` separately. The sandbox applies only to commands launched through it.
+The sandbox includes PostgreSQL 17 for disposable database fixtures. The build check compares two clean runs using the deployment's separate typecheck policy and an 8 GiB Node heap limit. It uses the repository's Latin fonts through a local Google Fonts fixture. It compares routes, renderer assets, the voice bundle and a rendered workbook PDF. Run `npm run typecheck` separately. The sandbox applies only to commands launched through it.
 
 ### Configuration
 
