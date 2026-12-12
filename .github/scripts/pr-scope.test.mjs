@@ -307,7 +307,10 @@ test("a scanner or publish contract change runs the workbook scan conformance jo
   const answerGeometry = ["reach", "crops", "snap"].flatMap(name => [
     `src/lib/scan-answer-${name}.ts`, `src/lib/scan-answer-${name}.test.ts`,
   ]);
-  for (const file of ["src/lib/scan-photo-image.ts", "src/lib/scan-calibration.ts", "src/lib/workbook-v2-publish/contract-writer.test.ts", "src/lib/workbook-v2-publish/scan-geometry.fixtures.ts", ...answerGeometry]) {
+  const fixtures = ["publish", "scan", "scan-geometry", "conformance-book"].map(name =>
+    "src/lib/workbook-v2-publish/" + name + ".fixtures.ts");
+  for (const file of ["src/lib/scan-photo-image.ts", "src/lib/scan-calibration.ts", "src/lib/scan-synthetic.ts",
+    "src/lib/scan-crops-memory.ts", "src/lib/workbook-v2-publish/contract-writer.test.ts", ...fixtures, ...answerGeometry]) {
     const scope = classifyScope({ eventName: "pull_request", changedFiles: [file] });
     assert.equal(scope.runEngine, true, file);
   }
