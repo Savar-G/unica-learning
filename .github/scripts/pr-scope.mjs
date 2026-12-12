@@ -130,7 +130,7 @@ function measureAffectedScope(scope, baseSha) {
  * - PRs touching only non-tested docs/design files run `skip` (even when >40 files).
  * - PRs touching >40 non-skippable files or with an empty/unreadable diff ALWAYS fall back to `full`.
  * - Scoped PRs run `affected`: `engine` when workbook v2 or its scan inputs changed, `pr-unit` (`vitest --changed`, excluding
- *   engine tests) when `src/` changed, explicit dynamically-read consumer tests, `lint-and-types` when code changed, and path-scoped `maya-behaviour` / `family-zones` / `voice-worker` / `assessment-bars`.
+ *   engine tests) when source or JSON under docs changed, explicit dynamically-read consumer tests, `lint-and-types` when code changed, and path-scoped `maya-behaviour` / `family-zones` / `voice-worker` / `assessment-bars`.
  */
 export function classifyScope({ eventName, changedFiles }) {
   if (eventName !== "pull_request") {
@@ -167,12 +167,13 @@ export function classifyScope({ eventName, changedFiles }) {
     || /^src\/lib\/workbook-v2-publish\/(bug-fixture|equation-notation)\.test\.ts$/.test(f)
     // The sheet review draws with Typst: its real render test runs only in the engine job (WORKBOOK_V2_REQUIRE_TYPST).
     || /^src\/lib\/workbook-v2-review\/render-cache(?:\.test)?\.ts$/.test(f));
-  const hasSrcChanges = files.some((f) => f.startsWith("src/"));
+  // JSON under docs can be imported by application code as well as read directly by tests.
+  const runChangedUnit = files.some((f) => f.startsWith("src/") || (f.startsWith("docs/") && f.endsWith(".json")));
   const hasWorkerOnly = files.some((f) => f.startsWith("worker/"));
 
   // Every file must be in a known skippable doc/design folder AND not trigger any dynamic-read or targeted job.
   const allSkippable = files.every((f) => SKIPPABLE_DOC_PATTERNS.some((re) => re.test(f)));
-  if (allSkippable && extraTests.length === 0 && !runEngine && !runMayaBehaviour && !runFamilyZones && !runVoiceWorker && !runLintAndTypes) {
+  if (allSkippable && !runChangedUnit && extraTests.length === 0 && !runEngine && !runMayaBehaviour && !runFamilyZones && !runVoiceWorker && !runLintAndTypes) {
     return {
       mode: "skip",
       reason: "docs-or-design-only",
@@ -203,13 +204,12 @@ export function classifyScope({ eventName, changedFiles }) {
   }
 
   // Vitest finds app consumers of engine changes. The engine's own tests run in `engine`.
-  const runChangedUnit = hasSrcChanges;
   const runPrUnit = runChangedUnit || extraTests.length > 0;
   const needsFullHistory = files.some((f) => FULL_HISTORY_PATTERN.test(f));
 
   return {
     mode: "affected",
-    reason: hasWorkerOnly && !hasSrcChanges && extraTests.length === 0 ? "worker-only" : "scoped-pr",
+    reason: hasWorkerOnly && !runChangedUnit && extraTests.length === 0 ? "worker-only" : "scoped-pr",
     runPrUnit,
     runChangedUnit,
     extraTests,

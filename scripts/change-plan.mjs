@@ -25,7 +25,7 @@ export function planFor(files) {
   if (extraTests.length) checks.push("npm test -- " + extraTests.join(" "));
   if (scope.runEngine) checks.push("npm run engine:typecheck", "npm test -- src/lib/workbook-v2/");
   if (scope.runVoiceWorker) checks.push("npm run voice:typecheck", "npm run voice:test");
-  if (scope.runFamilyZones) checks.push("npm run sandbox -- npm run test:family-zones");
+  if (scope.runFamilyZones) checks.push("npm run sandbox -- bash scripts/test-family-zones.sh");
   if (scope.runReportCheckout || scope.mode === "full") checks.push("npm run sandbox -- npm run test:report-checkout");
   if (scope.runMayaBehaviour) checks.push("npm test -- src/lib/maya-gate/");
   if (scope.runAssessmentBars) checks.push("npm run assessment:bars");
