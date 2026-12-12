@@ -1,9 +1,10 @@
 // Pure report data. The engine's working level is independent of the sheet where Workbook 1 starts.
 import { DEFAULT_DAYS } from "@/lib/workbook-v2/assemble/level-config";
-import { ladderPosition } from "@/lib/workbook-v2-bank/level-names";
+import { ladderPosition, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { DEFAULT_NEXT_BOOK_POLICY } from "@/lib/workbook-v2-publish/next-book-policy";
 import type { Ladder, PlacementResult } from "@/lib/assessment-v2";
-import type { ReportStart, ReportTopic } from "./workbook-plan";
+import { reportTopicLabel } from "./topic-labels";
+import type { ReportStart, ReportTopic, Workbook1Plan } from "./workbook-plan";
 
 const LEVEL_NAMES = [...Array.from({ length: 12 }, (_, i) => String(i + 1)), "Calc 1", "Calc 2"];
 const SHEETS_PER_TOPIC = 10;
@@ -80,8 +81,7 @@ export function measuredReportPath(
   ladder: Ladder,
   titles: Readonly<Record<string, string>>,
   schoolGrade: number,
-  workbookStart: ReportStart | null,
-  workbookPath: ReportPath,
+  workbook: { workbook1: ReportStart | null; path: ReportPath; plan: Workbook1Plan | null },
 ): ReportPath | undefined {
   const level = ladder.find(({ id }) => id === result.start?.levelId);
   const code = result.start?.topicId;
@@ -92,15 +92,34 @@ export function measuredReportPath(
   ]));
   // A real Workbook 1 start can precede the assessment range. Preserve its known topics and fill catalogue gaps
   // from the curriculum the attempt pinned.
-  for (const row of [...workbookPath.towardGoal, ...workbookPath.afterGoal]) topicsByLevel.set(row.levelName, row.topics);
+  for (const row of [...workbook.path.towardGoal, ...workbook.path.afterGoal]) topicsByLevel.set(row.levelName, row.topics);
+  const workbookStart = workbook.workbook1;
+  const startParts = topicCodeParts(workbookStart?.code);
+  const known = startParts && topicsByLevel.get(startParts.levelName);
+  const savedPrefix = workbookStart && startParts && startParts.levelName === workbookStart.levelName
+    && LEVEL_NAMES.includes(startParts.levelName) && !known?.some(({ code }) => code === workbookStart.code);
+  if (savedPrefix) {
+    const { code, title, levelName } = workbookStart;
+    const following = new Map<number, ReportTopic>();
+    for (const topic of [...(workbook.plan?.topics ?? []), ...(known ?? [])]) {
+      const parts = topicCodeParts(topic.code);
+      if (parts?.levelName === levelName && parts.topic > startParts.topic) {
+        following.set(parts.topic, { code: topic.code, title: reportTopicLabel(topic.code, topic.title) });
+      }
+    }
+    const topics = [...following].sort(([a], [b]) => a - b).map(([, topic]) => topic);
+    topicsByLevel.set(levelName, [{ code, title }, ...topics]);
+  }
   const useWorkbookStart = workbookStart && topicsByLevel.get(workbookStart.levelName)?.some(({ code }) => code === workbookStart.code);
-  return reportPath({
+  const path = reportPath({
     workingLevelName: ladder.find(({ id }) => id === result.workingLevel)?.name ?? null,
     schoolGrade,
     start: useWorkbookStart ? workbookStart : { code, title: titles[code], levelId: level.id, levelName: level.name, index: null, total: null },
     topicsByLevel,
     showProjection: true,
   });
+  // A saved workbook can identify the beginning without covering the rest of that grade.
+  return savedPrefix ? { ...path, months: null, stretchTopics: null } : path;
 }
 
 export function reportPath(input: {

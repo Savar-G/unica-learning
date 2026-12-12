@@ -772,7 +772,7 @@ describe("buildV2ReportFromStore", () => {
   });
 
   it("separates the bounded floor from a retained start on the signed-in fallback", async () => {
-    const { store, id, childReader, low, high } = await seeded({ reportOnly: false });
+    const { store, id, childReader, low, high } = await seeded({ reportOnly: false, pinnedQuestions: true });
     const row = store.attempts.get(id);
     if (!row?.result) throw new Error("Expected a synthetic placement");
     store.attempts.set(id, {
@@ -784,7 +784,8 @@ describe("buildV2ReportFromStore", () => {
     const topic = { code: "2-3", title: "Earlier workbook topic" };
     const plan = {
       snapshotHash: "retained-snapshot", start: { ...topic, levelId: low.levelId, levelName: "2", index: 3, total: 20 },
-      topics: [topic], region: null, scenario: null, books: [{ sheets: [{ sheetId: "retained-first-sheet", attempt: 1 }], volume: null }],
+      topics: [topic, { code: "2-4", title: "Next workbook topic" }], region: null, scenario: null,
+      books: [{ sheets: [{ sheetId: "retained-first-sheet", attempt: 1 }], volume: null }],
     };
     const planningStore: ReportPlanningStore = {
       state: async () => ({ enrolment: "none", committed: { levelId: low.levelId, sheetId: "retained-first-sheet", fromAttempt: false } }),
@@ -803,6 +804,17 @@ describe("buildV2ReportFromStore", () => {
     expect(loaded.report.planning?.plan).toEqual(plan);
     expect(loaded.report.card).toBeUndefined();
 
+    const redesigned = await buildV2ReportFromStore({
+      attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id,
+      planningStore, card: { src: "account" },
+    });
+    if (redesigned.status !== "found") throw new Error("Expected a retained-start report");
+    const { reach } = redesigned.report.card!;
+    expect(reach?.start).toBe("Workbook 1 still starts with earlier workbook topic.");
+    const roadTopics = reach?.steps.flatMap(({ topics }) => topics.map(({ code }) => code));
+    expect(roadTopics?.slice(0, 3)).toEqual(["2-3", "2-4", "3-1"]);
+    expect(redesigned.report.planning?.plan).toEqual(plan);
+
     store.attempts.set(id, { ...store.attempts.get(id)!, reportOnly: true });
     const planOnce = vi.fn(planningStore.planOnce);
     const liveLevels = async () => [{
@@ -811,7 +823,7 @@ describe("buildV2ReportFromStore", () => {
     }];
     const readOnly = await buildV2ReportFromStore({
       attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id,
-      planningStore: { ...planningStore, planOnce, liveLevels, readSavedPlan: async () => null },
+      planningStore: { ...planningStore, planOnce, liveLevels, readSavedPlan: async () => null }, card: { src: "account" },
     });
     expect(readOnly).toMatchObject({
       status: "found", report: {
@@ -819,6 +831,10 @@ describe("buildV2ReportFromStore", () => {
         view: {
           headline: "The test recommends Level 3, Topic 1, the first available topic.",
           whereText: "Workbook 1 still starts with earlier workbook topic.",
+        },
+        card: {
+          reach: { steps: expect.arrayContaining([expect.objectContaining({ name: topic.title, grade: "Grade 2" })]) },
+          next: { plan: null },
         },
       },
     });

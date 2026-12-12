@@ -171,7 +171,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
         attempt: { ...reportInput, topicTitles: titles },
         planning: cardPlanning,
         curriculumPath: roadPlanning
-          ? measuredReportPath(attempt.result, read.ladder, titles, attempt.grade, roadPlanning.workbook1, roadPlanning.path)
+          ? measuredReportPath(attempt.result, read.ladder, titles, attempt.grade, roadPlanning)
           : undefined,
         questions: reportQuestions(read, answers), childName: view.childName,
         regionLabel: view.regionLabel, dateLabel: view.dateLabel, schoolGrade: reportInput.schoolGrade,
