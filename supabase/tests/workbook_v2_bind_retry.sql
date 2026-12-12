@@ -29,7 +29,9 @@ create temporary table retry_args as
     candidate || jsonb_build_object('binding_actor',actor,'binding_grant_id','bind-publisher-grant') as acknowledged
   from bind_case;
 grant select on retry_args to workbook_first_book_publisher;
+commit;
 
+begin;
 -- Verbatim acknowledgement query from the staged-binding layer, then the
 -- exact query extracted from the final server source by the test runner.
 create function pg_temp.staged_acknowledgement(jsonb, uuid, text) returns table(ok boolean)
@@ -109,3 +111,4 @@ select pg_temp.assert_equal(to_jsonb(q.ok),'false','final publisher refuses the 
 reset role;
 rollback;
 \echo exact L6 and final publisher binding retry queries passed on the full authority schema
+\ir workbook_v2_publisher_withdrawal_race.sql
