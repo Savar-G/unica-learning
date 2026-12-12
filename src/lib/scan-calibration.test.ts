@@ -21,6 +21,8 @@ import {
   type Transform,
 } from "@/lib/scan-calibration";
 import { readV2Region, v2ItemResult } from "@/lib/scan-marking-v2";
+import { retakeGuidance } from "@/lib/scan-refusal-copy";
+import { diagnoseRetake } from "@/lib/scan-retake-diagnosis";
 import { normalizeScanPhoto } from "@/lib/scan-photo-image";
 import { blankPage, cropCut, curled, cutOut, drawBoxOutline, drawDigit, drawMark, drawPrintedContent, drawQr, drawTextContent, fillBox, greyRaster, photoJpeg, photographed, rasterSharp, readDigit, rotatedCorners, shadowed, uprightCorners } from "@/lib/scan-synthetic";
 import { SCAN_MARKS, printContractForPhoto, type Box, type PagePrintContract, type PhotoContract, type Point } from "@/lib/workbook-print-contract";
@@ -977,11 +979,11 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
     }, 40_000);
   });
 
+  const steepCorners = [{ x: 420, y: 1040 }, { x: 1080, y: 1040 }, { x: 1465, y: 1710 }, { x: 35, y: 1710 }];
   const diagnosisCases = {
     shadow: async () => stored(shadowed(photographed(writtenV3, SIZE, square(SIZE, 95), { background: 45 }),
       { x: 820, y: 1700 }, { x: 910, y: 130 }, 0.75, 24)),
-    angle: async () => stored(photographed(writtenV3, SIZE,
-      [{ x: 420, y: 1040 }, { x: 1080, y: 1040 }, { x: 1465, y: 1710 }, { x: 35, y: 1710 }])),
+    angle: async () => stored(photographed(writtenV3, SIZE, steepCorners)),
     clipped: async () => stored(photographed(writtenV3, SIZE,
       [{ x: 290, y: -170 }, { x: 1480, y: 75 }, { x: 1235, y: 1690 }, { x: 45, y: 1445 }])),
     dark: async () => {
@@ -993,6 +995,19 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
   it.each(Object.entries(diagnosisCases))("diagnoses a refused synthetic %s photo", async (cause, takePhoto) => {
     const result = calibratePhoto({ photo: await takePhoto(), printed: printedV3, contract: ready, pageLink: LINK, writing: boxes.map((a) => a.box) });
     expect(result).toMatchObject({ status: "refused", reason: "retake", details: { retakeCause: cause } });
+  }, 40_000);
+
+  it("keeps the generic retake when a steep synthetic photo also has a strong shadow", async () => {
+    const pageSize = { width: W, height: H };
+    const pixels = photographed(writtenV3, SIZE, steepCorners, { background: 45 });
+    const photo = await stored(shadowed(pixels, { x: 620, y: 1030 }, { x: 650, y: 1730 }, 0.75, 24));
+    const map = perspectiveTransform(photoPane, steepCorners)!;
+    // The known map establishes both physical signals, independent of the refusal's approximate placement.
+    expect(diagnoseRetake({ ...photo, grey: photo.data }, pageSize, { map, corners: steepCorners })).toBe("unknown");
+    const result = calibratePhoto({ photo, printed: printedV3, contract: ready, pageLink: LINK, writing: boxes.map((a) => a.box) });
+    expect(result).toMatchObject({ status: "refused", reason: "retake", details: { retakeCause: "unknown" } });
+    if (result.status !== "refused") throw new Error("Expected a refused photo");
+    expect(retakeGuidance(result.details.retakeCause, true)).toBeUndefined();
   }, 40_000);
 
   it.each(["dark", "blur"] as const)("keeps the %s diagnosis if the unreadable code fails at intake", async (cause) => {
