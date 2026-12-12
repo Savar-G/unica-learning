@@ -538,7 +538,7 @@ describe("private bind and revoke operations", () => {
   it("checks the verified session, scoped evidence and staged bytes before calling the publisher binder", async () => {
     const f = await reservationFixture();
     const { parentId, workbookId, inputHash, inputPath } = f.active;
-    const saved = { parentId, workbookId, inputHash, inputPath, inputDigest: sha256(f.input), approval: f.checked.binding };
+    const saved = { parentId, workbookId, inputHash, inputPath, inputDigest: sha256(f.input), approval: f.active.allocation.approval! };
     const { approvalDigest, issue, plan, freeze } = f;
     const grants = [
       { id: plan.grantId, actor: OWNER, scope: { ...keys, action: "approve-plan", approvalDigest } },
@@ -603,6 +603,7 @@ describe("private bind and revoke operations", () => {
     for (const wrong of [
       { ...saved, inputDigest: hashOf("other bytes") },
       { ...saved, workbookId: ADMIN },
+      { ...saved, approval: f.checked.binding },
       { ...saved, approval: { ...saved.approval, digest: hashOf("other plan") } },
     ]) await expect(bind(keys, wrong)).resolves.toBe(false);
     expect(write).not.toHaveBeenCalled();
@@ -619,7 +620,7 @@ describe("private bind and revoke operations", () => {
     // SET LOCAL limits this setting to each checked-out publisher transaction.
     const transactions = query.mock.calls.map(([sql]) => sql).filter(sql =>
       sql.startsWith("begin") || sql.startsWith("set local") || sql === "commit" || sql === "rollback");
-    expect(transactions).toEqual(["rollback", "rollback", "rollback", "commit", "rollback"].flatMap(end =>
+    expect(transactions).toEqual(["rollback", "rollback", "rollback", "rollback", "commit", "rollback"].flatMap(end =>
       ["begin isolation level read committed", settings, end]));
   });
 
