@@ -5,7 +5,7 @@ import { readProgress } from "./parent-view";
 import { memoryParentViewReaders } from "./parent-view-memory";
 import { firstObservation, type ExpectedItem } from "./scan-observation";
 import { manifestHash, snapshotItems } from "./workbook-v2-bank/snapshot-items";
-import { CHILD, deps, memory, PARENT, rowsOf, SECOND_CHILD } from "./workbook-v2-publish/publish.fixtures";
+import { approvedDeps, CHILD, memory, PARENT, rowsOf, SECOND_CHILD } from "./workbook-v2-publish/publish.fixtures";
 import type { ApprovedComposition } from "./workbook-v2-publish/approved-composition";
 import { exactApprovalDigest, type ApprovedBookSource } from "./workbook-v2-publish/approved-request";
 import { publishApprovedV2Book } from "./workbook-v2-publish/job";
@@ -63,7 +63,7 @@ export async function composedProgressFixture(changeSource?: (source: typeof sna
     release: async () => ({ ...release, snapshot, scope: "full", ownerApprovals: [ownerApproval] }),
   };
   const world = memory();
-  const result = await publishApprovedV2Book(deps(world.store, world.files), source, { childId: SECOND_CHILD, requestKey: plan.requestKey, approvalId });
+  const result = await publishApprovedV2Book(approvedDeps(world.store, world.files), source, { childId: SECOND_CHILD, requestKey: plan.requestKey, approvalId });
   if (result.status !== "published") throw new Error(JSON.stringify(result));
   const [reserved] = world.store.tables.allocations;
   const [{ payload }] = world.store.tables.books;
