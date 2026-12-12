@@ -69,11 +69,29 @@ export function storedFirstBookAuthority(db: FirstBookConnection, releaseId: str
   };
 }
 
-async function verifiedActor() {
-  const session = await sessionClient();
-  const { data, error } = await session.auth.getUser();
+interface SessionIdentity {
+  auth: { getUser(): Promise<{ data: { user: { id: string } | null }; error: unknown }> };
+}
+
+interface PublisherOperator {
+  session: SessionIdentity & {
+    rpc(name: "is_admin"): PromiseLike<{ data: boolean | null; error: unknown }>;
+  };
+  matchesDesignatedActor(actor: string): boolean;
+}
+
+async function verifiedActor(session?: SessionIdentity) {
+  const { data, error } = await (session ?? await sessionClient()).auth.getUser();
   const actor = data.user?.id;
   return !error && isUuid(actor) ? actor : null;
+}
+
+/** A trusted operator verifies this session before reading decisions or reserving a book. */
+export async function verifiedFirstBookPublisherActor(operator: PublisherOperator): Promise<string | null> {
+  const actor = await verifiedActor(operator.session);
+  if (!actor || !operator.matchesDesignatedActor(actor)) return null;
+  const { data, error } = await operator.session.rpc("is_admin");
+  return !error && data === true ? actor : null;
 }
 
 async function firstBookTransaction(
@@ -131,10 +149,14 @@ function publisherRecords(db: FirstBookConnection, evidence: PublisherEvidence):
 /** Supply a pg pool authenticated as workbook_first_book_publisher to the same primary
  * as the job's bank and reservation adapters. Wire this port into bindFirstBook.
  */
-export function firstBookPublisher(deps: Preparation & { pool: PublisherPool }, grantRef: string): FirstBookBinding {
+export function firstBookPublisher(
+  deps: Preparation & { pool: PublisherPool },
+  grantRef: string,
+  operator?: PublisherOperator,
+): FirstBookBinding {
   return async (keys, saved) => {
     if (!isUuid(keys.childId) || !REQUEST_KEY.test(keys.requestKey) || !keys.approvalId.trim() || !grantRef.trim()) return false;
-    const actor = await verifiedActor();
+    const actor = operator ? await verifiedFirstBookPublisherActor(operator) : await verifiedActor();
     if (!actor) return false;
 
     const db = await deps.pool.connect();
