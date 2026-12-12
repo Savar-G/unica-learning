@@ -31,6 +31,9 @@ test("the guard rejects new database tests outside the disposable runner and los
   assert.deepEqual(issues(), []);
   register({ "new.sql": "first-book" });
   assert.deepEqual(issues(), ["supabase/tests/active.sql"]);
+  rmSync(join(root, "supabase/tests/active.sql"));
+  assert.deepEqual(issues(), [], "retiring a test removes its registration and file together");
+  write("supabase/tests/active.sql", "select 1;");
   register({ ...active, "new.sql": "unknown" });
   assert.ok(issues().length);
   register({ ...active, "new.sql": "checkout", "missing.sql": "checkout" });

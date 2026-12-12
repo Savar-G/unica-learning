@@ -9,7 +9,7 @@ const read = (root, file) => readFileSync(join(root, file), "utf8");
 const valid = (file, fixture) => /^[a-zA-Z0-9_-]+\.(sql|[cm]js)$/.test(file) && ["first-book", "checkout"].includes(fixture);
 
 // Previously unregistered probes include hosted-only scripts. Never run them by discovery.
-// Once a test joins the runner, dropping its registration must fail on the next PR.
+// A test can be retired with its file, but a surviving test cannot lose its registration.
 export function checkDatabaseTests(root, base) {
   if (!base) return [];
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
@@ -21,7 +21,7 @@ export function checkDatabaseTests(root, base) {
     .map(entry => relative(dir, join(entry.parentPath, entry.name)).replaceAll("\\", "/")));
   const tests = existsSync(join(root, registry)) ? JSON.parse(read(root, registry)) : {};
   const violations = [];
-  for (const name of new Set([...files, ...Object.keys(tests), ...Object.keys(old)])) {
+  for (const name of new Set([...files, ...Object.keys(tests)])) {
     const file = directory + name;
     if (prior.has(file) && !Object.hasOwn(old, name) && !Object.hasOwn(tests, name)) continue;
     if (!files.has(name) || !valid(name, tests[name])) {
