@@ -70,7 +70,7 @@ export function bookInput(request: PublishRequest, workbookId: string, qrTokens:
 const isWhole = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
 /** What is wrong with a request's own fields, or null. The engine checks the snapshot and the sheets. */
-export function requestProblem(r: PublishRequest, legacyMissingReason = false): string | null {
+export function requestProblem(r: PublishRequest, legacyMissingReason = false, endsLevel = endsLevelOf(r)): string | null {
   if (typeof r.requestKey !== "string" || !REQUEST_KEY.test(r.requestKey)) return "the request key is not 8 to 120 letters, digits, :, _ or -";
   if (!isUuid(r.childId)) return "the child id is not a UUID";
   if (!Array.isArray(r.sheets) || r.sheets.length === 0) return "the book has no sheets";
@@ -104,7 +104,7 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false): 
       ? null : "the days do not match this volume of the schedule";
   }
   // A book that ends its level may end on a short last day (assemble/plan-book.ts); the level check holds the built book to it too.
-  const wrong = wrongDay(lengths, pagesPerDay, endsLevelOf(r));
+  const wrong = wrongDay(lengths, pagesPerDay, endsLevel);
   if (wrong >= 0) return `day ${wrong + 1} has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day this day needs ${sheetsOfDay(wrong, pagesPerDay)} (the last day may have one more, so that the book has an even number of sheets)`;
   return null;
 }

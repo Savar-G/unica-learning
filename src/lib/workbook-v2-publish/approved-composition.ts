@@ -5,6 +5,7 @@ import type { Json } from "@/lib/database.types";
 import type { AnswerPart, Side } from "@/lib/workbook-v2/contract";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
+import { requestProblem } from "./input";
 import type { PublishRequest } from "./types";
 
 export interface SupplementalOwnerApproval {
@@ -132,7 +133,10 @@ export function compileApprovedComposition(
         body = { ...selected };
         delete body.id;
       }
-      faces[side] = { ...body, exampleSource: { sheetId: ref.sheetId, side: isRegular(ref.faceId) ? ref.faceId : side } };
+      const exampleSource = isRegular(ref.faceId)
+        ? { sheetId: ref.sheetId, side: ref.faceId }
+        : { sheetId: ref.sheetId, side, supplementalFaceId: ref.faceId };
+      faces[side] = { ...body, exampleSource };
     }
     if (!topicId) return refuse("a physical pair needs a frozen topic");
     if (topicId !== priorTopic && !isRegular(pair.front.faceId)) return refuse("a topic's first selected face must be regular");
@@ -147,6 +151,9 @@ export function compileApprovedComposition(
     || [...extraOwners].some(id => !regularOwners.has(id)) || approvals.size !== extraOwners.size) {
     return refuse("include both regular faces of every selected owner and only the supplemental approvals used");
   }
+  // A compiled snapshot contains only the selected faces, so it cannot tell whether the level ends here.
+  const scheduleProblem = requestProblem(request, false, lastRegular === rank.size * 2 - 1);
+  if (scheduleProblem) return refuse(scheduleProblem);
   const topics = raw.topics.flatMap(topic => {
     const selected = topicSheets.get(topic.id);
     return selected ? [{ ...topic, sheets: selected }] : [];

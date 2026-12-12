@@ -12,6 +12,7 @@ import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import { childPosition } from "@/lib/workbook-v2-results/progress";
 import { supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
+import { scanMarkSource } from "@/lib/workbook-v2-results/server";
 
 export async function parentSheetProgress(db: SupabaseClient<Database>, parent: string, child: string): Promise<ParentSheetProgress | null> {
   const readRevision = () => db.from("scan_marking_revisions").select("revision, sheet_results_revision")
@@ -42,7 +43,7 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
   const { snapshot } = parsed;
   const level = levelLabel(snapshot.level.name);
   if (named !== level) throw new Error("Invalid workbook level");
-  const position = await childPosition(supabaseBookStore(db, { parentId: parent, throughBook: book.number }), child, snapshot);
+  const position = await childPosition(supabaseBookStore(db, { parentId: parent, throughBook: book.number }, scanMarkSource(db).marks), child, snapshot);
   if (!position.ok) throw new Error("Invalid workbook position");
   // A scan can arrive or finish marking while the position is being computed.
   const latest = await readRevision();
