@@ -3,9 +3,10 @@ import "server-only";
 import { sessionClient } from "@/lib/supabase-auth";
 import { isUuid } from "@/lib/workbook-content";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
-import type { ApprovedBookKeys } from "./approved-request";
+import { sameApproval, type ApprovedBookKeys } from "./approved-request";
 import { prepareFirstBookIssueBinding, type FirstBookAuthorityRecords } from "./first-book-authority-server";
 import { REQUEST_KEY } from "./input";
+import type { FirstBookBinding, SavedFirstBook } from "./job";
 
 /** One checked-out connection to the primary database, held through commit. */
 export interface FirstBookConnection {
@@ -95,25 +96,51 @@ export function firstBookOperations(deps: Preparation & {
     }
   });
 
+  async function bind(keys: ApprovedBookKeys, grantRef: string, saved?: SavedFirstBook): Promise<boolean> {
+    if (!isUuid(keys.childId) || !REQUEST_KEY.test(keys.requestKey) || !keys.approvalId.trim() || !grantRef.trim()) return false;
+    const actor = await verifiedActor();
+    if (!actor) return false;
+    return transaction(async db => {
+      const { rows: [d] } = await db.query<{ release: string; digest: string; issue: string }>(`
+        select release_id as release, approval_digest as digest, issue_id as issue
+        from workbook_ops.first_book_request_decisions
+        where child_id = $1 and request_key = $2 and approval_id = $3`, [keys.childId, keys.requestKey, keys.approvalId]);
+      if (!d || !await yes(db, "select workbook_ops.lock_first_book_scope($1,$2,$3) as ok", [d.release, keys.childId, keys.requestKey])
+        || !await grantMatches(db, d.release, grantRef, actor, {
+          approvalId: keys.approvalId, childId: keys.childId, requestKey: keys.requestKey,
+          action: "bind-issue", approvalDigest: d.digest, issueId: d.issue,
+        })) return false;
+      const candidate = await prepareFirstBookIssueBinding({ ...deps, records: storedFirstBookAuthority(db, d.release) }, keys);
+      if (!candidate) return false;
+      if (saved) {
+        const inputPath = `${candidate.parent_id}/${candidate.workbook_id}/${candidate.input_hash}.json`;
+        if (candidate.parent_id !== saved.parentId || candidate.workbook_id !== saved.workbookId
+          || candidate.input_hash !== saved.inputHash || candidate.input_digest !== saved.inputDigest
+          || inputPath !== saved.inputPath || !sameApproval(candidate.approval, saved.approval)) return false;
+        // The child lock also serializes the missing-head case. An existing head is only
+        // acknowledged for the same exact binding and grant, without attempting another insert.
+        const { rows: [head] } = await db.query<{ ok: boolean }>(`
+          select case when a.id is not null
+            and h is not distinct from jsonb_populate_record(null::workbook_ops.first_book_issue_authority, $1)
+          then workbook_ops.current_first_book_authority(a, jsonb_build_object(
+            'bankSnapshotId', a.allocation->>'snapshotId', 'bankSnapshotHash', a.allocation->>'snapshotHash'
+          )) and workbook_ops.lock_v2_allocation(a.id) is null
+          else false end as ok
+          from workbook_ops.first_book_issue_authority h
+          left join public.workbook_v2_allocations a on a.child_id = h.child_id and a.parent_id = h.parent_id
+            and a.request_key = h.request_key and a.workbook_id = h.workbook_id and a.input_hash = h.input_hash
+          where h.child_id = $2 and h.request_key = $3`, [
+          { ...candidate, binding_actor: actor, binding_grant_id: grantRef }, keys.childId, keys.requestKey,
+        ]);
+        if (head) return head.ok === true;
+      }
+      return yes(db, "select workbook_ops.bind_first_book_issue($1,$2,$3) as ok", [candidate, actor, grantRef]);
+    });
+  }
+
   return {
-    async bind(keys: ApprovedBookKeys, grantRef: string): Promise<boolean> {
-      if (!isUuid(keys.childId) || !REQUEST_KEY.test(keys.requestKey) || !keys.approvalId.trim() || !grantRef.trim()) return false;
-      const actor = await verifiedActor();
-      if (!actor) return false;
-      return transaction(async db => {
-        const { rows: [d] } = await db.query<{ release: string; digest: string; issue: string }>(`
-          select release_id as release, approval_digest as digest, issue_id as issue
-          from workbook_ops.first_book_request_decisions
-          where child_id = $1 and request_key = $2 and approval_id = $3`, [keys.childId, keys.requestKey, keys.approvalId]);
-        if (!d || !await yes(db, "select workbook_ops.lock_first_book_scope($1,$2,$3) as ok", [d.release, keys.childId, keys.requestKey])
-          || !await grantMatches(db, d.release, grantRef, actor, {
-            approvalId: keys.approvalId, childId: keys.childId, requestKey: keys.requestKey,
-            action: "bind-issue", approvalDigest: d.digest, issueId: d.issue,
-          })) return false;
-        const candidate = await prepareFirstBookIssueBinding({ ...deps, records: storedFirstBookAuthority(db, d.release) }, keys);
-        return !!candidate && yes(db, "select workbook_ops.bind_first_book_issue($1,$2,$3) as ok", [candidate, actor, grantRef]);
-      });
-    },
+    bind: (keys: ApprovedBookKeys, grantRef: string) => bind(keys, grantRef),
+    forPublish: (grantRef: string): FirstBookBinding => (keys, saved) => bind(keys, grantRef, saved),
     /** Withdraw or supersede a grant. A successor to a withdrawn decision uses a fresh request. */
     async revoke(targetRef: string, grantRef: string): Promise<boolean> {
       if (!targetRef.trim() || !grantRef.trim()) return false;

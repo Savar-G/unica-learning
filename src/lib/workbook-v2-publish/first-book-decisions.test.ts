@@ -347,6 +347,7 @@ describe("private bind and revoke operations", () => {
   async function operationsFixture() {
     const f = await reservationFixture();
     const calls: string[] = [];
+    const heads: { ok: boolean }[] = [];
     const query = vi.fn(async (sql: string, args: unknown[] = []) => {
       const answer = (name: string, ...rows: object[]) => {
         calls.push(name);
@@ -370,6 +371,7 @@ describe("private bind and revoke operations", () => {
       if (sql.includes('plan as record')) return answer("plan", { ...f.plan, digest: f.approvalDigest });
       if (sql.includes('issue_id as id')) return answer("issue", f.issue);
       if (sql.includes('level_version <= ')) return answer("freeze", f.freeze);
+      if (sql.includes("h is not distinct from")) return answer("read binding", ...heads);
       if (sql.startsWith("select workbook_ops.bind_first_book_issue")) {
         return answer("bind", { ok: hashOf(args[0]) === hashOf(await f.prepare()) && args[1] === ISSUER && args[2] === "bind-grant" });
       }
@@ -386,7 +388,7 @@ describe("private bind and revoke operations", () => {
       calls.push("bytes");
       return f.input;
     });
-    return { ...f, calls, use, operations };
+    return { ...f, calls, heads, use, operations };
   }
 
   it("verifies the current session before opening a transaction", async () => {
@@ -422,5 +424,27 @@ describe("private bind and revoke operations", () => {
     await expect(f.operations.revoke("issue-grant", "bind-grant")).resolves.toBe(false);
     await expect(f.operations.revoke("issue-grant", "revoke-grant")).resolves.toBe(true);
     expect(f.calls.slice(-4)).toEqual(["begin", "set", "revoke", "commit"]);
+  });
+
+  it("checks the staged identity before binding and only acknowledges a current exact head on retry", async () => {
+    const f = await operationsFixture();
+    const { parentId, workbookId, inputHash, inputPath } = f.active;
+    const saved = { parentId, workbookId, inputHash, inputPath, inputDigest: sha256(f.input), approval: f.checked.binding };
+    const bind = f.operations.forPublish("bind-grant");
+    for (const wrong of [
+      { ...saved, inputDigest: hashOf("other bytes") },
+      { ...saved, workbookId: ADMIN },
+      { ...saved, approval: { ...saved.approval, digest: hashOf("other plan") } },
+    ]) await expect(bind(keys, wrong)).resolves.toBe(false);
+    expect(f.calls).not.toContain("bind");
+    expect(f.calls).not.toContain("read binding");
+
+    await expect(bind(keys, saved)).resolves.toBe(true);
+    f.heads.push({ ok: true });
+    await expect(bind(keys, saved)).resolves.toBe(true);
+    f.heads[0].ok = false;
+    await expect(bind(keys, saved)).resolves.toBe(false);
+    expect(f.calls.filter(call => call === "bind")).toHaveLength(1);
+    expect(f.calls.at(-1)).toBe("rollback");
   });
 });

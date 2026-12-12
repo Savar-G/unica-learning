@@ -9,7 +9,9 @@ import { decimalConformanceRows } from "@/lib/workbook-v2/testing/decimal-confor
 import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { lateStartSnapshot } from "@/lib/workbook-v2/testing/late-start";
 import { fullBookPlan, type PlannedBookSheet } from "./full-book";
-import type { JobDeps } from "./job";
+import { sha256 } from "@/lib/workbook-v2/hash";
+import { sameApproval } from "./approved-request";
+import type { FirstBookBinding, JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, type MemoryStoreOptions } from "./memory-store";
 import type { AllocatePairResult, PublishPayload, PublishRequest, V2PublishStore, V2Storage } from "./types";
 
@@ -87,6 +89,19 @@ export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: Jo
 }
 
 export const memory = () => ({ store: memoryPublishStore(STORE_OPTIONS), files: memoryFiles() });
+
+/** Stage check for publisher unit tests. The private operation tests exercise session and grant checks. */
+export function approvedDeps(store: V2PublishStore, files: V2Storage, options?: Parameters<typeof deps>[2]) {
+  const bindFirstBook: FirstBookBinding = async (keys, saved) => {
+    const a = await store.findAllocation(keys.requestKey, keys.childId, saved.parentId);
+    if (!a || a.workbookNumber !== 1 || a.workbookId !== saved.workbookId || a.inputHash !== saved.inputHash
+      || a.inputPath !== saved.inputPath || a.allocation.inputDigest !== saved.inputDigest
+      || a.allocation.approval?.id !== keys.approvalId || !sameApproval(a.allocation.approval, saved.approval)) return false;
+    const bytes = await files.get(saved.inputPath);
+    return bytes !== null && sha256(bytes) === saved.inputDigest;
+  };
+  return { ...deps(store, files, options), bindFirstBook };
+}
 
 // ---------- A fake Supabase for the Supabase adapters ----------
 

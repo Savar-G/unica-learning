@@ -17,7 +17,7 @@ import { firstBookDecisionSource, type FirstBookDecisionStore } from "./first-bo
 import { createBugFixture, readBugFixture, runBugFixture } from "./bug-fixture";
 import { bookInput } from "./input";
 import { publishApprovedV2Book, publishV2Book, resumeApprovedV2Book } from "./job";
-import { CHILD, PARENT, SECOND_CHILD, deps, memory } from "./publish.fixtures";
+import { CHILD, PARENT, SECOND_CHILD, approvedDeps as deps, memory } from "./publish.fixtures";
 
 vi.mock("server-only", () => ({}));
 
