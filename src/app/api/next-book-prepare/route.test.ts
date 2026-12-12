@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   admin: vi.fn(),
   after: vi.fn<(work: () => Promise<unknown>) => void>(),
   claimAlerts: vi.fn(),
+  claimStarts: vi.fn(),
   v2Server: vi.fn(),
 }));
 vi.mock("next/server", async (importOriginal) => ({
@@ -28,7 +29,9 @@ vi.mock("next/server", async (importOriginal) => ({
 vi.mock("@/lib/supabase-auth", () => ({
   adminClient: (signal?: AbortSignal, options?: { retry?: boolean }) => {
     h.admin(signal, options);
-    if (process.env.VERCEL_ENV === "production") return { rpc: h.claimAlerts };
+    if (process.env.VERCEL_ENV === "production") return {
+      rpc: (name: string, args: unknown) => name === "claim_workbook_start_alerts" ? h.claimStarts(args) : h.claimAlerts(),
+    };
     if (!(h.real && signal && options?.retry === false)) return null;
     // Every request stalls until its signal aborts, as a database that does not answer.
     return createClient<Database>("https://fixture.invalid", "synthetic-key", {
@@ -66,6 +69,7 @@ beforeEach(() => {
   vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "");
   h.real = false;
   h.stalledRequest.mockReset();
+  h.claimStarts.mockReset().mockResolvedValue({ data: { state: "unchanged", count: 0, oldest_minutes: 0, missed: false }, error: null });
 });
 afterEach(() => { setProductObserver(null); vi.unstubAllEnvs(); vi.useRealTimers(); });
 
@@ -225,6 +229,46 @@ describe("workbook job alerts on the cron route", () => {
     for (const [work] of h.after.mock.calls) await work();
   };
 
+  it("alerts on a stalled start and recovery after the request, even with preparation off", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    const observe = vi.fn();
+    setProductObserver(observe);
+    h.claimAlerts.mockResolvedValue({ data: [], error: null });
+    for (const [state, count, oldest_minutes, missed] of [
+      ["opened", 2, 60, true], ["unchanged", 2, 60, false], ["recovered", 0, 0, false],
+    ]) {
+      h.claimStarts.mockResolvedValueOnce({ data: { state, count, oldest_minutes, missed, name: "PRIVATE" }, error: null });
+      expect(await (await post()).json()).toEqual({ ok: true, status: "off" });
+      await finishRequest();
+      h.after.mockClear();
+    }
+    expect(h.claimStarts).toHaveBeenCalledWith({ p_report_enabled: true });
+    expect(observe.mock.calls).toEqual([
+      [{ code: "workbook.start_check_missed", attributes: {} }],
+      [{ code: "workbook.start_stalled", attributes: { count: 2, oldestMinutes: 60 } }],
+      [{ code: "workbook.start_recovered", attributes: {} }],
+    ]);
+  });
+
+  it.each([
+    { data: null, error: { message: "PRIVATE" } },
+    { data: { state: "opened", count: 0, oldest_minutes: 0, missed: false }, error: null },
+    { data: { state: "recovered", count: 3, oldest_minutes: 15, missed: false }, error: null },
+    { data: { state: ["opened"], count: 1, oldest_minutes: 60, missed: false }, error: null },
+  ])("reports a failed start check without hiding other job alerts", async reply => {
+    const observe = vi.fn();
+    setProductObserver(observe);
+    h.claimStarts.mockResolvedValueOnce(reply);
+    h.claimAlerts.mockResolvedValueOnce({ data: [{ reason: "waiting", job_count: 1 }], error: null });
+    expect((await post()).status).toBe(200);
+    await finishRequest();
+    expect(observe.mock.calls.flat()).toEqual(expect.arrayContaining([
+      { code: "workbook.start_check_failed", attributes: {} },
+      { code: "workbook.job_waiting", attributes: { count: 1 } },
+    ]));
+    expect(observe).toHaveBeenCalledTimes(2);
+  });
+
   it("reports only the new job counts even when next-book preparation is off", async () => {
     const observe = vi.fn();
     setProductObserver(observe);
@@ -256,6 +300,7 @@ describe("workbook job alerts on the cron route", () => {
     await post();
     await finishRequest();
     expect(h.claimAlerts).not.toHaveBeenCalled();
+    expect(h.claimStarts).not.toHaveBeenCalled();
   });
 
   it("reports a check failure without sending database details or changing the cron response", async () => {
