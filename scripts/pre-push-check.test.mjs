@@ -108,3 +108,20 @@ test("the local gate runs the same worker dependency and packaging checks as CI"
   const check = buildChecks("/tmp/repo").find(entry => entry.name === "voice-packaging");
   assert.deepEqual(check?.steps[0].args, ["run", "--config", "worker/maya-voice/vitest.config.mts", "src/packaging.test.ts"]);
 });
+
+test("a local push runs at most two pipelines at once and reports every result in order", async () => {
+  const checks = Array.from({ length: 7 }, (_, i) => ({ name: String(i), steps: [{ cmd: String(i) }] }));
+  let active = 0, peak = 0;
+  const summary = await runPrePushChecks({
+    checks,
+    runStep: async ({ cmd }) => {
+      peak = Math.max(peak, ++active);
+      await new Promise(resolve => setImmediate(resolve));
+      active--;
+      return { code: cmd === "1" ? 1 : 0 };
+    },
+  });
+  assert.equal(peak, 2);
+  assert.equal(summary.ok, false);
+  assert.deepEqual(summary.results.map(r => r.name), checks.map(c => c.name));
+});

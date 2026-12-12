@@ -73,19 +73,16 @@ See `.env.example` for common settings and [the Supabase defaults](src/lib/supab
 
 ### Checks
 
-Run `npm run check:plan` to see the branch, merge base and checks selected by the changed paths. CI can expand this plan after measuring test workload. Stage the intended inputs before the sandbox and build checks.
-
-Run the project checks before opening a pull request.
+Use `npm run check:plan` to see the local commands and GitHub scope. Before pushing, run these in sequence.
 
 ```bash
 npm run check:fast
 npm run test:changed
-npm test
-npm run check:guard
-npx eslint src
-npm run typecheck
-npm run build
 ```
+
+Local tests default to two workers. The change check runs up to 12 related app test files, prioritizing changed tests and tests beside edited code. It also includes known file readers, relevant tooling tests and the voice suite when affected. For a specific case, use `npm test -- path/to/example.test.ts`. A manual `npm test` still runs the full app suite.
+
+GitHub runs the full suite for code pull requests. Documentation and design changes retain their targeted checks. Wait for both `test` and `Greptile Review` on the latest commit before merging. Stage the intended inputs before running sandbox or isolated build checks.
 
 For a production-mode local run, use `npm run build` followed by `npm run start`. See [AGENTS.md](AGENTS.md) for browser checks and additional checks for specific areas.
 

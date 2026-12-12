@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { planFor, runChanged } from "./change-plan.mjs";
+import { focusedTests, planFor, runChanged } from "./change-plan.mjs";
 
 function selected(files) {
   const runs = [];
-  runChanged({ base: "base", files }, ["--maxWorkers=2"], args => runs.push(args));
+  runChanged({ base: "base", files }, ["--maxWorkers=2"], args => runs.push(args), () => ["src/lib/other.test.ts"]);
   return runs;
 }
 
@@ -12,17 +12,17 @@ test("local test selection includes filesystem consumers in isolated and mixed c
   const map = "docs/workbook-v2-levels/level-3/topic-map.json";
   const direct = selected([map]);
   assert.equal(direct.length, 2);
-  assert.deepEqual(direct[0].slice(3), ["--changed=base", "--maxWorkers=2"]);
+  assert.deepEqual(direct[0].slice(3), ["src/lib/other.test.ts", "--maxWorkers=2"]);
   assert.deepEqual(direct[1].slice(3), ["src/lib/admin-curriculum.test.ts", "src/lib/report-wording/wording.test.ts"]);
   for (const path of ["src/lib/other.ts", ".github/workflows/ci.yml"]) {
     const [changed, extra] = selected([path, map, map]);
-    assert.deepEqual(changed.slice(3), ["--changed=base", "--maxWorkers=2"]);
+    assert.deepEqual(changed.slice(3), ["src/lib/other.test.ts", "--maxWorkers=2"]);
     assert.deepEqual(extra, direct[1]);
   }
 });
 
 test("voice consumers, skill changes and prose each select their own checks", () => {
-  assert.ok(planFor(["src/lib/family-time.ts"]).checks.includes("npm run sandbox -- bash scripts/test-family-zones.sh"));
+  assert.ok(planFor(["src/lib/family-time.ts"]).hosted.runFamilyZones);
   const voice = ["--config", "worker/maya-voice/vitest.config.mts"];
   assert.deepEqual(selected(["src/lib/board-protocol.ts"])[1].slice(3), voice);
   assert.deepEqual(selected(["worker/maya-voice/src/agent.ts"])[0].slice(3), voice);
@@ -30,7 +30,7 @@ test("voice consumers, skill changes and prose each select their own checks", ()
   assert.deepEqual(selected(["docs/notes.md"]), [["scripts/guide-links.mjs"]]);
   assert.deepEqual(selected(["scripts/build.mjs", "src/lib/board-protocol.ts"]).at(-1).slice(3), voice);
   assert.equal(planFor(["unrecognized"]).scope.mode, "full");
-  assert.ok(planFor(["src/lib/assessment-v2/engine.ts"]).checks.includes("npm run assessment:bars"));
+  assert.ok(planFor(["src/lib/assessment-v2/engine.ts"]).hosted.runAssessmentBars);
 });
 
 test("a fresh repository without the base branch gets an actionable error", async t => {
@@ -44,4 +44,36 @@ test("a fresh repository without the base branch gets an actionable error", asyn
   assert.equal(result.status, 1);
   assert.match(result.stderr, /git fetch origin main/);
   assert.doesNotMatch(result.stderr, /at (?:changes|execFileSync)/);
+});
+
+test("a configuration edit never starts a local full suite or a production build", () => {
+  const files = ["vitest.config.mts", ".github/workflows/ci.yml", "package.json"];
+  assert.deepEqual(planFor(files).checks, ["npm run check:fast", "npm run test:changed"]);
+  assert.deepEqual(selected(files), []);
+});
+
+test("local app and voice tests default to two workers and GitHub keeps its own settings", async () => {
+  const { resolveConfig } = await import("vitest/node");
+  const old = process.env.GITHUB_ACTIONS;
+  try {
+    for (const config of ["vitest.config.mts", "worker/maya-voice/vitest.config.mts"]) {
+      delete process.env.GITHUB_ACTIONS;
+      assert.equal((await resolveConfig({ config, watch: false })).vitestConfig.maxWorkers, 2);
+      process.env.GITHUB_ACTIONS = "true";
+      assert.equal((await resolveConfig({ config, watch: false })).vitestConfig.maxWorkers, undefined);
+    }
+  } finally {
+    if (old === undefined) delete process.env.GITHUB_ACTIONS;
+    else process.env.GITHUB_ACTIONS = old;
+  }
+});
+
+test("large diffs prioritize changed tests and sibling tests, and tooling runs with bounded concurrency", () => {
+  const related = Array.from({ length: 100 }, (_, i) => `src/lib/case-${i}.test.ts`);
+  const chosen = focusedTests(["src/lib/case-98.ts", "src/lib/case-99.test.ts"], related);
+  assert.equal(chosen.length, 12);
+  assert.deepEqual(chosen.slice(0, 2), related.slice(-2));
+  assert.deepEqual(selected(["scripts/change-plan.mjs", "scripts/change-plan.test.mjs"]), [
+    ["--test", "--test-concurrency=2", "scripts/change-plan.test.mjs"],
+  ]);
 });

@@ -75,7 +75,8 @@ export function spawnSpec({ cmd, args, platform = process.platform, comSpec = pr
 function defaultRunStep({ cmd, args, cwd }) {
   return new Promise((resolveStep) => {
     const spec = spawnSpec({ cmd, args });
-    const child = spawn(spec.command, spec.args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    const env = { GOMAXPROCS: "2", RAYON_NUM_THREADS: "2", ...process.env };
+    const child = spawn(spec.command, spec.args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     child.stdout?.on("data", (chunk) => { out += chunk.toString(); });
     child.stderr?.on("data", (chunk) => { out += chunk.toString(); });
@@ -84,10 +85,7 @@ function defaultRunStep({ cmd, args, cwd }) {
   });
 }
 
-/**
- * Runs all configured check pipelines in parallel. Each pipeline executes its steps sequentially
- * (e.g. `next typegen` before `tsgo --noEmit`) while pipelines run concurrently.
- */
+// Two pipelines share the machine with the editor. Preserve step order within each pipeline.
 export async function runPrePushChecks({
   rootDir,
   checks = buildChecks(rootDir),
@@ -95,32 +93,36 @@ export async function runPrePushChecks({
   now = () => performance.now(),
 } = {}) {
   const startedAt = now();
-  const results = await Promise.all(
-    checks.map(async (check) => {
-      const checkStart = now();
-      let combinedOutput = "";
-      for (const step of check.steps) {
-        const res = await runStep({ cmd: step.cmd, args: step.args, cwd: rootDir });
-        combinedOutput += res.output ?? "";
-        if (res.code !== 0) {
-          return {
-            name: check.name,
-            ok: false,
-            code: res.code,
-            durationMs: Math.round(now() - checkStart),
-            output: combinedOutput.trim(),
-          };
-        }
+  async function runCheck(check) {
+    const checkStart = now();
+    let combinedOutput = "";
+    for (const step of check.steps) {
+      const res = await runStep({ cmd: step.cmd, args: step.args, cwd: rootDir });
+      combinedOutput += res.output ?? "";
+      if (res.code !== 0) {
+        return {
+          name: check.name,
+          ok: false,
+          code: res.code,
+          durationMs: Math.round(now() - checkStart),
+          output: combinedOutput.trim(),
+        };
       }
-      return {
-        name: check.name,
-        ok: true,
-        code: 0,
-        durationMs: Math.round(now() - checkStart),
-        output: combinedOutput.trim(),
-      };
-    }),
-  );
+    }
+    return {
+      name: check.name,
+      ok: true,
+      code: 0,
+      durationMs: Math.round(now() - checkStart),
+      output: combinedOutput.trim(),
+    };
+  }
+  const results = new Array(checks.length);
+  const queue = checks.entries();
+  async function worker() {
+    for (const [index, check] of queue) results[index] = await runCheck(check);
+  }
+  await Promise.all([worker(), worker()]);
   const totalMs = Math.round(now() - startedAt);
   return {
     ok: results.every((r) => r.ok),
