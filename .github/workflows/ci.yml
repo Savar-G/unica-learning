@@ -436,6 +436,12 @@ jobs:
           MIGRATION_BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: npm run check:guard
         timeout-minutes: 1
+      - name: Changed placement and workbook start coverage
+        if: github.event_name == 'pull_request'
+        env:
+          COVERAGE_BASE: HEAD^1
+        run: npm run check:coverage
+        timeout-minutes: 2
       - name: Fast lint (Oxlint)
         run: npx oxlint src worker/maya-voice/src scripts/workbook-worker.ts scripts/retention-worker.ts
         timeout-minutes: 2
