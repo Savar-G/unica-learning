@@ -529,14 +529,38 @@ describe("v2Purchase", () => {
     expect(opensCardPage({ kind: "none", reason: "clear" })).toBe(false);
   });
 
-  // R2: a Clear child never gets the step, in any region, whatever the prices and the other inputs.
-  it("never opens the step for a Clear child", () => {
+  // R2: a Clear child never gets a card checkout, in any region, whatever the prices and the other inputs.
+  it("never opens checkout for a Clear child", () => {
     fc.assert(fc.property(
       fc.constantFrom("CA", "US", null, "MX"), fc.constantFrom("BC", "ON", "other", null), fc.boolean(), fc.option(fc.double({ min: 1, max: 500, noNaN: true }), { nil: null }),
       (country, province, reportOnly, usd) => {
         expect(v2Purchase({ status: "clear", reportOnly, country, province }, { CAD: 79.99, USD: usd })).toEqual({ kind: "none", reason: "clear" });
       },
     ));
+  });
+
+  it("offers the waitlist only for an eligible Clear on the pinned 3–8 ladder", () => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    const bc = { country: "CA", province: "BC" };
+    const pins = LEVELS.slice(0, 6).map((level, index) => ({
+      ...level, position: index + 3, snapshotId: `snapshot-${level.levelId}`, snapshotName: "fixture", version: 1, contentHash: "fixture",
+    }));
+    const ceiling = {
+      result: result("clear", { levels: [{ levelId: "lvl-8", passed: true, by: "probe" }], levelEvidence: [] }),
+      rules: { liveLevels: { lower: 3, upper: 8 } }, ladderVersions: pins, reportOnly: false,
+    };
+    const callOnly = { kind: "none", reason: "clear" };
+    expect(attemptPurchase(ceiling, bc)).toEqual({ kind: "waitlist" });
+    expect(attemptPurchase({ ...ceiling, reportOnly: true }, bc)).toEqual(callOnly);
+    expect(attemptPurchase(ceiling, { country: null, province: "other" })).toEqual(callOnly);
+    expect(attemptPurchase({ ...ceiling, ladderVersions: pins.slice(0, 5) }, bc)).toEqual(callOnly);
+    expect(attemptPurchase({ ...ceiling, result: result("clear", { levels: [], levelEvidence: [] }) }, bc)).toEqual(callOnly);
+    expect(attemptPurchase({
+      ...ceiling, rules: { liveLevels: { lower: 3, upper: 6 } }, ladderVersions: pins.slice(0, 4),
+      result: result("clear", { levels: [{ levelId: "lvl-6", passed: true, by: "probe" }] }),
+    }, bc)).toEqual(callOnly);
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "off");
+    expect(attemptPurchase(ceiling, bc)).toEqual(callOnly);
   });
 
   it("reads a result with no start topic as Clear, as the report does", () => {

@@ -150,17 +150,28 @@ export function floorPlacement(floor: string, child: string, schoolGrade: string
   };
 }
 
+export function verifiedTopPass(
+  { result, levels, liveLevels }: {
+    result: Partial<Pick<PlacementResult, "levels" | "levelEvidence">>;
+    levels: V2ReportInput["levels"];
+    liveLevels?: PlacementLevelRange;
+  },
+) {
+  const last = levels.at(-1);
+  if (!last || (liveLevels && last.levelName !== String(liveLevels.upper))) return null;
+  const outcome = result.levels?.findLast(({ levelId }) => levelId === last.levelId);
+  const passed = outcome?.passed ?? result.levelEvidence?.some(({ levelId, state }) =>
+    levelId === last.levelId && state === "mastered");
+  return passed ? last : null;
+}
+
 export function topPassCopy(
   { result, levels, liveLevels, higherLevelsComing }: Pick<V2ReportInput, "result" | "levels" | "liveLevels" | "higherLevelsComing">,
   childName: string | null | undefined,
   onMissing?: TextMissingSink,
 ) {
-  const last = levels.at(-1);
-  const outcome = last && result.levels.findLast(({ levelId }) => levelId === last.levelId);
-  const verified = last && (outcome?.passed ?? result.levelEvidence.some(({ levelId, state }) =>
-    levelId === last.levelId && state === "mastered"))
-    && (!liveLevels || last.levelName === String(liveLevels.upper));
-  if (!verified) return { headline: fixedWording("where.label"), line: null, gapLine: null, higherLevels: null };
+  const last = verifiedTopPass({ result, levels, liveLevels });
+  if (!last) return { headline: fixedWording("where.label"), line: null, gapLine: null, higherLevels: null };
   const headline = fillWording("where.clearLevel", { level: levelLabel(last.levelName) }, { onMissing });
   const name = childNameOf(childName);
   const line = fillWording("where.clearLine", { child: name ?? "your child" }, { onMissing });

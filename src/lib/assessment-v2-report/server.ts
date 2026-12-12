@@ -142,7 +142,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   const view = v2ReportView(reportInput, () => monitorProduct("report_text_missing"), retainedFloor);
   // The existing card step also respects enrolment that happened after this test finished.
   const enrolled = planning?.enrolment === "existing" || planning?.enrolment === "v2-book";
-  const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
+  const purchase = attemptPurchase({ ...attempt, result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
   // A missing enrolment read cannot establish that a child needs a workbook.
   const offer = purchase.kind === "waitlist" && planning?.enrolment !== "none" ? { kind: "none", reason: "report-only" } as const : purchase;
   const regionKnown = purchaseCurrency(child) !== null;
