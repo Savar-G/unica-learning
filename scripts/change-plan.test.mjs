@@ -30,3 +30,16 @@ test("voice consumers, skill changes and prose each select their own checks", ()
   assert.equal(planFor(["unrecognized"]).scope.mode, "full");
   assert.ok(planFor(["src/lib/assessment-v2/engine.ts"]).checks.includes("npm run assessment:bars"));
 });
+
+test("a fresh repository without the base branch gets an actionable error", async t => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const cwd = mkdtempSync(join(tmpdir(), "no-base-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const result = spawnSync(process.execPath, [join(process.cwd(), "scripts/change-plan.mjs")], { cwd, encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /git fetch origin main/);
+  assert.doesNotMatch(result.stderr, /at (?:changes|execFileSync)/);
+});

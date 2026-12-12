@@ -48,7 +48,13 @@ export function runChanged({ base, files }, args, run) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const diff = changes();
+  let diff;
+  try {
+    diff = changes();
+  } catch {
+    console.error("Cannot compare this checkout with origin/main. Run git fetch origin main and retry from the worktree.");
+    process.exit(1);
+  }
   const { scope, checks } = planFor(diff.files);
   const count = diff.files.length;
   console.log(diff.branch, "vs", diff.base.slice(0, 9), "(" + count + (count === 1 ? " file)" : " files)"), scope.mode, scope.reason);

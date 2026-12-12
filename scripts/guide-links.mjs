@@ -1,18 +1,23 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // Check the entry points agents follow even when a documentation-only PR skips npm ci.
 export function checkGuides(root) {
   const files = ["README.md", "AGENTS.md", ".github/workflows/ci.yml"];
-  const skills = join(root, ".agents/skills");
-  if (existsSync(skills)) {
-    for (const name of readdirSync(skills)) files.push(".agents/skills/" + name + "/SKILL.md");
+  for (const dir of [".agents/skills", ".claude/skills"]) {
+    const skills = join(root, dir);
+    if (!existsSync(skills)) continue;
+    for (const name of readdirSync(skills)) files.push(dir + "/" + name + "/SKILL.md");
   }
+  const seen = new Set();
   const violations = [];
   for (const file of files) {
     const path = join(root, file);
     if (!existsSync(path)) continue;
+    const canonical = realpathSync(path);
+    if (seen.has(canonical)) continue;
+    seen.add(canonical);
     const text = readFileSync(path, "utf8");
     const targets = new Set();
     for (const [, target] of text.matchAll(/\]\(([^\s)#?]+)(?:[?#][^)]*)?\)/g)) {
@@ -23,7 +28,7 @@ export function checkGuides(root) {
       for (const [target] of text.matchAll(/\bdocs\/[.\w/-]+\.md\b/g)) targets.add(target);
     }
     for (const target of targets) {
-      if (!existsSync(join(root, target))) {
+      if (!existsSync(join(dirname(path), target)) && !existsSync(join(root, target))) {
         violations.push({ rule: "missing-guide", file, message: file + " points to missing " + target });
       }
     }

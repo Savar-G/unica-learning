@@ -713,3 +713,15 @@ test("guide references resolve across onboarding, skills and CI", t => {
   rmSync(join(root, "docs/guide.md"));
   assert.equal(check().length, 4);
 });
+
+test("skill-local guides resolve from the owning skill and both skill directories are checked", t => {
+  const root = makeTempRepo({
+    ...CLEAN_FILES,
+    ".agents/skills/reference-extract/SKILL.md": "[example](references/example.md)",
+    ".agents/skills/reference-extract/references/example.md": "# Example",
+    ".claude/skills/reference-extract/SKILL.md": "See `references/other.md`",
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const files = checkRepo(root, {}).violations.filter(v => v.rule === "missing-guide").map(v => v.file);
+  assert.deepEqual(files, [".claude/skills/reference-extract/SKILL.md"]);
+});
