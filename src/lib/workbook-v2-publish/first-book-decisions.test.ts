@@ -9,14 +9,17 @@ import { divFact } from "@/lib/workbook-v2/shapes/div-fact";
 import { exactApprovalDigest, ISSUE_AUTHORITY_REQUIRED, readApprovedBook } from "./approved-request";
 import { prepareFirstBookIssueBinding, readFirstBookApproval, type FirstBookAuthorityRecords } from "./first-book-authority-server";
 import { firstBookDecisionSource, type FirstBookDecisionStore } from "./first-book-decisions-server";
-import { firstBookOperations, firstBookPublisher, type FirstBookConnection } from "./first-book-operations-server";
+import { firstBookOperations, firstBookPublisher, verifiedFirstBookPublisherActor, type FirstBookConnection } from "./first-book-operations-server";
 import { allocationOf } from "./input";
 import { historyFold } from "./printed-history";
 import type { Allocation } from "./types";
 
 vi.mock("server-only", () => ({}));
-const { getUser } = vi.hoisted(() => ({ getUser: vi.fn() }));
-vi.mock("@/lib/supabase-auth", () => ({ sessionClient: async () => ({ auth: { getUser } }) }));
+const { getUser, sessionClient } = vi.hoisted(() => {
+  const getUser = vi.fn();
+  return { getUser, sessionClient: vi.fn(async () => ({ auth: { getUser } })) };
+});
+vi.mock("@/lib/supabase-auth", () => ({ sessionClient }));
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const ISSUER = "22222222-2222-4222-8222-222222222222";
@@ -391,10 +394,12 @@ describe("private bind and revoke operations", () => {
 
   it("verifies the current session before opening a transaction", async () => {
     const f = await operationsFixture();
+    sessionClient.mockClear();
     getUser.mockResolvedValue({ data: { user: { id: ISSUER } }, error: new Error("session invalid") });
     await expect(f.operations.bind(keys, "bind-grant")).resolves.toBe(false);
     await expect(f.operations.revoke("issue-grant", "revoke-grant")).resolves.toBe(false);
     expect(f.use).not.toHaveBeenCalled();
+    expect(sessionClient).toHaveBeenCalledTimes(2);
   });
 
   it("denies ordinary admins even with the exact reservation and a known grant reference", async () => {
@@ -464,8 +469,10 @@ describe("private bind and revoke operations", () => {
     const pool = { connect: vi.fn(async () => ({ query: query as FirstBookConnection["query"], release })) };
     const store = { ...f.store, publish };
     const bind = firstBookPublisher({ bank: f.bank, store, files: f.files, pool }, "bind-grant");
+    sessionClient.mockClear();
     getUser.mockResolvedValue({ data: { user: null }, error: null });
     await expect(bind(keys, saved)).resolves.toBe(false);
+    expect(sessionClient).toHaveBeenCalledOnce();
     expect(pool.connect).not.toHaveBeenCalled();
 
     getUser.mockResolvedValue({ data: { user: { id: ISSUER } }, error: null });
@@ -509,5 +516,64 @@ describe("private bind and revoke operations", () => {
       sql.startsWith("begin") || sql.startsWith("set local") || sql === "commit" || sql === "rollback");
     expect(transactions).toEqual(["rollback", "rollback", "rollback", "commit", "rollback"].flatMap(end =>
       ["begin isolation level read committed", settings, end]));
+  });
+
+  it("takes the publisher actor from the explicit authenticated session", async () => {
+    const f = await reservationFixture();
+    const { parentId, workbookId, inputHash, inputPath } = f.active;
+    const saved = { parentId, workbookId, inputHash, inputPath, inputDigest: sha256(f.input), approval: f.checked.binding };
+    const operator = {
+      session: {
+        auth: { getUser: vi.fn(async () => ({ data: { user: { id: ISSUER } }, error: null })) },
+        rpc: vi.fn(async () => ({ data: true, error: null })),
+      },
+      matchesDesignatedActor: (actor: string) => actor === ISSUER,
+    };
+    const query = vi.fn(async (sql: string, _args?: unknown[]) =>
+      sql.includes("open_first_book_for_publisher") ? { rows: [{ evidence: null }] } : { rows: [{ ok: true }] });
+    const pool = { connect: vi.fn(async () => ({ query: query as FirstBookConnection["query"], release: vi.fn() })) };
+    sessionClient.mockClear();
+    const bind = firstBookPublisher({ ...f, pool }, "bind-grant", operator);
+    await expect(verifiedFirstBookPublisherActor(operator)).resolves.toBe(ISSUER);
+    await expect(bind(keys, saved)).resolves.toBe(false);
+    expect(operator.session.rpc).toHaveBeenCalledWith("is_admin");
+    expect(sessionClient).not.toHaveBeenCalled();
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("open_first_book_for_publisher"),
+      [keys.childId, keys.requestKey, keys.approvalId, ISSUER, "bind-grant", saved]);
+    expect(query).toHaveBeenLastCalledWith("rollback");
+  });
+
+  it.each([
+    { name: "getUser error", actor: ISSUER, authError: { status: 500 }, admin: true },
+    { name: "no user", actor: null, authError: null, admin: true },
+    { name: "expired token", actor: null, authError: { status: 401, code: "session_expired" }, admin: true },
+    { name: "invalid token", actor: null, authError: { status: 401, code: "bad_jwt" }, admin: true },
+    { name: "verified non-admin", actor: ISSUER, authError: null, admin: false },
+    { name: "verified admin outside the designated account", actor: ADMIN, authError: null, admin: true },
+  ])("refuses $name before accessing the job or publisher", async ({ actor, authError, admin }) => {
+    const f = await reservationFixture();
+    const { parentId, workbookId, inputHash, inputPath } = f.active;
+    const saved = { parentId, workbookId, inputHash, inputPath, inputDigest: sha256(f.input), approval: f.checked.binding };
+    const operator = {
+      session: {
+        auth: { getUser: async () => ({ data: { user: actor ? { id: actor } : null }, error: authError }) },
+        rpc: async () => ({ data: admin, error: null }),
+      },
+      matchesDesignatedActor: (id: string) => id === ISSUER,
+    };
+    const read = vi.spyOn(f.bank, "readLevel");
+    const reserve = vi.fn();
+    const publish = vi.fn();
+    const pool = { connect: vi.fn() };
+    const store = { ...f.store, allocate: reserve, publish };
+    const bind = firstBookPublisher({ ...f, store, pool }, "bind-grant", operator);
+    sessionClient.mockClear();
+    await expect(verifiedFirstBookPublisherActor(operator)).resolves.toBeNull();
+    await expect(bind(keys, saved)).resolves.toBe(false);
+    expect(sessionClient).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    expect(pool.connect).not.toHaveBeenCalled();
+    expect(reserve).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
   });
 });
