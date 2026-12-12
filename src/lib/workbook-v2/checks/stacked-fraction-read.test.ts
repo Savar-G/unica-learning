@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { PRINT_RULES, type BookItem, type Ink, type Rect, type Region } from "../contract";
+import { buildPages } from "../layout/build-pages";
+import { GUIDED_FRACTION_TEMPLATE, guidedFractions } from "../layout/guided-fraction";
 import { SHAPES } from "../shapes";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
-import { printedAnswerProblem } from "./printed-answers";
+import { checkPrintedAnswers, printedAnswerProblem } from "./printed-answers";
 
 const shape = SHAPES.get("frac.add-both-guided")!;
 const originalRows = ["2/7+5/14=", "□/14+□/14=□"];
@@ -40,6 +42,28 @@ const question = (denominator = "14", offset = 0, operator = "+") => [
 ];
 
 describe("independent read of a compact stacked fraction equation", () => {
+  it("checks the denominator placement in a generated guided fraction page", () => {
+    const side = { template: guidedFractions, instruction: "Add the fractions.", rows: [] };
+    const back = { ...item, id: "synthetic/1/back/1", side: "back" as const };
+    const items = [item, back];
+    const built = buildPages([{
+      sheet: { id: item.sheetId, topic: { id: "sums", code: "5-4", title: "Adding fractions" }, firstPage: 1, front: side, back: side },
+      levelName: "5", attempt: 1, items, qr: { front: "guided-front", back: "guided-back" },
+    }]);
+    if (!built.ok) throw new Error(built.problems.join("\n"));
+    expect(built.pages.map(page => page.template)).toEqual([GUIDED_FRACTION_TEMPLATE, GUIDED_FRACTION_TEMPLATE]);
+    expect(checkPrintedAnswers(built.pages, items, SHAPES)).toEqual([]);
+
+    const shifted = structuredClone(built.pages);
+    const question = shifted[0].regions.find(({ item: id, role }) => id === item.id && role === "question");
+    const guide = question?.ink.find(mark => mark.kind === "text" && mark.text === "/14");
+    if (!guide || guide.kind !== "text") throw new Error("the generator did not draw a denominator guide");
+    guide.rect.x += 2;
+    expect(checkPrintedAnswers(shifted, items, SHAPES)).toEqual([
+      expect.stringContaining("front side, question 1 (): the printed question cannot be read"),
+    ]);
+  });
+
   it("re-solves two numerator boxes and the final answer on the same physical line", () => {
     expect(printedAnswerProblem(item, question(), SHAPES)).toBeNull();
     expect(shape.solveAgain(originalRows)?.answer.parts.map(part => part.value)).toEqual(["4", "5", "9/14"]);

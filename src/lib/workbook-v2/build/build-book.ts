@@ -10,7 +10,7 @@ import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../check
 import { pageCountFindings } from "../checks/layout-check";
 import { checkLevel } from "../checks/level-check";
 import { checkPage } from "../checks/page-rules";
-import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerProblem, regionsByItem } from "../checks/printed-answers";
+import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
 import { fitDrawnWorkbookPages } from "../layout/row-fit";
@@ -98,9 +98,9 @@ type PagePlan = { ok: true; pages: PageModel[] } | Stopped;
 function pageFindings(pages: readonly PageModel[], items: readonly BookItem[], shapes: ShapeLibrary, startsDay: (page: PageModel) => boolean): BookFinding[] {
   const found: BookFinding[] = [];
   const placeOf = itemPlaces(pages, items);
-  const regions = regionsByItem(pages);
+  const check = printedAnswerChecker(pages, shapes);
   for (const item of items) {
-    const problem = printedAnswerProblem(item, regions.get(item.id) ?? [], shapes);
+    const problem = check(item);
     if (problem) finder("source", found)("answer-twice", placeOf(item), `question ${item.number} (${problem.rows.join(" ")}): ${problem.problem}`);
   }
   const named = placeNamer(pages);

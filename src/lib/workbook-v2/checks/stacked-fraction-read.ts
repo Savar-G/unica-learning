@@ -1,4 +1,5 @@
 import type { Ink, Rect } from "../contract";
+import { NUMERATOR_RIGHT_REACH } from "../layout/guided-fraction";
 import { FRACTION_BOX, FRACTION_GLYPH_ROLE, FRACTION_RULE_HEIGHT, NUMERATOR_BOX, fractionBaseline, isFractionNumber } from "../layout/stacked-fraction-geometry";
 import { bottom, near, right } from "./rects";
 
@@ -9,6 +10,17 @@ const center = (rect: Rect) => rect.x + rect.w / 2;
 const printedText = (ink: Ink | undefined): ink is Text => ink?.kind === "text" && ink.role === FRACTION_GLYPH_ROLE;
 const numeral = (ink: Ink | undefined): ink is Text => printedText(ink) && isFractionNumber(ink.text);
 const sizeIs = (rect: Rect, size: Pick<Rect, "w" | "h">) => near(rect.w, size.w) && near(rect.h, size.h);
+
+/** Generated guided rows print each denominator guide just beyond its numerator box. */
+export function guidedDenominatorsAlign(ink: readonly Ink[], blanks: readonly Rect[]): boolean {
+  return ink.every((mark) => {
+    if (mark.kind !== "text") return mark.kind === "math";
+    if (!/^\/\d+$/.test(mark.text)) return true;
+    return mark.align === "left" && blanks.some((blank) =>
+      near(mark.rect.x, right(blank) + NUMERATOR_RIGHT_REACH)
+      && near(mark.rect.y + mark.rect.h / 2, blank.y + blank.h / 2));
+  });
+}
 
 function lineText(row: Term[]): string | null {
   const leftToRight = row.sort((a, b) => a.rect.x - b.rect.x);
