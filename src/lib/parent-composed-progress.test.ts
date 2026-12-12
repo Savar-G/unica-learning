@@ -6,7 +6,8 @@ import { validateSnapshot } from "./workbook-v2/bank/snapshot";
 import { childHistory, childPosition } from "./workbook-v2-results/progress";
 import { scanMarkSource } from "./workbook-v2-results/server";
 import { supabaseBookStore } from "./workbook-v2-results/supabase-store";
-import { CHILD, PARENT, SECOND_CHILD } from "./workbook-v2-publish/publish.fixtures";
+import { makeBook } from "./workbook-v2-publish/make-book";
+import { CHILD, deps, memory, PARENT, SECOND_CHILD } from "./workbook-v2-publish/publish.fixtures";
 
 vi.mock("server-only", () => ({}));
 vi.mock("./sheet-help-server", () => ({ parentSheetHelp: async () => [] }));
@@ -133,11 +134,27 @@ describe("progress for a shipped composed workbook", () => {
       expect(view?.sheets).toBeUndefined();
       expect(log).toHaveBeenCalledWith("[parent-view] sheet progress read failed", expect.any(String));
       expect(fixture.calls.filter(path => path.startsWith("/storage/"))).toHaveLength(reads);
-      const parsed = validateSnapshot(fixture.snapshot);
-      if (!parsed.ok) throw new Error(parsed.problems.join("\n"));
       if (reads === 2) fixture.failStorage(2);
-      const store = supabaseBookStore(fixture.db, undefined, scanMarkSource(fixture.db).marks);
-      await expect(childPosition(store, SECOND_CHILD, parsed.snapshot)).rejects.toThrow();
+      const { store, files } = memory();
+      const allocate = vi.spyOn(store, "allocate");
+      const publish = vi.spyOn(store, "publish");
+      const report = vi.fn();
+      const scanCoverage = vi.fn();
+      const next = await makeBook({
+        enabled: true, job: deps(store, files), report, notices: { scanCoverage },
+        source: {
+          books: async () => [{ workbookId: fixture.reservation.workbook_id, number: 1, status: "shipped" }],
+          levels: async () => [{ levelId: "level-5", startSheetId: null, levelTestState: "not-due", pagesRequest: "same" }],
+          snapshot: async () => ({ ok: true, snapshot: fixture.snapshot }),
+          results: supabaseBookStore(fixture.db, undefined, scanMarkSource(fixture.db).marks),
+          resultsCurrent: async () => true, placement: async () => ({ status: "v1" }), interests: async () => [],
+        },
+      }, SECOND_CHILD);
+      expect(next).toMatchObject({ status: "failed", step: "position" });
+      expect(report).toHaveBeenCalledWith("position");
+      expect(allocate).not.toHaveBeenCalled();
+      expect(publish).not.toHaveBeenCalled();
+      expect(scanCoverage).not.toHaveBeenCalled();
       expect(fixture.rows.child_sheet_results).toEqual([]);
       expect(fixture.calls).not.toContain("/rest/v1/rpc/write_child_sheet_results");
     } finally {

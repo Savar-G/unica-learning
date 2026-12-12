@@ -6,8 +6,8 @@ begin;
 \ir workbook_v2_bind_fixture.sql
 
 -- The approved family uses ordinary v2 membership and one exact scope.
-insert into public.workbook_v2_families
-  select (candidate->>'parent_id')::uuid from bind_case;
+insert into public.workbook_v2_families (parent_id,added_by)
+  select (candidate->>'parent_id')::uuid,actor from bind_case;
 delete from public.test_accounts t using bind_case c where t.parent_id=(c.candidate->>'parent_id')::uuid;
 insert into workbook_ops.first_book_family_scope (parent_id,child_id,request_key,release_id,approval_digest)
   select (candidate->>'parent_id')::uuid,(candidate->>'child_id')::uuid,candidate->>'request_key',
@@ -126,6 +126,20 @@ reset role;
 select pg_temp.assert_equal(to_jsonb(count(*)),'0','refused compact reservation writes zero books')
   from public.workbooks w join bind_case c on w.id=(c.candidate->>'workbook_id')::uuid;
 rollback to unchanged_pairs;
+
+-- The same planted reservation, real member gate and full bound authority
+-- must publish when its exact hash reference is restored.
+savepoint correct_pairs;
+set local role service_role;
+select pg_temp.assert_equal(public.publish_v2_workbook(retry_payload),
+  jsonb_build_object('status','published','workbookId',candidate->>'workbook_id',
+    'printedRevision',retry_payload #>> '{workbook,printedRevision}'),'same compact reservation publishes')
+  from bind_case;
+reset role;
+select pg_temp.assert_equal(to_jsonb(count(*)), '4','published compact reservation exposes exactly its four pages')
+  from public.workbook_pages p join bind_case c on p.workbook_id=(c.candidate->>'workbook_id')::uuid;
+rollback to correct_pairs;
+
 
 select pg_temp.assert_equal(
   (select jsonb_agg(jsonb_build_array(to_jsonb(h),h.xmin::text)) from workbook_ops.first_book_issue_authority h

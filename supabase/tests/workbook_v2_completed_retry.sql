@@ -13,23 +13,54 @@ create role anon;
 create role authenticated;
 create role service_role;
 create schema workbook_ops;
+create schema auth;
+create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+create function public.is_admin() returns boolean language sql stable as $$ select false $$;
 
 create table public.parents (id uuid primary key, deletion_requested_at timestamptz);
 create table public.children (
   id uuid primary key, parent_id uuid not null references public.parents, unique (id, parent_id)
 );
 create table public.test_accounts (parent_id uuid primary key references public.parents);
-create table public.workbook_v2_families (parent_id uuid primary key references public.parents);
 create table public.child_deletions (child_id uuid, parent_id uuid);
 create table public.workbooks (
   id uuid primary key, child_id uuid not null references public.children,
   number int not null, input_hash text not null unique, input_path text not null, printed_revision text not null,
-  parent_id uuid references public.parents, generator text not null default 'v2'
+  parent_id uuid references public.parents, generator text not null default 'v2',
+  levels smallint[] not null default array[3]::smallint[] constraint workbooks_levels_check check (cardinality(levels) >= 1),
+  pdf_path text, pdf_sha256 text, print_manifest jsonb, bank_snapshot_id text, bank_snapshot_hash text,
+  engine_version text, renderer_version text, font_hashes jsonb, pages_per_day smallint
 );
+create table public.workbook_pages (
+  id uuid primary key default gen_random_uuid(), workbook_id uuid not null references public.workbooks, parent_id uuid,
+  page_number int, day_label text, page_type text, image_path text, image_width int, image_height int,
+  qr_token text, print_contract jsonb
+);
+create table public.workbook_questions (
+  page_id uuid references public.workbook_pages, workbook_id uuid references public.workbooks, parent_id uuid,
+  question_number int, question_key text, schema_version smallint, package jsonb,
+  box_x int, box_y int, box_width int, box_height int, regions jsonb, teaching jsonb
+);
+create table public.workbook_item_answers (
+  workbook_id uuid references public.workbooks, parent_id uuid, child_id uuid, printed_revision text,
+  page_id uuid references public.workbook_pages, page_number int, item_id text, question_number int, snapshot_id text,
+  sheet_id text, row_id text, attempt int, question_id text, phrasing_id text, scenario_id text,
+  engine_version text, shape text, shape_version int, params jsonb, prompt text, answer_kind text, answer_value text,
+  accepted_forms jsonb, unit text, parts jsonb, worked_steps jsonb, difficulty bigint, item_hash text
+);
+create table public.workbook_sheets (
+  workbook_id uuid references public.workbooks, parent_id uuid, child_id uuid, sheet_id text, attempt int,
+  day int, front_page_number int, back_page_number int, snapshot_id text, starts_day boolean, queue_reason text
+);
+create table public.workbook_time_logs (
+  workbook_id uuid references public.workbooks, parent_id uuid, child_id uuid, day int,
+  first_sheet_id text, page_id uuid references public.workbook_pages
+);
+create table public.assessment_v2_attempts (id uuid primary key);
 create table public.workbook_v2_allocations (
   id uuid primary key default gen_random_uuid(), workbook_id uuid not null, parent_id uuid not null, child_id uuid not null,
   workbook_number int not null, request_key text not null, input_hash text not null, input_path text not null,
-  allocation jsonb not null
+  allocation jsonb not null, allocated_at timestamptz not null default clock_timestamp()
 );
 create table workbook_ops.v2_allocation_state (
   allocation_id uuid primary key references public.workbook_v2_allocations, retired_at timestamptz
@@ -39,14 +70,19 @@ create table public.bank_snapshots (
   id uuid primary key, level_id text not null references public.bank_levels, scope text not null,
   version int not null, name text not null, content_hash text not null, manifest_hash text not null
 );
+create table public.bank_topics (
+  code text constraint bank_topics_code_check check (char_length(code) between 1 and 6)
+);
 create table public.bank_sheets (level_id text, sheet_id text, status text, revision int);
 create table public.bank_snapshot_items (snapshot_id uuid, kind text, key text, hash text);
 create table public.bank_reviews (id bigint, level_id text, item_kind text, item_key text, revision int, decision text);
 create table public.bank_sheet_decisions (review_id bigint, level_id text, sheet_id text, revision int, decision text, inputs_hash text);
 
 \i :publisher_source
-revoke all on function public.publish_v2_workbook(jsonb) from public;
-grant execute on function public.publish_v2_workbook(jsonb) to service_role;
+\ir ../migrations/20261203190000_calc_level_names.sql
+begin;
+\ir ../migrations/20261208183257_workbook_v2_families.sql
+commit;
 
 create function pg_temp.assert_equal(actual jsonb, expected jsonb, label text) returns void
 language plpgsql as $$

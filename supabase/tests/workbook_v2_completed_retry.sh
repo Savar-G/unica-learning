@@ -18,21 +18,30 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Use the original publisher and the two real reservation helpers. The
-# fixtures supply the tables the completed and bound paths read.
+# Install the earlier function definitions that the two whole migrations depend on.
+# The fixture does not patch the publisher or emulate the membership gate.
 function_sql() {
   awk -v start="$2" '
     $0 ~ start { found = 1 }
     found { print }
     found && /^(end )?[$][$];$/ { exit }
+    END { if (!found) exit 1 }
   ' "$test_dir/../migrations/$1"
 }
 {
-  function_sql 20261203190000_calc_level_names.sql '^create or replace function public[.]publish_v2_workbook[(]'
   function_sql 20261202090000_workbook_v2_issued_history.sql '^create or replace function public[.]workbook_v2_history_version[(]'
   function_sql 20261202140240_workbook_v2_retire_unpublished_allocation.sql '^create function workbook_ops[.]lock_v2_allocation[(]'
-  function_sql 20261208183257_workbook_v2_families.sql '^create or replace function public[.]is_v2_family[(]'
+  function_sql 20261202090000_workbook_v2_issued_history.sql '^create or replace function public[.]allocate_v2_workbook[(]'
+  function_sql 20261127034500_workbook_v2_publish_hardening.sql '^create or replace function public[.]fence_work_upload[(]'
+  function_sql 20261203192152_workbook_v2_scan_coverage_test_family.sql '^create or replace function public[.]note_v2_scan_coverage[(]'
+  function_sql 20261205230338_workbook_start_once.sql '^create function public[.]assessment_v2_commit_start[(]'
+  function_sql 20261102_workbook_ship_lock_order.sql '^create or replace function public[.]mark_workbook[(]'
 } > "$work/publisher.sql"
+(
+  cd "$test_dir/../migrations"
+  set -- 20261203190000_calc_level_names.sql 20261208183257_workbook_v2_families.sql
+  if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+)
 test -s "$work/publisher.sql"
 publisher_query=$(awk -F '"' '
   /"select workbook_ops[.]bind_first_book_for_publisher[(]/ { print $2; matches++ }
