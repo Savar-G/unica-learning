@@ -939,6 +939,43 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
     }
   }, 40_000);
 
+  describe("the paper-edge placement still refuses evidence that does not hold", () => {
+    // The same 40-degree phone photo that only the paper edges can place. Each refusal must come from the new placement
+    // path: the control shows that path places the untouched sheet, and a refusal never reports a seed.
+    const writing = boxes.map((a) => a.box);
+    const at40 = async (sheet: Raster) => calibratePhoto({
+      photo: await stored(photographed(sheet, phoneSize, phoneCorners, { shade: 0.3 })), printed: printedV3, contract: ready, pageLink: LINK, writing,
+    });
+    const copy = (r: Raster): Raster => ({ ...r, data: r.data.slice() });
+    const seedOf = (result: ReturnType<typeof calibratePhoto>) => ("details" in result ? result.details.qrSeed : undefined);
+
+    it("a control: the untouched sheet at 40 degrees is placed by its paper edges", async () => {
+      const result = await at40(writtenV3);
+      if (result.status !== "calibrated") throw new Error(`refused: ${JSON.stringify(result)}`);
+      expect(seedOf(result)).toBe("paper-edges");
+    }, 40_000);
+
+    it("refuses when the far top-right anchor is covered", async () => {
+      // Disproved if the paper edges place a page whose top-right anchor (the Time field) the photo does not show.
+      const sheet = copy(writtenV3);
+      const { rule, texts } = TIME_FIELD;
+      const left = px(Math.min(rule.x, ...texts.map((t) => t.rect.x))) - 12;
+      fill(sheet, left, 0, W - left, px(rule.y + rule.h) + 16, 248);
+      const result = await at40(sheet);
+      expect(result.status).not.toBe("calibrated");
+      expect(seedOf(result)).toBeUndefined();
+    }, 40_000);
+
+    it("refuses another page's code on the same sheet", async () => {
+      // Disproved if the paper edges place a sheet whose code links to another page, though its print matches this one.
+      const sheet = copy(writtenV3);
+      drawQr(sheet, qr, "https://unicalearning.com/tutor/p/test-page-token-0002");
+      const result = await at40(sheet);
+      expect(result.status).not.toBe("calibrated");
+      expect(seedOf(result)).toBeUndefined();
+    }, 40_000);
+  });
+
   it("refuses for a retake, never marks, when the page is too small to read its code or confirm its anchors", async () => {
     // Disproved if a page 500 px wide is calibrated: its code is not read and no placement can be confirmed.
     const photo = await stored(photographed(writtenV3, SIZE, square(SIZE, 500, { x: 620, y: 880 }), { shade: 0.3 }));
