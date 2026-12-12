@@ -33,7 +33,7 @@ export function checkDatabaseTests(root, base) {
 }
 
 // The caller supplies only clients in the disposable PostgreSQL cluster.
-export async function runDatabaseTests({ checkout, firstBook, migration }) {
+export async function runDatabaseTests({ checkout, firstBook, migration, checkoutRace }) {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const tests = JSON.parse(read(root, registry));
   for (const [name, fixture] of Object.entries(tests)) {
@@ -45,7 +45,7 @@ export async function runDatabaseTests({ checkout, firstBook, migration }) {
       if (![results].flat().some(result => result.command)) throw Error("Empty SQL test " + name);
     } else {
       const run = (await import(pathToFileURL(join(root, file)).href)).default;
-      await run({ db, migration });
+      await run({ db, migration, race: fixture === "checkout" ? checkoutRace : undefined });
     }
     console.log("PASS " + file);
   }

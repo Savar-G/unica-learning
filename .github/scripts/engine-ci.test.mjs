@@ -264,6 +264,18 @@ test("the required test job shell fails when engine is required and does not suc
   const skip = { MODE: "skip", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", ...all("skipped", "false"), REPORT_CHECKOUT_RESULT: "skipped" };
   assert.equal(runGate(full).status, 0);
   assert.equal(runGate(skip).status, 0);
+  const verified = { ...skip, MODE: "verified", VERIFIED_RUN: "123", EVENT: "push", REF: "refs/heads/main",
+    RUN_LINT: "true", LINT_RESULT: "success" };
+  assert.equal(runGate(verified).status, 0);
+  assert.notEqual(runGate({ ...full, EVENT: "push" }).status, 0);
+  assert.equal(runGate({ ...full, EVENT: "push", RUN_BUILD: "true", BUILD_RESULT: "success" }).status, 0);
+  assert.notEqual(runGate({ ...skip, EVENT: "push" }).status, 0);
+  assert.notEqual(runGate({ EVENT: "push" }).status, 0);
+  for (const override of [{ EVENT: "pull_request" }, { REF: "refs/heads/topic" }, { VERIFIED_RUN: "" },
+    { VERIFIED_RUN: "x" }, { LINT_RESULT: "failure" }, { RUN_LINT: "false", LINT_RESULT: "skipped" },
+    { UNIT_RESULT: "failure" }, { BUILD_RESULT: "cancelled" }]) {
+    assert.notEqual(runGate({ ...verified, ...override }).status, 0, JSON.stringify(override));
+  }
   for (const job of jobs) {
     for (const flagValue of ["true", "false"]) {
       assert.notEqual(runGate({ ...full, [`RUN_${job}`]: flagValue, [`${job}_RESULT`]: "skipped" }).status, 0, `full ${job} ${flagValue}`);

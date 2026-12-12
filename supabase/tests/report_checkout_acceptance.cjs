@@ -125,9 +125,25 @@ async function run() {
   const book = (f, generator = "v2") => db.query("insert into workbooks (parent_id,child_id,generator,number) values ($1,$2,$3,1)",
     [f.parent, f.child, generator]);
 
-  await require("./attempt_transitions.cjs")({
-    db, other, observer: await connect(), migration, read, waitForBlock, tracked, pid, dir,
-  });
+  const observer = await connect();
+  const primaryPid = await pid(db);
+  const otherPid = await pid(other);
+  // Force a known serialization order and prove the second session really waited for the first.
+  async function contend(first, second) {
+    await db.query("begin");
+    try {
+      const winner = await first();
+      const pending = tracked(second());
+      await waitForBlock(observer, otherPid, primaryPid);
+      await db.query("commit");
+      return [winner, await pending];
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+  }
+
+  await require("./attempt_transitions.cjs")({ db, other, migration, read, contend, dir });
 
   const offerMigration = migration("20261207180000_card_offer_recheck.sql");
   for (const expression of [
@@ -326,6 +342,18 @@ async function run() {
 
   const f = await family();
   assert.deepEqual(await status(f), { status: "eligible" });
+  // An identical checkout returns twice, then the caller loses the response and retries.
+  const duplicate = await family();
+  await register(duplicate, "duplicate-session");
+  const deliver = client => record(duplicate, "duplicate-session", "pm_same", client);
+  const saved = { status: "saved", plan: "one", recorded: true };
+  const replay = { ...saved, recorded: false };
+  assert.deepEqual(await contend(() => deliver(db), () => deliver(other)), [saved, replay]);
+  assert.deepEqual(await deliver(other), replay);
+  assert.equal(await read("select count(*)::int as value from report_checkout_acceptance where child_id=$1", [duplicate.child]), 1);
+  assert.equal(await read("select payment_method_id as value from child_card_updates where child_id=$1", [duplicate.child]), "pm_same");
+  console.log("PASS simultaneous checkout deliveries and a lost reply record one acceptance");
+
   await register(f, "tab-one");
   await register(f, "tab-two");
   await db.query("begin");
@@ -364,9 +392,6 @@ async function run() {
     /report_checkout_payment_method_changed/);
 
   // Admission and card updates serialize on the same parent. Test both orders through the real insert trigger and RPC.
-  const observer = await connect();
-  const primaryPid = await pid(db);
-  const otherPid = await pid(other);
   const admitRestart = (generation, paymentMethod, client) => read(
     "select admit_family_plan_start($1,$2,$3,$4,'restart',7999,'') as value",
     [f.card, generation, `restart-${generation}`, paymentMethod], client);
@@ -637,7 +662,7 @@ async function run() {
   await db.query("create database first_book");
   const firstBook = await connect("first_book");
   await installFirstBook(firstBook, migration);
-  await runDatabaseTests({ checkout: db, firstBook, migration });
+  await runDatabaseTests({ checkout: db, firstBook, migration, checkoutRace: { other, contend } });
 }
 
 let cleanupPromise;

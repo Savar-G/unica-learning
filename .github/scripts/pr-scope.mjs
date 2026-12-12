@@ -243,6 +243,17 @@ export function needsStagedBuild(event, files) {
       || /^(package(-lock)?\.json|vercel\.json|next\.config\..+|tsconfig.*\.json|THIRD_PARTY_NOTICES\.md)$/.test(file)));
 }
 
+// Only the classifier step on a main push receives a verified run from GitHub.
+// Keep fresh lint, types, migration checks and tooling tests on the squash commit.
+export function pushScope(scope, eventName, ref, verified) {
+  if (eventName !== "push" || ref !== "refs/heads/main" || !/^[1-9][0-9]*$/.test(verified)) return scope;
+  return {
+    ...fullScope("verified-pr-" + verified), mode: "verified",
+    runEngine: false, runMayaBehaviour: false, runFamilyZones: false,
+    runReportCheckout: false, runVoiceWorker: false, runAssessmentBars: false,
+  };
+}
+
 function main() {
   const eventName = process.env.GITHUB_EVENT_NAME || "pull_request";
   let baseSha = "";
@@ -260,13 +271,13 @@ function main() {
   }
 
   const scope = hostedScope({ eventName, changedFiles });
-  let result = scope;
+  let result = pushScope(scope, eventName, process.env.GITHUB_REF, process.env.VERIFIED_RUN);
   if (scope.runChangedUnit) {
     if (process.argv.includes("--affected-workload-unavailable")) result = fullScope("affected-workload-unavailable");
     else if (process.argv.includes("--measure-affected")) result = measureAffectedScope(scope, baseSha);
   }
   const lines = [
-    `run_staged_build=${needsStagedBuild(eventName, changedFiles)}`,
+    `run_staged_build=${result.mode !== "verified" && needsStagedBuild(eventName, changedFiles)}`,
     `mode=${result.mode}`,
     `reason=${result.reason}`,
     `base_sha=${baseSha}`,
