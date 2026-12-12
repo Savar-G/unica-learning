@@ -262,9 +262,10 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
 }
 
 function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, error, onSubmit, under }: QuestionScreenProps & { form: NumericAnswerForm }) {
-  const { lowestTerms, question } = view.question;
-  const math = arithmeticPrompt(question.prompt, keyForm);
-  const layout = questionPrompt(question.prompt, keyForm);
+  const { lowestTerms, question, presentation } = view.question;
+  const story = presentation === "story";
+  const math = story ? null : arithmeticPrompt(question.prompt, keyForm);
+  const layout = story ? { text: question.prompt, inline: false } : questionPrompt(question.prompt, keyForm);
   const inlineArithmetic = math?.kind === "division-line" || math?.kind === "multiplication-line";
   const groupedMath = math && !inlineArithmetic ? math : null;
   const inline = inlineArithmetic || layout.inline;
@@ -296,7 +297,7 @@ function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, err
     onPick={() => setBoxes((b) => focusBox(b, i))} />;
   const answer = <AnswerBoxes form={form} box={box} />;
   const prompt = math ? <ArithmeticNotation math={math} describedBy={describedBy} /> : (
-    <p className={`pv2-question${triple ? " pv2-system" : ""}${layout.parts ? " pv2-inline-entry pv2-in-place" : ""}`}
+    <p className={`pv2-question${triple ? " pv2-system" : ""}${story ? " pv2-story" : ""}${layout.parts ? " pv2-inline-entry pv2-in-place" : ""}`}
       tabIndex={-1} ref={focusOnShow} aria-describedby={describedBy} data-form={layout.parts ? form : undefined}
       style={layout.parts ? inlinePromptStyle(layout.text.length) : undefined}>
       {layout.parts

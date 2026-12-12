@@ -1,9 +1,9 @@
 // Test rows (UNI-313): the questions of the placement test that a topic of a bank snapshot holds. A test row is either
 // a shape row (a shape and its limits), whose every answer the shape computes twice as every v2 row is checked (the
 // answer, then solveAgain on the rows the page prints), or one question with no shape yet, whose answer two people
-// entered with the same result. Each question has a typed numeric answer in one of four forms: one box, two boxes for a
-// fraction or a quotient and remainder, or three boxes for a mixed number. A question is known by what the child sees: the rows it prints,
-// with no space, so two rows that print the same question give one question. Word problems never give test rows.
+// entered with the same result. A question is known by what the child sees: the rows it prints, with no space, so two
+// rows that print the same question give one question. Workbook word sheets never supply test rows. A standalone
+// entered placement story can use the ordered solution-pair form.
 import { MAX_ANSWER_DIGITS } from "./answer-limits";
 import { answerLine, greatestCommonDivisor, type Answer, type AnswerKind, type Face } from "../contract";
 import { questionRows } from "../checks/printed-answers";
@@ -58,11 +58,16 @@ interface TestRowBase {
   fromSheet?: string;
 }
 export interface ShapeTestRow extends TestRowBase { shape: string; limits: unknown }
-export interface EnteredTestRow extends TestRowBase { prompt: string; entries: TestEntry[] }
+export interface EnteredTestRow extends TestRowBase {
+  prompt: string;
+  entries: TestEntry[];
+  /** Standalone placement prose with explicit x and y, independently checked like other entered rows. */
+  presentation?: "story";
+}
 export type TestRow = ShapeTestRow | EnteredTestRow;
 
 /** One checked test question. `key` is what the child sees, with no space: two questions with one key are one question. */
-export interface CheckedTestQuestion { id: string; prompt: string; key: string; form: TestForm; boxes: string[]; lowestTerms: boolean }
+export interface CheckedTestQuestion { id: string; prompt: string; key: string; form: TestForm; boxes: string[]; lowestTerms: boolean; presentation?: "story" }
 export type CheckedRow = { ok: true; questions: CheckedTestQuestion[] } | { ok: false; problem: string };
 
 const COMMON_FIELDS = ["lowestTerms", "standsFor", "fromSheet"];
@@ -89,7 +94,8 @@ function readEntry(r: FieldReader, place: string, raw: unknown, index: number): 
 function readTestRow(r: FieldReader, place: string, raw: unknown, index: number, shapes: ShapeLibrary): TestRow | null {
   const at = `${place}, test row ${isRecord(raw) && isId(raw.id) ? `"${raw.id}"` : index + 1}`;
   const shaped = isRecord(raw) && Object.hasOwn(raw, "shape");
-  const fields = r.object(at, raw, shaped ? ["id", "shape", "limits", "form"] : ["id", "prompt", "entries", "form"], COMMON_FIELDS);
+  const fields = r.object(at, raw, shaped ? ["id", "shape", "limits", "form"] : ["id", "prompt", "entries", "form"],
+    shaped ? COMMON_FIELDS : [...COMMON_FIELDS, "presentation"]);
   if (!fields) return null;
   const before = r.problems.length;
   const id = r.id(at, fields);
@@ -120,10 +126,14 @@ function readTestRow(r: FieldReader, place: string, raw: unknown, index: number,
     if (r.problems.length > before || !id || !form || !shape) return null;
     return { id, shape: shape.id, limits: fields.limits, form, ...common };
   }
+  const presentation = fields.presentation === "story" ? "story" : undefined;
+  if (Object.hasOwn(fields, "presentation") && (!presentation || form !== "solution_pair" || common.fromSheet !== undefined)) {
+    r.problem(at, 'story presentation requires a standalone entered "solution_pair"');
+  }
   const prompt = r.text(at, fields, "prompt", MAX_PROMPT);
   const entries = r.list(at, fields, "entries").map((entry, i) => readEntry(r, at, entry, i));
   if (r.problems.length > before || !id || !form || prompt === null) return null;
-  return { id, prompt, entries: entries as TestEntry[], form, ...common };
+  return { id, prompt, entries: entries as TestEntry[], form, ...common, ...(presentation && { presentation }) };
 }
 
 /** The test rows of a topic, read for their form only (checkedRow checks their answers), or null after a problem. */
@@ -249,7 +259,10 @@ function checkedEnteredRow(row: EnteredTestRow): CheckedRow {
   if (other) return { ok: false, problem: `${first.by} entered "${shown(first.answer)}" and ${other.by} entered "${shown(other.answer)}", so its answer is not checked` };
   const boxes = boxesOf(first.answer, row.form, row.lowestTerms === true);
   if (typeof boxes === "string") return { ok: false, problem: `its answer is "${shown(first.answer)}", ${boxes}` };
-  return { ok: true, questions: [{ id: `${row.id}-1`, prompt: row.prompt, key: seenKey(row.prompt), form: row.form, boxes, lowestTerms: row.lowestTerms === true }] };
+  return { ok: true, questions: [{
+    id: `${row.id}-1`, prompt: row.prompt, key: seenKey(row.prompt), form: row.form, boxes, lowestTerms: row.lowestTerms === true,
+    ...(row.presentation && { presentation: row.presentation }),
+  }] };
 }
 
 /**
