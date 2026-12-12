@@ -13,6 +13,14 @@ module.exports = async function testStartAlerts({ db, migration }) {
   await db.query(migration(file));
   await db.query("begin");
   try {
+    const { rows } = await db.query(`select role,
+        has_function_privilege(role, 'public.claim_workbook_start_alerts(boolean)', 'execute') as can_claim,
+        has_table_privilege(role, 'workbook_ops.start_alert_state', 'select,insert,update,delete') as can_access
+      from unnest(array['anon','authenticated','service_role']) role`);
+    for (const row of rows) {
+      assert.equal(row.can_claim, row.role === "service_role");
+      assert.equal(row.can_access, false);
+    }
     // Keep other suites' synthetic families outside the eligibility set.
     await db.query("update parents set deletion_requested_at = now()");
     await db.query("insert into bank_levels(id,status) values ('alert-level','live')");
@@ -41,6 +49,12 @@ module.exports = async function testStartAlerts({ db, migration }) {
     await check("recovered", 0);
     await check("unchanged", 0);
     await command("delete from child_bank_state where child_id=$1", child);
+    await command("insert into workbooks(parent_id,child_id,generator,number) values ($1,$2,'v1',1)", parent, child);
+    await check("unchanged", 0);
+    await command("delete from workbooks where child_id=$1", child);
+    await command("insert into card_setups(id,parent_id,child_id,card_saved_at) values ($1,$2,$3,now())", randomUUID(), parent, child);
+    await check("unchanged", 0);
+    await command("delete from card_setups where child_id=$1", child);
     await db.query("update bank_levels set status='draft' where id='alert-level'");
     await check("unchanged", 0);
     await db.query("update bank_levels set status='live' where id='alert-level'");
