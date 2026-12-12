@@ -1,7 +1,8 @@
 import sharp from "sharp";
 import jsQR from "jsqr";
 import { QR_ZOOM_PASSES } from "@/lib/scan-qr-windows";
-import type { Raster } from "@/lib/scan-calibration";
+import { outlinePhotoCodes } from "@/lib/scan-qr-outline";
+import type { Raster } from "@/lib/scan-raster";
 import { SCAN_MARKS, type Box, type PagePrintContract } from "@/lib/workbook-print-contract";
 import { isScanLayout } from "@/lib/workbook-print-layout";
 import { SCAN_LAYOUTS, SCAN_QR_QUIET_MODULES, type ScanLayoutId } from "@/lib/workbook-v2/contract";
@@ -106,7 +107,7 @@ function tokenOf(link: string): string | null {
   let url: URL;
   try { url = new URL(link); } catch { return null; }
   const token = /^\/tutor\/p\/([A-Za-z0-9_-]{16,64})$/.exec(url.pathname)?.[1];
-  return token && url.protocol === "https:" && url.hostname === "unicalearning.com" && !url.search && !url.hash ? token : null;
+  return token && url.origin === "https://unicalearning.com" && !url.username && !url.password && !url.search && !url.hash ? token : null;
 }
 
 /**
@@ -122,6 +123,16 @@ async function pageCode(jpeg: Buffer, size: { width: number; height: number }): 
   const wholeCode = first && codeOf(first, 0, 0, 1);
   if (wholeCode) return wholeCode;
   if (Math.floor(size.width / 2) < 16 || Math.floor(size.height / 2) < 16) return null;
+  const { data: rgb } = await sharp(jpeg).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  for (const found of outlinePhotoCodes({ ...size, channels: 3, data: rgb })) {
+    const token = tokenOf(found.link);
+    if (!token) continue;
+    const [tl, tr, br] = found.corners;
+    const side = Math.hypot(tr.x - tl.x, tr.y - tl.y);
+    if (!(side > 0)) continue;
+    return { token, center: { x: (tl.x + br.x) / 2, y: (tl.y + br.y) / 2 }, side,
+      dir: { x: (tr.x - tl.x) / side, y: (tr.y - tl.y) / side }, modules: found.modules };
+  }
   for (const [zoom, part, windows] of QR_ZOOM_PASSES) for (const [x, y] of windows) {
     const width = Math.floor(size.width * part), height = Math.floor(size.height * part);
     if (width < 16 || height < 16) continue;
