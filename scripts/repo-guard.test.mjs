@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { parseEnv } from "node:util";
+import { readFileSync, cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -522,6 +524,21 @@ test("policy-guard catches heavy parent weights (explicit, shorthand, and var fa
   }
 });
 
+test("wizard saves apostrophes intact for Node dotenv readers", () => {
+  const root = makeTempRepo({});
+  try {
+    const template = readFileSync(new URL("../.agents/skills/wizard/template.sh", import.meta.url), "utf8");
+    const writer = template.match(/^write_env\(\) \{[^]*?^\}/m)[0];
+    const file = join(root, ".env");
+    execFileSync("bash", ["-eu", "-c", `${writer}\nGREEN= RESET=\nwrite_env KEY "foo'bar"`], {
+      env: { ...process.env, ENV_FILE: file },
+    });
+    assert.equal(parseEnv(readFileSync(file, "utf8")).KEY, "foo'bar");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("the pinned Matt Pocock pack requires explicit invocation for every skill", () => {
   const root = makeTempRepo(CLEAN_FILES);
   try {
@@ -530,6 +547,11 @@ test("the pinned Matt Pocock pack requires explicit invocation for every skill",
     }
     const violations = () => checkRepo(root, {}).violations.filter(v => v.rule === "no-third-party-skills");
     assert.deepEqual(violations(), []);
+    const build = join(root, ".agents/skills/tdd/build");
+    mkdirSync(build);
+    writeFileSync(join(build, "extra.sh"), "exit 0");
+    assert.ok(violations().length > 0);
+    rmSync(build, { recursive: true });
     writeFileSync(join(root, ".agents/skills/tdd/SKILL.md"), "# Replacement\n");
     assert.ok(violations().length > 0);
     cpSync(new URL("../.agents/skills/tdd/SKILL.md", import.meta.url), join(root, ".agents/skills/tdd/SKILL.md"));

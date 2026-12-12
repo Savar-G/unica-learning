@@ -3,7 +3,7 @@
  * Invoked by scripts/repo-guard.mjs and tested in scripts/repo-guard.test.mjs.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import ts from "typescript";
 
@@ -345,10 +345,17 @@ function checkNoThirdPartySkills(rootDir) {
     if (createHash("sha256").update(lock).digest("hex") === "fa5bcac8c689d66367da033f502612f2bfd2dda178638b8bff27f084988bce92") {
       const content = createHash("sha256");
       for (const name of Object.keys(JSON.parse(lock).skills)) {
-        for (const file of walkByExt(rootDir, `.agents/skills/${name}`, /.*/).sort()) {
-          content.update(file).update("\0").update(readFileSync(join(rootDir, file), "utf8").replaceAll("\r\n", "\n")).update("\0");
-        }
         const dir = join(rootDir, ".agents/skills", name);
+        if (existsSync(dir) && lstatSync(dir).isDirectory()) {
+          for (const path of readdirSync(dir, { recursive: true }).map(toPosix).sort()) {
+            const file = join(dir, path);
+            const stat = lstatSync(file);
+            if (stat.isDirectory()) continue;
+            content.update(`.agents/skills/${name}/${path}\0`);
+            if (stat.isFile()) content.update(readFileSync(file, "utf8").replaceAll("\r\n", "\n"));
+            content.update("\0");
+          }
+        }
         const config = join(dir, "agents/openai.yaml");
         if (existsSync(join(dir, "SKILL.md")) && existsSync(config) &&
             /^policy:\r?\n  allow_implicit_invocation: false$/m.test(readFileSync(config, "utf8"))) {
@@ -361,7 +368,7 @@ function checkNoThirdPartySkills(rootDir) {
           });
         }
       }
-      if (content.digest("hex") !== "54102311dbfe308ced2fbfb0aba60a983a65e44fc23cc2c8a9c4457195ba80a3") {
+      if (content.digest("hex") !== "9f29f49b38bcc590239968d3645e46b7c0094c7381e3b3b4b9e21534548af98b") {
         violations.push({
           rule: "no-third-party-skills",
           file: ".agents/skills",
