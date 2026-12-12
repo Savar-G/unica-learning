@@ -26,5 +26,19 @@
 .sr-body { white-space: pre-wrap; }
 .sr-resolve { display: inline-flex; gap: var(--s2); align-items: center; margin-top: var(--s1); }
 .sr-list-tabs { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s4); }
+/* The edit form (UNI-269): each side's rows with their limits as fields, then the defined questions. */
+.se-side { display: grid; gap: var(--s2); margin: 0; padding: var(--s3); border: 1px solid var(--line); border-radius: 6px; background: #fff; min-width: 0; }
+.se-side legend { padding: 0 var(--s1); font-weight: 600; }
+.se-side input, .se-range input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; min-width: 0; }
+.se-row { display: grid; gap: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--line); }
+.se-row-head, .se-solved { margin: 0; font-size: 14px; }
+.se-hint { color: var(--ink-2); font-size: 12.5px; font-weight: 400; }
+.se-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s2); }
+.se-field { display: grid; gap: 2px; align-content: start; }
+.se-field.is-wide { grid-column: 1 / -1; }
+.se-range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--s1); font-size: 12.5px; color: var(--ink-2); }
+.se-range:not(:has(> :nth-child(4))) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.se-mono { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+.se-example { padding: var(--s2); border-radius: 6px; background: var(--soft); }
 @media (max-width: 1100px) { .sr-seeds { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 800px) { .sr-side { grid-template-columns: minmax(0, 1fr); } }

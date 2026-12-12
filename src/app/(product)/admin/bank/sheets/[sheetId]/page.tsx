@@ -29,7 +29,7 @@ export default async function SheetReviewPage({ params }: PageProps<"/admin/bank
   return (
     <AdminFrame email={admin.email} title={title} lead={lead} wide actions={loaded?.status === "ok" ? <StateChip state={loaded.view.state} /> : undefined}>
       {loaded?.status === "ok"
-        ? <SheetReview view={loaded.view} seeds={loaded.seeds} drawn={loaded.drawn} />
+        ? <SheetReview view={loaded.view} edit={loaded.edit} seeds={loaded.seeds} drawn={loaded.drawn} />
         : <p className="adm-empty" role="status">The bank could not be loaded right now. Reload the page in a minute.</p>}
     </AdminFrame>
   );

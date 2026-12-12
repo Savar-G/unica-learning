@@ -1,13 +1,15 @@
 // The sheet review page's body (UNI-268): both pages of each of the 3 seeds side by side, as a book prints them; the
-// decision on the revision shown, with its history; and the comments of every revision. The writes are the client
+// decision on the revision shown, with its history; the comments of every revision; and the edit form (UNI-269). The writes are the client
 // controls of admin-sheet-review-controls.tsx.
 import Image from "next/image";
 import { Chip, type Tone } from "@/components/admin";
+import { SheetEditForm } from "@/components/admin-sheet-edit";
 import { CommentForm, DecisionForm, ResolveButton } from "@/components/admin-sheet-review-controls";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { DECISION_TEXT } from "@/lib/workbook-v2-review/decision-text";
 import { allPagesShown, type DrawnReview } from "@/lib/workbook-v2-review/render-cache";
 import { REVIEW_SEEDS, type SeedPlan } from "@/lib/workbook-v2-review/render-plan";
+import type { SheetEditView } from "@/lib/workbook-v2-review/sheet-edit";
 import type { SheetReviewView, SheetState } from "@/lib/workbook-v2-review/view";
 import "./admin-sheet-review.css";
 
@@ -111,7 +113,7 @@ function Comments({ view, faceIds }: { view: SheetReviewView; faceIds: readonly 
   );
 }
 
-export function SheetReview({ view, seeds, drawn }: { view: SheetReviewView; seeds: readonly SeedPlan[]; drawn: DrawnReview }) {
+export function SheetReview({ view, edit, seeds, drawn }: { view: SheetReviewView; edit: SheetEditView | null; seeds: readonly SeedPlan[]; drawn: DrawnReview }) {
   return (
     <div className="sr-review">
       <Pages seeds={seeds} drawn={drawn} firstPage={view.header.firstPage} />
@@ -119,6 +121,7 @@ export function SheetReview({ view, seeds, drawn }: { view: SheetReviewView; see
         <Decision view={view} drawn={drawn} />
         <Comments view={view} faceIds={[...new Set(drawn.pages.flatMap((p) => p.faceId ? [p.faceId] : []))]} />
       </div>
+      {edit ? <SheetEditForm view={edit} /> : null}
     </div>
   );
 }
