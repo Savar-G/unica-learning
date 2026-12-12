@@ -13,6 +13,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Work in a worktree on `site/<topic>` from `origin/main`; never merge to `main` unless the user asks.
 - UI and copy changes: follow `DESIGN.md` and `docs/facts.md`.
 - Local worktrees: cap concurrent local worktree subagents at 3-4, and never run parallel `npm ci` across worktrees (reuse a lockfile-matching `node_modules` via `node scripts/worktree-deps.mjs`).
+- For synthetic tests and agent scripts with external side effects, stage inputs and use `npm run sandbox -- <command>` (Docker, loopback only). See README.md for limits.
 - Verify with `npm run check:fast` and `npm run test:changed` (inner loop), then `npm test && npm run check:guard && npx eslint src && npm run typecheck && npm run build` before pushing.
 - Code reviews: cap pre-PR reviews at 2 rounds (1 full review + 1 blocker-only verify); merge on zero P0/P1 blockers (`MERGE_SAFE` / `MIGRATION_SAFE`) rather than chasing numeric scores.
 - PR review bots: use Greptile only. It reviews new PRs automatically; to re-review a new head, comment `@greptileai review`. Never post `@coderabbitai` comments or wait on CodeRabbit, and don't count CodeRabbit output as a review gate (`.coderabbit.yaml` turns off its automatic reviews).

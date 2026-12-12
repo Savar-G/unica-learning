@@ -166,6 +166,8 @@ test("the required test job shell fails when engine is required and does not suc
   const baseEnv = {
     PATH: process.env.PATH,
     SCOPE_RESULT: "success",
+    RUN_BUILD: "false",
+    BUILD_RESULT: "skipped",
     MODE: "affected",
     REASON: "scoped-pr",
     RUN_PR_UNIT: "true",
@@ -192,6 +194,11 @@ test("the required test job shell fails when engine is required and does not suc
     encoding: "utf8",
   });
 
+  assert.equal(runGate({ RUN_BUILD: "true", BUILD_RESULT: "success" }).status, 0);
+  for (const bad of ["skipped", "failure", "cancelled"]) {
+    assert.notEqual(runGate({ RUN_BUILD: "true", BUILD_RESULT: bad }).status, 0);
+  }
+  assert.notEqual(runGate({ RUN_BUILD: "", BUILD_RESULT: "skipped" }).status, 0);
   // Required engine job: only success passes; failure, cancelled, skipped all fail.
   assert.equal(runGate({ RUN_ENGINE: "true", ENGINE_RESULT: "success" }).status, 0);
   for (const bad of ["failure", "cancelled", "skipped"]) {
@@ -431,6 +438,7 @@ test("CI job timeout-minutes ceilings never increase without an explicit budget 
     "family-zones": 8,
     "report-checkout": 5,
     "lint-and-types": 8,
+    "staged-build": 12,
     "voice-worker": 8,
     "assessment-bars": 8,
     test: 3,

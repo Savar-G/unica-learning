@@ -40,6 +40,7 @@ jobs:
       run_changed_unit: ${{ steps.classify.outputs.run_changed_unit }}
       extra_tests: ${{ steps.classify.outputs.extra_tests }}
       run_engine: ${{ steps.classify.outputs.run_engine }}
+      run_staged_build: ${{ steps.classify.outputs.run_staged_build }}
       run_lint_and_types: ${{ steps.classify.outputs.run_lint_and_types }}
       run_maya_behaviour: ${{ steps.classify.outputs.run_maya_behaviour }}
       run_family_zones: ${{ steps.classify.outputs.run_family_zones }}
@@ -385,7 +386,7 @@ jobs:
         timeout-minutes: 4
         with:
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 2
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
@@ -394,6 +395,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
       - name: Architectural guardrails
+        env:
+          MIGRATION_BASE: HEAD^1
         run: npm run check:guard
         timeout-minutes: 1
       - name: Fast lint (Oxlint)
@@ -479,15 +482,30 @@ jobs:
         run: npm run assessment:bars
         timeout-minutes: 4
 
+  staged-build:
+    name: Isolated production build
+    needs: [scope]
+    if: needs.scope.outputs.run_staged_build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Compare two clean staged builds without external access
+        run: bash scripts/synthetic.sh --verify-build
+
   # The required check. Keep this name exactly `test`: Vercel's Deployment Check and branch rules use it.
   test:
-    needs: [scope, unit, pr-unit, engine, scan-binding-scale, maya-behaviour, family-zones, report-checkout, lint-and-types, voice-worker, assessment-bars]
+    needs: [scope, staged-build, unit, pr-unit, engine, scan-binding-scale, maya-behaviour, family-zones, report-checkout, lint-and-types, voice-worker, assessment-bars]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - name: Required CI jobs passed
         env:
+          RUN_BUILD: ${{ needs.scope.outputs.run_staged_build }}
+          BUILD_RESULT: ${{ needs.staged-build.result }}
           SCOPE_RESULT: ${{ needs.scope.result }}
           MODE: ${{ needs.scope.outputs.mode }}
           REASON: ${{ needs.scope.outputs.reason }}
@@ -542,6 +560,7 @@ jobs:
           }
           # In full mode every job must succeed and in skip mode none may run, whatever the flags say.
           flag() { case "$MODE" in full) echo true ;; skip) echo false ;; *) echo "$1" ;; esac; }
+          check_job "staged-build" "$RUN_BUILD" "$BUILD_RESULT"
           check_job "unit" "$([ "$MODE" = "full" ] && echo true || echo false)" "$UNIT_RESULT"
           check_job "scan-binding-scale" "$([ "$MODE" = "full" ] && echo true || echo false)" "$SCAN_BINDING_RESULT"
           check_job "pr-unit" "$([ "$MODE" = "affected" ] && echo "$RUN_PR_UNIT" || echo false)" "$PR_UNIT_RESULT"

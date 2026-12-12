@@ -219,6 +219,14 @@ export function classifyScope({ eventName, changedFiles }) {
   };
 }
 
+// Build production inputs. Pure tests and docs can stay on the fast path.
+export function needsStagedBuild(event, files) {
+  return event !== "pull_request" || !files.length || files.some(file =>
+    !/\.test\.[cm]?[jt]sx?$/.test(file) &&
+    (/^(src|worker|public|data|scripts|\.github)\//.test(file) || curriculumData.test(file)
+      || /^(package(-lock)?\.json|vercel\.json|next\.config\..+|tsconfig.*\.json|THIRD_PARTY_NOTICES\.md)$/.test(file)));
+}
+
 function main() {
   const eventName = process.env.GITHUB_EVENT_NAME || "pull_request";
   let baseSha = "";
@@ -242,6 +250,7 @@ function main() {
     else if (process.argv.includes("--measure-affected")) result = measureAffectedScope(scope, baseSha);
   }
   const lines = [
+    `run_staged_build=${needsStagedBuild(eventName, changedFiles)}`,
     `mode=${result.mode}`,
     `reason=${result.reason}`,
     `base_sha=${baseSha}`,
