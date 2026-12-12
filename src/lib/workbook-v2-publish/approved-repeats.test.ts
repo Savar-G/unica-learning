@@ -21,7 +21,7 @@ import { CHILD, PARENT, SECOND_CHILD, deps, memory } from "./publish.fixtures";
 
 vi.mock("server-only", () => ({}));
 
-function fixture(kind: "space" | "listed" | "ordered" = "space", reversed = false) {
+function fixture(kind: "space" | "listed" | "ordered" | "required-listed" = "space", reversed = false) {
   const listed = kind !== "space";
   const perSide = kind === "ordered" ? 2 : 1;
   const keys = { approvalId: "repeat-approval", childId: SECOND_CHILD, requestKey: "repeat-fixture" };
@@ -31,13 +31,15 @@ function fixture(kind: "space" | "listed" | "ordered" = "space", reversed = fals
     carryIntoThousands: { min: 0, max: 0 }, product: { min: 20, max: 196 }, zeroInProduct: "allowed", wholeTens: "allowed",
   };
   const facts = { tables: [2, 3], second: { min: 1, max: 9 }, result: { min: 0, max: 100 }, order: kind === "ordered" ? "up" : "mixed" };
-  const side = (id: string) => ({ instruction: "Multiply.", template: listed ? "facts-2x10" : "columns-2x4",
-    rows: [{ id, shape: listed ? "fact.mul" : "mul.column", items: perSide, limits: listed ? facts : limits }] });
+  const side = (id: string, sheetId: string) => ({ instruction: "Multiply.", template: listed ? "facts-2x10" : "columns-2x4",
+    rows: [{ id, shape: listed ? "fact.mul" : "mul.column", items: perSide, limits: kind === "required-listed" && sheetId === "second"
+      ? { ...facts, tables: id === "front" ? [2] : [3], second: { min: 2, max: id === "front" ? 2 : 3 } }
+      : listed ? facts : limits }] });
   const sheetIds = ["first", "second"];
   const snapshot = {
     format: 1, id: "repeat-source", level: { id: "test-level", name: "5" },
     topics: [{ id: "multiply", code: "5-1", title: "Multiplying", sheets: sheetIds }],
-    sheets: sheetIds.map((id, i) => ({ id, firstPage: 2 * i + 1, front: side("front"), back: side("back") })),
+    sheets: sheetIds.map((id, i) => ({ id, firstPage: 2 * i + 1, front: side("front", id), back: side("back", id) })),
   };
   const items = snapshotItems(snapshot);
   const release = { id: "repeat-release", name: snapshot.id, contentHash: hashOf(snapshot), version: 1, manifestHash: manifestHash(items) };
@@ -105,6 +107,33 @@ describe("exact earlier-sheet repeat grants", () => {
     const accepted = memory();
     approval.repeatApproval = grant;
     await expect(publishApprovedV2Book(deps(accepted.store, accepted.files), source, keys)).resolves.toMatchObject({ status: "published" });
+  });
+
+  it("refuses ungranted B when only a required A has a grant", async () => {
+    // The first sheet prints A=2×2 and B=3×2. The second front must print A.
+    // Its back could print B or unseen C=3×3, so B still needs its own grant.
+    const { source, keys, approval, grant } = fixture("required-listed");
+    const [requiredA, avoidableB] = grant.occurrences;
+    const publish = (occurrences: typeof grant.occurrences) => {
+      approval.repeatApproval = {
+        digest: repeatApprovalDigest(keys.approvalId, approval.approvedBy, approval.exact!.digest, occurrences), occurrences,
+      };
+      const world = memory();
+      return { result: publishApprovedV2Book(deps(world.store, world.files), source, keys), store: world.store };
+    };
+    const ungranted = publish([requiredA]);
+    await expect(ungranted.result).resolves.toMatchObject({
+      status: "invalid", problems: expect.arrayContaining([expect.stringContaining("better complete question assignment")]),
+    });
+    expect(ungranted.store.tables.allocations).toHaveLength(0);
+
+    const redundant = publish([requiredA, avoidableB]);
+    await expect(redundant.result).resolves.toMatchObject({
+      status: "invalid", problems: expect.arrayContaining([expect.stringContaining("grants do not match the ordered occurrences")]),
+    });
+    expect(redundant.store.tables.allocations).toHaveLength(0);
+
+    await expect(publish([avoidableB]).result).resolves.toMatchObject({ status: "published" });
   });
 
   it("still refuses pins that are not a legal ordered run", async () => {
