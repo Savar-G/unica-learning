@@ -124,7 +124,7 @@ describe("at-grade report view", () => {
     });
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
     expect(html).toContain(">Math placement</h3>");
-    expect(html).toContain(">Passed Level 8.</p>");
+    expect(html).toContain(">Passed Level\u00a08.</p>");
     expect(html).not.toContain(">Clear<");
     expect(html.replaceAll("&#x27;", "'")).toContain(
       "Sam passed the highest level checked in this test. Higher levels are coming soon.",

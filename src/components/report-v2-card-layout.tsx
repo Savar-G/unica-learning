@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import type { Finding, ReportQuestion } from "@/lib/assessment-v2-report/findings";
+import { keepLevelNumber } from "@/lib/assessment-v2-report/headline";
 import { fillWording } from "@/lib/report-wording";
 import { BRAND } from "@/lib/site";
 import { ReportRoad } from "./report-v2-road";
@@ -144,7 +145,7 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
       <div className="report-v2-placement-halves" data-goal={!!placement.goal}>
         <div className="report-v2-placement-start">
           <h3 className="report-v2-placement-label">{placement.label}</h3>
-          <p className="report-v2-value">{placement.level}</p>
+          <p className="report-v2-value">{placement.level && keepLevelNumber(placement.level)}</p>
           {placement.subline && <p className="report-v2-placement-subline">{placement.subline}</p>}
           {placement.schoolLine && <p className="report-v2-comparison">{placement.schoolLine}</p>}
           {placement.clearLine && <p className="report-v2-comparison">{placement.clearLine}</p>}

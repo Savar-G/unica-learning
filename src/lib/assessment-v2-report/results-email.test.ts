@@ -106,7 +106,8 @@ describe("Assessment v2 results email", () => {
       "Passed Level 12.", "Sam passed the highest level checked in this test.", `Book a call: ${links.call}`, `See Sam's report: ${links.report}`,
     ]);
     expect(result.text.includes(`Continue in Sam's dashboard: ${links.dashboard}`)).toBe(enrolment === "v2-book");
-    expect(result.html).toContain("Passed Level 12.");
+    expect(result.html).toContain(">Passed Level\u00a012.</p>");
+    expect(result.html).not.toContain("&amp;nbsp;");
     expect(result.html).toContain("Sam passed the highest level checked in this test.");
     expect(result.text).not.toMatch(/Strong at|Workbook 1|Retake the test|\bClear\b/);
   });
