@@ -236,8 +236,12 @@ describe("Start and Rules", () => {
     expect(button(/I understand/).disabled).toBe(false);
   });
 
-  it.each([7, 8, 9, 10, 11, 12])("shows the Grade %i waitlist before asking for a name or creating an attempt", async (grade) => {
-    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper: 6 } });
+  it.each([
+    { upper: 6, grade: 7 }, { upper: 6, grade: 8 }, { upper: 6, grade: 9 },
+    { upper: 6, grade: 10 }, { upper: 6, grade: 11 }, { upper: 6, grade: 12 },
+    { upper: 8, grade: 9 }, { upper: 8, grade: 12 },
+  ])("shows the Grade $grade waitlist with the 3–$upper range before asking for a name or creating an attempt", async ({ upper, grade }) => {
+    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper } });
     await click(String(grade));
     await click(/^Continue/);
     expect(host.querySelector("h1")?.textContent).toBe(`The assessment for Grade ${grade} isn't open yet. Join the waitlist and we'll let you know when it opens.`);
@@ -246,10 +250,12 @@ describe("Start and Rules", () => {
     expect(calls).toEqual([]);
   });
 
-  it("opens Grade 8 through the existing rules screen once the range expands", async () => {
-    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper: 8 } });
+  it.each([
+    { upper: 6, grade: 6 }, { upper: 8, grade: 6 }, { upper: 8, grade: 7 }, { upper: 8, grade: 8 },
+  ])("opens Grade $grade through the existing rules screen with the 3–$upper range", async ({ upper, grade }) => {
+    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper } });
     await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Sam");
-    await click("8");
+    await click(String(grade));
     await click(/^Continue/);
     expect(button(/I understand/).textContent).toBe("I understand. Start the warm-up →");
     expect(host.querySelector('input[type="email"]')).toBeNull();

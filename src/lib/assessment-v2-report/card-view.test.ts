@@ -283,6 +283,49 @@ describe("at-grade report view", () => {
     expect(full).toMatch(/Later in Grade 6.*Order of operations.*0 of 1 right/);
   });
 
+  it.each([7, 8])("reconciles a Grade %i quick check, lone strength and one-question miss with Full results", (grade) => {
+    const input = testData();
+    const level = String(grade);
+    const lower = String(grade - 1);
+    const start = { code: `${level}-5`, title: "Test starting topic", levelId: level, levelName: level, index: 5, total: 20 };
+    const answers = [
+      { levelId: lower, topicId: `${lower}-1`, title: "Test lone strength", right: true, wrote: "4" },
+      { levelId: level, topicId: `${level}-1`, title: "Test first checked topic", right: true, wrote: "4" },
+      { levelId: level, topicId: `${level}-2`, title: "Test second checked topic", right: true, wrote: "4" },
+      { levelId: level, topicId: start.code, title: start.title, right: false, wrote: "3" },
+    ];
+    input.schoolGrade = `Grade ${grade}`;
+    input.planning.workbook1 = { ...start, stillStarts: false, foundationGrade: null };
+    input.attempt = {
+      grade, liveLevels: { lower: 3, upper: 8 },
+      levels: [lower, level].map((name) => ({ levelId: name, levelName: name })),
+      topicTitles: Object.fromEntries(answers.map(({ topicId, title }) => [topicId, title])),
+      result: {
+        ...input.attempt.result, start: { levelId: level, topicId: start.code }, workingLevel: level, gapTopics: [],
+        topicStates: answers.map(({ levelId, topicId, right }) => ({
+          levelId, topicId, state: right ? "passed-test-questions" : "not-passed", verdict: right, answers: [right],
+        })),
+      },
+    };
+    const questions = answers.map(({ wrote, right }, offset) => ({
+      id: String(offset + 1), prompt: `Question ${offset + 1}: 2 + 2`, wrote, answer: "4", right, note: null,
+    }));
+    input.questions = new Map(answers.map(({ topicId }, index) => [topicId, [questions[index]]]));
+    const view = reportCardView(input);
+    expect(view?.found.work).toMatchObject([{ id: start.code, right: 0, asked: 1, questions: [questions[3]] }]);
+    expect(view?.full.groups.flatMap(({ rows }) => rows.flatMap((row) => row.questions))).toEqual(questions);
+
+    const html = renderCard(input);
+    const strengths = html.split('class="report-v2-strong"')[1].split("</ul>")[0];
+    expect(strengths).toContain(`Grade ${grade} quick check`);
+    expect(strengths).toContain("2 of 2 right");
+    expect(strengths).toContain("Test lone strength");
+    expect(strengths).not.toContain("Test first checked topic");
+    expect(strengths).not.toContain("Test second checked topic");
+    const full = html.split('data-report-section="full"')[1];
+    for (const { prompt } of questions) expect(full).toContain(prompt);
+  });
+
   it("splits a Grade 11 start and the measured Grade 12 work into honest road stretches and later-result groups", () => {
     const input = testData();
     const start = { code: "11-18", title: "Trigonometric functions", levelId: "eleven", levelName: "11", index: 18, total: 20 };

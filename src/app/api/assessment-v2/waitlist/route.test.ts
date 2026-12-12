@@ -38,11 +38,18 @@ it.each([{ grade: 13, email }, { grade: "7", email }, { grade: 7, email: "not an
   },
 );
 
-it("does not accept a waitlist join for a grade that is now open", async () => {
+it.each([7, 8])("returns 409 for a Grade %i waitlist join when that grade opens", async (grade) => {
   vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-8");
-  expect((await join({ grade: 8, email })).status).toBe(409);
-  expect((await join({ grade: 9, email })).status).toBe(200);
-  expect(rpc).toHaveBeenCalledExactlyOnceWith("join_assessment_waitlist", { p_email: email, p_grade: 9 });
+  const refused = await join({ grade, email });
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toEqual({ ok: false });
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+it.each([9, 12])("still accepts Grade %i on the waitlist when Grades 7 and 8 open", async (grade) => {
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-8");
+  expect((await join({ grade, email })).status).toBe(200);
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("join_assessment_waitlist", { p_email: email, p_grade: grade });
 });
 
 it("returns a limit response without echoing the email", async () => {
