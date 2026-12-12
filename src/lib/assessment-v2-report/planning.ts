@@ -3,6 +3,7 @@ import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
 import { ladderPosition, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { reportGradeLabel, reportPath, type ReportPath } from "./path";
+import { reportTopicLabel } from "./topic-labels";
 import { planWorkbook1, type ReportStart, type ReportTopic, type Workbook1Plan } from "./workbook-plan";
 
 export interface CommittedStart {
@@ -182,9 +183,12 @@ export async function buildReportPlanning(
   }
 
   // Without a matching saved plan or live topic, leave the committed start unnamed.
-  const start = plan?.start ?? (committed ? committedTopic : fallback);
+  const selectedStart = plan?.start ?? (committed ? committedTopic : fallback);
+  const start = selectedStart && { ...selectedStart, title: reportTopicLabel(selectedStart.code, selectedStart.title) };
   if (attemptStart && result.status !== "clear" && enrolment === "none" && !start) store.report("report_text_missing");
-  const topicsByLevel = new Map(levels.map(({ levelName, topics }) => [levelName, topics.map(({ code, title }) => ({ code, title }))]));
+  const topicsByLevel = new Map(levels.map(({ levelName, topics }) => [
+    levelName, topics.map(({ code, title }) => ({ code, title: reportTopicLabel(code, title) })),
+  ]));
   const stillStarts = committed !== null && !committed.fromAttempt;
   const path = reportPath({
     schoolGrade, workingLevelName, start, topicsByLevel,
