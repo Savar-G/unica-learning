@@ -3,19 +3,32 @@ import type { Point } from "@/lib/workbook-print-contract";
 type PrintSample = Point & { grey: number };
 
 /** Normalized correlation of fixed print samples at each translation in native photo pixels. */
-export function snapPrint(groups: readonly (readonly PrintSample[])[], photo: Uint8Array, width: number, limit: number): { offset: Point; atLimit: boolean } | null {
+export function snapPrint(groups: readonly (readonly PrintSample[])[], photo: Uint8Array, width: number, limit: number, subpixel = false): { offset: Point; atLimit: boolean } | null {
   const scores = groups.map((samples) => printScore(samples, photo, width));
   if (scores.some((score) => !score)) return null;
+  const scoreAt = (x: number, y: number) => Math.min(...scores.map((read) => read?.(x, y) ?? -1));
   let score = -1, offset = { x: 0, y: 0 };
   const guard = limit + 1;
   for (let y = -guard; y <= guard; y++) for (let x = -guard; x <= guard; x++) {
-    const r = Math.min(...scores.map((read) => read?.(x, y) ?? -1));
+    const r = scoreAt(x, y);
     if (r > score + 0.001 || (Math.abs(r - score) <= 0.001 && Math.hypot(x, y) < Math.hypot(offset.x, offset.y))) {
       score = r;
       offset = { x, y };
     }
   }
-  return score >= 0.45 ? { offset, atLimit: Math.max(Math.abs(offset.x), Math.abs(offset.y)) > limit } : null;
+  if (score < 0.45) return null;
+  const atLimit = Math.max(Math.abs(offset.x), Math.abs(offset.y)) > limit;
+  if (subpixel && !atLimit) {
+    const { x, y } = offset;
+    const refine = (low: number, high: number) => {
+      const curve = low + high - 2 * score;
+      return curve < -0.001 ? Math.max(-0.5, Math.min(0.5, (low - high) / (2 * curve))) : 0;
+    };
+    const within = (v: number) => Math.max(-limit, Math.min(limit, v));
+    offset = { x: within(x + refine(scoreAt(x - 1, y), scoreAt(x + 1, y))),
+      y: within(y + refine(scoreAt(x, y - 1), scoreAt(x, y + 1))) };
+  }
+  return { offset, atLimit };
 }
 
 function printScore(samples: readonly PrintSample[], photo: Uint8Array, width: number) {

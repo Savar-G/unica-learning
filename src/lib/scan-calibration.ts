@@ -15,14 +15,15 @@
 // and its print; neither loosens any of the above (calibratePhoto).
 //
 // Pure TypeScript: no Next.js, React, network, database or clock. The caller decodes and encodes images.
-import jsQR from "jsqr";
 import { anchoredFit } from "@/lib/scan-anchors";
 import { agreeing, smoothField, type Anchor } from "@/lib/scan-mesh-field";
-import { paperEdges } from "@/lib/scan-paper-edges";
+import { paperChroma, paperEdges, paperEdgeOutlines } from "@/lib/scan-paper-edges";
 import { noteScanCode, noteScanMarks, type AnswerPlacement, type CalibrationRefusal, type PageFitDetails, type ScanCalibrationDetails } from "@/lib/scan-calibration-details";
 import { snapPrint } from "@/lib/scan-answer-snap";
 import type { QuestionPackage } from "@/lib/question-package";
 import { cropRegions } from "@/lib/scan-crop-regions";
+import { outlinePhotoCodes, readQr, type FoundQr } from "@/lib/scan-qr-outline";
+import { applyTransform, perspectiveTransform, toGrey, warpBox, type Raster, type SheetShape, type Transform } from "@/lib/scan-raster";
 import { QR_ZOOM_PASSES } from "@/lib/scan-qr-windows";
 import { isScanLayout, scanLayoutPixels } from "@/lib/workbook-print-layout";
 import {
@@ -35,20 +36,11 @@ import {
   type ScanMark,
 } from "@/lib/workbook-print-contract";
 
+export { applyTransform, perspectiveTransform, warpBox, type Raster, type SheetShape, type Transform } from "@/lib/scan-raster";
+
 // Version 2 includes mesh placement and cut-off answers. Version 1 readers must refuse new results because they ignore
 // the cut-off list and could mark the straightened page's white border as a definite blank during a rolling deploy.
 export const CALIBRATION_VERSION = 2;
-
-/** Interleaved 8-bit pixels: 1 channel (grey) or 3 (RGB). Row 0 is the top. */
-export interface Raster {
-  width: number;
-  height: number;
-  channels: 1 | 3;
-  data: Uint8Array;
-}
-
-/** A 3 by 3 projective map, row by row, with the last value 1: page image pixels to photo pixels. */
-export type Transform = [number, number, number, number, number, number, number, number, number];
 
 export interface Calibration {
   version: number;
@@ -109,8 +101,6 @@ export function meshAt(mesh: Mesh, x: number, y: number): Point {
   return { x: x + lerp(mesh.dx), y: y + lerp(mesh.dy) };
 }
 
-/** Where a calibration's sheet puts a page point before its map: its mesh, an older calibration's bend, or flat. */
-export type SheetShape = (x: number, y: number) => Point;
 export function sheetShape(c: { bend?: Bend; mesh?: Mesh }, page: { width: number; height: number }): SheetShape | undefined {
   if (c.mesh) { const mesh = c.mesh; return (x, y) => meshAt(mesh, x, y); }
   if (c.bend) { const bend = c.bend; return (x, y) => bendAt(bend, page, x, y); }
@@ -131,35 +121,6 @@ export type CalibrationResult =
   | { status: "unavailable"; reason: "no-contract" | "other-revision" };
 
 // ---------- Geometry ----------
-
-/** The projective map that sends each `from` point to its `to` point, or null for a degenerate set of points. */
-export function perspectiveTransform(from: readonly Point[], to: readonly Point[]): Transform | null {
-  if (from.length !== 4 || to.length !== 4) return null;
-  const a: number[][] = [];
-  for (let i = 0; i < 4; i++) {
-    const { x, y } = from[i], { x: u, y: v } = to[i];
-    a.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u]);
-    a.push([0, 0, 0, x, y, 1, -v * x, -v * y, v]);
-  }
-  for (let col = 0; col < 8; col++) {
-    let pivot = col;
-    for (let r = col + 1; r < 8; r++) if (Math.abs(a[r][col]) > Math.abs(a[pivot][col])) pivot = r;
-    if (Math.abs(a[pivot][col]) < 1e-9) return null;
-    [a[col], a[pivot]] = [a[pivot], a[col]];
-    for (let r = 0; r < 8; r++) {
-      if (r === col) continue;
-      const f = a[r][col] / a[col][col];
-      if (f !== 0) for (let c = col; c < 9; c++) a[r][c] -= f * a[col][c];
-    }
-  }
-  const h = a.map((row, i) => row[8] / row[i]);
-  return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
-}
-
-export function applyTransform(t: Transform, p: Point): Point {
-  const w = t[6] * p.x + t[7] * p.y + t[8];
-  return { x: (t[0] * p.x + t[1] * p.y + t[2]) / w, y: (t[3] * p.x + t[4] * p.y + t[5]) / w };
-}
 
 /**
  * The projective map that sends `from` closest to `to` in least squares, over four or more points with weights: points
@@ -241,13 +202,6 @@ const unit = (a: Point, b: Point): Point => { const d = distance(a, b) || 1; ret
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
 
 // ---------- Finding ink ----------
-
-function toGrey(r: Raster): Uint8Array {
-  if (r.channels === 1) return r.data;
-  const out = new Uint8Array(r.width * r.height);
-  for (let i = 0, j = 0; i < out.length; i++, j += 3) out[i] = (77 * r.data[j] + 150 * r.data[j + 1] + 29 * r.data[j + 2]) >> 8;
-  return out;
-}
 
 /** How far below its surroundings a pixel must be to count as ink. Local, so shade across a page does not matter. */
 const INK_RATIO = 0.72;
@@ -582,7 +536,7 @@ function boxMean(sums: Uint32Array, w: number, h: number, x0f: number, y0f: numb
  * The grids the comparison reads, at half the page image's pixels: the printed grey (`a`) and the photo's grey through the
  * map (`b`), both brought to the sharpness of the coarser image. `shape`: where a bent sheet puts each page point first.
  */
-function fitGrids(printed: Pick<PreparedPrinted, "width" | "height" | "greySums" | "source">, photoSums: Uint32Array, photo: { width: number; height: number }, t: Transform, shape?: SheetShape): { a: Float32Array; b: Float32Array } {
+function fitGrids(printed: Pick<PreparedPrinted, "width" | "height" | "greySums" | "source">, photoSums: Uint32Array, photo: { width: number; height: number }, t: Transform, shape?: SheetShape, perspectiveSampling = false): { a: Float32Array; b: Float32Array } {
   const { width, height, greySums, source } = printed;
   const pageWidth = width * 2, pageHeight = height * 2;
   const scale = (distance(applyTransform(t, { x: 0, y: 0 }), applyTransform(t, { x: pageWidth, y: 0 }))
@@ -596,7 +550,10 @@ function fitGrids(printed: Pick<PreparedPrinted, "width" | "height" | "greySums"
     for (let x = 0; x < width; x++) {
       const px = x * 2 + 1, at = shape ? shape(px, py) : { x: px, y: py }, w = t[6] * at.x + t[7] * at.y + t[8];
       const u = (t[0] * at.x + t[1] * at.y + t[2]) / w, v = (t[3] * at.x + t[4] * at.y + t[5]) / w;
-      a[y * width + x] = boxMean(greySums, source.width, source.height, px - halfPage, py - halfPage, px + halfPage, py + halfPage);
+      // A foreshortened line can be much softer along one page axis than the other.
+      const halfX = perspectiveSampling ? Math.max(1, 0.75 * Math.abs(w) / Math.hypot(t[0] - u * t[6], t[3] - v * t[6])) : halfPage;
+      const halfY = perspectiveSampling ? Math.max(1, 0.75 * Math.abs(w) / Math.hypot(t[1] - u * t[7], t[4] - v * t[7])) : halfPage;
+      a[y * width + x] = boxMean(greySums, source.width, source.height, px - halfX, py - halfY, px + halfX, py + halfY);
       b[y * width + x] = boxMean(photoSums, photo.width, photo.height, u - halfPhoto, v - halfPhoto, u + halfPhoto, v + halfPhoto);
     }
   }
@@ -733,10 +690,10 @@ type FitEvidence = { mesh?: Mesh; fit?: PageFitDetails };
  * If the flat map fails, retry with local alignment (#912). Keep the score from the winning comparison, including
  * how many cells it examined before exceeding the miss limit.
  */
-function pageFit(printed: PrintedInk, photoSums: Uint32Array, photo: { width: number; height: number }, t: Transform, atLeast = MIN_PAGE_FIT, found?: FitEvidence, pins: readonly Pin[] = [], bent = true): number {
+function pageFit(printed: PrintedInk, photoSums: Uint32Array, photo: { width: number; height: number }, t: Transform, atLeast = MIN_PAGE_FIT, found?: FitEvidence, pins: readonly Pin[] = [], bent = true, perspectiveSampling = false): number {
   const { width, height, cells } = printed;
   if (cells.length === 0) return 0;
-  const { a, b } = fitGrids(printed, photoSums, photo, t);
+  const { a, b } = fitGrids(printed, photoSums, photo, t, undefined, perspectiveSampling);
   const shaped = shapedCells(a, width, cells);
   if (shaped.length === 0) return 0;
   // Toner shine is a photo's (cellShows): a comparison of two prints, as with a near twin, has none.
@@ -772,7 +729,7 @@ function pageFit(printed: PrintedInk, photoSums: Uint32Array, photo: { width: nu
     const shape: SheetShape = (x, y) => meshAt(mesh, x, y);
     const view = visibleCells(shaped, photo, t, shape);
     if (view.length < shaped.length * MIN_VISIBLE) continue;
-    const fitted = count(view, fitGrids(printed, photoSums, photo, t, shape).b);
+    const fitted = count(view, fitGrids(printed, photoSums, photo, t, shape, perspectiveSampling).b);
     if (fitted.missed <= fitted.allowed) return finish(fitted, mesh);
     if (!best || fitted.score > best.score) best = fitted;
   }
@@ -1164,17 +1121,6 @@ export function sheetChecker(o: { photo: Raster; printed: Raster; transform: Tra
 
 // ---------- The page's QR code ----------
 
-/** A read code: its link, its corners (top left, top right, bottom right, bottom left) and how many modules it is across. */
-interface FoundQr { link: string; corners: Point[]; modules: number }
-
-function readQr(r: Raster, inversionAttempts: "dontInvert" | "attemptBoth" = "dontInvert"): FoundQr | null {
-  const grey = toGrey(r);
-  const rgba = new Uint8ClampedArray(r.width * r.height * 4);
-  for (let i = 0; i < grey.length; i++) { rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = grey[i]; rgba[4 * i + 3] = 255; }
-  const found = jsQR(rgba, r.width, r.height, { inversionAttempts });
-  return found && { link: found.data, corners: [found.location.topLeftCorner, found.location.topRightCorner, found.location.bottomRightCorner, found.location.bottomLeftCorner], modules: 17 + 4 * found.version };
-}
-
 const boundsOf = (points: readonly Point[]): Box => {
   const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
   return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
@@ -1371,7 +1317,9 @@ function qrBound(photo: Raster, sheetMap: Transform, printed: FoundQr, grid: QrG
   // Then a straightened copy, and last the whole photo, read as the upload reads it.
   const seen = readQr(warpBox(photo, t, window, { width: Math.round(window.width * QR_SCALE), height: Math.round(window.height * QR_SCALE) }));
   if (seen) return !!decides(seen, (c) => ({ x: window.x + c.x / QR_SCALE, y: window.y + c.y / QR_SCALE }));
-  return !!decides(wholePhotoQr(photo), (c) => applyTransform(inverse, c));
+  // A code recovered from a rectified footer still has to be in its printed position in the original photo.
+  const recovered = photoQrCache.get(photo)?.found.get(printed.link);
+  return !!decides(wholePhotoQr(photo) ?? (recovered?.rectified ? recovered : null), (c) => applyTransform(inverse, c));
 }
 
 const wholeQrCache = new WeakMap<Raster, FoundQr | null>();
@@ -1382,6 +1330,7 @@ function wholePhotoQr(photo: Raster): FoundQr | null {
 
 const photoQrCache = new WeakMap<Raster, { found: Map<string, FoundQr>; remaining: Generator<FoundQr> }>();
 function* zoomedPhotoCodes(photo: Raster): Generator<FoundQr> {
+  yield* outlinePhotoCodes(photo);
   const grey: Raster = { ...photo, channels: 1, data: toGrey(photo) };
   for (const [zoom, part, windows] of QR_ZOOM_PASSES) {
     const width = Math.floor(photo.width * part), height = Math.floor(photo.height * part);
@@ -1532,14 +1481,57 @@ function placedByQr(photo: Raster, printed: Raster, printedQr: FoundQr, ink: Pri
   let placed = t, sheet = first, fit = firstFit;
   if (layout && markless) {
     // The far anchors decide the map with the code; each fit is checked against the print and gets its mesh.
-    const anchored = anchoredFit({ printed, printedGrey: () => toGrey(printed), photo, photoGrey: toGrey(photo), layout, writing, page, details,
-      place: (p) => photoPointOf(t, first.mesh, p), qr: printedQr.corners.map((from, i) => ({ from, to: code.corners[i] })),
+    const photoGrey = toGrey(photo);
+    const qr = printedQr.corners.map((from, i) => ({ from, to: code.corners[i] }));
+    const confirm = (place: (p: Point) => Point, pinPrint = false) => anchoredFit({ printed, printedGrey: () => toGrey(printed), photo, photoGrey, layout, writing, page, details,
+      place, qr,
       fit: (pairs, weights) => {
         const next = fitTransform(pairs.map((p) => p.from), pairs.map((p) => p.to), weights);
         if (!next) return null;
-        const evidence: FitEvidence = {}, score = pageFit(ink, greySums, photo, next, MIN_PAGE_FIT, evidence);
+        const inverse = pinPrint ? invert(next) : null;
+        const pins = inverse ? pairs.map(({ from, to }) => {
+          const at = applyTransform(inverse, to);
+          return { ...from, dx: at.x - from.x, dy: at.y - from.y };
+        }) : [];
+        const evidence: FitEvidence = {}, score = pageFit(ink, greySums, photo, next, MIN_PAGE_FIT, evidence, pins, true, pinPrint);
         return { place: (p: Point) => photoPointOf(next, evidence.mesh, p), result: { t: next, sheet: evidence, fit: score } };
       } });
+    let anchored = confirm((p) => photoPointOf(t, first.mesh, p));
+    if (anchored) details.qrSeed = "print-patches";
+    if (!anchored) {
+      const grey = (x: number, y: number) => boxMean(greySums, photo.width, photo.height, x - 2, y - 2, x + 2, y + 2);
+      const color = (x: number, y: number) => {
+        const at = Math.round(y) * photo.width + Math.round(x);
+        return paperChroma(photo.data, at * 3);
+      };
+      const corners = [{ x: 0, y: 0 }, { x: page.width, y: 0 }, { x: page.width, y: page.height }, { x: 0, y: page.height }];
+      const codeWidth = distance(code.corners[0], code.corners[1]);
+      const scored = paperEdgeOutlines(photo, photoGrey, page, qr).flatMap(({ outline, score }) => {
+        const seed = perspectiveTransform(corners, outline);
+        if (!seed) return [];
+        const errors = qr.map(({ from, to }) => distance(applyTransform(seed, from), to) / codeWidth);
+        if (Math.max(...errors) > 0.45) return [];
+        return [{ score: score - 3 * errors.reduce((sum, e) => sum + e ** 2, 0), outline: outline.map((to, i) => ({ from: corners[i], to })) }];
+      }).sort((a, b) => b.score - a.score);
+      const outlines = scored.slice(0, 10).map((item) => item.outline);
+      for (const outline of outlines) {
+        const seed = perspectiveTransform(outline.map((p) => p.from), outline.map((p) => p.to));
+        if (!seed) continue;
+        const at = (p: Point) => applyTransform(seed, p);
+        const edges = [...paperEdges(photo, grey, at, page), ...(photo.channels === 3
+          ? paperEdges(photo, color, at, page, { contrast: 2, sampleReach: 8 }) : [])];
+        if (edges.length < 5) continue;
+        const pairs = [...outline, ...qr, ...edges];
+        const refined = fitTransform(pairs.map((p) => p.from), pairs.map((p) => p.to),
+          [...outline.map(() => 0.15), ...qr.map(() => 2), ...edges.map(() => 1)]) ?? seed;
+        anchored = confirm((p) => applyTransform(refined, p), true);
+        if (anchored && anchored.fit >= MIN_PAGE_FIT && qrBound(photo, anchored.t, printedQr, qrGrid, page, anchored.sheet.mesh)) {
+          details.qrSeed = "paper-edges";
+          break;
+        }
+        anchored = null;
+      }
+    }
     if (!anchored) return "retake";
     ({ t: placed, sheet, fit } = anchored);
   }
@@ -1683,6 +1675,7 @@ export function answerPlacement(o: { photo: Raster; printed: Raster; calibration
   const shape = sheetShape(calibration, source), t = calibration.transform;
   const at = (x: number, y: number) => applyTransform(t, shape ? shape(x, y) : { x, y });
   let grids: { a: Float32Array; b: Float32Array } | undefined;
+  let perspectiveGrids: typeof grids;
   const cellBox = (c: { x: number; y: number }): Box => ({ x: c.x * 2, y: c.y * 2, width: FIT_CELL * 2, height: FIT_CELL * 2 });
   const cells = visibleCells(ink.cells, photo, t, shape);
   return (box: Box, checkPrint: boolean): AnswerPlacement => {
@@ -1692,11 +1685,19 @@ export function answerPlacement(o: { photo: Raster; printed: Raster; calibration
     const original = { box, offset: { x: 0, y: 0 } };
     if (checkPrint || nearest.length >= 2) {
       grids ??= fitGrids(prepared, greySums, photo, t, shape);
-      const { a, b } = grids;
-      const local = shapedCells(a, width, nearest);
-      const shown = local.filter((c) => cellShows(c, a, b, ink.ink, width, height)).length;
-      const required = Math.max(checkPrint ? 1 : 0, Math.ceil(local.length * 0.75));
-      if (shown < required) return { ...original, issue: "covered", ring: { shown, examined: local.length, required } };
+      const measure = ({ a, b }: NonNullable<typeof grids>) => {
+        const local = shapedCells(a, width, nearest);
+        return { shown: local.filter((c) => cellShows(c, a, b, ink.ink, width, height)).length, examined: local.length,
+          required: Math.max(checkPrint ? 1 : 0, Math.ceil(local.length * 0.75)) };
+      };
+      let ring = measure(grids);
+      if (ring.shown < ring.required && o.layout?.version === 3) {
+        perspectiveGrids ??= fitGrids(prepared, greySums, photo, t, shape, true);
+        const adjusted = measure(perspectiveGrids);
+        // Match sharpness again for strong foreshortening, while keeping the original minimum evidence.
+        if (adjusted.shown > ring.shown) ring = { ...adjusted, required: Math.max(adjusted.required, ring.required) };
+      }
+      if (ring.shown < ring.required) return { ...original, issue: "covered", ring };
     }
 
     const samples: { x: number; y: number; grey: number }[] = [];
@@ -1735,13 +1736,14 @@ export function answerPlacement(o: { photo: Raster; printed: Raster; calibration
       for (const c of nearest.slice(0, 3)) for (let y = 0; y < FIT_CELL; y++) for (let x = 0; x < FIT_CELL; x++) append((c.x + x) * 2 + 1, (c.y + y) * 2 + 1);
     }
     if (!samples.length) return original;
-    let match = snapPrint(across && down ? [vertical, samples] : [samples], photoGrey, photo.width, SNAP_LIMIT);
+    const foreshortened = o.layout?.version === 3 && Math.abs(t[6] * source.width) + Math.abs(t[7] * source.height) > 0.13;
+    let match = snapPrint(across && down ? [vertical, samples] : [samples], photoGrey, photo.width, SNAP_LIMIT, foreshortened);
     // A neighbouring printed rule can pull the first edge match outside the allowed shift.
     // Retry with the opposite edge and keep the same limit and vertical evidence.
     if (o.layout?.version === 3 && across && down && match?.atLimit) {
       samples.length = 0;
       if (axis(false, true)) {
-        const retry = snapPrint([vertical, samples], photoGrey, photo.width, SNAP_LIMIT);
+        const retry = snapPrint([vertical, samples], photoGrey, photo.width, SNAP_LIMIT, foreshortened);
         if (retry && !retry.atLimit) match = retry;
       }
     }
@@ -1762,36 +1764,6 @@ export function answerPlacement(o: { photo: Raster; printed: Raster; calibration
 }
 
 // ---------- Cutting the page ----------
-
-/** A box of the page image, cut from the photo through the map, at `out` pixels. Pixels off the photo are white. */
-export function warpBox(photo: Raster, t: Transform, box: Box, out: { width: number; height: number }, shape?: SheetShape): Raster {
-  const { channels, width: w, height: h, data } = photo;
-  const result = new Uint8Array(out.width * out.height * channels);
-  const sx = box.width / out.width, sy = box.height / out.height;
-  for (let oy = 0; oy < out.height; oy++) {
-    const by = box.y + (oy + 0.5) * sy;
-    for (let ox = 0; ox < out.width; ox++) {
-      const bx = box.x + (ox + 0.5) * sx;
-      const { x: px, y: py } = shape ? shape(bx, by) : { x: bx, y: by };
-      const d = t[6] * px + t[7] * py + t[8];
-      const u = (t[0] * px + t[1] * py + t[2]) / d - 0.5;
-      const v = (t[3] * px + t[4] * py + t[5]) / d - 0.5;
-      const at = (oy * out.width + ox) * channels;
-      if (u < 0 || v < 0 || u >= w - 1 || v >= h - 1) {
-        result.fill(255, at, at + channels);
-        continue;
-      }
-      const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0;
-      const i = (y0 * w + x0) * channels;
-      for (let c = 0; c < channels; c++) {
-        const top = data[i + c] * (1 - fx) + data[i + channels + c] * fx;
-        const bottom = data[i + w * channels + c] * (1 - fx) + data[i + w * channels + channels + c] * fx;
-        result[at + c] = Math.round(top * (1 - fy) + bottom * fy);
-      }
-    }
-  }
-  return { width: out.width, height: out.height, channels, data: result };
-}
 
 /** The whole page, straightened, at the size the contract says it printed. */
 export function straightenedPage(photo: Raster, c: Calibration, contract: PagePrintContract): Raster {
