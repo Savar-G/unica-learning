@@ -1,3 +1,4 @@
+import { markedFront, views } from "./scan-geometry.fixtures";
 import { copiedPackage } from "./package-copy";
 import { discriminantAnswer } from "../workbook-v2/discriminant";
 import fc from "fast-check";
@@ -493,6 +494,13 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       crop: (n: number) => memory.objects.get(scanPartPath(ref.parent, ref.photo, "test-lease", `crop-${n}`)) };
   };
   const checkCrops = async (...args: Parameters<typeof cropFrame>) => (await cropFrame(...args)).result;
+
+  it.each(views)("preserves all twenty answer identities through a $name photo", async view => {
+    const fixture = await markedFront(real, view);
+    const { result, calibration, crop } = await cropFrame(0, fixture.bytes);
+    if (result.status !== "ready" || !calibration) throw Error(JSON.stringify(result));
+    await fixture.verify(calibration, crop);
+  }, 30_000);
 
   it("passes the straightened Typst front through the marking store with its measured answer and time fields", async () => {
     const bytes = photoOf(0);
