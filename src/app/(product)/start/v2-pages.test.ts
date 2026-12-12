@@ -74,6 +74,15 @@ it("passes only the signed-in account's child choices to the start form", async 
   expect(page.props.children[1].props).toMatchObject({ account, childChoices: children });
 });
 
+it("keeps the signed-in start form available when the child lookup RPC fails", async () => {
+  const account = { parentId: "parent-1", email: "parent@example.com" };
+  access.mockResolvedValue({ open: true, parentId: account.parentId });
+  reportAccount.mockResolvedValueOnce(account);
+  reportChildChoices.mockRejectedValueOnce(new Error("assessment v2 start: account children could not be read"));
+  const page = (await start()) as ReactElement<{ children: ReactElement[] }>;
+  expect(page.props.children[1].props).toMatchObject({ account, childChoices: undefined });
+});
+
 describe.each([7, 8])("direct waitlist URL for Grade %i", (grade) => {
   it.each([["3-6", true], ["3-8", false]] as const)("checks the server's current %s range", async (setting, closed) => {
     access.mockResolvedValue({ open: true, parentId: null });

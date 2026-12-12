@@ -37,7 +37,10 @@ export default async function PlacementTestPage({ searchParams }: PageProps<"/st
   const value = query["waitlist-grade"];
   const grade = typeof value === "string" && /^\d{1,2}$/.test(value) ? Number(value) : null;
   const waitlistGrade = range && isV2Grade(grade) && !gradeIsLive(grade, range) ? grade : undefined;
-  const childChoices = account && waitlistGrade === undefined ? await reportChildChoices(account.parentId) : undefined;
+  // If the lookup fails, the first-name form still works and the claim can ask which child to save to.
+  const childChoices = account && waitlistGrade === undefined
+    ? await reportChildChoices(account.parentId).catch(() => undefined)
+    : undefined;
   return <>
     <StartTestVisit />
     <PlacementTestV2 mode="new" phone={isPhone(hdrs)} account={account} childChoices={childChoices} liveLevels={range} waitlistGrade={waitlistGrade} />
