@@ -12,7 +12,7 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: () => [], set: 
 // src/lib/next-book-step.test.ts; here it is a fake, except in the stalled-read case, which runs the real step server.
 const h = vi.hoisted(() => ({
   real: false,
-  stalledRequests: 0,
+  stalledRequest: vi.fn<() => void>(),
   create: vi.fn(),
   run: vi.fn(),
   send: vi.fn(),
@@ -34,7 +34,7 @@ vi.mock("@/lib/supabase-auth", () => ({
     return createClient<Database>("https://fixture.invalid", "synthetic-key", {
       auth: { persistSession: false }, db: { retry: false },
       global: { fetch: (_input, init) => {
-        h.stalledRequests++;
+        h.stalledRequest();
         const stop = AbortSignal.any([signal, ...(init?.signal ? [init.signal] : [])]);
         return new Promise<Response>((_, reject) => stop.addEventListener("abort", () => reject(stop.reason), { once: true }));
       } },
@@ -65,7 +65,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_BOOK_PREPARE_ENABLED", "families");
   vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "");
   h.real = false;
-  h.stalledRequests = 0;
+  h.stalledRequest.mockReset();
 });
 afterEach(() => { setProductObserver(null); vi.unstubAllEnvs(); vi.useRealTimers(); });
 
@@ -196,14 +196,19 @@ describe("the next-book cron route", () => {
     h.real = true;
     vi.stubEnv("NEXT_BOOK_PREPARE_ENABLED", "families");
     const started = Date.now();
+    const entered = Promise.withResolvers<void>();
+    h.stalledRequest.mockImplementationOnce(entered.resolve);
     let answeredAt = 0;
     const answer = post().then(async (res) => { answeredAt = Date.now(); return res.json(); });
+    // Wait for the fetch itself. Import completion can precede the first request on a cold worker.
+    await Promise.race([entered.promise, answer]);
+    expect(h.stalledRequest).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(await answer).toMatchObject({ ok: true, status: "ran", timedOut: true, prepared: 0 });
     expect(answeredAt - started).toBeLessThan(55_000);
-    expect(h.stalledRequests).toBe(1);
+    expect(h.stalledRequest).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(h.stalledRequests).toBe(1);
+    expect(h.stalledRequest).toHaveBeenCalledTimes(1);
     expect(h.send).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { storedPlacementFixture } from "./assessment-v2-attempt/stored-placement.fixtures";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -229,7 +230,7 @@ describe("the card step of a v2 report", () => {
   function v2(status: "placed" | "early-sign" | "clear", region: { country: string | null; subdivision: string | null; province: string | null }, over: Record<string, unknown> = {}) {
     v1Report = null;
     attemptRow = {
-      id: ATTEMPT, access_token_hash: "hash", status: "completed", grade: 5, seed: 1, rules_version: "v2", rules: {}, ladder_versions: [],
+      id: ATTEMPT, access_token_hash: "hash", status: "completed", grade: 5, seed: 1, ...storedPlacementFixture("v2", 4, "lvl-4"),
       started_at: "2026-12-04T19:00:00Z", last_answer_at: null, resume_until: "2026-12-05T19:00:00Z", completed_at: "2026-12-04T20:00:00Z",
       result: { status, start: status === "clear" ? null : start, gapTopics: [] }, flags: null, parent_id: PARENT, child_id: "child-9",
       claimed_at: "2026-12-04T20:05:00Z", report_only: false, ...over,

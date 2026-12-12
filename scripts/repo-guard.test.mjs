@@ -445,6 +445,7 @@ test("policy-guard allows type-only @sentry/nextjs imports and Vitest .vite cach
     ...CLEAN_FILES,
     "package.json": JSON.stringify({ name: "unica-learning-landing-page" }),
     "worker/maya-voice/node_modules/.vite/deps/cache.json": "{}\n",
+    "worker/maya-voice/node_modules/.vite-temp/vitest.config.mjs": "export default {};\n",
     "worker/maya-voice/src/entry.ts": "import { opt } from '@/lib/opts';\nexport const x = opt;\n",
     "src/lib/opts.ts": "import type { BrowserOptions } from '@sentry/nextjs';\nexport const opt: Partial<BrowserOptions> = {};\n",
   });

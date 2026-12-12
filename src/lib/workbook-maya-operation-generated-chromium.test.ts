@@ -11,7 +11,7 @@ import type { GeneratedWorkbook } from "./workbook-generator";
 
 const run = promisify(execFile);
 
-it("generates and teaches all five missing factors from their printed products", async () => {
+it.skipIf(process.env.SKIP_CHROMIUM_TESTS === "1")("generates and teaches all five missing factors from their printed products", async () => {
   const out = await mkdtemp(join(tmpdir(), "unica-maya-printed-"));
   try {
     // The public fake CLI calls generateWorkbook with the real strict fit. A fit stub selects different questions.

@@ -2,17 +2,20 @@
 import { answer, next, start, type PlacementState, type ServedQuestion } from "@/lib/assessment-v2";
 import type { LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import { isQuotientOnlyDivision, isTwoBox } from "./test-screen";
-import type { AttemptV2AnswerRow, AttemptV2Row, PublicQuestionV2 } from "./types";
+import { InvalidAttemptData } from "./stored-placement";
+import { isV2Grade, type AttemptV2AnswerRow, type AttemptV2Row, type PublicQuestionV2 } from "./types";
 
 export interface Replayed { state: PlacementState; step: ServedQuestion | "finished" }
 
 /** The state after every stored answer. Throws when a stored answer is not the question the engine serves there. */
 export function replayAttempt(read: LadderInput, attempt: AttemptV2Row, answers: readonly AttemptV2AnswerRow[]): Replayed {
+  if (!isV2Grade(attempt.grade)) throw new InvalidAttemptData("grade");
   let state = start({ grade: attempt.grade, ladder: read.ladder, rules: attempt.rules, seed: attempt.seed });
-  for (const stored of answers) {
+  for (const [position, stored] of answers.entries()) {
     const step = next(state);
-    if (step === "finished" || step.question.id !== stored.questionId) {
-      throw new Error(`Attempt ${attempt.id}: stored answer ${stored.position} (${stored.questionId}) is not the question the pinned ladder serves.`);
+    if (step === "finished" || position !== stored.position || step.question.id !== stored.questionId
+      || step.levelId !== stored.levelId || step.topicId !== stored.topicId) {
+      throw new InvalidAttemptData("answer sequence");
     }
     state = answer(state, step, stored.right);
   }

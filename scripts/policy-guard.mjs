@@ -122,7 +122,7 @@ function checkWorkerSentryImports(rootDir) {
   return violations;
 }
 
-const WORKER_CACHE_ONLY_ENTRIES = new Set([".vite", ".cache"]);
+const WORKER_CACHE_ONLY_ENTRIES = new Set([".vite", ".vite-temp", ".cache"]);
 
 function checkNoWorkerNodeModules(rootDir) {
   const workerDir = join(rootDir, "worker");

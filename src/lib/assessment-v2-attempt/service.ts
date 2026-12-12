@@ -9,7 +9,7 @@ import { readLadder, readLadderAtVersions, type LadderInput } from "@/lib/workbo
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { factsGuardOf, isFactsDamaged } from "./facts-record";
 import { computeAttemptV2Flags } from "./flags";
-import { placementLiveLevels } from "./live-levels";
+import { levelVersionSuffix, placementLiveLevels } from "./live-levels";
 import { markAnswerV2 } from "./marking";
 import { isQuotientOnlyDivision } from "./test-screen";
 import { pinnedQuestion, publicQuestion, replayAttempt, twoBoxAnsweredOf } from "./replay";
@@ -66,7 +66,7 @@ export async function prepareAttempt(grade: number, deps: Omit<StartDeps, "store
   if (!read.ok) return refuse("bank_unavailable", read.problems.join(" "));
   const rules = {
     ...DEFAULT_PLACEMENT_RULES,
-    version: `${DEFAULT_PLACEMENT_RULES.version}/levels-${liveLevels.lower}-${liveLevels.upper}`,
+    version: DEFAULT_PLACEMENT_RULES.version + levelVersionSuffix(liveLevels),
     liveLevels,
   };
   const seed = deps.newSeed();

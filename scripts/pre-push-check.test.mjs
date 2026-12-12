@@ -32,7 +32,7 @@ test("spawnSpec wraps Windows commands with cmd.exe and runs POSIX binaries dire
 
 test("buildChecks covers repo-guard, Oxlint, and app, scripts, and voice-worker complete type checks", () => {
   const checks = buildChecks("/tmp/repo");
-  assert.deepEqual(checks.map((c) => c.name), ["repo-guard", "shape-fingerprints", "oxlint", "app-typecheck", "scripts-typecheck", "voice-typecheck"]);
+  assert.deepEqual(checks.map((c) => c.name), ["repo-guard", "shape-fingerprints", "oxlint", "app-typecheck", "scripts-typecheck", "voice-typecheck", "voice-packaging"]);
   assert.deepEqual(checks[0].steps.map((s) => s.args), [["scripts/repo-guard.mjs"]]);
   assert.deepEqual(checks[1].steps.map((s) => s.args), [["scripts/shape-fingerprint-base.mjs"]]);
   assert.deepEqual(checks[2].steps.map((s) => s.args), [["src", "worker/maya-voice/src", "scripts/workbook-worker.ts", "scripts/retention-worker.ts"]]);
@@ -102,4 +102,9 @@ test("runPrePushChecks stops a failing pipeline and exits non-ok with its output
   assert.equal(failed.ok, false);
   assert.equal(failed.code, 2);
   assert.match(failed.output, /typegen failed/);
+});
+
+test("the local gate runs the same worker dependency and packaging checks as CI", () => {
+  const check = buildChecks("/tmp/repo").find(entry => entry.name === "voice-packaging");
+  assert.deepEqual(check?.steps[0].args, ["run", "--config", "worker/maya-voice/vitest.config.mts", "src/packaging.test.ts"]);
 });
