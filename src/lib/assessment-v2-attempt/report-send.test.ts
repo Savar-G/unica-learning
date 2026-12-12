@@ -114,6 +114,20 @@ describe("assessment_v2_report after a save", () => {
     expect(lease).toEqual({ state: "sent", emailId: "mail-id" });
   });
 
+  it("keeps the level together in the saved report HTML headline and uses ordinary spaces in text", async () => {
+    loadReport.mockResolvedValue({
+      ...saved,
+      view: {
+        ...saved.view, status: "clear", headline: "Passed Level 8.",
+        workingLevelLabel: null, startTopicLabel: null,
+      },
+    });
+    await emailSavedReport(owner, account, origin, deps);
+    const [message] = send.mock.calls[0];
+    expect(message.html).toContain(">Passed Level\u00a08.<br>");
+    expect(message.text).toContain("\n\nPassed Level 8.\n\n");
+  });
+
   it("sends nothing when the results email already holds or sent the attempt's report email", async () => {
     for (const taken of [{ state: "held" as const, at: "results" }, { state: "sent" as const, emailId: "results-id" }]) {
       lease = taken;

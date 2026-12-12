@@ -859,7 +859,7 @@ describe("buildV2ReportFromStore", () => {
     if (summary.status !== "found") throw new Error("Expected an owned summary");
     expect(summary.report.planning).toBeUndefined();
     const message = reportEmail(summary.report.view, "https://fixture.invalid");
-    for (const body of [message.text, message.html]) {
+    for (const body of [message.text, message.html.replaceAll("\u00a0", " ")]) {
       expect(body).toContain("The test recommends Level 3, Topic 1, the first available topic.");
       expect(body).not.toMatch(/starts at Level 3|Grade 3 work, where|Workbook 1 still starts/);
     }

@@ -124,7 +124,7 @@ describe("at-grade report view", () => {
     });
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
     expect(html).toContain(">Math placement</h3>");
-    expect(html).toContain(">Passed Level 8.</p>");
+    expect(html).toContain(">Passed Level\u00a08.</p>");
     expect(html).not.toContain(">Clear<");
     expect(html.replaceAll("&#x27;", "'")).toContain(
       "Sam passed the highest level checked in this test. Higher levels are coming soon.",
@@ -186,6 +186,7 @@ describe("at-grade report view", () => {
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
     const placement = html.match(/<section id="report-v2-placement"[^]*?<\/section>/)?.[0];
     const road = html.match(/<section[^>]+data-report-section="reach"[^]*?<\/section>/)?.[0];
+    expect(placement).toContain('<p class="report-v2-value">Grade\u00a07</p>');
     expect(placement).toContain('<p class="report-v2-placement-subline">At their own pace</p>');
     expect(placement).not.toContain("In about");
     expect(road).toContain("Sam&#x27;s road to Grade 7");

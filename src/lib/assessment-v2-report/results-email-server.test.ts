@@ -379,8 +379,10 @@ describe("results email admission and recovery", () => {
     if (!latest) f.state.latest = "44444444-4444-4444-8444-444444444444";
     await f.send();
     expect(f.delivered).toHaveLength(1);
-    for (const content of [f.delivered[0]?.text, f.delivered[0]?.html]) {
-      expect(content).toContain("Passed Level 8.");
+    const [message] = f.delivered;
+    expect(message?.text).toContain("Passed Level 8.");
+    expect(message?.html).toContain(">Passed Level\u00a08.</p>");
+    for (const content of [message?.text, message?.html]) {
       expect(content).toContain("Sam passed the highest level checked in this test.");
       expect(content?.includes("Higher levels are coming soon.")).toBe(current);
     }

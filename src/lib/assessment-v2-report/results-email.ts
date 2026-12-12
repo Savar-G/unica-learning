@@ -1,6 +1,7 @@
 import { emailDocument, emailFooterText, emailSignatureText, type EmailFooter } from "@/lib/email-brand";
 import { emailActions, fillWording as fill, fixedWording as word, wordingShows, type EmailFacts, type ReportState, type TopicName, type WordingKey } from "@/lib/report-wording";
 import type { ReportCardView } from "./card-view";
+import { keepLevelNumber } from "./headline";
 
 interface ResultsEmailInput {
   childName: string | null;
@@ -58,8 +59,11 @@ export function renderResultsEmail({ childName, parentName, state, facts, card, 
     ? "display:inline-block;background:#2b2622;color:white;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600"
     : "color:#252525;overflow-wrap:anywhere;word-break:break-word"}">${esc(label)}</a>`;
   const callHtml = call ? esc(call).replace(esc(links.call), () => link(links.call, links.call)) : "";
+  const htmlLines = lines.map((line, index) =>
+    esc(!rushed && index === 0 && line === card?.emailHeadline ? keepLevelNumber(line) : line));
   const body = `<tr><td style="padding:0 24px">${[
-    ...textLines([greeting, ...lines]).map(esc),
+    ...(greeting ? [esc(greeting)] : []),
+    ...htmlLines,
     ...buttons.map(({ label, href }, index) => link(label, href, index === 0)),
     callHtml,
   ].filter(Boolean).map((content) => `<p style="margin:0 0 14px">${content}</p>`).join("")}</td></tr>`;
