@@ -238,7 +238,11 @@
     calc((100cqi - var(--pv2-answer-width) - var(--pv2-inline-gap)) / (0.65 * var(--pv2-prompt-length))));
 }
 .pv2-inline-entry[data-form="mixed_number"] { --pv2-answer-width: calc(2 * var(--pv2-inline-box-width) + 16px); }
-.pv2-inline-entry[data-form="quotient_remainder"] { --pv2-answer-width: calc(2 * var(--pv2-inline-box-width) + 48px); }
+.pv2-inline-equation[data-form="quotient_remainder"] {
+  --pv2-inline-font: clamp(34px, 5vw, 72px);
+  /* Leave room for the equation, the R and their gaps before sizing the two boxes. */
+  --pv2-inline-box-width: clamp(48px, calc((100cqi - 184px) / 2), clamp(72px, 11cqi, 120px));
+}
 .pv2-inline-equation {
   display: flex; align-items: center; justify-content: center; gap: var(--pv2-inline-gap); max-width: 100%;
 }
@@ -471,6 +475,13 @@
   }
   .pv2-submit { font-size: 17px; }
   .pv2-under { min-height: 48px; padding: 0 16px 8px; }
+}
+
+@media (max-width: 359px) {
+  .pv2-inline-equation[data-form="quotient_remainder"] .pv2-box {
+    padding-inline: 6px;
+    --pv2-room: calc(var(--pv2-inline-box-width) - 18px);
+  }
 }
 
 /* UNI-345: the account's address on the parent card, and the report shown in place under the banner. */
