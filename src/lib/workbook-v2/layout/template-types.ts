@@ -41,14 +41,14 @@ export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?:
  * A `rule` is a line above a question that stands below another one. `longPrompt` is the full-width alternative.
  */
 /** `run`: the texts stand in one line from the first text cell, a space apart (text-run.ts), and not each in its cell. */
-export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; longPrompt?: TokenPlace; run?: true | "book" }
+export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; longPrompt?: TokenPlace; fixedMathCells?: true; run?: true | "book" }
 export interface GraphPlace extends TokenPlace { graph: Rect }
 
 /**
  * A place for one bracket. `above` are the cells over it, which a question must have exactly: the first area stands over
  * `inside`, a cell for each character of the number in the bracket, from the sign on. `line` is the line of the bracket.
  */
-export interface BracketPlace extends PlaceFrame { above: TokenCell[]; outside: Rect; sign: Rect; inside: Rect[]; line: Rect; work: Rect | null; alignedQuotient?: true }
+export interface BracketPlace extends PlaceFrame { above: TokenCell[]; outside: Rect; sign: Rect; inside: Rect[]; line: Rect; work: Rect | null; alignedQuotient?: true; mono?: true }
 
 /**
  * A place for a prompt and its rows, one below the other: in each row a label, then an answer area. A question with fewer

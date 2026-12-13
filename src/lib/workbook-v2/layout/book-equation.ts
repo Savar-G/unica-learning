@@ -1,5 +1,5 @@
 import type { BookItem, Rect } from "../contract";
-import { WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathText, worksheetMathWidth } from "./worksheet-math-ink";
+import { fixedMathWidth, WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathText, worksheetMathWidth } from "./worksheet-math-ink";
 import type { ItemPlace, TokenPlace } from "./template-types";
 
 type EquationItem = Pick<BookItem, "face" | "answer" | "number">;
@@ -15,12 +15,15 @@ function wordsOf({ face, answer }: EquationItem): string[] | null {
   return lex?.join("") === parts.join("").replaceAll(" ", "") ? lex : parts;
 }
 
+const textWidth = (place: TokenPlace, text: string): number =>
+  place.fixedMathCells ? fixedMathWidth(text) : worksheetMathWidth(text);
+
 function lineStart(place: TokenPlace, item: EquationItem): number {
-  return place.slot.x + worksheetMathWidth(`(${item.number})`) + WORKSHEET_MATH_GAP;
+  return place.slot.x + textWidth(place, `(${item.number})`) + WORKSHEET_MATH_GAP;
 }
 
-function promptWidth(words: readonly string[]): number {
-  return words.reduce((used, word) => used + worksheetMathWidth(word), 0) + (words.length - 1) * WORKSHEET_MATH_GAP;
+function promptWidth(place: TokenPlace, words: readonly string[]): number {
+  return words.reduce((used, word) => used + textWidth(place, word), 0) + (words.length - 1) * WORKSHEET_MATH_GAP;
 }
 
 export function bookEquationRails(places: readonly ItemPlace[], items: readonly EquationItem[]): ReadonlyMap<number, number> {
@@ -30,7 +33,7 @@ export function bookEquationRails(places: readonly ItemPlace[], items: readonly 
     if (!place || !bookLinePlace(place)) continue;
     const words = wordsOf(item);
     if (!words?.length) continue;
-    const edge = lineStart(place, item) + promptWidth(words) + WORKSHEET_MATH_GAP;
+    const edge = lineStart(place, item) + promptWidth(place, words) + WORKSHEET_MATH_GAP;
     rails.set(place.slot.x, Math.max(edge, rails.get(place.slot.x) ?? edge));
   }
   return rails;
@@ -44,18 +47,19 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   const reach = { x: x - WORKSHEET_MATH_GAP, y: answer.y - 3.5, w: answer.w + 2 * WORKSHEET_MATH_GAP, h: answer.h + 7 };
   if (reach.x + reach.w > place.slot.x + place.slot.w + 0.01) return null;
   const axis = answer.y + answer.h / 2;
-  const label = worksheetMathText(`(${item.number})`, place.slot.x, axis + 4);
-  const width = promptWidth(words);
-  const start = x - worksheetAnswerGap(words[words.length - 1]) - width;
-  if (start < lineStart(place, item) - 0.01) return null;
+  const number = `(${item.number})`;
+  const label = worksheetMathText(number, place.slot.x, axis + 4, textWidth(place, number));
+  const width = promptWidth(place, words);
+  const start = place.fixedMathCells ? lineStart(place, item) : x - worksheetAnswerGap(words[words.length - 1]) - width;
+  if (start < lineStart(place, item) - 0.01 || start + width > x + 0.01) return null;
   let left = start;
   const ink = words.map(word => {
-    const text = worksheetMathText(word, left, axis + WORKSHEET_MATH_ROW_BASELINE);
+    const text = worksheetMathText(word, left, axis + WORKSHEET_MATH_ROW_BASELINE, textWidth(place, word));
     left += text.rect.w + WORKSHEET_MATH_GAP;
     return text;
   });
   const y = Math.min(...ink.map(mark => mark.rect.y));
   const end = Math.max(...ink.map(mark => mark.rect.y + mark.rect.h));
-  const question: Rect = { x: start, y, w: width, h: end - y };
+  const question: Rect = { x: start, y, w: place.fixedMathCells ? x - WORKSHEET_MATH_GAP - start : width, h: end - y };
   return { label, ink, question, area: { answer, reach }, name: part.name };
 }

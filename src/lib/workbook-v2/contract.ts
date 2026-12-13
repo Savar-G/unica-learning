@@ -375,6 +375,16 @@ export const DIVISION_REVIEW = {
   template: "division-review-2x3", gap: 4, quotient: { w: 78, h: 48 }, remainder: { w: 42, h: 34 }, workLines: 3,
 } as const;
 
+export const MIXED_DIVISION_TEMPLATE = "book-mixed-division-4-4";
+export const MIXED_REVIEW_TEMPLATES = {
+  "book-mixed-division-6-4": { inline: 6, bracket: 4 },
+  "book-mixed-division-10-2": { inline: 10, bracket: 2 },
+} as const;
+export const isMixedReview = (id: string): id is keyof typeof MIXED_REVIEW_TEMPLATES => Object.hasOwn(MIXED_REVIEW_TEMPLATES, id);
+export const isMixedBookDivision = (id: string): boolean => id === MIXED_DIVISION_TEMPLATE || isMixedReview(id);
+export const MIXED_DIVISION_REACH = { top: 7, bottom: 6.5 } as const;
+export const pairedDivisionTemplate = (id: string): boolean => id === DIVISION_REVIEW.template || isMixedBookDivision(id);
+
 export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], label: 6 } as const;
 export const MIXED_REWRITE_TEMPLATE = "fraction-rewrite-review-2-plus-4";
 export const isBookMathLine = (id: string): boolean =>

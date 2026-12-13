@@ -6,16 +6,16 @@ import { PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, PRINT_RULES, type Face, typ
 import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { bookMathLayouts } from "./book-math-layout";
-import { divisionReview } from "./division-review";
+import { divisionReview, mixedBookDivisionLayouts } from "./division-review";
 import { deepFrozen } from "./copies";
 import { divisionContinuationTemplates, divisionReviewPlaces } from "./division-continuations";
 import { fractionPlaces } from "./fraction-places";
-import { rewriteLayouts } from "./fraction-rewrite-place";
-import { guidedFractionSlots, guidedFractions } from "./guided-fraction";
+import { rewriteLayouts, rewriteTerms } from "./fraction-rewrite-place";
+import { guidedFractionSlots, guidedFractions, isBookFractionTemplate } from "./guided-fraction";
 import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
 import type { Needs } from "./template-needs";
 import { frame, onBaseline } from "./page-frame";
-import { openVariant, withExample } from "./variants";
+import { exampleBox, openVariant, withExample } from "./variants";
 import { WIDE_FACTS_ID, wideFactPlaces, wideFacts } from "./wide-facts";
 import { storyPlaces } from "./story-unit";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, storiesTemplate } from "./story-place";
@@ -214,7 +214,12 @@ export function placesForPage(template: PageTemplate, side: Side, count: number,
 
 /** The places of a side and of its note. `faces`, in order: a wide unit of a word problem moves the boxes left (story-unit.ts). */
 export function sidePlaces(template: PageTemplate, side: Side, count: number, note?: NotePlace, faces: readonly Face[] = []): SidePlaces {
-  const places = storyPlaces(basePlaces(template, side, count), faces);
+  const base = basePlaces(template, side, count);
+  const shaped = isBookFractionTemplate(template.id) ? base.map((place, i): ItemPlace => {
+    const terms = faces[i] && rewriteTerms(faces[i]);
+    return terms ? { slot: place.slot, label: place.label, question: place.slot, rewrite: terms.length === 2 ? "pair" : "stack", pairedOnLine: true } : place;
+  }) : base;
+  const places = storyPlaces(shaped, faces);
   // (A side with fewer questions than places uses the first of them: the others print nothing and do not count.)
   const used = places.slice(0, count);
   // A side with no questions has no rows to place a note by, so it prints none: the frame check of a planned book lays
@@ -272,6 +277,7 @@ function movedDown<T>(value: T, dy: number): T {
 
 function basePlaces(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
   const { places } = template.sides[side];
+  if (count > 0 && isBookFractionTemplate(template.id)) return guidedFractionSlots(side, count, places[0].slot.y, true);
   if (count > 0 && count < places.length) {
     if (template.id === guidedFractions.id) return guidedFractionSlots(side, count);
     if (template.id === WIDE_FACTS_ID) return wideFactPlaces(side, count, endBlankPlace);
@@ -504,6 +510,14 @@ function figuresTemplate(id: string, rows: number): PageTemplate<FigurePlace> {
 }
 
 /** Every template of the bank before the example sheets, in the order the shape harness tries them. */
+function bookFractionRows(id: string, top: number, rows: number, worked = false): PageTemplate {
+  const side = (s: Side) => {
+    const example = worked ? exampleBox(s, "fraction") : undefined;
+    return { frame: frame(s), places: guidedFractionSlots(s, rows, top, true), ...(example && { example }) };
+  };
+  return { id, faces: ["equation"], holds: { ...guidedFractions.holds, "characters in an answer": 9 }, sides: { front: side("front"), back: side("back") } };
+}
+
 const BASE: readonly PageTemplate[] = [
   columns2x4, columns2x4Wide,
   endBlank("facts-2x10", 2, FACT_LINE, FACT_GAP, TWO.w, 3),
@@ -560,7 +574,12 @@ const mixedDivisionReview = divisionReviewPlaces(bothSides, (x, y, answerOffset)
   columns: 1, texts: [30, 13, 30, 13], gap: PRINT_RULES.equationGap,
   width: answerOffset + CLEAR_WIDTH - PRINT_RULES.reach.left,
 }, x, y));
-const WITH_EXAMPLES = [...BASE, mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
+const BOOK_FRACTION_ROWS = [
+  bookFractionRows("book-guided-fractions", 98, 8),
+  bookFractionRows("example-book-guided-fractions", 163, 7, true),
+  bookFractionRows("example-book-fractions-1x8", 158, 8, true),
+];
+const WITH_EXAMPLES = [...BASE, ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
