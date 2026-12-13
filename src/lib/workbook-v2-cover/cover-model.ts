@@ -3,7 +3,6 @@
 // as its publisher sealed them (readSealedBook), or for an input with no approval as planBook planned them, then
 // coverFactsOf. Never planned again with new choices. Pure.
 import { WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
-import { physicalPageNumber } from "@/lib/workbook-v2/assemble/physical-schedule";
 import { LEVEL_5_PAGE_LAYOUT } from "@/lib/workbook-v2/build/book-input";
 import { coverFactsOf, type CoverFacts } from "@/lib/workbook-v2/assemble/workbook-plan";
 import type { CoverModel, CoverPlanRow } from "@/lib/workbook-v2/render/cover";
@@ -201,7 +200,7 @@ export function testBookletCoverModel(input: TestBookletCoverInput): CoverModel 
 }
 
 type StoredSheets =
-  | { ok: true; snapshot: { level: { name: string }; sheets: ReadonlyMap<string, Pick<SealedSheet, "topic">> }; sheets: readonly { sheet: Pick<SealedSheet, "id" | "firstPage">; attempt: number; startsDay: boolean }[] }
+  | { ok: true; snapshot: { level: { name: string }; sheets: ReadonlyMap<string, Pick<SealedSheet, "topic">> }; sheets: readonly { sheet: Pick<SealedSheet, "id" | "firstPage">; attempt: number; startsDay: boolean }[]; printedPages?: readonly number[] }
   | { ok: false; reason: string };
 
 /**
@@ -220,7 +219,8 @@ function storedSheets(saved: SavedInput, book: StoredBook): StoredSheets {
   if (!plan.ok) return { ok: false, reason: `The saved input of this book does not plan a book: ${plan.problems.slice(0, 3).join(" ")}` };
   if (plan.snapshot.id !== book.snapshotId || plan.snapshot.hash !== book.snapshotHash) return { ok: false, reason: SEALED_SNAPSHOT_MISMATCH };
   if (plan.inputHash !== book.inputHash) return { ok: false, reason: SEALED_INPUT_MISMATCH };
-  return { ok: true, snapshot: plan.source.snapshot, sheets: plan.source.sheets };
+  const printedPages = saved.book.pageLayout === LEVEL_5_PAGE_LAYOUT && !saved.approval ? plan.pages.map(page => page.page) : undefined;
+  return { ok: true, snapshot: plan.source.snapshot, sheets: plan.source.sheets, printedPages };
 }
 
 /** What the stored book says made it: `workbooks.bank_snapshot_id`, `bank_snapshot_hash`, `input_hash` and `pages_per_day`. */
@@ -245,8 +245,8 @@ export function storedCoverFacts(raw: unknown, book: StoredBook): StoredCoverFac
       day += 1;
       printed.push([]);
     }
-    const first = saved.book.pageLayout === LEVEL_5_PAGE_LAYOUT && !saved.approval ? physicalPageNumber(2 * i) : s.sheet.firstPage;
-    printed[day - 1].push(first, first + 1);
+    const pages = read.printedPages?.slice(2 * i, 2 * i + 2) ?? [s.sheet.firstPage, s.sheet.firstPage + 1];
+    printed[day - 1].push(...pages);
     return { sheetId: s.sheet.id, attempt: s.attempt, day };
   });
   const levelName = read.snapshot.level.name;

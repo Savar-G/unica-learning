@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lateStartQueue } from "@/lib/workbook-v2/testing/late-start";
+import { planBook } from "@/lib/workbook-v2/build/build-book";
+import { LEVEL_5_PAGE_LAYOUT } from "@/lib/workbook-v2/build/book-input";
 import { allocationOf } from "@/lib/workbook-v2-publish/input";
 import { PARENT, fullRequest, lateRequest } from "@/lib/workbook-v2-publish/publish.fixtures";
 import type { PublishRequest } from "@/lib/workbook-v2-publish/types";
@@ -158,6 +160,32 @@ describe("the cover facts of a stored book", () => {
     expect(facts.facts.days[0]).toMatchObject({ startPage: 1, endPage: 8 });
     const rows = coverModel({ child: "Ava", book: 2, levelName: facts.levelName, days: facts.days }).plan.rows;
     expect(rows.map((r) => r.pages)).toEqual(["341–348", "349–356", "357–364", "365–372", "373–380", "381–388", "389–396", "397–400"]);
+  });
+
+  it("uses the physical worksheet footers in the Level 5 plan even when the bank starts at page 141", () => {
+    const side = (id: string) => ({
+      template: "book-lcm-1x8", instruction: "Find the least common multiple.",
+      rowFit: "balanced", rows: [{ id, shape: "lcm.pair", items: 2, limits: { numbers: { min: 2, max: 6 }, form: "shared-factor" } }],
+    });
+    const snapshot = {
+      format: 1, id: "late-fractions", level: { id: "level-5", name: "5" },
+      topics: [{ id: "late-topic", code: "5-8", title: "Common multiples", sheets: ["first", "next"] }],
+      sheets: [{ id: "first", firstPage: 141, front: side("first-front"), back: side("first-back") },
+        { id: "next", firstPage: 143, front: side("next-front"), back: side("next-back") }],
+    };
+    const request = {
+      bookId: "proof-book", childId: "proof-child", pageLayout: LEVEL_5_PAGE_LAYOUT,
+      sheets: snapshot.sheets.map(({ id }) => ({ sheetId: id, attempt: 1, startsDay: true, qr: { front: id + "-front", back: id + "-back" } })),
+    };
+    const planned = planBook({ snapshot, book: request });
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const facts = storedCoverFacts({ format: 1, snapshot, book: request }, {
+      snapshotId: planned.snapshot.id, snapshotHash: planned.snapshot.hash, inputHash: planned.inputHash, pagesPerDay: 2,
+    });
+    if (!facts.ok) throw new Error(facts.reason);
+    expect(planned.pages.map(page => page.regions.find(region => region.role === "footer")?.ink[0]))
+      .toEqual([3, 4, 5, 6].map(page => expect.objectContaining({ text: `Page ${page}` })));
+    expect(coverModel(input({ levelName: "5", days: facts.days })).plan.rows.map(row => row.pages)).toEqual(["3–4", "5–6"]);
   });
 
   it("are planned again for an approved book with no composition (no exact faces), as before", () => {

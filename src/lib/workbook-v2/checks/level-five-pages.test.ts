@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { contentLeft, PAPER, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { CONTENT_WIDTH, contentLeft, PAPER, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { BOOK_FRACTION_STORY_TEMPLATE } from "../layout/story-place";
 import { LEVEL_FIVE_FRACTION_EXAMPLE } from "../layout/guided-fraction";
 import { worksheetMathWidth } from "../layout/worksheet-math-ink";
 import { PRINTED_ROLES } from "../type-roles";
 import { levelFivePageProblems } from "./level-five-pages";
+import { pageCoverageProblems } from "./page-coverage";
 
 const left = contentLeft("front");
 function region(role: Region["role"], x: number, item: string | null, ink: Ink[] = [], h = 20): Region {
@@ -32,6 +33,16 @@ function sample(): PageModel {
 describe("Level 5 print gate", () => {
   it("accepts a compact single-column opener on physical page three", () => {
     expect(levelFivePageProblems([sample()])).toEqual([]);
+  });
+
+  it("applies the same right-quarter coverage check to compact fractions", () => {
+    const page = sample();
+    const slots = ["one", "two"].map(item => region("slot", left, item));
+    page.regions.push(...slots);
+    const gap = "the questions leave a large unused side margin";
+    expect(pageCoverageProblems(page)).toContain(gap);
+    page.regions.push(region("work", left + 3 * CONTENT_WIDTH / 4, "two"));
+    expect(pageCoverageProblems(page)).not.toContain(gap);
   });
 
   it("refuses a fallback to the staggered fraction worksheet", () => {
