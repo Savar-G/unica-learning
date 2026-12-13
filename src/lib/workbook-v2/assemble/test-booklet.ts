@@ -2,12 +2,12 @@
 // end of the level, the next book holds the review of their struggle list and the level test as its own small booklet.
 // This file holds the trigger and the review; the booklet is made in test-booklet-snapshot.ts. Pure, with no decision on a
 // level: the place of a sheet in the snapshot and the numbers of the config decide everything.
-import { validateSnapshot, type TemplateLibrary } from "../bank/snapshot";
+import { validateSnapshot, type Snapshot, type TemplateLibrary } from "../bank/snapshot";
 import type { BookHistory } from "../build/book-history";
 import { wholeBook, type BookCheckOptions } from "../checks/book-input";
 import { TEMPLATES } from "../layout/templates";
 import { SHAPES, type ShapeLibrary } from "../shapes";
-import { readLevelConfig, readTestBooklet, type LevelConfig } from "./level-config";
+import { readLevelConfig, readTestBooklet, type LevelConfig, type ReadLevelConfig } from "./level-config";
 import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES, physicalRequest, sheetsOfDay, withPractice, type BookRequestJson, type NextBookInput } from "./plan-book";
 import type { ChildPosition, PositionOutcome, IssuedSheet, PositionSnapshot, QueueEntry } from "./position";
 import { testBookletSnapshot, type TestBookletGroup } from "./test-booklet-snapshot";
@@ -72,11 +72,14 @@ export interface LevelEndInput {
   history?: BookHistory;
 }
 
+/** A book of chosen sheets at the level's pace: the struggle review, or the practice after a failed level test. */
+export type PacedBook = PlannedBook & { sheets: WorkbookSheet[]; coverFacts: CoverFacts };
+
 export type LevelEndPlan =
   | {
     ok: true;
     /** The struggle review, or null when the list is empty. */
-    review: (PlannedBook & { sheets: WorkbookSheet[]; coverFacts: CoverFacts }) | null;
+    review: PacedBook | null;
     /** The level test booklet: one item group a topic, one sitting with a start and finish time, and its pass mark. */
     booklet: PlannedBook & { groups: TestBookletGroup[]; pages: number; passPercent: number };
   }
@@ -103,6 +106,47 @@ function requestOf(input: Omit<NextBookInput, "pagesPerDay" | "position">, entri
 }
 
 /**
+ * The chosen sheets of a book that ends its level, made even (UNI-328): an odd number of sheets adds one practice-only sheet
+ * as its last sheet (`withPractice`), the mastered sheet nearest the end of the level that the book does not hold. Every
+ * problem, named after `what`, when no sheet is left to add or the book would be too big.
+ */
+export function evenBookSheets(position: Pick<ChildPosition, "practice">, chosen: QueueEntry[], what: string): QueueEntry[] | string[] {
+  let queue = chosen;
+  if (queue.length % 2 !== 0) {
+    const practised = withPractice(position, queue);
+    if (!practised) return [`${what} has ${queue.length} ${queue.length === 1 ? "sheet" : "sheets"}, and no mastered sheet is left to add as a practice-only sheet to make an even book.`];
+    queue = practised;
+  }
+  if (queue.length > MAX_SHEETS) {
+    return [`${what} has ${queue.length} sheets, and a book has at most ${MAX_SHEETS} sheets (${2 * MAX_SHEETS} pages and ${COVER_PAGES} cover pages, ${MAX_TOTAL_PAGES} in all).`];
+  }
+  return queue;
+}
+
+/**
+ * The book of `queue` at the config's pace with an explicit day plan (full days, the last one short), its request checked
+ * as `planNextBook` checks a request, its sheets with their days and pages, and its cover facts.
+ */
+export function pacedBook(
+  shared: Pick<NextBookInput, "childId" | "region" | "scenario">,
+  book: { bookId: string; qrTokens: readonly string[]; history?: BookHistory },
+  raw: unknown, snapshot: Snapshot, queue: QueueEntry[], pace: ReadLevelConfig,
+): { ok: true; book: PacedBook } | { ok: false; problems: string[] } {
+  const days = reviewDays(queue.length, pace.pagesPerDay);
+  const made = requestOf({ ...shared, bookId: book.bookId, snapshot, qrTokens: book.qrTokens, ...(book.history ? { history: book.history } : {}) }, queue, days);
+  if (!made.ok) return made;
+  const dayOfSheet = days.flatMap((count, d) => Array<number>(count).fill(d + 1));
+  const sheets = queue.map((entry, i): WorkbookSheet => {
+    const { firstPage } = snapshot.sheets.get(entry.sheetId)!;
+    return { ...entry, day: dayOfSheet[i], pages: [firstPage, firstPage + 1] };
+  });
+  return {
+    ok: true,
+    book: { input: { snapshot: raw, book: made.request }, checks: wholeBook(pace.pagesPerDay), request: made.request, sheets, coverFacts: coverFactsOf(sheets, snapshot, pace) },
+  };
+}
+
+/**
  * The delivery after the last mastered sheet of the level (UNI-254): the review of the struggle list, its sheets printed
  * again as repeats at the config's pace, and the level test as its own booklet (testBookletSnapshot): one item group for
  * each topic, every page in one sitting so that its first page has the start and finish time, no score box and no time
@@ -122,32 +166,15 @@ export function planLevelEnd(input: LevelEndInput, shapes: ShapeLibrary = SHAPES
   if (!bank.ok) return bank;
   const entries = reviewEntries(input.struggleSheetIds, input.issued, bank.snapshot);
   if (typeof entries[0] === "string") return { ok: false, problems: entries as string[] };
-  let queue = entries as QueueEntry[];
-  if (queue.length % 2 !== 0) {
-    // An odd review ends the level with one practice-only sheet (UNI-328), so that the book stays even.
-    const practised = withPractice(input.position as ChildPosition, queue);
-    if (!practised) return { ok: false, problems: [`The struggle review has ${queue.length} ${queue.length === 1 ? "sheet" : "sheets"}, and no mastered sheet is left to add as a practice-only sheet to make an even book.`] };
-    queue = practised;
-  }
-  if (queue.length > MAX_SHEETS) {
-    return { ok: false, problems: [`The struggle review has ${queue.length} sheets, and a book has at most ${MAX_SHEETS} sheets (${2 * MAX_SHEETS} pages and ${COVER_PAGES} cover pages, ${MAX_TOTAL_PAGES} in all).`] };
-  }
+  const queue = evenBookSheets(input.position as ChildPosition, entries as QueueEntry[], "The struggle review");
+  if (typeof queue[0] === "string") return { ok: false, problems: queue as string[] };
   const shared = { childId: input.childId, ...(input.region === undefined ? {} : { region: input.region }), ...(input.scenario === undefined ? {} : { scenario: input.scenario }) };
 
-  let review: (PlannedBook & { sheets: WorkbookSheet[]; coverFacts: CoverFacts }) | null = null;
+  let review: PacedBook | null = null;
   if (queue.length > 0) {
-    const days = reviewDays(queue.length, pace.config.pagesPerDay);
-    const made = requestOf({ ...shared, bookId: input.review.bookId, snapshot: bank.snapshot, qrTokens: input.review.qrTokens, ...(input.history ? { history: input.history } : {}) }, queue, days);
+    const made = pacedBook(shared, { ...input.review, ...(input.history ? { history: input.history } : {}) }, input.snapshot, bank.snapshot, queue as QueueEntry[], pace.config);
     if (!made.ok) return made;
-    const dayOfSheet = days.flatMap((count, d) => Array<number>(count).fill(d + 1));
-    const sheets = queue.map((entry, i): WorkbookSheet => {
-      const { firstPage } = bank.snapshot.sheets.get(entry.sheetId)!;
-      return { ...entry, day: dayOfSheet[i], pages: [firstPage, firstPage + 1] };
-    });
-    review = {
-      input: { snapshot: input.snapshot, book: made.request }, checks: wholeBook(pace.config.pagesPerDay), request: made.request,
-      sheets, coverFacts: coverFactsOf(sheets, bank.snapshot, pace.config),
-    };
+    review = made.book;
   }
 
   const { pages, itemsPerTopic, passPercent } = test.booklet;

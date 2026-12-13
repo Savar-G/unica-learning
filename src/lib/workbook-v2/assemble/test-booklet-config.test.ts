@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LEVEL_MASTERY_PERCENTS, readLevelConfig, readTestBooklet } from "./level-config";
+import { LEVEL_MASTERY_PERCENTS, readLevelConfig, readTestBooklet, readTestMarking } from "./level-config";
 
 const pace = { pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90 };
 
@@ -27,7 +27,17 @@ describe("the level test numbers of a level config (UNI-254, D-392)", () => {
     expect(readLevelConfig(pace)).toEqual({ ok: true, config: { ...pace, days: 10, maxItemsPerBook: 2000 } });
   });
 
+  it("marks the test with the pass mark, topic bars of 80% studied and 60% below the start sheet, and 2 practice sheets a topic (UNI-255)", () => {
+    expect(readTestMarking(pace)).toEqual({ ok: true, marking: { passPercent: 90, studiedTopicPercent: 80, belowStartTopicPercent: 60, practiceSheetsPerTopic: 2 } });
+    const config = { ...pace, testPassPercent: 85, testStudiedTopicPercent: 75, testBelowStartTopicPercent: 50, testPracticeSheetsPerTopic: 3 };
+    expect(readTestMarking(config)).toEqual({ ok: true, marking: { passPercent: 85, studiedTopicPercent: 75, belowStartTopicPercent: 50, practiceSheetsPerTopic: 3 } });
+    expect(readTestBooklet(config)).toEqual({ ok: true, booklet: { pages: 20, itemsPerTopic: 5, passPercent: 85 } });
+  });
+
   it.each<[string, object, RegExp]>([
+    ["a studied topic bar of 0", { testStudiedTopicPercent: 0 }, /studied topic percent of the level test must be a whole number from 1 to 100, not 0/],
+    ["a below-start topic bar of 100.5", { testBelowStartTopicPercent: 100.5 }, /below-start topic percent of the level test must be a whole number from 1 to 100, not 100.5/],
+    ["6 practice sheets a topic", { testPracticeSheetsPerTopic: 6 }, /practice sheets a missed topic of the level test must be a whole number from 1 to 5, not 6/],
     ["pages that do not make the 4 cover pages a multiple of 4", { testBookletPages: 18 }, /pages of the level test must be a multiple of 4, from 4 to 20, not 18/],
     ["more pages than one sitting holds", { testBookletPages: 24 }, /not 24/],
     ["1 question a topic", { testItemsPerTopic: 1 }, /questions a topic of the level test must be a whole number from 2 to 20, not 1/],
