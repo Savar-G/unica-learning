@@ -1846,6 +1846,24 @@ describe("the parent after the test (UNI-345)", () => {
     expect(heading()).toBe("Where do you live?");
   });
 
+  it("keeps a phone number corrected after a changed session for the child choice that follows", async () => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ error: "session_changed", message: "Sign in again to save this report." }, 409));
+    await goalAnswers();
+    expect(emailInput().readOnly).toBe(false);
+    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
+    familyRow.mockResolvedValue({ data: null, error: null });
+    await signIn();
+    await typePhone("+16045550199");
+    await type(parentNameInput()!, "Priya");
+    await click("Continue →");
+    expect(claimCalls().at(-1)?.body).toMatchObject({ phone: "+16045550199" });
+    await act(async () => childRadio(0).click());
+    await click("Continue →");
+    expect(claimCalls().at(-1)?.body).toMatchObject({ phone: "+16045550199" });
+  });
+
   it("asks for email verification if sign-out races the parent lookup", async () => {
     await finishTest();
     familyRow.mockResolvedValueOnce({ data: null, error: { code: "not_authorized" } });

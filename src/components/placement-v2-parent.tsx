@@ -164,8 +164,11 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     if (!childName || !phoneNumber || (confirmed.needsName && parentName.trim().length < 2)) return;
     if (claimFields) {
       const options = confirmed.needsName ? { parentName: parentName.trim() } : {};
+      // Keep the refreshed name and phone, so a child choice or a retry after this claim sends the corrected values.
+      const refreshed = { ...claimFields, firstName: childName, phone: phoneNumber };
+      setClaimFields(refreshed);
       setStep(CLAIM_STEP);
-      void claim({ ...claimFields, firstName: childName, phone: phoneNumber }, confirmed.account, options);
+      void claim(refreshed, confirmed.account, options);
     } else setStep(1);
   };
 
