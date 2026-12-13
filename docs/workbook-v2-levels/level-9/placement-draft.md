@@ -4,14 +4,14 @@ Already exists in the bank engine: the Level 8 placement-only draft format, the 
 
 ## Coverage and review
 
-The native eligibility report passes with 220 distinct checked questions across all 20 topics. Groups 1, 2 and 3 have 7, 7 and 6 tested topics. The group ends are 9-7, 9-14 and 9-20. Topic 9-19 is in Group 3. The ladder requires 9-20, the last topic, to be that group's key.
+The native eligibility report passes with 223 distinct checked questions across all 20 topics. Groups 1, 2 and 3 have 7, 7 and 6 tested topics. The group ends are 9-7, 9-14 and 9-20. Topic 9-19 is in Group 3. The ladder requires 9-20, the last topic, to be that group's key.
 
 The draft uses the existing one-number box for the following rephrased questions. The workbook shape computes and independently checks the complete key before the placement row takes the requested number from it.
 
 | Topic | Placement question |
 | --- | --- |
 | 9-4 | Multiply square roots or expand conjugates whose exact result is an integer. |
-| 9-5 | Give the denominator after rationalizing, or simplify a sum divided by a square root to an integer. |
+| 9-5 | Give the coefficient of the radical after rationalizing a fraction whose denominator has a square factor, or simplify a sum divided by a square root to an integer. |
 | 9-6 | Give the larger root of a factorable quadratic. |
 | 9-8 | Give the larger root of a quadratic with irrational solutions, rounded to the nearest hundredth. |
 | 9-9 | Give the greatest or least integer that satisfies a linear inequality. |
@@ -20,7 +20,7 @@ The draft uses the existing one-number box for the following rephrased questions
 
 The 9-19 proof would need independently marked expression or equation boxes for multiple variables and powers, plus a choice for each reason. Full symbolic radical answers, complete sets of quadratic roots, and inequalities or ranges would need corresponding online answer forms if required later.
 
-Review the shorthand in the graph and solid-distance prompts, especially what `b` means in 9-12 and the abbreviations in 9-20. Review 9-7's coverage of completing the square and the rephrased topics in the table.
+The 2026-12-13 revision replaces four guessable denominator prompts with seven coefficient prompts with square factors under the denominator radicals in 9-5. Topic 9-7 keeps seven missing-constant questions and adds eight vertices of expanded quadratics with a leading coefficient of one-half. In 9-17 the child uses the line equation to find the shared y-coordinate. The revision also clarifies the decimal answer in 9-6, the constants in 9-9, the line through two points in 9-13, and the right triangle in 9-18. Review the shorthand for `b` in 9-12 and the abbreviations in 9-20.
 
 The native ownership check against archived frozen levels and the planned Level 8 revision found zero shared questions. Every builds-on link points to a tested Level 8 topic in the archived snapshot and planned revision. Repeat the check against the active pins before release. The importer requires its input file outside every Git checkout.
 
@@ -30,4 +30,4 @@ Curriculum references include square roots and right triangles in [BC Mathematic
 
 The placement regression tests cover strict and inclusive integer bounds, the larger exact and rounded roots, and refusal of incompatible shapes, answer forms or keys. They also require the independent shape check to pass before a numeric response is accepted.
 
-The offline review shows all 220 questions through the child question component. It flags the seven rephrased topics and the 9-19 proof hold for the 2026-12-17 evening PT review.
+The offline review shows all 223 questions through the child question component. It flags the seven rephrased topics and the 9-19 proof hold for review.

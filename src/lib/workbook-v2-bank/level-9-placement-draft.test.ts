@@ -26,15 +26,34 @@ describe("Level 9 placement draft", () => {
   });
 
   it("counts each prompt once and gives the three key topics enough checked questions", () => {
-    const expected = [12, 12, 13, 9, 10, 8, 15, 9, 10, 10, 9, 10, 8, 16, 12, 14, 12, 8, 8, 15];
+    const expected = [12, 12, 13, 9, 13, 8, 15, 9, 10, 10, 9, 10, 8, 16, 12, 14, 12, 8, 8, 15];
     const report = testReport(draft);
     expect(report.topics.map(({ questions }) => questions)).toEqual(expected);
-    expect(report.keys.size).toBe(220);
+    expect(report.keys.size).toBe(223);
     expect(report.topics.filter(({ key }) => key).map(({ code, tested }) => [code, tested])).toEqual(
       [["9-7", true], ["9-14", true], ["9-20", true]],
     );
     expect(report.problems).toEqual([]);
     expect(report.topics.every(({ tested }) => tested)).toBe(true);
+  });
+
+  it("requires simplifying the denominator radical in 9-5", () => {
+    const row = draft.topics.find(topic => topic.code === "9-5")?.test[0];
+    const reader = new FieldReader();
+    const [checked] = readTestRows(reader, "9-5", [row], SHAPES) ?? [];
+    if (!checked) throw new Error(reader.problems.join("\n"));
+    const result = checkedRow(checked, SHAPES);
+    if (!result.ok) throw new Error(result.problem);
+    expect(result.questions).toHaveLength(7);
+    for (const { prompt, boxes: [box] } of result.questions) {
+      const match = /(\d+)\/sqrt\((\d+)\).*k sqrt\((\d+)\)/.exec(prompt);
+      if (!match) throw new Error(prompt);
+      const [top, denominatorRadicand, outputRadicand] = match.slice(1).map(Number);
+      const coefficient = Number(box);
+      expect(top ** 2).toBe(coefficient ** 2 * outputRadicand * denominatorRadicand);
+      expect(top / denominatorRadicand).not.toBe(coefficient);
+      expect(top / outputRadicand).not.toBe(coefficient);
+    }
   });
 
   it.each(draft.topics.filter((topic) => topic.test !== undefined))(
