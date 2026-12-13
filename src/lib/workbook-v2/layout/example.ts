@@ -84,7 +84,7 @@ function leadOf(step: Step, number: number, named: boolean): string {
   return name ? `${number}. ${name}:` : `${number}.`;
 }
 /** The lines that a step prints: its text, broken where it has a line break. */
-const linesOfStep = (step: Step): string[] => step.text.split("\n").map((line) => line.trim()).filter(Boolean);
+const linesOfStep = (step: Step): string[] => step.text.split("\n").map((line) => line.replaceAll("−", "-").trim()).filter(Boolean);
 
 type Shown = { step: Step; number: number };
 
