@@ -1,8 +1,10 @@
-import { CONTENT_WIDTH, contentLeft, PRINT_RULES, WORKED_SYSTEMS, type FieldsFace, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, contentLeft, PRINT_RULES, SYSTEM_EXAMPLE, SYSTEM_REVIEW, WORKED_SYSTEMS, type FieldsFace, type Ink, type Rect, type Side } from "../contract";
 import { rect } from "../page-geometry";
+import { PRINTED_ROLES } from "../type-roles";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { frame } from "./page-frame";
 import type { FieldsPlace, PageTemplate } from "./template-types";
+import { exampleBox } from "./variants";
 import { WORKSHEET_MATH_GAP, worksheetAnswerGap, worksheetMathWidth } from "./worksheet-math-ink";
 
 const ROWS = 2;
@@ -11,20 +13,24 @@ const EQUATIONS = 4;
 const PITCH = 21;
 const PROMPT_TOP = 4;
 const ANSWER_CHARACTERS = 8;
-const ANSWER_WIDTH = PRINT_RULES.answer.extra + ANSWER_CHARACTERS * PRINT_RULES.answer.perCharacter;
+const REVIEW_CHARACTERS = 5;
 const ANSWER_TOP = EQUATIONS * PITCH + 16;
 const LABEL_WIDTH = worksheetMathWidth("x=");
 const FIELDS_PITCH = Math.ceil(PRINT_RULES.answer.minHeight + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom) + 4;
+const GUIDE_WIDTH = 30;
 
-export function systemPlace(slot: Rect, fields = EQUATIONS): FieldsPlace {
+export function systemPlace(slot: Rect, fields = EQUATIONS, guides = 0, compact = false): FieldsPlace {
   const { x, y, w, h } = slot;
   const first = x + PRINT_RULES.label.w + WORKSHEET_MATH_GAP;
-  const cellWidth = (x + w - first) / 2;
-  const lines = Array.from({ length: EQUATIONS }, (_, i) => rect(first, y + PROMPT_TOP + i * PITCH, x + w - first, PITCH));
+  const columns = compact ? 3 : 2;
+  const cellWidth = (x + w - first) / columns;
+  const width = PRINT_RULES.answer.extra + (compact ? REVIEW_CHARACTERS : ANSWER_CHARACTERS) * PRINT_RULES.answer.perCharacter;
+  const lineCount = Math.max(EQUATIONS, fields + guides);
+  const lines = Array.from({ length: lineCount }, (_, i) => rect(first, y + PROMPT_TOP + i * PITCH, x + w - first, PITCH));
   const answers = Array.from({ length: fields }, (_, i) => {
-    const ax = first + (i % 2 + 1) * cellWidth - PRINT_RULES.reach.right - ANSWER_WIDTH;
-    const ay = y + ANSWER_TOP + Math.floor(i / 2) * FIELDS_PITCH;
-    const answer = rect(ax, ay, ANSWER_WIDTH, PRINT_RULES.answer.minHeight);
+    const ax = first + (i % columns + 1) * cellWidth - PRINT_RULES.reach.right - width;
+    const ay = y + ANSWER_TOP + (lineCount - EQUATIONS) * PITCH + Math.floor(i / columns) * FIELDS_PITCH;
+    const answer = rect(ax, ay, width, PRINT_RULES.answer.minHeight);
     const { reach } = PRINT_RULES;
     const area = { answer, reach: rect(ax - WORKSHEET_MATH_GAP, ay - reach.top,
       answer.w + WORKSHEET_MATH_GAP + reach.right, answer.h + reach.top + reach.bottom) };
@@ -36,21 +42,27 @@ export function systemPlace(slot: Rect, fields = EQUATIONS): FieldsPlace {
   return {
     slot, label: rect(x, y + PROMPT_TOP + (PITCH - PRINT_RULES.textHeight) / 2, PRINT_RULES.label.w, PRINT_RULES.textHeight),
     question: rect(first, y, x + w - first, last.y + last.h - y), prompt: lines[0],
-    fields: answers, system: { lines, work: rect(first, workTop, x + w - first, y + h - workTop) },
+    fields: answers, system: { lines, work: rect(first, workTop, x + w - first, y + h - workTop), compact },
     rule: null,
   };
 }
 
-export function systemPlaces(side: Side, count: number): FieldsPlace[] {
-  const pitch = (ROWS_BOTTOM - TOP) / count;
-  return Array.from({ length: count }, (_, i) => systemPlace(rect(contentLeft(side), TOP + i * pitch, CONTENT_WIDTH, pitch)));
+export function systemPlaces(side: Side, count: number, top = TOP, compact = false): FieldsPlace[] {
+  const pitch = (ROWS_BOTTOM - top) / count;
+  return Array.from({ length: count }, (_, i) => systemPlace(rect(contentLeft(side), top + i * pitch, CONTENT_WIDTH, pitch), compact ? 3 : EQUATIONS, 0, compact));
 }
 
-export function systemTemplate(): PageTemplate<FieldsPlace> {
-  const side = (s: Side) => ({ frame: frame(s), places: systemPlaces(s, ROWS) });
+export function systemTemplate(id = WORKED_SYSTEMS): PageTemplate<FieldsPlace> {
+  const review = id === SYSTEM_REVIEW;
+  const compact = id !== WORKED_SYSTEMS;
+  const side = (s: Side) => {
+    const example = id === SYSTEM_EXAMPLE ? exampleBox(s) : undefined;
+    const top = example && example.y + example.h + PRINT_RULES.frame.gap;
+    return { frame: frame(s), places: systemPlaces(s, review ? 3 : ROWS, top, compact), ...(example && { example }) };
+  };
   return {
-    id: WORKED_SYSTEMS, faces: ["fields"],
-    holds: { rows: EQUATIONS, "characters in the prompt": 120, "characters in a label": 2, "characters in an answer": ANSWER_CHARACTERS },
+    id, faces: ["fields"],
+    holds: { rows: compact ? 3 : EQUATIONS, "characters in the prompt": 120, "characters in a label": 2, "characters in an answer": compact ? REVIEW_CHARACTERS : ANSWER_CHARACTERS },
     sides: { front: side("front"), back: side("back") },
   };
 }
@@ -60,4 +72,35 @@ export function systemLines(face: FieldsFace): string[] | null {
   if (lines.length < 2 || lines.length !== face.rows.length) return null;
   if (!face.rows.every((row, i) => row.blank === "xyzw"[i] && row.label === `${row.blank}=`)) return null;
   return lines;
+}
+
+export function systemDrawing(slot: Rect, face: FieldsFace, compact: boolean) {
+  const lines = systemLines(face);
+  if (!lines) return null;
+  const guides = face.systemGuide ?? [];
+  const place = systemPlace(slot, face.rows.length, guides.length, compact);
+  const drawing = place.system;
+  if (!drawing || drawing.work.h < PRINT_RULES.workLine) return null;
+  const inkOf = (text: string, box: Rect): Ink => ({ kind: "text", text, rect: box, role: PRINTED_ROLES.tokens, align: "left" });
+  const ink = lines.map((line, i) => inkOf(line, drawing.lines[i]));
+  for (const [i, guide] of guides.entries()) {
+    const row = drawing.lines[lines.length + i];
+    let left = row.x;
+    for (const [j, piece] of guide.entries()) {
+      if (piece) {
+        const width = worksheetMathWidth(piece);
+        ink.push(inkOf(piece, rect(left, row.y, width, row.h)));
+        left += width;
+      }
+      if (j + 1 < guide.length) {
+        left += WORKSHEET_MATH_GAP;
+        ink.push({ kind: "outline", color: "black", width: PRINT_RULES.answer.outline,
+          rect: rect(left, row.y + 1, GUIDE_WIDTH, row.h - 2) });
+        left += GUIDE_WIDTH + WORKSHEET_MATH_GAP;
+      }
+    }
+    if (left > row.x + row.w) return null;
+  }
+  ink.push(...face.rows.map(({ label }, i) => inkOf(label, place.fields[i].label)));
+  return { place, work: drawing.work, ink };
 }

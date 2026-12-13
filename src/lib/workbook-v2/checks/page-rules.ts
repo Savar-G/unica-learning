@@ -1,4 +1,5 @@
-import { WORKED_SYSTEMS, FULL_WIDTH_MATH, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { canonicalJson } from "../hash";
+import { isSystemTemplate, WORKED_SYSTEMS, FULL_WIDTH_MATH, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
@@ -6,7 +7,7 @@ import { exampleBox } from "../layout/variants";
 import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
-import { systemLines, systemPlace } from "../layout/system-working";
+import { systemDrawing } from "../layout/system-working";
 import { faceText, printProblems } from "./face-print";
 import { MIXED_DIVISION_INSTRUCTION_MAX } from "../layout/division-review";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
@@ -176,7 +177,7 @@ function checkBelowRows(page: PageModel, tell: Tell): void {
 
 function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stories: ReadonlySet<string | null>, tell: Tell, guidedFinals?: ReadonlyMap<string, string | undefined>, guidedRewrites?: ReadonlySet<string>): void {
   const withLabel = pairedDivisionTemplate(page.template);
-  const opticalAnswerGap = page.template === WORKED_SYSTEMS || isBookMathLine(page.template) || isMixedBookDivision(page.template) || rewriteStyle(page.template) !== undefined;
+  const opticalAnswerGap = isSystemTemplate(page.template) || isBookMathLine(page.template) || isMixedBookDivision(page.template) || rewriteStyle(page.template) !== undefined;
   page.regions.forEach((a, i) => {
     for (const b of page.regions.slice(i + 1)) {
       if (!overlaps(a.rect, b.rect)) continue;
@@ -288,7 +289,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const mixed = isMixedBookDivision(page.template);
   const compactEquation = isBookMathLine(page.template) || (mixed && item.face.kind === "equation");
   const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
-  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || page.template === FULL_WIDTH_MATH || page.template === WORKED_SYSTEMS;
+  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || page.template === FULL_WIDTH_MATH || isSystemTemplate(page.template);
   const bookGuided = isBookFractionTemplate(page.template);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
   const mayHaveWork = needsWork || item.face.kind === "bracket" || guided;
@@ -343,7 +344,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     if (item.face.prompt.trim() === "") tell(`question ${item.number} has an empty prompt`);
     for (const { label, blank } of item.face.rows) if (label.trim() === "") tell(`question ${item.number} has an empty label in the row of "${blank}"`);
   }
-  if (page.template !== WORKED_SYSTEMS && question && !bookGuided) {
+  if (!isSystemTemplate(page.template) && question && !bookGuided) {
     const printed = texts(question.ink).join("");
     const wanted = faceText(item.face);
     const comparable = (value: string) => compactEquation ? value.replaceAll(" ", "") : value;
@@ -376,26 +377,25 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell, finalColumn) : null;
-  if (label && slot && page.template !== WORKED_SYSTEMS) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y, mixed)) tell(`question ${item.number}: ${problem}`);
+  if (label && slot && !isSystemTemplate(page.template)) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y, mixed)) tell(`question ${item.number}: ${problem}`);
   const fullWidth = page.template === FULL_WIDTH_MATH;
-  if (page.template === WORKED_SYSTEMS && item.face.kind === "fields" && slot && label) {
-    const content = systemLines(item.face);
-    const expected = systemPlace(slot.rect, item.face.rows.length);
-    const drawing = expected.system;
-    const work = parts.get("work");
+  if (isSystemTemplate(page.template) && item.face.kind === "fields" && slot && label) {
+    const drawing = systemDrawing(slot.rect, item.face, page.template !== WORKED_SYSTEMS);
+    if (!drawing) {
+      tell(`question ${item.number} needs space for its system and working`);
+      return;
+    }
+    const { place: expected, ink: wanted, work } = drawing;
     const tag = label.ink[0];
     if (!sameRect(label.rect, expected.label) || label.ink.length !== 1 || tag?.kind !== "text" ||
         tag.role !== PRINTED_ROLES.number || tag.align !== "left" || !sameRect(tag.rect, expected.label)) {
       tell(`question ${item.number} must put its number beside the first equation`);
     }
-    const wanted = content && drawing ? [...content.map((text, i) => [text, drawing.lines[i]] as const),
-      ...item.face.rows.map(({ label }, i) => [label, expected.fields[i].label] as const)] : [];
-    if (question.ink.length !== wanted.length || question.ink.some((ink, i) => {
-      const part = wanted[i];
-      return !part || ink.kind !== "text" || ink.text !== part[0] || ink.role !== PRINTED_ROLES.tokens ||
-        ink.align !== "left" || !sameRect(ink.rect, part[1]);
-    })) tell(`question ${item.number} must print its full equations and variable labels in order`);
-    if (!work || !drawing || !sameRect(work.rect, drawing.work)) tell(`question ${item.number} must leave working below all answer reaches`);
+    if (!sameRect(question.rect, expected.question) || canonicalJson(question.ink) !== canonicalJson(wanted)) {
+      tell(`question ${item.number} must print its full equations, guides and variable labels in order`);
+    }
+    const freeWork = parts.get("work");
+    if (!freeWork || !sameRect(freeWork.rect, work)) tell(`question ${item.number} must leave working below all answer reaches`);
     for (const [i, row] of item.face.rows.entries()) {
       const area = areas.get(row.blank), wantedArea = expected.fields[i].area;
       if (!area || !sameRect(area.answer, wantedArea.answer) || !sameRect(area.reach, wantedArea.reach)) {
