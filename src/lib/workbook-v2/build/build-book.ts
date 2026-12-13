@@ -6,6 +6,8 @@ import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type SnapshotOptions, type TemplateLibrary } from "../bank/snapshot";
 import { checkBook, formatFinding, type BookCheckInput, type BookCheckOptions, type BookFinding, type CheckedSheet } from "../checks/book-checks";
 import { contentProblems, identityExerciseProblem, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "../checks/content-rules";
+import { requiredSolutions, solutionCoverageProblems } from "../checks/solution-coverage";
+import { presentRequiredSolutions, type SolutionSheet } from "./required-examples";
 import { printedSolutionProblems } from "../checks/solution-rules";
 import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
@@ -131,13 +133,17 @@ function answerFormFindings(sheets: readonly PlannedSheet[], shapes: ShapeLibrar
 }
 
 /** The page models of some sheets with their questions, with every check that needs no drawing. `sides` are the sides to look at. */
-export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary, sides: readonly Side[] = ["front", "back"]): PagePlan {
+export function planPages(sheets: readonly SolutionSheet[], shapes: ShapeLibrary, sides: readonly Side[] = ["front", "back"]): PagePlan {
   const items = sheets.flatMap((s) => s.items);
   const formless = checkAnswerForms(items, shapes);
   if (formless.length > 0) return { ok: false, problems: formless, findings: answerFormFindings(sheets, shapes) };
   const layout = buildPages(sheets);
   if (!layout.ok) return { ok: false, problems: layout.problems, findings: layout.failures.map(({ problem, ...place }) => ({ check: "layout" as const, rule: "fit", ...place, message: withoutPage(problem) })) };
-  const pages = layout.pages.filter((page) => sides.includes(page.side));
+  const bySheet = new Map(sheets.map(entry => [entry.sheet.id + "/" + entry.attempt, entry]));
+  const pages = layout.pages.filter((page) => sides.includes(page.side)).map(page => {
+    const solutionPanel = bySheet.get(page.sheetId + "/" + page.attempt)?.solutionPanels?.[page.side];
+    return solutionPanel ? { ...page, solutionPanel } : page;
+  });
   const startsDay = new Map(sheets.map((s) => [`${s.sheet.id}/${s.attempt}`, s.startsDay === true]));
   const logProblems = pages.flatMap((page) => {
     const wanted = page.side === "front" && startsDay.get(`${page.sheetId}/${page.attempt}`) === true;
@@ -214,17 +220,21 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
-  const layout = planPages(bookKeys ? uniqueWorkedExamples(sheets, bookKeys) : sheets, shapes);
+  const ready = bookKeys ? uniqueWorkedExamples(sheets, bookKeys) : sheets;
+  const requirements = bookKeys ? requiredSolutions(sheets) : new Map();
+  const solutions = bookKeys ? presentRequiredSolutions(ready, sheets, requirements, bookKeys) : { ok: true as const, sheets: ready };
+  if (!solutions.ok) return solutions;
+  const layout = planPages(solutions.sheets, shapes);
   if (!layout.ok) return layout;
-  if (sourceContent) {
-    const problems = printedSolutionProblems(layout.pages);
+  if (bookKeys) {
+    const problems = [...solutionCoverageProblems(requirements, layout.pages), ...printedSolutionProblems(layout.pages)];
     if (problems.length) return stop(problems);
   }
   const items = sheets.flatMap((s) => s.items);
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
     ok: true, bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
-    source: { snapshot: bank.snapshot, sheets: sheets.map(({ sheet, attempt, startsDay }) => ({ sheet, attempt, startsDay: startsDay === true })), history,
+    source: { snapshot: bank.snapshot, sheets: solutions.sheets.map(({ sheet, attempt, startsDay }) => ({ sheet, attempt, startsDay: startsDay === true })), history,
       ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };
 }

@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { planBook } from "../build/build-book";
-import { MIXED_REWRITE_TEMPLATE, type BookItem, type Face } from "../contract";
+import { MIXED_REWRITE_TEMPLATE, PAPER, type BookItem, type Face, type PageModel } from "../contract";
 import { authoredExampleKeys } from "../build/content-examples";
 import { lcmPair } from "../shapes/lcm-pair";
 import { TEMPLATES } from "../layout/templates";
+import { requiredSolutions, solutionCoverageProblems } from "./solution-coverage";
+import type { PlannedSheet } from "../layout/build-pages";
+import { PRINTED_ROLES } from "../type-roles";
 import { solutionProblem } from "./solution-rules";
 import { expressionFace } from "../shapes/fraction";
 import { contentProblems, exerciseDenominator, exerciseProblem, identityExerciseProblem, linkedRewriteProblems, printedExerciseKey, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "./content-rules";
@@ -142,11 +145,40 @@ describe("workbook content rules", () => {
   });
 
   it("requires a method and finishes a simplifying Solution in lowest terms", () => {
-    const topic = "Adding fractions and simplifying the answer";
     const explanation = "Add the top numbers. Then divide the top and bottom by 2.";
-    expect(solutionProblem(topic, { equation: "11/12 + 11/12 = 22/12 = 1 5/6", explanation })).toBeNull();
-    expect(solutionProblem(topic, { equation: "11/12 + 11/12 = 22/12", explanation })).toContain("simplest form");
-    expect(solutionProblem(topic, { equation: "11/12 + 11/12 = 1 5/6", explanation: "11/12 + 11/12 = 1 5/6" })).toContain("states the method");
+    expect(solutionProblem({ equation: "11/12 + 11/12 = 22/12 = 1 5/6", explanation })).toBeNull();
+    expect(solutionProblem({ equation: "11/12 + 11/12 = 22/12", explanation })).toContain("simplest form");
+    expect(solutionProblem({ equation: "11/12 + 11/12 = 1 5/6", explanation: "11/12 + 11/12 = 1 5/6" })).toContain("states the method");
+  });
+
+  it("requires Solutions on the opener, first mixed forms, and first story only", () => {
+    const source = sheet("5-2", 21);
+    const exercise = (side: "front" | "back", face: Face): BookItem => ({ ...item("", 1), side, face });
+    const story: Face = { kind: "story", tokens: [{ kind: "word", text: "Three groups." }], blank: "answer" };
+    const entry = (id: string, front: Face, back: Face): PlannedSheet => ({
+      sheet: { ...source, id }, attempt: 1, levelName: "5", qr: { front: "front", back: "back" },
+      items: [exercise("front", front), exercise("back", back)],
+    });
+    const requirements = requiredSolutions([
+      entry("one", expressionFace("1/7 + 2/7"), expressionFace("1 2/7 + 2 1/7")),
+      entry("two", expressionFace("2 + 1 2/7"), story),
+      entry("three", expressionFace("3 + 4 2/7"), story),
+    ]);
+    expect([...requirements.values()].map(({ reasons }) => reasons[0])).toEqual([
+      "the topic opener", "the first practice with mixed numbers",
+      "the first practice with a whole number with a mixed number", "the first story page of the topic",
+    ]);
+    expect(solutionCoverageProblems(requirements, [])).toHaveLength(4);
+    const pages = [...requirements.values()].map((required, i): PageModel => ({
+      id: required.sheetId + required.side, sheetId: required.sheetId, side: required.side, attempt: required.attempt,
+      page: 21 + i, levelName: "5", topicCode: "5-2", topicTitle: "Adding fractions",
+      instruction: "Add.", template: "", qr: "", size: PAPER, captures: [],
+      regions: [{ id: "example", role: "example", item: null, part: null, rect: { x: 0, y: 0, w: 100, h: 50 }, ink: [
+        { kind: "text", role: PRINTED_ROLES.exampleCaption, text: "Solution", align: "left", rect: { x: 0, y: 0, w: 100, h: 10 } },
+        ...(required.story ? [{ kind: "flow" as const, role: PRINTED_ROLES.exampleStep, tokens: [{ kind: "word" as const, text: "Three groups." }], rect: { x: 0, y: 10, w: 100, h: 10 } }] : []),
+      ] }],
+    }));
+    expect(solutionCoverageProblems(requirements, pages)).toEqual([]);
   });
 
   it("demands larger denominators when the source advances to later mixed-number practice", () => {

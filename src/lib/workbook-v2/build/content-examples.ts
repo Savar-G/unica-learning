@@ -12,7 +12,7 @@ export function authoredExampleKeys(sheets: readonly SnapshotSheet[]): { keys: S
     if (!side.authoredExample) continue;
     const face = expressionFace(side.authoredExample.equation.split("=")[0].trim());
     const shape = side.rows[0]?.shape.id ?? "example";
-    const problem = exerciseProblem(sheet, side, shape, face) ?? solutionProblem(sheet.topic.title, side.authoredExample);
+    const problem = exerciseProblem(sheet, side, shape, face) ?? solutionProblem(side.authoredExample, shape);
     if (problem) problems.push(`Sheet "${sheet.id}" Solution ${problem}.`);
     for (const key of printedExerciseKeys(face, shape, {})) {
       if (keys.has(key)) problems.push(`Sheet "${sheet.id}" Solution repeats an exercise in this book.`);
@@ -48,7 +48,7 @@ export function uniqueWorkedExamples(planned: readonly PlannedSheet[], keys: Set
             const prompts = printedExerciseKeys(face, original.id, item.question);
             const final = item.answer.parts.at(-1)?.value ?? "";
             if (prompts.some(prompt => keys.has(prompt)) || exerciseProblem(sheet, own, original.id, face)
-              || solutionResultProblem(sheet.topic.title, final)) continue;
+              || solutionResultProblem(final, original.id)) continue;
             for (const prompt of prompts) keys.add(prompt);
             chosen.set(seed, item);
             return item;

@@ -1,3 +1,4 @@
+import type { FlowToken } from "../contract";
 import { lcm } from "../shapes/fraction";
 import { evaluateExpression } from "../shapes/rational-expression";
 import type { FieldReader } from "./fields";
@@ -5,6 +6,8 @@ import type { FieldReader } from "./fields";
 export interface AuthoredExample {
   equation: string;
   explanation: string;
+  /** The prompt of a generated worked story. Frozen authored equations keep the original fields. */
+  storyPrompt?: readonly FlowToken[];
 }
 
 function trueEquation(equation: string): boolean {
