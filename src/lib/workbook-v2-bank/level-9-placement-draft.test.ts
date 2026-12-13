@@ -37,6 +37,25 @@ describe("Level 9 placement draft", () => {
     expect(report.topics.every(({ tested }) => tested)).toBe(true);
   });
 
+  it("requires simplifying the denominator radical in 9-5", () => {
+    const row = draft.topics.find(topic => topic.code === "9-5")?.test[0];
+    const reader = new FieldReader();
+    const [checked] = readTestRows(reader, "9-5", [row], SHAPES) ?? [];
+    if (!checked) throw new Error(reader.problems.join("\n"));
+    const result = checkedRow(checked, SHAPES);
+    if (!result.ok) throw new Error(result.problem);
+    expect(result.questions).toHaveLength(7);
+    for (const { prompt, boxes: [box] } of result.questions) {
+      const match = /(\d+)\/sqrt\((\d+)\).*k sqrt\((\d+)\)/.exec(prompt);
+      if (!match) throw new Error(prompt);
+      const [top, denominatorRadicand, outputRadicand] = match.slice(1).map(Number);
+      const coefficient = Number(box);
+      expect(top ** 2).toBe(coefficient ** 2 * outputRadicand * denominatorRadicand);
+      expect(top / denominatorRadicand).not.toBe(coefficient);
+      expect(top / outputRadicand).not.toBe(coefficient);
+    }
+  });
+
   it.each(draft.topics.filter((topic) => topic.test !== undefined))(
     "checks and marks each question in $code through the placement forms", (topic) => {
       const reader = new FieldReader();

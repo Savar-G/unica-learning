@@ -8,6 +8,7 @@ const RESPONSE_SHAPES = {
   "integer-radical": ["root.combine", "geometry.triangle-distance"],
   "rationalized-denominator": ["root.rationalize"],
   "rationalized-coefficient": ["root.rationalize"],
+  "rationalized-square-factor-coefficient": ["root.rationalize"],
   "larger-root": ["quadratic.factor", "quadratic.formula"],
   "rounded-larger-root": ["quadratic.formula-monic-surds", "quadratic.complete-square-surds"],
   "greatest-integer": ["inequality.linear"],
@@ -57,12 +58,23 @@ export function numberResponse(response: NumberResponse, rows: readonly string[]
         ? { prompt: `Rewrite ${expression} in simplest form with no square root in the denominator. What is the denominator?`, value: denominator }
         : null;
     }
-    case "rationalized-coefficient": {
+    case "rationalized-coefficient":
+    case "rationalized-square-factor-coefficient": {
       const radical = kind === "simplest-radical" ? /^([1-9]\d*)?sqrt\(([1-9]\d*)\)$/.exec(value) : null;
-      return radical ? {
-        prompt: `Rationalize and simplify ${expression}. Write it as k sqrt(${radical[2]}). What is k?`,
+      if (!radical) return null;
+      let fraction = expression;
+      if (response === "rationalized-square-factor-coefficient") {
+        const printed = /^([1-9]\d*)\/sqrt\(([2357])\)$/.exec(expression);
+        if (!printed || printed[2] !== radical[2]) return null;
+        // Scale the numerator and denominator by the same positive integer.
+        const base = Number(printed[2]);
+        const scale = base <= 3 ? 2 : 3;
+        fraction = `${Number(printed[1]) * scale}/sqrt(${base * scale ** 2})`;
+      }
+      return {
+        prompt: `Rationalize and simplify ${fraction}. Write it as k sqrt(${radical[2]}). What is k?`,
         value: radical[1] ?? "1",
-      } : null;
+      };
     }
     case "larger-root": {
       const roots = value.split(", ").map(root => valueOf(root));
