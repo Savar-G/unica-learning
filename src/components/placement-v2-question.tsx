@@ -12,6 +12,8 @@ import {
   isQuotientOnlyDivision, keyAllowed, moveFocus, pressBox, progressLabel, questionPrompt, type ArithmeticPrompt, type NumericAnswerForm, type PadKey,
 } from "@/lib/assessment-v2-attempt/test-screen";
 import { focusOnShow, Wordmark } from "@/components/placement-v2-desk";
+import { PlacementGraph } from "@/components/placement-graph";
+import { graphPrompt } from "@/lib/workbook-v2/graph-spec";
 
 export type { InProgressView };
 /** The time on the question and the time away from the tab, for the team-only flags. */
@@ -264,8 +266,10 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
 function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, error, onSubmit, under }: QuestionScreenProps & { form: NumericAnswerForm }) {
   const { lowestTerms, question, presentation } = view.question;
   const story = presentation === "story";
-  const math = story ? null : arithmeticPrompt(question.prompt, keyForm);
-  const layout = story ? { text: question.prompt, inline: false } : questionPrompt(question.prompt, keyForm);
+  // A graph-reading prompt starts with its graph in words: the screen draws the graph and shows only the question.
+  const graph = story ? null : graphPrompt(question.prompt);
+  const math = story || graph ? null : arithmeticPrompt(question.prompt, keyForm);
+  const layout = graph ? { text: graph.question, inline: false } : story ? { text: question.prompt, inline: false } : questionPrompt(question.prompt, keyForm);
   const inlineArithmetic = math?.kind === "division-line" || math?.kind === "multiplication-line";
   const groupedMath = math && !inlineArithmetic ? math : null;
   const inline = inlineArithmetic || layout.inline;
@@ -297,7 +301,7 @@ function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, err
     onPick={() => setBoxes((b) => focusBox(b, i))} />;
   const answer = <AnswerBoxes form={form} box={box} />;
   const prompt = math ? <ArithmeticNotation math={math} describedBy={describedBy} /> : (
-    <p className={`pv2-question${triple ? " pv2-system" : ""}${story ? " pv2-story" : ""}${layout.parts ? " pv2-inline-entry pv2-in-place" : ""}`}
+    <p className={`pv2-question${triple ? " pv2-system" : ""}${story || graph ? " pv2-story" : ""}${graph ? " pv2-graph-question" : ""}${layout.parts ? " pv2-inline-entry pv2-in-place" : ""}`}
       tabIndex={-1} ref={focusOnShow} aria-describedby={describedBy} data-form={layout.parts ? form : undefined}
       style={layout.parts ? inlinePromptStyle(layout.text.length) : undefined}>
       {layout.parts
@@ -326,6 +330,7 @@ function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, err
               <div className="pv2-answer">{answer}</div>
             </div>
           ) : prompt}
+          {graph && <PlacementGraph spec={graph.spec} description={graph.description} />}
           {remainder && <p className="pv2-question-note" id={remainderNoteId}>Leave R blank if there is no remainder.</p>}
           {mixed
             ? <p className="pv2-question-note">{lowestTerms ? "Write the mixed number in lowest terms." : "Write a mixed number."}</p>
