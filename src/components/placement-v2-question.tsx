@@ -12,6 +12,7 @@ import {
   isQuotientOnlyDivision, keyAllowed, moveFocus, pressBox, progressLabel, questionPrompt, type ArithmeticPrompt, type NumericAnswerForm, type PadKey,
 } from "@/lib/assessment-v2-attempt/test-screen";
 import { focusOnShow, Wordmark } from "@/components/placement-v2-desk";
+import { PlacementMath } from "@/components/placement-math";
 
 export type { InProgressView };
 /** The time on the question and the time away from the tab, for the team-only flags. */
@@ -228,7 +229,7 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
   const values = frozen ?? [text];
   const canSubmit = !saving && boxesProblem(form, values) === null;
   const layout = questionPrompt(view.question.question.prompt, form);
-  const prompt = <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}>{layout.text}</p>;
+  const prompt = <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}><PlacementMath text={layout.text} /></p>;
   const label = <label htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>;
   const field = <div className="pv2-field">
     {!layout.inline && label}
@@ -301,8 +302,8 @@ function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, err
       tabIndex={-1} ref={focusOnShow} aria-describedby={describedBy} data-form={layout.parts ? form : undefined}
       style={layout.parts ? inlinePromptStyle(layout.text.length) : undefined}>
       {layout.parts
-        ? layout.parts.map((part, i) => <Fragment key={i}>{i > 0 && box(i - 1)}{part}</Fragment>)
-        : triple ? layout.text.replaceAll("; ", "\n") : layout.text}
+        ? layout.parts.map((part, i) => <Fragment key={i}>{i > 0 && box(i - 1)}<PlacementMath text={part} /></Fragment>)
+        : <PlacementMath text={triple ? layout.text.replaceAll("; ", "\n") : layout.text} />}
     </p>
   );
   return (

@@ -525,6 +525,19 @@ describe("at-grade report view", () => {
     expect(html).toContain(`<td><span class="report-v2-result-prompt">${prompt}</span></td><td>2/5</td><td class="report-v2-result-status">Incorrect</td><td>5/6</td>`);
   });
 
+  it("typesets radicals and powers in both missed examples and full results", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [{
+      id: "recorded", prompt: "Simplify sqrt((-2)^2).", wrote: "x^2", answer: "sqrt(4)", right: false, note: null,
+    }]]]);
+    const html = renderCard(input);
+    expect(html).toContain('class="report-v2-questions"');
+    expect(html).toContain('class="report-v2-result-prompt"');
+    expect(html).not.toMatch(/sqrt\(|\^/);
+    expect(html).toContain("<msqrt><mtext>(-2)²</mtext></msqrt>");
+    expect(html).toContain("x²");
+  });
+
   it("places the named cause below the work rows and keeps the no-gap state neutral", () => {
     const input = testData();
     const html = renderCard(input);
