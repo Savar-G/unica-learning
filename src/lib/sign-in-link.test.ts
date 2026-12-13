@@ -84,7 +84,8 @@ describe("the sign-in link email", () => {
   it("greets the parent by first name", () => expect(email.text).toMatch(/^Hi Priya,/));
   it("says the link works once and for 24 hours", () => {
     expect(email.text).toContain("The link works once, for 24 hours. If it doesn't work, the page lets you send a new one. If you didn't ask for this email, you can ignore it.\n\nSign in and start:");
-    expect(email.html.match(/href="/g)).toHaveLength(1);
+    // One link. The Outlook for Windows button (#1694) repeats it in a VML shape, so count the <a> links.
+    expect(email.html.match(/<a href="/g)).toHaveLength(1);
     for (const body of [email.text, email.html]) {
       expect(body).toMatch(/24 hours/);
       expect(body).toMatch(/once/);

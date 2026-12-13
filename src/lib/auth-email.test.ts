@@ -21,7 +21,7 @@ describe("hosted account email templates", () => {
   });
   it("spaces the code or button like a paragraph, with no extra gap before the sign-off (Rule 7b)", () => {
     for (const kind of AUTH_EMAIL_KINDS) {
-      expect(authEmail(kind).html).toMatch(/<p style="margin:18px 0;[^"]*">(\{\{ \.Token \}\}|<a [^>]*>Reset password<\/a>)<\/p><\/td><\/tr>\n<tr><td style="padding:0 24px 32px;[^"]*">\nThank you,/);
+      expect(authEmail(kind).html).toMatch(/<p style="margin:18px 0;[^"]*">(\{\{ \.Token \}\}|<a [^>]*>Reset password<\/a>)<\/p>(?:<!--<!\[endif\]-->)?<\/td><\/tr>\n<tr><td style="padding:0 24px 32px;[^"]*">\nThank you,/);
     }
   });
   it("uses design A with a support link and no marketing unsubscribe", () => {
