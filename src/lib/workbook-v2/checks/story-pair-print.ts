@@ -1,4 +1,4 @@
-import type { FieldsFace, Region } from "../contract";
+import { isFactoringGuide, PRINT_RULES, type FieldsFace, type Region } from "../contract";
 import { storyPairPlace, storyPairTokens } from "../layout/story-pair-working";
 import { PRINTED_ROLES } from "../type-roles";
 import type { Area } from "./face-print";
@@ -6,9 +6,9 @@ import { sameRect } from "./rects";
 
 export function checkStoryPairPrint(
   number: number, face: FieldsFace, slot: Region, label: Region, question: Region,
-  work: Region | undefined, areas: ReadonlyMap<string, Area>, tell: (problem: string) => void,
+  work: Region | undefined, areas: ReadonlyMap<string, Area>, tell: (problem: string) => void, template?: string,
 ): void {
-  const expected = storyPairPlace(slot.rect);
+  const expected = storyPairPlace(slot.rect, template);
   const [prompt, ...captions] = question.ink;
   if (prompt?.kind !== "flow" || prompt.role !== PRINTED_ROLES.story || !sameRect(prompt.rect, expected.prompt) ||
       JSON.stringify(prompt.tokens) !== JSON.stringify(storyPairTokens(face.prompt))) {
@@ -21,6 +21,8 @@ export function checkStoryPairPrint(
   }
   if (!work || !expected.storyPair || !sameRect(work.rect, expected.storyPair.work)) {
     tell(`question ${number} must leave working between the story and the answers`);
+  } else if (template && isFactoringGuide(template) && work.rect.h < PRINT_RULES.workLine) {
+    tell(`question ${number} needs a full line of working above the factoring answers`);
   }
   if (captions.length !== face.rows.length) tell(`question ${number} must have one caption for each quantity`);
   for (const [i, row] of face.rows.entries()) {

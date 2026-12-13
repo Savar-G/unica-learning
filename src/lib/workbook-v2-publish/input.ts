@@ -1,4 +1,5 @@
 import { contentRulesFor, type WorkbookContentRules } from "../workbook-v2/checks/content-rules";
+import { LEVEL_5_PAGE_LAYOUT, REFERENCE_PAGE_ALIGNMENT, type BookPageLayout } from "../workbook-v2/build/book-input";
 import type { CompiledComposition } from "./approved-composition";
 import { explicitDayPlanProblem, volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
 // What a v2 book job is asked for, checked before anything is written, and the allocation it saves before the build: the
@@ -160,6 +161,7 @@ export interface AllocationSource {
   approval?: ApprovalBinding;
   previousApproval?: AllocationApprovalBinding;
   priorContentRules?: WorkbookContentRules | null;
+  priorPageLayout?: BookPageLayout | null;
 }
 
 /**
@@ -187,8 +189,14 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
     return { ok: false, problems: ["the approved plan does not match the family's region"] };
   }
   const levelName = (request.snapshot as { level?: { name?: string } } | null)?.level?.name;
-  const contentRules = source.priorContentRules === undefined ? (!approval?.repeatApproval ? contentRulesFor(levelName) : undefined) : source.priorContentRules;
-  const book = bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition, contentRules ?? undefined);
+  const pageLayout = source.priorPageLayout === undefined
+    ? approval ? null : levelName === "5" ? LEVEL_5_PAGE_LAYOUT : REFERENCE_PAGE_ALIGNMENT
+    : source.priorPageLayout;
+  const layout = pageLayout ? { pageLayout } : {};
+  const contentRules = source.priorContentRules === undefined
+    ? approval?.repeatApproval ? undefined : contentRulesFor(levelName)
+    : source.priorContentRules ?? undefined;
+  const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition, contentRules), ...layout };
   const plan = planBook({ snapshot: request.snapshot, book });
   if (!plan.ok) return { ok: false, problems: plan.problems };
   const levels = levelName && levelsOf(levelName);
@@ -211,7 +219,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   };
   const input = new TextEncoder().encode(canonicalJson(saved));
   // The saved input keeps the exact pins. The allocation's book just needs the schedule and QR values.
-  const pinnedBook = bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion, undefined, contentRules ?? undefined);
+  const pinnedBook = { ...bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion, undefined, contentRules), ...layout };
   const reservedApproval = approvalForAllocation(approval, source.previousApproval);
   const allocation: AllocationRecord = {
     format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, ...(levels.length === 0 && { levelName }), pagesPerDay, ...(request.volume && { volume: request.volume }), maxItems, itemCount,

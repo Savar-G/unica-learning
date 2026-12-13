@@ -1,8 +1,9 @@
 import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_REWRITE_TEMPLATE } from "../contract";
-import { isBookFractionTemplate } from "./guided-fraction";
+import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
 import { fitDrawnDayHeadings } from "./fit-day-heading";
+import { fitStoryRows } from "./fit-story-rows";
 // Space complete question rows between the heading and footer. Bracket working space is part of the row.
 import { BRACKET_SIGN, DIVISION_REVIEW, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
 import { bottom } from "../checks/rects";
@@ -154,7 +155,8 @@ function rowPlan(
   if (rows.length === 0) return { problem: "there is no question row to fit" };
   let exampleRowTop: number | undefined;
   if (page.regions.some((region) => region.role === "example")) {
-    const firstBox = page.template === "example-book-guided-fractions" ? 168
+    const firstBox = page.template === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? 143
+      : ["example-book-guided-fractions", LEVEL_FIVE_GUIDED_EXAMPLE].includes(page.template) ? 168
       : isBookFractionTemplate(page.template) || page.template === "example-book-lcm-1x8" ? 160
       : page.template === "example-book-facts-2x8" ? 164 : undefined;
     const answerTops = rows[0].groups.flat().filter(region => region.role === "answer").map(region => region.rect.y);
@@ -165,6 +167,7 @@ function rowPlan(
   }
   const instructionBottom = extent(measured).bottom;
   let first = exampleRowTop ?? instructionBottom + ROW_FIT.headerGap;
+  const referenceBrackets = page.leftAnchored && page.template === DIVISION_REVIEW.template;
   if (page.template === DIVISION_REVIEW.template) {
     const quotients = rows[0].groups.flat().filter(region => region.role === "reach" && region.part === "quotient");
     // Move the whole row when its full reach extends above the normal painted-ink gap.
@@ -172,17 +175,18 @@ function rowPlan(
       const reachOverhang = rows[0].bounds.top - rect.y;
       first = Math.max(first, instructionBottom + reachOverhang + ROW_FIT.rasterClearance);
     }
+    if (referenceBrackets) first += 10.9; // The 21-point bracket pages in the print reference start 10.9 pt lower.
   }
   const mixed = rows.some((r) => r.bracketDepth !== null) && rows.some((r) => r.bracketDepth === null);
   const lastRow = rows[rows.length - 1];
   const answers = lastRow.groups.flat().filter(region => region.role === "answer");
   const compactRewrites = page.template === MIXED_REWRITE_TEMPLATE || isStackedRewriteFront(page.template, page.side)
-    || (page.template === "book-guided-fractions" && answers.every(region => region.rect.h === 34));
+    || (["book-guided-fractions", LEVEL_FIVE_FRACTIONS].includes(page.template) && answers.every(region => region.rect.h === 34));
   const workingMath = isWorkingMath(page.template);
   const compactRows = isBookFractionTemplate(page.template) || (isBookMathLine(page.template) && !workingMath) ||
     isRationalStoryTemplate(page.template) || page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE ||
     page.template === "fraction-rewrite-singles-2x6";
-  const finalOutline = isMixedBookDivision(page.template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
+  const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(page.template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
     : compactRows ? 699.14 : undefined;
   let last = workingMath ? ROWS_BOTTOM : ROW_FIT.bottom;
   if (finalOutline !== undefined) {
@@ -220,9 +224,12 @@ function reserveWorkingLines(page: PageModel): PageModel {
 export async function fitDrawnRows(renderer: Renderer, pages: readonly PageModel[]): Promise<readonly PageModel[]> {
   const originals = pages.filter((page) => page.rowFit);
   if (!originals.length) return pages;
-  const fitted = originals.map(reserveWorkingLines);
-  const report = await renderer.report(fitted);
-  const placed = placeTexts(fitted, report.texts);
+  const prepared = originals.map(reserveWorkingLines);
+  const report = await renderer.report(prepared);
+  let placed = placeTexts(prepared, report.texts);
+  if (placed.problems.length) throw new RenderError(placed.problems.join("\n"));
+  const fitted = fitStoryRows(prepared, placed.flows);
+  if (fitted !== prepared) placed = placeTexts(fitted, (await renderer.report(fitted)).texts);
   if (placed.problems.length) throw new RenderError(placed.problems.join("\n"));
   const printed = paintedRegions(placed);
   const replacement = new Map(fitted.map((page, index) => {
@@ -237,6 +244,16 @@ export async function fitDrawnRows(renderer: Renderer, pages: readonly PageModel
     }];
   }));
   return pages.map((page) => replacement.get(page) ?? page);
+}
+
+/** The spread of the clear vertical gaps between the drawn rows, in points. */
+export function drawnRowGapSpreads(pages: readonly PageModel[], placed: PlacedTexts): number[] {
+  const printed = paintedRegions(placed);
+  return pages.map(page => {
+    const rows = measureRows(page, printed);
+    const gaps = rows.slice(1).map(({ bounds }, i) => bounds.top - rows[i].bounds.bottom);
+    return gaps.length === 0 ? 0 : Math.max(...gaps) - Math.min(...gaps);
+  });
 }
 
 /** Re-measure the finished drawing. A shift of a row with respect to its target fails the production check. */

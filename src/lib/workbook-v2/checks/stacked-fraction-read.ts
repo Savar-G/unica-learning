@@ -53,7 +53,7 @@ export function readStackedFractionLine(ink: readonly Ink[], blanks: readonly Re
     if (boxes.length > 1 || (boxes.length === 1 && guided.has(boxes[0]))) return null;
     const blank = boxes[0];
     if (blank) guided.add(blank);
-    else if (!isFractionNumber(first.text) && !["+", "-", "−", "="].includes(first.text)) return null;
+    else if (!isFractionNumber(first.text) && !["+", "-", "−", "×", "÷", "="].includes(first.text)) return null;
     terms.push({ rect: blank ?? first.rect, axis: blank ? bottom(blank) : fractionBaseline(first.rect) - 5,
       text: blank ? "□/" + first.text : first.text });
   }

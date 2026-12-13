@@ -61,6 +61,7 @@ export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pa
 /** The book request of the engine, with the ids and QR texts that the allocation made. Plain JSON. */
 export interface BookInputJson {
   contentRules?: WorkbookContentRules;
+  pageLayout?: import("../workbook-v2/build/book-input").BookPageLayout;
   bookId: string;
   childId: string;
   sheets: { sheetId: string; attempt: number; startsDay: boolean; qr: { front: string; back: string }; pins?: Record<Side, ApprovedQuestion[]> }[];

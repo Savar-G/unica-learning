@@ -10,8 +10,7 @@ import { seedFrom } from "../hash";
 import type { PlannedSheet } from "../layout/build-pages";
 import { PRINTED_ROLES } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
-import { requiredSolutionBox } from "../layout/required-solution-panel";
-import { movedDown } from "../layout/variants";
+import { exampleBox, movedDown } from "../layout/variants";
 
 type Panel = NonNullable<PageModel["solutionPanel"]>;
 export type SolutionSheet = PlannedSheet & { solutionPanels?: Partial<Record<Side, Panel>> };
@@ -108,7 +107,7 @@ function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[],
   const template = side.template;
   const original = template.sides[sideName];
   const panel = !story && (questions >= 8 || original.places.some(place => "above" in place)) ? "dense-fraction" : "fraction";
-  const example = requiredSolutionBox(sideName, panel);
+  const example = exampleBox(sideName, panel);
   const top = example.y + example.h + PRINT_RULES.frame.gap;
   const used = original.places.slice(0, questions);
   const first = Math.min(...used.map(place => place.slot.y));

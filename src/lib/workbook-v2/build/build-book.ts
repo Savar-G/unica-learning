@@ -13,17 +13,20 @@ import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
 import { pageCountFindings } from "../checks/layout-check";
 import { checkLevel } from "../checks/level-check";
+import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
 import { fitDrawnWorkbookPages } from "../layout/row-fit";
+import { levelFivePages } from "../layout/level-five-pages";
+import { referenceAlignedSheets } from "../layout/reference-label-gap";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
-import { bookInputHash, readBookRequest } from "./book-input";
+import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
 import { rowMembership } from "../checks/membership";
 import { authoredExampleKeys, uniqueWorkedExamples } from "./content-examples";
 import { pinnedItems } from "./pinned-questions";
@@ -82,6 +85,7 @@ async function draw(renderer: Renderer, pages: readonly PageModel[]): Promise<{ 
 /** What a book prints, before a typesetter draws it. */
 export interface BookPlan {
   ok: true;
+  levelFiveLayout?: true;
   bookId: string;
   snapshot: { id: string; hash: string };
   inputHash: string;
@@ -221,8 +225,11 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
   const ready = bookKeys ? uniqueWorkedExamples(sheets, bookKeys) : sheets;
+  const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
+  const presented = levelFive ? levelFivePages(ready, templates)
+    : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(ready) : ready;
   const requirements = bookKeys ? requiredSolutions(sheets, bank.snapshot.level.solutionForms) : new Map();
-  const solutions = bookKeys ? presentRequiredSolutions(ready, sheets, requirements, bookKeys) : { ok: true as const, sheets: ready };
+  const solutions = bookKeys ? presentRequiredSolutions(presented, sheets, requirements, bookKeys) : { ok: true as const, sheets: presented };
   if (!solutions.ok) return solutions;
   const layout = planPages(solutions.sheets, shapes);
   if (!layout.ok) return layout;
@@ -230,10 +237,12 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     const problems = [...solutionCoverageProblems(requirements, layout.pages), ...printedSolutionProblems(layout.pages)];
     if (problems.length) return stop(problems);
   }
-  const items = sheets.flatMap((s) => s.items);
+  const items = solutions.sheets.flatMap(entry => entry.items);
+  const presentationProblems = levelFive ? levelFivePageProblems(layout.pages) : [];
+  if (presentationProblems.length) return stop(presentationProblems);
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
-    ok: true, bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
+    ok: true, ...(levelFive && { levelFiveLayout: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
     source: { snapshot: bank.snapshot, sheets: solutions.sheets.map(({ sheet, attempt, startsDay }) => ({ sheet, attempt, startsDay: startsDay === true })), history,
       ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };
@@ -275,6 +284,8 @@ export async function buildBook(
   const drawing = await draw(renderer, plan.pages);
   if (typeof drawing === "string") return failed([drawing]);
   const { pages, drawn } = drawing;
+  const presentationProblems = plan.levelFiveLayout ? levelFivePageProblems(pages, drawn.texts) : [];
+  if (presentationProblems.length) return failed(presentationProblems);
   const findings = checkBook({ ...bookCheckInput(plan, drawn, checks, shapes), pages });
   if (findings.length > 0) return failed([], findings);
 
