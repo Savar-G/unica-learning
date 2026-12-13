@@ -10,9 +10,15 @@ const styles = {
   "line-through-points-varied-slopes": { shape: "line.x-intercept", form: "solution_pair" },
   "parabola-intersection": { shape: "parabola.coefficient", form: "number" },
   "right-triangle-hypotenuse": { shape: "function.value", form: "number" },
+  "simplify": { shape: "poly.divide-monomial", form: "collected_polynomial" },
+  "expand-and-simplify": { shape: "poly.divide-monomial", form: "collected_polynomial" },
+  "sum-of-squares": { shape: "placement.algebra", form: "number" },
+  "quotient-constant": { shape: "placement.algebra", form: "number" },
+  "polynomial-remainder": { shape: "poly.remainder", form: "number" },
   "find-vertex": { shape: "parabola.vertex", form: "solution_pair" },
   "find-perfect-square-constant": { shape: "quadratic.square-term", form: "number" },
   "square-pyramid-distance": { shape: "geometry.solid-distance", form: "number" },
+  "mean-inequality-question": { shape: "placement.algebra", form: "number" },
 } satisfies Record<string, { shape: string; form: TestForm }>;
 
 export type PromptStyle = keyof typeof styles;
@@ -25,6 +31,29 @@ export function readPromptStyle(value: unknown, shape: unknown, form: unknown): 
 export function placementPrompt(style: PromptStyle, rows: readonly string[], projected: string | undefined): string | null {
   const expression = expressionOf(rows);
   switch (style) {
+    case "mean-inequality-question": {
+      const minimum = /^Least value of x\+(\d+)\/x for x>0$/.exec(expression ?? "");
+      if (minimum) return `Find the least value of x + ${minimum[1]}/x for x > 0.`;
+      const equality = /^Where is x\+(\d+)\/x least for x>0\? x$/.exec(expression ?? "");
+      return equality ? `Find the value of x > 0 at which x + ${equality[1]}/x is least.` : null;
+    }
+
+    case "simplify":
+      return expression ? `Simplify.\n${expression}` : null;
+    case "expand-and-simplify":
+      return expression ? `Expand and simplify.\n${expression}` : null;
+    case "sum-of-squares": {
+      const match = /^Squares of roots: (x\^2-\d+x\+\d+=0)$/.exec(expression ?? "");
+      return match ? `Find the sum of the squares of the roots of ${match[1]}.` : null;
+    }
+    case "quotient-constant": {
+      const match = /^Quotient constant: \((.+)\)\/\((.+)\)$/.exec(expression ?? "");
+      return match ? `Find the constant term of the quotient when ${match[1]} is divided by ${match[2]}.` : null;
+    }
+    case "polynomial-remainder": {
+      const match = rows.length === 1 ? /^\(([^()]+)\)\/\(([^()]+)\)R□$/.exec(rows[0]) : null;
+      return match ? `Find the remainder when ${match[1]} is divided by ${match[2]}.` : null;
+    }
     case "find-vertex": {
       const match = /^Vertex of y=(.+)$/.exec(expression ?? "");
       if (!match) return null;

@@ -72,6 +72,30 @@ describe("the checked questions of a shape row", () => {
     expect(problemOf(row)).toContain('cannot ask for the response "greatest-integer"');
   });
 
+  it("checks placement-only shapes through the row reader without adding them to the workbook library", () => {
+    const row = shaped("placement.algebra", { mode: "discriminant", size: { min: 2, max: 4 } }, "number");
+    const reader = new FieldReader();
+    const rows = readTestRows(reader, "Test topic", [row], SHAPES);
+    expect(reader.problems).toEqual([]);
+    expect(rows).toEqual([row]);
+    const parsed = rows?.[0];
+    if (!parsed) throw new Error("Expected a parsed placement algebra row");
+    expect(checkedRow(parsed, SHAPES)).toMatchObject({ ok: true, questions: [
+      { prompt: "For x^2-4x+2=0, discriminant=□", boxes: ["8"] },
+      { prompt: "For x^2-6x+12=0, discriminant=□", boxes: ["-12"] },
+      { prompt: "For x^2-8x+16=0, discriminant=□", boxes: ["0"] },
+    ] });
+    expect(SHAPES.has("placement.algebra")).toBe(false);
+  });
+
+  it("refuses unrecognized placement algebra limits at both entry points", () => {
+    const row = shaped("placement.algebra", { mode: "unrecognized", size: { min: 2, max: 4 } }, "number");
+    const reader = new FieldReader();
+    expect(readTestRows(reader, "Test topic", [row], SHAPES)).toBeNull();
+    expect(reader.problems[0]).toContain("mode must be");
+    expect(problemOf(row)).toContain("mode must be");
+  });
+
   it("gives at most 30 questions of wide limits, the same ones for the same limits", () => {
     const wide = { digits: { min: 2, max: 2 }, a: { min: 11, max: 99 }, b: { min: 2, max: 9 }, carries: { min: 0, max: 1 }, carryIntoTens: { min: 0, max: 1 }, carryIntoHundreds: { min: 0, max: 1 }, carryIntoThousands: { min: 0, max: 0 }, product: { min: 10, max: 999 }, zeroInProduct: "allowed", wholeTens: "allowed" };
     const once = checkedRow(shaped("mul.column", wide, "number"), SHAPES);
