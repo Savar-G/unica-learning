@@ -1,5 +1,5 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { WORKED_STORY_PAIRS, WORKING_MIXED, isSystemTemplate, WORKED_SYSTEMS, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -10,6 +10,7 @@ import { placeRewrite, rewriteTerms, STACKED_REWRITE_TEMPLATE } from "./fraction
 import { placeLinearWork } from "./linear-working";
 import { tokenRole } from "../type-roles";
 import { roleTextWidth } from "./text-width";
+import { placeForFace } from "./fraction-places";
 import { storyPairRowsFit } from "./story-pair-working";
 import { systemDrawing, systemLines } from "./system-working";
 import { worksheetMathWidth } from "./worksheet-math-ink";
@@ -61,7 +62,8 @@ function needsProblem(id: string, holds: Needs, needs: Needs): string | null {
 }
 
 /** Why a question does not fit one place of a template, or null. */
-export function placeProblem(template: PageTemplate, place: ItemPlace, face: Face, answer: Answer, number?: number): string | null {
+export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face, answer: Answer, number?: number): string | null {
+  const place = placeForFace(base, face);
   if (!template.faces.includes(face.kind)) return `is ${face.kind === "equation" ? "an" : "a"} ${face.kind} question and the template "${template.id}" has no place for one`;
   const digits = template.id === STACKED_REWRITE_TEMPLATE && "rewrite" in place ? place.maxNumeratorDigits : undefined;
   const holds = digits === undefined ? template.holds : { ...template.holds, "characters in an answer": digits };
@@ -86,8 +88,8 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
       return "does not fit the space before the equals sign";
     }
   }
-  if (template.id === WORKED_STORY_PAIRS && face.kind === "fields" && "fields" in place && !storyPairRowsFit(place, face)) {
-    return "needs a story and two distinct quantity labels";
+  if (isStoryPairTemplate(template.id) && face.kind === "fields" && "fields" in place && !storyPairRowsFit(place, face, template.id)) {
+    return isFactoringGuide(template.id) ? "needs one or two labelled factoring answers" : "needs a story and two distinct quantity labels";
   }
   if (face.kind === "fields" && face.systemGuide && !isSystemTemplate(template.id)) return "needs a template that prints the system working guides";
   if (isSystemTemplate(template.id) && face.kind === "fields" && "fields" in place) {
