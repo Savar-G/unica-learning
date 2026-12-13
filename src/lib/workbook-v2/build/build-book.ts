@@ -222,10 +222,14 @@ export function bookCheckInput(plan: BookPlan, drawn: Rendering, options: BookCh
  * The book of an input, or every problem. Every check that needs no drawing runs first; then the three checks of each
  * book (source, layout, level) stop a wrong book. `checks` says what the input is: a whole planned book with its pages a
  * day (`wholeBook`), whose page count, order and days are checked too, or, only for fixtures and tests, a part of a book
- * (`PART_OF_BOOK`). There is no default: a caller that publishes must say that its book is whole.
+ * (`PART_OF_BOOK`). There is no default: a caller that publishes must say that its book is whole. `sealedProofSides`
+ * rebuilds a book the native publisher already made (replay.ts, `STORED_BOOK`); a new book leaves it out.
  */
-export async function buildBook(input: BuildInput, renderer: Renderer, checks: BookCheckOptions, shapes: ShapeLibrary = SHAPES): Promise<BuildResult> {
-  const plan = planBook(input, shapes);
+export async function buildBook(
+  input: BuildInput, renderer: Renderer, checks: BookCheckOptions, shapes: ShapeLibrary = SHAPES,
+  { sealedProofSides = false }: Pick<SnapshotOptions, "sealedProofSides"> = {},
+): Promise<BuildResult> {
+  const plan = planBook(input, shapes, TEMPLATES, { sealedProofSides });
   if (!plan.ok) return failed(plan.problems, plan.findings);
   if (checks.book === "whole") {
     const findings = wholeBookFindings(plan, checks.pagesPerDay, checks.volume);
