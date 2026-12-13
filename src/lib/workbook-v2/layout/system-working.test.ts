@@ -107,6 +107,12 @@ describe("subtraction and substitution guides", () => {
     }
   });
 
+  it("rejects a four-total guide when the sum is 29/3", () => {
+    const systems = [["y+z+w=9", "x+z+w=8", "x+y+w=7", "x+y+z=5"]];
+    expect(linearSystem.readLimits({ systems, guide: "four-total" })).toMatchObject({ ok: false });
+    expect(linearSystem.readLimits({ systems })).toMatchObject({ ok: true });
+  });
+
   it.each([
     ["multiply-y", ["2x+3y=16", "3x+y=10"], ["2", "4"], "Multiply equation (2) by "],
     ["clear-fractions", ["(x+2y)/3=10/3", "(3x-y)/4=2/4"], ["2", "4"], "First equation: multiply by 3."],
