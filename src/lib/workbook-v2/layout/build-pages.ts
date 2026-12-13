@@ -352,7 +352,8 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   if (typeof squares === "string") return fail("qr", squares);
   const onSide = items.filter((item) => item.side === side);
   if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);
-  if (isMixedBookDivision(template.id) && (rowFit !== "balanced" || onSide.length !== fullPlaces.length || (mixedBack && side !== "back"))) {
+  // The planner checks the empty frame before it draws any questions.
+  if (onSide.length > 0 && isMixedBookDivision(template.id) && (rowFit !== "balanced" || onSide.length !== fullPlaces.length || (mixedBack && side !== "back"))) {
     return fail("page", "mixed division needs all assigned places and a balanced side");
   }
   const laid = sidePlaces(template, side, onSide.length, note, onSide.map((item) => item.face));

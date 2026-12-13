@@ -8,6 +8,7 @@ import { assignedFractionSlots, fractionRowPlaces } from "../layout/authored-fra
 import { isBookFractionTemplate } from "../layout/guided-fraction";
 import { authoredEquationFits } from "../layout/example";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
+import { isStackedRewriteFront } from "../layout/fraction-rewrite-place";
 import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_DIVISION_INSTRUCTION_MAX, mixedDivisionInstruction } from "../layout/division-review";
 import { frame } from "../layout/page-frame";
@@ -192,7 +193,7 @@ function checkFit(r: FieldReader, place: string, side: Side, { template, rows, r
   }
   let start = 0;
   for (const [rowIndex, row] of rows.entries()) {
-    const rowPlaces = mixed || mixedBack || review || divisionReview ? places.slice(start, start + row.items) : undefined;
+    const rowPlaces = mixed || mixedBack || review || divisionReview || isStackedRewriteFront(template.id, side) ? places.slice(start, start + row.items) : undefined;
     start += row.items;
     const at = `${place}, row "${row.id}"`;
     if (!supportsGraphTemplate(template, row.shape.id)) {
@@ -257,7 +258,10 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   const rowFit = fields.rowFit === "balanced" ? "balanced" : undefined;
   if (Object.hasOwn(fields, "rowFit") && !rowFit) r.problem(place, 'rowFit must be "balanced"');
   if (rowFit && note) r.problem(place, "balanced rows cannot move the panel of a note");
-  const template = typeof fields.template === "string" ? templates.get(fields.template) : undefined;
+  // Keep the sealed input and its hash as written while resolving the old ID for rendering.
+  const templateId = sealedProofSides && proofOnly && fields.template === "book-lcm-rewrite-1x8"
+    ? MIXED_REWRITE_TEMPLATE : fields.template;
+  const template = typeof templateId === "string" ? templates.get(templateId) : undefined;
   if (template?.id === MIXED_DIVISION_TEMPLATE && (side !== "back" || !rowOrder || !rowFit)) {
     r.problem(place, "the mixed division template needs a back with authored, balanced rows");
   }

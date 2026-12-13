@@ -9,7 +9,8 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { checkLayout } from "../checks/layout-check";
 import { placeProblems } from "../checks/level-check";
 import { checkPage } from "../checks/page-rules";
-import { contentLeft, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, PRINT_RULES, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
+import { bottom } from "../checks/rects";
+import { CONTENT_WIDTH, contentLeft, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, PRINT_RULES, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
 import { lineGraphOf } from "../line-graph";
 import type { Renderer } from "../renderer";
 import { SHAPES } from "../shapes";
@@ -24,6 +25,7 @@ import { buildPages } from "./build-pages";
 import { isDivisionReviewTemplate } from "./division-continuations";
 import { isBookFractionTemplate } from "./guided-fraction";
 import { fitDrawnWorkbookPages } from "./row-fit";
+import { STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
 import { LAYOUTS, LEVEL_3_LAYOUTS, needsOf, placeProblem, placesForPage, sidePlaces, supportsGraphTemplate, TEMPLATES, type ItemPlace, type PageTemplate } from "./templates";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -173,6 +175,16 @@ describe("every template", () => {
       // The outside column of the reviewed wide grid starts three points closer on the back.
       const compact = id === "facts-2x10-wide-answer" || (isMixedBookDivision(id) && "forms" in place);
       const inset = compact && i % 2 === 1 ? 3 : 0;
+      if (id === STACKED_REWRITE_TEMPLATE && "rewrite" in place) {
+        expect(place.maxNumeratorDigits).toBe(3);
+        expect(place.slot.x + place.slot.w).toBeCloseTo(front.frame.qr.x - PRINT_RULES.line.gap);
+        expect(place.question).toEqual(place.slot);
+        return [
+          moved({ ...place.slot, w: CONTENT_WIDTH }, shift),
+          moved(place.label, shift),
+          moved({ ...place.question, w: CONTENT_WIDTH }, shift),
+        ];
+      }
       return rectsOf(place).map((r) => moved(r, shift - inset));
     });
     expect(rectsOf(back.places).map(rounded)).toEqual(expected);
@@ -266,6 +278,31 @@ describe("every template", () => {
       const drawn = await ready.render(fitted);
       expect(checkLayout({ pages: fitted, items, drawn, wholeBook: false })).toEqual([]);
     }, 120_000);
+
+    it.skipIf(skip).each([
+      [STACKED_REWRITE_TEMPLATE, 87.56, 684.236],
+      ["example-book-guided-fractions", 168, 699.14],
+      ["book-fraction-stories-1x3", 185.003, 699.14],
+    ])("fits and checks the balanced answer rows of %s", async (id, firstTop, lastBottom) => {
+      renderer ??= quickRenderer(folder);
+      const ready = await renderer;
+      const front = pages.find(page => page.template === id && page.side === "front");
+      if (!front) throw new Error(`The template harness is missing ${id}.`);
+      const onPage = items.filter(item => item.id.startsWith(`${front.id}/`));
+      const [fitted] = await fitDrawnWorkbookPages(ready, [{ ...front, rowFit: "balanced" }]);
+      const answers = fitted.regions.filter(region => region.role === "answer");
+      expect(answers[0].rect.y).toBeCloseTo(firstTop, 1);
+      expect(bottom(answers[answers.length - 1].rect)).toBeCloseTo(lastBottom, 2);
+      expect(checkLayout({ pages: [fitted], items: onPage, drawn: await ready.render([fitted]), wholeBook: false })).toEqual([]);
+
+      const movedItem = onPage[1].id;
+      const move = (rect: Rect): Rect => ({ ...rect, y: rect.y + 2 });
+      const shifted = { ...fitted, regions: fitted.regions.map(region => region.item !== movedItem ? region : {
+        ...region, rect: move(region.rect), ink: region.ink.map(mark => ({ ...mark, rect: move(mark.rect) })),
+      }) };
+      expect(checkLayout({ pages: [shifted], items: onPage, drawn: await ready.render([shifted]), wholeBook: false }))
+        .toContainEqual(expect.objectContaining({ rule: "fit", message: "row 2 misses its measured vertical placement" }));
+    }, 30_000);
   });
 });
 
