@@ -4,24 +4,34 @@ import { planBook } from "../build/build-book";
 import { checkPage } from "../checks/page-rules";
 import { bottom, right } from "../checks/rects";
 import { checkLayout } from "../checks/layout-check";
+import { divisionExamplePrintProblem } from "../checks/division-example-print";
+import { readPdf } from "../checks/pdf-file";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { fitDrawnWorkbookPages } from "./row-fit";
 import { levelFivePageMeasurements } from "../checks/level-five-pages";
 import inventedRequest from "../fixtures/book-invented-topic.json";
 import { COMPACT_STORY_FLOW, COMPACT_STORY_WORK } from "./story-place";
-import { inventedSnapshotFile } from "../testing/sample";
+import { exampleSheetBook, inventedSnapshotFile } from "../testing/sample";
+import { exampleInk } from "./example";
 
-function continuation(template: string, shape: string, limits: unknown, items = 8, authoredExample?: { equation: string; explanation: string }) {
-  const side = (id: string) => ({
+function continuation(template: string, shape: string, frontLimits: unknown, options: {
+  items?: number;
+  backLimits?: unknown;
+  backTemplate?: string;
+  authoredExample?: { equation: string; explanation: string };
+} = {}) {
+  const { items = 8, backLimits = frontLimits, backTemplate = template, authoredExample } = options;
+  const side = (id: "front" | "back", limits: unknown, template: string) => ({
     template, instruction: "Calculate.", rowOrder: "authored",
     rows: [{ id, shape, limits, items }],
-    ...(authoredExample && { authoredExample, rowFit: "balanced" }),
+    ...(authoredExample && { rowFit: "balanced" }),
+    ...(id === "front" && authoredExample && { authoredExample }),
   });
   const snapshot = {
     id: "middle-of-topic", format: 1, level: { id: "five", name: "5" },
     topics: [{ id: "fractions", code: "5-1", title: "Fractions", sheets: ["practice"] }],
-    sheets: [{ id: "practice", firstPage: 1, front: side("front"), back: side("back") }],
+    sheets: [{ id: "practice", firstPage: 1, front: side("front", frontLimits, template), back: side("back", backLimits, backTemplate) }],
   };
   const book = {
     bookId: "test-layout", childId: "test-child", pageLayout: LEVEL_5_PAGE_LAYOUT,
@@ -32,7 +42,9 @@ function continuation(template: string, shape: string, limits: unknown, items = 
 
 describe("a continuation that opens the printed book", () => {
   it("adds the panel and balanced rows to an existing LCM worksheet", () => {
-    const plan = continuation("book-lcm-1x8", "lcm.pair", { numbers: { min: 2, max: 12 }, form: "nested" });
+    const plan = continuation("book-lcm-1x8", "lcm.pair", { numbers: { min: 2, max: 12 }, form: "nested" }, {
+      backLimits: { numbers: { min: 13, max: 20 }, form: "any" },
+    });
     expect(plan.ok ? [] : plan.problems).toEqual([]);
     if (!plan.ok) return;
     expect(plan.pages.map(page => [page.template, page.rowFit])).toEqual([
@@ -70,8 +82,12 @@ describe("a continuation that opens the printed book", () => {
 it.skipIf(skipTypstTests())("fits the second Solution line above all sixteen quotient-check items", async () => {
   const explanation = "Multiply the divisor by the quotient. Then add the remainder.";
   const plan = continuation("example-book-facts-2x8", "div.check", {
-    dividend: { min: 18, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "some",
-  }, 16, { equation: "32 × 7 + 5 = 229", explanation });
+    dividend: { min: 18, max: 200 }, divisor: { min: 2, max: 9 }, remainder: "some",
+  }, {
+    items: 16, backTemplate: "book-facts-2x8",
+    backLimits: { dividend: { min: 300, max: 480 }, divisor: { min: 2, max: 9 }, remainder: "some" },
+    authoredExample: { equation: "32 × 7 + 5 = 229", explanation },
+  });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   const renderer = await openRenderer(testAssets());
   const source = plan.pages[0];
@@ -92,6 +108,38 @@ it.skipIf(skipTypstTests())("fits the second Solution line above all sixteen quo
   expect(checkPage(moved, plan.items)).toContain('Page 3: the ink of "example" is outside it.');
 });
 
+it.skipIf(skipTypstTests())("prints the worked quotient above the dividend's ones and refuses the old alignment", async () => {
+  const [base] = exampleSheetBook().pages;
+  const panel = base.regions.find(region => region.role === "example")!;
+  const ink = exampleInk(panel.rect, null, "Solution", {
+    equation: "65 ÷ 7 = 9 R2",
+    explanation: "Multiply and subtract to find the remainder.",
+    bracketDivision: { dividend: "65", divisor: "7", result: "9 R2", lines: ["65 − 63 leaves 2.", "The remainder is 2."] },
+  });
+  const renderer = await openRenderer(testAssets());
+  async function measured(marks: typeof ink) {
+    const { pdf } = await renderer.render([{ ...base, regions: [{ ...panel, ink: marks }] }]);
+    const read = readPdf(pdf);
+    if (typeof read === "string") throw new Error(read);
+    const texts = read[0].ink.filter(ink => ink.kind === "text");
+    const dividend = texts.find(run => run.text === "65")!;
+    const quotient = texts.find(run => run.text === "9")!;
+    const remainder = texts.find(run => run.text === "R2")!;
+    expect(quotient.y).toBeLessThan(dividend.y);
+    expect(remainder.x).toBeGreaterThan(dividend.x + dividend.w);
+    return { offset: quotient.x + quotient.w - dividend.x - dividend.w, dividend };
+  }
+  const correct = await measured(ink);
+  // The PDF's glyph advances include font kerning. A quarter point is below one screen pixel at 288 dpi.
+  expect(Math.abs(correct.offset)).toBeLessThan(0.25);
+  expect(divisionExamplePrintProblem(ink)).toBeUndefined();
+  const shifted = ink.map(mark => mark.kind === "text" && mark.text === "9" ? {
+    ...mark, rect: { ...mark.rect, x: correct.dividend.x },
+  } : mark);
+  expect((await measured(shifted)).offset).toBeLessThan(-10);
+  expect(divisionExamplePrintProblem(shifted)).toContain("align the units digit");
+});
+
 it.skipIf(skipTypstTests())("fits a long Level 5 story without reducing work space or moving the bottom line", async () => {
   const snapshot = inventedSnapshotFile();
   snapshot.level = { id: "level-5", name: "5" };
@@ -106,7 +154,8 @@ it.skipIf(skipTypstTests())("fits a long Level 5 story without reducing work spa
     }
   }
   const book = { ...inventedRequest, pageLayout: LEVEL_5_PAGE_LAYOUT };
-  const plan = planBook({ snapshot, book });
+  // Use the historical story fixture to isolate text reflow and writing space.
+  const plan = planBook({ snapshot, book }, undefined, undefined, { legacyContent: true });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   const renderer = await openRenderer(testAssets());
   const pages = await fitDrawnWorkbookPages(renderer, plan.pages.slice(-2));

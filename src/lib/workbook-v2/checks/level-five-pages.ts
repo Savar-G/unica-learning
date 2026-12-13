@@ -114,6 +114,13 @@ export function levelFivePageMeasurements(page: PageModel) {
     }) : [];
   const equationGaps = gaps.flatMap(gap => gap.expression);
   const boxGaps = gaps.flatMap(gap => gap.box);
+  const finalRows = isCompactBookFraction(template) ? questions.flatMap(question => {
+    const own = answers.filter(answer => answer.item === question.item);
+    const finals = own.filter(answer => answer.rect.h !== NUMERATOR_BOX.h);
+    return finals.length ? [{ guided: own.length !== finals.length, box: itemGaps(question.ink, finals).box }] : [];
+  }) : [];
+  const mixed = finalRows.some(row => row.guided) && finalRows.some(row => !row.guided);
+  const mixedBoxGaps = mixed ? finalRows.flatMap(row => row.box) : [];
   const solution = regions.some(region => region.role === "example" &&
     region.ink.some(mark => mark.kind === "text" && mark.role === PRINTED_ROLES.exampleCaption && mark.text === "Solution") &&
     region.ink.some(mark => mark.kind === "text" && mark.role !== PRINTED_ROLES.exampleCaption && mark.text.trim() !== ""));
@@ -127,6 +134,7 @@ export function levelFivePageMeasurements(page: PageModel) {
     lastBoxBottom: answers.length ? Math.max(...answers.map(({ rect }) => bottom(rect))) : null,
     maxExpressionGap: equationGaps.length ? Math.max(...equationGaps) : null,
     maxBoxGap: boxGaps.length ? Math.max(...boxGaps) : null,
+    maxMixedBoxGap: mixedBoxGaps.length ? Math.max(...mixedBoxGaps) : null,
     expressionGapSpread: spread(equationGaps),
     hasWideExpressionGap: gaps.some(({ expression, limit }) => expression.some(gap => gap > limit + EPSILON)),
     boxGapSpread: spread(boxGaps),
@@ -166,6 +174,9 @@ export function levelFivePageProblems(pages: readonly PageModel[], drawn?: reado
     }
     if (measured.hasWideExpressionGap) {
       problems.push(`the expression is too far from its equals sign (${measured.maxExpressionGap?.toFixed(2)} pt on ${page.template})`);
+    }
+    if (measured.maxMixedBoxGap !== null && measured.maxMixedBoxGap > VISIBLE_BOX_GAP + EPSILON) {
+      problems.push(`a mixed guided/plain row must keep its final answer close to equals (${measured.maxMixedBoxGap.toFixed(2)} pt)`);
     }
     if (!page.leftAnchored && measured.maxBoxGap !== null && measured.maxBoxGap > VISIBLE_BOX_GAP + EPSILON) {
       problems.push(`the equals sign is too far from its answer box (${measured.maxBoxGap.toFixed(2)} pt on ${page.template})`);

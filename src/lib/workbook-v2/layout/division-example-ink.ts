@@ -9,7 +9,14 @@ export function divisionExampleInk(box: Rect, example: NonNullable<AuthoredExamp
   const words = ROLE.exampleStep;
   const left = box.x + 10;
   const inside = left + 55;
-  const insideWidth = Math.max(roleTextWidth(example.dividend, math), roleTextWidth(example.result, math)) + 4;
+  const [quotient, ...remainderWords] = example.result.split(" ");
+  const remainder = remainderWords.join(" ");
+  const digitPitch = roleTextWidth("0", math);
+  const units = inside + roleTextWidth(example.dividend, math);
+  const quotientWidth = roleTextWidth(quotient, math);
+  const remainderLeft = units + digitPitch;
+  const remainderWidth = roleTextWidth(remainder, math);
+  const insideWidth = (remainder ? remainderLeft + remainderWidth : units) - inside + 4;
   const stepsLeft = inside + insideWidth + 10;
   const stepsWidth = box.x + box.w - stepsLeft - 10;
   const text = (value: string, role: typeof math | typeof words, x: number, baseline: number, w: number, h: number): Ink => ({
@@ -18,11 +25,12 @@ export function divisionExampleInk(box: Rect, example: NonNullable<AuthoredExamp
   // Keep the divisor, bracket and dividend on the same baseline. The bracket’s descender
   // needs more height than the digits, and its pitch must hold the entire glyph in both draws.
   return [
-    text(example.result, math, inside, 25, insideWidth, 15),
+    text(quotient, math, units - quotientWidth, 25, quotientWidth, 15),
+    ...(remainder ? [text(remainder, math, remainderLeft, 25, remainderWidth, 15)] : []),
     text(example.divisor, math, inside - 31, 42, 17, 15),
     text(BRACKET_SIGN, math, inside - 14, 42, 12, 20),
     text(example.dividend, math, inside, 42, insideWidth, 15),
-    { kind: "fill", color: "black", rect: { x: inside - 2, y: box.y + 27, w: insideWidth + 2, h: PRINT_RULES.line.height } },
+    { kind: "fill", color: "black", rect: { x: inside - 2, y: box.y + 27, w: units - inside + 6, h: PRINT_RULES.line.height } },
     ...example.lines.map((line, index): Ink => ({
       kind: "flow", role: words,
       rect: { x: stepsLeft, y: box.y + 3 + index * 14, w: stepsWidth, h: 13.5 },

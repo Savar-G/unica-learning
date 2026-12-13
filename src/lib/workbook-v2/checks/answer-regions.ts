@@ -7,7 +7,7 @@ import { COMPACT_STORY_WORK, FRACTION_STORY_BOX, isFractionStoryTemplate } from 
 import { WORKING_MIXED, DIVISION_REVIEW, EXAMPLE_WORKING_STORIES, PRINT_RULES, isWorkedLinearEquation, isWorkedPolynomial, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
 import { tokenRole } from "../type-roles";
 import { FRACTION_BOX, NUMERATOR_BOX } from "../layout/stacked-fraction-geometry";
-import { fractionReach, resultReach } from "../layout/stacked-fraction-line";
+import { BOOK_REWRITE_ASIDE_LABEL, fractionReach, resultReach } from "../layout/stacked-fraction-line";
 import { isBookFractionTemplate, isGuidedFractionTemplate, guidedFinalBlank, isNumerator, NUMERATOR_RIGHT_REACH } from "../layout/guided-fraction";
 import { WORKSHEET_EQUALS_BOX_GAP, WORKSHEET_MATH_GAP } from "../layout/worksheet-math-ink";
 import { roleTextWidth } from "../layout/text-width";
@@ -158,8 +158,11 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
       tell(`question ${item.number} must centre R between the two answer boxes with ${gap} points on each side`);
     }
   }
-  areas.slice(1).forEach((area, i) => {
-    if (!isBefore(areas[i].rect, area.rect)) tell(`${regionName(area)} must come after ${regionName(areas[i])}`);
+  const aside = bookGuided && question?.ink.some(ink => ink.kind === "text" && ink.text === BOOK_REWRITE_ASIDE_LABEL);
+  const final = areas.at(-1);
+  const ordered = aside && final ? [final, ...areas.slice(0, -1)] : areas;
+  ordered.slice(1).forEach((area, i) => {
+    if (!isBefore(ordered[i].rect, area.rect)) tell(`${regionName(area)} must come after ${regionName(ordered[i])}`);
   });
   for (const region of own) {
     const hasPart = region.role === "answer" || region.role === "reach";

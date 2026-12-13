@@ -152,6 +152,17 @@ describe("Level 5 print gate", () => {
     expect(levelFivePageProblems([page])).toContain("Page 3: guided and plain rows on the same page must start from their labels without an inset.");
   });
 
+  it("refuses detached answers on mixed guided and plain fraction rows even on a shared rail", () => {
+    const page = sample();
+    page.leftAnchored = true;
+    page.regions.push(region("answer", left + 58, "one", [], 34));
+    expect(levelFivePageProblems([page])).toEqual([]);
+    for (const answer of page.regions.filter(region => region.role === "answer" && region.rect.h === 62)) answer.rect.x += 130;
+    expect(levelFivePageProblems([page])).toEqual([
+      expect.stringContaining("a mixed guided/plain row must keep its final answer close to equals"),
+    ]);
+  });
+
   it("fails the story bottom line check when the final answer box ends too high", () => {
     const page = sample();
     page.leftAnchored = true;

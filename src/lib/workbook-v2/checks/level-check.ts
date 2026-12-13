@@ -205,8 +205,8 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
     if (misfit) return problem(misfit);
     let wanted;
     try {
-      const rail = "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x);
-      wanted = itemRegions(place, item, at, !template.open, rail).filter((r) => PLACED.has(r.role));
+      const rail = "guidedFraction" in place ? finalColumn : rails.get(place.slot.x);
+      wanted = itemRegions(place, item, at, !template.open, rail, bookColumn).filter((r) => PLACED.has(r.role));
     } catch (error) {
       return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);
     }
