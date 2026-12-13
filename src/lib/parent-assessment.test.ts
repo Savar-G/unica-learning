@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { formatInZone } from "@/lib/family-time";
-import { freeMonthWords, openingPath, otherTests, reportAction, whatHappensNext } from "@/lib/parent-assessment";
+import { freeMonthWords, openingPath, otherTests, reportAction, testWords, whatHappensNext } from "@/lib/parent-assessment";
 import type { ChildView } from "@/lib/parent-view";
 import { nextStep } from "@/lib/report-view";
 import { sampleReportView } from "@/lib/sample-children";
@@ -142,5 +142,18 @@ describe("the free month's words", () => {
     const all = [...Object.values(words), ...whatHappensNext("Leah").flatMap((s) => [s.title, s.detail])].join(" ");
     expect(all).not.toMatch(/\b(?:trial|she|her)\b/i);
     expect(all).toContain("Leah");
+  });
+});
+
+describe("how it works, before the test", () => {
+  it("says the plan starts from the report and nothing is paid until the workbooks can be ordered", () => {
+    for (const state of [{ kind: "start", retake: false }, { kind: "expired", attemptId: "a1" }] as const) {
+      const words = testWords(state, "Leah", false);
+      expect(words.info.steps?.[2]).toEqual({
+        title: "You choose what comes next",
+        detail: "For the BC curriculum, start the plan from the report. You won't pay anything until the workbooks are ready to order.",
+      });
+      expect(JSON.stringify(words)).not.toMatch(/free month|Nothing is charged/);
+    }
   });
 });
