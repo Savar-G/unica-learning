@@ -107,6 +107,28 @@ describe("subtraction and substitution guides", () => {
     }
   });
 
+  it.each([
+    ["multiply-y", ["2x+3y=16", "3x+y=10"], ["2", "4"], "Multiply equation (2) by "],
+    ["clear-fractions", ["(x+2y)/3=10/3", "(3x-y)/4=2/4"], ["2", "4"], "First equation: multiply by 3."],
+    ["substitute-y", ["y=3x-2", "2x+3y=16"], ["2", "4"], "Replace y: "],
+    ["four-total", ["y+z+w=9", "x+z+w=8", "x+y+w=7", "x+y+z=6"], ["1", "2", "3", "4"], "Add all four: "],
+    ["compare-triples", ["x+2y=4", "x-y+z=3", "2y+z=4"], ["2", "1", "2"], "Compare (1): "],
+    ["adjust-triple", ["x+2y=4", "x-y+z=3", "2y+z=4"], ["1 1/4", "3/4", "2 1/2"], "Change equation (1): "],
+  ])("reads the %s guide independently of its key", (guide, equations, values, prompt) => {
+    const input = linearSystem.readLimits({ systems: [equations], guide });
+    if (!input.ok) throw new Error(input.problem);
+    const question = { equations, guide: input.limits.guide };
+    const face = linearSystem.face(question);
+    if (face.kind !== "fields") throw new Error("A guided system must use labelled fields");
+    const guideInk = face.systemGuide?.map(row => row.join("")) ?? [];
+    expect(guideInk.at(0)).toContain(prompt);
+    const lines = [...equations, ...guideInk, ...face.rows.map(row => row.label + "□")];
+    const read = linearSystem.solveAgain(lines);
+    expect(read?.question).toEqual(question);
+    expect(read?.answer.parts.map(part => part.value)).toEqual(values);
+    expect(linearSystem.solveAgain(lines.map(line => line.replace(prompt, "Different method")))).toBeNull();
+  });
+
   it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("renders the guides, example, and recall through the strict bank check", async () => {
     const strict = await checkBank(guidedSnapshot, await openRenderer(testAssets()), { seeds: 8, requireFullPage: true });
     expect(strict.problems).toEqual([]);
@@ -153,6 +175,27 @@ describe("systems with labelled answer boxes", () => {
     const strict = await checkBank(snapshot, renderer, { seeds: 2, requireFullPage: true });
     expect(strict.problems).toEqual([]);
     expect(strict.coverageFindings).toEqual([]);
+  });
+
+  it("checks three bracketed equations and honours the printed variable names", () => {
+    const equations = ["2(x+y)+z=8", "z=x+y-1", "x-y=1"];
+    expect(linearSystem.readLimits({ systems: [equations] }).ok).toBe(true);
+    const answer = linearSystem.answer({ equations });
+    expect(answer.parts.map(part => [part.name, part.value])).toEqual([["x", "2"], ["y", "1"], ["z", "2"]]);
+    expect(linearSystem.solveAgain([...equations, "x=□", "y=□", "z=□"])?.answer).toEqual(answer);
+    expect(linearSystem.readLimits({ systems: [["xy+z=5", equations[1], equations[2]]] }).ok).toBe(false);
+
+    const renamed = ["2a+b=8", "a-b=1"];
+    const sides = { ...snapshot.sheets[0], front: side("renamed", renamed) };
+    const proof = planBook({ snapshot: { ...snapshot, sheets: [sides] }, book: {
+      bookId: "renamed-system-book", childId: "test-child",
+      sheets: [{ sheetId: "systems", attempt: 1, qr: { front: "front", back: "back" } }],
+    } });
+    if (!proof.ok) throw new Error(proof.problems.join("\n"));
+    const [item] = proof.items;
+    expect(item.answer.parts.map(part => [part.name, part.value])).toEqual([["a", "3"], ["b", "2"]]);
+    expect(matchAnswer("a = 3", item.answer.parts[0])?.result).toBe("right");
+    expect(matchAnswer("x = 3", item.answer.parts[0])).toBeNull();
   });
 
   it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("keeps brackets, exact decimals and fractions in their original equations", async () => {
