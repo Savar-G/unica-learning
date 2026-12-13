@@ -13,6 +13,7 @@ import type { AiJsonRequest } from "@/lib/ai-client";
 import type { Database } from "@/lib/database";
 import { formatInZone, localDay } from "@/lib/family-time";
 import { markingAiClient, markingEscalationClient } from "@/lib/scan-marking-ai";
+import { markingFailure } from "@/lib/scan-marking-failure";
 import { checkQuestionPackage, workedSteps, type NumberValue, type Operation, type QuestionPackage } from "@/lib/question-package";
 import { FIXTURES } from "@/lib/maya-gate/fixtures";
 import { memoryChildProfiles } from "@/lib/child-profile-memory";
@@ -191,13 +192,17 @@ class Store implements MarkingStore {
   }
   async image(): Promise<Uint8Array> { this.imageReads++; return new Uint8Array([1, 2, 3]); }
   roles: { model: string; role?: string }[] = [];
+  creditRetryAt = 0;
   async admit(ref: MarkingRef, token: string, model: string, role?: "escalation") {
     this.roles.push({ model, ...(role ? { role } : {}) });
     if (!this.live(ref, token)) return "terminal" as const;
     const j = this.jobs.get(ref.photo)!;
     // The SQL rule (#868): only a clean 429 the store confirmed does not use up one of the two dispatches; five in all.
-    const clean = [...this.spend.values()].filter((x) => x.photo === ref.photo && x.clean === "rate-limit").length;
-    if (j.dispatches - clean >= MARKING_MAX_DISPATCHES || j.dispatches >= MARKING_MAX_TRANSPORT_DISPATCHES) return "attempts" as const;
+    const attempts = [...this.spend.values()].filter(x => x.photo === ref.photo);
+    const credit = attempts.filter(x => x.clean === "credit-limit").length;
+    const rateLimited = attempts.filter(x => x.clean === "rate-limit").length;
+    if (j.dispatches - credit - rateLimited >= MARKING_MAX_DISPATCHES || j.dispatches - credit >= MARKING_MAX_TRANSPORT_DISPATCHES) return "attempts" as const;
+    if (this.clock < this.creditRetryAt) return "budget" as const;
     const maximum = this.prices.get(model); if (!maximum) return "price-unverified" as const;
     const period = new Date(this.clock).toISOString().slice(0, 7);
     const held = [...this.spend.values()].filter((s) => s.period === period).reduce((sum, s) => sum + (s.charged ?? s.reserved), 0);
@@ -214,9 +219,10 @@ class Store implements MarkingStore {
     if (this.settleFails.has(id)) throw new Error("settle failed");
     const s = this.spend.get(id)!;
     if (cost !== null) { if (cost <= s.reserved && s.charged === null) s.charged = cost; return false; }
-    if (s.clean === "rate-limit") return true;
-    if (!failure || this.refuseClean || s.charged !== null || failure.kind !== "rate-limit" || failure.evidence.status !== 429) return false;
+    if (s.clean) return true;
+    if (!failure || this.refuseClean || s.charged !== null || !markingFailure(failure.evidence.status, failure.evidence.body, new Headers())) return false;
     s.clean = failure.kind; s.charged = 0;
+    if (failure.kind === "credit-limit") this.creditRetryAt = Math.max(this.creditRetryAt, this.clock + (failure.retryAfterMs ?? 0));
     return true;
   }
   /** `deferAnswer`: plays a store whose defer answers something unexpected (it throws, as the real store does). */
@@ -368,6 +374,45 @@ function scripted(steps: Step[], requests: AiJsonRequest[] = []): MarkingClientF
   };
 }
 const rateLimit = (retryAfterMs: number | null = null): MarkingFailure => ({ kind: "rate-limit", retryAfterMs, evidence: { status: 429, body: '{"error":{"code":429,"message":"Rate limit exceeded"}}' } });
+
+const inFlightCreditError = {
+  error: {
+    code: 402, message: "Request exceeds available in-flight credits",
+    metadata: { limit_source: "openrouter_in_flight_budget", reason: "in_flight_budget_exhausted", headers: { "Retry-After": "150" } },
+  },
+};
+
+describe("OpenRouter credit backoff", () => {
+  it("only recognizes a 402 with known credit refusal metadata and no generation evidence", () => {
+    const read = (envelope: unknown) => markingFailure(402, JSON.stringify(envelope), new Headers());
+    expect(read(inFlightCreditError)).toMatchObject({ kind: "credit-limit", retryAfterMs: 150_000 });
+    expect(read({ ...inFlightCreditError, usage: { cost: 0 } })).toBeNull();
+    expect(read({ error: { code: 402, message: "provider refused" } })).toBeNull();
+    expect(read({ error: { code: 402, message: "key limit", metadata: { limit_source: "openrouter_key_limit" } } }))
+      .toMatchObject({ kind: "credit-limit", retryAfterMs: 3_600_000 });
+  });
+
+  it("pauses instead of using either attempt limit and reads the page after credit recovers", async () => {
+    const f = frame(), store = new Store(f);
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(inFlightCreditError, { status: 402 }));
+    const ai = markingAiClient({ SCAN_MARKING_OPENROUTER_API_KEY: "synthetic" }, fetch);
+    const backoff = vi.fn(), wait = vi.fn(async () => {});
+    const run = (token: string, transport = ai) => runScanMarking(store, { parent: P, photo: f.photo }, token, transport,
+      () => new Date(store.clock).toISOString(), { onRateLimit: backoff, sleep: wait });
+    for (let n = 0; n <= MARKING_MAX_TRANSPORT_DISPATCHES; n++) {
+      expect(await run(`credit-${n}`)).toBe("pending");
+      expect(store.teamQueue()).toHaveLength(0);
+      store.clock += 150_001;
+    }
+    expect(fetch).toHaveBeenCalledTimes(MARKING_MAX_TRANSPORT_DISPATCHES + 1);
+    expect(backoff).toHaveBeenLastCalledWith(150_000);
+    expect(wait).not.toHaveBeenCalled();
+    expect(store.jobs.get(f.photo)).toMatchObject({ deferrals: 0, done: false });
+    expect([...store.spend.values()].every(d => d.charged === 0)).toBe(true);
+    expect(await run("after-credit", client(output(["0", "12", "9"])))).toBe("finished");
+    expect([...store.items.values()].map(m => m.observation.result)).toEqual(["right", "right", "right"]);
+  });
+});
 
 describe("#868: a clean 429 waits, frees its hold and defers the photo; every other failure counts", () => {
   function timedRun(s: Store, photo: string, ai: MarkingClientFactory, token: string, waits: number[] = [], extra: Partial<MarkingRunOptions> = {}) {
@@ -1763,6 +1808,19 @@ describe("the second look: unsure answers are read once more by the escalation m
     expect(first[0].system).toContain("print-through");
     expect(item(s, 2)).toMatchObject({ state: "scored", result: "blank", certainty: "certain" });
     expect(asked).toHaveLength(0);
+  });
+
+  it("preserves overwrite review and stops the recovery run when Opus hits the credit cooldown", async () => {
+    const s = withOpus(new Store(f())), backoff = vi.fn();
+    const extraction = output(["0", "12", "9"]);
+    Object.assign(extraction.readings[1], { issue: "overwritten" });
+    const escalate = markingEscalationClient({ SCAN_MARKING_OPENROUTER_API_KEY: "synthetic", SCAN_MARKING_ESCALATION: "on" },
+      async () => Response.json(inFlightCreditError, { status: 402 }));
+    expect(await runScanMarking(s, { parent: P, photo: f().photo }, "opus-credit", client(extraction),
+      () => new Date(s.clock).toISOString(), { escalate, onRateLimit: backoff })).toBe("finished");
+    expect(item(s, 2)).toMatchObject({ state: "pending", issue: "overwritten", result: null });
+    expect(backoff).toHaveBeenCalledExactlyOnceWith(150_000);
+    expect([...s.spend.values()].at(-1)).toMatchObject({ charged: 0, clean: "credit-limit" });
   });
 
   it("keeps the first read when the second look is unsure too, or blank where the first saw nothing readable", async () => {

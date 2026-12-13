@@ -159,15 +159,11 @@ export interface MarkingStore {
   publish(parent: string, child: string): Promise<number>;
   effective(parent: string, child: string): Promise<EffectiveMark[]>;
 }
-/**
- * A provider failure of the latest transport attempt that shows no sign the model ran (#868): a 429 whose OpenRouter
- * error envelope is clean (`clean429`: no cost, no generation id, no usage). A time-out, 408, 5xx or lost answer is
- * never one: it may still have reached the model.
- */
+/** A provider refusal with no generation or usage evidence. Unanswered calls may still have been charged. */
 export interface MarkingFailure {
   /** One of SCAN_CLEAN_FAILURES, the values of `scan_marking_dispatches.clean_failure`. */
   kind: ScanCleanFailure;
-  /** The 429's Retry-After, in ms; null when absent or unreadable. */
+  /** How long to back off, in ms; null for a rate limit without a usable hint. */
   retryAfterMs: number | null;
   /** The HTTP status and the error body as received, for the store to check again. */
   evidence: { status: number; body: string };
@@ -176,7 +172,7 @@ export interface MarkingTransport {
   client: AiClient;
   /** Cost of the latest transport response, never a model-written JSON property. */
   costMicros(): number | null;
-  /** The clean 429 of the latest transport attempt, or null (an answer, or a failure that may have been charged). */
+  /** The clean refusal of the latest transport attempt, if any. */
   failure?(): MarkingFailure | null;
 }
 /** The factory must bind beforeAttempt to the existing AiClient transport hook. Tests use the same hook. */
@@ -432,6 +428,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
       // A dispatch whose settle threw: tried once more at the end with its cost only (never as clean), as before #868.
       let unsettled: { open: string; cost: number | null } | null = null;
       const reportRateLimit = () => { if (confirmed) options.onRateLimit?.(confirmed.retryAfterMs); };
+      const isCreditLimit = () => confirmed?.kind === "credit-limit";
       /** Settles the open dispatch once (it is closed before the call, so no path settles it twice). True: a clean 429 the store confirmed. */
       const settleOpen = async () => {
         if (!dispatch) return false;
@@ -488,7 +485,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
             monitorProduct("scan.marking_deferred", { photoId: ref.photo, status: e.status });
             return e.status;
           }
-          if (clean) {
+          if (clean && !isCreditLimit()) {
             try {
               const deferred = await store.defer(ref, token);
               if (deferred !== "terminal") monitorProduct("scan.marking_deferred", { photoId: ref.photo, status: deferred });
@@ -552,7 +549,9 @@ async function secondLook(store: MarkingStore, ref: MarkingRef, token: string, f
     if (!dispatch || !transport) return false;
     const open = dispatch, cost = transport.costMicros(), failure = cost === null ? transport.failure?.() ?? null : null;
     dispatch = null;
-    return (await store.settle(open, cost, failure)) === true && failure !== null;
+    const clean = (await store.settle(open, cost, failure)) === true && failure !== null;
+    if (clean && failure.kind === "credit-limit") options.onRateLimit?.(failure.retryAfterMs);
+    return clean;
   };
   const beforeAttempt = async () => {
     // One attempt only: a client retry is refused here, before any admission.

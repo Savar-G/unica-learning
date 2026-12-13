@@ -6928,6 +6928,7 @@ export type Database = {
         Row: {
           charged_micros: number | null
           created_at: string
+          credit_retry_at: string | null
           id: string
           model: string
           period: string
@@ -6938,6 +6939,7 @@ export type Database = {
         Insert: {
           charged_micros?: number | null
           created_at?: string
+          credit_retry_at?: string | null
           id?: string
           model: string
           period: string
@@ -6947,6 +6949,7 @@ export type Database = {
         Update: {
           charged_micros?: number | null
           created_at?: string
+          credit_retry_at?: string | null
           id?: string
           model?: string
           period?: string
