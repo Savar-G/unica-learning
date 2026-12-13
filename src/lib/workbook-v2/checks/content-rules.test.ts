@@ -12,7 +12,7 @@ import { levelFiveDenominatorCap } from "./level-five-denominators";
 
 const side = (instruction = "Calculate. Write your answer.", id = "book-lcm-1x8") => ({ instruction, template: TEMPLATES.get(id)!, rows: [] });
 const sheet = (code: string, firstPage: number, instruction?: string): SnapshotSheet =>
-  ({ id: "practice", topic: { code, title: "Practice" }, firstPage, front: side(instruction), back: side(instruction) }) as SnapshotSheet;
+  ({ id: "practice", topic: { id: "practice-topic", code, title: "Practice" }, firstPage, front: side(instruction), back: side(instruction) });
 
 describe("workbook content rules", () => {
   it.each([
