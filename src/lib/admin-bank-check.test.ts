@@ -145,8 +145,8 @@ describe("bankCheckView", () => {
 describe("goLiveView (UNI-407)", () => {
   const AT = "2026-12-13T19:00:00.000Z";
   it("offers Make live only for a draft level whose newest frozen version is a full freeze", () => {
-    expect(goLiveView("draft", AT, [meta(1), meta(2)])).toEqual({ state: "ready", expected: AT, snapshotVersion: 2 });
-    expect(goLiveView("draft", AT, [{ ...meta(1), scope: "full" }])).toEqual({ state: "ready", expected: AT, snapshotVersion: 1 });
+    expect(goLiveView("draft", AT, [meta(1), meta(2)])).toEqual({ state: "ready", expected: AT, snapshotId: "snap-2", snapshotVersion: 2 });
+    expect(goLiveView("draft", AT, [{ ...meta(1), scope: "full" }])).toEqual({ state: "ready", expected: AT, snapshotId: "snap-1", snapshotVersion: 1 });
   });
 
   it("refuses a level frozen for the placement test only, even with an older full freeze", () => {

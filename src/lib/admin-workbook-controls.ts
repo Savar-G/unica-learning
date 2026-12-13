@@ -18,10 +18,13 @@ export interface ControlActor { id: string; email: string }
 /** One start sheet write: the first sheet of `topicId` in the live snapshot of `levelId`, whose content hash is `snapshotHash`. */
 export interface StartSheetWrite { childId: string; levelId: string; topicId: string; sheetId: string; snapshotHash: string }
 
+/** What the Bank check page read: the level's change time and its newest frozen version (a full freeze). */
+export interface LiveRead { expected: string; snapshotId: string; snapshotVersion: number }
+
 /** The database functions, each answering its raw JSON (checked here), and the level's live snapshot. */
 export interface WorkbookControlsStore {
   voidWorkbook(workbookId: string, reason: string, actor: ControlActor): Promise<unknown>;
-  makeLevelLive(levelId: string, expected: string, actor: ControlActor): Promise<unknown>;
+  makeLevelLive(levelId: string, read: LiveRead, actor: ControlActor): Promise<unknown>;
   setStartSheet(write: StartSheetWrite, actor: ControlActor): Promise<unknown>;
   liveSnapshot(levelId: string): Promise<LiveSnapshot>;
 }
@@ -53,15 +56,22 @@ export function parseVoidBody(body: unknown): Parsed<{ reason: string }> {
   return { ok: true, reason };
 }
 
-/** { expected }: the level's last change time as the page read it, so a page read before another change is refused. */
-export function parseLiveBody(body: unknown): Parsed<{ expected: string }> {
-  const read = bodyOf(body, ["expected"]);
+/**
+ * { expected, snapshotId, snapshotVersion }: the level's last change time as the page read it, and the newest frozen
+ * version it showed. A freeze does not change the level's row, so both are sent: a page read before another change or
+ * another freeze is refused.
+ */
+export function parseLiveBody(body: unknown): Parsed<LiveRead> {
+  const read = bodyOf(body, ["expected", "snapshotId", "snapshotVersion"]);
   if (!read.ok) return read;
-  const expected = read.body.expected;
+  const { expected, snapshotId, snapshotVersion } = read.body;
   if (typeof expected !== "string" || !ISO_TIME.test(expected) || Number.isNaN(Date.parse(expected))) {
     return { ok: false, line: "The request does not say when the page read the level. Reload the page." };
   }
-  return { ok: true, expected };
+  if (typeof snapshotId !== "string" || !isUuid(snapshotId) || typeof snapshotVersion !== "number" || !Number.isInteger(snapshotVersion) || snapshotVersion < 1) {
+    return { ok: false, line: "The request does not say which frozen version the page showed. Reload the page." };
+  }
+  return { ok: true, expected, snapshotId: snapshotId.toLowerCase(), snapshotVersion };
 }
 
 /** { levelId, topicId }: a bank level and a topic code of it ("3-7"). */
@@ -116,13 +126,17 @@ export async function voidWorkbook(store: WorkbookControlsStore, workbookId: str
   }, "void");
 }
 
-/** Makes a draft bank level live after a full freeze, with its audit entry. A level live already answers already. */
+/**
+ * Makes a draft bank level live from the frozen version the page showed (a full freeze), with its audit entry. A level
+ * live already answers already.
+ */
 export async function makeLevelLive(store: WorkbookControlsStore, levelId: string, body: unknown, actor: ControlActor): Promise<ControlResult> {
   if (!LEVEL_ID.test(levelId)) return { ok: false, status: 404, line: "There is no such level." };
   const parsed = parseLiveBody(body);
   if (!parsed.ok) return { ok: false, status: 400, line: parsed.line };
   return guarded(async () => {
-    const answer = asRow(await store.makeLevelLive(levelId, parsed.expected, actor));
+    const { expected, snapshotId, snapshotVersion } = parsed;
+    const answer = asRow(await store.makeLevelLive(levelId, { expected, snapshotId, snapshotVersion }, actor));
     switch (answer.status) {
       case "live": return { ok: true, already: false, line: `The level is live, from frozen version ${countOf(answer.snapshotVersion)}.` };
       case "already": return { ok: true, already: true, line: "The level is already live." };

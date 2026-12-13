@@ -118,15 +118,16 @@ export const CHANGE_TEXT: Readonly<Record<ItemChange, string>> = { added: "New",
 
 /**
  * UNI-407: whether "Make this level live" shows. Only a draft level whose newest frozen version is a full workbook
- * freeze can go live; `expected` is the level's last change time as the page read it, which the action sends back so
- * a page read before another change is refused. The database checks all of this again (admin_make_bank_level_live).
+ * freeze can go live; `expected` is the level's last change time as the page read it, and `snapshotId` and
+ * `snapshotVersion` the frozen version it shows, which the action sends back so a page read before another change or
+ * another freeze is refused. The database checks all of this again under the freeze lock (admin_make_bank_level_live).
  */
 export type GoLiveView =
   | { state: "live" }
   | { state: "retired" }
   | { state: "not-frozen" }
   | { state: "test-only"; snapshotVersion: number }
-  | { state: "ready"; expected: string; snapshotVersion: number };
+  | { state: "ready"; expected: string; snapshotId: string; snapshotVersion: number };
 
 export function goLiveView(status: LevelListing["status"], expected: string | null, snapshots: readonly SnapshotMeta[]): GoLiveView {
   if (status === "live") return { state: "live" };
@@ -134,5 +135,5 @@ export function goLiveView(status: LevelListing["status"], expected: string | nu
   const newest = snapshots.reduce<SnapshotMeta | null>((top, s) => (top === null || s.version > top.version ? s : top), null);
   if (newest === null || expected === null) return { state: "not-frozen" };
   if ((newest.scope ?? "full") !== "full") return { state: "test-only", snapshotVersion: newest.version };
-  return { state: "ready", expected, snapshotVersion: newest.version };
+  return { state: "ready", expected, snapshotId: newest.id, snapshotVersion: newest.version };
 }

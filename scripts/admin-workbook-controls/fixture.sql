@@ -3,7 +3,9 @@
 -- these use. The function bodies below are the production bodies as pg_get_functiondef printed them on 2026-12-13
 -- (assessment_v2_commit_start, record_workbook_start, lock_printed_workbook, mark_workbook), so the migration's exact
 -- gate patches run against the text they will meet. The .mjs adds allocate_v2_workbook (20261202090000), is_v2_family
--- (20261208183257) and bank_write_level with its live trigger (20261207200000) from their migrations.
+-- (20261208183257), bank_write_level with its live trigger (20261207200000), and the report and alert gates the
+-- migration patches (report_checkout_eligible and report_checkout_latest 20261207192154, report_retake_status
+-- 20261206053039, insert_report_event 20261206051518, claim_workbook_start_alerts 20261212185933) from their migrations.
 -- Never run this on a hosted database.
 
 -- The Supabase roles, unless the cluster has them (the registered run's native cluster makes them).
@@ -14,17 +16,22 @@ begin
   if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role bypassrls; end if; -- as on Supabase
 end $roles$;
 create schema auth;
+create schema workbook_ops;
 create table auth.users (id uuid primary key, email text);
 
 create table public.parents (id uuid primary key, name text, email text, deletion_requested_at timestamptz);
-create table public.test_accounts (parent_id uuid primary key references public.parents (id), marked_by uuid);
-create table public.workbook_v2_families (parent_id uuid primary key references public.parents (id), added_by uuid);
+create table public.test_accounts (parent_id uuid primary key references public.parents (id), marked_by uuid, marked_at timestamptz not null default now());
+create table public.workbook_v2_families (parent_id uuid primary key references public.parents (id), added_by uuid, added_at timestamptz not null default now());
 create table public.children (
-  id uuid primary key, parent_id uuid not null references public.parents (id), first_name text, grade int, province text,
+  id uuid primary key, parent_id uuid not null references public.parents (id), first_name text, grade int, province text, country text,
   unique (id, parent_id)
 );
 create table public.child_deletions (child_id uuid primary key);
-create table public.card_setups (parent_id uuid, child_id uuid, plan text, price numeric, workbook_welcome_enabled boolean, card_saved_at timestamptz);
+create table public.family_deletions (parent_id uuid primary key);
+create table public.admin_users (user_id uuid primary key);
+create table public.child_plan_states (child_id uuid, parent_id uuid, kind text not null);
+create table public.plan_starts (card_setup_id uuid, state text not null);
+create table public.card_setups (id uuid primary key default gen_random_uuid(), parent_id uuid, child_id uuid, plan text, price numeric, workbook_welcome_enabled boolean, card_saved_at timestamptz, checkout_version text);
 create table public.workbook_drafts (id uuid primary key, parent_id uuid, child_id uuid, number int);
 create table public.workbooks (
   id uuid primary key,
@@ -70,8 +77,19 @@ create unique index child_bank_state_one_open_start on public.child_bank_state (
 create table public.assessment_v2_attempts (
   id uuid primary key default gen_random_uuid(), access_token_hash text, status text not null default 'in_progress', grade int, seed int,
   rules_version text, rules jsonb, ladder_versions jsonb, resume_until timestamptz, completed_at timestamptz, result jsonb,
-  parent_id uuid, child_id uuid, claimed_at timestamptz, start_outcome text, committed_start boolean, start_decided_at timestamptz
+  parent_id uuid, child_id uuid, claimed_at timestamptz, start_outcome text, committed_start boolean, start_decided_at timestamptz,
+  started_at timestamptz not null default now(), report_only boolean not null default false, retake_of uuid, rushed_seen_at timestamptz
 );
+create table public.assessment_v2_answers (attempt_id uuid not null, "right" boolean not null, time_ms int not null);
+create table public.report_event_keys (attempt_id uuid primary key references public.assessment_v2_attempts (id), report_key uuid not null unique default gen_random_uuid());
+create table public.report_events (
+  id bigint generated always as identity primary key, report_key uuid not null references public.report_event_keys (report_key), event text not null,
+  status text not null, modifiers text[] not null, created_at timestamptz not null default clock_timestamp()
+);
+create table workbook_ops.start_alert_state (
+  singleton boolean primary key default true check (singleton), checked_at timestamptz, pending integer not null default 0, notified_at timestamptz
+);
+insert into workbook_ops.start_alert_state default values;
 
 create table public.bank_levels (
   id text primary key, display_name text not null, position int not null, status text not null default 'draft' check (status in ('draft', 'live', 'retired')),

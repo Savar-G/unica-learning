@@ -194,6 +194,12 @@
 .adm-delete label { font-size: 14px; overflow-wrap: anywhere; }
 .adm-delete input { box-sizing: border-box; width: min(100%, 400px); min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
 .adm-delete .adm-btn { min-height: 44px; }
+
+/* UNI-407: the audited workbook controls (admin-workbook-controls.tsx). Their buttons are full tap targets on a phone,
+   above the 40px that the workbook page's cards give their own buttons. */
+@media (max-width: 859.98px) {
+  [data-look="warm"] .adm-row.adm-ctl-row .adm-btn { min-height: 44px; }
+}
 .adm-delete [role="alert"] { padding: 10px 12px; border-left: 3px solid var(--tang); background: var(--adm-bad); }
 
 /* the BC skill map */

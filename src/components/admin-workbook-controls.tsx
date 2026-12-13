@@ -5,7 +5,8 @@ import { useState } from "react";
 
 // UNI-407: the three audited admin controls. "Void this workbook" on a v1 book's page, "Make this level live" on
 // Bank check and "Set start sheet" on a test family's child page. Each asks once, the server checks again and answers
-// one line, and the page reloads its data after a change. The database writes each change with its audit entry.
+// one line, and the page reloads its data after a change. The database writes each change with its audit entry. Each
+// control's buttons sit in an .adm-ctl-row, which keeps them 44px tall on a phone (DESIGN.md, admin.css).
 
 const LOST = "The response was lost. Reload the page to see whether it changed.";
 /** VOID_REASON_MAX of src/lib/admin-workbook-controls.ts, kept here so the page does not load the bank checks. */
@@ -55,7 +56,7 @@ export function VoidWorkbook({ workbookId, number, child }: { workbookId: string
   const [reason, setReason] = useState("");
   const { busy, line, failed, run } = useControl();
   const id = `void-${workbookId}`;
-  if (!open) return <div className="adm-row">
+  if (!open) return <div className="adm-row adm-ctl-row">
     <button type="button" className="btn adm-btn ghost" onClick={() => setOpen(true)}>Void this workbook</button>
   </div>;
   return <form className="acct-form" aria-label={`Void workbook ${number}`} onSubmit={(e) => {
@@ -68,7 +69,7 @@ export function VoidWorkbook({ workbookId, number, child }: { workbookId: string
       <textarea id={id} rows={2} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: replaced by a v2 book" />
       <span className="hint">Saved in the audit log with your email.</span>
     </div>
-    <div className="adm-row">
+    <div className="adm-row adm-ctl-row">
       <button type="submit" className="btn adm-btn" disabled={busy || reason.trim() === ""}>{busy ? "Voiding..." : `Void workbook ${number}`}</button>
       <button type="button" className="btn adm-btn ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
     </div>
@@ -76,14 +77,20 @@ export function VoidWorkbook({ workbookId, number, child }: { workbookId: string
   </form>;
 }
 
-/** "Make this level live": a draft level whose newest frozen version is a full workbook freeze. */
-export function MakeLevelLive({ levelId, levelName, expected, snapshotVersion }: { levelId: string; levelName: string; expected: string; snapshotVersion: number }) {
+/**
+ * "Make this level live": a draft level whose newest frozen version is a full workbook freeze. It sends back the level's
+ * change time and the frozen version the page showed, so a newer change or freeze is refused, not made live unseen.
+ */
+export function MakeLevelLive({ levelId, levelName, expected, snapshotId, snapshotVersion }: {
+  levelId: string; levelName: string; expected: string; snapshotId: string; snapshotVersion: number;
+}) {
   const { busy, line, failed, run } = useControl();
   return <>
-    <div className="adm-row">
+    <div className="adm-row adm-ctl-row">
       <button type="button" className="btn adm-btn" disabled={busy} onClick={() => {
         if (!window.confirm(`Make ${levelName} live from frozen version ${snapshotVersion}? Families' new v2 workbooks are then made from it.`)) return;
-        void run(`/api/admin/bank-levels/${encodeURIComponent(levelId)}/live`, { expected }, "This level is unavailable or your admin access has ended.");
+        void run(`/api/admin/bank-levels/${encodeURIComponent(levelId)}/live`, { expected, snapshotId, snapshotVersion },
+          "This level is unavailable or your admin access has ended.");
       }}>{busy ? "Making it live..." : "Make this level live"}</button>
     </div>
     <Answer line={line} failed={failed} />
@@ -92,10 +99,12 @@ export function MakeLevelLive({ levelId, levelName, expected, snapshotVersion }:
 
 /**
  * "Set start sheet": a test family's child starts at the first sheet of a topic of a live level, with no placement test.
- * The database refuses a real family's child.
+ * The database refuses a real family's child. The level picked stays picked while it is in the list; when it is not
+ * (none was picked yet, or a refresh took it out of live), the first live level is the one shown and sent.
  */
 export function SetStartSheet({ childId, child, levels }: { childId: string; child: string; levels: { id: string; name: string }[] }) {
-  const [levelId, setLevelId] = useState(levels[0]?.id ?? "");
+  const [picked, setPicked] = useState(levels[0]?.id ?? "");
+  const levelId = levels.some((l) => l.id === picked) ? picked : levels[0]?.id ?? "";
   const [topicId, setTopicId] = useState("");
   const { busy, line, failed, run } = useControl();
   if (levels.length === 0) return <p className="adm-note">No bank level is live yet, so there is no start sheet to set.</p>;
@@ -107,7 +116,7 @@ export function SetStartSheet({ childId, child, levels }: { childId: string; chi
   }}>
     <div className="fld">
       <label htmlFor={`start-level-${childId}`}>Live level</label>
-      <select id={`start-level-${childId}`} value={levelId} onChange={(e) => setLevelId(e.target.value)}>
+      <select id={`start-level-${childId}`} value={levelId} onChange={(e) => setPicked(e.target.value)}>
         {levels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
       </select>
     </div>
@@ -116,7 +125,7 @@ export function SetStartSheet({ childId, child, levels }: { childId: string; chi
       <input id={`start-topic-${childId}`} value={topicId} maxLength={16} onChange={(e) => setTopicId(e.target.value)} placeholder="For example: 3-7" autoComplete="off" />
       <span className="hint">The child starts at the topic&apos;s first sheet. Saved in the audit log with your email.</span>
     </div>
-    <div className="adm-row">
+    <div className="adm-row adm-ctl-row">
       <button type="submit" className="btn adm-btn" disabled={busy || topicId.trim() === "" || levelId === ""}>{busy ? "Setting..." : "Set start sheet"}</button>
     </div>
     <Answer line={line} failed={failed} />

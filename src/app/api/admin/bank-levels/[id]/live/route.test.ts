@@ -22,9 +22,10 @@ import { POST } from "./route";
 
 const LEVEL = "level-9";
 const READ = "2026-12-13T19:00:00.000Z";
+const SNAP = "00000000-0000-4000-8000-00000000005a";
 const live = (o: { origin?: string; id?: string; body?: string } = {}) => POST(new Request(`https://unicalearning.com/api/admin/bank-levels/${o.id ?? LEVEL}/live`, {
   method: "POST", headers: { origin: o.origin ?? "https://unicalearning.com", "content-type": "application/json" },
-  body: o.body ?? JSON.stringify({ expected: READ }),
+  body: o.body ?? JSON.stringify({ expected: READ, snapshotId: SNAP, snapshotVersion: 3 }),
 }), { params: Promise.resolve({ id: o.id ?? LEVEL }) } as never);
 
 beforeEach(() => {
@@ -33,12 +34,12 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
-it("makes the level live with the time the page read it and the admin as the actor", async () => {
+it("makes the level live with the time the page read it, the frozen version it showed and the admin as the actor", async () => {
   const res = await live();
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ ok: true, already: false, line: "The level is live, from frozen version 3." });
   expect(h.calls).toEqual([{ name: "admin_make_bank_level_live", args: {
-    p_level: LEVEL, p_expected: READ, p_by: "00000000-0000-4000-8000-0000000000ad", p_by_email: "admin@example.com",
+    p_level: LEVEL, p_expected: READ, p_snapshot: SNAP, p_snapshot_version: 3, p_by: "00000000-0000-4000-8000-0000000000ad", p_by_email: "admin@example.com",
   } }]);
 });
 
@@ -60,8 +61,10 @@ it("refuses another origin", async () => {
   expect(h.calls).toEqual([]);
 });
 
-it("needs the time the page read the level", async () => {
-  for (const body of ["", "{}", JSON.stringify({ expected: "yesterday" }), JSON.stringify({ expected: READ, status: "live" })]) {
+it("needs the time the page read the level and the frozen version it showed", async () => {
+  for (const body of ["", "{}", JSON.stringify({ expected: "yesterday", snapshotId: SNAP, snapshotVersion: 3 }), JSON.stringify({ expected: READ }),
+    JSON.stringify({ expected: READ, snapshotId: SNAP }), JSON.stringify({ expected: READ, snapshotVersion: 3 }),
+    JSON.stringify({ expected: READ, snapshotId: SNAP, snapshotVersion: 3, status: "live" })]) {
     expect((await live({ body })).status).toBe(400);
   }
   expect(h.calls).toEqual([]);

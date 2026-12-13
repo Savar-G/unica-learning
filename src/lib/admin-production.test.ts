@@ -268,4 +268,22 @@ describe("a voided book (UNI-407)", () => {
     const g = family();
     expect(buildBooks(input({ workbooks: [book({ ...g, status: "voided" })] }), now)).toEqual([]);
   });
+
+  // The v1 run that made the book stored its draft under the book's id (workbook_drafts.id = workbooks.id), so the done
+  // run names the voided book: it stays an earlier try and never comes back as a draft to review.
+  it("does not bring back the done run of a voided book as a draft to review", () => {
+    const f = family();
+    const voided = book({ ...f, number: 1, status: "voided" });
+    const made = run({ ...f, number: 1, status: "done", draftId: voided.id });
+    const b = only({ workbooks: [voided], runs: [made], cards: [{ ...f, savedAt: days(5) }] });
+    expect(b).toMatchObject({ stage: "none", number: 1 });
+    expect(b.run).toBeUndefined();
+    expect(b.tries).toEqual([{ runId: made.run.id, number: 1, at: made.run.createdAt, text: "This draft was voided." }]);
+
+    const v2 = book({ ...f, number: 1, status: "draft", generator: "v2", createdAt: days(1) });
+    const next = only({ workbooks: [voided, v2], runs: [made] });
+    expect(next).toMatchObject({ stage: "review", number: 1 });
+    expect(next.run).toBeUndefined();
+    expect(next.workbook?.id).toBe(v2.id);
+  });
 });

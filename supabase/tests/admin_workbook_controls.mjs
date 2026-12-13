@@ -52,6 +52,13 @@ async function check(db) {
   await db.exec(slice(migration("20261208183257_workbook_v2_families.sql"), "create or replace function public.is_v2_family", "-- The family admin page"));
   await db.exec(slice(migration("20261202090000_workbook_v2_issued_history.sql"), "create or replace function public.workbook_v2_history_version", "-- Keep the installed item count"));
   await db.exec(slice(migration("20261207200000_bank_test_only_freeze.sql"), "create or replace function public.bank_write_level"));
+  // The report and alert gates the migration patches, as their migrations wrote them.
+  const checkout = migration("20261207192154_report_checkout_acceptance.sql");
+  await db.exec(slice(checkout, "create function public.report_checkout_eligible", "-- Use the existing parent/child index"));
+  await db.exec(slice(checkout, "create function public.report_checkout_latest", "create function public.report_checkout_placement"));
+  await db.exec(slice(migration("20261206053039_report_rushed_retake.sql"), "create function public.report_retake_status", "create function public.start_report_retake"));
+  await db.exec(slice(migration("20261206051518_report_conversion_events.sql"), "create function public.insert_report_event", "create function public.record_report_event"));
+  await db.exec(slice(migration("20261212185933_workbook_start_alerts.sql"), "create function public.claim_workbook_start_alerts", "revoke all on function public.claim_workbook_start_alerts"));
 
   await db.exec(nested(migration(UNDER_TEST), "uni407_migration"));
   await db.exec(nested(migration(UNDER_TEST), "uni407_migration_again"));
@@ -67,7 +74,9 @@ async function check(db) {
   const answer = (await db.exec(nested(file(PROBE), "uni407_probe"))).find((row) => row.status !== undefined);
   assert.equal(answer?.status, "passed");
   for (const step of ["grants and gates", "void refusals write nothing", "void writes its audit once", "a voided book is history and frees its number",
-    "a voided book does not block the v2 start", "live refusals write nothing", "a fully frozen level goes live with its audit once",
+    "a voided book does not block the v2 start", "a saved v1-child decision is decided again after the void",
+    "a voided book does not block the report gates or the start alert", "live refusals write nothing",
+    "make live is bound to the frozen version the page read", "a fully frozen level goes live with its audit once",
     "start sheet refusals write nothing", "a test child start sheet with its audit once"]) {
     assert.ok(answer.checks.split(", ").includes(step), `probe step: ${step}`);
   }

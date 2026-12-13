@@ -10,7 +10,9 @@
 // live snapshot. A partial unique index keeps one open start row per child, so the first write wins and a later test
 // never moves the start. A retry after a lost response reads the attempt's decision and never decides again, except a
 // 'not-test-family' decision once the family is in the v2 group (UNI-408): a child placed before the family was switched
-// on is decided again by the same rule, so has-v2-book, has-start, v1-child and v1-card still hold. A freeze
+// on is decided again by the same rule, so has-v2-book, has-start, v1-child and v1-card still hold; and a 'v1-child'
+// decision of a v2 family's child whose v1 books are all voided now (UNI-407: the decision was made while they were
+// open), by the same rule again, so another open book, a saved card, a v2 book or leaving the v2 group still holds. A freeze
 // that would drop an open start sheet (one its current snapshot holds) is refused. A start on a level that is not live
 // yet (one frozen for the placement test only, UNI-330, until its full workbook freeze) is deferred: the attempt stays
 // undecided, quietly, and a later read of it writes the start once the level is live.
@@ -163,8 +165,11 @@ const NO_START: Readonly<Record<Exclude<StartOutcome, "written" | "has-start" | 
   "has-v2-book": "The child has a v2 book but no level in the bank.",
 };
 
-/** The child's books now: v1, a v1 book or a saved card (a v1 card); v2, a v2 book. */
-export interface ChildBooks { v1: boolean; v2: boolean }
+/**
+ * The child's books now: v1, a v1 book that is not voided or a saved card (a v1 card); v2, a v2 book; voided, a v1 book
+ * an admin voided (UNI-407).
+ */
+export interface ChildBooks { v1: boolean; v2: boolean; voided?: boolean }
 
 /**
  * The child's start for Prepare. A stored 'not-test-family' decision (the child was placed before the family joined the
@@ -185,24 +190,34 @@ export async function placementStart(store: WorkbookStartStore, attempts: readon
 }
 
 async function placementStartOf(store: WorkbookStartStore, attempts: readonly ChildAttempt[], books: () => Promise<ChildBooks>): Promise<PlacementStart> {
-  const none = (problem: string): PlacementStart => ({ status: "none", problem });
-  const fromOutcome = (outcome: StartOutcome): PlacementStart =>
-    outcome === "written" || outcome === "has-start" ? { status: "started" }
-      : outcome === "v1-child" || outcome === "v1-card" ? { status: "v1" } : none(NO_START[outcome]);
   if (attempts.some((a) => a.outcome === "v1-child" || a.outcome === "v1-card")) {
-    return (await books()).v2 ? none(NO_START["has-v2-book"]) : { status: "v1" };
+    const now = await books();
+    if (now.v2) return none(NO_START["has-v2-book"]);
+    // UNI-407: a v1-child decided while the child's v1 books were open, all voided now, is decided again by the same
+    // rule (the store says whether the family is in the v2 group); anything else keeps the child on v1.
+    const voided = now.voided && !now.v1 ? attempts.find((a) => a.outcome === "v1-child") : undefined;
+    if (!voided) return { status: "v1" };
+    return decideAgain(store, voided);
   }
   const stale = attempts.find((a) => a.outcome === "not-test-family");
-  if (stale) {
-    const done = await recordWorkbookStart(store, stale);
-    if (done.status === "decided") return fromOutcome(done.outcome);
-    if (done.status === "deferred") return none("The child's start level is not live yet.");
-    if (done.status === "refused") return none(done.problem);
-    return none("The child's placement test is not finished and claimed.");
-  }
+  if (stale) return decideAgain(store, stale);
   if (attempts.length === 0) return none("The child has no finished placement test.");
   const decided = attempts.filter((a) => a.outcome !== null);
   if (decided.some((a) => a.outcome === "written" || a.outcome === "has-start")) return { status: "started" };
   const newest = decided.at(-1)?.outcome;
   return newest ? fromOutcome(newest) : none("The child's placement start is not written yet.");
+}
+
+const none = (problem: string): PlacementStart => ({ status: "none", problem });
+const fromOutcome = (outcome: StartOutcome): PlacementStart =>
+  outcome === "written" || outcome === "has-start" ? { status: "started" }
+    : outcome === "v1-child" || outcome === "v1-card" ? { status: "v1" } : none(NO_START[outcome]);
+
+/** A stored decision that may be stale, decided again by recordWorkbookStart (a final one is read back as it is). */
+async function decideAgain(store: WorkbookStartStore, stale: ChildAttempt): Promise<PlacementStart> {
+  const done = await recordWorkbookStart(store, stale);
+  if (done.status === "decided") return fromOutcome(done.outcome);
+  if (done.status === "deferred") return none("The child's start level is not live yet.");
+  if (done.status === "refused") return none(done.problem);
+  return none("The child's placement test is not finished and claimed.");
 }

@@ -28,8 +28,10 @@ export function workbookControlsStore(db: SupabaseClient<Database>): WorkbookCon
   return {
     voidWorkbook: (workbookId, reason, actor) =>
       call("admin_void_workbook", { p_workbook: workbookId, p_reason: reason, p_by: actor.id, p_by_email: actor.email || null }),
-    makeLevelLive: (levelId, expected, actor) =>
-      call("admin_make_bank_level_live", { p_level: levelId, p_expected: expected, p_by: actor.id, p_by_email: actor.email || null }),
+    makeLevelLive: (levelId, read, actor) => call("admin_make_bank_level_live", {
+      p_level: levelId, p_expected: read.expected, p_snapshot: read.snapshotId, p_snapshot_version: read.snapshotVersion,
+      p_by: actor.id, p_by_email: actor.email || null,
+    }),
     setStartSheet: (w, actor) => call("admin_set_child_start_sheet", {
       p_child: w.childId, p_level: w.levelId, p_topic: w.topicId, p_start_sheet: w.sheetId, p_snapshot_hash: w.snapshotHash,
       p_by: actor.id, p_by_email: actor.email || null,

@@ -425,4 +425,48 @@ describe("placementStart", () => {
     }
     expect(db.rows).toEqual([]);
   });
+
+  // UNI-407: a v2 family's child placed while its only v1 book was open (v1-child) starts on v2 once that book is voided.
+  // The same rule decides again, so another open book, a saved card, a v2 book or leaving the v2 group still holds.
+  describe("after the child's v1 book is voided", () => {
+    const booksNow = () => async () => {
+      const own = db.books.get(CHILD) ?? { v1: 0, v2: 0 };
+      return { v1: own.v1 > 0 || db.savedCards.has(CHILD), v2: own.v2 > 0, voided: (own.voided ?? 0) > 0 };
+    };
+    let old: ChildAttempt;
+    beforeEach(async () => {
+      db.testFamilies.add(PARENT);
+      db.books.set(CHILD, { v1: 1, v2: 0 });
+      old = await finished("old", placed("3-7"));
+      expect(old.outcome).toBe("v1-child");
+      expect(await placementStart(db, [old], booksNow())).toEqual({ status: "v1" });
+    });
+
+    it("decides the stored v1-child again and writes the start", async () => {
+      db.books.set(CHILD, { v1: 0, v2: 0, voided: 1 });
+      expect(await placementStart(db, [old], booksNow())).toEqual({ status: "started" });
+      expect(db.rows.map((r) => r.startSheetId)).toEqual([firstSheetOf("3-7")]);
+      expect(db.attempts.get("old")?.decision).toEqual({ committed: true, outcome: "written" });
+      // A retry reads the new decision.
+      expect(await recordWorkbookStart(db, old)).toEqual({ status: "decided", retry: true, committed: true, outcome: "written" });
+    });
+
+    it.each<[string, () => void, unknown]>([
+      ["another open v1 book", () => db.books.set(CHILD, { v1: 1, v2: 0, voided: 1 }), { status: "v1" }],
+      ["a saved card", () => { db.books.set(CHILD, { v1: 0, v2: 0, voided: 1 }); db.savedCards.add(CHILD); }, { status: "v1" }],
+      ["a v2 book", () => db.books.set(CHILD, { v1: 0, v2: 1, voided: 1 }), { status: "none", problem: "The child has a v2 book but no level in the bank." }],
+      ["the family left the v2 group", () => { db.books.set(CHILD, { v1: 0, v2: 0, voided: 1 }); db.testFamilies.delete(PARENT); }, { status: "v1" }],
+    ])("keeps the child off a v2 start with %s", async (_, change, answer) => {
+      change();
+      expect(await placementStart(db, [old], booksNow())).toEqual(answer);
+      expect(db.rows).toEqual([]);
+      expect(db.attempts.get("old")?.decision?.outcome).toBe("v1-child");
+    });
+
+    it("never decides again when the child had no void (a v1-child with no book left)", async () => {
+      db.books.set(CHILD, { v1: 0, v2: 0 });
+      expect(await placementStart(db, [old], booksNow())).toEqual({ status: "v1" });
+      expect(db.rows).toEqual([]);
+    });
+  });
 });

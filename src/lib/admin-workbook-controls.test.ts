@@ -40,6 +40,9 @@ function fakeStore(): Fake {
   return store;
 }
 
+/** The level's read time and the newest frozen version the page showed: a full freeze, version 4. */
+const SNAP = "00000000-0000-4000-8000-00000000005a";
+const LIVE_BODY = { expected: AT, snapshotId: SNAP, snapshotVersion: 4 };
 const live = (hash = HASH): LiveSnapshot => ({ ok: true, snapshot: structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>, hash });
 let store: Fake;
 beforeEach(() => { store = fakeStore(); });
@@ -53,9 +56,14 @@ describe("parse the request bodies", () => {
     expect(parseVoidBody({ reason: "ok", extra: 1 })).toEqual({ ok: false, line: "The request has fields it should not have: extra." });
   });
 
-  it("takes the level's read time to make it live", () => {
-    expect(parseLiveBody({ expected: AT })).toEqual({ ok: true, expected: AT });
-    for (const body of [null, {}, { expected: "yesterday" }, { expected: 1 }, { expected: AT, levelId: "x" }]) expect(parseLiveBody(body).ok).toBe(false);
+  it("takes the level's read time and the frozen version the page showed to make it live", () => {
+    expect(parseLiveBody(LIVE_BODY)).toEqual({ ok: true, expected: AT, snapshotId: SNAP, snapshotVersion: 4 });
+    expect(parseLiveBody({ ...LIVE_BODY, snapshotId: SNAP.toUpperCase() })).toEqual({ ok: true, expected: AT, snapshotId: SNAP, snapshotVersion: 4 });
+    for (const body of [null, {}, { expected: AT }, { ...LIVE_BODY, expected: "yesterday" }, { ...LIVE_BODY, expected: 1 }, { ...LIVE_BODY, levelId: "x" },
+      { expected: AT, snapshotVersion: 4 }, { expected: AT, snapshotId: SNAP }, { ...LIVE_BODY, snapshotId: "v4" }, { ...LIVE_BODY, snapshotVersion: 0 },
+      { ...LIVE_BODY, snapshotVersion: 1.5 }, { ...LIVE_BODY, snapshotVersion: "4" }]) {
+      expect(parseLiveBody(body).ok).toBe(false);
+    }
   });
 
   it("takes a level id and a topic code for a start sheet", () => {
@@ -99,24 +107,35 @@ describe("void an unshipped v1 workbook", () => {
 describe("make a bank level live", () => {
   it("makes a fully frozen level live once; a retry says it is live already", async () => {
     store.answers.push({ status: "live", version: AT, snapshotVersion: 4 }, { status: "already" });
-    expect(await makeLevelLive(store, LEVEL, { expected: AT }, ACTOR)).toEqual({ ok: true, already: false, line: "The level is live, from frozen version 4." });
-    expect(await makeLevelLive(store, LEVEL, { expected: AT }, ACTOR)).toEqual({ ok: true, already: true, line: "The level is already live." });
-    expect(store.calls.map((c) => c.args)).toEqual([[LEVEL, AT, ACTOR], [LEVEL, AT, ACTOR]]);
+    expect(await makeLevelLive(store, LEVEL, LIVE_BODY, ACTOR)).toEqual({ ok: true, already: false, line: "The level is live, from frozen version 4." });
+    expect(await makeLevelLive(store, LEVEL, LIVE_BODY, ACTOR)).toEqual({ ok: true, already: true, line: "The level is already live." });
+    const read = { expected: AT, snapshotId: SNAP, snapshotVersion: 4 };
+    expect(store.calls.map((c) => c.args)).toEqual([[LEVEL, read, ACTOR], [LEVEL, read, ACTOR]]);
   });
 
   it("refuses a test-only freeze, a stale page, an unknown level and a bad id, and writes nothing itself", async () => {
     store.answers.push({ status: "refused", reason: "version 2, the newest frozen version, is for the placement test only: freeze the whole workbook level first" },
       { status: "not-found" });
-    expect(await makeLevelLive(store, LEVEL, { expected: AT }, ACTOR)).toEqual({
+    expect(await makeLevelLive(store, LEVEL, LIVE_BODY, ACTOR)).toEqual({
       ok: false, status: 409,
       line: "The level did not go live: version 2, the newest frozen version, is for the placement test only: freeze the whole workbook level first.",
     });
-    expect(await makeLevelLive(store, LEVEL, { expected: AT }, ACTOR)).toMatchObject({ ok: false, status: 404 });
-    expect(await makeLevelLive(store, "Not A Level", { expected: AT }, ACTOR)).toMatchObject({ ok: false, status: 404 });
+    expect(await makeLevelLive(store, LEVEL, LIVE_BODY, ACTOR)).toMatchObject({ ok: false, status: 404 });
+    expect(await makeLevelLive(store, "Not A Level", LIVE_BODY, ACTOR)).toMatchObject({ ok: false, status: 404 });
     expect(await makeLevelLive(store, LEVEL, {}, ACTOR)).toMatchObject({ ok: false, status: 400 });
+    expect(await makeLevelLive(store, LEVEL, { expected: AT }, ACTOR)).toMatchObject({ ok: false, status: 400 });
     store.answers.push({ status: "live" }, new Error("down"));
-    expect(await makeLevelLive(store, LEVEL, { expected: AT }, ACTOR)).toMatchObject({ ok: false, status: 503 });
-    expect(await makeLevelLive(store, LEVEL, { expected: AT }, ACTOR)).toMatchObject({ ok: false, status: 503 });
+    expect(await makeLevelLive(store, LEVEL, LIVE_BODY, ACTOR)).toMatchObject({ ok: false, status: 503 });
+    expect(await makeLevelLive(store, LEVEL, LIVE_BODY, ACTOR)).toMatchObject({ ok: false, status: 503 });
+  });
+});
+
+describe("make live is bound to the frozen version the page showed", () => {
+  it("says a newer freeze came since the page read the level, and makes nothing live", async () => {
+    store.answers.push({ status: "refused", reason: "the level was frozen again since the page read it: reload the page" });
+    expect(await makeLevelLive(store, LEVEL, LIVE_BODY, ACTOR)).toEqual({
+      ok: false, status: 409, line: "The level did not go live: the level was frozen again since the page read it: reload the page.",
+    });
   });
 });
 

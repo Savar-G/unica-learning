@@ -137,8 +137,9 @@ const sentence = (s: string) => {
 };
 
 /** What an earlier try says, in plain words. */
-function tryText(r: ProductionRun, stored: Set<string>, now: Date): string {
+function tryText(r: ProductionRun, stored: Set<string>, voided: Set<string>, now: Date): string {
   const run = r.run;
+  if (run.status === "done" && run.draftId && voided.has(run.draftId)) return "This draft was voided.";
   if (run.status === "done") return run.draftId && stored.has(run.draftId) ? "This draft was stored." : "An earlier draft. A newer draft replaced it.";
   if (run.stoppedBy) return `Stopped by ${run.stoppedBy}.`;
   if (run.status === "stale" || (active(run) && now.getTime() - Date.parse(run.heartbeatAt ?? run.createdAt) > STALE_SECONDS * 1000)) {
@@ -161,6 +162,9 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
   const cards = input.cards.filter((c) => keep(c.parentId));
   const plans = input.plans.filter((p) => keep(p.parentId) && (STARTED_PLAN_KINDS as readonly string[]).includes(p.kind));
   const stored = new Set(books.map((w) => w.id));
+  // A v1 run stores its draft under the book's id, so a done run names its book: once that book is voided, the run is an
+  // earlier try, never a draft waiting for review.
+  const voided = new Set(input.workbooks.filter((w) => !open(w)).map((w) => w.id));
   const delivered = new Map(input.deliveries.map((d) => [d.workbookId, d.deliveredAt]));
   const childName = new Map((input.children ?? []).map((c) => [c.id, c]));
   const parentName = new Map((input.parents ?? []).map((p) => [p.id, p.name]));
@@ -188,7 +192,7 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
 
     let book: Omit<Book, "tries">;
     const making = newest(mine.filter((r) => active(r.run)), (r) => r.run.createdAt);
-    const waiting = mine.filter((r) => r.run.status === "done" && r.run.number > topNumber && !(r.run.draftId && stored.has(r.run.draftId)));
+    const waiting = mine.filter((r) => r.run.status === "done" && r.run.number > topNumber && !(r.run.draftId && (stored.has(r.run.draftId) || voided.has(r.run.draftId))));
     const draft = [...waiting].sort((a, b) => b.run.number - a.run.number || b.run.createdAt.localeCompare(a.run.createdAt))[0];
     if (making) book = { ...base, number: making.run.number, stage: "making", at: making.run.startedAt ?? making.run.createdAt, run: making };
     else if (draft) book = { ...base, number: draft.run.number, stage: "review", at: draft.run.finishedAt ?? draft.run.createdAt, run: draft };
@@ -210,7 +214,7 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
     const tries = mine
       .filter((r) => r.run.id !== current && r.run.number >= book.number && !active(r.run) && !(fromBook && r.run.draftId === fromBook))
       .sort((a, b) => b.run.createdAt.localeCompare(a.run.createdAt))
-      .map((r): EarlierTry => ({ runId: r.run.id, number: r.run.number, at: r.run.createdAt, text: tryText(r, stored, now) }));
+      .map((r): EarlierTry => ({ runId: r.run.id, number: r.run.number, at: r.run.createdAt, text: tryText(r, stored, voided, now) }));
     out.push({ ...book, tries });
   }
   return out;
