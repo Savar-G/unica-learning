@@ -7,6 +7,7 @@ import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { BASIS, contentOf } from "@/lib/workbook-v2/build/freeze-bank";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { draftFromRows } from "./draft";
+import { storyUses, withoutUnused } from "./story-uses";
 import type { JsonObject, LevelRows, SnapshotItemKind, SnapshotItemRow, SnapshotManifestEntry, SnapshotMeta, SnapshotWrite } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -69,9 +70,19 @@ export function frozenSnapshot(rows: LevelRows, name: string): Rec | null {
   return plain.ok ? contentOf(plain.value as Rec) : null;
 }
 
-/** The items of frozenSnapshot: what a snapshot write of these rows must hold, item for item. */
-export function frozenItems(rows: LevelRows, name: string): SnapshotItemRow[] | null {
+/**
+ * The snapshot that a full freeze of these rows writes (UNI-404): frozenSnapshot with only the word problems, scenarios
+ * and region packs that a live sheet draws on (story-uses.ts). frozenSnapshot itself keeps them all: the inputs hash of
+ * a sheet's pages is computed from it (sheet-inputs.ts), so the hashes of approvals already made stay true.
+ */
+export function freezeSnapshot(rows: LevelRows, name: string): Rec | null {
   const snapshot = frozenSnapshot(rows, name);
+  return snapshot ? withoutUnused(snapshot, storyUses(rows)) : null;
+}
+
+/** The items of freezeSnapshot: what a full snapshot write of these rows must hold, item for item. */
+export function frozenItems(rows: LevelRows, name: string): SnapshotItemRow[] | null {
+  const snapshot = freezeSnapshot(rows, name);
   return snapshot ? snapshotItems(snapshot) : null;
 }
 

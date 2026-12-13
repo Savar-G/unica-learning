@@ -12,7 +12,7 @@ import { freezeLevel, snapshotName } from "./freeze-level";
 import { approveAll, editSheet, fullLevelDraft, groupsFor, LINKS, LOW_CAPACITY_AT, QUICK_FREEZE, SENTINEL, sheetIdOf, STORY_AT, TEST_ROWS, withSentinelNotes } from "./freeze.fixtures";
 import { importDraft } from "./import-draft";
 import { memoryBankStore } from "./memory-store";
-import { approvalProblems, reviewItem } from "./reviews";
+import { approvalProblems, freezeItems, reviewItem } from "./reviews";
 import { displayCode, frontPage, hashOf, manifestHash, snapshotItems, withDisplayCodes } from "./snapshot-items";
 import { readBookSnapshot, readSnapshot, readSnapshotGroup } from "./snapshot-read";
 import { testReport } from "./test-topics";
@@ -72,9 +72,10 @@ freezeContract((makeStore) => {
     const renderer = fakeRenderer();
     const refused = await freezeLevel(store, levelId, { renderer, frozenBy: "Test admin", checks: QUICK_FREEZE });
     const question = String(recs(edited.questions)[0].id);
+    // The question's own approval is of revision 1, and the approval of the sheet that draws on it names no pages.
     expect(refused).toEqual({ ok: false, problems: [
       `Sheet "${String(sheet.id)}" was approved at revision 1 and changed to revision 2 since: approve revision 2.`,
-      `Question "${question}" was approved at revision 1 and changed to revision 2 since: approve revision 2.`,
+      `Question "${question}" (revision 2) counts as approved only when every live sheet that draws on it is approved on pages that show this revision, and these are not: "${sheetIdOf(tag, STORY_AT.topic, STORY_AT.sheet)}". Open them on the review page and approve them.`,
     ] });
     expect(renderer.drawn.render).toEqual([]);
     expect(await store.readSnapshots(levelId)).toEqual([]);
@@ -98,7 +99,11 @@ freezeContract((makeStore) => {
     // No note and no word of a note in any stored item, nor in the snapshot.
     const items = await store.readSnapshotItems(frozen.snapshotId);
     expect(frozen.snapshot.regionPacks).toEqual(recs(draft.regionPacks).map(({ id, units, coins, spelling }) => ({ id, units, coins, spelling })));
-    expect(items).toHaveLength(1 + 20 + 200 + recs(draft.questions).length + recs(draft.scenarios).length + recs(draft.regionPacks).length);
+    // The word problems, scenarios and region packs are those that the sheet of word problems draws on (UNI-404): one
+    // question a side, the scenarios of their kind, and every region pack.
+    expect(recs(frozen.snapshot.questions).map((q) => q.id)).toEqual(["muffin-boxes", "muffins-left"]);
+    expect(recs(frozen.snapshot.scenarios).map((s) => s.id)).toEqual(["bakery-boxes", "station-crates"]);
+    expect(items).toHaveLength(1 + 20 + 200 + 2 + 2 + recs(draft.regionPacks).length);
     for (const item of items) {
       expect(JSON.stringify(item)).not.toContain('"basis"');
       expect(JSON.stringify(item)).not.toContain(SENTINEL);
@@ -309,7 +314,8 @@ freezeContract((makeStore) => {
   it("never lets an approval or a snapshot cover content that was not reviewed", async () => {
     const { store, tables } = makeStore();
     const tag = freshTag();
-    const draft = await importedLevel(store, tag, { topics: 1 });
+    // Two topics, so that the sheet of word problems (topic 2) brings questions, scenarios and region packs into the freeze.
+    const draft = await importedLevel(store, tag, { topics: 2 });
     const levelId = levelOf(draft);
     let rows = await store.readLevel(levelId);
     if (!rows.level) throw new Error("no level");
@@ -400,7 +406,7 @@ freezeContract((makeStore) => {
 describe("snapshot reads past the PostgREST row cap", () => {
   it("keeps snapshots in request order across an item page and a second ID batch", async () => {
     const fake = fakeBankSupabase();
-    const draft = withExtraQuestions(fullLevelDraft(freshTag(), { topics: 1 }), 70);
+    const draft = withExtraQuestions(fullLevelDraft(freshTag(), { topics: 2 }), 70, "extra", { named: true });
     const imported = await importDraft(draft, fake.memory);
     if (!imported.ok) throw new Error(imported.problems.join("\n"));
     await approveAll(fake.memory, levelOf(draft));
@@ -421,7 +427,7 @@ describe("snapshot reads past the PostgREST row cap", () => {
   it("reads a snapshot of more than 1,000 items whole and for one book, with a question from the second page", async () => {
     const fake = fakeBankSupabase();
     const store = supabaseBankStore(fake.db);
-    const draft = withExtraQuestions(fullLevelDraft(freshTag(), { topics: 1 }), 1000);
+    const draft = withExtraQuestions(fullLevelDraft(freshTag(), { topics: 2 }), 1000, "extra", { named: true });
     const imported = await importDraft(draft, store);
     if (!imported.ok) throw new Error(imported.problems.join("\n"));
     const levelId = levelOf(draft);
@@ -582,7 +588,8 @@ describe("reviews", () => {
     expect(problems).toContain(`Sheet "${second}" (revision 1) was rejected by Ana: fix it, then approve revision 1.`);
     expect(problems).toContain(`Sheet "${third}" (revision 1) needs changes, asked by Ana: fix it, then approve revision 1.`);
     expect(problems.some((p) => p.includes(`"${first}"`))).toBe(false);
-    expect(problems).toContain(`Region pack "CA" (revision 1) is not approved.`);
+    // No sheet of this one-topic level draws on a word problem, so no word problem, scenario or region pack is asked for.
+    expect(problems.some((p) => /^(Question|Scenario|Region pack) /.test(p))).toBe(false);
   });
 
   it("refuses a review of an old revision, of an unknown or retired item, and with no reviewer", async () => {
@@ -620,8 +627,8 @@ describe("snapshot items", () => {
       levelId: levelOf(draft), expected: String(rows.version), version: 1, name: "x-v1", frozenBy: "Test admin", minEngineVersion: "x", contentHash: "0".repeat(64), manifestHash: "0".repeat(64),
       items: [...rows.sheets.map((s, i) => ({ kind: "sheet" as const, key: s.sheet_id, position: i, content: { basis: { note: SENTINEL } }, hash: "0".repeat(64) }))],
     };
-    const live = await store.readLevel(levelOf(draft));
-    const more: [SnapshotItemKind, string][] = [...live.questions.map((q): [SnapshotItemKind, string] => ["question", q.id]), ...live.scenarios.map((s): [SnapshotItemKind, string] => ["scenario", s.id]), ...live.regionPacks.map((p): [SnapshotItemKind, string] => ["region_pack", p.id])];
+    // The word problems, scenarios and region packs that a freeze copies: none, since no sheet of this level draws on one.
+    const more = freezeItems(await store.readLevel(levelOf(draft))).filter((item) => item.kind !== "sheet").map((item): [SnapshotItemKind, string] => [item.kind, item.key]);
     const items = [...write.items, ...more.map(([kind, key], i) => ({ kind, key, position: i, content: {}, hash: "0".repeat(64) }))];
     await expect(store.writeSnapshot({ ...write, items })).rejects.toThrow(/bank_snapshot_items_content_check/);
     expect(store.tables.snapshots.size).toBe(0);

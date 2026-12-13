@@ -33,11 +33,18 @@ export function named(draft: Rec, name: string): Rec {
 }
 
 /** The draft with `count` more questions: copies of its first question under new ids. */
-export function withExtraQuestions(draft: Rec, count: number, prefix = "extra"): Rec {
+export function withExtraQuestions(draft: Rec, count: number, prefix = "extra", { named = false }: { named?: boolean } = {}): Rec {
   const copy = structuredClone(draft);
   const first = recs(copy.questions)[0];
   const extra = Array.from({ length: count }, (_, i) => ({ ...structuredClone(first), id: `${prefix}-${i + 1}`, basis: { note: `Synthetic copy ${i + 1}.` } }));
   copy.questions = [...recs(copy.questions), ...extra];
+  if (named) {
+    // A freeze copies only the questions that a live sheet draws on (UNI-404): the first story row names the copies too.
+    const row = recs(copy.sheets).flatMap((sheet) => recs((sheet.front as Rec).rows)).find((one) => one.shape === "story");
+    if (!row) throw new Error("the draft has no story row to name the extra questions");
+    const limits = row.limits as { questions: string[] };
+    limits.questions = [...limits.questions, ...extra.map((one) => one.id)];
+  }
   return copy;
 }
 

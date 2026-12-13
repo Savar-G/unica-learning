@@ -15,7 +15,9 @@
 // level header and its topics (frozenTestItems), needs no approval and no default region, is refused for a live level,
 // and must give the level 3 groups and every topic its tested flag; every other check runs as for a "full" write. A
 // "full" write must hold at least one sheet, and no write may give a topic a code that the latest snapshot of another
-// frozen level that is not retired already uses (the ladder reader refuses two topics with one code).
+// frozen level that is not retired already uses (the ladder reader refuses two topics with one code). With UNI-404 a
+// full write copies only the word problems, scenarios and region packs that a live sheet draws on (frozenItems), and one
+// of them counts as approved through the sheets that draw on it (unapprovedInStore), as bank_freeze_level does.
 // Each write checks and writes with no await
 // in between, as the lock of bank_freeze_level does, so two concurrent writes cannot both take one version or both pass
 // the checks against the other levels. A page decision (20261205230126_bank_sheet_review) is refused when the level has
@@ -24,7 +26,7 @@
 import { ladderStoreProblem } from "./ladder";
 import { isLevelName, LEVEL_NAME_RULE } from "./level-names";
 import { frozenHeaderName, frozenNames, linksFromAbove, linksIntoFrozen, type FrozenOther } from "./links-from-above";
-import { isSameDecision, latestReviewOf, liveItems, REQUEST_USED, storyRegionProblem } from "./reviews";
+import { freezeItems, isSameDecision, REQUEST_USED, storyRegionProblem, unapprovedInStore } from "./reviews";
 import { frozenItems, frozenSnapshot, frozenTestItems, holdsBasis, itemsThatDiffer, snapshotWriteProblem } from "./snapshot-items";
 import { testStoreProblem, withoutTested } from "./test-topics";
 import { SNAPSHOT_SCOPES, type BankStore, type LevelRow, type LevelRows, type NewReview, type OtherSnapshot, type ReviewKind, type ReviewResult, type ReviewRow, type SnapshotItemRow, type SnapshotMeta, type SnapshotWrite, type SnapshotWriteResult } from "./types";
@@ -127,9 +129,7 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, leve
     // default region for them.
     const regionProblem = testOnly ? null : storyRegionProblem(rows);
     if (regionProblem) return { ok: false, problem: regionProblem };
-    const latestReview = latestReviewOf(tables.reviews.filter((r) => r.level_id === levelId));
-    const liveRows = liveItems(rows);
-    const unapproved = testOnly ? [] : liveRows.filter((item) => latestReview(item)?.decision !== "approved");
+    const unapproved = testOnly ? [] : unapprovedInStore(rows, tables.reviews.filter((r) => r.level_id === levelId));
     if (unapproved.length > 0) {
       return { ok: false, problem: `bank level ${levelId}: these items are not approved at their current revision: ${unapproved.map((i) => `${i.kind} "${i.key}" (revision ${i.revision})`).join(", ")}` };
     }
@@ -169,7 +169,7 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, leve
     }
     const taken = takenTopicCodes(tables, others, write.items);
     if (taken) return { ok: false, problem: `bank level ${levelId}: these topic codes are already used by another frozen level (${taken.levels.join(", ")}): ${taken.codes.join(", ")}` };
-    const live = new Set(testOnly ? [] : liveRows.map((item) => `${item.kind}/${item.key}`));
+    const live = new Set(testOnly ? [] : freezeItems(rows).map((item) => `${item.kind}/${item.key}`));
     const given = new Set(write.items.filter((item) => item.kind !== "level" && item.kind !== "topic").map((item) => `${item.kind}/${item.key}`));
     if (testOnly && given.size > 0) return { ok: false, problem: `bank level ${levelId}: a test-only snapshot holds only the level header and its topics: ${[...given].join(", ")}` };
     const mismatch = [...live].filter((k) => !given.has(k)).concat([...given].filter((k) => !live.has(k)));

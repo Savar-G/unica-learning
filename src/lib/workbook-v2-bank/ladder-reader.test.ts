@@ -9,7 +9,7 @@ import { approveAll, fullLevelDraft, QUICK_FREEZE, TEST_ROWS, withOwnPrompts } f
 import { importDraft } from "./import-draft";
 import { readLadder, readLadderAtVersions, type LadderInput, type LadderRead, type QuestionAnswer } from "./ladder-reader";
 import { memoryBankStore, type MemoryBankStore } from "./memory-store";
-import { frozenItems, frozenSnapshot, hashOf, manifestHash, snapshotItems } from "./snapshot-items";
+import { freezeSnapshot, frozenItems, hashOf, manifestHash, snapshotItems } from "./snapshot-items";
 import { fakeBankSupabase, named } from "./store.fixtures";
 import { supabaseBankStore } from "./supabase-store";
 import { testReport, withTestedFlags } from "./test-topics";
@@ -69,7 +69,7 @@ async function writeUnchecked(store: MemoryBankStore, draft: Rec): Promise<void>
 async function writeFirstSnapshot(store: BankStore, levelId: string): Promise<void> {
   const rows = await store.readLevel(levelId);
   const name = `${levelId}-v1`;
-  const snapshot = frozenSnapshot(rows, name);
+  const snapshot = freezeSnapshot(rows, name);
   if (!snapshot) throw new Error("no level");
   const flagged = withTestedFlags(snapshot, testReport(snapshot));
   const items = snapshotItems(flagged);
@@ -256,7 +256,7 @@ describe("readLadder refusals", () => {
     await importApproved(store, draft);
     const rows = await store.readLevel(levelOf(draft));
     const name = `${levelOf(draft)}-v1`;
-    const snapshot = frozenSnapshot(rows, name);
+    const snapshot = freezeSnapshot(rows, name);
     const items = frozenItems(rows, name);
     if (!snapshot || !items) throw new Error("no level");
     // A write of the working copy as it is: the write takes it, since it holds no tested flags to check.

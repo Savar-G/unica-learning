@@ -12,8 +12,9 @@ import { capacityOf, freezeContent, FULL_LEVEL, type ContentCheck, type SheetCap
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { draftFromRows } from "./draft";
-import { approvalProblems, latestReviewOf, liveItems, storyRegionProblem } from "./reviews";
+import { itemApprovals, storyRegionProblem } from "./reviews";
 import { withDisplayCodes } from "./snapshot-items";
+import { storyUses, withoutUnused } from "./story-uses";
 import type { LevelRows, ReviewRow } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -53,10 +54,13 @@ export function copyToken(rows: LevelRows): string | null {
   }));
 }
 
-/** The working copy of a level as the freeze reads it: its live rows as a draft, with the display codes of the positions. */
+/**
+ * The working copy of a level as the freeze reads it: its live rows as a draft, with the display codes of the positions,
+ * and only the word problems, scenarios and region packs that a live sheet draws on (UNI-404).
+ */
 export function levelDraft(rows: LevelRows): Rec | null {
   const draft = draftFromRows(rows);
-  return draft && rows.level ? withDisplayCodes(draft, rows.level.display_name) : null;
+  return draft && rows.level ? withDisplayCodes(withoutUnused(draft, storyUses(rows)), rows.level.display_name) : null;
 }
 
 export function topicsOf(draft: Rec): CheckTopic[] {
@@ -113,9 +117,9 @@ export function checkLevel(draft: Rec, options: Omit<BankOptions, "seeds" | "fig
 }
 
 export interface FreezeReadiness {
-  /** The sheets, questions, scenarios and region packs that a freeze copies. */
+  /** The sheets, and the questions, scenarios and region packs that a live sheet draws on: what a freeze copies. */
   items: number;
-  /** Those approved at their current revision. */
+  /** Those approved at their current revision (a question, scenario or region pack through the sheets that draw on it). */
   approved: number;
   /** What stops a freeze before it starts, in plain words, the same sentences that freezeLevel gives. */
   problems: string[];
@@ -125,10 +129,9 @@ export interface FreezeReadiness {
 
 /** Whether every item is approved at its current revision, read from bank_reviews as freezeLevel and bank_freeze_level read it. */
 export function freezeReadiness(rows: LevelRows, reviews: readonly ReviewRow[]): FreezeReadiness {
-  const live = liveItems(rows);
-  const latest = latestReviewOf(reviews);
+  const items = itemApprovals(rows, reviews);
   const region = storyRegionProblem(rows);
-  const problems = [...(region ? [region] : []), ...approvalProblems(rows, reviews)];
-  const approved = live.filter((item) => latest(item)?.decision === "approved").length;
-  return { items: live.length, approved, problems, ready: rows.level !== null && live.length > 0 && problems.length === 0 };
+  const problems = [...(region ? [region] : []), ...items.flatMap(({ problem }) => (problem ? [problem] : []))];
+  const approved = items.filter(({ problem }) => problem === null).length;
+  return { items: items.length, approved, problems, ready: rows.level !== null && items.length > 0 && problems.length === 0 };
 }

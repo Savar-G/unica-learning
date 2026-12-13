@@ -3,7 +3,7 @@ import "server-only";
 import { isUuid } from "@/lib/workbook-content";
 import { latestReviewOf } from "@/lib/workbook-v2-bank/reviews";
 import { INPUTS_HASH, sheetInputsOf, snapshotSheetInputs } from "@/lib/workbook-v2-bank/sheet-inputs";
-import { hashOf } from "@/lib/workbook-v2-bank/snapshot-items";
+import { freezeSnapshot, hashOf } from "@/lib/workbook-v2-bank/snapshot-items";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
 import type { SupplementalOwnerApproval } from "./approved-composition";
@@ -44,6 +44,10 @@ async function readOwners(bank: BankStore, store: FirstBookDecisionStore, { meta
   const latest = latestReviewOf(await bank.readReviews(meta.level_id));
   const inputsOf = sheetInputsOf(rows);
   const frozenInputsOf = snapshotSheetInputs(snapshot);
+  // A full freeze copies only the word problems, scenarios and region packs that a live sheet draws on (UNI-404), so the
+  // pages of a frozen sheet with a story row hash as the working copy does with the unused ones left out.
+  const working = freezeSnapshot(rows, String(snapshot.id));
+  const freezeInputsOf = working ? snapshotSheetInputs(working) : () => null;
   const approvals: SupplementalOwnerApproval[] = [];
 
   for (const { levelId, releaseId, status, sheetId, revision, decisionId, approvedBy, inputsHash, frozenSheetHash } of decisions) {
@@ -60,7 +64,7 @@ async function readOwners(bank: BankStore, store: FirstBookDecisionStore, { meta
     const frozen = snapshot.sheets.find(sheet => isRecord(sheet) && sheet.id === sheetId);
     if (!isRecord(frozen) || !isRecord(frozen.front) || !Array.isArray(frozen.front.supplementalFaces)
       || !frozen.front.supplementalFaces.length || hashOf(frozen) !== frozenSheetHash
-      || frozenInputsOf(sheetId) !== inputsHash) continue;
+      || (frozenInputsOf(sheetId) !== inputsHash && frozenInputsOf(sheetId) !== freezeInputsOf(sheetId))) continue;
     if (await store.canApproveSupplement(approvedBy, levelId, sheetId) !== true) continue;
     approvals.push({ sheetId, revision, decisionId, approvedBy, inputsHash, frozenSheetHash });
   }

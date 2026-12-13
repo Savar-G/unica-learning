@@ -1,5 +1,7 @@
-// The freeze of a level from the working copy (architecture spec 9.2 and 11.2, UNI-242): every item that is not retired
-// must be approved at its current revision; the display codes come from the positions; the ladder has 3 groups and links
+// The freeze of a level from the working copy (architecture spec 9.2 and 11.2, UNI-242): every sheet that is not retired
+// must be approved at its current revision, and every word problem, scenario and region pack that a live sheet draws on
+// counts as approved through those sheets (reviews.ts, UNI-404); one that no live sheet draws on is left out of the
+// snapshot (story-uses.ts), so it never blocks the freeze and no book is made from it; the display codes come from the positions; the ladder has 3 groups and links
 // only down the ladder (ladder.ts); the placement test can use the level, and each topic carries its tested flag
 // (test-topics.ts), read against the other frozen levels in the store: a builds-on link into a frozen level must point
 // to a tested topic of a level below on the ladder (by position), and no question may be one another frozen level
@@ -33,6 +35,7 @@ import { frozenHeaderName, frozenNames, linksFromAbove, type FrozenOther } from 
 import { sharedKeys } from "./own-questions";
 import { approvalProblems, storyRegionProblem } from "./reviews";
 import { assembleSnapshot, hashOf, manifestHash, snapshotItems, testOnlySnapshot, withDisplayCodes } from "./snapshot-items";
+import { storyUses, withoutUnused } from "./story-uses";
 import { testReport, withTestedFlags, type TestOptions, type TestReport, type TopicTest } from "./test-topics";
 import type { BankStore, LevelRows, SnapshotItemRow, SnapshotMeta, SnapshotScope } from "./types";
 
@@ -207,7 +210,8 @@ async function checkFreeze(store: BankStore, levelId: string, options: FreezeTes
   if (!SNAPSHOT_NAME.test(name)) return refuse([`The level id "${levelId}" is too long to name its snapshot "${name}" (64 characters at most).`]);
   const draft = draftFromRows(rows);
   if (!draft) return refuse([`There is no bank level "${levelId}".`]);
-  const coded = withDisplayCodes({ ...draft, id: name }, levelName);
+  // Only the word problems, scenarios and region packs that a live sheet draws on are frozen (UNI-404).
+  const coded = withDisplayCodes({ ...withoutUnused(draft, storyUses(rows)), id: name }, levelName);
   const others = await frozenLevels(store, levelId);
   if (!others.ok) return refuse(others.problems.map((problem) => `${problem} The freeze checks this level against every frozen level.`));
   const ladder = ladderProblems(coded, frozenNames(asOthers(others.levels), levelName));
