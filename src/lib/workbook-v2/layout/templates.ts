@@ -19,7 +19,7 @@ import { frame, onBaseline } from "./page-frame";
 import { exampleBox, openVariant, withExample } from "./variants";
 import { WIDE_FACTS_ID, wideFactPlaces, wideFacts } from "./wide-facts";
 import { storyPlaces } from "./story-unit";
-import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, storiesTemplate } from "./story-place";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, NARROW_ANSWER_STORY_TEMPLATE, storiesTemplate } from "./story-place";
 import { besideFrame, ROWS_BOTTOM } from "./beside-frame";
 
 export { needsOf, type Needs } from "./template-needs";
@@ -548,7 +548,7 @@ const BOOK_FRACTION_ROWS = [
   bookFractionRows("example-book-guided-fractions", 163, 7, true),
   bookFractionRows("example-book-fractions-1x8", 158, 8, true),
 ];
-const WITH_EXAMPLES = [...BASE, fullWidthMath(), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
+const WITH_EXAMPLES = [...BASE, fullWidthMath(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
