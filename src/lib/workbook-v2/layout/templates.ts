@@ -22,6 +22,7 @@ import { WIDE_FACTS_ID, wideFactPlaces, wideFacts } from "./wide-facts";
 import { workingMathPlaces, workingMathTemplate } from "./working-math";
 import { storyPlaces } from "./story-unit";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, NARROW_ANSWER_STORY_TEMPLATE, storiesTemplate } from "./story-place";
+import { RATIONAL_STORY_SEVEN_TEMPLATE, RATIONAL_STORY_TEMPLATE, rationalStoriesTemplate } from "./rational-story-place";
 import { besideFrame, ROWS_BOTTOM } from "./beside-frame";
 
 export { needsOf, type Needs } from "./template-needs";
@@ -507,7 +508,7 @@ const BASE: readonly PageTemplate[] = [
   brackets("brackets-1x4", 1, 4), brackets("brackets-1x3", 1, 3),
   divisionReview(), fieldsTemplate("places-2x2", 2), fieldsTemplate("places-2x3", 3),
   figuresTemplate("figures-1x4", 4),
-  storiesTemplate("stories-1x3"), storiesTemplate(FRACTION_STORY_TEMPLATE), storiesTemplate(BOOK_STORY_TEMPLATE), storiesTemplate(BOOK_FRACTION_STORY_TEMPLATE),
+  storiesTemplate("stories-1x3"), storiesTemplate(FRACTION_STORY_TEMPLATE), storiesTemplate(BOOK_STORY_TEMPLATE), storiesTemplate(BOOK_FRACTION_STORY_TEMPLATE), rationalStoriesTemplate(RATIONAL_STORY_TEMPLATE), rationalStoriesTemplate(RATIONAL_STORY_SEVEN_TEMPLATE),
   columnsWide2x3,
 ];
 const baseTemplate = (id: string): PageTemplate => {
