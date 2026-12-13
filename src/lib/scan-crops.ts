@@ -186,6 +186,8 @@ const FETCH_AHEAD = 3;
  */
 const SHEET_CHECK_MS = 35_000;
 const CHECK_TIMEOUT = Symbol("check-timeout");
+/** The time a timed-out job may spend giving its attempt back, in ms: 35 s + 10 s stays inside the route's 60 s. */
+const TIMEOUT_RECOVERY_MS = 10_000;
 
 /** Bounds reads and decoding without letting a late answer resume the job. Reads make no stored changes. */
 async function beforeDeadline<T>(read: () => Promise<T>, deadline: number): Promise<T | typeof CHECK_TIMEOUT> {
@@ -298,12 +300,14 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   const timedOut = async (): Promise<ScanPreview> => {
     monitorProduct("scan.check_failed", { photoId: ref.photo });
     // Use the lease-based retry delay when the refund allowance is spent or a refund cannot be confirmed.
-    const released = await store.releaseTimeout({ ...ref, token }).catch(() => false);
+    // Bounded: a database that stops answering must not hold the timeout answer past the route's limit. A refund that
+    // lands after the bound only frees the photo sooner than the lease-based delay says.
+    const recovery = Date.now() + TIMEOUT_RECOVERY_MS;
+    const released = (await beforeDeadline(() => store.releaseTimeout({ ...ref, token }), recovery).catch(() => false)) === true;
     if (released && previous) {
       // A recheck can lose the previous token when its last attempt is refunded.
-      await store.clearLease({ ...ref, token: previous }).catch(() => {
-        monitorProduct("scan.recovery_failed", { photoId: ref.photo });
-      });
+      const cleared = await beforeDeadline(() => store.clearLease({ ...ref, token: previous }), recovery).catch(() => CHECK_TIMEOUT);
+      if (cleared === CHECK_TIMEOUT) monitorProduct("scan.recovery_failed", { photoId: ref.photo });
     }
     const retryInMs = released ? 0 : Math.max(0, leased + SCAN_LEASE_MS + LEASE_MARGIN_MS - Date.now());
     return { status: "refused", reason: "check-timeout", retryInMs };

@@ -545,6 +545,20 @@ describe("comparing with the child's other pages", () => {
     expect(m.calibrations.get(PHOTO)?.attempts).toBe(5);
   });
 
+  it("answers a timeout within its bound when the database stops answering the refund", async () => {
+    const m = setup();
+    const store: ScanCropStore = { ...m.store, releaseTimeout: () => new Promise<boolean>(() => {}) };
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const pending = runScanCrops(store, ref, token(1), { sheetCheckMs: 0 });
+      await vi.advanceTimersByTimeAsync(10_000);
+      const answer = await pending;
+      // The refund was not confirmed, so the photo waits out its lease as before.
+      expect(answer).toMatchObject({ status: "refused", reason: "check-timeout" });
+      expect(answer.status === "refused" && answer.retryInMs).toBeGreaterThan(80_000);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("refuses an always-timing-out photo after three refunds and five charged attempts", async () => {
     const m = setup();
     for (let attempt = 1; attempt <= 3; attempt++) {
