@@ -12499,6 +12499,7 @@ export type Database = {
       }
       bank_canonical_json: { Args: { p_value: Json }; Returns: string }
       bank_freeze_level: { Args: { p_freeze: Json }; Returns: Json }
+      bank_freeze_level_v2: { Args: { p_freeze: Json }; Returns: Json }
       bank_json_key_index: { Args: { p_key: string }; Returns: number }
       bank_json_utf16_sort_key: { Args: { p_key: string }; Returns: string }
       bank_level_place: { Args: { p_name: string }; Returns: number }

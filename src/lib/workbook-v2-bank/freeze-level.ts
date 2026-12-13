@@ -1,8 +1,9 @@
 // The freeze of a level from the working copy (architecture spec 9.2 and 11.2, UNI-242): every sheet that is not retired
 // must be approved at its current revision, and every word problem, scenario and region pack that a live sheet draws on
 // counts as approved through those sheets (reviews.ts, UNI-404); one that no live sheet draws on is left out of the
-// snapshot (story-uses.ts), so it never blocks the freeze and no book is made from it; the display codes come from the positions; the ladder has 3 groups and links
-// only down the ladder (ladder.ts); the placement test can use the level, and each topic carries its tested flag
+// snapshot (story-uses.ts), so it never blocks the freeze and no book is made from it, and the store writes through
+// bank_freeze_level_v2 (supabase-snapshots.ts); the display codes come from the positions; the ladder has 3 groups and
+// links only down the ladder (ladder.ts); the placement test can use the level, and each topic carries its tested flag
 // (test-topics.ts), read against the other frozen levels in the store: a builds-on link into a frozen level must point
 // to a tested topic of a level below on the ladder (by position), and no question may be one another frozen level
 // gives, or crowd out a topic of that level (own-questions.ts); a builds-on link of any other frozen level into this

@@ -1,6 +1,9 @@
 -- UNI-404: a sheet approval also approves the word problems, scenarios and region packs that the sheet draws on, and an
--- item that no live sheet draws on stays out of the freeze. bank_freeze_level as in 20261207200000_bank_test_only_freeze,
--- with three changes for a full snapshot (a test-only snapshot copies no word-problem item and is unchanged):
+-- item that no live sheet draws on stays out of the freeze. Additive: a new function, bank_freeze_level_v2, for the app
+-- code of UNI-404 (src/lib/workbook-v2-bank/supabase-snapshots.ts calls only it, and refuses to freeze without it), while
+-- bank_freeze_level stays exactly as 20261207200000_bank_test_only_freeze left it for the code deployed before this one.
+-- bank_freeze_level_v2 is bank_freeze_level with four changes for a full snapshot (a test-only snapshot copies no
+-- word-problem item and is the same in both):
 --   * The uses: a live sheet draws on each live question that a story row of its front or back names
 --     (content->'front'/'back'->'rows'[*] with shape "story", limits.questions), on each live scenario of the kind of
 --     such a question, and, when it has a story row, on every live region pack (src/lib/workbook-v2-bank/story-uses.ts).
@@ -14,18 +17,21 @@
 --   * The items: the snapshot holds every live sheet and exactly the word-problem items that a live sheet draws on, at
 --     the places of their order among those items; the header names the default region only when there is one. A level
 --     with no used word-problem item needs no default region.
--- Function name, arguments, result, security, search_path and grants are unchanged, and no table changes.
+--   * A scenario's quantityLimits keep only the slots that a used question of its kind has (story-uses.ts scenariosFor):
+--     a book reads no other limit, and the word-problem check refuses a limit that no question of its kind has, so
+--     leaving out an unused question would otherwise refuse the scenario it shares with a used one.
+-- It takes the same advisory lock (unica.bank_freeze_level) and sets the same flag (unica.in_bank_freeze_level) as
+-- bank_freeze_level, so the two freezes run one at a time and the snapshot insert guards accept both. Its security,
+-- search_path, grants, refusals (errcodes PT409 and 22023, message prefixes) and answer { snapshotId, version } are those
+-- of bank_freeze_level. No table changes.
 set local lock_timeout = '5s';
 set local statement_timeout = '30s';
 
--- compat: origin/main callers (src/lib/workbook-v2-bank/supabase-snapshots.ts) send the same p_freeze and read the same
--- answer { snapshotId, version }; every refusal keeps its errcode (PT409, 22023) and its message prefix. Until this app
--- code deploys, origin/main still asks for an approval of every live item and writes every live word-problem item, so
--- its freeze of a level with an unused item is refused here as "the snapshot items do not match the working copy"
--- (PT409, a refusal it already shows) instead of writing an unused item; a level whose items are all used freezes as
--- before. Apply this migration together with the app code.
--- UNI-405 (snapshot write performance) may also redefine this function: whichever lands second must start from the other.
-create or replace function public.bank_freeze_level(p_freeze jsonb)
+-- compat: a new function name. bank_freeze_level, which origin/main calls (supabase-snapshots.ts), is not touched: it
+-- still asks for an approval of every live item and writes every live word-problem item, so the deployed code freezes as
+-- before on the migrated database. UNI-405 (snapshot write performance) may redefine bank_freeze_level; whichever lands
+-- second must carry its change into the other function too.
+create or replace function public.bank_freeze_level_v2(p_freeze jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_prev_flag text := current_setting('unica.in_bank_freeze_level', true);
@@ -485,8 +491,13 @@ begin
       || case when q.regions is null then '{}'::jsonb else jsonb_build_object('regions', to_jsonb(q.regions)) end
     from public.bank_questions q where v_scope = 'full' and q.level_id = v_level_id and q.status <> 'retired' and ('question/' || q.id) = any(v_used)
     union all
+    -- The quantity limits of the slots that a used question of the scenario's kind has, and no other (scenariosFor).
     select 'scenario', s.id, (row_number() over (order by s.position, s.id) - 1)::integer,
       jsonb_build_object('id', s.id, 'interest', s.interest, 'kind', s.kind) || s.content
+      || case when jsonb_typeof(s.content->'quantityLimits') = 'object' then jsonb_build_object('quantityLimits', coalesce((
+        select jsonb_object_agg(l.key, l.value) from jsonb_each(s.content->'quantityLimits') l
+        where exists (select 1 from public.bank_questions q where q.level_id = v_level_id and q.status <> 'retired' and ('question/' || q.id) = any(v_used)
+          and q.scenario_kind = s.kind and jsonb_typeof(q.slots) = 'object' and q.slots ? l.key)), '{}'::jsonb)) else '{}'::jsonb end
     from public.bank_scenarios s where v_scope = 'full' and s.level_id = v_level_id and s.status <> 'retired' and ('scenario/' || s.id) = any(v_used)
     union all
     select 'region_pack', r.id, (row_number() over (order by r.position, r.id) - 1)::integer,
@@ -560,5 +571,5 @@ begin
 
   return jsonb_build_object('snapshotId', v_snapshot, 'version', v_next);
 end $$;
-revoke all on function public.bank_freeze_level(jsonb) from public, anon, authenticated;
-grant execute on function public.bank_freeze_level(jsonb) to service_role;
+revoke all on function public.bank_freeze_level_v2(jsonb) from public, anon, authenticated;
+grant execute on function public.bank_freeze_level_v2(jsonb) to service_role;

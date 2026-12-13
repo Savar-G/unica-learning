@@ -127,7 +127,7 @@ export interface FreezeReadiness {
   ready: boolean;
 }
 
-/** Whether every item is approved at its current revision, read from bank_reviews as freezeLevel and bank_freeze_level read it. */
+/** Whether every item is approved at its current revision, read from bank_reviews as freezeLevel and bank_freeze_level_v2 read it. */
 export function freezeReadiness(rows: LevelRows, reviews: readonly ReviewRow[]): FreezeReadiness {
   const items = itemApprovals(rows, reviews);
   const region = storyRegionProblem(rows);

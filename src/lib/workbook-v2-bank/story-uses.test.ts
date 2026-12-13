@@ -4,7 +4,7 @@ import { importDraft } from "./import-draft";
 import { memoryBankStore } from "./memory-store";
 import { sheetInputsOf } from "./sheet-inputs";
 import { storyUses, withoutUnused, type StoryKind } from "./story-uses";
-import type { LevelRows } from "./types";
+import type { JsonObject, LevelRows } from "./types";
 
 // What each live sheet draws on (UNI-404), and that the inputs hash of its pages covers each of those items, so that an
 // approval on the pages also approves the word problems, scenarios and region packs it showed.
@@ -70,8 +70,37 @@ describe("the inputs hash of a sheet's pages covers what it draws on", () => {
     for (const [kind, key, changed] of changes) {
       const after = sheetInputsOf(changed);
       for (const sheetId of uses.sheetsUsing(kind, key)) expect(after(sheetId), `${kind} ${key} for ${sheetId}`).not.toBe(before(sheetId));
+      // UNI-404: an item that no sheet draws on changes no sheet's hash, so its edit never makes an approval stale.
+      if (!uses.isUsed(kind, key)) expect(after(story), `${kind} ${key} for the word sheet, which does not draw on it`).toBe(before(story));
       expect(after(plain), `${kind} ${key} for a sheet with no story row`).toBe(before(plain));
     }
     expect(changes.filter(([kind, key]) => uses.isUsed(kind, key)).length).toBe(6);
+    expect(changes.filter(([kind, key]) => !uses.isUsed(kind, key)).length).toBe(10);
+  });
+
+  it("changes for a word sheet when the default region changes", async () => {
+    const rows = await levelRows();
+    const changed = { ...rows, level: { ...rows.level!, default_region: "US" } };
+    expect(sheetInputsOf(changed)(story)).not.toBe(sheetInputsOf(rows)(story));
+    expect(sheetInputsOf(changed)(plain)).toBe(sheetInputsOf(rows)(plain));
+  });
+
+  it("covers a scenario's limit for a slot of a question the sheet names, and not a limit that only an unused question reads", async () => {
+    const draft = fullLevelDraft(TAG);
+    const sheet = (draft.sheets as Rec[]).find((one) => one.id === story)!;
+    for (const side of ["front", "back"]) for (const row of (sheet[side] as { rows: Rec[] }).rows) (row.limits as { questions: string[] }).questions = ["muffin-boxes"];
+    const rows = await levelRows(draft);
+    const limit = (slot: string): LevelRows => ({
+      ...rows,
+      scenarios: rows.scenarios.map((one) => (one.id === "bakery-boxes"
+        ? { ...one, content: { ...one.content, quantityLimits: { ...(one.content.quantityLimits as JsonObject), [slot]: { min: 1, max: 3 } } } }
+        : one)),
+    });
+    // "taken" is a slot of "muffins-left" only, which no sheet names now; "each" is a slot of "muffin-boxes".
+    expect(sheetInputsOf(limit("taken"))(story)).toBe(sheetInputsOf(rows)(story));
+    expect(sheetInputsOf(limit("each"))(story)).not.toBe(sheetInputsOf(rows)(story));
+    // The frozen snapshot holds the scenario with only the limits of the slots in use, and gives the same hash.
+    const kept = withoutUnused(fullLevelDraft(TAG), storyUses(rows)) as { scenarios: Rec[] };
+    expect(kept.scenarios.map((one) => Object.keys(one.quantityLimits as Rec).sort())).toEqual([["each", "groups"], ["each", "groups"]]);
   });
 });

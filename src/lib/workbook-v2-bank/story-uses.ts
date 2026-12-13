@@ -5,7 +5,8 @@
 // (reviews.ts), and one that no live sheet draws on is left out of the freeze: it never blocks it and never reaches the
 // snapshot, so no book is made from it. Story rows sit only on the front and the back of a sheet (a supplemental face
 // must use arithmetic rows: bank/snapshot.ts), the same rows whose word problems the inputs hash of a sheet covers
-// (sheet-inputs.ts). bank_freeze_level computes the same uses in SQL.
+// (sheet-inputs.ts). A scenario that is kept keeps only the limits of the slots of the questions kept (scenariosFor).
+// bank_freeze_level_v2 computes the same uses and limits in SQL.
 import { STORY_SHAPE_ID } from "@/lib/workbook-v2/shapes/story";
 import type { LevelRows, ReviewKind } from "./types";
 
@@ -29,11 +30,11 @@ export interface StoryUses {
 const SIDES = ["front", "back"] as const;
 
 /** The story rows of a sheet's content: the rows of its front and its back with the story shape. */
-const storyRows = (content: unknown): Rec[] =>
+export const storyRows = (content: unknown): Rec[] =>
   (isRec(content) ? SIDES.flatMap((side) => recs(isRec(content[side]) ? content[side].rows : undefined)) : []).filter((row) => row.shape === STORY_SHAPE_ID);
 
 /** The question ids that a story row names. */
-const namedQuestions = (row: Rec): string[] =>
+export const namedQuestions = (row: Rec): string[] =>
   (isRec(row.limits) && Array.isArray(row.limits.questions) ? row.limits.questions.filter((id): id is string => typeof id === "string") : []);
 
 /** The uses of the word problems, scenarios and region packs by the live sheets of the rows. */
@@ -65,8 +66,32 @@ export function storyUses(rows: LevelRows): StoryUses {
 const LISTS: readonly [string, StoryKind][] = [["questions", "question"], ["scenarios", "scenario"], ["regionPacks", "region_pack"]];
 
 /**
+ * The scenarios of the kinds of these questions (draft or snapshot form), each with only the quantity limits of the slots
+ * that the questions of its kind have. A book reads a scenario's limit only for a slot of the question it binds
+ * (themes/ranges.ts rangesOf), so the limits left out never print, and the word-problem check refuses a limit that no
+ * question of its kind has (themes/bank.ts crossCheck): without this, leaving out an unused question would refuse the
+ * scenario that it shared with a used one.
+ */
+export function scenariosFor(scenarios: readonly Rec[], questions: readonly Rec[]): Rec[] {
+  const slots = new Map<string, Set<string>>();
+  for (const question of questions) {
+    const kind = String(question.scenarioKind);
+    const names = slots.get(kind) ?? new Set<string>();
+    slots.set(kind, names);
+    if (isRec(question.slots)) for (const name of Object.keys(question.slots)) names.add(name);
+  }
+  return scenarios.filter((scenario) => slots.has(String(scenario.kind))).map((scenario) => {
+    const names = slots.get(String(scenario.kind))!;
+    return isRec(scenario.quantityLimits)
+      ? { ...scenario, quantityLimits: Object.fromEntries(Object.entries(scenario.quantityLimits).filter(([name]) => names.has(name))) }
+      : scenario;
+  });
+}
+
+/**
  * The draft (or snapshot) with only the word problems, scenarios and region packs that a live sheet draws on, in their
- * order. With none drawn on, it holds no word-problem list and no default region, as a level with no word problem does.
+ * order, each scenario with only the limits of the slots of the questions kept (scenariosFor). With none drawn on, it
+ * holds no word-problem list and no default region, as a level with no word problem does.
  */
 export function withoutUnused(draft: Rec, uses: StoryUses): Rec {
   if (!Object.hasOwn(draft, "defaultRegion")) return draft;
@@ -74,5 +99,5 @@ export function withoutUnused(draft: Rec, uses: StoryUses): Rec {
   if (LISTS.every(([list]) => (kept[list] as Rec[]).length === 0)) {
     return Object.fromEntries(Object.entries(draft).filter(([key]) => key !== "defaultRegion" && !LISTS.some(([list]) => list === key)));
   }
-  return { ...draft, ...kept };
+  return { ...draft, ...kept, scenarios: scenariosFor(kept.scenarios as Rec[], kept.questions as Rec[]) };
 }

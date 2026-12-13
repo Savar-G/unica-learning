@@ -9,7 +9,9 @@ import { freezeLevel } from "./freeze-level";
 import { approveAll, fullLevelDraft, QUICK_FREEZE, sheetIdOf, STORY_AT } from "./freeze.fixtures";
 import { importDraft } from "./import-draft";
 import { approvalProblems, liveItems, reviewItem } from "./reviews";
-import { sheetInputsOf } from "./sheet-inputs";
+import { legacySnapshotSheetInputs, SHEET_SNAPSHOT_ID, sheetInputsOf } from "./sheet-inputs";
+import { frozenSnapshot } from "./snapshot-items";
+import { sheetList } from "@/lib/workbook-v2-review/view";
 import type { BankStore, ReviewDecision } from "./types";
 
 /** The sheet of word problems of the full level, and a second one that draws on the same word problems. */
@@ -26,10 +28,21 @@ function twoStorySheets(tag: string): Rec {
   return draft;
 }
 
+/** The word sheet of the full level with both of its story rows naming only "muffin-boxes", so "muffins-left" is unused. */
+function frontQuestionOnly(tag: string): Rec {
+  const draft = fullLevelDraft(tag);
+  const story = recs(draft.sheets).find((sheet) => sheet.id === storyId(tag))!;
+  for (const side of ["front", "back"]) for (const row of recs((story[side] as Rec).rows)) (row.limits as { questions: string[] }).questions = ["muffin-boxes"];
+  return draft;
+}
+
+/** The hash that a page decision recorded before UNI-404: every word problem of the level in it. */
+const legacyInputsOf = (rows: Parameters<typeof frozenSnapshot>[0]) => legacySnapshotSheetInputs(frozenSnapshot(rows, SHEET_SNAPSHOT_ID)!);
+
 /** Records a decision on the pages of each sheet, as the review page does: with the hash of the pages it showed. */
-async function decideOnPages(store: BankStore, levelId: string, sheetIds: readonly string[], decision: ReviewDecision = "approved", reviewer = "Test founder"): Promise<void> {
+async function decideOnPages(store: BankStore, levelId: string, sheetIds: readonly string[], decision: ReviewDecision = "approved", reviewer = "Test founder", legacy = false): Promise<void> {
   const rows = await store.readLevel(levelId);
-  const inputsOf = sheetInputsOf(rows);
+  const inputsOf = legacy ? legacyInputsOf(rows) : sheetInputsOf(rows);
   for (const sheetId of sheetIds) {
     const sheet = rows.sheets.find((one) => one.sheet_id === sheetId)!;
     const added = await reviewItem(store, {
@@ -209,5 +222,93 @@ freezeContract((makeStore) => {
     await reviewDirectly(store, levelId, "question", "muffin-boxes", "rejected");
     const refused = await freeze(store, levelId);
     expect(refused.ok ? [] : refused.problems).toEqual(['Question "muffin-boxes" (revision 1) was rejected by Test founder: fix it, then approve revision 1.']);
+  }, FULL_LEVEL_TIMEOUT);
+  it("leaves out an unused word problem that shares its scenarios with a used one, and keeps only the limits of the slots in use", async () => {
+    const { store } = makeStore();
+    const tag = freshTag();
+    // "muffins-left" has the slot "taken", which no used word problem has: the scenarios of its kind keep a limit for it
+    // in the working copy, and the word-problem check refuses a limit that no question of its kind has.
+    const draft = frontQuestionOnly(tag);
+    expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+    const levelId = levelOf(draft);
+    await decideOnPages(store, levelId, await sheetsOf(store, levelId));
+    expect(freezeReadiness(await store.readLevel(levelId), await store.readReviews(levelId))).toMatchObject({ ready: true, problems: [] });
+
+    const frozen = await freeze(store, levelId);
+    if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
+    expect(storyKeys(frozen.snapshot)).toEqual({ ...USED, questions: ["muffin-boxes"] });
+    for (const scenario of recs(frozen.snapshot.scenarios)) expect(Object.keys(scenario.quantityLimits as Rec).sort()).toEqual(["each", "groups"]);
+    const items = await store.readSnapshotItems(frozen.snapshotId, []);
+    expect(items.some((item) => item.kind === "question" && item.key === "muffins-left")).toBe(false);
+
+    // A change of that limit, or of the unused word problem, changes no page: the approvals stay and the level freezes again.
+    await edit(store, draft, (copy) => {
+      const limits = recs(copy.scenarios).find((s) => s.id === "bakery-boxes")!.quantityLimits as Rec;
+      limits.taken = { min: 1, max: 3 };
+      recs(copy.questions).find((q) => q.id === "muffins-left")!.difficulty = 2;
+    });
+    const edited = await store.readLevel(levelId);
+    expect(liveItems(edited).filter((item) => item.revision > 1).map((item) => `${item.kind}/${item.key}`).sort()).toEqual(["question/muffins-left", "scenario/bakery-boxes"]);
+    expect(approvalProblems(edited, await store.readReviews(levelId))).toEqual([]);
+    const again = await freeze(store, levelId);
+    if (!again.ok) throw new Error(again.problems.join("\n"));
+    expect(again.version).toBe(2);
+  }, FULL_LEVEL_TIMEOUT);
+
+  it("keeps every page approval when a word problem or scenario that no sheet draws on changes", async () => {
+    const { store } = makeStore();
+    const tag = freshTag();
+    const draft = fullLevelDraft(tag);
+    expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+    const levelId = levelOf(draft);
+    await decideOnPages(store, levelId, await sheetsOf(store, levelId));
+    await edit(store, draft, (copy) => {
+      recs(copy.questions).find((q) => q.id === "ribbon-cut")!.difficulty = 3;
+      recs(copy.scenarios).find((s) => s.id === "piggy-bank")!.place = "toy store";
+    });
+
+    const rows = await store.readLevel(levelId);
+    expect(liveItems(rows).filter((item) => item.revision > 1).map((item) => `${item.kind}/${item.key}`).sort()).toEqual(["question/ribbon-cut", "scenario/piggy-bank"]);
+    const reviews = await store.readReviews(levelId);
+    expect(approvalProblems(rows, reviews)).toEqual([]);
+    expect(sheetList(rows, reviews, new Map()).filter((sheet) => sheet.state !== "approved")).toEqual([]);
+    const frozen = await freeze(store, levelId);
+    if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
+    expect(storyKeys(frozen.snapshot)).toEqual(USED);
+  }, FULL_LEVEL_TIMEOUT);
+
+  it("counts a page approval recorded with the hash from before UNI-404 while the level gives that hash, and not after a word problem changes", async () => {
+    const { store } = makeStore();
+    const tag = freshTag();
+    const draft = fullLevelDraft(tag);
+    expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+    const levelId = levelOf(draft);
+    const sheets = await sheetsOf(store, levelId);
+    const before = await store.readLevel(levelId);
+    // The two hashes differ for the word sheet (unused word problems are in the old one), and agree for every other sheet.
+    expect(legacyInputsOf(before)(storyId(tag))).not.toBe(sheetInputsOf(before)(storyId(tag)));
+    expect(sheets.filter((id) => id !== storyId(tag)).every((id) => legacyInputsOf(before)(id) === sheetInputsOf(before)(id))).toBe(true);
+    // reviewItem accepts the old hash: an open review page from before the deploy sends it.
+    await decideOnPages(store, levelId, sheets, "approved", "Test founder", true);
+    const reviews = await store.readReviews(levelId);
+    expect(reviews.find((r) => r.item_key === storyId(tag))?.inputs_hash).toBe(legacyInputsOf(before)(storyId(tag)));
+    expect(approvalProblems(before, reviews)).toEqual([]);
+    expect(sheetList(before, reviews, new Map()).find((sheet) => sheet.sheetId === storyId(tag))?.state).toBe("approved");
+    const frozen = await freeze(store, levelId);
+    if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
+
+    // The old hash covers every word problem of the level, so any change of one makes it stale; there is no record of the
+    // old content to tell a used word problem from an unused one. A new decision records the hash of UNI-404.
+    await edit(store, draft, (copy) => {
+      recs(copy.questions).find((q) => q.id === "ribbon-cut")!.difficulty = 3;
+    });
+    const refused = await freeze(store, levelId);
+    expect(refused.ok ? [] : refused.problems.filter((p) => p.startsWith("Sheet "))).toEqual([
+      `Sheet "${storyId(tag)}" (revision 1) was approved by Test founder on pages that have changed since (a word problem, scenario or region pack it draws from, or its level or topic): open the sheet again and decide.`,
+    ]);
+    await decideOnPages(store, levelId, [storyId(tag)]);
+    const again = await freeze(store, levelId);
+    if (!again.ok) throw new Error(again.problems.join("\n"));
+    expect(again.version).toBe(2);
   }, FULL_LEVEL_TIMEOUT);
 });

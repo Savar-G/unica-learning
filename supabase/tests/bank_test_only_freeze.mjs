@@ -1,8 +1,9 @@
 // UNI-330: the test-only bank freeze (20261207200000_bank_test_only_freeze) on in-process PGlite (PostgreSQL 17). No
 // hosted URL, password or key. It applies the bank migrations in order (working copy, freeze, ladder, test rows, level
 // names, the four freeze hardenings, the frozen-links guard and the bank part of the sheet review), then the migration
-// under test whole, then 20261213020000_bank_freeze_story_dependencies (UNI-404: a full freeze copies only the word
-// problems, scenarios and region packs that a live sheet draws on), then runs
+// under test whole, then 20261213130000_bank_freeze_story_dependencies (UNI-404 adds bank_freeze_level_v2 and leaves
+// bank_freeze_level as it is, so this probe's full freeze through bank_freeze_level, every live item in it, still
+// passes), then runs
 // supabase/tests/bank_test_only_freeze_hosted.sql, the rolled-back probe that the coordinator also runs on the hosted
 // database, and checks that every step passed and that no synthetic row is left.
 // PGLITE_MODULE=<path to @electric-sql/pglite/dist/index.js> node supabase/tests/bank_test_only_freeze.mjs
@@ -55,9 +56,9 @@ for (const name of CHAIN) {
 // The migration under test, whole, twice: it is additive and replays cleanly.
 await db.exec(sql("20261207200000_bank_test_only_freeze.sql"));
 await db.exec(sql("20261207200000_bank_test_only_freeze.sql"));
-// UNI-404 replaces bank_freeze_level again (the probe's full freeze holds only the word-problem items in use); it too replays.
-await db.exec(sql("20261213020000_bank_freeze_story_dependencies.sql"));
-await db.exec(sql("20261213020000_bank_freeze_story_dependencies.sql"));
+// UNI-404 adds bank_freeze_level_v2 and does not touch bank_freeze_level; it too replays.
+await db.exec(sql("20261213130000_bank_freeze_story_dependencies.sql"));
+await db.exec(sql("20261213130000_bank_freeze_story_dependencies.sql"));
 const def = (await one("select pg_get_functiondef('public.bank_freeze_level(jsonb)'::regprocedure) def")).def;
 assert.match(def, /SECURITY DEFINER/);
 assert.match(def, /SET search_path TO ''/);

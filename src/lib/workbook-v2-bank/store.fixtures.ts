@@ -86,6 +86,8 @@ export interface FakeBankSupabase {
   calls: string[];
   /** Optional hook run before a request executes, for injecting concurrent writes between paged reads. */
   onRequest?: (call: string, init?: RequestInit) => Promise<void> | void;
+  /** A database without 20261213130000_bank_freeze_story_dependencies: it has bank_freeze_level and no bank_freeze_level_v2. */
+  missingFreezeV2?: boolean;
 }
 
 export function fakeBankSupabase(): FakeBankSupabase {
@@ -126,9 +128,15 @@ export function fakeBankSupabase(): FakeBankSupabase {
       if (written.ok) return json(200, { version: written.version });
       return json(400, { code: written.problem.includes("belong to another level") ? "23505" : "PT409", message: written.problem });
     }
-    if (method === "POST" && path === "/rest/v1/rpc/bank_freeze_level") {
+    // bank_freeze_level keeps the rules that deployed code from before UNI-404 calls; bank_freeze_level_v2 has the rules
+    // of UNI-404. Without the migration there is no bank_freeze_level_v2: PostgREST answers PGRST202 (missingFreezeV2).
+    if (method === "POST" && (path === "/rest/v1/rpc/bank_freeze_level" || path === "/rest/v1/rpc/bank_freeze_level_v2")) {
+      if (path.endsWith("_v2") && fake.missingFreezeV2) {
+        return json(404, { code: "PGRST202", message: "Could not find the function public.bank_freeze_level_v2(p_freeze) in the schema cache" });
+      }
       try {
-        const written = await memory.writeSnapshot(JSON.parse(String(init?.body)).p_freeze);
+        const write = JSON.parse(String(init?.body)).p_freeze;
+        const written = await (path.endsWith("_v2") ? memory.writeSnapshot(write) : memory.writeSnapshotV1(write));
         return written.ok ? json(200, { snapshotId: written.snapshotId, version: written.version }) : json(400, { code: "PT409", message: written.problem });
       } catch (error) {
         return json(400, { code: "23514", message: error instanceof Error ? error.message : String(error) });
