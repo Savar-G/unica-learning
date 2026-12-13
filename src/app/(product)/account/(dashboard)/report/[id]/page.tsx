@@ -17,7 +17,7 @@ import { progressPreview } from "@/lib/progress-preview";
 import { TrackOnce } from "@/components/account";
 import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
-import { LevelEightClearWaitlist, PlacementReportCard, ReportAccountNavigation } from "@/components/report-v2-card";
+import { PlacementReportCard, ReportAccountNavigation } from "@/components/report-v2-card";
 import { ReportRushNotice } from "@/components/report-rush-notice";
 import { PlacementFlaggedOnce } from "@/components/placement-funnel-flagged";
 import { reportRushState, rushPresentation } from "@/lib/assessment-v2-report/rush-server";
@@ -124,8 +124,8 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
  * UNI-323: an id that is no v1 report may be a v2 attempt this parent claimed; any other id is not found. A read that
  * failed is not a missing report: the parent sees a calm note to try again, never a 404.
  * UNI-324: a child with a start topic in any province or state gets the card step when the report offers Workbook 1
- * (src/lib/assessment-v2-report/purchase.ts). A "Clear" child gets no step and no sample pages; the v2 report never
- * shows the v1 first pages.
+ * (src/lib/assessment-v2-report/purchase.ts). A "Clear" child gets no step and no sample pages, except that a verified
+ * Level 8 Clear gets the same workbook waitlist step as other reports; the v2 report never shows the v1 first pages.
  * UNI-345: `ready` (?ready=1) confirms the report has opened. The legacy screen uses a banner and the redesigned
  * screen announces the same confirmation to assistive technology without adding a second visual heading.
  * UNI-346: a child whose region is not known (no country and province "other", from Add child before it asked) gets the
@@ -171,7 +171,6 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const waitlist = waitlistReport ? {
     reportId: waitlistReport.attemptId,
     childName: waitlistReport.view.childName ?? "your child",
-    afterLevelEight: waitlistReport.view.status === "clear",
     province: curriculumOf(waitlistReport.province),
     src: ctx.src,
     joined,
@@ -196,9 +195,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
           ? card
             ? <PlacementReportCard view={card} notice={<>{notice}{checkoutFailed && checkoutRetry(id, ctx)}</>} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist}
                 reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
-            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view}
-                nextSection={waitlist?.afterLevelEight ? <div className="report-v2-card"><LevelEightClearWaitlist state={waitlist} /></div> : undefined}
-                next={ctx.paused || waitlist?.afterLevelEight ? null : waitlistReport
+            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : waitlistReport
                 ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
                 : await v2CardStep(db, parent, v2.report, ctx)} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}

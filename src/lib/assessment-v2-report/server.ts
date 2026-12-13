@@ -187,6 +187,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
         startPlanHref: cardPlanning && opensCardPage(offer)
           ? reportReturnPath(attempt.id, { src: card.src, step: "plan" }) : null,
         callHref: cardPlanning ? safeBookingUrl(BOOKING_URL) : "",
+        clearWaitlist: offer.kind === "waitlist" && attempt.result.status === "clear",
         onMissingTopic: () => monitorProduct("report_text_missing"),
       }) ?? undefined;
     } catch {

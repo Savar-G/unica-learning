@@ -124,6 +124,8 @@ const ROAD: StateRule = STARTING;
 const CARD: StateRule = { status: MEASURED, rush: ["rushed"] };
 const CLEAR: StateRule = { status: ["clear"] };
 const CLEAR_WAITLIST: StateRule = { ...CLEAR, clearWaitlist: true };
+/** The states whose Start Plan joins the workbook waitlist: a Workbook 1 being started, and a verified Level 8 Clear,
+ * which reads like any other report (decision 2026-12-12). */
 const WAITLIST = [STARTING, CLEAR_WAITLIST];
 const RUSHED_RESULT = "[child] answered a lot of questions very quickly, so this result may not show what they really know.";
 
@@ -156,10 +158,10 @@ export const WORDING = {
   "where.early": entry("Workbook 1 starts with a quick review of the foundations to make sure they're solid.", "where", { ...STARTING, status: ["early"] }, "v11", "Early sign, only when a Workbook 1 is being started.", "both"),
   "where.caution": entry("Taken quickly; this result may be lower than [child]'s real level.", "where", { ...PLACED, rush: ["seenAnyway"] }, "v11"),
   "where.retakeLink": entry("Retake the test", "where", { ...PLACED, rush: ["seenAnyway"] }, "v11", "Only while a retake is available."),
-  "where.goalLabel": entry("Goal", "where", PLACED, "v11"),
-  "where.goal": entry("[G]", "where", PLACED, "v11", "The big goal label: the school grade when behind, else the next grade (Calc 1 after Level 12)."),
+  "where.goalLabel": entry("Goal", "where", [PLACED, CLEAR_WAITLIST], "v11"),
+  "where.goal": entry("[G]", "where", [PLACED, CLEAR_WAITLIST], "v11", "The big goal label: the school grade when behind, else the next grade (Calc 1 after Level 12; Grade 9 after a Level 8 Clear)."),
   "where.goalTimingMonths": entry("In about [months]", "where", STARTING, "spec"),
-  "where.goalTimingPace": entry("At their own pace", "where", PLACED, "new"),
+  "where.goalTimingPace": entry("At their own pace", "where", [PLACED, CLEAR_WAITLIST], "new"),
   "where.floorSchool": entry("[child] is in [S] at school.", "where", { ...PLACED, status: ["placed"] }, "new", "School grade for a measured placement at the first available topic.", "both"),
   "where.floorEarly": entry("The assessment suggests starting with [W] work.", "where", { ...PLACED, status: ["early"] }, "new", "Recommendation when the floor check ended early.", "both"),
   "where.clearLevel": entry("Passed [level].", "where", CLEAR, "v11", "The highest level on this attempt's pinned ladder.", "both"),
@@ -234,34 +236,32 @@ export const WORDING = {
 
   // 4. Next step
   "next.band": entry("Next step", "next", REPORT, "v11"),
-  "next.head": entry("Ready to start [child]'s learning program?", "next", STARTING, "v11"),
+  "next.head": entry("Ready to start [child]'s learning program?", "next", WAITLIST, "v11"),
   "next.start": entry("Start [child]'s Plan", "next", WAITLIST, "spec", "Also the small button in the top bar when the plan is available."),
   "next.waitlistJoined": entry("You’re on the waitlist.", "next", WAITLIST, "spec"),
   "next.waitlistAvailability": entry("We'll email you when [child]'s workbooks are ready to order. You won't pay anything until then.", "next", WAITLIST, "new"),
-  "next.callAsk": entry("Want to go over the results or ask about the program?", "next", STARTING, "v11", "Page only: the email has its own call line."),
-  "next.callLink": entry("Book a free call with our founders.", "next", STARTING, "v11", "Page only: the email has its own call line."),
+  "next.callAsk": entry("Want to go over the results or ask about the program?", "next", WAITLIST, "v11", "Page only: the email has its own call line."),
+  "next.callLink": entry("Book a free call with our founders.", "next", WAITLIST, "v11", "Page only: the email has its own call line."),
   "next.paperScan": entry("Scan or visit [planLink]", "next", STARTING, "v11", "On paper, under the QR code."),
-  "next.clearWaitlistHead": entry("What’s next for [child]?", "next", CLEAR_WAITLIST, "new"),
-  "next.clearWaitlistBody": entry("Join the workbook waitlist. We’ll email you when [child]’s Level 9 workbooks are ready to order.", "next", CLEAR_WAITLIST, "new"),
   "next.clearHead": entry("Book a call with our founders and we'll talk about what's next for [child].", "next", { ...CLEAR, clearWaitlist: false }, "v11", "Page only: the Clear email's call is its main button."),
-  "next.clearButton": entry("Book a call", "next", CLEAR, "v11", "The main button of the Clear email too.", "both"),
+  "next.clearButton": entry("Book a call", "next", CLEAR, "v11", "The main button of the Clear email too. A Level 8 Clear page uses the usual call line instead.", "both"),
   "next.dashboard": entry("Continue in [child]'s dashboard", "next", { rush: NOT_CARD, start: ["hasPlan"] }, "spec", "Clear shows it as a link only when a v2 book exists."),
 
   // 5. What's included every month
-  "included.title": entry("What's included every month", "included", STARTING, "v11"),
-  "included.workbooks": entry("Printed workbooks", "included", STARTING, "v11"),
-  "included.workbooksText": entry("A new one every 2 weeks, mailed home.", "included", STARTING, "v11"),
-  "included.workbooksLink": entry("See what [child]'s workbook will look like →", "included", STARTING, "v11", "Only when the Workbook 1 pages are ready."),
-  "included.viewerPage": entry("Example page [i] of [n]", "included", STARTING, "v11"),
-  "included.viewerBack": entry("← Back", "included", STARTING, "v11"),
-  "included.viewerNext": entry("Next →", "included", STARTING, "v11"),
-  "included.viewerClose": entry("Close", "included", STARTING, "v11"),
-  "included.marking": entry("Marking from a photo", "included", STARTING, "v11"),
-  "included.markingText": entry("Snap a photo and every answer gets marked, with a worked solution for any mistake.", "included", STARTING, "v11"),
-  "included.maya": entry("Maya, the AI Teaching Assistant", "included", STARTING, "v11"),
-  "included.mayaText": entry("Talks [child] through the steps by voice, shown on screen.", "included", STARTING, "v11"),
-  "included.dashboard": entry("Your parent dashboard", "included", STARTING, "v11"),
-  "included.dashboardText": entry("See [child]'s progress over time, page by page.", "included", STARTING, "v11"),
+  "included.title": entry("What's included every month", "included", WAITLIST, "v11"),
+  "included.workbooks": entry("Printed workbooks", "included", WAITLIST, "v11"),
+  "included.workbooksText": entry("A new one every 2 weeks, mailed home.", "included", WAITLIST, "v11"),
+  "included.workbooksLink": entry("See what [child]'s workbook will look like →", "included", WAITLIST, "v11", "Only when the Workbook 1 pages are ready."),
+  "included.viewerPage": entry("Example page [i] of [n]", "included", WAITLIST, "v11"),
+  "included.viewerBack": entry("← Back", "included", WAITLIST, "v11"),
+  "included.viewerNext": entry("Next →", "included", WAITLIST, "v11"),
+  "included.viewerClose": entry("Close", "included", WAITLIST, "v11"),
+  "included.marking": entry("Marking from a photo", "included", WAITLIST, "v11"),
+  "included.markingText": entry("Snap a photo and every answer gets marked, with a worked solution for any mistake.", "included", WAITLIST, "v11"),
+  "included.maya": entry("Maya, the AI Teaching Assistant", "included", WAITLIST, "v11"),
+  "included.mayaText": entry("Talks [child] through the steps by voice, shown on screen.", "included", WAITLIST, "v11"),
+  "included.dashboard": entry("Your parent dashboard", "included", WAITLIST, "v11"),
+  "included.dashboardText": entry("See [child]'s progress over time, page by page.", "included", WAITLIST, "v11"),
 
   // 6. [child]'s full results
   "full.title": entry("[child]'s full results", "full", REPORT, "v11"),

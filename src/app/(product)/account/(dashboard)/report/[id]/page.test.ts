@@ -595,6 +595,7 @@ describe("a v2 attempt id", () => {
       childName, regionLabel, schoolGrade: "Grade 4", dateLabel: "December 4, 2026",
       startPlanHref: purchase.kind === "purchase" ? `/account/report/${ID}?step=plan#rpt-next` : null,
       callHref: "https://cal.com/unicalearning/15min", dashboardHref: "/account",
+      clearWaitlist: purchase.kind === "waitlist" && status === "clear",
       planning,
       questions: new Map(),
     }) : null;
@@ -602,16 +603,35 @@ describe("a v2 attempt id", () => {
     return open(query);
   }
 
-  it.each([[8, true], [8, false], [6, true]] as const)("renders the pinned Level %d Clear next step (redesign: %s)", async (top, redesigned) => {
+  // Decision 2026-12-12: a Level 8 Clear reads like any other report. The goal is Grade 9, the button is "Start Sam's
+  // Plan" (it joins the workbook waitlist) and the call is the usual call line. A lower pinned ceiling stays call-only.
+  it.each([8, 6] as const)("renders the pinned Level %d Clear next step on the redesigned card", async (top) => {
     vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-8");
     vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
-    vi.stubEnv("REPORT_V2_ENABLED", redesigned ? "on" : "off");
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
     vi.stubEnv("REPORT_V2_PUBLIC", "on");
-    const output = await v2Report("clear", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, redesigned, {}, top);
-    expect(output).toContain("Book a call");
-    expect(output.includes("What’s next for Sam?")).toBe(top === 8);
-    expect(output.includes("Sam’s Level 9 workbooks")).toBe(top === 8);
-    expect(output.includes("Start Sam&#x27;s Plan")).toBe(top === 8);
+    const output = await v2Report("clear", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, true, {}, top);
+    const levelEight = top === 8;
+    expect(output).toContain(`Passed Level\u00a0${top}.`);
+    expect(output.includes("Grade\u00a09")).toBe(levelEight);
+    expect(output.includes("At their own pace")).toBe(levelEight);
+    expect(output.includes("Ready to start Sam&#x27;s learning program?")).toBe(levelEight);
+    expect(output.includes("Start Sam&#x27;s Plan")).toBe(levelEight);
+    expect(output.includes("Book a free call with our founders.")).toBe(levelEight);
+    expect(output.includes("What&#x27;s included every month")).toBe(levelEight);
+    expect(output.includes("Book a call with our founders and we&#x27;ll talk about what&#x27;s next for Sam.")).toBe(!levelEight);
+    expect(output).not.toMatch(/What’s next|What&#x27;s next for Sam\?|Join the workbook waitlist|Level 9 workbooks/);
+    expect(checkoutRpc).not.toHaveBeenCalled();
+  });
+
+  it("gives a pinned Level 8 Clear the same waitlist step as other reports on the earlier report", async () => {
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-8");
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    vi.stubEnv("REPORT_V2_ENABLED", "off");
+    const output = await v2Report("clear", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, false, {}, 8);
+    expect(output).toContain('id="rpt-next"');
+    expect(output).toContain("Join the waitlist");
+    expect(output).not.toMatch(/What’s next|Join the workbook waitlist|Level 9 workbooks/);
     expect(checkoutRpc).not.toHaveBeenCalled();
   });
 
