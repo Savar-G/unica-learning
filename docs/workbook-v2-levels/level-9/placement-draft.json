@@ -278,7 +278,8 @@
               "min": 2,
               "max": 8
             }
-          }
+          },
+          "promptStyle": "find-perfect-square-constant"
         },
         {
           "id": "vertex-from-half-quadratic",
@@ -294,7 +295,8 @@
               "min": 1,
               "max": 2
             }
-          }
+          },
+          "promptStyle": "find-vertex"
         },
         {
           "id": "vertex-from-half-quadratic-positive",
@@ -310,7 +312,8 @@
               "min": 1,
               "max": 2
             }
-          }
+          },
+          "promptStyle": "find-vertex"
         }
       ]
     },
@@ -646,7 +649,8 @@
               "min": -1,
               "max": 0
             }
-          }
+          },
+          "promptStyle": "find-vertex"
         },
         {
           "id": "vertex-downward",
@@ -662,7 +666,8 @@
               "min": 1,
               "max": 2
             }
-          }
+          },
+          "promptStyle": "find-vertex"
         },
         {
           "id": "extreme",
@@ -825,7 +830,8 @@
               "min": 1,
               "max": 4
             }
-          }
+          },
+          "promptStyle": "square-pyramid-distance"
         },
         {
           "id": "pyramid-height",
@@ -837,7 +843,8 @@
               "min": 1,
               "max": 4
             }
-          }
+          },
+          "promptStyle": "square-pyramid-distance"
         }
       ]
     }
