@@ -12,6 +12,7 @@ import { lcmThree } from "./lcm-three";
 import { wordCountAndTotal } from "./word-count-and-total";
 import { wordExpression } from "./word-expression";
 import { wordOneEquation } from "./word-one-equation";
+import { wordReversedDigits } from "./word-reversed-digits";
 import { wordTwoSpeeds } from "./word-two-speeds";
 import { wordMonomialMeasure } from "./word-monomial-measure";
 import { intersectionArea, intersectionDistance } from "./intersection-measurements";
@@ -284,6 +285,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   wordCountAndTotal,
   wordMonomialMeasure,
   wordTwoSpeeds,
+  wordReversedDigits,
   monomialProduct,
   monomialPower,
   distributeMonomial,

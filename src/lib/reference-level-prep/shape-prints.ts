@@ -79,6 +79,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "word.expression": "translate prose comparisons into a symbolic expression",
   "word.one-equation": "translate a number puzzle into an equation and solve it",
   "word.count-and-total": "use count and price totals to find two labelled quantities from a story",
+  "word.reversed-digits": "find the original digits from a sum and the effect of reversing them",
   "word.two-speeds": "find the time spent at two speeds from total time and distance",
   "word.monomial-measure": "write a rectangle area or cube volume as one monomial",
   "alg.collect-terms": "expand grouped algebra and collect like terms with signed or fractional coefficients",
