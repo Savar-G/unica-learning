@@ -17,9 +17,13 @@ const BUTTON = "#2b2622";
 const ACTION_GAP = 18;
 
 /** The approved format's one button. Spaced like a paragraph, so the gap after it to "Thank you," matches the rest. */
-export function emailButtonHtml(label: string, url: string): string {
+export function emailButtonHtml(label: string, url: string, outlookWidth?: number): string {
   // line-height:0 keeps the line box to the button's own height, so no strut space sits under it.
-  return `<p style="margin:${ACTION_GAP}px 0;line-height:0"><a href="${esc(url)}" style="display:inline-block;background:${BUTTON};color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600;font-size:16px;line-height:1.2">${esc(label)}</a></p>`;
+  const link = `<p style="margin:${ACTION_GAP}px 0;line-height:0"><a href="${esc(url)}" style="display:inline-block;background:${BUTTON};color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600;font-size:16px;line-height:1.2">${esc(label)}</a></p>`;
+  if (!outlookWidth) return link;
+  // Outlook for Windows ignores the link padding. Keep the clickable VML shape in a padded table cell.
+  const mso = `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:4px 0 ${ACTION_GAP}px"><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${esc(url)}" style="height:47px;v-text-anchor:middle;width:${outlookWidth}px" arcsize="13%" stroke="f" fillcolor="${BUTTON}"><w:anchorlock/><center style="color:#ffffff;font-family:'Segoe UI',Arial,sans-serif;font-size:16px;font-weight:bold">${esc(label)}</center></v:roundrect></td></tr></table>`;
+  return `<!--[if mso]>${mso}<![endif]--><!--[if !mso]><!-->${link}<!--<![endif]-->`;
 }
 
 /** A sign-in or confirmation code, in place of the button, with the same spacing. */
@@ -84,9 +88,9 @@ ${f.unsubscribe ? p(`<a href="${esc(f.unsubscribe.url)}" style="color:${SECONDAR
 }
 
 /** Body contains trusted template rows. Escape user values before they enter it. */
-export function emailDocument({ title, preview, body, footer }: { title: string; preview: string; body: string; footer: EmailFooter }): string {
+export function emailDocument({ title, preview, body, footer, outlookButton }: { title: string; preview: string; body: string; footer: EmailFooter; outlookButton?: boolean }): string {
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(title)}</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(title)}</title>${outlookButton ? '<!--[if mso]><xml><o:OfficeDocumentSettings xmlns:o="urn:schemas-microsoft-com:office:office"><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->' : ""}</head>
 <body style="margin:0;padding:0;background:#ffffff">
 <div style="background:#ffffff;padding:24px 0">
 <span style="display:none;max-height:0;overflow:hidden;mso-hide:all">${esc(preview)}</span>
@@ -98,25 +102,29 @@ ${emailEndHtml(footer)}
 }
 
 /** The short founders' format shared by account access, results, and waitlist emails. */
-export function founderEmail({ subject, preview, parentName, paragraphs, action, why }: {
+export function founderEmail({ subject, preview, parentName, paragraphs, action, why, unsubscribe, inlineGreeting }: {
   subject: string;
   preview: string;
   parentName?: string | null;
   paragraphs: string[];
-  action: { label: string; url: string } | { code: string };
+  action: { label: string; url: string; outlookWidth?: number } | { code: string };
   why: string;
+  unsubscribe?: EmailFooter["unsubscribe"];
+  inlineGreeting?: boolean;
 }): { subject: string; text: string; html: string } {
   const first = parentName?.trim().split(/\s+/)[0];
   const greeting = first ? `Hi ${first},` : "Hi,";
-  const footer = { why, signer: "results-founders", support: "none" } as const;
+  const lines = inlineGreeting ? [`${greeting} ${paragraphs[0]}`, ...paragraphs.slice(1)] : [greeting, ...paragraphs];
+  const footer = { why, unsubscribe, signer: "results-founders", support: "none" } as const;
   const actionText = "code" in action ? action.code : `${action.label}: ${action.url}`;
-  const actionHtml = "code" in action ? emailCodeHtml(action.code) : emailButtonHtml(action.label, action.url);
-  const text = [greeting, ...paragraphs, actionText, emailSignatureText(footer.support, footer.signer), emailFooterText(footer)].join("\n\n");
-  const body = [greeting, ...paragraphs].map(line => `<p style="margin:0 0 14px">${esc(line)}</p>`).join("\n");
+  const actionHtml = "code" in action ? emailCodeHtml(action.code) : emailButtonHtml(action.label, action.url, action.outlookWidth);
+  const text = [...lines, actionText, emailSignatureText(footer.support, footer.signer), emailFooterText(footer)].join("\n\n");
+  const body = lines.map(line => `<p style="margin:0 0 14px">${esc(line)}</p>`).join("\n");
   const html = emailDocument({
     title: subject,
     preview,
     footer,
+    outlookButton: "outlookWidth" in action && Boolean(action.outlookWidth),
     body: `<tr><td style="padding:0 24px">
 ${body}
 ${actionHtml}
