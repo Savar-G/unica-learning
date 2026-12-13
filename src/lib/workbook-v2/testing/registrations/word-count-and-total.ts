@@ -54,6 +54,6 @@ export const wordCountAndTotalFacts: ShapeRegistration = {
   witnesses: [{ limit: "stories", limits: { stories: few }, inside: rows(few[0]), outside: rows(all[3]) }],
   harder: [{ name: "larger total", easier: rows(all[0]), harder: rows(all[7]) }],
   examples: [{ name: "two quantities", rows: rows(all[0]), answer: answer(all[0]), steps: steps(all[0]) }],
-  refusedLimits: [{ name: "impossible total", raw: { stories: [bad] }, problem: "stories must name the setting and items, with two prices and a unique positive count for each item" }],
+  refusedLimits: [{ name: "impossible total", raw: { stories: [bad] }, problem: "stories must name the setting and items, with two prices or weights and a unique positive count for each item" }],
   refusedRows: [{ name: "duplicated labels", rows: [rows(all[0])[0], rows(all[0])[1], rows(all[0])[1]] }],
 };
