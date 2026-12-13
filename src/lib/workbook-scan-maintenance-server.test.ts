@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
+import type { EmailMessage } from "@/lib/email-delivery";
 import { createWorkbookScanMaintenanceServer, scanMaintenanceRelease } from "@/lib/workbook-scan-maintenance-server";
 import { createWorkbookScanProgressSweep } from "@/lib/workbook-scan-progress-sweep-server";
 vi.mock("server-only", () => ({}));
@@ -14,7 +15,7 @@ function setup({ delivery = true, test = true, revokeBeforeAdmission = false, pr
   const noted = new Set<string>();
   // The parent a reminder is for: the listed test parent, or (reminders in families mode) the real family id(20).
   const owner = reminders === "families" ? id(20) : id(1);
-  const calls: { name: string; body: Record<string, unknown>; query: URLSearchParams }[] = [], deliveries: string[] = [], copies: Record<string, unknown>[] = [];
+  const calls: { name: string; body: Record<string, unknown>; query: URLSearchParams }[] = [], deliveries: string[] = [], copies: Record<string, unknown>[] = [], messages: EmailMessage[] = [];
   let state = "reserved", hash = "", revoked = false, gateReads = 0, planReads = 0, failNextGate = false;
   const db = createClient<Database>("https://maintenance.example.invalid", "synthetic-key", {
     auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input, init) => {
@@ -50,7 +51,7 @@ function setup({ delivery = true, test = true, revokeBeforeAdmission = false, pr
         case "read_workbook_scan_inactivity_context": data = { status: "read", observed_at: "2026-11-07T08:00:00Z", identity: null }; break;
         case "parents": {
           const asked = url.searchParams.get("id")?.replace(/^eq\./, "") ?? owner;
-          data = [{ id: asked, email: unreachable.includes(asked) ? "no address on file" : "owned-qa@example.invalid" }]; break;
+          data = [{ id: asked, name: "Jordan Lee", email: unreachable.includes(asked) ? "no address on file" : "owned-qa@example.invalid" }]; break;
         }
         case "note_workbook_scan_reminder_unreachable": noted.add(body.p_parent); data = "noted"; break;
         case "read_workbook_scan_reminder_due": data = { status: "ready", episode_ids: [id(3)], child_ids: [id(2)] }; break;
@@ -76,8 +77,9 @@ function setup({ delivery = true, test = true, revokeBeforeAdmission = false, pr
       return new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json", ...(count === undefined ? {} : { "Content-Range": `0-0/${count}` }) } });
     } },
   });
-  const provider = { send: async (message: { to: string }) => {
+  const provider = { send: async (message: EmailMessage) => {
     deliveries.push(message.to);
+    messages.push(message);
     return providerUnknown ? { status: "unknown" as const, error: "synthetic lost reply" }
       : { status: "sent" as const, emailId: "synthetic-provider-1" };
   } };
@@ -85,7 +87,7 @@ function setup({ delivery = true, test = true, revokeBeforeAdmission = false, pr
     origin: "https://unicalearning.com", provider, gapMs: 0 });
   if (!server) throw new Error("missing configured server");
   const progress = createWorkbookScanProgressSweep(db, { env: { ...env, WORKBOOK_SCAN_PROGRESS_ENABLED: families ? "families" : "test-only", WORKBOOK_SCAN_REMINDERS_ENABLED: reminders || (delivery ? "test-only" : "off") } })!;
-  return { db, provider, server, calls, deliveries, copies, noted, run: async () => {
+  return { db, provider, server, calls, deliveries, copies, noted, messages, run: async () => {
     const result = await progress.run({ now: () => 0, endAt: 100 });
     const reminders = await server.run({ now: () => 0, endAt: 100 });
     return { ...result, reminders: reminders.reminders };
@@ -127,6 +129,10 @@ describe("scan maintenance server release and integration", () => {
     expect(second.reminders).toEqual({ sent: 1 });
     expect(f.deliveries).toEqual(["owned-qa@example.invalid"]);
     expect(f.calls.filter(c => c.name === "parents").map(c => c.query.get("id"))).toEqual([`eq.${id(20)}`]);
+    // The approved format: the founders send it and greet the parent by first name.
+    expect(f.messages[0].sender).toEqual({ to: "parent", from: "results-founders" });
+    expect(f.messages[0].text.startsWith("Hi Jordan,\n\nIt's been a few days since your last scan.")).toBe(true);
+    expect(f.messages[0].headers).toMatchObject({ "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
     expect(f.calls.find(c => c.name === "claim_workbook_scan_reminder")?.body).toMatchObject({ p_parent: id(20) });
     // A third run sends nothing more: the sent reminder's episode is used and the noted families stay out.
     f.calls.length = 0;

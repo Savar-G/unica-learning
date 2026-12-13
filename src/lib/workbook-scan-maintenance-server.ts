@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import type { MailTransport } from "@/lib/email-delivery";
+import { PARENT_NOTICE_SENDER } from "@/lib/parent-notice-email";
 import { newToken } from "@/lib/sign-in-link";
 import { isUuid } from "@/lib/workbook-content";
 import { scanMaintenanceRelease, type ScanMaintenanceEnvironment } from "@/lib/workbook-scan-release";
@@ -97,7 +98,7 @@ export function createWorkbookScanMaintenanceServer(db: SupabaseClient<Database>
         due: parent => readWorkbookScanReminderDue(db, parent),
         ...(release.delivery ? { send: async (parent: string, episodeIds: readonly string[], signal?: AbortSignal) => {
           if (!await reminderParent(parent)) return { status: "not_sent" as const, reason: "release-off", released: false };
-          const { data, error } = await db.from("parents").select("id,email").eq("id", parent).is("deletion_requested_at", null).maybeSingle();
+          const { data, error } = await db.from("parents").select("id,email,name").eq("id", parent).is("deletion_requested_at", null).maybeSingle();
           if (error) throw new Error("scan_maintenance_recipient_read");
           if (!data || data.id !== parent || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
             // #962: note the family against the address it has, so the due list leaves it out until the address
@@ -107,9 +108,9 @@ export function createWorkbookScanMaintenanceServer(db: SupabaseClient<Database>
             return { status: "not_sent" as const, reason: "recipient-unavailable", released: false };
           }
           const { token, hash: unsubscribeHash } = newToken();
-          const email = workbookScanReminderEmail({ origin: options.origin, token });
+          const email = workbookScanReminderEmail({ origin: options.origin, token, parentName: data.name });
           return sender.send({ parentId: parent, episodeIds, unsubscribeHash, signal,
-            message: { sender: { to: "parent" }, to: data.email, replyTo: SUPPORT_EMAIL, ...email } });
+            message: { sender: PARENT_NOTICE_SENDER, to: data.email, replyTo: SUPPORT_EMAIL, ...email } });
         } } : {}),
       }, { phase: "reminders", limit: 5, clockVersion: workbookScanClockVersion(), time, signal: options.signal });
       // The sender must retain an uncertain admission. It can therefore consume a thrown gate error itself.
