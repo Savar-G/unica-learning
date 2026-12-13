@@ -45,9 +45,8 @@ export function expressions(id: string, answerCharacters = EXPRESSION.characters
 const FULL_WIDTH_MATH_ROWS = 6;
 const FULL_WIDTH_MATH_CHARACTERS = "thousandths".length;
 
-export function fullWidthMathPlaces(side: Side, count: number): TokenPlace[] {
+export function fullWidthMathPlaces(side: Side, count: number, expressionHeight: number = FULL_WIDTH_MATH_PROMPT_HEIGHT): TokenPlace[] {
   const pitch = (ROWS_BOTTOM - LINE.top) / count;
-  const expressionHeight = FULL_WIDTH_MATH_PROMPT_HEIGHT;
   const x = contentLeft(side);
   return Array.from({ length: count }, (_, i) => {
     const y = LINE.top + i * pitch;
