@@ -36,7 +36,13 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
   const id = (await params).id;
   // D-200: runs are made on the workbook computer unless WORKBOOK_RUNNER is "server"; its status shows beside the button.
   const runner = workbookRunner();
-  const [record, workbooks, runs, worker] = await Promise.all([getChild(admin, id), getChildWorkbooks(admin, id), getChildRuns(admin, id), runner === "mac" ? getWorkbookWorker(admin) : null]);
+  const [record, workbooks, runs, worker, tests] = await Promise.all([
+    getChild(admin, id),
+    getChildWorkbooks(admin, id),
+    getChildRuns(admin, id),
+    runner === "mac" ? getWorkbookWorker(admin) : null,
+    loadTestFamilies(admin),
+  ]);
   if (!record) notFound();
   const { child: c, family } = record;
   const now = new Date();
@@ -45,11 +51,11 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
   const learning = fromRow(c);
   const mix = bookMix(learning);
   const shipped = workbooks.filter(w => w.status === "shipped");
-  // Every read below needs only the child and its workbooks, so they run at once (2026-11-10: one after another).
-  const [requests, production, tests, instructions, nextBook, scanViews, firstPages, v2] = await Promise.all([
+  const isTest = tests.isTest(c.parent_id);
+  const [requests, production, startForm, instructions, nextBook, scanViews, firstPages, v2] = await Promise.all([
     adminClient()?.from("workbook_restart_requests").select("generation,requested_at").eq("child_id", c.id).is("run_id", null),
     familyProduction(admin, c.parent_id, now),
-    loadTestFamilies(admin),
+    isTest ? loadStartSheetForm(c.id) : null,
     loadBookInstructions(admin, c, workbooks),
     // #476: "Prepare from snapshot" for the child's delivered book 1. With no planner nothing is read for it; a failed read
     // shows a note and never breaks this page.
@@ -70,9 +76,6 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
   ]);
   if (requests?.error) throw new Error(`Restart requests: ${requests.error.message}`);
   const scans = new Map<string, ReactNode>(shipped.map((w, i) => [w.id, <AdminScanProgress key={w.id} workbookId={w.id} view={scanViews[i].view} missingDelivery={scanViews[i].missingDelivery} />]));
-  const isTest = tests.isTest(c.parent_id);
-  // UNI-407: "Set start sheet" is for a test family's child only (the database refuses any other), so only then is it read.
-  const startForm = isTest ? await loadStartSheetForm(c.id) : null;
   const book = buildBooks({ ...production, tests: { show: true, isTest: () => isTest }, children: [{ id: c.id, parentId: c.parent_id, firstName: c.first_name }], parents: [{ id: family.parent.id, name: family.parent.name }] }, now)
     .find((b) => b.childId === c.id) ?? null;
   // The head card holds the prepare button while the child has no workbook yet; after that it sits with the planning tools.
