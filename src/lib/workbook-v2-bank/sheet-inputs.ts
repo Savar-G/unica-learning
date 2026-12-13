@@ -118,6 +118,13 @@ export function acceptedInputsOf(rows: LevelRows): (sheetId: string) => readonly
   return fromWorkingCopy(rows, [] as readonly string[], (whole) => {
     const current = snapshotSheetInputs(whole);
     const legacy = legacySnapshotSheetInputs(whole);
-    return (sheetId) => [...new Set([current(sheetId), legacy(sheetId)].filter((hash): hash is string => hash !== null))];
+    const bySheet = new Map<string, readonly string[]>();
+    return (sheetId) => {
+      const cached = bySheet.get(sheetId);
+      if (cached) return cached;
+      const hashes = [...new Set([current(sheetId), legacy(sheetId)].filter((hash): hash is string => hash !== null))];
+      bySheet.set(sheetId, hashes);
+      return hashes;
+    };
   });
 }

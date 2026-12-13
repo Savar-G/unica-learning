@@ -9,7 +9,7 @@ import { freezeLevel } from "./freeze-level";
 import { approveAll, fullLevelDraft, QUICK_FREEZE, sheetIdOf, STORY_AT } from "./freeze.fixtures";
 import { importDraft } from "./import-draft";
 import { approvalProblems, liveItems, reviewItem } from "./reviews";
-import { legacySnapshotSheetInputs, SHEET_SNAPSHOT_ID, sheetInputsOf } from "./sheet-inputs";
+import { acceptedInputsOf, legacySnapshotSheetInputs, SHEET_SNAPSHOT_ID, sheetInputsOf } from "./sheet-inputs";
 import { frozenSnapshot } from "./snapshot-items";
 import { sheetList } from "@/lib/workbook-v2-review/view";
 import type { BankStore, ReviewDecision } from "./types";
@@ -276,6 +276,17 @@ freezeContract((makeStore) => {
     if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
     expect(storyKeys(frozen.snapshot)).toEqual(USED);
   }, FULL_LEVEL_TIMEOUT);
+
+  it("reuses a sheet's approval hashes across dependency checks within one level read", async () => {
+    const { store } = makeStore();
+    const tag = freshTag();
+    const draft = fullLevelDraft(tag);
+    expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+    const inputs = acceptedInputsOf(await store.readLevel(levelOf(draft)));
+    const hashes = inputs(storyId(tag));
+    expect(hashes).toHaveLength(2);
+    expect(inputs(storyId(tag))).toBe(hashes);
+  });
 
   it("counts a page approval recorded with the hash from before UNI-404 while the level gives that hash, and not after a word problem changes", async () => {
     const { store } = makeStore();
