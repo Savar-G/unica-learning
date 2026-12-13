@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -341,7 +341,8 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     for (let i = 0; i < MAX_CHILDREN; i++) env.addChild(PARENT, `Kid ${i}`);
     const { id, token } = env.seed();
     const done = await claim(id, token, goodBody, { createNewChild: true });
-    expect(done).toMatchObject({ ok: false, code: "too_many_children", status: 409 });
+    // Saved children start from Account (2026-12-12): the save screen shows this sentence, not the list.
+    expect(done).toMatchObject({ ok: false, code: "too_many_children", status: 409, message: `Your account already has ${MAX_CHILDREN} children. Start this child's test from Account.` });
     expect(!done.ok && done.children?.map((c) => c.firstName).sort()).toEqual(Array.from({ length: MAX_CHILDREN }, (_, i) => `Kid ${i}`).sort());
   });
 
@@ -584,5 +585,19 @@ describe("assessment v2 attempts in family and child deletion", () => {
     expect(sql).toContain("attempt_id uuid not null references public.assessment_v2_attempts (id) on delete cascade");
     expect(sql).toContain("create trigger fence_family_write before insert or update on public.assessment_v2_attempts");
     expect(sql).toContain("create trigger fence_child_delete_write before insert or update on public.assessment_v2_attempts");
+  });
+});
+
+// Option A (2026-12-12): removing the save screen's chooser leaves the email-link save alone. Its newest definition still
+// reuses exactly one saved child of the same first name (Savar's decision 3); none or several add a new child.
+describe("the email-link save's same-name rule", () => {
+  it("is unchanged: no later migration redefines assessment_v2_claim_by_link, and the reuse rule is still there", () => {
+    const dir = join(process.cwd(), "supabase/migrations");
+    const defining = readdirSync(dir).filter((file) => file.endsWith(".sql")).sort()
+      .filter((file) => /create or replace function public\.assessment_v2_claim_by_link\b/i.test(readFileSync(join(dir, file), "utf8")));
+    expect(defining.at(-1)).toBe("20261206211500_assessment_v2_report_claim_locks.sql");
+    const sql = readFileSync(join(dir, defining.at(-1)!), "utf8").replace(/\s+/g, " ");
+    expect(sql).toContain("where parent_id = p_user_id and lower(btrim(first_name)) = lower(btrim(v_pending.first_name));");
+    expect(sql).toContain("if coalesce(array_length(v_matches, 1), 0) = 1 then v_child := v_matches[1]; end if;");
   });
 });
