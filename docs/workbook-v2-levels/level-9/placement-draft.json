@@ -534,6 +534,7 @@
           "id": "meet-opposite",
           "shape": "line.intersections",
           "form": "solution_pair",
+          "promptStyle": "line-intersection-coordinates",
           "limits": {
             "form": "opposite",
             "x": {
@@ -550,6 +551,7 @@
           "id": "meet-halves",
           "shape": "line.intersections",
           "form": "solution_pair",
+          "promptStyle": "line-intersection-coordinates",
           "limits": {
             "form": "halves",
             "x": {
