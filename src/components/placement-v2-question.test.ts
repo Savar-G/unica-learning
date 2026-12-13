@@ -78,4 +78,25 @@ describe("placement question notation", () => {
     }));
     expect(html).toContain("s=8 h=3");
   });
+
+  it.each([
+    ["y=2x+2, y=-x-1; meet at=□", ["y = 2x + 2", "y = −x − 1;"]],
+    ["2×3<8>5", ["2 × 3 &lt; 8 &gt; 5"]],
+    ["Vertex of y=x^2/2-x+3/2=□", [
+      'aria-label="x squared over 2"', 'aria-label="3 over 2"',
+      '<span aria-hidden="true">x²</span><span aria-hidden="true">2</span>', " − x + ",
+    ]],
+  ])("spaces operators and stacks fractions in %s", (prompt, expected) => {
+    const html = renderToStaticMarkup(createElement(QuestionScreen, {
+      view: {
+        status: "in_progress", attemptId: "sample", grade: 9, answeredCount: 0, twoBoxAnswered: 0, resumeUntil: "",
+        question: {
+          levelId: "level-9", topicId: "9-7", form: "solution_pair", boxesCount: 2, lowestTerms: false,
+          question: { id: "sample", prompt },
+        },
+      },
+      phone: true, saving: false, frozen: null, error: null, onSubmit: () => {},
+    }));
+    for (const fragment of expected) expect(html).toContain(fragment);
+  });
 });
