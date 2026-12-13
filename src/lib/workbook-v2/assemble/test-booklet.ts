@@ -8,17 +8,19 @@ import { wholeBook, type BookCheckOptions } from "../checks/book-input";
 import { TEMPLATES } from "../layout/templates";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { readLevelConfig, readTestBooklet, type LevelConfig } from "./level-config";
-import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES, physicalRequest, sheetsOfDay, type BookRequestJson, type NextBookInput } from "./plan-book";
+import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES, physicalRequest, sheetsOfDay, withPractice, type BookRequestJson, type NextBookInput } from "./plan-book";
 import type { ChildPosition, PositionOutcome, IssuedSheet, PositionSnapshot, QueueEntry } from "./position";
 import { testBookletSnapshot, type TestBookletGroup } from "./test-booklet-snapshot";
 import { coverFactsOf, type CoverFacts, type WorkbookSheet } from "./workbook-plan";
 
 /**
- * Whether the level test is due: every sheet from the child's start sheet to the last sheet of the level has a mastered
- * result. The position already starts at the start sheet (`position`), so its queue holds every sheet that is not done: a
- * repeat, a sheet whose book came back mostly unscanned, or a sheet never issued. A sheet that only counts as passed until
- * its marks arrive (`assumedPassed`) does not count, so the test waits for its marks. UNI-328 (practice-only sheets of a
- * child who starts mid-level) builds on this rule: such a sheet is never in the queue.
+ * Whether the level test is due (UNI-328): every sheet from the child's start sheet to the last sheet of the level has a
+ * mastered result. The position starts at the start sheet (`position`), so the sheets before it, never issued, are never
+ * needed, and its queue holds every sheet that is not done: a repeat (a late failing mark reopens a sheet the same way), a
+ * sheet whose book came back mostly unscanned, or a sheet never issued. A sheet that only counts as passed until its marks
+ * arrive (`assumedPassed`) does not count, so the test waits for its marks. A practice-only attempt never changes the
+ * position, so its marks, its fail or its missing scan never hold the test back. The struggle review comes before the
+ * test: `planLevelEnd` is the only plan of the booklet, and it plans the review first, in the same delivery.
  */
 export function testBookletDue(where: PositionOutcome): boolean {
   return where.ok && where.queue.length === 0 && where.assumedPassed.length === 0 && where.done.length > 0;
@@ -104,9 +106,9 @@ function requestOf(input: Omit<NextBookInput, "pagesPerDay" | "position">, entri
  * The delivery after the last mastered sheet of the level (UNI-254): the review of the struggle list, its sheets printed
  * again as repeats at the config's pace, and the level test as its own booklet (testBookletSnapshot): one item group for
  * each topic, every page in one sitting so that its first page has the start and finish time, no score box and no time
- * limit. Both are requests for `buildBook`, each a whole book that the three checks of each book judge. Refused while the
- * test is not due (`testBookletDue`), and for a review of an odd number of sheets, which needs the practice-only sheet of
- * UNI-328 to make an even book.
+ * limit. Both are requests for `buildBook`, each a whole book that the three checks of each book judge. A review of an odd
+ * number of sheets adds one practice-only sheet as its last sheet (UNI-328, `withPractice`): the mastered sheet nearest
+ * the end of the level that is not on the struggle list. Refused while the test is not due (`testBookletDue`).
  */
 export function planLevelEnd(input: LevelEndInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES): LevelEndPlan {
   const pace = readLevelConfig(input.levelConfig);
@@ -120,9 +122,12 @@ export function planLevelEnd(input: LevelEndInput, shapes: ShapeLibrary = SHAPES
   if (!bank.ok) return bank;
   const entries = reviewEntries(input.struggleSheetIds, input.issued, bank.snapshot);
   if (typeof entries[0] === "string") return { ok: false, problems: entries as string[] };
-  const queue = entries as QueueEntry[];
+  let queue = entries as QueueEntry[];
   if (queue.length % 2 !== 0) {
-    return { ok: false, problems: [`The struggle review has ${queue.length} ${queue.length === 1 ? "sheet" : "sheets"}, and a book needs an even number of sheets (a practice-only sheet, UNI-328, is not built yet).`] };
+    // An odd review ends the level with one practice-only sheet (UNI-328), so that the book stays even.
+    const practised = withPractice(input.position as ChildPosition, queue);
+    if (!practised) return { ok: false, problems: [`The struggle review has ${queue.length} ${queue.length === 1 ? "sheet" : "sheets"}, and no mastered sheet is left to add as a practice-only sheet to make an even book.`] };
+    queue = practised;
   }
   if (queue.length > MAX_SHEETS) {
     return { ok: false, problems: [`The struggle review has ${queue.length} sheets, and a book has at most ${MAX_SHEETS} sheets (${2 * MAX_SHEETS} pages and ${COVER_PAGES} cover pages, ${MAX_TOTAL_PAGES} in all).`] };

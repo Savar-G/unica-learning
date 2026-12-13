@@ -16,7 +16,8 @@ import type { ChildPosition, QueueEntry, QueueReason } from "./position";
 
 export { COVER_PAGES, MAX_TOTAL_PAGES, MAX_SHEETS } from "./physical-schedule";
 
-export interface BookSheetJson { sheetId: string; attempt: number; qr: { front: string; back: string }; startsDay?: true }
+/** `practice` marks the practice-only sheet of a book that ends its level (UNI-328): always its last sheet. */
+export interface BookSheetJson { sheetId: string; attempt: number; qr: { front: string; back: string }; startsDay?: true; practice?: true }
 /** A book request as plain JSON, as `readBookRequest` reads it. */
 export interface BookRequestJson { bookId: string; childId: string; sheets: BookSheetJson[]; dayPlan?: DayPlan; region?: string; scenario?: string; history?: BookHistory }
 
@@ -44,6 +45,7 @@ export interface NextBookInput extends BookSize {
 export type NextBook = { ok: true; request: BookRequestJson; sheets: QueueEntry[] } | { ok: false; problems: string[] };
 
 const isCount = (n: unknown, min: number): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= min;
+/** The reasons of the queue of a position: a practice-only sheet is never in it (`ChildPosition.practice`). */
 const QUEUE_REASONS: readonly QueueReason[] = ["repeat", "unscanned", "new"];
 const show = (value: unknown): string => {
   if (typeof value === "bigint") return `${value}n`;
@@ -73,6 +75,15 @@ export function positionProblems(position: unknown): string[] {
     else if (attempt === 1 && reason !== "new") problems.push(`${at}: attempt 1 cannot have reason ${show(reason)}.`);
     else if (isCount(attempt, 2) && reason === "new") problems.push(`${at}: attempt ${attempt} must have reason "repeat" or "unscanned".`);
   });
+  if (candidate.practice !== undefined) {
+    if (!Array.isArray(candidate.practice)) return [...problems, "The practice sheets of the position must be a list."];
+    candidate.practice.forEach((entry, i) => {
+      const { sheetId, attempt, reason } = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+      if (typeof sheetId !== "string" || sheetId.length === 0 || !isCount(attempt, 2) || reason !== "practice") {
+        problems.push(`The practice sheet ${i + 1}: must be a sheet id, an attempt 2 or later, and reason "practice".`);
+      }
+    });
+  }
   return problems;
 }
 
@@ -101,7 +112,9 @@ function readBookSize({ pagesPerDay, days, sheetsCount }: BookSize): { wanted: n
 /**
  * The sheets of the next book: the first of the queue, up to the size. A book has an even number of sheets, so that its
  * pages and the 4 pages of its cover are a multiple of 4 with no blank page: an odd count takes one more sheet of the
- * queue, and refuses when the queue has no more sheets to make an even book.
+ * queue. When the book takes the whole queue, it ends the level (the queue holds every sheet left to the end of the
+ * level), and an odd count adds one practice-only sheet as its last sheet (UNI-328, `withPractice`). It refuses when
+ * neither can make an even book.
  */
 export function nextBookSheets(position: ChildPosition, size: BookSize): QueueEntry[] | string[] {
   const posProblems = positionProblems(position);
@@ -112,8 +125,29 @@ export function nextBookSheets(position: ChildPosition, size: BookSize): QueueEn
   if (taken.length === 0) return ["The queue has 0 sheets, and a book needs an even number of sheets, 2 or more."];
   if (taken.length % 2 === 0) return taken;
   if (position.queue.length > taken.length && taken.length + 1 <= MAX_SHEETS) return position.queue.slice(0, taken.length + 1);
+  const practised = taken.length === position.queue.length ? withPractice(position, taken) : null;
+  if (practised) return practised;
   return [`The queue has ${position.queue.length} ${position.queue.length === 1 ? "sheet" : "sheets"}, and a book needs an even number of sheets, 2 or more.`];
 }
+
+/**
+ * The sheets of an odd book that ends the level with its practice-only sheet (UNI-328): the first sheet of
+ * `position.practice` (the mastered sheet nearest the end of the level, at its next attempt) that the book does not hold,
+ * as the last sheet. Null when there is none, or when the book would have more than MAX_SHEETS sheets.
+ */
+export function withPractice(position: Pick<ChildPosition, "practice">, chosen: readonly QueueEntry[]): QueueEntry[] | null {
+  if (chosen.length % 2 === 0 || chosen.length + 1 > MAX_SHEETS) return null;
+  const held = new Set(chosen.map((entry) => entry.sheetId));
+  const extra = (position.practice ?? []).find((entry) => !held.has(entry.sheetId));
+  return extra ? [...chosen, extra] : null;
+}
+
+/**
+ * Whether a book of these sheets ends its level: its last sheet is the last sheet of the level, or it is the practice-only
+ * sheet that only a book that ends its level has (UNI-328). Then the book may end on a short last day.
+ */
+export const endsLevel = (last: { sheetId: string; practice: boolean } | undefined, snapshot: Pick<Snapshot, "sheets">): boolean =>
+  last !== undefined && (last.practice || endsSnapshot(last.sheetId, snapshot));
 
 /**
  * The first day, from 0, whose number of sheets is wrong at `pagesPerDay` pages a day, or -1 when every day is right: cumulative targets round down to whole sheets, and the last day may have one more only so that the book has an even number of
@@ -186,8 +220,10 @@ export function planEndingBook(position: ChildPosition, pagesPerDay: number, day
   const problems = positionProblems(position);
   if (problems.length > 0) return { ok: false, problems };
   const { queue } = position;
-  if (queue.length < 2 || queue.length > MAX_SHEETS || queue.length % 2 !== 0 || !endsSnapshot(queue[queue.length - 1].sheetId, snapshot)) return null;
-  return bookDays(position, [...queue], pagesPerDay, days, snapshot);
+  if (queue.length > MAX_SHEETS || !endsSnapshot(queue[queue.length - 1]?.sheetId, snapshot)) return null;
+  const chosen = queue.length % 2 === 0 ? [...queue] : withPractice(position, queue);
+  if (!chosen || chosen.length < 2) return null;
+  return bookDays(position, chosen, pagesPerDay, days, snapshot);
 }
 
 /** The days of the chosen sheets at `pagesPerDay` pages a day over `days` days, or the first day that is wrong. */
@@ -196,7 +232,8 @@ function bookDays(position: ChildPosition, chosen: QueueEntry[], pagesPerDay: nu
   // takes the last sheet of the level, and then its last day may be short.
   const starts = chosen.map((_, i) => startsDay(i, pagesPerDay, days));
   const lengths = dayLengths(starts);
-  const wrong = wrongDay(lengths, pagesPerDay, snapshot !== undefined && endsSnapshot(chosen[chosen.length - 1]?.sheetId, snapshot));
+  const last = chosen.at(-1);
+  const wrong = wrongDay(lengths, pagesPerDay, snapshot !== undefined && endsLevel(last && { sheetId: last.sheetId, practice: last.reason === "practice" }, snapshot));
   if (wrong >= 0) {
     const perDay = sheetsOfDay(wrong, pagesPerDay);
     return { ok: false, problems: [`Day ${wrong + 1} of the book has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day this day needs ${perDay} ${perDay === 1 ? "sheet" : "sheets"} (the last day may have one more, so that the book has an even number of sheets). The queue has ${position.queue.length} ${position.queue.length === 1 ? "sheet" : "sheets"}.`] };
@@ -244,6 +281,7 @@ export function physicalRequest(input: NextBookInput, chosen: QueueEntry[], star
     sheets: chosen.map((entry, i) => ({
       sheetId: entry.sheetId, attempt: entry.attempt, qr: { front: tokens[2 * i], back: tokens[2 * i + 1] },
       ...(starts[i] ? { startsDay: true as const } : {}),
+      ...(entry.reason === "practice" ? { practice: true as const } : {}),
     })),
     ...(input.region === undefined ? {} : { region: input.region }),
     ...(input.scenario === undefined ? {} : { scenario: input.scenario }),
