@@ -1,8 +1,7 @@
-import type { SolutionFormHook } from "../bank/snapshot";
 import type { PlannedSheet } from "../layout/build-pages";
 import type { BookItem, PageModel, Side } from "../contract";
 import { PRINTED_ROLES } from "../type-roles";
-import { formsForQuestion, type SolutionForm } from "./solution-forms";
+import { formsForQuestion, type SolutionForm, type SolutionFormHook } from "./solution-forms";
 
 interface FormWitness extends SolutionForm { item: BookItem }
 
@@ -60,7 +59,7 @@ export function solutionCoverageProblems(requirements: ReadonlyMap<string, Solut
     const page = byPage.get(key);
     const panel = page?.regions.find(region => region.role === "example");
     const caption = panel?.ink.some(ink => ink.kind === "text" && ink.role === PRINTED_ROLES.exampleCaption && ink.text === "Solution");
-    const story = !requirement.story || panel?.ink.some(ink => ink.kind === "flow" && ink.role === PRINTED_ROLES.exampleStep);
+    const story = !requirement.story || panel?.ink.filter(ink => ink.kind === "flow" && ink.role === PRINTED_ROLES.exampleStep).length === 1;
     const location = page ? "Page " + page.page : "Sheet " + requirement.sheetId + " " + requirement.side;
     if (!panel || !caption || !story) return [location + " needs a worked Solution for " + requirement.reasons.join(" and ") + "."];
     return requirement.forms.filter(form => !page?.workedSolutionForms?.includes(form.id))

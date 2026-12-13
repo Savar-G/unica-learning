@@ -146,8 +146,11 @@ export function planPages(sheets: readonly SolutionSheet[], shapes: ShapeLibrary
   if (!layout.ok) return { ok: false, problems: layout.problems, findings: layout.failures.map(({ problem, ...place }) => ({ check: "layout" as const, rule: "fit", ...place, message: withoutPage(problem) })) };
   const bySheet = new Map(sheets.map(entry => [entry.sheet.id + "/" + entry.attempt, entry]));
   const pages = layout.pages.filter((page) => sides.includes(page.side)).map(page => {
-    const solutionPanel = bySheet.get(page.sheetId + "/" + page.attempt)?.solutionPanels?.[page.side];
-    return solutionPanel ? { ...page, solutionPanel } : page;
+    const entry = bySheet.get(page.sheetId + "/" + page.attempt);
+    const solutionPanel = entry?.solutionPanels?.[page.side];
+    const workedSolutionForms = entry?.workedSolutionForms?.[page.side];
+    return solutionPanel || workedSolutionForms ? { ...page, ...(solutionPanel && { solutionPanel }),
+      ...(workedSolutionForms && { workedSolutionForms }) } : page;
   });
   const startsDay = new Map(sheets.map((s) => [`${s.sheet.id}/${s.attempt}`, s.startsDay === true]));
   const logProblems = pages.flatMap((page) => {
@@ -236,7 +239,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const presented = levelFive ? levelFivePages(ready, templates)
     : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(ready) : ready;
   const requirements = bookKeys ? requiredSolutions(sheets, bank.snapshot.level.solutionForms) : new Map();
-  const solutions = bookKeys ? presentRequiredSolutions(presented, sheets, requirements, bookKeys) : { ok: true as const, sheets: presented };
+  const solutions = bookKeys ? presentRequiredSolutions(presented, sheets, requirements, bookKeys, templates) : { ok: true as const, sheets: presented };
   if (!solutions.ok) return solutions;
   const layout = planPages(solutions.sheets, shapes);
   if (!layout.ok) return layout;

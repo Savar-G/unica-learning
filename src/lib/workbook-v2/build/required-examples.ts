@@ -1,9 +1,10 @@
 import type { AuthoredExample } from "../bank/authored-example";
-import type { SnapshotRow, SnapshotSide } from "../bank/snapshot";
+import type { SnapshotRow, SnapshotSide, TemplateLibrary } from "../bank/snapshot";
 import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
-import { fractionSolutionForm, solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
+import { solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
 import { faceOperandKeys, pageOperands } from "../checks/solution-operands";
-import { solutionMethodFor, solutionResultProblem, statesSolutionMethod } from "../checks/solution-rules";
+import { formMethod, formsForQuestion } from "../checks/solution-forms";
+import { solutionMethodFor, solutionProblem, solutionResultProblem, statesSolutionMethod } from "../checks/solution-rules";
 import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, tokenText, wordToken, type Answer, type BookItem, type Face, type PageModel, type Side, type Step } from "../contract";
 import type { StoryQuestion } from "../shapes/story";
 import { expressionFace } from "../shapes/fraction";
@@ -12,13 +13,65 @@ import type { PlannedSheet } from "../layout/build-pages";
 import { PRINTED_ROLES } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
 import { exampleBox, movedDown } from "../layout/variants";
+import { workedExample } from "../layout/example";
 
 type Panel = NonNullable<PageModel["solutionPanel"]>;
-export type SolutionSheet = PlannedSheet & { solutionPanels?: Partial<Record<Side, Panel>> };
+export type SolutionSheet = PlannedSheet & {
+  solutionPanels?: Partial<Record<Side, Panel>>;
+  workedSolutionForms?: Partial<Record<Side, readonly string[]>>;
+};
+type FormExample = { example: AuthoredExample; forms: readonly string[] };
 type Presented = { ok: true; sheets: SolutionSheet[] } | { ok: false; problems: string[] };
 const sides: readonly Side[] = ["front", "back"];
 
-function printedEquation(face: Face, answer: Answer, steps: readonly Step[]): string | undefined {
+const normalized = (value: string) => value.replaceAll("⁄", "/").replaceAll("−", "-").replace(/\s/g, "");
+
+function completedCalculation(start: string, steps: readonly Step[]): string | undefined {
+  const lines = steps.map(step => step.text.split(" = ")).filter(parts => parts.length >= 2);
+  const first = lines.findIndex(([left]) => normalized(left) === normalized(start));
+  if (first < 0) return undefined;
+  const combined = [...lines[first]];
+  for (const [left, ...right] of lines.slice(first + 1)) {
+    if (normalized(left) !== normalized(combined.at(-1) ?? "")) return undefined;
+    combined.push(...right);
+  }
+  return combined.join(" = ");
+}
+
+function matchingForms(face: Face, shape: string, want: SolutionRequirement): string[] {
+  const forms = formsForQuestion({ face, shape }, want.hooks);
+  return want.forms.flatMap(required => forms.some(form => form.id === required.id && (!required.preferred || form.preferred))
+    ? [required.id] : []);
+}
+
+function placedForms(side: SnapshotSide, entry: PlannedSheet, want: SolutionRequirement): string[] | undefined {
+  if (!side.template.sides[want.side].example) return undefined;
+  const { authoredExample, rows } = side;
+  if (want.story && !authoredExample?.storyPrompt) return undefined;
+  if (!want.forms.length && !want.story) return [];
+  const shape = authoredExample ? want.example.shape : rows[0]?.shape.id;
+  if (!shape) return undefined;
+  if (authoredExample) {
+    if (solutionProblem(authoredExample, shape)) return undefined;
+    const expression = authoredExample.equation.split(" = ", 1)[0].trim();
+    if ((shape === "lcm.pair" && !/^LCM\([\d, ]+\)$/.test(expression))
+      || (shape === "div.fact" && !expression.includes("÷"))
+      || (shape === "div.check" && (!expression.includes("×") || !expression.includes("+")))) return undefined;
+    const face = authoredExample.storyPrompt
+      ? { kind: "story" as const, tokens: [...authoredExample.storyPrompt], blank: "answer" }
+      : expressionFace(expression);
+    const forms = matchingForms(face, shape, want);
+    // An unlike-denominator example must actually show the renamed addends before the answer.
+    if (forms.some(id => id.startsWith("rewrite-then-")) && authoredExample.equation.split(" = ").length < 3) return undefined;
+    return forms;
+  }
+  const asked = entry.items.filter(item => item.side === want.side);
+  const worked = workedExample(entry.sheet, want.side, asked);
+  if (!worked || solutionResultProblem(worked.answer.parts.at(-1)?.value ?? "", shape)) return undefined;
+  return matchingForms(worked.face, shape, want);
+}
+
+function printedEquation(face: Face, answer: Answer, steps: readonly Step[], showSteps: boolean): string | undefined {
   const final = answer.parts.at(-1)?.value;
   if (!final) return undefined;
   if (face.kind === "column") return face.top + " " + face.sign + " " + face.bottom + " = " + final;
@@ -30,6 +83,10 @@ function printedEquation(face: Face, answer: Answer, steps: readonly Step[]): st
   if (face.kind !== "equation") return steps.at(-2)?.text;
   const text = face.tokens.map(token => "blank" in token ? "□" : faceTokenText(token)).join(" ")
     .replace(/\s*[/⁄]\s*/g, "/").replace(/\s+/g, " ");
+  if (showSteps) {
+    const chain = completedCalculation(text.split("=", 1)[0].trim(), steps);
+    if (chain) return chain;
+  }
   if (!text.includes("□")) return steps.at(-2)?.text;
   const filled = new Map(answer.parts.map(part => [part.name, part.value]));
   const equation = face.tokens.map(token => "blank" in token ? filled.get(token.blank) ?? final : faceTokenText(token)).join(" ")
@@ -89,31 +146,48 @@ function* exampleCandidates(row: SnapshotRow, sheetId: string, side: Side) {
   }
 }
 
-function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement, used: Set<string>): AuthoredExample | undefined {
+function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement, used: Set<string>): FormExample | undefined {
   const row = side.rows.find(candidate => candidate.id === want.example.rowId) ?? side.rows[0];
   if (!row) return undefined;
   const practice = pageOperands(parent, want.side);
+  let carryExample: (FormExample & { keys: readonly string[] }) | undefined;
   for (const item of exampleCandidates(row, parent.sheet.id, want.side)) {
     const face = row.shape.face(item.question);
-    if (want.fractionForm && fractionSolutionForm(face) !== want.fractionForm) continue;
+    if (want.story && face.kind !== "story") continue;
+    const forms = matchingForms(face, row.shape.id, want);
+    if (forms.length !== want.forms.length) continue;
     const keys = printedExerciseKeys(face, row.shape.id, item.question);
     if (faceOperandKeys(face).some(key => practice.has(key)) || keys.some(key => used.has(key)) || exerciseProblem(parent.sheet, side, row.shape.id, face, item.question)) continue;
     const final = item.answer.parts.at(-1)?.value ?? "";
     if (solutionResultProblem(final, row.shape.id)) continue;
     const steps = row.shape.steps(item.question);
-    const equation = printedEquation(face, item.answer, steps);
-    const method = arithmeticMethod(face, row.shape.id, steps);
+    const illustrated = formsForQuestion({ face, shape: row.shape.id }, want.hooks);
+    const carries = illustrated.some(form => form.id === "fraction-carry");
+    const carryOrRewrite = carries || forms.some(id => id.startsWith("rewrite-then-"));
+    const equation = printedEquation(face, item.answer, steps, carryOrRewrite);
+    const method = carries && illustrated.some(form => form.id === "add-mixed-numbers")
+      ? "Add the whole numbers and the fractions. Carry one whole."
+      : forms.map(formMethod).find(Boolean) ?? arithmeticMethod(face, row.shape.id, steps);
     const candidate = face.kind === "story" ? workedStory(face, item.question as StoryQuestion, steps)
       : equation && method ? { equation, explanation: method } : undefined;
-    if (!candidate || roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) > 490 ||
+    if (!candidate || solutionProblem(candidate, row.shape.id) || roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) > 490 ||
       (face.kind === "story" && roleTextWidth(candidate.equation, PRINTED_ROLES.exampleStep) > 490)) continue;
+    if (carries && forms.includes("add-mixed-numbers") && !forms.includes("fraction-carry")) {
+      // Introduce the two new operands without also revisiting the earlier carrying method when possible.
+      carryExample ??= { example: candidate, forms, keys };
+      continue;
+    }
     for (const key of keys) used.add(key);
-    return candidate;
+    return { example: candidate, forms };
   }
-  return undefined;
+  for (const key of carryExample?.keys ?? []) used.add(key);
+  return carryExample;
 }
 
-function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[], story: boolean): { side: SnapshotSide; panel: Panel } {
+function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[], story: boolean,
+  templates: TemplateLibrary): { side: SnapshotSide; panel?: Panel } {
+  const workedFacts = side.template.id === "book-facts-2x8" && templates.get("example-book-facts-2x8");
+  if (workedFacts) return { side: { ...side, template: { ...workedFacts, ...(side.template.leftAnchored && { leftAnchored: true }) } } };
   const questions = items.length;
   const template = side.template;
   const original = template.sides[sideName];
@@ -148,29 +222,34 @@ function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[],
 
 /** Reserve the example prompts across the book, then fill each newly required panel. */
 export function presentRequiredSolutions(presented: readonly PlannedSheet[], source: readonly PlannedSheet[],
-  requirements: ReadonlyMap<string, SolutionRequirement>, used: Set<string>): Presented {
+  requirements: ReadonlyMap<string, SolutionRequirement>, used: Set<string>, templates: TemplateLibrary): Presented {
   const problems: string[] = [];
   const sheets = presented.map((entry, index): SolutionSheet => {
     const solutionPanels: Partial<Record<Side, Panel>> = {};
+    const workedSolutionForms: Partial<Record<Side, readonly string[]>> = {};
     const side = (name: Side): SnapshotSide => {
       const want = solutionRequirementFor(requirements, entry.sheet.id, entry.attempt, name);
       const current = entry.sheet[name];
       const existingPanel = current.template.sides[name].example;
       if (!want) return current;
-      const existingForm = current.authoredExample && fractionSolutionForm(expressionFace(current.authoredExample.equation.split("=")[0].trim()));
-      const coversFraction = !want.fractionForm || existingForm === want.fractionForm;
-      if (existingPanel && coversFraction && (!want.story || current.authoredExample?.storyPrompt)) return current;
-      const example = exampleOn(source[index].sheet[name], entry, want, used);
-      if (!example) {
-        problems.push("Sheet " + JSON.stringify(entry.sheet.id) + ", " + name + ", cannot provide an unused worked Solution.");
+      const existingForms = placedForms(current, entry, want);
+      if (existingForms?.length === want.forms.length) {
+        workedSolutionForms[name] = existingForms;
         return current;
       }
+      const generated = exampleOn(source[index].sheet[name], entry, want, used);
+      if (!generated) {
+        problems.push("Sheet " + JSON.stringify(entry.sheet.id) + ", " + name + ", cannot provide an unused worked Solution for " + want.reasons.join(" and ") + ".");
+        return current;
+      }
+      const { example, forms } = generated;
+      workedSolutionForms[name] = forms;
       if (existingPanel) return { ...current, authoredExample: example };
-      const panel = panelOn(current, name, entry.items.filter(item => item.side === name), want.story);
-      solutionPanels[name] = panel.panel;
+      const panel = panelOn(current, name, entry.items.filter(item => item.side === name), want.story, templates);
+      if (panel.panel) solutionPanels[name] = panel.panel;
       return { ...panel.side, authoredExample: example };
     };
-    return { ...entry, sheet: { ...entry.sheet, front: side("front"), back: side("back") }, solutionPanels };
+    return { ...entry, sheet: { ...entry.sheet, front: side("front"), back: side("back") }, solutionPanels, workedSolutionForms };
   });
   return problems.length ? { ok: false, problems } : { ok: true, sheets };
 }

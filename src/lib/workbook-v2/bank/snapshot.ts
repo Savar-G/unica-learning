@@ -3,6 +3,7 @@ import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 // other module can trust its ids, references, limits and item counts.
 import { CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isMixedReview, supplementalPreviewId, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
+import { SOLUTION_FORM_HOOKS, type SolutionFormHook } from "../checks/solution-forms";
 import { deepFrozen, ownCopy } from "../layout/copies";
 import { assignedFractionSlots, fractionRowPlaces } from "../layout/authored-fraction-slots";
 import { isBookFractionTemplate } from "../layout/guided-fraction";
@@ -72,8 +73,6 @@ export interface SnapshotSheet {
   supplementalFaces?: readonly SupplementalFace[];
 }
 /** `stories` holds the word problems that story rows name, or null for a snapshot with none. */
-export const SOLUTION_FORM_HOOKS = ["mixed-number-operands"] as const;
-export type SolutionFormHook = (typeof SOLUTION_FORM_HOOKS)[number];
 export interface Snapshot { id: string; level: { id: string; name: string; groups?: readonly SnapshotGroup[]; solutionForms?: readonly SolutionFormHook[]; maxCommonDenominator?: number }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
 
 export type TemplateLibrary = ReadonlyMap<string, PageTemplate>;

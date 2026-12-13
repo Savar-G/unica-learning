@@ -225,37 +225,49 @@ describe("workbook content rules", () => {
     const explanation = "Add the top numbers. Then divide the top and bottom by 2.";
     expect(solutionProblem({ equation: "11/12 + 11/12 = 22/12 = 1 5/6", explanation })).toBeNull();
     expect(solutionProblem({ equation: "11/12 + 11/12 = 22/12", explanation })).toContain("simplest form");
+    expect(solutionProblem({ equation: "7/10 + 7/10 = 7/5", explanation })).toContain("mixed number");
+    expect(solutionProblem({ equation: "7/10 + 7/10 = 14/10 = 1 4/10 = 1 2/5", explanation })).toBeNull();
     expect(solutionProblem({ equation: "11/12 + 11/12 = 1 5/6", explanation: "11/12 + 11/12 = 1 5/6" })).toContain("states the method");
   });
 
   it("requires Solutions on the opener, first mixed forms, and first story only", () => {
     const source = sheet("5-2", 21);
-    const exercise = (side: "front" | "back", face: Face): BookItem => ({ ...item("", 1), side, face });
+    const exercise = (side: "front" | "back", face: Face): BookItem => ({ ...item("", 1, face.kind === "story" ? "story" : "frac.add"), side, face });
     const story: Face = { kind: "story", tokens: [wordToken("Groups.")], blank: "answer" };
     const entry = (id: string, front: Face, back: Face): PlannedSheet => ({
       sheet: { ...source, id }, attempt: 1, levelName: "5", qr: { front: "front", back: "back" },
       items: [exercise("front", front), exercise("back", back)],
     });
     const requirements = requiredSolutions([
-      entry("one", expressionFace("1/7 + 2/7"), expressionFace("1 2/7 + 2 1/7")),
-      entry("two", expressionFace("2 + 1 2/7"), story),
-      entry("three", expressionFace("3 + 4 2/7"), story),
+      entry("one", expressionFace("1/7 + 2/7"), expressionFace("1 2/7 + 1/7")),
+      entry("two", expressionFace("2 + 1 2/7"), expressionFace("1 2/7 + 2 1/7")),
+      entry("three", expressionFace("5/7 + 6/7"), expressionFace("1/3 + 1/6")),
+      entry("four", story, story),
     ]);
     expect([...requirements.values()].map(({ reasons }) => reasons[0])).toEqual([
-      "the topic opener", "the first practice with mixed numbers",
-      "the first practice with a whole number with a mixed number", "the first story page of the topic",
+      "the topic opener", "the first practice with adding a mixed number and a fraction",
+      "the first practice with adding a whole number and a mixed number", "the first practice with adding two mixed numbers",
+      "the first practice with carrying a fraction sum into the whole number",
+      "the first practice with rewriting a fraction and then adding", "the first practice with word problems",
     ]);
-    expect(solutionCoverageProblems(requirements, [])).toHaveLength(4);
+    expect(solutionCoverageProblems(requirements, [])).toHaveLength(7);
     const pages = [...requirements.values()].map((required, i): PageModel => ({
       id: required.sheetId + required.side, sheetId: required.sheetId, side: required.side, attempt: required.attempt,
       page: 21 + i, levelName: "5", topicCode: "5-2", topicTitle: "Adding fractions",
       instruction: "Add.", template: "", qr: "", size: PAPER, captures: [],
+      workedSolutionForms: required.forms.map(form => form.id),
       regions: [{ id: "example", role: "example", item: null, part: null, rect: { x: 0, y: 0, w: 100, h: 50 }, ink: [
         { kind: "text", role: PRINTED_ROLES.exampleCaption, text: "Solution", align: "left", rect: { x: 0, y: 0, w: 100, h: 10 } },
         ...(required.story ? [{ kind: "flow" as const, role: PRINTED_ROLES.exampleStep, tokens: [wordToken("Groups.")], rect: { x: 0, y: 10, w: 100, h: 10 } }] : []),
       ] }],
     }));
     expect(solutionCoverageProblems(requirements, pages)).toEqual([]);
+    const wrongForm = pages.map((page, index) => index === 1 ? { ...page, workedSolutionForms: ["add-fractions"] } : page);
+    expect(solutionCoverageProblems(requirements, wrongForm)).toEqual([
+      "Page 22 needs a Solution worked in the form for adding a mixed number and a fraction.",
+    ]);
+    const noStory = pages.map((page, index) => index === 6 ? { ...page, regions: [] } : page);
+    expect(solutionCoverageProblems(requirements, noStory)).toEqual([expect.stringContaining("first story page")]);
   });
 
   it("demands larger denominators when the source advances to later mixed-number practice", () => {
@@ -264,20 +276,26 @@ describe("workbook content rules", () => {
     expect(contentProblems(sheet("5-8", 155), items, new Set())).toEqual([expect.stringContaining("source difficulty")]);
   });
 
-  const regionalBook = (topic: string, example: string) => {
+  const regionalBook = (topic: string, example: string, laterExample?: string) => {
     const name = topic.split("-")[0];
     const row = (id: string, denominator: number) => ({
       id, shape: "frac.add", items: 1, limits: { left: "fraction", right: "fraction",
         bottom: { min: denominator, max: denominator }, common: { min: denominator, max: denominator },
-        whole: { min: 1, max: 1 }, relation: "equal", regroup: "any", reduction: "any", pairs: "any" },
+        whole: { min: 1, max: 1 }, relation: "equal", regroup: "below", reduction: "any", pairs: "any" },
     });
     const front = { instruction: "Calculate.", template: "example-book-fractions-1x8", rowOrder: "authored",
-      rows: [row("review-practice", 2)], authoredExample: { equation: example, explanation: "Use a common denominator. Then combine the top numbers." } };
-    const back = { instruction: "Calculate.", template: "book-guided-fractions", rowOrder: "authored", rows: [row("review-recall", 3)] };
+      rows: [row("review-practice", 3)], authoredExample: { equation: example, explanation: "Use a common denominator. Then combine the top numbers." } };
+    const back = { instruction: "Calculate.", template: "book-guided-fractions", rowOrder: "authored", rows: [row("review-recall", 5)] };
+    const sheets = [{ id: "one", firstPage: 81, front, back }];
+    if (laterExample) sheets.push({ id: "two", firstPage: 83,
+      front: { ...front, rows: [row("review-later-practice", 4)],
+        authoredExample: { ...front.authoredExample, equation: laterExample } },
+      back: { ...back, rows: [row("review-later-recall", 7)] } });
     const snapshot = { format: 1, id: "fraction-book", level: { id: "fraction-level", name },
-      topics: [{ id: "fraction-topic", code: topic, title: "Fraction arithmetic", sheets: ["one"] }],
-      sheets: [{ id: "one", firstPage: 81, front, back }] };
-    const book = { bookId: "book", childId: "sample", sheets: [{ sheetId: "one", attempt: 1, qr: { front: "a", back: "b" } }] };
+      topics: [{ id: "fraction-topic", code: topic, title: "Fraction arithmetic", sheets: sheets.map(sheet => sheet.id) }], sheets };
+    const book = { bookId: "book", childId: "sample", sheets: sheets.map(({ id }) => ({
+      sheetId: id, attempt: 1, qr: { front: id + "-front", back: id + "-back" },
+    })) };
     return { snapshot, book };
   };
 
@@ -291,8 +309,8 @@ describe("workbook content rules", () => {
   });
 
   it("refuses a Solution using the same operands as practice even when the operation changes", () => {
-    expect(planBook(regionalBook("7-1", "1/2 - 1/5 = 3/10")).ok).toBe(true);
-    expect(planBook(regionalBook("7-1", "1/2 - 1/2 = 0"))).toMatchObject({
+    expect(planBook(regionalBook("7-1", "1/2 + 1/4 = 3/4", "1/2 - 1/5 = 3/10")).ok).toBe(true);
+    expect(planBook(regionalBook("7-1", "1/2 + 1/4 = 3/4", "1/4 - 1/4 = 0"))).toMatchObject({
       ok: false, problems: [expect.stringContaining("Solution uses the same operands as a question on the page")],
     });
   });

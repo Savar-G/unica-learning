@@ -1,4 +1,3 @@
-import type { SolutionFormHook } from "../bank/snapshot";
 import { faceTokenText, type Face } from "../contract";
 
 export interface SolutionQuestion { shape: string; face: Face }
@@ -43,7 +42,7 @@ function fractionForms(question: SolutionQuestion): SolutionForm[] {
   const forms: SolutionForm[] = [];
   const mixedCount = numbers.filter(number => mixed.test(number)).length;
   if (fractions.length === 1) {
-    forms.push(form(operation + "-whole-and-fraction", add ? "adding a whole number and a fraction" :
+    forms.push(form(operation + "-whole-and-fraction", add ? mixedCount === 1 ? "adding a whole number and a mixed number" : "adding a whole number and a fraction" :
       "subtracting with a whole number and a fraction", mixedCount === 1));
   } else if (mixedCount === 1) {
     forms.push(form(operation + "-mixed-and-fraction", add ? "adding a mixed number and a fraction" : "subtracting with a mixed number and a fraction"));
@@ -64,10 +63,13 @@ function fractionForms(question: SolutionQuestion): SolutionForm[] {
 }
 
 /** New registered bank hooks add level-specific forms without removing the shared forms. */
-const additionalForms: Readonly<Record<SolutionFormHook, FormHook>> = {
+const additionalForms = {
   // Existing banks may still request this hook. Mixed-number forms are now required for every book.
-  "mixed-number-operands": () => [],
-};
+  "mixed-number-operands": (_question: SolutionQuestion): readonly SolutionForm[] => [],
+} satisfies Readonly<Record<string, FormHook>>;
+
+export type SolutionFormHook = keyof typeof additionalForms;
+export const SOLUTION_FORM_HOOKS = Object.keys(additionalForms) as SolutionFormHook[];
 
 export function formsForQuestion(question: SolutionQuestion, hooks: readonly SolutionFormHook[] = []): readonly SolutionForm[] {
   const { face, shape } = question;
@@ -77,7 +79,7 @@ export function formsForQuestion(question: SolutionQuestion, hooks: readonly Sol
     const count = face.tokens.filter(token => "blank" in token).length || mathText(face).split("=").length - 1;
     if (count > 0) computed.push(form("rewrite-" + count, count === 1 ? "rewriting one fraction" : "rewriting " + (count === 2 ? "two" : "three") + " fractions together"));
   }
-  const mapped = computed.length ? computed : [shapeForms.get(shape) ?? form(shape, shape)];
+  const mapped = computed.length ? computed : [shapeForms.get(shape) ?? form(shape, shape.replace(/[.-]/g, " "))];
   return [...mapped, ...hooks.flatMap(hook => additionalForms[hook](question))];
 }
 
@@ -86,6 +88,7 @@ export function formMethod(formId: string): string | undefined {
   if (formId === "add-mixed-and-fraction") return "Keep the whole number. Add the top numbers.";
   if (formId === "add-mixed-numbers") return "Add the whole numbers. Then add the top numbers.";
   if (formId === "rewrite-then-add") return "Make the bottom numbers the same. Then add the top numbers.";
-  if (formId === "division-check") return "Multiply the divisor by the quotient. Then add the remainder.";
+  if (formId === "inline-division") return "Divide into equal groups.";
+  if (formId === "division-check") return "Multiply the quotient and divisor. Add the remainder.";
   return undefined;
 }

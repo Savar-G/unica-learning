@@ -10,17 +10,23 @@ export function statesSolutionMethod(text: string): boolean {
   return action.test(text) && detail.test(text);
 }
 
-export function solutionResultProblem(final: string, shape?: string): string | null {
+export function solutionResultProblem(final: string, shape?: string, sum = false): string | null {
   // An equivalent-fraction or improper-fraction question asks for its named form.
   if (shape?.startsWith("frac.rewrite") || shape === "frac.to-improper") return null;
-  const fraction = /(?:^| )(\d+)[/⁄](\d+)$/.exec(final.trim());
-  return fraction && (Number(fraction[2]) === 1 || gcd(Number(fraction[1]), Number(fraction[2])) > 1)
-    ? "does not end in simplest form" : null;
+  const fraction = /^(?:([-−]?\d+) )?([-−]?\d+)[/⁄](\d+)(?: [A-Za-z][A-Za-z .-]*)?$/.exec(final.trim());
+  if (!fraction) return null;
+  const [, whole, numerator, denominator] = fraction;
+  const top = Number(numerator.replace("−", "-")), bottom = Number(denominator);
+  if (bottom <= 1 || gcd(Math.abs(top), bottom) > 1 || (whole !== undefined && (top <= 0 || top >= bottom))) {
+    return "does not end in simplest form";
+  }
+  return sum && whole === undefined && top > bottom ? "must write a sum above one as a mixed number" : null;
 }
 
 export function solutionProblem({ equation, explanation }: AuthoredExample, shape?: string): string | null {
   if (!statesSolutionMethod(explanation)) return "needs a caption that states the method";
-  return solutionResultProblem(equation.split("=").at(-1) ?? "", shape);
+  const [prompt, ...steps] = equation.split("=");
+  return solutionResultProblem(steps.at(-1) ?? "", shape, prompt.includes("+"));
 }
 
 /** Validate the wording that the page actually presents, including projected compact openers. */
