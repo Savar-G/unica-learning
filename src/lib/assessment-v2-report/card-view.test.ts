@@ -132,6 +132,43 @@ describe("at-grade report view", () => {
     expect(view.next.plan).toBeNull();
   });
 
+  // Decision 2026-12-12: a Level 8 Clear whose Start Plan joins the waitlist reads like any other report.
+  it("gives a Level 8 Clear on the waitlist a Grade 9 goal and the usual next step", () => {
+    // The loader gives the waitlist no checkout link: the waitlist card's button joins it in one click.
+    const input = { ...testData(), startPlanHref: null };
+    input.planning.enrolment = "none";
+    input.attempt = {
+      ...input.attempt, liveLevels: { lower: 3, upper: 8 }, higherLevelsComing: true,
+      levels: [...input.attempt.levels, { levelId: "eight", levelName: "8" }],
+      result: { ...input.attempt.result, status: "clear", workingLevel: null, start: null, gapTopics: [],
+        levels: [{ levelId: "eight", passed: true, by: "probe" }] },
+    };
+    const view = reportCardView({ ...input, clearWaitlist: true });
+    if (!view) throw new Error("Expected the report card");
+    expect(view.state).toMatchObject({ status: "clear", clearWaitlist: true });
+    expect(view.placement).toMatchObject({
+      label: "Math placement", level: "Passed Level 8.", goalLabel: "Goal", goal: "Grade 9", timing: "At their own pace",
+      clearLine: "Sam passed the highest level checked in this test. Higher levels are coming soon.",
+    });
+    expect(view.next).toMatchObject({
+      heading: "Ready to start Sam's learning program?", startLabel: "Start Sam's Plan", plan: null, clearCall: null,
+      call: { ask: "Want to go over the results or ask about the program?", label: "Book a free call with our founders.", href: input.callHref },
+    });
+    expect(view.reach).toBeNull();
+    expect(view.included?.items).toHaveLength(4);
+    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
+    expect(html).toContain('data-goal="true"');
+    expect(html).toContain(">Grade\u00a09</p>");
+    expect(html).not.toMatch(/What’s next|What&#x27;s next|Join the workbook waitlist|Level 9 workbooks/);
+    // Quebec names the goal in secondary years, as its other reports do.
+    expect(reportCardView({ ...input, clearWaitlist: true, subdivision: "QC" })?.placement.goal).toBe("Secondary 3");
+    // Without the waitlist, the same Clear keeps its call-only step and no goal.
+    const callOnly = reportCardView(input);
+    expect(callOnly?.placement.goal).toBeNull();
+    expect(callOnly?.next).toMatchObject({ startLabel: null, call: null, clearCall: { label: "Book a call" } });
+    expect(callOnly?.state.clearWaitlist).toBeUndefined();
+  });
+
   it("reports missing top-pass text through the supplied monitor", () => {
     const input = testData();
     input.attempt.result = { ...input.attempt.result, status: "clear", workingLevel: null, start: null };

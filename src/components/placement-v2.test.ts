@@ -1600,6 +1600,13 @@ describe("resuming", () => {
     expect(prompt()).toBe("Question 6");
   });
 
+  // UNI-411: a test started from Account belongs to a saved child. The page has the child's saved name, so it never asks.
+  it("never asks for the child's name on a signed-in parent's own attempt, and goes straight to the question", async () => {
+    await resume({ kind: "test", attemptId: ID, token: null, view: asking(6), childName: "Alex" });
+    expect(host.querySelector("#pv2-child-name")).toBeNull();
+    expect(prompt()).toBe("Question 6");
+  });
+
   it("asks the first name again on another device, keeps it there, then shows the question", async () => {
     await resume({ kind: "test", attemptId: ID, token: TOKEN, view: asking(6) });
     expect(prompt()).toBeUndefined();
@@ -2227,6 +2234,14 @@ describe("the parent after the test (UNI-345)", () => {
     expect(card.querySelector("h2")?.textContent).toBe("Asha's placement report is ready.");
     expect(card.querySelector("a")?.getAttribute("href")).toBe(`/account/report/${ID}`);
     expect(calls).toHaveLength(0);
+  });
+
+  // UNI-411: the report reads the saved child, so the End screen uses that name, even over one typed on this device before.
+  it("names the saved child on a signed-in parent's own finished attempt, not a name typed on this device", async () => {
+    localStorage.setItem(localChildNameKey(ID), "Ced");
+    await resume({ kind: "end", attemptId: ID, token: null, finished: FINISHED, childName: "Alex" });
+    expect(host.querySelector(".pv2-end-title")?.textContent).toBe("Great job, Alex. You did it!");
+    expect(host.querySelector('[data-part="parent-report"] h2')?.textContent).toBe("Alex's placement report is ready.");
   });
 });
 

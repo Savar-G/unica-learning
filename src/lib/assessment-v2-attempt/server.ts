@@ -147,6 +147,24 @@ export async function claimV2Session(): Promise<ClaimSession> {
   return { parentId: user.id, emailVerified: !!user.email && !!user.email_confirmed_at, email: user.email, restricted: !!team.data };
 }
 
+type AdminDb = NonNullable<ReturnType<typeof adminClient>>;
+
+/**
+ * The saved child's first name on a signed-in parent's own attempt (UNI-411), read only when the attempt is the parent's;
+ * null when it is not, or on any error, so the resume page falls back to asking this device.
+ */
+export async function ownedAttemptChildName(parentId: string, attemptId: string, db: AdminDb | null = adminClient()): Promise<string | null> {
+  if (!db) return null;
+  try {
+    const { data: attempt, error } = await db.from("assessment_v2_attempts").select("child_id").eq("id", attemptId).eq("parent_id", parentId).maybeSingle();
+    if (error || typeof attempt?.child_id !== "string") return null;
+    const { data: child, error: childError } = await db.from("children").select("first_name").eq("id", attempt.child_id).eq("parent_id", parentId).maybeSingle();
+    return !childError && typeof child?.first_name === "string" && child.first_name.trim() ? child.first_name.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function reportAccount(): Promise<ReportAccount | null> {
   try {
     const { data: { user } } = await (await sessionClient()).auth.getUser();

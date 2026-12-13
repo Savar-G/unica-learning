@@ -261,6 +261,27 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     expect((await store.readAttempt(started.attemptId))!.answers).toHaveLength(1);
   });
 
+  // UNI-411: a test started from Account is the saved child's, so the resume page carries that child's name and the test
+  // never asks for it. Only the owner's session reads it; a resume link (token) or another session gets no name.
+  it("gives the owner's resume page the saved child's name, and no one else", async () => {
+    const childId = family.addChild(parent, 5);
+    const gateFor = (who: string | null) => async () => ({ open: true, parentId: who });
+    const started = await start(childId);
+    if (!started.ok || started.status !== "in_progress") throw new Error("not started");
+    const asked: [string, string][] = [];
+    const childName = async (parentId: string, attemptId: string) => {
+      asked.push([parentId, attemptId]);
+      return parentId === parent ? "Alex" : null;
+    };
+    const address = new URLSearchParams({ attempt: started.attemptId });
+    expect(await resumePageState(address, gateFor(parent), deps, childName)).toMatchObject({ kind: "test", token: null, childName: "Alex" });
+    expect(asked).toEqual([[parent, started.attemptId]]);
+    expect(await resumePageState(address, gateFor(randomUUID()), deps, childName)).toEqual({ kind: "tab", attemptId: started.attemptId });
+    // A name lookup that fails or finds nothing leaves the page as before: this device asks for the name.
+    expect(await resumePageState(address, gateFor(parent), deps, async () => null)).not.toHaveProperty("childName");
+    expect(await resumePageState(address, gateFor(parent), deps, async () => { throw new Error("down"); })).not.toHaveProperty("childName");
+  });
+
   it("resumes the open attempt inside its 24-hour window instead of starting another", async () => {
     const childId = family.addChild(parent, 4);
     family.addWorkbook(parent, childId, "v2");
