@@ -15,11 +15,11 @@ interface Limits { prompts: string[] }
 
 const label = String.raw`([a-z]+(?: [a-z]+){0,2})`;
 const number = String.raw`([1-9]\d{0,2})`;
-const mixtures = new RegExp(String.raw`^One bag of ${number} ${label} and ${number} of the ${label} weighs ${number} grams\. Another bag containing ${number} of the \2 and ${number} \4 weighs ${number} grams\. How much does one of each weigh\?$`);
+const mixtures = new RegExp(String.raw`^${number} ${label} and ${number} of the ${label} weigh ${number} g\. ${number} of the \2 and ${number} \4 weigh ${number} g\. Find each item\x27s weight\.$`);
 const differences = new RegExp(String.raw`^There are ${number} ${label} and ${label} altogether\. There are ${number} more \2 than \3\. How many are there of each kind\?$`);
 const containers = new RegExp(String.raw`^A ${label} and its ${label} weigh ${number} grams\. After one (half|third|quarter) of the \2 is used, the \1 and the rest weigh ${number} grams\. Find the weights of the \1 and all the \2 before any was used\.$`);
 const percentages = new RegExp(String.raw`^A club has ${number} ${label} and ${label}\. It donates ${number}% of the \2 and ${number}% of the \3, for ${number} items\. How many of each kind did it have before the donation\?$`);
-const changes = new RegExp(String.raw`^A stall sold ${number} ${label} and ${label} last year\. This year its sales of \2 rose by ${number}% and sales of \3 fell by ${number}%\. This year it sold ${number} items\. How many of each kind did it sell last year\?$`);
+const changes = new RegExp(String.raw`^A stall sold ${number} ${label} and ${label} last year\. Sales of \2 rose ${number}% and sales of \3 fell ${number}%\. It sold ${number} this year\. Find last year\x27s counts\.$`);
 const denominatorOf = { half: 2, third: 3, quarter: 4 } as const;
 
 function parse(prompt: string): Story | null {

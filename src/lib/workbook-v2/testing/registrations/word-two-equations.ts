@@ -6,7 +6,7 @@ import type { ShapeRegistration } from "../shape-registration";
 
 const cases = [
   {
-    prompt: "One bag of 2 wooden counters and 1 of the plastic counters weighs 15 grams. Another bag containing 1 of the wooden counters and 3 plastic counters weighs 30 grams. How much does one of each weigh?",
+    prompt: "2 wooden counters and 1 of the plastic counters weigh 15 g. 1 of the wooden counters and 3 plastic counters weigh 30 g. Find each item's weight.",
     names: ["Wooden counters (g)", "Plastic counters (g)"], units: ["g", "g"], values: ["3", "9"],
     equations: ["2x + y = 15", "x + 3y = 30"],
   },
@@ -26,7 +26,7 @@ const cases = [
     equations: ["x + y = 60", "25% of x + 50% of y = 25"],
   },
   {
-    prompt: "A stall sold 80 comics and puzzle books last year. This year its sales of comics rose by 10% and sales of puzzle books fell by 40%. This year it sold 63 items. How many of each kind did it sell last year?",
+    prompt: "A stall sold 80 comics and puzzle books last year. Sales of comics rose 10% and sales of puzzle books fell 40%. It sold 63 this year. Find last year's counts.",
     names: ["Comics", "Puzzle books"], units: ["comics", "puzzle books"], values: ["30", "50"],
     equations: ["x + y = 80", "110% of x + 60% of y = 63"],
   },
