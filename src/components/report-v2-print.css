@@ -53,7 +53,8 @@
   .support-root:has(.report-v2-card) > :not(main),
   .support-page:has(> .report-v2-card) > :is(.rpt-back, .rpt-ready, .report-v2-dashboard-nav),
   .report-v2-card :is(.report-v2-print-menu, .report-v2-mobile-print, .report-v2-connector, .report-v2-header h1 svg, .report-v2-action, .report-v2-screen-call,
-    .report-v2-screen-topics, .report-v2-fact-examples, .report-v2-included-visual, summary, button, dialog) { display: none !important; }
+    .report-v2-screen-topics, .report-v2-fact-examples, .report-v2-included-visual, button, dialog),
+  .report-v2-card summary:not(.report-v2-catch-up-book > summary) { display: none !important; }
 
   .support-root .support-page:has(> .report-v2-card) { width: 100%; margin: 0; padding: 0; }
   .report-v2-card {
@@ -91,7 +92,7 @@
   .report-v2-questions > li { padding: .03in .06in; margin-block-end: .04in; border: 1px solid #ccc; background: white; }
   .report-v2-card details[data-report-print-expand]::details-content { content-visibility: visible; }
   .report-v2-card .report-v2-catch-up-book > summary {
-    display: block !important;
+    display: block;
     min-height: 0;
     padding-block: .05in;
     text-decoration: none;
