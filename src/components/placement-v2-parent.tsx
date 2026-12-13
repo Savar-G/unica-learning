@@ -3,7 +3,7 @@
 // The parent verifies their email, supplies any missing details and opens the report after the claim succeeds.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { GOAL_QUESTIONS, type ChildGoals } from "@/lib/child-goals";
 import { COUNTRY_LABELS, REGION_SUBDIVISIONS } from "@/lib/assessment-v2-attempt/regions";
 import { reportPathOf, reportReadyPath, REQUEST_LIMIT_MS, saveReport, type AttemptRef, type ClaimFields, type ReportAccount, type ReportChildSelection } from "@/lib/assessment-v2-attempt/test-client";
@@ -16,9 +16,11 @@ import { EmailCodeForm } from "@/components/email-code-form";
 import { MAX_CHILDREN } from "@/lib/account";
 import { gradeLabel } from "@/lib/assessment/grades";
 import { browserClient } from "@/lib/supabase-browser";
+import { normalizePhone } from "@/lib/phone-number";
 
 export const CLAIM_FAILED = "We could not save the report. Try again.";
 const ACCOUNT_READ_FAILED = "We could not check your account. Try again.";
+const PHONE_INVALID = "Enter a valid Canadian or US phone number.";
 const FIRST_NAME_MAX = 40;
 type ClaimStep =
   | { kind: "choose-child"; account: ReportAccount; children: ClaimChildChoice[]; selected: string; full?: boolean }
@@ -83,6 +85,9 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   const [claimFields, setClaimFields] = useState<ClaimFields | null>(null);
   const [claimStep, setClaimStep] = useState<ClaimStep | null>(null);
   const [parentName, setParentName] = useState("");
+  const [typedPhone, setTypedPhone] = useState("");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const phoneInput = useRef<HTMLInputElement>(null);
   const [verified, setVerified] = useState<VerifiedAccount | null>(null);
   const [emailAccount, setEmailAccount] = useState(account);
 
@@ -90,6 +95,10 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   const childName = kept ?? typedName.trim();
   const current = verified?.account ?? emailAccount;
   const nameReady = !verified?.needsName || parentName.trim().length >= 2;
+  /** The number in its saved form, or null while the field is empty or not a Canadian or US number. */
+  const phoneNumber = normalizePhone(typedPhone);
+  // Once the account is verified the card stays for what is still missing, so the number field takes the focus as it switches to this ref.
+  const focusPhone = useCallback((node: HTMLInputElement | null) => { phoneInput.current = node; node?.focus({ preventScroll: true }); }, []);
   if (!attempt || name === undefined) return <EndScreen name={kept} />;
   if (!attempt.token) return <EndScreen name={kept}><OwnerCard attemptId={attempt.attemptId} name={kept} /></EndScreen>;
   /** The parent gave an email here (UNI-332): once per test, never the address. */
@@ -152,11 +161,11 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   };
 
   const continueWithAccount = (confirmed: VerifiedAccount) => {
-    if (!childName || (confirmed.needsName && parentName.trim().length < 2)) return;
+    if (!childName || !phoneNumber || (confirmed.needsName && parentName.trim().length < 2)) return;
     if (claimFields) {
       const options = confirmed.needsName ? { parentName: parentName.trim() } : {};
       setStep(CLAIM_STEP);
-      void claim({ ...claimFields, firstName: childName }, confirmed.account, options);
+      void claim({ ...claimFields, firstName: childName, phone: phoneNumber }, confirmed.account, options);
     } else setStep(1);
   };
 
@@ -190,7 +199,8 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
       inFlight.current = false;
       setSaving(false);
     }
-    if (checked && !checked.needsName) continueWithAccount(checked);
+    // A parent who just verified a code has not given a number yet, so the card stays until they do.
+    if (checked && !checked.needsName && phoneNumber) continueWithAccount(checked);
   };
 
   if (step === CLAIM_STEP && claimFields) {
@@ -236,9 +246,14 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
           )}
           {error && <p className="pv2-error" role="alert">{error}</p>}
           {current ? (
-            <form className="pv2-parent-form" onSubmit={(e) => {
+            <form className="pv2-parent-form" noValidate onSubmit={(e) => {
               e.preventDefault();
               if (!childName || !nameReady || inFlight.current) return;
+              if (!phoneNumber) {
+                setPhoneError(PHONE_INVALID);
+                phoneInput.current?.focus();
+                return;
+              }
               if (verified) continueWithAccount(verified);
               else {
                 if (account === current) emailEntered("account");
@@ -250,10 +265,18 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
                 <input id={`${id}-email`} className="pv2-input" type="email" value={current.email} readOnly aria-describedby={`${id}-account`} />
                 <p id={`${id}-account`} className="pv2-account-note">We send a copy of the report to this email.</p>
               </div>
+              <div className="pv2-field">
+                <label className="pv2-label" htmlFor={`${id}-phone`}>Phone number</label>
+                <input id={`${id}-phone`} className="pv2-input" ref={verified ? focusPhone : phoneInput} type="tel" inputMode="tel" autoComplete="tel" required
+                  value={typedPhone} aria-invalid={phoneError ? true : undefined} aria-describedby={`${id}-phone-hint${phoneError ? ` ${id}-phone-error` : ""}`}
+                  onChange={(e) => { setTypedPhone(e.target.value); setPhoneError(null); }} />
+                {phoneError && <p id={`${id}-phone-error`} className="pv2-error" role="alert">{phoneError}</p>}
+                <p id={`${id}-phone-hint`} className="pv2-account-note">For updates about {childName ? possessive(childName) : "your child's"} workbooks.</p>
+              </div>
               {verified?.needsName && (
                 <div className="pv2-field">
                   <label className="pv2-label" htmlFor={`${id}-parent`}>Parent name</label>
-                  <input id={`${id}-parent`} className="pv2-input" ref={focusOnShow} autoComplete="name" required value={parentName} maxLength={120} onChange={(e) => setParentName(e.target.value)} />
+                  <input id={`${id}-parent`} className="pv2-input" autoComplete="name" required value={parentName} maxLength={120} onChange={(e) => setParentName(e.target.value)} />
                 </div>
               )}
               <button type="submit" className="pv2-btn pv2-btn-full" disabled={!childName || !nameReady || saving}>
@@ -301,7 +324,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   const [question] = GOAL_QUESTIONS;
   const pick = (goal: ChildGoals["goal"]) => {
     if (inFlight.current || !verified) return;
-    const fields = { firstName: childName, region: { country, subdivision }, goals: { goal } };
+    const fields = { firstName: childName, region: { country, subdivision }, goals: { goal }, phone: phoneNumber ?? undefined };
     setClaimFields(fields);
     setStep(CLAIM_STEP);
     void claim(fields, verified.account, verified.needsName ? { parentName: parentName.trim() } : {});
