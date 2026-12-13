@@ -1,7 +1,7 @@
 import { isWorkingMath, WORKING_MIXED } from "../contract";
 // The second computation of every answer starts from what a child reads: the drawn rows of the question, taken from the
 // rectangles of the page model. A shape that picks, shows or answers a question wrong thus disagrees with itself.
-import { answerLine, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { answerLine, isWorkedLinearEquation, isWorkedPolynomial, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { FRACTION_GLYPH_ROLE } from "../layout/stacked-fraction-geometry";
 import { guidedDenominatorsAlign, readStackedFractionLine } from "./stacked-fraction-read";
@@ -71,7 +71,7 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
     const [flow, ...captions] = ink;
     const leftToRight = [...blanks].sort((a, b) => a.x - b.x);
     const labels = [...captions].sort((a, b) => a.rect.x - b.rect.x);
-    if (flow?.kind !== "flow" || labels.length !== 2 || leftToRight.length !== 2) return [];
+    if (flow?.kind !== "flow" || labels.length !== face.rows.length || leftToRight.length !== face.rows.length) return [];
     return [flow.tokens.map(tokenText).join(" "), ...labels.flatMap((label, i) =>
       label.kind === "text" && Math.abs(leftToRight[i].x - label.rect.x) <= EPSILON &&
       bottom(label.rect) < leftToRight[i].y ? [label.text + BLANK] : [])];
@@ -87,13 +87,13 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
   }
   if (template === GUIDED_FRACTION_TEMPLATE && !guidedDenominatorsAlign(ink, blanks)) return [];
   const rows = printedRows(ink, blanks, rowSeparator(face));
-  if (template === WORKED_LINEAR_EQUATIONS && rows.length === 2 && rows[1] === `x=${BLANK}`) {
+  if (template && isWorkedLinearEquation(template) && rows.length === 2 && rows[1] === `x=${BLANK}`) {
     return [`${rows[0]}, ${rows[1]}`];
   }
   if (template && (isWorkingMath(template) || template === WORKING_MIXED) && rows.length === 2 && rows[1] === "=□") {
     return [printedRows(ink, blanks, " ")[0] + rows[1]];
   }
-  if (template === WORKED_POLYNOMIALS && rows.length === 2 && rows[1] === `=${BLANK}`) return [rows.join("")];
+  if ((!template || isWorkedPolynomial(template)) && face.kind === "equation" && rows.length === 2 && rows[1] === `=${BLANK}`) return [rows.join("")];
   return rows;
 }
 

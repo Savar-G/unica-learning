@@ -4,7 +4,7 @@ import { isDivisionContinuation, isDivisionReviewTemplate } from "../layout/divi
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { isRationalStoryTemplate, rationalStoryAnswerWidth } from "../layout/rational-story-place";
 import { COMPACT_STORY_WORK, FRACTION_STORY_BOX, isFractionStoryTemplate } from "../layout/story-place";
-import { WORKING_MIXED, DIVISION_REVIEW, EXAMPLE_WORKING_STORIES, PRINT_RULES, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
+import { WORKING_MIXED, DIVISION_REVIEW, EXAMPLE_WORKING_STORIES, PRINT_RULES, isWorkedLinearEquation, isWorkedPolynomial, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
 import { tokenRole } from "../type-roles";
 import { FRACTION_BOX, NUMERATOR_BOX } from "../layout/stacked-fraction-geometry";
 import { fractionReach, resultReach } from "../layout/stacked-fraction-line";
@@ -125,7 +125,8 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
     areas.push(answer);
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
     const guidedNumerator = guided && isNumerator(part);
-    const leftClear = compactLine || page.template === WORKED_LINEAR_EQUATIONS || page.template === WORKED_POLYNOMIALS || page.template === FULL_WIDTH_WIDE_ANSWER || isSystemTemplate(page.template) || part.name === finalBlank ? WORKSHEET_MATH_GAP : pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
+    const workedEquation = item.face.kind === "equation" && (isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template));
+    const leftClear = compactLine || workedEquation || page.template === FULL_WIDTH_WIDE_ANSWER || isSystemTemplate(page.template) || part.name === finalBlank ? WORKSHEET_MATH_GAP : pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
     const rightClear = guidedNumerator ? NUMERATOR_RIGHT_REACH : pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? wideStory ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
     const topClear = mixedDivision ? MIXED_DIVISION_REACH.top : item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
     const compactStory = item.face.kind === "story" && (page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES);
@@ -210,12 +211,13 @@ export function checkAnswerRails(page: PageModel, onPage: readonly BookItem[], t
     return;
   }
   const mixedReview = isMixedReview(page.template);
-  if (isBookMathLine(page.template) || mixedReview || page.template === WORKED_LINEAR_EQUATIONS || page.template === WORKED_POLYNOMIALS) {
+  if (isBookMathLine(page.template) || mixedReview || isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template)) {
+    const equations = isWorkedPolynomial(page.template) ? new Set(onPage.filter(({ face }) => face.kind === "equation").map(({ id }) => id)) : null;
     const compactItems = page.template === MIXED_REWRITE_TEMPLATE
       ? new Set(onPage.filter(({ number }) => number <= MIXED_REWRITE_ROWS[0].count).map(({ id }) => id)) : null;
     const rails = new Map<number, number>();
     for (const slot of page.regions.filter(r => r.role === "slot")) {
-      const answer = answers.find(r => r.item === slot.item && (mixedReview ? r.part === "answer" : !compactItems || compactItems.has(r.item ?? "")));
+      const answer = answers.find(r => r.item === slot.item && (mixedReview ? r.part === "answer" : (!equations || equations.has(r.item ?? "")) && (!compactItems || compactItems.has(r.item ?? ""))));
       if (!answer) continue;
       const rail = rails.get(slot.rect.x);
       if (rail !== undefined && !near(rail, answer.rect.x)) tell("a worksheet equation column has more than one answer left edge");

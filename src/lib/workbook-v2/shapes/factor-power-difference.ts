@@ -120,7 +120,10 @@ export const factorPowerDifference: Shape<Limits, Question> = {
   version: 1,
   answerKind: "simplified-expression",
   readLimits(raw) {
-    if (!isRecord(raw) || Object.keys(raw).length !== 1 || !Array.isArray(raw.expressions) ||
+    if (!isRecord(raw)) return { ok: false, problem: "the limits must be an object" };
+    const unknown = Object.keys(raw).find(field => field !== "expressions");
+    if (unknown !== undefined) return { ok: false, problem: `unknown limit "${unknown}"` };
+    if (!Array.isArray(raw.expressions) ||
         raw.expressions.length < 1 || raw.expressions.length > 100) {
       return { ok: false, problem: "expressions must list 1 to 100 differences of powers" };
     }
@@ -128,7 +131,7 @@ export const factorPowerDifference: Shape<Limits, Question> = {
     for (const expression of raw.expressions) {
       if (typeof expression !== "string" || !readForm(expression) || expressions.has(expression) ||
           !validExpression(answer({ expression }).parts[0].value)) {
-        return { ok: false, problem: "use distinct differences whose first factor splits into two linear factors" };
+        return { ok: false, problem: "expressions: use distinct differences whose first factor splits into two linear factors" };
       }
       expressions.add(expression);
     }

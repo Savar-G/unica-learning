@@ -1,8 +1,9 @@
-import { CONTENT_WIDTH, PRINT_RULES, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS, faceTokenText, type Ink, type BookItem, type Side } from "../contract";
+import { CONTENT_WIDTH, PRINT_RULES, WORKED_LINEAR_EQUATIONS, isWorkedPolynomial, isExampleTemplate, faceTokenText, type Ink, type BookItem, type Side } from "../contract";
 import { PRINTED_ROLES } from "../type-roles";
 import { rect } from "../page-geometry";
 import { expressionHolds, fullWidthMathPlaces } from "./expression-places";
 import { frame } from "./page-frame";
+import { exampleBox } from "./variants";
 import type { PageTemplate, TokenPlace } from "./template-types";
 import { WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathText, worksheetMathWidth } from "./worksheet-math-ink";
 
@@ -19,19 +20,22 @@ const ANSWER_LABEL_SUFFIX = ", x";
 // Admission uses a loose character budget. The place checks the complete prompt in points.
 const PROMPT_CHARACTERS = Math.ceil(CONTENT_WIDTH / worksheetMathWidth("0")) + ANSWER_LABEL_SUFFIX.length;
 
-type WorkedTemplateId = typeof WORKED_LINEAR_EQUATIONS | typeof WORKED_POLYNOMIALS;
-
-export function linearWorkingPlaces(side: Side, count: number, id: WorkedTemplateId = WORKED_LINEAR_EQUATIONS): TokenPlace[] {
-  const polynomial = id === WORKED_POLYNOMIALS;
-  const places = polynomial ? fullWidthMathPlaces(side, count, POLYNOMIAL_PROMPT_HEIGHT, false, POLYNOMIAL_TOP) : fullWidthMathPlaces(side, count, PROMPT_HEIGHT);
+export function linearWorkingPlaces(side: Side, count: number, id = WORKED_LINEAR_EQUATIONS): TokenPlace[] {
+  const polynomial = isWorkedPolynomial(id);
+  const example = isExampleTemplate(id) ? exampleBox(side) : undefined;
+  const top = example ? example.y + example.h + PRINT_RULES.frame.gap : polynomial ? POLYNOMIAL_TOP : undefined;
+  const places = fullWidthMathPlaces(side, count, polynomial ? POLYNOMIAL_PROMPT_HEIGHT : PROMPT_HEIGHT, false, top);
   return places.map(place => ({
     ...place, linearWork: polynomial ? "expression" : true,
   }));
 }
 
-export function linearWorkingTemplate(id: WorkedTemplateId = WORKED_LINEAR_EQUATIONS): PageTemplate<TokenPlace> {
-  const side = (side: Side) => ({ frame: frame(side), places: linearWorkingPlaces(side, ROWS, id) });
-  const width = id === WORKED_POLYNOMIALS ? LONG_ANSWER_CHARACTERS : "thousandths".length;
+export function linearWorkingTemplate(id = WORKED_LINEAR_EQUATIONS): PageTemplate<TokenPlace> {
+  const side = (side: Side) => {
+    const example = isExampleTemplate(id) ? exampleBox(side) : undefined;
+    return { frame: frame(side), places: linearWorkingPlaces(side, example ? 3 : ROWS, id), ...(example && { example }) };
+  };
+  const width = isWorkedPolynomial(id) ? LONG_ANSWER_CHARACTERS : "thousandths".length;
   return {
     id, faces: ["equation"], holds: { ...expressionHolds(width), "characters in a number": PROMPT_CHARACTERS },
     sides: { front: side("front"), back: side("back") },

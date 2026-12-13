@@ -1,4 +1,4 @@
-import { PRINT_RULES, WORKED_POLYNOMIALS, type BookItem, type PageModel, type Region } from "../contract";
+import { PRINT_RULES, isWorkedPolynomial, type BookItem, type PageModel, type Region } from "../contract";
 import { worksheetAnswerGap, worksheetMathBaseline, WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE } from "../layout/worksheet-math-ink";
 import { notationText } from "../notation";
 import { PRINTED_ROLES } from "../type-roles";
@@ -9,7 +9,7 @@ export function workedEquationPrint(
   page: PageModel, item: BookItem, question: Region, label: Region | undefined, work: Region | undefined,
   areas: ReadonlyMap<string, Area>, tell: (problem: string) => void,
 ): void {
-  const expression = page.template === WORKED_POLYNOMIALS;
+  const expression = isWorkedPolynomial(page.template);
   const area = areas.get(expression ? "answer" : "x");
   const [prompt, ...answerLine] = question.ink;
   const [variable, equals] = expression ? [undefined, answerLine[0]] : answerLine;
