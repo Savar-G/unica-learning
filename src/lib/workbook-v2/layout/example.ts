@@ -84,7 +84,7 @@ function leadOf(step: Step, number: number, named: boolean): string {
   return name ? `${number}. ${name}:` : `${number}.`;
 }
 /** The lines that a step prints: its text, broken where it has a line break. */
-const linesOfStep = (step: Step): string[] => step.text.split("\n").map((line) => line.trim()).filter(Boolean);
+const linesOfStep = (step: Step): string[] => step.text.split("\n").map((line) => line.replaceAll("−", "-").trim()).filter(Boolean);
 
 type Shown = { step: Step; number: number };
 
@@ -211,7 +211,7 @@ function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: A
 }
 
 /** The question line of a worked question as `lineInk` prints it. */
-const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1");
+const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1").replaceAll("−", "-");
 
 /**
  * Whether a worked question prints in its panel: a column question beside its stacks has no question line, and any other
