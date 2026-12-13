@@ -1,4 +1,4 @@
-import { WORKED_STORY_PAIRS, WORKING_MIXED, isSystemTemplate, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, WORKED_LINEAR_EQUATIONS, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
@@ -10,6 +10,7 @@ import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTempl
 import { checkStoryPairPrint } from "./story-pair-print";
 import { checkSystemPrint } from "./system-print";
 import { faceText, faceTextProblem, printProblems } from "./face-print";
+import { workedEquationPrint } from "./worked-equation-print";
 import { MIXED_DIVISION_INSTRUCTION_MAX } from "../layout/division-review";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { checkGuidedFinalColumn, guidedFractionPrint } from "./guided-fraction-print";
@@ -178,7 +179,7 @@ function checkBelowRows(page: PageModel, tell: Tell): void {
 
 function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stories: ReadonlySet<string | null>, tell: Tell, guidedFinals?: ReadonlyMap<string, string | undefined>, guidedRewrites?: ReadonlySet<string>): void {
   const withLabel = pairedDivisionTemplate(page.template);
-  const opticalAnswerGap = page.template === WORKING_MIXED || page.template === WORKED_LINEAR_EQUATIONS || page.template === FULL_WIDTH_WIDE_ANSWER || isSystemTemplate(page.template) || isBookMathLine(page.template) || isMixedBookDivision(page.template) || rewriteStyle(page.template) !== undefined;
+  const opticalAnswerGap = page.template === WORKING_MIXED || isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template) || page.template === FULL_WIDTH_WIDE_ANSWER || isSystemTemplate(page.template) || isBookMathLine(page.template) || isMixedBookDivision(page.template) || rewriteStyle(page.template) !== undefined;
   page.regions.forEach((a, i) => {
     for (const b of page.regions.slice(i + 1)) {
       if (!overlaps(a.rect, b.rect)) continue;
@@ -294,7 +295,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const compactEquation = isBookMathLine(page.template) || ((mixed || mixedWorking) && item.face.kind === "equation" && !tripleRewrite);
   const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
   const compactStory = page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES;
-  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || isFullWidthMath(page.template) || isWorkingMath(page.template) || page.template === WORKED_LINEAR_EQUATIONS || page.template === WORKED_STORY_PAIRS || isSystemTemplate(page.template) || (mixedWorking && compactEquation);
+  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || isFullWidthMath(page.template) || isWorkingMath(page.template) || isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template) || isStoryPairTemplate(page.template) || isSystemTemplate(page.template) || (mixedWorking && compactEquation);
   const bookGuided = isBookFractionTemplate(page.template);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
   const mayHaveWork = needsWork || item.face.kind === "bracket" || guided;
@@ -349,33 +350,11 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     if (item.face.prompt.trim() === "") tell(`question ${item.number} has an empty prompt`);
     for (const { label, blank } of item.face.rows) if (label.trim() === "") tell(`question ${item.number} has an empty label in the row of "${blank}"`);
   }
-  if (page.template === WORKED_LINEAR_EQUATIONS && question) {
-    const area = checkParts(page, item, question, tell).get("x");
-    const [equation, variable, equals, ...extra] = question.ink;
-    const labelMark = label?.ink[0];
-    const work = parts.get("work");
-    if (!area || !labelMark || !work || extra.length !== 0 ||
-        equation?.kind !== "text" || variable?.kind !== "text" || equals?.kind !== "text" ||
-        variable.text !== "x" || equals.text !== "=" || `${equation.text}, x=` !== faceText(item.face)) {
-      tell(`question ${item.number} needs its equation above the named x answer line`);
-      return;
-    }
-    if ([labelMark, equation, variable, equals].some(mark => mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens) ||
-        right(labelMark.rect) + WORKSHEET_MATH_GAP > equation.rect.x + EPSILON ||
-        !near(right(equation.rect), right(question.rect) - WORKSHEET_MATH_GAP) ||
-        !near(right(variable.rect) + WORKSHEET_MATH_GAP, equals.rect.x) ||
-        !near(right(equals.rect) + worksheetAnswerGap(equals.text), area.answer.x) ||
-        !near(worksheetMathBaseline(variable.rect), worksheetMathBaseline(equals.rect)) ||
-        !near(worksheetMathBaseline(equals.rect), area.answer.y + area.answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE)) {
-      tell(`question ${item.number} must align its equation and keep the four-point gap before the answer box`);
-    }
-    if (bottom(equation.rect) > area.reach.y + EPSILON || work.rect.y < bottom(area.reach) - EPSILON ||
-        work.rect.h < 3 * PRINT_RULES.workLine - EPSILON) {
-      tell(`question ${item.number} needs three lines of working separated from the equation and scan reach`);
-    }
+  if ((isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template)) && item.face.kind === "equation" && question) {
+    workedEquationPrint(page, item, question, label, parts.get("work"), checkParts(page, item, question, tell), tell);
     return;
   }
-  if (!isSystemTemplate(page.template) && question && !bookGuided && page.template !== WORKED_STORY_PAIRS) {
+  if (!isSystemTemplate(page.template) && question && !bookGuided && !isStoryPairTemplate(page.template)) {
     const problem = faceTextProblem(item.face, texts(question.ink).join(""), compactEquation, isWorkingMath(page.template) || mixedWorking);
     if (problem) tell(`question ${item.number} ${problem}`);
   }
@@ -390,8 +369,8 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell);
     return;
   }
-  if (page.template === WORKED_STORY_PAIRS && item.face.kind === "fields" && slot && label) {
-    checkStoryPairPrint(item.number, item.face, slot, label, question, parts.get("work"), areas, tell);
+  if (isStoryPairTemplate(page.template) && item.face.kind === "fields" && slot && label) {
+    checkStoryPairPrint(item.number, item.face, slot, label, question, parts.get("work"), areas, tell, page.template);
     return;
   }
   const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell, finalColumn) : null;
@@ -575,7 +554,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
   const guidedFinals = guided ? new Map(onPage.map(item => [item.id, guidedFinalBlank(item.face, item.answer)]))
     : bookAnswers ?? undefined;
   const guidedRewrites = bookGuided ? new Set(onPage.filter(item => rewriteTerms(item.face)).map(item => item.id)) : undefined;
-  checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story" || page.template === WORKED_STORY_PAIRS).map((i) => i.id)), tell, guidedFinals, guidedRewrites);
+  checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story" || isStoryPairTemplate(page.template)).map((i) => i.id)), tell, guidedFinals, guidedRewrites);
   checkIds(page, new Map(onPage.map((i) => [i.id, i])), tell);
   if (onPage.length === 0) tell("the page has no question");
   const bookEdges = bookAnswers ? page.regions.flatMap(region =>

@@ -55,13 +55,13 @@ const FULL_WIDTH_MATH_CHARACTERS = "thousandths".length;
 const WIDE_ANSWER_CHARACTERS = 16;
 
 export function fullWidthMathPlaces(
-  side: Side, count: number, expressionHeight = FULL_WIDTH_MATH_PROMPT_HEIGHT, wideAnswer = false,
+  side: Side, count: number, expressionHeight = FULL_WIDTH_MATH_PROMPT_HEIGHT, wideAnswer = false, top = LINE.top,
 ): TokenPlace[] {
-  const pitch = (ROWS_BOTTOM - LINE.top) / count;
+  const pitch = (ROWS_BOTTOM - top) / count;
   const answerCharacters = wideAnswer ? WIDE_ANSWER_CHARACTERS : FULL_WIDTH_MATH_CHARACTERS;
   const x = contentLeft(side);
   return Array.from({ length: count }, (_, i) => {
-    const y = LINE.top + i * pitch;
+    const y = top + i * pitch;
     const place = expressionPlace(rect(x, y, CONTENT_WIDTH, expressionHeight), answerCharacters, "right", wideAnswer);
     return { ...place, slot: rect(x, y, CONTENT_WIDTH, pitch),
       work: rect(x + LABEL, y + expressionHeight, CONTENT_WIDTH - LABEL, pitch - expressionHeight) };
