@@ -154,11 +154,16 @@ function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attem
   const { shape } = rows[0].row;
   const prefix = historyKey(shape.id, "");
   const recency = new Map<string, ExposureRank>();
-  if (history.bookWide && shape.list) {
-    for (const { row, asked } of rows) for (const question of shape.list(row.limits)) {
+  const usesPrintedKeys = rows.some(({ row, asked }) => row.shape !== asked.shape);
+  const printedByForm = new Map<string, string>();
+  if (usesPrintedKeys || (history.bookWide && shape.list)) {
+    for (const { row, asked } of rows) for (const question of shape.list?.(row.limits) ??
+      shape.orderedRuns?.(row.limits, row.items)?.flat() ?? []) {
       const key = questionKey(shape, question);
+      const printed = questionKey(asked.shape, question);
+      if (usesPrintedKeys) printedByForm.set(canonicalJson(question), printed);
       const rank = history.recency.get(historyKey(shape.id, key));
-      if (rank !== undefined) recency.set(questionKey(asked.shape, question), rank);
+      if (rank !== undefined && compareRank(rank, recency.get(printed) ?? -1) > 0) recency.set(printed, rank);
     }
   } else {
     for (const [key, rank] of history.recency) if (key.startsWith(prefix)) recency.set(key.slice(prefix.length), rank);
@@ -168,10 +173,12 @@ function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attem
   const sideOf = new Map(sides.flatMap((own, index) => own.map(({ row }) => [row.id, SIDES[index]] as const)));
   for (const item of history.last?.items ?? []) {
     if (item.shape !== shape.id) continue;
-    priorKeys.add(item.key);
+    const key = usesPrintedKeys ? printedByForm.get(item.form) : item.key;
+    if (key === undefined) continue;
+    priorKeys.add(key);
     if (history.selection === 2 && sideOf.get(item.rowId) !== item.side) continue;
     const prior = lastOfRow.get(item.rowId) ?? [];
-    prior.push(item.key);
+    prior.push(key);
     lastOfRow.set(item.rowId, prior);
   }
   return { recency, lastOfRow, priorKeys, repeat: history.bookWide || attempt >= 2, bookWide: history.bookWide, selection: history.selection };
