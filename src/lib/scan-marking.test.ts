@@ -2374,47 +2374,45 @@ describe("v2 answer layouts", () => {
 
 // SCAN_MARKING_PRIVATE_FIXTURES overrides the default directory outside the checkout.
 // The folder contains expectations, bound frame sources, straightened images and recorded-readings.json.
-// SCAN_MARKING_PRIVATE_LIVE=1 runs the model transport instead of replaying the saved extractions.
+// This hook replays recorded readings offline with a synthetic marking client.
 const privateFixtures = resolve(process.env.SCAN_MARKING_PRIVATE_FIXTURES || "../unica-lane2-evidence/scan-overwrite-fixtures");
 vi.mock("server-only", () => ({}));
 
 it.skipIf(!existsSync(privateFixtures))("replays private scan marking fixtures", async () => {
   const dir = privateFixtures;
-  const live = process.env.SCAN_MARKING_PRIVATE_LIVE === "1";
-  const key = process.env.SCAN_MARKING_OPENROUTER_API_KEY;
-  if (live && !key?.trim()) throw Error("SCAN_MARKING_OPENROUTER_API_KEY is required for the live private replay");
   const { createClient } = await import("@supabase/supabase-js");
   const { scanMarkingStore } = await import("@/lib/scan-marking-store");
   const readJson = async (file: string) => JSON.parse(await readFile(resolve(dir, file), "utf8"));
   type Truth = { question: number; key: string; written: string; read: string[] | null;
     result: "right" | "wrong" | "blank"; reviewAllowed?: boolean };
-  type Recorded = { source: string; first: unknown; second?: unknown };
+  type Recorded = {
+    source: string;
+    first: unknown;
+    second?: unknown;
+    baseline?: { first: unknown; pendingQuestion: number; expectedIssue: string };
+  };
   const expectations = await readJson("expectations.json") as Record<string, Truth[]>;
-  const recorded = live ? null : await readJson("recorded-readings.json") as Record<string, Recorded>;
+  const recorded = await readJson("recorded-readings.json") as Record<string, Recorded>;
   const pages = Object.entries(expectations);
   const total = pages.reduce((n, [, questions]) => n + questions.length, 0);
   if (!pages.length || !total) throw Error("Private fixture expectations are empty");
 
-  // The actual model transport gets only the dedicated marking key. All Supabase IO is fixture-backed or in memory.
-  const env = { SCAN_MARKING_OPENROUTER_API_KEY: key, SCAN_MARKING_ESCALATION: "on" };
-  const liveFirst = live ? markingAiClient(env) : null;
-  const liveSecond = live ? markingEscalationClient(env) : undefined;
   const now = Date.now(), zone = "America/Vancouver";
   const time = formatInZone(now, zone, { hour: "numeric", minute: "2-digit", hour12: true })
     .replace(/[ap]\.m\./i, period => period.replaceAll(".", "").toUpperCase());
   const offset = formatInZone(now, zone, { timeZoneName: "shortOffset" }).match(/GMT(.+)$/)?.[1]?.replace("-", "−");
   const started = `${localDay(now, zone)}, ${time} local${offset ? ` (UTC${offset})` : ""}`;
-  const rows: string[] = [];
+  const rows: string[] = [], baselineRows: string[] = [];
   let passed = 0;
   const cell = (value: string | null | undefined) => (value ?? "").replaceAll("|", "\\|").replaceAll("\n", " ");
   for (const [page, truth] of pages) {
-    const replay = recorded?.[page];
-    const first = liveFirst ?? (replay && client(replay.first));
-    if (!first) throw Error(`No extraction fixture for page ${page}`);
-    const escalate = replay ? client(async () => {
+    const replay = recorded[page];
+    if (!replay) throw Error(`No extraction fixture for page ${page}`);
+    const first = client(replay.first);
+    const escalate = client(async () => {
       if (replay.second == null) throw Error("No recorded second look");
       return replay.second;
-    }, [], null, MARKING_ESCALATION_MODEL) : liveSecond;
+    }, [], null, MARKING_ESCALATION_MODEL);
     const source = await readJson(`page-${page}-frame-source.json`);
     const straight = await readFile(resolve(dir, `page-${page}-straight.jpg`));
     const db = createClient<Database>("https://marking-fixture.example.test", "local-fixture", {
@@ -2437,6 +2435,15 @@ it.skipIf(!existsSync(privateFixtures))("replays private scan marking fixtures",
     const ref = { parent: source.frame.photo.parent_id, photo: source.frame.photo.id };
     const frame = await adapter.frame(ref);
     if (!frame || frame.pageNumber !== Number(page)) throw Error(`Could not bind private page ${page}`);
+    if (replay.baseline) {
+      const { first: archived, pendingQuestion, expectedIssue } = replay.baseline;
+      const answer = expectedItems(frame).find(item => item.number === pendingQuestion);
+      const baseline = readMarkingOutput(frame, archived);
+      const observation = baseline.find(o => o.identity.itemId === answer?.identity.itemId);
+      expect(observation).toMatchObject({ state: "pending", result: null, issue: expectedIssue });
+      expect(unsureItems(baseline, frame)).toContain(answer!.identity.itemId);
+      baselineRows.push(`| ${page} | ${pendingQuestion} | ${cell(observation?.regions.map(r => r.text ?? "?").join("; "))} | ${expectedIssue} | Eligible for second look |`);
+    }
     const store = new Store(frame);
     store.image = () => adapter.image(ref);
     Object.assign(store, { cropReach: adapter.cropReach, greyRaster: adapter.greyRaster });
@@ -2456,18 +2463,24 @@ it.skipIf(!existsSync(privateFixtures))("replays private scan marking fixtures",
       const marked = observation?.result ?? (observation ? "review" : "unread");
       const note = observation?.issue ?? (status === "finished" ? "" : status);
       const expected = sample.reviewAllowed ? `${sample.result} or overwrite review` : sample.result;
-      rows.push(`| ${page} | ${sample.question} | ${cell(sample.key)} | ${cell(sample.written)} | ${cell(observation?.regions.map(r => r.text ?? "?").join("; "))} | ${marked} | ${expected} | ${pass ? "PASS" : "FAIL"} | ${cell(replay?.source)} | ${note} |`);
+      rows.push(`| ${page} | ${sample.question} | ${cell(sample.key)} | ${cell(sample.written)} | ${cell(observation?.regions.map(r => r.text ?? "?").join("; "))} | ${marked} | ${expected} | ${pass ? "PASS" : "FAIL"} | ${cell(replay.source)} | ${note} |`);
     }
   }
-  await writeFile(resolve(dir, live ? "rerun.md" : "offline-replay.md"), [
+  await writeFile(resolve(dir, "offline-replay.md"), [
     "# Private scan marking rerun",
     "",
     `${started}. ${passed}/${total} questions matched.`,
-    live ? "Live model replay." : "Offline replay of recorded or transcribed inputs. No model calls were made.",
+    "Offline replay of recorded or transcribed inputs. No model calls were made.",
     "",
     "| Page | Q | Key | Written | Read | Mark | Expected | Result | Input | Note |",
     "|---|---|---|---|---|---|---|---|---|---|",
     ...rows,
+    "",
+    "## Archived readings before annotation",
+    "",
+    "| Page | Q | Archived read | Issue | Routing |",
+    "|---|---|---|---|---|",
+    ...baselineRows,
     "",
   ].join("\n"), { mode: 0o600 });
   expect(passed).toBe(total);
