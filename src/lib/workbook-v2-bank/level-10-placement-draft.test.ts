@@ -51,6 +51,26 @@ describe("Level 10 placement draft", () => {
   });
 
   it.each([
+    [1, "2x+4y", "2(x+2y)"],
+    [7, "3x^2-2x", "x(3x-2)"],
+    [10, "3x^3-2x", "x(3x^2-2)"],
+    [11, "x^2+2x", "x(x+2)"],
+    [12, "2x^2+3x", "x(2x+3)"],
+    [14, "2x^3-x", "x(2x^2-1)"],
+  ])("credits the expanded and factored answers for 10-7 item %i only when the skill allows it", (item, expanded, factored) => {
+    const result = ladderLevelOf(withTestedFlags(level10, report), "level-10", "10", SHAPES, below.keys);
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const key = result.read.answers[`10-7/reduce-algebraic-fractions-${item}`];
+    expect(key.boxes).toEqual([expanded]);
+    expect(markAnswerV2([expanded], key)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2([factored], key)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2([`2 × ${factored}`], key)).toMatchObject({ ok: true, right: false });
+    const expansionKey = { ...key, topicId: "10-1", allowFactoredPolynomial: undefined };
+    expect(markAnswerV2([expanded], expansionKey)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2([factored], expansionKey)).toMatchObject({ ok: true, right: false });
+  });
+
+  it.each([
     ["two-letter-factor", 3, "3"],
     ["cube-factor-coefficient", 2, "-2"],
     ["cube-factor-coefficient", 3, "3"],

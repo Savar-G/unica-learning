@@ -127,11 +127,17 @@ function factorization(text: string) {
   return { terms, reduce: polynomial.reduce, complete: gcd === 1 && polynomial.collected && !polynomial.decimal && ![...polynomial.terms.keys()].every(term => term.includes("x")) };
 }
 
+type IntegerTerms = [monomial: string, coefficient: number][];
+
 interface FactoredProduct {
   leading: string;
   factors: string[];
   key: string;
   complete: boolean;
+  collected: boolean;
+  coefficient: bigint;
+  monomialPowers: Map<string, number>;
+  groups: IntegerTerms[];
 }
 
 /** Compare primitive factors, including their multiplicity. An expanded
@@ -141,9 +147,9 @@ function factoredProduct(text: string): FactoredProduct | null {
   const compact = normalizeMonomialPowers(text.trim()).replace(/[−–]/g, "-").replace(/\s+/g, "");
   const sign = /^[+-]/.exec(compact)?.[0] ?? "";
   let coefficient = BigInt(sign === "-" ? -1 : 1);
-  let complete = true, previousWasGroup = false, leading = sign;
+  let complete = true, collected = true, previousWasGroup = false, leading = sign;
   const monomialPowers = new Map<string, number>();
-  const factors: string[] = [], normalized: string[] = [];
+  const factors: string[] = [], groups: IntegerTerms[] = [];
   const bareMonomial = /([1-9]\d*)?((?:[a-z](?:\^[1-9]\d?)?)*)/y;
   let position = sign.length;
   while (position < compact.length) {
@@ -190,16 +196,21 @@ function factoredProduct(text: string): FactoredProduct | null {
     const hasCommonLetter = [...letters[0]].some(letter => letters.every(term => term.includes(letter)));
     const flipped = coefficients[0][0] < 0;
     if (flipped && powers % 2 === 1) coefficient = -coefficient;
-    complete &&= polynomial.collected && !polynomial.reduce && !polynomial.decimal && common === 1 && !hasCommonLetter;
-    const key = JSON.stringify(terms.map(([name], i) => [name, coefficients[i][0] * (flipped ? -1 : 1)]));
-    for (let i = 0; i < powers; i++) normalized.push(key);
+    collected &&= polynomial.collected && !polynomial.reduce && !polynomial.decimal;
+    complete &&= collected && common === 1 && !hasCommonLetter;
+    const groupTerms: IntegerTerms = terms.map(([name], i) => [name, coefficients[i][0] * (flipped ? -1 : 1)]);
+    for (let i = 0; i < powers; i++) groups.push(groupTerms);
   }
-  if (normalized.length === 0 || (normalized.length === 1 && monomialPowers.size === 0 && (coefficient === BigInt(1) || coefficient === BigInt(-1)))) return null;
+  if (groups.length === 0 || (groups.length === 1 && monomialPowers.size === 0 && (coefficient === BigInt(1) || coefficient === BigInt(-1)))) return null;
   return {
     leading,
     factors,
     complete,
-    key: JSON.stringify([String(coefficient), [...monomialPowers].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), normalized.sort()]),
+    collected,
+    coefficient,
+    monomialPowers,
+    groups,
+    key: JSON.stringify([String(coefficient), [...monomialPowers].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), groups.map(terms => JSON.stringify(terms)).sort()]),
   };
 }
 
@@ -207,6 +218,44 @@ function addMonomialPowers(powers: Map<string, number>, monomial: string, multip
   for (const [, letter, exponent] of monomial.matchAll(/([a-z])(\d+)/g)) {
     powers.set(letter, (powers.get(letter) ?? 0) + Number(exponent) * multiplicity);
   }
+}
+
+const monomialName = (powers: Map<string, number>) =>
+  [...powers.keys()].sort().map(letter => letter + powers.get(letter)).join("");
+
+const degreeOf = (monomial: string) =>
+  [...monomial.matchAll(/\d+/g)].reduce((sum, [power]) => sum + Number(power), 0);
+
+/** Reduction can end in a product. Compare it exactly with the collected integer key. */
+export function matchesFactoredPolynomial(text: string, expected: string): boolean {
+  const product = factoredProduct(text);
+  const key = readPolynomial(expected);
+  if (!product?.collected || !key) return false;
+
+  const leading = monomialName(product.monomialPowers);
+  const degree = product.groups.reduce(
+    (sum, group) => sum + Math.max(...group.map(([term]) => degreeOf(term))), degreeOf(leading),
+  );
+  // Nonzero polynomial factors add their degrees. Reject oversized products before distributing.
+  if (degree !== Math.max(...[...key.terms.keys()].map(degreeOf))) return false;
+
+  let terms = new Map([[leading, product.coefficient]]);
+  for (const group of product.groups) {
+    const expanded = new Map<string, bigint>();
+    for (const [left, a] of terms) {
+      for (const [right, b] of group) {
+        const powers = new Map<string, number>();
+        addMonomialPowers(powers, left, 1);
+        addMonomialPowers(powers, right, 1);
+        const term = monomialName(powers);
+        const value = (expanded.get(term) ?? BigInt(0)) + a * BigInt(b);
+        if (value === BigInt(0)) expanded.delete(term);
+        else expanded.set(term, value);
+      }
+    }
+    terms = expanded;
+  }
+  return terms.size === key.terms.size && [...terms].every(([term, value]) => key.terms.get(term) === String(value) + "/1");
 }
 
 function isSquare(value: bigint): boolean {
