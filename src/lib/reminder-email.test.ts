@@ -122,7 +122,8 @@ describe("every reminder", () => {
   });
   it("spaces the button like a paragraph, with no extra gap before the sign-off (Rule 7b)", () => {
     for (const e of all) {
-      expect(e.html).toMatch(/<p style="margin:18px 0;line-height:0"><a href="[^"]*"[^>]*>[^<]+<\/a><\/p>\n<\/td><\/tr>\n<tr><td style="padding:0 24px 32px;[^"]*">\nThank you,/);
+      // The Outlook for Windows button (#1694) wraps the paragraph in [if !mso] comments; the spacing is the same.
+      expect(e.html).toMatch(/<p style="margin:18px 0;line-height:0"><a href="[^"]*"[^>]*>[^<]+<\/a><\/p>(?:<!--<!\[endif\]-->)?\n<\/td><\/tr>\n<tr><td style="padding:0 24px 32px;[^"]*">\nThank you,/);
     }
   });
   it("says the same words in the HTML as in the text", () => {
