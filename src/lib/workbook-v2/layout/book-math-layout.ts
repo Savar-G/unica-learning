@@ -11,7 +11,7 @@ const AREA_CHARACTERS = Math.floor((BOOK_NUMBER_BOX.w - PRINT_RULES.answer.extra
 
 type EndBlankPlace = (layout: EndBlankLayout, x: number, y: number) => TokenPlace;
 
-function bookMathRows(id: string, columns: 1 | 2, columnPitch: number, endBlankPlace: EndBlankPlace, worked = false): PageTemplate<TokenPlace> {
+function bookMathRows(id: string, columns: 1 | 2, columnPitch: number, endBlankPlace: EndBlankPlace, worked = false, workBesideAnswer = false): PageTemplate<TokenPlace> {
   const rows = 8, top = worked ? (columns === 2 ? 164 : 160) : 98, pitch = (ROWS_BOTTOM - top) / rows;
   const layout: EndBlankLayout = {
     columns, texts: columns === 2 ? [33, 13, 36, 13] : [104, 13],
@@ -20,7 +20,10 @@ function bookMathRows(id: string, columns: 1 | 2, columnPitch: number, endBlankP
     area: { x: columns === 2 ? 130 : 160, ...BOOK_NUMBER_BOX }, run: "book",
   };
   const side = (side: Side) => ({ frame: frame(side), ...(worked && { example: exampleBox(side, columns === 2 ? "fact" : "fraction") }), places: Array.from({ length: rows * columns }, (_, i) =>
-    endBlankPlace(layout, contentLeft(side) + (i % columns) * (columnPitch - 3), top + Math.floor(i / columns) * pitch)),
+    ({
+      ...endBlankPlace(layout, contentLeft(side) + (i % columns) * (columnPitch - 3), top + Math.floor(i / columns) * pitch),
+      ...(workBesideAnswer && { workBesideAnswer: true as const }),
+    })),
   });
   return {
     id, faces: ["equation"],
@@ -33,9 +36,9 @@ export function bookMathLayouts(columnPitch: number, endBlankPlace: EndBlankPlac
   const lcm = bookMathRows("book-lcm-1x8", 1, columnPitch, endBlankPlace);
   return [
     bookMathRows("book-facts-2x8", 2, columnPitch, endBlankPlace),
-    lcm,
+    bookMathRows(lcm.id, 1, columnPitch, endBlankPlace, false, true),
     mixedRewriteReview(lcm),
     bookMathRows("example-book-facts-2x8", 2, columnPitch, endBlankPlace, true),
-    bookMathRows("example-book-lcm-1x8", 1, columnPitch, endBlankPlace, true),
+    bookMathRows("example-book-lcm-1x8", 1, columnPitch, endBlankPlace, true, true),
   ];
 }

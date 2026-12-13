@@ -12,7 +12,12 @@ export const wholeNumber = (value: number | string): Answer => ({ parts: [{ name
 export interface Swapped<Q> { question: Q; inLimits: boolean }
 
 /** Indexed access to the space of a non-listed shape, built once per row for exact repeat selection. */
-export interface ShapeSpace<Q> { count: number; at(index: number, seed: string): Item<Q> }
+export interface ShapeSpace<Q> {
+  count: number;
+  at(index: number, seed: string): Item<Q>;
+  /** Every index returns the same printable question and answer for every seed. */
+  seedIndependent?: true;
+}
 
 export interface Shape<L = unknown, Q = unknown> {
   id: string;

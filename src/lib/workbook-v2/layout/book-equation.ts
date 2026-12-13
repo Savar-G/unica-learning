@@ -121,5 +121,12 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   const end = Math.max(...ink.map(mark => mark.rect.y + mark.rect.h));
   const questionWidth = place.fixedMathCells ? answerLeft - WORKSHEET_MATH_GAP - start : width;
   const question: Rect = { x: start, y, w: questionWidth, h: end - y };
-  return { label, ink, question, area: { answer, reach }, name: part.name, work: place.work };
+  // Listing multiples uses the writing room beside the finished answer. Its
+  // boundary follows the reach so answers and written working stay separate.
+  const workLeft = reach.x + reach.w + WORKSHEET_MATH_GAP;
+  const work = place.workBesideAnswer
+    ? { x: workLeft, y: answer.y, w: place.slot.x + place.slot.w - workLeft, h: answer.h }
+    : place.work;
+  if (work && work.w <= 0) return null;
+  return { label, ink, question, area: { answer, reach }, name: part.name, work };
 }

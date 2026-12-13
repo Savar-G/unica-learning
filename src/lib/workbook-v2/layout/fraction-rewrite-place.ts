@@ -37,7 +37,7 @@ const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h
 const right = (r: Rect) => r.x + r.w;
 const bottom = (r: Rect) => r.y + r.h;
 
-export interface RewritePlace extends PlaceFrame { rewrite: RewriteStyle; pairedOnLine?: true; maxNumeratorDigits?: 3 | 4; leftAnchored?: true }
+export interface RewritePlace extends PlaceFrame { rewrite: RewriteStyle; pairedOnLine?: true; maxNumeratorDigits?: 3 | 4; leftAnchored?: true; secondTermOffset?: number }
 interface Term { numerator: string; denominator: string; blank: string; target: string }
 
 export function rewriteNumeratorFits(value: string, maxDigits = DEFAULT_REWRITE_NUMERATOR_DIGITS): boolean {
@@ -119,7 +119,9 @@ export function placeRewrite(place: RewritePlace, face: Face, key: Answer, numbe
   const x = slot.x + (place.leftAnchored
     ? worksheetMathWidth(`(${number})`) + REFERENCE_LABEL_GAP.stackedRewrite - inset : width + REWRITE_GAP);
   const draws = terms.map((term, i) => drawTerm(
-    term, style, x + (place.pairedOnLine ? i * (CONTENT_WIDTH / rewriteTermCount(style)) : 0),
+    term, style, place.secondTermOffset !== undefined && i === 1
+      ? slot.x + place.secondTermOffset
+      : x + (place.pairedOnLine ? i * (CONTENT_WIDTH / rewriteTermCount(style)) : 0),
     slot.y + (place.pairedOnLine ? 0 : i * SUBROW), place.pairedOnLine === true, place.pairedOnLine === true && maxNumeratorDigits !== undefined,
   ));
   const ink = draws.flatMap((draw) => draw.ink);
@@ -145,7 +147,9 @@ function layoutOf(id: string, rewrite: RewriteStyle, columns: number, rows: numb
       // Keep the approved spacing of the paired terms and leave the QR column outside the fitted row envelope.
       const width = id === STACKED_REWRITE_TEMPLATE && maxNumeratorDigits ? pageFrame.qr.x - PRINT_RULES.line.gap - x : step - 10;
       const slot = rect(x, 90 + Math.floor(i / columns) * pitch, width, pitch);
-      return { rewrite, ...(pairedOnLine && { pairedOnLine: true as const }), ...(maxNumeratorDigits && { maxNumeratorDigits }),
+      // Keep each equation compact and give the second one its own column.
+      const secondTermOffset = id === STACKED_REWRITE_TEMPLATE ? 3 * CONTENT_WIDTH / 4 - REWRITE_BOX.w : undefined;
+      return { rewrite, secondTermOffset, ...(pairedOnLine && { pairedOnLine: true as const }), ...(maxNumeratorDigits && { maxNumeratorDigits }),
         slot, label: rect(slot.x, slot.y, PRINT_RULES.label.w, TEXT_HEIGHT), question: slot };
     }) };
   };

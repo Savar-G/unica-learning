@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
 import { checkCompactEquationPrint } from "../checks/compact-equation-print";
+import { pageCoverageProblems } from "../checks/page-coverage";
 import { checkPage } from "../checks/page-rules";
 import { referenceFactGutterProblem } from "../checks/reference-fact-gutter";
 import { PRINT_RULES, WORKING_MATH, type Answer, type EquationFace, type FaceToken, type Region } from "../contract";
@@ -114,6 +115,17 @@ describe("compact worksheet equations", () => {
       snapshot, book: { bookId: "lcm-test", childId: "test-child", sheets: [{ sheetId: "lcm-sheet", attempt: 1, qr: { front: "lcm-front", back: "lcm-back" } }] },
     }, undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const front = plan.pages[0];
+    const working = front.regions.filter(region => region.role === "work");
+    expect(working).toHaveLength(2);
+    for (const region of working) {
+      const reach = front.regions.find(other => other.role === "reach" && other.item === region.item)!;
+      expect(region.rect.x).toBeGreaterThan(reach.rect.x + reach.rect.w);
+      expect(region.rect.h).toBe(40);
+    }
+    expect(pageCoverageProblems(front)).not.toContain("the questions leave a large unused side margin");
+    expect(pageCoverageProblems({ ...front, regions: front.regions.filter(region => region.role !== "work") }))
+      .toContain("the questions leave a large unused side margin");
     expect(plan.items.filter(question => question.side === "front")).toMatchObject([
       { face: { tokens: [{ text: "LCM(10,12)" }, { text: "=" }, { blank: "answer" }] }, answer: { parts: [{ name: "answer", value: "60" }] } },
       { face: { tokens: [{ text: "LCM(10,11,12)" }, { text: "=" }, { blank: "answer" }] }, answer: { parts: [{ name: "answer", value: "660" }] } },

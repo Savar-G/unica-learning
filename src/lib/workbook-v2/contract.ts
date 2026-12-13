@@ -425,8 +425,9 @@ export const isFullWidthMath = (id: string): boolean => id === FULL_WIDTH_MATH |
 export const FULL_WIDTH_MATH_PROMPT_HEIGHT = Math.ceil(PRINT_RULES.answer.minHeight + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom);
 
 export const MIXED_REWRITE_TEMPLATE = "fraction-rewrite-review-2-plus-4";
+export const isBookLcm = (id: string): boolean => id === "book-lcm-1x8" || id === "example-book-lcm-1x8";
 export const isBookMathLine = (id: string): boolean =>
-  id === "book-facts-2x8" || id === "book-lcm-1x8" || id === "example-book-facts-2x8" || id === "example-book-lcm-1x8"
+  id === "book-facts-2x8" || id === "example-book-facts-2x8" || isBookLcm(id)
   || id === MIXED_REWRITE_TEMPLATE || id === "facts-2x10-wide-answer" || isWorkingMath(id);
 
 export const isPracticeFacts = (id: string): boolean => (PRACTICE_FACTS.templates as readonly string[]).includes(isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id);

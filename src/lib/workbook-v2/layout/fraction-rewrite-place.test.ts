@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkPage } from "../checks/page-rules";
 import { questionRows } from "../checks/printed-answers";
 import { rewritePrintProblems } from "../checks/rewrite-print";
-import { MIXED_REWRITE_TEMPLATE, type Answer, type BookItem, type EquationFace } from "../contract";
+import { CONTENT_WIDTH, contentLeft, MIXED_REWRITE_TEMPLATE, type Answer, type BookItem, type EquationFace } from "../contract";
 import { PRINTED_ROLES } from "../type-roles";
 import { buildPages, itemRegions } from "./build-pages";
 import { placeRewrite, rewriteBox, rewriteTermCount, REWRITE_TEMPLATES } from "./fraction-rewrite-place";
@@ -124,6 +124,19 @@ describe("numerator-only rewrite worksheets", () => {
         expect(placeRewrite(place, face, answer, index + 3)).toBeNull();
         expect(placeProblem(template, place, face, answer)).toMatch(/needs a rewrite/);
       }
+    }
+  });
+
+  it("reaches the right quarter with the shortest paired rewrite", () => {
+    const template = TEMPLATES.get("book-rewrite-pairs-1x8")!;
+    const face: EquationFace = { kind: "equation", tokens: [...term("1/2", "blank-1", "6"), ...term("1/3", "blank-2", "6")] };
+    const answer = { parts: [key("blank-1", "3"), key("blank-2", "2")] };
+    for (const side of ["front", "back"] as const) for (const [index, place] of template.sides[side].places.entries()) {
+      const regions = itemRegions(place, { id: "rewrite", number: index + 1, face, answer }, name => name);
+      const boxes = regions.filter(region => region.role === "answer");
+      const terminal = boxes[1].rect;
+      expect(terminal.x + terminal.w).toBeGreaterThan(contentLeft(side) + 3 * CONTENT_WIDTH / 4);
+      expect(terminal.y).toBe(boxes[0].rect.y);
     }
   });
 

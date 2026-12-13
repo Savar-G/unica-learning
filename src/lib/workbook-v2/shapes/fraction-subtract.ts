@@ -156,7 +156,7 @@ function makePool(limits: Limits) {
     }
   }
   return {
-    count, easiest, hardest, widest,
+    count, easiest, hardest, widest, seedIndependent: true as const,
     at(index: number) {
       let low = 0, high = blocks.length;
       while (low < high) {
