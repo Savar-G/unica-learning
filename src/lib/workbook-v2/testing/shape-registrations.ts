@@ -65,7 +65,13 @@ import { pointSlopeFacts } from "./registrations/line-point-slope";
 import { lineInterceptFacts } from "./registrations/line-intercept";
 import { vertexFormRegistration } from "./registrations/graph-vertex-form";
 import { parabolaGridRegistration } from "./registrations/graph-parabola-grid";
-import { graphReadingRegistrations } from "./registrations/graph-reading";
+import { graphReadSlopeRegistration } from "./registrations/graph-read-slope";
+import { graphReadYInterceptRegistration } from "./registrations/graph-read-y-intercept";
+import { graphReadXInterceptRegistration } from "./registrations/graph-read-x-intercept";
+import { graphReadMeetRegistration } from "./registrations/graph-read-meet";
+import { graphReadVertexRegistration } from "./registrations/graph-read-vertex";
+import { graphReadTurningPointRegistration } from "./registrations/graph-read-turning-point";
+import { graphReadLineParabolaRegistration } from "./registrations/graph-read-line-parabola";
 import { parabolaVertexFacts } from "./registrations/parabola-vertex";
 import { parabolaFeatureFacts } from "./registrations/parabola-feature";
 import { parabolaCoefficientRegistration } from "./registrations/parabola-coefficient";
@@ -220,7 +226,13 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   lineModelFacts,
   verticalLineFacts,
   parabolaGridRegistration,
-  ...graphReadingRegistrations,
+  graphReadSlopeRegistration,
+  graphReadYInterceptRegistration,
+  graphReadXInterceptRegistration,
+  graphReadMeetRegistration,
+  graphReadVertexRegistration,
+  graphReadTurningPointRegistration,
+  graphReadLineParabolaRegistration,
   parabolaVertexFacts,
   parabolaFeatureFacts,
   parabolaCoefficientRegistration,

@@ -1,9 +1,9 @@
-// The facts of the Level 9 graph-reading items (bank v2). Each registration writes every printed question by hand from
+// The facts of the Level 9 graph-reading items (bank v2), one registration file for each shape in registrations/. Each writes every printed question by hand from
 // its two numbers (the graph in words, then the question, then the blank) and works its key from them. It shares no
 // code with shapes/graph-reading.ts or graph-spec.ts.
-import type { Answer } from "../../contract";
-import { said } from "../fraction-facts";
-import { rangeLimit, type Rows, type ShapeRegistration } from "../shape-registration";
+import type { Answer } from "../contract";
+import { said } from "./fraction-facts";
+import { rangeLimit, type Rows, type ShapeRegistration } from "./shape-registration";
 
 type Key = number | [number, number];
 interface Facts {
@@ -115,4 +115,9 @@ function registration(f: Facts): ShapeRegistration {
   };
 }
 
-export const graphReadingRegistrations: readonly ShapeRegistration[] = FACTS.map(registration);
+/** The registration of one graph-reading shape. */
+export function graphReadingRegistration(id: string): ShapeRegistration {
+  const facts = FACTS.find(f => f.id === id);
+  if (!facts) throw new Error(`no graph-reading facts for ${id}`);
+  return registration(facts);
+}
