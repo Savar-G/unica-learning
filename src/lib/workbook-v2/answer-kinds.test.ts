@@ -275,6 +275,25 @@ describe("algebra answer boxes", () => {
     expect(read(text, part("answer", "simplified-expression", key))?.result).toBe("right");
   });
 
+  it("marks the complete non-monic factorization with the approved fraction note", () => {
+    const key = part("answer", "simplified-expression", "2(3x-y)(2x+y)");
+    expect(read("(y+2x)(−y+3x) × 2", key)?.result).toBe("right");
+    for (const value of [
+      "2(6/2x-y)(2x+y)",
+      "(4/2)(2x+y)(3x-y)",
+      "4/2 × (3x-y) × (2x+y)",
+      "(y+2x) × (3x-y) × 6⁄3",
+    ]) {
+      expect(read(value, key)).toEqual({ result: "right", value, note: "reduce" });
+    }
+    expect(read("2(6x²+xy-y²)", key)?.result).toBe("wrong");
+    expect(read("2(3x-y)(x+x+y)", key)?.result).toBe("wrong");
+    expect(read("(6x-2y)(2x+y)", key)?.result).toBe("wrong");
+    expect(read("2(6/2x+y)(2x+y)", key)?.result).toBe("wrong");
+    expect(read("6/2 × (3x-y) × (2x+y)", key)?.result).toBe("wrong");
+    expect(read("4/0 × (3x-y) × (2x+y)", key)).toBeNull();
+  });
+
   it("does not read addition or subtraction as factor separators", () => {
     const key = part("answer", "simplified-expression", "x(x-2)(x+1)");
     expect(read("(x-2)+x(x+1)", key)).toBeNull();

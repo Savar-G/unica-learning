@@ -389,12 +389,16 @@ export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], l
 /** A full-width equation row reserves a separate area for written working. */
 export const WORKED_LINEAR_EQUATIONS = "worked-linear-equations-1x4";
 export const FULL_WIDTH_MATH = "full-width-math-6";
+export const WORKING_MATH = "working-math-6";
+export const EXAMPLE_WORKING_MATH = "example-book-working-math-6";
+export const EXAMPLE_WORKING_STORIES = "example-book-stories-1x3";
+export const isWorkingMath = (id: string): boolean => id === WORKING_MATH || id === EXAMPLE_WORKING_MATH;
 export const FULL_WIDTH_MATH_PROMPT_HEIGHT = Math.ceil(PRINT_RULES.answer.minHeight + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom);
 
 export const MIXED_REWRITE_TEMPLATE = "fraction-rewrite-review-2-plus-4";
 export const isBookMathLine = (id: string): boolean =>
   id === "book-facts-2x8" || id === "book-lcm-1x8" || id === "example-book-facts-2x8" || id === "example-book-lcm-1x8"
-  || id === MIXED_REWRITE_TEMPLATE || id === "facts-2x10-wide-answer";
+  || id === MIXED_REWRITE_TEMPLATE || id === "facts-2x10-wide-answer" || isWorkingMath(id);
 
 export const isPracticeFacts = (id: string): boolean => (PRACTICE_FACTS.templates as readonly string[]).includes(isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id);
 export const labelInset = (id: string): number => (isPracticeFacts(id) ? PRACTICE_FACTS.label : 0);
