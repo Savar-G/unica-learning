@@ -1,3 +1,6 @@
+import { fractionInverseEquationFacts } from "./registrations/eq-fraction-inverse";
+import { fracRewriteThreeRegistration } from "./registrations/frac-rewrite-three";
+import { decimalStackRegistration } from "./registrations/decimal-stack";
 import { polynomialFormsFacts } from "./registrations/poly-expand-forms";
 import { specialProductFacts } from "./registrations/poly-special-product";
 import { completeSquareSurdsFacts } from "./registrations/quadratic-complete-square-surds";
@@ -5,7 +8,9 @@ import { monomialPowerFacts } from "./registrations/alg-power-monomials";
 import { distributeMonomialFacts } from "./registrations/poly-distribute-monomial";
 import { literalEquationFacts } from "./registrations/eq-literal";
 import { commonPolynomialFactorFacts } from "./registrations/poly-factor-gcf";
+import { wordCountAndTotalFacts } from "./registrations/word-count-and-total";
 import { wordExpressionFacts } from "./registrations/word-expression";
+import { wordOneEquationFacts } from "./registrations/word-one-equation";
 
 import { intersectionAreaFacts } from "./registrations/geometry-intersection-area";
 import { intersectionDistanceFacts } from "./registrations/geometry-intersection-distance";
@@ -139,6 +144,7 @@ import { fractionExpressionRegistration } from "./registrations/frac-expression"
 import { polynomialProductFacts } from "./registrations/poly-expand-product";
 import { polynomialIdentityFacts } from "./registrations/poly-expand-identity";
 import { commonBracketFacts } from "./registrations/poly-factor-common-bracket";
+import { linearSystemFacts } from "./registrations/system-linear";
 import { twoVariableSystemFacts } from "./registrations/sys2-two-variable";
 import { factorSubstitutionFacts } from "./registrations/poly-factor-substitution";
 import { factorCompletelyFacts } from "./registrations/poly-factor-completely";
@@ -252,6 +258,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialIdentityFacts,
   commonBracketFacts,
   twoVariableSystemFacts,
+  linearSystemFacts,
   factorSubstitutionFacts,
   factorCompletelyFacts,
   factorQuadraticFacts,
@@ -287,6 +294,8 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialLimitRegistration,
   quadraticSolveFacts,
   wordExpressionFacts,
+  wordOneEquationFacts,
+  wordCountAndTotalFacts,
   monicSurdFormulaFacts,
   parabolaZerosFacts,
   monomialProductFacts,
@@ -302,4 +311,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   completeSquareSurdsFacts,
   specialProductFacts,
   polynomialFormsFacts,
+  fractionInverseEquationFacts,
+  fracRewriteThreeRegistration,
+  decimalStackRegistration,
 ];

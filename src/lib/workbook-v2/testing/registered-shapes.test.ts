@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, inject, it } from "vitest";
+import { TRIPLE_REWRITE_TEMPLATE } from "../layout/fraction-rewrite-place";
 import type { Rect } from "../contract";
 import { TEMPLATES, type PageTemplate, type TokenPlace } from "../layout/templates";
 import { SHAPES } from "../shapes";
@@ -30,6 +31,7 @@ describe("registered shapes", () => {
   const fingerprints = readShapeFingerprints();
   const wide = TEMPLATES.get("expressions-wide-1x10")!;
   const recallTemplate = TEMPLATES.get("facts-2x10-wide-answer")!;
+  const tripleTemplate = TEMPLATES.get(TRIPLE_REWRITE_TEMPLATE)!;
   const diagnosticReadback = { ...wide, id: "diagnostic-expansion-readback", holds: { ...wide.holds, "characters in an answer": 64 } };
   const blanks = TEMPLATES.get("blanks-1x10")! as PageTemplate<TokenPlace>;
   // Read two equations in one item before the production pair layout lands.
@@ -54,6 +56,7 @@ describe("registered shapes", () => {
     const report = checkShape(SHAPES.get(id)!, registration, {
       fingerprints,
       ...(id === recallId ? { templates: new Map([[recallTemplate.id, recallTemplate]]) } : {}),
+      ...(id === "frac.rewrite-three" ? { templates: new Map([[tripleTemplate.id, tripleTemplate]]) } : {}),
       diagnosticReadback: id === expansionId ? diagnosticReadback : id === rewriteId ? rewriteReadback : undefined,
     });
     reports.push(report);

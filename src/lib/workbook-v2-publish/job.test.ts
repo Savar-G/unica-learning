@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { PRINT_CONTRACT_VERSION, SCAN_MANIFEST_VERSION, SCAN_MARKS } from "@/lib/workbook-print-contract";
+import { workbookWorker } from "@/lib/workbook-worker";
 import { workbookScanProgress, type AcceptedScanReceipt, type ScanProgressBook } from "@/lib/workbook-scan-progress";
 import { planNextBook } from "@/lib/workbook-v2/assemble/plan-book";
 import { levelOrder, position } from "@/lib/workbook-v2/assemble/position";
@@ -62,6 +63,32 @@ async function seedLegacyEvidence(fake: ReturnType<typeof fakeSupabase>) {
 }
 
 describe("the v2 book job", () => {
+  it("finishes publishing while a separate worker is still waiting on indexing", async () => {
+    const started = deferred();
+    const release = deferred();
+    const idleWork = vi.fn(async () => { started.open(); await release.promise; });
+    const worker = workbookWorker({
+      queue: { candidates: async () => [], beat: async () => {} },
+      runJob: async () => "done",
+      keepAwake: () => () => {},
+      idleWork,
+    });
+    const indexing = worker.tick();
+    const { store, files } = memory();
+    try {
+      await started.promise;
+      // A caller still carrying the old publish hook must not join the outstanding worker job.
+      const legacyDeps = { ...deps(store, files), indexLookAlikes: async () => { await indexing; } };
+      const result = await publishV2Book(legacyDeps, request());
+      expect(result.status).toBe("published");
+      expect(store.tables.books).toHaveLength(1);
+      expect(await Promise.race([indexing, Promise.resolve("still indexing")])).toBe("still indexing");
+    } finally {
+      release.open();
+      await indexing;
+    }
+  }, 10_000);
+
   it("uses written answers for the child's repeat and keeps siblings out of the history", async () => {
     const fake = fakeSupabase("V6B 1A1");
     const withStore = (seed: string) => deps(v2PublishStore(fake.db), v2Files(fake.db), { seed });

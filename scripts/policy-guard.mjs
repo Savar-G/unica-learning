@@ -13,6 +13,8 @@ const ALLOWED_BROWSER_AUTOMATION = new Set([
   "src/lib/print-engine-chromium.ts",
   "scripts/workbook-sample-browser.ts",
   "scripts/workbook-page-gate-set.mjs",
+  // The parent-journey CI pilot (UNI-412, D-379): one scripted Chromium run against a loopback fixture.
+  "scripts/parent-journey/journey.mjs",
 ]);
 const BROWSER_AUTOMATION_PKG = /^(?:@playwright\/|playwright(?:-core)?$|puppeteer(?:-core)?$)/;
 const BANNED_SCHEMA_RE = /["']@type["']\s*:\s*["'](?:FAQPage|HowTo|Review|AggregateRating)["']/;
@@ -217,7 +219,7 @@ function checkBrowserAutomationImports(rootDir) {
         violations.push({
           rule: "no-browser-automation-import",
           file,
-          message: `${file} imports "${target}". Use aside for browser checks; Playwright/Puppeteer is restricted to print-engine-chromium.ts and workbook sample tools.`,
+          message: `${file} imports "${target}". Use aside for browser checks; Playwright/Puppeteer is restricted to print-engine-chromium.ts, workbook sample tools and the parent-journey CI pilot.`,
         });
       }
     }

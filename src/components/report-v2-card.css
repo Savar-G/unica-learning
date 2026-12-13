@@ -491,6 +491,10 @@ button.report-v2-action:disabled { cursor: wait; }
   .report-v2-card .report-v2-results { columns: 1; }
   .report-v2-card .report-v2-result-table { font-size: 13px; }
   .report-v2-card .report-v2-result-table th { font-size: 9px; }
+  /* Reserve space for the single-line Answer heading used in Round 8. */
+  .report-v2-result-table col:first-child { width: auto; }
+  .report-v2-result-table col:last-child { width: 4.5em; }
+  .report-v2-card .report-v2-result-table th:last-child { white-space: nowrap; }
 }
 
 @media (max-width: 42rem) {

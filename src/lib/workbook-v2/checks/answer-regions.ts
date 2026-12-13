@@ -1,13 +1,19 @@
-import { isDivisionReviewTemplate } from "../layout/division-continuations";
+import { TRIPLE_REWRITE_TEMPLATE } from "../layout/fraction-rewrite-place";
+import { isSystemTemplate, WORKED_SYSTEMS, FULL_WIDTH_WIDE_ANSWER, MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
+import { isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
+import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
+import { isRationalStoryTemplate, rationalStoryAnswerWidth } from "../layout/rational-story-place";
 import { COMPACT_STORY_WORK, FRACTION_STORY_BOX, isFractionStoryTemplate } from "../layout/story-place";
-import { DIVISION_REVIEW, PRINT_RULES, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
+import { DIVISION_REVIEW, EXAMPLE_WORKING_STORIES, PRINT_RULES, WORKED_LINEAR_EQUATIONS, WORKING_MIXED, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
 import { tokenRole } from "../type-roles";
-import { GUIDED_FRACTION_TEMPLATE, guidedFinalBlank, isNumerator, NUMERATOR_RIGHT_REACH } from "../layout/guided-fraction";
+import { FRACTION_BOX, NUMERATOR_BOX } from "../layout/stacked-fraction-geometry";
+import { fractionReach, resultReach } from "../layout/stacked-fraction-line";
+import { isBookFractionTemplate, isGuidedFractionTemplate, guidedFinalBlank, isNumerator, NUMERATOR_RIGHT_REACH } from "../layout/guided-fraction";
 import { WORKSHEET_MATH_GAP } from "../layout/worksheet-math-ink";
 import { roleTextWidth } from "../layout/text-width";
 import { ROWS_BOTTOM } from "../layout/beside-frame";
 import { faceBlanks, type Area } from "./face-print";
-import { EPSILON, bottom, inside, isBefore, near, regionName, right } from "./rects";
+import { EPSILON, bottom, inside, isBefore, near, regionLocation, regionName, right } from "./rects";
 
 const { reach: CLEAR, answer: ANSWER } = PRINT_RULES;
 const MAX_GAP_ABOVE_ANSWER = 24;
@@ -20,9 +26,10 @@ type Tell = (problem: string) => void;
  * box: a word problem has its unit after the box, so its reach ends before the ink of the unit. `topClear` is the clear
  * space above it: the reach of a stack ends below its rule.
  */
-function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, leftClear: number, rightClear: number, topClear: number, pairedDivision: boolean, compactLine: boolean, compactStory: boolean, guidedNumerator: boolean): void {
+function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, leftClear: number, rightClear: number, topClear: number, pairedDivision: boolean, bottomClear: number, guidedNumerator: boolean, bookGuided: boolean): void {
   const { rect } = answer;
-  const dimensions = pairedDivision ? part.name === "quotient" ? DIVISION_REVIEW.quotient : DIVISION_REVIEW.remainder : null;
+  const dimensions = bookGuided ? (guidedNumerator ? NUMERATOR_BOX : FRACTION_BOX)
+    : pairedDivision ? (part.name === "quotient" ? DIVISION_REVIEW.quotient : DIVISION_REVIEW.remainder) : null;
   const needed = dimensions?.w ?? Math.max(guidedNumerator ? 0 : ANSWER.minWidth, part.value.length * ANSWER.perCharacter + ANSWER.extra);
   const height = dimensions?.h ?? ANSWER.minHeight;
   if (dimensions ? !near(rect.w, needed) || !near(rect.h, height) : rect.w < needed - EPSILON || rect.h < height - EPSILON) {
@@ -32,7 +39,7 @@ function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolea
     [rect.x - reach.rect.x < leftClear - EPSILON, "on the left of"],
     [right(reach.rect) - right(rect) < rightClear - EPSILON, "on the right of"],
     [rect.y - reach.rect.y < topClear - EPSILON, "above"],
-    [bottom(reach.rect) - bottom(rect) < (compactLine || compactStory ? 3.5 : CLEAR.bottom) - EPSILON, "below"],
+    [bottom(reach.rect) - bottom(rect) < bottomClear - EPSILON, "below"],
   ];
   const [line, ...more] = answer.ink;
   const isOutline = line?.kind === "outline" && near(line.rect.x, rect.x) && near(line.rect.y, rect.y) && near(line.rect.w, rect.w) && near(line.rect.h, rect.h) && line.width === ANSWER.outline && line.radius === ANSWER.radius;
@@ -82,10 +89,16 @@ export function checkWork(work: Region, { face, answer }: BookItem, question: Re
 /** Each part of the answer has one answer area with one reach, and the areas come in the order of the parts. */
 export function checkParts(page: PageModel, item: BookItem, question: Region | undefined, tell: Tell): ReadonlyMap<string, Area> {
   const { parts } = item.answer;
-  const compactLine = isBookMathLine(page.template);
-  const guided = page.template === GUIDED_FRACTION_TEMPLATE;
+  const { template } = page;
+  const rationalStory = isRationalStoryTemplate(template);
+  const wideStory = rationalStory || isFractionStoryTemplate(template);
+  const storyAnswerWidth = rationalStory ? rationalStoryAnswerWidth(template) : FRACTION_STORY_BOX.w;
+  const compactLine = (page.template === WORKING_MIXED && item.face.kind === "equation") || isBookMathLine(page.template) || (isMixedBookDivision(page.template) && item.face.kind === "equation");
+  const guided = isGuidedFractionTemplate(page.template);
+  const bookGuided = isBookFractionTemplate(page.template);
   const finalBlank = guided ? guidedFinalBlank(item.face, item.answer) : undefined;
-  const pairedDivision = page.template === DIVISION_REVIEW.template && item.face.kind === "bracket";
+  const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
+  const mixedDivision = pairedDivision && isMixedBookDivision(page.template);
   const names = parts.map((p) => p.name);
   if (parts.length === 0) tell(`question ${item.number} has no answer part`);
   if (new Set(names).size < names.length) tell(`question ${item.number} has two answer parts with one name`);
@@ -106,19 +119,24 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
       return found.length === 1 ? found[0] : null;
     });
     if (!answer || !reach) continue;
-    if (isFractionStoryTemplate(page.template) && (!near(answer.rect.w, FRACTION_STORY_BOX.w) || !near(answer.rect.h, FRACTION_STORY_BOX.h))) {
+    if (wideStory && (!near(answer.rect.w, storyAnswerWidth) || !near(answer.rect.h, FRACTION_STORY_BOX.h))) {
       tell(`${regionName(answer)} must fit a mixed-number answer`);
     }
     areas.push(answer);
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
     const guidedNumerator = guided && isNumerator(part);
-    const leftClear = compactLine || part.name === finalBlank ? WORKSHEET_MATH_GAP : pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
-    const rightClear = guidedNumerator ? NUMERATOR_RIGHT_REACH : pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? isFractionStoryTemplate(page.template) ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
-    const topClear = item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
-    const compactStory = item.face.kind === "story" && page.template.startsWith("book-");
-    checkArea(answer, reach, part, isOpenTemplate(page.template), tell, leftClear, compactLine ? 4 : rightClear, compactLine ? 3.5 : topClear, pairedDivision, compactLine, compactStory, guidedNumerator);
+    const leftClear = compactLine || page.template === WORKED_LINEAR_EQUATIONS || page.template === FULL_WIDTH_WIDE_ANSWER || isSystemTemplate(page.template) || part.name === finalBlank ? WORKSHEET_MATH_GAP : pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
+    const rightClear = guidedNumerator ? NUMERATOR_RIGHT_REACH : pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? wideStory ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
+    const topClear = mixedDivision ? MIXED_DIVISION_REACH.top : item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
+    const compactStory = item.face.kind === "story" && (page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES);
+    const fractionClear = guidedNumerator ? fractionReach : resultReach;
+    checkArea(answer, reach, part, isOpenTemplate(page.template), tell,
+      bookGuided ? fractionClear.left : leftClear,
+      bookGuided ? fractionClear.right : compactLine ? 4 : rightClear,
+      bookGuided ? fractionClear.top : compactLine ? 3.5 : topClear,
+      pairedDivision, bookGuided ? fractionClear.bottom : (compactLine || compactStory ? 3.5 : mixedDivision ? MIXED_DIVISION_REACH.bottom : CLEAR.bottom), guidedNumerator, bookGuided);
     if (question && item.face.kind === "column") checkBelow(answer, question, tell);
-    else if (question) checkInLine(answer, question, item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
+    else if (question) checkInLine(answer, question, !compactLine && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);
     if (item.face.kind === "bracket" && !pairedDivision) {
       const center = (r: Rect) => r.y + r.h / 2;
@@ -147,4 +165,77 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
     if (hasPart ? region.part === null || !names.includes(region.part) : region.part !== null) tell(`${regionName(region)} belongs to ${region.part === null ? "no answer part" : `the answer part "${region.part}"`}`);
   }
   return byPart;
+}
+
+function checkAnswerColumns(answers: readonly Region[], limit: number, tell: Tell): void {
+  const columns: Region[][] = [];
+  for (const region of answers) {
+    const column = columns.find(([{ rect }]) => near(rect.x, region.rect.x));
+    if (column) column.push(region);
+    else columns.push([region]);
+  }
+  if (columns.length <= limit) return;
+  // The extra column is the one with the fewest areas: the area that left the column of the others.
+  const [extra] = columns.reduce((fewest, column) => (column.length < fewest.length ? column : fewest));
+  tell(`there are ${columns.length} answer columns and the limit is ${limit}. The extra column starts at ${regionLocation(extra)}`);
+}
+
+export function checkAnswerRails(page: PageModel, onPage: readonly BookItem[], tell: Tell): void {
+  if (isGuidedFractionTemplate(page.template)) return;
+  const answers = page.regions.filter((r) => r.role === "answer");
+  if (page.template === WORKING_MIXED) {
+    const stacks = new Set(onPage.filter(item => item.face.kind === "column").map(item => item.id));
+    const rewrites = new Set(onPage.filter(item => item.answer.parts.length === 3).map(item => item.id));
+    checkAnswerColumns(answers.filter(answer => answer.item && stacks.has(answer.item)), 2, tell);
+    checkAnswerColumns(answers.filter(answer => answer.item && rewrites.has(answer.item)), 3, tell);
+    checkAnswerColumns(answers.filter(answer => answer.item && !stacks.has(answer.item) && !rewrites.has(answer.item)), 1, tell);
+    return;
+  }
+  const mixed = page.template === MIXED_DIVISION_TEMPLATE;
+  if (isMixedBookDivision(page.template)) for (const part of ["quotient", "remainder"]) checkAnswerColumns(answers.filter(r => r.part === part), 2, tell);
+  if (mixed) {
+    const rails = new Map<number, { answer: number; end: number }>();
+    for (const slot of page.regions.filter(r => r.role === "slot")) {
+      const answer = answers.find(r => r.item === slot.item && r.part === "answer");
+      const row = page.regions.find(r => r.role === "question" && r.item === slot.item);
+      if (!answer || !row) continue;
+      const end = Math.max(...row.ink.map(mark => right(mark.rect)));
+      const rail = rails.get(slot.rect.x);
+      if (rail && !near(rail.answer, answer.rect.x)) tell("a worksheet equation column has more than one answer left edge");
+      rails.set(slot.rect.x, { answer: answer.rect.x, end: Math.max(rail?.end ?? end, end) });
+    }
+    for (const { answer, end } of rails.values()) {
+      if (!near(end + WORKSHEET_MATH_GAP, answer)) tell("the answer column must follow its widest expression by four points");
+    }
+    return;
+  }
+  const mixedReview = isMixedReview(page.template);
+  if (isBookMathLine(page.template) || mixedReview || page.template === WORKED_LINEAR_EQUATIONS) {
+    const compactItems = page.template === MIXED_REWRITE_TEMPLATE
+      ? new Set(onPage.filter(({ number }) => number <= MIXED_REWRITE_ROWS[0].count).map(({ id }) => id)) : null;
+    const rails = new Map<number, number>();
+    for (const slot of page.regions.filter(r => r.role === "slot")) {
+      const answer = answers.find(r => r.item === slot.item && (mixedReview ? r.part === "answer" : !compactItems || compactItems.has(r.item ?? "")));
+      if (!answer) continue;
+      const rail = rails.get(slot.rect.x);
+      if (rail !== undefined && !near(rail, answer.rect.x)) tell("a worksheet equation column has more than one answer left edge");
+      rails.set(slot.rect.x, answer.rect.x);
+    }
+    return;
+  }
+
+  if (page.template === TRIPLE_REWRITE_TEMPLATE) {
+    checkAnswerColumns(answers, 3, tell);
+    return;
+  }
+  if (page.template === DIVISION_REVIEW.template) {
+    for (const part of ["quotient", "remainder"]) checkAnswerColumns(answers.filter((r) => r.part === part), 2, tell);
+    return;
+  }
+  if (isSystemTemplate(page.template) && page.template !== WORKED_SYSTEMS) {
+    checkAnswerColumns(answers, 3, tell);
+    return;
+  }
+  const limit = onPage.some((i) => i.face.kind === "figure" || i.face.kind === "story") ? 1 : PRINT_RULES.maxAnswerColumns;
+  checkAnswerColumns(answers, isDivisionContinuation(page.template) ? 6 : isDivisionReviewTemplate(page.template) ? 4 : limit, tell);
 }

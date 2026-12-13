@@ -1,3 +1,4 @@
+import { expressionTokens } from "../shapes/rational-expression";
 // The working of the worked example on the first page of a topic, as the approved sheet draws it (Carry-final): the method
 // of the side as its caption (or "Solution"), the stack of each shown step with its label above it and an arrow between
 // them, the carry that a stack makes or adds in a small box above its place, and the lines of each step at the right, each
@@ -246,7 +247,11 @@ function authoredEquationInk(equation: string, left: number, baseline: number): 
   const ink: Ink[] = [];
   let x = left;
   if (equation.includes("/")) {
-    for (const word of equation.split(" ")) {
+    const terms = equation.replaceAll("−", "-").split(" = ").map(expressionTokens);
+    const words = terms.every(tokens => tokens !== null)
+      ? terms.flatMap((tokens, index) => [...(index ? ["="] : []), ...(tokens ?? [])].flatMap(token => token.split(" ")))
+      : equation.split(" ");
+    for (const word of words) {
       const fraction = /^(\d+)\/(\d+)$/.exec(word);
       if (!fraction) {
         ink.push(worksheetMathText(word === "−" ? "-" : word, x, baseline + 4));

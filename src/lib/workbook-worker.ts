@@ -31,6 +31,8 @@ export interface WorkerDeps {
   keepAwake(): () => void;
   /** True when the worker should stop between runs (a newer commit to run). */
   shouldExit?(): Promise<boolean>;
+  /** Bounded maintenance, only when no workbook run was claimed. */
+  idleWork?(): Promise<void>;
   log?(line: string): void;
 }
 
@@ -99,6 +101,11 @@ export function workbookWorker(deps: WorkerDeps) {
       if (await deps.shouldExit?.()) return "exit";
     } catch (e) {
       log(`update check failed: ${message(e)}`);
+    }
+    try {
+      await deps.idleWork?.();
+    } catch (e) {
+      log(`idle work failed: ${message(e)}`);
     }
     return "idle";
   }

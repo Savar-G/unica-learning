@@ -6,7 +6,7 @@ import { smallSpace } from "./small-space";
 const modes = ["one", "pair", "any"] as const;
 type Mode = (typeof modes)[number];
 interface Limits { bottom: Range; target: Range; mode: Mode }
-interface Question { operands: [Fraction] | [Fraction, Fraction]; target: number }
+interface Question { operands: [Fraction] | [Fraction, Fraction] | [Fraction, Fraction, Fraction]; target: number }
 
 const bounds = { bottom: { min: 2, max: 20 }, target: { min: 2, max: 380 } };
 const partName = (index: number) => `blank-${index + 1}`;
@@ -66,6 +66,27 @@ function solveAgain(rows: readonly string[]) {
   return { question: { operands, target }, answer: { parts } };
 }
 
+function face({ operands, target }: Question): EquationFace {
+  return {
+    kind: "equation",
+    tokens: operands.flatMap((operand, index) => [
+      { text: show(operand) }, { text: "=" }, { blank: partName(index) }, { text: "/" }, { text: String(target) },
+    ]),
+  };
+}
+
+function steps(question: Question) {
+  const key = answer(question);
+  const work = question.operands.flatMap((operand, index) => {
+    const value = key.parts[index].value;
+    return [
+      operand.top + " × " + question.target / operand.bottom + " = " + value,
+      show(operand) + " = " + value + "/" + question.target,
+    ];
+  });
+  return [...work, answerLine(key)].map(text => ({ text, marks: [] }));
+}
+
 export const fractionRewrite: Shape<Limits, Question> = {
   id: "frac.rewrite",
   version: 1,
@@ -80,22 +101,73 @@ export const fractionRewrite: Shape<Limits, Question> = {
       Math.max(...answer(q).parts.map(part => part.value.length)),
   }),
   answer,
-  face: ({ operands, target }): EquationFace => ({
-    kind: "equation",
-    tokens: operands.flatMap((operand, index) => [
-      { text: show(operand) }, { text: "=" }, { blank: partName(index) }, { text: "/" }, { text: String(target) },
-    ]),
-  }),
+  face,
   solveAgain,
-  steps(question) {
-    const key = answer(question);
-    const work = question.operands.flatMap((operand, index) => {
-      const value = key.parts[index].value;
-      return [
-        `${operand.top} × ${question.target / operand.bottom} = ${value}`,
-        `${show(operand)} = ${value}/${question.target}`,
-      ];
-    });
-    return [...work, answerLine(key)].map(text => ({ text, marks: [] }));
+  steps,
+};
+
+interface TripleLimits { triples: string[] }
+const TRIPLE_TARGET_LIMIT = 9_999;
+const proper = /^([1-9]\d?)\/([1-9]\d?)$/;
+const operandOf = (term: RegExpExecArray): Fraction => ({ top: Number(term[1]), bottom: Number(term[2]) });
+
+function tripleOf(text: string): Question | null {
+  const terms = text.split(", ").map(term => proper.exec(term));
+  const [a, b, c] = terms;
+  if (terms.length !== 3 || !a || !b || !c) return null;
+  const operands: [Fraction, Fraction, Fraction] = [operandOf(a), operandOf(b), operandOf(c)];
+  if (operands.some(f => f.top >= f.bottom || !within(f.bottom, bounds.bottom))) return null;
+  const target = operands.map(f => f.bottom).reduce(lcm);
+  if (target > TRIPLE_TARGET_LIMIT || operands.every(f => f.bottom === operands[0].bottom)) return null;
+  return { operands, target };
+}
+
+function solveThreeAgain(rows: readonly string[]) {
+  const parts = rows.map(row => /^([1-9]\d?)\/([1-9]\d?)=□\/([1-9]\d{0,3})$/.exec(row));
+  const [a, b, c] = parts;
+  if (parts.length !== 3 || !a || !b || !c || a[3] !== b[3] || b[3] !== c[3]) return null;
+  const target = Number(a[3]);
+  const operands: [Fraction, Fraction, Fraction] = [operandOf(a), operandOf(b), operandOf(c)];
+  const bottoms = operands.map(f => f.bottom);
+  if (operands.some(f => !within(f.bottom, bounds.bottom) || f.top >= f.bottom || target % f.bottom) ||
+      bottoms.every(d => d === bottoms[0])) return null;
+  for (let candidate = Math.max(...bottoms); candidate < target; candidate++) {
+    if (bottoms.every(bottom => candidate % bottom === 0)) return null;
+  }
+  const key: Answer = { parts: operands.map(({ top, bottom }, i) => {
+    let result = 0;
+    for (let value = 0; value < target; value += bottom) result += top;
+    return { name: partName(i), kind: "whole-number", value: String(result) };
+  }) };
+  return { question: { operands, target }, answer: key };
+}
+
+export const fractionRewriteThree: Shape<TripleLimits, Question> = {
+  id: "frac.rewrite-three",
+  version: 1,
+  answerKind: "whole-number",
+  readLimits(raw) {
+    return readLimitsThat<TripleLimits>(readLimitFields(raw, {}, {}, {}, {
+      triples(row) {
+        const { triples } = row;
+        if (!Array.isArray(triples) || !triples.length || triples.length > 100) return { problem: "triples must contain 1 to 100 questions" };
+        for (const [i, text] of triples.entries()) {
+          if (typeof text !== "string" || !tripleOf(text) || i && triples[i - 1] >= text) {
+            return { problem: "triples must be sorted, distinct sets of three proper fractions with a shared denominator up to 9999" };
+          }
+        }
+        return { value: [...triples] };
+      },
+    }), limits => limits.triples.length);
   },
+  ...smallSpace({
+    list: (limits: TripleLimits) => limits.triples.map(text => tripleOf(text)!),
+    item: question => ({ question, answer: answer(question) }),
+    difficulty: question => question.target,
+    width: question => Math.max(String(question.target).length, ...question.operands.map(operand => show(operand).length)),
+  }),
+  answer,
+  face,
+  solveAgain: solveThreeAgain,
+  steps,
 };

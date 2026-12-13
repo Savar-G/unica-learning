@@ -1,6 +1,7 @@
+import { isWorkingMath, WORKING_MIXED } from "../contract";
 // The second computation of every answer starts from what a child reads: the drawn rows of the question, taken from the
 // rectangles of the page model. A shape that picks, shows or answers a question wrong thus disagrees with itself.
-import { answerLine, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { answerLine, WORKED_LINEAR_EQUATIONS, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { FRACTION_GLYPH_ROLE } from "../layout/stacked-fraction-geometry";
 import { guidedDenominatorsAlign, readStackedFractionLine } from "./stacked-fraction-read";
@@ -66,6 +67,15 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
       : [];
   }
   const blanks = regions.filter((r) => r.role === "answer" && r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON).map((r) => r.rect);
+  if (face.kind === "fields" && ink[0]?.kind === "flow") {
+    const [flow, ...captions] = ink;
+    const leftToRight = [...blanks].sort((a, b) => a.x - b.x);
+    const labels = [...captions].sort((a, b) => a.rect.x - b.rect.x);
+    if (flow?.kind !== "flow" || labels.length !== 2 || leftToRight.length !== 2) return [];
+    return [flow.tokens.map(tokenText).join(" "), ...labels.flatMap((label, i) =>
+      label.kind === "text" && Math.abs(leftToRight[i].x - label.rect.x) <= EPSILON &&
+      bottom(label.rect) < leftToRight[i].y ? [label.text + BLANK] : [])];
+  }
   if (ink.some((mark) => mark.kind === "fill") && rewriteTerms(face)) return readStackedRewrites(ink, blanks) ?? [];
   const mathLabel = regions.some(region => region.role === "label" &&
     region.ink.some(mark => mark.kind === "text" && mark.role === FRACTION_GLYPH_ROLE));
@@ -76,7 +86,14 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
       : rows;
   }
   if (template === GUIDED_FRACTION_TEMPLATE && !guidedDenominatorsAlign(ink, blanks)) return [];
-  return printedRows(ink, blanks, rowSeparator(face));
+  const rows = printedRows(ink, blanks, rowSeparator(face));
+  if (template === WORKED_LINEAR_EQUATIONS && rows.length === 2 && rows[1] === `x=${BLANK}`) {
+    return [`${rows[0]}, ${rows[1]}`];
+  }
+  if (template && (isWorkingMath(template) || template === WORKING_MIXED) && rows.length === 2 && rows[1] === "=□") {
+    return [printedRows(ink, blanks, " ")[0] + rows[1]];
+  }
+  return rows;
 }
 
 const shown = (answer: Answer): string => (answer.parts.length === 1 ? answerLine(answer) : answer.parts.map((p) => `${p.name} ${p.value}`).join(", "));

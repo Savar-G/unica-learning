@@ -1,3 +1,5 @@
+import { fractionInverseEquation } from "./fraction-inverse-equation";
+import { decimalStack } from "./decimal-stack";
 import { polynomialForms } from "./polynomial-forms";
 import { completeSquareSurds } from "./complete-square-surds";
 import { monomialPower } from "./monomial-power";
@@ -8,7 +10,9 @@ import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
+import { wordCountAndTotal } from "./word-count-and-total";
 import { wordExpression } from "./word-expression";
+import { wordOneEquation } from "./word-one-equation";
 import { intersectionArea, intersectionDistance } from "./intersection-measurements";
 import { quadraticSolve } from "./quadratic-solve";
 import { commonBaseEquation } from "./common-base-equation";
@@ -77,7 +81,7 @@ import { divRemainder } from "./div-remainder";
 import { divLong } from "./div-long";
 import { divMentalBracket } from "./div-mental-bracket";
 import { divCheck } from "./div-check";
-import { fractionRewrite } from "./fraction-rewrite";
+import { fractionRewrite, fractionRewriteThree } from "./fraction-rewrite";
 import { divTwoDigit } from "./div-two-digit";
 import { fractionDivide } from "./fraction-divide";
 import { placeValue } from "./place-value";
@@ -115,6 +119,7 @@ import { STORY_SHAPE_ID } from "./story";
 import { polynomialProduct } from "./polynomial-product";
 import { polynomialIdentity, specialProduct } from "./polynomial-identity";
 import { commonBracket } from "./common-bracket";
+import { linearSystem } from "./linear-system";
 import { twoVariableSystem } from "./two-variable-system";
 import { factorSubstitution } from "./factor-substitution";
 import { factorCompletely } from "./factor-completely";
@@ -236,6 +241,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialIdentity,
   commonBracket,
   twoVariableSystem,
+  linearSystem,
   factorSubstitution,
   factorCompletely,
   factorQuadratic,
@@ -273,6 +279,8 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialLimit,
   quadraticSolve,
   wordExpression,
+  wordOneEquation,
+  wordCountAndTotal,
   monomialProduct,
   monomialPower,
   distributeMonomial,
@@ -286,4 +294,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   completeSquareSurds,
   specialProduct,
   polynomialForms,
+  fractionInverseEquation,
+  fractionRewriteThree,
+  decimalStack,
 ]);

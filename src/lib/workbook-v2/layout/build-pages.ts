@@ -1,3 +1,7 @@
+import { storyPairTokens } from "./story-pair-working";
+import { systemDrawing } from "./system-working";
+import { fixedMathWidth, worksheetMathText } from "./worksheet-math-ink";
+import { MIXED_DIVISION_TEMPLATE, isMixedBookDivision } from "../contract";
 // Puts the content of a sheet into its template rectangles. Type roles set the pitch of stack digits.
 import { placeRewrite, type RewritePlace } from "./fraction-rewrite-place";
 import type { PairStack, SnapshotSheet } from "../bank/snapshot";
@@ -8,14 +12,18 @@ import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equatio
 import { exampleInk, workedExample, type Worked } from "./example";
 import { dayTitleLines, WRAPPED_DAY_TITLE } from "./page-frame";
 import { qrSquares } from "./qr";
+import { columnSignInset, columnTrailingPlaces } from "./decimal-stack-positions";
 import { carryPlaceOf } from "./carry-place";
 import { cellsFor, headingTexts, onBaseline, placeProblem, sidePlaces, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
 import { placeForFace } from "./fraction-places";
 import { lineGraphOf } from "../line-graph";
 import { graphInk } from "./graph-ink";
 import { roleTextWidth } from "./text-width";
+import { placeLinearWork } from "./linear-working";
 import { runCells } from "./text-run";
+import { mixedDivisionInstruction } from "./division-review";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "./division-continuations";
+import { bookGuidedColumn, bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFinalColumn, guidedFractionPlace, type GuidedFractionPlace } from "./guided-fraction";
 
 export interface PlannedSheet {
@@ -40,11 +48,11 @@ const text = (rect: Rect, value: string, role: TypeRoleName, align: "left" | "ce
 const fill = (rect: Rect): Ink => ({ kind: "fill", rect, color: BLACK });
 
 /** The digits of one line, from the ones on the right. */
-function digitsInk(cells: readonly Rect[], digits: string): Ink[] {
+function digitsInk(cells: readonly Rect[], digits: string, trailing = 0): Ink[] {
   const ones = cells[cells.length - 1];
   const center = ones.x + ones.w / 2;
   return [...digits].map((digit, i) => text({
-    ...ones, x: center - (digits.length - i - 0.5) * STACK_DIGIT_PITCH, w: STACK_DIGIT_PITCH,
+    ...ones, x: center - (digits.length + trailing - i - 0.5) * STACK_DIGIT_PITCH, w: STACK_DIGIT_PITCH,
   }, digit, ROLE.stack, "center"));
 }
 
@@ -62,11 +70,12 @@ const areaRegions = (make: MakeRegion, { answer, reach }: AnswerArea, part: stri
 /** The sign stands at the left of the stack, in the line of the lower number; the digits stand at the right. */
 function columnRegions(make: MakeRegion, place: ColumnPlace, { face, answer }: LaidOut): Region[] {
   if (face.kind !== "column" || answer.parts.length !== 1) throw new Error("a stack has one answer area");
+  const [topTrailing, bottomTrailing] = columnTrailingPlaces(face);
   return [
     make("question", place.question, [
-      ...digitsInk(place.topCells, face.top),
-      text(place.sign, face.sign, ROLE.stack, "left"),
-      ...digitsInk(place.bottomCells, face.bottom),
+      ...digitsInk(place.topCells, face.top, topTrailing),
+      text({ ...place.sign, x: place.question.x + columnSignInset(face, place.sign.x - place.question.x) }, face.sign, ROLE.stack, "left"),
+      ...digitsInk(place.bottomCells, face.bottom, bottomTrailing),
       fill(place.rule),
     ]),
     ...areaRegions(make, place, answer.parts[0].name),
@@ -94,13 +103,15 @@ function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonl
 function tokenRegions(make: MakeRegion, place: TokenPlace | GraphPlace, { face }: LaidOut): Region[] {
   const tokens = tokensOf(face);
   // Typst centers the natural math box in this room. The fit check measures it against the row's limit.
-  const row = "graph" in place ? { ...place.slot, h: place.graph.y - place.slot.y } : place.slot;
+  const row = "graph" in place ? { ...place.slot, h: place.graph.y - place.slot.y }
+    : place.work ? { ...place.slot, h: place.work.y - place.slot.y } : place.slot;
   const mathRoom = face.kind === "equation" && tokens.some((token) => "notation" in token) ? row : undefined;
   const cells = cellsFor(place, tokens) ?? [];
   const line = "run" in place && place.run ? runCells(cells, tokens) : null;
   const { ink, areas } = tokenInk(make, line && "cells" in line ? line.cells : cells, tokens, mathRoom);
   const question = mathRoom ? { ...place.question, y: mathRoom.y, h: mathRoom.h } : place.question;
-  return [make("question", question, [...(place.rule ? [fill(place.rule)] : []), ...ink]), ...areas];
+  return [make("question", question, [...(place.rule ? [fill(place.rule)] : []), ...ink]), ...areas,
+    ...(place.work ? [make("work", place.work)] : [])];
 }
 
 /** The texts above, then the bracket, so that the ink is in the order of the face. */
@@ -110,13 +121,13 @@ function bracketRegions(make: MakeRegion, place: BracketPlace, { face }: LaidOut
   return [
     make("question", place.question, [
       ...ink,
-      text(place.outside, face.outside, ROLE.bracketNumber, "right"),
-      text(place.sign, BRACKET_SIGN, ROLE.bracketSign, "center"),
+      text(place.outside, face.outside, place.mono ? ROLE.tokens : ROLE.bracketNumber, "right"),
+      text(place.sign, BRACKET_SIGN, place.mono ? ROLE.tokens : ROLE.bracketSign, "center"),
       ...[...face.inside].map((digit, i) => {
         const { x, y, h } = place.inside[0];
         const quotient = place.alignedQuotient && place.above[0].area?.answer;
         const w = quotient ? quotient.w / face.inside.length : PRINT_RULES.cell.w;
-        return text(quotient ? { x: x + i * w, y, w, h } : place.inside[i], digit, ROLE.bracketNumber, "center");
+        return text(quotient ? { x: x + i * w, y, w, h } : place.inside[i], digit, place.mono ? ROLE.tokens : ROLE.bracketNumber, "center");
       }),
       fill(place.line),
     ]),
@@ -128,7 +139,27 @@ function bracketRegions(make: MakeRegion, place: BracketPlace, { face }: LaidOut
 /** The prompt on the left, and each label on the right of its cell, next to its answer area. The rows take the first fields. */
 function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut): Region[] {
   if (face.kind !== "fields" || face.rows.length > place.fields.length) throw new Error("the rows of a question must fit its place");
+  if (place.system) {
+    const drawing = systemDrawing(place.slot, face, place.system.compact);
+    if (!drawing) throw new Error("a system needs its equations, working and labelled answers");
+    const { place: fitted, ink, work } = drawing;
+    return [
+      make("question", fitted.question, ink),
+      ...face.rows.flatMap(({ blank }, i) => areaRegions(make, fitted.fields[i].area, blank)),
+      make("work", work),
+    ];
+  }
   const rows = face.rows.map((row, i) => ({ row, ...place.fields[i] }));
+  if (place.storyPair) {
+    return [
+      make("question", place.question, [
+        { kind: "flow", rect: place.prompt, role: ROLE.story, tokens: storyPairTokens(face.prompt) },
+        ...rows.map(({ row, label }) => text(label, row.label, ROLE.fieldsLabel, "left")),
+      ]),
+      ...rows.flatMap(({ row, area }) => areaRegions(make, area, row.blank)),
+      make("work", place.storyPair.work),
+    ];
+  }
   return [
     make("question", place.question, [
       ...(place.rule ? [fill(place.rule)] : []),
@@ -199,12 +230,20 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   const { number } = item;
   const place = placeForFace(basePlace, item.face);
   const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
+  if ("linearWork" in place && place.linearWork) {
+    const line = placeLinearWork(place, item);
+    if (!line) throw new Error("the worked linear equation does not fit");
+    return [
+      make("slot", place.slot), make("label", line.label.rect, [line.label]), make("question", line.question, line.ink),
+      ...areaRegions(make, line.area, "x"), make("work", line.work),
+    ];
+  }
   if (bookLinePlace(place)) {
     const left = answerRail ?? bookEquationRails([place], [item]).get(place.slot.x);
     const line = left === undefined ? null : bookEquationOf(place, item, left);
     if (!line) throw new Error("the compact equation does not fit");
     return [make("slot", place.slot), make("label", line.label.rect, [line.label]), make("question", line.question, line.ink),
-      ...areaRegions(make, line.area, line.name)];
+      ...areaRegions(make, line.area, line.name), ...(line.work ? [make("work", line.work)] : [])];
   }
   if ("rewrite" in place) {
     const placed = placeRewrite(place, item.face, item.answer, number);
@@ -214,6 +253,13 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   }
   if ("guidedFraction" in place) {
     if (item.face.kind !== "equation") throw new Error("guided fraction regions require an equation");
+    if (place.bookFraction) {
+      const geometry = bookGuidedPlace(place, item.face, item.answer, answerRail === undefined ? undefined : { left: answerRail }, number);
+      if (!geometry) throw new Error("the compact stacked fraction does not fit");
+      const { label, numberInk, question, ink, areas } = geometry;
+      return [make("slot", place.slot), make("label", label, [numberInk]), make("question", question, ink),
+        ...areas.flatMap(area => areaRegions(make, area, area.part))];
+    }
     const geometry = guidedFractionPlace(place, item.face, item.answer, answerRail);
     if (!geometry) throw new Error("the guided fraction needs more room");
     const { cells, label, question, work } = geometry;
@@ -225,11 +271,16 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
       ...(work ? [make("work", work)] : []),
     ];
   }
+  const numberText = labelText(number);
+  const quotient = "above" in place && place.mono ? place.above[0].area?.answer : undefined;
+  const labelInk = quotient
+    ? worksheetMathText(numberText, quotient.x - 4 - fixedMathWidth(numberText), quotient.y + quotient.h / 2 + 4, fixedMathWidth(numberText))
+    : text(place.label, numberText, ROLE.number, "left");
   const graphPlace = "graph" in place ? place.graph : null;
   const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);
   return [
     make("slot", place.slot),
-    make("label", place.label, [text(place.label, labelText(number), ROLE.number, "left")]),
+    make("label", labelInk.rect, [labelInk]),
     ...faceRegions(make, place, item),
     ...(graphPlace && graph ? [make("graph", graphPlace, graphInk(graphPlace, graph))] : []),
   ];
@@ -325,6 +376,7 @@ function around(ink: readonly Ink[]): Rect {
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: PlannedSheet, side: Side): PageModel | PageFailure {
   const { template, instruction, note, method, rowFit, authoredExample } = sheet[side];
   const divisionReview = isDivisionReviewTemplate(template.id);
+  const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
   const { frame, places: fullPlaces, example } = template.sides[side];
   const page = side === "front" ? sheet.firstPage : sheet.firstPage + 1;
   const id = `${sheet.id}/${attempt}/${side}`;
@@ -335,20 +387,26 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   if (typeof squares === "string") return fail("qr", squares);
   const onSide = items.filter((item) => item.side === side);
   if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);
+  // The planner checks the empty frame before it draws any questions.
+  if (onSide.length > 0 && isMixedBookDivision(template.id) && (rowFit !== "balanced" || onSide.length !== fullPlaces.length || (mixedBack && side !== "back"))) {
+    return fail("page", "mixed division needs all assigned places and a balanced side");
+  }
   const laid = sidePlaces(template, side, onSide.length, note, onSide.map((item) => item.face));
   if (typeof laid.note === "string") return fail("note", laid.note);
   const { places } = laid;
   for (const [i, { number, face, answer, shape, question }] of onSide.entries()) {
-    const problem = placeProblem(template, places[i], face, answer);
+    const problem = placeProblem(template, places[i], face, answer, number);
     if (problem) return fail(`slot-${number}`, `question ${number} ${problem}`);
     if ("graph" in places[i] && !lineGraphOf(shape, question)) return fail(`slot-${number}`, `question ${number} has no supported line drawing`);
   }
   const rails = bookEquationRails(places, onSide);
   const finalColumn = guidedFinalColumn(places, onSide);
+  const bookColumn = bookGuidedColumn(places, onSide);
   for (const [i, item] of onSide.entries()) {
     const place = places[i];
-    if ("guidedFraction" in place && finalColumn !== undefined && item.face.kind === "equation" &&
-        !guidedFractionPlace(place, item.face, item.answer, finalColumn)) {
+    if ("guidedFraction" in place && item.face.kind === "equation" &&
+        !(place.bookFraction ? bookGuidedPlace(place, item.face, item.answer, bookColumn, item.number)
+          : guidedFractionPlace(place, item.face, item.answer, finalColumn))) {
       return fail(`slot-${item.number}`, `question ${item.number} does not fit the guided final answer column`);
     }
     if (!bookLinePlace(place)) continue;
@@ -376,6 +434,9 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   const instructionRect = title.extra > 0
     ? { ...frame.instruction, y: frame.instruction.y + title.extra, h: PRINT_RULES.frame.instruction.h }
     : frame.instruction;
+  const directions = mixedBack ? mixedDivisionInstruction(instruction, instructionRect)
+    : divisionReview ? divisionReviewInstruction(instructionRect, instruction) : [{ rect: instructionRect, text: instruction }];
+  const directionBox = mixedBack ? { ...instructionRect, h: Math.max(...directions.map(({ rect }) => rect.y + rect.h)) - instructionRect.y } : instructionRect;
   const worked = example && !authoredExample ? workedExample(sheet, side, onSide) : null;
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   // The rectangles come from the template; the page gets its own copy of each, so that a change to the page is not a
@@ -385,14 +446,12 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
     topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),
-      region("instruction", "instruction", instructionRect, divisionReview
-        ? divisionReviewInstruction(instructionRect, instruction).map(line => text(line.rect, line.text, ROLE.instruction, "left"))
-        : [text(instructionRect, instruction, ROLE.instruction, "left")]),
+      region("instruction", "instruction", directionBox, directions.map(line => text(line.rect, line.text, ROLE.instruction, "left"))),
       ...(example ? [region("example", "example", example, exampleInk(example, worked, method, authoredExample))] : []),
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => {
         const place = places[i];
-        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? finalColumn : rails.get(place.slot.x));
+        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x));
       }),
       ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text, note.pair))] : []),
       // A repeated sheet says its attempt after the page (#2); the first attempt prints as it always did.

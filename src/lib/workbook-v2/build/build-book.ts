@@ -3,7 +3,7 @@
 // it touches files and starts a program (render/typst.ts). Every check runs before anything is returned.
 import type { DayPlan } from "../assemble/physical-schedule";
 import { plainCopy } from "../bank/plain";
-import { validateSnapshot, type Snapshot, type TemplateLibrary } from "../bank/snapshot";
+import { validateSnapshot, type Snapshot, type SnapshotOptions, type TemplateLibrary } from "../bank/snapshot";
 import { checkBook, formatFinding, type BookCheckInput, type BookCheckOptions, type BookFinding, type CheckedSheet } from "../checks/book-checks";
 import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
@@ -149,10 +149,13 @@ export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary,
   return { ok: false, problems, findings: pageFindings(pages, items, shapes, wantsLog) };
 }
 
-/** The questions and the page models of a book, with every check that needs no drawing. */
-export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES): BookPlan | Stopped {
+/**
+ * The questions and the page models of a book, with every check that needs no drawing. `sealedProofSides` replans a book
+ * the native publisher already made (SnapshotOptions); a plan of a new book leaves it out.
+ */
+export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { sealedProofSides = false }: Pick<SnapshotOptions, "sealedProofSides"> = {}): BookPlan | Stopped {
   const stop = (problems: string[]) => ({ ok: false as const, problems });
-  const bank = validateSnapshot(input.snapshot, shapes, templates);
+  const bank = validateSnapshot(input.snapshot, shapes, templates, { sealedProofSides });
   if (!bank.ok) return bank;
   const request = plainCopy("The book", input.book);
   if (!request.ok) return request;
@@ -171,6 +174,9 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const sheets: PlannedSheet[] = [];
   for (const s of book.sheets) {
     const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
+    for (const side of ["front", "back"] as const) {
+      if (sheet[side].proofOnly && !s.pins?.[side]) return stop([`Sheet "${sheet.id}", ${side}: the proof-only side needs its exact pins.`]);
+    }
     const own = exposure?.forSheet(s.sheet.id, s.attempt) ?? null;
     const planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
     const items: BookItem[] = [];
@@ -216,10 +222,14 @@ export function bookCheckInput(plan: BookPlan, drawn: Rendering, options: BookCh
  * The book of an input, or every problem. Every check that needs no drawing runs first; then the three checks of each
  * book (source, layout, level) stop a wrong book. `checks` says what the input is: a whole planned book with its pages a
  * day (`wholeBook`), whose page count, order and days are checked too, or, only for fixtures and tests, a part of a book
- * (`PART_OF_BOOK`). There is no default: a caller that publishes must say that its book is whole.
+ * (`PART_OF_BOOK`). There is no default: a caller that publishes must say that its book is whole. `sealedProofSides`
+ * rebuilds a book the native publisher already made (replay.ts, `STORED_BOOK`); a new book leaves it out.
  */
-export async function buildBook(input: BuildInput, renderer: Renderer, checks: BookCheckOptions, shapes: ShapeLibrary = SHAPES): Promise<BuildResult> {
-  const plan = planBook(input, shapes);
+export async function buildBook(
+  input: BuildInput, renderer: Renderer, checks: BookCheckOptions, shapes: ShapeLibrary = SHAPES,
+  { sealedProofSides = false }: Pick<SnapshotOptions, "sealedProofSides"> = {},
+): Promise<BuildResult> {
+  const plan = planBook(input, shapes, TEMPLATES, { sealedProofSides });
   if (!plan.ok) return failed(plan.problems, plan.findings);
   if (checks.book === "whole") {
     const findings = wholeBookFindings(plan, checks.pagesPerDay, checks.volume);

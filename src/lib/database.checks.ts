@@ -632,6 +632,7 @@ export const DATABASE_CHECKS: readonly { table: string; name: string; definition
   {"table":"scan_photos","name":"scan_photos_reserved_bytes_check","definition":"CHECK ((reserved_bytes >= 0))"},
   {"table":"scan_photos","name":"scan_photos_state_check","definition":"CHECK ((state = ANY (ARRAY['reserved'::text, 'processing'::text, 'pending'::text, 'saved'::text, 'deleted'::text, 'expired'::text, 'rejected'::text])))"},
   {"table":"scan_photos","name":"scan_photos_stored_bytes_check","definition":"CHECK ((stored_bytes >= 0))"},
+  {"table":"scan_photos","name":"scan_photos_timeout_refunds_check","definition":"CHECK (((timeout_refunds >= 0) AND (timeout_refunds <= 3)))"},
   {"table":"scan_team_email_days","name":"scan_team_email_days_state_check","definition":"CHECK ((state = ANY (ARRAY['claimed'::text, 'sent'::text])))"},
   {"table":"scan_team_email_days","name":"scan_team_email_days_waiting_check","definition":"CHECK ((waiting > 0))"},
   {"table":"scan_time_log_queue_cursor","name":"scan_time_log_queue_cursor_singleton_check","definition":"CHECK (singleton)"},

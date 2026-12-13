@@ -6184,6 +6184,33 @@ export type Database = {
           },
         ]
       }
+      scan_look_alike_index_runs: {
+        Row: {
+          printed_revision: string
+          retry_after: string | null
+          workbook_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          printed_revision: string
+          retry_after?: string | null
+          workbook_id: string
+        }
+        Update: {
+          printed_revision?: string
+          retry_after?: string | null
+          workbook_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_look_alike_index_runs_workbook_id_fkey"
+            columns: ["workbook_id"]
+            isOneToOne: false
+            referencedRelation: "workbooks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       scan_manual_reviews: {
         Row: {
           dismissed_at: string | null
@@ -6936,6 +6963,36 @@ export type Database = {
           },
         ]
       }
+      scan_page_look_alikes: {
+        Row: {
+          comparison_key: string
+          look_alike_ids: string[]
+          page_id: string
+          printed_revision: string
+        }
+        ComputedFields: never
+        Insert: {
+          comparison_key: string
+          look_alike_ids: string[]
+          page_id: string
+          printed_revision: string
+        }
+        Update: {
+          comparison_key?: string
+          look_alike_ids?: string[]
+          page_id?: string
+          printed_revision?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_page_look_alikes_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: true
+            referencedRelation: "workbook_pages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       scan_photo_notices: {
         Row: {
           acknowledged_at: string
@@ -6981,6 +7038,7 @@ export type Database = {
           state: string
           stored_bytes: number
           terminal_at: string | null
+          timeout_refunds: number
           width: number | null
           workbook_id: string | null
         }
@@ -7005,6 +7063,7 @@ export type Database = {
           state?: string
           stored_bytes?: number
           terminal_at?: string | null
+          timeout_refunds?: number
           width?: number | null
           workbook_id?: string | null
         }
@@ -7028,6 +7087,7 @@ export type Database = {
           state?: string
           stored_bytes?: number
           terminal_at?: string | null
+          timeout_refunds?: number
           width?: number | null
           workbook_id?: string | null
         }
@@ -12915,6 +12975,14 @@ export type Database = {
         }
         Returns: string
       }
+      claim_scan_look_alike_book: {
+        Args: never
+        Returns: {
+          book_id: string
+          lease_until: string
+          revision: string
+        }[]
+      }
       claim_social_refresh: { Args: { p_started_at: string }; Returns: boolean }
       claim_workbook_edit: {
         Args: { p_id: string; p_lease: string; p_runner: string }
@@ -14156,6 +14224,10 @@ export type Database = {
       release_scan_holds: {
         Args: { p_ids: string[]; p_parent: string }
         Returns: string[]
+      }
+      release_scan_calibration_timeout: {
+        Args: { p_id: string; p_parent: string; p_token: string }
+        Returns: boolean
       }
       release_scan_photo: {
         Args: { p_id: string; p_parent: string }

@@ -3,5 +3,6 @@
   "workbook_start_alerts.cjs": "checkout",
   "workbook_lease.cjs": "checkout",
   "workbook_route_lease.sql": "checkout",
+  "scan_page_look_alikes.sql": "first-book",
   "bank_freeze_level_timing.mjs": "first-book"
 }

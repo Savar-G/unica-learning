@@ -1,0 +1,37 @@
+import { PRINT_RULES } from "../contract";
+import { BOOK_FRACTION_STORY_TEMPLATE, storiesTemplate, storyUnitRect } from "./story-place";
+import type { PageTemplate, StoryPlace, TemplateSide } from "./template-types";
+
+export const RATIONAL_STORY_TEMPLATE = "book-rational-stories-1x3";
+export const RATIONAL_STORY_SEVEN_TEMPLATE = "book-rational-stories-seven-1x3";
+const capacities = { [RATIONAL_STORY_TEMPLATE]: 9, [RATIONAL_STORY_SEVEN_TEMPLATE]: 7 };
+
+type RationalTemplate = keyof typeof capacities;
+export const isRationalStoryTemplate = (id: string): id is RationalTemplate => Object.hasOwn(capacities, id);
+export const rationalStoryAnswerWidth = (id: RationalTemplate) =>
+  PRINT_RULES.answer.extra + capacities[id] * PRINT_RULES.answer.perCharacter;
+
+/** Reserve room for the longest mixed-number answer and keep the unit area to its right. */
+export function rationalStoriesTemplate(id: RationalTemplate): PageTemplate<StoryPlace> {
+  const width = rationalStoryAnswerWidth(id);
+  const base = storiesTemplate(BOOK_FRACTION_STORY_TEMPLATE);
+  function widen(side: TemplateSide<StoryPlace>): TemplateSide<StoryPlace> {
+    return { ...side, places: side.places.map(place => {
+      const offset = 12;
+      const extraWidth = width - place.answer.w;
+      const answer = { ...place.answer, x: place.answer.x - offset, w: width };
+      return {
+        ...place,
+        answer,
+        work: { ...place.work, w: place.work.w - offset },
+        reach: { ...place.reach, x: place.reach.x - offset, w: place.reach.w + extraWidth },
+        unit: storyUnitRect(place.question, answer, true),
+      };
+    }) };
+  }
+  return {
+    ...base, id,
+    holds: { ...base.holds, "characters in an answer": capacities[id] },
+    sides: { front: widen(base.sides.front), back: widen(base.sides.back) },
+  };
+}

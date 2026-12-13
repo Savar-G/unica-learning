@@ -1,31 +1,38 @@
+import { WORKED_STORY_PAIRS, WORKING_MIXED, isSystemTemplate, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, WORKED_LINEAR_EQUATIONS, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
 // level check proves that each question stands in the place that its planned template gives it.
 import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
-import { isFractionStoryTemplate } from "../layout/story-place";
-import { faceText, printProblems } from "./face-print";
-import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
+import { isRationalStoryTemplate } from "../layout/rational-story-place";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
+import { checkStoryPairPrint } from "./story-pair-print";
+import { checkSystemPrint } from "./system-print";
+import { faceText, faceTextProblem, printProblems } from "./face-print";
+import { MIXED_DIVISION_INSTRUCTION_MAX } from "../layout/division-review";
+import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { checkGuidedFinalColumn, guidedFractionPrint } from "./guided-fraction-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { checkFactWidth, pageCoverageProblems } from "./page-coverage";
-import { bottom, EPSILON, inside, near, outlineLines, overlaps, regionName, right } from "./rects";
+import { bottom, EPSILON, inside, near, outlineLines, overlaps, regionLocation, regionName, right, sameRect } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
-import { GUIDED_FRACTION_TEMPLATE, guidedFinalBlank } from "../layout/guided-fraction";
+import { bookGuidedPrint } from "./book-guided-print";
+import { bookGuidedFinalBlank } from "../layout/book-guided-fraction";
+import { GUIDED_FRACTION_TEMPLATE, guidedFinalBlank, isBookFractionTemplate } from "../layout/guided-fraction";
 import { graphInk } from "../layout/graph-ink";
-import { checkParts, checkWork } from "./answer-regions";
+import { checkAnswerRails, checkParts, checkWork } from "./answer-regions";
 import { needsLongPrompt } from "../layout/fraction-places";
 import { isAcross, ROWS_BOTTOM } from "../layout/beside-frame";
 import { WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathBaseline, worksheetMathInkRect } from "../layout/worksheet-math-ink";
 import { dayTitleSplits } from "../layout/page-frame";
 import { notationNumbers, notationText, readNotation } from "../notation";
-import { rewriteStyle } from "../layout/fraction-rewrite-place";
+import { rewriteStyle, rewriteTerms, stackedRewriteNumeratorDigits } from "../layout/fraction-rewrite-place";
 import { MIXED_REWRITE_NUMERATOR_DIGITS, MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
+import { checkCompactEquationPrint } from "./compact-equation-print";
 import { rewritePrintProblems } from "./rewrite-print";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
-
 /** The QR code may stand beside the scan mark of its corner. */
 const QR_CORNER_ROOM = 24;
 const ONE_LINE_HEIGHT = 24;
@@ -43,11 +50,6 @@ const textOf = (ink: Ink): string | null => {
 const geistText = (ink: Ink, printed: string): string => (ink.kind === "flow" ? ink.tokens.filter((t) => !t.notation).map(tokenText).join(" ") : printed);
 const texts = (ink: readonly Ink[]) => ink.flatMap((i) => textOf(i) ?? []);
 const size = (n: number) => Math.round(n * 100) / 100;
-
-const regionLocation = (region: Region): string => {
-  const { x, y, w, h } = region.rect;
-  return `${regionName(region)} at (${size(x)}, ${size(y)}, ${size(w)} by ${size(h)})`;
-};
 
 type Tell = (problem: string) => void;
 
@@ -153,29 +155,47 @@ function isInLine(question: Region, area: Region, withWork: boolean, withLabel: 
  * a row that a note moves runs beside the QR code (beside-frame.ts). checkOverlaps keeps it off the QR code with its quiet
  * zone and off the page number.
  */
+function fittedCompactRows(page: PageModel): boolean {
+  return page.rowFit === "balanced" && ((isBookMathLine(page.template) && !isWorkingMath(page.template)) || isBookFractionTemplate(page.template) ||
+    isRationalStoryTemplate(page.template) || page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE || rewriteStyle(page.template) !== undefined);
+}
+
 function checkBelowRows(page: PageModel, tell: Tell): void {
   const qr = page.regions.find((r) => r.role === "qr");
   if (!qr) return;
+  const compact = fittedCompactRows(page);
   for (const region of page.regions) {
-    if (region.item !== null && bottom(region.rect) > ROWS_BOTTOM + EPSILON && isAcross(region.rect, qr.rect)) tell(`${regionName(region)} goes below the bottom of the rows at ${ROWS_BOTTOM} points over the QR code`);
+    if (region.item === null) continue;
+    // A fitted slot has no ink. Check the printed question inside its envelope and keep answer reaches clear of the QR.
+    if (compact && region.role === "slot") continue;
+    const bounds = compact && region.role === "question" ? region.ink.map(mark => mark.rect) : [region.rect];
+    const limit = compact && region.role !== "answer" ? qr.rect.y - 0.5 : ROWS_BOTTOM;
+    if (bounds.some(rect => bottom(rect) > limit + EPSILON && isAcross(rect, qr.rect))) {
+      tell(`${regionName(region)} goes below the bottom of the rows at ${limit} points over the QR code`);
+    }
   }
 }
 
-function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stories: ReadonlySet<string | null>, tell: Tell, guidedFinals?: ReadonlyMap<string, string | undefined>): void {
-  const withLabel = page.template === DIVISION_REVIEW.template;
-  const opticalAnswerGap = isBookMathLine(page.template) || rewriteStyle(page.template) !== undefined;
+function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stories: ReadonlySet<string | null>, tell: Tell, guidedFinals?: ReadonlyMap<string, string | undefined>, guidedRewrites?: ReadonlySet<string>): void {
+  const withLabel = pairedDivisionTemplate(page.template);
+  const opticalAnswerGap = page.template === WORKING_MIXED || page.template === WORKED_LINEAR_EQUATIONS || page.template === FULL_WIDTH_WIDE_ANSWER || isSystemTemplate(page.template) || isBookMathLine(page.template) || isMixedBookDivision(page.template) || rewriteStyle(page.template) !== undefined;
   page.regions.forEach((a, i) => {
     for (const b of page.regions.slice(i + 1)) {
       if (!overlaps(a.rect, b.rect)) continue;
+      const qr = a.role === "qr" ? a : b.role === "qr" ? b : null;
+      const envelope = qr === a ? b : a;
+      if (qr && fittedCompactRows(page) && (envelope.role === "slot" ||
+          (envelope.role === "question" && envelope.ink.every(mark => !overlaps(mark.rect, qr.rect))))) continue;
       // A balanced page measures the drawn instruction, not its taller line container. The drawing checks still
       // require the precise printed gap and clear writing areas.
       if (page.rowFit && ((a.role === "instruction" && b.item !== null) || (b.role === "instruction" && a.item !== null))) continue;
       const sameItem = a.item !== null && a.item === b.item;
       if (sameItem && (a.role === "slot" || b.role === "slot")) continue;
-      if (sameItem && inLine.has(a.item) && (isInLine(a, b, stories.has(a.item), withLabel) || isInLine(b, a, stories.has(a.item), withLabel))) continue;
+      const withWork = stories.has(a.item) || isWorkingMath(page.template) || page.template === WORKING_MIXED;
+      if (sameItem && inLine.has(a.item) && (isInLine(a, b, withWork, withLabel) || isInLine(b, a, withWork, withLabel))) continue;
       const reach = a.role === "reach" ? a : b.role === "reach" ? b : null;
       const other = reach === a ? b : a;
-      if (reach && sameItem && (opticalAnswerGap || (reach.item !== null && reach.part !== null && guidedFinals?.get(reach.item) === reach.part)) && other.role === "question" &&
+      if (reach && sameItem && (opticalAnswerGap || (reach.item !== null && (guidedRewrites?.has(reach.item) || (reach.part !== null && guidedFinals?.get(reach.item) === reach.part)))) && other.role === "question" &&
           other.ink.every(mark => !overlaps(worksheetMathInkRect(mark), reach.rect))) continue;
       if (!reach) tell(`${regionName(a)} and ${regionName(b)} overlap`);
       else if (!(sameItem && other.role === "answer" && other.part === reach.part)) tell(`${regionName(other)} enters the reach ${regionName(reach)}`);
@@ -217,8 +237,10 @@ function checkFrame(page: PageModel, tell: Tell): void {
     if (!page.instruction.trim()) tell(`the instruction must contain text in ${place}`);
     if (!page.rowFit && bottom(instruction.rect) > firstSlot + EPSILON) tell(`the instruction must be above the questions in ${place}`);
     const divisionReview = isDivisionReviewTemplate(page.template);
-    if (!divisionReview && instruction.rect.h > ONE_LINE_HEIGHT) tell(`the instruction must be one line in ${place}`);
-    const max = divisionReview ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
+    const mixedBack = page.template === MIXED_DIVISION_TEMPLATE;
+    if (mixedBack && (page.side !== "back" || page.rowFit !== "balanced")) tell(`the mixed division template needs a balanced back in ${place}`);
+    if (!mixedBack && !divisionReview && instruction.rect.h > ONE_LINE_HEIGHT) tell(`the instruction must be one line in ${place}`);
+    const max = mixedBack ? MIXED_DIVISION_INSTRUCTION_MAX : divisionReview ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
     if (page.instruction.length > max) tell(`the instruction has ${page.instruction.length} characters and the limit is ${max} in ${place}`);
   }
   // A row that runs beside the QR code may end beside the page number, never over it (beside-frame.ts).
@@ -266,8 +288,14 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const parts = new Map<RegionRole, Region>();
   // A stack and a bracket with lines of work are worked on the page. Other brackets may still sit in a template with a work area; all other faces are worked in the head and have none.
   const workLines = item.face.kind === "bracket" ? item.face.workLines : 0;
-  const pairedDivision = page.template === DIVISION_REVIEW.template && item.face.kind === "bracket";
-  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision;
+  const mixed = isMixedBookDivision(page.template);
+  const mixedWorking = page.template === WORKING_MIXED;
+  const tripleRewrite = mixedWorking && rewriteTerms(item.face)?.length === 3;
+  const compactEquation = isBookMathLine(page.template) || ((mixed || mixedWorking) && item.face.kind === "equation" && !tripleRewrite);
+  const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
+  const compactStory = page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES;
+  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || isFullWidthMath(page.template) || isWorkingMath(page.template) || page.template === WORKED_LINEAR_EQUATIONS || page.template === WORKED_STORY_PAIRS || isSystemTemplate(page.template) || (mixedWorking && compactEquation);
+  const bookGuided = isBookFractionTemplate(page.template);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
   const mayHaveWork = needsWork || item.face.kind === "bracket" || guided;
   for (const role of needsWork ? [...ITEM_ROLES, "work" as const] : ITEM_ROLES) {
@@ -291,10 +319,11 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (slot) for (const part of page.regions.filter((r) => r.item === item.id)) if (!inside(part.rect, slot.rect)) tell(`${regionName(part)} is not inside ${regionName(slot)}`);
   if (label && texts(label.ink).join("") !== `(${item.number})`) tell(`question ${item.number} has the label "${texts(label.ink).join("")}"`);
   const mixedRewrite = page.template === MIXED_REWRITE_TEMPLATE && item.number > MIXED_REWRITE_ROWS[0].count;
-  const rewrite = mixedRewrite ? "pair" : rewriteStyle(page.template);
+  const terms = bookGuided ? rewriteTerms(item.face) : null;
+  const rewrite = tripleRewrite ? "triple" : mixedRewrite ? "pair" : rewriteStyle(page.template) ?? (terms ? (terms.length === 2 ? "pair" : "stack") : undefined);
   if (rewrite && label && question) {
     const own = page.regions.filter((r) => r.item === item.id);
-    const maxDigits = mixedRewrite ? MIXED_REWRITE_NUMERATOR_DIGITS : undefined;
+    const maxDigits = tripleRewrite ? 4 : mixedRewrite ? MIXED_REWRITE_NUMERATOR_DIGITS : stackedRewriteNumeratorDigits(page.template, page.side);
     for (const problem of rewritePrintProblems(rewrite, item, label, question, own, maxDigits)) tell(`question ${item.number} ${problem}`);
     return;
   }
@@ -320,43 +349,67 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     if (item.face.prompt.trim() === "") tell(`question ${item.number} has an empty prompt`);
     for (const { label, blank } of item.face.rows) if (label.trim() === "") tell(`question ${item.number} has an empty label in the row of "${blank}"`);
   }
-  if (question) {
-    const printed = texts(question.ink).join("");
-    const wanted = faceText(item.face);
-    const comparable = (value: string) => isBookMathLine(page.template) ? value.replaceAll(" ", "") : value;
-    if (comparable(printed) !== comparable(wanted)) tell(`question ${item.number} prints "${printed}" and must print "${wanted}"`);
-  }
-  const areas = checkParts(page, item, question, tell);
-  if (!question) return;
-  if (isBookMathLine(page.template)) {
-    const mark = label?.ink[0];
-    const last = question.ink.at(-1);
-    const answer = areas.get(item.answer.parts[0]?.name)?.answer;
-    if (mark?.kind !== "text" || mark.role !== PRINTED_ROLES.tokens ||
-        right(mark.rect) + WORKSHEET_MATH_GAP - EPSILON > question.rect.x ||
-        question.ink.some(mark => mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens)) {
-      tell(`question ${item.number} must use the worksheet maths type and leave at least four points after its label`);
+  if (page.template === WORKED_LINEAR_EQUATIONS && question) {
+    const area = checkParts(page, item, question, tell).get("x");
+    const [equation, variable, equals, ...extra] = question.ink;
+    const labelMark = label?.ink[0];
+    const work = parts.get("work");
+    if (!area || !labelMark || !work || extra.length !== 0 ||
+        equation?.kind !== "text" || variable?.kind !== "text" || equals?.kind !== "text" ||
+        variable.text !== "x" || equals.text !== "=" || `${equation.text}, x=` !== faceText(item.face)) {
+      tell(`question ${item.number} needs its equation above the named x answer line`);
+      return;
     }
-    if (!answer || last?.kind !== "text" || !near(right(question.rect), right(last.rect)) ||
-        !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x)) {
-      tell(`question ${item.number} must clear its answer column`);
+    if ([labelMark, equation, variable, equals].some(mark => mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens) ||
+        right(labelMark.rect) + WORKSHEET_MATH_GAP > equation.rect.x + EPSILON ||
+        !near(right(equation.rect), right(question.rect) - WORKSHEET_MATH_GAP) ||
+        !near(right(variable.rect) + WORKSHEET_MATH_GAP, equals.rect.x) ||
+        !near(right(equals.rect) + worksheetAnswerGap(equals.text), area.answer.x) ||
+        !near(worksheetMathBaseline(variable.rect), worksheetMathBaseline(equals.rect)) ||
+        !near(worksheetMathBaseline(equals.rect), area.answer.y + area.answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE)) {
+      tell(`question ${item.number} must align its equation and keep the four-point gap before the answer box`);
     }
-    if (answer && question.ink.some(mark => !near(worksheetMathBaseline(mark.rect), answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE))) {
-      tell(`question ${item.number} must keep its compact equation on one baseline`);
+    if (bottom(equation.rect) > area.reach.y + EPSILON || work.rect.y < bottom(area.reach) - EPSILON ||
+        work.rect.h < 3 * PRINT_RULES.workLine - EPSILON) {
+      tell(`question ${item.number} needs three lines of working separated from the equation and scan reach`);
     }
     return;
   }
+  if (!isSystemTemplate(page.template) && question && !bookGuided && page.template !== WORKED_STORY_PAIRS) {
+    const problem = faceTextProblem(item.face, texts(question.ink).join(""), compactEquation, isWorkingMath(page.template) || mixedWorking);
+    if (problem) tell(`question ${item.number} ${problem}`);
+  }
+  const areas = checkParts(page, item, question, tell);
+  if (!question) return;
+  if (bookGuided && slot && label) {
+    bookGuidedPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell,
+      finalColumn === undefined ? undefined : { left: finalColumn });
+    return;
+  }
+  if (compactEquation) {
+    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell);
+    return;
+  }
+  if (page.template === WORKED_STORY_PAIRS && item.face.kind === "fields" && slot && label) {
+    checkStoryPairPrint(item.number, item.face, slot, label, question, parts.get("work"), areas, tell);
+    return;
+  }
   const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell, finalColumn) : null;
-  if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y)) tell(`question ${item.number}: ${problem}`);
-  const height = slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
+  if (label && slot && !isSystemTemplate(page.template)) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y, mixed)) tell(`question ${item.number}: ${problem}`);
+  const fullWidth = isFullWidthMath(page.template);
+  if (isSystemTemplate(page.template) && item.face.kind === "fields" && slot && label) {
+    checkSystemPrint(page.template, item.number, item.face, slot, label, question, parts.get("work"), areas, tell);
+    return;
+  }
+  const height = fullWidth ? FULL_WIDTH_MATH_PROMPT_HEIGHT : slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
   // (A staggered fraction row is right-aligned; an equation too long for it takes the full row from the left.)
-  const align = templateFamily(page.template) !== "fractions" ? "center" : needsLongPrompt(item.face) ? "left" : "right";
+  const align = fullWidth ? "right" : templateFamily(page.template) !== "fractions" ? "center" : needsLongPrompt(item.face) ? "left" : "right";
   if (!geometry && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }
-  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isFractionStoryTemplate(page.template), compactStory: page.template.startsWith("book-"), guidedCells: geometry?.cells })) tell(`question ${item.number} ${problem}`);
+  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, opticalGap: page.template === FULL_WIDTH_WIDE_ANSWER, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isRationalStoryTemplate(page.template) || isFractionStoryTemplate(page.template), compactStory, guidedCells: geometry?.cells, monoBracket: mixed })) tell(`question ${item.number} ${problem}`);
   const work = parts.get("work");
-  if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell, pairedDivision, item.face.kind === "story" && page.template.startsWith("book-"));
+  if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell, pairedDivision, item.face.kind === "story" && compactStory);
 }
 
 const QUESTION_ROLES: readonly RegionRole[] = ["slot", "label", "question", "answer", "reach", "work", "graph"];
@@ -382,47 +435,6 @@ function checkIds(page: PageModel, items: ReadonlyMap<string | null, BookItem>, 
     ids.add(region.id);
   }
 }
-
-function checkAnswerColumns(answers: readonly Region[], limit: number, tell: Tell): void {
-  const columns: Region[][] = [];
-  for (const region of answers) {
-    const column = columns.find(([{ rect }]) => near(rect.x, region.rect.x));
-    if (column) column.push(region);
-    else columns.push([region]);
-  }
-  if (columns.length <= limit) return;
-  // The extra column is the one with the fewest areas: the area that left the column of the others.
-  const [extra] = columns.reduce((fewest, column) => (column.length < fewest.length ? column : fewest));
-  tell(`there are ${columns.length} answer columns and the limit is ${limit}. The extra column starts at ${regionLocation(extra)}`);
-}
-
-function checkColumns(page: PageModel, onPage: readonly BookItem[], tell: Tell): void {
-  if (page.template === GUIDED_FRACTION_TEMPLATE) return;
-  const answers = page.regions.filter((r) => r.role === "answer");
-  if (isBookMathLine(page.template)) {
-    const compactItems = page.template === MIXED_REWRITE_TEMPLATE
-      ? new Set(onPage.filter(({ number }) => number <= MIXED_REWRITE_ROWS[0].count).map(({ id }) => id))
-      : null;
-    const rails = new Map<number, number>();
-    for (const slot of page.regions.filter(r => r.role === "slot")) {
-      if (compactItems && (slot.item === null || !compactItems.has(slot.item))) continue;
-      const answer = answers.find(r => r.item === slot.item);
-      if (!answer) continue;
-      const rail = rails.get(slot.rect.x);
-      if (rail !== undefined && !near(rail, answer.rect.x)) tell("a worksheet equation column has more than one answer left edge");
-      rails.set(slot.rect.x, answer.rect.x);
-    }
-    return;
-  }
-  if (page.template === DIVISION_REVIEW.template) {
-    for (const part of ["quotient", "remainder"]) checkAnswerColumns(answers.filter((r) => r.part === part), 2, tell);
-    return;
-  }
-  const limit = onPage.some((i) => i.face.kind === "figure" || i.face.kind === "story") ? 1 : PRINT_RULES.maxAnswerColumns;
-  checkAnswerColumns(answers, isDivisionContinuation(page.template) ? 6 : isDivisionReviewTemplate(page.template) ? 4 : limit, tell);
-}
-
-const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
 
 /**
  * The box of a worked example. A page of an example sheet (its template id says so) has exactly one, and any other page
@@ -553,16 +565,23 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
   checkFrameParts(page, live, tell);
   const onPage = items.filter((i) => i.sheetId === page.sheetId && i.side === page.side && i.id.startsWith(`${page.id}/`));
   if (page.template === DIVISION_REVIEW.template && onPage.length % 2 !== 0) tell("long-division review questions must come in pairs");
-  if (!rewriteStyle(page.template)) checkColumns(page, onPage, tell);
+  if ([undefined, "triple"].includes(rewriteStyle(page.template))) checkAnswerRails(page, onPage, tell);
   checkFactWidth(page, live, onPage.length, tell);
   if (requireFullPage) for (const problem of pageCoverageProblems(page)) tell(problem);
   checkBelowRows(page, tell);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
-  const guidedFinals = guided ? new Map(onPage.map(item => [item.id, guidedFinalBlank(item.face, item.answer)])) : undefined;
-  checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story").map((i) => i.id)), tell, guidedFinals);
+  const bookGuided = isBookFractionTemplate(page.template);
+  const bookAnswers = bookGuided ? new Map(onPage.map(item => [item.id, bookGuidedFinalBlank(item.face, item.answer)])) : null;
+  const guidedFinals = guided ? new Map(onPage.map(item => [item.id, guidedFinalBlank(item.face, item.answer)]))
+    : bookAnswers ?? undefined;
+  const guidedRewrites = bookGuided ? new Set(onPage.filter(item => rewriteTerms(item.face)).map(item => item.id)) : undefined;
+  checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story" || page.template === WORKED_STORY_PAIRS).map((i) => i.id)), tell, guidedFinals, guidedRewrites);
   checkIds(page, new Map(onPage.map((i) => [i.id, i])), tell);
   if (onPage.length === 0) tell("the page has no question");
-  const finalColumn = guided ? checkGuidedFinalColumn(page, onPage, tell) : undefined;
+  const bookEdges = bookAnswers ? page.regions.flatMap(region =>
+    region.role === "answer" && region.item && bookAnswers.get(region.item) === region.part ? [region.rect.x] : []) : [];
+  if (bookEdges.length && !near(Math.min(...bookEdges), Math.max(...bookEdges))) tell("the final answer boxes must start in one column");
+  const finalColumn = guided ? checkGuidedFinalColumn(page, onPage, tell) : bookEdges.length ? Math.max(...bookEdges) : undefined;
   for (const item of onPage) checkItem(page, item, tell, finalColumn);
   return problems;
 }
