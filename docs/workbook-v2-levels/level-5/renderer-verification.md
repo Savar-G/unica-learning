@@ -1,5 +1,13 @@
 # Level 5 Book 1 renderer verification
 
+## Reproducing the checks
+
+- Use the Level 5 placement and compact-layout preflight bank, draft format 1. Its file SHA-256 is `949a514682368c0c0e925c992d4be381b1b8d81cb30adb38410f2eb9380e8896`. Compare the same bytes on main at `5728b15f6` and the renderer stack at `e80849fb6`.
+- For admission, pass the parsed draft to `checkDraft(draft)` and `validateSnapshot(contentOf(draft))`. For the bank draw, pass `contentOf(draft)` to `checkBank(source, renderer, { seeds: 1, requireFullPage: true })`. For the flagged sides, check `pageCoverageProblems` before and after `fitDrawnWorkbookPages` on the same planned pages. Use the checkout's pinned Typst 0.15.1 and fonts.
+- Use the offline sealed Level 5 Book 1 print runbook's reference bundle as a unit: the captured workbook row, its saved input, its sealed interior and print PDFs, and the matching interior page models. The files and their identifying fingerprints are private.
+- For the sealed reprint, use `workbookCover(deps, row.id, true)` with local row and file readers for the saved input and interior, then `cmp` the resulting PDF with the sealed print. For saved-source replay, use `readSavedInput`, then `buildBook({ snapshot: saved.snapshot, book: saved.book }, renderer, checksOf(saved), undefined, STORED_BOOK)`. To compare regions, use `fitDrawnWorkbookPages(renderer, planStoredBook(saved).pages)` after checking the plan succeeded.
+- Rasterize each interior with Poppler 26.11.0 using `pdftoppm -r 144 -png`. Compare the SHA-256 of each corresponding PNG. Extract text with `pdftotext -layout INPUT.pdf -` and compare each form-feed-delimited page.
+
 ## Admission
 
 The same 200-sheet bank candidate fails draft and release-content admission on main at `5728b15f6`. Each admission route reports these 31 findings.
