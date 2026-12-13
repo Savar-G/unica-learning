@@ -1,4 +1,4 @@
-import { WORKED_SYSTEMS, MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
+import { isSystemTemplate, WORKED_SYSTEMS, MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
 import { isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { COMPACT_STORY_WORK, FRACTION_STORY_BOX, isFractionStoryTemplate } from "../layout/story-place";
@@ -119,7 +119,7 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
     areas.push(answer);
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
     const guidedNumerator = guided && isNumerator(part);
-    const leftClear = compactLine || page.template === WORKED_SYSTEMS || page.template === WORKED_LINEAR_EQUATIONS || page.template === WORKED_POLYNOMIALS || part.name === finalBlank ? WORKSHEET_MATH_GAP : pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
+    const leftClear = compactLine || isSystemTemplate(page.template) || page.template === WORKED_LINEAR_EQUATIONS || page.template === WORKED_POLYNOMIALS || part.name === finalBlank ? WORKSHEET_MATH_GAP : pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
     const rightClear = guidedNumerator ? NUMERATOR_RIGHT_REACH : pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? isFractionStoryTemplate(page.template) ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
     const topClear = mixedDivision ? MIXED_DIVISION_REACH.top : item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
     const compactStory = item.face.kind === "story" && (page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES);
@@ -212,6 +212,10 @@ export function checkAnswerRails(page: PageModel, onPage: readonly BookItem[], t
 
   if (page.template === DIVISION_REVIEW.template) {
     for (const part of ["quotient", "remainder"]) checkAnswerColumns(answers.filter((r) => r.part === part), 2, tell);
+    return;
+  }
+  if (isSystemTemplate(page.template) && page.template !== WORKED_SYSTEMS) {
+    checkAnswerColumns(answers, 3, tell);
     return;
   }
   const limit = onPage.some((i) => i.face.kind === "figure" || i.face.kind === "story") ? 1 : PRINT_RULES.maxAnswerColumns;

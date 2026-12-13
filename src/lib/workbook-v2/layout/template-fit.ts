@@ -1,5 +1,5 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { WORKED_SYSTEMS, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { isSystemTemplate, WORKED_SYSTEMS, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -8,7 +8,7 @@ import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-
 import { unitFits } from "./story-unit";
 import { placeRewrite, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
 import { placeLinearWork } from "./linear-working";
-import { systemLines } from "./system-working";
+import { systemDrawing, systemLines } from "./system-working";
 import { worksheetMathWidth } from "./worksheet-math-ink";
 import { runCells } from "./text-run";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
@@ -73,10 +73,11 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
       return `needs a one-digit divisor and named quotient and one-digit remainder answers in the template "${template.id}"`;
     }
   }
-  if (template.id === WORKED_SYSTEMS && face.kind === "fields" && "fields" in place) {
+  if (face.kind === "fields" && face.systemGuide && !isSystemTemplate(template.id)) return "needs a template that prints the system working guides";
+  if (isSystemTemplate(template.id) && face.kind === "fields" && "fields" in place) {
     const lines = systemLines(face);
-    if (!lines || lines.some(line => worksheetMathWidth(line) > place.prompt.w)) {
-      return "needs one equation and labelled answer box for each variable";
+    if (!lines || lines.some(line => worksheetMathWidth(line) > place.prompt.w) || !systemDrawing(place.slot, face, template.id !== WORKED_SYSTEMS)) {
+      return "needs room for its equations, working and labelled answer boxes";
     }
   }
   if ("rewrite" in place) {

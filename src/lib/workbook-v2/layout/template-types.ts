@@ -54,7 +54,7 @@ export interface BracketPlace extends PlaceFrame { above: TokenCell[]; outside: 
  * A place for a prompt and its rows, one below the other: in each row a label, then an answer area. A question with fewer
  * rows than the place takes the first ones. A `rule` is a line above a question that stands below another one.
  */
-export interface FieldsPlace extends PlaceFrame { prompt: Rect; fields: { label: Rect; area: AnswerArea }[]; rule: Rect | null; system?: { lines: Rect[]; work: Rect } }
+export interface FieldsPlace extends PlaceFrame { prompt: Rect; fields: { label: Rect; area: AnswerArea }[]; rule: Rect | null; system?: { lines: Rect[]; work: Rect; compact: boolean } }
 
 /**
  * A place for one drawn figure, with no work area. `frame` is the outer frame of the bars, which share its width; below it
