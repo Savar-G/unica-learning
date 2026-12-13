@@ -33,7 +33,6 @@ import { checkCompactEquationPrint } from "./compact-equation-print";
 import { rewritePrintProblems } from "./rewrite-print";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
-
 /** The QR code may stand beside the scan mark of its corner. */
 const QR_CORNER_ROOM = 24;
 const ONE_LINE_HEIGHT = 24;
