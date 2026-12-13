@@ -41,7 +41,9 @@ export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId
  * `proofOnly` marks a side whose questions are the exact pins of a reviewed proof, written by the native publisher: its
  * rows are the source of the pins and are not fitted to the template, and a book stops when such a side has no pins
  * (build/build-book.ts). `presentationRecipeId` is the SHA-256 of the sealed recipe of that proof's page; only a proof-only
- * side may name one, and the snapshot hash covers it as written.
+ * side may name one, and the snapshot hash covers it as written. Only a reader of a stored book that passes
+ * `sealedProofSides` (the admin cover, workbook-v2-cover/cover-model.ts) accepts either field; every other reader refuses
+ * them as unknown fields, so no bank, draft, composition or new book takes a side that skips the fit check.
  */
 export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
 /**
@@ -73,7 +75,7 @@ export type TemplateLibrary = ReadonlyMap<string, PageTemplate>;
 const frozenLibrary = (templates: TemplateLibrary): TemplateLibrary =>
   templates === TEMPLATES ? templates : new Map([...templates].map(([id, template]) => [id, deepFrozen(ownCopy(template))]));
 /** What the rows and the sides of a snapshot name. `stories` is undefined when the word problems have a problem of their own. */
-interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories: StoryBank | null | undefined }
+interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories: StoryBank | null | undefined; sealedProofSides: boolean }
 
 export type SnapshotResult = { ok: true; snapshot: Snapshot; hash: string } | { ok: false; problems: string[] };
 
@@ -208,9 +210,10 @@ function readExampleSource(r: FieldReader, place: string, raw: unknown): Example
 }
 
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
-  const { templates, stories } = libraries;
+  const { templates, stories, sealedProofSides } = libraries;
   const place = `${sheet}, ${side} side`;
-  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "rowFit", "proofOnly", "presentationRecipeId", "note", "method", "exampleSource", "authoredExample"]);
+  const sealed = sealedProofSides ? ["proofOnly", "presentationRecipeId"] : [];
+  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "rowFit", ...sealed, "note", "method", "exampleSource", "authoredExample"]);
   if (!fields) return null;
   const exampleSource = Object.hasOwn(fields, "exampleSource") ? readExampleSource(r, place, fields.exampleSource) : undefined;
   const note = Object.hasOwn(fields, "note") ? readNote(r, `${place}, note`, fields.note) : undefined;
@@ -490,10 +493,12 @@ function joinTopics(r: FieldReader, topics: readonly ReadTopic[], sheets: readon
  * `allowEmptySheets` reads a test-only snapshot (src/lib/workbook-v2-bank/freeze-level.ts, freezeTestLevel): its sheets,
  * and each topic's sheets, may be empty lists. Every workbook, publish and preview reader leaves it out, so a snapshot
  * with no sheets is never a book. A topic still may name only sheets the snapshot has.
+ * `sealedProofSides` reads the snapshot of a book the native publisher already made, whose sides may be `proofOnly` with a
+ * `presentationRecipeId` (SnapshotSide). Only the admin cover of a stored book passes it.
  */
-export interface SnapshotOptions { allowEmptySheets?: boolean }
+export interface SnapshotOptions { allowEmptySheets?: boolean; sealedProofSides?: boolean }
 
-export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { allowEmptySheets = false }: SnapshotOptions = {}): SnapshotResult {
+export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { allowEmptySheets = false, sealedProofSides = false }: SnapshotOptions = {}): SnapshotResult {
   if (!isRecord(given)) return { ok: false, problems: ["The snapshot must be an object."] };
   const place = "The snapshot";
   const plain = plainCopy(place, given);
@@ -508,7 +513,7 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   const level = readLevel(r, fields);
   const rawSheets = r.list(place, fields, "sheets", { allowEmpty: allowEmptySheets });
   const topics = level ? r.list(place, fields, "topics").map((t, i) => readTopic(r, t, i, level.name, shapes, allowEmptySheets)).filter((t) => t !== null) : [];
-  const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates: library, stories })).filter((s) => s !== null);
+  const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates: library, stories, sealedProofSides })).filter((s) => s !== null);
   r.unique("topic id", topics.map((t) => t.id));
   r.unique("topic code", topics.map((t) => t.code));
   r.unique("sheet id", sheets.map((s) => s.id));

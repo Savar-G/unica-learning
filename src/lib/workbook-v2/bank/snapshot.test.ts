@@ -6,16 +6,16 @@ import { TEMPLATES, type PageTemplate } from "../layout/templates";
 import { gcd as gcdOf, lcm as lcmOf } from "../shapes/fraction";
 import { wholeNumber } from "../shapes/shape";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
-import { validateSnapshot } from "./snapshot";
+import { validateSnapshot, type SnapshotOptions } from "./snapshot";
 import { TEST_FORMS } from "./test-rows";
 
 type Raw = typeof raw;
 const copy = (): Raw => structuredClone(raw);
 /** The problems of the good snapshot after one change. */
-function problemsAfter(change: (s: Raw) => unknown): string[] {
+function problemsAfter(change: (s: Raw) => unknown, options: SnapshotOptions = {}): string[] {
   const s = copy();
   const replaced = change(s);
-  const result = validateSnapshot(replaced !== undefined && replaced !== null && typeof replaced === "object" && "format" in replaced ? replaced : s);
+  const result = validateSnapshot(replaced !== undefined && replaced !== null && typeof replaced === "object" && "format" in replaced ? replaced : s, SHAPES, TEMPLATES, options);
   return result.ok ? [] : result.problems;
 }
 /** Breaks the types on purpose: a bank file is text that a person wrote. */
@@ -326,8 +326,9 @@ describe("the questions of a side fit its template", () => {
 
   it("skips the fit of a proof-only side, whose exact pins are fitted on the page, and of no other side", () => {
     const overfull = (s: Raw) => { put(front(s).rows[0], "items", 8); put(front(s).rows[1], "items", 1); };
-    expect(problemsAfter((s) => { overfull(s); put(front(s), "proofOnly", true); })).toEqual([]);
-    expect(problemsAfter((s) => { overfull(s); put(front(s), "proofOnly", true); put(back(s), "rows", front(s).rows.map((row) => ({ ...row, id: `${row.id}-back` }))); }))
+    const sealed = { sealedProofSides: true };
+    expect(problemsAfter((s) => { overfull(s); put(front(s), "proofOnly", true); }, sealed)).toEqual([]);
+    expect(problemsAfter((s) => { overfull(s); put(front(s), "proofOnly", true); put(back(s), "rows", front(s).rows.map((row) => ({ ...row, id: `${row.id}-back` }))); }, sealed))
       .toEqual(['Sheet "column-multiplication-1", back side: 9 questions do not fit the template "columns-2x4", which has 8 places.']);
   });
 
@@ -598,7 +599,23 @@ describe("a back that recaps reducing sums before shared-factor practice", () =>
 describe("a side the native publisher sealed from a reviewed proof", () => {
   const recipe = "0123456789abcdef".repeat(4);
   const place = 'Sheet "column-multiplication-1", front side';
-  const reasons = (change: (side: Raw["sheets"][number]["front"]) => void) => problemsAfter((s) => change(front(s)));
+  const SEALED = { sealedProofSides: true };
+  const reasons = (change: (side: Raw["sheets"][number]["front"]) => void, options: SnapshotOptions = SEALED) => problemsAfter((s) => change(front(s)), options);
+
+  it("is refused as an unknown field by every reader that does not read a stored book, so no bank, draft or new book takes it", () => {
+    expect(reasons((side) => put(side, "proofOnly", true), {})).toEqual([`${place}: unknown field "proofOnly".`]);
+    expect(reasons((side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", recipe); }, {}))
+      .toEqual([`${place}: unknown field "proofOnly".`, `${place}: unknown field "presentationRecipeId".`]);
+    // An overfull side marked proof-only is refused too: the unknown field stops the side before any fit is skipped.
+    expect(problemsAfter((s) => { put(front(s).rows[0], "items", 8); put(front(s).rows[1], "items", 1); put(front(s), "proofOnly", true); }))
+      .toEqual([`${place}: unknown field "proofOnly".`]);
+  });
+
+  it("is the only new field a stored book's reader takes: any other unknown field is still refused", () => {
+    expect(reasons((side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", recipe); put(side, "proofNote", "x"); }))
+      .toEqual([`${place}: unknown field "proofNote".`]);
+    expect(reasons((side) => put(side, "recipeId", recipe))).toEqual([`${place}: unknown field "recipeId".`]);
+  });
 
   it("is proof-only, and may name the SHA-256 of its sealed presentation recipe", () => {
     expect(reasons((side) => put(side, "proofOnly", true))).toEqual([]);
@@ -606,7 +623,7 @@ describe("a side the native publisher sealed from a reviewed proof", () => {
     const s = copy();
     put(front(s), "proofOnly", true);
     put(front(s), "presentationRecipeId", recipe);
-    const read = validateSnapshot(s);
+    const read = validateSnapshot(s, SHAPES, TEMPLATES, SEALED);
     if (!read.ok) throw new Error(read.problems.join("\n"));
     expect(read.snapshot.sheets.get("column-multiplication-1")?.front.proofOnly).toBe(true);
     expect(read.snapshot.sheets.get("column-multiplication-1")?.back.proofOnly).toBeUndefined();
@@ -617,7 +634,7 @@ describe("a side the native publisher sealed from a reviewed proof", () => {
       const s = copy();
       put(front(s), "proofOnly", true);
       put(front(s), "presentationRecipeId", id);
-      const read = validateSnapshot(s);
+      const read = validateSnapshot(s, SHAPES, TEMPLATES, SEALED);
       if (!read.ok) throw new Error(read.problems.join("\n"));
       return read.hash;
     };

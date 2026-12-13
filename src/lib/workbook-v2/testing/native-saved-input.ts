@@ -9,6 +9,8 @@ import type { PinnedQuestion } from "../build/pinned-questions";
 import bookFacts from "../fixtures/book-facts.json";
 import snapshotFacts from "../fixtures/snapshot-facts.json";
 import { canonicalJson, sha256 } from "../hash";
+import { TEMPLATES } from "../layout/templates";
+import { SHAPES } from "../shapes";
 
 const SIDES = ["front", "back"] as const;
 /** The pages a day of the saved checks. */
@@ -75,7 +77,7 @@ export function nativeSavedInput(): NativeSavedInput {
   }));
   const sealed = { ...composition.snapshot, sheets };
   const request = bookForComposition(book, composition) as NativeSavedInput["saved"]["book"];
-  const final = validateSnapshot(sealed);
+  const final = validateSnapshot(sealed, SHAPES, TEMPLATES, { sealedProofSides: true });
   if (!final.ok) throw new Error(final.problems.join("\n"));
   return {
     saved: { format: 1, snapshot: sealed, book: request, checks: wholeBook(NATIVE_PAGES_PER_DAY) },

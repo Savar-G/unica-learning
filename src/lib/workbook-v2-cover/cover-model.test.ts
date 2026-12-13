@@ -211,11 +211,12 @@ describe("the cover facts of a book the native publisher saved", () => {
   });
 
   it.each([
-    ["a recipe ID on a side that is not proof-only", (front: Record<string, unknown>) => { const { proofOnly: _p, ...rest } = front; return rest; }, /presentation recipe ID/],
+    ["a recipe ID on a side that is not proof-only", (front: Record<string, unknown>) => { const rest = { ...front }; delete rest.proofOnly; return rest; }, /presentation recipe ID/],
     ["a recipe ID in upper-case hex", (front: Record<string, unknown>) => ({ ...front, presentationRecipeId: "A".repeat(64) }), /presentation recipe ID/],
     ["a recipe ID that is too short", (front: Record<string, unknown>) => ({ ...front, presentationRecipeId: "a".repeat(63) }), /presentation recipe ID/],
     ["a recipe ID that is not text", (front: Record<string, unknown>) => ({ ...front, presentationRecipeId: 7 }), /presentation recipe ID/],
     ["proofOnly false", (front: Record<string, unknown>) => ({ ...front, proofOnly: false }), /proofOnly must be true/],
+    ["another unknown field on a sealed side", (front: Record<string, unknown>) => ({ ...front, proofNote: "invented" }), /unknown field "proofNote"/],
     ["proofOnly as text", (front: Record<string, unknown>) => ({ ...front, proofOnly: "true" }), /proofOnly must be true/],
   ])("refuse %s before it plans a book", (_, change, reason) => {
     expect(storedCoverFacts(withFirstFront(native.saved, change), stored())).toEqual({ ok: false, reason: expect.stringMatching(reason) });
