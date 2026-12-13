@@ -1,6 +1,7 @@
 // schema.org JSON-LD for the home page (see node_modules/next/dist/docs/01-app/02-guides/json-ld.md).
 // Only facts the page states: no ratings, reviews or counts (DESIGN.md: no proof we do not have).
 // No FAQPage or HowTo markup (D-319): the FAQ stays on the page as text.
+import { PUBLIC_ASSESSMENT_GRADES } from "@/lib/public-assessment-grades";
 import { SITE_DESCRIPTION, SITE_URL } from "@/lib/metadata";
 import { BRAND, PLANS, SOCIAL_LINKS } from "@/lib/site";
 import { BUSINESS_NAME, SUPPORT_EMAIL } from "@/lib/contact";
@@ -11,7 +12,7 @@ export const ORG_ID = `${SITE_URL}/#organization`;
 const offer = (p: (typeof PLANS)[keyof typeof PLANS]) => ({
   "@type": "Offer",
   name: p.name,
-  description: `${p.note}. Available for the BC curriculum.`,
+  description: `${PUBLIC_ASSESSMENT_GRADES.label}. Available for the BC curriculum.`,
   price: p.price,
   priceCurrency: "CAD",
   priceSpecification: { "@type": "UnitPriceSpecification", price: p.price, priceCurrency: "CAD", unitText: "MONTH", billingDuration: "P1M" },
@@ -43,7 +44,7 @@ export function homeJsonLd() {
         description: SITE_DESCRIPTION,
         provider: { "@id": ORG_ID },
         areaServed: { "@type": "Country", name: "Canada" },
-        audience: { "@type": "PeopleAudience", suggestedMinAge: 8, suggestedMaxAge: 18 },
+        audience: { "@type": "PeopleAudience", suggestedMinAge: PUBLIC_ASSESSMENT_GRADES.minAge, suggestedMaxAge: PUBLIC_ASSESSMENT_GRADES.maxAge },
         offers: [offer(PLANS.one)],
       },
     ],

@@ -1,6 +1,7 @@
 // Landing page sections, composed from the Unica Learning design system (src/ds).
 // Site-only concerns stay here: next/image photos, scroll reveals (Rise/Knot), and the
 // links to /start, the signup for the free online math assessment (#82).
+import { PUBLIC_ASSESSMENT_GRADES } from "@/lib/public-assessment-grades";
 import type { ReactNode } from "react";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
@@ -57,7 +58,7 @@ export function Hero() {
   return (
     <header id="top" className="hero hero-wb">
       <div className="txt">
-        <p className="kicker">{HERO.kicker}</p>
+        <p className="kicker">For {PUBLIC_ASSESSMENT_GRADES.label}.</p>
         <h1>{HERO.title} <span className="mark">{HERO.child}</span> {HERO.join} <span className="mark">{HERO.highlight}</span></h1>
         <p className="lead">{HERO.lead}</p>
         <div className="ctas">
@@ -167,7 +168,7 @@ export function Pricing() {
           className="rise"
           featured
           name={PLANS.one.name}
-          note={PLANS.one.note}
+          note={PUBLIC_ASSESSMENT_GRADES.label}
           price={PLANS.one.price}
           offer={{ price: "Free", note: "your first month!", then: `Then CAD ${cad(PLANS.one.price)} a month.` }}
           priceNote={
@@ -300,7 +301,7 @@ export function Footer({ children }: { children?: ReactNode }) {
         <footer className="foot">
           <div className="foot-brand">
             <a className="logo" href="#top">{BRAND}<b /></a>
-            <p>A personalized math learning program for Grades 3 to 12.</p>
+            <p>A personalized math learning program for {PUBLIC_ASSESSMENT_GRADES.label}.</p>
             <ul className="foot-social" aria-label="Social media">
               {SOCIAL_LINKS.map((l) => (
                 <li key={l.id}>

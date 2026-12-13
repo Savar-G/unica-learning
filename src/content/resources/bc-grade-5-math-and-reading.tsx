@@ -1,4 +1,5 @@
 // Resource article: /resources/bc-grade-5-math-and-reading
+import { PUBLIC_ASSESSMENT_GRADES } from "@/lib/public-assessment-grades";
 import type { ResourceMeta } from "@/lib/resources";
 import { AssessmentCta, Callout, Cite, DataTable, KeyFacts, Section } from "@/components/article";
 
@@ -146,7 +147,7 @@ export default function Body() {
           If your child is behind, check place value and multiplication facts first, because new topics build on them. If your child is ahead, look for problems that ask them to explain or prove an answer. Reading harder books and writing about them also helps.
         </p>
         <p>
-          Unica Learning makes personalized math workbooks for Grades 3 to 12 and mails them home. The books follow the BC curriculum at your child’s level, not just their grade.
+          Unica Learning makes personalized math workbooks for children in {PUBLIC_ASSESSMENT_GRADES.label} and mails them home. The books follow the BC curriculum at your child’s level, not just their grade.
         </p>
         <AssessmentCta slug={meta.slug}>
           The free online math assessment shows your child’s math level and gaps, on a laptop or tablet.

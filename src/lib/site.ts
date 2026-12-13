@@ -12,7 +12,7 @@ export const SOCIAL_LINKS = [
 // The price also lives in SQL, as cents literals (7999 and 5999) in the family plan functions: a price change here alone
 // would be capped by the database with no error. Change both; src/lib/plan-price-sql.test.ts fails when they differ.
 export const PLANS = {
-  one: { id: "one", name: "Math", price: 79.99, note: "Grades 3 to 12" },
+  one: { id: "one", name: "Math", price: 79.99 },
 } as const;
 
 /** Monthly price for every child after the first on the same family plan. Also in SQL as 5999: see PLANS above. */
@@ -41,7 +41,6 @@ export const priceWithOffer = (price: number) => `CAD ${cad(price)}/month, first
 // D-321: the lead says what Unica does (paper workbook, phone-scan marking, AI Teaching Assistant).
 // D-340: the headline names an outcome ("made for your child to excel"), with "your child" and "excel." both marked, and the lead keeps only the three core facts.
 export const HERO = {
-  kicker: "For Grades 3 to 12.",
   title: "A personalized math program made for",
   child: "your child",
   join: "to",

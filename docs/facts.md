@@ -16,7 +16,7 @@ Checked date for every row: 2026-11-14.
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| Unica Learning is a personalized math learning program for children in Grades 3 to 12 in Canada. | UNI-223, `src/lib/site.ts` (HERO) | 2026-11-30 |
+| Unica Learning is a personalized math learning program for children in Canada. Public wording gives the school grades that can start a new assessment on this deployment. | `src/lib/public-assessment-grades.ts`, `src/components/sections.tsx` | 2026-12-13 |
 | In headlines, kickers, ads and social posts, call it "a personalized math learning program". In a blog body, "workbook" may name the paper book that arrives in the mail. | `src/lib/site.ts:11` (marketing copy), D-114 | 2026-11-14 |
 | Unica mails paper workbooks made for your child. You scan the finished pages with your phone, Unica marks them, and an AI Teaching Assistant helps when your child is stuck. unverified: flag state (`SCAN_PAGES_ENABLED`, `SCAN_MARKING_ENABLED`, `MAYA_CHAT_ENABLED`); use the same conditions as the marking and Maya rows below. The home page already publishes this claim. | `src/lib/site.ts:42` (HERO.lead) | 2026-11-14 |
 | The program is for math. Reading is planned for later. | `src/lib/faq.ts:17`, `src/lib/site.ts:11` | 2026-11-14 |
@@ -27,7 +27,7 @@ Checked date for every row: 2026-11-14.
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| The program and signup are for Grades 3 to 12. | UNI-223, `src/lib/assessment/grades.ts` (PUBLIC_GRADES) | 2026-11-30 |
+| The grade picker shows Grades 3 to 12. The school grades open for new assessments follow the admission setting. Other grades see the assessment waitlist. | UNI-420, `src/lib/assessment/grades.ts`, `src/lib/assessment-v2-attempt/live-levels.ts` | 2026-12-13 |
 | The workbooks follow the British Columbia (BC) curriculum today. | `src/lib/faq.ts:20`, `src/app/(site)/terms/page.tsx:22` | 2026-11-14 |
 | The paid program is open to families on the BC curriculum. Families on other curricula can join the workbook waitlist after the report, with no card. | `src/lib/faq.ts:18`, `src/app/(site)/pricing/page.tsx:21` | 2026-11-14 |
 | The free assessment is open to families across Canada. | `src/lib/faq.ts:18`, `src/app/(site)/math-assessment/page.tsx` | 2026-11-14 |

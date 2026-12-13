@@ -3,6 +3,7 @@
 // grade range is its title and the level numbers come second. Grades appear only as a rough range per band, never next
 // to a single level.
 // Level content lives in src/lib/curriculum.ts. Uses the site nav and footer, like /compare.
+import { PUBLIC_ASSESSMENT_GRADES } from "@/lib/public-assessment-grades";
 import Link from "next/link";
 import { BRAND } from "@/lib/site";
 import { CURRICULUM_GROUPS } from "@/lib/curriculum";
@@ -40,7 +41,7 @@ export function CurriculumPage() {
           <Rise className="curp-head">
             <Eyebrow>Our curriculum</Eyebrow>
             <h1>What your child learns, <span className="curp-hl">grade by grade.</span></h1>
-            <p className="lead">The program is for children in Grades 3 to 12 and follows the BC math curriculum. The guide below shows skills from Kindergarten to Grade 9. Your child starts at the level the free assessment finds, not a level set by age, and moves up when they&apos;re ready.</p>
+            <p className="lead">The program is for children in {PUBLIC_ASSESSMENT_GRADES.label} and follows the BC math curriculum. The guide below shows skills from Kindergarten to Grade 9. Your child starts at the level the free assessment finds, not a level set by age, and moves up when they&apos;re ready.</p>
           </Rise>
 
           <section className="curp-bands" aria-label="What each grade band covers">

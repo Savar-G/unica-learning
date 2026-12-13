@@ -1,5 +1,6 @@
 // Resource article: /resources/kumon-cost-bc
 // Writers: replace `meta` and `Body` only. Blocks: see src/components/article.tsx.
+import { PUBLIC_ASSESSMENT_GRADES } from "@/lib/public-assessment-grades";
 import Link from "next/link";
 import Image from "next/image";
 import feeData from "@/content/data/bc-centre-fees-2026-11-01.json";
@@ -232,7 +233,7 @@ export default function Body() {
           the centre for its total so you can compare the same months.
         </p>
         <p>
-          Unica is a different format: personalized math workbooks for Grades 3 to 12, mailed home. The books
+          Unica is a different format: personalized math workbooks for children in {PUBLIC_ASSESSMENT_GRADES.label}, mailed home. The books
           follow the BC curriculum at your child&apos;s level, and your child works on paper for 15-30 minutes a day, 5
           days a week. There is a free online math assessment, the first month free, and you can
           cancel anytime. For a wider look, read <Link href="/resources/tutor-cost-bc">how much a tutor costs in BC</Link>{" "}

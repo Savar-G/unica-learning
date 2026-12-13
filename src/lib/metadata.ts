@@ -1,3 +1,4 @@
+import { PUBLIC_ASSESSMENT_GRADES } from "@/lib/public-assessment-grades";
 import type { Metadata } from "next";
 import { BRAND, PLANS } from "@/lib/site";
 
@@ -10,7 +11,7 @@ export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? (process.env.NODE_EN
 export const INDEXABLE = process.env.NEXT_PUBLIC_ALLOW_INDEX === "true" && process.env.VERCEL_ENV !== "preview";
 
 export const SITE_TITLE = `${BRAND}: Personalized math learning program`;
-export const SITE_DESCRIPTION = `Free online math assessment. Available across Canada. Personalized math program for the BC curriculum, for Grades 3 to 12. CAD ${PLANS.one.price}/month.`;
+export const SITE_DESCRIPTION = `Free online math assessment. Available across Canada. Personalized math program for the BC curriculum, for ${PUBLIC_ASSESSMENT_GRADES.label}. CAD ${PLANS.one.price}/month.`;
 
 type PageMeta = {
   /** Route path, for example "/privacy". Used for the canonical URL. */

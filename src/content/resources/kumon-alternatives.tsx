@@ -1,5 +1,6 @@
 // Resource article: /resources/kumon-alternatives
 // Writers: replace `meta` and `Body` only. Blocks: see src/components/article.tsx.
+import { PUBLIC_ASSESSMENT_GRADES } from "@/lib/public-assessment-grades";
 import Link from "next/link";
 import type { ResourceMeta } from "@/lib/resources";
 import { AssessmentCta, Callout, Cite, DataTable, KeyFacts, Section } from "@/components/article";
@@ -178,7 +179,7 @@ export default function Body() {
         </p>
         <p>
           Unica is one example. A free online math assessment finds your child&apos;s math level. We mail personalized math
-          workbooks for Grades 3 to 12 home; the program follows the BC curriculum at your child&apos;s level. The plan is 15-30
+          workbooks for children in {PUBLIC_ASSESSMENT_GRADES.label} home; the program follows the BC curriculum at your child&apos;s level. The plan is 15-30
           minutes a day, 5 days a week. On our website, you scan a page with your phone to check answers and see the steps.{" "}
           <strong>Cost:</strong> CAD 79.99 a month for math, delivery included, with the first month
           free and cancel anytime. See <Link href="/pricing">program pricing, sibling prices and free-month terms</Link>.

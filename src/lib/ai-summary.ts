@@ -1,5 +1,6 @@
 // Plain-text summaries for AI assistants and agents: /llms.txt (llmstxt.org) and /pricing.md.
 // Facts come from the same constants as the page, so the files cannot drift from it.
+import { PUBLIC_ASSESSMENT_GRADES } from "@/lib/public-assessment-grades";
 import { FAQ } from "@/lib/faq";
 import { PARENT_NOT_YOURS, PARENT_NOTE, PARENT_YOURS } from "@/lib/parent";
 import { SITE_URL } from "@/lib/metadata";
@@ -15,7 +16,7 @@ export function pricingMarkdown(): string {
 
 Prices are in Canadian dollars. Delivery across Canada is included. There is one plan: math.
 
-## ${PLANS.one.name} (${PLANS.one.note})
+## ${PLANS.one.name} (${PUBLIC_ASSESSMENT_GRADES.label})
 - Price: CAD ${cad(PLANS.one.price)} per month
 - First month: free
 - Each additional child: CAD ${cad(ADDITIONAL_CHILD_PRICE)} per month
@@ -37,7 +38,7 @@ export function llmsTxt(): string {
   const posts = BLOG_POSTS.map(({ meta }) => `- [${meta.title}](${url(blogPath(meta.slug))}): ${meta.published}`).join("\n");
   return `# ${BRAND}
 
-> A personalized math learning program for children in Grades 3 to 12 in Canada. Each child gets paper workbooks made for them and adapted after every book. Math is CAD ${cad(PLANS.one.price)} a month after a free first month, delivery included.
+> A personalized math learning program for children in ${PUBLIC_ASSESSMENT_GRADES.label} in Canada. Each child gets paper workbooks made for them and adapted after every book. Math is CAD ${cad(PLANS.one.price)} a month after a free first month, delivery included.
 
 ${BRAND} is made in Vancouver, BC. A free online math assessment, taken on a laptop or tablet, finds each child's math level and gaps. The assessment is open across Canada. BC-curriculum families can choose a plan after the report. Other curricula can join the workbook waitlist without a card. A child on the program works on paper workbooks on their own for 15-30 minutes a day, 5 days a week. The parent scans finished pages with a phone on the Unica website and sees progress on the parent dashboard there; there is nothing to install. Children in Grade 3 and up can call Maya, the Teaching Assistant, for help. Each book is matched to the child's level and gaps; province-specific curriculum alignment is expanding.
 
@@ -59,10 +60,10 @@ ${PARENT_YOURS.map((t) => `- ${t}`).join("\n")}
 ${PARENT_NOTE}
 
 ## Who it is for
-Parents in Canada with a child in Grades 3 to 12 who want math practice on paper, at the child's own level and pace, with little screen time for the child.
+Parents in Canada with a child in ${PUBLIC_ASSESSMENT_GRADES.label} who want math practice on paper, at the child's own level and pace, with little screen time for the child.
 
 ## Pricing
-- ${PLANS.one.name} (${PLANS.one.note}): CAD ${cad(PLANS.one.price)} per month; first month free
+- ${PLANS.one.name} (${PUBLIC_ASSESSMENT_GRADES.label}): CAD ${cad(PLANS.one.price)} per month; first month free
 - Free online math assessment before you choose a plan. Delivery across Canada included. First month free. Cancel anytime.
 - Details: ${url("/pricing.md")}
 
