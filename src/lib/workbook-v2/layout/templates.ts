@@ -100,6 +100,7 @@ export const columns2x4 = stacks("columns-2x4", 3);
 const columns2x4Wide = stacks("columns-2x4-wide", 5);
 // Keep the first and last answer lines of the four-row worksheet.
 const columnsWide2x3 = stacks("columns-2x3-wide", 5, { top: STACK_ROWS.top, pitch: STACK_ROWS.pitch * 1.5, rows: 3 });
+const decimalStacks = { ...columnsWide2x3, id: "decimal-stacks-2x3", holds: { ...columnsWide2x3.holds, "characters in a stack answer": 7 } };
 
 // The templates of tokens. A row is as high as the smallest answer area with its reach, so ten rows are the most that
 // stand between the instruction and the QR code. The questions run down a column, then down the next one.
@@ -506,7 +507,7 @@ const BASE: readonly PageTemplate[] = [
   divisionReview(), fieldsTemplate("places-2x2", 2), fieldsTemplate("places-2x3", 3),
   figuresTemplate("figures-1x4", 4),
   storiesTemplate("stories-1x3"), storiesTemplate(FRACTION_STORY_TEMPLATE), storiesTemplate(BOOK_STORY_TEMPLATE), storiesTemplate(BOOK_FRACTION_STORY_TEMPLATE),
-  columnsWide2x3,
+  columnsWide2x3, decimalStacks,
 ];
 const baseTemplate = (id: string): PageTemplate => {
   const found = BASE.find((t) => t.id === id);
@@ -522,6 +523,7 @@ const LEVEL_3_EXAMPLES: readonly PageTemplate[] = [
   // The stacks below a worked example stand in the rows of the approved sheet (Carry-final).
   withExample(stacks("columns-2x4", 3, EXAMPLE_STACK_ROWS), "example-columns-2x3"),
   withExample(stacks("columns-2x4-wide", 5, EXAMPLE_STACK_ROWS), "example-columns-wide-2x3"),
+  withExample({ ...stacks("decimal-stacks-2x3", 5, EXAMPLE_STACK_ROWS), holds: decimalStacks.holds }, "example-decimal-stacks-2x3"),
   ...([
     ["facts-2x10", "example-facts-2x7"], ["facts-2x8", "example-facts-2x6"],
     ["sums-1x10", "example-sums-1x7"], ["blanks-1x10", "example-blanks-1x7"], ["sequences-2x2", "example-sequences-2x1"],

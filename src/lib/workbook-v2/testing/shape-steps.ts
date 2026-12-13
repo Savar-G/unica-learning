@@ -63,7 +63,8 @@ const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polyn
 
 /** The registration says how the answer is worked. The shape cannot: a stack is always worked in columns, on its paper. */
 function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, read: readonly ParsedStep[]): string | null {
-  if (kind === "column" && working !== "columns") return "a column stack must be worked in columns";
+  const decimalStack = kind === "column" && working === "fractions" && answer.parts[0]?.kind === "decimal";
+  if (kind === "column" && working !== "columns" && !decimalStack) return "a column stack must be worked in columns";
   if (kind === "bracket" && working === "columns") return "a bracket is not worked in columns";
   if (working === "log-domain") {
     const shift = /\(x - ([1-9])\)=□$/.exec(rows[0])?.[1];

@@ -3,6 +3,7 @@
 // at the left end of the area. Where the digits stand is what the typesetter reports.
 import { BRACKET_SIGN, PRINT_RULES, type BookItem, type BracketFace, type ColumnFace, type DrawnText, type PageModel, type Region } from "../contract";
 import { STACK_DIGIT_PITCH } from "../type-roles";
+import { columnTrailingPlaces } from "../layout/decimal-stack-positions";
 import { faceBlanks, STACK } from "./face-print";
 import { EPSILON, near, right } from "./rects";
 import { isDivisionReviewTemplate } from "../layout/division-continuations";
@@ -31,23 +32,25 @@ function checkPlace(drawn: DrawnText, wanted: number, ones: number, pitch: numbe
 }
 
 /** The texts of a line from left to right, the last one in the ones. */
-function checkLine(line: readonly PlacedText[], ones: number, pitch: number, name: string, tell: Tell): void {
-  line.forEach(({ drawn }, i) => checkPlace(drawn, line.length - 1 - i, ones, pitch, name, tell));
+function checkLine(line: readonly PlacedText[], ones: number, pitch: number, name: string, tell: Tell, trailing = 0): void {
+  line.forEach(({ drawn }, i) => checkPlace(drawn, line.length + trailing - 1 - i, ones, pitch, name, tell));
 }
 
 /**
  * The digits of a stack stand in the columns of their places, the ones `STACK.ones` left of the right end of the question,
  * at the pitch of a digit. The sign stands at the left of the lower line, left of every digit (Intro-final).
  */
-function checkStack({ top, sign, bottom }: ColumnFace, texts: readonly PlacedText[], tell: Tell): void {
+function checkStack(face: ColumnFace, texts: readonly PlacedText[], tell: Tell): void {
+  const { top, sign, bottom } = face;
+  const [topTrailing, bottomTrailing] = columnTrailingPlaces(face);
   const lines = [[...top], [sign, ...bottom]];
   const [first, second] = [texts.slice(0, lines[0].length), texts.slice(lines[0].length)];
   if (!isLine(first, lines[0]) || !isLine(second, lines[1]) || !(first[0].drawn.start.y < second[0].drawn.start.y)) return tell(`must have its ${lines.flat().length} digits and signs in 2 lines, with each line level`);
   const ones = right(first[0].region.rect) - STACK.ones;
   const [operator, ...lower] = second;
   if ([...first, ...second].some((t) => !near(t.ink.rect.w, STACK_DIGIT_PITCH))) return tell("must use the digit pitch for its digits and its sign");
-  checkLine(first, ones, STACK_DIGIT_PITCH, "its line 1", tell);
-  checkLine(lower, ones, STACK_DIGIT_PITCH, "its line 2", tell);
+  checkLine(first, ones, STACK_DIGIT_PITCH, "its line 1", tell, topTrailing);
+  checkLine(lower, ones, STACK_DIGIT_PITCH, "its line 2", tell, bottomTrailing);
   const leftmost = Math.min(...[...first, ...lower].map((t) => t.drawn.start.x));
   if (!(operator.drawn.end.x <= leftmost + EPSILON)) tell(`must have its sign "${sign}" left of every digit`);
 }

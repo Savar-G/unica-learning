@@ -12,7 +12,7 @@ import { isStackedRewriteFront } from "../layout/fraction-rewrite-place";
 import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_DIVISION_INSTRUCTION_MAX, mixedDivisionInstruction } from "../layout/division-review";
 import { frame } from "../layout/page-frame";
-import { oversizedEquationAnswer } from "../layout/template-needs";
+import { oversizedColumnItem, oversizedEquationAnswer } from "../layout/template-needs";
 import { fitProblem, noteRoom, placeProblem, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
 import { roleTextWidth } from "../layout/text-width";
 import { PRINTED_ROLES } from "../type-roles";
@@ -202,7 +202,8 @@ function checkFit(r: FieldReader, place: string, side: Side, { template, rows, r
     }
     const forms = ofShape(at, () => (row.shape.id === STORY_SHAPE_ID && stories ? storyForms((row.limits as StoryLimits).ids, stories) : formsOf(row.shape, row.limits)));
     if (forms.length === 0) r.problem(at, "the shape gives no form of its questions, so their size is not known");
-    const oversized = ofShape(at, () => oversizedEquationAnswer(template, row.shape, row.limits));
+    const oversized = ofShape(at, () => oversizedEquationAnswer(template, row.shape, row.limits) ??
+      oversizedColumnItem(template, row.shape, row.limits));
     const slots = assignedFractionSlots(side, { template, rows, rowOrder, note }, rowIndex);
     for (const { question, answer } of oversized ? [...forms, oversized] : forms) {
       const face = ofShape(at, () => row.shape.face(question));

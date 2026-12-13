@@ -10,6 +10,7 @@ import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equatio
 import { exampleInk, workedExample, type Worked } from "./example";
 import { dayTitleLines, WRAPPED_DAY_TITLE } from "./page-frame";
 import { qrSquares } from "./qr";
+import { columnSignInset, columnTrailingPlaces } from "./decimal-stack-positions";
 import { carryPlaceOf } from "./carry-place";
 import { cellsFor, headingTexts, onBaseline, placeProblem, sidePlaces, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
 import { placeForFace } from "./fraction-places";
@@ -44,11 +45,11 @@ const text = (rect: Rect, value: string, role: TypeRoleName, align: "left" | "ce
 const fill = (rect: Rect): Ink => ({ kind: "fill", rect, color: BLACK });
 
 /** The digits of one line, from the ones on the right. */
-function digitsInk(cells: readonly Rect[], digits: string): Ink[] {
+function digitsInk(cells: readonly Rect[], digits: string, trailing = 0): Ink[] {
   const ones = cells[cells.length - 1];
   const center = ones.x + ones.w / 2;
   return [...digits].map((digit, i) => text({
-    ...ones, x: center - (digits.length - i - 0.5) * STACK_DIGIT_PITCH, w: STACK_DIGIT_PITCH,
+    ...ones, x: center - (digits.length + trailing - i - 0.5) * STACK_DIGIT_PITCH, w: STACK_DIGIT_PITCH,
   }, digit, ROLE.stack, "center"));
 }
 
@@ -66,11 +67,12 @@ const areaRegions = (make: MakeRegion, { answer, reach }: AnswerArea, part: stri
 /** The sign stands at the left of the stack, in the line of the lower number; the digits stand at the right. */
 function columnRegions(make: MakeRegion, place: ColumnPlace, { face, answer }: LaidOut): Region[] {
   if (face.kind !== "column" || answer.parts.length !== 1) throw new Error("a stack has one answer area");
+  const [topTrailing, bottomTrailing] = columnTrailingPlaces(face);
   return [
     make("question", place.question, [
-      ...digitsInk(place.topCells, face.top),
-      text(place.sign, face.sign, ROLE.stack, "left"),
-      ...digitsInk(place.bottomCells, face.bottom),
+      ...digitsInk(place.topCells, face.top, topTrailing),
+      text({ ...place.sign, x: place.question.x + columnSignInset(face, place.sign.x - place.question.x) }, face.sign, ROLE.stack, "left"),
+      ...digitsInk(place.bottomCells, face.bottom, bottomTrailing),
       fill(place.rule),
     ]),
     ...areaRegions(make, place, answer.parts[0].name),

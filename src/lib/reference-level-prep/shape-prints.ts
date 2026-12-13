@@ -147,6 +147,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "eq.linear": "solve a linear equation for x",
   "eq.fraction": "clear two denominators, then solve for x",
   "eq.fraction-inverse": "undo fraction operations to find one missing value, or substitute a given value",
+  "decimal.stack": "add, subtract or multiply exact decimals using written columns",
   "eq.linear-exact": "solve a linear equation for x, including grouped terms and exact fractional coefficients",
   "quad.rational-solve": "solve a quadratic with whole or fractional solutions by factoring: a monic equation written out of order, a leading number of 2 to 5, or fraction and decimal coefficients to clear",
   "eq.common-base": "solve an exponential equation by writing both sides as powers of 2 or 3, including a square or cube root on the right",

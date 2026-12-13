@@ -315,6 +315,7 @@ describe("a sheet of 4 digits by 1 digit", () => {
   it("keeps five digit places in both wide stack layouts", () => {
     expect([...LAYOUTS.values()].filter((t) => t.faces.includes("column")).map((t) => [t.id, t.holds])).toEqual([
       ["columns-2x4", { "digit places": 3 }], ["columns-2x4-wide", { "digit places": 5 }], ["columns-2x3-wide", { "digit places": 5 }],
+      ["decimal-stacks-2x3", { "digit places": 5, "characters in a stack answer": 7 }],
     ]);
   });
 });
@@ -348,7 +349,7 @@ describe("the templates of tokens", () => {
       ["remainders-1x10", 10, 10], ["expressions-1x10", 10, 10], ["expressions-wide-1x10", 10, 10],
       ["fractions-1x4", 4, 4], ["fractions-1x6", 6, 6], ["fractions-1x8", 8, 8],
       ["line-graphs-1x3", 3, 3], ["brackets-2x6", 12, 12], ["brackets-2x4", 8, 8], ["brackets-2x3", 6, 6], ["brackets-1x4", 4, 4], ["brackets-1x3", 3, 3], [DIVISION_REVIEW.template, 6, 6],
-      ["places-2x2", 4, 4], ["places-2x3", 6, 6], ["figures-1x4", 4, 4], ["stories-1x3", 3, 3], [FRACTION_STORY_TEMPLATE, 3, 3], [BOOK_STORY_TEMPLATE, 3, 3], [BOOK_FRACTION_STORY_TEMPLATE, 3, 3], ["columns-2x3-wide", 6, 6],
+      ["places-2x2", 4, 4], ["places-2x3", 6, 6], ["figures-1x4", 4, 4], ["stories-1x3", 3, 3], [FRACTION_STORY_TEMPLATE, 3, 3], [BOOK_STORY_TEMPLATE, 3, 3], [BOOK_FRACTION_STORY_TEMPLATE, 3, 3], ["columns-2x3-wide", 6, 6], ["decimal-stacks-2x3", 6, 6],
     ]);
     const guided = TEMPLATES.get(GUIDED_FRACTION_TEMPLATE)!;
     expect([guided.sides.front.places.length, guided.sides.back.places.length]).toEqual([6, 6]);
@@ -964,7 +965,7 @@ describe("the place of the time log", () => {
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
     // Opt-in templates have their own frames, including the full-width worksheet.
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 7 + 3 + 4 + 1 + 1 + 3 + 3 + 2 + 3);
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 7 + 3 + 4 + 1 + 1 + 3 + 3 + 2 + 3 + 2);
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;

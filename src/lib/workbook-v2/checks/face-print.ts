@@ -6,6 +6,7 @@ import { BRACKET_SIGN, faceTokenText, PRINT_RULES, tokenText, type BracketFace, 
 import { canonicalJson } from "../hash";
 import { DIVISION_REVIEW } from "../layout/division-continuations";
 import type { TokenCell } from "../layout/templates";
+import { columnSignInset, columnTrailingPlaces } from "../layout/decimal-stack-positions";
 import { notationText } from "../notation";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, tokenRole, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { bottom, EPSILON, near, right } from "./rects";
@@ -58,18 +59,20 @@ const tokenBeside = (token: Exclude<FaceToken, { blank: string }>, x: number, w:
  */
 export const STACK = { top: 38, bottom: 11.75, rule: 6, digitH: 24, ones: 14.6, signInset: 6 };
 
-function columnPrint({ top, sign, bottom: low }: ColumnFace, question: Rect): Print[] {
+function columnPrint(face: ColumnFace, question: Rect): Print[] {
+  const { top, sign, bottom: low } = face;
+  const [topTrailing, bottomTrailing] = columnTrailingPlaces(face);
   const boxTop = bottom(question) - LINE.height + STACK.rule;
   const ones = right(question) - STACK.ones;
   const size = TYPE_ROLES[ROLE.stack].size;
   const cellTop = (baseline: number) => baseline - 0.355 * size - STACK.digitH / 2;
-  const row = (digits: string, baseline: number) => [...digits].map((digit, i) =>
-    text(digit, ROLE.stack, ones - (digits.length - i - 0.5) * STACK_DIGIT_PITCH, cellTop(baseline), STACK_DIGIT_PITCH, STACK.digitH));
+  const row = (digits: string, baseline: number, trailing: number) => [...digits].map((digit, i) =>
+    text(digit, ROLE.stack, ones - (digits.length + trailing - i - 0.5) * STACK_DIGIT_PITCH, cellTop(baseline), STACK_DIGIT_PITCH, STACK.digitH));
   const lower = boxTop - STACK.bottom;
   return [
-    ...row(top, boxTop - STACK.top),
-    { ...text(sign, ROLE.stack, question.x + STACK.signInset, cellTop(lower), STACK_DIGIT_PITCH, STACK.digitH), align: "left" },
-    ...row(low, lower),
+    ...row(top, boxTop - STACK.top, topTrailing),
+    { ...text(sign, ROLE.stack, question.x + columnSignInset(face, STACK.signInset), cellTop(lower), STACK_DIGIT_PITCH, STACK.digitH), align: "left" },
+    ...row(low, lower, bottomTrailing),
     line(question.x, boxTop - STACK.rule, question.w),
   ];
 }
