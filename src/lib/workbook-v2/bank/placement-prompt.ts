@@ -9,6 +9,7 @@ const styles = {
   "line-through-points": { shape: "line.x-intercept", form: "solution_pair" },
   "parabola-intersection": { shape: "parabola.coefficient", form: "number" },
   "right-triangle-hypotenuse": { shape: "function.value", form: "number" },
+  "simplify": { shape: "poly.divide-monomial", form: "collected_polynomial" },
   "expand-and-simplify": { shape: "poly.divide-monomial", form: "collected_polynomial" },
   "sum-of-squares": { shape: "placement.algebra", form: "number" },
   "quotient-constant": { shape: "placement.algebra", form: "number" },
@@ -25,6 +26,8 @@ export function readPromptStyle(value: unknown, shape: unknown, form: unknown): 
 export function placementPrompt(style: PromptStyle, rows: readonly string[], projected: string | undefined): string | null {
   const expression = expressionOf(rows);
   switch (style) {
+    case "simplify":
+      return expression ? `Simplify.\n${expression}` : null;
     case "expand-and-simplify":
       return expression ? `Expand and simplify.\n${expression}` : null;
     case "sum-of-squares": {

@@ -43,7 +43,11 @@ describe("Level 10 placement draft", () => {
           const key = answers[question.id];
           expect(key.boxes).toHaveLength(BOX_NAMES[key.form].length);
           expect(markAnswerV2(key.boxes, key), question.prompt).toMatchObject({ ok: true, right: true });
-          if (topic.id === "10-7") expect(question.prompt).toMatch(/^Expand and simplify\./);
+          if (topic.id === "10-7") {
+            const item = Number(question.id.split("-").at(-1));
+            const instruction = [1, 7, 10, 11, 12, 14].includes(item) ? "Simplify." : "Expand and simplify.";
+            expect(question.prompt.split("\n")[0]).toBe(instruction);
+          }
           if (topic.id === "10-13") expect(key.form).toBe("number");
           if (topic.id === "10-14") expect(question.prompt).toMatch(/^Find the sum of the squares of the roots of .+=0\.$/);
           if (topic.id === "10-16") expect(question.prompt).toMatch(/^Find the constant term of the quotient when /);

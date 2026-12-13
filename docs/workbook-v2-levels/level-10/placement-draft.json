@@ -203,7 +203,15 @@
               "(9x^2y+6xy^2)/(3xy)"
             ]
           },
-          "promptStyle": "expand-and-simplify"
+          "promptStyle": "expand-and-simplify",
+          "promptStyleByItem": {
+            "1": "simplify",
+            "7": "simplify",
+            "10": "simplify",
+            "11": "simplify",
+            "12": "simplify",
+            "14": "simplify"
+          }
         }
       ]
     },

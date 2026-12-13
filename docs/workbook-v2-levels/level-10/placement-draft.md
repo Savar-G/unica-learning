@@ -14,7 +14,7 @@ The native check found no shared prompts with the archived lower-level snapshots
 | --- | --- |
 | 10-4 | The coefficient in a factor of a two-letter quadratic, treating the other letter as a parameter. |
 | 10-5 | The middle coefficient of the quadratic factor in a sum or difference of cubes. |
-| 10-7 | Expand and simplify an algebraic fraction over a monomial. General fractions that retain a polynomial denominator need a rational-expression field. |
+| 10-7 | Simplify an algebraic fraction over a monomial. Six items say “Simplify.” because they admit equivalent factored and expanded answers. General fractions that retain a polynomial denominator need a rational-expression field. |
 | 10-8 | The exact integer left after radical terms cancel. |
 | 10-9 | The positive square root of a squared negative number. The case-based symbolic answers are outside this set. |
 | 10-10 | The larger solution after clearing coefficients or expanding and rearranging. |

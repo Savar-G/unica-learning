@@ -60,7 +60,14 @@ interface TestRowBase {
   /** The sheet of the topic the row was taken from, when it was taken from one. Never a sheet of word problems. */
   fromSheet?: string;
 }
-export interface ShapeTestRow extends TestRowBase { shape: string; limits: unknown; response?: NumberResponse; promptStyle?: PromptStyle }
+export interface ShapeTestRow extends TestRowBase {
+  shape: string;
+  limits: unknown;
+  response?: NumberResponse;
+  promptStyle?: PromptStyle;
+  /** Wording for individual items, numbered as they appear in the checked row. */
+  promptStyleByItem?: Readonly<Partial<Record<number, PromptStyle>>>;
+}
 export interface EnteredTestRow extends TestRowBase {
   prompt: string;
   entries: TestEntry[];
@@ -74,6 +81,7 @@ export interface CheckedTestQuestion { id: string; prompt: string; key: string; 
 export type CheckedRow = { ok: true; questions: CheckedTestQuestion[] } | { ok: false; problem: string };
 
 const COMMON_FIELDS = ["lowestTerms", "standsFor", "fromSheet"];
+const ITEM_NUMBERS = Array.from({ length: ROW_QUESTIONS }, (_, i) => String(i + 1));
 const MAX_PROMPT = 200;
 const MAX_PERSON = 200;
 const WHOLE = /^\d+$/;
@@ -102,7 +110,7 @@ function readTestRow(r: FieldReader, place: string, raw: unknown, index: number,
   const at = `${place}, test row ${isRecord(raw) && isId(raw.id) ? `"${raw.id}"` : index + 1}`;
   const shaped = isRecord(raw) && Object.hasOwn(raw, "shape");
   const fields = r.object(at, raw, shaped ? ["id", "shape", "limits", "form"] : ["id", "prompt", "entries", "form"],
-    shaped ? [...COMMON_FIELDS, "response", "promptStyle"] : [...COMMON_FIELDS, "presentation"]);
+    shaped ? [...COMMON_FIELDS, "response", "promptStyle", "promptStyleByItem"] : [...COMMON_FIELDS, "presentation"]);
   if (!fields) return null;
   const before = r.problems.length;
   const id = r.id(at, fields);
@@ -136,10 +144,20 @@ function readTestRow(r: FieldReader, place: string, raw: unknown, index: number,
     if (Object.hasOwn(fields, "promptStyle") && !promptStyle) {
       r.problem(at, "promptStyle must name supported wording for this shape and answer form");
     }
+    const promptStyleByItem = Object.hasOwn(fields, "promptStyleByItem")
+      ? r.object(at, fields.promptStyleByItem, [], ITEM_NUMBERS) : null;
+    if (promptStyleByItem && !Object.values(promptStyleByItem).every(value => readPromptStyle(value, shape?.id, form))) {
+      r.problem(at, "promptStyleByItem must name supported wording for each item");
+    }
     const limits = shape?.readLimits(fields.limits);
     if (limits && !limits.ok) r.problem(at, limits.problem);
     if (r.problems.length > before || !id || !form || !shape) return null;
-    return { id, shape: shape.id, limits: fields.limits, form, ...common, ...(response ? { response } : {}), ...(promptStyle ? { promptStyle } : {}) };
+    return {
+      id, shape: shape.id, limits: fields.limits, form, ...common,
+      ...(response ? { response } : {}),
+      ...(promptStyle ? { promptStyle } : {}),
+      ...(promptStyleByItem ? { promptStyleByItem: promptStyleByItem as ShapeTestRow["promptStyleByItem"] } : {}),
+    };
   }
   const presentation = fields.presentation === "story" ? "story" : undefined;
   if (Object.hasOwn(fields, "presentation") && (!presentation || form !== "solution_pair" || common.fromSheet !== undefined)) {
@@ -246,7 +264,13 @@ function checkedShapeRow(row: ShapeTestRow, shape: Shape, templates: ReadonlyMap
   const limits = shape.readLimits(row.limits);
   if (!limits.ok) return { ok: false, problem: limits.problem };
   const questions: CheckedTestQuestion[] = [];
-  for (const question of sampleOf(shape, limits.limits)) {
+  const sample = sampleOf(shape, limits.limits);
+  for (const [item, style] of Object.entries(row.promptStyleByItem ?? {})) {
+    if (!ITEM_NUMBERS.includes(item) || Number(item) > sample.length || !readPromptStyle(style, shape.id, row.form)) {
+      return { ok: false, problem: `promptStyleByItem has no supported wording for item "${item}" of this row` };
+    }
+  }
+  for (const question of sample) {
     const answer = shape.answer(question);
     const rows = printedRows(shape.face(question), answer, templates);
     if (!rows) return { ok: false, problem: `no page template prints the question ${canonicalJson(question)}, so its answer cannot be computed a second time` };
@@ -258,16 +282,18 @@ function checkedShapeRow(row: ShapeTestRow, shape: Shape, templates: ReadonlyMap
     if (row.response && !projected) {
       return { ok: false, problem: `the question ${JSON.stringify(rows.join(" "))} cannot ask for the response "${row.response}"` };
     }
-    const prompt = row.promptStyle
-      ? placementPrompt(row.promptStyle, rows, projected?.prompt)
+    const item = questions.length + 1;
+    const style = row.promptStyleByItem?.[item] ?? row.promptStyle;
+    const prompt = style
+      ? placementPrompt(style, rows, projected?.prompt)
       : projected?.prompt ?? rows.join("\n");
     if (prompt === null) {
-      return { ok: false, problem: `the question ${JSON.stringify(rows.join(" "))} cannot use the wording "${row.promptStyle}"` };
+      return { ok: false, problem: `the question ${JSON.stringify(rows.join(" "))} cannot use the wording "${style}"` };
     }
     const values = projected ? [projected.value] : shapeValues(answer, row.form, shape.id, question);
     const boxes = values ? boxesOf(values, row.form, row.lowestTerms === true) : `which is not ${FORM_WORDS[row.form]}`;
     if (typeof boxes === "string") return { ok: false, problem: `the question ${JSON.stringify(rows.join(" "))} has the answer "${answerLine(answer)}", ${boxes}` };
-    questions.push({ id: `${row.id}-${questions.length + 1}`, prompt, key: seenKey(prompt), form: row.form, boxes, lowestTerms: row.lowestTerms === true });
+    questions.push({ id: `${row.id}-${item}`, prompt, key: seenKey(prompt), form: row.form, boxes, lowestTerms: row.lowestTerms === true });
   }
   return { ok: true, questions };
 }
