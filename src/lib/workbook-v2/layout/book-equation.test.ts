@@ -27,6 +27,7 @@ function compactFactPlan() {
     instruction: "Multiply.",
     rows: [{ id, shape: "fact.mul", items: 2, limits: { tables: [5], second: { min, max }, result: { min: 0, max: 100 }, order: "up" } }],
   });
+  // A historical two-item side keeps the exact operands for the baseline and gutter probes.
   const plan = planBook({
     snapshot: {
       format: 1, id: "compact-facts", level: { id: "level-5", name: "5" },
@@ -34,7 +35,7 @@ function compactFactPlan() {
       sheets: [{ id: "fact-sheet", firstPage: 1, front: side("front-facts", 9, 10), back: side("back-facts", 7, 8) }],
     },
     book: { bookId: "fact-book", childId: "test-child", sheets: [{ sheetId: "fact-sheet", attempt: 1, qr: { front: "fact-front", back: "fact-back" } }] },
-  });
+  }, undefined, undefined, { legacyContent: true });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   return { page: plan.pages[0], items: plan.items.filter(item => item.side === "front") };
 }
@@ -108,9 +109,10 @@ describe("compact worksheet equations", () => {
         ] },
       }],
     };
+    // This geometry fixture fixes the two prompts, so the worked-example search has no spare draw.
     const plan = planBook({
       snapshot, book: { bookId: "lcm-test", childId: "test-child", sheets: [{ sheetId: "lcm-sheet", attempt: 1, qr: { front: "lcm-front", back: "lcm-back" } }] },
-    });
+    }, undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     expect(plan.items.filter(question => question.side === "front")).toMatchObject([
       { face: { tokens: [{ text: "LCM(10,12)" }, { text: "=" }, { blank: "answer" }] }, answer: { parts: [{ name: "answer", value: "60" }] } },
