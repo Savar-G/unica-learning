@@ -70,7 +70,8 @@ export function systemTemplate(id = WORKED_SYSTEMS): PageTemplate<FieldsPlace> {
 export function systemLines(face: FieldsFace): string[] | null {
   const lines = face.prompt.split(";");
   if (lines.length < 2 || lines.length !== face.rows.length) return null;
-  if (!face.rows.every((row, i) => row.blank === "xyzw"[i] && row.label === `${row.blank}=`)) return null;
+  if (new Set(face.rows.map(row => row.blank)).size !== lines.length ||
+      !face.rows.every(row => /^[a-z]$/.test(row.blank) && row.label === `${row.blank}=`)) return null;
   return lines;
 }
 
