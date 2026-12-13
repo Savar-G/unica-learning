@@ -4,6 +4,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { QuestionPackage } from "@/lib/question-package";
 import { applyTransform, perspectiveTransform, photoPoint } from "@/lib/scan-calibration";
 import { isFenceRefusal, readScanPreview, runScanCrops, scanPartPath, type ScanCropStore, type ScanFrame } from "@/lib/scan-crops";
+import { findLookAlikes, lookAlikeKey, selectLookAlikePaths } from "@/lib/scan-look-alikes";
+import { sheetWriting } from "@/lib/scan-sheet-writing";
 import { memoryScanCropStore } from "@/lib/scan-crops-memory";
 import { blankPage, cropCut, curled, cutOut, drawBoxOutline, drawDigit, drawMark, drawPrintedContent, drawQr, drawTextContent, fillBox, greyRaster, pagePng, photoJpeg, photographed, readDigit, shadowed, uprightCorners } from "@/lib/scan-synthetic";
 import { SCAN_MARKS, sha256Hex, type Box, type PagePrintContract, type Point } from "@/lib/workbook-print-contract";
@@ -463,12 +465,17 @@ describe("comparing with the child's other pages", () => {
     // number more than this page, away from where a child writes.
     const NUMBER = { x: 840, y: 123, width: 55, height: 49 };
     const twinOf = (written: boolean) => { const r = drawn(written); drawDigit(r, NUMBER, 8); return r; };
-    async function book(photo: Uint8Array, delay: number) {
+    async function book(photo: Uint8Array, delay: number, distinct = false) {
       const m = setup({ bytes: photo });
       const texts = await Promise.all(Array.from({ length: 6 }, async (_, seed) => {
         const r = blankPage(W, H);
         for (const k of SCAN_MARKS) drawMark(r, k, POINTS[k]);
         drawTextContent(r, seed + 11);
+        if (distinct) {
+          // Give these pages a different layout. The regular text fixture shares the source's header and rows.
+          fillBox(r, 60, 80, W - 120, 650, 255);
+          for (let i = 0; i < 4; i++) drawDigit(r, { x: 210 + seed * 25, y: 770 + i * 140, width: 110, height: 90 }, i + seed);
+        }
         drawQr(r, { x: 1020, y: 1440, width: 170, height: 170 }, pageUrl(`other-page-token-${seed}`));
         return pagePng(r);
       }));
@@ -486,6 +493,59 @@ describe("comparing with the child's other pages", () => {
       };
       return { m, store, reads: () => reads };
     }
+
+    it("keeps both verdicts with a published list and downloads only the near twin", async () => {
+      const full = await book(photoBytes, 150, true);
+      const page = full.m.photos.get(PHOTO)!.frame.page;
+      const source = { id: token(100), workbook_id: "w", image_path: "page.png" };
+      const candidates = page.others.map((path, i) => ({ id: token(101 + i), workbook_id: "w", image_path: path }));
+      const writing = sheetWriting(page.questions, contract);
+      const pages = [source, ...candidates];
+      const bytes = new Map(pages.map((p) => [p.id, full.m.printed.get(p.image_path)!]));
+      const started = performance.now();
+      const lists = await findLookAlikes(pages.map((p) => ({
+        id: p.id, size: { width: W, height: H }, writing: p === source ? writing : [],
+      })), async (id) => bytes.get(id)!);
+      const publishMs = performance.now() - started;
+      expect(lists.get(candidates[0].id)).toBeNull(); // Repeated pages overflow instead of dropping a match.
+      const ids = lists.get(source.id);
+      if (!ids) throw new Error("Expected a short list for the source page");
+      expect(ids).toEqual([candidates[47].id]);
+      const comparison_key = lookAlikeKey(pages, source, contract, writing);
+      const list = { comparison_key, look_alike_ids: ids };
+      const selected = selectLookAlikePaths(candidates, source, contract, writing, list);
+      expect(selected).toEqual([candidates[47].image_path]);
+      expect(selectLookAlikePaths(candidates, source, contract, writing, null)).toEqual(page.others);
+      expect(selectLookAlikePaths(candidates, source, contract, [], list)).toEqual(page.others);
+      expect(selectLookAlikePaths(candidates.slice(1), source, contract, writing, list)).toEqual(page.others.slice(1));
+      const older = { id: token(99), workbook_id: "previous", image_path: "previous.png" };
+      expect(selectLookAlikePaths([older, ...candidates], source, contract, writing, list)).toEqual([older.image_path, ...selected]);
+      expect(selectLookAlikePaths([older], source, contract, writing, {
+        comparison_key: lookAlikeKey([source], source, contract, writing), look_alike_ids: [],
+      })).toEqual([older.image_path]);
+
+      const size = { width: 1500, height: 1900 };
+      const twin = await photoJpeg(photographed(twinOf(true), size, uprightCorners(size, { width: W, height: H }, 70), { shade: 0.2 }));
+      for (const [photo, review] of [[photoBytes, undefined], [twin, "another-page"]] as const) {
+        const before = await book(photo, 150, true);
+        const after = await book(photo, 150, true);
+        after.m.photos.get(PHOTO)!.frame.page.others = selected;
+        const oldStart = performance.now();
+        const original = await runScanCrops(before.store, ref, token(1));
+        const oldMs = performance.now() - oldStart;
+        const newStart = performance.now();
+        const indexed = await runScanCrops(after.store, ref, token(1));
+        const newMs = performance.now() - newStart;
+        expect(indexed).toEqual(original);
+        expect(after.m.calibrations.get(PHOTO)?.result).toEqual(before.m.calibrations.get(PHOTO)?.result);
+        expect(after.m.calibrations.get(PHOTO)?.result?.review).toBe(review);
+        expect(before.reads()).toBe(95);
+        expect(after.reads()).toBe(1);
+        if (process.env.SCAN_LOOK_ALIKE_BENCHMARK) {
+          console.info(`96-page book: ${review ?? "correct page"}, full ${Math.round(oldMs)} ms, indexed ${Math.round(newMs)} ms, publish ${Math.round(publishMs)} ms`);
+        }
+      }
+    }, 120_000);
 
     it("checks all 95 other pages well inside the sheet check's time, over a slow network", async () => {
       // Disproved if the check of a whole book's pages runs out of time again: before this fix the same book took over 35 s

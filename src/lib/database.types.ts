@@ -6960,6 +6960,36 @@ export type Database = {
           },
         ]
       }
+      scan_page_look_alikes: {
+        Row: {
+          comparison_key: string
+          look_alike_ids: string[]
+          page_id: string
+          printed_revision: string
+        }
+        ComputedFields: never
+        Insert: {
+          comparison_key: string
+          look_alike_ids: string[]
+          page_id: string
+          printed_revision: string
+        }
+        Update: {
+          comparison_key?: string
+          look_alike_ids?: string[]
+          page_id?: string
+          printed_revision?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_page_look_alikes_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: true
+            referencedRelation: "workbook_pages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       scan_photos: {
         Row: {
           child_id: string

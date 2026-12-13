@@ -29,6 +29,8 @@ export interface JobDeps {
   historyWriter: "legacy" | "compact";
   store: V2PublishStore;
   files: V2Storage;
+  /** Derive scan data after the exact book is published. A missing list leaves the full scan check in place. */
+  indexLookAlikes?: (ref: PublishedRef, files: readonly V2File[]) => Promise<void>;
   /** Opened only when a book is built. */
   renderer: () => Promise<Renderer>;
   now: () => Date;
@@ -528,6 +530,9 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
       if (current && current.inputHash !== pinned.inputHash) return null;
     }
     return { status: "refused", reason: "database", detail: result.reason };
+  }
+  if (result.ref.workbookId === payload.workbook.id && result.ref.printedRevision === payload.workbook.printedRevision) {
+    await deps.indexLookAlikes?.(result.ref, files);
   }
   const publish = deps.clock() - publishStart;
   const counts = { pages: payload.pages.length, questions: payload.questions.length, itemAnswers: payload.itemAnswers.length, sheets: payload.sheets.length, timeLogs: payload.timeLogs.length };

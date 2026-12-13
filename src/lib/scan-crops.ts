@@ -5,6 +5,8 @@
 import type { CoveredRegionDetails, ScanCalibrationDetails } from "@/lib/scan-calibration-details";
 import { monitorProduct } from "@/lib/product-monitoring";
 import sharp from "sharp";
+import { decodeScanRaster as decode } from "@/lib/scan-raster-decode";
+import { sheetWriting } from "@/lib/scan-sheet-writing";
 import {
   answerPlacement,
   boxDistance,
@@ -166,13 +168,6 @@ export interface ScanCropStore {
 /** The largest number of crops at a time. Uploads of one job only. */
 const UPLOADS_AT_ONCE = 4;
 
-async function decode(bytes: Uint8Array, channels: 1 | 3): Promise<Raster> {
-  const image = sharp(bytes, { limitInputPixels: 48_000_000, failOn: "warning" });
-  const { data, info } = await (channels === 1 ? image.greyscale() : image.removeAlpha().toColourspace("srgb")).raw().toBuffer({ resolveWithObject: true });
-  // (A grey JPEG stays one channel when asked for three; say what the bytes really are.)
-  return { width: info.width, height: info.height, channels: info.channels === 1 ? 1 : 3, data: new Uint8Array(data) };
-}
-
 const LEASE_MARGIN_MS = 2_000;
 /** How many of the child's other pages one step holds at a time: a child's whole history does not fit in a function's memory. */
 const OTHERS_AT_ONCE = 4;
@@ -325,10 +320,9 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   if (!input) return finished("refused", { reason: "printed-page-changed" }, 0);
   const [photo, printed] = input;
   if (!frame.page.qrToken) return finished("refused", { reason: "qr-mismatch", details: { qrRead: 0 } }, 0);
-  const { layout, captures } = contract.contract;
+  const { layout } = contract.contract;
   const v2 = layout !== undefined;
-  const writing = frame.page.questions.flatMap((q) => (q.regions ?? []).flatMap((r) => (r.box ? [r.box] : [])));
-  for (const capture of captures ?? []) for (const field of capture.fields) writing.push(field.box);
+  const writing = sheetWriting(frame.page.questions, contract.contract);
   const firstOthers = frame.page.others.length ? fetchOthers(store, frame.page.others, 0) : undefined;
   const result = calibratePhoto({ photo, printed, contract, pageLink: pageUrl(frame.page.qrToken), writing, manualPlacement: o.manualPlacement });
   if (Date.now() >= deadline) return timedOut();

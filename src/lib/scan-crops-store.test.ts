@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { lookAlikeKey } from "@/lib/scan-look-alikes";
+import { sheetWriting } from "@/lib/scan-sheet-writing";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/scan-photo-server", () => ({ SCAN_BUCKET: "scan-photos", scanPath: (parent: string, photo: string) => `${parent}/${photo}/photo.jpg` }));
@@ -51,37 +53,63 @@ function family(pages: Row[]) {
     scan_photos: [{ id: PHOTO, parent_id: PARENT, state: "saved", created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 86_400_000).toISOString(), printed_revision: "r", page_id: PAGE, workbook_id: BOOK }],
     workbooks: [{ id: BOOK, parent_id: PARENT, child_id: CHILD, printed_revision: "r" }],
     workbook_questions: [],
+    scan_page_look_alikes: [] as Row[],
     workbook_pages: [{ id: PAGE, parent_id: PARENT, workbook_id: BOOK, page_number: 5, page_type: "practice", image_path: "self.png", print_contract: null, qr_token: "t", ...SIZE }, ...pages],
   };
 }
 const other = (n: number, path = `other-${n}.png`, more: Row = {}) => ({ id: pageId(n), parent_id: PARENT, workbook_id: BOOK, page_number: n, page_type: "practice", image_path: path, ...SIZE, ...more });
 const othersOf = async (db: SupabaseClient<Database>) => (await scanCropStore(db).frame({ parent: PARENT, photo: PHOTO }))!.page.others;
 
+const earlyPrintContract = {
+  version: 1, workbookId: BOOK, page: 5, label: "invented/1/front", day: 2, pageOfDay: 1,
+  coordinates: {
+    units: "image-px", origin: "top-left", x: "right", y: "down", orientation: "portrait",
+    image: { width: 1275, height: 1650 }, cssPage: { width: 612, height: 792 }, scale: { x: 150 / 72, y: 150 / 72 },
+  },
+  marks: { anchor: "outer-corner", order: ["tl", "tr", "br", "bl"], points: {
+    tl: { x: 187.5, y: 75 }, tr: { x: 1200, y: 75 }, br: { x: 1200, y: 1575 }, bl: { x: 187.5, y: 1575 },
+  } },
+  fingerprints: { content: "invented", image: "f".repeat(64) },
+};
+
 it("reads early v2 page rows in the crop frame and refuses an explicit unsupported layout", async () => {
   const tables = family([]);
   Object.assign(tables.workbooks[0], { generator: "v2" });
-  const old = {
-    version: 1, workbookId: BOOK, page: 5, label: "invented/1/front", day: 2, pageOfDay: 1,
-    coordinates: {
-      units: "image-px", origin: "top-left", x: "right", y: "down", orientation: "portrait",
-      image: { width: 1275, height: 1650 }, cssPage: { width: 612, height: 792 }, scale: { x: 150 / 72, y: 150 / 72 },
-    },
-    marks: { anchor: "outer-corner", order: ["tl", "tr", "br", "bl"], points: {
-      tl: { x: 187.5, y: 75 }, tr: { x: 1200, y: 75 }, br: { x: 1200, y: 1575 }, bl: { x: 187.5, y: 1575 },
-    } },
-    fingerprints: { content: "invented", image: "f".repeat(64) },
-  };
   const read = async (contract: object) => {
     Object.assign(tables.workbook_pages[0], { print_contract: contract });
     const frame = await scanCropStore(fakeDb(tables).db).frame({ parent: PARENT, photo: PHOTO });
     expect(frame?.book.printedRevision).toBe("r");
     return frame?.page.printContract;
   };
-  expect(await read(old)).toMatchObject({ layout: { version: 2, side: "front" }, captures: [{ id: "invented/1/front/time-log" }] });
-  expect(await read({ ...old, layout: { version: 99, side: "front" } })).toBeNull();
+  expect(await read(earlyPrintContract)).toMatchObject({ layout: { version: 2, side: "front" }, captures: [{ id: "invented/1/front/time-log" }] });
+  expect(await read({ ...earlyPrintContract, layout: { version: 99, side: "front" } })).toBeNull();
 });
 
 describe("the child's other pages", () => {
+  it("uses the book's list for the current revision and keeps the comparisons with another book", async () => {
+    const olderBook = "77777777-7777-4777-8777-777777777777";
+    const own = [other(1), other(2)];
+    const tables = family([...own, other(3, "older.png", { workbook_id: olderBook })]);
+    tables.workbooks.push({ id: olderBook, parent_id: PARENT, child_id: CHILD, printed_revision: "old" });
+    Object.assign(tables.workbooks[0], { generator: "v2" });
+    Object.assign(tables.workbook_pages[0], { print_contract: earlyPrintContract });
+    const { db } = fakeDb(tables);
+    const fallback = await scanCropStore(db).frame({ parent: PARENT, photo: PHOTO });
+    const contract = fallback?.page.printContract;
+    if (!contract) throw new Error("Missing fixture print contract");
+    const source = { id: PAGE, image_path: "self.png" };
+    const row = {
+      page_id: PAGE, "workbook_pages.parent_id": PARENT, printed_revision: "r", look_alike_ids: [own[1].id],
+      comparison_key: lookAlikeKey([source, ...own], source, contract, sheetWriting(fallback.page.questions, contract)),
+    };
+    tables.scan_page_look_alikes.push(row);
+    expect(await othersOf(db)).toEqual(["other-2.png", "older.png"]);
+    row.look_alike_ids = [];
+    expect(await othersOf(db)).toEqual(["older.png"]);
+    row.printed_revision = "stale";
+    expect(await othersOf(db)).toEqual(["other-1.png", "other-2.png", "older.png"]);
+  });
+
   it("finds the only near twin when it is candidate 1,001 of 1,001", async () => {
     // Disproved if the answer stops at the database's 1,000-row limit.
     const pages = Array.from({ length: 1000 }, (_, i) => other(i + 1));
