@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import level9 from "../../../docs/workbook-v2-levels/level-9/placement-draft.json";
+import level10 from "../../../docs/workbook-v2-levels/level-10/placement-draft.json";
+import { markAnswerV2 } from "@/lib/assessment-v2-attempt/marking";
+import { BOX_NAMES } from "@/lib/assessment-v2-attempt/test-screen";
+import { checkedRow, TEST_FORMS } from "@/lib/workbook-v2/bank/test-rows";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
+import { checkDraft } from "./draft";
+import { ladderLevelOf } from "./ladder-level";
+import { ladderProblems } from "./ladder";
+import { testReport, withTestedFlags } from "./test-topics";
+
+const below = testReport(level9);
+const testedElsewhere = new Map(below.topics.map(({ code, tested }) => [code, tested]));
+const report = testReport(level10, { testedElsewhere, frozenBelow: new Set(["9"]), taken: below.keys });
+
+describe("Level 10 placement draft", () => {
+  it("meets the eligibility rules with tested Level 9 prerequisites and unique prompts", () => {
+    expect(checkDraft(level10)).toMatchObject({ ok: true });
+    expect(ladderProblems(level10)).toEqual([]);
+    expect(below.problems).toEqual([]);
+    expect(report.problems).toEqual([]);
+    expect(report.keys.size).toBe(215);
+    expect(report.topics.map(({ questions }) => questions)).toEqual(
+      [8, 9, 10, 10, 10, 0, 15, 12, 11, 10, 13, 12, 10, 15, 10, 8, 16, 10, 10, 16],
+    );
+    expect(report.topics.filter(({ key }) => key).map(({ code }) => code)).toEqual(["10-7", "10-14", "10-20"]);
+    expect(report.topics.filter(({ tested }) => !tested).map(({ code }) => code)).toEqual(["10-6"]);
+    expect(level10.topics.every(({ buildsOn }) => buildsOn.every(code => testedElsewhere.get(code) === true))).toBe(true);
+    expect(level10.sheets).toEqual([]);
+    expect(level10.topics.every(({ sheets }) => sheets.length === 0)).toBe(true);
+  });
+
+  it("serves and marks all 215 checked keys through answer boxes", () => {
+    const result = ladderLevelOf(withTestedFlags(level10, report), "level-10", "10", SHAPES, below.keys);
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const { level, answers } = result.read;
+    expect(level.groups.map(group => group.topics.filter(topic => topic.tested).length)).toEqual([6, 7, 6]);
+    expect(Object.keys(answers)).toHaveLength(215);
+    for (const group of level.groups) {
+      for (const topic of group.topics) {
+        for (const question of topic.questions) {
+          const key = answers[question.id];
+          expect(key.boxes).toHaveLength(BOX_NAMES[key.form].length);
+          expect(markAnswerV2(key.boxes, key), question.prompt).toMatchObject({ ok: true, right: true });
+          if (topic.id === "10-13") expect(key.form).toBe("number");
+        }
+      }
+    }
+    expect(TEST_FORMS).not.toContain("solution-kind");
+  });
+
+  it.each([
+    ["two-letter-factor", 3, "3"],
+    ["cube-factor-coefficient", 2, "-2"],
+    ["cube-factor-coefficient", 3, "3"],
+    ["discriminant", 2, "8"],
+    ["discriminant", 3, "-12"],
+    ["discriminant", 4, "0"],
+    ["sum-of-squared-roots", 3, "10"],
+    ["system-positive-x", 3, "3"],
+    ["quotient-constant", 7, "1"],
+    ["factor-zero", 4, "4"],
+    ["identity-coefficient", 2, "-1"],
+    ["mean-inequality-minimum", 5, "10"],
+    ["mean-inequality-equality", 5, "5"],
+  ])("checks the printed %s step at size %i", (mode, n, expected) => {
+    const result = checkedRow({ id: mode, shape: "placement.algebra", form: "number", limits: { mode, size: { min: n, max: n } } }, SHAPES);
+    if (!result.ok) throw new Error(result.problem);
+    expect(result.questions).toHaveLength(1);
+    const [question] = result.questions;
+    expect(question.boxes, question.prompt).toEqual([expected]);
+  });
+});

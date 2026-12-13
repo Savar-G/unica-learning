@@ -1,0 +1,621 @@
+{
+  "format": 1,
+  "id": "level-10-placement-draft",
+  "level": {
+    "id": "level-10",
+    "name": "10",
+    "groups": [
+      {
+        "keyTopic": 7
+      },
+      {
+        "keyTopic": 14
+      },
+      {
+        "keyTopic": 20
+      }
+    ]
+  },
+  "topics": [
+    {
+      "id": "topic-1",
+      "code": "10-1",
+      "title": "Expanding polynomial products",
+      "sheets": [],
+      "buildsOn": [
+        "9-1"
+      ],
+      "test": [
+        {
+          "id": "powers",
+          "shape": "poly.expand-forms",
+          "form": "collected_polynomial",
+          "limits": {
+            "form": "monomial-power",
+            "n": {
+              "min": 2,
+              "max": 5
+            }
+          }
+        },
+        {
+          "id": "cube-products",
+          "shape": "poly.expand-forms",
+          "form": "collected_polynomial",
+          "limits": {
+            "form": "cube-product",
+            "n": {
+              "min": 2,
+              "max": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-2",
+      "code": "10-2",
+      "title": "Factoring trinomials",
+      "sheets": [],
+      "buildsOn": [
+        "9-2"
+      ],
+      "test": [
+        {
+          "id": "factor-trinomials",
+          "shape": "poly.factor-quadratic",
+          "form": "complete_factorization",
+          "limits": {
+            "polynomials": [
+              "2x^2+9x+9",
+              "2x^2+3x-9",
+              "3x^2+11x+6",
+              "4x^2+13x+3",
+              "3x^2-10x+3",
+              "3x^2+2x-8",
+              "2x^2-7x+3",
+              "4x^2-7x+3",
+              "3x^2+10x+8"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-3",
+      "code": "10-3",
+      "title": "Factoring out a common bracket",
+      "sheets": [],
+      "buildsOn": [
+        "9-1",
+        "9-2"
+      ],
+      "test": [
+        {
+          "id": "common-brackets",
+          "shape": "poly.factor-common-bracket",
+          "form": "complete_factorization",
+          "limits": {
+            "expressions": [
+              "(x+2)^2+3(x+2)",
+              "(x+4)^2+2(x+4)",
+              "(x-6)^2+2(x-6)",
+              "(x+5)^2-3(x+5)",
+              "(x-2)^2+4(x-2)",
+              "(x+7)^2-3(x+7)",
+              "(x-4)^2+2(x-4)",
+              "(x-5)^2+4(x-5)",
+              "(x+6)^2-2(x+6)",
+              "(x+7)^2-5(x+7)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-4",
+      "code": "10-4",
+      "title": "Factoring in two letters",
+      "sheets": [],
+      "buildsOn": [
+        "9-1",
+        "9-2"
+      ],
+      "test": [
+        {
+          "id": "two-letter-factor",
+          "shape": "placement.algebra",
+          "form": "number",
+          "limits": {
+            "mode": "two-letter-factor",
+            "size": {
+              "min": 2,
+              "max": 11
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-5",
+      "code": "10-5",
+      "title": "Factoring differences of squares",
+      "sheets": [],
+      "buildsOn": [
+        "9-1",
+        "9-2"
+      ],
+      "test": [
+        {
+          "id": "cube-factor-coefficient",
+          "shape": "placement.algebra",
+          "form": "number",
+          "limits": {
+            "mode": "cube-factor-coefficient",
+            "size": {
+              "min": 2,
+              "max": 11
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-6",
+      "code": "10-6",
+      "title": "Factoring higher-degree expressions",
+      "sheets": [],
+      "buildsOn": [
+        "9-1",
+        "9-2"
+      ]
+    },
+    {
+      "id": "topic-7",
+      "code": "10-7",
+      "title": "Simplifying algebraic fractions",
+      "sheets": [],
+      "buildsOn": [
+        "9-1",
+        "9-2"
+      ],
+      "test": [
+        {
+          "id": "reduce-algebraic-fractions",
+          "shape": "poly.divide-monomial",
+          "form": "collected_polynomial",
+          "limits": {
+            "quotients": [
+              "(10x^2y+20xy^2)/(5xy)",
+              "(12x^2y+4xy^2)/(4xy)",
+              "(12x^3+8x^2)/(4x^2)",
+              "(12x^3y-6x^2y)/(6x^2y)",
+              "(12xy^2+6xy)/(6xy)",
+              "(15x^2y-5xy^2)/(5xy)",
+              "(15x^3-10x^2)/(5x)",
+              "(16x^3y+8x^2y)/(8x^2y)",
+              "(18x^2y-6xy^2)/(6xy)",
+              "(18x^4-12x^2)/(6x)",
+              "(2x^3+4x^2)/(2x)",
+              "(6x^3+9x^2)/(3x)",
+              "(8x^2y-4xy^2)/(4xy)",
+              "(8x^4-4x^2)/(4x)",
+              "(9x^2y+6xy^2)/(3xy)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-8",
+      "code": "10-8",
+      "title": "Operating with square roots",
+      "sheets": [],
+      "buildsOn": [
+        "9-4",
+        "9-5"
+      ],
+      "test": [
+        {
+          "id": "expand-radical-squares",
+          "shape": "root.combine",
+          "form": "number",
+          "limits": {
+            "mode": "square-minus",
+            "scale": {
+              "min": 1,
+              "max": 3
+            }
+          },
+          "response": "integer-radical"
+        },
+        {
+          "id": "conjugate-products",
+          "shape": "root.combine",
+          "form": "number",
+          "limits": {
+            "mode": "conjugates",
+            "scale": {
+              "min": 1,
+              "max": 1
+            }
+          },
+          "response": "integer-radical"
+        }
+      ]
+    },
+    {
+      "id": "topic-9",
+      "code": "10-9",
+      "title": "Roots of squared expressions",
+      "sheets": [],
+      "buildsOn": [
+        "9-3",
+        "9-4"
+      ],
+      "test": [
+        {
+          "id": "root-of-a-square",
+          "shape": "root.negative-square",
+          "form": "number",
+          "limits": {
+            "size": {
+              "min": 2,
+              "max": 12
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-10",
+      "code": "10-10",
+      "title": "Solving quadratics with fractions",
+      "sheets": [],
+      "buildsOn": [
+        "9-6",
+        "9-7"
+      ],
+      "test": [
+        {
+          "id": "larger-root-fractional-leading",
+          "shape": "quadratic.formula",
+          "form": "number",
+          "response": "larger-root",
+          "limits": {
+            "form": "fractional-leading",
+            "size": {
+              "min": 2,
+              "max": 6
+            }
+          }
+        },
+        {
+          "id": "larger-root-expand",
+          "shape": "quadratic.factor",
+          "form": "number",
+          "response": "larger-root",
+          "limits": {
+            "mode": "expand",
+            "size": {
+              "min": 1,
+              "max": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-11",
+      "code": "10-11",
+      "title": "Solving quadratics with the root formula",
+      "sheets": [],
+      "buildsOn": [
+        "9-7",
+        "9-8"
+      ],
+      "test": [
+        {
+          "id": "larger-root-surds",
+          "shape": "quadratic.complete-square-surds",
+          "form": "number",
+          "limits": {
+            "form": "divide-first",
+            "halfLinear": {
+              "min": 1,
+              "max": 3
+            },
+            "constant": {
+              "min": 2,
+              "max": 6
+            }
+          },
+          "response": "rounded-larger-root"
+        }
+      ]
+    },
+    {
+      "id": "topic-12",
+      "code": "10-12",
+      "title": "Working with complex numbers",
+      "sheets": [],
+      "buildsOn": [
+        "9-3",
+        "9-8"
+      ],
+      "test": [
+        {
+          "id": "complex-real-part",
+          "shape": "complex.product",
+          "form": "number",
+          "limits": {
+            "real": {
+              "min": 2,
+              "max": 4
+            },
+            "imaginary": {
+              "min": 3,
+              "max": 4
+            }
+          },
+          "response": "real-part"
+        },
+        {
+          "id": "complex-imaginary-coefficient",
+          "shape": "complex.product",
+          "form": "number",
+          "limits": {
+            "real": {
+              "min": 5,
+              "max": 7
+            },
+            "imaginary": {
+              "min": 5,
+              "max": 6
+            }
+          },
+          "response": "imaginary-coefficient"
+        }
+      ]
+    },
+    {
+      "id": "topic-13",
+      "code": "10-13",
+      "title": "Finding the discriminant",
+      "sheets": [],
+      "buildsOn": [
+        "9-7",
+        "9-8"
+      ],
+      "test": [
+        {
+          "id": "calculate-discriminant",
+          "shape": "placement.algebra",
+          "form": "number",
+          "limits": {
+            "mode": "discriminant",
+            "size": {
+              "min": 2,
+              "max": 11
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-14",
+      "code": "10-14",
+      "title": "Linking roots and coefficients",
+      "sheets": [],
+      "buildsOn": [
+        "9-6",
+        "9-8"
+      ],
+      "test": [
+        {
+          "id": "use-root-coefficients",
+          "shape": "placement.algebra",
+          "form": "number",
+          "limits": {
+            "mode": "sum-of-squared-roots",
+            "size": {
+              "min": 2,
+              "max": 16
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-15",
+      "code": "10-15",
+      "title": "Solving a linear and a quadratic equation",
+      "sheets": [],
+      "buildsOn": [
+        "9-6",
+        "9-14"
+      ],
+      "test": [
+        {
+          "id": "solve-two-equations",
+          "shape": "placement.algebra",
+          "form": "number",
+          "limits": {
+            "mode": "system-positive-x",
+            "size": {
+              "min": 2,
+              "max": 11
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-16",
+      "code": "10-16",
+      "title": "Dividing polynomials",
+      "sheets": [],
+      "buildsOn": [
+        "9-1",
+        "9-2"
+      ],
+      "test": [
+        {
+          "id": "divide-by-linear-factor",
+          "shape": "placement.algebra",
+          "form": "number",
+          "limits": {
+            "mode": "quotient-constant",
+            "size": {
+              "min": 2,
+              "max": 9
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-17",
+      "code": "10-17",
+      "title": "Using the remainder theorem",
+      "sheets": [],
+      "buildsOn": [
+        "9-1",
+        "9-2"
+      ],
+      "test": [
+        {
+          "id": "remainder-monic",
+          "shape": "poly.remainder",
+          "form": "number",
+          "limits": {
+            "leading": {
+              "min": 2,
+              "max": 2
+            },
+            "divisorScale": {
+              "min": 1,
+              "max": 1
+            },
+            "divisorConstant": {
+              "min": -2,
+              "max": -2
+            },
+            "remainder": {
+              "min": -100,
+              "max": 100
+            }
+          }
+        },
+        {
+          "id": "remainder-nonmonic",
+          "shape": "poly.remainder",
+          "form": "number",
+          "limits": {
+            "leading": {
+              "min": 2,
+              "max": 2
+            },
+            "divisorScale": {
+              "min": 2,
+              "max": 2
+            },
+            "divisorConstant": {
+              "min": 3,
+              "max": 3
+            },
+            "remainder": {
+              "min": -100,
+              "max": 100
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-18",
+      "code": "10-18",
+      "title": "Using the factor theorem",
+      "sheets": [],
+      "buildsOn": [
+        "9-2",
+        "9-6"
+      ],
+      "test": [
+        {
+          "id": "use-factor-theorem",
+          "shape": "placement.algebra",
+          "form": "number",
+          "limits": {
+            "mode": "factor-zero",
+            "size": {
+              "min": 2,
+              "max": 11
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-19",
+      "code": "10-19",
+      "title": "Matching coefficients in identities",
+      "sheets": [],
+      "buildsOn": [
+        "9-1",
+        "9-2"
+      ],
+      "test": [
+        {
+          "id": "match-identity-coefficient",
+          "shape": "placement.algebra",
+          "form": "number",
+          "limits": {
+            "mode": "identity-coefficient",
+            "size": {
+              "min": 2,
+              "max": 11
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-20",
+      "code": "10-20",
+      "title": "Using the mean inequality",
+      "sheets": [],
+      "buildsOn": [
+        "9-7",
+        "9-9"
+      ],
+      "test": [
+        {
+          "id": "use-mean-inequality",
+          "shape": "placement.algebra",
+          "form": "number",
+          "limits": {
+            "mode": "mean-inequality-minimum",
+            "size": {
+              "min": 2,
+              "max": 9
+            }
+          }
+        },
+        {
+          "id": "when-the-minimum-is-reached",
+          "shape": "placement.algebra",
+          "form": "number",
+          "limits": {
+            "mode": "mean-inequality-equality",
+            "size": {
+              "min": 2,
+              "max": 9
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "sheets": []
+}

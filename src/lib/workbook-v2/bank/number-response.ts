@@ -7,10 +7,12 @@ import { expressionOf, valueOf } from "../shapes/fraction-read";
 const RESPONSE_SHAPES = {
   "integer-radical": ["root.combine", "geometry.triangle-distance"],
   "rationalized-denominator": ["root.rationalize"],
-  "larger-root": ["quadratic.factor"],
-  "rounded-larger-root": ["quadratic.formula-monic-surds"],
+  "larger-root": ["quadratic.factor", "quadratic.formula"],
+  "rounded-larger-root": ["quadratic.formula-monic-surds", "quadratic.complete-square-surds"],
   "greatest-integer": ["inequality.linear"],
   "least-integer": ["inequality.linear"],
+  "real-part": ["complex.product"],
+  "imaginary-coefficient": ["complex.product"],
   "count-integers": ["inequality.intersection"],
 } satisfies Record<string, readonly string[]>;
 
@@ -73,6 +75,14 @@ export function numberResponse(response: NumberResponse, rows: readonly string[]
       const integer = kind === "linear-inequality" ? extremeInteger(value, greatest) : null;
       if (integer === null) return null;
       return { prompt: `What is the ${greatest ? "greatest" : "least"} integer that satisfies ${inequalityText(expression)}?`, value: String(integer) };
+    }
+    case "real-part":
+    case "imaginary-coefficient": {
+      const complex = kind === "complex-number" ? /^(-?\d+)([+-]\d+)i$/.exec(value) : null;
+      if (!complex) return null;
+      const real = response === "real-part";
+      const target = real ? "real part" : "coefficient of i";
+      return { prompt: `${expression}\nWhat is the ${target}?`, value: String(Number(complex[real ? 1 : 2])) };
     }
     case "count-integers": {
       const count = kind === "linear-inequality" ? countIntegers(value) : null;

@@ -12,6 +12,7 @@ import { isCollectedPolynomialKey, isCompleteFactorizationKey } from "../placeme
 import { itemRegions } from "../layout/build-pages";
 import { placeProblem, TEMPLATES, type PageTemplate } from "../layout/templates";
 import type { Shape, ShapeLibrary } from "../shapes";
+import { placementAlgebra } from "../shapes/placement-algebra";
 import { isRecord, questionKey } from "../shapes/shape";
 import { STORY_SHAPE_ID } from "../shapes/story";
 import { isId, type FieldReader } from "./fields";
@@ -36,7 +37,7 @@ const FORM_WORDS: Readonly<Record<TestForm, string>> = {
 /** The answer kinds that are numbers. A topic whose rows give any other kind teaches an expression skill. */
 export const NUMERIC_ANSWER_KINDS: ReadonlySet<AnswerKind> = new Set(["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "signed-number"]);
 const COLLECTED_POLYNOMIAL_SHAPES = new Set([
-  "alg.collect-terms", "poly.expand-product", "alg.multiply-monomials", "alg.power-monomials", "poly.expand-identity",
+  "alg.collect-terms", "poly.expand-product", "alg.multiply-monomials", "alg.power-monomials", "poly.expand-identity", "poly.expand-forms", "poly.divide-monomial",
 ]);
 const COMPLETE_FACTORIZATION_SHAPES = new Set([
   "poly.factor-substitution", "poly.factor-gcf", "poly.factor-common-bracket", "poly.factor-quadratic", "poly.factor-monic",
@@ -77,6 +78,10 @@ const MAX_PERSON = 200;
 const WHOLE = /^\d+$/;
 const NUMBER = /^-?\d+(\.\d+)?$/;
 export { MAX_ANSWER_DIGITS } from "./answer-limits";
+
+// Placement-only questions use the checkable shape contract without joining the workbook bank.
+const testShape = (id: string, shapes: ShapeLibrary): Shape | undefined =>
+  shapes.get(id) ?? (id === placementAlgebra.id ? placementAlgebra : undefined);
 
 export const isShapeRow = (row: TestRow): row is ShapeTestRow => Object.hasOwn(row, "shape");
 /** What a child sees, as a key: the text with no space. */
@@ -120,7 +125,7 @@ function readTestRow(r: FieldReader, place: string, raw: unknown, index: number,
   if (shaped) {
     if (form === "solution_triple") r.problem(at, "an ordered solution triple requires a double-entered test row");
     if (fields.shape === STORY_SHAPE_ID) r.problem(at, "a word problem is never a test row: test rows are not taken from word sheets");
-    const shape = typeof fields.shape === "string" && fields.shape !== STORY_SHAPE_ID ? shapes.get(fields.shape) : undefined;
+    const shape = typeof fields.shape === "string" && fields.shape !== STORY_SHAPE_ID ? testShape(fields.shape, shapes) : undefined;
     if (!shape && fields.shape !== STORY_SHAPE_ID) r.problem(at, `there is no shape ${JSON.stringify(fields.shape)}`);
     const response = readNumberResponse(fields.response, shape?.id);
     if (Object.hasOwn(fields, "response") && (!response || form !== "number")) {
@@ -287,7 +292,7 @@ export function checkedRow(row: TestRow, shapes: ShapeLibrary, templates: Readon
     return { ok: false, problem: "a complete factorization requires an eligible printed shape" };
   }
   if (!isShapeRow(row)) return checkedEnteredRow(row);
-  const shape = row.shape === STORY_SHAPE_ID ? undefined : shapes.get(row.shape);
+  const shape = row.shape === STORY_SHAPE_ID ? undefined : testShape(row.shape, shapes);
   if (row.response !== undefined && (row.form !== "number" || !readNumberResponse(row.response, shape?.id))) {
     return { ok: false, problem: "response must name a supported numeric question for this shape and use the number form" };
   }
