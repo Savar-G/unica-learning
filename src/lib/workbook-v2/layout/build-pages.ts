@@ -1,3 +1,4 @@
+import { storyPairTokens } from "./story-pair-working";
 import { fixedMathWidth, worksheetMathText } from "./worksheet-math-ink";
 import { MIXED_DIVISION_TEMPLATE, isMixedBookDivision } from "../contract";
 // Puts the content of a sheet into its template rectangles. Type roles set the pitch of stack digits.
@@ -135,6 +136,16 @@ function bracketRegions(make: MakeRegion, place: BracketPlace, { face }: LaidOut
 function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut): Region[] {
   if (face.kind !== "fields" || face.rows.length > place.fields.length) throw new Error("the rows of a question must fit its place");
   const rows = face.rows.map((row, i) => ({ row, ...place.fields[i] }));
+  if (place.storyPair) {
+    return [
+      make("question", place.question, [
+        { kind: "flow", rect: place.prompt, role: ROLE.story, tokens: storyPairTokens(face.prompt) },
+        ...rows.map(({ row, label }) => text(label, row.label, ROLE.fieldsLabel, "left")),
+      ]),
+      ...rows.flatMap(({ row, area }) => areaRegions(make, area, row.blank)),
+      make("work", place.storyPair.work),
+    ];
+  }
   return [
     make("question", place.question, [
       ...(place.rule ? [fill(place.rule)] : []),

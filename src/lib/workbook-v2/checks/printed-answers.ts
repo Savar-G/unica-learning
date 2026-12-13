@@ -66,6 +66,15 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
       : [];
   }
   const blanks = regions.filter((r) => r.role === "answer" && r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON).map((r) => r.rect);
+  if (face.kind === "fields" && ink[0]?.kind === "flow") {
+    const [flow, ...captions] = ink;
+    const leftToRight = [...blanks].sort((a, b) => a.x - b.x);
+    const labels = [...captions].sort((a, b) => a.rect.x - b.rect.x);
+    if (flow?.kind !== "flow" || labels.length !== 2 || leftToRight.length !== 2) return [];
+    return [flow.tokens.map(tokenText).join(" "), ...labels.flatMap((label, i) =>
+      label.kind === "text" && Math.abs(leftToRight[i].x - label.rect.x) <= EPSILON &&
+      bottom(label.rect) < leftToRight[i].y ? [label.text + BLANK] : [])];
+  }
   if (ink.some((mark) => mark.kind === "fill") && rewriteTerms(face)) return readStackedRewrites(ink, blanks) ?? [];
   const mathLabel = regions.some(region => region.role === "label" &&
     region.ink.some(mark => mark.kind === "text" && mark.role === FRACTION_GLYPH_ROLE));
