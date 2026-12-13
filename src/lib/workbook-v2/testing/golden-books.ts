@@ -6,7 +6,7 @@
 import { historyFromBooks, planNextBook } from "../assemble/plan-book";
 import { position, type ChildPosition, type IssuedSheet, type SheetResultRecord } from "../assemble/position";
 import { validateSnapshot, type Snapshot } from "../bank/snapshot";
-import { buildBook, planBook, wholeBook, type BuildInput, type BuildResult } from "../build/build-book";
+import { buildBook, planBook, wholeBook, type BookPlanOptions, type BuildInput, type BuildResult } from "../build/build-book";
 import baseSnapshot from "../fixtures/snapshot.json";
 import fourDigitsSnapshot from "../fixtures/snapshot-4-digits.json";
 import addSubSnapshot from "../fixtures/snapshot-add-sub.json";
@@ -51,6 +51,11 @@ function snapshotOf(level: GoldenLevel): Snapshot {
 
 export const levelId = (level: GoldenLevel): string => snapshotOf(level).id;
 
+function replayOptions(level: GoldenLevel, snapshotId: string): BookPlanOptions | undefined {
+  return KNOWN_SYNTHETIC_SNAPSHOT_HASHES.get(snapshotId) === sha256(canonicalJson(level.snapshot))
+    ? { legacyContent: true } : undefined;
+}
+
 const qrTexts = (childId: string, book: number, count: number): string[] =>
   Array.from({ length: 2 * count }, (_, i) => `https://unicalearning.com/tutor/p/${childId}-${book}-${i + 1}`);
 
@@ -77,9 +82,9 @@ export function goldenInput(level: GoldenLevel, child: GoldenChild): BuildInput 
   const childId = `golden-${child}`;
   const start = position({ childId }, [], [], [], snapshot);
   if (!start.ok) throw new Error(start.problems.join("\n"));
-  const replayBaseline = KNOWN_SYNTHETIC_SNAPSHOT_HASHES.get(snapshot.id) === sha256(canonicalJson(level.snapshot));
-  const first = nextRequest(snapshot, childId, 1, start, undefined, replayBaseline);
-  const one = planBook({ snapshot: level.snapshot, book: first });
+  const replay = replayOptions(level, snapshot.id);
+  const first = nextRequest(snapshot, childId, 1, start, undefined, replay !== undefined);
+  const one = planBook({ snapshot: level.snapshot, book: first }, undefined, undefined, replay);
   if (!one.ok) throw new Error(`The golden Book 1 of ${childId} does not plan:\n${one.problems.join("\n")}`);
 
   const bookId = first.bookId;
@@ -98,7 +103,7 @@ export function goldenInput(level: GoldenLevel, child: GoldenChild): BuildInput 
   const where = position({ childId }, issued, receipts, results, snapshot);
   if (!where.ok) throw new Error(where.problems.join("\n"));
   const history = historyFromBooks([{ record: { bookId }, items: one.items }]);
-  const book = nextRequest(snapshot, childId, 2, where, history, replayBaseline);
+  const book = nextRequest(snapshot, childId, 2, where, history, replay !== undefined);
   if (child === "weak" && book.sheets[0]?.attempt !== 2) {
     throw new Error(`The weak golden book for ${snapshot.id} at mastery ${level.masteryPercent}% must start with attempt 2, got attempt ${String(book.sheets[0]?.attempt ?? "none")}.`);
   }
@@ -107,7 +112,7 @@ export function goldenInput(level: GoldenLevel, child: GoldenChild): BuildInput 
 
 /** A golden book is a whole planned book, so every check of a book runs on it: its page count, order and days too. */
 export function buildGoldenBook(level: GoldenLevel, child: GoldenChild, renderer: Renderer): Promise<BuildResult> {
-  return buildBook(goldenInput(level, child), renderer, wholeBook(PAGES_A_DAY));
+  return buildBook(goldenInput(level, child), renderer, wholeBook(PAGES_A_DAY), undefined, replayOptions(level, levelId(level)));
 }
 
 /** Every golden book of the levels, strong then weak for each level, built with every check. `only` keeps one book by name. */
