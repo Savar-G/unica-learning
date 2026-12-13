@@ -176,6 +176,8 @@ async function decode(bytes: Uint8Array, channels: 1 | 3): Promise<Raster> {
 const LEASE_MARGIN_MS = 2_000;
 /** How many of the child's other pages one step holds at a time: a child's whole history does not fit in a function's memory. */
 const OTHERS_AT_ONCE = 4;
+/** How many batches of other pages are downloading ahead of the one being compared: their bytes only, not their pixels. */
+const FETCH_AHEAD = 3;
 /**
  * The time one job may take up to the end of the sheet check, in ms. The route has 60 s, the lease 90 s, and the files
  * still have to be made and stored after it.
@@ -217,16 +219,21 @@ function fetchOthers(store: ScanCropStore, paths: readonly string[], from: numbe
 
 /**
  * Speed (#915): each batch's download overlaps the work before it. The first batch is fetched while the photo is
- * calibrated (`first`), and each next batch while the one before is compared. Suspect print is localized per batch.
+ * calibrated (`first`), and the next FETCH_AHEAD batches while one is compared. Suspect print is localized per batch.
  */
 async function sheetVerdict(store: ScanCropStore, ask: ReturnType<typeof sheetChecker>, paths: readonly string[], deadline: number, localize: (spot: Box) => void, first?: OtherBatch): Promise<SheetRefusal | "this-page" | "timeout"> {
   let reason: SheetRefusal | undefined;
-  let pending: OtherBatch | null = paths.length ? first ?? fetchOthers(store, paths, 0) : null;
+  // Speed (2026-12-13): a book's page images are small files that each wait on the network. FETCH_AHEAD batches are on
+  // their way while one is decoded and compared; only one batch is ever decoded at a time.
+  const pending = new Map<number, OtherBatch>();
+  let fetched = 0;
   for (let i = 0; i < paths.length; i += OTHERS_AT_ONCE) {
-    const current = pending!;
+    for (; fetched < paths.length && fetched <= i + FETCH_AHEAD * OTHERS_AT_ONCE; fetched += OTHERS_AT_ONCE)
+      pending.set(fetched, fetched === 0 && first ? first : fetchOthers(store, paths, fetched));
+    const current = pending.get(i)!;
+    pending.delete(i);
     const batch = await beforeDeadline(async () => Promise.all((await current).map((bytes) => decode(bytes, 1))), deadline);
     if (batch === CHECK_TIMEOUT) return "timeout";
-    pending = i + OTHERS_AT_ONCE < paths.length ? fetchOthers(store, paths, i + OTHERS_AT_ONCE) : null;
     for (const other of batch) {
       if (Date.now() >= deadline) return "timeout";
       const check = ask([other]);
