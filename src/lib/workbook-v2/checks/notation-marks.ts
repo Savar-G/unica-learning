@@ -78,7 +78,7 @@ const INDEX_STYLE: MathStyle = 3;
 /** The marks that the notation must draw, in their order, each with the nodes that it is a part of and its style. */
 function marksOf(n: Notation, around: readonly Part[], style: MathStyle, count = { nodes: 0 }): Mark[] {
   const within = (at: readonly Part[], as: MathStyle, ...parts: (Notation | string | null)[]) => parts.flatMap((p) => (p === null ? [] : typeof p === "string" ? plain(p).map((mark) => ({ mark, in: at, style: as })) : marksOf(p, at, as, count)));
-  const all = (...parts: (Notation | string | null)[]) => within(around, style, ...parts);
+  const all = (...parts: (Notation | string | null)[]): Mark[] => within(around, style, ...parts);
   /** A function that gives the parts of this node, which gets its number here. */
   const parts = () => {
     const node = count.nodes++;
