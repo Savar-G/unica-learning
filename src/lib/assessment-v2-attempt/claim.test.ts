@@ -448,6 +448,38 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(onClaim).toHaveBeenCalledTimes(1);
   });
 
+  it("saves the phone number after the claim, refuses one that is not Canadian or US, and still accepts a claim without one", async () => {
+    const { id, token } = env.seed();
+    const savePhone = vi.fn(async () => true);
+    const submit = (extra: Rec, phoneSaver: typeof savePhone | null = savePhone) => claimAttemptRoute(
+      new Request("https://unica.test/claim", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ ...goodBody, ...extra }) }),
+      id, async () => ({ open: true, parentId: null }), async () => ({ parentId: PARENT, emailVerified: true }),
+      () => ({ store: env.store, now: () => T0, savePhone: phoneSaver ?? undefined }),
+    );
+    for (const phone of ["", "604 555", "+44 20 7946 0958", 6045550123, "call me", "604-555-0123 ext 5"]) {
+      const refused = await submit({ phone });
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual({ error: "invalid_phone", message: "Enter a valid Canadian or US phone number." });
+    }
+    expect((await submit({ phone: "(604) 555-0123" }, null)).status).toBe(400);
+    expect(savePhone).not.toHaveBeenCalled();
+    expect(env.children()).toHaveLength(0);
+    const saved = await submit({ phone: "(604) 555-0123" });
+    expect(saved.status).toBe(200);
+    expect(savePhone).toHaveBeenCalledExactlyOnceWith(PARENT, "+16045550123");
+    // The retry after a failed write repeats the write on the idempotent claim and makes no second child.
+    savePhone.mockResolvedValueOnce(false);
+    const failed = await submit({ phone: "604 555 0123" });
+    expect(failed.status).toBe(503);
+    expect(await failed.json()).toEqual({ error: "store_failed", message: "We could not save the report. Try again." });
+    expect((await submit({ phone: "604 555 0123" })).status).toBe(200);
+    expect(savePhone).toHaveBeenCalledTimes(3);
+    expect(env.children()).toHaveLength(1);
+    // An older tab that sends no number still saves its report.
+    expect((await submit({})).status).toBe(200);
+    expect(savePhone).toHaveBeenCalledTimes(3);
+  });
+
   it("queues mail only after a fresh claim using the confirmed session email", async () => {
     const { id, token } = env.seed();
     const email = "parent@example.test";

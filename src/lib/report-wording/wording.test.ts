@@ -113,7 +113,16 @@ function pageRequired(state: ReportState): WordingKey[] {
   if (state.rush === "rushed") return [...keys, "rushed.title", "rushed.body", "rushed.retake", "rushed.seeAnyway"];
   keys.push("header.print", "where.title", "found.title", "found.strong", "found.work", "found.right", "found.emptyWork", "found.causeOne",
     "full.title", "full.lead", "full.open", "full.adapts", "next.band");
-  if (state.status === "clear") return [...keys, "where.label", "where.clearLevel", "where.clearLine", "next.clearHead", "next.clearButton", ...(has(state) ? ["next.dashboard" as const] : [])];
+  if (state.status === "clear") {
+    keys.push("where.label", "where.clearLevel", "where.clearLine");
+    // A Level 8 Clear reads like any other report: a goal, the usual next step and call line, and what's included.
+    if (state.clearWaitlist) {
+      keys.push("where.goalLabel", "where.goal", "where.goalTimingPace", "next.head", "next.start", "next.waitlistJoined", "next.waitlistAvailability",
+        "next.callAsk", "next.callLink", "included.title", "included.workbooks", "included.marking", "included.maya", "included.dashboard");
+    } else keys.push("next.clearHead", "next.clearButton");
+    if (has(state)) keys.push("next.dashboard");
+    return keys;
+  }
   const fit = state.fit;
   keys.push("where.startLabel", "where.level", "where.goalLabel", "where.goal", "where.goalTimingPace", ...placementSublines(state), "found.causeChecked", "found.causeNotChecked");
   // The goal-road projection is hidden when the child already has a plan.
@@ -138,9 +147,14 @@ function pageForbidden(state: ReportState): WordingKey[] {
   if (state.rush === "rushed") keys.push(...of("where."), ...of("found."), ...of("reach."), ...of("next."), ...of("included."), ...of("full."));
   else keys.push(...of("rushed."));
   if (state.rush !== "seenAnyway") keys.push("where.caution", "where.retakeLink");
-  if (state.status === "clear") keys.push(...of("reach."), ...of("included."), "next.start", "next.head", "next.callLink", "where.startLabel", "where.level", "where.goal", "where.goalTimingPace", "where.early", "found.causeChecked", "found.causeWorkbookOne");
+  if (state.status === "clear") keys.push(...of("reach."), "where.startLabel", "where.level", "where.early", "found.causeChecked", "found.causeWorkbookOne");
   else keys.push("where.label", "where.clearLevel", "where.clearLine", "next.clearHead", "next.clearButton");
-  if (!starting(state)) keys.push(...of("included."), "next.start", "next.head", "next.callAsk", "next.callLink", "reach.workbookStart", "reach.workbookStill", "where.early", "found.causeWorkbookOne", "found.causeWorkbookTwo");
+  if (state.clearWaitlist) keys.push("next.clearHead");
+  else if (!starting(state)) {
+    keys.push(...of("included."), "next.head", "next.start", "next.waitlistJoined", "next.waitlistAvailability", "next.callAsk", "next.callLink",
+      "reach.workbookStart", "reach.workbookStill", "where.early", "found.causeWorkbookOne", "found.causeWorkbookTwo");
+    if (state.status === "clear") keys.push("where.goal", "where.goalTimingPace");
+  }
   if (state.start !== "new") keys.push("reach.workbookStart", "reach.workbookBelow");
   if (state.start !== "written") keys.push("reach.workbookStill");
   if (!has(state)) keys.push("next.dashboard");
@@ -178,7 +192,7 @@ function emailForbidden(state: ReportState): WordingKey[] {
 
 describe("the sentences of each state", () => {
   it("covers every combination of status, grade, rushed and start", () => {
-    expect(REPORT_STATES).toHaveLength(2 * 3 * 3 * 3 + 3);
+    expect(REPORT_STATES).toHaveLength(2 * 3 * 3 * 3 + 4);
     expect(EMAIL_STATES.every((s) => s.rush !== "seenAnyway")).toBe(true);
     expect(stateLabel({ status: "early", fit: "behind", rush: "seenAnyway", start: "hasPlan" })).toBe("Early sign, behind, rushed, seen anyway, already has a plan");
   });

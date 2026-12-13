@@ -86,7 +86,10 @@ export function queryReader(query: Record<string, string | string[] | undefined>
   return { get: (key) => { const value = query[key]; return value === undefined ? null : typeof value === "string" ? value : ""; } };
 }
 
-export async function resumePageState(params: { get(key: string): string | null }, gate: V2Gate, deps: V2Deps): Promise<ResumePage | null> {
+/** The saved child's first name for the signed-in parent's own attempt; null when there is none to give. */
+export type OwnedChildName = (parentId: string, attemptId: string) => Promise<string | null>;
+
+export async function resumePageState(params: { get(key: string): string | null }, gate: V2Gate, deps: V2Deps, childName?: OwnedChildName): Promise<ResumePage | null> {
   const access = await gate();
   if (!access.open) return null;
   const address = readResumeAddress(params);
@@ -102,9 +105,14 @@ export async function resumePageState(params: { get(key: string): string | null 
     throw new Error(`assessment v2 resume: ${read.code}`);
   }
   if (read.view.status === "expired") return { kind: "expired" };
+  // UNI-411: the owner's attempt is a saved child's (started from Account), and the report reads that child, so the page
+  // carries the saved name and never asks for one. A failed lookup leaves the page as before: this device asks.
+  const owner = !token && access.parentId ? access.parentId : null;
+  const name = owner && childName ? (await childName(owner, attemptId).catch(() => null))?.trim() : undefined;
+  const named = name ? { childName: name } : {};
   // The End screen keeps the address's token: the parent's claim after the test needs it (UNI-345). The owner's is null.
   // `finished` (the status and question count the read already gives) lets a reload after the last answer still count
   // the finished test in the launch funnel (UNI-332).
-  if (read.view.status === "completed") return { kind: "end", attemptId, token, finished: finishedTestOf(read.view) };
-  return { kind: "test", attemptId, token, view: read.view };
+  if (read.view.status === "completed") return { kind: "end", attemptId, token, finished: finishedTestOf(read.view), ...named };
+  return { kind: "test", attemptId, token, view: read.view, ...named };
 }

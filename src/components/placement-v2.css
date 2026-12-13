@@ -22,6 +22,12 @@
 .pv2-root :where(h1, p, ol, fieldset) { margin: 0; }
 .pv2-root :where(button, input) { font-family: inherit; }
 .pv2-root :focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
+/* Reserve the measured banner height at entry, including when the form needs to scroll. */
+.pv2-root:has(.pv2-start) {
+  box-sizing: border-box;
+  padding-block-end: var(--ck-space, 0px);
+}
+html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-sr {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
@@ -440,6 +446,7 @@
   .pv2-top { height: auto; min-height: 50px; padding: 8px 16px; }
   .pv2-mark { font-size: 16px; }
   .pv2-start, .pv2-rules, .pv2-end, .pv2-solo, .pv2-ask-main { grid-template-columns: minmax(0, 1fr); padding: 18px 16px 28px; gap: 18px; }
+  body:has([data-cookie-banner]) .pv2-start-form { gap: 12px; }
   .pv2-parent-card { padding: 22px 20px; }
   .pv2-ask > .pv2-btn { width: 100%; }
   .pv2-cards button { min-height: 56px; font-size: 16px; }
