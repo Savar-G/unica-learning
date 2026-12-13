@@ -110,6 +110,7 @@ describe("subtraction and substitution guides", () => {
   it.each([
     ["multiply-y", ["2x+3y=16", "3x+y=10"], ["2", "4"], "Multiply equation (2) by "],
     ["clear-fractions", ["(x+2y)/3=10/3", "(3x-y)/4=2/4"], ["2", "4"], "First equation: multiply by 3."],
+    ["clear-fractions", ["(x/2+y)/4=3/4", "x-y=3"], ["4", "1"], "First equation: multiply by 8."],
     ["substitute-y", ["y=3x-2", "2x+3y=16"], ["2", "4"], "Replace y: "],
     ["four-total", ["y+z+w=9", "x+z+w=8", "x+y+w=7", "x+y+z=6"], ["1", "2", "3", "4"], "Add all four: "],
   ])("reads the %s guide independently of its key", (guide, equations, values, prompt) => {

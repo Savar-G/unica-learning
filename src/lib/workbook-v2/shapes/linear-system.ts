@@ -2,6 +2,7 @@ import { answerLine, type Answer, type FieldsFace } from "../contract";
 import { add, divide, fraction, lcm, multiply, simplestText, subtract, type Fraction } from "./fraction";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
+import { readLinearForm } from "./two-variable-form";
 import { twoVariableSystem } from "./two-variable-system";
 
 const VARIABLES = ["x", "y", "z", "w"];
@@ -60,9 +61,13 @@ function guideLines(equations: readonly string[], guide: Guide): string[][] | nu
     return Number.isInteger(factor) && factor >= 2 && factor <= 4 ? [[GUIDE_PREFIX[guide], " to match y."]] : null;
   }
   if (guide === "clear-fractions") {
-    const denominators = [...first.matchAll(/\/([1-9][0-9]?)/g)].map(([, bottom]) => Number(bottom));
-    if (equations.length !== 2 || denominators.length < 2 || !twoVariableQuestion(equations)) return null;
-    return [[GUIDE_PREFIX[guide] + denominators.reduce(lcm) + "."]];
+    const written = [...first.matchAll(/\/([1-9][0-9]?)/g)].map(([, bottom]) => Number(bottom));
+    if (equations.length !== 2 || written.length < 2 || !twoVariableQuestion(equations)) return null;
+    const [left, right] = first.split("=").map(readLinearForm);
+    if (!left || !right) return null;
+    const multiplier = [...written, left.x.bottom, left.y.bottom, left.constant.bottom,
+      right.x.bottom, right.y.bottom, right.constant.bottom].reduce(lcm);
+    return Number.isSafeInteger(multiplier) ? [[GUIDE_PREFIX[guide] + multiplier + "."]] : null;
   }
   if (guide === "substitute-y") {
     if (equations.length !== 2 || !/^y=[2-5]x[+-][1-8]$/.test(first) || !twoVariableQuestion(equations)) return null;
