@@ -28,7 +28,7 @@ function Cause({ found }: { found: ReportCardView["found"] }) {
 
 // Printed answer slots have no field in a report. Preserve blanks inside the question itself.
 function reportPrompt(text: string) {
-  return text.replace(/(?:\s*[=:]\s*)?[□☐▢](?:\s*[R/⁄]\s*[□☐▢])?\s*$/, "").trimEnd();
+  return text.replace(/\s*[=:]\s*[□☐▢](?:\s*[R/⁄]\s*[□☐▢])?\s*$/, "").trimEnd();
 }
 
 function Questions({ questions, copy }: { questions: ReportQuestion[]; copy: ReportCardView["question"] }) {
