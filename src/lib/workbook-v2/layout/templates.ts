@@ -3,7 +3,7 @@
 // practice facts, the worked example, the notes and the word problems follow the approved Level 3 sheets (FigJam section
 // 09, 2026-12-01); the other layouts keep their own grids inside the same content edges.
 import { storyPairPlaces, storyPairTemplate } from "./story-pair-working";
-import { WORKED_STORY_PAIRS, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, isWorkingMath, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
+import { isStoryPairTemplate, STORY_PAIR_EXAMPLE, STORY_PAIR_REVIEW, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, isWorkingMath, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { bookMathLayouts } from "./book-math-layout";
@@ -277,7 +277,7 @@ function basePlaces(template: PageTemplate, side: Side, count: number): readonly
   const { places } = template.sides[side];
   if (count > 0 && isBookFractionTemplate(template.id)) return guidedFractionSlots(side, count, places[0].slot.y, true);
   if (count > 0 && count < places.length) {
-    if (template.id === WORKED_STORY_PAIRS) return storyPairPlaces(side, count);
+    if (isStoryPairTemplate(template.id)) return storyPairPlaces(side, count, template.id);
     if (template.id === FULL_WIDTH_MATH) return fullWidthMathPlaces(side, count);
     if (isWorkingMath(template.id)) return workingMathPlaces(side, count, template.id === EXAMPLE_WORKING_MATH);
     if (template.id === guidedFractions.id) return guidedFractionSlots(side, count);
@@ -564,7 +564,7 @@ function storyOpener(): PageTemplate<StoryPlace> {
   return { ...base, id: EXAMPLE_WORKING_STORIES, sides: { front: side("front"), back: side("back") } };
 }
 
-const WITH_EXAMPLES = [...BASE, storyPairTemplate(), fullWidthMath(), workingMathTemplate(false), workingMathTemplate(true), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
+const WITH_EXAMPLES = [...BASE, storyPairTemplate(), storyPairTemplate(STORY_PAIR_EXAMPLE), storyPairTemplate(STORY_PAIR_REVIEW), fullWidthMath(), workingMathTemplate(false), workingMathTemplate(true), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),

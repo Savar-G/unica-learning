@@ -1,4 +1,4 @@
-import { WORKED_STORY_PAIRS, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, isWorkingMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { isStoryPairTemplate, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, isWorkingMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
@@ -289,7 +289,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const compactEquation = isBookMathLine(page.template) || (mixed && item.face.kind === "equation");
   const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
   const compactStory = page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES;
-  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || page.template === FULL_WIDTH_MATH || isWorkingMath(page.template) || page.template === WORKED_STORY_PAIRS;
+  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || page.template === FULL_WIDTH_MATH || isWorkingMath(page.template) || isStoryPairTemplate(page.template);
   const bookGuided = isBookFractionTemplate(page.template);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
   const mayHaveWork = needsWork || item.face.kind === "bracket" || guided;
@@ -344,7 +344,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     if (item.face.prompt.trim() === "") tell(`question ${item.number} has an empty prompt`);
     for (const { label, blank } of item.face.rows) if (label.trim() === "") tell(`question ${item.number} has an empty label in the row of "${blank}"`);
   }
-  if (question && !bookGuided && page.template !== WORKED_STORY_PAIRS) {
+  if (question && !bookGuided && !isStoryPairTemplate(page.template)) {
     const printed = texts(question.ink).join("");
     const wanted = faceText(item.face);
     const comparable = (value: string) => {
@@ -379,8 +379,8 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     }
     return;
   }
-  if (page.template === WORKED_STORY_PAIRS && item.face.kind === "fields" && slot && label) {
-    const expected = storyPairPlace(slot.rect);
+  if (isStoryPairTemplate(page.template) && item.face.kind === "fields" && slot && label) {
+    const expected = storyPairPlace(slot.rect, page.template);
     const work = parts.get("work");
     const [prompt, ...captions] = question.ink;
     if (prompt?.kind !== "flow" || prompt.role !== PRINTED_ROLES.story || !sameRect(prompt.rect, expected.prompt) ||
@@ -585,7 +585,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
   const guidedFinals = guided ? new Map(onPage.map(item => [item.id, guidedFinalBlank(item.face, item.answer)]))
     : bookAnswers ?? undefined;
   const guidedRewrites = bookGuided ? new Set(onPage.filter(item => rewriteTerms(item.face)).map(item => item.id)) : undefined;
-  checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story" || page.template === WORKED_STORY_PAIRS).map((i) => i.id)), tell, guidedFinals, guidedRewrites);
+  checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story" || isStoryPairTemplate(page.template)).map((i) => i.id)), tell, guidedFinals, guidedRewrites);
   checkIds(page, new Map(onPage.map((i) => [i.id, i])), tell);
   if (onPage.length === 0) tell("the page has no question");
   const bookEdges = bookAnswers ? page.regions.flatMap(region =>
