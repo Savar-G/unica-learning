@@ -79,6 +79,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "alg.polynomial": "collect two terms or multiply monomials or two linear factors",
   "word.polynomial-measure": "expand a polynomial area, volume or difference of areas",
   "word.polynomial-quotient": "divide a polynomial area or total by a monomial",
+  "word.factored-measure": "factor an area or volume, or find a missing side",
   "word.expression": "translate prose comparisons into a symbolic expression",
   "word.one-equation": "translate a number puzzle into an equation and solve it",
   "word.count-and-total": "use count and price totals to find two labelled quantities from a story",
