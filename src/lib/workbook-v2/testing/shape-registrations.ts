@@ -13,6 +13,7 @@ import { wordPolynomialMeasureFacts } from "./registrations/word-polynomial-meas
 import { wordPolynomialQuotientFacts } from "./registrations/word-polynomial-quotient";
 import { wordFactoredMeasureFacts } from "./registrations/word-factored-measure";
 import { wordExpressionFacts } from "./registrations/word-expression";
+import { wordPerimeterFacts } from "./registrations/word-perimeter";
 import { wordOneEquationFacts } from "./registrations/word-one-equation";
 
 import { intersectionAreaFacts } from "./registrations/geometry-intersection-area";
@@ -295,6 +296,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialLimitRegistration,
   quadraticSolveFacts,
   wordExpressionFacts,
+  wordPerimeterFacts,
   wordOneEquationFacts,
   wordCountAndTotalFacts,
   wordPolynomialMeasureFacts,

@@ -15,6 +15,7 @@ import { wordPolynomialMeasure } from "./word-polynomial-measure";
 import { wordPolynomialQuotient } from "./word-polynomial-quotient";
 import { wordFactoredMeasure } from "./word-factored-measure";
 import { wordExpression } from "./word-expression";
+import { wordPerimeter } from "./word-perimeter";
 import { wordOneEquation } from "./word-one-equation";
 import { intersectionArea, intersectionDistance } from "./intersection-measurements";
 import { quadraticSolve } from "./quadratic-solve";
@@ -280,6 +281,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialLimit,
   quadraticSolve,
   wordExpression,
+  wordPerimeter,
   wordOneEquation,
   wordCountAndTotal,
   wordPolynomialMeasure,
