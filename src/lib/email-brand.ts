@@ -101,7 +101,9 @@ export function emailFooterText(f: EmailFooter): string {
 
 export function emailHeaderHtml(inset = 24): string {
   // The wordmark is text, so it remains visible when a mail app blocks images.
-  return `<tr><td style="padding:12px ${inset}px 32px;font-size:21px;line-height:1.1;font-weight:600;letter-spacing:-0.03em;color:${INK}">${esc(BUSINESS_NAME)}<span aria-hidden="true" style="display:inline-block;width:7px;height:7px;margin-left:3px;background:#ff6a3d"></span></td></tr>`;
+  // Outlook for Windows ignores an empty span's size, so it gets the orange square as a character.
+  const dot = `<!--[if mso]><span aria-hidden="true" style="font-size:9px;color:#ff6a3d">&#9632;</span><![endif]--><!--[if !mso]><!--><span aria-hidden="true" style="display:inline-block;width:7px;height:7px;margin-left:3px;background:#ff6a3d"></span><!--<![endif]-->`;
+  return `<tr><td style="padding:12px ${inset}px 32px;font-size:21px;line-height:1.1;font-weight:600;letter-spacing:-0.03em;color:${INK}">${esc(BUSINESS_NAME)}${dot}</td></tr>`;
 }
 
 export function emailEndHtml(f: EmailFooter, inset = 24): string {
@@ -112,6 +114,7 @@ export function emailEndHtml(f: EmailFooter, inset = 24): string {
   // The approved format (the "Cedric and Savar" sign-off) ends its body with emailButtonHtml or emailCodeHtml, whose
   // bottom margin is the whole gap to "Thank you,", the same rhythm as between paragraphs. Older layouts keep 24px.
   const top = f.signer === "results-founders" ? "0" : "24px";
+  // The footer's own table names the font: Outlook for Windows does not carry the outer table's font into it.
   return `<tr><td style="padding:${top} ${inset}px 32px;font-size:16px;line-height:1.6;color:${INK}">
 Thank you,<br>${f.signer === "results-founders"
     ? `<strong style="font-weight:600">Cedric and Savar</strong><br><span style="color:${SECONDARY}">Co-founders, ${esc(BUSINESS_NAME)}</span>`
@@ -121,7 +124,7 @@ Thank you,<br>${f.signer === "results-founders"
 ${f.support === "none" ? "" : `<span style="font-size:14px;color:${SECONDARY}">${support}</span>`}
 </td></tr>
 <tr><td style="padding:0 ${inset}px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #e4e4e7;padding:24px 0 0;font-size:13px;line-height:1.65;color:${SECONDARY}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #e4e4e7;padding:24px 0 0;font-family:${FONT};font-size:13px;line-height:1.65;color:${SECONDARY}">
 ${p(f.support === "none"
   ? `${esc(BUSINESS_NAME)} · ${esc(MAILING_ADDRESS)} · ${WEBSITE}`
   : `<strong style="font-size:14px;font-weight:600;color:${INK}">${esc(BUSINESS_NAME)}</strong><br>${esc(MAILING_ADDRESS).replace(", Surrey", "<br>Surrey")}<br><a href="https://${WEBSITE}" style="color:${SECONDARY}">${WEBSITE}</a>`)}

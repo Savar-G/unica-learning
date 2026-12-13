@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { authEmail } from "@/lib/auth-email";
 import { emailButtonHtml, emailButtonLinkHtml, emailButtonWidth } from "@/lib/email-brand";
 import { firstPagesEmail } from "@/lib/first-pages-email";
+import { waitlistEmail } from "@/lib/founder-emails";
 import { scanLinkEmail } from "@/lib/scan-link";
 import { sheetHelpEmail } from "@/lib/sheet-help-email";
 import { linkEmail } from "@/lib/sign-in-link";
@@ -75,18 +76,24 @@ describe("every email button goes through the shared button", () => {
     ["laptop sign-in link", linkEmail({ parentName: "Jordan Example", childName: "Sam", url: `${origin}/sign-in/link?t=x` }).html, "Sign in and start"],
     ["scan reminder", workbookScanReminderEmail({ origin, token: "a".repeat(32) }).html, "Scan pages"],
     ["password reset", authEmail("recovery").html, "Reset password"],
+    ["waitlist (founders' format)", waitlistEmail({ parentName: "Jordan Example", childName: "Sam", curriculum: "BC", reportUrl: `${origin}/account/report/r1` }).html, "See Sam's report"],
   ];
 
   it.each(emails)("%s shows a VML button in Outlook for Windows and a padded link elsewhere", (_, html, label) => {
     const outlook = asOutlook(html);
     expect(outlook).not.toMatch(LINK_BUTTON);
     expect(outlook.match(/<v:roundrect\b/g)).toHaveLength(1);
-    expect(outlook).toContain(`>${label}</center></v:roundrect>`);
+    expect(outlook).toContain(`>${label.replace("'", "&#39;")}</center></v:roundrect>`);
     expect(outlook).toContain("<o:PixelsPerInch>96</o:PixelsPerInch>");
+    // #1686's line-height:0 paragraph hid the button from Word entirely. Word's button never sits in one.
+    expect(outlook).not.toMatch(/line-height:0[^>]*>(?:(?!<\/p>)[\s\S])*<v:roundrect/);
+    // Word keeps the wordmark's orange square and the footer's font.
+    expect(outlook).toContain('color:#ff6a3d">&#9632;</span>');
+    expect(outlook).toMatch(/border-top:1px solid #e4e4e7;padding:24px 0 0;font-family:-apple-system/);
     const others = asOthers(html);
     expect(others).not.toContain("v:roundrect");
     expect(others.match(new RegExp(LINK_BUTTON.source, "g"))).toHaveLength(1);
-    expect(others).toContain(`>${label}</a>`);
+    expect(others).toContain(`>${label.replace("'", "&#39;")}</a>`);
     // Both buttons open the same link.
     const vmlHref = outlook.match(/<v:roundrect [^>]*href="([^"]+)"/)?.[1];
     expect(others).toContain(`href="${vmlHref}" style="display:inline-block;background:#2b2622`);
