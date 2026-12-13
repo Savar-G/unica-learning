@@ -254,12 +254,22 @@ export function contentProblems(sheet: SnapshotSheet, items: readonly BookItem[]
   const own = new Set<string>();
   const findings = items.flatMap(item => {
     const keys = printedExerciseKeys(item.face, item.shape, item.question);
-    const repeated = new Set(keys).size !== keys.length || keys.some(key => seen.has(key) || own.has(key));
-    for (const key of keys) own.add(key);
+    const repeated = new Set<string>();
+    for (const key of keys) {
+      if (seen.has(key) || own.has(key)) repeated.add(key);
+      own.add(key);
+    }
+    const rewriteKeys = [...repeated].filter(key => /^\d+\/\d+=□\/\d+$/.test(key));
+    const repeatProblems = rewriteKeys.length > 0
+      ? rewriteKeys.map(key => `repeats an exercise in this book (${key})`)
+      : repeated.size > 0 ? ["repeats an exercise in this book"] : [];
     const answerProblem = item.answer?.parts.some(part => solutionResultProblem(part.value, item.shape));
-    const problem = exerciseProblem(sheet, sheet[item.side], item.shape, item.face, item.question)
-      ?? (repeated ? "repeats an exercise in this book" : answerProblem ? "has an answer outside simplest form" : null);
-    return problem ? [`Sheet "${sheet.id}", ${item.side}, question ${item.number} ${problem}.`] : [];
+    const problems = [
+      exerciseProblem(sheet, sheet[item.side], item.shape, item.face, item.question),
+      ...repeatProblems,
+      answerProblem ? "has an answer outside simplest form" : null,
+    ];
+    return problems.flatMap(problem => problem ? [`Sheet "${sheet.id}", ${item.side}, question ${item.number} ${problem}.`] : []);
   });
   const practice = items.flatMap(item => {
     const floor = item.shape === "story" ? undefined : levelFiveDenominatorFloor(sheet.topic.code, sheet.firstPage, item.shape);

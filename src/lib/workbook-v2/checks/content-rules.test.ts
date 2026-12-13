@@ -159,9 +159,32 @@ describe("workbook content rules", () => {
     const samePageA = { ...item("", 2, "frac.rewrite"), face: rewrite([1, 2, 14], [1, 7, 14]) };
     const samePageB = { ...item("", 3, "frac.rewrite"), face: rewrite([2, 7, 14], [1, 2, 14]) };
     const source = { ...sheet("5-4", 63), front: side("Rewrite.", "book-guided-fractions") };
-    expect(printedExerciseKeys(fromAnotherSheet.face, "frac.rewrite", {}).some(key => taken.has(key))).toBe(true);
+    expect(contentProblems(source, [fromAnotherSheet], taken)).toEqual([
+      expect.stringContaining("not in simplest form"), expect.stringContaining("repeats an exercise"),
+    ]);
     expect(contentProblems(source, [samePageA, samePageB], taken)).toEqual([expect.stringContaining("repeats an exercise")]);
     expect(contentProblems(source, [samePageA], taken)).toEqual([]);
+  });
+
+  it("reports both earlier-sheet rewrites in one paired row, and reports a repeat alongside an identity rewrite", () => {
+    const earlier = new Set([
+      ...printedExerciseKeys(rewrite([2, 6, 12]), "frac.rewrite", {}),
+      ...printedExerciseKeys(rewrite([2, 4, 12]), "frac.rewrite", {}),
+    ]);
+    const together = (number: number, ...parts: [number, number, number][]): BookItem =>
+      ({ ...item("", number, "frac.rewrite"), face: rewrite(...parts) });
+    const findings = contentProblems(sheet("5-5", 91), [
+      together(1, [2, 4, 12], [2, 6, 12]),
+      together(2, [1, 2, 14], [5, 7, 14]),
+      together(3, [1, 2, 14], [13, 14, 14]),
+    ], earlier);
+    expect(findings).toEqual([
+      expect.stringContaining("question 1 starts a rewrite with a fraction that is not in simplest form"),
+      expect.stringContaining("question 1 repeats an exercise in this book (2/4=□/12)"),
+      expect.stringContaining("question 1 repeats an exercise in this book (2/6=□/12)"),
+      expect.stringContaining("question 3 has an identity rewrite"),
+      expect.stringContaining("question 3 repeats an exercise in this book (1/2=□/14)"),
+    ]);
   });
 
   it("checks each printed source and refuses disguised whole-number factors on later levels", () => {
