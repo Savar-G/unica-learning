@@ -81,7 +81,7 @@ import { divRemainder } from "./div-remainder";
 import { divLong } from "./div-long";
 import { divMentalBracket } from "./div-mental-bracket";
 import { divCheck } from "./div-check";
-import { fractionRewrite } from "./fraction-rewrite";
+import { fractionRewrite, fractionRewriteThree } from "./fraction-rewrite";
 import { divTwoDigit } from "./div-two-digit";
 import { fractionDivide } from "./fraction-divide";
 import { placeValue } from "./place-value";
@@ -293,5 +293,6 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   specialProduct,
   polynomialForms,
   fractionInverseEquation,
+  fractionRewriteThree,
   decimalStack,
 ]);

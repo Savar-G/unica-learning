@@ -1,3 +1,4 @@
+import { TRIPLE_REWRITE_TEMPLATE } from "../layout/fraction-rewrite-place";
 import { FULL_WIDTH_WIDE_ANSWER, MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
 import { isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
@@ -215,6 +216,10 @@ export function checkAnswerRails(page: PageModel, onPage: readonly BookItem[], t
     return;
   }
 
+  if (page.template === TRIPLE_REWRITE_TEMPLATE) {
+    checkAnswerColumns(answers, 3, tell);
+    return;
+  }
   if (page.template === DIVISION_REVIEW.template) {
     for (const part of ["quotient", "remainder"]) checkAnswerColumns(answers.filter((r) => r.part === part), 2, tell);
     return;
