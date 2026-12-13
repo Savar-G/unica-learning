@@ -35,13 +35,13 @@ export interface ColumnPlace extends PlaceFrame, AnswerArea {
 export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?: "left" | "right" }
 
 /**
- * A place for tokens, with no work area. `forms` are the fixed cells of each form of a question, in reading order: one
+ * A place for tokens, optionally with a work area. `forms` are the fixed cells of each form of a question, in reading order: one
  * form for each place of a blank. A question with fewer tokens than cells takes the first cells, or the last ones so
  * that all answer areas are in one column.
  * A `rule` is a line above a question that stands below another one. `longPrompt` is the full-width alternative.
  */
 /** `run`: the texts stand in one line from the first text cell, a space apart (text-run.ts), and not each in its cell. */
-export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; longPrompt?: TokenPlace; fixedMathCells?: true; run?: true | "book" }
+export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; work?: Rect; longPrompt?: TokenPlace; fixedMathCells?: true; run?: true | "book" }
 export interface GraphPlace extends TokenPlace { graph: Rect }
 
 /**

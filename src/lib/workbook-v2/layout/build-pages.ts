@@ -98,13 +98,15 @@ function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonl
 function tokenRegions(make: MakeRegion, place: TokenPlace | GraphPlace, { face }: LaidOut): Region[] {
   const tokens = tokensOf(face);
   // Typst centers the natural math box in this room. The fit check measures it against the row's limit.
-  const row = "graph" in place ? { ...place.slot, h: place.graph.y - place.slot.y } : place.slot;
+  const row = "graph" in place ? { ...place.slot, h: place.graph.y - place.slot.y }
+    : place.work ? { ...place.slot, h: place.work.y - place.slot.y } : place.slot;
   const mathRoom = face.kind === "equation" && tokens.some((token) => "notation" in token) ? row : undefined;
   const cells = cellsFor(place, tokens) ?? [];
   const line = "run" in place && place.run ? runCells(cells, tokens) : null;
   const { ink, areas } = tokenInk(make, line && "cells" in line ? line.cells : cells, tokens, mathRoom);
   const question = mathRoom ? { ...place.question, y: mathRoom.y, h: mathRoom.h } : place.question;
-  return [make("question", question, [...(place.rule ? [fill(place.rule)] : []), ...ink]), ...areas];
+  return [make("question", question, [...(place.rule ? [fill(place.rule)] : []), ...ink]), ...areas,
+    ...(place.work ? [make("work", place.work)] : [])];
 }
 
 /** The texts above, then the bracket, so that the ink is in the order of the face. */

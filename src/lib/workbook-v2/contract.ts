@@ -386,6 +386,10 @@ export const MIXED_DIVISION_REACH = { top: 7, bottom: 6.5 } as const;
 export const pairedDivisionTemplate = (id: string): boolean => id === DIVISION_REVIEW.template || isMixedBookDivision(id);
 
 export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], label: 6 } as const;
+/** A full-width equation row reserves a separate area for written working. */
+export const FULL_WIDTH_MATH = "full-width-math-6";
+export const FULL_WIDTH_MATH_PROMPT_HEIGHT = Math.ceil(PRINT_RULES.answer.minHeight + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom);
+
 export const MIXED_REWRITE_TEMPLATE = "fraction-rewrite-review-2-plus-4";
 export const isBookMathLine = (id: string): boolean =>
   id === "book-facts-2x8" || id === "book-lcm-1x8" || id === "example-book-facts-2x8" || id === "example-book-lcm-1x8"
