@@ -172,9 +172,11 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
   }
   if (working === "division") return divisionProblem(steps, answer, rows, read);
   if (working === "story-system") {
-    return steps.length === 4 && steps[0].text.startsWith("x + y = ") && steps[1].text.includes("x + ") &&
-      steps[2].text === `x = ${answer.parts[0].value}, y = ${answer.parts[1].value}` &&
-      steps.every(step => step.marks.length === 0) ? null : "show both equations and both quantities";
+    const quantities = answer.parts.length;
+    const equations = steps.slice(0, -2).filter(step => step.text.includes("="));
+    const solved = answer.parts.map(({ value }, i) => `${"xyz"[i]} = ${value}`).join(", ");
+    return (quantities === 2 || quantities === 3) && equations.length === quantities &&
+      steps.at(-2)?.text === solved && steps.every(step => step.marks.length === 0) ? null : "show the equations and every quantity";
   }
   if (working === "system-elimination") {
     const solved = answer.parts.map(({ name, value }) => `Substitute: ${name} = ${value}`).reverse();

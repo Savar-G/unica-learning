@@ -10,10 +10,14 @@ import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
+import { wordTwoSpeeds } from "./word-two-speeds";
+import { wordReversedDigits } from "./word-reversed-digits";
 import { wordCountAndTotal } from "./word-count-and-total";
 import { wordPolynomialMeasure } from "./word-polynomial-measure";
 import { wordPolynomialQuotient } from "./word-polynomial-quotient";
 import { wordFactoredMeasure } from "./word-factored-measure";
+import { wordTwoEquations } from "./word-two-equations";
+import { wordThreeQuantities } from "./word-three-quantities";
 import { wordExpression } from "./word-expression";
 import { wordPerimeter } from "./word-perimeter";
 import { wordOneEquation } from "./word-one-equation";
@@ -293,6 +297,10 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   wordPolynomialMeasure,
   wordPolynomialQuotient,
   wordFactoredMeasure,
+  wordReversedDigits,
+  wordTwoSpeeds,
+  wordTwoEquations,
+  wordThreeQuantities,
   monomialProduct,
   monomialPower,
   distributeMonomial,

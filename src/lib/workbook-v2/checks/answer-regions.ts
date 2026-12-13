@@ -1,5 +1,5 @@
 import { TRIPLE_REWRITE_TEMPLATE } from "../layout/fraction-rewrite-place";
-import { isSystemTemplate, WORKED_SYSTEMS, FULL_WIDTH_WIDE_ANSWER, MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
+import { isSystemTemplate, STORY_TRIPLE_TEMPLATE, WORKED_SYSTEMS, FULL_WIDTH_WIDE_ANSWER, MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
 import { isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { isRationalStoryTemplate, rationalStoryAnswerWidth } from "../layout/rational-story-place";
@@ -236,6 +236,7 @@ export function checkAnswerRails(page: PageModel, onPage: readonly BookItem[], t
     checkAnswerColumns(answers, 3, tell);
     return;
   }
-  const limit = onPage.some((i) => i.face.kind === "figure" || i.face.kind === "story") ? 1 : PRINT_RULES.maxAnswerColumns;
+  const limit = page.template === STORY_TRIPLE_TEMPLATE ? 3 :
+    onPage.some((i) => i.face.kind === "figure" || i.face.kind === "story") ? 1 : PRINT_RULES.maxAnswerColumns;
   checkAnswerColumns(answers, isDivisionContinuation(page.template) ? 6 : isDivisionReviewTemplate(page.template) ? 4 : limit, tell);
 }

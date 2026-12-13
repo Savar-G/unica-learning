@@ -5,10 +5,10 @@ import type { Area } from "./face-print";
 import { sameRect } from "./rects";
 
 export function checkStoryPairPrint(
-  number: number, face: FieldsFace, slot: Region, label: Region, question: Region,
+  template: string, number: number, face: FieldsFace, slot: Region, label: Region, question: Region,
   work: Region | undefined, areas: ReadonlyMap<string, Area>, tell: (problem: string) => void,
 ): void {
-  const expected = storyPairPlace(slot.rect);
+  const expected = storyPairPlace(slot.rect, template);
   const [prompt, ...captions] = question.ink;
   if (prompt?.kind !== "flow" || prompt.role !== PRINTED_ROLES.story || !sameRect(prompt.rect, expected.prompt) ||
       JSON.stringify(prompt.tokens) !== JSON.stringify(storyPairTokens(face.prompt))) {
