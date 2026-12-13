@@ -2069,6 +2069,13 @@ describe("v2 answer layouts", () => {
   const withRemainder = divisionAnswer(291, 23, 2).parts;
   const noRemainder = divisionAnswer(276, 23, 2).parts;
 
+  it("marks an exact equation solution from its x box and leaves an unfinished equation pending", () => {
+    const parts: AnswerPart[] = [{ name: "x", kind: "fraction", value: "-1 1/2" }];
+    expect(mark(parts, ["x = −1.50"])).toMatchObject({ result: "right", readAnswerText: "x = −1.50" });
+    expect(mark(parts, ["−1.50001"])).toMatchObject({ result: "wrong", readAnswerText: "−1.50001" });
+    expect(mark(parts, ["2x = −3"])).toMatchObject({ result: null, state: "pending", issue: "answer-form" });
+  });
+
   describe("with a line drawing", () => {
     const graph = lineGraphOf("line.intercept", { slope: 1, ordinate: 1 })!; // y = x - 1, so b = -1
     const grid = { x: 20, y: 100, width: 250, height: 250 };
