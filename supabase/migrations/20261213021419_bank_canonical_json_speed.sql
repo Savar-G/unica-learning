@@ -12,9 +12,11 @@
 --   * bank_canonical_json_walk(value, depth), PL/pgSQL: compiled once, so its queries are planned once per session.
 --     A string, number, boolean or null is written in place; only an object or array calls the walk again.
 --   * Key order in place: array-index keys (0 to 2^32 - 2) first, as numbers (bank_json_key_index), then the other
---     keys by UTF-16 code unit. For a key that is all ASCII, its UTF-8 bytes are that order; any other key takes the
---     bytes of bank_json_utf16_sort_key (UTF-8 with the lead bytes EE and EF moved after F4). An ASCII key has neither
---     byte, so both kinds of key compare as the same byte strings.
+--     keys by UTF-16 code unit, as the bytes of bank_json_utf16_sort_key: the key's convert_to(key, 'UTF8') bytes with
+--     each EE byte made F5 and each EF byte made F6, compared in the "C" collation. A key whose bytes hold neither EE nor
+--     EF has its own bytes as that sort key, so it is ordered by them directly; any other key still calls the helper.
+--     Both are bytea, so the order needs no collation, and the test is on bytes, not on length(): in a SQL_ASCII
+--     database (initdb --no-locale, as the native test fixture is) length() counts bytes and would call every key ASCII.
 --   * Below 16 levels of nesting the walk calls itself. A deeper value is written without recursion: one recursive CTE
 --     lists every value with its parent, and each level is joined from the level below it, deepest first. So the walk
 --     never nests more than 16 calls deep, and how deep a value nests is not limited by the stack.
@@ -55,7 +57,8 @@ begin
           else e.value::text end, ','
         order by
           case when e.key ~ '^(0|[1-9][0-9]{0,9})$' then case when e.key::bigint <= 4294967294 then e.key::bigint end end nulls last,
-          case when octet_length(e.key) = length(e.key) then convert_to(e.key, 'UTF8')
+          case when position(decode('ee', 'hex') in convert_to(e.key, 'UTF8')) = 0 and position(decode('ef', 'hex') in convert_to(e.key, 'UTF8')) = 0
+            then convert_to(e.key, 'UTF8')
             else decode(replace(public.bank_json_utf16_sort_key(e.key), ' ', ''), 'hex') end), '') || '}'
       into v_out
       from jsonb_each(p_value) e;
@@ -103,7 +106,8 @@ begin
       select c.parent,
         string_agg(to_jsonb(c.key)::text || ':' || c.canon, ','
           order by case when c.key ~ '^(0|[1-9][0-9]{0,9})$' then case when c.key::bigint <= 4294967294 then c.key::bigint end end nulls last,
-            case when octet_length(c.key) = length(c.key) then convert_to(c.key, 'UTF8')
+            case when position(decode('ee', 'hex') in convert_to(c.key, 'UTF8')) = 0 and position(decode('ef', 'hex') in convert_to(c.key, 'UTF8')) = 0
+              then convert_to(c.key, 'UTF8')
               else decode(replace(public.bank_json_utf16_sort_key(c.key), ' ', ''), 'hex') end) filter (where c.key is not null) as obj,
         string_agg(c.canon, ',' order by c.ord) filter (where c.key is null) as arr
       from (

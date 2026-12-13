@@ -13,12 +13,13 @@
 //      refused write leaves no snapshot row; a corrected retry writes once, and a retry of that write is refused as taken.
 // Registered in scripts/database-tests.json (first-book fixture): it runs in one transaction that it rolls back, in place
 // of the fixture's stand-in bank tables, so nothing is left for the next test. On its own, on in-process PGlite
-// (PostgreSQL 17), with no hosted URL, password or key:
+// (PostgreSQL 17), in a UTF8 database and a SQL_ASCII one, with no hosted URL, password or key:
 // PGLITE_MODULE=<path to @electric-sql/pglite/dist/index.js> node supabase/tests/bank_freeze_level_timing.mjs
 // Add --emit-hosted-probe <file.sql> to write the rolled-back hosted timing probe (UNI405_PROBE) for the coordinator.
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -84,10 +85,16 @@ assert.equal(sheets.length, 200, "a full level has 200 sheets");
 const U = (...points) => String.fromCodePoint(...points);
 const KEYS = ["b", "a", "aa", "B", "_", "~", U(0xe9), U(0xe000), U(0xffff), U(0x1f680), U(0xd7ff), "0", "01", "1", "10", "9", "4294967294",
   "4294967295", "-1", "1.5", "", " ", "ab", `a${U(0xe000)}`, `a${U(0x1f680)}`, `a${U(0xd7ff)}`, "a~", U(0xff), U(0x100), U(0x7ff), U(0x800)];
+// Every pair of these, and each alone: ASCII (0x7f included) beside 2-, 3- and 4-byte UTF-8, with the lead bytes EE and EF
+// that the UTF-16 order moves after F0, on either side of an ASCII letter.
+const MIX = ["a", "~", U(0x7f), U(0xe9), U(0x7ff), U(0x800), U(0xd7ff), U(0xe000), U(0xfeff), U(0xfffd), U(0xffff), U(0x10000), U(0x1f680)];
+const MIXED = [...MIX, ...MIX.flatMap((one) => MIX.map((two) => one + two))];
 const alike = [
   { b: 1, a: [true, null, `x"y\n${U(1)}${U(0xe9)}/`], 10: 2, 2: { Z: 0.5, _: -3, a: 0.001 }, "": "empty", 4294967295: "not an index" },
   { [U(0xe000)]: 2.5, [U(0x1f680)]: 1, [U(0xd7ff)]: -0 },
   Object.fromEntries(KEYS.map((key, i) => [key, i])),
+  Object.fromEntries(MIXED.map((key, i) => [key, i])),
+  { [U(0xe000)]: { [`${U(0x1f680)}a`]: 1, [`a${U(0xfeff)}`]: 2, [`${U(0xe9)}${U(0xffff)}`]: [{ [U(0x10000)]: 3, "~": 4 }] }, z: 5 },
   [[], {}, [[[]]], { a: {} }, 0, -1, 1.5, 0.1, 1e20, 123456, true, false, null, "s", `tab\tquote"back\\slash${U(0x1f, 0x2028, 0x1f600, 0xe9)}`],
   "plain", 1.25, true, null, [],
   Array.from({ length: 12 }).reduce((inner, _, i) => ({ [`level${i}`]: inner, n: i, ...(i % 3 ? {} : { [KEYS[i]]: [i, { [KEYS[i + 7]]: 1.5 }] }) }), { leaf: [1, 2, 3] }),
@@ -301,14 +308,29 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   }
   const modulePath = process.env.PGLITE_MODULE ?? ".referral-tools/node_modules/@electric-sql/pglite/dist/index.js";
   const { PGlite } = await import(pathToFileURL(resolve(modulePath)).href);
-  const db = new PGlite();
-  assert.equal((await db.query("show server_version_num")).rows[0].server_version_num.slice(0, 2), "17", "Supabase uses PostgreSQL 17");
-  for (const role of ["anon", "authenticated", "service_role"]) await db.exec(`create role ${role}`);
-  await db.query("begin");
+  // Twice: in a UTF8 database, as on Supabase, and in a SQL_ASCII one, as the registered run gets from the native fixture
+  // (initdb --no-locale), where length() counts bytes. The key order must not depend on the database's encoding.
+  const dataDir = mkdtempSync(join(tmpdir(), "uni405-"));
   try {
-    await check({ query: (text, args) => db.query(text, args), exec: (text) => db.exec(text) });
+    const cluster = new PGlite(dataDir);
+    assert.equal((await cluster.query("show server_version_num")).rows[0].server_version_num.slice(0, 2), "17", "Supabase uses PostgreSQL 17");
+    for (const role of ["anon", "authenticated", "service_role"]) await cluster.exec(`create role ${role}`);
+    await cluster.exec("create database sql_ascii encoding 'SQL_ASCII' locale 'C' template template0");
+    await cluster.close();
+    for (const [database, encoding] of [["postgres", "UTF8"], ["sql_ascii", "SQL_ASCII"]]) {
+      const db = new PGlite(dataDir, { database });
+      assert.equal((await db.query("show server_encoding")).rows[0].server_encoding, encoding, `${database} is ${encoding}`);
+      console.log(`bank_freeze_level_timing: ${encoding} database`);
+      await db.query("begin");
+      try {
+        await check({ query: (text, args) => db.query(text, args), exec: (text) => db.exec(text) });
+      } finally {
+        await db.query("rollback");
+      }
+      assert.equal((await db.query("select count(*)::int n from pg_tables where tablename like 'bank\\_%'")).rows[0].n, 0, "nothing is left");
+      await db.close();
+    }
   } finally {
-    await db.query("rollback");
+    rmSync(dataDir, { recursive: true, force: true });
   }
-  assert.equal((await db.query("select count(*)::int n from pg_tables where tablename like 'bank\\_%'")).rows[0].n, 0, "nothing is left");
 }
