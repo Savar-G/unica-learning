@@ -248,6 +248,20 @@ export function supabaseBookStore(
       }, { onConflict: "child_id,level_id" });
       if (error) throw new Error(`child bank state: ${error.message}`);
     },
+
+    async applyLevelTestState({ childId, levelId, outcome, nextLevel }) {
+      const { data, error } = await db.rpc("apply_level_test_bank_state", {
+        p_child: childId,
+        p_level: levelId,
+        p_outcome: outcome,
+        ...(nextLevel ? { p_next_level: nextLevel.levelId, p_next_start_sheet: nextLevel.startSheetId } : {}),
+      });
+      if (error) throw new Error(`child bank state: ${error.message}`);
+      if (isObject(data) && (data.status === "applied" || data.status === "already-passed" || data.status === "missing")) {
+        return data.status;
+      }
+      throw new Error(`child bank state: ${isObject(data) && typeof data.reason === "string" ? data.reason : "unexpected answer"}`);
+    },
   };
   return store;
 }

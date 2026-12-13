@@ -1190,9 +1190,9 @@ describe("a question", () => {
     expect(question.textContent).toBe(displayed);
     expect(question.classList.contains("pv2-story")).toBe(false);
     expect(question.querySelectorAll(".pv2-box")).toHaveLength(inline);
-    expect(host.querySelectorAll(".pv2-box, input.pv2-input")).toHaveLength(total);
+    expect(host.querySelectorAll(".pv2-box, input.pv2-input, textarea.pv2-input")).toHaveLength(total);
     if (displayed.endsWith("=") && inline === 0) {
-      expect(question.closest(".pv2-inline-equation")?.querySelectorAll(".pv2-box, input.pv2-input")).toHaveLength(total);
+      expect(question.closest(".pv2-inline-equation")?.querySelectorAll(".pv2-box, input.pv2-input, textarea.pv2-input")).toHaveLength(total);
     }
   });
 

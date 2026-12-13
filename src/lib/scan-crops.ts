@@ -5,6 +5,8 @@
 import type { CoveredRegionDetails, ScanCalibrationDetails } from "@/lib/scan-calibration-details";
 import { monitorProduct } from "@/lib/product-monitoring";
 import sharp from "sharp";
+import { decodeScanRaster as decode } from "@/lib/scan-raster-decode";
+import { sheetWriting } from "@/lib/scan-sheet-writing";
 import {
   answerPlacement,
   boxDistance,
@@ -150,6 +152,8 @@ export interface ScanCropStore {
    * lease it replaces, or what begin would answer when the result is current, running or refused.
    */
   reopen(o: PhotoRef & { token: string; sheetCheck: number }): Promise<BeginAnswer>;
+  /** Expires and refunds the current lease if the job still owns it and the photo has refunds left. */
+  releaseTimeout(o: PhotoRef & { token: string }): Promise<boolean>;
   frame(o: PhotoRef): Promise<ScanFrame | null>;
   calibration(o: PhotoRef): Promise<StoredScanCalibration | null>;
   photoBytes(o: PhotoRef): Promise<Uint8Array>;
@@ -166,13 +170,6 @@ export interface ScanCropStore {
 /** The largest number of crops at a time. Uploads of one job only. */
 const UPLOADS_AT_ONCE = 4;
 
-async function decode(bytes: Uint8Array, channels: 1 | 3): Promise<Raster> {
-  const image = sharp(bytes, { limitInputPixels: 48_000_000, failOn: "warning" });
-  const { data, info } = await (channels === 1 ? image.greyscale() : image.removeAlpha().toColourspace("srgb")).raw().toBuffer({ resolveWithObject: true });
-  // (A grey JPEG stays one channel when asked for three; say what the bytes really are.)
-  return { width: info.width, height: info.height, channels: info.channels === 1 ? 1 : 3, data: new Uint8Array(data) };
-}
-
 const LEASE_MARGIN_MS = 2_000;
 /** How many of the child's other pages one step holds at a time: a child's whole history does not fit in a function's memory. */
 const OTHERS_AT_ONCE = 4;
@@ -184,6 +181,8 @@ const FETCH_AHEAD = 3;
  */
 const SHEET_CHECK_MS = 35_000;
 const CHECK_TIMEOUT = Symbol("check-timeout");
+/** The time a timed-out job may spend giving its attempt back, in ms: 35 s + 10 s stays inside the route's 60 s. */
+const TIMEOUT_RECOVERY_MS = 10_000;
 
 /** Bounds reads and decoding without letting a late answer resume the job. Reads make no stored changes. */
 async function beforeDeadline<T>(read: () => Promise<T>, deadline: number): Promise<T | typeof CHECK_TIMEOUT> {
@@ -293,10 +292,20 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   }
   if (lease.status !== "started") return readScanPreview(store, ref);
   const previous = lease.previous, leased = Date.now();
-  // No result or files are stored on timeout. The lease expires and a later call checks the photo again.
-  const timedOut = (): ScanPreview => {
+  const timedOut = async (): Promise<ScanPreview> => {
     monitorProduct("scan.check_failed", { photoId: ref.photo });
-    return { status: "refused", reason: "check-timeout", retryInMs: Math.max(0, leased + SCAN_LEASE_MS + LEASE_MARGIN_MS - Date.now()) };
+    // Use the lease-based retry delay when the refund allowance is spent or a refund cannot be confirmed.
+    // Bounded: a database that stops answering must not hold the timeout answer past the route's limit. A refund that
+    // lands after the bound only frees the photo sooner than the lease-based delay says.
+    const recovery = Date.now() + TIMEOUT_RECOVERY_MS;
+    const released = (await beforeDeadline(() => store.releaseTimeout({ ...ref, token }), recovery).catch(() => false)) === true;
+    if (released && previous) {
+      // A recheck can lose the previous token when its last attempt is refunded.
+      const cleared = await beforeDeadline(() => store.clearLease({ ...ref, token: previous }), recovery).catch(() => CHECK_TIMEOUT);
+      if (cleared === CHECK_TIMEOUT) monitorProduct("scan.recovery_failed", { photoId: ref.photo });
+    }
+    const retryInMs = released ? 0 : Math.max(0, leased + SCAN_LEASE_MS + LEASE_MARGIN_MS - Date.now());
+    return { status: "refused", reason: "check-timeout", retryInMs };
   };
 
   const finished = async (state: "ready" | "refused", result: ScanCalibrationResult, bytes: number): Promise<ScanPreview> => {
@@ -325,10 +334,9 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   if (!input) return finished("refused", { reason: "printed-page-changed" }, 0);
   const [photo, printed] = input;
   if (!frame.page.qrToken) return finished("refused", { reason: "qr-mismatch", details: { qrRead: 0 } }, 0);
-  const { layout, captures } = contract.contract;
+  const { layout } = contract.contract;
   const v2 = layout !== undefined;
-  const writing = frame.page.questions.flatMap((q) => (q.regions ?? []).flatMap((r) => (r.box ? [r.box] : [])));
-  for (const capture of captures ?? []) for (const field of capture.fields) writing.push(field.box);
+  const writing = sheetWriting(frame.page.questions, contract.contract);
   const firstOthers = frame.page.others.length ? fetchOthers(store, frame.page.others, 0) : undefined;
   const result = calibratePhoto({ photo, printed, contract, pageLink: pageUrl(frame.page.qrToken), writing, manualPlacement: o.manualPlacement });
   if (Date.now() >= deadline) return timedOut();

@@ -29,6 +29,7 @@ import { workbookAiPreflight, workbookAiPrimary, workbookModels, workbookSubscri
 import { configureAiUsage, flushAiUsage } from "@/lib/ai-usage";
 import { runWorkbookJobWith } from "@/lib/workbook-job-deps";
 import { workbookWorkerQueue } from "@/lib/workbook-job-store";
+import { indexNextLookAlikeBook } from "@/lib/scan-look-alike-job";
 import { workbookWorker } from "@/lib/workbook-worker";
 import { sentryCheckInUrl } from "@/lib/sentry-options";
 
@@ -120,6 +121,14 @@ const worker = workbookWorker({
       await flushAiUsage();
     }
   },
+  idleWork: () => indexNextLookAlikeBook((signal) => createClient<Database>(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    db: { retry: false },
+    global: { fetch: (input, init) => fetch(input, {
+      ...init,
+      signal: AbortSignal.any([signal, ...(init?.signal ? [init.signal] : [])]),
+    }) },
+  })),
   keepAwake,
   shouldExit: newerMain,
   log,

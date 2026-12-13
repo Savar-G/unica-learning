@@ -5,9 +5,39 @@ import level9 from "../../docs/workbook-v2-levels/level-9/placement-draft.json";
 import { FieldReader } from "@/lib/workbook-v2/bank/fields";
 import { checkedRow, readTestRows } from "@/lib/workbook-v2/bank/test-rows";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
+import { hasPlacementMath, PlacementMath } from "./placement-math";
+import { notationFixtures } from "./placement-notation.fixtures";
 import { QuestionScreen } from "./placement-v2-question";
 
 describe("placement question notation", () => {
+  it.each(notationFixtures())("renders the $form observed in the Grade 7–8 walkthrough", ({ prompt, visible, fractions }) => {
+    expect(hasPlacementMath(prompt)).toBe(true);
+    const html = renderToStaticMarkup(createElement(PlacementMath, { text: prompt }));
+    expect(html.replace(/<[^>]+>/g, "")).toContain(visible);
+    expect(html).not.toContain("^");
+    if (prompt.startsWith("((")) expect(html.match(/class="placement-fraction"/g)).toHaveLength(3);
+    for (const [top, bottom] of fractions) {
+      expect(html).toContain(`<span aria-hidden="true">${top}</span><span aria-hidden="true">${bottom}</span>`);
+    }
+  });
+
+  it("keeps a long saved expression in a wrapping, labelled answer field", () => {
+    const value = "17x^4-15x^3+28x^2-43x+71";
+    const html = renderToStaticMarkup(createElement(QuestionScreen, {
+      view: {
+        status: "in_progress", attemptId: "example", grade: 8, answeredCount: 0, twoBoxAnswered: 0, resumeUntil: "",
+        question: {
+          levelId: "level-8", topicId: "8-14", form: "collected_polynomial", boxesCount: 1, lowestTerms: false,
+          question: { id: "example", prompt: "3x^2 + 2x^2=□" },
+        },
+      },
+      phone: true, saving: true, frozen: [value], error: null, onSubmit: () => {},
+    }));
+    expect(html).toContain('<textarea class="pv2-input pv2-expression-input"');
+    expect(html).toContain(">" + value + "</textarea>");
+    expect(html).toMatch(/<label for="([^"]+)">Collected expression<\/label>.*<textarea[^>]+id="\1"/);
+  });
+
   it.each([level9])("typesets roots and exponents in every affected $id prompt", (draft) => {
     let roots = 0;
     let powers = 0;

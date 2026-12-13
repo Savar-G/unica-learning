@@ -12,6 +12,7 @@ export interface MemoryScanPhoto {
   bytes: Uint8Array;
   frame: Omit<ScanFrame, "photo"> & { printedRevision: string | null };
   storedBytes: number;
+  timeoutRefunds?: number;
 }
 
 export function memoryScanCropStore(o: { now: () => number }) {
@@ -61,6 +62,19 @@ export function memoryScanCropStore(o: { now: () => number }) {
       const previous = c.token;
       Object.assign(c, { state: "running", result: null, token: ref.token, leaseUntil: o.now() + SCAN_LEASE_MS, attempts: 1 });
       return { status: "started", previous };
+    },
+    async releaseTimeout(ref) {
+      const p = own(ref), c = calibrations.get(ref.photo);
+      if (frozen.has(ref.parent) || !p || !active(p) || !c || c.state !== "running" || c.token !== ref.token || c.leaseUntil <= o.now()) return false;
+      const refunds = p.timeoutRefunds ?? 0;
+      if (refunds >= 3) return false;
+      p.timeoutRefunds = refunds + 1;
+      if (c.attempts === 1) calibrations.delete(ref.photo);
+      else {
+        c.attempts--;
+        c.leaseUntil = Number.NEGATIVE_INFINITY;
+      }
+      return true;
     },
     async frame(ref) {
       const p = own(ref);

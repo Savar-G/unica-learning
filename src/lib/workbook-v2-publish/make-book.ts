@@ -39,7 +39,10 @@ export interface NextBookSource {
   snapshot(levelId: string | null, contentHash?: string): Promise<LevelSnapshot>;
   /** The issued sheets, accepted scans and sheet results of the child's v2 books. */
   results: BookStore;
-  /** False while the child's sheet results are behind the child's marks (the recovery queue rebuilds them). */
+  /**
+   * False while the child's sheet results are behind the child's marks (the recovery queue rebuilds them). makeBook asks
+   * resultsReady, which also reads the child's v2 books.
+   */
   resultsCurrent(childId: string, parentId: string): Promise<boolean>;
   /**
    * UNI-408: the start of a child with no level in the bank (placementStart in workbook-start.ts): a placement decided
@@ -133,6 +136,20 @@ async function finished(store: V2PublishStore, first: Allocation | null, found: 
   return second && await published(store, second) ? [first.workbookId, second.workbookId] : null;
 }
 
+/**
+ * UNI-406: whether the sheet results that a position reads are current. They are when the results revision has reached the
+ * marks revision. They are also when the child has no v2 book: then no sheet result exists or can be built, because
+ * rebuildSheetResults answers "no-v2-books" and records nothing, and the recovery queue only takes children with a v2 book,
+ * so a marks revision ahead from v1 marks would refuse the first v2 book forever. The revision is read before the books:
+ * a v2 book stored after the revision read is seen by the books read and keeps the refusal. A v2 book stored after both
+ * reads is numbered after the source book, so the position (booksThrough the source) does not read it.
+ * Any v2 book, of any status, with results behind is refused. A failed read throws; it is never read as current.
+ */
+async function resultsReady(deps: MakeBookDeps, childId: string, parentId: string): Promise<boolean> {
+  if (await deps.source.resultsCurrent(childId, parentId)) return true;
+  return (await deps.source.results.books(childId)).length === 0;
+}
+
 type Planned = { ok: true; request: PacedPublishRequest; position: ChildPosition }
   | { ok: false; result: MakeBookResult & { status: "refused" | "failed" } };
 const refused = (reason: NextBookRefusal, ...problems: string[]) => ({ status: "refused" as const, reason, problems });
@@ -151,7 +168,7 @@ async function planRequest(deps: MakeBookDeps, childId: string, parentId: string
   const bank = validateSnapshot(read.snapshot);
   if (!bank.ok) return { ok: false, result: failed("snapshot", bank.problems) };
   setStep("position");
-  if (!await deps.source.resultsCurrent(childId, parentId)) return { ok: false, result: refused("results-behind", "The child's sheet results are behind the marks.") };
+  if (!await resultsReady(deps, childId, parentId)) return { ok: false, result: refused("results-behind", "The child's sheet results are behind the marks.") };
   const position = await childPosition(booksThrough(deps.source.results, source?.number ?? 0), childId, bank.snapshot, level.startSheetId);
   if (!position.ok) return { ok: false, result: failed("position", position.problems) };
   const policy = { ...DEFAULT_NEXT_BOOK_POLICY, ...deps.policy };
@@ -192,7 +209,7 @@ async function resumedNotice(deps: MakeBookDeps, childId: string, parentId: stri
     const read = await snapshot();
     const bank = read.ok ? validateSnapshot(read.snapshot) : null;
     const open = (await deps.source.levels(childId, parentId)).filter((level) => level.levelTestState !== "passed");
-    if (!bank?.ok || open.length !== 1 || !await deps.source.resultsCurrent(childId, parentId)) return "unchecked";
+    if (!bank?.ok || open.length !== 1 || !await resultsReady(deps, childId, parentId)) return "unchecked";
     const position = await childPosition(booksThrough(deps.source.results, source?.number ?? 0), childId, bank.snapshot, open[0].startSheetId);
     return position.ok ? await notify(deps, workbookId, position) : "unchecked";
   } catch {

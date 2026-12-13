@@ -2,23 +2,32 @@
 // the left of a front page and on the right of a back page, and everything moves with it. The frame, the stacks, the
 // practice facts, the worked example, the notes and the word problems follow the approved Level 3 sheets (FigJam section
 // 09, 2026-12-01); the other layouts keep their own grids inside the same content edges.
-import { PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
-import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
+import { systemPlaces, systemTemplate } from "./system-working";
+import { storyPairPlaces, storyPairTemplate } from "./story-pair-working";
+import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, isWorkedLinearEquation, isWorkedPolynomial, ALGEBRA_BRACKETS_TEMPLATE, FACTORING_GUIDE_EXAMPLE, FACTORING_GUIDE_TEMPLATE, LINEAR_EQUATION_EXAMPLE, POLYNOMIAL_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, WORKED_POLYNOMIALS, type Face, type Rect, type Side } from "../contract";
+import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
+import { linearWorkingTemplate, linearWorkingPlaces } from "./linear-working";
+import { algebraBracketPlaces, algebraBracketTemplate, columnPlace, EXAMPLE_STACK_ROWS, STACK, STACK_ROWS, stackWidth } from "./column-places";
+export { STACK_TOP_LINE } from "./column-places";
 import { bookMathLayouts } from "./book-math-layout";
-import { divisionReview } from "./division-review";
+import { divisionReview, mixedBookDivisionLayouts } from "./division-review";
 import { deepFrozen } from "./copies";
 import { divisionContinuationTemplates, divisionReviewPlaces } from "./division-continuations";
 import { fractionPlaces } from "./fraction-places";
-import { rewriteLayouts } from "./fraction-rewrite-place";
-import { guidedFractionSlots, guidedFractions } from "./guided-fraction";
-import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
-import type { Needs } from "./template-needs";
+import { rewriteLayouts, rewriteTerms } from "./fraction-rewrite-place";
+import { guidedFractionSlots, guidedFractions, isBookFractionTemplate, isCompactBookFraction, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE } from "./guided-fraction";
+import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, StoryPlace, TokenCell, TokenPlace } from "./template-types";
+import { areaAt } from "./answer-area";
+import { EXPRESSION_GRID as LINE, EXPRESSION, expressionHolds, expressionPlace, expressions, fullWidthMath, fullWidthMathPlaces } from "./expression-places";
 import { frame, onBaseline } from "./page-frame";
-import { openVariant, withExample } from "./variants";
+import { exampleBox, movedDown, openVariant, withExample } from "./variants";
 import { WIDE_FACTS_ID, wideFactPlaces, wideFacts } from "./wide-facts";
+import { mixedWorkingPlaces, mixedWorkingTemplate } from "./mixed-working";
+import { workingMathPlaces, workingMathTemplate } from "./working-math";
 import { storyPlaces } from "./story-unit";
-import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, storiesTemplate } from "./story-place";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, NARROW_ANSWER_STORY_TEMPLATE, storiesTemplate } from "./story-place";
+import { RATIONAL_STORY_SEVEN_TEMPLATE, RATIONAL_STORY_TEMPLATE, rationalStoriesTemplate } from "./rational-story-place";
 import { besideFrame, ROWS_BOTTOM } from "./beside-frame";
 
 export { needsOf, type Needs } from "./template-needs";
@@ -30,59 +39,10 @@ const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h
 const LIVE = CONTENT_WIDTH;
 const liveLeft = contentLeft;
 /** Where the questions of a grid start, and the line that they end above: the QR code and the footer stand below it. */
-const ROWS_TOP = 90;
+const ROWS_TOP = LINE.top;
 const { cell: CELL, line: PRINTED_LINE, textHeight: TEXT_HEIGHT } = PRINT_RULES;
 /** The number of a question: "(16)" fits. */
 const LABEL_WIDTH = PRINT_RULES.label.w;
-const LABEL_SIZE = TYPE_ROLES[PRINTED_ROLES.number].size;
-const labelOn = (x: number, baseline: number, h = 18): Rect => onBaseline(x, baseline, LABEL_WIDTH, h, LABEL_SIZE);
-
-/** An answer area with exactly the clear space that the print rules want, or a narrower reach on its right. */
-function areaAt(answer: Rect, right: number = PRINT_RULES.reach.right, top: number = PRINT_RULES.reach.top): AnswerArea {
-  const { reach } = PRINT_RULES;
-  return { answer, reach: rect(answer.x - reach.left, answer.y - top, answer.w + reach.left + right, answer.h + top + reach.bottom) };
-}
-
-// The stacks of the approved sheets: two columns, the number of a question at the left, the stack beside it with its
-// sign at the left and its digits at the right, a rule under the lower number and the answer box under the rule. A row
-// is placed by the top of its answer box: the other parts stand at fixed distances above it.
-const STACK_SIZE = TYPE_ROLES[PRINTED_ROLES.stack].size;
-const STACK = {
-  columns: 2, pitchX: 228, slotW: 214, label: 4, block: 36,
-  /** The narrowest stack, the room of its sign and the room right of its ones digit. */
-  w: 74, signRoom: 21.6, signInset: 6, rightRoom: 5.8, ones: 14.6,
-  box: PRINT_RULES.answer.minHeight, rule: 6, bottomLine: 11.75, topLine: 38, labelLine: 44.3, digitH: 24,
-  slotTop: 60, slotH: 130, workGap: 2,
-};
-/** The rows of a page of stacks (Intro-final) and of the stacks below a worked example (Carry-final): the top of the first answer box and the pitch. */
-const STACK_ROWS = { top: 173, pitch: 140, rows: 4 };
-export const STACK_TOP_LINE = STACK.topLine; // the top line of a stack, above the top of its answer box (carry-place.ts)
-const EXAMPLE_STACK_ROWS = { top: 324, pitch: 144, rows: 3 };
-
-/** The width of a stack of `digits` places: as narrow as the approved one, or wide enough for its sign and digits. */
-const stackWidth = (digits: number) => Math.max(STACK.w, STACK.signRoom + digits * STACK_DIGIT_PITCH + STACK.rightRoom);
-
-function place(side: Side, digits: number, column: number, boxTop: number): ColumnPlace {
-  const x = liveLeft(side) + column * STACK.pitchX;
-  const block = x + STACK.block;
-  const width = stackWidth(digits);
-  const ones = block + width - STACK.ones;
-  const line = (baseline: number) => Array.from({ length: digits }, (_, i) => onBaseline(ones - (digits - i - 0.5) * STACK_DIGIT_PITCH, baseline, STACK_DIGIT_PITCH, STACK.digitH, STACK_SIZE));
-  const [topCells, bottomCells] = [line(boxTop - STACK.topLine), line(boxTop - STACK.bottomLine)];
-  const rule = rect(block, boxTop - STACK.rule, width, PRINTED_LINE.height);
-  const slot = rect(x, boxTop - STACK.slotTop, STACK.slotW, STACK.slotH);
-  const area = areaAt(rect(block, boxTop, width, STACK.box), PRINT_RULES.reach.right, PRINT_RULES.reach.stackTop);
-  const work = right(area.reach) + STACK.workGap;
-  return {
-    slot, label: labelOn(x + STACK.label, boxTop - STACK.labelLine),
-    question: rect(block, topCells[0].y, width, rule.y + rule.h - topCells[0].y),
-    topCells, bottomCells, sign: { ...bottomCells[0], x: block + STACK.signInset }, rule,
-    ...area,
-    work: rect(work, slot.y, slot.x + slot.w - work, slot.h),
-  };
-}
-
-const right = (r: Rect) => r.x + r.w;
 const bothSides = <P extends ItemPlace>(count: number, place: (side: Side, index: number) => P, noteSpan?: (side: Side) => { x: number; w: number }): PageTemplate<P>["sides"] => {
   const side = (s: Side) => ({ frame: frame(s), places: Array.from({ length: count }, (_, i) => place(s, i)), ...(noteSpan ? { noteSpan: noteSpan(s) } : {}) });
   return { front: side("front"), back: side("back") };
@@ -97,16 +57,18 @@ const stackNoteSpan = (digits: number) => (side: Side) => {
 /** Column stacks on a side: two across, and `rows.rows` down. */
 const stacks = (id: string, digits: number, rows = STACK_ROWS): PageTemplate<ColumnPlace> => ({
   id, faces: ["column"], holds: { "digit places": digits },
-  sides: bothSides(rows.rows * STACK.columns, (s, i) => place(s, digits, i % STACK.columns, rows.top + Math.floor(i / STACK.columns) * rows.pitch), stackNoteSpan(digits)),
+  sides: bothSides(rows.rows * STACK.columns, (s, i) => columnPlace(s, digits, i % STACK.columns, rows.top + Math.floor(i / STACK.columns) * rows.pitch), stackNoteSpan(digits)),
 });
 
 export const columns2x4 = stacks("columns-2x4", 3);
 const columns2x4Wide = stacks("columns-2x4-wide", 5);
+// Keep the first and last answer lines of the four-row worksheet.
+const columnsWide2x3 = stacks("columns-2x3-wide", 5, { top: STACK_ROWS.top, pitch: STACK_ROWS.pitch * 1.5, rows: 3 });
+const decimalStacks = { ...columnsWide2x3, id: "decimal-stacks-2x3", holds: { ...columnsWide2x3.holds, "characters in a stack answer": 7 } };
 
 // The templates of tokens. A row is as high as the smallest answer area with its reach, so ten rows are the most that
 // stand between the instruction and the QR code. The questions run down a column, then down the next one.
 
-const LINE = { top: ROWS_TOP, pitch: 60, rows: 10 };
 const AREA = { w: PRINT_RULES.answer.minWidth, h: PRINT_RULES.answer.minHeight };
 /** An answer area of the smallest size with its reach. */
 const CLEAR_WIDTH = PRINT_RULES.reach.left + AREA.w + PRINT_RULES.reach.right;
@@ -214,7 +176,20 @@ export function placesForPage(template: PageTemplate, side: Side, count: number,
 
 /** The places of a side and of its note. `faces`, in order: a wide unit of a word problem moves the boxes left (story-unit.ts). */
 export function sidePlaces(template: PageTemplate, side: Side, count: number, note?: NotePlace, faces: readonly Face[] = []): SidePlaces {
-  const places = storyPlaces(basePlaces(template, side, count), faces);
+  const base = template.id === WORKING_MIXED && faces.length
+    ? mixedWorkingPlaces(template.sides[side].places, faces) : basePlaces(template, side, count);
+  const shaped = isBookFractionTemplate(template.id) ? base.map((place, i): ItemPlace => {
+    const terms = faces[i] && rewriteTerms(faces[i]);
+    return terms ? { slot: place.slot, label: place.label, question: place.slot, rewrite: terms.length === 2 ? "pair" : "stack", pairedOnLine: true } : place;
+  }) : base;
+  const aligned = template.leftAnchored ? shaped.map(place => {
+    if (("run" in place && (place.run === "book" || place.run === "book-work")) || ("linearWork" in place && place.linearWork)) {
+      return { ...place, fixedMathCells: undefined, leftAnchored: true as const };
+    }
+    if ("rewrite" in place && place.maxNumeratorDigits === 3) return { ...place, leftAnchored: true as const };
+    return place;
+  }) : shaped;
+  const places = storyPlaces(aligned, faces);
   // (A side with fewer questions than places uses the first of them: the others print nothing and do not count.)
   const used = places.slice(0, count);
   // A side with no questions has no rows to place a note by, so it prints none: the frame check of a planned book lays
@@ -261,18 +236,21 @@ const overlapsRect = (a: Rect, b: Rect) => a.x < b.x + b.w - 1e-6 && b.x < a.x +
 const bottom = (r: Rect) => r.y + r.h;
 const areasOf = (p: ItemPlace): AnswerArea[] => ("forms" in p ? p.forms.flat().flatMap((c) => (c.area ? [c.area] : [])) : "fields" in p ? p.fields.map((f) => f.area) : "above" in p ? p.above.flatMap((c) => (c.area ? [c.area] : [])) : []);
 
-/** The same place `dy` lower: every rectangle in it moves. */
-function movedDown<T>(value: T, dy: number): T {
-  if (Array.isArray(value)) return value.map((v) => movedDown(v, dy)) as T;
-  if (value === null || typeof value !== "object") return value;
-  const record = value as Record<string, unknown>;
-  if (typeof record.x === "number" && typeof record.y === "number" && typeof record.w === "number" && typeof record.h === "number") return { ...record, y: record.y + dy } as T;
-  return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, movedDown(v, dy)])) as T;
-}
-
 function basePlaces(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
   const { places } = template.sides[side];
+  if (count > 0 && isBookFractionTemplate(template.id)) {
+    // Allow room for all eight guide reaches in the provisional rows. The
+    // measured fitter compacts the printed rows around their actual bounds.
+    const end = template.id === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? 726 : undefined;
+    return guidedFractionSlots(side, count, places[0].slot.y, true, isCompactBookFraction(template.id), end);
+  }
   if (count > 0 && count < places.length) {
+    if (isStoryPairTemplate(template.id)) return storyPairPlaces(side, count, template.id);
+    if (isSystemTemplate(template.id)) return systemPlaces(side, count, places[0].slot.y, template.id !== WORKED_SYSTEMS);
+    if (isFullWidthMath(template.id)) return fullWidthMathPlaces(side, count, undefined, template.id === FULL_WIDTH_WIDE_ANSWER);
+    if (template.id === ALGEBRA_BRACKETS_TEMPLATE) return algebraBracketPlaces(side, count);
+    if (isWorkedLinearEquation(template.id) || isWorkedPolynomial(template.id)) return linearWorkingPlaces(side, count, template.id);
+    if (isWorkingMath(template.id)) return workingMathPlaces(side, count, template.id === EXAMPLE_WORKING_MATH);
     if (template.id === guidedFractions.id) return guidedFractionSlots(side, count);
     if (template.id === WIDE_FACTS_ID) return wideFactPlaces(side, count, endBlankPlace);
     if (template.fractionLayout) return fractionSidePlaces(side, count, Math.min(...places.map(({ slot }) => slot.y)), Math.max(...places.map(({ slot }) => slot.y + slot.h)));
@@ -350,35 +328,6 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
     return { slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), question: rect(x + LABEL, y, width, LINE.pitch), forms: [form], from: "last", rule: null };
   };
   return { id, faces: ["equation"], holds: { "places in its line": 7, "characters in a number": 3 }, sides: bothSides(LINE.rows, place) };
-}
-
-/**
- * A stand-in until the notation drawer (part 2 of UNI-274): a fraction or decimal expression as one text, "=" and an answer
- * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column. The "=" of the horizontal-fact
- * role is 9.9 points wide (Geist Mono, 16.5 points): its place of 12 points leaves the expression the room of engine s28.
- */
-const EXPRESSION = { sign: 12, characters: 9, line: 40 };
-function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell["align"]): TokenPlace {
-  const { answer, reach } = PRINT_RULES;
-  const { x, y, w, h } = slot;
-  const areaWidth = answerCharacters * answer.perCharacter + answer.extra;
-  const textWidth = w - LABEL - EXPRESSION.sign - (reach.left + areaWidth + reach.right);
-  const [left, textTop] = [x + LABEL, y + (h - TEXT_HEIGHT) / 2];
-  const form: TokenCell[] = [
-    { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null, align },
-    { text: rect(left + textWidth, textTop, EXPRESSION.sign, TEXT_HEIGHT), area: null },
-    { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (h - AREA.h) / 2, areaWidth, AREA.h)) },
-  ];
-  return { slot, label: rect(x, textTop, PRINT_RULES.label.w, TEXT_HEIGHT), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", rule: null };
-}
-
-function expressionHolds(answerCharacters: number): Needs {
-  return { "places in its line": 3, "characters in a number": EXPRESSION.line, "characters in a place name": answerCharacters, "characters in an answer": answerCharacters };
-}
-
-function expressions(id: string, answerCharacters = EXPRESSION.characters, rows = LINE.rows): PageTemplate<TokenPlace> {
-  const pitch = LINE.pitch * LINE.rows / rows;
-  return { id, faces: ["equation"], holds: expressionHolds(answerCharacters), sides: bothSides(rows, (s, i) => expressionPlace(rect(liveLeft(s), LINE.top + i * pitch, LIVE, pitch), answerCharacters)) };
 }
 
 function fractionSidePlaces(side: Side, count: number, top = LINE.top, bottom = LINE.top + LINE.pitch * LINE.rows): TokenPlace[] {
@@ -504,6 +453,14 @@ function figuresTemplate(id: string, rows: number): PageTemplate<FigurePlace> {
 }
 
 /** Every template of the bank before the example sheets, in the order the shape harness tries them. */
+function bookFractionRows(id: string, top: number, rows: number, worked = false): PageTemplate {
+  const side = (s: Side) => {
+    const example = worked ? exampleBox(s, "fraction") : undefined;
+    return { frame: frame(s), places: guidedFractionSlots(s, rows, top, true), ...(example && { example }) };
+  };
+  return { id, faces: ["equation"], holds: { ...guidedFractions.holds, "characters in an answer": 9 }, sides: { front: side("front"), back: side("back") } };
+}
+
 const BASE: readonly PageTemplate[] = [
   columns2x4, columns2x4Wide,
   endBlank("facts-2x10", 2, FACT_LINE, FACT_GAP, TWO.w, 3),
@@ -521,7 +478,8 @@ const BASE: readonly PageTemplate[] = [
   brackets("brackets-1x4", 1, 4), brackets("brackets-1x3", 1, 3),
   divisionReview(), fieldsTemplate("places-2x2", 2), fieldsTemplate("places-2x3", 3),
   figuresTemplate("figures-1x4", 4),
-  storiesTemplate("stories-1x3"), storiesTemplate(FRACTION_STORY_TEMPLATE), storiesTemplate(BOOK_STORY_TEMPLATE), storiesTemplate(BOOK_FRACTION_STORY_TEMPLATE),
+  storiesTemplate("stories-1x3"), storiesTemplate(FRACTION_STORY_TEMPLATE), storiesTemplate(BOOK_STORY_TEMPLATE), storiesTemplate(BOOK_FRACTION_STORY_TEMPLATE), rationalStoriesTemplate(RATIONAL_STORY_TEMPLATE), rationalStoriesTemplate(RATIONAL_STORY_SEVEN_TEMPLATE),
+  columnsWide2x3, decimalStacks,
 ];
 const baseTemplate = (id: string): PageTemplate => {
   const found = BASE.find((t) => t.id === id);
@@ -560,7 +518,27 @@ const mixedDivisionReview = divisionReviewPlaces(bothSides, (x, y, answerOffset)
   columns: 1, texts: [30, 13, 30, 13], gap: PRINT_RULES.equationGap,
   width: answerOffset + CLEAR_WIDTH - PRINT_RULES.reach.left,
 }, x, y));
-const WITH_EXAMPLES = [...BASE, mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
+const BOOK_FRACTION_ROWS = [
+  bookFractionRows("book-guided-fractions", 98, 8),
+  bookFractionRows("example-book-guided-fractions", 163, 7, true),
+  bookFractionRows("example-book-fractions-1x8", 158, 8, true),
+];
+function storyOpener(): PageTemplate<StoryPlace> {
+  const base = storiesTemplate(BOOK_STORY_TEMPLATE);
+  const side = (s: Side) => {
+    const { frame: pageFrame, places } = base.sides[s];
+    const example = exampleBox(s, "fraction");
+    const top = example.y + example.h + PRINT_RULES.frame.gap;
+    const pitch = (ROWS_BOTTOM - top) / places.length;
+    return { frame: pageFrame, example, places: places.map((place, i) => movedDown(place, top + i * pitch - place.slot.y)) };
+  };
+  return { ...base, id: EXAMPLE_WORKING_STORIES, sides: { front: side("front"), back: side("back") } };
+}
+
+const WITH_EXAMPLES = [
+  ...BASE, withExample({ ...stacks("decimal-stacks-2x3", 5, EXAMPLE_STACK_ROWS), holds: decimalStacks.holds }, "example-decimal-stacks-2x3"), storyPairTemplate(), storyPairTemplate(FACTORING_GUIDE_TEMPLATE), storyPairTemplate(FACTORING_GUIDE_EXAMPLE),
+  systemTemplate(), systemTemplate(SYSTEM_REVIEW), systemTemplate(SYSTEM_EXAMPLE),
+  algebraBracketTemplate(), linearWorkingTemplate(POLYNOMIAL_EXAMPLE), linearWorkingTemplate(LINEAR_EQUATION_EXAMPLE), fullWidthMath(FULL_WIDTH_MATH), fullWidthMath(FULL_WIDTH_WIDE_ANSWER), mixedWorkingTemplate(columnsWide2x3, rewriteLayouts, workingMathTemplate(false)), workingMathTemplate(false), workingMathTemplate(true), linearWorkingTemplate(), linearWorkingTemplate(WORKED_POLYNOMIALS), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),

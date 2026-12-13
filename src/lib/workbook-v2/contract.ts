@@ -15,7 +15,7 @@ export type Side = "front" | "back";
 
 /**
  * The answer kinds that marking can read. A shape may use only one of these. A "digit" is one digit, 0 to 9: the digit of
- * one place of a number. A "quantity" is a whole number or an opted-in fraction with the unit printed below its answer area.
+ * one place of a number. A "quantity" has a printed unit and uses whole numbers by default; exact fraction and decimal stories opt into their format.
  * A "fraction" is a value in its simplest form: a whole number, a proper fraction in lowest terms, or a mixed number whose
  * fraction is proper and in lowest terms (3, -3/4, 2 1/3). An "improper-fraction" is a fraction in lowest terms whose top is
  * more than its bottom (11/4): the answer of a question that teaches that form. A "signed-number" is a whole number that
@@ -29,6 +29,8 @@ export interface AnswerPart {
   name: string; kind: AnswerKind; value: string; unit?: string;
   /** A quantity that uses exact fractional values and the Level 5 form feedback, even when the result happens to be whole. */
   fractionQuantity?: true;
+  /** A quantity whose written number is an exact decimal. */
+  decimalQuantity?: true;
 }
 /** The parts of an answer in reading order, each with an answer area of its own. A question with one area has one part. */
 export interface Answer { parts: AnswerPart[] }
@@ -61,7 +63,11 @@ export interface BracketFace { kind: "bracket"; above: FaceToken[]; outside: str
 /** How the bracket prints between its two numbers. */
 export const BRACKET_SIGN = ")";
 /** A prompt, and below it one row for each blank: a label and the answer area of the part with the name `blank`. */
-export interface FieldsFace { kind: "fields"; prompt: string; rows: { label: string; blank: string }[] }
+export interface FieldsFace {
+  kind: "fields"; prompt: string; rows: { label: string; blank: string }[];
+  /** Printed working lines, with an unscored box between each pair of text segments. */
+  systemGuide?: readonly (readonly string[])[];
+}
 /** A bar model: one outlined bar for each part, side by side, and below them a bracket over all of them with the label of the total. */
 export interface BarModelFigure { kind: "bar-model"; parts: string[]; totalLabel: string }
 /** What a drawn figure shows, as data. The layout draws it from rectangles, lines and texts; it knows no math in it. */
@@ -165,7 +171,7 @@ export interface PageModel {
   sheetId: string;
   attempt: number;
   side: Side;
-  /** The running page number in the level. */
+  /** The printed page number, from the level in legacy books or from the cover. */
   page: number;
   levelName: string;
   topicCode: string;
@@ -173,6 +179,7 @@ export interface PageModel {
   instruction: string;
   template: string;
   rowFit?: "balanced";
+  leftAnchored?: true;
   /** The first row’s measured top below a worked example, saved before moving rows. */
   measuredExampleRowTop?: number;
   size: { w: number; h: number };
@@ -375,11 +382,49 @@ export const DIVISION_REVIEW = {
   template: "division-review-2x3", gap: 4, quotient: { w: 78, h: 48 }, remainder: { w: 42, h: 34 }, workLines: 3,
 } as const;
 
+export const MIXED_DIVISION_TEMPLATE = "book-mixed-division-4-4";
+export const MIXED_REVIEW_TEMPLATES = {
+  "book-mixed-division-6-4": { inline: 6, bracket: 4 },
+  "book-mixed-division-10-2": { inline: 10, bracket: 2 },
+} as const;
+export const isMixedReview = (id: string): id is keyof typeof MIXED_REVIEW_TEMPLATES => Object.hasOwn(MIXED_REVIEW_TEMPLATES, id);
+export const isMixedBookDivision = (id: string): boolean => id === MIXED_DIVISION_TEMPLATE || isMixedReview(id);
+export const MIXED_DIVISION_REACH = { top: 7, bottom: 6.5 } as const;
+export const pairedDivisionTemplate = (id: string): boolean => id === DIVISION_REVIEW.template || isMixedBookDivision(id);
+
 export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], label: 6 } as const;
+/** A full-width equation row reserves a separate area for written working. */
+export const WORKED_POLYNOMIALS = "worked-polynomials-1x4";
+export const WORKED_LINEAR_EQUATIONS = "worked-linear-equations-1x4";
+export const WORKED_STORY_PAIRS = "worked-story-pairs-1x2";
+export const SYSTEM_VARIABLE_PAIRS: readonly string[] = ["xy", "ab", "mn", "pq"];
+export const WORKED_SYSTEMS = "worked-systems-1x2";
+export const SYSTEM_REVIEW = "worked-systems-1x3";
+export const SYSTEM_EXAMPLE = "example-worked-systems-1x2";
+export const isSystemTemplate = (id: string): boolean => id === WORKED_SYSTEMS || id === SYSTEM_REVIEW || id === SYSTEM_EXAMPLE;
+export const FACTORING_GUIDE_TEMPLATE = "worked-factoring-guides-1x4";
+export const FACTORING_GUIDE_EXAMPLE = "example-worked-factoring-guides-1x3";
+export const isFactoringGuide = (id: string): boolean => id === FACTORING_GUIDE_TEMPLATE || id === FACTORING_GUIDE_EXAMPLE;
+export const isStoryPairTemplate = (id: string): boolean => id === WORKED_STORY_PAIRS || isFactoringGuide(id);
+export const ALGEBRA_BRACKETS_TEMPLATE = "algebra-brackets-1x4";
+export const POLYNOMIAL_EXAMPLE = "example-worked-polynomials-1x3";
+export const LINEAR_EQUATION_EXAMPLE = "example-worked-linear-equations-1x3";
+export const isWorkedPolynomial = (id: string): boolean => id === WORKED_POLYNOMIALS || id === POLYNOMIAL_EXAMPLE || id === ALGEBRA_BRACKETS_TEMPLATE;
+export const isWorkedLinearEquation = (id: string): boolean => id === WORKED_LINEAR_EQUATIONS || id === LINEAR_EQUATION_EXAMPLE;
+export const FULL_WIDTH_MATH = "full-width-math-6";
+export const WORKING_MATH = "working-math-6";
+export const WORKING_MIXED = "working-mixed-6";
+export const EXAMPLE_WORKING_MATH = "example-book-working-math-6";
+export const EXAMPLE_WORKING_STORIES = "example-book-stories-1x3";
+export const isWorkingMath = (id: string): boolean => id === WORKING_MATH || id === EXAMPLE_WORKING_MATH;
+export const FULL_WIDTH_WIDE_ANSWER = "full-width-math-6-wide-answer";
+export const isFullWidthMath = (id: string): boolean => id === FULL_WIDTH_MATH || id === FULL_WIDTH_WIDE_ANSWER;
+export const FULL_WIDTH_MATH_PROMPT_HEIGHT = Math.ceil(PRINT_RULES.answer.minHeight + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom);
+
 export const MIXED_REWRITE_TEMPLATE = "fraction-rewrite-review-2-plus-4";
 export const isBookMathLine = (id: string): boolean =>
   id === "book-facts-2x8" || id === "book-lcm-1x8" || id === "example-book-facts-2x8" || id === "example-book-lcm-1x8"
-  || id === MIXED_REWRITE_TEMPLATE || id === "facts-2x10-wide-answer";
+  || id === MIXED_REWRITE_TEMPLATE || id === "facts-2x10-wide-answer" || isWorkingMath(id);
 
 export const isPracticeFacts = (id: string): boolean => (PRACTICE_FACTS.templates as readonly string[]).includes(isOpenTemplate(id) ? id.slice(0, -OPEN_TEMPLATE_SUFFIX.length) : id);
 export const labelInset = (id: string): number => (isPracticeFacts(id) ? PRACTICE_FACTS.label : 0);

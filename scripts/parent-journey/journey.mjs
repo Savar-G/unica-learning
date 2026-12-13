@@ -157,6 +157,7 @@ async function takeTest(page, seed, current, findings) {
     const questionId = current.question.id;
     const question = lookup(current.question);
     assert.ok(question, `question ${questionId} ${JSON.stringify(current.question.prompt)} is one seeded question`);
+    assert.ok(!/\bfixture\b/i.test(current.question.prompt), "walkthrough served a placeholder prompt");
     const shown = await readQuestion(page, question.prompt.match(/\d+/g)).catch(() => {
       throw Error(`question ${question.key} did not settle on screen`);
     });

@@ -54,12 +54,16 @@ function rootEnd(text: string, start: number): number {
 
 /** Render the bank's ASCII notation and keep the original prompt and the saved answer intact. */
 function mathContent(text: string): ReactNode {
-  const groupedFraction = /\(([^()\r\n]+)\)[⁄/]\(([^()\r\n]+)\)/.exec(text);
-  if (groupedFraction) {
-    const [printed, numerator, denominator] = groupedFraction;
-    return <>{mathContent(text.slice(0, groupedFraction.index))}
+  for (const { index } of text.matchAll(/\(/g)) {
+    const slash = rootEnd(text, index + 1) + 1;
+    if (!slash || !/^[⁄/]\(/.test(text.slice(slash))) continue;
+    const end = rootEnd(text, slash + 2);
+    if (end < 0) continue;
+    const numerator = text.slice(index + 1, slash - 1);
+    const denominator = text.slice(slash + 2, end);
+    return <>{mathContent(text.slice(0, index))}
       <Fraction numerator={mathContent(numerator)} denominator={mathContent(denominator)} spoken={`${spokenMath(numerator)} over ${spokenMath(denominator)}`} />
-      {mathContent(text.slice(groupedFraction.index + printed.length))}</>;
+      {mathContent(text.slice(end + 1))}</>;
   }
 
   const root = /(?:(\d+)\s*[⁄/]\s*)?(?:sqrt|√)\(/.exec(text);

@@ -138,19 +138,20 @@ interface FactoredProduct {
   coefficient: bigint;
   monomialPowers: Map<string, number>;
   groups: IntegerTerms[];
+  reduce: boolean;
 }
 
 /** Compare primitive factors, including their multiplicity. An expanded
  * polynomial of the same value is unfinished when the key asks for factors. */
 function factoredProduct(text: string): FactoredProduct | null {
   if (text.length > 256 || /\d\s+\d/.test(text)) return null;
-  const compact = normalizeMonomialPowers(text.trim()).replace(/[−–]/g, "-").replace(/\s+/g, "");
+  const compact = normalizeMonomialPowers(text.trim()).replace(/[−–]/g, "-").replaceAll("⁄", "/").replace(/\s+/g, "");
   const sign = /^[+-]/.exec(compact)?.[0] ?? "";
   let coefficient = BigInt(sign === "-" ? -1 : 1);
-  let complete = true, collected = true, previousWasGroup = false, leading = sign;
+  let complete = true, collected = true, reduce = false, previousWasGroup = false, leading = sign;
   const monomialPowers = new Map<string, number>();
   const factors: string[] = [], groups: IntegerTerms[] = [];
-  const bareMonomial = /([1-9]\d*)?((?:[a-z](?:\^[1-9]\d?)?)*)/y;
+  const bareMonomial = /(?:([1-9]\d*)(?:\/([1-9]\d*))?)?((?:[a-z](?:\^[1-9]\d?)?)*)/y;
   let position = sign.length;
   while (position < compact.length) {
     const first = position === sign.length;
@@ -164,10 +165,14 @@ function factoredProduct(text: string): FactoredProduct | null {
       if (!first && !previousWasGroup && !explicitProduct) return null;
       bareMonomial.lastIndex = position;
       const bare = bareMonomial.exec(compact);
-      if (!bare || (!bare[1] && !bare[2])) return null;
-      const monomial = bare[2] ? readPolynomial(bare[2]) : null;
+      if (!bare || !bare[0]) return null;
+      const [, numerator = "1", denominator = "1", letters] = bare;
+      const top = BigInt(numerator), bottom = BigInt(denominator);
+      if (top % bottom !== BigInt(0)) return null;
+      const monomial = letters ? readPolynomial(letters) : null;
       if (monomial && !monomial.collected) return null;
-      coefficient *= BigInt(bare[1] ?? 1);
+      coefficient *= top / bottom;
+      reduce ||= bare[2] !== undefined;
       for (const key of monomial?.terms.keys() ?? []) addMonomialPowers(monomialPowers, key, 1);
       if (first) leading += bare[0];
       else factors.push(factorSign + bare[0]);
@@ -184,9 +189,11 @@ function factoredProduct(text: string): FactoredProduct | null {
     const powers = Number(group[2] ?? 1);
     const coefficients = terms.map(([, fraction]) => fraction.split("/").map(Number));
     if (coefficients.some(([, bottom]) => bottom !== 1)) return null;
+    // An unreduced fraction can still name the integer coefficient of a primitive factor.
+    reduce ||= polynomial.reduce;
     if (terms.length === 1) {
       const top = coefficients[0][0];
-      if (!top || !polynomial.collected || polynomial.reduce || polynomial.decimal) return null;
+      if (!top || !polynomial.collected || polynomial.decimal) return null;
       coefficient *= BigInt(top) ** BigInt(powers);
       addMonomialPowers(monomialPowers, terms[0][0], powers);
       continue;
@@ -196,7 +203,7 @@ function factoredProduct(text: string): FactoredProduct | null {
     const hasCommonLetter = [...letters[0]].some(letter => letters.every(term => term.includes(letter)));
     const flipped = coefficients[0][0] < 0;
     if (flipped && powers % 2 === 1) coefficient = -coefficient;
-    collected &&= polynomial.collected && !polynomial.reduce && !polynomial.decimal;
+    collected &&= polynomial.collected && !polynomial.decimal;
     complete &&= collected && common === 1 && !hasCommonLetter;
     const groupTerms: IntegerTerms = terms.map(([name], i) => [name, coefficients[i][0] * (flipped ? -1 : 1)]);
     for (let i = 0; i < powers; i++) groups.push(groupTerms);
@@ -207,6 +214,7 @@ function factoredProduct(text: string): FactoredProduct | null {
     factors,
     complete,
     collected,
+    reduce,
     coefficient,
     monomialPowers,
     groups,
@@ -230,7 +238,7 @@ const degreeOf = (monomial: string) =>
 export function matchesFactoredPolynomial(text: string, expected: string): boolean {
   const product = factoredProduct(text);
   const key = readPolynomial(expected);
-  if (!product?.collected || !key) return false;
+  if (!product?.collected || product.reduce || !key) return false;
 
   const leading = monomialName(product.monomialPowers);
   const degree = product.groups.reduce(
@@ -285,12 +293,14 @@ function placementFactor(factor: string): boolean {
 
 export function validFactoredProduct(value: string): boolean {
   const product = factoredProduct(value);
-  return product?.complete === true && product.factors.every(placementFactor);
+  return product?.complete === true && !product.reduce && product.factors.every(placementFactor);
 }
 
 export function validExpression(value: string): boolean {
   const quotient = readRationalMonomial(value);
-  return validPolynomial(value) || factorization(value)?.complete === true || factoredProduct(value)?.complete === true || (quotient?.complete === true && !quotient.reduce);
+  if (validPolynomial(value) || factorization(value)?.complete === true || (quotient?.complete === true && !quotient.reduce)) return true;
+  const product = factoredProduct(value);
+  return product?.complete === true && !product.reduce;
 }
 
 export function matchExpression(text: string, expected: string) {
@@ -313,7 +323,8 @@ export function matchExpression(text: string, expected: string) {
   if (!product) return key && readPolynomial(text) ? { value: text.trim(), right: false } : matchPolynomial(text, expected);
   const actual = factoredProduct(text);
   if (!actual && !readPolynomial(text)) return null;
-  return { value: text.trim(), right: Boolean(product.complete && actual?.complete && actual.key === product.key) };
+  const right = product.complete && actual?.complete === true && actual.key === product.key;
+  return { value: text.trim(), right, ...(right && actual.reduce ? { note: "reduce" as const } : {}) };
 }
 
 /** Representative alternatives for the stored key. The reader checks all term and factor orders. */

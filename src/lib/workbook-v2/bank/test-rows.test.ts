@@ -29,6 +29,21 @@ describe("the checked questions of a shape row", () => {
     limits: { mode: "shift", start: { min: 0, max: 0 } },
   } satisfies ShapeTestRow;
 
+  it("refuses placement wording for the wrong shape at either entry point", () => {
+    const row = shaped("fact.mul", sevens, "number", { promptStyle: "find-vertex" });
+    const reader = new FieldReader();
+    expect(readTestRows(reader, "Test topic", [row], SHAPES)).toBeNull();
+    expect(reader.problems.join(" ")).toContain("promptStyle must name supported wording");
+    expect(problemOf(row)).toContain("promptStyle must name supported wording");
+  });
+
+  it("rejects supported wording when the printed row cannot use it", () => {
+    const row = shaped("quadratic.factor", { mode: "nonmonic", size: { min: 1, max: 1 } }, "number", {
+      promptStyle: "larger-root-decimal",
+    });
+    expect(problemOf(row)).toContain('cannot use the wording "larger-root-decimal"');
+  });
+
   it("keeps a supported numeric response through reading and checking the row", () => {
     const reader = new FieldReader();
     const rows = readTestRows(reader, "Test topic", [greatestInteger], SHAPES);

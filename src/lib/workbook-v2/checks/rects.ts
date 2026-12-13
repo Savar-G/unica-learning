@@ -25,3 +25,12 @@ export function outlineLines({ x, y, w, h }: Rect, line: number): Rect[] {
 
 /** The last part of the id of a region, as problems show it. */
 export const regionName = (region: Region) => `"${region.id.slice(region.id.lastIndexOf("/") + 1)}"`;
+
+const size = (n: number) => Math.round(n * 100) / 100;
+
+export const regionLocation = (region: Region): string => {
+  const { x, y, w, h } = region.rect;
+  return `${regionName(region)} at (${size(x)}, ${size(y)}, ${size(w)} by ${size(h)})`;
+};
+
+export const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
