@@ -177,7 +177,7 @@ describe("the cover facts of a stored book", () => {
       bookId: "proof-book", childId: "proof-child", pageLayout: LEVEL_5_PAGE_LAYOUT,
       sheets: snapshot.sheets.map(({ id }) => ({ sheetId: id, attempt: 1, startsDay: true, qr: { front: id + "-front", back: id + "-back" } })),
     };
-    const planned = planBook({ snapshot, book: request });
+    const planned = planBook({ snapshot, book: request }, undefined, undefined, { legacyContent: true });
     if (!planned.ok) throw new Error(planned.problems.join("\n"));
     const facts = storedCoverFacts({ format: 1, snapshot, book: request }, {
       snapshotId: planned.snapshot.id, snapshotHash: planned.snapshot.hash, inputHash: planned.inputHash, pagesPerDay: 2,

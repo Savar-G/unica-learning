@@ -33,7 +33,7 @@ export function bookOf({ shapes = SHAPES, childId = rawBook.childId }: { shapes?
 }
 
 function plannedBook(input: BuildInput): GoodBook {
-  const plan = planBook(input);
+  const plan = planBook(input, undefined, undefined, { legacyContent: true });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   return { pages: plan.pages, items: plan.items };
 }
