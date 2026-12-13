@@ -1,5 +1,5 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { WORKED_SYSTEMS, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -10,6 +10,8 @@ import { placeRewrite, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place
 import { placeLinearWork } from "./linear-working";
 import { tokenRole } from "../type-roles";
 import { roleTextWidth } from "./text-width";
+import { systemLines } from "./system-working";
+import { worksheetMathWidth } from "./worksheet-math-ink";
 import { runCells } from "./text-run";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 
@@ -81,6 +83,12 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
     }
     if ("text" in prompt && room && roleTextWidth(prompt.text, tokenRole(prompt.text)) > room.w) {
       return "does not fit the space before the equals sign";
+    }
+  }
+  if (template.id === WORKED_SYSTEMS && face.kind === "fields" && "fields" in place) {
+    const lines = systemLines(face);
+    if (!lines || lines.some(line => worksheetMathWidth(line) > place.prompt.w)) {
+      return "needs one equation and labelled answer box for each variable";
     }
   }
   if ("rewrite" in place) {
