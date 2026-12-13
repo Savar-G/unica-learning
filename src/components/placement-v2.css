@@ -272,6 +272,19 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-inline-symbolic { --pv2-answer-width: clamp(105px, 27cqi, 340px); }
 .pv2-inline-symbolic .pv2-field { width: var(--pv2-answer-width); flex: none; }
 .pv2-symbolic-form > .pv2-submit { width: min(100%, 420px); }
+.pv2-question .placement-expression { white-space: normal; }
+.pv2-symbolic-math {
+  --pv2-symbolic-font: clamp(32px, 4vw, 56px);
+}
+.pv2-symbolic-math .pv2-inline-symbolic {
+  --pv2-inline-font: var(--pv2-symbolic-font);
+  --pv2-inline-gap: clamp(8px, 1cqi, 12px);
+  flex-wrap: wrap;
+}
+.pv2-symbolic-math .pv2-question { max-width: 100%; font-size: var(--pv2-symbolic-font); white-space: pre-line; }
+@media (max-width: 699px) {
+  .pv2-symbolic-math .pv2-inline-symbolic { flex-direction: column; }
+}
 .pv2-division-bracket {
   display: grid; grid-template-columns: repeat(4, auto); align-items: start; gap: 8px clamp(6px, 1vw, 12px);
 }
