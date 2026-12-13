@@ -3,7 +3,7 @@ import type { SnapshotSide } from "../bank/snapshot";
 import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 import { fractionSolutionForm, solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
 import { solutionMethodFor, solutionResultProblem, statesSolutionMethod } from "../checks/solution-rules";
-import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, type Answer, type BookItem, type Face, type PageModel, type Side, type Step } from "../contract";
+import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, tokenText, wordToken, type Answer, type BookItem, type Face, type PageModel, type Side, type Step } from "../contract";
 import type { StoryQuestion } from "../shapes/story";
 import { expressionFace } from "../shapes/fraction";
 import { seedFrom } from "../hash";
@@ -71,7 +71,11 @@ function workedStory(face: Extract<Face, { kind: "story" }>, question: StoryQues
     : lines.some(line => line.includes("÷")) ? "Divide the whole amount into equal groups."
     : lines.some(line => line.includes("−") || line.includes(" - ")) ? "Subtract the amount that was taken away."
     : "Add the amounts to find the whole total.";
-  return { equation: calculation.join("  ·  ") + (face.unit ? " " + face.unit : ""), explanation, storyPrompt: face.tokens };
+  // Compact Solution panels print the story in one line, with inline fractions in the same type size as the method.
+  const prompt = face.tokens.map(tokenText).join(" ").replace(/How much [^?]+ (?:now|in all)\?$/, "How much is there now?");
+  if (roleTextWidth(prompt, PRINTED_ROLES.exampleStep) > 415) return undefined;
+  return { equation: calculation.join("  ·  ") + (face.unit ? " " + face.unit : ""), explanation,
+    storyPrompt: prompt.split(/\s+/).map(word => wordToken(word)) };
 }
 
 function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement, used: Set<string>): AuthoredExample | undefined {
