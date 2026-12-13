@@ -1,4 +1,6 @@
 import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { fittedInlineRailProblems, inlineLabelEnd, isFittedInlineFact } from "../layout/stacked-operand-rails";
+import { REFERENCE_LABEL_GAP } from "../layout/reference-label-gap";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
@@ -192,6 +194,10 @@ function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stor
       if (page.rowFit && ((a.role === "instruction" && b.item !== null) || (b.role === "instruction" && a.item !== null))) continue;
       const sameItem = a.item !== null && a.item === b.item;
       if (sameItem && (a.role === "slot" || b.role === "slot")) continue;
+      const label = a.role === "label" ? a : b.role === "label" ? b : null;
+      const next = label === a ? b : a;
+      if (sameItem && label && next.role === "question" && isFittedInlineFact(next.ink) &&
+          next.ink[0].rect.x >= inlineLabelEnd(label) + REFERENCE_LABEL_GAP.equation - EPSILON) continue;
       const withWork = stories.has(a.item) || isWorkingMath(page.template) || page.template === WORKING_MIXED;
       if (sameItem && inLine.has(a.item) && (isInLine(a, b, withWork, withLabel) || isInLine(b, a, withWork, withLabel))) continue;
       const reach = a.role === "reach" ? a : b.role === "reach" ? b : null;
@@ -546,6 +552,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
   if (page.template === DIVISION_REVIEW.template && onPage.length % 2 !== 0) tell("long-division review questions must come in pairs");
   if ([undefined, "triple"].includes(rewriteStyle(page.template))) checkAnswerRails(page, onPage, tell);
   checkFactWidth(page, live, onPage.length, tell);
+  for (const problem of fittedInlineRailProblems(page)) tell(problem);
   if (requireFullPage) for (const problem of pageCoverageProblems(page)) tell(problem);
   checkBelowRows(page, tell);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;

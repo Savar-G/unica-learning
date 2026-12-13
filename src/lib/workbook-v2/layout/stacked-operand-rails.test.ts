@@ -4,7 +4,7 @@ import { checkOperatorAlignment } from "../checks/operator-alignment";
 import { checkStackedOperandWidths, fitStackedOperandRails } from "./stacked-operand-rails";
 
 const rect = (x: number, y: number, w: number, h = 14): Rect => ({ x, y, w, h });
-const text = (value: string, box: Rect, align: "left" | "center" = "left"): Ink =>
+const text = (value: string, box: Rect, align: "left" | "center" = "left"): Extract<Ink, { kind: "text" }> =>
   ({ kind: "text", text: value, rect: box, role: "horizontal-fact", align });
 const stack = (top: string, den: string, x: number, y: number, width: number): Ink[] => [
   text(top, rect(x, y, width), "center"),
@@ -55,5 +55,54 @@ describe("same-form stacked operands", () => {
     const { page: after, blocked } = fitStackedOperandRails(before);
     expect(after).toEqual(before);
     expect(blocked[0].obstructed[0].areas.join(" ")).toContain("equals gap");
+  });
+});
+
+function inlineRow(item: string, label: string, left: string, right: string, y: number, boxX: number): Region[] {
+  const at = (role: Region["role"], area: Rect, ink: Ink[] = []): Region =>
+    ({ id: `${item}/${role}`, item, role, part: null, rect: area, ink });
+  let x = 80;
+  const equation = [left, "×", right, "="].map(token => {
+    const width = 9.9 * token.length;
+    const mark = text(token, rect(x, y, width));
+    x += width + 4;
+    return mark;
+  });
+  return [
+    at("slot", rect(40, y, 180, 42)),
+    at("label", rect(46, y, 30), [{ ...text(label, rect(46, y, 30)), role: "number-label" }]),
+    at("question", rect(80, y, x - 80), equation),
+    at("answer", rect(boxX, y, 80, 42)),
+    at("reach", rect(boxX - 4, y, 84, 42)),
+  ];
+}
+
+describe("same-form inline operands", () => {
+  const inlinePage = (boxX: number): PageModel => ({
+    ...page(164), template: "facts-2x8",
+    regions: [...inlineRow("nine", "(9)", "3", "2", 100, boxX), ...inlineRow("ten", "(10)", "10", "3", 180, 155)],
+  });
+  const axes = (model: PageModel) => model.regions.filter(region => region.role === "question").map(region => region.ink);
+
+  it("anchors the shared cell after the widest label and right-aligns digits", () => {
+    const before = inlinePage(155);
+    const { page: after, blocked } = fitStackedOperandRails(before);
+    const aligned = axes(after);
+    expect(aligned[0][0].rect.x).toBeCloseTo(46 + 28.8 + 4.33);
+    expect(aligned[0][0].rect).toEqual({ ...aligned[1][0].rect, y: 100 });
+    expect(aligned[0][0]).toMatchObject({ align: "right", text: "3" });
+    expect(aligned[1][0]).toMatchObject({ align: "right", text: "10" });
+    expect(checkOperatorAlignment(after)).toEqual([]);
+    expect(checkStackedOperandWidths(after)).toEqual([]);
+    expect(blocked).toEqual([]);
+    expect(after.regions.filter(region => region.role !== "question")).toEqual(before.regions.filter(region => region.role !== "question"));
+    expect(fitStackedOperandRails(after).page).toEqual(after);
+  });
+
+  it("leaves the full cohort unchanged when the frozen box is too close", () => {
+    const before = inlinePage(135);
+    const result = fitStackedOperandRails(before);
+    expect(result.page).toEqual(before);
+    expect(result.blocked[0].obstructed[0].areas.join(" ")).toContain("equals gap");
   });
 });

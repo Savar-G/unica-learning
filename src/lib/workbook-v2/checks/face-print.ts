@@ -1,6 +1,7 @@
 // What a question must print: each text and each line of its face, at its place and in its role of the type table. The places follow from the
 // answer areas of the question and the print rules, never from a template, so a template that leaves a part out fails.
 // The image check looks for all that the model prints, so a part of a face is on the paper too.
+import { isFittedInlineFact } from "../layout/stacked-operand-rails";
 import { COMPACT_STORY_FLOW, storyUnitRect } from "../layout/story-place";
 import { BRACKET_SIGN, faceTokenText, PRINT_RULES, tokenText, type BracketFace, type ColumnFace, type Face, type FaceToken, type FieldsFace, type FigureFace, type FlowToken, type Ink, type Notation, type Rect, type Region, type StoryFace } from "../contract";
 import { canonicalJson } from "../hash";
@@ -159,6 +160,17 @@ function linePrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area
   const advance = (value: string) => [...value].length * SPACE;
   const width = texts.slice(0, -1).reduce((sum, value) => sum + advance(value), 0) + roleTextWidth(texts[texts.length - 1], tokenRole(texts[texts.length - 1]));
   const start = question.rect.x;
+  if (isFittedInlineFact(question.ink)) {
+    // The rail is fitted across multiple questions. Validate each face token, its baseline and its role within its cell.
+    return texts.map((value, index) => {
+      const role = tokenRole(value);
+      const naturalWidth = roleTextWidth(value, role);
+      const cell = printed[index]?.rect;
+      const operand = index === 0 || index === 2;
+      return beside(value, role, cell?.x ?? start, operand ? Math.max(cell?.w ?? 0, naturalWidth) : naturalWidth,
+        anchor.answer, operand ? "right" : "left");
+    });
+  }
   const room = anchor.reach.x - start;
   const found = second ? second.rect.x - start - advance(texts[0]) : SPACE;
   const narrow = width + (texts.length - 1) * SPACE > room - PRINT_RULES.equationGap;
