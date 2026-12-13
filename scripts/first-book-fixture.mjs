@@ -39,7 +39,8 @@ export async function installFirstBook(db, migration) {
   for (const table of ["workbooks", "workbook_pages"]) {
     await section("20261029_add_workbooks.sql", new RegExp(`create table public\\.${table} \\([\\s\\S]*?\\n\\);`));
   }
-  await db.query("alter table public.workbooks add column printed_revision text");
+  await db.query("alter table public.workbooks add column printed_revision text, add column generator text");
+  await db.query("grant select on public.workbooks to service_role");
   await section("20261105_workbook_print_contract_lock.sql", /create or replace function public\.lock_printed_workbook\(\)[\s\S]*?\$\$;/);
   await db.query(`create trigger lock_printed_workbook before insert or update on public.workbook_pages
     for each row execute function public.lock_printed_workbook()`);

@@ -6184,6 +6184,33 @@ export type Database = {
           },
         ]
       }
+      scan_look_alike_index_runs: {
+        Row: {
+          printed_revision: string
+          retry_after: string | null
+          workbook_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          printed_revision: string
+          retry_after?: string | null
+          workbook_id: string
+        }
+        Update: {
+          printed_revision?: string
+          retry_after?: string | null
+          workbook_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_look_alike_index_runs_workbook_id_fkey"
+            columns: ["workbook_id"]
+            isOneToOne: false
+            referencedRelation: "workbooks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       scan_manual_reviews: {
         Row: {
           dismissed_at: string | null
@@ -6936,30 +6963,6 @@ export type Database = {
           },
         ]
       }
-      scan_photo_notices: {
-        Row: {
-          acknowledged_at: string
-          parent_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          acknowledged_at?: string
-          parent_id: string
-        }
-        Update: {
-          acknowledged_at?: string
-          parent_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "scan_photo_notices_parent_id_fkey"
-            columns: ["parent_id"]
-            isOneToOne: true
-            referencedRelation: "parents"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       scan_page_look_alikes: {
         Row: {
           comparison_key: string
@@ -6986,6 +6989,30 @@ export type Database = {
             columns: ["page_id"]
             isOneToOne: true
             referencedRelation: "workbook_pages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      scan_photo_notices: {
+        Row: {
+          acknowledged_at: string
+          parent_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          acknowledged_at?: string
+          parent_id: string
+        }
+        Update: {
+          acknowledged_at?: string
+          parent_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_photo_notices_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: true
+            referencedRelation: "parents"
             referencedColumns: ["id"]
           },
         ]
@@ -12944,6 +12971,14 @@ export type Database = {
           p_window_seconds: number
         }
         Returns: string
+      }
+      claim_scan_look_alike_book: {
+        Args: never
+        Returns: {
+          book_id: string
+          lease_until: string
+          revision: string
+        }[]
       }
       claim_social_refresh: { Args: { p_started_at: string }; Returns: boolean }
       claim_workbook_edit: {

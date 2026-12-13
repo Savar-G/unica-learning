@@ -21,6 +21,7 @@ export async function buildLookAlikeRows(
   db: Client,
   { workbookId, printedRevision }: { workbookId: string; printedRevision: string },
   read: (path: string) => Promise<Uint8Array | null>,
+  checkBudget: () => void = () => {},
 ): Promise<{ pages: number; rows: ListRow[] }> {
   const { data: book, error } = await db.from("workbooks").select("parent_id,generator")
     .eq("id", workbookId).eq("printed_revision", printedRevision).maybeSingle();
@@ -65,7 +66,7 @@ export async function buildLookAlikeRows(
       const bytes = await read(input.path);
       if (!bytes || await sha256Hex(bytes) !== input.contract.fingerprints.image) throw new Error("look-alikes: page bytes changed");
       return bytes;
-    });
+    }, checkBudget);
     for (const input of inputs) {
       const ids = lists.get(input.id);
       if (!ids) continue;

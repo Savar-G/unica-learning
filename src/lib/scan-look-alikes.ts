@@ -25,15 +25,18 @@ export function lookAlikeKey(
 export async function findLookAlikes(
   pages: readonly { id: string; size: { width: number; height: number }; writing: readonly Box[]; layout?: PagePrintContract["layout"] }[],
   read: (id: string) => Promise<Uint8Array>,
+  checkBudget: () => void = () => {},
 ): Promise<Map<string, string[] | null>> {
   const prepared = new Map<string, ReturnType<typeof prepareLookAlike>>();
   let gridBytes = 0;
   for (const page of pages) {
+    checkBudget();
     const raster = await decodeScanRaster(await read(page.id), 1);
+    checkBudget();
     if (raster.width !== page.size.width || raster.height !== page.size.height) throw new Error("look-alikes: page size changed");
     const print = prepareLookAlike(raster, page.writing, page.layout);
     gridBytes += print.grid.byteLength;
-    // Keep at most 256 MiB of page grids in a publishing worker.
+    // Keep at most 256 MiB of page grids in the worker.
     if (gridBytes > 256 * 1024 * 1024) return new Map();
     prepared.set(page.id, print);
   }
@@ -41,6 +44,7 @@ export async function findLookAlikes(
   for (const [id, source] of prepared) {
     const matches: string[] = [];
     for (const [other, page] of prepared) {
+      checkBudget();
       if (other === id || !source.matches?.(page.grid)) continue;
       matches.push(other);
       if (matches.length > 2) break;

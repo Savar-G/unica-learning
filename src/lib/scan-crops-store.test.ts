@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { buildLookAlikeRows, storeLookAlikeRows } from "@/lib/scan-look-alikes-store";
+import { publishV2Book } from "@/lib/workbook-v2-publish/job";
+import { deps, memory, rowsOf, request, PARENT as BOOK_PARENT } from "@/lib/workbook-v2-publish/publish.fixtures";
+import { sha256Hex } from "@/lib/workbook-print-contract";
 import { lookAlikeKey } from "@/lib/scan-look-alikes";
 import { sheetWriting } from "@/lib/scan-sheet-writing";
 
@@ -22,7 +26,7 @@ function fakeDb(tables: Record<string, Row[]>, o: { maxRows?: number; failPagesA
   let pageReads = 0;
   const query = (table: string) => {
     const tests: ((r: Row) => boolean)[] = [];
-    let sorted: string | null = null, limit = Infinity;
+    let sorted: string | null = null, limit = Infinity, offset = 0;
     const builder = {
       select: () => builder,
       eq: (c: string, v: unknown) => { tests.push((r) => r[c] === v); return builder; },
@@ -32,10 +36,20 @@ function fakeDb(tables: Record<string, Row[]>, o: { maxRows?: number; failPagesA
       not: (c: string) => { tests.push((r) => r[c] !== null); return builder; },
       order: (c: string) => { sorted = c; return builder; },
       limit: (n: number) => { limit = n; return builder; },
+      range: (from: number, to: number) => { offset = from; limit = to - from + 1; return builder; },
+      upsert: async (rows: Row[], { onConflict }: { onConflict: string }) => {
+        for (const row of rows) {
+          const existing = tables[table].find((current) => current[onConflict] === row[onConflict]);
+          const scoped = { ...row, "workbook_pages.parent_id": tables.workbook_pages.find((page) => page.id === row.page_id)?.parent_id };
+          if (existing) Object.assign(existing, scoped);
+          else tables[table].push(scoped);
+        }
+        return { error: null };
+      },
       rows: () => {
         const found = tables[table].filter((r) => tests.every((t) => t(r)));
         if (sorted) found.sort((a, b) => (String(a[sorted!]) < String(b[sorted!]) ? -1 : 1));
-        return found.slice(0, Math.min(limit, o.maxRows ?? 1000));
+        return found.slice(offset, offset + Math.min(limit, o.maxRows ?? 1000));
       },
       maybeSingle: async () => ({ data: builder.rows()[0] ?? null, error: null }),
       then: (done: (v: unknown) => unknown) => {
@@ -83,6 +97,48 @@ it("reads early v2 page rows in the crop frame and refuses an explicit unsupport
   };
   expect(await read(earlyPrintContract)).toMatchObject({ layout: { version: 2, side: "front" }, captures: [{ id: "invented/1/front/time-log" }] });
   expect(await read({ ...earlyPrintContract, layout: { version: 99, side: "front" } })).toBeNull();
+});
+
+it("builds and stores a list from published v2 rows and resolves it with answer and time-capture boxes", async () => {
+  const { store, files } = memory();
+  const result = await publishV2Book(deps(store, files), request());
+  expect(result).toMatchObject({ status: "published" });
+  const [{ payload }] = store.tables.books;
+  const published = rowsOf(payload, BOOK_PARENT);
+  const { id: workbookId, printedRevision } = payload.workbook;
+  const [source] = published.workbook_pages;
+  const image = await files.get(payload.pages[0].image.path);
+  if (!image) throw new Error("Missing published page image");
+  const imageHash = await sha256Hex(image);
+  expect(source.image_path).toBe(`${BOOK_PARENT}/${workbookId}/${imageHash}.png`);
+  const { scan_photos, scan_page_look_alikes } = family([]);
+  Object.assign(scan_photos[0], { parent_id: BOOK_PARENT, page_id: source.id, workbook_id: workbookId, printed_revision: printedRevision });
+  const { db } = fakeDb({ ...published, scan_photos, scan_page_look_alikes });
+  const read = () => scanCropStore(db).frame({ parent: BOOK_PARENT, photo: PHOTO });
+  const before = await read();
+  expect(before?.page.others).toHaveLength(published.workbook_pages.length - 1);
+  expect(before?.page.questions.some((q) => q.regions?.some((r) => r.box))).toBe(true);
+  expect(before?.page.printContract?.captures?.[0]?.fields.length).toBeGreaterThan(0);
+
+  const built = await buildLookAlikeRows(db, { workbookId, printedRevision }, files.get);
+  expect(built.pages).toBe(published.workbook_pages.length);
+  expect(built.rows).toHaveLength(built.pages);
+  await storeLookAlikeRows(db, built.rows);
+  expect((await read())?.page.others).toEqual([]);
+
+  const answer = payload.questions.find((q) => q.pageNumber === 1 && q.regions.some((r) => r.box));
+  const question = published.workbook_questions.find((q) => q.page_id === source.id && q.question_number === answer?.number);
+  if (!answer || !question) throw new Error("Missing a published answer box");
+  question.regions = answer.regions.map((r) => ({ ...r, box: r.box && { ...r.box, width: r.box.width - 1 } }));
+  expect((await read())?.page.others).toEqual(before?.page.others);
+  question.regions = answer.regions;
+
+  const contract = payload.pages[0].printContract;
+  if (!contract.captures?.length) throw new Error("Missing a published time capture");
+  source.print_contract = { ...contract, captures: contract.captures.map((c) => ({
+    ...c, fields: c.fields.map((f) => ({ ...f, box: { ...f.box, width: f.box.width - 1 } })),
+  })) };
+  expect((await read())?.page.others).toEqual(before?.page.others);
 });
 
 describe("the child's other pages", () => {
