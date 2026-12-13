@@ -605,7 +605,8 @@
               "min": 2,
               "max": 9
             }
-          }
+          },
+          "promptStyle": "mean-inequality-question"
         },
         {
           "id": "when-the-minimum-is-reached",
@@ -617,7 +618,8 @@
               "min": 2,
               "max": 9
             }
-          }
+          },
+          "promptStyle": "mean-inequality-question"
         }
       ]
     }

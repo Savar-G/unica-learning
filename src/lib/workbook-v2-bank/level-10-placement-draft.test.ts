@@ -48,6 +48,9 @@ describe("Level 10 placement draft", () => {
           if (topic.id === "10-14") expect(question.prompt).toMatch(/^Find the sum of the squares of the roots of .+=0\.$/);
           if (topic.id === "10-16") expect(question.prompt).toMatch(/^Find the constant term of the quotient when /);
           if (topic.id === "10-17") expect(question.prompt).toMatch(/^Find the remainder when .+ is divided by .+\.$/);
+          if (topic.id === "10-20") {
+            expect(question.prompt).toMatch(/^Find the (?:least value of x \+ \d+\/x for x > 0|value of x > 0 at which x \+ \d+\/x is least)\.$/);
+          }
         }
       }
     }
