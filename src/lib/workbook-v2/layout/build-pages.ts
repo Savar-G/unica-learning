@@ -23,6 +23,7 @@ import { placeLinearWork } from "./linear-working";
 import { runCells } from "./text-run";
 import { mixedDivisionInstruction } from "./division-review";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "./division-continuations";
+import { fitStackedOperandRails } from "./stacked-operand-rails";
 import { bookGuidedColumn, bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFinalColumn, guidedFractionPlace, type GuidedFractionPlace } from "./guided-fraction";
 
@@ -442,7 +443,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   // The rectangles come from the template; the page gets its own copy of each, so that a change to the page is not a
   // change to the template that the checks judge it by.
-  return ownCopy<PageModel>({
+  const model: PageModel = {
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
     topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }),
     ...((printedFrontPage !== undefined || template.leftAnchored) && { leftAnchored: true as const }), size: { ...PAPER },
@@ -462,7 +463,8 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
       ...(timeLog ? [timeLog.region] : []),
     ],
     captures: timeLog ? [timeLog.capture] : [],
-  });
+  };
+  return ownCopy(fitStackedOperandRails(model).page);
 }
 
 /** The footer of a page: its number, and on a repeated sheet its attempt. */
