@@ -4,7 +4,7 @@
 // after the button but the sign-off from Cedric and Savar and the compact grey footer (same layout as the results email).
 // CASL: every reminder names the sender, gives the mailing address and the website, and has an unsubscribe link.
 import { familyWhen, familyZone } from "@/lib/family-time";
-import { emailDocument, emailFooterText, emailSignatureText, type EmailFooter } from "@/lib/email-brand";
+import { emailButtonHtml, emailDocument, emailFooterText, emailSignatureText, type EmailFooter } from "@/lib/email-brand";
 import type { ReminderKind } from "@/lib/reminders";
 
 interface Common {
@@ -29,7 +29,6 @@ export type ReminderEmailInput =
 
 const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
-const BUTTON = "#2b2622";
 
 /** "Hi Priya," from the parent's first name, or "Hi," when the name is blank or unknown. */
 export function reminderGreeting(parentName: string | null | undefined): string {
@@ -111,9 +110,9 @@ export function reminderEmail(e: ReminderEmailInput): { subject: string; preview
   ].join("\n\n");
 
   const p = (body: string) => `<p style="margin:0 0 14px">${esc(body)}</p>`;
-  const html = emailDocument({ title: subject, preview, footer, body: `<tr><td style="padding:0 24px 4px">
+  const html = emailDocument({ title: subject, preview, footer, body: `<tr><td style="padding:0 24px">
 ${[greeting, ...paragraphs].map(p).join("\n")}
-<p style="margin:6px 0 20px"><a href="${esc(e.url)}" style="display:inline-block;background:${BUTTON};color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600">${esc(button)}</a></p>
+${emailButtonHtml(button, e.url)}
 </td></tr>` });
   return { subject, preview, text, html };
 }
