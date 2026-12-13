@@ -10,102 +10,134 @@ const common = { parentName: "Priya Shah", childName: "Maya", url: URL, unsubscr
 const email = (over: Partial<ReminderEmailInput> & Pick<ReminderEmailInput, "kind">) =>
   reminderEmail({ ...common, answered: 12, resumeUntil: DEADLINE, ...over } as ReminderEmailInput);
 
-describe("the continue your test reminder", () => {
+const SIGN_OFF = "Thank you,\nCedric and Savar\nCo-founders, Unica Learning";
+const FOOTER = "Unica Learning, 16557 87A Ave, Surrey, BC V4N 5B2\nunicalearning.com\nYou get this reminder because you signed up for Maya's free math placement test.\nUnsubscribe from reminders: " + UNSUBSCRIBE;
+
+/** The whole plain-text email: greeting, the approved paragraphs, the one button, the sign-off and the footer. */
+const textOf = (greeting: string, paragraphs: string[], button: string, url = URL) =>
+  [greeting, ...paragraphs, `${button}: ${url}`, SIGN_OFF, FOOTER].join("\n\n");
+
+/** The visible words of the HTML body, in order, without tags. */
+const words = (html: string) => html.replace(/<span style="display:none[^]*?<\/span>/, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+
+describe("E10, the start reminder", () => {
+  const url = URL.replace("continue", "start");
+  const e = email({ kind: "start", url });
+  const paragraphs = [
+    "Maya's free math test is ready whenever you are. It takes about 20 minutes on a laptop or tablet, and it works best when Maya answers alone.",
+    "You may be asked to sign in first.",
+  ];
+
+  it("has the approved subject, preview and body, with the sign-in note above the button", () => {
+    expect(e.subject).toBe("Maya's free math test is ready");
+    expect(e.preview).toBe("About 20 minutes on a laptop or tablet.");
+    expect(e.text).toBe(textOf("Hi Priya,", paragraphs, "Start Maya's test", url));
+    expect(e.html).toContain("Start Maya&#39;s test");
+  });
+});
+
+describe("E11, the last start reminder", () => {
+  const url = URL.replace("continue", "start_followup");
+  const e = email({ kind: "start_followup", url });
+
+  it("has the approved subject, preview and body, and no sign-in note", () => {
+    expect(e.subject).toBe("A quick question about Maya's math test");
+    expect(e.preview).toBe("Is anything getting in the way?");
+    expect(e.text).toBe(textOf("Hi Priya,", [
+      "We noticed Maya hasn't had a chance to take the free math test yet. Is anything getting in the way, like timing, signing in, or questions about how it works? Just reply and let us know.",
+      "If you'd like to go ahead, it takes about 20 minutes. It's free, with no card needed.",
+    ], "Start Maya's test", url));
+    for (const body of [e.text, e.html]) {
+      expect(body).not.toContain("sign in first");
+      expect(body).not.toContain("We're Savar and Cedric");
+      expect(body).not.toMatch(/automatic|last reminder/i);
+    }
+  });
+});
+
+describe("E12, the continue reminder", () => {
   const e = email({ kind: "continue" });
 
-  it("names the child in the subject and greets the parent by first name", () => {
+  it("has the approved subject, preview and body, in the family's time zone", () => {
     expect(e.subject).toBe("Maya's math test is saved");
-    expect(e.text).toMatch(/^Hi Priya,/);
-  });
-  it("says where the child stopped and until when the test can continue, in the family's time zone", () => {
-    expect(e.text).toContain("Maya answered 12 questions on the free math placement test, and those answers are saved.");
-    expect(e.html).toContain("Maya answered 12 questions on the free math placement test, and those answers are saved.");
-    expect(email({ kind: "continue", answered: 1 }).text).toContain("Maya answered 1 question on the free math placement test, and those answers are saved.");
-    // A block test's length is not known until it ends, so no email names a total.
-    for (const body of [e.text, e.html]) expect(body).not.toMatch(/answered \d+ of \d+/);
-    expect(e.text).toContain("Maya can pick up from the same question until 4:15 p.m. on Monday, October 12.");
-    const toronto = email({ kind: "continue", postal: "M5V 2T6" });
-    expect(toronto.text).toContain("until 7:15 p.m. on Monday, October 12.");
+    expect(e.preview).toBe("Maya can pick up from the same question until 4:15 p.m. on Monday, October 12.");
+    expect(e.text).toBe(textOf("Hi Priya,", [
+      "Maya answered 12 questions on the free math test, and those answers are saved. Maya can pick up from the same question until 4:15 p.m. on Monday, October 12.",
+      "After that, Maya would start over with new questions. You may be asked to sign in first.",
+    ], "Continue Maya's test"));
+    expect(email({ kind: "continue", postal: "M5V 2T6" }).text).toContain("until 7:15 p.m. on Monday, October 12.");
     // The short phone signup gives no postal code (D-134): Pacific time.
     expect(email({ kind: "continue", postal: null }).text).toContain("until 4:15 p.m. on Monday, October 12.");
   });
-  it("words a test with no answer yet", () => {
-    expect(email({ kind: "continue", answered: 0 }).text).toContain("Maya opened the free math placement test but hasn't answered a question yet.");
+  it("words one answer and no answer yet", () => {
+    expect(email({ kind: "continue", answered: 1 }).text).toContain("Maya answered 1 question on the free math test, and those answers are saved. Maya can pick up");
+    const none = email({ kind: "continue", answered: 0 });
+    expect(none.text).toContain("\n\nMaya opened the free math test but hasn't answered a question yet. Maya can pick up from the same question until");
+    expect(none.html).toContain("Maya opened the free math test but hasn&#39;t answered a question yet.");
   });
-  it("links to the child's test", () => {
-    expect(e.text).toContain(URL);
-    expect(e.html).toContain(`href="${URL}"`);
-    expect(e.html).toContain("Continue Maya&#39;s test");
+  it("never names a total, since a block test's length is not known until it ends", () => {
+    for (const body of [e.text, e.html]) expect(body).not.toMatch(/answered \d+ of \d+/);
   });
 });
 
-describe("the come back reminder", () => {
-  const e = email({ kind: "come_back", url: URL.replace("continue", "come_back") });
+describe("E13, the come back reminder", () => {
+  const url = URL.replace("continue", "come_back");
+  const e = email({ kind: "come_back", url });
 
-  it("says the test closed before a report and the child can start fresh", () => {
+  it("has the approved subject, preview and body", () => {
     expect(e.subject).toBe("Maya can start the math test fresh");
-    expect(e.text).toContain("Maya's free math placement test closed before a report could be made.");
-    expect(e.text).toContain("Maya can start fresh with a new set of questions.");
-    expect(e.text).toContain("about 20 minutes");
-    expect(e.html).toContain("Start again");
-  });
-});
-
-describe("the start your test reminder", () => {
-  const e = email({ kind: "start", url: URL.replace("continue", "start") });
-
-  it("says the test is ready, how long it takes, why the child answers alone, and what the report shows", () => {
-    expect(e.subject).toBe("Maya's free math check is ready");
-    expect(e.text).toContain("Maya's free math placement test is ready to go. Just find 20 quiet minutes when Maya can sit down at a laptop or tablet.");
-    expect(e.text).toContain("so the report shows where Maya really is");
-    expect(e.text).toContain("which skills to work on next");
-    expect(e.text).toContain("You may be asked to sign in first.");
-    expect(e.html).toContain("Start Maya&#39;s test");
-  });
-});
-
-describe("the last start reminder", () => {
-  const e = email({ kind: "start_followup", url: URL.replace("continue", "start_followup") });
-
-  it("is a note from the founders that asks what is in the way, and does not say it is automatic", () => {
-    expect(e.subject).toBe("A quick question about Maya's math test");
-    expect(e.text).toContain("We're Savar and Cedric, the founders of Unica Learning.");
-    expect(e.text).toContain("Is anything getting in the way, like timing, signing in, or questions about how it works?");
-    expect(e.text).toContain("It's free, with no card needed.");
-    expect(e.text).not.toMatch(/automatic|last reminder/i);
-    expect(e.text).not.toContain("I read every email");
-    expect(e.html).toContain("Start Maya&#39;s test");
+    expect(e.preview).toBe("A new set of questions, about 20 minutes.");
+    expect(e.text).toBe(textOf("Hi Priya,", [
+      "Maya's free math test closed before we could make a report. Maya can start fresh with a new set of questions whenever Maya is ready.",
+      "It takes about 20 minutes on a laptop or tablet, and it works best when Maya answers alone. You may be asked to sign in first.",
+    ], "Start again", url));
   });
 });
 
 describe("every reminder", () => {
-  const all = (["continue", "come_back", "start", "start_followup"] as const).map((kind) => email({ kind }));
+  const kinds = ["start", "start_followup", "continue", "come_back"] as const;
+  const all = kinds.map((kind) => email({ kind }));
 
-  it("has a working unsubscribe link, in the text and the HTML", () => {
+  it("greets with \"Hi,\" when the parent's name is blank or unknown", () => {
+    for (const kind of kinds) {
+      for (const parentName of ["", "   ", null]) {
+        const e = email({ kind, parentName });
+        expect(e.text).toMatch(/^Hi,\n\n/);
+        expect(e.html).toContain('<p style="margin:0 0 14px">Hi,</p>');
+      }
+    }
+  });
+  it("has nothing after the one button but the sign-off from Cedric and Savar and the footer", () => {
+    for (const e of all) {
+      expect(e.html.match(/<a href="[^"]*" style="display:inline-block/g)).toHaveLength(1);
+      const fromButton = words(e.html.slice(e.html.lastIndexOf("<a href=", e.html.indexOf("background:#2b2622"))));
+      expect(fromButton).toMatch(/^(Start Maya's test|Continue Maya's test|Start again) Thank you, Cedric and Savar Co-founders, Unica Learning Unica Learning · 16557 87A Ave, Surrey, BC V4N 5B2 · unicalearning\.com You get this reminder because you signed up for Maya's free math placement test\. Unsubscribe from reminders$/);
+      expect(e.text.split(/: https:\/\/unicalearning\.com\/account\/start\/c-1\?reminder=\w+\n\n/)[1]).toBe(`${SIGN_OFF}\n\n${FOOTER}`);
+      for (const body of [e.text, e.html]) {
+        expect(body).not.toContain("Questions?");
+        expect(body).not.toContain("The Unica Learning team");
+        expect(body).not.toContain("Savar &");
+      }
+    }
+  });
+  it("says the same words in the HTML as in the text", () => {
+    for (const e of all) {
+      const html = words(e.html);
+      for (const line of e.text.split("\n\n").slice(0, -2)) expect(html).toContain(line.replace(/: https:\/\/\S+$/, ""));
+      expect(html).toContain("Cedric and Savar Co-founders, Unica Learning");
+    }
+  });
+  it("hides the inbox preview line in the HTML", () => {
+    for (const e of all) expect(e.html).toContain(`<span style="display:none;max-height:0;overflow:hidden;mso-hide:all">${e.preview.replace(/'/g, "&#39;")}</span>`);
+  });
+  it("has a working unsubscribe link and the CASL footer, in the text and the HTML", () => {
     for (const e of all) {
       expect(e.text).toContain(`Unsubscribe from reminders: ${UNSUBSCRIBE}`);
       expect(e.html).toContain(`href="${UNSUBSCRIBE}"`);
-    }
-  });
-  it("names the sender and gives the mailing address (CASL)", () => {
-    for (const e of all) {
-      for (const body of [e.text, e.html]) {
-        expect(body).toContain("Unica Learning");
-        expect(body.replace(/<br>/g, ", ")).toContain("16557 87A Ave, Surrey, BC V4N 5B2");
-        expect(body).toContain("unicalearning.com");
-      }
-      expect(e.text).toContain("You get this reminder because you signed up for Maya's free math placement test.");
-    }
-  });
-  it("uses the chosen logo and a signature above the address in all four reminders (team or founders, D-225)", () => {
-    for (const e of all) {
+      expect(e.html).toContain("Unica Learning · 16557 87A Ave, Surrey, BC V4N 5B2 · unicalearning.com");
+      expect(e.html).toContain("You get this reminder because you signed up for Maya&#39;s free math placement test.");
       expect(e.html).toContain("background:#ff6a3d");
-      const signed = e.founders ? "Co-founders, Unica Learning" : "The Unica Learning team";
-      for (const body of [e.text, e.html]) {
-        expect(body).toContain(signed);
-        expect(body).toContain("Questions? Reply to this email.");
-      }
-      expect(e.html.indexOf(signed)).toBeLessThan(e.html.indexOf("16557 87A Ave"));
+      expect(e.html.indexOf("Cedric and Savar")).toBeLessThan(e.html.indexOf("16557 87A Ave"));
     }
   });
   it("escapes names and links in the HTML", () => {
@@ -113,20 +145,5 @@ describe("every reminder", () => {
     expect(html).not.toMatch(/<b>A<\/b>|<i>/);
     expect(html).toContain("Jo &amp; &lt;i&gt;");
     expect(html).toContain('href="https://x.test/?a=1&amp;b=2"');
-  });
-});
-
-describe("who signs a reminder (D-225)", () => {
-  it("the founders sign the last start reminder; the team signs the others", () => {
-    const last = email({ kind: "start_followup" });
-    expect(last.founders).toBe(true);
-    expect(last.text).toContain("Thank you,\nSavar & Cedric\nCo-founders, Unica Learning");
-    expect(last.html).toContain("Savar &amp; Cedric");
-    for (const kind of ["continue", "come_back", "start"] as const) {
-      const e = email({ kind });
-      expect(e.founders).toBe(false);
-      expect(e.text).toContain("The Unica Learning team");
-      expect(e.text).not.toContain("Co-founders");
-    }
   });
 });

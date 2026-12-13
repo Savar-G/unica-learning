@@ -235,7 +235,8 @@ export function reminderMessage(r: DueReminder, token: string, state: LoadedStat
   }
 
   return {
-    sender: email.founders ? { to: "parent", from: "founders" } : { to: "parent" },
+    // Every reminder comes from Cedric and Savar, like the results email.
+    sender: { to: "parent", from: "results-founders" },
     to: parent.email,
     replyTo: SUPPORT_EMAIL,
     subject: email.subject,

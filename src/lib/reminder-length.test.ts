@@ -148,7 +148,7 @@ describe("a block (adaptive) test stopped on a block boundary", () => {
       expect(tables.answers).toHaveLength(6 * (blocks + 1));
       const { state, due } = await remindersFor(tables);
       expect(due).toMatchObject([{ kind: "continue", childId: "c1", assessmentId: "a1" }]);
-      expect(reminderMessage(due[0], "tok", state, ORIGIN)?.text).toContain(`Maya answered ${6 * (blocks + 1)} questions on the free math placement test, and those answers are saved.`);
+      expect(reminderMessage(due[0], "tok", state, ORIGIN)?.text).toContain(`Maya answered ${6 * (blocks + 1)} questions on the free math test, and those answers are saved.`);
     }
   });
 
