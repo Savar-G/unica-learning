@@ -92,7 +92,10 @@ function fullSheet(template: PageTemplate, index: number, all: readonly Candidat
     ? TEMPLATES.get("facts-2x8")! : template;
   const side = (side: Side) => ({
     ...(isMixedBookDivision(templateFor(side).id) && { rowFit: "balanced" as const }),
-    instruction: "Answer each question.", template: templateFor(side), rows: [],
+    instruction: templateFor(side).id === MIXED_DIVISION_TEMPLATE
+      ? "Divide. Do the four facts above, and then write the quotient and remainder in each box."
+      : "Answer each question.",
+    template: templateFor(side), rows: [],
     ...(template.id.startsWith("example-book-") && {
       authoredExample: template.id.includes("facts")
         ? { equation: "7 × 3 = 21", explanation: "Multiply the two numbers." }
@@ -111,7 +114,8 @@ function fullSheet(template: PageTemplate, index: number, all: readonly Candidat
     for (const [i, place] of places.entries()) {
       const allowed = isMixedBookDivision(assigned.id)
         ? all.filter(candidate => candidate.shape === ("above" in place ? "div.mental-bracket"
-          : assigned.id === MIXED_DIVISION_TEMPLATE ? "div.fact" : "mul.line"))
+          : assigned.id === MIXED_DIVISION_TEMPLATE ? "div.fact"
+          : assigned.id === "book-mixed-division-6-4" && i < 2 ? "div.check" : "mul.line"))
         : isBookFractionTemplate(assigned.id) ? all.filter(candidate =>
           candidate.shape === (assigned.id === "example-book-fractions-1x8" ? "frac.add" : "frac.add-guided")) : all;
       const widest = widestFor(assigned, place, allowed);
@@ -253,6 +257,11 @@ describe("every template", () => {
     it.skipIf(skip)("is drawn by Typst with every rectangle where the model puts it, and passes the fit and ink layers", async () => {
       renderer ??= quickRenderer(folder);
       const ready = await renderer;
+      const mixedBack = pages.find(page => page.template === MIXED_DIVISION_TEMPLATE);
+      expect(mixedBack?.regions.find(region => region.role === "instruction")?.ink).toHaveLength(2);
+      const mixedReview = pages.find(page => page.template === "book-mixed-division-6-4");
+      expect(items.filter(item => item.id.startsWith(`${mixedReview?.id}/`)).slice(0, 2).map(item => item.shape))
+        .toEqual(["div.check", "div.check"]);
       const fitted = await fitDrawnWorkbookPages(ready, pages);
       const drawn = await ready.render(fitted);
       expect(checkLayout({ pages: fitted, items, drawn, wholeBook: false })).toEqual([]);
