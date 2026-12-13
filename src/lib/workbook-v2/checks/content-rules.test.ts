@@ -77,6 +77,25 @@ describe("workbook content rules", () => {
     expect(contentProblems(sheet("5-5", 93), items, new Set([prior])).filter(problem => problem.includes("repeats"))).toHaveLength(2);
   });
 
+  it("distinguishes fields faces by their printed labels and rejects repeated labels", () => {
+    const fields = (number: number, labels: string[]): BookItem => ({
+      ...item("", number, "linked-calculation"),
+      face: {
+        kind: "fields",
+        prompt: "Compare the two calculations.",
+        rows: labels.map((label, index) => ({ label, blank: `answer-${number}-${index}` })),
+      },
+    });
+    const source = sheet("7-2", 21);
+    const first = fields(1, ["6 + 3 × 2", "(6 + 3) × 2"]);
+    const different = fields(2, ["6 + 3 × 2", "(8 + 3) × 2"]);
+    const repeated = fields(3, ["6 + 3 × 2", "(6 + 3) × 2"]);
+    const seen = new Set(printedExerciseKeys(first.face, first.shape, first.question));
+
+    expect(contentProblems(source, [different], seen)).toEqual([]);
+    expect(contentProblems(source, [repeated], seen)).toEqual([expect.stringContaining("question 3 repeats an exercise")]);
+  });
+
   function rewrite(...parts: [number, number, number][]): Face {
     return { kind: "equation", tokens: parts.flatMap(([top, bottom, target]) => [
       { text: `${top}/${bottom}=` }, { blank: "numerator" }, { text: `/${target}` },

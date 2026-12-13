@@ -121,6 +121,7 @@ export function linkedRewriteProblems(sheet: SnapshotSheet, items: readonly Book
 /** Uses the printed arithmetic so compatible shapes and guided and plain sums share an identity. */
 export function printedExerciseKey(face: Face, shape: string, question: unknown): string {
   if (face.kind === "bracket") return `${face.inside}÷${face.outside}`;
+  if (face.kind === "fields") return canonicalJson(["fields", face.prompt, face.rows.map(row => row.label)]);
   if (face.kind === "story") return face.tokens.map(tokenText).join(" ").replace(/\s+/g, " ").trim();
   if (face.kind === "figure") return canonicalJson(face);
   const text = equation(face);
