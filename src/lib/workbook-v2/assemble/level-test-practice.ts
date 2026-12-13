@@ -9,6 +9,7 @@ import { TEMPLATES } from "../layout/templates";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { readLevelConfig, readTestMarking, type LevelConfig, type ReadLevelConfig } from "./level-config";
 import type { LevelTestResult } from "./level-test-result";
+import { MAX_SHEETS } from "./plan-book";
 import { levelOrder, type ChildPosition, type IssuedSheet, type PositionOutcome, type QueueEntry, type SheetResultRecord } from "./position";
 import { evenBookSheets, pacedBook, planLevelEnd, testBookletDue, type LevelEndInput, type LevelEndPlan, type PacedBook } from "./test-booklet";
 
@@ -53,14 +54,17 @@ export function levelTestPracticeEntries(input: PracticeEntriesInput): QueueEntr
   return [...entries.filter((e) => e.reason === "repeat"), ...entries.filter((e) => e.reason === "new")];
 }
 
+/** One book slot for the practice of a failed level test: its id, QR text for each page, and optional history. */
+export interface PracticeBookSpec { bookId: string; qrTokens: readonly string[]; history?: BookHistory }
+
 export interface LevelTestPracticeInput extends Omit<PracticeEntriesInput, "snapshot"> {
   childId: string;
   /** The JSON of the level's snapshot. */
   snapshot: unknown;
   /** The child's position in the level (`position`): the practice-only sheet that evens an odd book comes from it. */
   position: PositionOutcome;
-  /** The practice book: its id and the QR text of each page, two for each sheet (the practice-only sheet too). */
-  practice: { bookId: string; qrTokens: readonly string[]; history?: BookHistory };
+  /** One practice book, or several in order when the practice exceeds MAX_SHEETS (58) sheets. */
+  practice: PracticeBookSpec | readonly PracticeBookSpec[];
   region?: string;
   scenario?: string;
 }
@@ -70,16 +74,43 @@ export type LevelTestPracticePlan =
     ok: true;
     /** The practice sheets (`levelTestPracticeEntries`), without a practice-only sheet: the retest waits for each of them. */
     entries: QueueEntry[];
-    /** The practice book for `buildBook`, or null when the test missed no topic. */
+    /** All planned practice books in order (one when <= MAX_SHEETS, split evenly when larger). Empty when no topic was missed. */
+    books: PacedBook[];
+    /** The first practice book for `buildBook`, or null when the test missed no topic. */
     practice: PacedBook | null;
     teamNotices: string[];
   }
   | { ok: false; problems: string[] };
 
 /**
- * The book of a failed level test's practice (`levelTestPracticeEntries`) at the level's pace, a whole book that the three
- * checks of each book judge: an odd number of sheets adds one practice-only sheet as its last sheet (UNI-328). A failed test
- * that missed no topic by the bars of the config has no practice, and a notice for the team: its retest is due at once.
+ * Splits a practice sheet list into balanced chunks that each fit in one whole book (at most MAX_SHEETS sheets, even).
+ * Every chunk before the last has an even number of sheets; only the last chunk can be odd (to be evened with one
+ * practice-only sheet).
+ */
+export function splitPracticeChunks(entries: readonly QueueEntry[]): QueueEntry[][] {
+  if (entries.length === 0) return [];
+  const evenTotal = entries.length + (entries.length % 2);
+  const count = Math.ceil(evenTotal / MAX_SHEETS);
+  if (count === 1) return [[...entries]];
+  const pairs = evenTotal / 2;
+  const basePairs = Math.floor(pairs / count);
+  const extra = pairs % count;
+  const chunks: QueueEntry[][] = [];
+  let offset = 0;
+  for (let i = 0; i < count; i++) {
+    const target = 2 * (basePairs + (i < extra ? 1 : 0));
+    const take = i === count - 1 ? entries.length - offset : target;
+    chunks.push(entries.slice(offset, offset + take));
+    offset += take;
+  }
+  return chunks;
+}
+
+/**
+ * The book(s) of a failed level test's practice (`levelTestPracticeEntries`) at the level's pace, each a whole book that
+ * the three checks of each book judge: plans over MAX_SHEETS split into balanced books, and an odd final chunk adds one
+ * practice-only sheet as its last sheet (UNI-328). A failed test that missed no topic by the bars of the config has no
+ * practice, and a notice for the team: its retest is due at once.
  */
 export function planLevelTestPractice(input: LevelTestPracticeInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES): LevelTestPracticePlan {
   const pace = readLevelConfig(input.levelConfig);
@@ -91,18 +122,34 @@ export function planLevelTestPractice(input: LevelTestPracticeInput, shapes: Sha
   if (typeof entries[0] === "string") return { ok: false, problems: entries as string[] };
   const plan = entries as QueueEntry[];
   if (plan.length === 0) {
-    return { ok: true, entries: [], practice: null, teamNotices: [`The level test (attempt ${input.mark.attempt}) failed and missed no topic by the topic bars: no practice, and the fresh retest is due at once.`] };
+    return { ok: true, entries: [], books: [], practice: null, teamNotices: [`The level test (attempt ${input.mark.attempt}) failed and missed no topic by the topic bars: no practice, and the fresh retest is due at once.`] };
   }
-  const made = practiceBook(input, bank.snapshot, plan, pace.config);
-  return made.ok ? { ok: true, entries: plan, practice: made.book, teamNotices: [] } : made;
+  const made = practiceBooks(input, bank.snapshot, plan, pace.config);
+  return made.ok ? { ok: true, entries: plan, books: made.books, practice: made.books[0] ?? null, teamNotices: [] } : made;
 }
 
-/** The paced book of practice entries, evened with a practice-only sheet. */
-function practiceBook(input: LevelTestPracticeInput, snapshot: Snapshot, plan: QueueEntry[], pace: ReadLevelConfig) {
-  const queue = evenBookSheets(input.position as ChildPosition, plan, "The practice of the failed level test");
-  if (typeof queue[0] === "string") return { ok: false as const, problems: queue as string[] };
+/** One or more paced books of practice entries, each <= MAX_SHEETS and evened with a practice-only sheet if odd. */
+function practiceBooks(input: LevelTestPracticeInput, snapshot: Snapshot, plan: QueueEntry[], pace: ReadLevelConfig) {
+  const chunks = splitPracticeChunks(plan);
+  const specs = Array.isArray(input.practice) ? input.practice : [input.practice];
+  if (specs.length < chunks.length) {
+    const sizes = chunks.map((chunk) => 2 * (chunk.length + (chunk.length % 2))).join(", ");
+    return { ok: false as const, problems: [`The practice of the failed level test has ${plan.length} sheets and needs ${chunks.length} books (${sizes} pages), and ${specs.length} ${specs.length === 1 ? "book was" : "books were"} given.`] };
+  }
+  const usedIds = new Set<string>();
   const shared = { childId: input.childId, ...(input.region === undefined ? {} : { region: input.region }), ...(input.scenario === undefined ? {} : { scenario: input.scenario }) };
-  return pacedBook(shared, input.practice, input.snapshot, snapshot, queue as QueueEntry[], pace);
+  const books: PacedBook[] = [];
+  for (let i = 0; i < chunks.length; i++) {
+    const spec = specs[i];
+    if (usedIds.has(spec.bookId)) return { ok: false as const, problems: [`The practice books repeat book id ${JSON.stringify(spec.bookId)}.`] };
+    usedIds.add(spec.bookId);
+    const queue = evenBookSheets(input.position as ChildPosition, chunks[i], "The practice of the failed level test");
+    if (typeof queue[0] === "string") return { ok: false as const, problems: queue as string[] };
+    const built = pacedBook(shared, spec, input.snapshot, snapshot, queue as QueueEntry[], pace);
+    if (!built.ok) return built;
+    books.push(built.book);
+  }
+  return { ok: true as const, books };
 }
 
 /** Where the practice of a failed level test stands. */

@@ -86,33 +86,25 @@ const answer = (status: "recorded" | "existing", r: LevelTestRecord): RecordLeve
 type Deps = { books: BookStore; tests: LevelTestStore };
 
 /**
- * The move of a pass: the level's bank state is passed, then the next level opens at its first sheet with the same pages
- * request, unless the child has a state there already. The passed level is written first, so the child never has two
- * open starts (child_bank_state_one_open_start). Each write is safe to make again.
+ * Atomically applies a pass or fail to child_bank_state in one per-child transaction (`BookStore.applyLevelTestState`):
+ * - pass: marks the current level passed first, then inserts the next level at its first sheet only if absent.
+ * - fail: marks the current level failed only if it has not already passed (safe under retries of an older failure).
  */
-async function moveUp(deps: Deps, childId: string, levelId: string, nextLevel: RecordLevelTestInput["nextLevel"]): Promise<void> {
-  const state = await deps.books.childState(childId, levelId);
-  if (!state) return;
-  if (state.levelTestState !== "passed") await deps.books.saveChildState({ ...state, levelTestState: "passed" });
-  const first = nextLevel ? levelOrder(nextLevel)[0] : undefined;
-  if (!nextLevel || !first || await deps.books.childState(childId, nextLevel.level.id)) return;
-  await deps.books.saveChildState({ childId, levelId: nextLevel.level.id, startSheetId: first.id, levelTestState: "not-due", pagesRequest: state.pagesRequest });
-}
-
-/** Marks the level's bank state as failed when it is still open (never overwrites a passed level). */
-async function markFailed(deps: Deps, childId: string, levelId: string): Promise<void> {
-  const state = await deps.books.childState(childId, levelId);
-  if (!state || state.levelTestState === "passed" || state.levelTestState === "failed") return;
-  await deps.books.saveChildState({ ...state, levelTestState: "failed" });
+async function applyOutcome(deps: Deps, childId: string, levelId: string, outcome: "pass" | "fail", nextLevel: RecordLevelTestInput["nextLevel"]): Promise<void> {
+  const first = outcome === "pass" && nextLevel ? levelOrder(nextLevel)[0] : undefined;
+  await deps.books.applyLevelTestState({
+    childId, levelId, outcome,
+    nextLevel: nextLevel && first ? { levelId: nextLevel.level.id, startSheetId: first.id } : null,
+  });
 }
 
 /**
- * Marks a level test and applies it to the child. "pass": the result is kept, then the child moves up (`moveUp`); after
+ * Marks a level test and applies it to the child. "pass": the result is kept, then the child moves up atomically; after
  * the last level, a notice for the team. "fail": the result is kept with the practice of its missed topics, then the
- * level's bank state is failed. "unknown": the result is kept with its time and a notice, and nothing else changes. The
- * same pass or fail again is "existing", and re-applies its bank-state write in case an earlier call was cut short.
- * Refused when the level is not open for the child, when its start sheet is not in the snapshot, or when `nextLevel` is
- * the same level.
+ * level's bank state is atomically marked failed if not already passed. "unknown": the result is kept with its time and a
+ * notice, and nothing else changes. The same pass or fail again is "existing", and re-applies its guarded bank-state write
+ * in case an earlier call was cut short. Refused when the level is not open for the child, when its start sheet is not in
+ * the snapshot, or when `nextLevel` is the same level.
  */
 export async function recordLevelTest(deps: Deps, input: RecordLevelTestInput): Promise<RecordLevelTestOutcome> {
   const levelId = input.snapshot.level.id;
@@ -120,9 +112,10 @@ export async function recordLevelTest(deps: Deps, input: RecordLevelTestInput): 
     return { status: "refused", reason: `The next level cannot be the same level ${JSON.stringify(levelId)}.` };
   }
   const kept = await deps.tests.result(input.childId, levelId, input.attempt);
-  if (kept?.outcome === "pass") await moveUp(deps, input.childId, levelId, input.nextLevel);
-  else if (kept?.outcome === "fail") await markFailed(deps, input.childId, levelId);
-  if (kept && kept.outcome !== "unknown") return answer("existing", kept);
+  if (kept?.outcome === "pass" || kept?.outcome === "fail") {
+    await applyOutcome(deps, input.childId, levelId, kept.outcome, input.nextLevel);
+    return answer("existing", kept);
+  }
   const state = await deps.books.childState(input.childId, levelId);
   if (!state) return { status: "refused", reason: `The child has no bank state in the level ${JSON.stringify(levelId)}.` };
   if (state.levelTestState === "passed") return { status: "refused", reason: `The level ${JSON.stringify(levelId)} is not open for the child: its level test is passed.` };
@@ -163,12 +156,10 @@ export async function recordLevelTest(deps: Deps, input: RecordLevelTestInput): 
   if (await deps.tests.saveResult(record) === "existing") {
     const again = await deps.tests.result(input.childId, levelId, input.attempt);
     if (again) {
-      if (again.outcome === "pass") await moveUp(deps, input.childId, levelId, input.nextLevel);
-      else if (again.outcome === "fail") await markFailed(deps, input.childId, levelId);
+      if (again.outcome === "pass" || again.outcome === "fail") await applyOutcome(deps, input.childId, levelId, again.outcome, input.nextLevel);
       return answer("existing", again);
     }
   }
-  if (mark.outcome === "pass") await moveUp(deps, input.childId, levelId, input.nextLevel);
-  else if (mark.outcome === "fail") await markFailed(deps, input.childId, levelId);
+  if (mark.outcome === "pass" || mark.outcome === "fail") await applyOutcome(deps, input.childId, levelId, mark.outcome, input.nextLevel);
   return answer("recorded", record);
 }

@@ -13696,6 +13696,16 @@ export type Database = {
         }
         Returns: string
       }
+      apply_level_test_bank_state: {
+        Args: {
+          p_child: string
+          p_level: string
+          p_next_level?: string
+          p_next_start_sheet?: string
+          p_outcome: string
+        }
+        Returns: Json
+      }
       mark_sheet_results_revision: {
         Args: { p_child: string; p_marks_version: number }
         Returns: Json

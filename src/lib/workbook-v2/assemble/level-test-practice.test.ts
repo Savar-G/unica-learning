@@ -169,7 +169,34 @@ describe("the practice after a failed level test (UNI-255, D-392)", () => {
       childId: "child-1", snapshot: RAW, position: child.where, issued: child.issued, struggleSheetIds: [], levelConfig: config,
       mark: failed({}), practice: { bookId: "book-13", qrTokens: [] },
     });
-    expect(plan).toEqual({ ok: true, entries: [], practice: null, teamNotices: [expect.stringMatching(/missed no topic/)] });
+    expect(plan).toEqual({ ok: true, entries: [], books: [], practice: null, teamNotices: [expect.stringMatching(/missed no topic/)] });
     expect(levelTestRetestDue(child.where, practiceProgress([], child.issued, child.results))).toBe(true);
+  });
+
+  it("splits practice plans over MAX_SHEETS (e.g. 20 missed topics x 3 sheets = 60) into balanced whole books while keeping all entries", async () => {
+    const child = studied(12, []);
+    const allTwenty: Record<number, boolean> = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, true]));
+    const threePerTopic = { ...config, testPracticeSheetsPerTopic: 3 };
+    // Refuses when caller supplies only 1 book for a 60-sheet plan.
+    expect(planLevelTestPractice({
+      childId: "child-1", snapshot: RAW, position: child.where, issued: child.issued, struggleSheetIds: [], levelConfig: threePerTopic,
+      mark: failed(allTwenty), practice: { bookId: "book-13", qrTokens: tokens(120, "p") },
+    })).toEqual({ ok: false, problems: [expect.stringMatching(/60 sheets and needs 2 books \(60, 60 pages\)/)] });
+
+    const plan = planLevelTestPractice({
+      childId: "child-1", snapshot: RAW, position: child.where, issued: child.issued, struggleSheetIds: [], levelConfig: threePerTopic,
+      mark: failed(allTwenty),
+      practice: [
+        { bookId: "book-13", qrTokens: tokens(60, "p1") },
+        { bookId: "book-14", qrTokens: tokens(60, "p2") },
+      ],
+    });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    expect(plan.entries).toHaveLength(60);
+    expect(plan.books).toHaveLength(2);
+    expect(plan.books.map((b) => b.sheets.length)).toEqual([30, 30]);
+    expect(plan.books.flatMap((b) => b.sheets.map((s) => s.sheetId))).toEqual(plan.entries.map((e) => e.sheetId));
+    const [b1, b2] = await Promise.all([built(plan.books[0]), built(plan.books[1])]);
+    expect([b1.pages.length, b2.pages.length]).toEqual([60, 60]);
   });
 });

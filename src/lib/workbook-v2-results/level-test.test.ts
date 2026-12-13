@@ -159,4 +159,22 @@ describe.each(adapters)("the result of a level test on the %s store", (_name, ma
     expect(raced).toMatchObject({ status: "existing", outcome: "pass" });
     expect(await c.store.childState(c.family.childId, "level-2")).toEqual({ ...c.state, levelTestState: "passed" });
   });
+
+  it("never lets a retry of an older failure overwrite a newer pass, or overwrites an existing next-level row", async () => {
+    const c = await child(make);
+    // Attempt 1 fails, attempt 2 passes (opening level-3), then attempt 1 is retried.
+    expect(await recordLevelTest(c.deps, c.input({ attempt: 1, levelConfig: LEVELS_1_TO_6, marks: marks({ ...thirteenWrong, 20: 2 }) }))).toMatchObject({ status: "recorded", outcome: "fail" });
+    expect(await recordLevelTest(c.deps, c.input({ attempt: 2 }))).toMatchObject({ status: "recorded", outcome: "pass" });
+    // Customize level-3 state to verify a later pass retry never overwrites an already-present next-level row.
+    await c.store.saveChildState({ childId: c.family.childId, levelId: "level-3", startSheetId: "next-topic-1-sheet-1", levelTestState: "due", pagesRequest: "fewer" });
+
+    expect(await recordLevelTest(c.deps, c.input({ attempt: 1, levelConfig: LEVELS_1_TO_6, marks: marks({ ...thirteenWrong, 20: 2 }) }))).toMatchObject({ status: "existing", outcome: "fail" });
+    expect(await c.store.childState(c.family.childId, "level-2")).toEqual({ ...c.state, levelTestState: "passed" });
+    expect(await c.store.applyLevelTestState({ childId: c.family.childId, levelId: "level-2", outcome: "fail" })).toBe("already-passed");
+
+    expect(await recordLevelTest(c.deps, c.input({ attempt: 2 }))).toMatchObject({ status: "existing", outcome: "pass" });
+    expect(await c.store.childState(c.family.childId, "level-3")).toEqual({
+      childId: c.family.childId, levelId: "level-3", startSheetId: "next-topic-1-sheet-1", levelTestState: "due", pagesRequest: "fewer",
+    });
+  });
 });
