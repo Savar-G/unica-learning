@@ -97,6 +97,8 @@ const stacks = (id: string, digits: number, rows = STACK_ROWS): PageTemplate<Col
 
 export const columns2x4 = stacks("columns-2x4", 3);
 const columns2x4Wide = stacks("columns-2x4-wide", 5);
+// Keep the first and last answer lines of the four-row worksheet.
+const columnsWide2x3 = stacks("columns-2x3-wide", 5, { top: STACK_ROWS.top, pitch: STACK_ROWS.pitch * 1.5, rows: 3 });
 
 // The templates of tokens. A row is as high as the smallest answer area with its reach, so ten rows are the most that
 // stand between the instruction and the QR code. The questions run down a column, then down the next one.
@@ -502,6 +504,7 @@ const BASE: readonly PageTemplate[] = [
   divisionReview(), fieldsTemplate("places-2x2", 2), fieldsTemplate("places-2x3", 3),
   figuresTemplate("figures-1x4", 4),
   storiesTemplate("stories-1x3"), storiesTemplate(FRACTION_STORY_TEMPLATE), storiesTemplate(BOOK_STORY_TEMPLATE), storiesTemplate(BOOK_FRACTION_STORY_TEMPLATE),
+  columnsWide2x3,
 ];
 const baseTemplate = (id: string): PageTemplate => {
   const found = BASE.find((t) => t.id === id);
