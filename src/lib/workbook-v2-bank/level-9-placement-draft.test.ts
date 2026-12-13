@@ -7,7 +7,8 @@ import { checkedRow, readTestRows } from "@/lib/workbook-v2/bank/test-rows";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { checkDraft } from "./draft";
 import { ladderProblems } from "./ladder";
-import { testReport } from "./test-topics";
+import { ladderLevelOf } from "./ladder-level";
+import { testReport, withTestedFlags } from "./test-topics";
 
 describe("Level 9 placement draft", () => {
   it("passes native draft admission and keeps all 20 topics in a placement-only ladder", () => {
@@ -73,6 +74,35 @@ describe("Level 9 placement draft", () => {
       return slope;
     });
     expect(new Set(slopes)).toEqual(new Set([-2, -1, 1, 2]));
+  });
+
+  it("asks for the crossing coordinates in 9-14 and preserves every item ID and answer key", () => {
+    const result = ladderLevelOf(withTestedFlags(draft, testReport(draft)), draft.level.id, "9");
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const { level, answers } = result.read;
+    const topic = level.groups.flatMap(group => group.topics).find(one => one.id === "9-14");
+    const questions = topic?.questions.map(({ id, prompt }) => [id, prompt, answers[id]?.form, answers[id]?.boxes]);
+    const originalItems = [
+      ["meet-opposite-1", "y=2x+3", "y=-x-3", ["-2", "-1"]],
+      ["meet-opposite-2", "y=2x+4", "y=-x-2", ["-2", "0"]],
+      ["meet-opposite-3", "y=2x+1", "y=-x-2", ["-1", "-1"]],
+      ["meet-opposite-4", "y=2x+2", "y=-x-1", ["-1", "0"]],
+      ["meet-opposite-5", "y=2x-1", "y=-x-1", ["0", "-1"]],
+      ["meet-opposite-6", "y=2x", "y=-x", ["0", "0"]],
+      ["meet-opposite-7", "y=2x-3", "y=-x", ["1", "-1"]],
+      ["meet-opposite-8", "y=2x-2", "y=-x+1", ["1", "0"]],
+      ["meet-opposite-9", "y=2x-5", "y=-x+1", ["2", "-1"]],
+      ["meet-opposite-10", "y=2x-4", "y=-x+2", ["2", "0"]],
+      ["meet-halves-1", "y=x/2+1", "y=-x/2-1", ["-2", "0"]],
+      ["meet-halves-2", "y=x/2+2", "y=-x/2", ["-2", "1"]],
+      ["meet-halves-3", "y=x/2", "y=-x/2", ["0", "0"]],
+      ["meet-halves-4", "y=x/2+1", "y=-x/2+1", ["0", "1"]],
+      ["meet-halves-5", "y=x/2-1", "y=-x/2+1", ["2", "0"]],
+      ["meet-halves-6", "y=x/2", "y=-x/2+2", ["2", "1"]],
+    ] as const;
+    expect(questions).toEqual(originalItems.map(([id, first, second, boxes]) => [
+      `9-14/${id}`, `Find the x and y coordinates of the point where the lines ${first} and ${second} cross.`, "solution_pair", boxes,
+    ]));
   });
 
   it.each(draft.topics.filter((topic) => topic.test !== undefined))(

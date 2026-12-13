@@ -8,6 +8,7 @@ const styles = {
   "linear-inequality": { shape: "inequality.linear", form: "number" },
   "line-through-points": { shape: "line.x-intercept", form: "solution_pair" },
   "line-through-points-varied-slopes": { shape: "line.x-intercept", form: "solution_pair" },
+  "line-intersection-coordinates": { shape: "line.intersections", form: "solution_pair" },
   "parabola-intersection": { shape: "parabola.coefficient", form: "number" },
   "right-triangle-hypotenuse": { shape: "function.value", form: "number" },
   "simplify": { shape: "poly.divide-monomial", form: "collected_polynomial" },
@@ -88,6 +89,10 @@ export function placementPrompt(style: PromptStyle, rows: readonly string[], pro
         ? (x2 - x1 === 2 ? 2 : 1) * (y2 % 2 === 0 ? -1 : 1)
         : 1;
       return `Find the x-intercept of the line through (${x1}, ${y1 * scale}) and (${x2}, ${y2 * scale}).`;
+    }
+    case "line-intersection-coordinates": {
+      const match = /^(y=\S+), (y=\S+); meet at$/.exec(expression ?? "");
+      return match ? `Find the x and y coordinates of the point where the lines ${match[1]} and ${match[2]} cross.` : null;
     }
     case "parabola-intersection": {
       const match = /^\((\d+),\d+\) on y=ax\^2, y=([23]?x\+\d+)\. a$/.exec(expression ?? "");

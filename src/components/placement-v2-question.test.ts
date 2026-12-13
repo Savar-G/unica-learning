@@ -80,7 +80,9 @@ describe("placement question notation", () => {
   });
 
   it.each([
-    ["y=2x+2, y=-x-1; meet at=□", ["y = 2x + 2", "y = −x − 1;"]],
+    ["Find the x and y coordinates of the point where the lines y=2x+2 and y=-x-1 cross.", [
+      "Find the x and y coordinates", "y = 2x + 2", "y = −x − 1", "cross.", "<legend>Enter x and y</legend>",
+    ]],
     ["2×3<8>5", ["2 × 3 &lt; 8 &gt; 5"]],
     ["Vertex of y=x^2/2-x+3/2=□", [
       'aria-label="x squared over 2"', 'aria-label="3 over 2"',
