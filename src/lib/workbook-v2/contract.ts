@@ -9,7 +9,7 @@ export type { Notation } from "./notation";
 export { pagePixels, type Rect } from "./page-geometry";
 
 /** Changes when the same input can give other bytes. A book records it, so a replay can tell which part differs. */
-export const ENGINE_VERSION = "2.0.0-s32";
+export const ENGINE_VERSION = "2.0.0-s33";
 
 export type Side = "front" | "back";
 

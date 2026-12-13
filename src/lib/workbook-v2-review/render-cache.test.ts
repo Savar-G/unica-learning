@@ -36,6 +36,24 @@ describe("drawReview", () => {
     expect(second.ms.render).toBe(0);
   });
 
+  it("shows staff the printed exponent in a worked example", async () => {
+    const planned = planBook(exampleSheetInput());
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const [page] = planned.pages;
+    const panel = page.regions.find(region => region.role === "example");
+    if (!panel) throw new Error("Expected a worked example");
+    panel.ink.push({ kind: "text", rect: panel.rect, role: "example-maths", align: "left", text: "x^2" });
+    const seeds: SeedPlan[] = [{ seed: 1, ok: true, inputHash: planned.inputHash, pages: planned.pages, notices: [] }];
+
+    const review = await drawReview({ sheetId: page.sheetId, seeds, renderKey: renderKey(seeds) }, world.cache, world.renderer, world.now);
+    expect(review.problem).toBeNull();
+    const drawn = world.drawn.drawn.images[0][0].regions.find(region => region.id === panel.id);
+    expect(drawn?.ink.at(-1)).toMatchObject({
+      kind: "math",
+      notation: { kind: "power", base: { kind: "var", name: "x" }, exponent: { kind: "num", text: "2" } },
+    });
+  });
+
   it("draws again only the sheet whose revision changed", async () => {
     await drawReview(await planOf(SYNTH_SHEETS.columns), world.cache, world.renderer, world.now);
     await drawReview(await planOf(SYNTH_SHEETS.bars), world.cache, world.renderer, world.now);
