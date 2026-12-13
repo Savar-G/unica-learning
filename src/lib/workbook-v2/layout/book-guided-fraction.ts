@@ -3,6 +3,7 @@ import type { AnswerArea, ItemPlace } from "./template-types";
 import { FRACTION_GAP, fractionAtomWidth, fractionAtoms, fractionDenominator, fractionReach, resultReach, monoText, monoWidth, paintFractionAtom } from "./stacked-fraction-line";
 
 import { FRACTION_BOX, NUMERATOR_BOX } from "./stacked-fraction-geometry";
+import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
 
 const { reach } = PRINT_RULES;
 const right = ({ x, w }: Rect) => x + w;
@@ -33,13 +34,19 @@ export function bookGuidedPlace(place: ItemPlace, face: EquationFace, answer: An
   const needed = (widths.reduce((sum, w) => sum + w + FRACTION_GAP, 0) - FRACTION_GAP);
   const finish = right(slot) - reach.right;
   const folds = left + needed > finish && splitAt < terms.length;
+  const finalLine = folds ? splitAt : 0;
+  const equals = terms.at(-2);
+  const finalEquals = final && equals?.kind === "text" && equals.text === "=" && finalLine <= terms.length - 2
+    ? terms.length - 2 : undefined;
+  const naturalAnswer = left + widths.slice(finalLine, -1).reduce((sum, width) => sum + width + FRACTION_GAP, 0);
+  const alignedLeft = finalEquals !== undefined && finalColumn ? left + finalColumn.left - naturalAnswer : left;
   const axis = axisHint ?? slot.y + (slot.h - (folds ? 31 : 0)) / 2 + (hasGuide ? 2 : 0);
   const numberInk = monoText(labelText, slot.x, axis + 4);
   const ink: Ink[] = [];
   const areas: (AnswerArea & { part: string })[] = [];
-  let x = left;
+  let x = folds ? left : alignedLeft;
   for (const [i, term] of terms.entries()) {
-    if (folds && i === splitAt) x = left;
+    if (folds && i === splitAt) x = alignedLeft;
     const y = axis + (folds && i >= splitAt ? 31 : 0);
     const w = widths[i];
     if (term.kind === "blank") {
@@ -53,7 +60,8 @@ export function bookGuidedPlace(place: ItemPlace, face: EquationFace, answer: An
         reach: rect(x - clear.left, area.y - clear.top, area.w + clear.left + clear.right, area.h + clear.top + clear.bottom) });
       if (term.denominator) ink.push(fractionDenominator(term.denominator, area));
     } else {
-      ink.push(...paintFractionAtom(term, x, y, i >= splitAt));
+      const opticalOffset = i === finalEquals ? FRACTION_GAP - WORKSHEET_EQUALS_BOX_GAP : 0;
+      ink.push(...paintFractionAtom(term, x + opticalOffset, y, i >= splitAt));
     }
     x += w + FRACTION_GAP;
   }

@@ -59,6 +59,7 @@ export interface BankOptions { shapes?: ShapeLibrary; templates?: TemplateLibrar
 interface Planned { pages: PageModel[]; items: BookItem[] }
 /** Pages that are drawn and checked together, for one row. */
 interface Group extends Planned { owner: string }
+interface CoveragePage { page: PageModel; owner: string; label: string; seed: number }
 /** A question that is drawn alone on a small page. */
 interface Alone { owner: string; page: PageModel; slot: Region; number: number; side: Side }
 /** A text, and where each row prints it first. */
@@ -96,6 +97,7 @@ class BankCheck {
   readonly coverageFindings = new Map<string, string>();
   readonly checked: BankReport["checked"];
   private readonly groups: Group[] = [];
+  private readonly coverageToFit: CoveragePage[] = [];
   private readonly alone: Alone[] = [];
   private readonly aloneKeys = new Set<string>();
   private readonly texts = new Map<string, Measured>();
@@ -147,6 +149,13 @@ class BankCheck {
     else if (!known.owners.has(owner)) known.owners.set(owner, { name, side });
   }
 
+  private recordCoverage(owner: string, label: string, seed: number, problems: readonly string[]): void {
+    for (const problem of problems) {
+      const key = `${owner}: ${problem}`;
+      if (!this.coverageFindings.has(key)) this.coverageFindings.set(key, `${owner}${label}, seed ${seed}: ${problem}.`);
+    }
+  }
+
   /**
    * The sheet for each seed. `label` names the region and the theme of a sheet of word problems. Flow text is not measured
    * here: only word problems print it, and `storyRow` measures every text that their numbers can make.
@@ -166,10 +175,9 @@ class BankCheck {
       for (const page of pages) {
         const whole = rowPlace(sheet, page.side, sheet[page.side].rows);
         const owner = `${whole}, template "${page.template}"`;
-        for (const problem of pageCoverageProblems(page)) {
-          const key = `${owner}: ${problem}`;
-          if (!this.coverageFindings.has(key)) this.coverageFindings.set(key, `${owner}${label}, seed ${seed}: ${problem}.`);
-        }
+        const coverage = pageCoverageProblems(page);
+        if (page.rowFit === "balanced" && coverage.length > 0) this.coverageToFit.push({ page, owner, label, seed });
+        else this.recordCoverage(owner, label, seed, coverage);
         if (coverageOnly) continue;
         // The full page drawing fits and checks these titles; an isolated one-line estimate could reject a valid split.
         const measured = measuredDayHeading(page);
@@ -463,6 +471,16 @@ class BankCheck {
     if (last || this.alone.length >= BATCH) {
       this.checked.alone += this.alone.length;
       await this.drawAlones(this.alone.splice(0));
+    }
+    if (last || this.coverageToFit.length >= BATCH) {
+      await this.drawBatches(this.coverageToFit.splice(0), () => 1, async (batch) => {
+        const fitted = await drawing(() => fitDrawnWorkbookPages(this.renderer, batch.map(({ page }) => page)));
+        if (!fitted.ok) return fitted.problems;
+        for (const [i, { owner, label, seed }] of batch.entries()) {
+          this.recordCoverage(owner, label, seed, pageCoverageProblems(fitted.value[i]));
+        }
+        return [];
+      }, ({ owner, label, seed }, problems) => this.tell(`${owner}${label}, seed ${seed}`, problems), ({ owner }) => [owner]);
     }
     if (!last) return;
     this.checked.texts = this.texts.size;
