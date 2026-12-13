@@ -6,16 +6,15 @@ import { isSame, valueOf } from "../shapes/fraction-read";
 import { levelFiveDenominatorCap, levelFiveDenominatorFloor } from "./level-five-denominators";
 
 export const WORKBOOK_CONTENT_RULES = "source-content-v1" as const;
-const IDENTITY_RULES = "no-identities-v1" as const;
-export type WorkbookContentRules = typeof WORKBOOK_CONTENT_RULES | typeof IDENTITY_RULES;
-
-const sourceProfiles = new Map<string, WorkbookContentRules>([["5", WORKBOOK_CONTENT_RULES]]);
+export type WorkbookContentRules = typeof WORKBOOK_CONTENT_RULES;
 
 export const contentRulesFor = (name: unknown): WorkbookContentRules | undefined =>
-  typeof name === "string" ? sourceProfiles.get(name) ?? IDENTITY_RULES : undefined;
+  typeof name === "string" ? WORKBOOK_CONTENT_RULES : undefined;
 
 const operand = /^(?:(\d+) )?(\d+)\/(\d+)$|^(\d+)$/;
 const skillTopics = new Set(["5-4", "5-7", "5-8", "5-9", "5-11", "5-16"]);
+const reductionShapes = new Set(["frac.reduce", "frac.reduce-once"]);
+const approvedStorySources = new Set(["5-2", "5-3"]);
 const printedFractions: Record<string, string> = { "½": "1/2", "¼": "1/4", "¾": "3/4" };
 const loneNumber = /^\s*(?:[+−-]?\d+(?:\.\d+)?(?: \d+\/\d+)?|[+−-]?\d+\/\d+)\s*=\s*□\s*$/;
 const conversionTasks: Record<string, RegExp> = {
@@ -145,8 +144,27 @@ function skillProblem(topic: string, expression: string): string | null {
   }
 }
 
+/** Use the printed operands so n/n and a non-reduced whole-number factor are caught regardless of shape. */
+function unreducedFactor(expression: string): boolean {
+  const factors = /(?:^|[ (])(?:[−-]?\d+ )?(\d+)\/(\d+)\s*×|×\s*\(?\s*(?:[−-]?\d+ )?(\d+)\/(\d+)/g;
+  return [...expression.matchAll(factors)].some(([, a, b, c, d]) => {
+    const top = Number(a ?? c), bottom = Number(b ?? d);
+    return bottom === 1 || gcd(top, bottom) > 1;
+  });
+}
+
+function hasUnreducedSource(face: Face, expression: string): boolean {
+  const rewrites = rewriteParts(face);
+  if (rewrites.length) return rewrites.some(({ numerator, denominator }) => gcd(numerator, denominator) > 1);
+  const text = face.kind === "story"
+    ? face.tokens.filter(token => token.kind === "math").map(tokenText).join(" ")
+    : expression;
+  return [...text.matchAll(/(\d+)[/⁄](\d+)/g)].some(([, top, bottom]) => gcd(Number(top), Number(bottom)) > 1);
+}
+
 function trivial(expression: string, division: boolean): string | null {
   if (/(?:^|[(−-])0(?:\.0+)?\s*\+|\+\s*0(?:\.0+)?(?=\s*(?:[)×÷+−-]|$))/.test(expression)) return "+ 0";
+  if (/×\s*1(?:\.0+)?(?=\s*(?:[)×÷+−-]|$))|(?:^|[(+−-])\s*1(?:\.0+)?\s*×/.test(expression)) return "× 1";
   let result: string | null = null;
   valueOf(expression, false, (left, sign, right) => {
     if (sign === "×" && (left.top === left.bottom || right.top === right.bottom)) result = "× 1";
@@ -163,24 +181,28 @@ export function identityExerciseProblem(face: Face, division = true): string | n
 }
 
 export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape: string, face: Face): string | null {
-  const identity = identityExerciseProblem(face);
+  const identity = identityExerciseProblem(face, sheet.topic.code.startsWith("5-"));
   if (identity) return identity;
-  const rewrites = rewriteParts(face);
-  // Related-denominator guided rows have the same single-rewrite pattern as the approved source.
-  const approvedPattern = sheet.topic.code === "5-4" && side.template?.id === "book-guided-fractions"
-    && rewrites.length === 1 && [4, 6].includes(rewrites[0].denominator);
-  if (!approvedPattern && rewrites.some(({ numerator, denominator }) => gcd(numerator, denominator) > 1)) {
-    return "starts a rewrite with a fraction that is not in simplest form";
-  }
   const text = equation(face);
+  const expression = text?.split("=", 1)[0].trim() ?? "";
+  if (unreducedFactor(expression)) return "uses a multiplier that is not in simplest form";
+  const rewrites = rewriteParts(face);
+  // These Level 5 story and guided forms are preserved where the approved source uses the same pattern.
+  const approvedRewrite = sheet.topic.code === "5-4" && side.template?.id === "book-guided-fractions"
+    && rewrites.length === 1 && [4, 6].includes(rewrites[0].denominator);
+  const approvedStory = face.kind === "story" && approvedStorySources.has(sheet.topic.code);
+  if (!approvedRewrite && !approvedStory && !reductionShapes.has(shape) && hasUnreducedSource(face, expression)) {
+    return rewrites.length ? "starts a rewrite with a fraction that is not in simplest form" : "starts with a fraction that is not in simplest form";
+  }
   if (text) {
-    const expression = text.split("=")[0].trim();
     if (shape !== "frac.rewrite") {
       const skill = skillProblem(sheet.topic.code, expression);
       if (skill) return skill;
     }
-    if (loneNumber.test(text) && !conversionTasks[shape]?.test(side.instruction)) return "needs an instruction naming the task";
-    if (/\brewrite both fractions\b/i.test(side.instruction) && shape !== "frac.rewrite" &&
+    if (loneNumber.test(text) && sheet.topic.code.startsWith("5-") && !conversionTasks[shape]?.test(side.instruction)) {
+      return "needs an instruction naming the task";
+    }
+    if (/\\brewrite both fractions\\b/i.test(side.instruction) && shape !== "frac.rewrite" &&
         (face.kind !== "equation" || face.tokens.filter(t => "blank" in t).length < 3)) {
       return "asks for two rewrites without both numerator boxes and a sum box";
     }

@@ -211,10 +211,12 @@ function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> 
   return { front: rowsOf("front"), back: rowsOf("back") };
 }
 
+const isRewrite = (row: SnapshotRow) => row.shape.id === "frac.rewrite" || row.shape.id === "frac.rewrite-three";
+
 const usesTable = (row: SnapshotRow): boolean => Boolean(row.shape.list) || isOrdered(row);
 
 function chooseTableQuestions(rows: Record<Side, SideRow[]>, history: SheetHistory | null, attempt: number, take?: (shape: Shape, question: unknown) => void, separateRewrites = false): void {
-  const inTable = (one: SideRow) => usesTable(one.row) && (!separateRewrites || one.row.shape.id !== "frac.rewrite");
+  const inTable = (one: SideRow) => usesTable(one.row) && (!separateRewrites || !isRewrite(one.row));
   const all = SIDES.flatMap((side) => rows[side]);
   const listed = [...new Map(all.filter(inTable).map(({ row }) => [row.shape.id, row.shape])).values()];
   for (const shape of listed) {
@@ -247,10 +249,10 @@ function chooseRewrites(sheet: SnapshotSheet, side: Side, rows: SideRow[], take:
   const linked = sheet[side].template.id === MIXED_REWRITE_TEMPLATE
     ? rows.filter(one => one.row.shape.id === "lcm.pair").flatMap(({ row, items }) => items.map(item => lcmPairKey(row.shape.face(item.question))))
     : [];
-  for (const { row, asked, items } of rows.filter(one => one.row.shape.id === "frac.rewrite")) {
+  for (const { row, asked, items } of rows.filter(one => isRewrite(one.row))) {
     const candidates = row.shape.list!(row.limits);
     for (let index = 0; index < row.items; index++) {
-      const required = linked.shift();
+      const required = row.shape.id === "frac.rewrite" ? linked.shift() : undefined;
       const choices = candidates.filter(question => asked.allows?.(question) &&
         (required === undefined || required === rewritePairKey(row.shape.face(question))));
       if (choices.length === 0) throw new Error(`row "${row.id}" has no distinct ${required ? "rewrite for LCM " + required : "rewrite"}`);
@@ -273,7 +275,8 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
     asked.allows = question => {
       const face = shape.face(question);
       if (!bookKeys) return !identityExerciseProblem(face, false);
-      return keys(shape, question).every(key => !local.has(key) && !bookKeys.has(key)) && !exerciseProblem(sheet, sheet[side], shape.id, face);
+      const prompts = keys(shape, question);
+      return new Set(prompts).size === prompts.length && prompts.every(key => !local.has(key) && !bookKeys.has(key)) && !exerciseProblem(sheet, sheet[side], shape.id, face);
     };
     // Only the table selector needs a common identity. Keep the authored row and membership checks intact.
     if (bookKeys && usesTable(row)) asked.shape = { ...shape, identity: question => printedExerciseKey(shape.face(question), shape.id, question) };

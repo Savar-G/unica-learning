@@ -118,6 +118,18 @@ describe("workbook content rules", () => {
     expect(contentProblems(source, [samePageA], taken)).toEqual([]);
   });
 
+  it("checks each printed source and refuses disguised whole-number factors on later levels", () => {
+    const source = sheet("7-2", 21);
+    const problem = (expression: string, shape = "frac.expression") =>
+      exerciseProblem(source, source.front, shape, item(expression, 1, shape).face);
+    expect(problem("(1/5 + 1/6) × 3/3")).toContain("× 1");
+    expect(problem("(1/5 + 1/6) × 9/3")).toContain("multiplier that is not in simplest form");
+    expect(problem("1/6 + 4/6")).toContain("fraction that is not in simplest form");
+    expect(problem("x × 1")).toContain("× 1");
+    expect(problem("(1/5 + 1/6) × 5/3")).toBeNull();
+    expect(problem("4/6", "frac.reduce")).toBeNull();
+  });
+
   it("keeps authored Solutions available exclusively to the worked example", () => {
     const source = sheet("5-5", 81);
     source.front.authoredExample = { equation: "LCM(6, 8) = 24", explanation: "Count multiples." };
