@@ -21,7 +21,7 @@ interface ReportCardInput {
   questions: ReadonlyMap<string, ReportQuestion[]>;
   startPlanHref: string | null;
   callHref: string;
-  /** A verified Level 8 Clear whose Start Plan joins the workbook waitlist: the card reads like any other report. */
+  /** A verified top-level Clear whose Start Plan joins the workbook waitlist: the card reads like any other report. */
   clearWaitlist?: boolean;
   onMissingTopic?: () => void;
 }
@@ -102,7 +102,7 @@ export function reportCardView(input: ReportCardInput) {
   });
   const goal = path.goal;
   const enrolment = planning?.enrolment;
-  // A Level 8 Clear aims at the next grade, the way every other report shows its goal (decision 2026-12-12).
+  // A Clear with the waitlist aims at the next grade, the way every other report shows its goal (decision 2026-12-12).
   const clearWaitlist = clear && input.clearWaitlist === true && measured !== undefined;
   const starting = clear ? clearWaitlist : enrolment === "none";
   const enrolled = enrolment === "existing" || enrolment === "v2-book";
