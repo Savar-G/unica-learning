@@ -44,7 +44,8 @@ export function bookEquationRails(places: readonly ItemPlace[], items: readonly 
       const edge = area.answer.x + area.answer.w - width;
       rails.set(place.slot.x, Math.min(edge, rails.get(place.slot.x) ?? edge));
     } else {
-      const edge = lineStart(place, item) + promptWidth(place, words) + WORKSHEET_MATH_GAP;
+      const gap = place.leftAnchored ? worksheetAnswerGap(words[words.length - 1]) : WORKSHEET_MATH_GAP;
+      const edge = lineStart(place, item) + promptWidth(place, words) + gap;
       rails.set(place.slot.x, Math.max(edge, rails.get(place.slot.x) ?? edge));
     }
   }
@@ -90,7 +91,7 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   const number = `(${item.number})`;
   const label = worksheetMathText(number, place.slot.x, axis + 4, textWidth(place, number));
   const width = promptWidth(place, words);
-  const start = place.fixedMathCells ? lineStart(place, item) : x - worksheetAnswerGap(words[words.length - 1]) - width;
+  const start = place.fixedMathCells || place.leftAnchored ? lineStart(place, item) : x - worksheetAnswerGap(words[words.length - 1]) - width;
   if (start < lineStart(place, item) - 0.01 || start + width > x + 0.01) {
     return working ? foldedWorkingLine(place, item, words, answer, part.name) : null;
   }
@@ -102,6 +103,8 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   });
   const y = Math.min(...ink.map(mark => mark.rect.y));
   const end = Math.max(...ink.map(mark => mark.rect.y + mark.rect.h));
-  const question: Rect = { x: start, y, w: place.fixedMathCells ? x - WORKSHEET_MATH_GAP - start : width, h: end - y };
+  const questionWidth = place.fixedMathCells ? x - WORKSHEET_MATH_GAP - start
+    : place.leftAnchored ? x - worksheetAnswerGap(words[words.length - 1]) - start : width;
+  const question: Rect = { x: start, y, w: questionWidth, h: end - y };
   return { label, ink, question, area: { answer, reach }, name: part.name, work: place.work };
 }

@@ -387,7 +387,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   if (compactEquation) {
-    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell);
+    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell, page.leftAnchored);
     return;
   }
   if (page.template === WORKED_STORY_PAIRS && item.face.kind === "fields" && slot && label) {

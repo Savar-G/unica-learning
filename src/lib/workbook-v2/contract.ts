@@ -171,7 +171,7 @@ export interface PageModel {
   sheetId: string;
   attempt: number;
   side: Side;
-  /** The running page number in the level. */
+  /** The printed page number, from the level in legacy books or from the cover. */
   page: number;
   levelName: string;
   topicCode: string;
@@ -179,6 +179,7 @@ export interface PageModel {
   instruction: string;
   template: string;
   rowFit?: "balanced";
+  leftAnchored?: true;
   /** The first row’s measured top below a worked example, saved before moving rows. */
   measuredExampleRowTop?: number;
   size: { w: number; h: number };

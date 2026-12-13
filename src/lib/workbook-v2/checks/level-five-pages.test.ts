@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contentLeft, PAPER, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { BOOK_FRACTION_STORY_TEMPLATE } from "../layout/story-place";
 import { LEVEL_FIVE_FRACTION_EXAMPLE } from "../layout/guided-fraction";
 import { PRINTED_ROLES } from "../type-roles";
 import { levelFivePageProblems } from "./level-five-pages";
@@ -16,7 +17,7 @@ function text(value: string, x: number, w: number, role: Extract<Ink, { kind: "t
 
 function sample(): PageModel {
   const rows = ["one", "two"].flatMap(item => [
-    region("label", left, item), region("answer", left + 77.18, item, [], 62),
+    region("label", left, item, [text("(1)", left, 36)]), region("answer", left + 77.18, item, [], 62),
     region("question", left + 40, item, [text("2", left + 40, 10), text("=", left + 54, 20)]),
   ]);
   return {
@@ -41,6 +42,35 @@ describe("Level 5 print gate", () => {
       expect.stringContaining("one left-aligned column"), expect.stringContaining("final answers must use one column"),
       expect.stringContaining("expression is too far"), expect.stringContaining("equals sign is too far"),
     ]));
+  });
+
+  it("fails the expression anchor check when a prompt is inset from its label", () => {
+    const page = sample();
+    page.leftAnchored = true;
+    expect(levelFivePageProblems([page])).toEqual([]);
+    page.regions.find(region => region.role === "question")!.ink[0].rect.x += 10;
+    expect(levelFivePageProblems([page])).toContain("Page 3: each expression must start four points after its question number.");
+  });
+
+  it("fails the guided-page offset check when a plain row floats right", () => {
+    const page = sample();
+    page.leftAnchored = true;
+    page.regions.push(region("answer", left + 58, "one", [], 34));
+    expect(levelFivePageProblems([page])).toEqual([]);
+    page.regions.find(region => region.role === "question" && region.item === "two")!.ink[0].rect.x += 40;
+    expect(levelFivePageProblems([page])).toContain("Page 3: guided and plain rows on the same page must start from their labels without an inset.");
+  });
+
+  it("fails the story bottom line check when the final answer box ends too high", () => {
+    const page = sample();
+    page.leftAnchored = true;
+    page.template = BOOK_FRACTION_STORY_TEMPLATE;
+    const answer = region("answer", left, "one", [], 42);
+    answer.rect.y = 699.14 - answer.rect.h;
+    page.regions = [...page.regions.filter(region => region.role === "example"), answer];
+    expect(levelFivePageProblems([page], [])).toEqual([]);
+    answer.rect.y -= 12;
+    expect(levelFivePageProblems([page], [])).toContain("Page 3: the last story answer must meet the 699.14-point bottom line.");
   });
 
   it("rejects a bank page number, an unfitted grid and an empty Solution panel", () => {

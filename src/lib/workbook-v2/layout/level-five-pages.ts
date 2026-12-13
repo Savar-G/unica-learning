@@ -1,10 +1,11 @@
 import type { AuthoredExample } from "../bank/authored-example";
 import type { SnapshotSide } from "../bank/snapshot";
 import { physicalPageNumber } from "../assemble/physical-schedule";
-import { answerLine, faceTokenText, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, type Side } from "../contract";
+import { answerLine, faceTokenText, isBookMathLine, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, type Side } from "../contract";
 import type { PlannedSheet } from "./build-pages";
 import { workedExample } from "./example";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_FRACTION_EXAMPLE, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE } from "./story-place";
 import { exampleBox } from "./variants";
 import type { PageTemplate } from "./template-types";
 
@@ -34,16 +35,18 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
     const face = (side: Side): SnapshotSide => {
       const value = sheet[side];
       const { id } = value.template;
-      if (id === MIXED_DIVISION_TEMPLATE) {
-        const original = value.template.sides[side];
-        const places = original.places.map(place => "fixedMathCells" in place ? { ...place, fixedMathCells: undefined } : place);
-        const template = { ...value.template, sides: { ...value.template.sides, [side]: { ...original, places } } };
-        return { ...value, template };
+      if (id === "stories-1x3" || id === FRACTION_STORY_TEMPLATE) {
+        const story = id === FRACTION_STORY_TEMPLATE ? BOOK_FRACTION_STORY_TEMPLATE : BOOK_STORY_TEMPLATE;
+        return { ...value, template: templates.get(story)!, rowFit: "balanced" };
       }
       const lcm = id === "book-lcm-1x8" || id === "example-book-lcm-1x8" ||
         (value.template.fractionLayout === true && value.rows.every(row => row.shape.id === "lcm.pair"));
       if (!lcm && !value.template.fractionLayout && !isBookFractionTemplate(id)) {
-        return id === MIXED_REWRITE_TEMPLATE || id === "book-rewrite-pairs-1x8" || id === "fraction-rewrite-singles-2x6"
+        if (isBookMathLine(id) || isMixedBookDivision(id)) {
+          const template = { ...value.template, leftAnchored: true as const };
+          return { ...value, template, ...(id === MIXED_REWRITE_TEMPLATE && { rowFit: "balanced" as const }) };
+        }
+        return id === "book-rewrite-pairs-1x8" || id === "fraction-rewrite-singles-2x6"
           ? { ...value, rowFit: "balanced" } : value;
       }
       const example = opener && side === "front";
@@ -55,7 +58,7 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
       const baseId = lcm ? withPanel ? "example-book-lcm-1x8" : "book-lcm-1x8"
         : guidedOpener ? id : withPanel ? "example-book-fractions-1x8" : "book-guided-fractions";
       const base = templates.get(baseId)!;
-      const template = lcm ? base : {
+      const template = lcm ? { ...base, leftAnchored: true as const } : {
         ...base, id: guidedOpener ? LEVEL_FIVE_GUIDED_EXAMPLE : denseGuided ? LEVEL_FIVE_DENSE_GUIDED_EXAMPLE
           : withPanel ? LEVEL_FIVE_FRACTION_EXAMPLE : LEVEL_FIVE_FRACTIONS,
         ...(denseGuided && { sides: { ...base.sides, [side]: { ...base.sides[side], example: exampleBox(side, "dense-fraction") } } }),

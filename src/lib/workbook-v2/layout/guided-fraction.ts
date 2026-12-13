@@ -41,20 +41,20 @@ export function guidedBoxWidth(part: AnswerPart): number {
 export interface GuidedFractionPlace {
   guidedFraction: true;
   bookFraction?: true;
-  opticalLine?: boolean;
+  leftAnchored?: boolean;
   slot: Rect;
   label: Rect;
   question: Rect;
 }
 
-export function guidedFractionSlots(side: Side, count: number, start = 103, bookFraction?: true, opticalLine = false, end = 696): GuidedFractionPlace[] {
+export function guidedFractionSlots(side: Side, count: number, start = 103, bookFraction?: true, leftAnchored = false, end = 696): GuidedFractionPlace[] {
   const band = rect(contentLeft(side), start, CONTENT_WIDTH, end - start);
   return Array.from({ length: count }, (_, i) => {
     const h = band.h / count, y = band.y + i * h;
     return {
       guidedFraction: true,
       ...(bookFraction && { bookFraction }),
-      ...(opticalLine && { opticalLine }),
+      ...(leftAnchored && { leftAnchored }),
       slot: rect(band.x, y, band.w, h),
       label: rect(band.x, y, label.w, textHeight),
       question: rect(band.x + inset, y, band.w - inset, h),
