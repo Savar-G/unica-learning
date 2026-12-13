@@ -345,7 +345,7 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
     const role = ROLE.exampleStep;
     return [
       ...authoredEquationInk(equation, left, box.y + 31.5),
-      text(onBaseline(captionX, box.y + 11.5, captionWidth, 10, size(role)), explanation, role, "left"),
+      text(onBaseline(captionX, box.y + 10.75, captionWidth, 11.5, size(role)), explanation, role, "left"),
     ];
   });
   if (box.h === DENSE_FRACTION_PANEL_HEIGHT) {
