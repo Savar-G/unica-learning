@@ -7,6 +7,7 @@ import { expressionOf, valueOf } from "../shapes/fraction-read";
 const RESPONSE_SHAPES = {
   "integer-radical": ["root.combine", "geometry.triangle-distance"],
   "rationalized-denominator": ["root.rationalize"],
+  "rationalized-coefficient": ["root.rationalize"],
   "larger-root": ["quadratic.factor", "quadratic.formula"],
   "rounded-larger-root": ["quadratic.formula-monic-surds", "quadratic.complete-square-surds"],
   "greatest-integer": ["inequality.linear"],
@@ -55,6 +56,13 @@ export function numberResponse(response: NumberResponse, rows: readonly string[]
       return kind === "simplest-radical" && denominator
         ? { prompt: `Rewrite ${expression} in simplest form with no square root in the denominator. What is the denominator?`, value: denominator }
         : null;
+    }
+    case "rationalized-coefficient": {
+      const radical = kind === "simplest-radical" ? /^([1-9]\d*)?sqrt\(([1-9]\d*)\)$/.exec(value) : null;
+      return radical ? {
+        prompt: `Rationalize and simplify ${expression}. Write it as k sqrt(${radical[2]}). What is k?`,
+        value: radical[1] ?? "1",
+      } : null;
     }
     case "larger-root": {
       const roots = value.split(", ").map(root => valueOf(root));

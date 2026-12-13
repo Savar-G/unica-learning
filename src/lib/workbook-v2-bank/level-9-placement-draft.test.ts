@@ -26,10 +26,10 @@ describe("Level 9 placement draft", () => {
   });
 
   it("counts each prompt once and gives the three key topics enough checked questions", () => {
-    const expected = [12, 12, 13, 9, 10, 8, 15, 9, 10, 10, 9, 10, 8, 16, 12, 14, 12, 8, 8, 15];
+    const expected = [12, 12, 13, 9, 13, 8, 15, 9, 10, 10, 9, 10, 8, 16, 12, 14, 12, 8, 8, 15];
     const report = testReport(draft);
     expect(report.topics.map(({ questions }) => questions)).toEqual(expected);
-    expect(report.keys.size).toBe(220);
+    expect(report.keys.size).toBe(223);
     expect(report.topics.filter(({ key }) => key).map(({ code, tested }) => [code, tested])).toEqual(
       [["9-7", true], ["9-14", true], ["9-20", true]],
     );
