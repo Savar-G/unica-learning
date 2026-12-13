@@ -1,4 +1,4 @@
-import { answerLine, mathToken, tokenText, wordToken, type Answer, type StoryFace } from "../contract";
+import { answerLine, mathToken, wordToken, type Answer, type StoryFace } from "../contract";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
@@ -55,7 +55,7 @@ function solveAgain([prompt, ...rest]: readonly string[]) {
 
 export const wordOneEquation: Shape<Limits, Puzzle> = {
   id: "word.one-equation",
-  version: 1,
+  version: 2,
   answerKind: "fraction",
   readLimits(raw) {
     if (!isRecord(raw) || Object.keys(raw).length !== 1 ||
@@ -76,9 +76,9 @@ export const wordOneEquation: Shape<Limits, Puzzle> = {
   },
   ...smallSpace<Limits, Puzzle>({
     list: ({ puzzles }) => puzzles,
-    item: question => ({ question, answer: answer(question) }),
+    item: question => ({ question: { ...question }, answer: answer(question) }),
     difficulty: ({ operation }) => Number(Boolean(operation)),
-    width: question => face(question).tokens.map(tokenText).join(" ").length,
+    width: question => String(inverse(question)).length,
   }),
   answer,
   face,
