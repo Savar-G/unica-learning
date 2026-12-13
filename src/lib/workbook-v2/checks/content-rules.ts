@@ -8,6 +8,7 @@ import { commonDenominator, commonDenominatorLimit, commonDenominatorProblem } f
 import { solutionResultProblem } from "./solution-rules";
 import { storyExerciseKey } from "./story-exercise-key";
 import { levelFiveDenominatorCap, levelFiveDenominatorFloor } from "./level-five-denominators";
+import { notationText } from "../notation";
 
 export const WORKBOOK_CONTENT_RULES = "source-content-v1" as const;
 export type WorkbookContentRules = typeof WORKBOOK_CONTENT_RULES;
@@ -18,7 +19,6 @@ export const contentRulesFor = (name: unknown): WorkbookContentRules | undefined
 const operand = /^(?:(\d+) )?(\d+)\/(\d+)$|^(\d+)$/;
 const skillTopics = new Set(["5-4", "5-7", "5-8", "5-9", "5-11", "5-16"]);
 const reductionShapes = new Set(["frac.reduce", "frac.reduce-once"]);
-const approvedStorySources = new Set(["5-2", "5-3"]);
 const printedFractions: Record<string, string> = { "½": "1/2", "¼": "1/4", "¾": "3/4" };
 const loneNumber = /^\s*(?:[+−-]?\d+(?:\.\d+)?(?: \d+\/\d+)?|[+−-]?\d+\/\d+)\s*=\s*□\s*$/;
 const conversionTasks: Record<string, RegExp> = {
@@ -184,9 +184,9 @@ function hasUnreducedSource(face: Face, expression: string): boolean {
   const rewrites = rewriteParts(face);
   if (rewrites.length) return rewrites.some(({ numerator, denominator }) => gcd(numerator, denominator) > 1);
   const text = face.kind === "story"
-    ? face.tokens.filter(token => token.kind === "math").map(tokenText).join(" ")
+    ? face.tokens.map(token => token.notation ? notationText(token.notation) : tokenText(token)).join(" ")
     : expression;
-  return [...text.matchAll(/(\d+)[/⁄](\d+)/g)].some(([, top, bottom]) => gcd(Number(top), Number(bottom)) > 1);
+  return [...text.matchAll(/(\d+)\s*[/⁄]\s*(\d+)/g)].some(([, top, bottom]) => gcd(Number(top), Number(bottom)) > 1);
 }
 
 function trivial(expression: string, sameValueDivision: boolean): string | null {
@@ -226,9 +226,7 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
   const common = (linked ?? rewriteDenominators)?.reduce(lcm, 1) ?? commonDenominator(face, question);
   const commonProblem = commonDenominatorProblem(sheet, common);
   if (commonProblem) return commonProblem;
-  // The approved Level 5 story forms keep the quantities their teaching pattern calls for.
-  const approvedStory = face.kind === "story" && approvedStorySources.has(sheet.topic.code);
-  if (!approvedStory && !reductionShapes.has(shape) && hasUnreducedSource(face, expression)) {
+  if (!reductionShapes.has(shape) && hasUnreducedSource(face, expression)) {
     return rewrites.length ? "starts a rewrite with a fraction that is not in simplest form" : "starts with a fraction that is not in simplest form";
   }
   if (text) {

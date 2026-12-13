@@ -66,8 +66,8 @@ export function solutionCoverageProblems(requirements: ReadonlyMap<string, Solut
       const bracket = panel.ink.some(ink => ink.kind === "text" && ink.role === PRINTED_ROLES.exampleMaths && ink.text === BRACKET_SIGN);
       const steps = panel.ink.flatMap(ink => ink.kind === "flow" && ink.role === PRINTED_ROLES.exampleStep
         ? ink.tokens.map(tokenText) : []).join(" ");
-      if (!bracket || !/\b(?:leaves \d+|write zero in the quotient)\b/i.test(steps) || !/\bthe remainder is \d+\b/i.test(steps)) {
-        return [location + " needs a division bracket and worked steps through the remainder."];
+      if (!bracket || !/\b\d+\s+[−-]\s+[1-9]\d*\s+leaves \d+\b/i.test(steps) || !/\bthe remainder is \d+\b/i.test(steps)) {
+        return [location + " needs a division bracket and worked steps with a subtraction through the remainder."];
       }
     }
     return requirement.forms.filter(form => !page?.workedSolutionForms?.includes(form.id))

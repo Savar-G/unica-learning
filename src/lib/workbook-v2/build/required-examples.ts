@@ -15,6 +15,7 @@ import { roleTextWidth } from "../layout/text-width";
 import { exampleBox, movedDown } from "../layout/variants";
 import { workedExample } from "../layout/example";
 import { bracketSolution } from "./division-solution";
+import { fractionAdditionMethod } from "./fraction-story-method";
 
 type Panel = NonNullable<PageModel["solutionPanel"]>;
 export type SolutionSheet = PlannedSheet & {
@@ -110,7 +111,9 @@ function workedStory(face: Extract<Face, { kind: "story" }>, question: StoryQues
   const lines = steps.slice(0, -1).map(step => step.text);
   if (!lines.length) return undefined;
   const calculation: string[] = [];
-  const sum = "fractionSum" in question.solver ? question.solver.fractionSum.join(" + ") : undefined;
+  const { solver } = question;
+  const addends = "fractionSum" in solver ? solver.fractionSum : undefined;
+  const sum = addends?.join(" + ");
   for (const line of lines) {
     if (sum && !calculation.length && !line.split(" = ")[0].includes("+")) continue;
     const [left, ...right] = line.split(" = ");
@@ -120,12 +123,13 @@ function workedStory(face: Extract<Face, { kind: "story" }>, question: StoryQues
     else calculation.push(line);
   }
   if (!calculation.length) return undefined;
-  const addFractions = sum !== undefined || lines.some(line => line.includes("/") && line.includes("+"));
-  const explanation = addFractions ? "Use a common denominator. Add the top numbers and simplify."
-    : lines.some(line => line.includes("×")) ? "Multiply the number of groups by the amount in each group."
+  const storyAddends = addends ?? ("rational" in solver && /^[a-d](?:\s*\+\s*[a-d])+$/.test(solver.rational.formula)
+    ? solver.rational.operands : []);
+  const explanation = fractionAdditionMethod(storyAddends, lines) ?? (
+    lines.some(line => line.includes("×")) ? "Multiply the number of groups by the amount in each group."
     : lines.some(line => line.includes("÷")) ? "Divide the whole amount into equal groups."
     : lines.some(line => line.includes("−") || line.includes(" - ")) ? "Subtract the amount that was taken away."
-    : "Add the amounts to find the whole total.";
+    : "Add the amounts to find the whole total.");
   // Compact Solution panels print the story in one line, with inline fractions in the same type size as the method.
   const prompt = face.tokens.map(tokenText).join(" ").replace(/How much [^?]+ (?:now|in all)\?$/, "How much is there now?");
   if (roleTextWidth(prompt, PRINTED_ROLES.exampleStep) > 415) return undefined;

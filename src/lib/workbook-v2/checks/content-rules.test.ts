@@ -16,6 +16,7 @@ import { levelFiveDenominatorCap } from "./level-five-denominators";
 import { solutionOverlapProblems } from "./solution-operands";
 import { bracketSolution } from "../build/division-solution";
 import { exampleInk } from "../layout/example";
+import { fractionAdditionMethod } from "../build/fraction-story-method";
 
 const side = (instruction = "Calculate. Write your answer.", id = "book-lcm-1x8") => ({ instruction, template: TEMPLATES.get(id)!, rows: [] });
 const sheet = (code: string, firstPage: number, instruction?: string): SnapshotSheet =>
@@ -215,6 +216,26 @@ describe("workbook content rules", () => {
     expect(contentProblems(sheet("5-3", 59), [questions("Paint", ["1/8", "3/8"])], seen)).toEqual([]);
   });
 
+  it("rejects unreduced fractions in story prompts and accepts simplest-form sources", () => {
+    const source = sheet("5-3", 59);
+    for (const kind of ["word", "math"] as const) {
+      const story = (extra: string): Face => ({ kind: "story", blank: "answer",
+        tokens: [wordToken("Add"), { kind, pieces: [extra] }, wordToken("more.")] });
+      expect(exerciseProblem(source, source.front, "story", story("3/6"))).toContain("not in simplest form");
+      expect(exerciseProblem(source, source.front, "story", story("2 3⁄6"))).toContain("not in simplest form");
+      expect(exerciseProblem(source, source.front, "story", story("1/2"))).toBeNull();
+    }
+  });
+
+  it("describes only the steps a fraction story actually uses", () => {
+    expect(fractionAdditionMethod(["1/9", "4/9"], ["1/9 + 4/9 = 5/9"]))
+      .toBe("The bottom numbers are the same. Add the top numbers.");
+    expect(fractionAdditionMethod(["2/5", "3/10"], ["2/5 = 4/10", "4/10 + 3/10 = 7/10"]))
+      .toBe("Rewrite 2/5 as tenths. Then add the top numbers.");
+    expect(fractionAdditionMethod(["1/8", "3/8"], ["1/8 + 3/8 = 4/8", "4/8 = 1/2"]))
+      .toBe("The bottom numbers are the same. Add the top numbers and simplify.");
+  });
+
   it("keeps authored Solutions available exclusively to the worked example", () => {
     const source = sheet("5-5", 81);
     source.front.authoredExample = { equation: "LCM(6, 8) = 24", explanation: "Count multiples." };
@@ -361,6 +382,10 @@ describe("workbook content rules", () => {
     const good = bracketSolution(bracket);
     expect(good.explanation).toBe("9 goes into 84 nine times. 84 − 81 leaves 3. The remainder is 3.");
     expect(solutionCoverageProblems(requirements, [page(good)])).toEqual([]);
+    const noSubtraction = { ...good, bracketDivision: { ...good.bracketDivision!,
+      lines: ["9 goes into 84 nine times and leaves 3.", "The remainder is 3."],
+    } };
+    expect(solutionCoverageProblems(requirements, [page(noSubtraction)])).toEqual([expect.stringContaining("with a subtraction")]);
   });
 
   it("fails the book plan when a legal row cannot provide distinct exercises, while replaying legacy requests", () => {
