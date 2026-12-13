@@ -4,6 +4,7 @@
 import { MIXED_REWRITE_TEMPLATE, type BookItem, type Side } from "../contract";
 import { exerciseProblem, identityExerciseProblem, lcmPairKey, printedExerciseKey, printedExerciseKeys, rewritePairKey } from "../checks/content-rules";
 import { canonicalJson, pick, seedFrom } from "../hash";
+import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
@@ -153,11 +154,16 @@ function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attem
   const { shape } = rows[0].row;
   const prefix = historyKey(shape.id, "");
   const recency = new Map<string, ExposureRank>();
-  if (history.bookWide && shape.list) {
-    for (const { row, asked } of rows) for (const question of row.shape.list?.(row.limits) ?? []) {
+  const usesPrintedKeys = rows.some(({ row, asked }) => row.shape !== asked.shape);
+  const printedByForm = new Map<string, string>();
+  if (usesPrintedKeys || (history.bookWide && shape.list)) {
+    for (const { row, asked } of rows) for (const question of row.shape.list?.(row.limits) ??
+      row.shape.orderedRuns?.(row.limits, row.items)?.flat() ?? []) {
       const key = questionKey(shape, question);
+      const printed = questionKey(asked.shape, question);
+      if (usesPrintedKeys) printedByForm.set(canonicalJson(question), printed);
       const rank = history.recency.get(historyKey(shape.id, key));
-      if (rank !== undefined) recency.set(questionKey(asked.shape, question), rank);
+      if (rank !== undefined && compareRank(rank, recency.get(printed) ?? -1) > 0) recency.set(printed, rank);
     }
   } else {
     for (const [key, rank] of history.recency) if (key.startsWith(prefix)) recency.set(key.slice(prefix.length), rank);
@@ -167,10 +173,12 @@ function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attem
   const sideOf = new Map(sides.flatMap((own, index) => own.map(({ row }) => [row.id, SIDES[index]] as const)));
   for (const item of history.last?.items ?? []) {
     if (item.shape !== shape.id) continue;
-    priorKeys.add(item.key);
+    const key = usesPrintedKeys ? printedByForm.get(item.form) : item.key;
+    if (key === undefined) continue;
+    priorKeys.add(key);
     if (history.selection === 2 && sideOf.get(item.rowId) !== item.side) continue;
     const prior = lastOfRow.get(item.rowId) ?? [];
-    prior.push(item.key);
+    prior.push(key);
     lastOfRow.set(item.rowId, prior);
   }
   return { recency, lastOfRow, priorKeys, repeat: history.bookWide || attempt >= 2, bookWide: history.bookWide, selection: history.selection };
@@ -276,7 +284,7 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
       const face = shape.face(question);
       if (!bookKeys) return !identityExerciseProblem(face, false);
       const prompts = keys(shape, question);
-      return new Set(prompts).size === prompts.length && prompts.every(key => !local.has(key) && !bookKeys.has(key)) && !exerciseProblem(sheet, sheet[side], shape.id, face);
+      return new Set(prompts).size === prompts.length && prompts.every(key => !local.has(key) && !bookKeys.has(key)) && !exerciseProblem(sheet, sheet[side], shape.id, face, question);
     };
     // Only the table selector needs a common identity. Keep the authored row and membership checks intact.
     if (bookKeys && usesTable(row)) asked.shape = { ...shape, identity: question => printedExerciseKey(shape.face(question), shape.id, question) };
@@ -316,11 +324,14 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
  * one shape in sequence mix. Authored row order keeps each row together, sorting mixed questions within it.
  * A row in order keeps its own sequence in either mode. Each item names its row.
  */
-function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastForms: readonly string[] | null, rowOrder: SnapshotSide["rowOrder"]): RowItem[] {
+function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastForms: readonly string[] | null,
+  rowOrder: SnapshotSide["rowOrder"], linkedRewrites: boolean): RowItem[] {
   const runs: { items: RowItem[]; ordered: boolean }[] = [];
   for (const { row, items: questions } of rows) {
     const { shape } = row;
-    const ordered = isOrdered(row);
+    // The first rewrites follow the order of the LCM prompts, even when other rewrites have lower denominators.
+    const linked = linkedRewrites && MIXED_REWRITE_ROWS.some(entry => entry.shape === shape.id);
+    const ordered = linked || isOrdered(row);
     const items = questions.map(({ question, answer }): RowItem => ({
       sheetId, side, rowId: row.id, shape: shape.id, shapeVersion: shape.version, question, answer,
       face: shape.face(question), steps: shape.steps(question), difficulty: shape.difficulty(question),
@@ -369,7 +380,8 @@ export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: numbe
   const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history, phrasings, bookKeys, banIdentities);
   const lastForms = (side: Side) => history?.last?.items.filter((item) => item.side === side).map((item) => item.form) ?? null;
   return SIDES.flatMap((side) =>
-    sideItems(sheet.id, side, rows[side], lastForms(side), sheet[side].rowOrder).map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));
+    sideItems(sheet.id, side, rows[side], lastForms(side), sheet[side].rowOrder,
+      !!bookKeys && sheet[side].template.id === MIXED_REWRITE_TEMPLATE).map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));
 }
 
 /** The rows of a sheet with a question that the row, an earlier row of the side or the front side has too. A book with them is built. */

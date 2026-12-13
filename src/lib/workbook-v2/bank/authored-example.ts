@@ -1,3 +1,4 @@
+import type { FlowToken } from "../contract";
 import { affineExpression } from "../shapes/affine-expression";
 import { lcm } from "../shapes/fraction";
 import { isSame, valueOf } from "../shapes/fraction-read";
@@ -7,6 +8,8 @@ export interface AuthoredExample {
   equation: string;
   explanation: string;
   at?: Record<string, number>;
+  /** The prompt of a generated worked story. Frozen authored equations keep the original fields. */
+  storyPrompt?: readonly FlowToken[];
 }
 
 function trueChain(chain: string, at: Readonly<Record<string, number>>): boolean {

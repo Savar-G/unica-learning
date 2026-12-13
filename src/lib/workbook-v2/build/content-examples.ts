@@ -2,6 +2,7 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { seedFrom } from "../hash";
 import type { PlannedSheet } from "../layout/build-pages";
 import { solutionMethodFor, solutionProblem, solutionResultProblem, statesSolutionMethod } from "../checks/solution-rules";
+import { faceOperandKeys, pageOperands } from "../checks/solution-operands";
 import { expressionFace } from "../shapes/fraction";
 import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 
@@ -12,7 +13,7 @@ export function authoredExampleKeys(sheets: readonly SnapshotSheet[]): { keys: S
     if (!side.authoredExample) continue;
     const face = expressionFace(side.authoredExample.equation.split("=")[0].trim());
     const shape = side.rows[0]?.shape.id ?? "example";
-    const problem = exerciseProblem(sheet, side, shape, face) ?? solutionProblem(sheet.topic.title, side.authoredExample);
+    const problem = exerciseProblem(sheet, side, shape, face) ?? solutionProblem(side.authoredExample, shape);
     if (problem) problems.push(`Sheet "${sheet.id}" Solution ${problem}.`);
     for (const key of printedExerciseKeys(face, shape, {})) {
       if (keys.has(key)) problems.push(`Sheet "${sheet.id}" Solution repeats an exercise in this book.`);
@@ -29,8 +30,9 @@ export function uniqueWorkedExamples(planned: readonly PlannedSheet[], keys: Set
     const side = (key: "front" | "back") => {
       const own = sheet[key];
       const [row, ...rest] = own.rows;
-      if (!row || own.authoredExample) return own;
+      if (!row || own.authoredExample || !own.template.sides[key].example) return own;
       const original = row.shape;
+      const practice = pageOperands(entry, key);
       const chosen = new Map<string, ReturnType<typeof original.generate>>();
       const shape = {
         ...original,
@@ -47,8 +49,8 @@ export function uniqueWorkedExamples(planned: readonly PlannedSheet[], keys: Set
             const face = original.face(item.question);
             const prompts = printedExerciseKeys(face, original.id, item.question);
             const final = item.answer.parts.at(-1)?.value ?? "";
-            if (prompts.some(prompt => keys.has(prompt)) || exerciseProblem(sheet, own, original.id, face)
-              || solutionResultProblem(sheet.topic.title, final)) continue;
+            if (faceOperandKeys(face).some(key => practice.has(key)) || prompts.some(prompt => keys.has(prompt)) || exerciseProblem(sheet, own, original.id, face, item.question)
+              || solutionResultProblem(final, original.id)) continue;
             for (const prompt of prompts) keys.add(prompt);
             chosen.set(seed, item);
             return item;

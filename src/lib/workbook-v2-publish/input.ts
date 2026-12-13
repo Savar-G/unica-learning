@@ -197,9 +197,12 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
     ? approval ? null : levelName === "5" ? LEVEL_5_PAGE_LAYOUT : REFERENCE_PAGE_ALIGNMENT
     : source.priorPageLayout;
   const layout = pageLayout ? { pageLayout } : {};
-  const contentRules = source.priorContentRules === undefined ? (!approval?.repeatApproval ? contentRulesFor(levelName) : undefined) : source.priorContentRules;
-  const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition, contentRules ?? undefined), ...layout };
-  const plan = planBook({ snapshot: request.snapshot, book });
+  const contentRules = source.priorContentRules === undefined
+    ? contentRulesFor(levelName)
+    : source.priorContentRules ?? undefined;
+  const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition, contentRules), ...layout };
+  const plan = planBook({ snapshot: request.snapshot, book }, undefined, undefined,
+    source.priorContentRules === null ? { legacyContent: true } : undefined);
   if (!plan.ok) return { ok: false, problems: plan.problems };
   const levels = levelName && levelsOf(levelName);
   if (!levelName || !levels) return { ok: false, problems: ["the level of the snapshot is not a level from 1 to 30, Calc 1 or Calc 2"] };
@@ -221,7 +224,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   };
   const input = new TextEncoder().encode(canonicalJson(saved));
   // The saved input keeps the exact pins. The allocation's book just needs the schedule and QR values.
-  const pinnedBook = { ...bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion, undefined, contentRules ?? undefined), ...layout };
+  const pinnedBook = { ...bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion, undefined, contentRules), ...layout };
   const reservedApproval = approvalForAllocation(approval, source.previousApproval);
   const allocation: AllocationRecord = {
     format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, ...(levels.length === 0 && { levelName }), pagesPerDay, ...(request.volume && { volume: request.volume }), maxItems, itemCount,

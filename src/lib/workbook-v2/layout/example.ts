@@ -336,7 +336,13 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   const role = ROLE.exampleStep;
   const explanationBaseline = box.y + (standard ? 76 : tall ? 62 : 51);
   const h = standard ? LINE_H : box.y + box.h - explanationBaseline + 2 * 0.355 * size(role);
-  return [...ink, text(onBaseline(left, explanationBaseline, box.w - 2 * compactCaption.x, h, size(role)), example.explanation, role, "left")];
+  const words = text(onBaseline(left, explanationBaseline, box.w - 2 * compactCaption.x, h, size(role)), example.explanation, role, "left");
+  if (!example.storyPrompt) return [...ink, words];
+  const prompt: Ink = { kind: "flow", rect: { x: left, y: box.y + 16, w: box.w - 2 * compactCaption.x, h: 18 },
+    role, tokens: [...example.storyPrompt] };
+  const calculation = text(onBaseline(left, box.y + 46, box.w - 2 * compactCaption.x, 12, size(role)),
+    example.equation, role, "left");
+  return [prompt, calculation, words];
 }
 
 export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {

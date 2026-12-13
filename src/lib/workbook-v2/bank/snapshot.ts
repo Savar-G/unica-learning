@@ -68,12 +68,15 @@ export interface SnapshotSheet {
   id: string;
   topic: SnapshotTopic;
   firstPage: number;
+  maxCommonDenominator?: number;
   front: SnapshotSide;
   back: SnapshotSide;
   supplementalFaces?: readonly SupplementalFace[];
 }
 /** `stories` holds the word problems that story rows name, or null for a snapshot with none. */
-export interface Snapshot { id: string; level: { id: string; name: string; groups?: readonly SnapshotGroup[] }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
+export const SOLUTION_FORM_HOOKS = ["mixed-number-operands"] as const;
+export type SolutionFormHook = (typeof SOLUTION_FORM_HOOKS)[number];
+export interface Snapshot { id: string; level: { id: string; name: string; groups?: readonly SnapshotGroup[]; solutionForms?: readonly SolutionFormHook[]; maxCommonDenominator?: number }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
 
 export type TemplateLibrary = ReadonlyMap<string, PageTemplate>;
 /**
@@ -516,13 +519,24 @@ function readGroups(r: FieldReader, fields: Fields): SnapshotGroup[] | null {
 }
 
 export function readLevel(r: FieldReader, fields: Fields): Snapshot["level"] | null {
-  const level = r.object("The level", fields.level, ["id", "name"], ["groups"]);
+  const level = r.object("The level", fields.level, ["id", "name"], ["groups", "solutionForms", "maxCommonDenominator"]);
   if (!level) return null;
   const id = r.id("The level", level);
   const name = r.text("The level", level, "name", 8);
   if (name !== null && !LEVEL_LABEL.test(name)) r.problem("The level", `name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "${name}"`);
   const groups = Object.hasOwn(level, "groups") ? readGroups(r, level) : undefined;
-  return id !== null && name !== null && groups !== null ? { id, name, ...(groups ? { groups } : {}) } : null;
+  const solutionForms = Object.hasOwn(level, "solutionForms")
+    ? r.list("The level", level, "solutionForms").flatMap((value): SolutionFormHook[] => {
+      const form = SOLUTION_FORM_HOOKS.find(candidate => candidate === value);
+      if (!form) r.problem("The level", "unknown worked Solution form " + JSON.stringify(value));
+      return form ? [form] : [];
+    }) : undefined;
+  if (solutionForms) r.unique("worked Solution form", solutionForms);
+  const maxCommonDenominator = Object.hasOwn(level, "maxCommonDenominator")
+    ? r.count("The level", level, "maxCommonDenominator") : null;
+  return id !== null && name !== null && groups !== null
+    ? { id, name, ...(groups ? { groups } : {}), ...(solutionForms && { solutionForms }),
+      ...(maxCommonDenominator !== null && { maxCommonDenominator }) } : null;
 }
 
 /** Joins each sheet to its topic, in the order of the topics and of each topic's sheets. Every sheet is in exactly one. */
@@ -593,6 +607,8 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   const known = new Set(rawSheets.filter(isRecord).map((s) => s.id).filter((s) => typeof s === "string"));
   const joined = joinTopics(r, topics, sheets, known);
   if (r.problems.length > 0 || id === null || level === null || stories === undefined) return { ok: false, problems: r.problems };
-  return { ok: true, snapshot: { id, level, sheets: joined, stories }, hash: sha256(canonicalJson(plain.value)) };
+  const checked = level.maxCommonDenominator === undefined ? joined : new Map([...joined].map(([id, sheet]) =>
+    [id, { ...sheet, maxCommonDenominator: level.maxCommonDenominator }]));
+  return { ok: true, snapshot: { id, level, sheets: checked, stories }, hash: sha256(canonicalJson(plain.value)) };
 }
 

@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { planBook } from "../build/build-book";
-import { MIXED_REWRITE_TEMPLATE, type BookItem, type Face } from "../contract";
+import { MIXED_REWRITE_TEMPLATE, PAPER, wordToken, type BookItem, type Face, type PageModel } from "../contract";
 import { authoredExampleKeys } from "../build/content-examples";
 import { lcmPair } from "../shapes/lcm-pair";
 import { TEMPLATES } from "../layout/templates";
+import { requiredSolutions, solutionCoverageProblems } from "./solution-coverage";
+import type { PlannedSheet } from "../layout/build-pages";
+import { PRINTED_ROLES } from "../type-roles";
 import { solutionProblem } from "./solution-rules";
 import { expressionFace } from "../shapes/fraction";
 import { contentProblems, exerciseDenominator, exerciseProblem, identityExerciseProblem, linkedRewriteProblems, printedExerciseKey, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "./content-rules";
+import { commonDenominatorLimit } from "./common-denominator";
 import { levelFiveDenominatorCap } from "./level-five-denominators";
 
 const side = (instruction = "Calculate. Write your answer.", id = "book-lcm-1x8") => ({ instruction, template: TEMPLATES.get(id)!, rows: [] });
@@ -31,7 +35,7 @@ describe("workbook content rules", () => {
   it("uses distinct source ceilings for LCM, rewrites and sums without banning coprime pairs", () => {
     expect(levelFiveDenominatorCap("5-5", 81, "lcm.pair")).toBeLessThan(levelFiveDenominatorCap("5-5", 89, "lcm.pair")!);
     const source = sheet("5-5", 93);
-    expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/5 + 1/8"))).toBeNull();
+    expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/6 + 1/8"))).toBeNull();
     expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/15 + 1/19"))).toContain("285");
     expect(exerciseDenominator(expressionFace("LCM(8, 10)"))).toBe(40);
     const rewrite = { kind: "equation" as const, tokens: [{ text: "1/19 =" }, { blank: "blank-1" }, { text: "/342" }] };
@@ -73,23 +77,61 @@ describe("workbook content rules", () => {
     expect(contentProblems(sheet("5-5", 93), items, new Set([prior])).filter(problem => problem.includes("repeats"))).toHaveLength(2);
   });
 
+  it("distinguishes fields faces by their printed labels and rejects repeated labels", () => {
+    const fields = (number: number, labels: string[]): BookItem => ({
+      ...item("", number, "linked-calculation"),
+      face: {
+        kind: "fields",
+        prompt: "Compare the two calculations.",
+        rows: labels.map((label, index) => ({ label, blank: `answer-${number}-${index}` })),
+      },
+    });
+    const source = sheet("7-2", 21);
+    const first = fields(1, ["6 + 3 × 2", "(6 + 3) × 2"]);
+    const different = fields(2, ["6 + 3 × 2", "(8 + 3) × 2"]);
+    const repeated = fields(3, ["6 + 3 × 2", "(6 + 3) × 2"]);
+    const seen = new Set(printedExerciseKeys(first.face, first.shape, first.question));
+
+    expect(contentProblems(source, [different], seen)).toEqual([]);
+    expect(contentProblems(source, [repeated], seen)).toEqual([expect.stringContaining("question 3 repeats an exercise")]);
+  });
+
   function rewrite(...parts: [number, number, number][]): Face {
     return { kind: "equation", tokens: parts.flatMap(([top, bottom, target]) => [
       { text: `${top}/${bottom}=` }, { blank: "numerator" }, { text: `/${target}` },
     ]) };
   }
 
-  it("ties each LCM on the mixed rewrite page to a pair on that page", () => {
+  it("ties both LCM prompts to the following fraction pairs, in order and within the Level 5 cap", () => {
     const source = { ...sheet("5-5", 91), back: side("Find the LCMs and rewrite the matching pairs.", MIXED_REWRITE_TEMPLATE) };
-    const lcm = { ...item("LCM(8,12)", 1, "lcm.pair"), side: "back" as const };
-    const linked = { ...item("", 2, "frac.rewrite"), side: "back" as const, face: rewrite([3, 8, 24], [5, 12, 24]) };
-    expect(linkedRewriteProblems(source, [lcm, linked])).toEqual([]);
-    expect(linkedRewriteProblems(source, [lcm, { ...linked, face: rewrite([1, 5, 20], [1, 4, 20]) }]))
-      .toEqual([expect.stringContaining("no matching rewrite")]);
+    const lcm = (text: string, number: number): BookItem => ({ ...item(text, number, "lcm.pair"), side: "back" });
+    const pair = (number: number, ...parts: [number, number, number][]): BookItem =>
+      ({ ...item("", number, "frac.rewrite"), side: "back", face: rewrite(...parts) });
+    const first = pair(3, [1, 3, 21], [2, 7, 21]);
+    const second = pair(4, [3, 8, 24], [5, 12, 24]);
+    const good = [lcm("LCM(3,7)", 1), lcm("LCM(8,12)", 2), first, second];
+    expect(linkedRewriteProblems(source, good)).toEqual([]);
+    expect(contentProblems(source, good, new Set())).toEqual([]);
+    const reported = [lcm("LCM(2,9)", 1), lcm("LCM(4,13)", 2), first, second];
+    expect(linkedRewriteProblems(source, reported)).toEqual([
+      expect.stringContaining("no matching rewrite in question 3"),
+      expect.stringContaining("no matching rewrite in question 4"),
+    ]);
+    expect(contentProblems(source, reported, new Set())).toContainEqual(expect.stringContaining("least common denominator 52"));
+    expect(linkedRewriteProblems(source, [good[0], good[1], second, { ...first, number: 5 }])).toHaveLength(2);
+    expect(linkedRewriteProblems(source, [good[0], good[1], pair(3, [1, 3, 42], [2, 7, 42]), second]))
+      .toEqual([expect.stringContaining("must use its LCM 21")]);
+    const unclear = { ...source, back: side("Find the LCM. Then write the missing numerators.", MIXED_REWRITE_TEMPLATE) };
+    expect(linkedRewriteProblems(unclear, good)).toEqual([expect.stringContaining("instruction must ask for the LCMs")]);
   });
 
-  it.each(["77 × 3+0", "0 + 7", "2 × 1", "1 × 9"])("rejects the seeded identity operation %s", text => {
-    expect(identityExerciseProblem(expressionFace(text), false)).toContain("trivial operation");
+  it.each([
+    ["77 × 3 + 0", "+ 0"], ["48 × 7 + 0", "+ 0"], ["161 × 4 + 0", "+ 0"],
+    ["89 × 7 + 0", "+ 0"], ["432 × 2 + 0", "+ 0"], ["306 × 3 + 0", "+ 0"], ["137 × 2 + 0", "+ 0"],
+    ["503 − 0", "− 0"], ["x - 0", "− 0"], ["2 × 1", "× 1"], ["1 × 9", "× 1"],
+    ["42 ÷ 1", "÷ 1"], ["2/5 ÷ 3/3", "÷ 1"], ["0 + 7", "+ 0"],
+  ])("rejects the seeded identity operation %s", (text, operation) => {
+    expect(identityExerciseProblem(expressionFace(text), false)).toContain(operation);
     expect(identityExerciseProblem(expressionFace("77 × 3+2"), false)).toBeNull();
   });
 
@@ -98,14 +140,16 @@ describe("workbook content rules", () => {
     expect(identityExerciseProblem(rewrite([1, 2, 12], [1, 3, 12]))).toBeNull();
   });
 
-  it("admits the approved single guided rewrite pattern and otherwise requires a reduced source", () => {
-    const face = rewrite([2, 4, 12]);
+  it("rejects unreduced rewrite sources and identity rewrites on every sheet type", () => {
     const fifth = sheet("5-5", 91);
     const fourth = sheet("5-4", 63);
-    expect(exerciseProblem(fifth, fifth.front, "frac.rewrite", face)).toContain("not in simplest form");
-    expect(exerciseProblem(fourth, side("Rewrite.", "book-guided-fractions"), "frac.rewrite", face)).toBeNull();
-    expect(exerciseProblem(fourth, side("Rewrite.", "fraction-rewrite-singles-2x6"), "frac.rewrite", face)).toContain("not in simplest form");
-    expect(exerciseProblem(fifth, fifth.front, "frac.rewrite", rewrite([1, 4, 12]))).toBeNull();
+    const guided = side("Rewrite.", "book-guided-fractions");
+    expect(exerciseProblem(fifth, fifth.front, "frac.rewrite", rewrite([2, 4, 12]))).toContain("not in simplest form");
+    expect(exerciseProblem(fourth, guided, "frac.rewrite", rewrite([2, 4, 12]))).toContain("not in simplest form");
+    expect(exerciseProblem(fourth, guided, "frac.rewrite", rewrite([1, 4, 12]))).toBeNull();
+    for (const [numerator, denominator, target] of [[13, 14, 14], [6, 16, 16], [15, 16, 16], [3, 20, 20], [10, 20, 20]] as const) {
+      expect(exerciseProblem(fifth, fifth.front, "frac.rewrite", rewrite([numerator, denominator, target]))).toContain("identity rewrite");
+    }
   });
 
   it("counts repeated numerator prompts across sheets and inside paired rows", () => {
@@ -132,6 +176,19 @@ describe("workbook content rules", () => {
     expect(problem("4/6", "frac.reduce")).toBeNull();
   });
 
+  it("refuses a worked story repeated with different wording", () => {
+    const questions = (words: string, quantities: string[]): BookItem => ({
+      ...item("", 1, "story"),
+      face: { kind: "story", tokens: [wordToken(words)], unit: "L", blank: "answer" },
+      question: { unit: "L", slots: [], solver: { fractionSum: quantities } },
+    });
+    const practice = questions("Bucket", ["1/6", "3/6"]);
+    const seen = new Set(printedExerciseKeys(practice.face, practice.shape, practice.question));
+    expect(contentProblems(sheet("5-3", 59), [questions("Paint", ["3/6", "1/6"])], seen))
+      .toEqual([expect.stringContaining("repeats an exercise")]);
+    expect(contentProblems(sheet("5-3", 59), [questions("Paint", ["1/8", "3/8"])], seen)).toEqual([]);
+  });
+
   it("keeps authored Solutions available exclusively to the worked example", () => {
     const source = sheet("5-5", 81);
     source.front.authoredExample = { equation: "LCM(6, 8) = 24", explanation: "Count multiples." };
@@ -142,17 +199,79 @@ describe("workbook content rules", () => {
   });
 
   it("requires a method and finishes a simplifying Solution in lowest terms", () => {
-    const topic = "Adding fractions and simplifying the answer";
     const explanation = "Add the top numbers. Then divide the top and bottom by 2.";
-    expect(solutionProblem(topic, { equation: "11/12 + 11/12 = 22/12 = 1 5/6", explanation })).toBeNull();
-    expect(solutionProblem(topic, { equation: "11/12 + 11/12 = 22/12", explanation })).toContain("simplest form");
-    expect(solutionProblem(topic, { equation: "11/12 + 11/12 = 1 5/6", explanation: "11/12 + 11/12 = 1 5/6" })).toContain("states the method");
+    expect(solutionProblem({ equation: "11/12 + 11/12 = 22/12 = 1 5/6", explanation })).toBeNull();
+    expect(solutionProblem({ equation: "11/12 + 11/12 = 22/12", explanation })).toContain("simplest form");
+    expect(solutionProblem({ equation: "11/12 + 11/12 = 1 5/6", explanation: "11/12 + 11/12 = 1 5/6" })).toContain("states the method");
+  });
+
+  it("requires Solutions on the opener, first mixed forms, and first story only", () => {
+    const source = sheet("5-2", 21);
+    const exercise = (side: "front" | "back", face: Face): BookItem => ({ ...item("", 1), side, face });
+    const story: Face = { kind: "story", tokens: [wordToken("Groups.")], blank: "answer" };
+    const entry = (id: string, front: Face, back: Face): PlannedSheet => ({
+      sheet: { ...source, id }, attempt: 1, levelName: "5", qr: { front: "front", back: "back" },
+      items: [exercise("front", front), exercise("back", back)],
+    });
+    const requirements = requiredSolutions([
+      entry("one", expressionFace("1/7 + 2/7"), expressionFace("1 2/7 + 2 1/7")),
+      entry("two", expressionFace("2 + 1 2/7"), story),
+      entry("three", expressionFace("3 + 4 2/7"), story),
+    ]);
+    expect([...requirements.values()].map(({ reasons }) => reasons[0])).toEqual([
+      "the topic opener", "the first practice with mixed numbers",
+      "the first practice with a whole number with a mixed number", "the first story page of the topic",
+    ]);
+    expect(solutionCoverageProblems(requirements, [])).toHaveLength(4);
+    const pages = [...requirements.values()].map((required, i): PageModel => ({
+      id: required.sheetId + required.side, sheetId: required.sheetId, side: required.side, attempt: required.attempt,
+      page: 21 + i, levelName: "5", topicCode: "5-2", topicTitle: "Adding fractions",
+      instruction: "Add.", template: "", qr: "", size: PAPER, captures: [],
+      regions: [{ id: "example", role: "example", item: null, part: null, rect: { x: 0, y: 0, w: 100, h: 50 }, ink: [
+        { kind: "text", role: PRINTED_ROLES.exampleCaption, text: "Solution", align: "left", rect: { x: 0, y: 0, w: 100, h: 10 } },
+        ...(required.story ? [{ kind: "flow" as const, role: PRINTED_ROLES.exampleStep, tokens: [wordToken("Groups.")], rect: { x: 0, y: 10, w: 100, h: 10 } }] : []),
+      ] }],
+    }));
+    expect(solutionCoverageProblems(requirements, pages)).toEqual([]);
   });
 
   it("demands larger denominators when the source advances to later mixed-number practice", () => {
-    const items = [item("1 1/5 + 1 1/6", 1), item("2 1/3 + 1 1/4", 2), item("2 1/5 + 1 1/3", 3)];
+    const items = [item("1 1/4 + 1 1/6", 1), item("2 1/3 + 1 1/4", 2), item("2 1/5 + 1 1/3", 3)];
     expect(contentProblems(sheet("5-8", 147), items, new Set())).toEqual([]);
     expect(contentProblems(sheet("5-8", 155), items, new Set())).toEqual([expect.stringContaining("source difficulty")]);
+  });
+
+  const regionalBook = (topic: string, example: string) => {
+    const name = topic.split("-")[0];
+    const row = (id: string, denominator: number) => ({
+      id, shape: "frac.add", items: 1, limits: { left: "fraction", right: "fraction",
+        bottom: { min: denominator, max: denominator }, common: { min: denominator, max: denominator },
+        whole: { min: 1, max: 1 }, relation: "equal", regroup: "any", reduction: "any", pairs: "any" },
+    });
+    const front = { instruction: "Calculate.", template: "example-book-fractions-1x8", rowOrder: "authored",
+      rows: [row("review-practice", 2)], authoredExample: { equation: example, explanation: "Use a common denominator. Then combine the top numbers." } };
+    const back = { instruction: "Calculate.", template: "book-guided-fractions", rowOrder: "authored", rows: [row("review-recall", 3)] };
+    const snapshot = { format: 1, id: "fraction-book", level: { id: "fraction-level", name },
+      topics: [{ id: "fraction-topic", code: topic, title: "Fraction arithmetic", sheets: ["one"] }],
+      sheets: [{ id: "one", firstPage: 81, front, back }] };
+    const book = { bookId: "book", childId: "sample", sheets: [{ sheetId: "one", attempt: 1, qr: { front: "a", back: "b" } }] };
+    return { snapshot, book };
+  };
+
+  it("refuses an LCD above 24 on Level 5 by default and allows a level to tighten the cap", () => {
+    expect(planBook(regionalBook("5-5", "1/6 + 1/8 = 7/24")).ok).toBe(true);
+    expect(planBook(regionalBook("5-5", "1/5 + 1/6 = 11/30"))).toMatchObject({
+      ok: false, problems: [expect.stringContaining("least common denominator 30; this workbook caps it at 24")],
+    });
+    expect(commonDenominatorLimit({ ...sheet("5-5", 81), maxCommonDenominator: 30 })).toBe(24);
+    expect(commonDenominatorLimit({ ...sheet("7-1", 1), maxCommonDenominator: 20 })).toBe(20);
+  });
+
+  it("refuses a Solution using the same operands as practice even when the operation changes", () => {
+    expect(planBook(regionalBook("7-1", "1/2 - 1/5 = 3/10")).ok).toBe(true);
+    expect(planBook(regionalBook("7-1", "1/2 - 1/2 = 0"))).toMatchObject({
+      ok: false, problems: [expect.stringContaining("Solution uses the same operands as a question on the page")],
+    });
   });
 
   it("fails the book plan when a legal row cannot provide distinct exercises, while replaying legacy requests", () => {
@@ -164,7 +283,7 @@ describe("workbook content rules", () => {
       sheets: [{ id: "one", firstPage: 81, front: face, back: { ...face, rows: [{ ...row, id: "lcm-back" }] } }],
     };
     const book = { bookId: "book", childId: "sample", sheets: [{ sheetId: "one", attempt: 1, qr: { front: "a", back: "b" } }] };
-    const legacy = planBook({ book, snapshot });
+    const legacy = planBook({ book, snapshot }, undefined, undefined, { legacyContent: true });
     expect(legacy.ok).toBe(true);
     expect(planBook({ book: { ...book, contentRules: WORKBOOK_CONTENT_RULES }, snapshot })).toMatchObject({
       ok: false, problems: [expect.stringContaining("repeats an exercise")],

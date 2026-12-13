@@ -424,10 +424,10 @@ function checkIds(page: PageModel, items: ReadonlyMap<string | null, BookItem>, 
  */
 function checkExample(page: PageModel, tell: Tell): void {
   const panels = page.regions.filter((r) => r.role === "example");
-  const wanted = isExampleTemplate(page.template) ? 1 : 0;
+  const wanted = isExampleTemplate(page.template) || page.solutionPanel ? 1 : 0;
   if (panels.length !== wanted) tell(`a page of the template "${page.template}" must have ${wanted === 1 ? "one example" : "no example"}, not ${panels.length}`);
   const E = PRINT_RULES.example;
-  const style = page.template === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? "dense-fraction" : page.template.startsWith("example-book-") ? page.template.includes("facts") ? "fact" : "fraction" : undefined;
+  const style = page.solutionPanel ?? (page.template === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? "dense-fraction" : page.template.startsWith("example-book-") ? page.template.includes("facts") ? "fact" : "fraction" : undefined);
   for (const panel of panels) {
     const place = regionLocation(panel);
     const box = exampleBox(page.side, style);
