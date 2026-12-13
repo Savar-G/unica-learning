@@ -1,21 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { FOUNDERS_WHY, phoneWelcomeEmail, waitlistEmail, welcomeEmail } from "@/lib/founder-emails";
+import { phoneWelcomeEmail, waitlistEmail, welcomeEmail } from "@/lib/founder-emails";
 
-const SIGNED = "Thank you,\nSavar & Cedric\nCo-founders, Unica Learning";
+const SIGNED = "Thank you,\nCedric and Savar\nCo-founders, Unica Learning";
 
-describe("the founders' emails (D-225)", () => {
+describe("the founders' emails", () => {
   const welcome = welcomeEmail({ parentName: "Priya Shah", childName: "Asha", url: "https://unicalearning.com/account/start/c1" });
-  it("welcomes the parent by first name and keeps the existing sign-off and address", () => {
+  it("welcomes the parent by first name and includes the founders’ sign-off and address", () => {
     expect(welcome.text).toMatch(/^Hi Priya,/);
     expect(welcome.text).toContain(SIGNED);
-    expect(welcome.html).toContain("Savar &amp; Cedric");
+    expect(welcome.html).toContain("Cedric and Savar");
     expect(welcome.text).toContain("16557 87A Ave, Surrey, BC V4N 5B2");
   });
-  it("welcome: who we are, the two steps and the start button", () => {
+  it("gives the test instructions and duration before the start button", () => {
     expect(welcome.subject).toBe("Welcome to Unica Learning");
-    expect(welcome.text).toContain(`We're Savar and Cedric, the founders of Unica Learning. ${FOUNDERS_WHY}`);
-    expect(welcome.text).toContain("1. Asha takes the free math test on a laptop or tablet, alone, in one sitting.");
-    expect(welcome.text).toContain("Start Asha's test: https://unicalearning.com/account/start/c1");
+    expect(welcome.text).toContain([
+      "Thanks for signing up. Asha can take the free math test on a laptop or tablet, alone and in one sitting.",
+      "It takes about 20 minutes. You'll get Asha's report by email within minutes of finishing.",
+      "Start Asha's test: https://unicalearning.com/account/start/c1",
+      SIGNED,
+    ].join("\n\n"));
   });
   it.each([
     ["BC", "We're building workbooks for the BC curriculum, and we'll email you when Asha's are ready to order."],
@@ -33,19 +36,18 @@ describe("the founders' emails (D-225)", () => {
     expect(note.text).toContain(`See Asha's report: ${reportUrl}\n\nThank you,\nCedric and Savar`);
     expect(note.html.match(/href="/g)).toHaveLength(1);
   });
-  it("phone welcome: the welcome and the laptop sign-in link in one email, the link before the steps", () => {
+  it("phone welcome: explains the one-time sign-in link before the button", () => {
     const phone = phoneWelcomeEmail({ parentName: "Priya Shah", childName: "Asha", url: "https://unicalearning.com/sign-in/link?t=x" });
     expect(phone.subject).toBe("Welcome to Unica Learning: open this on a laptop or tablet");
-    expect(phone.text).toContain(SIGNED);
-    expect(phone.text).toContain(FOUNDERS_WHY);
-    expect(phone.text.indexOf("Sign in and start: https://unicalearning.com/sign-in/link?t=x")).toBeLessThan(phone.text.indexOf("Here's what happens next:"));
-    expect(phone.text).toContain("The link works once and only for 24 hours.");
+    expect(phone.text).toContain([
+      "Thanks for signing up. Open this email on the laptop or tablet Asha will use. The button signs you in and opens Asha's free math test.",
+      "The link works once, for 24 hours. If it doesn't work, the page lets you send a new one.",
+      "Sign in and start: https://unicalearning.com/sign-in/link?t=x",
+      SIGNED,
+    ].join("\n\n"));
   });
-  it("say 'Questions? Reply to this email.' once, in the signature", () => {
-    for (const e of [welcome, phoneWelcomeEmail({ parentName: "Priya", childName: "Asha", url: "https://x.test" })]) {
-      expect(e.text).not.toContain("It comes straight to us");
-      expect(e.text.split("Reply to this email").length).toBe(2);
-    }
+  it("uses an unnamed greeting when a parent name is blank", () => {
+    expect(welcomeEmail({ parentName: "  ", childName: "Asha", url: "https://x.test" }).text).toMatch(/^Hi,\n/);
   });
   it("spaces the button like a paragraph, with nothing and no extra gap before the sign-off (Rule 7b)", () => {
     const note = waitlistEmail({ parentName: "Priya", childName: "Asha", curriculum: "BC", reportUrl: "https://example.invalid/r" });
