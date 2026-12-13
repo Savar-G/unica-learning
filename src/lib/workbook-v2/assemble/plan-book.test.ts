@@ -201,7 +201,7 @@ describe("a book that ends its level", () => {
 
 describe("the history of a child from built books", () => {
   const built = async (book: unknown, snapshot: unknown): Promise<BuiltBook> => {
-    const result = await buildBook({ snapshot, book }, fakeRenderer(), PART_OF_BOOK);
+    const result = await buildBook({ snapshot, book }, fakeRenderer(), PART_OF_BOOK, undefined, { legacyContent: true });
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     return result;
   };
@@ -245,7 +245,8 @@ describe("a planned book with a note on a side", () => {
     const outcome = request(snapshot);
     expect(outcome.ok ? [] : outcome.problems).toEqual([]);
     if (!outcome.ok) return;
-    const built = planBook({ snapshot: snapshot.raw, book: outcome.request });
+    const { contentRules: _, ...geometryRequest } = outcome.request;
+    const built = planBook({ snapshot: snapshot.raw, book: geometryRequest }, undefined, undefined, { legacyContent: true });
     expect(built.ok ? [] : built.problems).toEqual([]);
   });
 });
