@@ -1,5 +1,6 @@
 import { answerLine, SYSTEM_VARIABLE_PAIRS, type Answer, type FieldsFace } from "../contract";
 import { add, divide, fraction, lcm, multiply, simplestText, subtract, type Fraction } from "./fraction";
+import { printedThreeEquations } from "./printed-three-equations";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 import { difference, readLinearForm } from "./two-variable-form";
@@ -240,7 +241,7 @@ function readPrinted(rows: readonly string[]) {
   const variables = variablesOf(equations);
   const expectedLabels = variables.map(name => `${name}=□`).join("");
   if (rows.slice(lines.length).join("") !== expectedLabels) return null;
-  const matrix = equationsOf(equations);
+  const matrix = wholeEquations(equations, variables) ?? printedThreeEquations(equations);
   if (!matrix) {
     const system = joinedPair(equations);
     const pair = system ? twoVariableSystem.solveAgain([`${system}:□`]) : null;

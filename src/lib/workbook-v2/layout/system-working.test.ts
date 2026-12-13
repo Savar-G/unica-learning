@@ -183,8 +183,13 @@ describe("systems with labelled answer boxes", () => {
     expect(linearSystem.readLimits({ systems: [equations] }).ok).toBe(true);
     const answer = linearSystem.answer({ equations });
     expect(answer.parts.map(part => [part.name, part.value])).toEqual([["x", "2"], ["y", "1"], ["z", "2"]]);
-    expect(linearSystem.solveAgain([...equations, "x=□", "y=□", "z=□"])?.answer).toEqual(answer);
-    expect(linearSystem.readLimits({ systems: [["xy+z=5", equations[1], equations[2]]] }).ok).toBe(false);
+    const labels = ["x=□", "y=□", "z=□"];
+    expect(linearSystem.solveAgain([...equations, ...labels])?.answer).toEqual(answer);
+    expect(linearSystem.solveAgain(["3(x+y)+z=8", ...equations.slice(1), ...labels])?.answer.parts.map(part => part.value))
+      .toEqual(["1 5/8", "5/8", "1 1/4"]);
+    const nonlinear = ["xy+z=5", ...equations.slice(1)];
+    expect(linearSystem.readLimits({ systems: [nonlinear] }).ok).toBe(false);
+    expect(linearSystem.solveAgain([...nonlinear, ...labels])).toBeNull();
 
     const renamed = ["2a+b=8", "a-b=1"];
     const sides = { ...snapshot.sheets[0], front: side("renamed", renamed) };
