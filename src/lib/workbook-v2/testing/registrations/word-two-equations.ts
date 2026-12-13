@@ -30,6 +30,21 @@ const cases = [
     names: ["Comics", "Puzzle books"], units: ["comics", "puzzle books"], values: ["30", "50"],
     equations: ["x + y = 80", "110% of x + 60% of y = 63"],
   },
+  {
+    prompt: "The supply bin and sorting tray held 20 items altogether. Move 3 from the supply bin to the sorting tray and their counts match. Find the original counts.",
+    names: ["Supply bin", "Sorting tray"], units: ["supply bin", "sorting tray"], values: ["13", "7"],
+    equations: ["x + y = 20", "x - 3 = y + 3"],
+  },
+  {
+    prompt: "Two orders had the same counts of prints and bookmarks. One cost $14.50 at $2.25 and $1.10 each. The other cost $16.00 at $1.50 and $2.00 each. Find the counts.",
+    names: ["Prints", "Bookmarks"], units: ["prints", "bookmarks"], values: ["4", "5"],
+    equations: ["2.25x + 1.10y = 14.50", "1.50x + 2.00y = 16.00"],
+  },
+  {
+    prompt: "There are 10 badges and pins in all. There are 2/3 as many badges as pins. Find the counts.",
+    names: ["Badges", "Pins"], units: ["badges", "pins"], values: ["4", "6"],
+    equations: ["x + y = 10", "x = 2/3 × y"],
+  },
 ];
 const examples = cases.map(({ prompt, names, units, values, equations }, i) => ({
   name: `two quantities ${i + 1}`,
@@ -59,6 +74,6 @@ export const wordTwoEquationsFacts: ShapeRegistration = {
   witnesses: [{ limit: "prompts", limits: { prompts: prompts.slice(0, 1) }, inside: examples[0].rows, outside: examples[1].rows }],
   harder: [{ name: "a change in percent", easier: examples[1].rows, harder: examples[4].rows }],
   examples,
-  refusedLimits: [{ name: "fractional people", raw: { prompts: [impossible] }, problem: "use distinct two-quantity stories with one whole-number solution for each quantity" }],
+  refusedLimits: [{ name: "fractional people", raw: { prompts: [impossible] }, problem: "prompts must give distinct two-quantity stories with one whole-number solution for each quantity" }],
   refusedRows: [{ name: "different printed labels", rows: [examples[3].rows[0], examples[3].rows[2], examples[3].rows[1]] }],
 };

@@ -1,4 +1,5 @@
 import { answerLine, type Answer, type FieldsFace } from "../contract";
+import { fieldForms } from "./field-forms";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
@@ -98,7 +99,10 @@ export const wordThreeQuantities: Shape<Limits, Story> = {
   version: 1,
   answerKind: "quantity",
   readLimits(raw) {
-    if (!isRecord(raw) || Object.keys(raw).length !== 1 || !Array.isArray(raw.stories) ||
+    if (!isRecord(raw)) return { ok: false, problem: "the limits must be an object" };
+    const unknown = Object.keys(raw).find(field => field !== "stories");
+    if (unknown !== undefined) return { ok: false, problem: `unknown limit "${unknown}"` };
+    if (!Array.isArray(raw.stories) ||
         raw.stories.length < 1 || raw.stories.length > 100) return { ok: false, problem: "stories must list 1 to 100 three-quantity situations" };
     const stories: Story[] = [];
     const seen = new Set<string>();
@@ -119,6 +123,7 @@ export const wordThreeQuantities: Shape<Limits, Story> = {
     width: question => face(question).prompt.length,
     difficulty: question => Math.max(...question.trials.map(trial => trial.weight)),
   }),
+  forms: ({ stories }) => fieldForms(stories.map(question => ({ question, answer: answer(question) })), face),
   identity,
   answer,
   face,

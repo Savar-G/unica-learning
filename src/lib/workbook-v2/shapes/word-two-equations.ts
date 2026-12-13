@@ -1,4 +1,5 @@
 import { answerLine, type Answer, type FieldsFace } from "../contract";
+import { fieldForms } from "./field-forms";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
@@ -150,7 +151,10 @@ export const wordTwoEquations: Shape<Limits, Question> = {
   version: 1,
   answerKind: "quantity",
   readLimits(raw) {
-    if (!isRecord(raw) || Object.keys(raw).length !== 1 || !Array.isArray(raw.prompts) ||
+    if (!isRecord(raw)) return { ok: false, problem: "the limits must be an object" };
+    const unknown = Object.keys(raw).find(field => field !== "prompts");
+    if (unknown !== undefined) return { ok: false, problem: `unknown limit "${unknown}"` };
+    if (!Array.isArray(raw.prompts) ||
         raw.prompts.length < 1 || raw.prompts.length > 100) {
       return { ok: false, problem: "prompts must list 1 to 100 two-equation stories" };
     }
@@ -158,7 +162,7 @@ export const wordTwoEquations: Shape<Limits, Question> = {
     for (const prompt of raw.prompts) {
       const story = typeof prompt === "string" && parse(prompt);
       if (!story || !valuesOf(story) || prompts.has(prompt)) {
-        return { ok: false, problem: "use distinct two-quantity stories with one whole-number solution for each quantity" };
+        return { ok: false, problem: "prompts must give distinct two-quantity stories with one whole-number solution for each quantity" };
       }
       prompts.add(prompt);
     }
@@ -170,6 +174,7 @@ export const wordTwoEquations: Shape<Limits, Question> = {
     width: ({ prompt }) => prompt.length,
     difficulty: ({ prompt }) => Math.abs(parse(prompt)!.rows[1][2]),
   }),
+  forms: ({ prompts }) => fieldForms(prompts.map(prompt => ({ question: { prompt }, answer: answer({ prompt }) })), face),
   answer,
   face,
   solveAgain,
