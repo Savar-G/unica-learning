@@ -1,0 +1,100 @@
+type Counts = [number, number];
+type Balance = (first: number, second: number) => number;
+type Readback = { names: [string, string]; grams?: true; values: Counts };
+type Facts = { balances: [Balance, Balance]; valid?: (x: number, y: number) => boolean };
+
+const count = String.raw`([1-9]\d{0,2})`;
+const price = String.raw`\$([1-9]\d{0,2}\.\d\d)`;
+const captions = /^([A-Z][a-z]*(?: [a-z]+){0,2})( \(g\))?□$/;
+const fact = (value: string) => value.includes(".")
+  ? Number(value.slice(0, -3)) * 100 + Number(value.slice(-2))
+  : value === "half" ? 2 : value === "third" ? 3 : value === "quarter" ? 4 : Number(value);
+
+const whole = (n: number) => Number.isInteger(n) && n >= 1 && n <= 999;
+const eachWhole = (p: number, q: number) => (x: number, y: number) => (p * x) % 100 === 0 && (q * y) % 100 === 0;
+const total = (n: number): Balance => (x, y) => x + y - n;
+
+function weighed(prompt: string, a: string, b: string): Facts | null {
+  const mixes = new RegExp(String.raw`^${count} ${a} and ${count} of the ${b} weigh ${count} g\. ${count} of the ${a} and ${count} ${b} weigh ${count} g\. Find each item\x27s weight\.$`).exec(prompt);
+  if (mixes) {
+    const [p, q, first, r, s, second] = mixes.slice(1).map(fact);
+    return Math.max(p, q, r, s) <= 9 ? { balances: [(x, y) => p * x + q * y - first, (x, y) => r * x + s * y - second] } : null;
+  }
+  const remainder = new RegExp(String.raw`^A ${a} and its ${b} weigh ${count} grams\. After one (half|third|quarter) of the ${b} is used, the ${a} and the rest weigh ${count} grams\. Find the weights of the ${a} and all the ${b} before any was used\.$`).exec(prompt);
+  if (!remainder) return null;
+  const [start, denominator, end] = remainder.slice(1).map(fact);
+  return { balances: [total(start), (_, y) => y - denominator * (start - end)] };
+}
+
+interface CountStory {
+  printed: (a: string, b: string) => string;
+  facts: (numbers: number[]) => Facts | null;
+}
+
+const counting: readonly CountStory[] = [
+  {
+    printed: (a, b) => String.raw`There are ${count} ${a} and ${b} altogether\. There are ${count} more ${a} than ${b}\. How many are there of each kind\?`,
+    facts: ([n, more]) => ({ balances: [total(n), (x, y) => x - y - more] }),
+  },
+  {
+    printed: (a, b) => String.raw`The ${a} and ${b} held ${count} items altogether\. Move ${count} from the ${a} to the ${b} and their counts match\. Find the original counts\.`,
+    facts: ([n, moved]) => ({ balances: [total(n), (x, y) => (x - moved) - (y + moved)] }),
+  },
+  {
+    printed: (a, b) => String.raw`There are ${count} ${a} and ${b} in all\. There are ([1-9])/([2-9]) as many ${a} as ${b}\. Find the counts\.`,
+    facts: ([n, part, whole]) => part < whole ? { balances: [total(n), (x, y) => whole * x - part * y] } : null,
+  },
+  {
+    printed: (a, b) => String.raw`There were ([1-9])/([2-9]) as many ${a} as ${b}\. Then ${count} ${a} and ${count} ${b} arrived, making ${count} in all\. Find the original counts\.`,
+    facts: ([part, whole, newX, newY, end]) => part < whole
+      ? { balances: [(x, y) => (x + newX) + (y + newY) - end, (x, y) => whole * x - part * y] } : null,
+  },
+  {
+    printed: (a, b) => String.raw`There are ${count} ${a} and ${b} altogether\. The number of ${a} is ([2-9]) times the number of ${b}, plus ${count}\. Find the counts\.`,
+    facts: ([n, multiple, extra]) => ({ balances: [total(n), (x, y) => x - (multiple * y + extra)] }),
+  },
+  {
+    printed: (a, b) => String.raw`Two orders had the same counts of ${a} and ${b}\. One cost ${price} at ${price} and ${price} each\. The other cost ${price} at ${price} and ${price} each\. Find the counts\.`,
+    facts: ([first, p, q, second, r, s]) => ({ balances: [(x, y) => p * x + q * y - first, (x, y) => r * x + s * y - second] }),
+  },
+  {
+    printed: (a, b) => String.raw`A club has ${count} ${a} and ${b}\. It donates ${count}% of the ${a} and ${count}% of the ${b}, for ${count} items\. How many of each kind did it have before the donation\?`,
+    facts: ([n, p, q, donated]) => p < 100 && q < 100
+      ? { balances: [total(n), (x, y) => p * x + q * y - 100 * donated], valid: eachWhole(p, q) } : null,
+  },
+  {
+    printed: (a, b) => String.raw`A stall sold ${count} ${a} and ${b} last year\. Sales of ${a} rose ${count}% and sales of ${b} fell ${count}%\. It sold ${count} this year\. Find last year\x27s counts\.`,
+    facts: ([n, gain, loss, sold]) => gain < 100 && loss < 100
+      ? { balances: [total(n), (x, y) => 100 * (x + y - sold) + gain * x - loss * y], valid: eachWhole(gain, loss) } : null,
+  },
+];
+
+function counted(prompt: string, a: string, b: string): Facts | null {
+  for (const { printed, facts } of counting) {
+    const visible = new RegExp(`^${printed(a, b)}$`).exec(prompt);
+    if (visible) return facts(visible.slice(1).map(fact));
+  }
+  return null;
+}
+
+/** Read the captions and balance the visible totals without using the authoring equations. */
+export function readPrintedTwoQuantities(prompt: string, rows: readonly string[]): Readback | null {
+  if (prompt.length > 240 || rows.length !== 2) return null;
+  const [left, right] = rows.map(row => row.length <= 25 ? captions.exec(row) : null);
+  if (!left || !right || left[1] === right[1] || left[2] !== right[2]) return null;
+  const a = left[1].toLowerCase(), b = right[1].toLowerCase();
+  const facts = left[2] ? weighed(prompt, a, b) : counted(prompt, a, b);
+  if (!facts) return null;
+  const [first, second] = facts.balances;
+  const firstAtZero = first(0, 0), secondAtZero = second(0, 0);
+  const xFactor = first(1, 0) - firstAtZero, yFactor = first(0, 1) - firstAtZero;
+  const otherX = second(1, 0) - secondAtZero, otherY = second(0, 1) - secondAtZero;
+  if (!yFactor || xFactor * otherY === yFactor * otherX) return null;
+  for (let x = 1; x <= Math.min(999, Math.floor((-firstAtZero - yFactor) / xFactor)); x++) {
+    const y = -first(x, 0) / yFactor;
+    if (whole(y) && second(x, y) === 0 && (facts.valid?.(x, y) ?? true)) {
+      return { names: [a, b], ...(left[2] && { grams: true }), values: [x, y] };
+    }
+  }
+  return null;
+}
