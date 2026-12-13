@@ -32,10 +32,11 @@ export type StartReply = InProgressView & { token: string };
  * How /start/resume opens the test in the browser (resumePageState): the attempt read on the server ("test", with the
  * address's token or none for the signed-in owner), its End screen, or "tab": no token in the address, so the browser
  * reads the attempt with the token this tab keeps. Never a notice: those render on the server with no attempt field.
+ * `childName`: the saved child's first name, only on the signed-in owner's own attempt (UNI-411), so the page never asks.
  */
 export type ResumeOpening =
-  | { kind: "test"; attemptId: string; token: string | null; view: InProgressView }
-  | { kind: "end"; attemptId: string; token: string | null; finished: FinishedTest }
+  | { kind: "test"; attemptId: string; token: string | null; view: InProgressView; childName?: string }
+  | { kind: "end"; attemptId: string; token: string | null; finished: FinishedTest; childName?: string }
   | { kind: "tab"; attemptId: string };
 
 /**

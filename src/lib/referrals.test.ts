@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { applyReferral, reconcileReferralInvoice, recordReferralInvoice, recoverReferrals, referralOverview, referralStarts, type ReferralInvoice, type ReferralProvider, type ReferralReservation } from "@/lib/referrals";
+import { FREE_MONTH_READ_MS, applyReferral, reconcileReferralInvoice, recordReferralInvoice, recoverReferrals, referralOverview, referralStarts, type ReferralInvoice, type ReferralProvider, type ReferralReservation } from "@/lib/referrals";
 import { memoryReferrals } from "@/lib/referrals-memory";
 import { memoryTransport } from "@/lib/email-delivery-memory";
 import { sendReferralRewards } from "@/lib/referral-email";
@@ -113,7 +113,7 @@ describe("referral public commands", () => {
     if (!result.ok) return;
     expect(result.overview.appliedCode).toBe("U-SOURCE1");
     expect(result.overview.shareUrl).toBe("https://unica.test/start?referral=U-NEWNEW1");
-    expect(Object.keys(result.overview).sort()).toEqual(["appliedCode","benefitApplied","canApply","code","pendingReferrals","rewardsEarned","rewardsRemaining","shareUrl"]);
+    expect(Object.keys(result.overview).sort()).toEqual(["appliedCode","benefitApplied","canApply","code","keepsFreeMonth","pendingReferrals","rewardsEarned","rewardsRemaining","shareUrl"]);
     expect((await referralOverview("source", f.services, origin))).toMatchObject({ ok: true, overview: { pendingReferrals: 1 } });
   });
   it.each([
@@ -264,4 +264,43 @@ it("waits for an actual subscription payment after a manual paid mark",async()=>
  const f=fixture();await f.redeem();await recordReferralInvoice(f.invoice("manual","c",{actualPayment:false}),f.services);
  expect(f.memory.snapshot().rewards.filter(r=>r.kind==="earned")).toHaveLength(0);
  f.advance(2000);await f.earn("actual","c");expect(f.memory.snapshot().rewards.filter(r=>r.kind==="earned")).toHaveLength(1);
+});
+
+describe("the old offer's free month on the referral overview", () => {
+  it("is false for a family with no old-offer card, including when no read is wired", async () => {
+    const f = fixture();
+    expect(await referralOverview("new", f.services, origin)).toMatchObject({ ok: true, overview: { keepsFreeMonth: false } });
+    expect(await referralOverview("new", { ...f.services, freeMonth: async () => false }, origin)).toMatchObject({ ok: true, overview: { keepsFreeMonth: false } });
+  });
+  it("is true only when the family's read says it saved a card under the old offer", async () => {
+    const f = fixture();
+    const freeMonth = vi.fn(async (parent: string) => parent === "new");
+    expect(await referralOverview("new", { ...f.services, freeMonth }, origin)).toMatchObject({ ok: true, overview: { keepsFreeMonth: true } });
+    expect(await referralOverview("source", { ...f.services, freeMonth }, origin)).toMatchObject({ ok: true, overview: { keepsFreeMonth: false } });
+    expect(freeMonth).toHaveBeenCalledWith("new");
+  });
+  it("carries the answer after a code is confirmed", async () => {
+    const f = fixture();
+    const result = await applyReferral("new", "U-SOURCE1", { ...f.services, freeMonth: async () => true }, origin);
+    expect(result).toMatchObject({ ok: true, overview: { appliedCode: "U-SOURCE1", keepsFreeMonth: true } });
+  });
+  it("makes no promise when the read fails, and still shows the referral details", async () => {
+    const f = fixture();
+    const failing = { ...f.services, freeMonth: async () => { throw Error("Card read failed"); } };
+    expect(await referralOverview("new", failing, origin)).toMatchObject({ ok: true, overview: { code: "U-NEWNEW1", keepsFreeMonth: false } });
+    const throwing = { ...f.services, freeMonth: () => { throw Error("Sync failure"); } };
+    expect(await referralOverview("new", throwing, origin)).toMatchObject({ ok: true, overview: { keepsFreeMonth: false } });
+  });
+});
+
+describe("a slow free-month read", () => {
+  it("drops the sentence instead of holding the referral details", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fixture();
+      const pending = referralOverview("new", { ...f.services, freeMonth: () => new Promise<boolean>(() => {}) }, origin);
+      await vi.advanceTimersByTimeAsync(FREE_MONTH_READ_MS);
+      expect(await pending).toMatchObject({ ok: true, overview: { code: "U-NEWNEW1", keepsFreeMonth: false } });
+    } finally { vi.useRealTimers(); }
+  });
 });
