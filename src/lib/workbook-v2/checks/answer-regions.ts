@@ -2,7 +2,7 @@ import { MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, 
 import { isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { COMPACT_STORY_WORK, FRACTION_STORY_BOX, isFractionStoryTemplate } from "../layout/story-place";
-import { DIVISION_REVIEW, EXAMPLE_WORKING_STORIES, PRINT_RULES, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
+import { DIVISION_REVIEW, EXAMPLE_WORKING_STORIES, PRINT_RULES, WORKED_LINEAR_EQUATIONS, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
 import { tokenRole } from "../type-roles";
 import { FRACTION_BOX, NUMERATOR_BOX } from "../layout/stacked-fraction-geometry";
 import { fractionReach, resultReach } from "../layout/stacked-fraction-line";
@@ -119,7 +119,7 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
     areas.push(answer);
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
     const guidedNumerator = guided && isNumerator(part);
-    const leftClear = compactLine || part.name === finalBlank ? WORKSHEET_MATH_GAP : pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
+    const leftClear = compactLine || page.template === WORKED_LINEAR_EQUATIONS || part.name === finalBlank ? WORKSHEET_MATH_GAP : pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
     const rightClear = guidedNumerator ? NUMERATOR_RIGHT_REACH : pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? isFractionStoryTemplate(page.template) ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
     const topClear = mixedDivision ? MIXED_DIVISION_REACH.top : item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
     const compactStory = item.face.kind === "story" && (page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES);
@@ -196,7 +196,7 @@ export function checkAnswerRails(page: PageModel, onPage: readonly BookItem[], t
     return;
   }
   const mixedReview = isMixedReview(page.template);
-  if (isBookMathLine(page.template) || mixedReview) {
+  if (isBookMathLine(page.template) || mixedReview || page.template === WORKED_LINEAR_EQUATIONS) {
     const compactItems = page.template === MIXED_REWRITE_TEMPLATE
       ? new Set(onPage.filter(({ number }) => number <= MIXED_REWRITE_ROWS[0].count).map(({ id }) => id)) : null;
     const rails = new Map<number, number>();
