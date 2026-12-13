@@ -7,6 +7,7 @@ import { distributeMonomialFacts } from "./registrations/poly-distribute-monomia
 import { literalEquationFacts } from "./registrations/eq-literal";
 import { commonPolynomialFactorFacts } from "./registrations/poly-factor-gcf";
 import { wordPolynomialMeasureFacts } from "./registrations/word-polynomial-measure";
+import { wordPolynomialQuotientFacts } from "./registrations/word-polynomial-quotient";
 import { wordExpressionFacts } from "./registrations/word-expression";
 import { wordOneEquationFacts } from "./registrations/word-one-equation";
 
@@ -292,6 +293,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   wordExpressionFacts,
   wordOneEquationFacts,
   wordPolynomialMeasureFacts,
+  wordPolynomialQuotientFacts,
   monicSurdFormulaFacts,
   parabolaZerosFacts,
   monomialProductFacts,
