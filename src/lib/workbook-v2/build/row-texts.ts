@@ -19,6 +19,8 @@ import { TYPE_ROLES } from "../type-roles";
 export interface RowText { ink: Ink; name: string; side: Side }
 export interface RowTexts { texts: RowText[]; problems: string[] }
 
+interface RowPlace { side: Side; place: ItemPlace; number: number }
+
 interface Asked { face: Face; answer: Answer }
 /** Questions that print in the same rectangles of a place, and what they print in each of them. */
 interface Group extends Asked { texts: Set<string>[] }
@@ -61,15 +63,16 @@ function* indexedInk(shape: Shape, space: ShapeSpace<unknown>): Iterable<Asked> 
 }
 
 /** Group the row's texts by the geometry and typography that its questions draw. */
-function groupsOf(cases: Iterable<Asked>, exact: boolean, template: PageTemplate, problems: string[]): Group[] {
+function groupsOf(cases: Iterable<Asked>, exact: boolean, template: PageTemplate, places: readonly RowPlace[], problems: string[]): Group[] {
   const groups = new Map<string, Group>();
+  const itemPlaces = places.map(({ place }) => place);
   for (const asked of cases) {
-    const problem = fitProblem(template, asked.face, asked.answer);
+    const problem = fitProblem(template, asked.face, asked.answer, itemPlaces);
     if (problem) {
       if (problems.length === 0) problems.push(`the question ${questionText(asked.face, asked.answer)} ${problem}.`);
       continue;
     }
-    const texts = printed(template.sides.front.places[0], asked, 1);
+    const texts = printed(places[0].place, asked, places[0].number);
     const longest = needsOf(asked.face, asked.answer)["characters in a number"] ?? 0;
     const key = JSON.stringify(texts.map(({ ink }) => (ink.kind === "text" ? { ...ink, text: "" } : ink)));
     const group = groups.get(key) ?? { ...asked, texts: texts.map(() => new Set<string>()) };
@@ -82,7 +85,11 @@ function groupsOf(cases: Iterable<Asked>, exact: boolean, template: PageTemplate
   return [...groups.values()];
 }
 
-export function rowTexts(row: SnapshotRow, template: PageTemplate): RowTexts {
+export function rowTexts(row: SnapshotRow, template: PageTemplate, assigned?: { side: Side; first: number }): RowTexts {
+  const places = assigned ? template.sides[assigned.side].places.slice(assigned.first, assigned.first + row.items)
+    .map((place, i): RowPlace => ({ side: assigned.side, place, number: assigned.first + i + 1 }))
+    : SIDES.flatMap(side => template.sides[side].places.map((place, i): RowPlace => ({ side, place, number: i + 1 })));
+  if (places.length === 0) return { texts: [], problems: ["the row has no places in its template."] };
   const problems: string[] = [];
   const texts: RowText[] = [];
   const { shape, limits } = row;
@@ -93,27 +100,25 @@ export function rowTexts(row: SnapshotRow, template: PageTemplate): RowTexts {
   const indexed = space && space.count <= MAX_EXACT_INK_CASES ? indexedInk(shape, space) : undefined;
   const exact = listed !== undefined || indexed !== undefined;
   const cases = listed ?? indexed ?? formsOf(shape, limits).map(({ question, answer }) => ({ face: fullest(shape.face(question), answer), answer }));
-  for (const group of groupsOf(cases, exact, template, problems)) {
-    for (const side of SIDES) {
-      template.sides[side].places.forEach((place, at) => {
-        printed(place, group, at + 1).forEach(({ name, ink }, i) => {
-          if (ink.kind === "flow") {
-            texts.push({ side, name, ink });
-            return;
+  for (const group of groupsOf(cases, exact, template, places, problems)) {
+    for (const { side, place, number } of places) {
+      printed(place, group, number).forEach(({ name, ink }, i) => {
+        if (ink.kind === "flow") {
+          texts.push({ side, name, ink });
+          return;
+        }
+        if (ink.kind === "math") {
+          if (exact) texts.push({ side, name, ink });
+          else for (const digit of DIGITS) {
+            const notation = fillNotation(ink.notation, (text) => text.replace(/\d/g, digit));
+            if (typeof notation === "string") problems.push(notation);
+            else texts.push({ side, name, ink: { ...ink, notation } });
           }
-          if (ink.kind === "math") {
-            if (exact) texts.push({ side, name, ink });
-            else for (const digit of DIGITS) {
-              const notation = fillNotation(ink.notation, (text) => text.replace(/\d/g, digit));
-              if (typeof notation === "string") problems.push(notation);
-              else texts.push({ side, name, ink: { ...ink, notation } });
-            }
-            return;
-          }
-          // The list has the texts themselves. A text that stands for others leaves room for what their digits add.
-          const room = exact ? 0 : DIGIT_KERNING * TYPE_ROLES[ink.role].size;
-          for (const text of group.texts[i]) texts.push({ side, name, ink: { ...ink, text, rect: { ...ink.rect, w: ink.rect.w - room * Math.max(0, text.length - 1) } } });
-        });
+          return;
+        }
+        // The list has the texts themselves. A text that stands for others leaves room for what their digits add.
+        const room = exact ? 0 : DIGIT_KERNING * TYPE_ROLES[ink.role].size;
+        for (const text of group.texts[i]) texts.push({ side, name, ink: { ...ink, text, rect: { ...ink.rect, w: ink.rect.w - room * Math.max(0, text.length - 1) } } });
       });
     }
   }

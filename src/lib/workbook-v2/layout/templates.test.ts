@@ -9,16 +9,18 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { checkLayout } from "../checks/layout-check";
 import { placeProblems } from "../checks/level-check";
 import { checkPage } from "../checks/page-rules";
-import { contentLeft, DIVISION_REVIEW, PRINT_RULES, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
+import { contentLeft, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, PRINT_RULES, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
 import { lineGraphOf } from "../line-graph";
 import type { Renderer } from "../renderer";
 import { SHAPES } from "../shapes";
+import { mulLine } from "../shapes/mul-line";
 import { formsOf, type Shape } from "../shapes/shape";
 import { inventedBook } from "../testing/sample";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { quickRenderer, skipTypstTests } from "../testing/typst";
 import { buildPages } from "./build-pages";
 import { isDivisionReviewTemplate } from "./division-continuations";
+import { fitDrawnWorkbookPages } from "./row-fit";
 import { LAYOUTS, LEVEL_3_LAYOUTS, needsOf, placeProblem, placesForPage, sidePlaces, supportsGraphTemplate, TEMPLATES, type ItemPlace, type PageTemplate } from "./templates";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -44,6 +46,9 @@ function candidates(): Candidate[] {
   for (const item of inventedBook().items.filter((i) => i.face.kind === "story")) {
     found.push({ shape: item.shape, shapeVersion: item.shapeVersion, question: item.question, face: item.face, answer: item.answer, size: sizeOf(item.face, item.answer) + (item.face.kind === "story" ? item.face.tokens.length : 0) });
   }
+  const question = { a: 235, b: 30 };
+  const face = mulLine.face(question), answer = mulLine.answer(question);
+  found.push({ shape: mulLine.id, shapeVersion: mulLine.version, question, face, answer, size: sizeOf(face, answer) });
   // Literal rewrite faces exercise the printer independently of which banks register the shape.
   const examples = [
     [{ text: "1/2" }, { text: "=" }, { blank: "blank-1" }, { text: "/" }, { text: "14" }],
@@ -71,22 +76,30 @@ function widestFor(template: PageTemplate, place: ItemPlace, all: readonly Candi
  */
 function fullSheet(template: PageTemplate, index: number, all: readonly Candidate[], count?: number): { pages: PageModel[]; items: BookItem[] } | string {
   const sheetId = `template-${index + 1}`;
-  const side = () => ({
-    instruction: "Answer each question.", template, rows: [],
+  const templateFor = (side: Side) => template.id === MIXED_DIVISION_TEMPLATE && side === "front"
+    ? TEMPLATES.get("facts-2x8")! : template;
+  const side = (side: Side) => ({
+    ...(isMixedBookDivision(templateFor(side).id) && { rowFit: "balanced" as const }),
+    instruction: "Answer each question.", template: templateFor(side), rows: [],
     ...(template.id.startsWith("example-book-") && {
       authoredExample: template.id.includes("facts")
         ? { equation: "7 × 3 = 21", explanation: "Multiply the two numbers." }
         : { equation: "LCM(8, 12) = 24", explanation: "Find the first common multiple." },
     }),
   });
-  const sheet = { id: sheetId, firstPage: 2 * index + 1, topic: { id: "t", code: "3-1", title: "Every layout" }, front: side(), back: side() } as unknown as SnapshotSheet;
+  const sheet = { id: sheetId, firstPage: 2 * index + 1, topic: { id: "t", code: "3-1", title: "Every layout" }, front: side("front"), back: side("back") } as unknown as SnapshotSheet;
   const items: BookItem[] = [];
   for (const s of SIDES) {
     // The planner puts the questions of a side in the first places that `placesForPage` gives for their count.
     const wanted = count ?? template.sides[s].places.length;
-    const places = placesForPage(template, s, wanted).slice(0, wanted);
+    const assigned = templateFor(s);
+    const places = placesForPage(assigned, s, wanted).slice(0, wanted);
     for (const [i, place] of places.entries()) {
-      const widest = widestFor(template, place, all);
+      const allowed = isMixedBookDivision(assigned.id)
+        ? all.filter(candidate => candidate.shape === ("above" in place ? "div.mental-bracket"
+          : assigned.id === MIXED_DIVISION_TEMPLATE ? "div.fact" : "mul.line"))
+        : all;
+      const widest = widestFor(assigned, place, allowed);
       if (!widest) return `${template.id}, ${s} side, place ${i + 1}: no registered question fits`;
       const { shape, shapeVersion, question, face, answer } = widest;
       items.push({ shape, shapeVersion, question, face, answer, id: `${sheetId}/1/${s}/${i + 1}`, sheetId, side: s, rowId: "row", number: i + 1, steps: [], difficulty: 0 });
@@ -139,7 +152,8 @@ describe("every template", () => {
       : contentLeft("back") - contentLeft("front");
     const expected = front.places.flatMap((place, i) => {
       // The outside column of the reviewed wide grid starts three points closer on the back.
-      const inset = id === "facts-2x10-wide-answer" && i % 2 === 1 ? 3 : 0;
+      const compact = id === "facts-2x10-wide-answer" || (isMixedBookDivision(id) && "forms" in place);
+      const inset = compact && i % 2 === 1 ? 3 : 0;
       return rectsOf(place).map((r) => moved(r, shift - inset));
     });
     expect(rectsOf(back.places).map(rounded)).toEqual(expected);
@@ -195,6 +209,7 @@ describe("every template", () => {
       const problems: string[] = [];
       let checked = 0;
       const countsFor = (template: PageTemplate) => {
+        if (isMixedBookDivision(template.id)) return [template.sides.back.places.length];
         const step = template.id === DIVISION_REVIEW.template ? 2 : 1;
         return Array.from({ length: template.sides.front.places.length / step }, (_, i) => (i + 1) * step);
       };
@@ -206,7 +221,7 @@ describe("every template", () => {
             checked++;
             const onPage = sheet.items.filter((item) => item.id.startsWith(`${page.id}/`));
             expect(onPage, `${template.id} ${page.side} ${count}`).toHaveLength(count);
-            problems.push(...checkPage(page, sheet.items), ...placeProblems(page, template, onPage).map((p) => `${template.id} ${page.side} ${count}: ${p.message}`));
+            problems.push(...checkPage(page, sheet.items), ...placeProblems(page, TEMPLATES.get(page.template)!, onPage).map((p) => `${template.id} ${page.side} ${count}: ${p.message}`));
           }
         }
       });
@@ -222,8 +237,10 @@ describe("every template", () => {
 
     it.skipIf(skip)("is drawn by Typst with every rectangle where the model puts it, and passes the fit and ink layers", async () => {
       renderer ??= quickRenderer(folder);
-      const drawn = await (await renderer).render(pages);
-      expect(checkLayout({ pages, items, drawn, wholeBook: false })).toEqual([]);
+      const ready = await renderer;
+      const fitted = await fitDrawnWorkbookPages(ready, pages);
+      const drawn = await ready.render(fitted);
+      expect(checkLayout({ pages: fitted, items, drawn, wholeBook: false })).toEqual([]);
     }, 120_000);
   });
 });

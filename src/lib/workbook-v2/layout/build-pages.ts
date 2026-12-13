@@ -1,3 +1,5 @@
+import { fixedMathWidth, worksheetMathText } from "./worksheet-math-ink";
+import { MIXED_DIVISION_TEMPLATE, isMixedBookDivision } from "../contract";
 // Puts the content of a sheet into its template rectangles. Type roles set the pitch of stack digits.
 import { placeRewrite, type RewritePlace } from "./fraction-rewrite-place";
 import type { PairStack, SnapshotSheet } from "../bank/snapshot";
@@ -15,6 +17,7 @@ import { lineGraphOf } from "../line-graph";
 import { graphInk } from "./graph-ink";
 import { roleTextWidth } from "./text-width";
 import { runCells } from "./text-run";
+import { mixedDivisionInstruction } from "./division-review";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "./division-continuations";
 import { guidedFinalColumn, guidedFractionPlace, type GuidedFractionPlace } from "./guided-fraction";
 
@@ -110,13 +113,13 @@ function bracketRegions(make: MakeRegion, place: BracketPlace, { face }: LaidOut
   return [
     make("question", place.question, [
       ...ink,
-      text(place.outside, face.outside, ROLE.bracketNumber, "right"),
-      text(place.sign, BRACKET_SIGN, ROLE.bracketSign, "center"),
+      text(place.outside, face.outside, place.mono ? ROLE.tokens : ROLE.bracketNumber, "right"),
+      text(place.sign, BRACKET_SIGN, place.mono ? ROLE.tokens : ROLE.bracketSign, "center"),
       ...[...face.inside].map((digit, i) => {
         const { x, y, h } = place.inside[0];
         const quotient = place.alignedQuotient && place.above[0].area?.answer;
         const w = quotient ? quotient.w / face.inside.length : PRINT_RULES.cell.w;
-        return text(quotient ? { x: x + i * w, y, w, h } : place.inside[i], digit, ROLE.bracketNumber, "center");
+        return text(quotient ? { x: x + i * w, y, w, h } : place.inside[i], digit, place.mono ? ROLE.tokens : ROLE.bracketNumber, "center");
       }),
       fill(place.line),
     ]),
@@ -225,11 +228,16 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
       ...(work ? [make("work", work)] : []),
     ];
   }
+  const numberText = labelText(number);
+  const quotient = "above" in place && place.mono ? place.above[0].area?.answer : undefined;
+  const labelInk = quotient
+    ? worksheetMathText(numberText, quotient.x - 4 - fixedMathWidth(numberText), quotient.y + quotient.h / 2 + 4, fixedMathWidth(numberText))
+    : text(place.label, numberText, ROLE.number, "left");
   const graphPlace = "graph" in place ? place.graph : null;
   const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);
   return [
     make("slot", place.slot),
-    make("label", place.label, [text(place.label, labelText(number), ROLE.number, "left")]),
+    make("label", labelInk.rect, [labelInk]),
     ...faceRegions(make, place, item),
     ...(graphPlace && graph ? [make("graph", graphPlace, graphInk(graphPlace, graph))] : []),
   ];
@@ -325,6 +333,7 @@ function around(ink: readonly Ink[]): Rect {
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: PlannedSheet, side: Side): PageModel | PageFailure {
   const { template, instruction, note, method, rowFit, authoredExample } = sheet[side];
   const divisionReview = isDivisionReviewTemplate(template.id);
+  const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
   const { frame, places: fullPlaces, example } = template.sides[side];
   const page = side === "front" ? sheet.firstPage : sheet.firstPage + 1;
   const id = `${sheet.id}/${attempt}/${side}`;
@@ -335,6 +344,9 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   if (typeof squares === "string") return fail("qr", squares);
   const onSide = items.filter((item) => item.side === side);
   if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);
+  if (isMixedBookDivision(template.id) && (rowFit !== "balanced" || onSide.length !== fullPlaces.length || (mixedBack && side !== "back"))) {
+    return fail("page", "mixed division needs all assigned places and a balanced side");
+  }
   const laid = sidePlaces(template, side, onSide.length, note, onSide.map((item) => item.face));
   if (typeof laid.note === "string") return fail("note", laid.note);
   const { places } = laid;
@@ -376,6 +388,9 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   const instructionRect = title.extra > 0
     ? { ...frame.instruction, y: frame.instruction.y + title.extra, h: PRINT_RULES.frame.instruction.h }
     : frame.instruction;
+  const directions = mixedBack ? mixedDivisionInstruction(instruction, instructionRect)
+    : divisionReview ? divisionReviewInstruction(instructionRect, instruction) : [{ rect: instructionRect, text: instruction }];
+  const directionBox = mixedBack ? { ...instructionRect, h: Math.max(...directions.map(({ rect }) => rect.y + rect.h)) - instructionRect.y } : instructionRect;
   const worked = example && !authoredExample ? workedExample(sheet, side, onSide) : null;
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   // The rectangles come from the template; the page gets its own copy of each, so that a change to the page is not a
@@ -385,9 +400,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
     topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),
-      region("instruction", "instruction", instructionRect, divisionReview
-        ? divisionReviewInstruction(instructionRect, instruction).map(line => text(line.rect, line.text, ROLE.instruction, "left"))
-        : [text(instructionRect, instruction, ROLE.instruction, "left")]),
+      region("instruction", "instruction", directionBox, directions.map(line => text(line.rect, line.text, ROLE.instruction, "left"))),
       ...(example ? [region("example", "example", example, exampleInk(example, worked, method, authoredExample))] : []),
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => {

@@ -6,7 +6,7 @@ import { PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, PRINT_RULES, type Face, typ
 import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { bookMathLayouts } from "./book-math-layout";
-import { divisionReview } from "./division-review";
+import { divisionReview, mixedBookDivisionLayouts } from "./division-review";
 import { deepFrozen } from "./copies";
 import { divisionContinuationTemplates, divisionReviewPlaces } from "./division-continuations";
 import { fractionPlaces } from "./fraction-places";
@@ -560,7 +560,7 @@ const mixedDivisionReview = divisionReviewPlaces(bothSides, (x, y, answerOffset)
   columns: 1, texts: [30, 13, 30, 13], gap: PRINT_RULES.equationGap,
   width: answerOffset + CLEAR_WIDTH - PRINT_RULES.reach.left,
 }, x, y));
-const WITH_EXAMPLES = [...BASE, mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
+const WITH_EXAMPLES = [...BASE, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),

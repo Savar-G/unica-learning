@@ -1,3 +1,4 @@
+import { MIXED_DIVISION_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
@@ -6,6 +7,7 @@ import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookM
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { isFractionStoryTemplate } from "../layout/story-place";
 import { faceText, printProblems } from "./face-print";
+import { MIXED_DIVISION_INSTRUCTION_MAX } from "../layout/division-review";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { checkGuidedFinalColumn, guidedFractionPrint } from "./guided-fraction-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
@@ -162,8 +164,8 @@ function checkBelowRows(page: PageModel, tell: Tell): void {
 }
 
 function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stories: ReadonlySet<string | null>, tell: Tell, guidedFinals?: ReadonlyMap<string, string | undefined>): void {
-  const withLabel = page.template === DIVISION_REVIEW.template;
-  const opticalAnswerGap = isBookMathLine(page.template) || rewriteStyle(page.template) !== undefined;
+  const withLabel = pairedDivisionTemplate(page.template);
+  const opticalAnswerGap = isBookMathLine(page.template) || isMixedBookDivision(page.template) || rewriteStyle(page.template) !== undefined;
   page.regions.forEach((a, i) => {
     for (const b of page.regions.slice(i + 1)) {
       if (!overlaps(a.rect, b.rect)) continue;
@@ -217,8 +219,10 @@ function checkFrame(page: PageModel, tell: Tell): void {
     if (!page.instruction.trim()) tell(`the instruction must contain text in ${place}`);
     if (!page.rowFit && bottom(instruction.rect) > firstSlot + EPSILON) tell(`the instruction must be above the questions in ${place}`);
     const divisionReview = isDivisionReviewTemplate(page.template);
-    if (!divisionReview && instruction.rect.h > ONE_LINE_HEIGHT) tell(`the instruction must be one line in ${place}`);
-    const max = divisionReview ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
+    const mixedBack = page.template === MIXED_DIVISION_TEMPLATE;
+    if (mixedBack && (page.side !== "back" || page.rowFit !== "balanced")) tell(`the mixed division template needs a balanced back in ${place}`);
+    if (!mixedBack && !divisionReview && instruction.rect.h > ONE_LINE_HEIGHT) tell(`the instruction must be one line in ${place}`);
+    const max = mixedBack ? MIXED_DIVISION_INSTRUCTION_MAX : divisionReview ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
     if (page.instruction.length > max) tell(`the instruction has ${page.instruction.length} characters and the limit is ${max} in ${place}`);
   }
   // A row that runs beside the QR code may end beside the page number, never over it (beside-frame.ts).
@@ -266,7 +270,9 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const parts = new Map<RegionRole, Region>();
   // A stack and a bracket with lines of work are worked on the page. Other brackets may still sit in a template with a work area; all other faces are worked in the head and have none.
   const workLines = item.face.kind === "bracket" ? item.face.workLines : 0;
-  const pairedDivision = page.template === DIVISION_REVIEW.template && item.face.kind === "bracket";
+  const mixed = isMixedBookDivision(page.template);
+  const compactEquation = isBookMathLine(page.template) || (mixed && item.face.kind === "equation");
+  const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
   const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision;
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
   const mayHaveWork = needsWork || item.face.kind === "bracket" || guided;
@@ -323,12 +329,12 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (question) {
     const printed = texts(question.ink).join("");
     const wanted = faceText(item.face);
-    const comparable = (value: string) => isBookMathLine(page.template) ? value.replaceAll(" ", "") : value;
+    const comparable = (value: string) => compactEquation ? value.replaceAll(" ", "") : value;
     if (comparable(printed) !== comparable(wanted)) tell(`question ${item.number} prints "${printed}" and must print "${wanted}"`);
   }
   const areas = checkParts(page, item, question, tell);
   if (!question) return;
-  if (isBookMathLine(page.template)) {
+  if (compactEquation) {
     const mark = label?.ink[0];
     const last = question.ink.at(-1);
     const answer = areas.get(item.answer.parts[0]?.name)?.answer;
@@ -337,8 +343,9 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
         question.ink.some(mark => mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens)) {
       tell(`question ${item.number} must use the worksheet maths type and leave at least four points after its label`);
     }
-    if (!answer || last?.kind !== "text" || !near(right(question.rect), right(last.rect)) ||
-        !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x)) {
+    if (!answer || (page.template === MIXED_DIVISION_TEMPLATE ? !near(right(question.rect) + WORKSHEET_MATH_GAP, answer.x)
+      : last?.kind !== "text" || !near(right(question.rect), right(last.rect)) ||
+        !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x))) {
       tell(`question ${item.number} must clear its answer column`);
     }
     if (answer && question.ink.some(mark => !near(worksheetMathBaseline(mark.rect), answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE))) {
@@ -347,14 +354,14 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell, finalColumn) : null;
-  if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y)) tell(`question ${item.number}: ${problem}`);
+  if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y, mixed)) tell(`question ${item.number}: ${problem}`);
   const height = slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
   // (A staggered fraction row is right-aligned; an equation too long for it takes the full row from the left.)
   const align = templateFamily(page.template) !== "fractions" ? "center" : needsLongPrompt(item.face) ? "left" : "right";
   if (!geometry && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }
-  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isFractionStoryTemplate(page.template), compactStory: page.template.startsWith("book-"), guidedCells: geometry?.cells })) tell(`question ${item.number} ${problem}`);
+  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isFractionStoryTemplate(page.template), compactStory: page.template.startsWith("book-"), guidedCells: geometry?.cells, monoBracket: mixed })) tell(`question ${item.number} ${problem}`);
   const work = parts.get("work");
   if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell, pairedDivision, item.face.kind === "story" && page.template.startsWith("book-"));
 }
@@ -399,14 +406,31 @@ function checkAnswerColumns(answers: readonly Region[], limit: number, tell: Tel
 function checkColumns(page: PageModel, onPage: readonly BookItem[], tell: Tell): void {
   if (page.template === GUIDED_FRACTION_TEMPLATE) return;
   const answers = page.regions.filter((r) => r.role === "answer");
-  if (isBookMathLine(page.template)) {
+  const mixed = page.template === MIXED_DIVISION_TEMPLATE;
+  if (isMixedBookDivision(page.template)) for (const part of ["quotient", "remainder"]) checkAnswerColumns(answers.filter(r => r.part === part), 2, tell);
+  if (mixed) {
+    const rails = new Map<number, { answer: number; end: number }>();
+    for (const slot of page.regions.filter(r => r.role === "slot")) {
+      const answer = answers.find(r => r.item === slot.item && r.part === "answer");
+      const row = page.regions.find(r => r.role === "question" && r.item === slot.item);
+      if (!answer || !row) continue;
+      const end = Math.max(...row.ink.map(mark => right(mark.rect)));
+      const rail = rails.get(slot.rect.x);
+      if (rail && !near(rail.answer, answer.rect.x)) tell("a worksheet equation column has more than one answer left edge");
+      rails.set(slot.rect.x, { answer: answer.rect.x, end: Math.max(rail?.end ?? end, end) });
+    }
+    for (const { answer, end } of rails.values()) {
+      if (!near(end + WORKSHEET_MATH_GAP, answer)) tell("the answer column must follow its widest expression by four points");
+    }
+    return;
+  }
+  const mixedReview = isMixedReview(page.template);
+  if (isBookMathLine(page.template) || mixedReview) {
     const compactItems = page.template === MIXED_REWRITE_TEMPLATE
-      ? new Set(onPage.filter(({ number }) => number <= MIXED_REWRITE_ROWS[0].count).map(({ id }) => id))
-      : null;
+      ? new Set(onPage.filter(({ number }) => number <= MIXED_REWRITE_ROWS[0].count).map(({ id }) => id)) : null;
     const rails = new Map<number, number>();
     for (const slot of page.regions.filter(r => r.role === "slot")) {
-      if (compactItems && (slot.item === null || !compactItems.has(slot.item))) continue;
-      const answer = answers.find(r => r.item === slot.item);
+      const answer = answers.find(r => r.item === slot.item && (mixedReview ? r.part === "answer" : !compactItems || compactItems.has(r.item ?? "")));
       if (!answer) continue;
       const rail = rails.get(slot.rect.x);
       if (rail !== undefined && !near(rail, answer.rect.x)) tell("a worksheet equation column has more than one answer left edge");
@@ -414,6 +438,7 @@ function checkColumns(page: PageModel, onPage: readonly BookItem[], tell: Tell):
     }
     return;
   }
+
   if (page.template === DIVISION_REVIEW.template) {
     for (const part of ["quotient", "remainder"]) checkAnswerColumns(answers.filter((r) => r.part === part), 2, tell);
     return;

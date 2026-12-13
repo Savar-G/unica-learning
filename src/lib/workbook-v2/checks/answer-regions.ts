@@ -1,3 +1,4 @@
+import { MIXED_DIVISION_REACH, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { isDivisionReviewTemplate } from "../layout/division-continuations";
 import { COMPACT_STORY_WORK, FRACTION_STORY_BOX, isFractionStoryTemplate } from "../layout/story-place";
 import { DIVISION_REVIEW, PRINT_RULES, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
@@ -20,7 +21,7 @@ type Tell = (problem: string) => void;
  * box: a word problem has its unit after the box, so its reach ends before the ink of the unit. `topClear` is the clear
  * space above it: the reach of a stack ends below its rule.
  */
-function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, leftClear: number, rightClear: number, topClear: number, pairedDivision: boolean, compactLine: boolean, compactStory: boolean, guidedNumerator: boolean): void {
+function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, leftClear: number, rightClear: number, topClear: number, pairedDivision: boolean, compactLine: boolean, compactStory: boolean, guidedNumerator: boolean, mixedDivision: boolean): void {
   const { rect } = answer;
   const dimensions = pairedDivision ? part.name === "quotient" ? DIVISION_REVIEW.quotient : DIVISION_REVIEW.remainder : null;
   const needed = dimensions?.w ?? Math.max(guidedNumerator ? 0 : ANSWER.minWidth, part.value.length * ANSWER.perCharacter + ANSWER.extra);
@@ -32,7 +33,7 @@ function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolea
     [rect.x - reach.rect.x < leftClear - EPSILON, "on the left of"],
     [right(reach.rect) - right(rect) < rightClear - EPSILON, "on the right of"],
     [rect.y - reach.rect.y < topClear - EPSILON, "above"],
-    [bottom(reach.rect) - bottom(rect) < (compactLine || compactStory ? 3.5 : CLEAR.bottom) - EPSILON, "below"],
+    [bottom(reach.rect) - bottom(rect) < (compactLine || compactStory ? 3.5 : mixedDivision ? MIXED_DIVISION_REACH.bottom : CLEAR.bottom) - EPSILON, "below"],
   ];
   const [line, ...more] = answer.ink;
   const isOutline = line?.kind === "outline" && near(line.rect.x, rect.x) && near(line.rect.y, rect.y) && near(line.rect.w, rect.w) && near(line.rect.h, rect.h) && line.width === ANSWER.outline && line.radius === ANSWER.radius;
@@ -82,10 +83,11 @@ export function checkWork(work: Region, { face, answer }: BookItem, question: Re
 /** Each part of the answer has one answer area with one reach, and the areas come in the order of the parts. */
 export function checkParts(page: PageModel, item: BookItem, question: Region | undefined, tell: Tell): ReadonlyMap<string, Area> {
   const { parts } = item.answer;
-  const compactLine = isBookMathLine(page.template);
+  const compactLine = isBookMathLine(page.template) || (isMixedBookDivision(page.template) && item.face.kind === "equation");
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
   const finalBlank = guided ? guidedFinalBlank(item.face, item.answer) : undefined;
-  const pairedDivision = page.template === DIVISION_REVIEW.template && item.face.kind === "bracket";
+  const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
+  const mixedDivision = pairedDivision && isMixedBookDivision(page.template);
   const names = parts.map((p) => p.name);
   if (parts.length === 0) tell(`question ${item.number} has no answer part`);
   if (new Set(names).size < names.length) tell(`question ${item.number} has two answer parts with one name`);
@@ -114,9 +116,9 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
     const guidedNumerator = guided && isNumerator(part);
     const leftClear = compactLine || part.name === finalBlank ? WORKSHEET_MATH_GAP : pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
     const rightClear = guidedNumerator ? NUMERATOR_RIGHT_REACH : pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? isFractionStoryTemplate(page.template) ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
-    const topClear = item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
+    const topClear = mixedDivision ? MIXED_DIVISION_REACH.top : item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
     const compactStory = item.face.kind === "story" && page.template.startsWith("book-");
-    checkArea(answer, reach, part, isOpenTemplate(page.template), tell, leftClear, compactLine ? 4 : rightClear, compactLine ? 3.5 : topClear, pairedDivision, compactLine, compactStory, guidedNumerator);
+    checkArea(answer, reach, part, isOpenTemplate(page.template), tell, leftClear, compactLine ? 4 : rightClear, compactLine ? 3.5 : topClear, pairedDivision, compactLine, compactStory, guidedNumerator, mixedDivision);
     if (question && item.face.kind === "column") checkBelow(answer, question, tell);
     else if (question) checkInLine(answer, question, item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);

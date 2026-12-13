@@ -35,7 +35,7 @@ export const faceBlanks = (face: Face): string[] | null => (face.kind === "colum
 interface Print { text: string | null; role?: TypeRoleName; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
 export interface Area { answer: Rect; reach: Rect }
 /** `line`: a page of practice facts, which prints each fact in one line (linePrint). */
-export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; guidedCells?: readonly TokenCell[] }
+export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; guidedCells?: readonly TokenCell[]; monoBracket?: boolean }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, role: TypeRoleName, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, role, rect: { x, y, w, h }, align });
@@ -75,7 +75,7 @@ function columnPrint({ top, sign, bottom: low }: ColumnFace, question: Rect): Pr
 }
 
 /** The number inside starts at the left end of its area, below its reach; the bar is over the sign and the whole area. */
-function bracketPrint({ above, outside, inside }: BracketFace, areas: ReadonlyMap<string, Area>, divisionReview: boolean): Print[] {
+function bracketPrint({ above, outside, inside }: BracketFace, areas: ReadonlyMap<string, Area>, divisionReview: boolean, mono = false): Print[] {
   const row = above.map((t) => ("blank" in t ? areas.get(t.blank) : undefined));
   const [first] = row;
   if (!first) return [];
@@ -90,9 +90,9 @@ function bracketPrint({ above, outside, inside }: BracketFace, areas: ReadonlyMa
   });
   return [
     ...texts,
-    text(outside, ROLE.bracketNumber, answer.x - BRACKET.sign - divisorWidth, digits, divisorWidth, CELL.h),
-    text(BRACKET_SIGN, ROLE.bracketSign, answer.x - BRACKET.sign, bar + LINE.height, BRACKET.sign, LINE.gap + CELL.h),
-    ...[...inside].map((digit, i) => text(digit, ROLE.bracketNumber, answer.x + i * digitWidth, digits, digitWidth, CELL.h)),
+    text(outside, mono ? ROLE.tokens : ROLE.bracketNumber, answer.x - BRACKET.sign - divisorWidth, digits, divisorWidth, CELL.h),
+    text(BRACKET_SIGN, mono ? ROLE.tokens : ROLE.bracketSign, answer.x - BRACKET.sign, bar + LINE.height, BRACKET.sign, LINE.gap + CELL.h),
+    ...[...inside].map((digit, i) => text(digit, mono ? ROLE.tokens : ROLE.bracketNumber, answer.x + i * digitWidth, digits, digitWidth, CELL.h)),
     line(answer.x - BRACKET.sign, bar, BRACKET.sign + answer.w),
   ];
 }
@@ -233,7 +233,7 @@ function facePrint(face: Face, question: Region, areas: ReadonlyMap<string, Area
   if (face.kind === "story") return storyPrint(face, areas, question.rect, room.fractionStory === true, room.compactStory === true);
   if (face.kind === "column") return columnPrint(face, question.rect);
   if (face.kind === "fields") return fieldsPrint(face, areas, question.rect, isBelow);
-  if (face.kind === "bracket") return bracketPrint(face, areas, room.divisionReview === true);
+  if (face.kind === "bracket") return bracketPrint(face, areas, room.divisionReview === true, room.monoBracket);
   if (face.kind === "figure") return figurePrint(face, areas, question.rect);
   if (face.kind === "equation" && room.guidedCells) {
     const cells = room.guidedCells;

@@ -1,12 +1,14 @@
 import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 // A bank snapshot: the frozen content of one level, as a file. `validateSnapshot` is the only way to get one, so every
 // other module can trust its ids, references, limits and item counts.
-import { DIVISION_REVIEW, CONTENT_WIDTH, MIXED_REWRITE_TEMPLATE, PRINT_RULES, supplementalPreviewId, type Side } from "../contract";
+import { CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isMixedReview, supplementalPreviewId, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
 import { authoredEquationFits } from "../layout/example";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
+import { MIXED_DIVISION_INSTRUCTION_MAX, mixedDivisionInstruction } from "../layout/division-review";
+import { frame } from "../layout/page-frame";
 import { oversizedEquationAnswer } from "../layout/template-needs";
 import { fitProblem, noteRoom, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
 import { roleTextWidth } from "../layout/text-width";
@@ -168,9 +170,27 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
     r.problem(place, "the mixed rewrite template needs two LCM questions followed by six paired rewrites");
     return;
   }
+  const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
+  const review = isMixedReview(template.id) ? MIXED_REVIEW_TEMPLATES[template.id] : undefined;
+  if (mixedBack && (rows.length !== 2 || rows[0].shape.id !== "div.fact" || rows[0].items !== 4 ||
+      rows[1].shape.id !== "div.mental-bracket" || rows[1].items !== 4)) {
+    r.problem(place, "the mixed division back needs four inline division facts followed by four mental bracket questions");
+    return;
+  }
+  if (review) {
+    const shapes = rows.flatMap(row => Array<string>(row.items).fill(row.shape.id));
+    const inline = shapes.slice(0, review.inline);
+    const recaps = inline.filter(shape => shape === "div.check").length;
+    if (asked !== places.length || (recaps !== 0 && (review.inline !== 6 || recaps !== 2)) ||
+        inline.some((shape, i) => shape !== (i < recaps ? "div.check" : "mul.line")) ||
+        shapes.slice(review.inline).some(shape => shape !== "div.mental-bracket")) {
+      r.problem(place, `the mixed review needs ${review.inline} inline questions followed by ${review.bracket} mental bracket questions`);
+      return;
+    }
+  }
   let start = 0;
   for (const row of rows) {
-    const rowPlaces = mixed || divisionReview ? places.slice(start, start + row.items) : undefined;
+    const rowPlaces = mixed || mixedBack || review || divisionReview ? places.slice(start, start + row.items) : undefined;
     start += row.items;
     const at = `${place}, row "${row.id}"`;
     if (!supportsGraphTemplate(template, row.shape.id)) {
@@ -234,8 +254,20 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (Object.hasOwn(fields, "rowFit") && !rowFit) r.problem(place, 'rowFit must be "balanced"');
   if (rowFit && note) r.problem(place, "balanced rows cannot move the panel of a note");
   const template = typeof fields.template === "string" ? templates.get(fields.template) : undefined;
-  const maxInstruction = template && isDivisionReviewTemplate(template.id) ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
+  if (template?.id === MIXED_DIVISION_TEMPLATE && (side !== "back" || !rowOrder || !rowFit)) {
+    r.problem(place, "the mixed division template needs a back with authored, balanced rows");
+  }
+  if (template && isMixedReview(template.id) && (!rowOrder || !rowFit)) {
+    r.problem(place, "the mixed review needs authored, balanced rows");
+  }
+  const mixedBack = template?.id === MIXED_DIVISION_TEMPLATE;
+  const maxInstruction = mixedBack ? MIXED_DIVISION_INSTRUCTION_MAX
+    : template && isDivisionReviewTemplate(template.id) ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
   const instruction = r.text(place, fields, "instruction", maxInstruction);
+  if (mixedBack && instruction !== null && mixedDivisionInstruction(instruction, frame(side).instruction)
+    .some(line => roleTextWidth(line.text, PRINTED_ROLES.instruction) > CONTENT_WIDTH)) {
+    r.problem(place, "the instruction does not fit on two lines of the content");
+  }
   if (maxInstruction === PRINT_RULES.maxInstructionCharacters && instruction !== null && roleTextWidth(instruction, PRINTED_ROLES.instruction) > CONTENT_WIDTH) r.problem(place, "the instruction does not fit on one line of the content");
   if (!template) r.problem(place, `there is no template ${JSON.stringify(fields.template)}`);
   const authoredExample = Object.hasOwn(fields, "authoredExample") ? readAuthoredExample(r, place, fields.authoredExample) : undefined;

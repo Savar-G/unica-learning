@@ -60,6 +60,28 @@ describe("mixed LCM and rewrite sides", () => {
   });
 });
 
+describe("mixed division sides", () => {
+  const direction = "Divide. Do the four facts above, and then write the quotient and remainder in each box.";
+  const facts = { id: "division-fact", shape: "div.fact", items: 4,
+    limits: { divisors: [3, 4, 5], quotient: { min: 2, max: 9 }, order: "mixed", form: "line" } };
+  const brackets = { id: "mental-division", shape: "div.mental-bracket", items: 4,
+    limits: { dividend: { min: 24, max: 98 }, divisor: { min: 3, max: 9 }, remainder: "any" } };
+  const mixed = (rows = [facts, brackets]) => ({
+    instruction: direction, template: "book-mixed-division-4-4", rowOrder: "authored", rowFit: "balanced", rows,
+  });
+
+  it("reads a balanced back with four facts, four brackets, and a measured two-line instruction", () => {
+    expect(problemsAfter(s => { Object.assign(back(s), mixed()); })).toEqual([]);
+  });
+
+  it("refuses reversed rows and keeps the ordinary instruction limit", () => {
+    expect(problemsAfter(s => { Object.assign(back(s), mixed([brackets, facts])); }))
+      .toContainEqual(expect.stringContaining("four inline division facts followed by four mental bracket questions"));
+    expect(problemsAfter(s => put(back(s), "instruction", direction)))
+      .toContainEqual(expect.stringContaining("the limit is 80"));
+  });
+});
+
 describe("a good snapshot", () => {
   it("is accepted with its topics, sheets and rows", () => {
     const result = validateSnapshot(copy());

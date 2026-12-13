@@ -1,5 +1,5 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { answerLine, BRACKET_SIGN, DIVISION_REVIEW, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { guidedFractionPlace } from "./guided-fraction";
 import { needsOf, type Needs } from "./template-needs";
@@ -58,7 +58,7 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
   if (!template.faces.includes(face.kind)) return `is ${face.kind === "equation" ? "an" : "a"} ${face.kind} question and the template "${template.id}" has no place for one`;
   const problem = needsProblem(template, needsOf(face, answer, template.holds));
   if (problem) return problem;
-  if (template.id === DIVISION_REVIEW.template && face.kind === "bracket") {
+  if (pairedDivisionTemplate(template.id) && face.kind === "bracket") {
     const [quotient, marker, remainder] = face.above;
     const [q, r] = answer.parts;
     if (!/^[2-9]$/.test(face.outside) || face.above.length !== 3 || !("blank" in quotient) || quotient.blank !== "quotient" ||

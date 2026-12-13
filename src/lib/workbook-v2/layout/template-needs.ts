@@ -33,18 +33,19 @@ export function needsOf(face: Face, { parts }: Answer, holds?: Needs): Needs {
   if (face.kind === "story") return { "characters in an answer": answer };
   if (face.kind === "fields") return { rows: face.rows.length, "characters in the prompt": face.prompt.length, "characters in a label": face.rows.reduce((most, r) => Math.max(most, r.label.length), 0), "characters in an answer": answer };
   // Older token layouts share a character limit between their numbers and blanks.
-  const separateAnswer = face.kind === "equation" && holds?.["characters in an answer"] !== undefined;
+  const answerBudget = holds?.["characters in an inline answer"] === undefined ? "characters in an answer" : "characters in an inline answer";
+  const separateAnswer = face.kind === "equation" && holds?.[answerBudget] !== undefined;
   const characters = face.tokens.reduce((most, token) => Math.max(most, numberCharacters(token)), separateAnswer ? 0 : answer);
   if (face.kind === "sequence") return { terms: face.tokens.length, "characters in a number": characters };
   const needs = { "places in its line": face.tokens.length, "characters in a number": characters };
   // A row of place names needs room for every place it can ask for in that row.
   const withPlaceName = parts.some(part => part.kind === "place-name") ? { ...needs, "characters in a place name": "thousandths".length } : needs;
-  return separateAnswer ? { ...withPlaceName, "characters in an answer": answer } : withPlaceName;
+  return separateAnswer ? { ...withPlaceName, [answerBudget]: answer } : withPlaceName;
 }
 
 /** For a listed equation row the prompt and answer may reach their limits on different questions. */
 export function oversizedEquationAnswer(template: PageTemplate, shape: Shape, limits: unknown): Item<unknown> | null {
-  const capacity = template.holds["characters in an answer"];
+  const capacity = template.holds["characters in an inline answer"] ?? template.holds["characters in an answer"];
   if (capacity === undefined || !template.faces.includes("equation")) return null;
   let widest: Item<unknown> | null = null;
   let width = capacity;

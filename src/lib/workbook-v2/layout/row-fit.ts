@@ -1,3 +1,4 @@
+import { isMixedBookDivision } from "../contract";
 import { fitDrawnDayHeadings } from "./fit-day-heading";
 // Space complete question rows between the heading and footer. Bracket working space is part of the row.
 import { BRACKET_SIGN, DIVISION_REVIEW, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
@@ -163,7 +164,14 @@ function rowPlan(
     }
   }
   const mixed = rows.some((r) => r.bracketDepth !== null) && rows.some((r) => r.bracketDepth === null);
-  const target = rowTargets(rows.map((row) => row.bounds), first, ROW_FIT.bottom, mixed ? ROW_FIT.mixedBracketGap : ROW_FIT.minimumGap);
+  let last = ROW_FIT.bottom;
+  if (isMixedBookDivision(page.template)) {
+    const row = rows[rows.length - 1];
+    const lastOutline = Math.max(...row.groups.flat().filter(region => region.role === "answer").map(region => bottom(region.rect)));
+    if (!Number.isFinite(lastOutline)) return { problem: "the final mixed division row needs a writing box" };
+    last = 553.127 + row.bounds.bottom - lastOutline + row.bounds.clearBelow;
+  }
+  const target = rowTargets(rows.map((row) => row.bounds), first, last, mixed ? ROW_FIT.mixedBracketGap : ROW_FIT.minimumGap);
   return "problem" in target ? target : { rows, tops: target.tops, exampleRowTop };
 }
 
