@@ -118,15 +118,17 @@ export function ChildChoiceFields({ choices, selected, full = false, onSelect }:
   // A child being removed still counts toward the cap.
   const atCap = full || choices.length >= MAX_CHILDREN;
   return (
-    <div className="pv2-field" role="radiogroup" aria-label="Choose a child">
+    <div className="pv2-field pv2-child-choices" role="radiogroup" aria-label="Choose a child">
       {choices.map((child, i) => (
         <label key={child.id}>
           <input type="radio" name={id} checked={selected === child.id} disabled={child.unavailable} onChange={() => onSelect(child.id)} />{" "}
-          {labels[i]}
-          {child.unavailable && " (being removed)"}
+          <span>{labels[i]}{child.unavailable && " (being removed)"}</span>
         </label>
       ))}
-      <label><input type="radio" name={id} checked={selected === "new"} disabled={atCap} onChange={() => onSelect("new")} /> Add a new child{atCap && " (your account is full)"}</label>
+      <label>
+        <input type="radio" name={id} checked={selected === "new"} disabled={atCap} onChange={() => onSelect("new")} />{" "}
+        <span>Add a new child{atCap && " (your account is full)"}</span>
+      </label>
     </div>
   );
 }
