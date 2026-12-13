@@ -547,7 +547,8 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
   checkFrameParts(page, live, tell);
   const onPage = items.filter((i) => i.sheetId === page.sheetId && i.side === page.side && i.id.startsWith(`${page.id}/`));
   if (page.template === DIVISION_REVIEW.template && onPage.length % 2 !== 0) tell("long-division review questions must come in pairs");
-  if (!rewriteStyle(page.template)) checkAnswerRails(page, onPage, tell);
+  const rewrite = rewriteStyle(page.template);
+  if (!rewrite || rewrite === "triple") checkAnswerRails(page, onPage, tell);
   checkFactWidth(page, live, onPage.length, tell);
   if (requireFullPage) for (const problem of pageCoverageProblems(page)) tell(problem);
   checkBelowRows(page, tell);

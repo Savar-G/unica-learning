@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { matchAnswer } from "../answer-kinds";
 import { checkBank } from "../build/check-bank";
+import { checkPage } from "../checks/page-rules";
 import { planBook } from "../build/build-book";
 import { TRIPLE_REWRITE_TEMPLATE } from "../layout/fraction-rewrite-place";
 import { openRenderer } from "../render/typst";
@@ -29,6 +30,19 @@ describe("three-fraction rewrites", () => {
       expect(page.regions.filter(region => region.role === "answer")).toHaveLength(18);
       expect(page.regions.filter(region => region.role === "reach")).toHaveLength(18);
     }
+    const changed = structuredClone(result.pages[0]);
+    const third = changed.regions.find(region => region.role === "answer" && region.part === "blank-3");
+    if (!third) throw new Error("Missing third numerator");
+    const prompt = changed.regions.find(region => region.item === third.item && region.role === "question");
+    const reach = changed.regions.find(region => region.item === third.item && region.part === third.part && region.role === "reach");
+    if (!prompt || !reach) throw new Error("Missing third term geometry");
+    third.rect.x += 3;
+    third.ink = third.ink.map(ink => ({ ...ink, rect: { ...ink.rect, x: ink.rect.x + 3 } }));
+    reach.rect.x += 3;
+    prompt.rect.w += 3;
+    prompt.ink = prompt.ink.map((ink, index) => index < 10 ? ink : { ...ink, rect: { ...ink.rect, x: ink.rect.x + 3 } });
+    expect(checkPage(changed, result.items)).toContainEqual(expect.stringContaining("there are 4 answer columns"));
+
     const example = result.items.find(item => item.answer.parts.some(part => part.value.length === 4));
     if (!example) throw new Error("Missing four-digit numerator");
     expect(example.answer.parts.map(part => part.value)).toEqual(["1615", "2128", "2992"]);
