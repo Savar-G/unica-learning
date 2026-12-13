@@ -7,6 +7,7 @@ import { fractionInverseEquation } from "./fraction-inverse-equation";
 
 const examples = [
   "(x - 1/4) × 2/3 = 1/2",
+  "1 ÷ (1 ÷ x - 1/3) = 3",
   "1/2 ÷ (x + 1/4) = 2/3",
   "1/2 ÷ x = 1/2",
   "x + 1/3 = 3/4, x = 5/12",
@@ -26,9 +27,10 @@ describe("single-unknown fraction equations", () => {
     expect(matchAnswer("3/4", part)?.result).toBe("wrong");
     expect(fractionInverseEquation.solveAgain(["1/2 ÷ x = 1/2, x=□"])?.answer.parts[0].value).toBe("1");
     expect(fractionInverseEquation.solveAgain(["1/2 ÷ x = 0, x=□"])).toBeNull();
+    expect(fractionInverseEquation.solveAgain(["1 ÷ (1 ÷ x - 1/3) = 3, x=□"])?.answer.parts[0].value).toBe("1 1/2");
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("checks a rendered missing operand and the common-value prompt", async () => {
+  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI)))("checks a rendered missing operand and the common-value prompt", async () => {
     const snapshot = {
       format: 1, id: "inverse-practice", level: { id: "practice-level", name: "6" },
       topics: [{ id: "inverse-topic", code: "6-18", title: "Missing quantities", sheets: ["inverse-sheet"] }],

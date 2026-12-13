@@ -106,16 +106,24 @@ function readAnswer(question: Question): string | null {
     const target = valueOf(right), check = difference(given);
     return target && check?.top === BigInt(0) ? simplestOf(target) : null;
   }
-  for (const first of [0, 3]) {
-    const values = [first, first + 1, first + 2].map(n => difference(String(n)));
-    const [zero, one, two] = values;
-    if (!zero || !one || !two || isSame(one, two)) continue;
-    const [a, b, c] = [zero, one, two].map(value => `(${improperOf(value)})`);
-    const slope = valueOf(`(2 × ${b} - ${a} - ${c}) ÷ (2 × (${c} - ${b}))`);
-    const offset = slope && valueOf(`0 - ${a} ÷ (${b} × (1 + (${improperOf(slope)})) - ${a}) + ${first}`);
-    if (offset && difference(improperOf(offset))?.top === BigInt(0)) return simplestOf(offset);
+  const samples: { x: number; value: NonNullable<ReturnType<typeof valueOf>> }[] = [];
+  // Every division along the path to x can exclude at most one sample.
+  const sampleBound = 3 + [...left].filter(token => token === "÷").length;
+  for (let x = 0; x < sampleBound && samples.length < 3; x++) {
+    const value = difference(String(x));
+    if (value) samples.push({ x, value });
   }
-  return null;
+  const [first, second, third] = samples;
+  if (!first || !second || !third || isSame(second.value, third.value)) return null;
+
+  // Put the first sample at the origin. The difference becomes (a + n·x) / (1 + d·x).
+  // Each remaining sample gives n = (value - a) / x + value·d.
+  const [a, b, c] = samples.map(({ value }) => `(${improperOf(value)})`);
+  const step1 = second.x - first.x;
+  const step2 = third.x - first.x;
+  const d = valueOf(`((${c} - ${a}) ÷ ${step2} - (${b} - ${a}) ÷ ${step1}) ÷ (${b} - ${c})`);
+  const root = d && valueOf(`${first.x} - ${a} ÷ ((${b} - ${a}) ÷ ${step1} + ${b} × (${improperOf(d)}))`);
+  return root && difference(improperOf(root))?.top === BigInt(0) ? simplestOf(root) : null;
 }
 
 const printedPrompt = (equation: string) => equation + (sidesOf(equation)?.given === null ? ", x" : ", value");
