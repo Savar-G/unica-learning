@@ -14310,6 +14310,16 @@ export type Database = {
         }
         Returns: Json
       }
+      reopen_scan_calibration_v2: {
+        Args: {
+          p_id: string
+          p_lease_seconds?: number
+          p_parent: string
+          p_sheet_check: number
+          p_token: string
+        }
+        Returns: Json
+      }
       replace_ready_scan_photo: {
         Args: { p_old: string; p_page: string; p_parent: string }
         Returns: string
