@@ -235,9 +235,15 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
   const label = <label className={authoredInstruction ? "pv2-sr" : undefined} htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>;
   const field = <div className="pv2-field">
     {!layout.inline && label}
-    <input className="pv2-input" id={inputId} type="text" inputMode="text" maxLength={MAX_POLYNOMIAL_ANSWER_CHARS} aria-required="true"
+    <textarea className="pv2-input pv2-expression-input" id={inputId} rows={2} inputMode="text" enterKeyHint="done"
+      maxLength={MAX_POLYNOMIAL_ANSWER_CHARS} aria-required="true"
       autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
-      value={values[0]} readOnly={frozen !== null} onChange={(event) => setText(event.target.value)} />
+      value={values[0]} readOnly={frozen !== null} onChange={(event) => setText(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.currentTarget.form?.requestSubmit();
+      }} />
   </div>;
   return (
     <div className="pv2-spot" ref={clockRef}>

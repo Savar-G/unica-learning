@@ -598,6 +598,19 @@ describe("at-grade report view", () => {
     }
   });
 
+  it("hides printed answer slots in both report sections and keeps a missing operand", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [
+      { id: "algebra", prompt: "(z + 4)^3=□", wrote: "0", answer: "z^3+12z^2+48z+64", right: false, note: null },
+      { id: "missing", prompt: "□ + 1/5 = 2/5", wrote: "0", answer: "1/5", right: false, note: null },
+    ]]]);
+    const html = renderCard(input);
+    expect(html).toContain("report-v2-questions");
+    expect(html).toContain("report-v2-result-prompt");
+    expect(html.split("(z + 4)³</span>")).toHaveLength(3);
+    expect(html.match(/□/g)).toHaveLength(2);
+  });
+
   it("keeps grouped and variable denominators distinct from fractional coefficients in the report", () => {
     const input = testData();
     input.questions = new Map([["6-2", [{

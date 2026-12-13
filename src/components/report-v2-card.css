@@ -301,6 +301,7 @@ button.report-v2-action:disabled { cursor: wait; }
   text-transform: uppercase;
 }
 .report-v2-result-prompt { white-space: pre-wrap; }
+.report-v2-result-prompt .placement-expression, .report-v2-questions .placement-expression { white-space: normal; }
 .report-v2-result-table td small { display: block; color: var(--report-muted); }
 .report-v2-result-table tr + tr { border-top: 1px solid var(--report-line); }
 .report-v2-result-status { color: var(--report-strength-ink); font-size: .86em; font-weight: 500; }
