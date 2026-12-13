@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Ink, PageModel, Rect, Region } from "../contract";
 import { checkOperatorAlignment } from "../checks/operator-alignment";
-import { checkStackedOperandWidths, fitStackedOperandRails } from "./stacked-operand-rails";
+import { checkInlineOperandLabelGaps, checkStackedOperandWidths, fitStackedOperandRails } from "./stacked-operand-rails";
 
 const rect = (x: number, y: number, w: number, h = 14): Rect => ({ x, y, w, h });
 const text = (value: string, box: Rect, align: "left" | "center" = "left"): Extract<Ink, { kind: "text" }> =>
@@ -88,7 +88,7 @@ describe("same-form inline operands", () => {
     const before = inlinePage(155);
     const { page: after, blocked } = fitStackedOperandRails(before);
     const aligned = axes(after);
-    expect(aligned[0][0].rect.x).toBeCloseTo(46 + 28.8 + 4.33);
+    expect(aligned[0][0].rect.x).toBeCloseTo(46 + 28.8 + 0.012 + 6.33);
     expect(aligned[0][0].rect).toEqual({ ...aligned[1][0].rect, y: 100 });
     expect(aligned[0][0]).toMatchObject({ align: "right", text: "3" });
     expect(aligned[1][0]).toMatchObject({ align: "right", text: "10" });
@@ -105,4 +105,29 @@ describe("same-form inline operands", () => {
     expect(result.page).toEqual(before);
     expect(result.blocked[0].obstructed[0].areas.join(" ")).toContain("equals gap");
   });
+
+  it("separates a tight label even when the operators already align", () => {
+    const before: PageModel = {
+      ...inlinePage(155),
+      regions: [...inlineRow("nine", "(9)", "4", "2", 100, 155), ...inlineRow("ten", "(10)", "6", "3", 180, 155)],
+    };
+    assertInlineTight(before);
+    const { page: after, blocked } = fitStackedOperandRails(before);
+    expect(blocked).toEqual([]);
+    expect(checkInlineOperandLabelGaps(after)).toEqual([]);
+    expect(checkOperatorAlignment(after)).toEqual([]);
+    expect(axes(after)[0][0].rect.x).toBeGreaterThan(axes(before)[0][0].rect.x);
+    expect(after.regions.filter(region => region.role !== "question")).toEqual(before.regions.filter(region => region.role !== "question"));
+  });
+
+  function assertInlineTight(page: PageModel) {
+    // Both four-token equations are already aligned, but the widest label ends only 5.2 pt before x=80.
+    // Move both expressions left two points so the seeded failure is a visible 3.19 pt gap.
+    for (const row of axes(page)) for (const mark of row) mark.rect.x -= 2;
+    expect(checkOperatorAlignment(page)).toEqual([]);
+    expect(checkInlineOperandLabelGaps(page)).toEqual([
+      expect.objectContaining({ item: "nine", gap: expect.closeTo(3.188) }),
+      expect.objectContaining({ item: "ten", gap: expect.closeTo(3.188) }),
+    ]);
+  }
 });

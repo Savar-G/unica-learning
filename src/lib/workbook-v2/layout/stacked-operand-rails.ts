@@ -1,11 +1,15 @@
 import { PRINT_RULES, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { PRINTED_ROLES } from "../type-roles";
-import { REFERENCE_LABEL_GAP } from "./reference-label-gap";
-import { roleAdvanceWidth } from "./text-width";
+import { referenceMathTextLeft, REFERENCE_LABEL_GAP } from "./reference-label-gap";
+import { roleAdvanceWidth, roleOverhang } from "./text-width";
 import { worksheetMathBaseline, worksheetMathInkRect } from "./worksheet-math-ink";
 
 const EPSILON = 0.01;
 const TOLERANCE = 0.5;
+const MIN_INLINE_LABEL_GAP = 4;
+// Refit very tight rows, with an extra two points of space so a digit next to ")" reads as a new operand.
+const TIGHT_INLINE_LABEL_GAP = MIN_INLINE_LABEL_GAP + TOLERANCE;
+const FITTED_INLINE_LABEL_GAP = REFERENCE_LABEL_GAP.equation + 2;
 const signs = new Set(["+", "−", "-", "×", "÷"]);
 const right = (rect: Rect) => rect.x + rect.w;
 const bottom = (rect: Rect) => rect.y + rect.h;
@@ -13,7 +17,7 @@ const centered = (ink: Ink | undefined) => ink?.kind === "text" && ink.align ===
 const near = (a: number, b: number) => Math.abs(a - b) < EPSILON;
 
 type Atom = { kind: "stack" | "whole" | "fixed" | "mark"; start: number; end: number; rect: Rect };
-type Row = { region: Region; atoms: Atom[]; protectedAreas: Region[]; slot: Region; inlineRail?: number };
+type Row = { region: Region; atoms: Atom[]; protectedAreas: Region[]; slot: Region; labelEnd?: number; inlineRail?: number };
 
 /** Plain binary facts use separate whole-number operands and end at their printed equals sign. */
 function inlineFact(ink: Ink[]): boolean {
@@ -63,7 +67,7 @@ function rowForm(row: Row): string {
 /** The painted advance can be shorter than the question label's reserved cell. */
 export function inlineLabelEnd(label: Region): number {
   return Math.max(...label.ink.flatMap(mark => mark.kind === "text" && mark.align === "left"
-    ? [mark.rect.x + roleAdvanceWidth(mark.text, mark.role)] : []));
+    ? [mark.rect.x + roleAdvanceWidth(mark.text, mark.role) + roleOverhang(mark.role)] : []));
 }
 
 function rowsFor(page: PageModel): Row[][] {
@@ -85,10 +89,10 @@ function rowsFor(page: PageModel): Row[][] {
     const slot = slots.get(region.item);
     if (!slot) continue;
     const labelEnd = labelEnds.get(slot.rect.x);
-    const inlineRail = labelEnd !== undefined && inlineFact(region.ink) ? labelEnd + REFERENCE_LABEL_GAP.equation : undefined;
+    const inlineRail = labelEnd !== undefined && inlineFact(region.ink) ? labelEnd + FITTED_INLINE_LABEL_GAP : undefined;
     const atoms = atomsFor(region.ink, protectedAreas.filter(area => area.item === region.item), inlineRail !== undefined);
     if (inlineRail === undefined && !atoms.some(atom => atom.kind === "stack")) continue;
-    const row: Row = { region, atoms, protectedAreas, slot, inlineRail };
+    const row: Row = { region, atoms, protectedAreas, slot, labelEnd, inlineRail };
     const key = rowForm(row);
     const peers = groups.get(key) ?? [];
     peers.push(row);
@@ -112,6 +116,20 @@ export function checkStackedOperandWidths(page: PageModel) {
   })));
 }
 
+function inlineLabelGap(row: Row): number {
+  const first = row.region.ink[0];
+  return first.kind === "text" && row.labelEnd !== undefined
+    ? referenceMathTextLeft(first) - roleOverhang(first.role) - row.labelEnd : Infinity;
+}
+
+/** Find inline questions whose first ink is closer than four points to the widest label in their column. */
+export function checkInlineOperandLabelGaps(page: PageModel) {
+  return rowsFor(page).flatMap(rows => rows.flatMap(row => {
+    const gap = row.inlineRail === undefined ? Infinity : inlineLabelGap(row);
+    return gap < MIN_INLINE_LABEL_GAP ? [{ page: page.page, item: row.region.item, gap }] : [];
+  }));
+}
+
 /** Check each fitted row against the shared cell geometry of its own column and form. */
 export function fittedInlineRailProblems(page: PageModel): string[] {
   return rowsFor(page).flatMap(rows => {
@@ -119,7 +137,7 @@ export function fittedInlineRailProblems(page: PageModel): string[] {
     const sameCells = rows[0].atoms.every((atom, index) => rows.every(row =>
       near(row.atoms[index].rect.x, atom.rect.x) && near(row.atoms[index].rect.w, atom.rect.w)));
     return sameCells && rows.every(row => row.inlineRail !== undefined &&
-      near(row.atoms[0].rect.x, row.inlineRail) && isFittedInlineFact(row.region.ink))
+      near(row.atoms[0].rect.x, row.inlineRail) && inlineLabelGap(row) >= MIN_INLINE_LABEL_GAP && isFittedInlineFact(row.region.ink))
       ? [] : ["same-form facts must share their label, operand and operator rails"];
   });
 }
@@ -174,10 +192,11 @@ export function fitStackedOperandRails(page: PageModel) {
   for (const rows of rowsFor(page)) {
     const inline = rows[0].inlineRail !== undefined;
     const widths = new Map(unequalWidths(rows, inline ? "whole" : "stack").map(({ index, widths }) => [index, Math.max(...widths)]));
-    if (inline && [1, 3].some(index => {
+    const tightLabel = inline && rows.some(row => inlineLabelGap(row) < TIGHT_INLINE_LABEL_GAP);
+    if (inline && (tightLabel || [1, 3].some(index => {
       const positions = rows.map(row => row.atoms[index].rect.x);
       return Math.max(...positions) - Math.min(...positions) > TOLERANCE;
-    })) {
+    }))) {
       for (const index of [0, 2]) widths.set(index, Math.max(...rows.map(row => row.atoms[index].rect.w)));
     }
     if (!widths.size) continue;
