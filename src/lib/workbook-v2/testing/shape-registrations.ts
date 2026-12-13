@@ -9,6 +9,7 @@ import { commonPolynomialFactorFacts } from "./registrations/poly-factor-gcf";
 import { wordCountAndTotalFacts } from "./registrations/word-count-and-total";
 import { wordExpressionFacts } from "./registrations/word-expression";
 import { wordOneEquationFacts } from "./registrations/word-one-equation";
+import { wordTwoSpeedsFacts } from "./registrations/word-two-speeds";
 import { wordMonomialMeasureFacts } from "./registrations/word-monomial-measure";
 
 import { intersectionAreaFacts } from "./registrations/geometry-intersection-area";
@@ -296,6 +297,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   wordOneEquationFacts,
   wordCountAndTotalFacts,
   wordMonomialMeasureFacts,
+  wordTwoSpeedsFacts,
   monicSurdFormulaFacts,
   parabolaZerosFacts,
   monomialProductFacts,

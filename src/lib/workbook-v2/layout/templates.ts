@@ -4,7 +4,7 @@
 // 09, 2026-12-01); the other layouts keep their own grids inside the same content edges.
 import { storyPairPlaces, storyPairTemplate } from "./story-pair-working";
 import { systemPlaces, systemTemplate } from "./system-working";
-import { isStoryPairTemplate, STORY_PAIR_EXAMPLE, STORY_PAIR_REVIEW, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS, type Face, type Rect, type Side } from "../contract";
+import { isStoryPairTemplate, STORY_PAIR_EXAMPLE, FRACTION_STORY_PAIRS, STORY_PAIR_REVIEW, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { linearWorkingTemplate, linearWorkingPlaces } from "./linear-working";
@@ -568,7 +568,7 @@ function storyOpener(): PageTemplate<StoryPlace> {
   return { ...base, id: EXAMPLE_WORKING_STORIES, sides: { front: side("front"), back: side("back") } };
 }
 
-const WITH_EXAMPLES = [...BASE, storyPairTemplate(), storyPairTemplate(STORY_PAIR_EXAMPLE), storyPairTemplate(STORY_PAIR_REVIEW), systemTemplate(), systemTemplate(SYSTEM_REVIEW), systemTemplate(SYSTEM_EXAMPLE), fullWidthMath(FULL_WIDTH_MATH), fullWidthMath(FULL_WIDTH_WIDE_ANSWER), workingMathTemplate(false), workingMathTemplate(true), linearWorkingTemplate(), linearWorkingTemplate(WORKED_POLYNOMIALS), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
+const WITH_EXAMPLES = [...BASE, storyPairTemplate(), storyPairTemplate(STORY_PAIR_EXAMPLE), storyPairTemplate(STORY_PAIR_REVIEW), storyPairTemplate(FRACTION_STORY_PAIRS), systemTemplate(), systemTemplate(SYSTEM_REVIEW), systemTemplate(SYSTEM_EXAMPLE), fullWidthMath(FULL_WIDTH_MATH), fullWidthMath(FULL_WIDTH_WIDE_ANSWER), workingMathTemplate(false), workingMathTemplate(true), linearWorkingTemplate(), linearWorkingTemplate(WORKED_POLYNOMIALS), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
