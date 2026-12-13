@@ -54,13 +54,15 @@ export const levelId = (level: GoldenLevel): string => snapshotOf(level).id;
 const qrTexts = (childId: string, book: number, count: number): string[] =>
   Array.from({ length: 2 * count }, (_, i) => `https://unicalearning.com/tutor/p/${childId}-${book}-${i + 1}`);
 
-function nextRequest(snapshot: Snapshot, childId: string, book: number, where: ChildPosition, history?: ReturnType<typeof historyFromBooks>) {
+function nextRequest(snapshot: Snapshot, childId: string, book: number, where: ChildPosition, history?: ReturnType<typeof historyFromBooks>, replayBaseline = false) {
   const next = planNextBook({
     bookId: `${childId}-book-${book}`, childId, snapshot, position: where, pagesPerDay: PAGES_A_DAY, days: 1,
     qrTokens: qrTexts(childId, book, 2), ...(history ? { history } : {}),
   });
   if (!next.ok) throw new Error(`The golden Book ${book} of ${childId} does not plan:\n${next.problems.join("\n")}`);
-  return next.request;
+  if (!replayBaseline) return next.request;
+  const { contentRules: _, ...saved } = next.request;
+  return saved;
 }
 
 /** Invented first tries: every question right, or just below `masteryPercent` so a weak sheet always fails at any setting (1–100). */
@@ -75,7 +77,8 @@ export function goldenInput(level: GoldenLevel, child: GoldenChild): BuildInput 
   const childId = `golden-${child}`;
   const start = position({ childId }, [], [], [], snapshot);
   if (!start.ok) throw new Error(start.problems.join("\n"));
-  const first = nextRequest(snapshot, childId, 1, start);
+  const replayBaseline = KNOWN_SYNTHETIC_SNAPSHOT_HASHES.get(snapshot.id) === sha256(canonicalJson(level.snapshot));
+  const first = nextRequest(snapshot, childId, 1, start, undefined, replayBaseline);
   const one = planBook({ snapshot: level.snapshot, book: first });
   if (!one.ok) throw new Error(`The golden Book 1 of ${childId} does not plan:\n${one.problems.join("\n")}`);
 
@@ -95,7 +98,7 @@ export function goldenInput(level: GoldenLevel, child: GoldenChild): BuildInput 
   const where = position({ childId }, issued, receipts, results, snapshot);
   if (!where.ok) throw new Error(where.problems.join("\n"));
   const history = historyFromBooks([{ record: { bookId }, items: one.items }]);
-  const book = nextRequest(snapshot, childId, 2, where, history);
+  const book = nextRequest(snapshot, childId, 2, where, history, replayBaseline);
   if (child === "weak" && book.sheets[0]?.attempt !== 2) {
     throw new Error(`The weak golden book for ${snapshot.id} at mastery ${level.masteryPercent}% must start with attempt 2, got attempt ${String(book.sheets[0]?.attempt ?? "none")}.`);
   }

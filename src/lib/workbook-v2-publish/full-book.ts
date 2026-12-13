@@ -158,7 +158,7 @@ const sheetIdOf = (id: string, copy: number): string => (idOf(id, copy) === REPL
  * first copy keeps the ids of the eight sheets. The publish route and every test use this one snapshot, so the book holds
  * all five answer layouts: one area, a quotient and a remainder, a row of blanks, the digits of places and a quantity.
  */
-export const FULL_BOOK_SNAPSHOT = {
+export const LEGACY_FULL_BOOK_SNAPSHOT = {
   ...EIGHT_SHEETS,
   topics: Array.from({ length: COPIES }, (_, copy) => EIGHT_SHEETS.topics.map((topic, t) => ({
     ...topic, id: idOf(topic.id, copy), code: `3-${copy * EIGHT_SHEETS.topics.length + t + 1}`, sheets: topic.sheets.map((id) => sheetIdOf(id, copy)),
@@ -167,6 +167,22 @@ export const FULL_BOOK_SNAPSHOT = {
     const firstPage = 2 * (copy * EIGHT_SHEETS.sheets.length + i) + 1;
     return idOf(sheet.id, copy) === REPLACED ? { ...PLACE_VALUES, firstPage } : { ...sheet, id: idOf(sheet.id, copy), firstPage };
   })).flat(),
+};
+
+/** New demo books use enough ordered facts to fill their rows without multiplying by one. */
+export const FULL_BOOK_SNAPSHOT = {
+  ...LEGACY_FULL_BOOK_SNAPSHOT,
+  id: "invented-full-level-3-v2",
+  sheets: LEGACY_FULL_BOOK_SNAPSHOT.sheets.map(sheet => {
+    if (sheet.id !== "times-facts" && !sheet.id.startsWith("times-facts-")) return sheet;
+    return {
+      ...sheet,
+      front: { ...sheet.front, rows: sheet.front.rows.map(row =>
+        row.id === "table-of-5" ? { ...row, limits: { ...row.limits, second: { min: 2, max: 10 } } } : row) },
+      back: { ...sheet.back, rows: sheet.back.rows.map(row =>
+        ({ ...row, items: 10 })) },
+    };
+  }),
 };
 
 /** The sheets of a whole book of 9 days of 6 sheets. */

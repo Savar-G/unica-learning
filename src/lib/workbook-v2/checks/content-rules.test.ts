@@ -1,0 +1,173 @@
+import { describe, expect, it } from "vitest";
+import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
+import { planBook } from "../build/build-book";
+import { MIXED_REWRITE_TEMPLATE, type BookItem, type Face } from "../contract";
+import { authoredExampleKeys } from "../build/content-examples";
+import { lcmPair } from "../shapes/lcm-pair";
+import { TEMPLATES } from "../layout/templates";
+import { solutionProblem } from "./solution-rules";
+import { expressionFace } from "../shapes/fraction";
+import { contentProblems, exerciseDenominator, exerciseProblem, identityExerciseProblem, linkedRewriteProblems, printedExerciseKey, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "./content-rules";
+import { levelFiveDenominatorCap } from "./level-five-denominators";
+
+const side = (instruction = "Calculate. Write your answer.", id = "book-lcm-1x8") => ({ instruction, template: TEMPLATES.get(id)!, rows: [] });
+const sheet = (code: string, firstPage: number, instruction?: string): SnapshotSheet =>
+  ({ id: "practice", topic: { id: "practice-topic", code, title: "Practice" }, firstPage, front: side(instruction), back: side(instruction) });
+
+describe("workbook content rules", () => {
+  it.each([
+    ["5-4", 61, "frac.add", "1/3 + 1/6", "1/3 + 1/7", "related"],
+    ["5-7", 121, "frac.add", "1/3 + 1/4", "1/3 + 1/6", "coprime"],
+    ["5-8", 141, "frac.add", "1 1/3 + 2 1/4", "1 2/3 + 2 3/4", "without a carry"],
+    ["5-9", 161, "frac.add", "1 2/3 + 2 1/3", "1 1/3 + 2 1/4", "with a carry"],
+    ["5-11", 201, "frac.sub", "2 2/3 − 1 1/3", "2 1/3 − 1 2/3", "without borrowing"],
+    ["5-16", 301, "frac.mul", "2 × 1/7", "1/2 × 1/7", "whole-number factor"],
+  ])("enforces the %s skill", (code, page, shape, good, bad, issue) => {
+    const source = sheet(code, page);
+    expect(exerciseProblem(source, source.front, shape, expressionFace(good))).toBeNull();
+    expect(exerciseProblem(source, source.front, shape, expressionFace(bad))).toContain(issue);
+  });
+
+  it("uses distinct source ceilings for LCM, rewrites and sums without banning coprime pairs", () => {
+    expect(levelFiveDenominatorCap("5-5", 81, "lcm.pair")).toBeLessThan(levelFiveDenominatorCap("5-5", 89, "lcm.pair")!);
+    const source = sheet("5-5", 93);
+    expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/5 + 1/8"))).toBeNull();
+    expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/15 + 1/19"))).toContain("285");
+    expect(exerciseDenominator(expressionFace("LCM(8, 10)"))).toBe(40);
+    const rewrite = { kind: "equation" as const, tokens: [{ text: "1/19 =" }, { blank: "blank-1" }, { text: "/342" }] };
+    const rewrites = sheet("5-5", 91);
+    expect(exerciseProblem(rewrites, rewrites.front, "frac.rewrite", rewrite)).toContain("42");
+  });
+
+  it("keeps the LCM shown in worked solutions inside the same bank limit as practice", () => {
+    const read = lcmPair.readLimits({ numbers: { min: 2, max: 20 }, form: "any", multiple: { min: 4, max: 36 } });
+    if (!read.ok) throw new Error(read.problem);
+    const values = lcmPair.list!(read.limits).map(question => Number(lcmPair.answer(question).parts[0].value));
+    expect(Math.max(...values)).toBe(36);
+    expect(values).not.toContain(80);
+  });
+
+  it("refuses a conversion nobody asks for and accepts an explicit mixed-number instruction", () => {
+    const lone = expressionFace("2 3/7");
+    const source = sheet("5-15", 285);
+    expect(exerciseProblem(source, source.front, "frac.to-improper", lone)).toContain("instruction");
+    expect(exerciseProblem(source, side("Write each mixed number as an improper fraction."), "frac.to-improper", lone)).toBeNull();
+  });
+
+  it("catches the one-box addition with a two-rewrite instruction", () => {
+    const source = sheet("5-5", 93, "Rewrite both fractions with the same bottom number, then add.");
+    expect(exerciseProblem(source, source.back, "frac.add", expressionFace("1/3 + 1/4"))).toContain("numerator boxes");
+  });
+
+  it.each(["1 × 2/3", "3/11 × 1", "7 1/14 × 1", "1/2 ÷ 2/4"])("refuses a trivial exercise %s", text => {
+    const source = sheet("5-17", 321);
+    expect(exerciseProblem(source, source.front, "frac.div", expressionFace(text))).toContain("trivial");
+  });
+
+  const item = (exercise: string, number: number, shape = "frac.add"): BookItem =>
+    ({ face: expressionFace(exercise), side: "front", shape, number }) as BookItem;
+
+  it("catches equivalent prompts within a sheet and across sheets", () => {
+    const prior = printedExerciseKey(expressionFace("LCM(6,4)"), "lcm.pair", {});
+    const items = [item("1/4 + 1/3", 1), item("1/3 + 1/4", 2, "frac.add-guided"), item("LCM(4, 6)", 3, "lcm.pair")];
+    expect(contentProblems(sheet("5-5", 93), items, new Set([prior])).filter(problem => problem.includes("repeats"))).toHaveLength(2);
+  });
+
+  function rewrite(...parts: [number, number, number][]): Face {
+    return { kind: "equation", tokens: parts.flatMap(([top, bottom, target]) => [
+      { text: `${top}/${bottom}=` }, { blank: "numerator" }, { text: `/${target}` },
+    ]) };
+  }
+
+  it("ties each LCM on the mixed rewrite page to a pair on that page", () => {
+    const source = { ...sheet("5-5", 91), back: side("Find the LCMs and rewrite the matching pairs.", MIXED_REWRITE_TEMPLATE) };
+    const lcm = { ...item("LCM(8,12)", 1, "lcm.pair"), side: "back" as const };
+    const linked = { ...item("", 2, "frac.rewrite"), side: "back" as const, face: rewrite([3, 8, 24], [5, 12, 24]) };
+    expect(linkedRewriteProblems(source, [lcm, linked])).toEqual([]);
+    expect(linkedRewriteProblems(source, [lcm, { ...linked, face: rewrite([1, 5, 20], [1, 4, 20]) }]))
+      .toEqual([expect.stringContaining("no matching rewrite")]);
+  });
+
+  it.each(["77 × 3+0", "0 + 7", "2 × 1", "1 × 9"])("rejects the seeded identity operation %s", text => {
+    expect(identityExerciseProblem(expressionFace(text), false)).toContain("trivial operation");
+    expect(identityExerciseProblem(expressionFace("77 × 3+2"), false)).toBeNull();
+  });
+
+  it("rejects an identity inside a paired rewrite", () => {
+    expect(identityExerciseProblem(rewrite([1, 2, 14], [13, 14, 14]))).toBe("has an identity rewrite");
+    expect(identityExerciseProblem(rewrite([1, 2, 12], [1, 3, 12]))).toBeNull();
+  });
+
+  it("admits the approved single guided rewrite pattern and otherwise requires a reduced source", () => {
+    const face = rewrite([2, 4, 12]);
+    const fifth = sheet("5-5", 91);
+    const fourth = sheet("5-4", 63);
+    expect(exerciseProblem(fifth, fifth.front, "frac.rewrite", face)).toContain("not in simplest form");
+    expect(exerciseProblem(fourth, side("Rewrite.", "book-guided-fractions"), "frac.rewrite", face)).toBeNull();
+    expect(exerciseProblem(fourth, side("Rewrite.", "fraction-rewrite-singles-2x6"), "frac.rewrite", face)).toContain("not in simplest form");
+    expect(exerciseProblem(fifth, fifth.front, "frac.rewrite", rewrite([1, 4, 12]))).toBeNull();
+  });
+
+  it("counts repeated numerator prompts across sheets and inside paired rows", () => {
+    const first = rewrite([2, 4, 12]);
+    const taken = new Set(printedExerciseKeys(first, "frac.rewrite", {}));
+    const fromAnotherSheet = { ...item("", 1, "frac.rewrite"), face: rewrite([2, 4, 12], [1, 3, 12]) };
+    const samePageA = { ...item("", 2, "frac.rewrite"), face: rewrite([1, 2, 14], [1, 7, 14]) };
+    const samePageB = { ...item("", 3, "frac.rewrite"), face: rewrite([2, 7, 14], [1, 2, 14]) };
+    const source = { ...sheet("5-4", 63), front: side("Rewrite.", "book-guided-fractions") };
+    expect(printedExerciseKeys(fromAnotherSheet.face, "frac.rewrite", {}).some(key => taken.has(key))).toBe(true);
+    expect(contentProblems(source, [samePageA, samePageB], taken)).toEqual([expect.stringContaining("repeats an exercise")]);
+    expect(contentProblems(source, [samePageA], taken)).toEqual([]);
+  });
+
+  it("checks each printed source and refuses disguised whole-number factors on later levels", () => {
+    const source = sheet("7-2", 21);
+    const problem = (expression: string, shape = "frac.expression") =>
+      exerciseProblem(source, source.front, shape, item(expression, 1, shape).face);
+    expect(problem("(1/5 + 1/6) × 3/3")).toContain("× 1");
+    expect(problem("(1/5 + 1/6) × 9/3")).toContain("multiplier that is not in simplest form");
+    expect(problem("1/6 + 4/6")).toContain("fraction that is not in simplest form");
+    expect(problem("x × 1")).toContain("× 1");
+    expect(problem("(1/5 + 1/6) × 5/3")).toBeNull();
+    expect(problem("4/6", "frac.reduce")).toBeNull();
+  });
+
+  it("keeps authored Solutions available exclusively to the worked example", () => {
+    const source = sheet("5-5", 81);
+    source.front.authoredExample = { equation: "LCM(6, 8) = 24", explanation: "Count multiples." };
+    const reserved = authoredExampleKeys([source]);
+    expect(reserved.problems).toEqual([]);
+    expect(contentProblems(source, [item("LCM(8,6)", 1, "lcm.pair")], reserved.keys))
+      .toEqual([expect.stringContaining("repeats an exercise")]);
+  });
+
+  it("requires a method and finishes a simplifying Solution in lowest terms", () => {
+    const topic = "Adding fractions and simplifying the answer";
+    const explanation = "Add the top numbers. Then divide the top and bottom by 2.";
+    expect(solutionProblem(topic, { equation: "11/12 + 11/12 = 22/12 = 1 5/6", explanation })).toBeNull();
+    expect(solutionProblem(topic, { equation: "11/12 + 11/12 = 22/12", explanation })).toContain("simplest form");
+    expect(solutionProblem(topic, { equation: "11/12 + 11/12 = 1 5/6", explanation: "11/12 + 11/12 = 1 5/6" })).toContain("states the method");
+  });
+
+  it("demands larger denominators when the source advances to later mixed-number practice", () => {
+    const items = [item("1 1/5 + 1 1/6", 1), item("2 1/3 + 1 1/4", 2), item("2 1/5 + 1 1/3", 3)];
+    expect(contentProblems(sheet("5-8", 147), items, new Set())).toEqual([]);
+    expect(contentProblems(sheet("5-8", 155), items, new Set())).toEqual([expect.stringContaining("source difficulty")]);
+  });
+
+  it("fails the book plan when a legal row cannot provide distinct exercises, while replaying legacy requests", () => {
+    const row = { id: "lcm", shape: "lcm.pair", items: 1, limits: { numbers: { min: 5, max: 6 }, form: "any" } };
+    const face = { instruction: "Find the lowest common multiple.", template: "book-lcm-1x8", rows: [row] };
+    const snapshot = {
+      id: "sample-level", format: 1, level: { id: "fifth", name: "5" },
+      topics: [{ id: "multiples", code: "5-5", title: "Lowest common multiples", sheets: ["one"] }],
+      sheets: [{ id: "one", firstPage: 81, front: face, back: { ...face, rows: [{ ...row, id: "lcm-back" }] } }],
+    };
+    const book = { bookId: "book", childId: "sample", sheets: [{ sheetId: "one", attempt: 1, qr: { front: "a", back: "b" } }] };
+    const legacy = planBook({ book, snapshot });
+    expect(legacy.ok).toBe(true);
+    expect(planBook({ book: { ...book, contentRules: WORKBOOK_CONTENT_RULES }, snapshot })).toMatchObject({
+      ok: false, problems: [expect.stringContaining("repeats an exercise")],
+    });
+  });
+});

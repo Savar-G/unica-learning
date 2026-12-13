@@ -1,7 +1,8 @@
 // Turns the rows of a sheet into the questions of one child. The seed is the child, the sheet and the attempt. With the
 // history of the child, a question that the child has not seen comes first, then one seen longest ago; a question of the
 // last attempt prints in its swapped form when its limits allow it, and a side does not print in the order of last time.
-import type { BookItem, Side } from "../contract";
+import { MIXED_REWRITE_TEMPLATE, type BookItem, type Side } from "../contract";
+import { exerciseProblem, identityExerciseProblem, lcmPairKey, printedExerciseKey, printedExerciseKeys, rewritePairKey } from "../checks/content-rules";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
@@ -51,14 +52,14 @@ function penaltyOf(history: SheetHistory | null): Penalty {
  * does not have, and then one that the row does not have. It asks again and again. When it has met every question that
  * the limits allow, it knows how little used the best one is, and stops there: more tries would give the same question.
  */
-function nextItem({ shape, limits }: SnapshotRow, seedOf: (attempt: number) => string, used: Used, met: Met, penalty: Penalty): Item<unknown> {
+function nextItem({ shape, limits }: SnapshotRow, seedOf: (attempt: number) => string, used: Used, met: Met, penalty: Penalty, allows?: AskedRow["allows"]): Item<unknown> {
   /** How many of the sheet, the side and the row have a question (one that the row has, all three have), then how recently the child saw it. */
   const uses = (key: string) => used.filter((on) => on.has(key)).length * penalty.weight + penalty.of(key);
   const ask = (attempt: number) => {
     const item = shape.generate(limits, seedOf(attempt));
     const key = keyOf(shape, item.question);
     met.keys.add(key);
-    return { item, uses: uses(key) };
+    return { item, uses: !allows || allows(item.question) ? uses(key) : Infinity };
   };
   /** How little used a question of the row can be: 0 until all of them are met. */
   const least = () => {
@@ -70,6 +71,7 @@ function nextItem({ shape, limits }: SnapshotRow, seedOf: (attempt: number) => s
     const next = ask(attempt);
     if (next.uses < best.uses) best = next;
   }
+  if (!Number.isFinite(best.uses)) throw new Error("no eligible question in the generated row");
   return best.item;
 }
 
@@ -97,32 +99,37 @@ function nextSpaceItem(
   used: Used,
   penalty: Penalty,
   historySize: number,
+  allows?: AskedRow["allows"],
 ): Item<unknown> {
   const uses = (key: string) => used.filter((on) => on.has(key)).length * penalty.weight + penalty.of(key);
   const total = space.count;
   const start = pick(seed, total);
   const stride = coprimeStride(seed, total);
-  const limit = total <= EXHAUSTIVE_LIMIT ? total : Math.min(total, historySize + used[0].size + 1);
+  const limit = allows || total <= EXHAUSTIVE_LIMIT ? total : Math.min(total, historySize + used[0].size + 1);
   let index = start;
   let best: { item: Item<unknown>; uses: number } | null = null;
   for (let k = 0; k < limit; k++) {
     const item = space.at(index, seed);
-    const score = uses(keyOf(shape, item.question));
-    if (score === 0) return item;
-    if (!best || score < best.uses) best = { item, uses: score };
+    if (!allows || allows(item.question)) {
+      const score = uses(keyOf(shape, item.question));
+      if (score === 0) return item;
+      if (!best || score < best.uses) best = { item, uses: score };
+    }
     index = (index + stride) % total;
   }
-  return best!.item;
+  if (!best) throw new Error("no eligible question in the indexed row");
+  return best.item;
 }
 
-function triedItems(row: SnapshotRow, seedOf: AskedRow["seedOf"], sheetUsed: Set<string>, sideUsed: Set<string>, met: Met, penalty: Penalty, history: SheetHistory | null, phrasings?: string[]): Item<unknown>[] {
+function triedItems(row: SnapshotRow, seedOf: AskedRow["seedOf"], sheetUsed: Set<string>, sideUsed: Set<string>, met: Met, penalty: Penalty, history: SheetHistory | null, phrasings?: string[], allows?: AskedRow["allows"], take?: (question: unknown) => void): Item<unknown>[] {
   const used: Used = [sheetUsed, sideUsed, new Set()];
   const hasIndex = row.shape.id !== skipCount.id || history?.selection === 2;
-  const space = hasIndex && (history?.bookWide || penalty !== NO_PENALTY) ? row.shape.space?.(row.limits) : undefined;
+  const space = hasIndex && (allows || history?.bookWide || penalty !== NO_PENALTY) ? row.shape.space?.(row.limits) : undefined;
   return Array.from({ length: row.items }, (_, place) => {
     const { question, answer } = space
-      ? nextSpaceItem(row.shape, space, seedOf(place, 0), used, penalty, history?.recency.size ?? 0)
-      : nextItem(row, (attempt) => seedOf(place, attempt), used, met, penalty);
+      ? nextSpaceItem(row.shape, space, seedOf(place, 0), used, penalty, history?.recency.size ?? 0, allows)
+      : nextItem(row, (attempt) => seedOf(place, attempt), used, met, penalty, allows);
+    take?.(question);
     for (const on of used) on.add(keyOf(row.shape, question));
     const phrasing = phrasings && phrasingOf({ shape: row.shape.id, question });
     if (phrasing && phrasings) {
@@ -147,10 +154,10 @@ function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attem
   const prefix = historyKey(shape.id, "");
   const recency = new Map<string, ExposureRank>();
   if (history.bookWide && shape.list) {
-    for (const { row } of rows) for (const question of shape.list(row.limits)) {
+    for (const { row, asked } of rows) for (const question of shape.list(row.limits)) {
       const key = questionKey(shape, question);
       const rank = history.recency.get(historyKey(shape.id, key));
-      if (rank !== undefined) recency.set(key, rank);
+      if (rank !== undefined) recency.set(questionKey(asked.shape, question), rank);
     }
   } else {
     for (const [key, rank] of history.recency) if (key.startsWith(prefix)) recency.set(key.slice(prefix.length), rank);
@@ -204,15 +211,21 @@ function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> 
   return { front: rowsOf("front"), back: rowsOf("back") };
 }
 
+const isRewrite = (row: SnapshotRow) => row.shape.id === "frac.rewrite" || row.shape.id === "frac.rewrite-three";
+
 const usesTable = (row: SnapshotRow): boolean => Boolean(row.shape.list) || isOrdered(row);
 
-function chooseTableQuestions(rows: Record<Side, SideRow[]>, history: SheetHistory | null, attempt: number): void {
+function chooseTableQuestions(rows: Record<Side, SideRow[]>, history: SheetHistory | null, attempt: number, take?: (shape: Shape, question: unknown) => void, separateRewrites = false): void {
+  const inTable = (one: SideRow) => usesTable(one.row) && (!separateRewrites || !isRewrite(one.row));
   const all = SIDES.flatMap((side) => rows[side]);
-  const listed = [...new Map(all.filter(({ row }) => usesTable(row)).map(({ row }) => [row.shape.id, row.shape])).values()];
+  const listed = [...new Map(all.filter(inTable).map(({ row }) => [row.shape.id, row.shape])).values()];
   for (const shape of listed) {
-    const own = SIDES.map((side) => rows[side].filter(({ row }) => row.shape.id === shape.id && usesTable(row)));
+    const own = SIDES.map((side) => rows[side].filter(one => one.row.shape.id === shape.id && inTable(one)));
     const chosen = chooseQuestions(own.map((side) => side.map(({ asked }) => asked)), seenOf(own, history, attempt));
-    for (const one of own.flat()) one.items = (chosen.get(one.asked) ?? []).map((question) => ({ question, answer: shape.answer(question) }));
+    for (const one of own.flat()) one.items = (chosen.get(one.asked) ?? []).map((question) => {
+      take?.(shape, question);
+      return { question, answer: shape.answer(question) };
+    });
   }
 }
 
@@ -232,9 +245,48 @@ export function listedQuestions(sheet: SnapshotSheet, childId: string, attempt: 
   })));
 }
 
-function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history: SheetHistory | null, phrasings?: string[]): Record<Side, SideRow[]> {
+function chooseRewrites(sheet: SnapshotSheet, side: Side, rows: SideRow[], take: (shape: Shape, question: unknown) => void) {
+  const linked = sheet[side].template.id === MIXED_REWRITE_TEMPLATE
+    ? rows.filter(one => one.row.shape.id === "lcm.pair").flatMap(({ row, items }) => items.map(item => lcmPairKey(row.shape.face(item.question))))
+    : [];
+  for (const { row, asked, items } of rows.filter(one => isRewrite(one.row))) {
+    const candidates = row.shape.list!(row.limits);
+    for (let index = 0; index < row.items; index++) {
+      const required = row.shape.id === "frac.rewrite" ? linked.shift() : undefined;
+      const choices = candidates.filter(question => asked.allows?.(question) &&
+        (required === undefined || required === rewritePairKey(row.shape.face(question))));
+      if (choices.length === 0) throw new Error(`row "${row.id}" has no distinct ${required ? "rewrite for LCM " + required : "rewrite"}`);
+      const question = choices[pick(asked.seedOf(index, 0), choices.length)];
+      take(row.shape, question);
+      items.push({ question, answer: row.shape.answer(question) });
+    }
+  }
+}
+
+function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history: SheetHistory | null, phrasings?: string[], bookKeys?: ReadonlySet<string>, banIdentities = false): Record<Side, SideRow[]> {
   const rows = askedRows(sheet, seed);
-  chooseTableQuestions(rows, history, attempt);
+  const local = new Set<string>();
+  const keys = (shape: Shape, question: unknown) => printedExerciseKeys(shape.face(question), shape.id, question);
+  const take = bookKeys && ((shape: Shape, question: unknown) => {
+    for (const key of keys(shape, question)) local.add(key);
+  });
+  if (bookKeys || banIdentities) for (const side of SIDES) for (const { row, asked } of rows[side]) {
+    const { shape } = row;
+    asked.allows = question => {
+      const face = shape.face(question);
+      if (!bookKeys) return !identityExerciseProblem(face, false);
+      const prompts = keys(shape, question);
+      return new Set(prompts).size === prompts.length && prompts.every(key => !local.has(key) && !bookKeys.has(key)) && !exerciseProblem(sheet, sheet[side], shape.id, face);
+    };
+    // Only the table selector needs a common identity. Keep the authored row and membership checks intact.
+    if (bookKeys && usesTable(row)) asked.shape = { ...shape, identity: question => printedExerciseKey(shape.face(question), shape.id, question) };
+  }
+  chooseTableQuestions(rows, history, attempt, take, !!bookKeys);
+  if (take) {
+    const linkedBack = sheet.back.template.id === MIXED_REWRITE_TEMPLATE;
+    const rewriteOrder = linkedBack ? [...SIDES].reverse() : SIDES;
+    for (const side of rewriteOrder) chooseRewrites(sheet, side, rows[side], take);
+  }
   const sheetUsed = new Set<string>();
   const metOf = new Map<string, Met>();
   const penalty = penaltyOf(history);
@@ -245,10 +297,16 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
       const key = `${shape.id} ${canonicalJson(limits)}`;
       const met = metOf.get(key) ?? { keys: new Set(), count: null };
       metOf.set(key, met);
-      one.items = triedItems(one.row, one.asked.seedOf, sheetUsed, sideUsed, met, penalty, history, phrasings);
+      try {
+        one.items = triedItems(one.row, one.asked.seedOf, sheetUsed, sideUsed, met, penalty, history, phrasings, one.asked.allows,
+          take && (question => take(shape, question)));
+      } catch (error) {
+        if (!bookKeys) throw error;
+        throw new Error(`row "${one.row.id}": ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
   }
-  if (history?.last) swapRepeats(rows, history.last, history.bookWide ? history.recency : undefined);
+  if (!bookKeys && history?.last) swapRepeats(rows, history.last, history.bookWide ? history.recency : undefined);
   return rows;
 }
 
@@ -307,8 +365,8 @@ function newOrder(runs: readonly { items: RowItem[]; ordered: boolean }[], lastF
  * The questions of one sheet, with the answers of the first computation (checks/printed-answers.ts has the second). With
  * no history, they are the same as before histories were known.
  */
-export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory | null = null, phrasings?: string[]): BookItem[] {
-  const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history, phrasings);
+export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory | null = null, phrasings?: string[], bookKeys?: ReadonlySet<string>, banIdentities = false): BookItem[] {
+  const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history, phrasings, bookKeys, banIdentities);
   const lastForms = (side: Side) => history?.last?.items.filter((item) => item.side === side).map((item) => item.form) ?? null;
   return SIDES.flatMap((side) =>
     sideItems(sheet.id, side, rows[side], lastForms(side), sheet[side].rowOrder).map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));

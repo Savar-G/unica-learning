@@ -1,3 +1,4 @@
+import type { WorkbookContentRules } from "../workbook-v2/checks/content-rules";
 import type { ApprovedQuestion, CompiledComposition } from "./approved-composition";
 import type { EarlierSheetRepeat } from "../workbook-v2/checks/earlier-sheet-repeats";
 import type { Side } from "../workbook-v2/contract";
@@ -60,6 +61,7 @@ export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pa
 /** The book request of the engine, with the ids and QR texts that the allocation made. Plain JSON. */
 export interface BookInputJson {
   pageLayout?: import("../workbook-v2/build/book-input").BookPageLayout;
+  contentRules?: WorkbookContentRules;
   bookId: string;
   childId: string;
   sheets: { sheetId: string; attempt: number; startsDay: boolean; qr: { front: string; back: string }; pins?: Record<Side, ApprovedQuestion[]> }[];
