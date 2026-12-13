@@ -13,6 +13,7 @@ import { bookEquationRails } from "../layout/book-equation";
 import { bookGuidedColumn } from "../layout/book-guided-fraction";
 import { guidedFinalColumn } from "../layout/guided-fraction";
 import { exampleInk, workedExample, type Worked } from "../layout/example";
+import { withReferenceFactGutter } from "../layout/reference-fact-gutter";
 import { canonicalJson } from "../hash";
 import { carryPlaceOf } from "../layout/carry-place";
 import { placeProblem, sidePlaces, type ColumnPlace, type ItemPlace, type PageTemplate } from "../layout/templates";
@@ -187,7 +188,8 @@ function carryProblems(page: PageModel, places: readonly ItemPlace[], worked?: W
  * template is the plan's, from the library that the planner read, so a supplied template is judged by its own places.
  */
 export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null, authoredExample?: AuthoredExample): { slot: string; message: string }[] {
-  const laid = sidePlaces(template, page.side, onPage.length, note, onPage.map((item) => item.face));
+  const fitted = template.leftAnchored ? withReferenceFactGutter(template, page.side, onPage) : template;
+  const laid = sidePlaces(fitted, page.side, onPage.length, note, onPage.map((item) => item.face));
   if (typeof laid.note === "string") return [{ slot: "note", message: `the note has no room: ${laid.note}` }];
   const { places } = laid;
   const at = (name: string) => `${page.id}/${name}`;
