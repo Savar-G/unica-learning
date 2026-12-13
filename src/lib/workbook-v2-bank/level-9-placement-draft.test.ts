@@ -26,18 +26,15 @@ describe("Level 9 placement draft", () => {
   });
 
   it("counts each prompt once and gives the three key topics enough checked questions", () => {
-    const expected = [13, 14, 14, 0, 0, 0, 15, 0, 0, 0, 12, 16, 12, 20, 16, 21, 15, 12, 0, 15];
+    const expected = [12, 12, 13, 9, 10, 8, 15, 9, 10, 10, 9, 10, 8, 16, 12, 14, 12, 8, 8, 15];
     const report = testReport(draft);
     expect(report.topics.map(({ questions }) => questions)).toEqual(expected);
-    expect(report.keys.size).toBe(195);
+    expect(report.keys.size).toBe(220);
     expect(report.topics.filter(({ key }) => key).map(({ code, tested }) => [code, tested])).toEqual(
       [["9-7", true], ["9-14", true], ["9-20", true]],
     );
-    expect(report.problems).toEqual([
-      "The level has 13 tested topics, and a level needs at least 18: give more topics 8 distinct checked test questions (15 for a key topic).",
-      "Group 1 has 3 untested topics (9-4, 9-5, 9-6), and a group may have at most 1.",
-      "Group 2 has 3 untested topics (9-8, 9-9, 9-10), and a group may have at most 1.",
-    ]);
+    expect(report.problems).toEqual([]);
+    expect(report.topics.every(({ tested }) => tested)).toBe(true);
   });
 
   it.each(draft.topics.filter((topic) => topic.test !== undefined))(

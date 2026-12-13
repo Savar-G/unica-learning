@@ -39,8 +39,7 @@
               "(2x-3)(x+5)",
               "(3x+2)(x-4)",
               "(2x+3)(3x-4)",
-              "(3x-2)(2x-5)",
-              "(x+3)(2x+7)"
+              "(3x-2)(2x-5)"
             ]
           }
         },
@@ -80,9 +79,7 @@
               "x^2+15x+56",
               "x^2+16x+63",
               "x^2+14x+45",
-              "x^2-81",
-              "x^2+11x+28",
-              "x^2+12x+35"
+              "x^2-81"
             ]
           }
         },
@@ -120,7 +117,7 @@
           "limits": {
             "root": {
               "min": 18,
-              "max": 22
+              "max": 21
             }
           }
         },
@@ -155,6 +152,34 @@
       "sheets": [],
       "buildsOn": [
         "8-12"
+      ],
+      "test": [
+        {
+          "id": "multiply-square-roots",
+          "shape": "root.combine",
+          "form": "number",
+          "response": "integer-radical",
+          "limits": {
+            "mode": "like-product",
+            "scale": {
+              "min": 1,
+              "max": 2
+            }
+          }
+        },
+        {
+          "id": "expand-conjugates",
+          "shape": "root.combine",
+          "form": "number",
+          "response": "integer-radical",
+          "limits": {
+            "mode": "conjugates",
+            "scale": {
+              "min": 2,
+              "max": 2
+            }
+          }
+        }
       ]
     },
     {
@@ -164,6 +189,34 @@
       "sheets": [],
       "buildsOn": [
         "8-13"
+      ],
+      "test": [
+        {
+          "id": "rationalize-denominator",
+          "shape": "root.rationalize",
+          "form": "number",
+          "response": "rationalized-denominator",
+          "limits": {
+            "mode": "single",
+            "numerator": {
+              "min": 1,
+              "max": 1
+            }
+          }
+        },
+        {
+          "id": "divide-sum-by-root",
+          "shape": "root.combine",
+          "form": "number",
+          "response": "integer-radical",
+          "limits": {
+            "mode": "divide-sum",
+            "scale": {
+              "min": 2,
+              "max": 3
+            }
+          }
+        }
       ]
     },
     {
@@ -174,6 +227,34 @@
       "buildsOn": [
         "8-16",
         "8-17"
+      ],
+      "test": [
+        {
+          "id": "larger-root-nonmonic",
+          "shape": "quadratic.factor",
+          "form": "number",
+          "response": "larger-root",
+          "limits": {
+            "mode": "nonmonic",
+            "size": {
+              "min": 1,
+              "max": 4
+            }
+          }
+        },
+        {
+          "id": "larger-root-move-terms",
+          "shape": "quadratic.factor",
+          "form": "number",
+          "response": "larger-root",
+          "limits": {
+            "mode": "move-terms",
+            "size": {
+              "min": 2,
+              "max": 5
+            }
+          }
+        }
       ]
     },
     {
@@ -207,6 +288,24 @@
       "buildsOn": [
         "8-14",
         "8-16"
+      ],
+      "test": [
+        {
+          "id": "larger-root-rounded",
+          "shape": "quadratic.formula-monic-surds",
+          "form": "number",
+          "response": "rounded-larger-root",
+          "limits": {
+            "linear": {
+              "min": 2,
+              "max": 4
+            },
+            "constant": {
+              "min": 2,
+              "max": 5
+            }
+          }
+        }
       ]
     },
     {
@@ -216,6 +315,34 @@
       "sheets": [],
       "buildsOn": [
         "8-2"
+      ],
+      "test": [
+        {
+          "id": "greatest-integer",
+          "shape": "inequality.linear",
+          "form": "number",
+          "response": "greatest-integer",
+          "limits": {
+            "mode": "both",
+            "start": {
+              "min": -2,
+              "max": 2
+            }
+          }
+        },
+        {
+          "id": "least-integer",
+          "shape": "inequality.linear",
+          "form": "number",
+          "response": "least-integer",
+          "limits": {
+            "mode": "negative",
+            "start": {
+              "min": -2,
+              "max": 2
+            }
+          }
+        }
       ]
     },
     {
@@ -226,6 +353,34 @@
       "buildsOn": [
         "8-2",
         "8-10"
+      ],
+      "test": [
+        {
+          "id": "count-integers-common-range",
+          "shape": "inequality.intersection",
+          "form": "number",
+          "response": "count-integers",
+          "limits": {
+            "mode": "bracket",
+            "start": {
+              "min": -3,
+              "max": 1
+            }
+          }
+        },
+        {
+          "id": "count-integers-chained",
+          "shape": "inequality.intersection",
+          "form": "number",
+          "response": "count-integers",
+          "limits": {
+            "mode": "chain",
+            "start": {
+              "min": -2,
+              "max": 2
+            }
+          }
+        }
       ]
     },
     {
@@ -246,7 +401,7 @@
             "mode": "slope",
             "coefficient": {
               "min": 2,
-              "max": 5
+              "max": 4
             },
             "input": {
               "min": 3,
@@ -275,8 +430,8 @@
               "max": -1
             },
             "ordinate": {
-              "min": -2,
-              "max": 1
+              "min": -1,
+              "max": 0
             }
           }
         },
@@ -313,7 +468,7 @@
           "limits": {
             "start": {
               "min": 1,
-              "max": 3
+              "max": 2
             },
             "run": {
               "min": 2,
@@ -360,8 +515,8 @@
           "limits": {
             "form": "halves",
             "x": {
-              "min": -4,
-              "max": 4
+              "min": -2,
+              "max": 2
             },
             "y": {
               "min": 0,
@@ -389,7 +544,7 @@
             "mode": "vertex",
             "shift": {
               "min": 1,
-              "max": 3
+              "max": 2
             },
             "offset": {
               "min": 1,
@@ -405,7 +560,7 @@
             "mode": "y-intercept",
             "shift": {
               "min": 1,
-              "max": 3
+              "max": 2
             },
             "offset": {
               "min": 2,
@@ -448,8 +603,8 @@
           "limits": {
             "mode": "scaled",
             "x": {
-              "min": -2,
-              "max": 1
+              "min": -1,
+              "max": 0
             },
             "y": {
               "min": -1,
@@ -485,7 +640,7 @@
             },
             "y": {
               "min": -2,
-              "max": 0
+              "max": -1
             }
           }
         }
@@ -512,7 +667,7 @@
             },
             "abscissa": {
               "min": 2,
-              "max": 4
+              "max": 3
             },
             "slope": {
               "min": 1,
@@ -544,7 +699,7 @@
             },
             "input": {
               "min": 2,
-              "max": 4
+              "max": 3
             }
           }
         }
@@ -558,6 +713,34 @@
       "buildsOn": [
         "8-2",
         "8-12"
+      ],
+      "test": [
+        {
+          "id": "distance-grid",
+          "shape": "geometry.triangle-distance",
+          "form": "number",
+          "response": "integer-radical",
+          "limits": {
+            "mode": "coordinates",
+            "scale": {
+              "min": 1,
+              "max": 4
+            }
+          }
+        },
+        {
+          "id": "distance-fractional-coordinates",
+          "shape": "geometry.triangle-distance",
+          "form": "number",
+          "response": "integer-radical",
+          "limits": {
+            "mode": "fractional-coordinates",
+            "scale": {
+              "min": 1,
+              "max": 4
+            }
+          }
+        }
       ]
     },
     {
