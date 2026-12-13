@@ -176,10 +176,10 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
     const illustrated = formsForQuestion({ face, shape: row.shape.id }, want.hooks);
     const carries = illustrated.some(form => form.id === "fraction-carry");
     const showSteps = carries || illustrated.some(form => form.id === "fraction-borrow")
-      || forms.some(id => id.startsWith("rewrite-then-") || id === "frac.to-improper" || id === "frac.to-mixed");
+      || forms.some(id => id.startsWith("rewrite-then-") || id === "frac.to-improper" || id === "frac.to-mixed" || id === "frac.div" || id === "frac.mul");
     const equation = printedEquation(face, item.answer, steps, showSteps);
     const method = carries && illustrated.some(form => form.id === "add-mixed-numbers")
-      ? "Add the whole numbers and the fractions. Carry one whole."
+      ? "Add whole and fraction parts. Carry."
       : forms.map(formMethod).find(Boolean) ?? arithmeticMethod(face, row.shape.id, steps);
     let candidate = face.kind === "bracket" ? bracketSolution(face)
       : face.kind === "story" ? workedStory(face, row.shape.id, item.question, steps)
