@@ -9,6 +9,7 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { checkLayout } from "../checks/layout-check";
 import { placeProblems } from "../checks/level-check";
 import { checkPage } from "../checks/page-rules";
+import { bottom } from "../checks/rects";
 import { CONTENT_WIDTH, contentLeft, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, PRINT_RULES, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
 import { lineGraphOf } from "../line-graph";
 import type { Renderer } from "../renderer";
@@ -277,6 +278,31 @@ describe("every template", () => {
       const drawn = await ready.render(fitted);
       expect(checkLayout({ pages: fitted, items, drawn, wholeBook: false })).toEqual([]);
     }, 120_000);
+
+    it.skipIf(skip).each([
+      [STACKED_REWRITE_TEMPLATE, 87.56, 684.236],
+      ["example-book-guided-fractions", 168, 699.14],
+      ["book-fraction-stories-1x3", 185.003, 699.14],
+    ])("fits and checks the balanced answer rows of %s", async (id, firstTop, lastBottom) => {
+      renderer ??= quickRenderer(folder);
+      const ready = await renderer;
+      const front = pages.find(page => page.template === id && page.side === "front");
+      if (!front) throw new Error(`The template harness is missing ${id}.`);
+      const onPage = items.filter(item => item.id.startsWith(`${front.id}/`));
+      const [fitted] = await fitDrawnWorkbookPages(ready, [{ ...front, rowFit: "balanced" }]);
+      const answers = fitted.regions.filter(region => region.role === "answer");
+      expect(answers[0].rect.y).toBeCloseTo(firstTop, 1);
+      expect(bottom(answers[answers.length - 1].rect)).toBeCloseTo(lastBottom, 2);
+      expect(checkLayout({ pages: [fitted], items: onPage, drawn: await ready.render([fitted]), wholeBook: false })).toEqual([]);
+
+      const movedItem = onPage[1].id;
+      const move = (rect: Rect): Rect => ({ ...rect, y: rect.y + 2 });
+      const shifted = { ...fitted, regions: fitted.regions.map(region => region.item !== movedItem ? region : {
+        ...region, rect: move(region.rect), ink: region.ink.map(mark => ({ ...mark, rect: move(mark.rect) })),
+      }) };
+      expect(checkLayout({ pages: [shifted], items: onPage, drawn: await ready.render([shifted]), wholeBook: false }))
+        .toContainEqual(expect.objectContaining({ rule: "fit", message: "row 2 misses its measured vertical placement" }));
+    }, 30_000);
   });
 });
 
