@@ -4,6 +4,7 @@ import type { Answer, Step } from "../contract";
 import { pick } from "../hash";
 import { add, divide, expressionFace, fraction, multiply, simplestText, subtract, type Fraction } from "./fraction";
 import { expressionOf, simplestOf, valueOf } from "./fraction-read";
+import { evaluateExpression, rationalLiteralPattern } from "./rational-expression";
 import { isRecord, readRange, type Item, type Range, type Shape } from "./shape";
 
 const SLOT = /[a-h]/g;
@@ -18,6 +19,8 @@ const OPERATORS = {
 const operation = (text: string): keyof typeof OPERATORS | null =>
   text === "+" || text === "-" || text === "×" || text === "÷" ? text : null;
 const TOKEN = /[1-9]\d? [1-9]\d?\/[1-9]\d?|[1-9]\d?\/[1-9]\d?|(?:0|[1-9]\d?)(?:\.\d{1,2})?| [-+×÷] |(?:[-()]|\^[23])/gy;
+
+const STORY_TOKEN = new RegExp(rationalLiteralPattern + "| [-+×÷] |[-()]", "gy");
 
 type Term =
   | { kind: "number"; value: Fraction }
@@ -41,9 +44,9 @@ function numberValue(text: string): Fraction | null {
 }
 
 // Precedence climbing produces a tree for generation and worked steps. The print reader uses BigInt arithmetic.
-function parse(expression: string): Term | null {
-  if (expression.length > 72 || !/ [-+×÷] |\^[23]|\)\(/.test(expression)) return null;
-  const tokens = [...expression.matchAll(TOKEN)].map(([text]) => text);
+function parse(expression: string, storyOperands = false): Term | null {
+  if (expression.length > (storyOperands ? 100 : 72) || !/ [-+×÷] |\^[23]|\)\(/.test(expression)) return null;
+  const tokens = [...expression.matchAll(storyOperands ? STORY_TOKEN : TOKEN)].map(([text]) => text);
   if (tokens.join("") !== expression || tokens.length > 28) return null;
   let at = 0;
   function atom(): Term | null {
@@ -59,7 +62,7 @@ function parse(expression: string): Term | null {
       if (!inside || tokens[at++] !== ")") return null;
       base = inside;
     } else {
-      const value = numberValue(token);
+      const value = storyOperands && /^\d/.test(token) ? evaluateExpression(token) : numberValue(token);
       if (!value) return null;
       base = { kind: "number", value };
     }
@@ -115,8 +118,8 @@ function work(term: Term, steps?: Step[]): Fraction {
   return result;
 }
 
-function evaluated(expression: string, steps?: Step[]): Fraction | null {
-  const tree = parse(expression);
+export function evaluateSignedExpression(expression: string, steps?: Step[], storyOperands = false): Fraction | null {
+  const tree = parse(expression, storyOperands);
   if (!tree) return null;
   try {
     return work(tree, steps);
@@ -127,7 +130,7 @@ function evaluated(expression: string, steps?: Step[]): Fraction | null {
 }
 
 function item(question: Question): Item<Question> {
-  const result = evaluated(question.expression);
+  const result = evaluateSignedExpression(question.expression);
   if (!result) throw new Error("invalid signed expression");
   return { question, answer: key(format(result)) };
 }
@@ -139,7 +142,7 @@ function candidatesOf({ pattern, ranges }: Form, result: Limits["result"]): Item
   function visit(at: number) {
     if (at === slots.length) {
       const expression = pattern.replace(SLOT, letter => String(values.get(letter)));
-      const value = evaluated(expression);
+      const value = evaluateSignedExpression(expression);
       if (value && (result === "rational" || value.bottom === 1)) found.push({ question: { expression }, answer: key(format(value)) });
       return;
     }
@@ -245,7 +248,7 @@ export const signedExpression: Shape<Limits, Question> = {
   },
   steps({ expression }) {
     const steps: Step[] = [];
-    const value = evaluated(expression, steps);
+    const value = evaluateSignedExpression(expression, steps);
     if (!value) throw new Error("invalid signed expression");
     const answer = format(value);
     const calculation = `${expression} = ${answer}`;

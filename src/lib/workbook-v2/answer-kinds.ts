@@ -1,3 +1,4 @@
+import { isLinearModel, matchLinearModel } from "./linear-model";
 import { SOLUTION_KINDS } from "./discriminant";
 import { validExpression, matchExpression, expressionForms } from "./polynomial-answer";
 import { quadraticSurdAnswer } from "./quadratic-surd-answer";
@@ -219,7 +220,8 @@ function matchQuantity(text: string, part: AnswerPart): Matched | null {
   const bare = unit && trimmed.toLowerCase().endsWith(unit.toLowerCase())
     ? trimmed.slice(0, -unit.length)
     : trimmed;
-  return part.decimalQuantity ? exactly(decimalValue(bare.trim()), part) : matchSimplest(bare, part.value);
+  if (part.decimalQuantity) return exactly(decimalValue(bare.trim()), part);
+  return matchSignedFraction(bare, part.value);
 }
 
 const solutionKind = (text: string): string | null => SOLUTION_KINDS.find(label => label === text.trim()) ?? null;
@@ -276,6 +278,14 @@ export const ANSWER_RULES = {
     isValue: validExpression, name: "collected polynomial", unit: false, region: "box", reading: "text",
     acceptedForms: part => expressionForms(part.value),
     match: (text, part) => matchExpression(part.name === "x" ? text.replace(/^\s*x\s*=\s*/, "") : text, part.value),
+  },
+  "linear-model": {
+    isValue: isLinearModel, name: "linear model equation", unit: false, region: "box", reading: "text",
+    acceptedForms: part => [part.value],
+    match(text, part): Matched | null {
+      const right = matchLinearModel(text, part.value);
+      return right === null ? null : { value: text.trim(), right };
+    },
   },
   "complex-number": exactWrittenRule("complex number", complexValue),
   "quadratic-solutions": {
@@ -334,7 +344,7 @@ const PLACES = ["thousands", "hundreds", "tens", "ones"];
  */
 export function canonicalPartOrder(names: readonly string[]): boolean {
   const line = names.join();
-  if (line === "discriminant,solution-kind" || line === "x" || line === "answer" || line === "quotient,remainder") return true;
+  if (line === "discriminant,solution-kind" || line === "blank-1,x" || line === "x" || line === "answer" || line === "quotient,remainder") return true;
   if (names.length === 2 && SYSTEM_VARIABLE_PAIRS.some(pair => pair.split("").join() === line)) return true;
   if (names.length > 2 && line === ["x", "y", "z", "w"].slice(0, names.length).join()) return true;
   if (names.length > 0 && names.every((name, i) => name === `blank-${i + 1}`)) return true;
@@ -351,7 +361,7 @@ export function answerPartProblem(part: unknown, kind: AnswerKind): string | nul
   if (typeof name !== "string" || (!PART_NAME.test(name) && !SYSTEM_VARIABLE_NAME.test(name))) return `has a part with the name ${JSON.stringify(name)}, which is not known`;
   if (!registeredAnswerKind(kind) || partKind !== kind) return `has a part of the kind ${JSON.stringify(partKind)}, which is not "${kind}"`;
   const rule = fractional ? ANSWER_RULES.fraction : decimal ? ANSWER_RULES.decimal : ANSWER_RULES[kind];
-  if (typeof value !== "string" || !rule.isValue(value) || fractional && value.startsWith("-")) {
+  if (typeof value !== "string" || !rule.isValue(value)) {
     return `has a wrong value: the part "${name}" has the value ${JSON.stringify(value)}, which is no ${rule.name}`;
   }
   const takesUnit = ANSWER_RULES[kind].unit;

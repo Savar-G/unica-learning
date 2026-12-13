@@ -1,4 +1,4 @@
-import { storyPairTokens } from "./story-pair-working";
+import { modelSolutionArea, storyPairTokens } from "./story-pair-working";
 import { systemDrawing } from "./system-working";
 import { fixedMathWidth, worksheetMathText } from "./worksheet-math-ink";
 import { MIXED_DIVISION_TEMPLATE, isMixedBookDivision } from "../contract";
@@ -138,7 +138,7 @@ function bracketRegions(make: MakeRegion, place: BracketPlace, { face }: LaidOut
 }
 
 /** The prompt on the left, and each label on the right of its cell, next to its answer area. The rows take the first fields. */
-function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut): Region[] {
+function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face, answer }: LaidOut): Region[] {
   if (face.kind !== "fields" || face.rows.length > place.fields.length) throw new Error("the rows of a question must fit its place");
   if (place.system) {
     const drawing = systemDrawing(place.slot, face, place.system.compact);
@@ -157,7 +157,7 @@ function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut):
         { kind: "flow", rect: place.prompt, role: ROLE.story, tokens: storyPairTokens(face.prompt) },
         ...rows.map(({ row, label }) => text(label, row.label, ROLE.fieldsLabel, "left")),
       ]),
-      ...rows.flatMap(({ row, area }) => areaRegions(make, area, row.blank)),
+      ...rows.flatMap(({ row, area }) => areaRegions(make, modelSolutionArea(area, row.blank, answer), row.blank)),
       make("work", place.storyPair.work),
     ];
   }

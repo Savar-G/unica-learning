@@ -1,7 +1,7 @@
-import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_REWRITE_TEMPLATE } from "../contract";
+import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_REWRITE_TEMPLATE, WORKED_MODEL_STORIES } from "../contract";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { isRationalStoryTemplate } from "./rational-story-place";
-import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_NARROW_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
 import { fitDrawnDayHeadings } from "./fit-day-heading";
 import { fitStoryRows } from "./fit-story-rows";
 // Space complete question rows between the heading and footer. Bracket working space is part of the row.
@@ -184,8 +184,8 @@ function rowPlan(
     || (["book-guided-fractions", LEVEL_FIVE_FRACTIONS].includes(page.template) && answers.every(region => region.rect.h === 34));
   const workingMath = isWorkingMath(page.template);
   const compactRows = isBookFractionTemplate(page.template) || (isBookMathLine(page.template) && !workingMath) ||
-    isRationalStoryTemplate(page.template) || page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE ||
-    page.template === "fraction-rewrite-singles-2x6";
+    isRationalStoryTemplate(page.template) || page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_NARROW_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE ||
+    page.template === "fraction-rewrite-singles-2x6" || page.template === WORKED_MODEL_STORIES;
   const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(page.template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
     : compactRows ? 699.14 : undefined;
   let last = workingMath ? ROWS_BOTTOM : ROW_FIT.bottom;

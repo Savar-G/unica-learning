@@ -127,12 +127,14 @@ function rationalStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeo
   const show = ({ top, bottom }: Exact) => top < BigInt(0) ? "-" + simplestOf({ top: -top, bottom }) : simplestOf({ top, bottom });
   const lines: string[] = [];
   const exact = valueOf(expression, false, (left, sign, right, value) => {
-    lines.push(show(left) + " " + sign + " " + show(right) + " = " + show(value));
+    const wrap = (part: Exact) => part.top < BigInt(0) ? `(${show(part)})` : show(part);
+    lines.push((answer === "signed-fraction" ? wrap(left) : show(left)) + " " + sign + " " +
+      (answer === "signed-fraction" ? wrap(right) : show(right)) + " = " + show(value));
   });
-  const simplest = exact && simplestOf(exact);
+  const simplest = exact && (answer === "signed-fraction" ? show(exact) : simplestOf(exact));
   const value = exact && (answer === "decimal" ? exactDecimal(exact) : simplest);
   const [part] = item.answer.parts;
-  if (value === null || value !== part?.value || (part.fractionQuantity === true) !== (answer === "fraction") ||
+  if (value === null || value !== part?.value || (part.fractionQuantity === true) !== (answer === "fraction" || answer === "signed-fraction") ||
       (part.decimalQuantity === true) !== (answer === "decimal")) return "the exact answer read from the rational story disagrees with the quantity key";
   if (simplest !== value) lines.push(simplest + " = " + value);
   return workedProblem(item, lines);

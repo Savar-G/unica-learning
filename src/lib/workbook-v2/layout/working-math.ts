@@ -1,4 +1,4 @@
-import { CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, PRINT_RULES, WORKING_MATH, type Side } from "../contract";
+import { CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_LEFT_WORKING_MATH, LEFT_WORKING_MATH, PRINT_RULES, WORKING_MATH, type Side } from "../contract";
 import { rect } from "../page-geometry";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { EXPRESSION_GRID, expressionHolds, expressionPlace } from "./expression-places";
@@ -10,29 +10,30 @@ const ROWS = 6;
 const ANSWER_CHARACTERS = "thousandths".length;
 const PROMPT_HEIGHT = 50;
 
-export function workingMathPlaces(side: Side, count: number, worked: boolean): TokenPlace[] {
+export function workingMathPlaces(side: Side, count: number, worked: boolean, left = false): TokenPlace[] {
   const panel = worked ? exampleBox(side, "fraction") : null;
   const top = panel ? panel.y + panel.h + PRINT_RULES.frame.gap : EXPRESSION_GRID.top;
   const pitch = (ROWS_BOTTOM - top) / count;
   const x = contentLeft(side);
   const promptHeight = PROMPT_HEIGHT;
-  return Array.from({ length: count }, (_, i) => {
+  return Array.from({ length: count }, (_, i): TokenPlace => {
     const y = top + i * pitch;
     const place = expressionPlace(rect(x, y, CONTENT_WIDTH, promptHeight), ANSWER_CHARACTERS, "right");
     const workLeft = place.label.x + place.label.w;
     return {
-      ...place, run: "book-work", slot: rect(x, y, CONTENT_WIDTH, pitch),
+      ...place, run: "book-work", ...(left && { leftAnchored: true }), slot: rect(x, y, CONTENT_WIDTH, pitch),
       work: rect(workLeft, y + promptHeight, x + CONTENT_WIDTH - workLeft, pitch - promptHeight),
     };
   });
 }
 
-export function workingMathTemplate(worked: boolean): PageTemplate<TokenPlace> {
+export function workingMathTemplate(worked: boolean, left = false): PageTemplate<TokenPlace> {
   const side = (s: Side) => ({
-    frame: frame(s), places: workingMathPlaces(s, ROWS, worked), ...(worked && { example: exampleBox(s, "fraction") }),
+    frame: frame(s), places: workingMathPlaces(s, ROWS, worked, left), ...(worked && { example: exampleBox(s, "fraction") }),
   });
   return {
-    id: worked ? EXAMPLE_WORKING_MATH : WORKING_MATH,
+    id: left ? worked ? EXAMPLE_LEFT_WORKING_MATH : LEFT_WORKING_MATH : worked ? EXAMPLE_WORKING_MATH : WORKING_MATH,
+    ...(left && { leftAnchored: true }),
     faces: ["equation"], holds: expressionHolds(ANSWER_CHARACTERS), sides: { front: side("front"), back: side("back") },
   };
 }

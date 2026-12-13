@@ -54,7 +54,9 @@ function mixedAt(n: bigint, d: bigint): string {
 export function solveStory(expr: StoryExpr, values: Readonly<Record<string, number>>): StorySolution {
   if ("rational" in expr) {
     const result = solveRationalStory(expr);
-    return result ? { ok: true, ...result } : { ok: false, problem: "the formula must give an exact nonnegative answer in the chosen format" };
+    if (result) return { ok: true, ...result };
+    const sign = expr.rational.answer === "signed-fraction" ? "" : " nonnegative";
+    return { ok: false, problem: `the formula must give an exact${sign} answer in the chosen format` };
   }
   if (!("fractionSum" in expr)) {
     const result = solve(expr, values);

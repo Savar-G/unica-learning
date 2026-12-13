@@ -1,11 +1,11 @@
-import { isFactoringGuide, PRINT_RULES, type FieldsFace, type Region } from "../contract";
-import { storyPairPlace, storyPairTokens } from "../layout/story-pair-working";
+import { isFactoringGuide, PRINT_RULES, type Answer, type FieldsFace, type Region } from "../contract";
+import { modelSolutionArea, storyPairPlace, storyPairTokens } from "../layout/story-pair-working";
 import { PRINTED_ROLES } from "../type-roles";
 import type { Area } from "./face-print";
 import { sameRect } from "./rects";
 
 export function checkStoryPairPrint(
-  number: number, face: FieldsFace, slot: Region, label: Region, question: Region,
+  number: number, answer: Answer, face: FieldsFace, slot: Region, label: Region, question: Region,
   work: Region | undefined, areas: ReadonlyMap<string, Area>, tell: (problem: string) => void, template?: string,
 ): void {
   const expected = storyPairPlace(slot.rect, template);
@@ -27,9 +27,10 @@ export function checkStoryPairPrint(
   if (captions.length !== face.rows.length) tell(`question ${number} must have one caption for each quantity`);
   for (const [i, row] of face.rows.entries()) {
     const mark = captions[i], field = expected.fields[i], area = areas.get(row.blank);
-    if (!field || mark?.kind !== "text" || mark.text !== row.label || mark.role !== PRINTED_ROLES.fieldsLabel ||
+    const fitted = field && modelSolutionArea(field.area, row.blank, answer);
+    if (!fitted || mark?.kind !== "text" || mark.text !== row.label || mark.role !== PRINTED_ROLES.fieldsLabel ||
         mark.align !== "left" || !sameRect(mark.rect, field.label) || !area ||
-        !sameRect(area.answer, field.area.answer) || !sameRect(area.reach, field.area.reach)) {
+        !sameRect(area.answer, fitted.answer) || !sameRect(area.reach, fitted.reach)) {
       tell(`question ${number} must keep each quantity and reach under its caption`);
     }
   }
