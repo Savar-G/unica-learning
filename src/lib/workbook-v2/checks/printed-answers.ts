@@ -1,6 +1,6 @@
 // The second computation of every answer starts from what a child reads: the drawn rows of the question, taken from the
 // rectangles of the page model. A shape that picks, shows or answers a question wrong thus disagrees with itself.
-import { answerLine, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { answerLine, WORKED_LINEAR_EQUATIONS, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { FRACTION_GLYPH_ROLE } from "../layout/stacked-fraction-geometry";
 import { guidedDenominatorsAlign, readStackedFractionLine } from "./stacked-fraction-read";
@@ -76,7 +76,11 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
       : rows;
   }
   if (template === GUIDED_FRACTION_TEMPLATE && !guidedDenominatorsAlign(ink, blanks)) return [];
-  return printedRows(ink, blanks, rowSeparator(face));
+  const rows = printedRows(ink, blanks, rowSeparator(face));
+  if (template === WORKED_LINEAR_EQUATIONS && rows.length === 2 && rows[1] === `x=${BLANK}`) {
+    return [`${rows[0]}, ${rows[1]}`];
+  }
+  return rows;
 }
 
 const shown = (answer: Answer): string => (answer.parts.length === 1 ? answerLine(answer) : answer.parts.map((p) => `${p.name} ${p.value}`).join(", "));

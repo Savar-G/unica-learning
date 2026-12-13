@@ -16,6 +16,7 @@ import { placeForFace } from "./fraction-places";
 import { lineGraphOf } from "../line-graph";
 import { graphInk } from "./graph-ink";
 import { roleTextWidth } from "./text-width";
+import { placeLinearWork } from "./linear-working";
 import { runCells } from "./text-run";
 import { mixedDivisionInstruction } from "./division-review";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "./division-continuations";
@@ -205,6 +206,14 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   const { number } = item;
   const place = placeForFace(basePlace, item.face);
   const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
+  if ("linearWork" in place && place.linearWork) {
+    const line = placeLinearWork(place, item);
+    if (!line) throw new Error("the worked linear equation does not fit");
+    return [
+      make("slot", place.slot), make("label", line.label.rect, [line.label]), make("question", line.question, line.ink),
+      ...areaRegions(make, line.area, "x"), make("work", line.work),
+    ];
+  }
   if (bookLinePlace(place)) {
     const left = answerRail ?? bookEquationRails([place], [item]).get(place.slot.x);
     const line = left === undefined ? null : bookEquationOf(place, item, left);
