@@ -1,11 +1,12 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
 import { answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
-import { guidedFractionPlace } from "./guided-fraction";
+import { bookGuidedPlace } from "./book-guided-fraction";
+import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
 import { needsOf, type Needs } from "./template-needs";
 import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
 import { unitFits } from "./story-unit";
-import { placeRewrite } from "./fraction-rewrite-place";
+import { placeRewrite, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
 import { runCells } from "./text-run";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 
@@ -48,15 +49,17 @@ export function questionText(face: Face, answer: Answer): string {
 }
 
 /** Why a question of this size does not fit a template, or null. */
-function needsProblem(template: PageTemplate, needs: Needs): string | null {
-  const name = Object.keys(needs).find((n) => !(needs[n] <= template.holds[n]));
-  return name === undefined ? null : `needs ${needs[name]} ${name} and the template "${template.id}" has ${template.holds[name]}`;
+function needsProblem(id: string, holds: Needs, needs: Needs): string | null {
+  const name = Object.keys(needs).find((n) => !(needs[n] <= holds[n]));
+  return name === undefined ? null : `needs ${needs[name]} ${name} and the template "${id}" has ${holds[name]}`;
 }
 
 /** Why a question does not fit one place of a template, or null. */
-export function placeProblem(template: PageTemplate, place: ItemPlace, face: Face, answer: Answer): string | null {
+export function placeProblem(template: PageTemplate, place: ItemPlace, face: Face, answer: Answer, number?: number): string | null {
   if (!template.faces.includes(face.kind)) return `is ${face.kind === "equation" ? "an" : "a"} ${face.kind} question and the template "${template.id}" has no place for one`;
-  const problem = needsProblem(template, needsOf(face, answer, template.holds));
+  const digits = template.id === STACKED_REWRITE_TEMPLATE && "rewrite" in place ? place.maxNumeratorDigits : undefined;
+  const holds = digits === undefined ? template.holds : { ...template.holds, "characters in an answer": digits };
+  const problem = needsProblem(template.id, holds, needsOf(face, answer, holds));
   if (problem) return problem;
   if (pairedDivisionTemplate(template.id) && face.kind === "bracket") {
     const [quotient, marker, remainder] = face.above;
@@ -68,7 +71,7 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
     }
   }
   if ("rewrite" in place) {
-    const largestLabel = template.sides.front.places.length;
+    const largestLabel = isBookFractionTemplate(template.id) && number !== undefined ? number : template.sides.front.places.length;
     return placeRewrite(place, face, answer, largestLabel) ? null : "needs a rewrite with one numerator blank per given denominator";
   }
   if (face.kind === "column" && answer.parts.length !== 1) return `has ${answer.parts.length} answer parts and a stack has one answer area`;
@@ -78,7 +81,7 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
     const left = bookEquationRails([place], [item]).get(place.slot.x);
     return left !== undefined && bookEquationOf(place, item, left) ? null : "does not fit the compact equation row";
   }
-  if ("guidedFraction" in place) return face.kind === "equation" && guidedFractionPlace(place, face, answer)
+  if ("guidedFraction" in place) return face.kind === "equation" && (place.bookFraction ? bookGuidedPlace(place, face, answer, undefined, number) : guidedFractionPlace(place, face, answer))
     ? null : "does not fit the guided fraction row";
   if ("forms" in place && place.run) {
     const cells = cellsFor(place, tokensOf(face));

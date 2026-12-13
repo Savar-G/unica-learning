@@ -4,13 +4,16 @@ import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 import { CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isMixedReview, supplementalPreviewId, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
+import { assignedFractionSlots, fractionRowPlaces } from "../layout/authored-fraction-slots";
+import { isBookFractionTemplate } from "../layout/guided-fraction";
 import { authoredEquationFits } from "../layout/example";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
+import { isStackedRewriteFront } from "../layout/fraction-rewrite-place";
 import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_DIVISION_INSTRUCTION_MAX, mixedDivisionInstruction } from "../layout/division-review";
 import { frame } from "../layout/page-frame";
 import { oversizedEquationAnswer } from "../layout/template-needs";
-import { fitProblem, noteRoom, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
+import { fitProblem, noteRoom, placeProblem, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
 import { roleTextWidth } from "../layout/text-width";
 import { PRINTED_ROLES } from "../type-roles";
 import { SHAPES, type Shape, type ShapeLibrary } from "../shapes";
@@ -155,7 +158,7 @@ function checkRowsRise(r: FieldReader, place: string, rows: readonly SnapshotRow
   });
 }
 
-function checkFit(r: FieldReader, place: string, side: Side, template: PageTemplate, rows: readonly SnapshotRow[], stories: StoryBank | null | undefined): void {
+function checkFit(r: FieldReader, place: string, side: Side, { template, rows, rowOrder, note }: Pick<SnapshotSide, "template" | "rows" | "rowOrder"> & { note?: SnapshotNote | null }, stories: StoryBank | null | undefined): void {
   const asked = rows.reduce((sum, row) => sum + row.items, 0);
   const places = template.sides[side].places;
   if (template.id === DIVISION_REVIEW.template && asked % 2 !== 0) r.problem(place, "long-division review questions must come in pairs");
@@ -189,8 +192,8 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
     }
   }
   let start = 0;
-  for (const row of rows) {
-    const rowPlaces = mixed || mixedBack || review || divisionReview ? places.slice(start, start + row.items) : undefined;
+  for (const [rowIndex, row] of rows.entries()) {
+    const rowPlaces = mixed || mixedBack || review || divisionReview || isStackedRewriteFront(template.id, side) ? places.slice(start, start + row.items) : undefined;
     start += row.items;
     const at = `${place}, row "${row.id}"`;
     if (!supportsGraphTemplate(template, row.shape.id)) {
@@ -200,9 +203,11 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
     const forms = ofShape(at, () => (row.shape.id === STORY_SHAPE_ID && stories ? storyForms((row.limits as StoryLimits).ids, stories) : formsOf(row.shape, row.limits)));
     if (forms.length === 0) r.problem(at, "the shape gives no form of its questions, so their size is not known");
     const oversized = ofShape(at, () => oversizedEquationAnswer(template, row.shape, row.limits));
+    const slots = assignedFractionSlots(side, { template, rows, rowOrder, note }, rowIndex);
     for (const { question, answer } of oversized ? [...forms, oversized] : forms) {
       const face = ofShape(at, () => row.shape.face(question));
-      const problem = fitProblem(template, face, answer, rowPlaces);
+      const problem = slots ? fractionRowPlaces(template, face, slots)
+        .map(({ place, number }) => placeProblem(template, place, face, answer, number)).find(Boolean) : fitProblem(template, face, answer, rowPlaces);
       if (problem) r.problem(at, template.faces.includes(face.kind) ? `the widest question, ${questionText(face, answer)}, ${problem}` : `the template "${template.id}" has no place for ${face.kind === "equation" ? "an" : "a"} ${face.kind} question`);
       // One form says what is wrong: a template that is too small is too small for many of them.
       if (problem) break;
@@ -253,7 +258,10 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   const rowFit = fields.rowFit === "balanced" ? "balanced" : undefined;
   if (Object.hasOwn(fields, "rowFit") && !rowFit) r.problem(place, 'rowFit must be "balanced"');
   if (rowFit && note) r.problem(place, "balanced rows cannot move the panel of a note");
-  const template = typeof fields.template === "string" ? templates.get(fields.template) : undefined;
+  // Keep the sealed input and its hash as written while resolving the old ID for rendering.
+  const templateId = sealedProofSides && proofOnly && fields.template === "book-lcm-rewrite-1x8"
+    ? MIXED_REWRITE_TEMPLATE : fields.template;
+  const template = typeof templateId === "string" ? templates.get(templateId) : undefined;
   if (template?.id === MIXED_DIVISION_TEMPLATE && (side !== "back" || !rowOrder || !rowFit)) {
     r.problem(place, "the mixed division template needs a back with authored, balanced rows");
   }
@@ -284,8 +292,11 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   }
   const rows = r.list(place, fields, "rows").map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
   if (!rowOrder) checkRowsRise(r, place, rows, stories);
-  // A proof-only side prints its exact pins, not its rows: the pins are checked against these rows and on the page.
-  if (template && !proofOnly) checkFit(r, place, side, template, rows, stories);
+  if (template && isBookFractionTemplate(template.id) && (!rowOrder || note)) {
+    r.problem(place, "the compact guided fraction template requires authored rows and no note panel");
+  }
+  // Proof-only sides print exact pins checked against their rows and on the page.
+  if (template && !proofOnly) checkFit(r, place, side, { template, rows, rowOrder, note }, stories);
   if (method && template && !template.sides[side].example) r.problem(place, `the method is the caption of a worked example, and the ${side} of the template "${template.id}" has none`);
   if (method && roleTextWidth(method, PRINTED_ROLES.exampleCaption) > METHOD_ROOM) r.problem(place, "the method does not fit on one line of the example box");
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);

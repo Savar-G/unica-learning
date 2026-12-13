@@ -10,6 +10,7 @@ import placesSnapshot from "../fixtures/snapshot-place-value.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import rawSnapshot from "../fixtures/snapshot.json";
 import { canonicalJson, pick, seedFrom } from "../hash";
+import { isBookFractionTemplate } from "../layout/guided-fraction";
 import { fitProblem, TEMPLATES } from "../layout/templates";
 import { oversizedEquationAnswer } from "../layout/template-needs";
 import { openRenderer } from "../render/typst";
@@ -95,7 +96,7 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
       const template = shape === "integral.linear-definite"
         ? TEMPLATES.get("expressions-wide-1x10")
         : templates.find((t) =>
-          fitProblem(t, face, worst.answer) === null && oversizedEquationAnswer(t, found, limits) === null,
+          !isBookFractionTemplate(t.id) && fitProblem(t, face, worst.answer) === null && oversizedEquationAnswer(t, found, limits) === null,
         );
       return { instruction: "Work it out.", template: template?.id, rows: [{ id: name, shape, limits, items: Math.min(template?.sides.front.places.length ?? 0, found.count(limits)) }] };
     };

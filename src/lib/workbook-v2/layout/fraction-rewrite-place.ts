@@ -5,11 +5,17 @@ import { roleTextWidth } from "./text-width";
 import type { AnswerArea, PageTemplate, PlaceFrame } from "./template-types";
 import { WORKSHEET_EQUALS_BOX_GAP, worksheetMathWidth } from "./worksheet-math-ink";
 
+export const STACKED_REWRITE_TEMPLATE = "book-rewrite-pairs-1x8";
+const FITTED_DENOMINATOR_HEIGHT = 15;
+export const STACKED_REWRITE_LAST_BOX_BOTTOM = 684.236;
+export const isStackedRewriteFront = (id: string, side: Side): boolean => id === STACKED_REWRITE_TEMPLATE && side === "front";
+export const stackedRewriteNumeratorDigits = (id: string, side: Side) => isStackedRewriteFront(id, side) ? 3 as const : undefined;
+
 export const REWRITE_TEMPLATES = {
   "fraction-rewrite-singles-2x6": "slash",
   "fraction-rewrite-stacked-1x6": "stack",
   "fraction-rewrite-pairs-2x4": "pair",
-  "book-rewrite-pairs-1x8": "pair",
+  [STACKED_REWRITE_TEMPLATE]: "pair",
 } as const;
 export type RewriteStyle = (typeof REWRITE_TEMPLATES)[keyof typeof REWRITE_TEMPLATES];
 export const rewriteStyle = (id: string): RewriteStyle | undefined => Object.hasOwn(REWRITE_TEMPLATES, id) ? REWRITE_TEMPLATES[id as keyof typeof REWRITE_TEMPLATES] : undefined;
@@ -63,12 +69,12 @@ export function numeratorReach(answer: Rect, style: RewriteStyle): Rect {
   return rect(answer.x - REWRITE_GAP, answer.y - top, answer.w + 2 * REWRITE_GAP, answer.h + top + (style === "slash" ? margin : BELOW_BOX));
 }
 
-function drawTerm(term: Term, style: RewriteStyle, x: number, y: number, compact: boolean): { ink: Ink[]; area: AnswerArea } {
+function drawTerm(term: Term, style: RewriteStyle, x: number, y: number, compact: boolean, fitted: boolean): { ink: Ink[]; area: AnswerArea } {
   const stacked = style !== "slash";
   const height = compact ? 16 : TEXT_HEIGHT;
-  const print = (value: string, x: number, y: number, width?: number, align?: DrawnText["align"]): DrawnText => {
+  const print = (value: string, x: number, y: number, width?: number, align?: DrawnText["align"], h = height): DrawnText => {
     const ink = text(value, x, y, width, align);
-    return { ...ink, rect: { ...ink.rect, h: height } };
+    return { ...ink, rect: { ...ink.rect, h } };
   };
   const boxTop = y + 10;
   const axis = stacked ? boxTop + REWRITE_BOX.h : boxTop + REWRITE_BOX.h / 2;
@@ -79,13 +85,15 @@ function drawTerm(term: Term, style: RewriteStyle, x: number, y: number, compact
   const equals = print("=", x + sourceWidth + REWRITE_EQUALS_OFFSET, lineTop, worksheetMathWidth("="));
   const answer = rect(right(equals.rect) + WORKSHEET_EQUALS_BOX_GAP, boxTop, REWRITE_BOX.w, REWRITE_BOX.h);
   const reach = numeratorReach(answer, style);
+  const denominatorTop = bottom(reach);
+  const denominatorHeight = fitted ? FITTED_DENOMINATOR_HEIGHT : height;
   const source: Ink[] = stacked ? [
     print(term.numerator, x, axis - height - 2, sourceWidth, "center"),
     { kind: "fill", rect: rect(x, axis - PRINT_RULES.line.height / 2, sourceWidth, PRINT_RULES.line.height), color: "black" },
-    print(term.denominator, x, bottom(reach), sourceWidth, "center"),
+    print(term.denominator, x, denominatorTop, sourceWidth, "center", denominatorHeight),
   ] : [print(slashPrompt, x, lineTop)];
   const suffix = stacked
-    ? [print(term.target, answer.x, bottom(reach), answer.w, "center")]
+    ? [print(term.target, answer.x, denominatorTop, answer.w, "center", denominatorHeight)]
     : [print("/", right(reach), lineTop), print(term.target, right(reach) + roleTextWidth("/", tokenRole("/")), lineTop)];
   return { ink: [...source, equals, ...suffix], area: { answer, reach } };
 }
@@ -98,8 +106,8 @@ export function placeRewrite(place: RewritePlace, face: Face, key: Answer, numbe
   const width = labelWidth(number);
   const x = slot.x + width + REWRITE_GAP;
   const draws = terms.map((term, i) => drawTerm(
-    term, style, x + (place.pairedOnLine ? i * (slot.w / 2) : 0),
-    slot.y + (place.pairedOnLine ? 0 : i * SUBROW), place.pairedOnLine === true,
+    term, style, x + (place.pairedOnLine ? i * (CONTENT_WIDTH / 2) : 0),
+    slot.y + (place.pairedOnLine ? 0 : i * SUBROW), place.pairedOnLine === true, place.pairedOnLine === true && maxNumeratorDigits === 3,
   ));
   const ink = draws.flatMap((draw) => draw.ink);
   const high = Math.max(...ink.map((mark) => bottom(mark.rect)), ...draws.map((draw) => bottom(draw.area.reach)));
@@ -116,10 +124,18 @@ export function placeRewrite(place: RewritePlace, face: Face, key: Answer, numbe
 
 function layoutOf(id: string, rewrite: RewriteStyle, columns: number, rows: number, pitch: number, pairedOnLine = false): PageTemplate<RewritePlace> {
   const step = (CONTENT_WIDTH + 10) / columns;
-  const sideOf = (side: Side) => ({ frame: frame(side), places: Array.from({ length: columns * rows }, (_, i): RewritePlace => {
-    const slot = rect(contentLeft(side) + i % columns * step, 90 + Math.floor(i / columns) * pitch, step - 10, pitch);
-    return { rewrite, ...(pairedOnLine && { pairedOnLine: true as const }), slot, label: rect(slot.x, slot.y, PRINT_RULES.label.w, TEXT_HEIGHT), question: slot };
-  }) });
+  const sideOf = (side: Side) => {
+    const maxNumeratorDigits = stackedRewriteNumeratorDigits(id, side);
+    const pageFrame = frame(side);
+    return { frame: pageFrame, places: Array.from({ length: columns * rows }, (_, i): RewritePlace => {
+      const x = contentLeft(side) + i % columns * step;
+      // Keep the approved spacing of the paired terms and leave the QR column outside the fitted row envelope.
+      const width = maxNumeratorDigits ? pageFrame.qr.x - PRINT_RULES.line.gap - x : step - 10;
+      const slot = rect(x, 90 + Math.floor(i / columns) * pitch, width, pitch);
+      return { rewrite, ...(pairedOnLine && { pairedOnLine: true as const }), ...(maxNumeratorDigits && { maxNumeratorDigits }),
+        slot, label: rect(slot.x, slot.y, PRINT_RULES.label.w, TEXT_HEIGHT), question: slot };
+    }) };
+  };
   return {
     id, faces: ["equation"], holds: { "places in its line": termCount(rewrite) * 5, "characters in a number": 5, "characters in an answer": DEFAULT_REWRITE_NUMERATOR_DIGITS },
     sides: { front: sideOf("front"), back: sideOf("back") },
@@ -129,5 +145,5 @@ export const rewriteLayouts: readonly PageTemplate<RewritePlace>[] = [
   layoutOf("fraction-rewrite-singles-2x6", "slash", 2, 6, 100),
   layoutOf("fraction-rewrite-stacked-1x6", "stack", 1, 6, 100),
   layoutOf("fraction-rewrite-pairs-2x4", "pair", 2, 4, 148),
-  layoutOf("book-rewrite-pairs-1x8", "pair", 1, 8, 75, true),
+  layoutOf(STACKED_REWRITE_TEMPLATE, "pair", 1, 8, 75, true),
 ];

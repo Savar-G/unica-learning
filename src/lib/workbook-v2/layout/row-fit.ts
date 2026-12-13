@@ -1,4 +1,6 @@
-import { isMixedBookDivision } from "../contract";
+import { isBookMathLine, isMixedBookDivision, MIXED_REWRITE_TEMPLATE } from "../contract";
+import { isBookFractionTemplate } from "./guided-fraction";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
 import { fitDrawnDayHeadings } from "./fit-day-heading";
 // Space complete question rows between the heading and footer. Bracket working space is part of the row.
 import { BRACKET_SIGN, DIVISION_REVIEW, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
@@ -6,6 +8,7 @@ import { bottom } from "../checks/rects";
 import { placeTexts, type PlacedTexts } from "../checks/texts";
 import { RenderError, type Renderer } from "../renderer";
 import { ROWS_BOTTOM } from "./beside-frame";
+import { isStackedRewriteFront, STACKED_REWRITE_LAST_BOX_BOTTOM } from "./fraction-rewrite-place";
 
 export const ROW_FIT = {
   headerGap: 8.5,
@@ -150,7 +153,13 @@ function rowPlan(
   if (rows.length === 0) return { problem: "there is no question row to fit" };
   let exampleRowTop: number | undefined;
   if (page.regions.some((region) => region.role === "example")) {
-    exampleRowTop = page.measuredExampleRowTop ?? (checking ? undefined : rows[0].bounds.top);
+    const firstBox = page.template === "example-book-guided-fractions" ? 168
+      : isBookFractionTemplate(page.template) || page.template === "example-book-lcm-1x8" ? 160
+      : page.template === "example-book-facts-2x8" ? 164 : undefined;
+    const answerTops = rows[0].groups.flat().filter(region => region.role === "answer").map(region => region.rect.y);
+    const fittedTop = firstBox === undefined || answerTops.length === 0 ? rows[0].bounds.top
+      : rows[0].bounds.top + firstBox - Math.min(...answerTops);
+    exampleRowTop = page.measuredExampleRowTop ?? (checking ? undefined : fittedTop);
     if (exampleRowTop === undefined) return { problem: "the first row below the worked example was not measured before fitting" };
   }
   const instructionBottom = extent(measured).bottom;
@@ -164,12 +173,21 @@ function rowPlan(
     }
   }
   const mixed = rows.some((r) => r.bracketDepth !== null) && rows.some((r) => r.bracketDepth === null);
+  const lastRow = rows[rows.length - 1];
+  const answers = lastRow.groups.flat().filter(region => region.role === "answer");
+  const compactRewrites = page.template === MIXED_REWRITE_TEMPLATE || isStackedRewriteFront(page.template, page.side)
+    || (page.template === "book-guided-fractions" && answers.every(region => region.rect.h === 34));
+  const compactRows = isBookFractionTemplate(page.template) || isBookMathLine(page.template) ||
+    page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE ||
+    page.template === "fraction-rewrite-singles-2x6";
+  const finalOutline = isMixedBookDivision(page.template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
+    : compactRows ? 699.14 : undefined;
   let last = ROW_FIT.bottom;
-  if (isMixedBookDivision(page.template)) {
-    const row = rows[rows.length - 1];
-    const lastOutline = Math.max(...row.groups.flat().filter(region => region.role === "answer").map(region => bottom(region.rect)));
-    if (!Number.isFinite(lastOutline)) return { problem: "the final mixed division row needs a writing box" };
-    last = 553.127 + row.bounds.bottom - lastOutline + row.bounds.clearBelow;
+  if (finalOutline !== undefined) {
+    const current = Math.max(...answers.map(region => bottom(region.rect)));
+    if (!Number.isFinite(current)) return { problem: "the final row needs a writing box" };
+    // Align the outline while keeping the text and marking reach attached to its row.
+    last = finalOutline + lastRow.bounds.bottom - current + lastRow.bounds.clearBelow;
   }
   const target = rowTargets(rows.map((row) => row.bounds), first, last, mixed ? ROW_FIT.mixedBracketGap : ROW_FIT.minimumGap);
   return "problem" in target ? target : { rows, tops: target.tops, exampleRowTop };

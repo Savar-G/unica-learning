@@ -9,10 +9,13 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { checkLayout } from "../checks/layout-check";
 import { placeProblems } from "../checks/level-check";
 import { checkPage } from "../checks/page-rules";
-import { contentLeft, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, PRINT_RULES, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
+import { bottom } from "../checks/rects";
+import { CONTENT_WIDTH, contentLeft, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, PRINT_RULES, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
 import { lineGraphOf } from "../line-graph";
 import type { Renderer } from "../renderer";
 import { SHAPES } from "../shapes";
+import { fractionAdd } from "../shapes/fraction-add";
+import { fractionAddGuided } from "../shapes/fraction-add-guided";
 import { mulLine } from "../shapes/mul-line";
 import { formsOf, type Shape } from "../shapes/shape";
 import { inventedBook } from "../testing/sample";
@@ -20,7 +23,9 @@ import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { quickRenderer, skipTypstTests } from "../testing/typst";
 import { buildPages } from "./build-pages";
 import { isDivisionReviewTemplate } from "./division-continuations";
+import { isBookFractionTemplate } from "./guided-fraction";
 import { fitDrawnWorkbookPages } from "./row-fit";
+import { STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
 import { LAYOUTS, LEVEL_3_LAYOUTS, needsOf, placeProblem, placesForPage, sidePlaces, supportsGraphTemplate, TEMPLATES, type ItemPlace, type PageTemplate } from "./templates";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -49,6 +54,15 @@ function candidates(): Candidate[] {
   const question = { a: 235, b: 30 };
   const face = mulLine.face(question), answer = mulLine.answer(question);
   found.push({ shape: mulLine.id, shapeVersion: mulLine.version, question, face, answer, size: sizeOf(face, answer) });
+  const operands: Parameters<typeof fractionAdd.answer>[0]["operands"] = [
+    { whole: 0, top: 1, bottom: 3 }, { whole: 0, top: 1, bottom: 6 },
+  ];
+  const direct = { operands };
+  const guided = { operands, guide: "one" as const };
+  for (const [shape, question, face, answer] of [
+    [fractionAdd, direct, fractionAdd.face(direct), fractionAdd.answer(direct)],
+    [fractionAddGuided, guided, fractionAddGuided.face(guided), fractionAddGuided.answer(guided)],
+  ] as const) found.push({ shape: shape.id, shapeVersion: shape.version, question, face, answer, size: sizeOf(face, answer) });
   // Literal rewrite faces exercise the printer independently of which banks register the shape.
   const examples = [
     [{ text: "1/2" }, { text: "=" }, { blank: "blank-1" }, { text: "/" }, { text: "14" }],
@@ -80,11 +94,16 @@ function fullSheet(template: PageTemplate, index: number, all: readonly Candidat
     ? TEMPLATES.get("facts-2x8")! : template;
   const side = (side: Side) => ({
     ...(isMixedBookDivision(templateFor(side).id) && { rowFit: "balanced" as const }),
-    instruction: "Answer each question.", template: templateFor(side), rows: [],
+    instruction: templateFor(side).id === MIXED_DIVISION_TEMPLATE
+      ? "Divide. Do the four facts above, and then write the quotient and remainder in each box."
+      : "Answer each question.",
+    template: templateFor(side), rows: [],
     ...(template.id.startsWith("example-book-") && {
       authoredExample: template.id.includes("facts")
         ? { equation: "7 × 3 = 21", explanation: "Multiply the two numbers." }
-        : { equation: "LCM(8, 12) = 24", explanation: "Find the first common multiple." },
+        : isBookFractionTemplate(template.id)
+          ? { equation: "1/4 + 1/4 = 1/2", explanation: "Add the numerators when the denominators are the same." }
+          : { equation: "LCM(8, 12) = 24", explanation: "Find the first common multiple." },
     }),
   });
   const sheet = { id: sheetId, firstPage: 2 * index + 1, topic: { id: "t", code: "3-1", title: "Every layout" }, front: side("front"), back: side("back") } as unknown as SnapshotSheet;
@@ -97,8 +116,10 @@ function fullSheet(template: PageTemplate, index: number, all: readonly Candidat
     for (const [i, place] of places.entries()) {
       const allowed = isMixedBookDivision(assigned.id)
         ? all.filter(candidate => candidate.shape === ("above" in place ? "div.mental-bracket"
-          : assigned.id === MIXED_DIVISION_TEMPLATE ? "div.fact" : "mul.line"))
-        : all;
+          : assigned.id === MIXED_DIVISION_TEMPLATE ? "div.fact"
+          : assigned.id === "book-mixed-division-6-4" && i < 2 ? "div.check" : "mul.line"))
+        : isBookFractionTemplate(assigned.id) ? all.filter(candidate =>
+          candidate.shape === (assigned.id === "example-book-fractions-1x8" ? "frac.add" : "frac.add-guided")) : all;
       const widest = widestFor(assigned, place, allowed);
       if (!widest) return `${template.id}, ${s} side, place ${i + 1}: no registered question fits`;
       const { shape, shapeVersion, question, face, answer } = widest;
@@ -154,6 +175,16 @@ describe("every template", () => {
       // The outside column of the reviewed wide grid starts three points closer on the back.
       const compact = id === "facts-2x10-wide-answer" || (isMixedBookDivision(id) && "forms" in place);
       const inset = compact && i % 2 === 1 ? 3 : 0;
+      if (id === STACKED_REWRITE_TEMPLATE && "rewrite" in place) {
+        expect(place.maxNumeratorDigits).toBe(3);
+        expect(place.slot.x + place.slot.w).toBeCloseTo(front.frame.qr.x - PRINT_RULES.line.gap);
+        expect(place.question).toEqual(place.slot);
+        return [
+          moved({ ...place.slot, w: CONTENT_WIDTH }, shift),
+          moved(place.label, shift),
+          moved({ ...place.question, w: CONTENT_WIDTH }, shift),
+        ];
+      }
       return rectsOf(place).map((r) => moved(r, shift - inset));
     });
     expect(rectsOf(back.places).map(rounded)).toEqual(expected);
@@ -238,10 +269,40 @@ describe("every template", () => {
     it.skipIf(skip)("is drawn by Typst with every rectangle where the model puts it, and passes the fit and ink layers", async () => {
       renderer ??= quickRenderer(folder);
       const ready = await renderer;
+      const mixedBack = pages.find(page => page.template === MIXED_DIVISION_TEMPLATE);
+      expect(mixedBack?.regions.find(region => region.role === "instruction")?.ink).toHaveLength(2);
+      const mixedReview = pages.find(page => page.template === "book-mixed-division-6-4");
+      expect(items.filter(item => item.id.startsWith(`${mixedReview?.id}/`)).slice(0, 2).map(item => item.shape))
+        .toEqual(["div.check", "div.check"]);
       const fitted = await fitDrawnWorkbookPages(ready, pages);
       const drawn = await ready.render(fitted);
       expect(checkLayout({ pages: fitted, items, drawn, wholeBook: false })).toEqual([]);
     }, 120_000);
+
+    it.skipIf(skip).each([
+      [STACKED_REWRITE_TEMPLATE, 87.56, 684.236],
+      ["example-book-guided-fractions", 168, 699.14],
+      ["book-fraction-stories-1x3", 185.003, 699.14],
+    ])("fits and checks the balanced answer rows of %s", async (id, firstTop, lastBottom) => {
+      renderer ??= quickRenderer(folder);
+      const ready = await renderer;
+      const front = pages.find(page => page.template === id && page.side === "front");
+      if (!front) throw new Error(`The template harness is missing ${id}.`);
+      const onPage = items.filter(item => item.id.startsWith(`${front.id}/`));
+      const [fitted] = await fitDrawnWorkbookPages(ready, [{ ...front, rowFit: "balanced" }]);
+      const answers = fitted.regions.filter(region => region.role === "answer");
+      expect(answers[0].rect.y).toBeCloseTo(firstTop, 1);
+      expect(bottom(answers[answers.length - 1].rect)).toBeCloseTo(lastBottom, 2);
+      expect(checkLayout({ pages: [fitted], items: onPage, drawn: await ready.render([fitted]), wholeBook: false })).toEqual([]);
+
+      const movedItem = onPage[1].id;
+      const move = (rect: Rect): Rect => ({ ...rect, y: rect.y + 2 });
+      const shifted = { ...fitted, regions: fitted.regions.map(region => region.item !== movedItem ? region : {
+        ...region, rect: move(region.rect), ink: region.ink.map(mark => ({ ...mark, rect: move(mark.rect) })),
+      }) };
+      expect(checkLayout({ pages: [shifted], items: onPage, drawn: await ready.render([shifted]), wholeBook: false }))
+        .toContainEqual(expect.objectContaining({ rule: "fit", message: "row 2 misses its measured vertical placement" }));
+    }, 30_000);
   });
 });
 

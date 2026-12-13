@@ -19,6 +19,7 @@ import { roleTextWidth } from "./text-width";
 import { runCells } from "./text-run";
 import { mixedDivisionInstruction } from "./division-review";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "./division-continuations";
+import { bookGuidedColumn, bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFinalColumn, guidedFractionPlace, type GuidedFractionPlace } from "./guided-fraction";
 
 export interface PlannedSheet {
@@ -217,6 +218,13 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   }
   if ("guidedFraction" in place) {
     if (item.face.kind !== "equation") throw new Error("guided fraction regions require an equation");
+    if (place.bookFraction) {
+      const geometry = bookGuidedPlace(place, item.face, item.answer, answerRail === undefined ? undefined : { left: answerRail }, number);
+      if (!geometry) throw new Error("the compact stacked fraction does not fit");
+      const { label, numberInk, question, ink, areas } = geometry;
+      return [make("slot", place.slot), make("label", label, [numberInk]), make("question", question, ink),
+        ...areas.flatMap(area => areaRegions(make, area, area.part))];
+    }
     const geometry = guidedFractionPlace(place, item.face, item.answer, answerRail);
     if (!geometry) throw new Error("the guided fraction needs more room");
     const { cells, label, question, work } = geometry;
@@ -344,23 +352,26 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   if (typeof squares === "string") return fail("qr", squares);
   const onSide = items.filter((item) => item.side === side);
   if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);
-  if (isMixedBookDivision(template.id) && (rowFit !== "balanced" || onSide.length !== fullPlaces.length || (mixedBack && side !== "back"))) {
+  // The planner checks the empty frame before it draws any questions.
+  if (onSide.length > 0 && isMixedBookDivision(template.id) && (rowFit !== "balanced" || onSide.length !== fullPlaces.length || (mixedBack && side !== "back"))) {
     return fail("page", "mixed division needs all assigned places and a balanced side");
   }
   const laid = sidePlaces(template, side, onSide.length, note, onSide.map((item) => item.face));
   if (typeof laid.note === "string") return fail("note", laid.note);
   const { places } = laid;
   for (const [i, { number, face, answer, shape, question }] of onSide.entries()) {
-    const problem = placeProblem(template, places[i], face, answer);
+    const problem = placeProblem(template, places[i], face, answer, number);
     if (problem) return fail(`slot-${number}`, `question ${number} ${problem}`);
     if ("graph" in places[i] && !lineGraphOf(shape, question)) return fail(`slot-${number}`, `question ${number} has no supported line drawing`);
   }
   const rails = bookEquationRails(places, onSide);
   const finalColumn = guidedFinalColumn(places, onSide);
+  const bookColumn = bookGuidedColumn(places, onSide);
   for (const [i, item] of onSide.entries()) {
     const place = places[i];
-    if ("guidedFraction" in place && finalColumn !== undefined && item.face.kind === "equation" &&
-        !guidedFractionPlace(place, item.face, item.answer, finalColumn)) {
+    if ("guidedFraction" in place && item.face.kind === "equation" &&
+        !(place.bookFraction ? bookGuidedPlace(place, item.face, item.answer, bookColumn, item.number)
+          : guidedFractionPlace(place, item.face, item.answer, finalColumn))) {
       return fail(`slot-${item.number}`, `question ${item.number} does not fit the guided final answer column`);
     }
     if (!bookLinePlace(place)) continue;
@@ -405,7 +416,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => {
         const place = places[i];
-        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? finalColumn : rails.get(place.slot.x));
+        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x));
       }),
       ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text, note.pair))] : []),
       // A repeated sheet says its attempt after the page (#2); the first attempt prints as it always did.
