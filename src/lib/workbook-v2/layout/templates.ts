@@ -2,7 +2,8 @@
 // the left of a front page and on the right of a back page, and everything moves with it. The frame, the stacks, the
 // practice facts, the worked example, the notes and the word problems follow the approved Level 3 sheets (FigJam section
 // 09, 2026-12-01); the other layouts keep their own grids inside the same content edges.
-import { PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, FULL_WIDTH_MATH, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
+import { systemPlaces, systemTemplate } from "./system-working";
+import { WORKED_SYSTEMS, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, FULL_WIDTH_MATH, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { bookMathLayouts } from "./book-math-layout";
@@ -275,6 +276,7 @@ function basePlaces(template: PageTemplate, side: Side, count: number): readonly
   const { places } = template.sides[side];
   if (count > 0 && isBookFractionTemplate(template.id)) return guidedFractionSlots(side, count, places[0].slot.y, true);
   if (count > 0 && count < places.length) {
+    if (template.id === WORKED_SYSTEMS) return systemPlaces(side, count);
     if (template.id === FULL_WIDTH_MATH) return fullWidthMathPlaces(side, count);
     if (template.id === guidedFractions.id) return guidedFractionSlots(side, count);
     if (template.id === WIDE_FACTS_ID) return wideFactPlaces(side, count, endBlankPlace);
@@ -548,7 +550,7 @@ const BOOK_FRACTION_ROWS = [
   bookFractionRows("example-book-guided-fractions", 163, 7, true),
   bookFractionRows("example-book-fractions-1x8", 158, 8, true),
 ];
-const WITH_EXAMPLES = [...BASE, fullWidthMath(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
+const WITH_EXAMPLES = [...BASE, systemTemplate(), fullWidthMath(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
