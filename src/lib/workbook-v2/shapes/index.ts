@@ -9,9 +9,19 @@ import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
+import { wordTwoSpeeds } from "./word-two-speeds";
+import { wordReversedDigits } from "./word-reversed-digits";
 import { wordCountAndTotal } from "./word-count-and-total";
+import { wordTwoEquations } from "./word-two-equations";
+import { wordThreeQuantities } from "./word-three-quantities";
+import { wordPolynomialMeasure } from "./word-polynomial-measure";
+import { wordPolynomialQuotient } from "./word-polynomial-quotient";
+import { wordFactoredMeasure } from "./word-factored-measure";
 import { wordExpression } from "./word-expression";
+import { wordPerimeter } from "./word-perimeter";
 import { wordOneEquation } from "./word-one-equation";
+import { wordMonomialMeasure } from "./word-monomial-measure";
+import { wordSentenceEquation } from "./word-sentence-equation";
 import { intersectionArea, intersectionDistance } from "./intersection-measurements";
 import { quadraticSolve } from "./quadratic-solve";
 import { commonBaseEquation } from "./common-base-equation";
@@ -121,6 +131,7 @@ import { polynomialIdentity, specialProduct } from "./polynomial-identity";
 import { factoringCoefficients } from "./factoring-coefficients";
 import { factorBracketExtended } from "./factor-bracket-extended";
 import { commonBracket } from "./common-bracket";
+import { linearSystem } from "./linear-system";
 import { twoVariableSystem } from "./two-variable-system";
 import { factorSubstitution } from "./factor-substitution";
 import { factorCompletely } from "./factor-completely";
@@ -246,6 +257,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   factorBracketExtended,
   factoringCoefficients,
   twoVariableSystem,
+  linearSystem,
   factorSubstitution,
   factorCompletely,
   factorPowerDifference,
@@ -284,8 +296,18 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialLimit,
   quadraticSolve,
   wordExpression,
+  wordPerimeter,
   wordOneEquation,
+  wordSentenceEquation,
   wordCountAndTotal,
+  wordReversedDigits,
+  wordTwoSpeeds,
+  wordTwoEquations,
+  wordThreeQuantities,
+  wordMonomialMeasure,
+  wordPolynomialMeasure,
+  wordPolynomialQuotient,
+  wordFactoredMeasure,
   monomialProduct,
   monomialPower,
   distributeMonomial,

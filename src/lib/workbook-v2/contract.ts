@@ -63,7 +63,11 @@ export interface BracketFace { kind: "bracket"; above: FaceToken[]; outside: str
 /** How the bracket prints between its two numbers. */
 export const BRACKET_SIGN = ")";
 /** A prompt, and below it one row for each blank: a label and the answer area of the part with the name `blank`. */
-export interface FieldsFace { kind: "fields"; prompt: string; rows: { label: string; blank: string }[] }
+export interface FieldsFace {
+  kind: "fields"; prompt: string; rows: { label: string; blank: string }[];
+  /** Printed working lines, with an unscored box between each pair of text segments. */
+  systemGuide?: readonly (readonly string[])[];
+}
 /** A bar model: one outlined bar for each part, side by side, and below them a bracket over all of them with the label of the total. */
 export interface BarModelFigure { kind: "bar-model"; parts: string[]; totalLabel: string }
 /** What a drawn figure shows, as data. The layout draws it from rectangles, lines and texts; it knows no math in it. */
@@ -395,12 +399,21 @@ export const WORKED_STORY_PAIRS = "worked-story-pairs-1x2";
 export const FACTORING_GUIDE_TEMPLATE = "worked-factoring-guides-1x4";
 export const FACTORING_GUIDE_EXAMPLE = "example-worked-factoring-guides-1x3";
 export const isFactoringGuide = (id: string): boolean => id === FACTORING_GUIDE_TEMPLATE || id === FACTORING_GUIDE_EXAMPLE;
-export const isStoryPairTemplate = (id: string): boolean => id === WORKED_STORY_PAIRS || isFactoringGuide(id);
 export const ALGEBRA_BRACKETS_TEMPLATE = "algebra-brackets-1x4";
 export const POLYNOMIAL_EXAMPLE = "example-worked-polynomials-1x3";
 export const LINEAR_EQUATION_EXAMPLE = "example-worked-linear-equations-1x3";
 export const isWorkedPolynomial = (id: string): boolean => id === WORKED_POLYNOMIALS || id === POLYNOMIAL_EXAMPLE || id === ALGEBRA_BRACKETS_TEMPLATE;
 export const isWorkedLinearEquation = (id: string): boolean => id === WORKED_LINEAR_EQUATIONS || id === LINEAR_EQUATION_EXAMPLE;
+export const SYSTEM_VARIABLE_PAIRS: readonly string[] = ["xy", "ab", "mn", "pq"];
+export const WORKED_SYSTEMS = "worked-systems-1x2";
+export const SYSTEM_REVIEW = "worked-systems-1x3";
+export const SYSTEM_EXAMPLE = "example-worked-systems-1x2";
+export const isSystemTemplate = (id: string): boolean => id === WORKED_SYSTEMS || id === SYSTEM_REVIEW || id === SYSTEM_EXAMPLE;
+export const STORY_TRIPLE_TEMPLATE = "worked-story-triples-1x2";
+export const FRACTION_STORY_PAIRS = "worked-fraction-story-pairs-1x3";
+export const STORY_PAIR_REVIEW = "worked-story-pairs-1x3";
+export const STORY_PAIR_EXAMPLE = "example-worked-story-pairs-1x2";
+export const isStoryPairTemplate = (id: string): boolean => id === WORKED_STORY_PAIRS || id === STORY_PAIR_REVIEW || id === STORY_PAIR_EXAMPLE || id === STORY_TRIPLE_TEMPLATE || id === FRACTION_STORY_PAIRS || isFactoringGuide(id);
 export const FULL_WIDTH_MATH = "full-width-math-6";
 export const WORKING_MATH = "working-math-6";
 export const EXAMPLE_WORKING_MATH = "example-book-working-math-6";

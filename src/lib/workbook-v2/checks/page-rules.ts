@@ -1,4 +1,4 @@
-import { isStoryPairTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
@@ -9,6 +9,7 @@ import { isRationalStoryTemplate } from "../layout/rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
 import { checkStoryPairPrint } from "./story-pair-print";
 import { workedEquationPrint } from "./worked-equation-print";
+import { checkSystemPrint } from "./system-print";
 import { faceText, faceTextProblem, printProblems } from "./face-print";
 import { MIXED_DIVISION_INSTRUCTION_MAX } from "../layout/division-review";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
@@ -32,7 +33,6 @@ import { MIXED_REWRITE_NUMERATOR_DIGITS, MIXED_REWRITE_ROWS } from "../layout/mi
 import { rewritePrintProblems } from "./rewrite-print";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
-
 /** The QR code may stand beside the scan mark of its corner. */
 const QR_CORNER_ROOM = 24;
 const ONE_LINE_HEIGHT = 24;
@@ -178,7 +178,7 @@ function checkBelowRows(page: PageModel, tell: Tell): void {
 
 function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stories: ReadonlySet<string | null>, tell: Tell, guidedFinals?: ReadonlyMap<string, string | undefined>, guidedRewrites?: ReadonlySet<string>): void {
   const withLabel = pairedDivisionTemplate(page.template);
-  const opticalAnswerGap = isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template) || page.template === FULL_WIDTH_WIDE_ANSWER || isBookMathLine(page.template) || isMixedBookDivision(page.template) || rewriteStyle(page.template) !== undefined;
+  const opticalAnswerGap = isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template) || isSystemTemplate(page.template) || page.template === FULL_WIDTH_WIDE_ANSWER || isBookMathLine(page.template) || isMixedBookDivision(page.template) || rewriteStyle(page.template) !== undefined;
   page.regions.forEach((a, i) => {
     for (const b of page.regions.slice(i + 1)) {
       if (!overlaps(a.rect, b.rect)) continue;
@@ -291,7 +291,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const compactEquation = isBookMathLine(page.template) || (mixed && item.face.kind === "equation");
   const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
   const compactStory = page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES;
-  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || isFullWidthMath(page.template) || isWorkingMath(page.template) || isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template) || isStoryPairTemplate(page.template);
+  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || isFullWidthMath(page.template) || isWorkingMath(page.template) || isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template) || isStoryPairTemplate(page.template) || isSystemTemplate(page.template);
   const bookGuided = isBookFractionTemplate(page.template);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
   const mayHaveWork = needsWork || item.face.kind === "bracket" || guided;
@@ -350,7 +350,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     workedEquationPrint(page, item, question, label, parts.get("work"), checkParts(page, item, question, tell), tell);
     return;
   }
-  if (question && !bookGuided && !isStoryPairTemplate(page.template)) {
+  if (!isSystemTemplate(page.template) && question && !bookGuided && !isStoryPairTemplate(page.template)) {
     const problem = faceTextProblem(item.face, texts(question.ink).join(""), compactEquation, isWorkingMath(page.template));
     if (problem) tell(`question ${item.number} ${problem}`);
   }
@@ -385,8 +385,12 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell, finalColumn) : null;
-  if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y, mixed)) tell(`question ${item.number}: ${problem}`);
+  if (label && slot && !isSystemTemplate(page.template)) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y, mixed)) tell(`question ${item.number}: ${problem}`);
   const fullWidth = isFullWidthMath(page.template);
+  if (isSystemTemplate(page.template) && item.face.kind === "fields" && slot && label) {
+    checkSystemPrint(page.template, item.number, item.face, slot, label, question, parts.get("work"), areas, tell);
+    return;
+  }
   const height = fullWidth ? FULL_WIDTH_MATH_PROMPT_HEIGHT : slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
   // (A staggered fraction row is right-aligned; an equation too long for it takes the full row from the left.)
   const align = fullWidth ? "right" : templateFamily(page.template) !== "fractions" ? "center" : needsLongPrompt(item.face) ? "left" : "right";

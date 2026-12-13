@@ -48,6 +48,7 @@ const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polyn
   polynomial: polynomialStepProblem,
   "polynomial-products": productStepProblem,
   "polynomial-identities": identityStepProblem,
+  "factored-measure": identityStepProblem,
   "common-bracket": commonBracketStepProblem,
   "extended-common-bracket": identityStepProblem,
   "polynomial-substitution-factors": substitutionFactoringStepProblem,
@@ -174,9 +175,16 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
   }
   if (working === "division") return divisionProblem(steps, answer, rows, read);
   if (working === "story-system") {
-    return steps.length === 4 && steps[0].text.startsWith("x + y = ") && steps[1].text.includes("x + ") &&
-      steps[2].text === `x = ${answer.parts[0].value}, y = ${answer.parts[1].value}` &&
-      steps.every(step => step.marks.length === 0) ? null : "show both equations and both quantities";
+    const quantities = answer.parts.length;
+    const equations = steps.slice(0, -2).filter(step => step.text.includes("="));
+    const solved = answer.parts.map(({ value }, i) => `${"xyz"[i]} = ${value}`).join(", ");
+    return (quantities === 2 || quantities === 3) && equations.length === quantities &&
+      steps.at(-2)?.text === solved && steps.every(step => step.marks.length === 0) ? null : "show the equations and every quantity";
+  }
+  if (working === "system-elimination") {
+    const solved = answer.parts.map(({ name, value }) => `Substitute: ${name} = ${value}`).reverse();
+    return solved.every((line, i) => line === steps[steps.length - solved.length - 1 + i]?.text) &&
+      steps.every(step => step.marks.length === 0) ? null : "substitute for every labelled variable";
   }
   if (working === "lines") return linesProblem(steps, answer, read);
   if (working === "places") return placesProblem(steps, answer, rows, read);
@@ -186,6 +194,7 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
     const expected = `The last digit is ${places} ${places === 1 ? "place" : "places"} after the decimal point.`;
     return steps[0].text === expected && steps.every(step => !step.marks.length) ? null : "the explanation gives the wrong position";
   }
+  if (working === "factored-measure") return steps.length >= 2 && steps.every(step => !step.marks.length) ? null : "show how the measure factors";
   if (working === "polynomial-quotients") return steps.every(step => step.marks.length === 0) ? null : "quotient terms should not draw marks";
   if (working === "fractions" || working === "signed-expressions" || working === "fraction-equations" || polynomialSteps[working]) return fractionLinesProblem(steps, answer, rows);
   if (answer.parts.length !== 1) return "an answer with more than one part is not worked in columns";
@@ -218,7 +227,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
     const problem = /[a-z]/.test(text) ? identityStepProblem(text) : fractionStepProblem(text, true);
     if (problem) tell("steps-true", `the step "${text}" must be a true equality`);
   }
-  const read = exact || directedAlgebra || question.working === "story-system" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
+  const read = exact || directedAlgebra || question.working === "story-system" || question.working === "system-elimination" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const equation = substitutesSolution ? text.replace(/(\d+)?x/g, (_, coefficient?: string) =>

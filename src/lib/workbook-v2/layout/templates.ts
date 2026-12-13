@@ -2,8 +2,9 @@
 // the left of a front page and on the right of a back page, and everything moves with it. The frame, the stacks, the
 // practice facts, the worked example, the notes and the word problems follow the approved Level 3 sheets (FigJam section
 // 09, 2026-12-01); the other layouts keep their own grids inside the same content edges.
+import { systemPlaces, systemTemplate } from "./system-working";
 import { storyPairPlaces, storyPairTemplate } from "./story-pair-working";
-import { isStoryPairTemplate, isWorkedLinearEquation, isWorkedPolynomial, ALGEBRA_BRACKETS_TEMPLATE, FACTORING_GUIDE_EXAMPLE, FACTORING_GUIDE_TEMPLATE, LINEAR_EQUATION_EXAMPLE, POLYNOMIAL_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, WORKED_POLYNOMIALS, type Face, type Rect, type Side } from "../contract";
+import { isStoryPairTemplate, STORY_PAIR_EXAMPLE, STORY_PAIR_REVIEW, FRACTION_STORY_PAIRS, STORY_TRIPLE_TEMPLATE, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, isWorkedLinearEquation, isWorkedPolynomial, ALGEBRA_BRACKETS_TEMPLATE, FACTORING_GUIDE_EXAMPLE, FACTORING_GUIDE_TEMPLATE, LINEAR_EQUATION_EXAMPLE, POLYNOMIAL_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, WORKED_POLYNOMIALS, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { linearWorkingTemplate, linearWorkingPlaces } from "./linear-working";
@@ -24,7 +25,7 @@ import { exampleBox, openVariant, withExample } from "./variants";
 import { WIDE_FACTS_ID, wideFactPlaces, wideFacts } from "./wide-facts";
 import { workingMathPlaces, workingMathTemplate } from "./working-math";
 import { storyPlaces } from "./story-unit";
-import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, NARROW_ANSWER_STORY_TEMPLATE, storiesTemplate } from "./story-place";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, NARROW_ANSWER_STORY_TEMPLATE, POLYNOMIAL_STORY_TEMPLATE, storiesTemplate } from "./story-place";
 import { RATIONAL_STORY_SEVEN_TEMPLATE, RATIONAL_STORY_TEMPLATE, rationalStoriesTemplate } from "./rational-story-place";
 import { besideFrame, ROWS_BOTTOM } from "./beside-frame";
 
@@ -239,6 +240,7 @@ function basePlaces(template: PageTemplate, side: Side, count: number): readonly
   if (count > 0 && isBookFractionTemplate(template.id)) return guidedFractionSlots(side, count, places[0].slot.y, true);
   if (count > 0 && count < places.length) {
     if (isStoryPairTemplate(template.id)) return storyPairPlaces(side, count, template.id);
+    if (isSystemTemplate(template.id)) return systemPlaces(side, count, places[0].slot.y, template.id !== WORKED_SYSTEMS);
     if (isFullWidthMath(template.id)) return fullWidthMathPlaces(side, count, undefined, template.id === FULL_WIDTH_WIDE_ANSWER);
     if (template.id === ALGEBRA_BRACKETS_TEMPLATE) return algebraBracketPlaces(side, count);
     if (isWorkedLinearEquation(template.id) || isWorkedPolynomial(template.id)) return linearWorkingPlaces(side, count, template.id);
@@ -528,8 +530,8 @@ function storyOpener(): PageTemplate<StoryPlace> {
 }
 
 const WITH_EXAMPLES = [
-  ...BASE, storyPairTemplate(), storyPairTemplate(FACTORING_GUIDE_TEMPLATE), storyPairTemplate(FACTORING_GUIDE_EXAMPLE),
-  algebraBracketTemplate(), linearWorkingTemplate(POLYNOMIAL_EXAMPLE), linearWorkingTemplate(LINEAR_EQUATION_EXAMPLE), fullWidthMath(FULL_WIDTH_MATH), fullWidthMath(FULL_WIDTH_WIDE_ANSWER), workingMathTemplate(false), workingMathTemplate(true), linearWorkingTemplate(), linearWorkingTemplate(WORKED_POLYNOMIALS), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
+  ...BASE, storyPairTemplate(), storyPairTemplate(STORY_PAIR_EXAMPLE), storyPairTemplate(STORY_PAIR_REVIEW), storyPairTemplate(FRACTION_STORY_PAIRS), storyPairTemplate(STORY_TRIPLE_TEMPLATE), systemTemplate(), systemTemplate(SYSTEM_REVIEW), systemTemplate(SYSTEM_EXAMPLE), storyPairTemplate(FACTORING_GUIDE_TEMPLATE), storyPairTemplate(FACTORING_GUIDE_EXAMPLE),
+  algebraBracketTemplate(), linearWorkingTemplate(POLYNOMIAL_EXAMPLE), linearWorkingTemplate(LINEAR_EQUATION_EXAMPLE), fullWidthMath(FULL_WIDTH_MATH), fullWidthMath(FULL_WIDTH_WIDE_ANSWER), workingMathTemplate(false), workingMathTemplate(true), linearWorkingTemplate(), linearWorkingTemplate(WORKED_POLYNOMIALS), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), storiesTemplate(POLYNOMIAL_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
