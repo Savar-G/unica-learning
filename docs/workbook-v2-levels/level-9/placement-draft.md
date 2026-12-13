@@ -1,22 +1,35 @@
 # Level 9 placement question draft (UNI-419)
 
-Already exists in the bank engine: the Level 8 placement-only draft format, the test-only ladder path, and the checked-row and placement marking code. This draft uses those paths with original question values. The JSON uses the native bank draft schema and has zero workbook sheets.
+Already exists in the bank engine: the Level 8 placement-only draft format, the test-only ladder path, and the checked-row and placement marking code. This draft uses those paths with original question values and zero workbook sheets.
 
 ## Coverage and review
 
-The checked draft contains 195 distinct questions across 13 topics. The graph topics ask for numbers or points. The group ends are 9-7, 9-14 and 9-20, following Level 8's 7/7/6 split. Topic 9-19 is in Group 3. The ladder requires 9-20, the last topic, to be that group's key.
+The native eligibility report passes with 220 distinct checked questions across all 20 topics. Groups 1, 2 and 3 have 7, 7 and 6 tested topics. The group ends are 9-7, 9-14 and 9-20. Topic 9-19 is in Group 3. The ladder requires 9-20, the last topic, to be that group's key.
 
-Review the small print in the graph and solid-distance prompts, especially what `b` means in the 9-12 intercept questions and the abbreviations in 9-20. The 9-7 key currently checks the constant that completes a square. Review whether it measures enough of that topic once the full set is available.
+The draft uses the existing one-number box for the following rephrased questions. The workbook shape computes and independently checks the complete key before the placement row takes the requested number from it.
 
-The native freeze eligibility report still fails. Five more topics need at least eight questions each, with at least two added in each of Groups 1 and 2. Use these gaps to finish the draft before release.
-
-| Held topic | Placement limitation |
+| Topic | Placement question |
 | --- | --- |
-| 9-4, 9-5 | The shipped radical operation and rationalization shapes return radical answer kinds. The online test cannot accept those keys, including whole-number results recorded as radicals. The unmerged UNI-349 radical binomial and single-factor surd variants are outside this draft too. |
-| 9-6, 9-8 | The quadratic shapes return solution sets. The online ordered pair asks for x and y coordinates and cannot be used for two roots of x. |
-| 9-9, 9-10 | The shipped inequality shapes return inequalities or ranges, which have no placement answer form. The single greatest-integer mode in UNI-349 is outside this draft. |
-| 9-19 | The distance shapes return radical answers. The proof also needs a placement shape for expressions or equations in several variables and choice boxes. |
+| 9-4 | Multiply square roots or expand conjugates whose exact result is an integer. |
+| 9-5 | Give the denominator after rationalizing, or simplify a sum divided by a square root to an integer. |
+| 9-6 | Give the larger root of a factorable quadratic. |
+| 9-8 | Give the larger root of a quadratic with irrational solutions, rounded to the nearest hundredth. |
+| 9-9 | Give the greatest or least integer that satisfies a linear inequality. |
+| 9-10 | Count the integers that satisfy both bounds. |
+| 9-19 | Give the exact integer distance between two points, including fractional coordinates. The proof is held. |
 
-The builds-on codes use prerequisites that are tested in the archived Level 8 snapshot and in the Level 8 revision planned ahead of Level 9. The local ownership check used archived frozen levels and the planned Level 8 candidate. Repeat it against the active pins before any import or freeze. The importer requires its input file outside every Git checkout.
+The 9-19 proof would need independently marked expression or equation boxes for multiple variables and powers, plus a choice for each reason. Full symbolic radical answers, complete sets of quadratic roots, and inequalities or ranges would need corresponding online answer forms if required later.
 
-Curriculum references include square roots and right triangles in [BC Mathematics 8](https://www.curriculum.gov.bc.ca/sites/curriculum.gov.bc.ca/files/curriculum/continuous-views/en_math_k-9_content.pdf), factoring and linear functions in [BC Foundations of Mathematics and Pre-calculus 10](https://curriculum.gov.bc.ca/curriculum/mathematics/10/foundations-of-mathematics-and-pre-calculus), and quadratic functions, radicals and inequalities in [BC Pre-calculus 11](https://www.curriculum.gov.bc.ca/curriculum/mathematics/11/pre-calculus).
+Review the shorthand in the graph and solid-distance prompts, especially what `b` means in 9-12 and the abbreviations in 9-20. Review 9-7's coverage of completing the square and the rephrased topics in the table.
+
+The native ownership check against archived frozen levels and the planned Level 8 revision found zero shared questions. Every builds-on link points to a tested Level 8 topic in the archived snapshot and planned revision. Repeat the check against the active pins before release. The importer requires its input file outside every Git checkout.
+
+Curriculum references include square roots and right triangles in [BC Mathematics 8](https://www.curriculum.gov.bc.ca/sites/curriculum.gov.bc.ca/files/curriculum/continuous-views/en_math_k-9_content.pdf), factoring and linear functions in [BC Foundations of Mathematics and Pre-calculus 10](https://curriculum.gov.bc.ca/curriculum/mathematics/10/foundations-of-mathematics-and-pre-calculus), and quadratic functions, radicals and inequalities in [BC Pre-calculus 11](https://curriculum.gov.bc.ca/curriculum/mathematics/11/pre-calculus).
+
+## Resume (parked)
+
+The content and native eligibility check are complete for 9-4, 9-5, 9-6, 9-8, 9-9, 9-10 and 9-19 distance. All 20 topics are tested. Only the 9-19 proof is held.
+
+Next step: add focused regression cases for rejected numeric projections and for the strict and inclusive integer bounds and rounded root. Regenerate the offline review page at the same path from this draft, replacing the old hold notes with the rephrasing table above and the proof hold. Then update the draft PR body, respond to Greptile's earlier coverage note and request a review of the new head. Keep the PR in draft and wait for the separate release approvals.
+
+At park, ESLint, typecheck, `check:fast` and 133 focused tests passed. No focused test was red.
