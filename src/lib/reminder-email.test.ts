@@ -24,8 +24,7 @@ describe("E10, the start reminder", () => {
   const url = URL.replace("continue", "start");
   const e = email({ kind: "start", url });
   const paragraphs = [
-    "Maya's free math test is ready whenever you are. It takes about 20 minutes on a laptop or tablet, and it works best when Maya answers alone.",
-    "You may be asked to sign in first.",
+    "Maya's free math test is ready whenever you are. It takes about 20 minutes on a laptop or tablet, and it works best when Maya answers alone. You may be asked to sign in first.",
   ];
 
   it("has the approved subject, preview and body, with the sign-in note above the button", () => {

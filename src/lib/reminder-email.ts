@@ -47,8 +47,7 @@ function content(e: ReminderEmailInput): { subject: string; preview: string; par
         subject: `${name}'s free math test is ready`,
         preview: "About 20 minutes on a laptop or tablet.",
         paragraphs: [
-          `${name}'s free math test is ready whenever you are. It takes about 20 minutes on a laptop or tablet, and it works best when ${name} answers alone.`,
-          SIGN_IN,
+          `${name}'s free math test is ready whenever you are. It takes about 20 minutes on a laptop or tablet, and it works best when ${name} answers alone. ${SIGN_IN}`,
         ],
         button: `Start ${name}'s test`,
       };
