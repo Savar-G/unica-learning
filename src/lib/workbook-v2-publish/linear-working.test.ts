@@ -15,7 +15,12 @@ import { markedFront, views } from "./scan-geometry.fixtures";
 
 vi.mock("server-only", () => ({}));
 
-const equations = ["(3/4)(x + 5) = (2/3)(x - 3) + 4", "(x + 2)/3 = 1/2", "0.25(x + 2) = 0.5x", "2x = 3"];
+const equations = [
+  "(13/14)(x + 15) = (12/13)(x - 13) + 14",
+  "(3/4)(x + 5) = (2/3)(x - 3) + 4",
+  "(x + 2)/3 = 1/2",
+  "0.25(x + 2) = 0.5x",
+];
 
 describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("worked linear equation sheets", () => {
   it("prints a long grouped equation at worksheet size and keeps working ink out of the x crops", async () => {
