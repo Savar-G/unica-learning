@@ -1,5 +1,6 @@
 import fc from "fast-check";
 import { canonicalJson } from "../../hash";
+import { POLYNOMIAL_STORY_TEMPLATE } from "../../layout/story-place";
 import { TEMPLATES } from "../../layout/templates";
 import { said } from "../fraction-facts";
 import type { ShapeRegistration } from "../shape-registration";
@@ -19,12 +20,11 @@ const examples = [
 const rectangles = examples.map(example => example.features.rectangles);
 const has = (value: unknown, list: unknown) => Array.isArray(list) && list.some(item => canonicalJson(value) === canonicalJson(item));
 const bad = { ...rectangles[0], width: "x-5" };
-const storyTemplate = "stories-1x3";
 
 export const wordPerimeterFacts: ShapeRegistration = {
   id: "word.perimeter",
   working: "collect-terms",
-  templates: new Map([[storyTemplate, TEMPLATES.get(storyTemplate)!]]),
+  templates: new Map([[POLYNOMIAL_STORY_TEMPLATE, TEMPLATES.get(POLYNOMIAL_STORY_TEMPLATE)!]]),
   limits: { rectangles: {
     values: fc.subarray(rectangles, { minLength: 1 }), allows: has,
     widen: (a, b) => rectangles.filter(rectangle => has(rectangle, a) || has(rectangle, b)),
