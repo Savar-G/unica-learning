@@ -2,6 +2,8 @@ import { MOST_PAGES_A_DAY } from "./level-config";
 
 /** The pages of a cover: front, inside front with the plan, inside back, back. */
 export const COVER_PAGES = 4;
+export const LEADING_COVER_PAGES = 2;
+export const physicalPageNumber = (interiorIndex: number): number => LEADING_COVER_PAGES + interiorIndex + 1;
 /** The most pages of a printed book, its cover included (product spec 7.2). */
 export const MAX_TOTAL_PAGES = 120;
 /** The most sheets of a book: 58 sheets are 116 pages, and with the cover 120. */

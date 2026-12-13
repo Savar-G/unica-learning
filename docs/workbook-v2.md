@@ -51,3 +51,30 @@ dashboard names it ("Level 4") for a level with no title there.
   `PINS.fonts` alone, so the cover never changes a book's bytes, its record or its replay.
 - The merge: `src/lib/workbook-v2-cover/print-pdf.ts` (pdf-lib). The route: `GET /api/admin/workbooks/[id]/cover`
   (`?print=1` for the whole book), admins only.
+
+## The level test booklet (UNI-254)
+
+When a child has a mastered result on every sheet from their start sheet to the last sheet of the level, the next
+delivery holds two books: the review of their struggle list, and the level test as its own small booklet. A sheet that
+only counts as passed until its marks arrive does not count, so the test waits for its marks.
+
+- **The trigger**: `testBookletDue` in `src/lib/workbook-v2/assemble/test-booklet.ts` reads the child's `position`: an
+  empty queue, nothing assumed passed. The position already starts at the start sheet, so UNI-328 (a child who starts
+  mid-level, practice-only sheets) builds on the same rule.
+- **The review**: each sheet of the struggle list printed again as a repeat (its next attempt, so new numbers), in level
+  order, at the level's pace with an explicit day plan. An odd number of review sheets is refused until UNI-328's
+  practice-only sheet exists.
+- **The booklet**: `testBookletSnapshot` in `test-booklet-snapshot.ts` makes a snapshot of its own from the level's
+  (UNI-168 decision 2A: code takes the hardest approved rows of each topic, no new content). Each topic has an item group
+  on a side of its own: the hardest side of the topic with no worked example, cut to its last `itemsPerTopic` questions.
+  Two topics share a sheet; when the pages are more than the topics, the last topics take a whole sheet. The booklet is
+  one day, so its first page has the start and finish time, and no page has a score box or a time limit. Its sheets have
+  their own ids, so the same `buildBook` gives it new numbers, its own page ids and its own QR texts, and the three checks
+  of each book (source, layout, level) judge it as a whole book. A retest is attempt 2 of the same booklet sheets.
+- **The numbers** live in the level config (`readTestBooklet` in `level-config.ts`): `testBookletPages` (20 interior
+  pages by default, a multiple of 4 up to one sitting of 20), `testItemsPerTopic` (5) and `testPassPercent` (the level's
+  `masteryPercent` by default: 90% at Levels 1 to 6, 80% from Level 7, D-392).
+- **Both books**: `planLevelEnd` gives the request, the checks and, for the booklet, its item groups and pass mark. The
+  booklet's cover words are `testBookletCoverModel` in `src/lib/workbook-v2-cover/cover-model.ts`.
+- **Not built yet**: storing and publishing the booklet through the v2 book job (its allocation, rows and QR tokens), and
+  marking it (UNI-255).

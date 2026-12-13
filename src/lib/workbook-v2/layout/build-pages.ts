@@ -34,6 +34,7 @@ export interface PlannedSheet {
   items: readonly BookItem[];
   /** The sheet is the first of a day, so its front page has the time log. */
   startsDay?: boolean;
+  printedFrontPage?: number;
 }
 
 /** A page that cannot be made: its problem in words, and where it is (its sheet, page and the short name of its slot). */
@@ -235,7 +236,7 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
     if (!line) throw new Error("the worked linear equation does not fit");
     return [
       make("slot", place.slot), make("label", line.label.rect, [line.label]), make("question", line.question, line.ink),
-      ...areaRegions(make, line.area, "x"), make("work", line.work),
+      ...areaRegions(make, line.area, line.name), make("work", line.work),
     ];
   }
   if (bookLinePlace(place)) {
@@ -373,12 +374,12 @@ function around(ink: readonly Ink[]): Rect {
   return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
 }
 
-function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: PlannedSheet, side: Side): PageModel | PageFailure {
+function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, printedFrontPage }: PlannedSheet, side: Side): PageModel | PageFailure {
   const { template, instruction, note, method, rowFit, authoredExample } = sheet[side];
   const divisionReview = isDivisionReviewTemplate(template.id);
   const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
   const { frame, places: fullPlaces, example } = template.sides[side];
-  const page = side === "front" ? sheet.firstPage : sheet.firstPage + 1;
+  const page = (printedFrontPage ?? sheet.firstPage) + (side === "front" ? 0 : 1);
   const id = `${sheet.id}/${attempt}/${side}`;
   const at = (name: string) => `${id}/${name}`;
   const fail = (slot: string, problem: string): PageFailure => ({ problem: `Page ${page}: ${problem}.`, sheet: sheet.id, page, slot });
@@ -443,7 +444,8 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: 
   // change to the template that the checks judge it by.
   return ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
-    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }), size: { ...PAPER },
+    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }),
+    ...((printedFrontPage !== undefined || template.leftAnchored) && { leftAnchored: true as const }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),
       region("instruction", "instruction", directionBox, directions.map(line => text(line.rect, line.text, ROLE.instruction, "left"))),

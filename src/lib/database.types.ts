@@ -12558,6 +12558,10 @@ export type Database = {
         Returns: Json
       }
       bank_canonical_json: { Args: { p_value: Json }; Returns: string }
+      bank_canonical_json_walk: {
+        Args: { p_depth: number; p_value: Json }
+        Returns: string
+      }
       bank_freeze_level: { Args: { p_freeze: Json }; Returns: Json }
       bank_json_key_index: { Args: { p_key: string }; Returns: number }
       bank_json_utf16_sort_key: { Args: { p_key: string }; Returns: string }
@@ -12976,7 +12980,7 @@ export type Database = {
         Returns: string
       }
       claim_scan_look_alike_book: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           book_id: string
           lease_until: string
@@ -14221,13 +14225,13 @@ export type Database = {
         Args: { p_card: string; p_generation: number; p_token: string }
         Returns: boolean
       }
-      release_scan_holds: {
-        Args: { p_ids: string[]; p_parent: string }
-        Returns: string[]
-      }
       release_scan_calibration_timeout: {
         Args: { p_id: string; p_parent: string; p_token: string }
         Returns: boolean
+      }
+      release_scan_holds: {
+        Args: { p_ids: string[]; p_parent: string }
+        Returns: string[]
       }
       release_scan_photo: {
         Args: { p_id: string; p_parent: string }

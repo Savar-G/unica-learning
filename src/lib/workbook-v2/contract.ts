@@ -171,7 +171,7 @@ export interface PageModel {
   sheetId: string;
   attempt: number;
   side: Side;
-  /** The running page number in the level. */
+  /** The printed page number, from the level in legacy books or from the cover. */
   page: number;
   levelName: string;
   topicCode: string;
@@ -179,6 +179,7 @@ export interface PageModel {
   instruction: string;
   template: string;
   rowFit?: "balanced";
+  leftAnchored?: true;
   /** The first row’s measured top below a worked example, saved before moving rows. */
   measuredExampleRowTop?: number;
   size: { w: number; h: number };
@@ -393,6 +394,7 @@ export const pairedDivisionTemplate = (id: string): boolean => id === DIVISION_R
 
 export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], label: 6 } as const;
 /** A full-width equation row reserves a separate area for written working. */
+export const WORKED_POLYNOMIALS = "worked-polynomials-1x4";
 export const WORKED_LINEAR_EQUATIONS = "worked-linear-equations-1x4";
 export const WORKED_STORY_PAIRS = "worked-story-pairs-1x2";
 export const SYSTEM_VARIABLE_PAIRS: readonly string[] = ["xy", "ab", "mn", "pq"];
@@ -400,6 +402,15 @@ export const WORKED_SYSTEMS = "worked-systems-1x2";
 export const SYSTEM_REVIEW = "worked-systems-1x3";
 export const SYSTEM_EXAMPLE = "example-worked-systems-1x2";
 export const isSystemTemplate = (id: string): boolean => id === WORKED_SYSTEMS || id === SYSTEM_REVIEW || id === SYSTEM_EXAMPLE;
+export const FACTORING_GUIDE_TEMPLATE = "worked-factoring-guides-1x4";
+export const FACTORING_GUIDE_EXAMPLE = "example-worked-factoring-guides-1x3";
+export const isFactoringGuide = (id: string): boolean => id === FACTORING_GUIDE_TEMPLATE || id === FACTORING_GUIDE_EXAMPLE;
+export const isStoryPairTemplate = (id: string): boolean => id === WORKED_STORY_PAIRS || isFactoringGuide(id);
+export const ALGEBRA_BRACKETS_TEMPLATE = "algebra-brackets-1x4";
+export const POLYNOMIAL_EXAMPLE = "example-worked-polynomials-1x3";
+export const LINEAR_EQUATION_EXAMPLE = "example-worked-linear-equations-1x3";
+export const isWorkedPolynomial = (id: string): boolean => id === WORKED_POLYNOMIALS || id === POLYNOMIAL_EXAMPLE || id === ALGEBRA_BRACKETS_TEMPLATE;
+export const isWorkedLinearEquation = (id: string): boolean => id === WORKED_LINEAR_EQUATIONS || id === LINEAR_EQUATION_EXAMPLE;
 export const FULL_WIDTH_MATH = "full-width-math-6";
 export const WORKING_MATH = "working-math-6";
 export const WORKING_MIXED = "working-mixed-6";

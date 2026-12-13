@@ -147,6 +147,20 @@ describe("the placement read", () => {
   });
 });
 
+// UNI-406: the adapter answers only revision against revision; makeBook then reads the child's v2 books when this is false.
+describe("the results revision read", () => {
+  const row = (revision: number, sheetResults: number, child = "c1") => ({ child_id: child, parent_id: "p1", revision, sheet_results_revision: sheetResults });
+  it.each([
+    ["no revision row", [], true],
+    ["revision 0 with no results revision (-1)", [row(0, -1)], false],
+    ["results behind a newer mark", [row(3, 2)], false],
+    ["results at the marks revision", [row(3, 3)], true],
+    ["another child's row only", [row(3, -1, "c2")], true],
+  ])("with %s is current: %s", async (_, rows, current) => {
+    expect(await nextBookSource(fakeDb({ scan_marking_revisions: rows })).resultsCurrent("c1", "p1")).toBe(current);
+  });
+});
+
 describe("the team notice", () => {
   it("fits any notices into what note_v2_scan_coverage takes: 1 to 50 notices of 1 to 240 bytes", () => {
     fc.assert(fc.property(fc.array(fc.string({ unit: "binary", maxLength: 400 }), { maxLength: 120 }), (notices) => {

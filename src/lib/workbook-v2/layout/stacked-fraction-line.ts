@@ -26,7 +26,7 @@ function notationAtoms(node: Notation): FractionAtom[] | null {
     const terms = node.items.map(notationAtoms);
     return terms.every(term => term !== null) ? terms.flat() : null;
   }
-  if (node.kind === "sign" || node.kind === "num") return [atom(node.kind === "sign" ? node.sign : node.text)];
+  if (node.kind === "sign" || node.kind === "num") return [atom(node.kind === "sign" ? node.sign.replaceAll("−", "-") : node.text)];
   if ((node.kind === "frac" || node.kind === "mixed") && node.num.kind === "num" && node.den.kind === "num") {
     return [{ kind: "fraction", top: node.num.text, bottom: node.den.text, ...(node.kind === "mixed" && { whole: node.whole.text }) }];
   }

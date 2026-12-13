@@ -547,6 +547,17 @@ export function joinTopics<S extends { id: string }>(r: FieldReader, topics: rea
  */
 export interface SnapshotOptions { allowEmptySheets?: boolean; sealedProofSides?: boolean }
 
+/** Validates one raw sheet side against the same rules as `validateSnapshot`, returning any problems. */
+export function validateSnapshotSide(
+  raw: unknown,
+  side: Side,
+  { shapes = SHAPES, templates = TEMPLATES, stories = null }: { shapes?: ShapeLibrary; templates?: TemplateLibrary; stories?: StoryBank | null } = {},
+): string[] {
+  const r = new FieldReader();
+  readSide(r, "The sheet", side, raw, { shapes, templates: frozenLibrary(templates), stories, sealedProofSides: false });
+  return r.problems;
+}
+
 export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { allowEmptySheets = false, sealedProofSides = false }: SnapshotOptions = {}): SnapshotResult {
   if (!isRecord(given)) return { ok: false, problems: ["The snapshot must be an object."] };
   const place = "The snapshot";

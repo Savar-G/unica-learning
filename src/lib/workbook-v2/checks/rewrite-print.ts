@@ -4,6 +4,7 @@ import {
   rewriteNumeratorFits, rewriteTermCount, rewriteTerms, type RewriteStyle,
 } from "../layout/fraction-rewrite-place";
 import { WORKSHEET_EQUALS_BOX_GAP, worksheetMathWidth } from "../layout/worksheet-math-ink";
+import { REFERENCE_LABEL_GAP, referenceMathTextLeft } from "../layout/reference-label-gap";
 import { PRINTED_ROLES, tokenRole } from "../type-roles";
 import { bottom, near, right } from "./rects";
 
@@ -51,7 +52,7 @@ function slashRow(ink: readonly Ink[], answer: Rect): string | null {
 
 export function rewritePrintProblems(
   style: RewriteStyle, item: BookItem, label: Region, question: Region, own: readonly Region[],
-  maxNumeratorDigits = DEFAULT_REWRITE_NUMERATOR_DIGITS,
+  maxNumeratorDigits = DEFAULT_REWRITE_NUMERATOR_DIGITS, leftAnchored = false,
 ): string[] {
   const terms = rewriteTerms(item.face);
   const box = rewriteBox(style);
@@ -84,8 +85,13 @@ export function rewritePrintProblems(
   }
   const name = label.ink[0];
   const firstAxis = style === "slash" ? middle(answers[0]) : bottom(answers[0]);
+  const { stackedRewrite: desired, tolerance } = REFERENCE_LABEL_GAP;
+  const textLeft = Math.min(...question.ink.slice(0, 3).filter(isText).map(referenceMathTextLeft));
+  const anchorMatches = name?.kind === "text" && (leftAnchored
+    ? Math.abs(textLeft - name.rect.x - worksheetMathWidth(name.text) - desired) <= tolerance
+    : near(right(name.rect) + REWRITE_GAP, question.rect.x));
   if (label.ink.length !== 1 || name?.kind !== "text" || name.role !== PRINTED_ROLES.tokens || name.align !== "left" ||
-      !sameRect(name.rect, label.rect) || !near(right(name.rect) + REWRITE_GAP, question.rect.x) || !near(middle(name.rect), firstAxis)) {
+      !sameRect(name.rect, label.rect) || !anchorMatches || !near(middle(name.rect), firstAxis)) {
     return ["needs its question label immediately before the first rewrite line"];
   }
   return [];

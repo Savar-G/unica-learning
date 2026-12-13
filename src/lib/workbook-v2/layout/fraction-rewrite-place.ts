@@ -4,6 +4,7 @@ import { frame } from "./page-frame";
 import { roleTextWidth } from "./text-width";
 import type { AnswerArea, PageTemplate, PlaceFrame } from "./template-types";
 import { WORKSHEET_EQUALS_BOX_GAP, worksheetMathWidth } from "./worksheet-math-ink";
+import { REFERENCE_LABEL_GAP } from "./reference-label-gap";
 
 export const STACKED_REWRITE_TEMPLATE = "book-rewrite-pairs-1x8";
 export const TRIPLE_REWRITE_TEMPLATE = "book-rewrite-triples-1x6";
@@ -36,7 +37,7 @@ const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h
 const right = (r: Rect) => r.x + r.w;
 const bottom = (r: Rect) => r.y + r.h;
 
-export interface RewritePlace extends PlaceFrame { rewrite: RewriteStyle; pairedOnLine?: true; maxNumeratorDigits?: 3 | 4 }
+export interface RewritePlace extends PlaceFrame { rewrite: RewriteStyle; pairedOnLine?: true; maxNumeratorDigits?: 3 | 4; leftAnchored?: true }
 interface Term { numerator: string; denominator: string; blank: string; target: string }
 
 export function rewriteNumeratorFits(value: string, maxDigits = DEFAULT_REWRITE_NUMERATOR_DIGITS): boolean {
@@ -60,6 +61,8 @@ export function rewriteTerms(face: Face): Term[] | null {
 
 export const rewriteTermCount = (style: RewriteStyle) => style === "triple" ? 3 : style === "pair" ? 2 : 1;
 const labelWidth = (number: number) => roleTextWidth(`(${number})`, PRINTED_ROLES.tokens);
+const stackedWidth = ({ numerator, denominator }: Term) =>
+  Math.max(roleTextWidth(numerator, tokenRole(numerator)), roleTextWidth(denominator, tokenRole(denominator))) + 4;
 const textHeightAt = (axis: number) => axis - TEXT_HEIGHT / 2;
 type DrawnText = Extract<Ink, { kind: "text" }>;
 
@@ -87,7 +90,7 @@ function drawTerm(term: Term, style: RewriteStyle, x: number, y: number, compact
   const lineTop = axis - height / 2;
   const slashPrompt = `${term.numerator}/${term.denominator}`;
   const sourceWidth = style === "triple" ? roleTextWidth("99", tokenRole("99")) + 4
-    : stacked ? Math.max(roleTextWidth(term.numerator, tokenRole(term.numerator)), roleTextWidth(term.denominator, tokenRole(term.denominator))) + 4
+    : stacked ? stackedWidth(term)
       : roleTextWidth(slashPrompt, tokenRole(slashPrompt));
   const equals = print("=", x + sourceWidth + REWRITE_EQUALS_OFFSET, lineTop, worksheetMathWidth("="));
   const answer = rect(right(equals.rect) + WORKSHEET_EQUALS_BOX_GAP, boxTop, box.w, box.h);
@@ -111,7 +114,10 @@ export function placeRewrite(place: RewritePlace, face: Face, key: Answer, numbe
   if (!terms || terms.length !== rewriteTermCount(style) || key.parts.length !== terms.length ||
       !key.parts.every((part, i) => part.name === terms[i].blank && part.kind === "whole-number" && rewriteNumeratorFits(part.value, maxNumeratorDigits))) return null;
   const width = labelWidth(number);
-  const x = slot.x + width + REWRITE_GAP;
+  const first = terms[0];
+  const inset = (stackedWidth(first) - Math.max(worksheetMathWidth(first.numerator), worksheetMathWidth(first.denominator))) / 2;
+  const x = slot.x + (place.leftAnchored
+    ? worksheetMathWidth(`(${number})`) + REFERENCE_LABEL_GAP.stackedRewrite - inset : width + REWRITE_GAP);
   const draws = terms.map((term, i) => drawTerm(
     term, style, x + (place.pairedOnLine ? i * (CONTENT_WIDTH / rewriteTermCount(style)) : 0),
     slot.y + (place.pairedOnLine ? 0 : i * SUBROW), place.pairedOnLine === true, place.pairedOnLine === true && maxNumeratorDigits !== undefined,
