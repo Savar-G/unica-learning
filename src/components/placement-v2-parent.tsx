@@ -97,6 +97,8 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   const nameReady = !verified?.needsName || parentName.trim().length >= 2;
   /** The number in its saved form, or null while the field is empty or not a Canadian or US number. */
   const phoneNumber = normalizePhone(typedPhone);
+  // The automatic continue after the account check runs after an await: it reads the number typed most recently, not the one when the check began.
+  const latestPhone = useRef(phoneNumber);
   // Once the account is verified the card stays for what is still missing, so the number field takes the focus as it switches to this ref.
   const focusPhone = useCallback((node: HTMLInputElement | null) => { phoneInput.current = node; node?.focus({ preventScroll: true }); }, []);
   if (!attempt || name === undefined) return <EndScreen name={kept} />;
@@ -161,11 +163,12 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   };
 
   const continueWithAccount = (confirmed: VerifiedAccount) => {
-    if (!childName || !phoneNumber || (confirmed.needsName && parentName.trim().length < 2)) return;
+    const phone = latestPhone.current;
+    if (!childName || !phone || (confirmed.needsName && parentName.trim().length < 2)) return;
     if (claimFields) {
       const options = confirmed.needsName ? { parentName: parentName.trim() } : {};
       // Keep the refreshed name and phone, so a child choice or a retry after this claim sends the corrected values.
-      const refreshed = { ...claimFields, firstName: childName, phone: phoneNumber };
+      const refreshed = { ...claimFields, firstName: childName, phone };
       setClaimFields(refreshed);
       setStep(CLAIM_STEP);
       void claim(refreshed, confirmed.account, options);
@@ -203,7 +206,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
       setSaving(false);
     }
     // A parent who just verified a code has not given a number yet, so the card stays until they do.
-    if (checked && !checked.needsName && phoneNumber) continueWithAccount(checked);
+    if (checked && !checked.needsName && latestPhone.current) continueWithAccount(checked);
   };
 
   if (step === CLAIM_STEP && claimFields) {
@@ -272,7 +275,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
                 <label className="pv2-label" htmlFor={`${id}-phone`}>Phone number</label>
                 <input id={`${id}-phone`} className="pv2-input" ref={verified ? focusPhone : phoneInput} type="tel" inputMode="tel" autoComplete="tel" required
                   value={typedPhone} aria-invalid={phoneError ? true : undefined} aria-describedby={`${id}-phone-hint${phoneError ? ` ${id}-phone-error` : ""}`}
-                  onChange={(e) => { setTypedPhone(e.target.value); setPhoneError(null); }} />
+                  onChange={(e) => { setTypedPhone(e.target.value); latestPhone.current = normalizePhone(e.target.value); setPhoneError(null); }} />
                 {phoneError && <p id={`${id}-phone-error`} className="pv2-error" role="alert">{phoneError}</p>}
                 <p id={`${id}-phone-hint`} className="pv2-account-note">For updates about {childName ? possessive(childName) : "your child's"} workbooks.</p>
               </div>

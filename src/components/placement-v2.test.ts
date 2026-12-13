@@ -1871,6 +1871,20 @@ describe("the parent after the test (UNI-345)", () => {
     expect(claimCalls().at(-1)?.body).toMatchObject({ phone: "+16045550199" });
   });
 
+  it("sends a phone number edited while the account check runs, not the one shown when it began", async () => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ error: "session_changed", message: "Sign in again to save this report." }, 409));
+    await goalAnswers();
+    let found!: (row: unknown) => void;
+    familyRow.mockImplementationOnce(() => new Promise((resolve) => { found = resolve; }));
+    await signIn();
+    // The lookup is still running: the parent corrects the kept number before it answers.
+    await typePhone("+16045550177");
+    await act(async () => found({ data: { id: ID, name: "Morgan" }, error: null }));
+    expect(claimCalls().at(-1)?.body).toMatchObject({ phone: "+16045550177" });
+  });
+
   it("asks for email verification if sign-out races the parent lookup", async () => {
     await finishTest();
     familyRow.mockResolvedValueOnce({ data: null, error: { code: "not_authorized" } });
