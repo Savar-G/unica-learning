@@ -14,7 +14,7 @@ import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from
 import { checkGuidedFinalColumn, guidedFractionPrint } from "./guided-fraction-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { checkFactWidth, pageCoverageProblems } from "./page-coverage";
-import { bottom, EPSILON, inside, near, outlineLines, overlaps, regionLocation, regionName, right } from "./rects";
+import { bottom, EPSILON, inside, near, outlineLines, overlaps, regionLocation, regionName, right, sameRect } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
 import { bookGuidedPrint } from "./book-guided-print";
 import { bookGuidedFinalBlank } from "../layout/book-guided-fraction";
@@ -448,7 +448,6 @@ function checkIds(page: PageModel, items: ReadonlyMap<string | null, BookItem>, 
   }
 }
 
-const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
 
 /**
  * The box of a worked example. A page of an example sheet (its template id says so) has exactly one, and any other page
