@@ -64,7 +64,7 @@ export function ReturningParentMobile({ child }: { child: string }) {
           const problem = mobileError(value);
           setError(problem);
           if (problem) {
-            event.currentTarget.querySelector('input[type="tel"]')?.focus();
+            event.currentTarget.querySelector<HTMLInputElement>('input[type="tel"]')?.focus();
             return;
           }
           setSaving(true);
@@ -104,7 +104,7 @@ export function ParentMobileSettings({ initial }: { initial: string | null }) {
           const problem = mobileError(value);
           setError(problem);
           if (problem) {
-            event.currentTarget.querySelector('input[type="tel"]')?.focus();
+            event.currentTarget.querySelector<HTMLInputElement>('input[type="tel"]')?.focus();
             return;
           }
           setSaving(true);
