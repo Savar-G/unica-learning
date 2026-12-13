@@ -965,7 +965,7 @@ describe("the place of the time log", () => {
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
     // Opt-in templates have their own frames, including the full-width worksheet.
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 7 + 3 + 4 + 1 + 1 + 3 + 3 + 2 + 4 + 1 + 1); // Linear working and labelled systems.
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 7 + 3 + 4 + 1 + 1 + 3 + 3 + 2 + 4 + 1 + 1 + 2); // Linear working and guided systems.
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;

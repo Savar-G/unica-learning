@@ -5,9 +5,11 @@ import { smallSpace } from "./small-space";
 
 const VARIABLES = ["x", "y", "z", "w"];
 const WHOLE = /^-?(?:0|[1-9]\d{0,3})$/;
+const ELIMINATE_Z_START = "(2 - 1): (";
 
-interface Question { equations: string[] }
-interface Limits { systems: string[][] }
+type Guide = "subtract-y" | "subtract-y-check" | "eliminate-z";
+interface Question { equations: string[]; guide?: Guide }
+interface Limits { systems: string[][]; guide?: Guide }
 
 const signed = (value: Fraction) => (value.top < 0 ? "-" : "") +
   simplestText({ ...value, top: Math.abs(value.top) });
@@ -36,6 +38,24 @@ function equationsOf(equations: readonly string[]): number[][] | null {
     matrix.push([...active.map(name => coefficients.get(name) ?? 0), Number(parts[1])]);
   }
   return matrix;
+}
+
+function guideLines(equations: readonly string[], guide: Guide): string[][] | null {
+  const [first] = equations;
+  const rows = equationsOf(equations);
+  if (guide === "eliminate-z") {
+    if (!rows || rows.length !== 3 || !rows[0][2] ||
+        !rows.slice(1).every(row => row[2] === rows[0][2] && row[0] !== rows[0][0] && row[1] !== rows[0][1])) return null;
+    return [
+      [ELIMINATE_Z_START, ")x + (", ")y = ", ""],
+      ["(3 - 1): (", ")x + (", ")y = ", ""],
+    ];
+  }
+  const match = /^(-?(?:[1-9]\d?)?)x([+-](?:[1-9]\d?)?y=-?\d+)$/.exec(first);
+  if (!rows || rows.length !== 2 || !match || rows[1][0] === 0 || rows[0][1] !== rows[1][1]) return null;
+  const subtraction = ["Subtract: ", "x = ", ""];
+  if (guide === "subtract-y") return [subtraction];
+  return [subtraction, [`Substitute: ${match[1]}(`, `)${match[2]}`], ["Check: ", " = ", " and ", " = ", ""]];
 }
 
 function rowText(row: readonly Fraction[]): string {
@@ -93,22 +113,47 @@ function determinant(rows: readonly number[][]): number {
 
 /** Recover the coefficients from the printed lines and compute the keys by column replacement. */
 function readPrinted(rows: readonly string[]) {
-  const equations = rows.filter(row => !row.includes("□")).map(row => row.replace(/[−–]/g, "-"));
+  const lines = rows.filter(row => !row.includes("□"));
+  const guideAt = lines.findIndex(line => line.startsWith("Subtract: ") || line.startsWith(ELIMINATE_Z_START));
+  const equations = (guideAt === -1 ? lines : lines.slice(0, guideAt)).map(row => row.replace(/[−–]/g, "-"));
+  const guide: Guide | undefined = guideAt === -1 ? undefined :
+    lines[guideAt].startsWith(ELIMINATE_Z_START) ? "eliminate-z" :
+      lines.length === guideAt + 3 ? "subtract-y-check" : "subtract-y";
+  if (guide) {
+    const expected = guideLines(equations, guide);
+    if (!expected || expected.map(line => line.join("")).join("\n") !== lines.slice(guideAt).join("\n").replace(/[−–]/g, "-")) return null;
+  }
   const expectedLabels = VARIABLES.slice(0, equations.length).map(name => `${name}=□`).join("");
-  if (rows.slice(equations.length).join("") !== expectedLabels) return null;
+  if (rows.slice(lines.length).join("") !== expectedLabels) return null;
   const matrix = equationsOf(equations);
   if (!matrix) return null;
   const divisor = determinant(matrix.map(row => row.slice(0, -1)));
   if (!divisor) return null;
   const values = matrix.map((_, column) => fraction(determinant(matrix.map(row =>
     row.slice(0, -1).map((value, i) => i === column ? row[row.length - 1] : value))), divisor));
-  return { question: { equations }, answer: key(values) };
+  return { question: { equations, ...(guide && { guide }) }, answer: key(values) };
 }
 
-function required({ equations }: Question) {
+function required({ equations, guide }: Question) {
   const rows = equationsOf(equations);
   const work = rows && eliminate(rows);
-  if (!work) throw new Error("The equations need one solution for every variable");
+  if (!rows || !work) throw new Error("The equations need one solution for every variable");
+  if (guide === "eliminate-z") {
+    const steps = rows.slice(1).map((row, i) => {
+      const reduced = row.map((value, column) => fraction(value - rows[0][column], 1));
+      return `Eliminate z (${i + 2} - 1): ${rowText(reduced)}`;
+    });
+    const [x, y, z] = work.answer.parts;
+    return { ...work, steps: [...steps, `Solve: x = ${x.value}, y = ${y.value}. Substitute: z = ${z.value}.`] };
+  }
+  if (guide) {
+    const [first, second] = rows;
+    const [x, y] = work.answer.parts;
+    const difference = first.map((value, i) => fraction(value - second[i], 1));
+    const steps = [`Subtract: ${rowText(difference)}, so x = ${x.value}`, `Substitute x = ${x.value} into the first equation to get y = ${y.value}`];
+    if (guide === "subtract-y-check") steps.push("Check x and y in both equations.");
+    return { ...work, steps };
+  }
   return work;
 }
 
@@ -120,8 +165,12 @@ export const linearSystem: Shape<Limits, Question> = {
   answerKind: "fraction",
   readLimits(raw) {
     if (!isRecord(raw)) return { ok: false, problem: "systems must be supplied in an object" };
-    const extra = Object.keys(raw).find(name => name !== "systems");
+    const extra = Object.keys(raw).find(name => name !== "systems" && name !== "guide");
     if (extra !== undefined) return { ok: false, problem: `unknown limit "${extra}"` };
+    const guide = raw.guide;
+    if (guide !== undefined && guide !== "subtract-y" && guide !== "subtract-y-check" && guide !== "eliminate-z") {
+      return { ok: false, problem: "guide must be subtract-y, subtract-y-check or eliminate-z" };
+    }
     if (!Array.isArray(raw.systems) || raw.systems.length < 1 || raw.systems.length > 100) {
       return { ok: false, problem: "systems must list 1 to 100 groups of equations" };
     }
@@ -136,13 +185,14 @@ export const linearSystem: Shape<Limits, Question> = {
       if (!rows || seen.has(id) || !withinArithmetic(rows)) {
         return { ok: false, problem: "systems must contain distinct groups of two to four linear equations with exactly one solution" };
       }
+      if (guide && !guideLines(entry, guide)) return { ok: false, problem: "the guide needs equations with matching terms in the variable being removed" };
       seen.add(id);
       systems.push([...entry]);
     }
-    return { ok: true, limits: { systems } };
+    return { ok: true, limits: { systems, ...(guide && { guide }) } };
   },
   ...smallSpace<Limits, Question>({
-    list: ({ systems }) => systems.map(equations => ({ equations })),
+    list: ({ systems, guide }) => systems.map(equations => ({ equations, ...(guide && { guide }) })),
     item: question => ({ question, answer: answer(question) }),
     difficulty: ({ equations }) => equations.length * 1000 + equations.join("").length,
     // Every admitted integer-coefficient line fits the full prompt width. Size the answer by its longest key.
@@ -151,8 +201,9 @@ export const linearSystem: Shape<Limits, Question> = {
   }),
   identity: ({ equations }) => [...equations].sort().join(";"),
   answer,
-  face({ equations }): FieldsFace {
-    return { kind: "fields", prompt: equations.join(";"), rows: VARIABLES.slice(0, equations.length).map(name => ({ label: `${name}=`, blank: name })) };
+  face({ equations, guide }): FieldsFace {
+    const systemGuide = guide && guideLines(equations, guide);
+    return { kind: "fields", prompt: equations.join(";"), rows: VARIABLES.slice(0, equations.length).map(name => ({ label: `${name}=`, blank: name })), ...(systemGuide && { systemGuide }) };
   },
   solveAgain: readPrinted,
   steps(question) {
