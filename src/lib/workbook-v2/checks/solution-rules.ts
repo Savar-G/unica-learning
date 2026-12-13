@@ -62,7 +62,7 @@ export function solutionMethodFor(face: Face, shape: string): string | undefined
       ? "Use a common bottom number. " + operation + " the top numbers."
       : operation + " the top numbers. Keep the bottom number.";
   }
-  if (equation.includes("÷")) return "Change division to multiplication and use the reciprocal of the divisor.";
+  if (equation.includes("÷")) return "Multiply by the reciprocal of the divisor.";
   if (equation.includes("×")) return "Multiply the top numbers. Then multiply the bottom numbers.";
   return undefined;
 }
