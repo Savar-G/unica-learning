@@ -37,7 +37,13 @@ export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
 /** `method` is the caption of the worked example of a side whose template has one: it says the method in one line. */
 export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
-export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; note?: SnapshotNote; method?: string }
+/**
+ * `proofOnly` marks a side whose questions are the exact pins of a reviewed proof, written by the native publisher: its
+ * rows are the source of the pins and are not fitted to the template, and a book stops when such a side has no pins
+ * (build/build-book.ts). `presentationRecipeId` is the SHA-256 of the sealed recipe of that proof's page; only a proof-only
+ * side may name one, and the snapshot hash covers it as written.
+ */
+export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
 /**
  * `buildsOn` names up to two topics earlier in the ladder that the topic builds on, by their codes ("3-4", "2-18"). The
  * bank freeze checks where they point (src/lib/workbook-v2-bank/ladder.ts); this file reads only their form. `test`
@@ -204,13 +210,18 @@ function readExampleSource(r: FieldReader, place: string, raw: unknown): Example
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
   const { templates, stories } = libraries;
   const place = `${sheet}, ${side} side`;
-  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample"]);
+  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "rowFit", "proofOnly", "presentationRecipeId", "note", "method", "exampleSource", "authoredExample"]);
   if (!fields) return null;
   const exampleSource = Object.hasOwn(fields, "exampleSource") ? readExampleSource(r, place, fields.exampleSource) : undefined;
   const note = Object.hasOwn(fields, "note") ? readNote(r, `${place}, note`, fields.note) : undefined;
   const method = Object.hasOwn(fields, "method") ? r.text(place, fields, "method", MAX_METHOD_CHARACTERS) : undefined;
   const rowOrder = fields.rowOrder === "authored" ? "authored" : undefined;
   if (Object.hasOwn(fields, "rowOrder") && !rowOrder) r.problem(place, 'rowOrder must be "authored"');
+  const proofOnly = fields.proofOnly === true ? true : undefined;
+  if (Object.hasOwn(fields, "proofOnly") && !proofOnly) r.problem(place, "proofOnly must be true");
+  if (Object.hasOwn(fields, "presentationRecipeId") && (!proofOnly || !isRecipeId(fields.presentationRecipeId))) {
+    r.problem(place, "a presentation recipe ID must be a SHA-256 in lower-case hex on a proof-only side");
+  }
   const rowFit = fields.rowFit === "balanced" ? "balanced" : undefined;
   if (Object.hasOwn(fields, "rowFit") && !rowFit) r.problem(place, 'rowFit must be "balanced"');
   if (rowFit && note) r.problem(place, "balanced rows cannot move the panel of a note");
@@ -233,16 +244,20 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   }
   const rows = r.list(place, fields, "rows").map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
   if (!rowOrder) checkRowsRise(r, place, rows, stories);
-  if (template) checkFit(r, place, side, template, rows, stories);
+  // A proof-only side prints its exact pins, not its rows: the pins are checked against these rows and on the page.
+  if (template && !proofOnly) checkFit(r, place, side, template, rows, stories);
   if (method && template && !template.sides[side].example) r.problem(place, `the method is the caption of a worked example, and the ${side} of the template "${template.id}" has none`);
   if (method && roleTextWidth(method, PRINTED_ROLES.exampleCaption) > METHOD_ROOM) r.problem(place, "the method does not fit on one line of the example box");
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);
   // A worked pair takes the room under the words, so they keep to one line of the panel of this template.
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
-    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(note && { note }), ...(method && { method }) }
+    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
     : null;
 }
+
+/** A sealed presentation recipe is named by its SHA-256, as 64 lower-case hex digits. */
+const isRecipeId = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 
 /** The longest method, and the room of its one line: the example box less its border and the room of the caption at each side. */
 export const MAX_METHOD_CHARACTERS = 90;

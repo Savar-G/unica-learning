@@ -271,6 +271,7 @@ describe("a good input", () => {
 describe("a build stops, draws nothing and says why", () => {
   it.each<[string, (i: Input) => unknown, string]>([
     ["a bad snapshot", (i) => put(i.snapshot.sheets[0].front, "rows", []), 'Sheet "column-multiplication-1", front side: rows must have at least 1 entry.'],
+    ["a proof-only side with no exact pins", (i) => put(i.snapshot.sheets[0].back, "proofOnly", true), 'Sheet "column-multiplication-1", back: the proof-only side needs its exact pins.'],
     ["no child", (i) => put(i.book, "childId", ""), "The book: childId must use only letters, digits and dashes."],
     ["a child of the wrong type", (i) => put(i.book, "childId", 7), "The book: childId must use only letters, digits and dashes."],
     ["no book id", (i) => put(i.book, "bookId", " "), "The book: bookId must use only letters, digits and dashes."],

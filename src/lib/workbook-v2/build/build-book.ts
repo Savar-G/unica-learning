@@ -171,6 +171,9 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const sheets: PlannedSheet[] = [];
   for (const s of book.sheets) {
     const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
+    for (const side of ["front", "back"] as const) {
+      if (sheet[side].proofOnly && !s.pins?.[side]) return stop([`Sheet "${sheet.id}", ${side}: the proof-only side needs its exact pins.`]);
+    }
     const own = exposure?.forSheet(s.sheet.id, s.attempt) ?? null;
     const planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
     const items: BookItem[] = [];

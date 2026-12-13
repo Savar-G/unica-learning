@@ -1,5 +1,5 @@
 import { PDFDocument } from "pdf-lib";
-import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkbookCoverRow } from "@/lib/admin-workbook-cover";
 import type { CoverModel } from "@/lib/workbook-v2/render/cover";
 
@@ -46,6 +46,7 @@ vi.mock("@/lib/workbook-v2/render/cover", async (original) => ({
 import { sha256 } from "@/lib/workbook-v2/hash";
 import { allocationOf } from "@/lib/workbook-v2-publish/input";
 import { PARENT, fullRequest } from "@/lib/workbook-v2-publish/publish.fixtures";
+import { nativeSavedInput, withFirstFront } from "@/lib/workbook-v2/testing/native-saved-input";
 import { GET } from "./route";
 
 const BOOK = "77777777-7777-4777-8777-777777777777";
@@ -145,4 +146,71 @@ it("answers 409 when the saved input is not the book's, or a text does not fit",
 it("answers 503 when the cover cannot be drawn", async () => {
   h.fail = true;
   expect((await get()).status).toBe(503);
+});
+
+describe("a Level 5 book the native publisher saved, with proof-only sides and sealed recipe IDs", () => {
+  const NATIVE = "55555555-5555-4555-8555-555555555555";
+  const native = nativeSavedInput();
+  const nativePath = `${PARENT}/${NATIVE}/input.json`;
+  const nativePdf = `${PARENT}/${NATIVE}/book.pdf`;
+  const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+  const nativeRow = (): WorkbookCoverRow => ({
+    id: NATIVE, generator: "v2", number: 1, childName: "Ava", levels: [5], levelName: "5", pdfPath: nativePdf, pdfSha256: sha256(interior),
+    inputPath: nativePath, inputHash: native.inputHash, snapshotId: native.snapshotId, snapshotHash: native.snapshotHash, pagesPerDay: native.pagesPerDay,
+  });
+  const useNative = (saved: unknown = native.saved, change: Partial<WorkbookCoverRow> = {}) => {
+    h.row = { ...nativeRow(), ...change };
+    h.files = new Map([[nativePath, encode(saved)], [nativePdf, interior]]);
+  };
+  const reason = async (res: Response) => { expect(res.status).toBe(409); return ((await res.json()) as { reason: string }).reason; };
+
+  it("gives its 4 cover pages with Fractions under the book number, and its days from the saved day plan", async () => {
+    useNative();
+    const res = await get({ id: NATIVE });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toBe('inline; filename="unica-ava-workbook-1-cover.pdf"');
+    expect(await widths(res)).toEqual([100, 101, 102, 103]);
+    expect(h.models).toHaveLength(1);
+    expect(h.models[0].front).toMatchObject({ headline: { lead: "Level ", mark: "5" }, book: "Book 1", topic: "Fractions" });
+    expect(h.models[0].plan.rows.map(({ day, pages }) => ({ day, pages }))).toEqual([{ day: "Day 1", pages: "121–124" }, { day: "Day 2", pages: "125–130" }]);
+  });
+
+  it("gives the whole book with its cover in reading order with ?print=1", async () => {
+    useNative();
+    const res = await get({ id: NATIVE, print: true });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toBe('attachment; filename="unica-ava-workbook-1-print.pdf"');
+    expect(await widths(res)).toEqual([100, 101, 200, 201, 202, 203, 204, 205, 206, 207, 102, 103]);
+  });
+
+  it("refuses a book row whose input hash or snapshot hash is not the saved input's", async () => {
+    for (const print of [false, true]) {
+      useNative(native.saved, { inputHash: "0".repeat(64) });
+      expect(await reason(await get({ id: NATIVE, print }))).toMatch(/not the input the book was made from/);
+      useNative(native.saved, { snapshotHash: "0".repeat(64) });
+      expect(await reason(await get({ id: NATIVE, print }))).toMatch(/names another snapshot/);
+    }
+    expect(h.models).toEqual([]);
+  });
+
+  it("refuses a saved input with a recipe ID off a proof-only side, a malformed recipe ID, proofOnly false or no exact pins", async () => {
+    const unpinned = structuredClone(native.saved);
+    delete unpinned.book.sheets[0].pins;
+    const cases: [unknown, RegExp][] = [
+      [withFirstFront(native.saved, ({ proofOnly: _p, ...front }) => front), /presentation recipe ID/],
+      [withFirstFront(native.saved, (front) => ({ ...front, presentationRecipeId: "not-a-sha-256" })), /presentation recipe ID/],
+      [withFirstFront(native.saved, (front) => ({ ...front, proofOnly: false })), /proofOnly must be true/],
+      [unpinned, /needs the approved pins/],
+    ];
+    for (const [saved, why] of cases) {
+      useNative(saved);
+      expect(await reason(await get({ id: NATIVE, print: true }))).toMatch(why);
+    }
+    expect(h.models).toEqual([]);
+  });
+
+  it("refuses a native book whose row names another level than its saved input", async () => {
+    useNative(native.saved, { levels: [3], levelName: "3" });
+    expect(await reason(await get({ id: NATIVE }))).toMatch(/another level than the book row/);
+  });
 });

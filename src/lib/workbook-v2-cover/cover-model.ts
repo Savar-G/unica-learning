@@ -39,8 +39,9 @@ export interface CoverInput {
 /**
  * The words under the level on the front cover, by snapshot level name, until a level holds its own title. Level 3 is the
  * title of the approved front cover (FigJam "UNI-178 · 10 Final cover"); its 20 topics are multiplication and division.
+ * Level 5 prints "Fractions" under the book number, not the level again (founder decision, 2026-12-12).
  */
-export const LEVEL_TITLES: Readonly<Record<string, string>> = { "3": "Multiplication and division" };
+export const LEVEL_TITLES: Readonly<Record<string, string>> = { "3": "Multiplication and division", "5": "Fractions" };
 
 /** The steps of "How each day works" and the note of the plan page (FigJam "Plan-final"). */
 const STEPS = [
