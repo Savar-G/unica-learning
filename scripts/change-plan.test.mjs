@@ -33,6 +33,11 @@ test("voice consumers, skill changes and prose each select their own checks", as
   assert.ok(planFor(["src/lib/assessment-v2/engine.ts"]).hosted.runAssessmentBars);
 });
 
+test("the plan names the same focused coverage check as the PR workflow", () => {
+  assert.ok(planFor(["src/lib/assessment-v2-attempt/marking.ts"]).checks.includes("npm run check:coverage"));
+  assert.ok(!planFor(["src/lib/assessment-v2-attempt/marking.test.ts"]).checks.includes("npm run check:coverage"));
+});
+
 test("a fresh repository without the base branch gets an actionable error", async t => {
   const { mkdtempSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");

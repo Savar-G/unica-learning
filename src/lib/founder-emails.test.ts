@@ -49,6 +49,12 @@ describe("the founders' emails", () => {
   it("uses an unnamed greeting when a parent name is blank", () => {
     expect(welcomeEmail({ parentName: "  ", childName: "Asha", url: "https://x.test" }).text).toMatch(/^Hi,\n/);
   });
+  it("spaces the button like a paragraph, with nothing and no extra gap before the sign-off (Rule 7b)", () => {
+    const note = waitlistEmail({ parentName: "Priya", childName: "Asha", curriculum: "BC", reportUrl: "https://example.invalid/r" });
+    // The button's 18px margin is the whole gap: the body cell has no bottom padding and the sign-off row no top padding.
+    expect(note.html).toMatch(/<p style="margin:18px 0;line-height:0"><a href="https:\/\/example\.invalid\/r"[^>]*>See Asha&#39;s report<\/a><\/p>\n<\/td><\/tr>\n<tr><td style="padding:0 24px 32px;[^"]*">\nThank you,/);
+    expect(note.html).not.toContain("padding:0 24px 4px");
+  });
   it("escapes names in the HTML", () => {
     expect(welcomeEmail({ parentName: "<b>A</b>", childName: "Jo & <i>", url: "https://x.test/?a=1&b=2" }).html).not.toMatch(/<b>A<\/b>|<i>/);
   });

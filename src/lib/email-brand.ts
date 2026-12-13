@@ -9,6 +9,23 @@ const INK = "#0c0c0e";
 const SECONDARY = "#44444c";
 const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
+const BUTTON = "#2b2622";
+/**
+ * The space above and below the button or the code. A paragraph's 1.6 line height leaves about 4px of space above and
+ * below its text, and the button and the code have none, so 18px around them reads as the 14px between paragraphs.
+ */
+const ACTION_GAP = 18;
+
+/** The approved format's one button. Spaced like a paragraph, so the gap after it to "Thank you," matches the rest. */
+export function emailButtonHtml(label: string, url: string): string {
+  // line-height:0 keeps the line box to the button's own height, so no strut space sits under it.
+  return `<p style="margin:${ACTION_GAP}px 0;line-height:0"><a href="${esc(url)}" style="display:inline-block;background:${BUTTON};color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600;font-size:16px;line-height:1.2">${esc(label)}</a></p>`;
+}
+
+/** A sign-in or confirmation code, in place of the button, with the same spacing. */
+export function emailCodeHtml(code: string): string {
+  return `<p style="margin:${ACTION_GAP}px 0;font-size:28px;line-height:1.2;letter-spacing:4px;font-weight:600">${esc(code)}</p>`;
+}
 
 export interface EmailFooter {
   why: string;
@@ -43,7 +60,10 @@ export function emailHeaderHtml(inset = 24): string {
 
 export function emailEndHtml(f: EmailFooter, inset = 24): string {
   const p = (s: string) => `<p style="margin:0 0 16px">${s}</p>`;
-  return `<tr><td style="padding:24px ${inset}px 32px;font-size:16px;line-height:1.6;color:${INK}">
+  // The approved format (the "Cedric and Savar" sign-off) ends its body with emailButtonHtml or emailCodeHtml, whose
+  // bottom margin is the whole gap to "Thank you,", the same rhythm as between paragraphs. Older layouts keep 24px.
+  const top = f.signer === "results-founders" ? "0" : "24px";
+  return `<tr><td style="padding:${top} ${inset}px 32px;font-size:16px;line-height:1.6;color:${INK}">
 Thank you,<br>${f.signer === "results-founders"
     ? `<strong style="font-weight:600">Cedric and Savar</strong><br><span style="color:${SECONDARY}">Co-founders, ${esc(BUSINESS_NAME)}</span>`
     : f.signer === "founders"

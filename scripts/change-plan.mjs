@@ -1,3 +1,4 @@
+import { testsFor } from "./changed-coverage.mjs";
 import { localBudgetDir, runCheckProcess, withLocalBudget } from "./local-budget.mjs";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -22,6 +23,7 @@ export function planFor(files) {
   const scope = classifyScope(input);
   const consumers = DYNAMIC_READ_RULES.filter(rule => files.some(rule.match)).flatMap(rule => rule.tests);
   const checks = scope.mode === "skip" ? ["node scripts/guide-links.mjs"] : ["npm run check:fast", "npm run test:changed"];
+  if (files.some(file => testsFor(file).length)) checks.push("npm run check:coverage");
   return { scope, hosted: hostedScope(input), checks, extraTests: [...new Set(consumers)].sort() };
 }
 

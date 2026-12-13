@@ -11,6 +11,8 @@ import { repeatFindings } from "../checks/repeat-rule";
 import { rowMembership } from "../checks/membership";
 import { canonicalJson, sha256 } from "../hash";
 import factsSnapshotFixture from "../fixtures/snapshot-facts.json";
+import factsBookFixture from "../fixtures/book-facts.json";
+import { checkImages } from "../checks/images";
 import { validateSnapshot } from "../bank/snapshot";
 import { historyFromBooks, planNextBook } from "../assemble/plan-book";
 import { levelOrder, position, type SheetResultRecord } from "../assemble/position";
@@ -1351,6 +1353,34 @@ describe("a book of word problems", () => {
 });
 
 describe("balanced print rows", () => {
+  it("moves the entire paired quotient reach below the instruction and still rejects ink inside it", async () => {
+    const raw = structuredClone(factsSnapshotFixture);
+    const first = raw.sheets[0];
+    const snapshot = { ...raw, sheets: [{ ...first, front: {
+      template: "division-review-2x3", instruction: "Calculate. Show your work.", rowFit: "balanced",
+      rows: [{ id: "brackets", shape: "div.mental-bracket", items: 6, limits: {
+        dividend: { min: 120, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "any",
+      } }],
+    } }, ...raw.sheets.slice(1)] };
+    const book = { ...factsBookFixture, sheets: [factsBookFixture.sheets[0]] };
+    const plan = planBook({ snapshot, book });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const renderer = fakeRenderer();
+    const [front] = await fitDrawnRows(renderer, plan.pages);
+    const ink = placeTexts([front], (await renderer.report([front])).texts);
+    const instructionBottom = Math.max(...ink.texts.filter(({ region }) => region.role === "instruction")
+      .map(({ drawn }) => drawn.start.y + drawn.natural.below));
+    const reach = front.regions.find(region => region.id.endsWith("/reach-1-quotient"))!.rect;
+    const answer = front.regions.find(region => region.id.endsWith("/answer-1-quotient"))!.rect;
+    expect(reach.y - instructionBottom).toBeGreaterThanOrEqual(0.49);
+    expect(answer.y - reach.y).toBeCloseTo(9.6);
+    const image = drawPage(front);
+    expect(checkImages([front], [toPng(image)]).some(problem => problem.includes('"reach-1-quotient"'))).toBe(false);
+    paint(image, { x: reach.x + 1, y: reach.y + 1, w: 2, h: 2 });
+    expect(checkImages([front], [toPng(image)]).some(problem =>
+      problem.includes("ink that the model does not have") && problem.includes('"reach-1-quotient"'))).toBe(true);
+  });
+
   it("holds the empty gaps equal when the middle row is taller", () => {
     const bounds = (height: number) => ({ top: 0, bottom: height, clearAbove: 5, clearBelow: 5 });
     const rows = [bounds(20), bounds(75), bounds(35)];
