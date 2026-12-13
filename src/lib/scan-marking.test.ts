@@ -3,7 +3,6 @@ import sharp from "sharp";
 import { zoomScanAnswerReach } from "@/lib/scan-photo-image";
 import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -12,6 +11,7 @@ import { expectedItems, firstObservation, itemKey, markingEvent, observationProb
 import { initialMarkingObservation, markingAiTimeout, MARKING_AI_TIMEOUT_MS, MARKING_MAX_DEFERRALS, MARKING_MAX_DISPATCHES, MARKING_MAX_TRANSPORT_DISPATCHES, MARKING_RETRY_WAIT_CAP_MS, MARKING_RETRY_WAIT_MS, type MarkingFailure, MARKING_MIN_AI_MS, TWO_WAYS_METHOD_MARKS, waitsForTeam, effectiveMarkingEvents, effectiveSkillMarks, markingOriginalKey, markingPageView, markingRequest, MARKING_CAP_MICROS, MARKING_ESCALATION_CAP_MICROS, MARKING_MODEL, MARKING_PROMPT_VERSION, MARKING_V2_PROMPT_VERSION, MARKING_ESCALATION_MODEL, MARKING_ESCALATION_PROMPT_VERSION, type MarkingEscalation, readMarkingOutput, runScanMarking, validMarkingOutput, unfinishedPage, unsureItems, mergeSecondLook, type EffectiveMark, type MarkingClientFactory, type MarkingFrame, type MarkingJob, type MarkingRunOptions, type MarkingRef, type MarkingStore, markingSecondLookRequest } from "@/lib/scan-marking";
 import type { AiJsonRequest } from "@/lib/ai-client";
 import type { Database } from "@/lib/database";
+import { formatInZone, localDay } from "@/lib/family-time";
 import { markingAiClient, markingEscalationClient } from "@/lib/scan-marking-ai";
 import { checkQuestionPackage, workedSteps, type NumberValue, type Operation, type QuestionPackage } from "@/lib/question-package";
 import { FIXTURES } from "@/lib/maya-gate/fixtures";
@@ -2341,9 +2341,11 @@ it.skipIf(!existsSync(privateFixtures))("replays private scan marking fixtures",
   const env = { SCAN_MARKING_OPENROUTER_API_KEY: key, SCAN_MARKING_ESCALATION: "on" };
   const liveFirst = live ? markingAiClient(env) : null;
   const liveSecond = live ? markingEscalationClient(env) : undefined;
-  const started = execFileSync("date", ["+%F, %I:%M %p local (UTC%z)"], {
-    encoding: "utf8", env: { NODE_ENV: "test", TZ: "America/Vancouver" },
-  }).trim().replace(/UTC-0?(\d+)00/, "UTC−$1");
+  const now = Date.now(), zone = "America/Vancouver";
+  const time = formatInZone(now, zone, { hour: "numeric", minute: "2-digit", hour12: true })
+    .replace(/[ap]\.m\./i, period => period.replaceAll(".", "").toUpperCase());
+  const offset = formatInZone(now, zone, { timeZoneName: "shortOffset" }).match(/GMT(.+)$/)?.[1]?.replace("-", "−");
+  const started = `${localDay(now, zone)}, ${time} local${offset ? ` (UTC${offset})` : ""}`;
   const rows: string[] = [];
   let passed = 0;
   const cell = (value: string | null | undefined) => (value ?? "").replaceAll("|", "\\|").replaceAll("\n", " ");
@@ -2399,7 +2401,7 @@ it.skipIf(!existsSync(privateFixtures))("replays private scan marking fixtures",
       rows.push(`| ${page} | ${sample.question} | ${cell(sample.key)} | ${cell(sample.written)} | ${cell(observation?.regions.map(r => r.text ?? "?").join("; "))} | ${marked} | ${expected} | ${pass ? "PASS" : "FAIL"} | ${cell(replay?.source)} | ${note} |`);
     }
   }
-  await writeFile(resolve(dir, "rerun.md"), [
+  await writeFile(resolve(dir, live ? "rerun.md" : "offline-replay.md"), [
     "# Private scan marking rerun",
     "",
     `${started}. ${passed}/${total} questions matched.`,
