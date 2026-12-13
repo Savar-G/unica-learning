@@ -38,7 +38,7 @@ const noWholeShare = { ...stories[1], total: "19x^3+12x^2+6x" };
 
 export const wordPolynomialQuotientFacts: ShapeRegistration = {
   id: "word.polynomial-quotient",
-  working: "polynomial-identities",
+  working: "polynomial-quotients",
   templates: new Map([[POLYNOMIAL_STORY_TEMPLATE, TEMPLATES.get(POLYNOMIAL_STORY_TEMPLATE)!]]),
   limits: { stories: {
     values: fc.subarray(stories, { minLength: 1 }), allows: has,

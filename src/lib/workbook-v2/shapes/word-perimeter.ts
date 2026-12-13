@@ -55,8 +55,10 @@ export const wordPerimeter: Shape<Limits, Rectangle> = {
   version: 1,
   answerKind: "simplified-expression",
   readLimits(raw) {
-    if (!isRecord(raw) || Object.keys(raw).length !== 1 || !Array.isArray(raw.rectangles) ||
-        raw.rectangles.length < 1 || raw.rectangles.length > 100) {
+    if (!isRecord(raw)) return { ok: false, problem: "the limits must be an object" };
+    const unknown = Object.keys(raw).find(field => field !== "rectangles");
+    if (unknown !== undefined) return { ok: false, problem: `unknown limit "${unknown}"` };
+    if (!Array.isArray(raw.rectangles) || raw.rectangles.length < 1 || raw.rectangles.length > 100) {
       return { ok: false, problem: "rectangles must list 1 to 100 perimeter problems" };
     }
     const rectangles: Rectangle[] = [];
