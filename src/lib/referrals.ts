@@ -67,7 +67,11 @@ export interface ReferralProvider {
   apply(invoice: ReferralInvoice, reservation: ReferralReservation): Promise<void>;
   startResult(reservation: ReferralReservation): Promise<{ invoice: ReferralInvoice | null; absent: boolean }>;
 }
-export interface Referrals { store: ReferralStore; provider: ReferralProvider }
+export interface Referrals {
+  store: ReferralStore; provider: ReferralProvider;
+  /** Whether the family saved a card under the old free-month offer and still has that month. Absent means no. */
+  freeMonth?(parent: string): Promise<boolean>;
+}
 
 function accepted(reply: ReferralReply): ReferralReply {
   if (!reply.ok) throw new Error(`Referral command refused: ${reply.error ?? "unavailable"}`);
@@ -96,10 +100,12 @@ export async function refreshReferralHistory(parent: string, { store, provider }
 
 export async function referralOverview(parent: string, services: Referrals, origin: string): Promise<ReferralResult> {
   try {
+    // A failed read makes no free-month promise; it never blocks the referral details.
+    const keepsFreeMonth = Promise.resolve().then(() => services.freeMonth?.(parent)).then(keeps => keeps === true, () => false);
     await refreshReferralHistory(parent, services);
     const reply = await services.store.command({ action: "overview", parent });
     if (!reply.ok || !reply.overview) return { ok: false, error: parentError(reply) };
-    return { ok: true, overview: { ...reply.overview, shareUrl: new URL(`/start?referral=${reply.overview.code}`, origin).href } };
+    return { ok: true, overview: { ...reply.overview, shareUrl: new URL(`/start?referral=${reply.overview.code}`, origin).href, keepsFreeMonth: await keepsFreeMonth } };
   } catch { return { ok: false, error: "unavailable" }; }
 }
 
