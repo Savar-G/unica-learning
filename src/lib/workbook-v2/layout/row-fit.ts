@@ -3,6 +3,7 @@ import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRA
 import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
 import { fitDrawnDayHeadings } from "./fit-day-heading";
+import { fitStoryRows } from "./fit-story-rows";
 // Space complete question rows between the heading and footer. Bracket working space is part of the row.
 import { BRACKET_SIGN, DIVISION_REVIEW, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
 import { bottom } from "../checks/rects";
@@ -221,9 +222,12 @@ function reserveWorkingLines(page: PageModel): PageModel {
 export async function fitDrawnRows(renderer: Renderer, pages: readonly PageModel[]): Promise<readonly PageModel[]> {
   const originals = pages.filter((page) => page.rowFit);
   if (!originals.length) return pages;
-  const fitted = originals.map(reserveWorkingLines);
-  const report = await renderer.report(fitted);
-  const placed = placeTexts(fitted, report.texts);
+  const prepared = originals.map(reserveWorkingLines);
+  const report = await renderer.report(prepared);
+  let placed = placeTexts(prepared, report.texts);
+  if (placed.problems.length) throw new RenderError(placed.problems.join("\n"));
+  const fitted = fitStoryRows(prepared, placed.flows);
+  if (fitted !== prepared) placed = placeTexts(fitted, (await renderer.report(fitted)).texts);
   if (placed.problems.length) throw new RenderError(placed.problems.join("\n"));
   const printed = paintedRegions(placed);
   const replacement = new Map(fitted.map((page, index) => {

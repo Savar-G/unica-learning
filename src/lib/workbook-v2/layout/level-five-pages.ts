@@ -15,7 +15,12 @@ function compactExample(worked: NonNullable<ReturnType<typeof workedExample>>): 
   const separator = worked.face.tokens.findIndex(token => "text" in token && token.text === "=");
   if (!finished || separator < 1 || (worked.answer.parts.length > 1 && finished.kind !== "fraction")) return undefined;
   const expression = worked.face.tokens.slice(0, separator).flatMap(token => "blank" in token ? [] : [faceTokenText(token)]).join("").replace(/\s*([+×÷−-])\s*/g, " $1 ");
-  const result = answerLine({ parts: [finished] });
+  const filled = answerLine({ parts: [finished] });
+  const last = worked.face.tokens.at(-1);
+  // A rewrite leaves a printed denominator after its single numerator blank.
+  const result = worked.answer.parts.length === 1 && last && !("blank" in last)
+    ? worked.face.tokens.slice(separator + 1).map(token => "blank" in token ? filled : faceTokenText(token)).join("")
+    : filled;
   const equation = `${expression} = ${result}`.replaceAll("⁄", "/");
   const steps = worked.steps.slice(0, -1).map(step => step.text);
   const normalized = (value: string) => value.replace(/\s/g, "").replaceAll("⁄", "/").replaceAll("−", "-");
