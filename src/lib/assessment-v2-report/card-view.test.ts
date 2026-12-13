@@ -2,6 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PlacementReportCard } from "@/components/report-v2-card";
 import { REPORT_OPENERS, REPORT_SECTIONS } from "@/lib/report-reading";
+import { checkedRow } from "@/lib/workbook-v2/bank/test-rows";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { describe, expect, it, vi } from "vitest";
 import { reportCardView, schoolGradeLabel } from "./card-view";
 import { reportQuestions, type ReportQuestion } from "./findings";
@@ -564,6 +566,47 @@ describe("at-grade report view", () => {
     expect(html).toContain("y = 2x + 2");
     expect(html).toContain("y = −x − 1");
     expect(html).toContain("2 × 3 &lt; 8 &gt; 5");
+  });
+
+  it.each([
+    { prompt: "(x + 3)/3", key: "1/3x+1", fractions: [["1", "3", "x"]] },
+    { prompt: "5a/2 - a/3 + 2a/3", key: "17/6a", fractions: [["17", "6", "a"]] },
+    { prompt: "4a - a/2 + 3b - b/3", key: "7/2a+8/3b", fractions: [["7", "2", "a"], ["8", "3", "b"]] },
+    { prompt: "(3 - x^2)/6", key: "-1/6x^2+1/2", fractions: [["1", "6", "x²"]] },
+    { prompt: "(-1/2a^2q^2)^2", key: "1/4a^4q^4", fractions: [["1", "4", "a⁴q⁴"]], shape: "alg.power-monomials" },
+    { prompt: "(-2/3x)^3", key: "-8/27x^3", fractions: [["8", "27", "x³"]], shape: "alg.power-monomials" },
+  ])("keeps variables outside the fractional coefficient in $key in both report sections", ({ prompt, key, fractions, shape = "alg.collect-terms" }) => {
+    const limits = shape === "alg.collect-terms" ? { expressions: [prompt] } : { products: [prompt] };
+    const result = checkedRow({
+      id: "polynomial", shape, limits, form: "collected_polynomial",
+    }, SHAPES);
+    if (!result.ok) throw new Error(result.problem);
+    const [question] = result.questions;
+    expect(question.boxes).toEqual([key]);
+
+    const input = testData();
+    input.questions = new Map([["6-2", [{
+      id: question.id, prompt: question.prompt, wrote: "0", answer: question.boxes[0], right: false, note: null,
+    }]]]);
+    const html = renderCard(input);
+    for (const [numerator, denominator, variables] of fractions) {
+      const printed = `aria-label="${numerator} over ${denominator}"><span aria-hidden="true">${numerator}</span><span aria-hidden="true">${denominator}</span></span>${variables}`;
+      expect(html.split(printed)).toHaveLength(3);
+    }
+    if (key.startsWith("-")) {
+      expect(html.split('data-typeset="true">−<span class="placement-fraction"')).toHaveLength(3);
+    }
+  });
+
+  it("keeps grouped and variable denominators distinct from fractional coefficients in the report", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [{
+      id: "groups", prompt: "Simplify.\n(x + 1)/(3x)", wrote: "1/3(x + 1)", answer: "x + 36/x", right: false, note: null,
+    }]]]);
+    const html = renderCard(input);
+    expect(html.split('<span aria-hidden="true">x + 1</span><span aria-hidden="true">3x</span>')).toHaveLength(3);
+    expect(html.split('<span aria-hidden="true">1</span><span aria-hidden="true">3</span></span>(x + 1)')).toHaveLength(3);
+    expect(html.split('<span aria-hidden="true">36</span><span aria-hidden="true">x</span>')).toHaveLength(3);
   });
 
   it("places the named cause below the work rows and keeps the no-gap state neutral", () => {

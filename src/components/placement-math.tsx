@@ -67,9 +67,13 @@ function mathContent(text: string): ReactNode {
     const fraction = inlineFraction.exec(text);
     if (!fraction) return text.replaceAll("^", "↑");
     const [printed, numerator, denominator] = fraction;
+    // The bank writes rational coefficients before their monomial, for example 1/3x².
+    const coefficient = /^\d+$/.test(numerator) ? /^(\d+)([a-z].*)$/.exec(denominator) : null;
+    const bottom = coefficient?.[1] ?? denominator;
+    const following = (coefficient?.[2] ?? "") + text.slice(fraction.index + printed.length);
     return <>{mathContent(text.slice(0, fraction.index))}
-      <Fraction numerator={numerator} denominator={denominator} spoken={`${spokenMath(numerator)} over ${spokenMath(denominator)}`} />
-      {mathContent(text.slice(fraction.index + printed.length))}</>;
+      <Fraction numerator={numerator} denominator={bottom} spoken={`${spokenMath(numerator)} over ${spokenMath(bottom)}`} />
+      {mathContent(following)}</>;
   }
 
   const start = root.index + root[0].length;
