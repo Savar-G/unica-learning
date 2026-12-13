@@ -221,7 +221,7 @@ function fetchOthers(store: ScanCropStore, paths: readonly string[], from: numbe
  * Speed (#915): each batch's download overlaps the work before it. The first batch is fetched while the photo is
  * calibrated (`first`), and the next FETCH_AHEAD batches while one is compared. Suspect print is localized per batch.
  */
-async function sheetVerdict(store: ScanCropStore, ask: ReturnType<typeof sheetChecker>, paths: readonly string[], deadline: number, localize: (spot: Box) => void, first?: OtherBatch): Promise<SheetRefusal | "this-page" | "timeout"> {
+async function sheetVerdict(store: ScanCropStore, ask: ReturnType<typeof sheetChecker>, paths: readonly string[], deadline: number, localize: (spot: Box, isolatedFaint: boolean) => boolean, first?: OtherBatch): Promise<SheetRefusal | "this-page" | "timeout"> {
   let reason: SheetRefusal | undefined;
   // Speed (2026-12-13): a book's page images are small files that each wait on the network. FETCH_AHEAD batches are on
   // their way while one is decoded and compared; only one batch is ever decoded at a time.
@@ -240,7 +240,12 @@ async function sheetVerdict(store: ScanCropStore, ask: ReturnType<typeof sheetCh
       // A synchronous comparison runs to its end. Its late answer is not used, and the next page does not start.
       if (Date.now() >= deadline) return "timeout";
       if (check.verdict === "this-page") continue;
-      check.suspect?.forEach(localize);
+      const suspects = check.suspect ?? [];
+      if (check.verdict === "faint" && check.isolatedFaint && suspects.length === 1) {
+        if (localize(suspects[0], true)) continue;
+      } else {
+        suspects.forEach(spot => localize(spot, false));
+      }
       if (check.verdict === "another-page" || !reason) reason = check.verdict;
     }
   }
@@ -361,11 +366,15 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
       return box ? [{ number: q.number, box }] : [];
     });
     let unclaimed = false;
-    const localize = (spot: Box) => {
+    const localize = (spot: Box, isolatedFaint: boolean) => {
       const near = boxes.map(({ number, box }) => ({ number, distance: boxDistance(box, spot) }));
-      const nearest = Math.min(...near.map((q) => q.distance));
-      if (nearest > 96) { unclaimed = true; return; }
-      for (const q of near) if (q.distance === nearest) held.set(q.number, "covered");
+      const nearest = Math.min(...near.map(q => q.distance));
+      if (nearest > 96) { unclaimed = true; return false; }
+      const closest = near.filter(q => q.distance === nearest);
+      // A single cell outside one question can be print noise. The answer regions still pass their normal placement check.
+      if (isolatedFaint && nearest > 0 && closest.length === 1) return true;
+      for (const q of closest) held.set(q.number, "covered");
+      return false;
     };
     const sheet = await sheetVerdict(store, ask, frame.page.others, deadline, localize, firstOthers);
     if (sheet === "timeout") return timedOut();

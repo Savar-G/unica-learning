@@ -932,6 +932,8 @@ export interface SheetCheck {
   faint: number;
   /** Spots that could be read and show neither page by a margin. */
   unclear: number;
+  /** A single faint comparison cell with readable differences confirming this page. Still a faint page verdict. */
+  isolatedFaint?: true;
   /** Print that could not be confirmed, in page image coordinates. */
   suspect?: Box[];
 }
@@ -1151,13 +1153,14 @@ export function sheetChecker(o: { photo: Raster; printed: Raster; transform: Tra
       out.unclear += unclear;
       if (unclear > MAX_UNCLEAR * spots.length) { tooUnclear = true; (out.suspect ??= []).push(...undecided); }
     }
-    // One unreadable comparison cell can be a small print defect. Require other readable differences to agree
-    // with this page before disregarding it. Evidence for the other page and larger occlusions retain their verdicts.
-    const spot = out.suspect?.[0];
-    const isolatedFaint = out.faint === 1 && out.unclear === 0 && out.spots > 1 && out.suspect?.length === 1
-      && spot?.width === FIT_CELL * 2 && spot.height === FIT_CELL * 2 && Number.isFinite(closestReadable) && closestReadable <= -SHEET_MARGIN;
     if (out.closest >= OTHER_PRINT) out.verdict = "another-page";
-    else if ((out.faint > 0 && !isolatedFaint) || tooUnclear) out.verdict = "faint";
+    else if (out.faint > 0 || tooUnclear) out.verdict = "faint";
+    // Let crop handling distinguish a small defect near an item from glare in a page-identifying header.
+    const spot = out.suspect?.[0];
+    if (out.verdict === "faint" && out.faint === 1 && out.unclear === 0 && out.spots > 1 && out.suspect?.length === 1
+      && spot?.width === FIT_CELL * 2 && spot.height === FIT_CELL * 2 && Number.isFinite(closestReadable) && closestReadable <= -SHEET_MARGIN) {
+      out.isolatedFaint = true;
+    }
     return out;
   };
 }
