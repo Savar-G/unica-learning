@@ -84,7 +84,7 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
       return "does not fit the space before the equals sign";
     }
   }
-  if (isStoryPairTemplate(template.id) && face.kind === "fields" && "fields" in place && !storyPairRowsFit(place, face)) {
+  if (isStoryPairTemplate(template.id) && face.kind === "fields" && "fields" in place && !storyPairRowsFit(place, face, template.id)) {
     return "needs a story and a distinct label for each quantity";
   }
   if ("rewrite" in place) {

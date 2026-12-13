@@ -10,6 +10,8 @@ import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
+import { wordTwoSpeeds } from "./word-two-speeds";
+import { wordReversedDigits } from "./word-reversed-digits";
 import { wordCountAndTotal } from "./word-count-and-total";
 import { wordTwoEquations } from "./word-two-equations";
 import { wordThreeQuantities } from "./word-three-quantities";
@@ -281,6 +283,8 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   wordExpression,
   wordOneEquation,
   wordCountAndTotal,
+  wordReversedDigits,
+  wordTwoSpeeds,
   wordTwoEquations,
   wordThreeQuantities,
   monomialProduct,
