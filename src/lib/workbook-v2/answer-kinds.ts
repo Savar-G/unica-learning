@@ -165,8 +165,8 @@ function matchExactDecimal(text: string, expected: string): Matched | null {
 }
 
 /** Solve prompts store a fraction key in the x box and accept any exact written value. */
-function matchFractionSolution(text: string, expected: string): Matched | null {
-  const value = text.trim().replace(/^x\s*=\s*/, "");
+function matchFractionSolution(text: string, expected: string, variable: string): Matched | null {
+  const value = text.trim().replace(new RegExp(`^${variable}\\s*=\\s*`), "");
   return matchExactDecimal(value, expected) ?? matchSignedFraction(value, expected);
 }
 
@@ -249,7 +249,7 @@ export const ANSWER_RULES = {
     name: "fraction in its simplest form", unit: false, region: "box", reading: "text",
     acceptedForms: (part) => [part.value],
     match(text, part) {
-      if (part.name === "x") return matchFractionSolution(text, part.value);
+      if (/^[xyzw]$/.test(part.name)) return matchFractionSolution(text, part.value, part.name);
       return part.value.startsWith("-") ? matchSignedFraction(text, part.value) : matchSimplest(text, part.value);
     },
   },
@@ -324,7 +324,7 @@ export function registeredAnswerKind(kind: unknown): kind is AnswerKind {
   return typeof kind === "string" && Object.hasOwn(ANSWER_RULES, kind);
 }
 
-const PART_NAME = /^(answer|discriminant|solution-kind|x|quotient|remainder|blank-[1-9][0-9]?|thousands|hundreds|tens|ones)$/;
+const PART_NAME = /^(answer|discriminant|solution-kind|[xyzw]|quotient|remainder|blank-[1-9][0-9]?|thousands|hundreds|tens|ones)$/;
 const PLACES = ["thousands", "hundreds", "tens", "ones"];
 
 /**
@@ -334,6 +334,7 @@ const PLACES = ["thousands", "hundreds", "tens", "ones"];
 export function canonicalPartOrder(names: readonly string[]): boolean {
   const line = names.join();
   if (line === "discriminant,solution-kind" || line === "x" || line === "answer" || line === "quotient,remainder") return true;
+  if (names.length >= 2 && line === ["x", "y", "z", "w"].slice(0, names.length).join()) return true;
   if (names.length > 0 && names.every((name, i) => name === `blank-${i + 1}`)) return true;
   return names.length > 0 && names.length <= PLACES.length && line === PLACES.slice(PLACES.length - names.length).join();
 }

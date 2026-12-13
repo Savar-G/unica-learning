@@ -175,6 +175,11 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
       steps[2].text === `x = ${answer.parts[0].value}, y = ${answer.parts[1].value}` &&
       steps.every(step => step.marks.length === 0) ? null : "show both equations and both quantities";
   }
+  if (working === "system-elimination") {
+    const solved = answer.parts.map(({ name, value }) => `Substitute: ${name} = ${value}`).reverse();
+    return solved.every((line, i) => line === steps[steps.length - solved.length - 1 + i]?.text) &&
+      steps.every(step => step.marks.length === 0) ? null : "substitute for every labelled variable";
+  }
   if (working === "lines") return linesProblem(steps, answer, read);
   if (working === "places") return placesProblem(steps, answer, rows, read);
   if (working === "place-name") {
@@ -210,7 +215,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const substitutesSolution = question.working === "fraction-equations";
   const exact = substitutesSolution || question.working === "quadratic-factor" || question.working === "radical-arithmetic" || question.working === "intersection" || question.working === "pythagoras" || question.working === "paired-roots" || question.working === "point-slope" || question.working === "line-equation" || question.working === "fractions" || question.working === "signed-expressions" || checkPolynomialStep !== undefined || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex" || question.working === "polynomial";
   // Common-base working is checked against the independent power table in its registration.
-  const read = exact || question.working === "story-system" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
+  const read = exact || question.working === "story-system" || question.working === "system-elimination" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const equation = substitutesSolution ? text.replace(/(\d+)?x/g, (_, coefficient?: string) =>

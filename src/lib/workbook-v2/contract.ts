@@ -391,6 +391,7 @@ export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], l
 /** A full-width equation row reserves a separate area for written working. */
 export const WORKED_LINEAR_EQUATIONS = "worked-linear-equations-1x4";
 export const WORKED_STORY_PAIRS = "worked-story-pairs-1x2";
+export const WORKED_SYSTEMS = "worked-systems-1x2";
 export const FULL_WIDTH_MATH = "full-width-math-6";
 export const WORKING_MATH = "working-math-6";
 export const WORKING_MIXED = "working-mixed-6";

@@ -144,6 +144,7 @@ import { fractionExpressionRegistration } from "./registrations/frac-expression"
 import { polynomialProductFacts } from "./registrations/poly-expand-product";
 import { polynomialIdentityFacts } from "./registrations/poly-expand-identity";
 import { commonBracketFacts } from "./registrations/poly-factor-common-bracket";
+import { linearSystemFacts } from "./registrations/system-linear";
 import { twoVariableSystemFacts } from "./registrations/sys2-two-variable";
 import { factorSubstitutionFacts } from "./registrations/poly-factor-substitution";
 import { factorCompletelyFacts } from "./registrations/poly-factor-completely";
@@ -257,6 +258,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialIdentityFacts,
   commonBracketFacts,
   twoVariableSystemFacts,
+  linearSystemFacts,
   factorSubstitutionFacts,
   factorCompletelyFacts,
   factorQuadraticFacts,

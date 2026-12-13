@@ -1,0 +1,162 @@
+import { answerLine, type Answer, type FieldsFace } from "../contract";
+import { add, divide, fraction, multiply, simplestText, subtract, type Fraction } from "./fraction";
+import { isRecord, type Shape } from "./shape";
+import { smallSpace } from "./small-space";
+
+const VARIABLES = ["x", "y", "z", "w"];
+const WHOLE = /^-?(?:0|[1-9]\d{0,3})$/;
+
+interface Question { equations: string[] }
+interface Limits { systems: string[][] }
+
+const signed = (value: Fraction) => (value.top < 0 ? "-" : "") +
+  simplestText({ ...value, top: Math.abs(value.top) });
+const key = (values: readonly Fraction[]): Answer => ({
+  parts: values.map((value, i) => ({ name: VARIABLES[i], kind: "fraction", value: signed(value) })),
+});
+
+/** Read the grouped terms on the left and the constant on the right. Missing variables have coefficient zero. */
+function equationsOf(equations: readonly string[]): number[][] | null {
+  if (equations.length < 2 || equations.length > VARIABLES.length) return null;
+  const active = VARIABLES.slice(0, equations.length);
+  const matrix: number[][] = [];
+  for (const equation of equations) {
+    const parts = equation.split("=");
+    if (parts.length !== 2 || !WHOLE.test(parts[1])) return null;
+    const written = parts[0].match(/[+-]?(?:[1-9]\d?)?[xyzw]/g);
+    if (!written || written.join("") !== parts[0] || written[0].startsWith("+") ||
+        written.slice(1).some(term => !/^[+-]/.test(term))) return null;
+    const coefficients = new Map<string, number>();
+    for (const term of written) {
+      const variable = term.slice(-1);
+      if (!active.includes(variable) || coefficients.has(variable)) return null;
+      const digits = term.slice(0, -1);
+      coefficients.set(variable, digits === "-" ? -1 : digits === "+" || digits === "" ? 1 : Number(digits));
+    }
+    matrix.push([...active.map(name => coefficients.get(name) ?? 0), Number(parts[1])]);
+  }
+  return matrix;
+}
+
+function rowText(row: readonly Fraction[]): string {
+  const terms = row.slice(0, -1).flatMap((value, i) => {
+    if (!value.top) return [];
+    const magnitude = Math.abs(value.top) === value.bottom ? "" :
+      value.bottom === 1 ? String(Math.abs(value.top)) : `(${Math.abs(value.top)}/${value.bottom})`;
+    return [(value.top < 0 ? "-" : "+") + magnitude + VARIABLES[i]];
+  });
+  return `${terms.join("").replace(/^\+/, "")}=${signed(row[row.length - 1])}`;
+}
+
+/** Eliminate using exact row operations. Keep the nonzero pivot rows for the worked answer. */
+function eliminate(matrix: readonly number[][]) {
+  const size = matrix.length;
+  const rows = matrix.map(row => row.map(value => fraction(value, 1)));
+  const steps: string[] = [];
+  for (let column = 0; column < size; column++) {
+    const pivot = rows.findIndex((row, i) => i >= column && row[column].top !== 0);
+    if (pivot < 0) return null;
+    [rows[column], rows[pivot]] = [rows[pivot], rows[column]];
+    for (let i = column + 1; i < size; i++) {
+      if (!rows[i][column].top) continue;
+      const multiple = divide(rows[i][column], rows[column][column]);
+      rows[i] = rows[i].map((value, j) => subtract(value, multiply(multiple, rows[column][j])));
+      steps.push(`Eliminate ${VARIABLES[column]}: ${rowText(rows[i])}`);
+    }
+  }
+  const values: Fraction[] = Array.from({ length: size }, () => fraction(0, 1));
+  for (let i = size - 1; i >= 0; i--) {
+    const row = rows[i];
+    const used = row.slice(i + 1, size).reduce((sum, coefficient, j) => add(sum, multiply(coefficient, values[i + j + 1])), fraction(0, 1));
+    values[i] = divide(subtract(row[size], used), row[i]);
+    steps.push(`Substitute: ${VARIABLES[i]} = ${signed(values[i])}`);
+  }
+  return { answer: key(values), steps };
+}
+
+function withinArithmetic(rows: number[][]): boolean {
+  try {
+    return eliminate(rows) !== null;
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("the fraction arithmetic left the safe whole numbers")) return false;
+    throw error;
+  }
+}
+
+function determinant(rows: readonly number[][]): number {
+  if (rows.length === 1) return rows[0][0];
+  return rows[0].reduce((sum, value, column) => {
+    const minor = rows.slice(1).map(row => row.filter((_, i) => i !== column));
+    return sum + (column % 2 === 0 ? value : -value) * determinant(minor);
+  }, 0);
+}
+
+/** Recover the coefficients from the printed lines and compute the keys by column replacement. */
+function readPrinted(rows: readonly string[]) {
+  const equations = rows.filter(row => !row.includes("□")).map(row => row.replace(/[−–]/g, "-"));
+  const expectedLabels = VARIABLES.slice(0, equations.length).map(name => `${name}=□`).join("");
+  if (rows.slice(equations.length).join("") !== expectedLabels) return null;
+  const matrix = equationsOf(equations);
+  if (!matrix) return null;
+  const divisor = determinant(matrix.map(row => row.slice(0, -1)));
+  if (!divisor) return null;
+  const values = matrix.map((_, column) => fraction(determinant(matrix.map(row =>
+    row.slice(0, -1).map((value, i) => i === column ? row[row.length - 1] : value))), divisor));
+  return { question: { equations }, answer: key(values) };
+}
+
+function required({ equations }: Question) {
+  const rows = equationsOf(equations);
+  const work = rows && eliminate(rows);
+  if (!work) throw new Error("The equations need one solution for every variable");
+  return work;
+}
+
+const answer = (question: Question) => required(question).answer;
+
+export const linearSystem: Shape<Limits, Question> = {
+  id: "system.linear",
+  version: 1,
+  answerKind: "fraction",
+  readLimits(raw) {
+    if (!isRecord(raw)) return { ok: false, problem: "systems must be supplied in an object" };
+    const extra = Object.keys(raw).find(name => name !== "systems");
+    if (extra !== undefined) return { ok: false, problem: `unknown limit "${extra}"` };
+    if (!Array.isArray(raw.systems) || raw.systems.length < 1 || raw.systems.length > 100) {
+      return { ok: false, problem: "systems must list 1 to 100 groups of equations" };
+    }
+    const systems: string[][] = [];
+    const seen = new Set<string>();
+    for (const entry of raw.systems) {
+      if (!Array.isArray(entry) || !entry.every((row): row is string => typeof row === "string")) {
+        return { ok: false, problem: "each system must list its equations as text" };
+      }
+      const rows = equationsOf(entry);
+      const id = [...entry].sort().join(";");
+      if (!rows || seen.has(id) || !withinArithmetic(rows)) {
+        return { ok: false, problem: "systems must contain distinct groups of two to four linear equations with exactly one solution" };
+      }
+      seen.add(id);
+      systems.push([...entry]);
+    }
+    return { ok: true, limits: { systems } };
+  },
+  ...smallSpace<Limits, Question>({
+    list: ({ systems }) => systems.map(equations => ({ equations })),
+    item: question => ({ question, answer: answer(question) }),
+    difficulty: ({ equations }) => equations.length * 1000 + equations.join("").length,
+    // Every admitted integer-coefficient line fits the full prompt width. Size the answer by its longest key.
+    width: question => 1000 * Math.max(...answer(question).parts.map(part => part.value.length)) + question.equations.join(";").length,
+    form: ({ equations }) => String(equations.length),
+  }),
+  identity: ({ equations }) => [...equations].sort().join(";"),
+  answer,
+  face({ equations }): FieldsFace {
+    return { kind: "fields", prompt: equations.join(";"), rows: VARIABLES.slice(0, equations.length).map(name => ({ label: `${name}=`, blank: name })) };
+  },
+  solveAgain: readPrinted,
+  steps(question) {
+    const work = required(question);
+    return [...work.steps, answerLine(work.answer)].map(text => ({ text, marks: [] }));
+  },
+};

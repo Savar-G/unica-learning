@@ -83,6 +83,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "alg.collect-terms": "expand grouped algebra and collect like terms with signed or fractional coefficients",
   "sys2.solve": "solve a pair of equations and write the ordered pair",
   "sys2.two-variable": "solve a pair of linear equations with exact coefficients and write the ordered pair",
+  "system.linear": "solve two to four integer-coefficient equations and write each exact value in its labelled box",
   "root.simplify": "simplify a square root by extracting its square factor",
   "root.product": "multiply square roots and accept equivalent radical forms",
   "ineq.linear": "solve a strict or inclusive linear inequality with a signed coefficient",
