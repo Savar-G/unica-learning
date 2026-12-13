@@ -5,7 +5,7 @@ import type { QuestionPackage } from "@/lib/question-package";
 import { applyTransform, perspectiveTransform, photoPoint } from "@/lib/scan-calibration";
 import { isFenceRefusal, readScanPreview, runScanCrops, scanPartPath, type ScanCropStore, type ScanFrame } from "@/lib/scan-crops";
 import { memoryScanCropStore } from "@/lib/scan-crops-memory";
-import { blankPage, cropCut, curled, cutOut, drawBoxOutline, drawDigit, drawMark, drawPrintedContent, drawQr, fillBox, greyRaster, pagePng, photoJpeg, photographed, readDigit, shadowed, uprightCorners } from "@/lib/scan-synthetic";
+import { blankPage, cropCut, curled, cutOut, drawBoxOutline, drawDigit, drawMark, drawPrintedContent, drawQr, drawTextContent, fillBox, greyRaster, pagePng, photoJpeg, photographed, readDigit, shadowed, uprightCorners } from "@/lib/scan-synthetic";
 import { SCAN_MARKS, sha256Hex, type Box, type PagePrintContract, type Point } from "@/lib/workbook-print-contract";
 import { pageUrl } from "@/lib/workbook-render";
 
@@ -448,13 +448,68 @@ describe("comparing with the child's other pages", () => {
   }
 
   it("reads them a few at a time, however long the child's history is", async () => {
-    // Disproved if the job holds every page at once: 200 pages took 2.21 GB (the PR #637 review).
-    const c = among(10, 2);
+    // Disproved if the job holds every page at once: 200 pages took 2.21 GB (the PR #637 review). Only the files of the
+    // batches fetched ahead are in flight; one batch of four is decoded at a time.
+    const c = among(40, 2);
     const preview = await runScanCrops(c.store, ref, token(1));
     expect(preview.status).toBe("ready");
-    expect(c.reads()).toBe(10);
-    expect(c.most()).toBeLessThanOrEqual(4);
+    expect(c.reads()).toBe(40);
+    expect(c.most()).toBeLessThanOrEqual(16);
   }, 60_000);
+
+  describe("a 96-page book (2026-12-13)", () => {
+    // A stand-in book of 96 same-size practice pages timed out in production: every one of the 95 other pages was read in
+    // full to show it was not a near twin. Synthetic pages here: 94 pages of other text and one near twin that prints one
+    // number more than this page, away from where a child writes.
+    const NUMBER = { x: 840, y: 123, width: 55, height: 49 };
+    const twinOf = (written: boolean) => { const r = drawn(written); drawDigit(r, NUMBER, 8); return r; };
+    async function book(photo: Uint8Array, delay: number) {
+      const m = setup({ bytes: photo });
+      const texts = await Promise.all(Array.from({ length: 6 }, async (_, seed) => {
+        const r = blankPage(W, H);
+        for (const k of SCAN_MARKS) drawMark(r, k, POINTS[k]);
+        drawTextContent(r, seed + 11);
+        drawQr(r, { x: 1020, y: 1440, width: 170, height: 170 }, pageUrl(`other-page-token-${seed}`));
+        return pagePng(r);
+      }));
+      const others = Array.from({ length: 95 }, (_, i) => `book-${i}.png`);
+      others.forEach((path, i) => m.printed.set(path, texts[i % texts.length]));
+      m.printed.set(others[47], await pagePng(twinOf(false)));
+      m.photos.get(PHOTO)!.frame.page.others = others;
+      let reads = 0;
+      const store: ScanCropStore = {
+        ...m.store,
+        async printedBytes(path) {
+          if (path.startsWith("book-")) { reads++; await new Promise((resolve) => setTimeout(resolve, delay)); }
+          return m.store.printedBytes(path);
+        },
+      };
+      return { m, store, reads: () => reads };
+    }
+
+    it("checks all 95 other pages well inside the sheet check's time, over a slow network", async () => {
+      // Disproved if the check of a whole book's pages runs out of time again: before this fix the same book took over 35 s
+      // in production. 150 ms per page read; four at a time, reads alone would take 3.6 s.
+      const c = await book(photoBytes, 150);
+      const started = Date.now();
+      const preview = await runScanCrops(c.store, ref, token(1));
+      const took = Date.now() - started;
+      expect(preview).toMatchObject({ status: "ready", crops: expect.any(Array) });
+      if (preview.status === "ready") expect(preview.original).toBeUndefined();
+      expect(c.reads()).toBe(95);
+      expect(took).toBeLessThan(20_000);
+    }, 60_000);
+
+    it("still refuses to mark a photo of the near twin among them", async () => {
+      // Disproved if skipping work on pages that are not twins lets a twin's photo through as this page.
+      const size = { width: 1500, height: 1900 };
+      const twin = await photoJpeg(photographed(twinOf(true), size, uprightCorners(size, { width: W, height: H }, 70), { shade: 0.2 }));
+      const c = await book(twin, 0);
+      const preview = await runScanCrops(c.store, ref, token(1));
+      expect(preview).toMatchObject({ status: "ready", original: true, crops: [] });
+      expect(c.m.calibrations.get(PHOTO)?.result?.review).toBe("another-page");
+    }, 60_000);
+  });
 
   it("runs out of time safely: it refuses, stores nothing, and a later call checks again", async () => {
     // Disproved if a photo gets crops with its pages unchecked, or a slow day leaves a lasting refusal on it.

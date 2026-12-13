@@ -1,6 +1,6 @@
 import { BUSINESS_NAME, MAILING_ADDRESS, SUPPORT_EMAIL, WEBSITE } from "@/lib/contact";
 
-/** Who signs an email: the team (notices and security emails) or the two founders (D-225). */
+/** Who signs an email under the shared email layouts. */
 export type Signer = "team" | "founders" | "results-founders";
 
 // Approved email design A. These fragments are table rows, with inline styles and system fonts.
@@ -31,7 +31,7 @@ export interface EmailFooter {
   why: string;
   note?: string;
   unsubscribe?: { url: string; label: string };
-  /** Hosted Auth mail has no app-owned Reply-To header. Give the support address instead. */
+  /** Hosted Auth mail has no app-owned Reply-To header. Put the support address in the footer. */
   support?: "email" | "none";
   /** The sign-off. Default: the team. */
   signer?: Signer;
@@ -39,8 +39,7 @@ export interface EmailFooter {
 
 export function emailSignatureText(support?: EmailFooter["support"], signer: Signer = "team"): string {
   const by = signer === "results-founders" ? `Cedric and Savar\nCo-founders, ${BUSINESS_NAME}` : signer === "founders" ? `Savar & Cedric\nCo-founders, ${BUSINESS_NAME}` : `The ${BUSINESS_NAME} team`;
-  const line = support === "email" ? `Questions? Email ${SUPPORT_EMAIL}.` : "Questions? Reply to this email.";
-  return support === "none" ? `Thank you,\n${by}` : `Thank you,\n${by}\n${line}`;
+  return support ? `Thank you,\n${by}` : `Thank you,\n${by}\nQuestions? Reply to this email.`;
 }
 
 export function emailFooterText(f: EmailFooter): string {
@@ -48,6 +47,7 @@ export function emailFooterText(f: EmailFooter): string {
     `${BUSINESS_NAME}, ${MAILING_ADDRESS}`,
     WEBSITE,
     f.why,
+    ...(f.support === "email" ? [`Questions? Email ${SUPPORT_EMAIL}.`] : []),
     ...(f.note ? [f.note] : []),
     ...(f.unsubscribe ? [`${f.unsubscribe.label}: ${f.unsubscribe.url}`] : []),
   ].join("\n");
@@ -59,9 +59,6 @@ export function emailHeaderHtml(inset = 24): string {
 }
 
 export function emailEndHtml(f: EmailFooter, inset = 24): string {
-  const support = f.support === "email"
-    ? `Questions? <a href="mailto:${esc(SUPPORT_EMAIL)}" style="color:${SECONDARY}">Email us</a>.`
-    : "Questions? Reply to this email.";
   const p = (s: string) => `<p style="margin:0 0 16px">${s}</p>`;
   // The approved format (the "Cedric and Savar" sign-off) ends its body with emailButtonHtml or emailCodeHtml, whose
   // bottom margin is the whole gap to "Thank you,", the same rhythm as between paragraphs. Older layouts keep 24px.
@@ -72,14 +69,14 @@ Thank you,<br>${f.signer === "results-founders"
     : f.signer === "founders"
     ? `<strong style="font-weight:600">Savar &amp; Cedric</strong><br><span style="color:${SECONDARY}">Co-founders, ${esc(BUSINESS_NAME)}</span>`
     : `<strong style="font-weight:600">The ${esc(BUSINESS_NAME)} team</strong>`}<br>
-${f.support === "none" ? "" : `<span style="font-size:14px;color:${SECONDARY}">${support}</span>`}
+${f.support ? "" : `<span style="font-size:14px;color:${SECONDARY}">Questions? Reply to this email.</span>`}
 </td></tr>
 <tr><td style="padding:0 ${inset}px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #e4e4e7;padding:24px 0 0;font-size:13px;line-height:1.65;color:${SECONDARY}">
-${p(f.support === "none"
+${p(f.support
   ? `${esc(BUSINESS_NAME)} · ${esc(MAILING_ADDRESS)} · ${WEBSITE}`
   : `<strong style="font-size:14px;font-weight:600;color:${INK}">${esc(BUSINESS_NAME)}</strong><br>${esc(MAILING_ADDRESS).replace(", Surrey", "<br>Surrey")}<br><a href="https://${WEBSITE}" style="color:${SECONDARY}">${WEBSITE}</a>`)}
-${p(esc(f.why))}
+${p(esc(f.why))}${f.support === "email" ? "\n" + p(`Questions? Email <a href="mailto:${esc(SUPPORT_EMAIL)}" style="color:${SECONDARY}">${esc(SUPPORT_EMAIL)}</a>.`) : ""}
 ${f.note ? p(esc(f.note)) : ""}
 ${f.unsubscribe ? p(`<a href="${esc(f.unsubscribe.url)}" style="color:${SECONDARY}">${esc(f.unsubscribe.label)}</a>`) : ""}
 </td></tr></table>
@@ -98,4 +95,32 @@ ${emailHeaderHtml()}
 ${body}
 ${emailEndHtml(footer)}
 </table></div></body></html>`;
+}
+
+/** The short founders' format shared by account access, results, and waitlist emails. */
+export function founderEmail({ subject, preview, parentName, paragraphs, action, why }: {
+  subject: string;
+  preview: string;
+  parentName?: string | null;
+  paragraphs: string[];
+  action: { label: string; url: string } | { code: string };
+  why: string;
+}): { subject: string; text: string; html: string } {
+  const first = parentName?.trim().split(/\s+/)[0];
+  const greeting = first ? `Hi ${first},` : "Hi,";
+  const footer = { why, signer: "results-founders", support: "none" } as const;
+  const actionText = "code" in action ? action.code : `${action.label}: ${action.url}`;
+  const actionHtml = "code" in action ? emailCodeHtml(action.code) : emailButtonHtml(action.label, action.url);
+  const text = [greeting, ...paragraphs, actionText, emailSignatureText(footer.support, footer.signer), emailFooterText(footer)].join("\n\n");
+  const body = [greeting, ...paragraphs].map(line => `<p style="margin:0 0 14px">${esc(line)}</p>`).join("\n");
+  const html = emailDocument({
+    title: subject,
+    preview,
+    footer,
+    body: `<tr><td style="padding:0 24px">
+${body}
+${actionHtml}
+</td></tr>`,
+  });
+  return { subject, text, html };
 }

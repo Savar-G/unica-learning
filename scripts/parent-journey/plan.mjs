@@ -6,7 +6,7 @@
 export const LEVELS = ["3", "4", "5"];
 export const LIVE_RANGE = "3-5";
 export const PARENT = Object.freeze({
-  email: "journey.parent@example.invalid", name: "Jordan Fixture", child: "Sam", grade: 4, country: "CA", subdivision: "BC",
+  email: "journey.parent@example.invalid", name: "Jordan Fixture", phone: "+16045550123", child: "Sam", grade: 4, country: "CA", subdivision: "BC",
 });
 /** The freeze asks at least 8 distinct questions of a topic, and 15 of the key topics 7, 13 and 20. */
 export const minQuestions = topic => ([7, 13, 20].includes(topic) ? 15 : 8);

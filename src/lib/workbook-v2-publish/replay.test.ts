@@ -11,7 +11,10 @@ import { FULL_BOOK_SNAPSHOT } from "./full-book";
 import { publishV2Book } from "./job";
 import { CHILD, memory, deps, lateRequest, request } from "./publish.fixtures";
 import { bookInput } from "./input";
-import { replayBook, type ReplayCause, type ReplayExpected } from "./replay";
+import { planStoredBook, replayBook, STORED_BOOK, type ReplayCause, type ReplayExpected } from "./replay";
+import { fontHashes, rendererVersion } from "./contract-writer";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
+import { nativeSavedInput, withFirstFront } from "@/lib/workbook-v2/testing/native-saved-input";
 
 // Replay (R1): the same bytes again from the saved input, or the part that differs, named, with no build.
 
@@ -221,5 +224,45 @@ describe("the first difference of a replay", () => {
     expect(extraModel).toMatchObject({ ok: false, firstDifference: { kind: "input-format", message: expect.stringMatching(/pageModelSha256s has 9 entries/) } });
     const missingPages = await replayBook(saved, { ...expected, pageSha256s: undefined as unknown as string[] }, fakeRenderer());
     expect(missingPages).toMatchObject({ ok: false, firstDifference: { kind: "input-format", message: expect.stringMatching(/pageSha256s/) } });
+  });
+});
+
+// A book the native publisher made has proof-only sides with sealed recipe IDs. Its replay reads them as the book was made,
+// with the same hashes; planning or building a new book still refuses them.
+describe("a book of the native publisher", () => {
+  // The invented book has 10 pages, so with its cover it is not a whole printed book: it is saved and replayed as a part.
+  const native = nativeSavedInput();
+  const saved = { ...native.saved, checks: PART_OF_BOOK } as unknown as typeof native.saved;
+  const replayOf = async (input: unknown) => {
+    const renderer = fakeRenderer();
+    const built = await buildBook({ snapshot: saved.snapshot, book: saved.book }, renderer, PART_OF_BOOK, SHAPES, STORED_BOOK);
+    if (built.status !== "built") throw new Error(built.problems.join("\n"));
+    const expected: ReplayExpected = {
+      inputHash: native.inputHash, engineVersion: ENGINE_VERSION, rendererVersion: rendererVersion(renderer.identity), fontHashes: fontHashes(renderer.identity),
+      pdfSha256: sha256(built.pdf), pageSha256s: built.pages.map((p) => sha256(p.image)), expectedSnapshotHash: native.snapshotHash,
+      pageModelSha256s: built.pages.map((p) => sha256(canonicalJson(p.model))),
+    };
+    return replayBook(input, expected, fakeRenderer());
+  };
+
+  it("replays byte for byte, with the snapshot and input hashes of its book row", async () => {
+    const plan = planStoredBook(saved);
+    expect(plan.ok && [plan.snapshot.hash, plan.inputHash]).toEqual([native.snapshotHash, native.inputHash]);
+    expect(await replayOf(saved)).toMatchObject({ ok: true, pages: 10 });
+  });
+
+  it("still refuses another unknown field on a sealed side, and a changed recipe ID as another snapshot", async () => {
+    const extra = await replayOf(withFirstFront(saved, (front) => ({ ...front, proofNote: "invented" })));
+    expect(!extra.ok && extra.firstDifference.kind).toBe("plan");
+    expect(!extra.ok && extra.differences.join("\n")).toMatch(/unknown field "proofNote"/);
+    const recipe = await replayOf(withFirstFront(saved, (front) => ({ ...front, presentationRecipeId: "0".repeat(64) })));
+    expect(!recipe.ok && recipe.firstDifference.kind).toBe("snapshot");
+  });
+
+  it("is refused by planning and building a new book", async () => {
+    const plan = planBook({ snapshot: saved.snapshot, book: saved.book });
+    expect(!plan.ok && plan.problems.join("\n")).toMatch(/unknown field "proofOnly"/);
+    const built = await buildBook({ snapshot: saved.snapshot, book: saved.book }, fakeRenderer(), PART_OF_BOOK);
+    expect(built.status === "failed" && built.problems.join("\n")).toMatch(/unknown field "proofOnly"/);
   });
 });

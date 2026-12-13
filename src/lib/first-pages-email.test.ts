@@ -55,8 +55,10 @@ describe("the first pages' sample email", () => {
     expect(m.text).toContain(`${START_PLAN_TODAY}: ${action}`);
     expect(m.html).toContain(`href="${action.replace("&", "&amp;")}"`);
     expect(m.html).toContain(START_PLAN_TODAY);
-    // The free month starts with the delivery, in the approved words; CASL: unsubscribe link and one-click headers.
-    expect(m.text).toContain("Your family gets one free month. It starts when your first workbook arrives.");
+    // No free-month line since the free trial ended (2026-12-06); nothing after the button but the sign-off.
+    // CASL: unsubscribe link and one-click headers.
+    expect(m.text).not.toMatch(/free month/i);
+    expect(m.text).toContain(`${START_PLAN_TODAY}: ${action}\n\nThank you,`);
     expect(m.text).toContain(`${ORIGIN}/unsubscribe?t=tok1`);
     // Same sign-off as the report email (D-322).
     expect(m.text).toContain("Thank you,\nCedric and Savar\nCo-founders, Unica Learning");

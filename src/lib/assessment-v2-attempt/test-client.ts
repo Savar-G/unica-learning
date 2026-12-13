@@ -9,7 +9,7 @@ import { isAttemptView, isCount, isPreview, isText, isTimestamp } from "./reply"
 import type { ClaimV2ErrorCode } from "./claim";
 import type { FactsStepV2View } from "./facts-step";
 import type { Region } from "./regions";
-import { isClaimChildChoice, type ClaimChildChoice, type AttemptV2ErrorCode, type AttemptV2View } from "./types";
+import { type AttemptV2ErrorCode, type AttemptV2View } from "./types";
 
 /** The longest the screen waits for one request, so a server that hangs never holds Submit with no way forward. */
 export const REQUEST_LIMIT_MS = 45_000;
@@ -19,9 +19,9 @@ export interface AttemptRef { attemptId: string; token: string | null }
 
 /** What a request gave: the body, or the server's error code and message ("network" when no answer came in time). */
 /** "bad_reply": a success whose body has the wrong shape, so the screen treats it as a failed request. */
-export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: V2ReplyError; message: string | null; children?: ClaimChildChoice[]; savedChildName?: string };
+export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: V2ReplyError; message: string | null; savedChildName?: string };
 /** The attempt routes' error codes, the claim's own (signed_out, unconfirmed, already_claimed, ...), "network" or "bad_reply". */
-export type V2ReplyError = AttemptV2ErrorCode | ClaimV2ErrorCode | "network" | "store_failed" | "rate_limited" | "bad_reply" | "signup_paused";
+export type V2ReplyError = AttemptV2ErrorCode | ClaimV2ErrorCode | "network" | "store_failed" | "rate_limited" | "bad_reply" | "signup_paused" | "invalid_phone";
 
 /** An attempt that is open, as its question screen shows it. */
 export type InProgressView = Extract<AttemptV2View, { status: "in_progress" }>;
@@ -77,7 +77,6 @@ async function request<T>(url: string, init: RequestOptions<T>): Promise<V2Reply
       status: res.status,
       error: typeof error.error === "string" ? (error.error as V2ReplyError) : "store_failed",
       message: typeof error.message === "string" ? error.message : null,
-      ...(Array.isArray(error.children) && { children: error.children.filter(isClaimChildChoice) }),
       ...(typeof error.savedChildName === "string" && { savedChildName: error.savedChildName }),
     };
   } catch {
@@ -149,7 +148,7 @@ export const reportPathOf = (attemptId: string): string => `/account/report/${at
 export const reportReadyPath = (attemptId: string): string => `${reportPathOf(attemptId)}?ready=1`;
 
 /** What the parent gives after the test (UNI-345): a first name for a new child, the region and the main goal. */
-export interface ClaimFields { firstName: string; region: Region; goals: ChildGoals }
+export interface ClaimFields { firstName: string; region: Region; goals: ChildGoals; phone?: string }
 export interface ClaimReply { attemptId: string; childId: string; alreadyClaimed: boolean; reportOnly: boolean; reportPath: string }
 
 /** The claim body the claim route reads (parseClaimBody): a new child by first name, never an email or an existing child. */
@@ -165,16 +164,18 @@ export const previewReport = (ref: AttemptRef, region: Region) =>
     isBody: (v): v is PreviewReply => isPlainObject(v) && v.status === "found" && isPreview(v.input) && v.input.attemptId === ref.attemptId,
   });
 
-export type ReportChildSelection = { existingChildId: string } | { createNewChild: true };
-
-export function saveReport(ref: AttemptRef, fields: ClaimFields, account: ReportAccount, options: { parentName?: string; child?: ReportChildSelection } = {}) {
+/**
+ * The save screen's claim: always a new child under the typed first name. Saved children start their test from Account
+ * (2026-12-12), so this screen never lists or picks them.
+ */
+export function saveReport(ref: AttemptRef, fields: ClaimFields, account: ReportAccount, options: { parentName?: string } = {}) {
   const { firstName, ...profile } = claimBodyOf(fields);
-  const child = options.child && "existingChildId" in options.child ? options.child : { firstName, ...options.child };
+  const child = { firstName, createNewChild: true };
   return request<ClaimReply>(`${attemptUrl(ref.attemptId)}/claim`, {
     method: "POST", token: ref.token,
     isBody: (v): v is ClaimReply => isPlainObject(v) && v.attemptId === ref.attemptId && v.reportPath === reportPathOf(ref.attemptId)
       && isText(v.childId) && typeof v.alreadyClaimed === "boolean" && typeof v.reportOnly === "boolean",
-    body: { ...profile, ...child, accountId: account.parentId, accountEmail: account.email, parentName: options.parentName },
+    body: { ...profile, ...child, accountId: account.parentId, accountEmail: account.email, parentName: options.parentName, phone: fields.phone },
   });
 }
 
