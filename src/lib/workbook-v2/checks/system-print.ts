@@ -3,11 +3,7 @@ import { canonicalJson } from "../hash";
 import { systemDrawing } from "../layout/system-working";
 import { PRINTED_ROLES } from "../type-roles";
 import type { Area } from "./face-print";
-import { near } from "./rects";
-
-function sameRect(a: Region["rect"], b: Region["rect"]): boolean {
-  return near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
-}
+import { sameRect } from "./rects";
 
 export function checkSystemPrint(
   template: string, number: number, face: FieldsFace, slot: Region, label: Region, question: Region,

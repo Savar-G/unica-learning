@@ -37,7 +37,7 @@ function readAltered(printed: readonly string[]) {
   if (size < 2 || size > 4 || JSON.stringify(rows(equations)) !== JSON.stringify(printed)) return null;
   const matrix: bigint[][] = [];
   for (const equation of equations) {
-    const match = /^(-?(?:[1-9]\d?)?[xyzw](?:[+-](?:[1-9]\d?)?[xyzw])*)=(-?(?:0|[1-9]\d{0,3}))$/.exec(equation);
+    const match = /^(-?(?:[1-9]\d?)?[xyzw](?:[+-](?:[1-9]\d?)?[xyzw])*)=(-?(?:0|[1-9]\d{0,3})(?:\.\d{1,3})?)$/.exec(equation);
     if (!match) return null;
     const terms = match[1].match(/[+-]?(?:[1-9]\d?)?[xyzw]/g) ?? [];
     const letters = terms.map(term => term.at(-1));
@@ -47,7 +47,10 @@ function readAltered(printed: readonly string[]) {
       const scalar = term?.slice(0, -1);
       return !term ? BigInt(0) : scalar === "-" ? BigInt(-1) : scalar === "+" || scalar === "" ? BigInt(1) : BigInt(scalar ?? 1);
     };
-    matrix.push([...vars.slice(0, size).map(value), BigInt(match[2])]);
+    const [whole, decimals = ""] = match[2].split(".");
+    if (decimals && (size !== 2 || Math.abs(Number(whole)) > 99)) return null;
+    const denominator = BigInt(10) ** BigInt(decimals.length);
+    matrix.push([...vars.slice(0, size).map(name => value(name) * denominator), BigInt(whole + decimals)]);
   }
   for (let i = 0; i < size; i++) {
     const pivot = matrix.findIndex((row, r) => r >= i && row[i] !== BigInt(0));
