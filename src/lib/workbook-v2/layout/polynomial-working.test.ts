@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
-import { PRINT_RULES, WORKED_POLYNOMIALS } from "../contract";
+import { FACTORING_GUIDE_EXAMPLE, FACTORING_GUIDE_TEMPLATE, PRINT_RULES, WORKED_POLYNOMIALS } from "../contract";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
+import { storyPairTemplate } from "./story-pair-working";
 import { WORKSHEET_EQUALS_RIGHT_BEARING } from "./worksheet-math-ink";
 
 const products = (id: string, list: string[]) => ({ id, shape: "poly.expand-product", items: list.length, limits: { products: list } });
@@ -29,6 +30,18 @@ const plan = () => planBook({ snapshot, book: { bookId: "polynomial-book", child
 } });
 
 describe("long worked polynomial rows", () => {
+  it.each([FACTORING_GUIDE_TEMPLATE, FACTORING_GUIDE_EXAMPLE])("leaves a full writing line on both sides of %s", (template) => {
+    const { sides } = storyPairTemplate(template);
+    for (const { places } of Object.values(sides)) {
+      for (const place of places) {
+        const work = place.storyPair!.work;
+        expect(work.h).toBeGreaterThanOrEqual(PRINT_RULES.workLine);
+        expect(work.y).toBeGreaterThan(place.prompt.y + place.prompt.h);
+        expect(work.y + work.h).toBeLessThan(place.fields[0].area.reach.y);
+      }
+    }
+  });
+
   it("admits longer keys with four full-width rows and separate working", () => {
     const result = plan();
     if (!result.ok) throw new Error(result.problems.join("\n"));
