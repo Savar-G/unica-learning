@@ -8,12 +8,12 @@ import type { ShapeRegistration } from "../shape-registration";
 const cases = [
   {
     figure: { form: "square-side", object: "cork tile", expression: "4x^2+12x+9" },
-    print: "A square cork tile has area 4 x^2 + 12 x + 9 square centimetres. What is its positive side length in centimetres?",
-    product: "(2x+3)^2", value: "2x+3", last: ["Positive side length: 2x+3"],
+    print: "A square cork tile has area 4 x^2 + 12 x + 9 square centimetres. Assume x is positive. Find its side length in centimetres.",
+    product: "(2x+3)^2", value: "2x+3", last: ["(2x+3) × (2x+3) = (2x+3)^2"],
   },
   {
     figure: { form: "rectangle-width", object: "glass tray", expression: "6x^2+13x+6", length: "2x+3" },
-    print: "A rectangular glass tray has area 6 x^2 + 13 x + 6 square centimetres and length 2x+3 cm. Factor the area to find its width in centimetres.",
+    print: "A rectangular glass tray has area 6 x^2 + 13 x + 6 square centimetres and length 2x+3 cm. Assume x is positive. Factor the area to find its width in centimetres.",
     product: "(3x+2)(2x+3)", value: "3x+2", last: ["(3x+2)(2x+3) ÷ (2x+3) = 3x+2"],
   },
   {
@@ -52,15 +52,17 @@ const examples = cases.map(({ figure, print, product, value, last }) => ({
 const figures = cases.map(item => item.figure);
 const has = (value: unknown, list: unknown) => Array.isArray(list) && list.some(item => canonicalJson(item) === canonicalJson(value));
 const bad = { ...cases[1].figure, length: "2x+1" };
+const negativeSquareSide = { form: "square-side", object: "paper mat", expression: "x^2-6x+9" };
+const badFigure = "figures must contain distinct factorable measurements and matching given sides";
 
 export const wordFactoredMeasureFacts: ShapeRegistration = {
   id: "word.factored-measure",
-  working: "polynomial-identities",
+  working: "factored-measure",
   templates: new Map([[POLYNOMIAL_STORY_TEMPLATE, TEMPLATES.get(POLYNOMIAL_STORY_TEMPLATE)!]]),
   limits: { figures: {
     values: fc.subarray(figures, { minLength: 1 }), allows: has,
     widen: (a, b) => figures.filter(figure => has(figure, a) || has(figure, b)),
-    bad: [undefined, [], [bad], [figures[0], figures[0]]],
+    bad: [undefined, [], [bad], [negativeSquareSide], [figures[0], figures[0]]],
   } },
   read: rows => examples.find(example => rows.length === 1 && rows[0] === example.rows[0]) ?? null,
   space: examples.map(example => example.rows),
@@ -69,6 +71,15 @@ export const wordFactoredMeasureFacts: ShapeRegistration = {
   witnesses: [{ limit: "figures", limits: { figures: figures.slice(0, 1) }, inside: examples[0].rows, outside: examples[1].rows }],
   harder: [{ name: "common bracket and common letter", easier: examples[0].rows, harder: examples[4].rows }],
   examples,
-  refusedLimits: [{ name: "given side is not a factor", raw: { figures: [bad] }, problem: "figures must contain distinct factorable measurements and matching given sides" }],
-  refusedRows: [{ name: "wrong volume unit", rows: [examples[4].rows[0].replace("cubic", "square")] }],
+  refusedLimits: [
+    { name: "given side is not a factor", raw: { figures: [bad] }, problem: badFigure },
+    { name: "a square side would be negative for some positive x", raw: { figures: [negativeSquareSide] }, problem: badFigure },
+  ],
+  refusedRows: [
+    { name: "wrong volume unit", rows: [examples[4].rows[0].replace("cubic", "square")] },
+    { name: "missing positivity condition", rows: [examples[0].rows[0].replace(" Assume x is positive.", "")] },
+    { name: "a square side would be negative for some positive x", rows: [
+      "A square paper mat has area x^2 − 6 x + 9 square centimetres. Assume x is positive. Find its side length in centimetres.□",
+    ] },
+  ],
 };

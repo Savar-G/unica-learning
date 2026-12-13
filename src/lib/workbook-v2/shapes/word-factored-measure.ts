@@ -12,6 +12,7 @@ interface Limits { figures: Figure[] }
 
 const name = /^[a-z]+(?: [a-z]+){0,2}$/;
 const dimension = /^[2-9]?x\+[1-9]$/;
+const positiveBinomial = /^(?:[1-9]\d*)?x\+[1-9]\d*$/;
 const isBracket = (form: Form) => form === "bracket-area" || form === "bracket-volume";
 const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "simplified-expression", value }] });
 const identity = ({ form, expression, length }: Figure) => [form, expression, length ?? ""];
@@ -37,7 +38,7 @@ function factored({ form, expression }: Figure) {
 function result({ form, length }: Figure, product: string): string | null {
   if (form === "square-side") {
     const found = /^(\d*)\(([^()]+)\)\^2$/.exec(product);
-    if (!found) return null;
+    if (!found || !positiveBinomial.test(found[2])) return null;
     const outside = Math.sqrt(Number(found[1] || 1));
     return Number.isInteger(outside) ? outside === 1 ? found[2] : `${outside}(${found[2]})` : null;
   }
@@ -45,7 +46,8 @@ function result({ form, length }: Figure, product: string): string | null {
     const same = /^\(([^()]+)\)\^2$/.exec(product);
     if (same?.[1] === length) return length ?? null;
     const pair = /^\(([^()]+)\)\(([^()]+)\)$/.exec(product);
-    return pair && pair[1] === length ? pair[2] : pair && pair[2] === length ? pair[1] : null;
+    const width = pair && pair[1] === length ? pair[2] : pair && pair[2] === length ? pair[1] : null;
+    return width && positiveBinomial.test(width) ? width : null;
   }
   return product;
 }
@@ -84,8 +86,8 @@ function face(figure: Figure): StoryFace {
   const { form, object, length } = figure;
   const prefix = form === "square-side" ? `A square ${object} has area` : form === "bracket-volume" ?
     `A solid ${object} has volume` : `A rectangular ${object} has area`;
-  const suffix = form === "square-side" ? "square centimetres. What is its positive side length in centimetres?" :
-    form === "rectangle-width" ? "square centimetres and length @length cm. Factor the area to find its width in centimetres." :
+  const suffix = form === "square-side" ? "square centimetres. Assume x is positive. Find its side length in centimetres." :
+    form === "rectangle-width" ? "square centimetres and length @length cm. Assume x is positive. Factor the area to find its width in centimetres." :
     form === "bracket-volume" ? "cubic centimetres. Factor its volume completely." : "square centimetres. Factor its area completely.";
   const notation = notationOf(figure);
   return {
@@ -96,8 +98,8 @@ function face(figure: Figure): StoryFace {
 }
 
 const patterns: ReadonlyArray<readonly [Form, RegExp]> = [
-  ["square-side", /^A square ([a-z ]+) has area (.+) square centimetres\. What is its positive side length in centimetres\?□$/],
-  ["rectangle-width", /^A rectangular ([a-z ]+) has area (.+) square centimetres and length ([2-9]?x\+[1-9]) cm\. Factor the area to find its width in centimetres\.□$/],
+  ["square-side", /^A square ([a-z ]+) has area (.+) square centimetres\. Assume x is positive\. Find its side length in centimetres\.□$/],
+  ["rectangle-width", /^A rectangular ([a-z ]+) has area (.+) square centimetres and length ([2-9]?x\+[1-9]) cm\. Assume x is positive\. Factor the area to find its width in centimetres\.□$/],
   ["fourth-area", /^A rectangular ([a-z ]+) has area (x\^4 [−-] [1-9]\d{0,3}) square centimetres\. Factor its area completely\.□$/],
   ["substitution-area", /^A rectangular ([a-z ]+) has area (.+) square centimetres\. Factor its area completely\.□$/],
   ["factor-area", /^A rectangular ([a-z ]+) has area ([^()]+) square centimetres\. Factor its area completely\.□$/],
@@ -147,7 +149,10 @@ export const wordFactoredMeasure: Shape<Limits, Figure> = {
   version: 1,
   answerKind: "simplified-expression",
   readLimits(raw) {
-    if (!isRecord(raw) || Object.keys(raw).length !== 1 || !Array.isArray(raw.figures) ||
+    if (!isRecord(raw)) return { ok: false, problem: "the limits must be an object" };
+    const unknown = Object.keys(raw).find(field => field !== "figures");
+    if (unknown !== undefined) return { ok: false, problem: `unknown limit "${unknown}"` };
+    if (!Array.isArray(raw.figures) ||
         raw.figures.length < 1 || raw.figures.length > 100) {
       return { ok: false, problem: "figures must list 1 to 100 factoring stories" };
     }
@@ -177,7 +182,7 @@ export const wordFactoredMeasure: Shape<Limits, Figure> = {
     const product = factored(figure);
     const value = answer(figure).parts[0].value;
     const work = [`${expression} = ${product}`];
-    if (form === "square-side") work.push(`Positive side length: ${value}`);
+    if (form === "square-side") work.push(`(${value}) × (${value}) = ${product}`);
     if (form === "rectangle-width") work.push(`${product} ÷ (${length}) = ${value}`);
     return [...work, value].map(text => ({ text, marks: [] }));
   },
