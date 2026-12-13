@@ -12,6 +12,12 @@ const fixtures = [
     work: ["x ÷ 3 + 4 = 15", "15 - 4 = 11", "11 × 3 = 33"] },
   { puzzle: { change: -5, total: 16, operation: "multiply", by: 7 }, value: "3", start: "multiply x by 7", direction: "subtract",
     work: ["7x - 5 = 16", "16 + 5 = 21", "21 ÷ 7 = 3"] },
+  { puzzle: { change: -4, total: 9, operation: "divide", by: 2 }, value: "26", start: "divide x by 2", direction: "subtract",
+    work: ["x ÷ 2 - 4 = 9", "9 + 4 = 13", "13 × 2 = 26"] },
+  { puzzle: { change: 3, total: 19, operation: "multiply", by: 4 }, value: "4", start: "multiply x by 4", direction: "add",
+    work: ["4x + 3 = 19", "19 - 3 = 16", "16 ÷ 4 = 4"] },
+  { puzzle: { change: 12, total: 73 }, value: "61", start: "start with a number x", direction: "add",
+    work: ["x + 12 = 73", "73 - 12 = 61"] },
 ];
 const puzzles = fixtures.map(({ puzzle }) => puzzle);
 const examples = fixtures.map(({ puzzle, value, start, direction, work }) => {
@@ -40,6 +46,6 @@ export const wordOneEquationFacts: ShapeRegistration = {
   harder: [{ name: "undo a division after subtraction", easier: examples[0].rows, harder: examples[2].rows }],
   examples,
   refusedLimits: [{ name: "non-whole solution", raw: { puzzles: [{ change: 8, total: 19, operation: "multiply", by: 2 }] },
-    problem: "each puzzle needs one whole-number solution from 1 to 99" }],
+    problem: "puzzles must each have one whole-number solution from 1 to 99" }],
   refusedRows: [{ name: "zero division", rows: [examples[2].rows[0].replace("by 3", "by 0")] }],
 };

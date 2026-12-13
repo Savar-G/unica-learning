@@ -55,18 +55,20 @@ function solveAgain([prompt, ...rest]: readonly string[]) {
 
 export const wordOneEquation: Shape<Limits, Puzzle> = {
   id: "word.one-equation",
-  version: 2,
+  version: 3,
   answerKind: "fraction",
   readLimits(raw) {
-    if (!isRecord(raw) || Object.keys(raw).length !== 1 ||
-        !Array.isArray(raw.puzzles) || raw.puzzles.length < 1 || raw.puzzles.length > 100) {
+    if (!isRecord(raw)) return { ok: false, problem: "puzzles must be supplied in an object" };
+    const extra = Object.keys(raw).find(name => name !== "puzzles");
+    if (extra !== undefined) return { ok: false, problem: `unknown limit "${extra}"` };
+    if (!Array.isArray(raw.puzzles) || raw.puzzles.length < 1 || raw.puzzles.length > 100) {
       return { ok: false, problem: "puzzles must list 1 to 100 number puzzles" };
     }
     const puzzles: Puzzle[] = [];
     const seen = new Set<string>();
     for (const entry of raw.puzzles) {
       const puzzle = readPuzzle(entry);
-      if (!puzzle || !bound(inverse(puzzle), 1, 99)) return { ok: false, problem: "each puzzle needs one whole-number solution from 1 to 99" };
+      if (!puzzle || !bound(inverse(puzzle), 1, 99)) return { ok: false, problem: "puzzles must each have one whole-number solution from 1 to 99" };
       const id = JSON.stringify(puzzle);
       if (seen.has(id)) return { ok: false, problem: "puzzles must be distinct" };
       seen.add(id);
