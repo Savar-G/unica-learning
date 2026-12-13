@@ -19,6 +19,8 @@ import { checkFactWidth, pageCoverageProblems } from "./page-coverage";
 import { bottom, EPSILON, inside, near, outlineLines, overlaps, regionLocation, regionName, right, sameRect } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
 import { bookGuidedPrint } from "./book-guided-print";
+import { divisionExamplePrintProblem } from "./division-example-print";
+import { hasMixedBookGuides } from "../layout/book-guided-fraction";
 import { bookGuidedFinalBlank } from "../layout/book-guided-fraction";
 import { LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, GUIDED_FRACTION_TEMPLATE, guidedFinalBlank, isBookFractionTemplate, isCompactBookFraction } from "../layout/guided-fraction";
 import { graphInk } from "../layout/graph-ink";
@@ -285,7 +287,7 @@ function isBelowAnother(page: PageModel, item: BookItem): boolean {
 
 const ITEM_ROLES = ["slot", "label", "question"] as const;
 
-function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: number): void {
+function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: number, rewriteAside?: true): void {
   const parts = new Map<RegionRole, Region>();
   // A stack and a bracket with lines of work are worked on the page. Other brackets may still sit in a template with a work area; all other faces are worked in the head and have none.
   const workLines = item.face.kind === "bracket" ? item.face.workLines : 0;
@@ -362,7 +364,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (!question) return;
   if (bookGuided && slot && label) {
     bookGuidedPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell,
-      finalColumn === undefined ? undefined : { left: finalColumn }, isCompactBookFraction(page.template));
+      finalColumn === undefined ? undefined : { left: finalColumn, rewriteAside }, isCompactBookFraction(page.template));
     return;
   }
   if (compactEquation) {
@@ -430,6 +432,8 @@ function checkExample(page: PageModel, tell: Tell): void {
   const style = page.solutionPanel ?? (page.template === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? "dense-fraction" : page.template.startsWith("example-book-") ? page.template.includes("facts") ? "fact" : "fraction" : undefined);
   for (const panel of panels) {
     const place = regionLocation(panel);
+    const division = divisionExamplePrintProblem(panel.ink);
+    if (division) tell(`${place} ${division}`);
     const box = exampleBox(page.side, style);
     const captionPlace = style ? compactCaption : E.caption;
     if (!sameRect(panel.rect, box)) tell(`${place} must be ${size(box.w)} by ${box.h} points at (${size(box.x)}, ${box.y})`);
@@ -561,6 +565,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
     region.role === "answer" && region.item && bookAnswers.get(region.item) === region.part ? [region.rect.x] : []) : [];
   if (bookEdges.length && !near(Math.min(...bookEdges), Math.max(...bookEdges))) tell("the final answer boxes must start in one column");
   const finalColumn = guided ? checkGuidedFinalColumn(page, onPage, tell) : bookEdges.length ? Math.max(...bookEdges) : undefined;
-  for (const item of onPage) checkItem(page, item, tell, finalColumn);
+  const rewriteAside = isCompactBookFraction(page.template) && hasMixedBookGuides(onPage) ? true : undefined;
+  for (const item of onPage) checkItem(page, item, tell, finalColumn, rewriteAside);
   return problems;
 }

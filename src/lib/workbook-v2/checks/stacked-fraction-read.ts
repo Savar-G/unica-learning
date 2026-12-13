@@ -1,6 +1,7 @@
 import type { Ink, Rect } from "../contract";
 import { NUMERATOR_RIGHT_REACH } from "../layout/guided-fraction";
 import { FRACTION_BOX, FRACTION_GLYPH_ROLE, FRACTION_RULE_HEIGHT, NUMERATOR_BOX, fractionBaseline, isFractionNumber } from "../layout/stacked-fraction-geometry";
+import { BOOK_REWRITE_ASIDE_LABEL } from "../layout/stacked-fraction-line";
 import { bottom, near, right } from "./rects";
 
 type Text = Extract<Ink, { kind: "text" }>;
@@ -32,6 +33,21 @@ function lineText(row: Term[]): string | null {
 
 /** Read the actual ink, fraction bars and blank rectangles before the shape's independent solve. */
 export function readStackedFractionLine(ink: readonly Ink[], blanks: readonly Rect[]): string[] | null {
+  const aside = ink.findIndex(mark => printedText(mark) && mark.text === BOOK_REWRITE_ASIDE_LABEL);
+  if (aside >= 0) {
+    const boundary = ink[aside].rect.x;
+    const main = readFractionTerms(ink.slice(0, aside), blanks.filter(rect => right(rect) <= boundary));
+    const rewrite = readFractionTerms(ink.slice(aside + 1), blanks.filter(rect => rect.x >= right(ink[aside].rect)));
+    if (main?.length !== 1 || rewrite?.length !== 1 || !main[0].endsWith("=□") || !rewrite[0].includes("□/") ||
+        blanks.length !== 1 + (rewrite[0].match(/□/g)?.length ?? 0)) return null;
+    // The printed guide is beside the result. The independent solver reads the same
+    // equivalence as original expression, rewritten expression, then final answer.
+    return [main[0].slice(0, -1), rewrite[0] + "=□"];
+  }
+  return readFractionTerms(ink, blanks);
+}
+
+function readFractionTerms(ink: readonly Ink[], blanks: readonly Rect[]): string[] | null {
   const terms: Term[] = [];
   const guided = new Set<Rect>();
   for (let i = 0; i < ink.length; i++) {
