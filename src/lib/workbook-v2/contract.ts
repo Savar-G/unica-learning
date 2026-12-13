@@ -393,6 +393,8 @@ export const WORKING_MATH = "working-math-6";
 export const EXAMPLE_WORKING_MATH = "example-book-working-math-6";
 export const EXAMPLE_WORKING_STORIES = "example-book-stories-1x3";
 export const isWorkingMath = (id: string): boolean => id === WORKING_MATH || id === EXAMPLE_WORKING_MATH;
+export const FULL_WIDTH_WIDE_ANSWER = "full-width-math-6-wide-answer";
+export const isFullWidthMath = (id: string): boolean => id === FULL_WIDTH_MATH || id === FULL_WIDTH_WIDE_ANSWER;
 export const FULL_WIDTH_MATH_PROMPT_HEIGHT = Math.ceil(PRINT_RULES.answer.minHeight + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom);
 
 export const MIXED_REWRITE_TEMPLATE = "fraction-rewrite-review-2-plus-4";
