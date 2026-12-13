@@ -1,5 +1,5 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -8,6 +8,8 @@ import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-
 import { unitFits } from "./story-unit";
 import { placeRewrite, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
 import { placeLinearWork } from "./linear-working";
+import { tokenRole } from "../type-roles";
+import { roleTextWidth } from "./text-width";
 import { runCells } from "./text-run";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 
@@ -69,6 +71,16 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
         !("text" in marker) || marker.text !== "R" || !("blank" in remainder) || remainder.blank !== "remainder" ||
         answer.parts.length !== 2 || q.name !== "quotient" || r.name !== "remainder" || !/^\d$/.test(r.value)) {
       return `needs a one-digit divisor and named quotient and one-digit remainder answers in the template "${template.id}"`;
+    }
+  }
+  if (template.id === FULL_WIDTH_WIDE_ANSWER && face.kind === "equation" && "forms" in place) {
+    const [prompt, sign, blank] = face.tokens;
+    const room = place.forms[0][0].text;
+    if (face.tokens.length !== 3 || "blank" in prompt || !("text" in sign) || sign.text !== "=" || !("blank" in blank)) {
+      return "needs one expression followed by an equals sign and an answer box";
+    }
+    if ("text" in prompt && room && roleTextWidth(prompt.text, tokenRole(prompt.text)) > room.w) {
+      return "does not fit the space before the equals sign";
     }
   }
   if ("rewrite" in place) {
