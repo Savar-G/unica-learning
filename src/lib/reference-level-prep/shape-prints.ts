@@ -77,6 +77,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "poly.monomial-chain": "multiply two monomials, then divide the product by a third",
   "poly.factor-gcf": "take the greatest common monomial factor from two or three unlike terms in x",
   "alg.polynomial": "collect two terms or multiply monomials or two linear factors",
+  "word.polynomial-measure": "expand a polynomial area, volume or difference of areas",
   "word.expression": "translate prose comparisons into a symbolic expression",
   "word.one-equation": "translate a number puzzle into an equation and solve it",
   "word.count-and-total": "use count and price totals to find two labelled quantities from a story",
