@@ -3,6 +3,7 @@
 import { isPrintable } from "../contract";
 import { notationNumbers, notationText, readNotation } from "../notation";
 import { FieldReader, isId } from "../bank/fields";
+import { evaluateExpression } from "../shapes/rational-expression";
 import { isRecord } from "../shapes/shape";
 import { isPlural, isRegionWord, isScenarioWord, isSingular, PLACEHOLDER } from "./fill";
 import { choiceCount, eachChoice, slotRange } from "./ranges";
@@ -85,6 +86,17 @@ function phrasingProblems(tokens: readonly PhrasingToken[], slots: Readonly<Reco
   // A number and the word after it, whether across two tokens or inside one math token: "1 boxes" and "4 box" cannot print.
   const joined = tokens.map((t) => t.text).join(" ");
   for (const [, first, next] of joined.matchAll(/\[([^[\]]+)\]\s+(?=\[([^[\]]+)\])/g)) {
+    const operand = operands[rationalSlot(first)];
+    if (operand !== undefined) {
+      const value = evaluateExpression(operand);
+      if (value && value.top === value.bottom && isPlural(next)) {
+        problems.push("the operand [" + first + "] is 1 and the word after it is plural, [" + next + "]");
+      }
+      if (value && value.top !== value.bottom && isSingular(next)) {
+        problems.push("the operand [" + first + "] is not 1 and the word after it is singular, [" + next + "]");
+      }
+      continue;
+    }
     if (!Object.hasOwn(slots, first)) continue;
     const slot = slots[first];
     if (isPlural(next) && slot.min <= 1 && slot.max >= 1 && slot.multipleOf === 1) problems.push(`the slot "${first}" can be 1 and the word after it is plural, [${next}]`);

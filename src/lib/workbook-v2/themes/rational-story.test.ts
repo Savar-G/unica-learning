@@ -90,6 +90,21 @@ describe("fixed rational stories", () => {
     ]));
   });
 
+  it("refuses adjacent operands and fixed quantities with the wrong unit form", () => {
+    const draft = structuredClone(snapshot);
+    draft.questions[0].solver.rational = { formula: "ab", operands: ["2", "3"], answer: "fraction" };
+    draft.questions[1].solver.rational.operands[0] = "1.0";
+    const tokens = draft.questions[1].phrasings[0].tokens;
+    const quantity = tokens.findIndex(token => token.math === "[a]");
+    tokens[quantity + 1] = { word: "[units.volume]" };
+    const checked = validateSnapshot(draft);
+    if (checked.ok) throw new Error("Invalid exact story was admitted");
+    expect(checked.problems).toEqual(expect.arrayContaining([
+      expect.stringContaining('Question "share-juice", solver: a fixed rational story needs a formula'),
+      expect.stringContaining("the operand [a] is 1 and the word after it is plural, [units.volume]"),
+    ]));
+  });
+
   it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI)))("draws and checks finished three-story pages", async () => {
     const draft = structuredClone(snapshot);
     for (const pack of draft.regionPacks) pack.units.volume = { one: "L", many: "L" };
