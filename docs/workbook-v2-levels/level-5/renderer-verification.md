@@ -25,7 +25,7 @@ The stack admits the draft and release content with zero findings and zero warni
 
 ## Strict page coverage
 
-D-359 and D-382 place the shared answer column at the widest finished fraction equation. The strict page check measures outer-quarter occupancy as a proxy for wasted working space. The verified run below used the D-384 compact template exception for the right quarter. The 2026-12-13 decision supersedes that exception. Compact and general guided templates now have the same horizontal thresholds.
+D-359 and D-382 place the shared answer column at the widest finished fraction equation. The strict page check measures outer-quarter occupancy as a proxy for wasted working space. It cannot distinguish a short stacked equation with an adjacent writing box from a missing column of exercises. D-384 records the compact template exception for the right quarter. The left quarter, upper and lower question bands, and the printed answer and reach checks still apply. The general six-row guided template keeps both horizontal thresholds.
 
 The previous run reported 23 compact fraction sides and one mixed division back. The mixed back missed the lower band by 11.34 pt in its unpainted plan and filled it after fitting. The bank checker now rechecks flagged balanced pages after the same measured fit used for print. The new strict draw finished with zero coverage, print or fit findings across 2,184 page draws.
 

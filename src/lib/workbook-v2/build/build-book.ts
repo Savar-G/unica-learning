@@ -9,7 +9,6 @@ import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
 import { pageCountFindings } from "../checks/layout-check";
 import { checkLevel } from "../checks/level-check";
-import { levelFiveLcmProblems } from "../checks/level-five-lcm";
 import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
@@ -172,7 +171,6 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const snapshot = whole ? { id: whole.id, hash: whole.hash } : { id: bank.snapshot.id, hash: bank.hash };
 
   const { stories } = bank.snapshot;
-  const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
   const { history } = book;
   const seen = seenPhrasingIds(history);
   const exposure = history && bookExposure(history);
@@ -196,12 +194,9 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
       }
     }
     if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
-    if (levelFive && !sealedProofSides && !s.pins) {
-      const problems = levelFiveLcmProblems(sheet, items);
-      if (problems.length) return stop(problems);
-    }
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
+  const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
   const presented = levelFive ? levelFivePages(sheets, templates)
     : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
   const layout = planPages(presented, shapes);

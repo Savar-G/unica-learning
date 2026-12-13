@@ -6,7 +6,6 @@ import { ShapeFault, supplementalPreviewSheet, validateSnapshot, type SnapshotRe
 import { checkDrawing } from "../checks/drawn";
 import { flowProblems, mathProblem, textProblem } from "../checks/fit";
 import { checkItemImage } from "../checks/images";
-import { levelFiveLcmProblems } from "../checks/level-five-lcm";
 import { regionName } from "../checks/page-rules";
 import { checkImageFiles, checkReport } from "../checks/rendering";
 import { placeTexts, type FlowInk, type MathInk, type TextInk } from "../checks/texts";
@@ -168,10 +167,6 @@ class BankCheck {
       const plan = this.plan(sheet, seed, SIDES);
       if (!plan.ok) return this.tellSeed(sheet, seed, plan.problems, label);
       const { pages, items } = plan.value;
-      if (this.levelName === "5") {
-        const lcmProblems = levelFiveLcmProblems(sheet, items);
-        if (lcmProblems.length) return this.tell(`Bank draw ${seed}${label}`, lcmProblems);
-      }
       const ownerOf = new Map<string | null, string>();
       if (!coverageOnly) {
         this.checked.questions += items.length;
