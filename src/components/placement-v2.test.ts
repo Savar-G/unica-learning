@@ -1856,6 +1856,22 @@ describe("the parent after the test (UNI-345)", () => {
     expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
   });
 
+  // 2026-12-12: the public start never lists saved children; they start their test from Account.
+  it("saves a family's report as a new child under the typed name, never listing the saved children", async () => {
+    await finishTest({ parentId: ID, email: "owner@family.ca" });
+    await toGoals({ signedIn: true });
+    // As the server does: a family that does not ask for a new child is asked to choose one.
+    claims.push((call) => (call.body as { createNewChild?: boolean }).createNewChild === true
+      ? json({ attemptId: ID, childId: "new-child", alreadyClaimed: false, reportOnly: false, reportPath: `/account/report/${ID}` })
+      : json({ error: "choose_child", message: "Which child is this report for?", children: familyChildren }, 409));
+    await goalAnswers();
+    expect(host.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(text()).not.toContain("Which child is this report for?");
+    expect(text()).not.toContain("Leo");
+    expect(claimCalls().map((c) => c.body)).toEqual([{ ...profile, accountId: ID, accountEmail: "owner@family.ca", createNewChild: true }]);
+    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+  });
+
   it("says a stale tab's report is already saved for another child and opens that report", async () => {
     await finishTest();
     await toGoals();
