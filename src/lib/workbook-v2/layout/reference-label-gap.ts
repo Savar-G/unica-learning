@@ -2,9 +2,9 @@ import type { Ink } from "../contract";
 import type { SnapshotSide } from "../bank/snapshot";
 import type { PlannedSheet } from "./build-pages";
 import { worksheetMathWidth } from "./worksheet-math-ink";
+import { withReferenceFactGutter } from "./reference-fact-gutter";
 
-// PDF text bounding boxes from the Level 5 print reference, in points.
-export const REFERENCE_LABEL_GAP = { equation: 4.33, stackedRewrite: 6.44, tolerance: 0.05 } as const;
+export { REFERENCE_LABEL_GAP } from "./worksheet-math-ink";
 
 export function referenceMathTextLeft(mark: Extract<Ink, { kind: "text" }>): number {
   const room = mark.rect.w - worksheetMathWidth(mark.text);
@@ -12,8 +12,12 @@ export function referenceMathTextLeft(mark: Extract<Ink, { kind: "text" }>): num
 }
 
 export function referenceAlignedSheets(sheets: readonly PlannedSheet[]): PlannedSheet[] {
-  const align = (side: SnapshotSide): SnapshotSide => ({ ...side, template: { ...side.template, leftAnchored: true } });
-  return sheets.map(entry => ({
-    ...entry, sheet: { ...entry.sheet, front: align(entry.sheet.front), back: align(entry.sheet.back) },
-  }));
+  return sheets.map(entry => {
+    const align = (side: "front" | "back"): SnapshotSide => {
+      const value = entry.sheet[side];
+      const template = withReferenceFactGutter({ ...value.template, leftAnchored: true }, side, entry.items.filter(item => item.side === side));
+      return { ...value, template };
+    };
+    return { ...entry, sheet: { ...entry.sheet, front: align("front"), back: align("back") } };
+  });
 }

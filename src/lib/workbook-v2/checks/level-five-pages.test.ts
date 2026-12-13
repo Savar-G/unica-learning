@@ -34,6 +34,26 @@ describe("Level 5 print gate", () => {
     expect(levelFivePageProblems([sample()])).toEqual([]);
   });
 
+  it("refuses a fallback to the staggered fraction worksheet", () => {
+    const page = sample();
+    page.template = "fractions-1x6";
+    expect(levelFivePageProblems([page])).toContain("Page 3: fraction practice must use the compact stacked worksheet.");
+  });
+
+  it("refuses a different type role in a compact arithmetic question", () => {
+    const page = sample();
+    const question = page.regions.find(region => region.role === "question")!;
+    question.ink[0] = text("2", left + 40, 10, PRINTED_ROLES.story);
+    expect(levelFivePageProblems([page])).toContain("Page 3: fraction and LCM questions must use the worksheet type.");
+  });
+
+  it("requires measured row spacing in two-column facts as well", () => {
+    const page = sample();
+    page.template = "example-book-facts-2x8";
+    delete page.rowFit;
+    expect(levelFivePageProblems([page])).toContain("Page 3: the rows must use measured equal gaps.");
+  });
+
   it("rejects a right-column straggler, a distant answer box and a gap before equals", () => {
     const page = sample();
     page.regions.find(region => region.role === "label")!.rect.x += 200;
@@ -59,9 +79,20 @@ describe("Level 5 print gate", () => {
     page.leftAnchored = true;
     const marks = page.regions.filter(region => region.role === "question").flatMap(region => region.ink);
     for (const mark of marks) mark.rect.x += 0.33;
+    for (const answer of page.regions.filter(region => region.role === "answer")) Object.assign(answer.rect, { w: 72, h: 40 });
     expect(levelFivePageProblems([page])).toEqual([]);
     marks[0].rect.x += 0.06;
     expect(levelFivePageProblems([page])).toContain("Page 3: each expression must match the reference gap after its question number.");
+  });
+
+  it("rejects an oversized LCM answer box even when the boxes share a column", () => {
+    const page = sample();
+    page.template = "example-book-lcm-1x8";
+    const answers = page.regions.filter(region => region.role === "answer");
+    for (const answer of answers) Object.assign(answer.rect, { w: 72, h: 40 });
+    expect(levelFivePageProblems([page])).toEqual([]);
+    answers[0].rect.w = 145;
+    expect(levelFivePageProblems([page])).toContain("Page 3: each LCM answer must use the 72 by 40 point box.");
   });
 
   it("measures the wider printed denominator on a stacked rewrite", () => {

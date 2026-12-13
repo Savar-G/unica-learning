@@ -7,6 +7,7 @@ import { workedExample } from "./example";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_FRACTION_EXAMPLE, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE } from "./story-place";
 import { exampleBox } from "./variants";
+import { withReferenceFactGutter } from "./reference-fact-gutter";
 import type { PageTemplate } from "./template-types";
 
 function compactExample(worked: NonNullable<ReturnType<typeof workedExample>>): AuthoredExample | undefined {
@@ -64,7 +65,7 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
         (value.template.fractionLayout === true && value.rows.every(row => row.shape.id === "lcm.pair"));
       if (!lcm && !value.template.fractionLayout && !isBookFractionTemplate(id)) {
         if (isBookMathLine(id) || isMixedBookDivision(id)) {
-          const template = { ...value.template, leftAnchored: true as const };
+          const template = withReferenceFactGutter({ ...value.template, leftAnchored: true }, side, items.filter(item => item.side === side));
           return { ...value, template, ...(id === MIXED_REWRITE_TEMPLATE && { rowFit: "balanced" as const }) };
         }
         if (id === "book-rewrite-pairs-1x8") return { ...value, template: { ...value.template, leftAnchored: true }, rowFit: "balanced" };

@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
 import { checkPage } from "../checks/page-rules";
-import type { Answer, EquationFace, FaceToken } from "../contract";
+import { referenceFactGutterProblem } from "../checks/reference-fact-gutter";
+import { PRINT_RULES, type Answer, type EquationFace, type FaceToken } from "../contract";
 import { openRenderer } from "../render/typst";
 import { lcmPair } from "../shapes/lcm-pair";
 import { lcmThree } from "../shapes/lcm-three";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { PRINTED_ROLES } from "../type-roles";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
+import { withReferenceFactGutter } from "./reference-fact-gutter";
 import { fitProblem } from "./template-fit";
 import { LAYOUTS, TEMPLATES } from "./templates";
 import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
@@ -166,5 +168,28 @@ describe("compact worksheet equations", () => {
       expect(row.ink[0].rect.x - row.label.rect.x - row.label.rect.w).toBeCloseTo(4.33);
       expect(row.area.answer.x).toBe(rail);
     }
+  });
+
+  it.each(["front", "back"] as const)("keeps 8.5 points between facts when the %s needs a wider gutter", side => {
+    const template = TEMPLATES.get("book-facts-2x8")!;
+    const rows = [item("123÷12+1", 1), item("6×4", 2)];
+    const fitted = withReferenceFactGutter(template, side, rows);
+    const places = fitted.sides[side].places.filter(bookLinePlace).map(place => ({ ...place, leftAnchored: true as const }));
+    const rails = bookEquationRails(places, rows);
+    const outerBox = bookEquationOf(places[0], rows[0], rails.get(places[0].slot.x)!)!.area.answer;
+    const gutter = places[1].slot.x - outerBox.x - outerBox.w - PRINT_RULES.answer.outline / 2;
+    expect(fitted).not.toBe(template);
+    expect(gutter).toBeCloseTo(8.5, 2);
+  });
+
+  it("rejects a seeded cramped gutter between otherwise aligned fact rows", () => {
+    const { page } = compactFactPlan();
+    page.leftAnchored = true;
+    const rightLabel = page.regions.filter(region => region.role === "label")[1];
+    const leftAnswer = page.regions.find(region => region.role === "answer")!;
+    leftAnswer.rect.x = rightLabel.rect.x - leftAnswer.rect.w - PRINT_RULES.answer.outline / 2 - 8.5;
+    expect(referenceFactGutterProblem(page)).toBeUndefined();
+    leftAnswer.rect.x += 4;
+    expect(referenceFactGutterProblem(page)).toContain("8.5 points");
   });
 });
