@@ -192,10 +192,12 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
   const text = equation(face);
   const expression = text?.split("=", 1)[0].trim() ?? "";
   if (unreducedFactor(expression)) return "uses a multiplier that is not in simplest form";
-  const linked = side.template.id === MIXED_REWRITE_TEMPLATE && shape === "lcm.pair" ? pairOf(expression) : undefined;
-  const commonProblem = commonDenominatorProblem(sheet, linked?.reduce(lcm, 1) ?? commonDenominator(face, question));
-  if (commonProblem) return commonProblem;
   const rewrites = rewriteParts(face);
+  const linked = side.template.id === MIXED_REWRITE_TEMPLATE && shape === "lcm.pair" ? pairOf(expression) : undefined;
+  const rewriteDenominators = rewrites.length > 1 ? rewrites.map(part => part.denominator) : undefined;
+  const common = (linked ?? rewriteDenominators)?.reduce(lcm, 1) ?? commonDenominator(face, question);
+  const commonProblem = commonDenominatorProblem(sheet, common);
+  if (commonProblem) return commonProblem;
   // These Level 5 story and guided forms are preserved where the approved source uses the same pattern.
   const approvedRewrite = sheet.topic.code === "5-4" && side.template?.id === "book-guided-fractions"
     && rewrites.length === 1 && [4, 6].includes(rewrites[0].denominator);

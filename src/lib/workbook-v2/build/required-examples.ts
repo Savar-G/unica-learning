@@ -2,7 +2,7 @@ import type { AuthoredExample } from "../bank/authored-example";
 import type { SnapshotSide } from "../bank/snapshot";
 import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 import { fractionSolutionForm, solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
-import { faceOperands, pageOperands } from "../checks/solution-operands";
+import { faceOperandKeys, pageOperands } from "../checks/solution-operands";
 import { solutionMethodFor, solutionResultProblem, statesSolutionMethod } from "../checks/solution-rules";
 import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, tokenText, wordToken, type Answer, type BookItem, type Face, type PageModel, type Side, type Step } from "../contract";
 import type { StoryQuestion } from "../shapes/story";
@@ -88,8 +88,7 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
     const face = row.shape.face(item.question);
     if (want.fractionForm && fractionSolutionForm(face) !== want.fractionForm) continue;
     const keys = printedExerciseKeys(face, row.shape.id, item.question);
-    const operands = faceOperands(face);
-    if ((operands !== undefined && practice.has(operands)) || keys.some(key => used.has(key)) || exerciseProblem(parent.sheet, side, row.shape.id, face, item.question)) continue;
+    if (faceOperandKeys(face).some(key => practice.has(key)) || keys.some(key => used.has(key)) || exerciseProblem(parent.sheet, side, row.shape.id, face, item.question)) continue;
     const final = item.answer.parts.at(-1)?.value ?? "";
     if (solutionResultProblem(final, row.shape.id)) continue;
     const steps = row.shape.steps(item.question);

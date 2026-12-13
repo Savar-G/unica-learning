@@ -2,7 +2,7 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { seedFrom } from "../hash";
 import type { PlannedSheet } from "../layout/build-pages";
 import { solutionMethodFor, solutionProblem, solutionResultProblem, statesSolutionMethod } from "../checks/solution-rules";
-import { faceOperands, pageOperands } from "../checks/solution-operands";
+import { faceOperandKeys, pageOperands } from "../checks/solution-operands";
 import { expressionFace } from "../shapes/fraction";
 import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 
@@ -49,8 +49,7 @@ export function uniqueWorkedExamples(planned: readonly PlannedSheet[], keys: Set
             const face = original.face(item.question);
             const prompts = printedExerciseKeys(face, original.id, item.question);
             const final = item.answer.parts.at(-1)?.value ?? "";
-            const operands = faceOperands(face);
-            if ((operands !== undefined && practice.has(operands)) || prompts.some(prompt => keys.has(prompt)) || exerciseProblem(sheet, own, original.id, face, item.question)
+            if (faceOperandKeys(face).some(key => practice.has(key)) || prompts.some(prompt => keys.has(prompt)) || exerciseProblem(sheet, own, original.id, face, item.question)
               || solutionResultProblem(final, original.id)) continue;
             for (const prompt of prompts) keys.add(prompt);
             chosen.set(seed, item);
