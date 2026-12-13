@@ -133,7 +133,7 @@ function answerFormFindings(sheets: readonly PlannedSheet[], shapes: ShapeLibrar
 
 /** The page models of some sheets with their questions, with every check that needs no drawing. `sides` are the sides to look at. */
 export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary, sides: readonly Side[] = ["front", "back"]): PagePlan {
-  const items = presented.flatMap((s) => s.items);
+  const items = sheets.flatMap((s) => s.items);
   const formless = checkAnswerForms(items, shapes);
   if (formless.length > 0) return { ok: false, problems: formless, findings: answerFormFindings(sheets, shapes) };
   const layout = buildPages(sheets);
@@ -201,7 +201,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
   const layout = planPages(presented, shapes);
   if (!layout.ok) return layout;
-  const items = sheets.flatMap((s) => s.items);
+  const items = presented.flatMap((s) => s.items);
   const presentationProblems = levelFive ? levelFivePageProblems(layout.pages) : [];
   if (presentationProblems.length) return stop(presentationProblems);
   const inputHash = bookInputHash(snapshot.hash, request.value);
