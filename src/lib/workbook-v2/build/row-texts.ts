@@ -2,9 +2,10 @@
 // question of a row has the most digits. It need not have the widest ones: "20" is wider than "10", and a row can print both.
 import type { SnapshotRow } from "../bank/snapshot";
 import type { Answer, Face, Ink, Side } from "../contract";
+import { fractionRowPlaces, type AssignedFractionSlots } from "../layout/authored-fraction-slots";
 import { itemRegions } from "../layout/build-pages";
-import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
-import { fitProblem, needsOf, questionText, type ItemPlace, type PageTemplate } from "../layout/templates";
+import { isGuidedFractionTemplate } from "../layout/guided-fraction";
+import { needsOf, placeProblem, questionText, type ItemPlace, type PageTemplate } from "../layout/templates";
 import type { FlowInk, MathInk, TextInk } from "../checks/texts";
 import { fillNotation } from "../notation";
 import { divCheck } from "../shapes/div-check";
@@ -63,11 +64,12 @@ function* indexedInk(shape: Shape, space: ShapeSpace<unknown>): Iterable<Asked> 
 }
 
 /** Group the row's texts by the geometry and typography that its questions draw. */
-function groupsOf(cases: Iterable<Asked>, exact: boolean, template: PageTemplate, places: readonly RowPlace[], problems: string[]): Group[] {
+function groupsOf(cases: Iterable<Asked>, exact: boolean, template: PageTemplate, placesFor: (face: Face) => RowPlace[], problems: string[]): Group[] {
   const groups = new Map<string, Group>();
-  const itemPlaces = places.map(({ place }) => place);
   for (const asked of cases) {
-    const problem = fitProblem(template, asked.face, asked.answer, itemPlaces);
+    const places = placesFor(asked.face);
+    const problem = places.length === 0 ? "has no assigned places"
+      : places.map(({ place, number }) => placeProblem(template, place, asked.face, asked.answer, number)).find(Boolean);
     if (problem) {
       if (problems.length === 0) problems.push(`the question ${questionText(asked.face, asked.answer)} ${problem}.`);
       continue;
@@ -85,23 +87,24 @@ function groupsOf(cases: Iterable<Asked>, exact: boolean, template: PageTemplate
   return [...groups.values()];
 }
 
-export function rowTexts(row: SnapshotRow, template: PageTemplate, assigned?: { side: Side; first: number }): RowTexts {
-  const places = assigned ? template.sides[assigned.side].places.slice(assigned.first, assigned.first + row.items)
+export function rowTexts(row: SnapshotRow, template: PageTemplate, assigned?: AssignedFractionSlots | { side: Side; first: number }): RowTexts {
+  const placesFor = (face: Face): RowPlace[] => assigned && "start" in assigned
+    ? fractionRowPlaces(template, face, assigned).map(place => ({ ...place, side: assigned.side }))
+    : assigned ? template.sides[assigned.side].places.slice(assigned.first, assigned.first + row.items)
     .map((place, i): RowPlace => ({ side: assigned.side, place, number: assigned.first + i + 1 }))
     : SIDES.flatMap(side => template.sides[side].places.map((place, i): RowPlace => ({ side, place, number: i + 1 })));
-  if (places.length === 0) return { texts: [], problems: ["the row has no places in its template."] };
   const problems: string[] = [];
   const texts: RowText[] = [];
   const { shape, limits } = row;
   const listed = shape.list?.(limits).map((question): Asked => ({ face: shape.face(question), answer: shape.answer(question) }));
   const printedAsFragments = INLINE_INK_SPACES.has(shape)
-    || (FRACTION_INK_SPACES.has(shape) && template.id === GUIDED_FRACTION_TEMPLATE);
+    || (FRACTION_INK_SPACES.has(shape) && isGuidedFractionTemplate(template.id));
   const space = !listed && printedAsFragments ? shape.space?.(limits) : undefined;
   const indexed = space && space.count <= MAX_EXACT_INK_CASES ? indexedInk(shape, space) : undefined;
   const exact = listed !== undefined || indexed !== undefined;
   const cases = listed ?? indexed ?? formsOf(shape, limits).map(({ question, answer }) => ({ face: fullest(shape.face(question), answer), answer }));
-  for (const group of groupsOf(cases, exact, template, places, problems)) {
-    for (const { side, place, number } of places) {
+  for (const group of groupsOf(cases, exact, template, placesFor, problems)) {
+    for (const { side, place, number } of placesFor(group.face)) {
       printed(place, group, number).forEach(({ name, ink }, i) => {
         if (ink.kind === "flow") {
           texts.push({ side, name, ink });

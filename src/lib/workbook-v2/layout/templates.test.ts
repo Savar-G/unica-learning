@@ -13,6 +13,8 @@ import { contentLeft, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, isMixedBookDivis
 import { lineGraphOf } from "../line-graph";
 import type { Renderer } from "../renderer";
 import { SHAPES } from "../shapes";
+import { fractionAdd } from "../shapes/fraction-add";
+import { fractionAddGuided } from "../shapes/fraction-add-guided";
 import { mulLine } from "../shapes/mul-line";
 import { formsOf, type Shape } from "../shapes/shape";
 import { inventedBook } from "../testing/sample";
@@ -20,6 +22,7 @@ import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { quickRenderer, skipTypstTests } from "../testing/typst";
 import { buildPages } from "./build-pages";
 import { isDivisionReviewTemplate } from "./division-continuations";
+import { isBookFractionTemplate } from "./guided-fraction";
 import { fitDrawnWorkbookPages } from "./row-fit";
 import { LAYOUTS, LEVEL_3_LAYOUTS, needsOf, placeProblem, placesForPage, sidePlaces, supportsGraphTemplate, TEMPLATES, type ItemPlace, type PageTemplate } from "./templates";
 
@@ -49,6 +52,15 @@ function candidates(): Candidate[] {
   const question = { a: 235, b: 30 };
   const face = mulLine.face(question), answer = mulLine.answer(question);
   found.push({ shape: mulLine.id, shapeVersion: mulLine.version, question, face, answer, size: sizeOf(face, answer) });
+  const operands: Parameters<typeof fractionAdd.answer>[0]["operands"] = [
+    { whole: 0, top: 1, bottom: 3 }, { whole: 0, top: 1, bottom: 6 },
+  ];
+  const direct = { operands };
+  const guided = { operands, guide: "one" as const };
+  for (const [shape, question, face, answer] of [
+    [fractionAdd, direct, fractionAdd.face(direct), fractionAdd.answer(direct)],
+    [fractionAddGuided, guided, fractionAddGuided.face(guided), fractionAddGuided.answer(guided)],
+  ] as const) found.push({ shape: shape.id, shapeVersion: shape.version, question, face, answer, size: sizeOf(face, answer) });
   // Literal rewrite faces exercise the printer independently of which banks register the shape.
   const examples = [
     [{ text: "1/2" }, { text: "=" }, { blank: "blank-1" }, { text: "/" }, { text: "14" }],
@@ -84,7 +96,9 @@ function fullSheet(template: PageTemplate, index: number, all: readonly Candidat
     ...(template.id.startsWith("example-book-") && {
       authoredExample: template.id.includes("facts")
         ? { equation: "7 × 3 = 21", explanation: "Multiply the two numbers." }
-        : { equation: "LCM(8, 12) = 24", explanation: "Find the first common multiple." },
+        : isBookFractionTemplate(template.id)
+          ? { equation: "1/4 + 1/4 = 1/2", explanation: "Add the numerators when the denominators are the same." }
+          : { equation: "LCM(8, 12) = 24", explanation: "Find the first common multiple." },
     }),
   });
   const sheet = { id: sheetId, firstPage: 2 * index + 1, topic: { id: "t", code: "3-1", title: "Every layout" }, front: side("front"), back: side("back") } as unknown as SnapshotSheet;
@@ -98,7 +112,8 @@ function fullSheet(template: PageTemplate, index: number, all: readonly Candidat
       const allowed = isMixedBookDivision(assigned.id)
         ? all.filter(candidate => candidate.shape === ("above" in place ? "div.mental-bracket"
           : assigned.id === MIXED_DIVISION_TEMPLATE ? "div.fact" : "mul.line"))
-        : all;
+        : isBookFractionTemplate(assigned.id) ? all.filter(candidate =>
+          candidate.shape === (assigned.id === "example-book-fractions-1x8" ? "frac.add" : "frac.add-guided")) : all;
       const widest = widestFor(assigned, place, allowed);
       if (!widest) return `${template.id}, ${s} side, place ${i + 1}: no registered question fits`;
       const { shape, shapeVersion, question, face, answer } = widest;
