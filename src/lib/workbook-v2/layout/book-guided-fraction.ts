@@ -55,17 +55,20 @@ export function bookGuidedPlace(place: ItemPlace, face: EquationFace, answer: An
     ? terms.length - 2 : undefined;
   const naturalAnswer = left + widths.slice(finalLine, -1).reduce((sum, width) => sum + width + FRACTION_GAP, 0);
   const rail = finalColumn?.left;
-  const alignedLeft = finalEquals !== undefined && rail !== undefined ? left + rail - naturalAnswer : left;
+  const optical = FRACTION_GAP - WORKSHEET_EQUALS_BOX_GAP;
+  const alignedLeft = finalEquals !== undefined && rail !== undefined
+    ? left + rail - naturalAnswer + (place.leftAnchored ? optical : 0) : left;
   const axis = axisHint ?? slot.y + (slot.h - (folds ? 31 : 0)) / 2 + (hasGuide ? 2 : 0);
   const numberInk = monoText(labelText, slot.x, axis + 4);
   const ink: Ink[] = [];
   const areas: (AnswerArea & { part: string })[] = [];
-  const optical = FRACTION_GAP - WORKSHEET_EQUALS_BOX_GAP;
   // In mixed practice leave the worked rewrite beside the response. A slightly wider
   // final fraction bar takes up the difference between short and long prompts on the rail.
   const bar = rewriteAside ? terms.findLastIndex(term => term.kind === "fraction") : -1;
   const barExtra = bar >= 0 && rail !== undefined ? Math.max(0, rail - naturalAnswer + optical) : 0;
-  const finalStart = place.leftAnchored ? left : alignedLeft;
+  // Keep label positions and natural fraction widths. Only the line ending
+  // at the result uses the rail. Mixed guided pages retain their aside layout.
+  const finalStart = rewriteAside ? left : alignedLeft;
   let x = folds ? left : finalStart;
   for (const [i, term] of terms.entries()) {
     if (folds && i === splitAt) x = finalStart;
