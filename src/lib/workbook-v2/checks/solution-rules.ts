@@ -35,15 +35,63 @@ const fractionTerm = "(?:[1-9]\\d* )?(\\d+)/([1-9]\\d*)";
 const renaming = new RegExp("^" + fractionTerm + " [+-] " + fractionTerm + "$");
 const regroupedDifference = new RegExp("^" + fractionTerm + " - ");
 const convertedProduct = /^[1-9]\d*\/[1-9]\d* × [1-9]\d*\/[1-9]\d*$/;
+const mixedTerm = "(?:(\\d+) )?(\\d+)/([1-9]\\d*)";
+const fractionPair = new RegExp("^" + mixedTerm + " ([+-]) " + mixedTerm + "$");
+
+function pairedFractions(term: string) {
+  const match = fractionPair.exec(term);
+  if (!match) return null;
+  const [, leftWhole, leftTop, leftBottom, sign, rightWhole, rightTop, rightBottom] = match;
+  const operand = (whole: string | undefined, top: string, bottom: string) =>
+    ({ whole: Number(whole ?? 0), top: Number(top), bottom: Number(bottom) });
+  return { sign, left: operand(leftWhole, leftTop, leftBottom), right: operand(rightWhole, rightTop, rightBottom) };
+}
+
+function fractionTotal(term: string) {
+  const sum = /^(?:(\d+) \+ )?(\d+)\/([1-9]\d*)$/.exec(term);
+  return sum && { whole: Number(sum[1] ?? 0), top: Number(sum[2]), bottom: Number(sum[3]) };
+}
+
+function twoRenameProblem(form: string, prompt: string, middle: readonly string[]): string | null {
+  const original = pairedFractions(prompt);
+  const renameIndex = middle.findIndex(term => {
+    const aligned = pairedFractions(term);
+    if (!original || !aligned || original.sign !== aligned.sign || aligned.left.bottom !== aligned.right.bottom) return false;
+    return (["left", "right"] as const).every(side => {
+      const before = original[side], after = aligned[side];
+      return before.whole === after.whole && before.bottom !== after.bottom && before.top * after.bottom === after.top * before.bottom;
+    });
+  });
+  if (renameIndex < 0) return "must show both operands rewritten over their common denominator";
+  const aligned = pairedFractions(middle[renameIndex])!;
+  const afterRename = middle.slice(renameIndex + 1);
+  if (form.endsWith("-and-carry") && !afterRename.some(term => {
+    const sum = fractionTotal(term);
+    return sum && sum.whole === aligned.left.whole + aligned.right.whole
+      && sum.top === aligned.left.top + aligned.right.top && sum.bottom === aligned.left.bottom && sum.top >= sum.bottom;
+  })) return "must show the fraction total after rewriting both operands and before carrying the whole";
+  if (form.endsWith("-and-borrow") && !afterRename.some(term => {
+    const borrowed = pairedFractions(term);
+    return borrowed?.sign === "-" && borrowed.left.whole === aligned.left.whole - 1
+      && borrowed.left.top === aligned.left.top + aligned.left.bottom && borrowed.left.bottom === aligned.left.bottom
+      && borrowed.right.whole === aligned.right.whole && borrowed.right.top === aligned.right.top && borrowed.right.bottom === aligned.right.bottom;
+  })) return "must show the borrowed whole after rewriting both operands and before subtracting";
+  return null;
+}
 
 /** The worked equation must show the operation that distinguishes the form. */
 export function solutionTransitionProblem(equation: string, forms: readonly string[]): string | null {
-  const middle = equation.replaceAll("⁄", "/").replaceAll("−", "-").split(/\s*=\s*/).slice(1, -1);
+  const [prompt, ...steps] = equation.replaceAll("⁄", "/").replaceAll("−", "-").split(/\s*=\s*/);
+  const middle = steps.slice(0, -1);
   for (const form of forms) {
+    if (form.startsWith("rewrite-both-")) {
+      const problem = twoRenameProblem(form, prompt, middle);
+      if (problem) return problem;
+    }
     const carryWithFraction = form.endsWith("-carry-with-fraction");
     if ((carryWithFraction || form.endsWith("-mixed-carry")) && !middle.some(term => {
-      const sum = /^(?:\d+ \+ )?(\d+)\/([1-9]\d*)$/.exec(term);
-      return sum !== null && Number(sum[1]) >= Number(sum[2]) + Number(carryWithFraction);
+      const sum = fractionTotal(term);
+      return sum !== null && sum.top >= sum.bottom + Number(carryWithFraction);
     })) return "must show the fraction total before carrying the whole";
     if ((form.startsWith("borrow-") || form === "fraction-borrow") && !middle.some(term => {
       const left = regroupedDifference.exec(term);

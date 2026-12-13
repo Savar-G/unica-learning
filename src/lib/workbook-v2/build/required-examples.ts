@@ -50,7 +50,7 @@ function matchingForms(face: Face, shape: string, want: SolutionRequirement): st
     ? [required.id] : []);
 }
 
-const needsIntermediate = (id: string) => /^(?:rewrite-.*-add|rewrite-then-subtract|borrow-|product-|quotient-)/.test(id)
+const needsIntermediate = (id: string) => /^(?:rewrite-.*-(?:add|subtract)|borrow-|product-|quotient-)/.test(id)
   || id === "add-with-two-rewrite-boxes" || id.endsWith("-carry-with-fraction");
 
 function placedForms(side: SnapshotSide, entry: PlannedSheet, want: SolutionRequirement): string[] | undefined {
@@ -74,6 +74,7 @@ function placedForms(side: SnapshotSide, entry: PlannedSheet, want: SolutionRequ
     if (solutionTransitionProblem(authoredExample.equation, forms)) return undefined;
     return forms;
   }
+  if (want.forms.some(form => form.id.startsWith("rewrite-both-"))) return undefined;
   const asked = entry.items.filter(item => item.side === want.side);
   const worked = workedExample(entry.sheet, want.side, asked);
   if (!worked || solutionResultProblem(worked.answer.parts.at(-1)?.value ?? "", shape)) return undefined;
@@ -163,6 +164,31 @@ function* exampleCandidates(row: SnapshotRow, sheetId: string, side: Side) {
   }
 }
 
+function fitTwoRenameEquation(equation: string, forms: readonly string[], room: Rect): string | undefined {
+  const terms = equation.split(" = ");
+  for (let index = terms.length - 2; index > 0; index--) {
+    const shorter = terms.filter((_, position) => position !== index).join(" = ");
+    if (!solutionTransitionProblem(shorter, forms)) terms.splice(index, 1);
+    const shortened = terms.join(" = ");
+    if (authoredEquationFits(shortened, room)) return shortened;
+  }
+  return undefined;
+}
+
+function fitTwoRenameExample(candidate: AuthoredExample, forms: readonly string[], box: Rect): AuthoredExample | undefined {
+  const compact = forms.some(id => id.endsWith("-and-carry")) ? "Add. Carry."
+    : forms.some(id => id.endsWith("-and-borrow")) ? "Borrow a whole." : "Rename bottoms.";
+  const captions = box.h === DENSE_FRACTION_PANEL_HEIGHT ? [candidate.explanation, compact] : [candidate.explanation];
+  for (const explanation of captions) {
+    const room = box.h === DENSE_FRACTION_PANEL_HEIGHT
+      ? { ...box, w: box.w - Math.max(72, roleTextWidth(explanation, PRINTED_ROLES.exampleStep) + 8) } : box;
+    const equation = authoredEquationFits(candidate.equation, room) ? candidate.equation
+      : fitTwoRenameEquation(candidate.equation, forms, room);
+    if (equation) return { ...candidate, equation, explanation };
+  }
+  return undefined;
+}
+
 function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet,
   want: SolutionRequirement, used: Set<string>, practice: ReadonlySet<string>, box?: Rect): FormExample | undefined {
   let carryExample: (FormExample & { keys: readonly string[] }) | undefined;
@@ -184,10 +210,12 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
     const showSteps = carries || borrows || illustrated.some(({ id }) => needsIntermediate(id))
       || forms.some(id => id === "frac.to-improper" || id === "frac.to-mixed");
     const equation = printedEquation(face, item.answer, steps, showSteps);
-    const method = borrows && forms.includes("borrow-two-mixed-after-rewrite") ? "Match bottoms. Borrow. Subtract."
+    const twoRenames = forms.some(id => id.startsWith("rewrite-both-"));
+    const method = twoRenames ? borrows ? "Rename both fractions. Borrow. Subtract."
+      : carries ? "Rename both fractions. Add. Carry." : `Rename both fractions. ${equation?.includes("+") ? "Add" : "Subtract"}.`
+      : borrows && forms.includes("borrow-two-mixed-after-rewrite") ? "Match bottoms. Borrow. Subtract."
       : borrows ? "Borrow. Subtract the tops."
       : forms.includes("add-with-two-rewrite-boxes") ? "Write both top numbers over the common bottom. Add."
-      : forms.includes("rewrite-both-then-add") ? "Rename both fractions. Add."
       : carries ? "Add. Carry one whole."
       : quotient && !quotient.id.endsWith("fraction-fraction") ? "Convert. Multiply by the reciprocal."
       : product?.id.includes("mixed") ? "Convert mixed numbers. Multiply."
@@ -200,7 +228,10 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
       (candidate.bracketDivision ? candidate.bracketDivision.lines.some(line => roleTextWidth(line, PRINTED_ROLES.exampleStep) > 360)
         : roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) > 490) ||
       (face.kind === "story" && roleTextWidth(candidate.equation, PRINTED_ROLES.exampleStep) > 490)) continue;
-    if (box && !candidate.storyPrompt && !candidate.bracketDivision) {
+    if (box && twoRenames) {
+      candidate = fitTwoRenameExample(candidate, forms, box);
+      if (!candidate) continue;
+    } else if (box && !candidate.storyPrompt && !candidate.bracketDivision) {
       const methodWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT
         ? Math.max(72, roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) + 8) : 0;
       const room = { ...box, w: box.w - methodWidth };

@@ -471,6 +471,53 @@ describe("workbook content rules", () => {
   });
 
   it.each([
+    ["1/3 + 1/4", "2 1/3 + 1/4", "rewrite-both-one-mixed-then-add"],
+    ["2 1/3 + 1 1/4", "2 2/3 + 1 3/4", "rewrite-both-two-mixed-then-add-and-carry"],
+    ["5/6 + 1/3", "5/6 + 3/4", "rewrite-both-proper-then-add-and-carry"],
+    ["4 2/3 − 2 1/6", "4 2/3 − 2 1/4", "rewrite-both-two-mixed-then-subtract"],
+    ["3 2/3 − 2/9", "3 2/3 − 1/4", "rewrite-both-one-mixed-then-subtract"],
+    ["3 1/3 − 5/6", "3 1/3 − 3/4", "rewrite-both-one-mixed-then-subtract-and-borrow"],
+    ["3 1/3 − 1 5/6", "3 1/3 − 1 3/4", "rewrite-both-two-mixed-then-subtract-and-borrow"],
+  ])("requires a first-use panel when %s has not taught %s", (earlier, first, required) => {
+    const source = sheet("5-8", 1);
+    const entries = [earlier, first, first].map((expression, index): PlannedSheet => {
+      const id = "rename-" + index;
+      const shape = expression.includes("+") ? "frac.add" : "frac.sub";
+      return {
+        sheet: { ...source, id }, attempt: 1, levelName: "5", qr: { front: "", back: "" },
+        items: [{ ...item(expression, 1, shape), sheetId: id, face: expressionFace(expression) }],
+      };
+    });
+    const requirements = requiredSolutions(entries);
+    const fixture = [...requirements.values()].flatMap(requirement => requirement.forms
+      .filter(form => form.id === required).map(() => requirement.sheetId));
+    expect(fixture).toEqual(["rename-1"]);
+    const missing: PageModel = {
+      id: "first", sheetId: "rename-1", side: "front", attempt: 1, page: 5, levelName: "5",
+      topicCode: "5-8", topicTitle: "Practice", instruction: "", template: "", qr: "",
+      size: PAPER, captures: [], regions: [],
+    };
+    expect(solutionCoverageProblems(requirements, [missing])).toEqual(expect.arrayContaining([
+      expect.stringContaining("Page 5 needs a worked Solution"),
+    ]));
+  });
+
+  it.each([
+    ["rewrite-both-one-mixed-then-add", "2 1/3 + 1/4 = 2 7/12", "2 1/3 + 1/4 = 2 4/12 + 3/12 = 2 7/12"],
+    ["rewrite-both-two-mixed-then-add-and-carry", "2 2/3 + 1 3/4 = 3 + 17/12 = 4 5/12",
+      "2 2/3 + 1 3/4 = 2 8/12 + 1 9/12 = 3 + 17/12 = 4 5/12"],
+    ["rewrite-both-two-mixed-then-add-and-carry", "2 2/3 + 1 3/4 = 2 8/12 + 1 9/12 = 4 5/12",
+      "2 2/3 + 1 3/4 = 2 8/12 + 1 9/12 = 3 + 17/12 = 4 5/12"],
+    ["rewrite-both-one-mixed-then-subtract-and-borrow", "3 1/3 − 3/4 = 2 16/12 − 9/12 = 2 7/12",
+      "3 1/3 − 3/4 = 3 4/12 − 9/12 = 2 16/12 − 9/12 = 2 7/12"],
+    ["rewrite-both-two-mixed-then-subtract-and-borrow", "3 1/3 − 1 3/4 = 3 4/12 − 1 9/12 = 1 7/12",
+      "3 1/3 − 1 3/4 = 3 4/12 − 1 9/12 = 2 16/12 − 1 9/12 = 1 7/12"],
+  ])("requires the combined method in a worked %s chain", (form, omitted, worked) => {
+    expect(solutionTransitionProblem(omitted, [form])).toMatch(/^must show/);
+    expect(solutionTransitionProblem(worked, [form])).toBeNull();
+  });
+
+  it.each([
     ["fraction-carry-with-fraction", "6/7 + 5/7 = 1 4/7", "6/7 + 5/7 = 11/7 = 1 4/7"],
     ["one-mixed-carry-with-fraction", "3 5/9 + 7/9 = 4 1/3", "3 5/9 + 7/9 = 3 + 12/9 = 4 1/3"],
     ["two-mixed-carry", "5 4/17 + 1 13/17 = 7", "5 4/17 + 1 13/17 = 6 + 17/17 = 7"],

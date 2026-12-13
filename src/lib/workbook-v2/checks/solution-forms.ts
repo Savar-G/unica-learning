@@ -61,12 +61,20 @@ function fractionForms(question: SolutionQuestion): SolutionForm[] {
   if (fractions.length === 2) {
     const [a, b] = fractions;
     if (a.bottom !== b.bottom) forms.push(form("rewrite-then-" + operation, add ? "rewriting a fraction and then adding" : "rewriting a fraction and then subtracting"));
-    if (add && a.bottom % b.bottom !== 0 && b.bottom % a.bottom !== 0) {
-      forms.push(form("rewrite-both-then-add", "rewriting both fractions before adding", true));
-    }
     const fractionSum = a.top * b.bottom + b.top * a.bottom;
     const oneWhole = a.bottom * b.bottom;
-    if (add && fractionSum >= oneWhole) {
+    const carries = add && fractionSum >= oneWhole;
+    const borrows = !add && a.top * b.bottom < b.top * a.bottom;
+    if (a.bottom % b.bottom !== 0 && b.bottom % a.bottom !== 0) {
+      const kind = mixedCount === 0 ? "proper" : mixedCount === 1 ? "one-mixed" : "two-mixed";
+      const operands = mixedCount === 0 ? "two fractions" : mixedCount === 1 ? "a mixed number and a fraction" : "two mixed numbers";
+      const id = "rewrite-both-" + kind + "-then-" + operation;
+      const label = `rewriting both denominators when ${add ? "adding" : "subtracting"} ${operands}`;
+      forms.push(form(id, label, true));
+      if (carries) forms.push(form(id + "-and-carry", label + " and carrying one whole", true));
+      if (borrows) forms.push(form(id + "-and-borrow", label + " and borrowing one whole", true));
+    }
+    if (carries) {
       forms.push(form("fraction-carry", "carrying a fraction sum into the whole number"));
       if (mixedCount === 1) forms.push(form("one-mixed-carry", "carrying when adding a mixed number and a fraction"));
       if (mixedCount === 2) forms.push(form("two-mixed-carry", "carrying when adding two mixed numbers"));
@@ -80,7 +88,7 @@ function fractionForms(question: SolutionQuestion): SolutionForm[] {
     if (question.shape === "frac.add-both-guided") {
       forms.push(form("add-with-two-rewrite-boxes", "writing both numerators before adding"));
     }
-    if (!add && a.top * b.bottom < b.top * a.bottom) {
+    if (borrows) {
       forms.push(form("fraction-borrow", "borrowing a whole in fraction subtraction"));
       if (mixedCount === 2) {
         forms.push(form("borrow-two-mixed", "borrowing when subtracting two mixed numbers", true));
