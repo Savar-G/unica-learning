@@ -1,6 +1,7 @@
 import { faceTokenText, PRINT_RULES, type BookItem, type FaceToken, type Rect } from "../contract";
 import { fixedMathWidth, WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathText, worksheetMathWidth } from "./worksheet-math-ink";
 import type { ItemPlace, TokenPlace } from "./template-types";
+import { REFERENCE_LABEL_GAP } from "./reference-label-gap";
 
 type EquationItem = Pick<BookItem, "face" | "answer" | "number">;
 export const bookLinePlace = (place: ItemPlace): place is TokenPlace & { run: "book" | "book-work" } => "run" in place && (place.run === "book" || place.run === "book-work");
@@ -21,7 +22,8 @@ const textWidth = (place: TokenPlace, text: string): number =>
   place.fixedMathCells ? fixedMathWidth(text) : worksheetMathWidth(text);
 
 function lineStart(place: TokenPlace, item: EquationItem): number {
-  return place.slot.x + textWidth(place, `(${item.number})`) + WORKSHEET_MATH_GAP;
+  return place.slot.x + textWidth(place, `(${item.number})`)
+    + (place.leftAnchored ? REFERENCE_LABEL_GAP.equation : WORKSHEET_MATH_GAP);
 }
 
 function promptWidth(place: TokenPlace, words: readonly string[]): number {

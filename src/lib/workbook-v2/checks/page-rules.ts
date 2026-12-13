@@ -324,7 +324,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (rewrite && label && question) {
     const own = page.regions.filter((r) => r.item === item.id);
     const maxDigits = tripleRewrite ? 4 : mixedRewrite ? MIXED_REWRITE_NUMERATOR_DIGITS : stackedRewriteNumeratorDigits(page.template, page.side);
-    for (const problem of rewritePrintProblems(rewrite, item, label, question, own, maxDigits)) tell(`question ${item.number} ${problem}`);
+    for (const problem of rewritePrintProblems(rewrite, item, label, question, own, maxDigits, page.leftAnchored && maxDigits === 3)) tell(`question ${item.number} ${problem}`);
     return;
   }
   if (item.face.kind === "figure") {

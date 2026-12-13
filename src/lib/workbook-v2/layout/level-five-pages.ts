@@ -51,8 +51,8 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
           const template = { ...value.template, leftAnchored: true as const };
           return { ...value, template, ...(id === MIXED_REWRITE_TEMPLATE && { rowFit: "balanced" as const }) };
         }
-        return id === "book-rewrite-pairs-1x8" || id === "fraction-rewrite-singles-2x6"
-          ? { ...value, rowFit: "balanced" } : value;
+        if (id === "book-rewrite-pairs-1x8") return { ...value, template: { ...value.template, leftAnchored: true }, rowFit: "balanced" };
+        return id === "fraction-rewrite-singles-2x6" ? { ...value, rowFit: "balanced" } : value;
       }
       const example = opener && side === "front";
       const withPanel = example || value.template.sides[side].example !== undefined;

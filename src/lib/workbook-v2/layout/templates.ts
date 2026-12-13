@@ -223,8 +223,11 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
     const terms = faces[i] && rewriteTerms(faces[i]);
     return terms ? { slot: place.slot, label: place.label, question: place.slot, rewrite: terms.length === 2 ? "pair" : "stack", pairedOnLine: true } : place;
   }) : base;
-  const aligned = template.leftAnchored ? shaped.map(place => "run" in place && place.run === "book"
-    ? { ...place, fixedMathCells: undefined, leftAnchored: true as const } : place) : shaped;
+  const aligned = template.leftAnchored ? shaped.map(place => {
+    if ("run" in place && place.run === "book") return { ...place, fixedMathCells: undefined, leftAnchored: true as const };
+    if ("rewrite" in place && place.maxNumeratorDigits === 3) return { ...place, leftAnchored: true as const };
+    return place;
+  }) : shaped;
   const places = storyPlaces(aligned, faces);
   // (A side with fewer questions than places uses the first of them: the others print nothing and do not count.)
   const used = places.slice(0, count);

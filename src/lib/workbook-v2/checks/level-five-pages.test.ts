@@ -49,7 +49,18 @@ describe("Level 5 print gate", () => {
     page.leftAnchored = true;
     expect(levelFivePageProblems([page])).toEqual([]);
     page.regions.find(region => region.role === "question")!.ink[0].rect.x += 10;
-    expect(levelFivePageProblems([page])).toContain("Page 3: each expression must start four points after its question number.");
+    expect(levelFivePageProblems([page])).toContain("Page 3: each expression must match the reference gap after its question number.");
+  });
+
+  it("enforces the 4.33-point gap on each inline LCM row within 0.05 points", () => {
+    const page = sample();
+    page.template = "example-book-lcm-1x8";
+    page.leftAnchored = true;
+    const marks = page.regions.filter(region => region.role === "question").flatMap(region => region.ink);
+    for (const mark of marks) mark.rect.x += 0.33;
+    expect(levelFivePageProblems([page])).toEqual([]);
+    marks[0].rect.x += 0.06;
+    expect(levelFivePageProblems([page])).toContain("Page 3: each expression must match the reference gap after its question number.");
   });
 
   it("fails the guided-page offset check when a plain row floats right", () => {

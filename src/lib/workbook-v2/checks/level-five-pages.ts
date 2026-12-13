@@ -5,7 +5,8 @@ import { placeTexts } from "./texts";
 import { isCompactBookFraction } from "../layout/guided-fraction";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "../layout/story-place";
 import { NUMERATOR_BOX } from "../layout/stacked-fraction-geometry";
-import { WORKSHEET_EQUALS_RIGHT_BEARING } from "../layout/worksheet-math-ink";
+import { WORKSHEET_EQUALS_RIGHT_BEARING, worksheetMathWidth } from "../layout/worksheet-math-ink";
+import { REFERENCE_LABEL_GAP, referenceMathTextLeft } from "../layout/reference-label-gap";
 import { PRINTED_ROLES } from "../type-roles";
 import { bottom, EPSILON, near, right } from "./rects";
 
@@ -49,7 +50,7 @@ const singleColumn = (template: string) => isCompactBookFraction(template) ||
   template === "book-lcm-1x8" || template === "example-book-lcm-1x8" ||
   template === MIXED_REWRITE_TEMPLATE || template === "book-rewrite-pairs-1x8";
 
-function labelGaps(labels: readonly Region[], questions: readonly Region[], answers: readonly Region[]) {
+function labelGaps(template: string, labels: readonly Region[], questions: readonly Region[], answers: readonly Region[]) {
   return labels.flatMap(label => {
     const question = questions.find(region => region.item === label.item);
     const marks = question?.ink;
@@ -63,7 +64,12 @@ function labelGaps(labels: readonly Region[], questions: readonly Region[], answ
     const foldedLeft = folded ? Math.min(...marks
       .slice(marks.indexOf(first) + 1).map(({ rect }) => rect.x)) : left;
     const guided = answers.some(answer => answer.item === label.item && answer.rect.h === NUMERATOR_BOX.h);
-    return [{ gap: left - labelEnd, guideOffset: foldedLeft - left, guided }];
+    const stacked = (template === MIXED_REWRITE_TEMPLATE || template === "book-rewrite-pairs-1x8") &&
+      marks[0].kind === "text" && marks[0].align === "center" && printedLabel.kind === "text";
+    const expected = stacked ? REFERENCE_LABEL_GAP.stackedRewrite : isCompactBookFraction(template) ||
+      template === "fraction-rewrite-singles-2x6" ? LABEL_GAP : REFERENCE_LABEL_GAP.equation;
+    const gap = stacked ? referenceMathTextLeft(marks[0]) - printedLabel.rect.x - worksheetMathWidth(printedLabel.text) : left - labelEnd;
+    return [{ gap, expected, guideOffset: foldedLeft - left, guided }];
   });
 }
 
@@ -72,7 +78,7 @@ export function levelFivePageMeasurements(page: PageModel) {
   const labels = regions.filter(region => region.role === "label");
   const answers = regions.filter(region => region.role === "answer");
   const questions = regions.filter(region => region.role === "question");
-  const anchors = labelGaps(labels, questions, answers);
+  const anchors = labelGaps(template, labels, questions, answers);
   const guidedPage = isCompactBookFraction(template) && anchors.some(({ guided }) => guided);
   const finalAnswers = answers.filter(region => region.rect.h !== NUMERATOR_BOX.h);
   const questionColumns = columns(labels.map(({ rect }) => rect.x));
@@ -96,8 +102,8 @@ export function levelFivePageMeasurements(page: PageModel) {
     page: page.page, template, alignment: questionColumns.length === 1 ? "one column" : "two columns",
     questionColumns, finalBoxColumns, solution,
     maxLabelGap: anchors.length ? Math.max(...anchors.map(({ gap }) => gap)) : null,
-    hasOffsetExpression: anchors.some(({ gap }) => !near(gap, LABEL_GAP)),
-    hasOffsetGuidedRow: guidedPage && anchors.some(({ gap, guideOffset }) => !near(gap, LABEL_GAP) || !near(guideOffset, 0)),
+    hasOffsetExpression: anchors.some(({ gap, expected }) => Math.abs(gap - expected) > REFERENCE_LABEL_GAP.tolerance),
+    hasOffsetGuidedRow: guidedPage && anchors.some(({ gap, expected, guideOffset }) => Math.abs(gap - expected) > REFERENCE_LABEL_GAP.tolerance || !near(guideOffset, 0)),
     firstLabelTop: labels.length ? Math.min(...labels.map(({ rect }) => rect.y)) : null,
     lastBoxBottom: answers.length ? Math.max(...answers.map(({ rect }) => bottom(rect))) : null,
     maxExpressionGap: equationGaps.length ? Math.max(...equationGaps) : null,
@@ -127,7 +133,7 @@ export function levelFivePageProblems(pages: readonly PageModel[], drawn?: reado
       if (measured.finalBoxColumns.length > 1) problems.push("the final answers must use one column");
       if (page.rowFit !== "balanced") problems.push("the rows must use measured equal gaps");
     }
-    if (page.leftAnchored && measured.hasOffsetExpression) problems.push("each expression must start four points after its question number");
+    if (page.leftAnchored && measured.hasOffsetExpression) problems.push("each expression must match the reference gap after its question number");
     if (page.leftAnchored && measured.hasOffsetGuidedRow) problems.push("guided and plain rows on the same page must start from their labels without an inset");
     if (page.leftAnchored && drawn && (page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE) &&
         (measured.lastBoxBottom === null || Math.abs(measured.lastBoxBottom - STORY_BOTTOM) > ROW_GAP_TOLERANCE)) {

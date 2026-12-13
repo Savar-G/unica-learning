@@ -7,7 +7,7 @@ import { skipTypstTests, testAssets } from "../testing/typst";
 import { fitDrawnWorkbookPages } from "./row-fit";
 import { levelFivePageMeasurements } from "../checks/level-five-pages";
 import inventedRequest from "../fixtures/book-invented-topic.json";
-import { COMPACT_STORY_FLOW, COMPACT_STORY_WORK, FRACTION_STORY_TEMPLATE } from "./story-place";
+import { COMPACT_STORY_FLOW, COMPACT_STORY_WORK } from "./story-place";
 import { inventedSnapshotFile } from "../testing/sample";
 
 function continuation(template: string, shape: string, limits: unknown) {
@@ -71,7 +71,6 @@ it.skipIf(skipTypstTests())("fits a long Level 5 story without reducing work spa
   const opener = snapshot.sheets[0].front;
   opener.template = "example-columns-2x3";
   for (const row of opener.rows) row.items = 3;
-  snapshot.sheets.at(-1)!.back.template = FRACTION_STORY_TEMPLATE;
   const context = "During the afternoon, the group worked together to tidy the room, clear all the tables and set out the supplies for the next activity.";
   for (const question of snapshot.questions) {
     for (const phrasing of question.phrasings) {
