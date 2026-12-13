@@ -1,4 +1,5 @@
 import { fractionInverseEquation } from "./fraction-inverse-equation";
+import { decimalStack } from "./decimal-stack";
 import { polynomialForms } from "./polynomial-forms";
 import { completeSquareSurds } from "./complete-square-surds";
 import { monomialPower } from "./monomial-power";
@@ -292,4 +293,5 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   specialProduct,
   polynomialForms,
   fractionInverseEquation,
+  decimalStack,
 ]);

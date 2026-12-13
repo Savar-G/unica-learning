@@ -1,6 +1,7 @@
 import { faceTokenText, type Answer, type Face, type FaceToken } from "../contract";
 import type { Item, Shape } from "../shapes/shape";
 import type { PageTemplate } from "./templates";
+import { columnTrailingPlaces } from "./decimal-stack-positions";
 
 /** How large a question is, in each way that a template cares about. */
 export type Needs = Readonly<Record<string, number>>;
@@ -20,7 +21,13 @@ function numberCharacters(token: FaceToken): number {
 /** How large a question is with its answer. A stack has its sign in the place left of the bottom line. */
 export function needsOf(face: Face, { parts }: Answer, holds?: Needs): Needs {
   const answer = answerSize(parts);
-  if (face.kind === "column") return { "digit places": Math.max(face.top.length, face.sign.length + face.bottom.length, answer) };
+  if (face.kind === "column") {
+    const [topTrailing, bottomTrailing] = columnTrailingPlaces(face);
+    const top = face.top.length + topTrailing, bottom = face.bottom.length + bottomTrailing;
+    return holds?.["characters in a stack answer"] === undefined
+      ? { "digit places": Math.max(top, face.sign.length + bottom, answer) }
+      : { "digit places": Math.max(top, bottom), "characters in a stack answer": answer };
+  }
   if (face.kind === "bracket") {
     // A remainder box must have room for every remainder of its divisor's width, including zero.
     const bracketAnswer = face.above.some((token) => "blank" in token && token.blank === "remainder") ? Math.max(answer, face.outside.length) : answer;
@@ -57,4 +64,17 @@ export function oversizedEquationAnswer(template: PageTemplate, shape: Shape, li
     widest = { question, answer };
   }
   return widest;
+}
+
+/** A listed stack may have its widest operand and widest answer on different questions. */
+export function oversizedColumnItem(template: PageTemplate, shape: Shape, limits: unknown): Item<unknown> | null {
+  if (!template.faces.includes("column") || template.holds["characters in a stack answer"] === undefined) return null;
+  for (const question of shape.list?.(limits) ?? []) {
+    const face = shape.face(question);
+    if (face.kind !== "column") continue;
+    const answer = shape.answer(question);
+    const needs = needsOf(face, answer, template.holds);
+    if (Object.entries(needs).some(([name, value]) => value > template.holds[name])) return { question, answer };
+  }
+  return null;
 }
