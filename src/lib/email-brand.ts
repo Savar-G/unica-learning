@@ -110,16 +110,14 @@ export function founderEmail({ subject, preview, parentName, paragraphs, action,
   const greeting = first ? `Hi ${first},` : "Hi,";
   const footer = { why, signer: "results-founders", support: "none" } as const;
   const actionText = "code" in action ? action.code : `${action.label}: ${action.url}`;
-  const actionHtml = "code" in action
-    ? `<p style="margin:0 0 20px;font-size:28px;letter-spacing:4px;font-weight:600">${esc(action.code)}</p>`
-    : `<p style="margin:6px 0 20px"><a href="${esc(action.url)}" style="display:inline-block;background:#2b2622;color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600">${esc(action.label)}</a></p>`;
+  const actionHtml = "code" in action ? emailCodeHtml(action.code) : emailButtonHtml(action.label, action.url);
   const text = [greeting, ...paragraphs, actionText, emailSignatureText(footer.support, footer.signer), emailFooterText(footer)].join("\n\n");
   const body = [greeting, ...paragraphs].map(line => `<p style="margin:0 0 14px">${esc(line)}</p>`).join("\n");
   const html = emailDocument({
     title: subject,
     preview,
     footer,
-    body: `<tr><td style="padding:0 24px 4px">
+    body: `<tr><td style="padding:0 24px">
 ${body}
 ${actionHtml}
 </td></tr>`,
