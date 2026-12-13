@@ -2,6 +2,7 @@ import type { ReviewComment } from "@/lib/workbook-edit";
 import type { ReviewSend, ReviewVersion } from "@/lib/admin-store";
 import { NEEDS_A_LOOK, plainReason } from "@/lib/workbook-reason";
 import { workbookCommentRoute, type CommentPage } from "@/lib/workbook-comment-route";
+import type { WorkbookStatus } from "@/lib/workbook-content";
 
 export function author(id: string | null, email: string | null, names: Record<string, string>): string {
   return (id && names[id]?.trim()) || email?.split("@")[0] || "An admin";
@@ -79,4 +80,14 @@ export function versionStatus(version: ReviewVersion, sends: ReviewSend[], comme
 export function changedPages(current: ReviewVersion, previous: ReviewVersion | undefined): number[] {
   if (!previous?.rendering || !current.rendering) return [];
   return current.rendering.pages.filter(p => { const old = previous.rendering?.pages.find(x => x.number === p.number); return !!old && old.image.path !== p.image.path; }).map(p => p.number);
+}
+
+/**
+ * UNI-407: a printed, shipped or voided book takes no comment, send or layout request (the database refuses them too).
+ * The line the reviewer shows, or null while the book is open (a draft, an approved book, or no stored book yet).
+ */
+export function reviewLockLine(status: WorkbookStatus | null | undefined): string | null {
+  if (status === "voided") return "This workbook was voided. It cannot change. You can read its comments.";
+  if (status === "printed" || status === "shipped") return `This workbook is ${status}. It cannot change. You can read its comments.`;
+  return null;
 }

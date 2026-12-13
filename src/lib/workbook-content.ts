@@ -183,6 +183,8 @@ export interface WorkbookSummary {
   approvedAt: string | null;
   printedAt: string | null;
   shippedAt: string | null;
+  /** UNI-407: when the book was voided (workbooks.voided_at), on a voided book that the reader read it for. */
+  voidedAt?: string | null;
 }
 
 /** A book's levels as the admin pages show them: "U3, U4", or the name of a level with no number, such as "Calc 1". */

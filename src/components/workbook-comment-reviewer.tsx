@@ -1,5 +1,5 @@
 "use client";
-import { author, authorCounts, changedPages, commentPlan, commentResult, historyGroups, pageCounts, pendingComments, sendableComments, sendLabel, vancouverTime, versionStatus } from "@/lib/workbook-review-display";
+import { author, authorCounts, changedPages, commentPlan, commentResult, historyGroups, pageCounts, pendingComments, reviewLockLine, sendableComments, sendLabel, vancouverTime, versionStatus } from "@/lib/workbook-review-display";
 import { watchWorkbookEditProgress, type EditProgress } from "@/lib/workbook-edit-progress";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -73,7 +73,8 @@ export function WorkbookCommentReviewer({ detail, history }: { detail: RunDetail
   const [notice, setNotice] = useState(""), [requestedRoute, setRequestedRoute] = useState<CommentRoute | "auto">("auto");
   const [progress, setProgress] = useState<EditProgress | null>(null), [progressErrors, setProgressErrors] = useState(0);
   const input = useRef<HTMLTextAreaElement>(null);
-  const locked = detail.approved?.status === "printed" || detail.approved?.status === "shipped";
+  // UNI-407: a voided book is locked as a printed or shipped one is.
+  const lockLine = reviewLockLine(detail.approved?.status), locked = lockLine !== null;
   const active = detail.editBatch?.status === "queued" || detail.editBatch?.status === "running";
   const currentProgress = progress?.id === detail.editBatch?.id ? progress : null;
   const loadingResult = active && (currentProgress?.status === "done" || currentProgress?.status === "failed");
@@ -171,7 +172,7 @@ export function WorkbookCommentReviewer({ detail, history }: { detail: RunDetail
           : "Checking saved progress..."}</span>}
       </div>
     </header>
-    {locked && <p className="wbr-message wbr-note" role="note">This workbook is {detail.approved?.status}. It cannot change. You can read its comments.</p>}
+    {lockLine && <p className="wbr-message wbr-note" role="note">{lockLine}</p>}
     {stalled && <p role="alert" className="wbr-message">The edit stopped. Try again to continue with the saved responses.</p>}
     {working && <p className="wbr-message wbr-note" role="status">{state} Your current workbook stays in place until the checked changes are ready.</p>}
     {active && progressErrors > 0 && <p className="wbr-message" role="alert">Progress is unavailable. Retrying shortly.{currentProgress ? " The last saved counts stay above." : " No saved count is available yet."}</p>}

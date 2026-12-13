@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ReviewComment } from "@/lib/workbook-edit";
 import type { ReviewSend, ReviewVersion } from "@/lib/admin-store";
-import { author, authorCounts, changedPages, commentPlan, commentResult, historyGroups, pageCounts, pendingComments, sendableComments, sendLabel, versionStatus } from "@/lib/workbook-review-display";
+import { author, authorCounts, changedPages, commentPlan, commentResult, historyGroups, pageCounts, pendingComments, reviewLockLine, sendableComments, sendLabel, versionStatus } from "@/lib/workbook-review-display";
 
 const comment = (overrides: Partial<ReviewComment> = {}): ReviewComment => ({ id: "c", draftId: "d", revision: 2, page: 22, question: null, x: 0, y: 0, note: "Change text", item: null, actor: { id: "a", email: "savar@example.test" }, createdAt: "2026-11-08T23:00:00Z", status: "done", error: null, batchId: "made", before: null, after: null, ...overrides });
 const made: ReviewSend = { id: "made", createdAt: "2026-11-08T23:56:00Z", finishedAt: "2026-11-08T23:57:00Z", revision: 3, baseRevision: 2, status: "done" };
@@ -63,5 +63,16 @@ describe("review display", () => {
     expect(changedPages(v("new"), v("old"))).toEqual([1]);
     expect(changedPages(v("same"), v("same"))).toEqual([]);
     expect(changedPages(v("new"), undefined)).toEqual([]);
+  });
+});
+
+// UNI-407 follow-up (Greptile P2 on #1750): a voided book is locked like a printed or shipped one, so the reviewer takes no
+// comment, send or layout request. A draft or approved book stays open.
+describe("the reviewer's lock", () => {
+  it("locks a printed, shipped or voided book and leaves a draft or approved book open", () => {
+    expect(reviewLockLine("voided")).toBe("This workbook was voided. It cannot change. You can read its comments.");
+    expect(reviewLockLine("printed")).toBe("This workbook is printed. It cannot change. You can read its comments.");
+    expect(reviewLockLine("shipped")).toBe("This workbook is shipped. It cannot change. You can read its comments.");
+    for (const open of ["draft", "approved", null, undefined] as const) expect(reviewLockLine(open)).toBeNull();
   });
 });

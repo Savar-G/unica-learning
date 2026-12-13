@@ -1,7 +1,9 @@
 // The Production reader (readProductionBase, listProduction) through a fake PostgREST server: complete rows per child,
 // test families on their own read, the delivery corrections, and a constant number of requests for any number of runs.
 // The fake server holds tables and answers the admin functions by their SQL contract
-// (supabase/migrations/20261110213908_admin_production_reads.sql): runs and books from each child's floor up.
+// (supabase/migrations/20261110213908_admin_production_reads.sql, with the floor of the UNI-407 follow-up
+// 20261213235012_voided_workbook_follow_up.sql): runs and books from each child's floor up, the floor counting only the
+// books that are not voided.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createClient } from "@supabase/supabase-js";
@@ -21,10 +23,10 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")
 type Row = Record<string, unknown>;
 const ACTIVE = ["queued", "running"];
 
-/** The floor rule of admin_production_runs and admin_production_books. */
+/** The floor rule of admin_production_runs and admin_production_books: a voided book does not raise it. */
 function floors(tables: Record<string, Row[]>) {
   const top = new Map<string, number>(), live = new Map<string, number>();
-  for (const w of tables.workbooks ?? []) top.set(String(w.child_id), Math.max(top.get(String(w.child_id)) ?? 0, Number(w.number)));
+  for (const w of tables.workbooks ?? []) if (w.status !== "voided") top.set(String(w.child_id), Math.max(top.get(String(w.child_id)) ?? 0, Number(w.number)));
   for (const r of tables.workbook_runs ?? []) if (ACTIVE.includes(String(r.status))) live.set(String(r.child_id), Math.min(live.get(String(r.child_id)) ?? Infinity, Number(r.number)));
   return (child: string) => Math.min(top.get(child) ?? 0, live.get(child) ?? top.get(child) ?? 0);
 }
@@ -164,6 +166,45 @@ describe("earlier v2 volumes (UNI-408 review round 3)", () => {
     expect(base.workbooks.map((w) => w.id).sort()).toEqual([next.id, v1Only.id].sort());
     expect(count().workbooks).toBe(1);
     expect(buildBooks(asInput(base), now).find((b) => b.childId === old.child_id)).toMatchObject({ stage: "review", number: 2 });
+  });
+});
+
+// UNI-407 follow-up (Greptile P1 on #1750): v1 Books 1 and 2 voided. The floor counts only open books, so the v2 Book 1
+// that replaces them is read and offered for review, and the voided books are read with the runs they made, so no earlier
+// run of theirs comes back as a draft to review.
+describe("voided v1 books (UNI-407 follow-up)", () => {
+  const voided = (n: number, o: Row) => book(n, { status: "voided", voided_at: days(1), approved_at: days(5), printed_at: null, shipped_at: null, ...o });
+
+  it("offers the replacement v2 Book 1 for review and keeps the voided books' runs as earlier tries", async () => {
+    const one = voided(1, { number: 1, created_at: days(9) });
+    const two = voided(2, { child_id: one.child_id, parent_id: one.parent_id, number: 2, created_at: days(7) });
+    const v2 = book(3, { child_id: one.child_id, parent_id: one.parent_id, number: 1, status: "draft", generator: "v2", created_at: days(0.5), approved_at: null, printed_at: null, shipped_at: null });
+    const f = { child_id: one.child_id, parent_id: one.parent_id };
+    const runs = [run(11, { ...f, number: 1, draft_id: one.id, created_at: days(9) }), run(12, { ...f, number: 2, draft_id: id(99), created_at: days(8) }),
+      run(13, { ...f, number: 2, draft_id: two.id, created_at: days(7) })];
+    const { admin } = server({ workbooks: [one, two, v2], workbook_runs: runs });
+    const base = await readProductionBase(admin, []);
+    expect(base.workbooks.map((w) => w.id).sort()).toEqual([one.id, two.id, v2.id].sort());
+    expect(base.workbooks.find((w) => w.id === two.id)?.voidedAt).toBe(days(1));
+    const [b] = buildBooks(asInput(base), now);
+    expect(b).toMatchObject({ stage: "review", number: 1, workbook: expect.objectContaining({ id: v2.id }) });
+    expect(b.run).toBeUndefined();
+    expect(b.tries.map((t) => t.runId).sort()).toEqual(runs.map((r) => r.id).sort());
+  });
+
+  it("keeps a child whose books are all voided at No workbook yet, though every earlier run is read", async () => {
+    const one = voided(1, { number: 1, created_at: days(9) });
+    const two = voided(2, { child_id: one.child_id, parent_id: one.parent_id, number: 2, created_at: days(7) });
+    const f = { child_id: one.child_id, parent_id: one.parent_id };
+    const runs = [run(11, { ...f, number: 1, draft_id: one.id, created_at: days(9) }), run(12, { ...f, number: 2, draft_id: id(99), created_at: days(8) }),
+      run(13, { ...f, number: 2, draft_id: two.id, created_at: days(7) })];
+    const { admin } = server({ workbooks: [one, two], workbook_runs: runs, card_setups: [{ id: id(700_000), ...f, card_saved_at: days(10) }] });
+    const base = await readProductionBase(admin, []);
+    expect(base.runs).toHaveLength(3);
+    const books = buildBooks(asInput(base), now);
+    expect(books).toEqual([expect.objectContaining({ childId: one.child_id, stage: "none", number: 1 })]);
+    expect(books[0].run).toBeUndefined();
+    expect(needsYouCount(books)).toBe(1);
   });
 });
 
