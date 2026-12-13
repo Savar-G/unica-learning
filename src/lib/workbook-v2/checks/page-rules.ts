@@ -7,7 +7,7 @@ import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookM
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { isRationalStoryTemplate } from "../layout/rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
-import { systemLines, systemPlace } from "../layout/system-working";
+import { checkSystemPrint } from "./system-print";
 import { faceText, printProblems } from "./face-print";
 import { MIXED_DIVISION_INSTRUCTION_MAX } from "../layout/division-review";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
@@ -410,29 +410,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (label && slot && page.template !== WORKED_SYSTEMS) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y, mixed)) tell(`question ${item.number}: ${problem}`);
   const fullWidth = isFullWidthMath(page.template);
   if (page.template === WORKED_SYSTEMS && item.face.kind === "fields" && slot && label) {
-    const content = systemLines(item.face);
-    const expected = systemPlace(slot.rect, item.face.rows.length);
-    const drawing = expected.system;
-    const work = parts.get("work");
-    const tag = label.ink[0];
-    if (!sameRect(label.rect, expected.label) || label.ink.length !== 1 || tag?.kind !== "text" ||
-        tag.role !== PRINTED_ROLES.number || tag.align !== "left" || !sameRect(tag.rect, expected.label)) {
-      tell(`question ${item.number} must put its number beside the first equation`);
-    }
-    const wanted = content && drawing ? [...content.map((text, i) => [text, drawing.lines[i]] as const),
-      ...item.face.rows.map(({ label }, i) => [label, expected.fields[i].label] as const)] : [];
-    if (question.ink.length !== wanted.length || question.ink.some((ink, i) => {
-      const part = wanted[i];
-      return !part || ink.kind !== "text" || ink.text !== part[0] || ink.role !== PRINTED_ROLES.tokens ||
-        ink.align !== "left" || !sameRect(ink.rect, part[1]);
-    })) tell(`question ${item.number} must print its full equations and variable labels in order`);
-    if (!work || !drawing || !sameRect(work.rect, drawing.work)) tell(`question ${item.number} must leave working below all answer reaches`);
-    for (const [i, row] of item.face.rows.entries()) {
-      const area = areas.get(row.blank), wantedArea = expected.fields[i].area;
-      if (!area || !sameRect(area.answer, wantedArea.answer) || !sameRect(area.reach, wantedArea.reach)) {
-        tell(`question ${item.number} must keep the ${row.blank} answer and its reach in the assigned place`);
-      }
-    }
+    checkSystemPrint(item.number, item.face, slot, label, question, parts.get("work"), areas, tell);
     return;
   }
   const height = fullWidth ? FULL_WIDTH_MATH_PROMPT_HEIGHT : slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
