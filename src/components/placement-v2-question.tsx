@@ -12,6 +12,7 @@ import {
   isQuotientOnlyDivision, keyAllowed, moveFocus, pressBox, progressLabel, questionPrompt, type ArithmeticPrompt, type NumericAnswerForm, type PadKey,
 } from "@/lib/assessment-v2-attempt/test-screen";
 import { focusOnShow, Wordmark } from "@/components/placement-v2-desk";
+import { hasPlacementMath, PlacementMath } from "@/components/placement-math";
 
 export type { InProgressView };
 /** The time on the question and the time away from the tab, for the team-only flags. */
@@ -228,8 +229,10 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
   const values = frozen ?? [text];
   const canSubmit = !saving && boxesProblem(form, values) === null;
   const layout = questionPrompt(view.question.question.prompt, form);
-  const prompt = <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}>{layout.text}</p>;
-  const label = <label htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>;
+  const authoredInstruction = /^[A-Za-z][A-Za-z ]*[.!?]?\r?\n/.test(layout.text);
+  const mathPrompt = hasPlacementMath(layout.text);
+  const prompt = <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}><PlacementMath text={layout.text} /></p>;
+  const label = <label className={authoredInstruction ? "pv2-sr" : undefined} htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>;
   const field = <div className="pv2-field">
     {!layout.inline && label}
     <input className="pv2-input" id={inputId} type="text" inputMode="text" maxLength={MAX_POLYNOMIAL_ANSWER_CHARS} aria-required="true"
@@ -243,13 +246,13 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
         <div className="pv2-spot-center"><Progress answered={view.answeredCount} labelId={progressId} /></div>
         <span aria-hidden="true" />
       </header>
-      <main className="pv2-stage pv2-q-in">
+      <main className={`pv2-stage pv2-q-in${mathPrompt ? " pv2-symbolic-math" : ""}`}>
         {!layout.inline && prompt}
         <form className={`pv2-answer-form${layout.inline ? " pv2-symbolic-form" : ""}`} onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit([...values], readClock()); }}>
           {layout.inline
             ? <>
               {label}
-              <div className="pv2-inline-entry pv2-inline-equation pv2-inline-symbolic" style={inlinePromptStyle(layout.text.length)}>{prompt}{field}</div>
+              <div className="pv2-inline-entry pv2-inline-equation pv2-inline-symbolic" style={mathPrompt ? undefined : inlinePromptStyle(layout.text.length)}>{prompt}{field}</div>
             </>
             : field}
           <button type="submit" className="pv2-submit" disabled={!canSubmit}>Submit</button>
@@ -301,8 +304,8 @@ function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, err
       tabIndex={-1} ref={focusOnShow} aria-describedby={describedBy} data-form={layout.parts ? form : undefined}
       style={layout.parts ? inlinePromptStyle(layout.text.length) : undefined}>
       {layout.parts
-        ? layout.parts.map((part, i) => <Fragment key={i}>{i > 0 && box(i - 1)}{part}</Fragment>)
-        : triple ? layout.text.replaceAll("; ", "\n") : layout.text}
+        ? layout.parts.map((part, i) => <Fragment key={i}>{i > 0 && box(i - 1)}<PlacementMath text={part} /></Fragment>)
+        : <PlacementMath text={triple ? layout.text.replaceAll("; ", "\n") : layout.text} />}
     </p>
   );
   return (
@@ -320,7 +323,7 @@ function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, err
               <div className="pv2-answer">{answer}</div>
             </div>
           ) : inline ? (
-            <div className="pv2-inline-entry pv2-inline-equation" data-form={form}
+            <div className={`pv2-inline-entry pv2-inline-equation${!math && form === "number" ? " pv2-inline-readable" : ""}`} data-form={form}
               style={inlinePromptStyle(layout.text.length + (inlineArithmetic ? 4 : 0))}>
               {prompt}
               <div className="pv2-answer">{answer}</div>
