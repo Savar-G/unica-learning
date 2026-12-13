@@ -22,13 +22,40 @@ import { inventedBook } from "../testing/sample";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { quickRenderer, skipTypstTests } from "../testing/typst";
 import { buildPages } from "./build-pages";
+import { bookGuidedColumn, bookGuidedPlace } from "./book-guided-fraction";
 import { isDivisionReviewTemplate } from "./division-continuations";
 import { isBookFractionTemplate } from "./guided-fraction";
 import { fitDrawnWorkbookPages } from "./row-fit";
 import { STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
 import { LAYOUTS, LEVEL_3_LAYOUTS, needsOf, placeProblem, placesForPage, sidePlaces, supportsGraphTemplate, TEMPLATES, type ItemPlace, type PageTemplate } from "./templates";
+import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
 
 const SIDES: readonly Side[] = ["front", "back"];
+
+it("keeps the final equals signs next to a shared compact fraction answer column", () => {
+  const template = TEMPLATES.get("book-guided-fractions");
+  if (!template) throw new Error("missing compact fraction template");
+  const places = sidePlaces(template, "front", 2).places;
+  const questions: Parameters<typeof fractionAdd.face>[0][] = [
+    { operands: [{ whole: 0, top: 1, bottom: 3 }, { whole: 0, top: 1, bottom: 6 }] },
+    { operands: [{ whole: 0, top: 1, bottom: 12 }, { whole: 0, top: 1, bottom: 16 }] },
+  ];
+  const rows = questions.map((question, i) => ({
+    face: fractionAdd.face(question), answer: fractionAdd.answer(question), number: i + 1,
+  }));
+  const column = bookGuidedColumn(places, rows);
+  expect(column).toBeDefined();
+  for (const [i, { face, answer, number }] of rows.entries()) {
+    if (face.kind !== "equation") throw new Error("expected a fraction equation");
+    const layout = bookGuidedPlace(places[i], face, answer, column, number);
+    const equals = layout?.ink.at(-1);
+    const result = layout?.areas.at(-1);
+    if (!result || equals?.kind !== "text") throw new Error("expected a final equals and answer box");
+    expect(equals.text).toBe("=");
+    expect(result.answer.x).toBe(column?.left);
+    expect(result.answer.x - equals.rect.x - equals.rect.w).toBeCloseTo(WORKSHEET_EQUALS_BOX_GAP, 2);
+  }
+});
 
 /** A question that some row of the bank can print: its shape, and the face and answer of its widest form. */
 interface Candidate { shape: string; shapeVersion: number; question: unknown; face: Face; answer: Answer; size: number }
