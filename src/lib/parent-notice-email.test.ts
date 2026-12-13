@@ -148,7 +148,7 @@ const CASES: Case[] = [
   },
 ];
 
-const decode = (s: string) => s.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const decode = (s: string) => s.replace(/&nbsp;/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 /** The words a reader sees in the HTML, in order: the hidden preview and the title are not read. */
 const visible = (html: string) => decode(html.replace(/<title>[^<]*<\/title>/, "").replace(/<span style="display:none[^>]*>[^<]*<\/span>/, "")
   .replace(/<br>/g, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
@@ -196,6 +196,11 @@ describe("the shared format", () => {
     const { html } = parentNoticeEmail({ subject: "s", preview: "p", parentName: "Jordan", paragraphs: ["One."], action: { label: "Go", url: "https://x.invalid/" }, why: "w" });
     expect(html).toContain('<p style="margin:0 0 14px">One.</p>\n<p style="margin:18px 0;line-height:0"><a href="https://x.invalid/"');
     expect(html).toMatch(/<\/a><\/p>\n<\/td><\/tr>\n<tr><td style="padding:0 24px 32px;[^"]*">\nThank you,/);
+  });
+
+  it("keeps the postal code on one line in the footer", () => {
+    const { html } = parentNoticeEmail({ subject: "s", preview: "p", paragraphs: [], action: { label: "Go", url: "https://x.invalid/" }, why: "w" });
+    expect(html).toContain("Surrey, BC V4N&nbsp;5B2 · unicalearning.com");
   });
 
   it("escapes every dynamic value in HTML", () => {

@@ -67,7 +67,7 @@ Thank you,<br><strong style="font-weight:600">Cedric and Savar</strong><br><span
 </td></tr>
 <tr><td style="padding:0 24px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #e4e4e7;padding:24px 0 0;font-size:13px;line-height:1.65;color:${SECONDARY}">
-${p(`${esc(BUSINESS_NAME)} · ${esc(MAILING_ADDRESS)} · ${WEBSITE}`)}
+${p(`${esc(BUSINESS_NAME)} · ${esc(MAILING_ADDRESS).replace(/ (\d[A-Z]\d)$/, "&nbsp;$1")} · ${WEBSITE}`)}
 ${p(esc(why))}
 ${unsubscribe ? p(`<a href="${esc(unsubscribe.url)}" style="color:${SECONDARY}">${esc(unsubscribe.label)}</a>`) : ""}
 </td></tr></table>
