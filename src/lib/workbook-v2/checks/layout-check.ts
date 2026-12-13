@@ -5,6 +5,7 @@ import { COVER_PAGES, MAX_TOTAL_PAGES } from "../assemble/plan-book";
 import type { BookItem, PageModel } from "../contract";
 import type { Rendering } from "../renderer";
 import { drawnRowProblems } from "../layout/row-fit";
+import { printedMathPages } from "../layout/printed-maths";
 import { tailOf } from "./blank";
 import { finder, placeNamer, withoutPage, BOOK_PLACE, NONE, pagePlace, type BookFinding } from "./findings";
 import { flowProblems, mathProblem, textProblem } from "./fit";
@@ -54,9 +55,10 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
   const named = placeNamer(pages);
 
   // Layer 1: each text is drawn where the model puts it, once, with all the room that it wants.
-  const placed = placeTexts(pages, drawn.texts);
+  const printed = printedMathPages(pages);
+  const placed = placeTexts(printed, drawn.texts);
   for (const problem of [...placed.problems, ...checkPositions(pages, drawn.positions)]) tell("fit", named(problem), problem);
-  for (const { page, problem } of drawnRowProblems(pages, placed)) tell("fit", pagePlace(page), problem);
+  for (const { page, problem } of drawnRowProblems(printed, placed)) tell("fit", pagePlace(page), problem);
   for (const one of placed.texts) {
     const problem = textProblem(one);
     if (problem) tell("fit", pagePlace(one.page, tailOf(one.region.id)), `the text "${one.ink.text}" of ${regionName(one.region)} ${problem}`);
@@ -66,20 +68,20 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
     const problem = mathProblem(one);
     if (problem) tell("fit", pagePlace(one.page, tailOf(one.region.id)), `the notation "${one.drawn.text}" of ${regionName(one.region)} ${problem}`);
   }
-  for (const page of pages) {
+  for (const [i, page] of pages.entries()) {
     for (const problem of checkPage(page, items)) tell("page-rule", named(problem, page), withoutPage(problem));
-    const own = { texts: placed.texts.filter((t) => t.page === page), flows: [], maths: [], problems: [] };
+    const own = { texts: placed.texts.filter((t) => t.page === printed[i]), flows: [], maths: [], problems: [] };
     for (const problem of checkPlaces([page], items, own)) {
       const number = /^Page \d+: question (\d+) /.exec(problem)?.[1];
       tell("fit", number ? named(`"slot-${number}"`, page) : pagePlace(page), withoutPage(problem));
     }
   }
-  for (const problem of checkPdf(pages, placed, drawn.pdf)) {
+  for (const problem of checkPdf(printed, placed, drawn.pdf)) {
     const page = pages.find((p) => problem.startsWith(`Page ${p.page}: `));
     tell("pdf", page ? pagePlace(page) : BOOK_PLACE, withoutPage(problem));
   }
 
   // Layers 2 and 3, and the QR code: each page image read back on its own.
-  pages.forEach((page, i) => { for (const { rule, slot, problem } of pageImageProblems(page, drawn.images[i])) tell(rule, pagePlace(page, slot), problem); });
+  printed.forEach((page, i) => { for (const { rule, slot, problem } of pageImageProblems(page, drawn.images[i])) tell(rule, pagePlace(page, slot), problem); });
   return found.map((f) => (f.page === NONE ? { ...f, sheet: NONE, slot: NONE } : f));
 }

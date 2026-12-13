@@ -14,6 +14,7 @@ import { assignedFractionSlots, type AssignedFractionSlots } from "../layout/aut
 import type { PlannedSheet } from "../layout/build-pages";
 import { isStackedRewriteFront } from "../layout/fraction-rewrite-place";
 import { fitDrawnWorkbookPages } from "../layout/row-fit";
+import { printedMathPages } from "../layout/printed-maths";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer } from "../renderer";
 import { SHAPES, type Item, type ShapeLibrary } from "../shapes";
@@ -386,7 +387,7 @@ class BankCheck {
     const [pages, items] = [groups.flatMap((g) => g.pages), groups.flatMap((g) => g.items)];
     const drawn = await drawing(async () => {
       const fitted = await fitDrawnWorkbookPages(this.renderer, pages);
-      return { pages: fitted, result: await this.renderer.render(fitted) };
+      return { pages: fitted, result: await this.renderer.render(printedMathPages(fitted)) };
     });
     return drawn.ok ? checkDrawing(drawn.value.pages, items, drawn.value.result) : drawn.problems;
   }

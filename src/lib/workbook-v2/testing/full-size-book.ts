@@ -19,6 +19,7 @@ import { algebraSide } from "./algebra-side";
 import signedSnapshot from "../fixtures/snapshot-signed.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import placeValueSnapshot from "../fixtures/snapshot-place-value.json";
+import { printedMathPages } from "../layout/printed-maths";
 import type { Renderer } from "../renderer";
 import { sheetResult, type ItemMark } from "../results/sheet-results";
 
@@ -108,7 +109,7 @@ export function fullSizeBookInput(): { snapshot: unknown; book: BookRequestJson;
 export async function fullSizeCheckInput(renderer: Renderer): Promise<{ input: BookCheckInput; plan: BookPlan }> {
   const { snapshot, book, pagesPerDay } = fullSizeBookInput();
   const plan = planned(snapshot, book);
-  const drawn = await renderer.render(plan.pages);
+  const drawn = await renderer.render(printedMathPages(plan.pages));
   return { input: bookCheckInput(plan, drawn, wholeBook(pagesPerDay)), plan };
 }
 
