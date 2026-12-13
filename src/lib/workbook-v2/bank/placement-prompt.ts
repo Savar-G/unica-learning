@@ -14,6 +14,9 @@ const styles = {
   "sum-of-squares": { shape: "placement.algebra", form: "number" },
   "quotient-constant": { shape: "placement.algebra", form: "number" },
   "polynomial-remainder": { shape: "poly.remainder", form: "number" },
+  "find-vertex": { shape: "parabola.vertex", form: "solution_pair" },
+  "find-perfect-square-constant": { shape: "quadratic.square-term", form: "number" },
+  "square-pyramid-distance": { shape: "geometry.solid-distance", form: "number" },
 } satisfies Record<string, { shape: string; form: TestForm }>;
 
 export type PromptStyle = keyof typeof styles;
@@ -42,6 +45,23 @@ export function placementPrompt(style: PromptStyle, rows: readonly string[], pro
       const match = rows.length === 1 ? /^\(([^()]+)\)\/\(([^()]+)\)R□$/.exec(rows[0]) : null;
       return match ? `Find the remainder when ${match[1]} is divided by ${match[2]}.` : null;
     }
+    case "find-vertex": {
+      const match = /^Vertex of y=(.+)$/.exec(expression ?? "");
+      if (!match) return null;
+      const polynomial = match[1].replace(/[+-]/g, (sign, index: number) => index === 0 ? sign : ` ${sign} `);
+      return `Find the vertex of y = ${polynomial}.`;
+    }
+    case "find-perfect-square-constant": {
+      const match = /^Perfect square x\^2\+([1-9]\d*)x\+c, c$/.exec(expression ?? "");
+      return match ? `Find c so that x^2 + ${match[1]}x + c is a perfect square.` : null;
+    }
+    case "square-pyramid-distance": {
+      const slant = /^Right sq\. pyr\., s=(\d+) h=(\d+): slant ht$/.exec(expression ?? "");
+      if (slant) return `A square pyramid has base side ${slant[1]} and height ${slant[2]}. Find the slant height.`;
+      const height = /^Right sq\. pyr\., s=(\d+) slant ht=(\d+): h$/.exec(expression ?? "");
+      return height ? `A square pyramid has base side ${height[1]} and slant height ${height[2]}. Find the height.` : null;
+    }
+
     case "larger-root-decimal":
       return projected?.endsWith("What is the larger solution?")
         ? projected.replace("What is the larger solution?", "Give the larger solution as a decimal.") : null;

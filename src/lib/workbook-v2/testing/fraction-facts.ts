@@ -169,9 +169,11 @@ export function fractionLinesProblem(steps: readonly Step[], { parts }: Answer, 
     const scaled = /^(\d+)x\^2=([1-4]), x$/.exec(expressionIn(rows) ?? "");
     if (scaled) return checked.length === roots.length && roots.every((root, i) =>
       checked[i].text === `${scaled[1]} × (${root}) × (${root}) = ${scaled[2]}`) ? null : "substitute both fractional roots";
-    const equation = /^x\^2([+-]\d{1,2})x([+-]\d{1,2})=0, x$/.exec(expressionIn(rows) ?? "");
-    return equation && roots.length === checked.length && roots.every((root, i) =>
-      checked[i].text === `(${root}) × (${root}) - (${-Number(equation[1])}) × (${root}) + (${Number(equation[2])}) = 0`)
+    const equation = /^x\^2([+-]\d{0,2})x([+-]\d{1,2})=0, x$/.exec(expressionIn(rows) ?? "");
+    if (!equation) return "substitute each root into the quadratic";
+    const linear = Number(equation[1].length === 1 ? equation[1] + "1" : equation[1]);
+    return roots.length === checked.length && roots.every((root, i) =>
+      checked[i].text === `(${root}) × (${root}) - (${-linear}) × (${root}) + (${Number(equation[2])}) = 0`)
       ? null : "substitute each root into the quadratic";
   }
   if (parts.length === 1 && parts[0].kind === "solution-pair") {
