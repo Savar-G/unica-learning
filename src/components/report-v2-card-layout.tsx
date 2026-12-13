@@ -99,17 +99,27 @@ function strengthRows(rows: Finding[]): Finding[] {
 function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["full"] }) {
   return <ul className="report-v2-results">{rows.map((row) => <li key={row.id}>
     <div className="report-v2-result-heading"><h4>{row.title}</h4><p>{row.caption}</p></div>
-    <table className="report-v2-result-table" aria-label={row.title}>
+    <table className="report-v2-result-table" role="table" aria-label={row.title}>
       <colgroup><col /><col /><col className="report-v2-result-status-col" /><col /></colgroup>
-      <thead><tr>
-        <th scope="col">{copy.prompt}</th><th scope="col">{copy.yourAnswer}</th>
-        <th scope="col"><span className="sr-only">{copy.resultLabel}</span></th><th scope="col">{copy.answer}</th>
+      <thead role="rowgroup"><tr role="row">
+        <th role="columnheader" scope="col">{copy.prompt}</th><th role="columnheader" scope="col">{copy.yourAnswer}</th>
+        <th role="columnheader" scope="col"><span className="sr-only">{copy.resultLabel}</span></th><th role="columnheader" scope="col">{copy.answer}</th>
       </tr></thead>
-      <tbody>{row.questions.map((question) => <tr key={question.id} data-right={question.right}>
-        <td><span className="report-v2-result-prompt"><PlacementMath text={reportPrompt(question.prompt)} /></span>{question.note && <small><PlacementMath text={question.note} /></small>}</td>
-        <td><PlacementMath text={question.wrote || "—"} /></td>
-        <td className="report-v2-result-status">{question.right ? copy.right : copy.incorrect}</td>
-        <td>{!question.right && <PlacementMath text={question.answer} />}</td>
+      <tbody role="rowgroup">{row.questions.map((question) => <tr role="row" key={question.id} data-right={question.right}>
+        <td role="cell">
+          <span className="report-v2-result-label" aria-hidden="true">{copy.prompt}</span>
+          <span className="report-v2-result-prompt"><PlacementMath text={reportPrompt(question.prompt)} /></span>
+          {question.note && <small><PlacementMath text={question.note} /></small>}
+        </td>
+        <td role="cell">
+          <span className="report-v2-result-label" aria-hidden="true">{copy.yourAnswer}</span>
+          <PlacementMath text={question.wrote || "—"} />
+        </td>
+        <td role="cell" className="report-v2-result-status">{question.right ? copy.right : copy.incorrect}</td>
+        <td role="cell">{!question.right && <>
+          <span className="report-v2-result-label" aria-hidden="true">{copy.answer}</span>
+          <PlacementMath text={question.answer} />
+        </>}</td>
       </tr>)}</tbody>
     </table>
   </li>)}</ul>;

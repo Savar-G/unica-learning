@@ -522,11 +522,39 @@ describe("at-grade report view", () => {
       id: "recorded", prompt, wrote: "2/5", answer: "5/6", right: false, note: null,
     }]]]);
     const html = renderCard(input);
-    expect(html).toContain('<table class="report-v2-result-table" aria-label="Equivalent fractions">');
+    expect(html).toContain('<table class="report-v2-result-table" role="table" aria-label="Equivalent fractions">');
     expect(html).toContain("Sam&#x27;s answer</th>");
-    const row = /<tr data-right="false"><td><span class="report-v2-result-prompt">([\s\S]*?)<\/tr>/.exec(html);
-    expect(row?.[1].replace(/<[^>]*>/g, "")).toBe(`${prompt.replaceAll("/", "")}25Incorrect56`);
-    for (const label of ["1 over 2", "1 over 3", "2 over 5", "5 over 6"]) expect(row?.[1]).toContain(`aria-label="${label}"`);
+    const row = /<tr role="row" data-right="false">([\s\S]*?)<\/tr>/.exec(html)?.[1];
+    const values = row?.replace(/<span class="report-v2-result-label"[^>]*>[^<]*<\/span>/g, "");
+    expect(values?.replace(/<[^>]*>/g, "")).toBe(`${prompt.replaceAll("/", "")}25Incorrect56`);
+    for (const label of ["1 over 2", "1 over 3", "2 over 5", "5 over 6"]) expect(row).toContain(`aria-label="${label}"`);
+  });
+
+  it("keeps column headers and local answer labels when Full Results rows stack on mobile", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [
+      { id: "mixed-bad", prompt: "2x/7 + 3x/7", wrote: "2, 4", answer: "5/7x", right: false, note: null },
+      { id: "plain-right", prompt: "Count the sides", wrote: "6", answer: "6", right: true, note: null },
+    ]]]);
+    const html = renderCard(input);
+    const table = /<table[^>]*aria-label="Equivalent fractions"[^>]*>[\s\S]*?<\/table>/.exec(html)?.[0];
+    expect(table).toBeDefined();
+    expect(table).toContain('role="table"');
+    expect(table?.match(/<th role="columnheader" scope="col">/g)).toHaveLength(4);
+    const rows = [...(table?.matchAll(/<tr[^>]* data-right="(true|false)">([\s\S]*?)<\/tr>/g) ?? [])];
+    expect(rows.map(([, right]) => right)).toEqual(["false", "true"]);
+    const label = (name: string) => '<span class="report-v2-result-label" aria-hidden="true">' + name + "</span>";
+    for (const [, , row] of rows) {
+      expect(row.match(/role="cell"/g)).toHaveLength(4);
+      expect(row).toContain(label("Question"));
+      expect(row).toContain(label("Sam&#x27;s answer"));
+    }
+    expect(rows[0][2]).toContain(label("Answer"));
+    expect(rows[0][2]).toContain("2, 4");
+    expect(rows[0][2]).toContain(">Incorrect</td>");
+    expect(rows[1][2]).toContain(">Right</td>");
+    expect(rows[1][2]).not.toContain(label("Answer"));
+    expect(html.split('class="report-v2-questions"')[1]?.split("</ol>")[0]).not.toContain("report-v2-result-label");
   });
 
   it("typesets radicals and powers in both missed examples and full results", () => {
