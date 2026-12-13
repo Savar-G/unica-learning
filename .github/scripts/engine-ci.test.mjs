@@ -512,6 +512,10 @@ test("the parent-journey pilot is advisory, full-run only, and keeps small failu
   const upload = job.slice(job.indexOf("- name: Upload failure evidence"));
   assert.match(upload, /if: failure\(\)\n/);
   assert.match(upload, /retention-days: 3\n/);
+  assert.match(upload, /include-hidden-files: true\n/, "the .parent-journey folder is uploaded");
+  const trim = job.slice(job.indexOf("- name: Keep failure evidence under 5 MiB"), job.indexOf("- name: Upload failure evidence"));
+  assert.match(trim, /if: failure\(\)\n/);
+  assert.match(trim, /-gt 5242880/, "failure evidence stays under 5 MiB");
   assert.match(job, /run: node scripts\/parent-journey\/run\.mjs build\n/);
   assert.match(job, /run: node scripts\/parent-journey\/run\.mjs journey\n/);
   // The pinned PostgREST is checked against its published digest before it runs.

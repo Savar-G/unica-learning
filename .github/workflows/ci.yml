@@ -593,12 +593,25 @@ jobs:
         env:
           PARENT_JOURNEY_PGHOST: 127.0.0.1
         run: node scripts/parent-journey/run.mjs journey
+      - name: Keep failure evidence under 5 MiB
+        if: failure()
+        run: |
+          [ -d .parent-journey ] || exit 0
+          # Logs keep their last 256 KiB; the full-page pictures go first if the rest is still too big.
+          for log in .parent-journey/*.log; do
+            [ -f "$log" ] && tail -c 262144 "$log" > "$log.tail" && mv "$log.tail" "$log"
+          done
+          size=$(du -sb .parent-journey | cut -f1)
+          if [ "$size" -gt 5242880 ]; then rm -f .parent-journey/report.jpg .parent-journey/failure.jpg; fi
+          du -sb .parent-journey
       - name: Upload failure evidence
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: parent-journey-${{ github.run_attempt }}
           path: .parent-journey/
+          # The evidence folder starts with a dot, which upload-artifact skips unless told otherwise.
+          include-hidden-files: true
           retention-days: 3
           if-no-files-found: ignore
 
