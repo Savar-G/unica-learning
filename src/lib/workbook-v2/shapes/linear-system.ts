@@ -134,7 +134,7 @@ function guideLines(equations: readonly string[], guide: Guide): string[][] | nu
     if (rows?.length !== 4) return null;
     const coefficients = rows.map(row => row.slice(0, 4));
     return coefficients.every(row => row.filter(value => value === 1).length === 3 && row.includes(0)) &&
-      new Set(coefficients.map(row => row.indexOf(0))).size === 4 ? [[GUIDE_PREFIX[guide], ""]] : null;
+      new Set(coefficients.map(row => row.indexOf(0))).size === 4 && rows.reduce((sum, row) => sum + row[4], 0) % 3 === 0 ? [[GUIDE_PREFIX[guide], ""]] : null;
   }
   if (guide === "compare-triples") {
     return rows?.length === 3 ? scaledTriple(rows).map((row, i) => [`Compare (${i + 1}): ${rowText(row)}`]) : null;

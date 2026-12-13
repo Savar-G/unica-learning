@@ -1,5 +1,6 @@
 import { answerLine, type Answer, type FieldsFace } from "../contract";
 import { fieldForms } from "./field-forms";
+import { readPrintedTwoQuantities } from "./printed-two-quantity-story";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
@@ -113,7 +114,7 @@ function valuesOf(story: Story): Pair | null {
 
 const nameOf = (i: number) => `blank-${i + 1}`;
 const labels = (story: Story) => story.names.map(name => name[0].toUpperCase() + name.slice(1) + (story.grams ? " (g)" : ""));
-const key = (story: Story, values: Pair): Answer => ({ parts: story.names.map((unit, i) => ({
+const key = (story: Pick<Story, "names" | "grams">, values: Pair): Answer => ({ parts: story.names.map((unit, i) => ({
   name: nameOf(i), kind: "quantity", value: String(values[i]), unit: story.grams ? "g" : unit,
 })) });
 
@@ -126,18 +127,9 @@ function face({ prompt }: Question): FieldsFace {
   return { kind: "fields", prompt, rows: labels(parse(prompt)!).map((label, i) => ({ label, blank: nameOf(i) })) };
 }
 
-/** Check the printed totals by enumerating positive whole counts in the
- * printed range. The authored answer uses the determinant instead. */
 function solveAgain([prompt = "", ...answerRows]: readonly string[]) {
-  const story = parse(prompt);
-  if (!story || answerRows.length !== 2 || labels(story).some((label, i) => answerRows[i] !== label + "□")) return null;
-  const [[a, b, total], [c, d, other]] = story.rows;
-  if (a * d === b * c) return null;
-  for (let x = 1; x <= Math.min(999, Math.floor((total - b) / a)); x++) {
-    const y = (total - a * x) / b;
-    if (c * x + d * y === other && valid(story, [x, y])) return { question: { prompt }, answer: key(story, [x, y]) };
-  }
-  return null;
+  const read = readPrintedTwoQuantities(prompt, answerRows);
+  return read ? { question: { prompt }, answer: key(read, read.values) } : null;
 }
 
 function equationText([a, b, total]: Equation, percent: boolean) {
