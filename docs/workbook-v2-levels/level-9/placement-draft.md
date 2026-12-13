@@ -26,10 +26,8 @@ The native ownership check against archived frozen levels and the planned Level 
 
 Curriculum references include square roots and right triangles in [BC Mathematics 8](https://www.curriculum.gov.bc.ca/sites/curriculum.gov.bc.ca/files/curriculum/continuous-views/en_math_k-9_content.pdf), factoring and linear functions in [BC Foundations of Mathematics and Pre-calculus 10](https://curriculum.gov.bc.ca/curriculum/mathematics/10/foundations-of-mathematics-and-pre-calculus), and quadratic functions, radicals and inequalities in [BC Pre-calculus 11](https://curriculum.gov.bc.ca/curriculum/mathematics/11/pre-calculus).
 
-## Resume (parked)
+## Verification
 
-The content and native eligibility check are complete for 9-4, 9-5, 9-6, 9-8, 9-9, 9-10 and 9-19 distance. All 20 topics are tested. Only the 9-19 proof is held.
+The placement regression tests cover strict and inclusive integer bounds, the larger exact and rounded roots, and refusal of incompatible shapes, answer forms or keys. They also require the independent shape check to pass before a numeric response is accepted.
 
-Next step: add focused regression cases for rejected numeric projections and for the strict and inclusive integer bounds and rounded root. Regenerate the offline review page at the same path from this draft, replacing the old hold notes with the rephrasing table above and the proof hold. Then update the draft PR body, respond to Greptile's earlier coverage note and request a review of the new head. Keep the PR in draft and wait for the separate release approvals.
-
-At park, ESLint, typecheck, `check:fast` and 133 focused tests passed. No focused test was red.
+The offline review shows all 220 questions through the child question component. It flags the seven rephrased topics and the 9-19 proof hold for the 2026-12-17 evening PT review.
