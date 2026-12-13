@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     const sheets = fullBookPlan(body.sheets);
     // The days of the plan have 6 sheets, or all the sheets of a book of one day (2, 4 or 6).
     const pagesPerDay = 2 * Math.min(body.sheets, 6);
-    const publish = (snapshot: typeof FULL_BOOK_SNAPSHOT) => publishV2Book(deps, {
+    const publish = (snapshot: typeof FULL_BOOK_SNAPSHOT | typeof LEGACY_FULL_BOOK_SNAPSHOT) => publishV2Book(deps, {
       requestKey: body.requestKey, childId: body.childId, snapshot: structuredClone(snapshot), sheets, pagesPerDay,
     });
     const current = await publish(FULL_BOOK_SNAPSHOT);

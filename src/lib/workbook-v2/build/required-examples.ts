@@ -163,10 +163,8 @@ function* exampleCandidates(row: SnapshotRow, sheetId: string, side: Side) {
   }
 }
 
-function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement, used: Set<string>, box?: Rect): FormExample | undefined {
-  const row = side.rows.find(candidate => candidate.id === want.example.rowId) ?? side.rows[0];
-  if (!row) return undefined;
-  const practice = pageOperands(parent, want.side);
+function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet,
+  want: SolutionRequirement, used: Set<string>, practice: ReadonlySet<string>, box?: Rect): FormExample | undefined {
   let carryExample: (FormExample & { keys: readonly string[] }) | undefined;
   for (const item of exampleCandidates(row, parent.sheet.id, want.side)) {
     const face = row.shape.face(item.question);
@@ -229,6 +227,17 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
   }
   for (const key of carryExample?.keys ?? []) used.add(key);
   return carryExample;
+}
+
+function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement, used: Set<string>, box?: Rect): FormExample | undefined {
+  const primary = side.rows.find(row => row.id === want.example.rowId);
+  const rows = primary ? [primary, ...side.rows.filter(row => row !== primary)] : side.rows;
+  const practice = pageOperands(parent, want.side);
+  for (const row of rows) {
+    const candidate = exampleInRow(row, side, parent, want, used, practice, box);
+    if (candidate) return candidate;
+  }
+  return undefined;
 }
 
 function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[], story: boolean,

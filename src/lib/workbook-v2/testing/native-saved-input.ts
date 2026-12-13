@@ -51,7 +51,7 @@ export interface NativeSavedInput {
 export function nativeSavedInput(): NativeSavedInput {
   const snapshot = level5Source();
   const book = level5Request();
-  const approved = planBook({ snapshot, book });
+  const approved = planBook({ snapshot, book }, undefined, undefined, { legacyContent: true });
   if (!approved.ok) throw new Error(approved.problems.join("\n"));
   const checked = validateSnapshot(snapshot);
   if (!checked.ok) throw new Error(checked.problems.join("\n"));

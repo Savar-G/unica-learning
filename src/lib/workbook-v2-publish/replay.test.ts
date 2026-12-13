@@ -38,12 +38,12 @@ describe("replay", () => {
   it("pins the child-scoped repeat input and its under-box layout, images and PDF", async () => {
     const first = request({ snapshot: LEGACY_FULL_BOOK_SNAPSHOT });
     const tokens = first.sheets.flatMap((_, i) => [`legacy-front-${i}`, `legacy-back-${i}`]);
-    const prior = planBook({ snapshot: first.snapshot, book: bookInput(first, "legacy-first", tokens) });
+    const prior = planBook({ snapshot: first.snapshot, book: bookInput(first, "legacy-first", tokens) }, SHAPES, undefined, STORED_BOOK);
     if (!prior.ok) throw new Error(prior.problems.join("\n"));
     const second = request({ snapshot: first.snapshot, sheets: first.sheets.map((s) => ({ ...s, attempt: 2, reason: "repeat" })) });
     const history = { childId: CHILD, ...historyFromBooks([{ record: { bookId: "legacy-first" }, items: prior.items }]) };
     const saved = { format: 1, snapshot: first.snapshot, book: bookInput(second, "legacy-second", tokens, history) };
-    const result = await buildBook(saved, fakeRenderer(), wholeBook(4));
+    const result = await buildBook(saved, fakeRenderer(), wholeBook(4), SHAPES, STORED_BOOK);
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     // The repeat input is unchanged. The output hashes pin the s30 pages of FigJam section 09 (UNI-181). The fake PDF
     // also names the circled digits of a two-line grid, so its bytes differ from the page models and images alone.

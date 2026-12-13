@@ -128,7 +128,7 @@ it("publishes a third full book from a compact saved history after two 1,306-ite
     }
   }
   expect(expected.size).toBeGreaterThan(0);
-  expect(expected.size).toBeLessThan(2 * 1306);
+  expect(expected.size).toBe(2 * 1306);
   expect(saved.book.history?.exposures).toEqual([...expected.values()]);
 }, 30_000);
 
@@ -136,9 +136,11 @@ it("retains the uniquely oldest eligible fact after 201 prior books", async () =
   const { store, files } = memory();
   const makeSnapshot = (max: number) => {
     const addition = { id: "target-fact", shape: "fact.add", items: 1, limits: { tables: [3], second: { min: 1, max }, result: { min: 0, max: 20 }, order: "mixed" } };
+    const otherAddition = { id: "other-facts", shape: "fact.add", items: 19,
+      limits: { tables: [8, 9, 10, 11], second: { min: 2, max: 8 }, result: { min: 0, max: 20 }, order: "mixed" } };
     const copy = structuredClone(FULL_BOOK_SNAPSHOT);
     return { ...copy, sheets: copy.sheets.map((sheet) => sheet.id !== "times-facts" ? sheet : {
-      ...sheet, front: { ...sheet.front, rows: [addition, ...sheet.front.rows.map((row, i) => ({ ...row, items: row.items - Number(i === 0) }))] },
+      ...sheet, front: { ...sheet.front, instruction: "Add.", rows: [addition, otherAddition] },
     }) };
   };
   const sheets = request().sheets.slice(0, 2);
@@ -165,7 +167,7 @@ it("retains the uniquely oldest eligible fact after 201 prior books", async () =
   const input = await files.get(store.tables.allocations.at(-1)!.inputPath);
   const saved = readSavedInput(JSON.parse(new TextDecoder().decode(input!)));
   if (typeof saved === "string") throw new Error(saved);
-  expect(saved.book.history?.exposures?.filter((exposure) => exposure.shape === "fact.add")).toEqual([
+  expect(saved.book.history?.exposures?.filter((exposure) => exposure.shape === "fact.add" && /^\{"a":3,"b":[12]\}$/.test(exposure.key))).toEqual([
     { shape: "fact.add", key: '{"a":3,"b":1}', rank: 3 },
     { shape: "fact.add", key: '{"a":3,"b":2}', rank: 203 },
   ]);
