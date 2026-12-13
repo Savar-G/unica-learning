@@ -15,6 +15,7 @@ import { wordOneEquation } from "./word-one-equation";
 import { intersectionArea, intersectionDistance } from "./intersection-measurements";
 import { quadraticSolve } from "./quadratic-solve";
 import { commonBaseEquation } from "./common-base-equation";
+import { columnBinomial } from "./column-binomial";
 import { collectTerms } from "./collect-terms";
 import { exactLinearEquation } from "./exact-linear-equation";
 import { exactSubstitution } from "./exact-substitution";
@@ -117,6 +118,8 @@ import type { Shape } from "./shape";
 import { STORY_SHAPE_ID } from "./story";
 import { polynomialProduct } from "./polynomial-product";
 import { polynomialIdentity, specialProduct } from "./polynomial-identity";
+import { factoringCoefficients } from "./factoring-coefficients";
+import { factorBracketExtended } from "./factor-bracket-extended";
 import { commonBracket } from "./common-bracket";
 import { twoVariableSystem } from "./two-variable-system";
 import { factorSubstitution } from "./factor-substitution";
@@ -225,6 +228,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   linearRemainder,
   lcmThree,
   collectTerms,
+  columnBinomial,
   exactLinearEquation,
   exactSubstitution,
   signedFractionNumerator,
@@ -239,6 +243,8 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialProduct,
   polynomialIdentity,
   commonBracket,
+  factorBracketExtended,
+  factoringCoefficients,
   twoVariableSystem,
   factorSubstitution,
   factorCompletely,
