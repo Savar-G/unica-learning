@@ -15,7 +15,9 @@ import type { Shape, ShapeLibrary } from "../shapes";
 import { isRecord, questionKey } from "../shapes/shape";
 import { STORY_SHAPE_ID } from "../shapes/story";
 import { isId, type FieldReader } from "./fields";
+import { numberResponse, readNumberResponse, type NumberResponse } from "./number-response";
 import { pairCoordinate } from "./pair-response";
+import { placementPrompt, readPromptStyle, type PromptStyle } from "./placement-prompt";
 
 /** The answer forms and box counts of a test question. */
 export const TEST_FORMS = ["number", "fraction", "quotient_remainder", "mixed_number", "solution_pair", "solution_triple", "collected_polynomial", "complete_factorization"] as const;
@@ -57,7 +59,7 @@ interface TestRowBase {
   /** The sheet of the topic the row was taken from, when it was taken from one. Never a sheet of word problems. */
   fromSheet?: string;
 }
-export interface ShapeTestRow extends TestRowBase { shape: string; limits: unknown }
+export interface ShapeTestRow extends TestRowBase { shape: string; limits: unknown; response?: NumberResponse; promptStyle?: PromptStyle }
 export interface EnteredTestRow extends TestRowBase {
   prompt: string;
   entries: TestEntry[];
@@ -95,7 +97,7 @@ function readTestRow(r: FieldReader, place: string, raw: unknown, index: number,
   const at = `${place}, test row ${isRecord(raw) && isId(raw.id) ? `"${raw.id}"` : index + 1}`;
   const shaped = isRecord(raw) && Object.hasOwn(raw, "shape");
   const fields = r.object(at, raw, shaped ? ["id", "shape", "limits", "form"] : ["id", "prompt", "entries", "form"],
-    shaped ? COMMON_FIELDS : [...COMMON_FIELDS, "presentation"]);
+    shaped ? [...COMMON_FIELDS, "response", "promptStyle"] : [...COMMON_FIELDS, "presentation"]);
   if (!fields) return null;
   const before = r.problems.length;
   const id = r.id(at, fields);
@@ -121,10 +123,18 @@ function readTestRow(r: FieldReader, place: string, raw: unknown, index: number,
     if (fields.shape === STORY_SHAPE_ID) r.problem(at, "a word problem is never a test row: test rows are not taken from word sheets");
     const shape = typeof fields.shape === "string" && fields.shape !== STORY_SHAPE_ID ? shapes.get(fields.shape) : undefined;
     if (!shape && fields.shape !== STORY_SHAPE_ID) r.problem(at, `there is no shape ${JSON.stringify(fields.shape)}`);
+    const response = readNumberResponse(fields.response, shape?.id);
+    if (Object.hasOwn(fields, "response") && (!response || form !== "number")) {
+      r.problem(at, "response must name a supported numeric question for this shape and use the number form");
+    }
+    const promptStyle = readPromptStyle(fields.promptStyle, shape?.id, form);
+    if (Object.hasOwn(fields, "promptStyle") && !promptStyle) {
+      r.problem(at, "promptStyle must name supported wording for this shape and answer form");
+    }
     const limits = shape?.readLimits(fields.limits);
     if (limits && !limits.ok) r.problem(at, limits.problem);
     if (r.problems.length > before || !id || !form || !shape) return null;
-    return { id, shape: shape.id, limits: fields.limits, form, ...common };
+    return { id, shape: shape.id, limits: fields.limits, form, ...common, ...(response ? { response } : {}), ...(promptStyle ? { promptStyle } : {}) };
   }
   const presentation = fields.presentation === "story" ? "story" : undefined;
   if (Object.hasOwn(fields, "presentation") && (!presentation || form !== "solution_pair" || common.fromSheet !== undefined)) {
@@ -235,12 +245,21 @@ function checkedShapeRow(row: ShapeTestRow, shape: Shape, templates: ReadonlyMap
     const answer = shape.answer(question);
     const rows = printedRows(shape.face(question), answer, templates);
     if (!rows) return { ok: false, problem: `no page template prints the question ${canonicalJson(question)}, so its answer cannot be computed a second time` };
-    const prompt = rows.join("\n");
     const again = shape.solveAgain(rows);
     if (!again || canonicalJson(again.answer) !== canonicalJson(answer) || canonicalJson(again.question) !== canonicalJson(question)) {
       return { ok: false, problem: `the question ${JSON.stringify(rows.join(" "))} has the answer "${answerLine(answer)}" by one computation and ${again ? `"${answerLine(again.answer)}"` : "none"} by another, so its answer is not checked` };
     }
-    const values = shapeValues(answer, row.form, shape.id, question);
+    const projected = row.response ? numberResponse(row.response, rows, answer) : null;
+    if (row.response && !projected) {
+      return { ok: false, problem: `the question ${JSON.stringify(rows.join(" "))} cannot ask for the response "${row.response}"` };
+    }
+    const prompt = row.promptStyle
+      ? placementPrompt(row.promptStyle, rows, projected?.prompt)
+      : projected?.prompt ?? rows.join("\n");
+    if (prompt === null) {
+      return { ok: false, problem: `the question ${JSON.stringify(rows.join(" "))} cannot use the wording "${row.promptStyle}"` };
+    }
+    const values = projected ? [projected.value] : shapeValues(answer, row.form, shape.id, question);
     const boxes = values ? boxesOf(values, row.form, row.lowestTerms === true) : `which is not ${FORM_WORDS[row.form]}`;
     if (typeof boxes === "string") return { ok: false, problem: `the question ${JSON.stringify(rows.join(" "))} has the answer "${answerLine(answer)}", ${boxes}` };
     questions.push({ id: `${row.id}-${questions.length + 1}`, prompt, key: seenKey(prompt), form: row.form, boxes, lowestTerms: row.lowestTerms === true });
@@ -279,5 +298,11 @@ export function checkedRow(row: TestRow, shapes: ShapeLibrary, templates: Readon
   }
   if (!isShapeRow(row)) return checkedEnteredRow(row);
   const shape = row.shape === STORY_SHAPE_ID ? undefined : shapes.get(row.shape);
+  if (row.response !== undefined && (row.form !== "number" || !readNumberResponse(row.response, shape?.id))) {
+    return { ok: false, problem: "response must name a supported numeric question for this shape and use the number form" };
+  }
+  if (row.promptStyle !== undefined && !readPromptStyle(row.promptStyle, shape?.id, row.form)) {
+    return { ok: false, problem: "promptStyle must name supported wording for this shape and answer form" };
+  }
   return shape ? checkedShapeRow(row, shape, templates) : { ok: false, problem: `there is no shape ${JSON.stringify(row.shape)}` };
 }
