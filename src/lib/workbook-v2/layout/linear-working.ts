@@ -23,7 +23,7 @@ type WorkedTemplateId = typeof WORKED_LINEAR_EQUATIONS | typeof WORKED_POLYNOMIA
 
 export function linearWorkingPlaces(side: Side, count: number, id: WorkedTemplateId = WORKED_LINEAR_EQUATIONS): TokenPlace[] {
   const polynomial = id === WORKED_POLYNOMIALS;
-  const places = polynomial ? fullWidthMathPlaces(side, count, POLYNOMIAL_PROMPT_HEIGHT, POLYNOMIAL_TOP) : fullWidthMathPlaces(side, count, PROMPT_HEIGHT);
+  const places = polynomial ? fullWidthMathPlaces(side, count, POLYNOMIAL_PROMPT_HEIGHT, false, POLYNOMIAL_TOP) : fullWidthMathPlaces(side, count, PROMPT_HEIGHT);
   return places.map(place => ({
     ...place, linearWork: polynomial ? "expression" : true,
   }));

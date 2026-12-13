@@ -1,5 +1,5 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { FULL_WIDTH_WIDE_ANSWER, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -11,6 +11,8 @@ import { placeLinearWork } from "./linear-working";
 import { systemDrawing, systemLines } from "./system-working";
 import { worksheetMathWidth } from "./worksheet-math-ink";
 import { storyPairRowsFit } from "./story-pair-working";
+import { tokenRole } from "../type-roles";
+import { roleTextWidth } from "./text-width";
 import { runCells } from "./text-run";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 
@@ -83,6 +85,16 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
   }
   if (isStoryPairTemplate(template.id) && face.kind === "fields" && "fields" in place && !storyPairRowsFit(place, face)) {
     return "needs a story and two distinct quantity labels";
+  }
+  if (template.id === FULL_WIDTH_WIDE_ANSWER && face.kind === "equation" && "forms" in place) {
+    const [prompt, sign, blank] = face.tokens;
+    const room = place.forms[0][0].text;
+    if (face.tokens.length !== 3 || "blank" in prompt || !("text" in sign) || sign.text !== "=" || !("blank" in blank)) {
+      return "needs one expression followed by an equals sign and an answer box";
+    }
+    if ("text" in prompt && room && roleTextWidth(prompt.text, tokenRole(prompt.text)) > room.w) {
+      return "does not fit the space before the equals sign";
+    }
   }
   if ("rewrite" in place) {
     const largestLabel = isBookFractionTemplate(template.id) && number !== undefined ? number : template.sides.front.places.length;

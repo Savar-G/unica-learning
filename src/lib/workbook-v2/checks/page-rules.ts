@@ -1,5 +1,5 @@
 import { canonicalJson } from "../hash";
-import { isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, isWorkingMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, EXAMPLE_WORKING_STORIES, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
@@ -179,7 +179,7 @@ function checkBelowRows(page: PageModel, tell: Tell): void {
 
 function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stories: ReadonlySet<string | null>, tell: Tell, guidedFinals?: ReadonlyMap<string, string | undefined>, guidedRewrites?: ReadonlySet<string>): void {
   const withLabel = pairedDivisionTemplate(page.template);
-  const opticalAnswerGap = isSystemTemplate(page.template) || page.template === WORKED_LINEAR_EQUATIONS || page.template === WORKED_POLYNOMIALS || isBookMathLine(page.template) || isMixedBookDivision(page.template) || rewriteStyle(page.template) !== undefined;
+  const opticalAnswerGap = page.template === FULL_WIDTH_WIDE_ANSWER || isSystemTemplate(page.template) || page.template === WORKED_LINEAR_EQUATIONS || page.template === WORKED_POLYNOMIALS || isBookMathLine(page.template) || isMixedBookDivision(page.template) || rewriteStyle(page.template) !== undefined;
   page.regions.forEach((a, i) => {
     for (const b of page.regions.slice(i + 1)) {
       if (!overlaps(a.rect, b.rect)) continue;
@@ -292,7 +292,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const compactEquation = isBookMathLine(page.template) || (mixed && item.face.kind === "equation");
   const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
   const compactStory = page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES;
-  const needsWork = isSystemTemplate(page.template) || item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || page.template === FULL_WIDTH_MATH || isWorkingMath(page.template) || page.template === WORKED_LINEAR_EQUATIONS || page.template === WORKED_POLYNOMIALS || isStoryPairTemplate(page.template);
+  const needsWork = isSystemTemplate(page.template) || item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || isFullWidthMath(page.template) || isWorkingMath(page.template) || page.template === WORKED_LINEAR_EQUATIONS || page.template === WORKED_POLYNOMIALS || isStoryPairTemplate(page.template);
   const bookGuided = isBookFractionTemplate(page.template);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
   const mayHaveWork = needsWork || item.face.kind === "bracket" || guided;
@@ -392,7 +392,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   }
   const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell, finalColumn) : null;
   if (label && slot && !isSystemTemplate(page.template)) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y, mixed)) tell(`question ${item.number}: ${problem}`);
-  const fullWidth = page.template === FULL_WIDTH_MATH;
+  const fullWidth = isFullWidthMath(page.template);
   if (isSystemTemplate(page.template) && item.face.kind === "fields" && slot && label) {
     const drawing = systemDrawing(slot.rect, item.face, page.template !== WORKED_SYSTEMS);
     if (!drawing) {
@@ -424,7 +424,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (!geometry && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }
-  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isFractionStoryTemplate(page.template), compactStory, guidedCells: geometry?.cells, monoBracket: mixed })) tell(`question ${item.number} ${problem}`);
+  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, opticalGap: page.template === FULL_WIDTH_WIDE_ANSWER, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isFractionStoryTemplate(page.template), compactStory, guidedCells: geometry?.cells, monoBracket: mixed })) tell(`question ${item.number} ${problem}`);
   const work = parts.get("work");
   if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell, pairedDivision, item.face.kind === "story" && compactStory);
 }
