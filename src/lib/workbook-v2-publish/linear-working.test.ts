@@ -3,7 +3,7 @@ import { runScanCrops, scanPartPath } from "@/lib/scan-crops";
 import { memoryScanCropStore } from "@/lib/scan-crops-memory";
 import { buildBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
 import { checkPage } from "@/lib/workbook-v2/checks/page-rules";
-import { PRINT_RULES, WORKED_LINEAR_EQUATIONS } from "@/lib/workbook-v2/contract";
+import { PRINT_RULES, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS } from "@/lib/workbook-v2/contract";
 import { WORKSHEET_EQUALS_RIGHT_BEARING } from "@/lib/workbook-v2/layout/worksheet-math-ink";
 import { openRenderer } from "@/lib/workbook-v2/render/typst";
 import { skipTypstTests, testAssets } from "@/lib/workbook-v2/testing/typst";
@@ -22,16 +22,22 @@ const equations = [
   "0.25(x + 2) = 0.5x",
 ];
 
-describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("worked linear equation sheets", () => {
-  it("prints a long grouped equation at worksheet size and keeps working ink out of the x crops", async () => {
+const workedRows = [
+  { template: WORKED_LINEAR_EQUATIONS, instruction: "Solve for x. Show your work.",
+    rows: [{ id: "solve-grouped", shape: "eq.linear-exact", items: 4, limits: { equations } }] },
+  { template: WORKED_POLYNOMIALS, instruction: "Expand and collect like terms.",
+    rows: [{ id: "expand-product", shape: "poly.expand-product", items: 4, limits: {
+      products: ["(9a+8b)(7c-6d)", "(4a-7b)(6c+5d)", "(3x+4)(5x-2)", "(2x^2+3x-4)(5x+6)"],
+    } }] },
+];
+
+describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("worked equation sheets", () => {
+  it.each(workedRows)("$template excludes working ink from the published answer crops", async front => {
     const snapshot = {
       ...CONFORMANCE_SNAPSHOT,
       sheets: CONFORMANCE_SNAPSHOT.sheets.map(sheet => sheet.id !== "times-facts" ? sheet : {
         ...sheet,
-        front: {
-          template: WORKED_LINEAR_EQUATIONS, instruction: "Solve for x. Show your work.",
-          rows: [{ id: "solve-grouped", shape: "eq.linear-exact", items: 4, limits: { equations } }],
-        },
+        front,
       }),
     };
     const fixture = request({ snapshot, sheets: request().sheets.slice(0, 2) });

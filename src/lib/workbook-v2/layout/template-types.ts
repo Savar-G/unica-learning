@@ -41,7 +41,7 @@ export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?:
  * A `rule` is a line above a question that stands below another one. `longPrompt` is the full-width alternative.
  */
 /** `run`: the texts stand in one line from the first text cell, a space apart (text-run.ts), and not each in its cell. */
-export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; work?: Rect; linearWork?: true; longPrompt?: TokenPlace; fixedMathCells?: true; run?: true | "book" | "book-work" }
+export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; work?: Rect; linearWork?: true | "expression"; longPrompt?: TokenPlace; fixedMathCells?: true; run?: true | "book" | "book-work" }
 export interface GraphPlace extends TokenPlace { graph: Rect }
 
 /**
