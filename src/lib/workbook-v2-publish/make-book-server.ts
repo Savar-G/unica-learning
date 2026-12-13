@@ -107,8 +107,9 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
       return data?.interests ?? [];
     },
     async books(childId, parentId) {
+      // UNI-407: a voided v1 book is history: it holds back no v2 book, so the next book does not read it.
       const { data, error } = await db.from("workbooks").select("id, number, status").eq("child_id", childId).eq("parent_id", parentId)
-        .order("number").limit(1000);
+        .neq("status", "voided").order("number").limit(1000);
       if (error || !data) throw new Error("next v2 book: workbooks read");
       return data.map((b) => ({ workbookId: b.id, number: b.number, status: oneOf(STATUSES, b.status, "workbook status") }));
     },
@@ -137,7 +138,7 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
       // A child with no v2 start and a v1 book or a saved card stays on v1, whatever its tests said; a v2 book keeps it on v2.
       return placementStart(workbookStartStore(db), attempts, async () => {
         const [v1Books, v2Books, cards] = await Promise.all([
-          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).neq("generator", "v2").limit(1),
+          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).neq("generator", "v2").neq("status", "voided").limit(1),
           db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).eq("generator", "v2").limit(1),
           db.from("card_setups").select("child_id").eq("child_id", childId).not("card_saved_at", "is", null).limit(1),
         ]);

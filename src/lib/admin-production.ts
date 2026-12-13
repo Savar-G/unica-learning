@@ -26,7 +26,7 @@
 // "Show older" count. They show (tagged) only while the "Show test families" switch is on; while it is off, they are
 // left out.
 import type { DraftCounts } from "@/lib/admin-store";
-import type { WorkbookSummary } from "@/lib/workbook-content";
+import type { OpenWorkbookStatus, WorkbookSummary } from "@/lib/workbook-content";
 import { STALE_SECONDS, type WorkbookRun } from "@/lib/workbook-run-record";
 import { plainRunError, runProgress, type RunActivity } from "@/lib/workbook-run-progress";
 
@@ -148,13 +148,16 @@ function tryText(r: ProductionRun, stored: Set<string>, now: Date): string {
 }
 
 /** How far behind a stored book is: a lower value goes first. */
-const BEHIND: Record<WorkbookSummary["status"], number> = { draft: 0, approved: 1, printed: 2, shipped: 3 };
+const BEHIND: Record<OpenWorkbookStatus, number> = { draft: 0, approved: 1, printed: 2, shipped: 3 };
+
+/** UNI-407: a voided book is history, not a book on its way: Production leaves it out. */
+const open = (w: WorkbookSummary): w is WorkbookSummary & { status: OpenWorkbookStatus } => w.status !== "voided";
 
 /** One current book per child on the journey. Test families are left out unless the switch is on. */
 export function buildBooks(input: ProductionInput, now: Date): Book[] {
   const keep = (parentId: string) => input.tests.show || !input.tests.isTest(parentId);
   const runs = input.runs.filter((r) => keep(r.run.parentId));
-  const books = input.workbooks.filter((w) => keep(w.parentId));
+  const books = input.workbooks.filter(open).filter((w) => keep(w.parentId));
   const cards = input.cards.filter((c) => keep(c.parentId));
   const plans = input.plans.filter((p) => keep(p.parentId) && (STARTED_PLAN_KINDS as readonly string[]).includes(p.kind));
   const stored = new Set(books.map((w) => w.id));

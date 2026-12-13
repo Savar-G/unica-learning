@@ -258,3 +258,14 @@ describe("a book being made", () => {
     expect(makingView({ ...base, status: "queued", step: null, donePages: null, totalPages: null }, undefined, now)).toMatchObject({ waiting: true, percent: null });
   });
 });
+
+describe("a voided book (UNI-407)", () => {
+  it("is left off Production: the child's v2 book 1 is its current book, and a child with only a voided book has none", () => {
+    const f = family();
+    const b = only({ workbooks: [book({ ...f, number: 1, status: "voided" }), book({ ...f, number: 1, status: "draft", generator: "v2", createdAt: days(1) })] });
+    expect(b).toMatchObject({ stage: "review", number: 1 });
+    expect(b.workbook?.generator).toBe("v2");
+    const g = family();
+    expect(buildBooks(input({ workbooks: [book({ ...g, status: "voided" })] }), now)).toEqual([]);
+  });
+});

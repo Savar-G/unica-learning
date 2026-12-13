@@ -26,7 +26,7 @@ function allocatedName(allocation: unknown): string | null {
  */
 async function lastBook(admin: Db, parent: string, childId: string): Promise<{ number: number; levelName: string; pagesPerDay: number } | null> {
   const [books, allocations] = await Promise.all([
-    admin.from("workbooks").select("number, generator, levels, level_name, pages_per_day").eq("parent_id", parent).eq("child_id", childId).order("number", { ascending: false }).limit(1),
+    admin.from("workbooks").select("number, generator, levels, level_name, pages_per_day").eq("parent_id", parent).eq("child_id", childId).neq("status", "voided").order("number", { ascending: false }).limit(1),
     admin.from("workbook_v2_allocations").select("workbook_number, allocation").eq("parent_id", parent).eq("child_id", childId).order("workbook_number", { ascending: false }).limit(1),
   ]);
   if (books.error || allocations.error) {

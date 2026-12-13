@@ -563,7 +563,7 @@ async function withStartChecks(a: AdminSession, cards: CardSetupRow[]): Promise<
   const open = cards.filter((c) => c.planStarted === false && c.card_saved_at && c.stripe_customer_id);
   if (!open.length) return cards;
   const books = await byIds<{ id: string; parent_id: string; child_id: string; number: number; status: string }>(open.map((c) => c.child_id), "first workbooks",
-    (chunk) => a.db.from("workbooks").select("id, parent_id, child_id, number, status").in("child_id", chunk).eq("number", 1)).catch(() => null);
+    (chunk) => a.db.from("workbooks").select("id, parent_id, child_id, number, status").in("child_id", chunk).eq("number", 1).neq("status", "voided")).catch(() => null);
   const receipts = workbookDeliveryStore(a.db);
   type Checks = Pick<CardSetupRow, "firstWorkbook" | "familyWindow">;
   const checks = new Map(await Promise.all(open.map(async (c): Promise<[string, Checks]> => {

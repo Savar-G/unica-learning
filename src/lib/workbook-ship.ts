@@ -109,8 +109,8 @@ export interface WorkbookShipStore {
   approveV2(o: { workbookId: string; actor: ShipActor }): Promise<ApproveV2Result>;
 }
 
-/** A printed or shipped workbook cannot change: no edit, no new rendering, no new revision of its draft. */
-export const isLocked = (status: WorkbookStatus) => status === "printed" || status === "shipped";
+/** A printed, shipped or voided (UNI-407) workbook cannot change: no edit, no new rendering, no new revision of its draft. */
+export const isLocked = (status: WorkbookStatus) => status === "printed" || status === "shipped" || status === "voided";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 

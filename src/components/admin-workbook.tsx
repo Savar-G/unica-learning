@@ -17,6 +17,7 @@ import { RecordFacts, childPath } from "@/components/admin-records";
 import { AuditLog } from "@/components/admin-workbook-audit";
 import { GENERATOR_TEXT, ScanCoverageNotice, type Generator } from "@/components/admin-generator";
 import { ApproveV2Book, MarkWorkbook } from "@/components/workbook-ship-actions";
+import { VoidWorkbook } from "@/components/admin-workbook-controls";
 import { WorkbookDelivery } from "@/components/workbook-delivery";
 import { Fold } from "@/components/admin-fold";
 import { STAGE_TEXT, type Stage } from "@/lib/admin-production";
@@ -25,7 +26,7 @@ import "./admin-workbook.css";
 import "./admin-book.css";
 
 const STATUS: Record<WorkbookStatus, [string, Tone]> = {
-  draft: ["Draft", "muted"], approved: ["Approved", "info"], printed: ["Printed", "info"], shipped: ["Shipped", "ok"],
+  draft: ["Draft", "muted"], approved: ["Approved", "info"], printed: ["Printed", "info"], shipped: ["Shipped", "ok"], voided: ["Voided", "muted"],
 };
 
 export const WorkbookStatusChip = ({ status }: { status: WorkbookStatus }) => <Chip tone={STATUS[status][1]}>{STATUS[status][0]}</Chip>;
@@ -176,6 +177,7 @@ function Step({ state, n, title, children }: { state: StepState; n: number; titl
  */
 export function PrintAndShip({ detail, generator = "v1", child = "Child", v2Family = true }: { detail: WorkbookDetail; generator?: Generator; child?: string; v2Family?: boolean }) {
   const { workbook: w, audit } = detail;
+  if (w.status === "voided") return null; // UNI-407: a voided book shows VoidedNotice instead.
   const steps = printSteps(w.status, !!detail.delivery);
   const state = (k: PrintStep) => steps.find((s) => s.step === k)!.state;
   const v2Draft = generator === "v2" && w.status === "draft" && !detail.runId && !!w.pdfPath;
@@ -229,6 +231,16 @@ function PageThumb({ page, url, workbookId, printed }: { page: WorkbookPage; url
   </li>;
 }
 
+/** UNI-407: a voided book in place of its print and ship steps: when, by whom and why. */
+function VoidedNotice({ entry }: { entry: WorkbookDetail["audit"][number] | null }) {
+  const reason = typeof entry?.detail.reason === "string" ? entry.detail.reason : null;
+  return <section className="bk-ship" aria-labelledby="bk-voided">
+    <h2 id="bk-voided">Voided</h2>
+    <p className="adm-note">This workbook was voided{entry ? ` ${when(entry.at)} (Pacific)${entry.actor_email ? ` by ${entry.actor_email}` : ""}` : ""}. It stays in the history and will not be printed or shipped. It no longer holds back the child&apos;s v2 start, next book number or v2 book.</p>
+    {reason && <p className="adm-note">Reason: {reason}</p>}
+  </section>;
+}
+
 export function AdminWorkbook({ email, detail, why, emails, generator = "v1", v2Family = false }: {
   email: string; detail: WorkbookDetail; why?: ReactNode; emails?: ReactNode; generator?: Generator; v2Family?: boolean;
 }) {
@@ -236,7 +248,7 @@ export function AdminWorkbook({ email, detail, why, emails, generator = "v1", v2
   const questions = w.pages.flatMap((p) => p.questions);
   const printed = w.status === "printed" || w.status === "shipped";
   const name = child?.first_name ?? "Child";
-  const stage = workbookStage(w.status, !!detail.delivery);
+  const voided = w.status === "voided" ? [...audit].reverse().find((e) => e.action === "workbook-voided") ?? null : undefined;
   return (
     <AdminFrame email={email} title={<>{name}: workbook {w.number}<V2Tag v2={v2Family} /></>} lead="Print it, ship it and confirm it reached the family."
       actions={<>
@@ -249,10 +261,17 @@ export function AdminWorkbook({ email, detail, why, emails, generator = "v1", v2
             <span>{workbookLevelsText(w)} · {w.pages.length} pages · {questions.length} questions · made {when(w.createdAt)} (Pacific) by the {GENERATOR_TEXT[generator]}</span></span>
           <WorkbookStatusChip status={w.status} />
         </div>
-        <BookStageTrack stage={stage} />
+        {w.status !== "voided" && <BookStageTrack stage={workbookStage(w.status, !!detail.delivery)} />}
       </section>
       <ScanCoverageNotice audit={audit} />
-      <PrintAndShip detail={detail} generator={generator} child={name} v2Family={v2Family} />
+      {w.status === "voided"
+        ? <VoidedNotice entry={voided ?? null} />
+        : <PrintAndShip detail={detail} generator={generator} child={name} v2Family={v2Family} />}
+      {generator === "v1" && (w.status === "draft" || w.status === "approved") && <section className="bk-ship" aria-labelledby="bk-void">
+        <h2 id="bk-void">Void</h2>
+        <p className="adm-note">Void this workbook when it will not be printed, for example when a v2 book replaces it. It stays in the history, and the child&apos;s v2 start, next book number and v2 book are no longer held back by it.</p>
+        <VoidWorkbook workbookId={w.id} number={w.number} child={name} />
+      </section>}
       {emails}
       <p className="adm-note"><Link href={`${ADMIN_PATH}/maya?workbook=${w.id}`}>Try Maya on a workbook question</Link>. Only printed workbooks from test families can start a session.</p>
       <section className="bk-pages" aria-labelledby="bk-pages-h">

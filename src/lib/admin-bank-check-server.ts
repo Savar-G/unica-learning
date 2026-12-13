@@ -1,5 +1,5 @@
 import "server-only";
-import { checkChoices, comparePair, parseBankQuery, type CheckChoice, type CompareView } from "@/lib/admin-bank-check";
+import { checkChoices, comparePair, goLiveView, parseBankQuery, type CheckChoice, type CompareView, type GoLiveView } from "@/lib/admin-bank-check";
 import { copyToken, freezeReadiness, levelDraft, levelSteps, topicsOf, type FreezeReadiness } from "@/lib/workbook-v2-bank/bank-check";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 import { bankServerStore } from "@/lib/workbook-v2-bank/server";
@@ -26,6 +26,8 @@ export interface BankCheckView {
   nextVersion: number;
   /** The token of the working copy that the choices come from (copyToken); every step of a check and the freeze name it. */
   copyVersion: string | null;
+  /** UNI-407: whether the level can be made live now, and the change time the action sends back. */
+  goLive: GoLiveView;
 }
 
 /** The view of the level the address picks, from any bank store; "unknown-level" when ?level= names no level of the bank. */
@@ -53,6 +55,7 @@ export async function bankCheckView(store: BankStore, params: Record<string, str
     picked,
     nextVersion: snapshots.reduce((top, s) => Math.max(top, s.version), 0) + 1,
     copyVersion: copyToken(rows),
+    goLive: goLiveView(level.status, rows.version, snapshots),
   };
 }
 
