@@ -18,7 +18,8 @@ export function authEmail(kind: AuthEmailKind): { subject: string; html: string 
     : emailCodeHtml("{{ .Token }}");
   return { subject, html: emailDocument({
     title: subject,
-    preview: recovery ? "Choose a new password for your Unica Learning account." : "Enter your code on the page where you asked for it.",
+    preview: recovery ? "Choose a new password for your Unica Learning account."
+      : kind === "confirmation" ? "Enter your code on the page where you asked for it." : "Enter your code on the sign-in page.",
     body: `<tr><td style="padding:0 24px"><p style="margin:0 0 14px">Hi,</p><p style="margin:0 0 14px">${instruction}</p>${action}</td></tr>`,
     footer: { why: recovery ? "You get this email because you asked to reset your password." : "You get this email because someone asked for a code for this address.", signer: "results-founders", support: "email" },
   }) };
