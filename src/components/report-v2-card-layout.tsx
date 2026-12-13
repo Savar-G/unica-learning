@@ -4,6 +4,7 @@ import type { Finding, ReportQuestion } from "@/lib/assessment-v2-report/finding
 import { keepLevelNumber } from "@/lib/assessment-v2-report/headline";
 import { fillWording } from "@/lib/report-wording";
 import { BRAND } from "@/lib/site";
+import { PlacementMath } from "./placement-math";
 import { ReportRoad } from "./report-v2-road";
 import { ReportCardSection } from "./report-v2-section";
 import "./report-v2-card.css";
@@ -27,9 +28,9 @@ function Cause({ found }: { found: ReportCardView["found"] }) {
 
 function Questions({ questions, copy }: { questions: ReportQuestion[]; copy: ReportCardView["question"] }) {
   return <ol className="report-v2-questions">{questions.map((question) => <li key={question.id}>
-    <p><strong>{copy.label}</strong> {question.prompt}</p>
-    <p><strong>{copy.wrote}</strong> {question.wrote || "—"} <span>({question.right ? copy.right : copy.incorrect})</span></p>
-    {!question.right && <p><strong>{copy.answer}</strong> {question.answer}</p>}
+    <p><strong>{copy.label}</strong> <PlacementMath text={question.prompt} /></p>
+    <p><strong>{copy.wrote}</strong> <PlacementMath text={question.wrote || "—"} /> <span>({question.right ? copy.right : copy.incorrect})</span></p>
+    {!question.right && <p><strong>{copy.answer}</strong> <PlacementMath text={question.answer} /></p>}
     {question.note && <p>{question.note}</p>}
   </li>)}</ol>;
 }
@@ -100,10 +101,10 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["ful
         <th scope="col"><span className="sr-only">{copy.resultLabel}</span></th><th scope="col">{copy.answer}</th>
       </tr></thead>
       <tbody>{row.questions.map((question) => <tr key={question.id} data-right={question.right}>
-        <td><span className="report-v2-result-prompt">{question.prompt}</span>{question.note && <small>{question.note}</small>}</td>
-        <td>{question.wrote || "—"}</td>
+        <td><span className="report-v2-result-prompt"><PlacementMath text={question.prompt} /></span>{question.note && <small>{question.note}</small>}</td>
+        <td><PlacementMath text={question.wrote || "—"} /></td>
         <td className="report-v2-result-status">{question.right ? copy.right : copy.incorrect}</td>
-        <td>{!question.right && question.answer}</td>
+        <td>{!question.right && <PlacementMath text={question.answer} />}</td>
       </tr>)}</tbody>
     </table>
   </li>)}</ul>;
