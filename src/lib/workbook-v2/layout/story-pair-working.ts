@@ -1,4 +1,4 @@
-import { CONTENT_WIDTH, contentLeft, PRINT_RULES, WORKED_STORY_PAIRS, STORY_PAIR_REVIEW, STORY_PAIR_EXAMPLE, wordToken, type FieldsFace, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, contentLeft, PRINT_RULES, WORKED_STORY_PAIRS, STORY_PAIR_REVIEW, STORY_PAIR_EXAMPLE, STORY_TRIPLE_TEMPLATE, wordToken, type FieldsFace, type Rect, type Side } from "../contract";
 import { rect } from "../page-geometry";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { areaAt } from "./answer-area";
@@ -14,6 +14,7 @@ const FLOW_HEIGHT = 69;
 const REVIEW_FLOW_HEIGHT = 57;
 const ANSWER_CHARACTERS = 4;
 const CAPTION_HEIGHT = PRINT_RULES.textHeight;
+const columnsOf = (id: string) => id === STORY_TRIPLE_TEMPLATE ? 3 : 2;
 const BOX_WIDTH = ANSWER_CHARACTERS * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra;
 const FOOT = PRINT_RULES.answer.minHeight + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom;
 const INSET = PRINT_RULES.label.w + 4;
@@ -28,10 +29,12 @@ export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): Field
   const prompt = rect(left, y, width, flowHeight);
   const answerTop = y + h - FOOT + PRINT_RULES.reach.top - 4;
   const captionTop = answerTop - PRINT_RULES.reach.top - CAPTION_HEIGHT - 4;
-  const fields = [0, 1].map(column => {
-    const col = left + column * width / 2;
+  const columns = columnsOf(template);
+  const columnWidth = width / columns;
+  const fields = Array.from({ length: columns }, (_, column) => {
+    const col = left + column * columnWidth;
     return {
-      label: rect(col + PRINT_RULES.reach.left, captionTop, width / 2 - 16, CAPTION_HEIGHT),
+      label: rect(col + PRINT_RULES.reach.left, captionTop, columnWidth - 16, CAPTION_HEIGHT),
       area: areaAt(rect(col + PRINT_RULES.reach.left, answerTop, BOX_WIDTH, PRINT_RULES.answer.minHeight)),
     };
   });
@@ -56,12 +59,12 @@ export function storyPairTemplate(id = WORKED_STORY_PAIRS): PageTemplate<FieldsP
   };
   return {
     id, faces: ["fields"],
-    holds: { rows: 2, "characters in the prompt": 240, "characters in a label": 24, "characters in an answer": ANSWER_CHARACTERS },
+    holds: { rows: columnsOf(id), "characters in the prompt": 240, "characters in a label": 24, "characters in an answer": ANSWER_CHARACTERS },
     sides: { front: side("front"), back: side("back") },
   };
 }
 
 export function storyPairRowsFit(place: FieldsPlace, face: FieldsFace): boolean {
-  return face.rows.length === 2 && !face.prompt.includes("\n") && face.rows.every(({ label, blank }, i) =>
+  return face.rows.length === place.fields.length && !face.prompt.includes("\n") && face.rows.every(({ label, blank }, i) =>
     blank === `blank-${i + 1}` && roleTextWidth(label, PRINTED_ROLES.fieldsLabel) <= place.fields[i].label.w);
 }

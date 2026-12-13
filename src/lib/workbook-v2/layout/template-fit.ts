@@ -85,7 +85,7 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
     }
   }
   if (isStoryPairTemplate(template.id) && face.kind === "fields" && "fields" in place && !storyPairRowsFit(place, face)) {
-    return "needs a story and two distinct quantity labels";
+    return "needs a story and a distinct label for each quantity";
   }
   if ("rewrite" in place) {
     const largestLabel = isBookFractionTemplate(template.id) && number !== undefined ? number : template.sides.front.places.length;

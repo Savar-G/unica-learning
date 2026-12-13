@@ -9,6 +9,7 @@ interface Story {
   rows: [Equation, Equation];
   grams?: true;
   percent?: true;
+  writtenRows?: [string, string];
 }
 interface Question { prompt: string }
 interface Limits { prompts: string[] }
@@ -21,6 +22,49 @@ const containers = new RegExp(String.raw`^A ${label} and its ${label} weigh ${nu
 const percentages = new RegExp(String.raw`^A club has ${number} ${label} and ${label}\. It donates ${number}% of the \2 and ${number}% of the \3, for ${number} items\. How many of each kind did it have before the donation\?$`);
 const changes = new RegExp(String.raw`^A stall sold ${number} ${label} and ${label} last year\. Sales of \2 rose ${number}% and sales of \3 fell ${number}%\. It sold ${number} this year\. Find last year\x27s counts\.$`);
 const denominatorOf = { half: 2, third: 3, quarter: 4 } as const;
+
+const movement = new RegExp(String.raw`^The ${label} and ${label} held ${number} items altogether\. Move ${number} from the \1 to the \2 and their counts match\. Find the original counts\.$`);
+const money = String.raw`\$([1-9]\d{0,2}\.\d\d)`;
+const pricing = new RegExp(String.raw`^Two orders had the same counts of ${label} and ${label}\. One cost ${money} at ${money} and ${money} each\. The other cost ${money} at ${money} and ${money} each\. Find the counts\.$`);
+const simpleRatio = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. There are ([1-9])/([2-9]) as many \2 as \3\. Find the counts\.$`);
+const deliveredRatio = new RegExp(String.raw`^There were ([1-9])/([2-9]) as many ${label} as ${label}\. Then ${number} \3 and ${number} \4 arrived, making ${number} in all\. Find the original counts\.$`);
+const affine = new RegExp(String.raw`^There are ${number} ${label} and ${label} altogether\. The number of \2 is ([2-9]) times the number of \3, plus ${number}\. Find the counts\.$`);
+const cents = (price: string) => Number(price.replace(".", ""));
+
+function relationalStory(prompt: string): Story | null {
+  const moved = movement.exec(prompt);
+  if (moved) {
+    const [, first, second, total, movedItems] = moved;
+    return { names: [first, second], rows: [[1, 1, Number(total)], [1, -1, 2 * Number(movedItems)]],
+      writtenRows: [`x + y = ${total}`, `x - ${movedItems} = y + ${movedItems}`] };
+  }
+  const prices = pricing.exec(prompt);
+  if (prices) {
+    const [, first, second, total, a, b, other, c, d] = prices;
+    return { names: [first, second], rows: [[cents(a), cents(b), cents(total)], [cents(c), cents(d), cents(other)]],
+      writtenRows: [`${a}x + ${b}y = ${total}`, `${c}x + ${d}y = ${other}`] };
+  }
+  const simple = simpleRatio.exec(prompt);
+  if (simple) {
+    const [, total, first, second, a, b] = simple;
+    if (Number(a) >= Number(b)) return null;
+    return { names: [first, second], rows: [[1, 1, Number(total)], [Number(b), -Number(a), 0]],
+      writtenRows: [`x + y = ${total}`, `x = ${a}/${b} × y`] };
+  }
+  const arrived = deliveredRatio.exec(prompt);
+  if (arrived) {
+    const [, a, b, first, second, extraX, extraY, total] = arrived;
+    if (Number(a) >= Number(b)) return null;
+    return { names: [first, second], rows: [[1, 1, Number(total) - Number(extraX) - Number(extraY)], [Number(b), -Number(a), 0]],
+      writtenRows: [`x + y + ${extraX} + ${extraY} = ${total}`, `x = ${a}/${b} × y`] };
+  }
+  const substituted = affine.exec(prompt);
+  if (!substituted) return null;
+  const [, total, first, second, multiplier, extra] = substituted;
+  return { names: [first, second], rows: [[1, 1, Number(total)], [1, -Number(multiplier), Number(extra)]],
+    writtenRows: [`x + y = ${total}`, `x = ${multiplier}y + ${extra}`] };
+}
+
 
 function parse(prompt: string): Story | null {
   if (prompt.length > 240) return null;
@@ -44,7 +88,7 @@ function parse(prompt: string): Story | null {
   const donated = percentages.exec(prompt);
   const sold = changes.exec(prompt);
   const percent = donated ?? sold;
-  if (!percent) return null;
+  if (!percent) return relationalStory(prompt);
   const [, total, first, second, a, b, other] = percent;
   if (Number(a) >= 100 || Number(b) >= 100) return null;
   const [c, d] = donated ? [Number(a), Number(b)] : [100 + Number(a), 100 - Number(b)];
@@ -134,8 +178,7 @@ export const wordTwoEquations: Shape<Limits, Question> = {
     const [x, y] = valuesOf(story)!;
     return [
       `Let x be the first quantity and y the second.`,
-      equationText(story.rows[0], false),
-      equationText(story.rows[1], Boolean(story.percent)),
+      ...(story.writtenRows ?? [equationText(story.rows[0], false), equationText(story.rows[1], Boolean(story.percent))]),
       `x = ${x}, y = ${y}`,
       answerLine(answer(question)),
     ].map(text => ({ text, marks: [] }));

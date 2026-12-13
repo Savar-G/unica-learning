@@ -71,7 +71,7 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
     const [flow, ...captions] = ink;
     const leftToRight = [...blanks].sort((a, b) => a.x - b.x);
     const labels = [...captions].sort((a, b) => a.rect.x - b.rect.x);
-    if (flow?.kind !== "flow" || labels.length !== 2 || leftToRight.length !== 2) return [];
+    if (flow?.kind !== "flow" || labels.length !== face.rows.length || leftToRight.length !== face.rows.length) return [];
     return [flow.tokens.map(tokenText).join(" "), ...labels.flatMap((label, i) =>
       label.kind === "text" && Math.abs(leftToRight[i].x - label.rect.x) <= EPSILON &&
       bottom(label.rect) < leftToRight[i].y ? [label.text + BLANK] : [])];

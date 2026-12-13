@@ -12,6 +12,7 @@ import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-bor
 import { lcmThree } from "./lcm-three";
 import { wordCountAndTotal } from "./word-count-and-total";
 import { wordTwoEquations } from "./word-two-equations";
+import { wordThreeQuantities } from "./word-three-quantities";
 import { wordExpression } from "./word-expression";
 import { wordOneEquation } from "./word-one-equation";
 import { intersectionArea, intersectionDistance } from "./intersection-measurements";
@@ -281,6 +282,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   wordOneEquation,
   wordCountAndTotal,
   wordTwoEquations,
+  wordThreeQuantities,
   monomialProduct,
   monomialPower,
   distributeMonomial,

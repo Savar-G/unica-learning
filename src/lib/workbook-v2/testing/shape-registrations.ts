@@ -10,6 +10,7 @@ import { literalEquationFacts } from "./registrations/eq-literal";
 import { commonPolynomialFactorFacts } from "./registrations/poly-factor-gcf";
 import { wordCountAndTotalFacts } from "./registrations/word-count-and-total";
 import { wordTwoEquationsFacts } from "./registrations/word-two-equations";
+import { wordThreeQuantitiesFacts } from "./registrations/word-three-quantities";
 import { wordExpressionFacts } from "./registrations/word-expression";
 import { wordOneEquationFacts } from "./registrations/word-one-equation";
 
@@ -296,6 +297,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   wordOneEquationFacts,
   wordCountAndTotalFacts,
   wordTwoEquationsFacts,
+  wordThreeQuantitiesFacts,
   monicSurdFormulaFacts,
   parabolaZerosFacts,
   monomialProductFacts,

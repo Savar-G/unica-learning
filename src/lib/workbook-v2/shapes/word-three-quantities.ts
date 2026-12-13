@@ -1,0 +1,135 @@
+import { answerLine, type Answer, type FieldsFace } from "../contract";
+import { isRecord, type Shape } from "./shape";
+import { smallSpace } from "./small-space";
+
+type Triple<T> = [T, T, T];
+interface Trial { amounts: Triple<number>; weight: number }
+interface Story { items: Triple<string>; trials: Triple<Trial> }
+interface Limits { stories: Story[] }
+
+const noun = /^[a-z]+(?: [a-z]+)?$/;
+const MAX_MASS = 30;
+const whole = (value: unknown, low: number, high: number): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= low && value <= high;
+const triple = <T>(values: readonly T[]): Triple<T> => [values[0], values[1], values[2]];
+const labels = ({ items }: Story) => items.map(item => item[0].toUpperCase() + item.slice(1) + " (g)");
+const part = (i: number) => `blank-${i + 1}`;
+
+function determinant([[a,b,c],[d,e,f],[g,h,i]]: Triple<Triple<number>>) {
+  return a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g);
+}
+
+function weightsOf({ trials }: Story): Triple<number> | null {
+  const coefficients = triple(trials.map(trial => trial.amounts));
+  const divisor = determinant(coefficients);
+  if (!divisor) return null;
+  const weights = triple(coefficients[0].map((_, i) => determinant(triple(trials.map(({ amounts, weight }) =>
+    triple(amounts.map((value, column) => column === i ? weight : value))))) / divisor));
+  return weights.every(value => whole(value, 1, MAX_MASS)) ? weights : null;
+}
+
+function readTrial(raw: unknown): Trial | null {
+  if (!isRecord(raw) || Object.keys(raw).length !== 2) return null;
+  const { amounts, weight } = raw;
+  if (!Array.isArray(amounts) || amounts.length !== 3 || !amounts.every(n => whole(n, 0, 9)) ||
+      amounts.filter(n => n > 0).length < 2 || !whole(weight, 1, 810)) return null;
+  return { amounts: triple(amounts), weight };
+}
+
+function readStory(raw: unknown): Story | null {
+  if (!isRecord(raw) || Object.keys(raw).length !== 2) return null;
+  const { items, trials } = raw;
+  if (!Array.isArray(items) || items.length !== 3 || new Set(items).size !== 3 ||
+      !items.every(item => typeof item === "string" && item.length <= 16 && noun.test(item)) ||
+      !Array.isArray(trials) || trials.length !== 3) return null;
+  const parsed = trials.map(readTrial);
+  if (!parsed.every(trial => trial !== null) || parsed[0].amounts.includes(0) || parsed[1].amounts.includes(0)) return null;
+  return { items: triple(items), trials: triple(parsed) };
+}
+
+const key = (weights: Triple<number>): Answer => ({ parts: weights.map((weight, i) => ({
+  name: part(i), kind: "quantity", value: String(weight), unit: "g",
+})) });
+const answer = (story: Story) => key(weightsOf(story)!);
+const identity = ({ items, trials }: Story) => [items, trials];
+
+function face(story: Story): FieldsFace {
+  const [first, second, third] = story.items;
+  const [u,v,w] = story.trials.map(({ amounts }) => `(${amounts.join(",")})`);
+  const [a,b,c] = story.trials.map(trial => trial.weight);
+  const prompt = `Read each mix in this order: ${first}, ${second}, ${third}. Mixes ${u}, ${v} and ${w} weigh ${a}, ${b} and ${c} g, respectively. Find each item's weight.`;
+  return { kind: "fields", prompt, rows: labels(story).map((label, i) => ({ label, blank: part(i) })) };
+}
+
+const counts = String.raw`\(([0-9]),([0-9]),([0-9])\)`;
+const printed = new RegExp(String.raw`^Read each mix in this order: ([a-z ]+), ([a-z ]+), ([a-z ]+)\. Mixes ${counts}, ${counts} and ${counts} weigh ([1-9]\d{0,2}), ([1-9]\d{0,2}) and ([1-9]\d{0,2}) g, respectively\. Find each item\x27s weight\.$`);
+
+function at({ amounts }: Trial, weights: Triple<number>) {
+  return amounts.reduce((total, count, i) => total + count * weights[i], 0);
+}
+
+/** Recover the third weight from the first mix and check all mixtures at the
+ * resulting weights. The authored key uses determinants instead. */
+function solveAgain([prompt = "", ...rows]: readonly string[]) {
+  const found = printed.exec(prompt);
+  if (!found) return null;
+  const [, first, second, third, ...digits] = found;
+  const numbers = digits.map(Number);
+  const trials = [0,1,2].map(i => ({ amounts: numbers.slice(3*i,3*i+3), weight: numbers[9+i] }));
+  const question = readStory({ items: [first,second,third], trials });
+  if (!question || rows.length !== 3 || labels(question).some((label, i) => rows[i] !== label + "□") ||
+      !determinant(triple(question.trials.map(trial => trial.amounts)))) return null;
+  const initial = question.trials[0];
+  const [a,b,c] = initial.amounts;
+  for (let x = 1; x <= MAX_MASS; x++) {
+    for (let y = 1; y <= MAX_MASS; y++) {
+      const z = (initial.weight-a*x-b*y)/c;
+      const weights: Triple<number> = [x,y,z];
+      if (whole(z, 1, MAX_MASS) && question.trials.every(trial => at(trial, weights) === trial.weight)) {
+        return { question, answer: key(weights) };
+      }
+    }
+  }
+  return null;
+}
+
+export const wordThreeQuantities: Shape<Limits, Story> = {
+  id: "word.three-quantities",
+  version: 1,
+  answerKind: "quantity",
+  readLimits(raw) {
+    if (!isRecord(raw) || Object.keys(raw).length !== 1 || !Array.isArray(raw.stories) ||
+        raw.stories.length < 1 || raw.stories.length > 100) return { ok: false, problem: "stories must list 1 to 100 three-quantity situations" };
+    const stories: Story[] = [];
+    const seen = new Set<string>();
+    for (const entry of raw.stories) {
+      const story = readStory(entry);
+      const id = story && JSON.stringify(identity(story));
+      if (!story || !id || !weightsOf(story) || seen.has(id)) return { ok: false, problem: "stories need distinct mixtures with three positive whole weights" };
+      seen.add(id);
+      stories.push(story);
+    }
+    return { ok: true, limits: { stories } };
+  },
+  ...smallSpace<Limits, Story>({
+    list: ({ stories }) => stories,
+    item: question => ({ question: { items: [...question.items], trials: triple(question.trials.map(trial => ({
+      amounts: [...trial.amounts], weight: trial.weight,
+    }))) }, answer: answer(question) }),
+    width: question => face(question).prompt.length,
+    difficulty: question => Math.max(...question.trials.map(trial => trial.weight)),
+  }),
+  identity,
+  answer,
+  face,
+  solveAgain,
+  steps(question) {
+    const parts = answer(question);
+    const equations = question.trials.map(({ amounts, weight }) => {
+      const terms = amounts.flatMap((amount, i) => amount ? [`${amount === 1 ? "" : amount}${"xyz"[i]}`] : []);
+      return `${terms.join(" + ")} = ${weight}`;
+    });
+    const solutions = parts.parts.map(({ value }, i) => `${"xyz"[i]} = ${value}`).join(", ");
+    return [...equations, solutions, answerLine(parts)].map(text => ({ text, marks: [] }));
+  },
+};
