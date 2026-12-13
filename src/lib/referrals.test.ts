@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { applyReferral, reconcileReferralInvoice, recordReferralInvoice, recoverReferrals, referralOverview, referralStarts, type ReferralInvoice, type ReferralProvider, type ReferralReservation } from "@/lib/referrals";
+import { FREE_MONTH_READ_MS, applyReferral, reconcileReferralInvoice, recordReferralInvoice, recoverReferrals, referralOverview, referralStarts, type ReferralInvoice, type ReferralProvider, type ReferralReservation } from "@/lib/referrals";
 import { memoryReferrals } from "@/lib/referrals-memory";
 import { memoryTransport } from "@/lib/email-delivery-memory";
 import { sendReferralRewards } from "@/lib/referral-email";
@@ -290,5 +290,17 @@ describe("the old offer's free month on the referral overview", () => {
     expect(await referralOverview("new", failing, origin)).toMatchObject({ ok: true, overview: { code: "U-NEWNEW1", keepsFreeMonth: false } });
     const throwing = { ...f.services, freeMonth: () => { throw Error("Sync failure"); } };
     expect(await referralOverview("new", throwing, origin)).toMatchObject({ ok: true, overview: { keepsFreeMonth: false } });
+  });
+});
+
+describe("a slow free-month read", () => {
+  it("drops the sentence instead of holding the referral details", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fixture();
+      const pending = referralOverview("new", { ...f.services, freeMonth: () => new Promise<boolean>(() => {}) }, origin);
+      await vi.advanceTimersByTimeAsync(FREE_MONTH_READ_MS);
+      expect(await pending).toMatchObject({ ok: true, overview: { code: "U-NEWNEW1", keepsFreeMonth: false } });
+    } finally { vi.useRealTimers(); }
   });
 });

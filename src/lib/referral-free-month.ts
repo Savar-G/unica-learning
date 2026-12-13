@@ -22,8 +22,11 @@ export interface FreeMonthReads {
  */
 export async function keepsOldFreeMonth(parent: string, reads: FreeMonthReads): Promise<boolean> {
   try {
-    for (const card of await reads.savedCards(parent)) {
-      const billing = await reads.billing(card.card);
+    const cards = await reads.savedCards(parent);
+    // The billing reads are independent, so they run together; Stripe and the window are read only for the deciding card.
+    const billings = await Promise.all(cards.map(card => reads.billing(card.card)));
+    for (const [index, card] of cards.entries()) {
+      const billing = billings[index]!;
       if (billing.status !== "legacy") continue;
       if (billing.explicit !== true && (!card.customer || await reads.legacyCard(card.customer) !== "allowed")) continue;
       // The free month is the family's window, so the first old-offer card decides.

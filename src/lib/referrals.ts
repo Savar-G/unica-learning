@@ -98,10 +98,18 @@ export async function refreshReferralHistory(parent: string, { store, provider }
   }
 }
 
+/** The free-month sentence is the only thing that waits on this read, so a Stripe slowdown drops the sentence instead. */
+export const FREE_MONTH_READ_MS = 2500;
+function withinFreeMonthRead(read: Promise<boolean>): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), FREE_MONTH_READ_MS); });
+  return Promise.race([read, late]).finally(() => clearTimeout(timer));
+}
+
 export async function referralOverview(parent: string, services: Referrals, origin: string): Promise<ReferralResult> {
   try {
-    // A failed read makes no free-month promise; it never blocks the referral details.
-    const keepsFreeMonth = Promise.resolve().then(() => services.freeMonth?.(parent)).then(keeps => keeps === true, () => false);
+    // A failed or slow read makes no free-month promise; it never holds the referral details.
+    const keepsFreeMonth = withinFreeMonthRead(Promise.resolve().then(() => services.freeMonth?.(parent)).then(keeps => keeps === true, () => false));
     await refreshReferralHistory(parent, services);
     const reply = await services.store.command({ action: "overview", parent });
     if (!reply.ok || !reply.overview) return { ok: false, error: parentError(reply) };
