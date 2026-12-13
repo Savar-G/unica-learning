@@ -6184,6 +6184,33 @@ export type Database = {
           },
         ]
       }
+      scan_look_alike_index_runs: {
+        Row: {
+          printed_revision: string
+          retry_after: string | null
+          workbook_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          printed_revision: string
+          retry_after?: string | null
+          workbook_id: string
+        }
+        Update: {
+          printed_revision?: string
+          retry_after?: string | null
+          workbook_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_look_alike_index_runs_workbook_id_fkey"
+            columns: ["workbook_id"]
+            isOneToOne: false
+            referencedRelation: "workbooks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       scan_manual_reviews: {
         Row: {
           dismissed_at: string | null
@@ -6933,6 +6960,36 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "scan_marking_prices"
             referencedColumns: ["model"]
+          },
+        ]
+      }
+      scan_page_look_alikes: {
+        Row: {
+          comparison_key: string
+          look_alike_ids: string[]
+          page_id: string
+          printed_revision: string
+        }
+        ComputedFields: never
+        Insert: {
+          comparison_key: string
+          look_alike_ids: string[]
+          page_id: string
+          printed_revision: string
+        }
+        Update: {
+          comparison_key?: string
+          look_alike_ids?: string[]
+          page_id?: string
+          printed_revision?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_page_look_alikes_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: true
+            referencedRelation: "workbook_pages"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -12917,6 +12974,14 @@ export type Database = {
           p_window_seconds: number
         }
         Returns: string
+      }
+      claim_scan_look_alike_book: {
+        Args: never
+        Returns: {
+          book_id: string
+          lease_until: string
+          revision: string
+        }[]
       }
       claim_social_refresh: { Args: { p_started_at: string }; Returns: boolean }
       claim_workbook_edit: {
