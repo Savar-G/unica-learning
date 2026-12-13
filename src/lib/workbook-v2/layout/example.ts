@@ -211,7 +211,7 @@ function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: A
 }
 
 /** The question line of a worked question as `lineInk` prints it. */
-const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1");
+const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1").replaceAll("−", "-");
 
 /**
  * Whether a worked question prints in its panel: a column question beside its stacks has no question line, and any other
