@@ -99,21 +99,36 @@ async function moveUp(deps: Deps, childId: string, levelId: string, nextLevel: R
   await deps.books.saveChildState({ childId, levelId: nextLevel.level.id, startSheetId: first.id, levelTestState: "not-due", pagesRequest: state.pagesRequest });
 }
 
+/** Marks the level's bank state as failed when it is still open (never overwrites a passed level). */
+async function markFailed(deps: Deps, childId: string, levelId: string): Promise<void> {
+  const state = await deps.books.childState(childId, levelId);
+  if (!state || state.levelTestState === "passed" || state.levelTestState === "failed") return;
+  await deps.books.saveChildState({ ...state, levelTestState: "failed" });
+}
+
 /**
  * Marks a level test and applies it to the child. "pass": the result is kept, then the child moves up (`moveUp`); after
- * the last level, a notice for the team. "fail": the level's bank state is failed, then the result is kept with the
- * practice of its missed topics. "unknown": the result is kept with its time and a notice, and nothing else changes. The
- * same pass or fail again is "existing": a pass makes its move again in case it was cut short, and a fail was written in
- * the bank state before its result. Refused when the level is not open for the child.
+ * the last level, a notice for the team. "fail": the result is kept with the practice of its missed topics, then the
+ * level's bank state is failed. "unknown": the result is kept with its time and a notice, and nothing else changes. The
+ * same pass or fail again is "existing", and re-applies its bank-state write in case an earlier call was cut short.
+ * Refused when the level is not open for the child, when its start sheet is not in the snapshot, or when `nextLevel` is
+ * the same level.
  */
 export async function recordLevelTest(deps: Deps, input: RecordLevelTestInput): Promise<RecordLevelTestOutcome> {
   const levelId = input.snapshot.level.id;
+  if (input.nextLevel && input.nextLevel.level.id === levelId) {
+    return { status: "refused", reason: `The next level cannot be the same level ${JSON.stringify(levelId)}.` };
+  }
   const kept = await deps.tests.result(input.childId, levelId, input.attempt);
   if (kept?.outcome === "pass") await moveUp(deps, input.childId, levelId, input.nextLevel);
+  else if (kept?.outcome === "fail") await markFailed(deps, input.childId, levelId);
   if (kept && kept.outcome !== "unknown") return answer("existing", kept);
   const state = await deps.books.childState(input.childId, levelId);
   if (!state) return { status: "refused", reason: `The child has no bank state in the level ${JSON.stringify(levelId)}.` };
   if (state.levelTestState === "passed") return { status: "refused", reason: `The level ${JSON.stringify(levelId)} is not open for the child: its level test is passed.` };
+  if (state.startSheetId && !input.snapshot.sheets.has(state.startSheetId)) {
+    return { status: "refused", reason: `The level ${JSON.stringify(levelId)} has no start sheet ${JSON.stringify(state.startSheetId)}.` };
+  }
 
   const time = input.timeLog ? readTimeLogCapture(input.timeLog, LEVEL_TEST_MINUTES) : null;
   const mark = markLevelTest({
@@ -145,11 +160,15 @@ export async function recordLevelTest(deps: Deps, input: RecordLevelTestInput): 
     childId: input.childId, levelId, attempt: input.attempt, outcome: mark.outcome, passPercent: mark.passPercent, total: mark.total, marked: mark.marked,
     right: mark.right, mistakes: mark.mistakes, minutesTaken: mark.minutesTaken, missedTopicIds: mark.missedTopicIds, practice, teamNotices,
   };
-  if (mark.outcome === "fail") await deps.books.saveChildState({ ...state, levelTestState: "failed" });
   if (await deps.tests.saveResult(record) === "existing") {
     const again = await deps.tests.result(input.childId, levelId, input.attempt);
-    if (again) return answer("existing", again);
+    if (again) {
+      if (again.outcome === "pass") await moveUp(deps, input.childId, levelId, input.nextLevel);
+      else if (again.outcome === "fail") await markFailed(deps, input.childId, levelId);
+      return answer("existing", again);
+    }
   }
   if (mark.outcome === "pass") await moveUp(deps, input.childId, levelId, input.nextLevel);
+  else if (mark.outcome === "fail") await markFailed(deps, input.childId, levelId);
   return answer("recorded", record);
 }

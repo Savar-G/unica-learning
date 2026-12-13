@@ -136,4 +136,27 @@ describe.each(adapters)("the result of a level test on the %s store", (_name, ma
     expect(await c.store.childState(c.family.childId, "level-2")).toEqual({ ...c.state, levelTestState: "passed" });
     expect((await c.store.childState(c.family.childId, "level-3"))?.startSheetId).toBe("next-topic-1-sheet-1");
   });
+
+  it("refuses a missing start sheet or same-level nextLevel, and does not overwrite a winning pass on a racing fail", async () => {
+    const c = await child(make);
+    expect(await recordLevelTest(c.deps, c.input({ nextLevel: LEVEL }))).toEqual({
+      status: "refused", reason: 'The next level cannot be the same level "level-2".',
+    });
+    await c.store.saveChildState({ ...c.state, startSheetId: "retired-sheet" });
+    expect(await recordLevelTest(c.deps, c.input())).toEqual({
+      status: "refused", reason: 'The level "level-2" has no start sheet "retired-sheet".',
+    });
+    await c.store.saveChildState(c.state);
+    // Simulate a concurrent pass winning saveResult right before a fail attempts to save.
+    const racingTests = {
+      result: (childId: string, levelId: string, attempt: number) => c.tests.result(childId, levelId, attempt),
+      saveResult: async () => {
+        await recordLevelTest(c.deps, c.input());
+        return "existing" as const;
+      },
+    };
+    const raced = await recordLevelTest({ books: c.store, tests: racingTests }, c.input({ levelConfig: LEVELS_1_TO_6, marks: marks({ ...thirteenWrong, 20: 2 }) }));
+    expect(raced).toMatchObject({ status: "existing", outcome: "pass" });
+    expect(await c.store.childState(c.family.childId, "level-2")).toEqual({ ...c.state, levelTestState: "passed" });
+  });
 });
