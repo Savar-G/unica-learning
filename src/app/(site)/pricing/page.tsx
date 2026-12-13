@@ -20,7 +20,7 @@ export default function PricingPage() {
         <header className="res-head">
           <Eyebrow>Family pricing</Eyebrow>
           <h1>A personalized math learning program for {PLANS.one.note}.</h1>
-          <p className="res-lead">Your family’s first month is free. After that, you pay CAD {familyMonthly(1)} a month for your first child and CAD {cad(ADDITIONAL_CHILD_PRICE)} for each additional child. Delivery across Canada is included.</p>
+          <p className="res-lead">You pay CAD {familyMonthly(1)} a month for your first child and CAD {cad(ADDITIONAL_CHILD_PRICE)} for each additional child. Delivery across Canada is included. Cancel anytime.</p>
           <figure className={styles.comparison}>
             <figcaption>Regular monthly totals before discounts</figcaption>
             <dl>

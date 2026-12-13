@@ -23,7 +23,7 @@ export const TRIAL_DAYS = 30;
 
 export const cad = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
-export const priceWithOffer = (price: number) => `CAD ${cad(price)}/month, first month free`;
+export const priceWithOffer = (price: number) => `CAD ${cad(price)}/month, cancel anytime`;
 
 export const HERO = {
   kicker: `For ${gradeRange}.`,

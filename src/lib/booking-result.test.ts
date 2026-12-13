@@ -9,6 +9,8 @@ describe("a card that Stripe confirmed", () => {
     const c = resultCopy({ card: "saved", fromReport: false });
     expect(c.title).toBe("Your card is saved.");
     expect(c.lead).toMatch(/You have not been charged\./);
+    expect(c.lead).toContain("Your first payment is taken when delivery of your first workbook is confirmed.");
+    expect(c.lead).not.toMatch(/first month is free/i);
     expect(c.lead).toMatch(/free online math assessment/);
     expect(text(c)).not.toMatch(/arrange/);
     expect(c.next).toEqual({ href: "/start", label: "Take free assessment" });
