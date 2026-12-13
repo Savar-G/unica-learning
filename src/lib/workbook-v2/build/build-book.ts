@@ -241,7 +241,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
     ok: true, ...(levelFive && { levelFiveLayout: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
-    source: { snapshot: bank.snapshot, sheets: presented.map(({ sheet, attempt, startsDay }) => ({ sheet, attempt, startsDay: startsDay === true })), history,
+    source: { snapshot: bank.snapshot, sheets: presented.map(({ sheet, attempt, startsDay }, i) => ({ sheet, attempt, startsDay: startsDay === true, ...(book.sheets[i].practice ? { practice: true } : {}) })), history,
       ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };
 }

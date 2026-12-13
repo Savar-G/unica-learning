@@ -201,7 +201,7 @@ export function testBookletCoverModel(input: TestBookletCoverInput): CoverModel 
 }
 
 type StoredSheets =
-  | { ok: true; snapshot: { level: { name: string }; sheets: ReadonlyMap<string, Pick<SealedSheet, "topic">> }; sheets: readonly { sheet: Pick<SealedSheet, "id" | "firstPage">; attempt: number; startsDay: boolean }[] }
+  | { ok: true; snapshot: { level: { name: string }; sheets: ReadonlyMap<string, Pick<SealedSheet, "topic">> }; sheets: readonly { sheet: Pick<SealedSheet, "id" | "firstPage">; attempt: number; startsDay: boolean; practice?: boolean }[] }
   | { ok: false; reason: string };
 
 /**
@@ -247,7 +247,7 @@ export function storedCoverFacts(raw: unknown, book: StoredBook): StoredCoverFac
     }
     const first = saved.book.pageLayout === LEVEL_5_PAGE_LAYOUT && !saved.approval ? physicalPageNumber(2 * i) : s.sheet.firstPage;
     printed[day - 1].push(first, first + 1);
-    return { sheetId: s.sheet.id, attempt: s.attempt, day };
+    return { sheetId: s.sheet.id, attempt: s.attempt, day, ...(s.practice ? { reason: "practice" as const } : {}) };
   });
   const levelName = read.snapshot.level.name;
   // Minutes a page are part of the cover facts and are not printed on this cover.
