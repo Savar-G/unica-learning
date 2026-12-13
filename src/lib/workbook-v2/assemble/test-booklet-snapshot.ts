@@ -4,7 +4,7 @@
 // pure build gives its questions new numbers and its pages their own page ids and QR texts, and the three checks of each
 // book judge it as they judge any book. Pure, with no decision on a level: the snapshot and the config's numbers decide.
 import { plainCopy } from "../bank/plain";
-import { validateSnapshot, type Snapshot, type SnapshotSheet, type SnapshotSide, type SnapshotTopic, type TemplateLibrary } from "../bank/snapshot";
+import { validateSnapshot, validateSnapshotSide, type Snapshot, type SnapshotSheet, type SnapshotSide, type SnapshotTopic, type TemplateLibrary } from "../bank/snapshot";
 import type { Side } from "../contract";
 import { TEMPLATES } from "../layout/templates";
 import { SHAPES, type ShapeLibrary } from "../shapes";
@@ -24,10 +24,11 @@ type RawSide = Record<string, unknown> & { rows: (Record<string, unknown> & { it
 type RawSheet = Record<string, unknown> & { id: string; front: RawSide; back: RawSide };
 type RawSnapshot = Record<string, unknown> & { id: string; level: Record<string, unknown>; sheets: RawSheet[] };
 interface Source { sheet: SnapshotSheet; side: Side; items: number }
+interface ChosenSide { source: Source; raw: RawSide }
 
 const SIDES: readonly Side[] = ["front", "back"];
-/** The fields of a side that teach, which a test side leaves out: a worked example, its method and the note. */
-const TEACHING_FIELDS = ["exampleSource", "authoredExample", "method", "note", "proofOnly", "presentationRecipeId"];
+/** The fields of a side that teach or attach extra practice faces, which a test side leaves out. */
+const DROPPED_SIDE_FIELDS = ["exampleSource", "authoredExample", "method", "note", "proofOnly", "presentationRecipeId", "supplementalFaces"];
 const itemsOf = (side: { rows: readonly { items: number }[] }) => side.rows.reduce((n, row) => n + row.items, 0);
 
 /** A side that tests with no help on the page: no worked example (its own or composed) and no reviewed proof. */
@@ -42,19 +43,12 @@ function sourcesOf(snapshot: Snapshot, topicId: string): Source[] {
     .flatMap((sheet) => [...SIDES].reverse().filter((side) => tests(sheet[side], side)).map((side) => ({ sheet, side, items: itemsOf(sheet[side]) })));
 }
 
-/** The `count` sides to test a topic from: the hardest that hold `wanted` questions each, else the fullest, in book order. */
-function choose(sources: readonly Source[], count: number, wanted: number): Source[] {
-  const roomy = sources.filter((s) => s.items >= wanted);
-  const rest = sources.filter((s) => s.items < wanted).sort((a, b) => b.items - a.items);
-  return [...roomy, ...rest].slice(0, count).reverse();
-}
-
 /**
  * A copy of a raw side that tests, for the `side` of a booklet sheet: its template and instruction, with only its last
  * (hardest) `wanted` questions. Its rows are named after the booklet side, so two sides of a sheet never share a row id.
  */
 function testSide(raw: RawSide, wanted: number, side: Side): RawSide {
-  const copy = Object.fromEntries(Object.entries(structuredClone(raw)).filter(([key]) => !TEACHING_FIELDS.includes(key))) as RawSide;
+  const copy = Object.fromEntries(Object.entries(structuredClone(raw)).filter(([key]) => !DROPPED_SIDE_FIELDS.includes(key))) as RawSide;
   let left = wanted;
   const rows = [...copy.rows].reverse().flatMap((row) => {
     if (left <= 0) return [];
@@ -63,6 +57,62 @@ function testSide(raw: RawSide, wanted: number, side: Side): RawSide {
     return [{ ...row, id: `${side}-${String(row.id).slice(0, 58)}`, items }];
   });
   return { ...copy, rows: rows.reverse() };
+}
+
+/**
+ * Picks one valid test side for `targetSide`: first the hardest source that validly shortens to `wanted` items, then the
+ * fullest shorter source that validates, then the hardest unshortened source for fixed-count templates (such as paired
+ * division reviews or mixed rewrites) that cannot be shortened without breaking their template rules.
+ */
+function pickValidSide(
+  sources: readonly Source[],
+  level: RawSnapshot,
+  wanted: number,
+  targetSide: Side,
+  libs: { shapes: ShapeLibrary; templates: TemplateLibrary; stories: Snapshot["stories"] },
+): ChosenSide | null {
+  const eligible = sources.filter((source) => !source.sheet[source.side].template.sides[targetSide].example);
+  const rawOf = (source: Source) => level.sheets.find((s) => s.id === source.sheet.id)![source.side];
+  const tryMake = (source: Source, items: number): ChosenSide | null => {
+    const made = testSide(rawOf(source), items, targetSide);
+    return validateSnapshotSide(made, targetSide, libs).length === 0 ? { source, raw: made } : null;
+  };
+  for (const source of eligible) {
+    if (source.items < wanted) continue;
+    const made = tryMake(source, wanted);
+    if (made) return made;
+  }
+  const shorter = eligible.filter((s) => s.items < wanted).sort((a, b) => b.items - a.items);
+  for (const source of shorter) {
+    const made = tryMake(source, source.items);
+    if (made) return made;
+  }
+  for (const source of eligible) {
+    if (source.items <= wanted) continue;
+    const made = tryMake(source, source.items);
+    if (made) return made;
+  }
+  return null;
+}
+
+/** Picks the `count` sides (1 or 2) for a topic's item group on its target booklet sides, in book order (front then back). */
+function chooseSides(
+  sources: readonly Source[],
+  level: RawSnapshot,
+  own: readonly Side[],
+  shares: readonly number[],
+  libs: { shapes: ShapeLibrary; templates: TemplateLibrary; stories: Snapshot["stories"] },
+): RawSide[] | null {
+  if (own.length === 1) {
+    const picked = pickValidSide(sources, level, shares[0], own[0], libs);
+    return picked ? [picked.raw] : null;
+  }
+  // Pick the harder back side first, then a distinct front side so book order stays easier-to-harder.
+  const back = pickValidSide(sources, level, shares[1], own[1], libs);
+  if (!back) return null;
+  const remaining = sources.filter((s) => s !== back.source);
+  const front = pickValidSide(remaining, level, shares[0], own[0], libs);
+  return front ? [front.raw, back.raw] : null;
 }
 
 /**
@@ -100,19 +150,19 @@ export function testBookletSnapshot(raw: unknown, booklet: Pick<TestBookletConfi
   const groups: TestBookletGroup[] = [];
   const sheets: RawSheet[] = [];
   const bookletTopics: unknown[] = [];
+  const libs = { shapes, templates, stories: snapshot.stories };
   layout.forEach((onSheet, k) => {
     const id = `test-${k + 1}`;
     const sides: RawSide[] = [];
     for (const topic of onSheet) {
       const count = 3 - onSheet.length;
-      const chosen = choose(sourcesOf(snapshot, topic.id), count, Math.ceil(booklet.itemsPerTopic / count));
-      if (chosen.length < count) {
-        problems.push(`The level test has no side to test topic ${topic.code} (${JSON.stringify(topic.title)}) from: every side of it teaches with an example or is a proof.`);
+      const own = SIDES.slice(sides.length, sides.length + count);
+      const shares = count === 1 ? [booklet.itemsPerTopic] : [Math.ceil(booklet.itemsPerTopic / 2), Math.floor(booklet.itemsPerTopic / 2)];
+      const made = chooseSides(sourcesOf(snapshot, topic.id), level, own, shares, libs);
+      if (!made) {
+        problems.push(`The level test has no side to test topic ${topic.code} (${JSON.stringify(topic.title)}) from: every side of it teaches with an example, is a proof, or cannot fit the booklet side.`);
         continue;
       }
-      const shares = count === 1 ? [booklet.itemsPerTopic] : [Math.ceil(booklet.itemsPerTopic / 2), Math.floor(booklet.itemsPerTopic / 2)];
-      const made = chosen.map((source, i) => testSide(level.sheets.find((s) => s.id === source.sheet.id)![source.side], Math.min(shares[i], source.items), SIDES[sides.length + i]));
-      const own = SIDES.slice(sides.length, sides.length + count);
       groups.push({ topic: { id: topic.id, code: topic.code, title: topic.title }, sheetId: id, sides: own, pages: own.map((side) => 2 * k + (side === "front" ? 1 : 2)), items: made.reduce((n, side) => n + itemsOf(side), 0) });
       sides.push(...made);
     }

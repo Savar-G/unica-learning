@@ -112,4 +112,21 @@ describe("the book after the last mastered sheet of the level", () => {
       expect.stringMatching(/10 sheets, so it needs exactly 20 QR texts, and it has 18/),
     ] });
   });
+
+  it("refuses a struggle review larger than MAX_SHEETS instead of returning an unbuildable plan", () => {
+    const allSheets = [...LEVEL.sheets.keys()];
+    const bigIssued: IssuedSheet[] = allSheets.map((id, i) => ({
+      bookId: `book-${Math.floor(i / 50) + 1}`, bookNumber: Math.floor(i / 50) + 1, sheetId: id, attempt: 1,
+      pages: [2 * (i % 50) + 1, 2 * (i % 50) + 2],
+    }));
+    const bigResults = bigIssued.map((s) => mark(s, "mastered"));
+    const bigWhere = position({ childId: "child-1" }, bigIssued, [], bigResults, LEVEL);
+    const sixty = allSheets.slice(0, 60);
+    expect(planLevelEnd(input({
+      position: bigWhere, issued: bigIssued, struggleSheetIds: sixty,
+      review: { bookId: "book-9", qrTokens: tokens(120, "big") },
+    }))).toEqual({ ok: false, problems: [
+      "The struggle review has 60 sheets, and a book has at most 58 sheets (116 pages and 4 cover pages, 120 in all).",
+    ] });
+  });
 });

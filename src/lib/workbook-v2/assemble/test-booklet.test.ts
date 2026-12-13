@@ -137,7 +137,60 @@ describe("the snapshot of the level test booklet", () => {
     const bank = validateSnapshot(raw);
     if (!bank.ok) throw new Error(bank.problems.join("\n"));
     expect(testBookletSnapshot(raw, { pages: 4, itemsPerTopic: 5 })).toEqual({ ok: false, problems: [
-      'The level test has no side to test topic 2-1 ("Invented topic 1") from: every side of it teaches with an example or is a proof.',
+      'The level test has no side to test topic 2-1 ("Invented topic 1") from: every side of it teaches with an example, is a proof, or cannot fit the booklet side.',
     ] });
+  });
+
+  it("respects fixed-count templates like division-review-2x3 when shortening would violate template rules", () => {
+    const raw = firstTopics(4) as { sheets: { id: string; front: Record<string, unknown>; back: Record<string, unknown> }[] };
+    const divisionReview = {
+      instruction: "Calculate. Show your work.",
+      template: "division-review-2x3",
+      rowFit: "balanced",
+      rows: [{ id: "brackets", shape: "div.mental-bracket", items: 6, limits: { dividend: { min: 120, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "any" } }],
+    };
+    // Topic 1: every non-example side uses division-review-2x3 -> must keep its full 6 paired items to stay valid.
+    // Topic 2: only the hardest sheet uses division-review-2x3 -> falls back to an earlier flexible side with 5 items.
+    for (const sheet of raw.sheets) {
+      if (sheet.id.startsWith("topic-1-")) {
+        sheet.front = structuredClone(divisionReview);
+        sheet.back = { ...structuredClone(divisionReview), rows: [{ ...divisionReview.rows[0], id: "brackets-back" }] };
+      }
+      if (sheet.id === "topic-2-sheet-10" || sheet.id === "topic-2-sheet-9") {
+        sheet.front = structuredClone(divisionReview);
+        sheet.back = { ...structuredClone(divisionReview), rows: [{ ...divisionReview.rows[0], id: "brackets-back" }] };
+      }
+    }
+    const checkSource = validateSnapshot(raw);
+    if (!checkSource.ok) throw new Error(checkSource.problems.join("\n"));
+
+    const made = testBookletSnapshot(raw, { pages: 4, itemsPerTopic: 5 });
+    if (!made.ok) throw new Error(made.problems.join("\n"));
+    const bank = validateSnapshot(made.snapshot);
+    if (!bank.ok) throw new Error(bank.problems.join("\n"));
+    expect(made.groups[0].items).toBe(6);
+    expect(made.groups[1].items).toBe(5);
+    const firstSheet = bank.snapshot.sheets.get(made.sheetIds[0])!;
+    expect(firstSheet.front.template.id).toBe("division-review-2x3");
+    expect(firstSheet.back.template.id).not.toBe("division-review-2x3");
+  });
+
+  it("strips front-only supplementalFaces when a source front becomes a booklet back", () => {
+    const raw = firstTopics(4) as { sheets: { id: string; front: Record<string, unknown> & { rows: { id: string }[] }; back: Record<string, unknown> }[] };
+    const sourceSheet = raw.sheets.find((s) => s.id === "topic-2-sheet-9")!;
+    sourceSheet.front.supplementalFaces = [{
+      ...structuredClone(sourceSheet.front),
+      id: "extra-practice",
+      rows: sourceSheet.front.rows.map((row) => ({ ...row, id: `extra-${row.id}` })),
+    }];
+    const checkSource = validateSnapshot(raw);
+    if (!checkSource.ok) throw new Error(checkSource.problems.join("\n"));
+
+    const made = testBookletSnapshot(raw, { pages: 4, itemsPerTopic: 5 });
+    if (!made.ok) throw new Error(made.problems.join("\n"));
+    const bank = validateSnapshot(made.snapshot);
+    if (!bank.ok) throw new Error(bank.problems.join("\n"));
+    const rawMade = made.snapshot as { sheets: { back: Record<string, unknown> }[] };
+    expect(rawMade.sheets[0].back).not.toHaveProperty("supplementalFaces");
   });
 });

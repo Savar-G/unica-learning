@@ -8,7 +8,7 @@ import { wholeBook, type BookCheckOptions } from "../checks/book-input";
 import { TEMPLATES } from "../layout/templates";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { readLevelConfig, readTestBooklet, type LevelConfig } from "./level-config";
-import { physicalRequest, sheetsOfDay, type BookRequestJson, type NextBookInput } from "./plan-book";
+import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES, physicalRequest, sheetsOfDay, type BookRequestJson, type NextBookInput } from "./plan-book";
 import type { ChildPosition, PositionOutcome, IssuedSheet, PositionSnapshot, QueueEntry } from "./position";
 import { testBookletSnapshot, type TestBookletGroup } from "./test-booklet-snapshot";
 import { coverFactsOf, type CoverFacts, type WorkbookSheet } from "./workbook-plan";
@@ -123,6 +123,9 @@ export function planLevelEnd(input: LevelEndInput, shapes: ShapeLibrary = SHAPES
   const queue = entries as QueueEntry[];
   if (queue.length % 2 !== 0) {
     return { ok: false, problems: [`The struggle review has ${queue.length} ${queue.length === 1 ? "sheet" : "sheets"}, and a book needs an even number of sheets (a practice-only sheet, UNI-328, is not built yet).`] };
+  }
+  if (queue.length > MAX_SHEETS) {
+    return { ok: false, problems: [`The struggle review has ${queue.length} sheets, and a book has at most ${MAX_SHEETS} sheets (${2 * MAX_SHEETS} pages and ${COVER_PAGES} cover pages, ${MAX_TOTAL_PAGES} in all).`] };
   }
   const shared = { childId: input.childId, ...(input.region === undefined ? {} : { region: input.region }), ...(input.scenario === undefined ? {} : { scenario: input.scenario }) };
 
