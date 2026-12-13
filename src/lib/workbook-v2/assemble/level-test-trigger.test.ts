@@ -7,7 +7,7 @@ import { validateSnapshot } from "../bank/snapshot";
 import { buildBook, wholeBook } from "../build/build-book";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { lateStartSnapshot, LATE_START_SHEETS_PER_TOPIC } from "../testing/late-start";
-import { planNextBook } from "./plan-book";
+import { planEndingBook, planNextBook } from "./plan-book";
 import { position, type ChildPosition, type IssuedSheet, type PositionOutcome, type ScanReceipt, type SheetResultRecord } from "./position";
 import { testBookletDue } from "./test-booklet";
 
@@ -148,5 +148,19 @@ describe("the trigger of the level test from the child's start sheet", () => {
     expect(testBookletDue(where)).toBe(true);
     // Without a start sheet, the same history leaves topics 1 to 11 in the queue.
     expect(testBookletDue(position({ childId: "child-1" }, issued, [], issued.map((s) => mark(s, "mastered")), LEVEL))).toBe(false);
+  });
+
+  it("plans an ending repeat-plus-practice book at higher paces (> MAX_SHEETS schedule) when an earlier sheet fails", () => {
+    const book1 = book("book-1", 1, T20);
+    const results = book1.map((s) => mark(s, s.sheetId === T20[2] ? "repeat" : "mastered"));
+    const where = placed(position({ childId: "child-1", startSheetId: T20[0] }, book1, [], results, LEVEL));
+    // 13 pages/day over 10 days wants 65 sheets (> MAX_SHEETS=58), so schedulePace uses planEndingBook first.
+    const ending = planEndingBook(where, 13, 10, LEVEL);
+    expect(ending && ending.ok).toBe(true);
+    if (!ending || !ending.ok) throw new Error("expected an ending book");
+    expect(ending.sheets).toEqual([
+      { sheetId: T20[2], attempt: 2, reason: "repeat" },
+      { sheetId: T20[9], attempt: 2, reason: "practice" },
+    ]);
   });
 });

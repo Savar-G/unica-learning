@@ -220,9 +220,11 @@ export function planEndingBook(position: ChildPosition, pagesPerDay: number, day
   const problems = positionProblems(position);
   if (problems.length > 0) return { ok: false, problems };
   const { queue } = position;
-  if (queue.length > MAX_SHEETS || !endsSnapshot(queue[queue.length - 1]?.sheetId, snapshot)) return null;
+  if (queue.length === 0 || queue.length > MAX_SHEETS) return null;
   const chosen = queue.length % 2 === 0 ? [...queue] : withPractice(position, queue);
-  if (!chosen || chosen.length < 2) return null;
+  if (!chosen || chosen.length < 2 || chosen.length > MAX_SHEETS) return null;
+  const last = chosen.at(-1);
+  if (!endsLevel(last && { sheetId: last.sheetId, practice: last.reason === "practice" }, snapshot)) return null;
   return bookDays(position, chosen, pagesPerDay, days, snapshot);
 }
 
