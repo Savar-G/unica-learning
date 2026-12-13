@@ -811,6 +811,25 @@ export type Database = {
         }
         Relationships: []
       }
+      assessment_waitlist_open_email_claims: {
+        Row: {
+          claimed_at: string
+          provider_email_id: string | null
+          recipient_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string
+          provider_email_id?: string | null
+          recipient_hash: string
+        }
+        Update: {
+          claimed_at?: string
+          provider_email_id?: string | null
+          recipient_hash?: string
+        }
+        Relationships: []
+      }
       assessments: {
         Row: {
           break_ended_at: string | null
