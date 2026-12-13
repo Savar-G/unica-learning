@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { contentLeft, PAPER, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { BOOK_FRACTION_STORY_TEMPLATE } from "../layout/story-place";
 import { LEVEL_FIVE_FRACTION_EXAMPLE } from "../layout/guided-fraction";
+import { worksheetMathWidth } from "../layout/worksheet-math-ink";
 import { PRINTED_ROLES } from "../type-roles";
 import { levelFivePageProblems } from "./level-five-pages";
 
@@ -10,7 +11,7 @@ function region(role: Region["role"], x: number, item: string | null, ink: Ink[]
   return { id: `${role}/${item}`, role, item, part: null, rect: { x, y: 200, w: 60, h }, ink };
 }
 
-function text(value: string, x: number, w: number, role: Extract<Ink, { kind: "text" }>["role"] = PRINTED_ROLES.tokens): Ink {
+function text(value: string, x: number, w: number, role: Extract<Ink, { kind: "text" }>["role"] = PRINTED_ROLES.tokens): Extract<Ink, { kind: "text" }> {
   const rect: Rect = { x, y: 200, w, h: 18 };
   return { kind: "text", text: value, rect, role, align: "left" };
 }
@@ -60,6 +61,24 @@ describe("Level 5 print gate", () => {
     for (const mark of marks) mark.rect.x += 0.33;
     expect(levelFivePageProblems([page])).toEqual([]);
     marks[0].rect.x += 0.06;
+    expect(levelFivePageProblems([page])).toContain("Page 3: each expression must match the reference gap after its question number.");
+  });
+
+  it("measures the wider printed denominator on a stacked rewrite", () => {
+    const page = sample();
+    page.template = "book-rewrite-pairs-1x8";
+    page.leftAnchored = true;
+    for (const region of page.regions.filter(region => region.role === "question")) {
+      const x = left + worksheetMathWidth("(1)") + 6.44 - (20 - worksheetMathWidth("12")) / 2;
+      region.ink = [
+        { ...text("1", x, 20), align: "center" },
+        { kind: "fill", color: "black", rect: { x, y: 209, w: 20, h: 0.4 } },
+        { ...text("12", x, 20), align: "center" },
+        text("=", x + 24, 20),
+      ];
+    }
+    expect(levelFivePageProblems([page])).toEqual([]);
+    page.regions.find(region => region.role === "question")!.ink[2].rect.x -= 0.06;
     expect(levelFivePageProblems([page])).toContain("Page 3: each expression must match the reference gap after its question number.");
   });
 

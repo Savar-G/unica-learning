@@ -68,7 +68,8 @@ function labelGaps(template: string, labels: readonly Region[], questions: reado
       marks[0].kind === "text" && marks[0].align === "center" && printedLabel.kind === "text";
     const expected = stacked ? REFERENCE_LABEL_GAP.stackedRewrite : isCompactBookFraction(template) ||
       template === "fraction-rewrite-singles-2x6" ? LABEL_GAP : REFERENCE_LABEL_GAP.equation;
-    const gap = stacked ? referenceMathTextLeft(marks[0]) - printedLabel.rect.x - worksheetMathWidth(printedLabel.text) : left - labelEnd;
+    const stackedLeft = stacked ? Math.min(...marks.slice(0, 3).flatMap(mark => mark.kind === "text" ? [referenceMathTextLeft(mark)] : [])) : left;
+    const gap = stacked ? stackedLeft - printedLabel.rect.x - worksheetMathWidth(printedLabel.text) : left - labelEnd;
     return [{ gap, expected, guideOffset: foldedLeft - left, guided }];
   });
 }
