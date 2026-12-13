@@ -10,7 +10,8 @@ import { BOX_NAMES, goalOptionLabel, isTwoBox } from "@/lib/assessment-v2-attemp
 import type { AttemptV2View, PublicQuestionV2 } from "@/lib/assessment-v2-attempt/types";
 import { placementFunnel, PLACEMENT_FUNNEL_EVENTS } from "@/lib/assessment-v2-attempt/funnel";
 import { OPEN_FAILED, PlacementTestV2, SAVE_FAILED, TAB_NOT_KEPT, type PlacementTestProps } from "@/components/placement-v2";
-import { childChoiceLabels, preselectedChild, CLAIM_FAILED } from "@/components/placement-v2-parent";
+import { CLAIM_FAILED } from "@/components/placement-v2-parent";
+import { MAX_CHILDREN } from "@/lib/account";
 import { PlacementFlaggedOnce } from "@/components/placement-funnel-flagged";
 import { FACTS_READ_BACKOFF_MS, FACTS_RECOVERY_LIMIT_MS } from "./placement-v2-facts";
 
@@ -1754,7 +1755,8 @@ describe("the parent after the test (UNI-345)", () => {
     await click("Next →");
   }
   const goalAnswers = () => click("Catch up to grade level");
-  const profile = { firstName: "Asha", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up" } };
+  // The save screen always asks for a new child under the typed name (2026-12-12).
+  const profile = { firstName: "Asha", createNewChild: true, region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up" } };
   const account = { accountId: ID, accountEmail: "parent@example.com" };
 
   it("asks where to send the report and verifies the email code on the End screen card first (P1)", async () => {
@@ -1868,43 +1870,45 @@ describe("the parent after the test (UNI-345)", () => {
     expect(host.querySelector('[role="radiogroup"]')).toBeNull();
     expect(text()).not.toContain("Which child is this report for?");
     expect(text()).not.toContain("Leo");
-    expect(claimCalls().map((c) => c.body)).toEqual([{ ...profile, accountId: ID, accountEmail: "owner@family.ca", createNewChild: true }]);
+    expect(claimCalls().map((c) => c.body)).toEqual([{ ...profile, accountId: ID, accountEmail: "owner@family.ca" }]);
     expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
   });
 
   it("says a stale tab's report is already saved for another child and opens that report", async () => {
     await finishTest();
     await toGoals();
-    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
-    await goalAnswers();
     claims.push(() => json({ error: "saved_for_other_child", message: "This report was already saved for Kai.", savedChildName: "Kai" }, 409));
-    await act(async () => childRadio(2).click());
-    await click("Continue →");
+    await goalAnswers();
     expect(text()).toContain("This report was already saved for Kai.");
     expect(host.querySelector<HTMLAnchorElement>(`a[href="/account/report/${ID}"]`)?.textContent).toBe("Open Kai's report →");
     expect(nav.push).not.toHaveBeenCalled();
   });
 
-  it("keeps the chooser open for a full family with Add a new child turned off, then saves to the child picked", async () => {
+  it("tells a full family to start this child's test from Account, with no list of children", async () => {
+    await finishTest({ parentId: ID, email: "owner@family.ca" });
+    await toGoals({ signedIn: true });
+    const eight = Array.from({ length: MAX_CHILDREN }, (_, i) => ({ id: `child-${i}`, firstName: `Kid${i}`, grade: 5, createdAt: "2026-09-02T12:00:00Z", unavailable: false }));
+    claims.push(() => json({ error: "too_many_children", message: "An older message.", children: eight }, 409));
+    await goalAnswers();
+    expect(alertShown()).toBe(`Your account already has ${MAX_CHILDREN} children. Start this child's test from Account.`);
+    expect(host.querySelector<HTMLAnchorElement>('[role="alert"] a[href="/account"]')?.textContent).toBe("Account");
+    expect(host.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(text()).not.toContain("Kid0");
+    expect(claimCalls()).toHaveLength(1);
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it("shows a plain error, never a list of children, if the server still asks which child", async () => {
     await finishTest();
     await toGoals();
-    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
+    claims.push(() => json({ error: "choose_child", message: "Which child is this report for?", children: familyChildren }, 409));
     await goalAnswers();
-    const message = "An account can have up to 8 children. Choose one of your children to save this report.";
-    claims.push(() => json({ error: "too_many_children", message, children: familyChildren }, 409));
-    await act(async () => childRadio(3).click());
-    await click("Continue →");
-    expect(alertShown()).toBe(message);
-    expect(childChoices().map((label) => label.textContent?.trim())).toEqual([
-      "aShA, Grade 5, added September 8, 2026", "Asha, Grade 5, added October 11, 2026",
-      "Leo, Grade 6, added October 20, 2026", "Add a new child (your account is full)",
-    ]);
-    expect(childRadio(3).disabled).toBe(true);
-    expect(childRadio(3).checked).toBe(false);
-    expect(button("Continue →").disabled).toBe(true);
-    await act(async () => childRadio(2).click());
-    await click("Continue →");
-    expect(claimCalls().at(-1)?.body).toMatchObject({ existingChildId: "child-three" });
+    expect(alertShown()).toBe(CLAIM_FAILED);
+    expect(host.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(text()).not.toContain("Which child is this report for?");
+    expect(text()).not.toContain("Leo");
+    await click("Try again →");
+    expect(claimCalls().map((c) => c.body)).toEqual([{ ...profile, ...account }, { ...profile, ...account }]);
     expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
   });
 
@@ -1912,14 +1916,10 @@ describe("the parent after the test (UNI-345)", () => {
     await finishTest();
     await toGoals();
     const message = "This report was saved for a child who is being removed from your account, so it cannot be opened.";
-    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
-    await goalAnswers();
     claims.push(() => json({ error: "saved_child_unavailable", message }, 409));
-    await act(async () => childRadio(1).click());
-    await click("Continue →");
+    await goalAnswers();
     expect(alertShown()).toBe(message);
     expect(host.querySelector("article")).toBeNull();
-    expect(host.querySelector('[role="radiogroup"]')).toBeNull();
     expect(host.querySelector<HTMLAnchorElement>('a[href="/account"]')?.textContent).toBe("Go to your account →");
     expect(host.querySelector(`a[href="/account/report/${ID}"]`)).toBeNull();
     expect(nav.push).not.toHaveBeenCalled();
@@ -1949,96 +1949,6 @@ describe("the parent after the test (UNI-345)", () => {
     { id: "child-two", firstName: "Asha", grade: 5, createdAt: "2026-10-11T12:00:00Z", unavailable: false },
     { id: "child-three", firstName: "Leo", grade: 6, createdAt: "2026-10-20T12:00:00Z", unavailable: false },
   ];
-  const childChoices = () => [...host.querySelectorAll<HTMLLabelElement>('[role="radiogroup"] label')];
-  const childRadio = (index: number) => childChoices()[index].querySelector<HTMLInputElement>("input")!;
-
-  it.each([false, true])("lists every child with a date, preselects no ambiguous name, and sends the explicit choice (create new: %s)", async (createNew) => {
-    await finishTest();
-    await toGoals();
-    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
-    await goalAnswers();
-    expect(host.querySelector('[data-part="claim-details"] [role="radiogroup"]')).not.toBeNull();
-    expect(text()).toContain("Which child is this report for?");
-    expect(childChoices().map((label) => label.textContent?.trim())).toEqual([
-      "aShA, Grade 5, added September 8, 2026", "Asha, Grade 5, added October 11, 2026",
-      "Leo, Grade 6, added October 20, 2026", "Add a new child",
-    ]);
-    expect(childChoices().map((label) => label.querySelector("input")!.checked)).toEqual([false, false, false, false]);
-    expect(button("Continue →").disabled).toBe(true);
-    expect(claimCalls()).toHaveLength(1);
-    await act(async () => childRadio(createNew ? 3 : 2).click());
-    await click("Continue →");
-    expect(claimCalls().at(-1)?.body).toEqual({
-      region: profile.region, goals: profile.goals, ...account,
-      ...(createNew ? { firstName: "Asha", createNewChild: true } : { existingChildId: "child-three" }),
-    });
-    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
-  });
-
-  it("preselects the one matching child, and offers only Add a new child to a family with none left", async () => {
-    await finishTest();
-    await toGoals();
-    claims.push(() => json({ error: "choose_child", children: familyChildren.slice(1) }, 409));
-    await goalAnswers();
-    expect(childRadio(0).checked).toBe(true);
-    claims.push(() => json({ error: "choose_child", children: [] }, 409));
-    await act(async () => childRadio(1).click());
-    await click("Continue →");
-    expect(childChoices().map((label) => label.textContent?.trim())).toEqual(["Add a new child"]);
-    expect(childRadio(0).checked).toBe(true);
-    expect(claimCalls()).toHaveLength(2);
-    await click("Continue →");
-    expect(claimCalls().at(-1)?.body).toMatchObject({ firstName: "Asha", createNewChild: true });
-  });
-
-  it("turns off Add a new child for a family at the cap of 8, one being removed included, and keeps it off after child_unavailable", async () => {
-    await finishTest({ parentId: ID, email: "owner@family.ca" });
-    await toGoals({ signedIn: true });
-    const eight = Array.from({ length: 8 }, (_, i) => ({
-      id: `child-${i}`, firstName: `Kid${i}`, grade: 5, createdAt: `2026-0${i + 1}-02T12:00:00Z`, unavailable: i === 7,
-    }));
-    claims.push(() => json({ error: "choose_child", children: eight }, 409));
-    await goalAnswers();
-    const addNew = () => childRadio(8);
-    expect(childChoices()[8].textContent?.trim()).toBe("Add a new child (your account is full)");
-    expect(addNew().disabled).toBe(true);
-    expect(childRadio(7).disabled).toBe(true);
-    const message = "This child is being removed from your account. Choose another child or add a new one.";
-    claims.push(() => json({ error: "child_unavailable", message }, 409));
-    await act(async () => childRadio(2).click());
-    await click("Continue →");
-    expect(alertShown()).toBe(message);
-    expect(childChoices()).toHaveLength(9);
-    expect(childRadio(2).disabled).toBe(true);
-    expect(addNew().disabled).toBe(true);
-    expect(childChoices()[8].textContent?.trim()).toBe("Add a new child (your account is full)");
-    await act(async () => childRadio(3).click());
-    await click("Continue →");
-    expect(claimCalls().at(-1)?.body).toMatchObject({ existingChildId: "child-3" });
-    expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
-  });
-
-  it.each(["child_not_found", "child_unavailable"])("asks the parent to choose again after %s", async (error) => {
-    await finishTest({ parentId: ID, email: "owner@family.ca" });
-    await toGoals({ signedIn: true });
-    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
-    await goalAnswers();
-    const message = error === "child_unavailable"
-      ? "This child is being removed from your account. Choose another child or add a new one."
-      : "We could not find that child in your account. Choose another child or add a new one.";
-    const children = error === "child_unavailable" ? [{ ...familyChildren[0], unavailable: true }, familyChildren[1]] : [familyChildren[1]];
-    claims.push(() => json({ error, message, children }, error === "child_unavailable" ? 409 : 404));
-    await act(async () => childRadio(0).click());
-    await click("Continue →");
-    expect(alertShown()).toBe(message);
-    expect(button("Continue →").disabled).toBe(true);
-    expect(childRadio(0).disabled).toBe(error === "child_unavailable");
-    expect(claimCalls()).toHaveLength(2);
-    expect(nav.push).not.toHaveBeenCalled();
-    await act(async () => childRadio(error === "child_unavailable" ? 1 : 0).click());
-    await click("Continue →");
-    expect(claimCalls().at(-1)?.body).toMatchObject({ existingChildId: "child-two" });
-  });
 
   it("shows the signed-in address read-only and saves without asking for a code", async () => {
     await finishTest({ parentId: ID, email: "owner@family.ca" });
@@ -2155,33 +2065,6 @@ describe("the parent after the test (UNI-345)", () => {
     expect(card.querySelector("h2")?.textContent).toBe("Asha's placement report is ready.");
     expect(card.querySelector("a")?.getAttribute("href")).toBe(`/account/report/${ID}`);
     expect(calls).toHaveLength(0);
-  });
-});
-
-describe("the save screen's child chooser (UNI-345)", () => {
-  const child = (id: string, firstName: string, createdAt: string, unavailable = false) => ({ id, firstName, grade: 5, createdAt, unavailable });
-
-  it("tells same-name, same-grade, same-day children apart by time, then by order added, never by id", () => {
-    const labels = childChoiceLabels([
-      child("child-a", "Kai", "2026-10-11T16:00:00Z"), child("child-b", " kai ", "2026-10-11T18:30:00Z"),
-      child("child-c", "Kai", "2026-10-11T18:30:00Z"), child("child-d", "Leo", "2026-10-11T18:30:00Z"),
-    ]);
-    expect(labels[3]).toBe("Leo, Grade 5, added October 11, 2026");
-    expect(new Set(labels).size).toBe(4);
-    expect(labels[0]).toMatch(/^Kai, Grade 5, added October 11, 2026 at [^#]+$/);
-    expect(labels[1]).toMatch(/^kai, Grade 5, added October 11, 2026 at .+ \(#1\)$/);
-    expect(labels[2]).toMatch(/^Kai, Grade 5, added October 11, 2026 at .+ \(#2\)$/);
-    expect(labels.join(" ")).not.toContain("child-");
-  });
-
-  it("preselects only one unambiguous available match, and Add a new child for an empty family", () => {
-    const kai = child("kai", "Kai", "2026-09-01T12:00:00Z");
-    expect(preselectedChild([kai, child("leo", "Leo", "2026-09-02T12:00:00Z")], " KAI ")).toBe("kai");
-    expect(preselectedChild([kai, child("kai-2", "kai", "2026-09-03T12:00:00Z")], "Kai")).toBe("");
-    expect(preselectedChild([{ ...kai, unavailable: true }], "Kai")).toBe("");
-    // A same-name child queued for deletion still makes the name ambiguous: the parent chooses explicitly.
-    expect(preselectedChild([{ ...kai, unavailable: true }, child("kai-2", " kai ", "2026-09-03T12:00:00Z")], "Kai")).toBe("");
-    expect(preselectedChild([], "Kai")).toBe("new");
   });
 });
 
