@@ -1,12 +1,12 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { WORKED_STORY_PAIRS, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { WORKED_STORY_PAIRS, WORKING_MIXED, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
 import { needsOf, type Needs } from "./template-needs";
 import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
 import { unitFits } from "./story-unit";
-import { placeRewrite, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
+import { placeRewrite, rewriteTerms, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
 import { placeLinearWork } from "./linear-working";
 import { tokenRole } from "../type-roles";
 import { roleTextWidth } from "./text-width";
@@ -112,9 +112,16 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
   return hasCells(place, face) && divisionContinuationTokensFit(template.id, face) ? null : `has its blanks where the template "${template.id}" has no answer area`;
 }
 
+/** Each face in a mixed working side uses only places built for that geometry. */
+export function matchesWorkingPlace(place: ItemPlace, face: Face): boolean {
+  if (face.kind === "column") return "topCells" in place;
+  return rewriteTerms(face)?.length === 3 ? "rewrite" in place : "forms" in place;
+}
+
 /** Why a question does not fit some place of a template, on any side, or null. */
 export function fitProblem(template: PageTemplate, face: Face, answer: Answer, places = [...template.sides.front.places, ...template.sides.back.places]): string | null {
-  for (const place of places) {
+  const candidates = template.id === WORKING_MIXED ? places.filter(place => matchesWorkingPlace(place, face)) : places;
+  for (const place of candidates) {
     const problem = placeProblem(template, place, face, answer);
     if (problem) return problem;
   }

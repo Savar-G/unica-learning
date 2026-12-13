@@ -35,7 +35,9 @@ const snapshot = {
 
 function withSolution() {
   const [sheet] = snapshot.sheets;
-  const front = { ...sheet.front, template: EXAMPLE_WORKING_MATH,
+  const [row] = sheet.front.rows;
+  const expressions = [...row.limits.expressions.slice(0, -1), "(7/10 + 5/12) × (11/15 + 17/24)"].sort();
+  const front = { ...sheet.front, template: EXAMPLE_WORKING_MATH, rows: [{ ...row, limits: { expressions } }],
     authoredExample: { equation: "(1/2 + 1/6) × 3/4 = 1/2", explanation: "Add in the parentheses. Then multiply." } };
   const back = { ...sheet.back, template: WORKING_MATH };
   return { ...snapshot, sheets: [{ ...sheet, front, back }] };
@@ -79,6 +81,12 @@ describe("full-width expression worksheets", () => {
       const panel = page.regions.find(region => region.role === "example");
       if (page.side === "front") expect(panel?.ink.some(ink => ink.kind === "text" && ink.text === "Solution")).toBe(true);
       const answers = page.regions.filter(region => region.role === "answer");
+      if (page.side === "front") {
+        const long = page.regions.find(region => region.role === "question" && region.ink.some(ink => ink.kind === "text" && ink.text.includes("17/24")));
+        const start = long?.ink[0], equals = long?.ink.at(-1);
+        if (!start || !equals) throw new Error("Missing the folded equation");
+        expect(equals.rect.y).toBeGreaterThan(start.rect.y);
+      }
       expect(answers).toHaveLength(page.side === "front" ? 6 : 5);
       expect(new Set(answers.map(answer => answer.rect.x)).size).toBe(1);
       for (const work of page.regions.filter(region => region.role === "work")) {

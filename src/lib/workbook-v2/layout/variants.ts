@@ -34,3 +34,12 @@ export function withExample<P extends ItemPlace>(base: PageTemplate<P>, id: stri
 
 /** The variant of a template whose answer areas print with no box, for the answer-box test. */
 export const openVariant = <P extends ItemPlace>(base: PageTemplate<P>): PageTemplate<P> => deepFrozen({ ...base, id: `${base.id}${OPEN_TEMPLATE_SUFFIX}`, open: true });
+
+/** The same place `dy` lower: every rectangle in it moves. */
+export function movedDown<T>(value: T, dy: number): T {
+  if (Array.isArray(value)) return value.map((v) => movedDown(v, dy)) as T;
+  if (value === null || typeof value !== "object") return value;
+  const record = value as Record<string, unknown>;
+  if (typeof record.x === "number" && typeof record.y === "number" && typeof record.w === "number" && typeof record.h === "number") return { ...record, y: record.y + dy } as T;
+  return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, movedDown(v, dy)])) as T;
+}

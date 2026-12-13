@@ -393,6 +393,7 @@ export const WORKED_LINEAR_EQUATIONS = "worked-linear-equations-1x4";
 export const WORKED_STORY_PAIRS = "worked-story-pairs-1x2";
 export const FULL_WIDTH_MATH = "full-width-math-6";
 export const WORKING_MATH = "working-math-6";
+export const WORKING_MIXED = "working-mixed-6";
 export const EXAMPLE_WORKING_MATH = "example-book-working-math-6";
 export const EXAMPLE_WORKING_STORIES = "example-book-stories-1x3";
 export const isWorkingMath = (id: string): boolean => id === WORKING_MATH || id === EXAMPLE_WORKING_MATH;
