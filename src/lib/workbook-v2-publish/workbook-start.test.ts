@@ -442,6 +442,25 @@ describe("placementStart", () => {
       expect(await placementStart(db, [old], booksNow())).toEqual({ status: "v1" });
     });
 
+    it("reports a missing snapshot without replacing the original decision", async () => {
+      db.books.set(CHILD, { v1: 0, v2: 0, voided: 1 });
+      db.snapshots.delete(LEVEL);
+      expect(await placementStart(db, [old], booksNow())).toEqual({
+        status: "none", problem: "The child's level has no live snapshot.",
+      });
+      expect(db.attempts.get(old.id)?.decision?.outcome).toBe("v1-child");
+      expect(db.rows).toHaveLength(0);
+    });
+
+    it("refuses to start from a stale placement when the attempt has disappeared", async () => {
+      db.books.set(CHILD, { v1: 0, v2: 0, voided: 1 });
+      db.attempts.delete(old.id);
+      expect(await placementStart(db, [old], booksNow())).toEqual({
+        status: "none", problem: "The child's placement test is not finished and claimed.",
+      });
+      expect(db.rows).toHaveLength(0);
+    });
+
     it("decides the stored v1-child again and writes the start", async () => {
       db.books.set(CHILD, { v1: 0, v2: 0, voided: 1 });
       expect(await placementStart(db, [old], booksNow())).toEqual({ status: "started" });
