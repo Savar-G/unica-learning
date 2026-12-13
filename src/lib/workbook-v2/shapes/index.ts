@@ -11,9 +11,14 @@ import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
 import { wordCountAndTotal } from "./word-count-and-total";
+import { wordPolynomialMeasure } from "./word-polynomial-measure";
+import { wordPolynomialQuotient } from "./word-polynomial-quotient";
+import { wordFactoredMeasure } from "./word-factored-measure";
 import { wordExpression } from "./word-expression";
+import { wordPerimeter } from "./word-perimeter";
 import { wordOneEquation } from "./word-one-equation";
 import { wordMonomialMeasure } from "./word-monomial-measure";
+import { wordSentenceEquation } from "./word-sentence-equation";
 import { intersectionArea, intersectionDistance } from "./intersection-measurements";
 import { quadraticSolve } from "./quadratic-solve";
 import { commonBaseEquation } from "./common-base-equation";
@@ -280,9 +285,14 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialLimit,
   quadraticSolve,
   wordExpression,
+  wordPerimeter,
   wordOneEquation,
+  wordSentenceEquation,
   wordCountAndTotal,
   wordMonomialMeasure,
+  wordPolynomialMeasure,
+  wordPolynomialQuotient,
+  wordFactoredMeasure,
   monomialProduct,
   monomialPower,
   distributeMonomial,
