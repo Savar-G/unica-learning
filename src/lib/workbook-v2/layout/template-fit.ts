@@ -7,6 +7,7 @@ import { needsOf, type Needs } from "./template-needs";
 import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
 import { unitFits } from "./story-unit";
 import { placeRewrite, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
+import { placeLinearWork } from "./linear-working";
 import { runCells } from "./text-run";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 
@@ -76,6 +77,10 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
   }
   if (face.kind === "column" && answer.parts.length !== 1) return `has ${answer.parts.length} answer parts and a stack has one answer area`;
   if (face.kind === "story" && "flow" in place && !unitFits(place, face.unit)) return `has the unit "${face.unit}", which is too wide to stand right of its answer box`;
+  if ("linearWork" in place && place.linearWork) {
+    return placeLinearWork(place, { face, answer, number: number ?? template.sides.front.places.length })
+      ? null : "does not fit the worked linear equation row";
+  }
   if (bookLinePlace(place)) {
     const item = { face, answer, number: template.sides.front.places.length };
     const left = bookEquationRails([place], [item]).get(place.slot.x);

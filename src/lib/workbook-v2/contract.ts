@@ -387,6 +387,7 @@ export const pairedDivisionTemplate = (id: string): boolean => id === DIVISION_R
 
 export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], label: 6 } as const;
 /** A full-width equation row reserves a separate area for written working. */
+export const WORKED_LINEAR_EQUATIONS = "worked-linear-equations-1x4";
 export const FULL_WIDTH_MATH = "full-width-math-6";
 export const FULL_WIDTH_MATH_PROMPT_HEIGHT = Math.ceil(PRINT_RULES.answer.minHeight + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom);
 
