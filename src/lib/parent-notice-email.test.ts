@@ -192,9 +192,9 @@ describe("the shared format", () => {
     expect(resendFrom({ sender: PARENT_NOTICE_SENDER })).toBe('"Cedric and Savar, co-founders of Unica Learning" <hello@unicalearning.com>');
   });
 
-  it("puts the paragraph gap, and no more, between the button and the sign-off", () => {
+  it("spaces the button like a paragraph, with no extra gap before the sign-off", () => {
     const { html } = parentNoticeEmail({ subject: "s", preview: "p", parentName: "Jordan", paragraphs: ["One."], action: { label: "Go", url: "https://x.invalid/" }, why: "w" });
-    expect(html).toContain('<p style="margin:0 0 14px">One.</p>\n<p style="margin:0 0 14px;line-height:0"><a href="https://x.invalid/"');
+    expect(html).toContain('<p style="margin:0 0 14px">One.</p>\n<p style="margin:18px 0;line-height:0"><a href="https://x.invalid/"');
     expect(html).toMatch(/<\/a><\/p>\n<\/td><\/tr>\n<tr><td style="padding:0 24px 32px;[^"]*">\nThank you,/);
   });
 

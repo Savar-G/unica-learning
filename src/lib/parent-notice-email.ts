@@ -2,7 +2,7 @@
 // the name is blank), gives one or two short paragraphs and one dark button, then nothing but the founders' sign-off and
 // the compact grey footer. The plain text says the same words in the same order as the HTML.
 //
-// Spacing: the gap from the button to "Thank you," is the paragraph gap (14px), not the larger gap the shared end rows
+// Spacing: the gap from the button to "Thank you," looks like the paragraph gap, not the larger gap the shared end rows
 // of src/lib/email-brand.ts put above their sign-off. So this format writes its own sign-off and footer rows, with the
 // same words and footer markup as emailEndHtml's compact footer.
 import { BUSINESS_NAME, MAILING_ADDRESS, WEBSITE } from "@/lib/contact";
@@ -17,8 +17,13 @@ const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial
 const INK = "#0c0c0e";
 const SECONDARY = "#44444c";
 const BUTTON = "#2b2622";
-/** The space between paragraphs, and between the button and the sign-off. */
+/** The space between paragraphs. */
 const GAP = 14;
+/**
+ * The space above and below the button. A paragraph's line height adds about 4px of space above and below its text, and
+ * the button has none, so 18px around the button looks the same as 14px between paragraphs.
+ */
+const BUTTON_GAP = 18;
 
 /** "Hi Jordan," from "Jordan Lee"; "Hi," when the name is blank or missing. */
 export function parentGreeting(parentName?: string | null): string {
@@ -55,7 +60,7 @@ export function parentNoticeEmail({ subject, preview, parentName, paragraphs, ac
 ${emailHeaderHtml()}
 <tr><td style="padding:0 24px">
 ${[greeting, ...paragraphs].map((s) => `<p style="margin:0 0 ${GAP}px">${esc(s)}</p>`).join("\n")}
-<p style="margin:0 0 ${GAP}px;line-height:0"><a href="${esc(action.url)}" style="display:inline-block;background:${BUTTON};color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600;font-size:16px;line-height:1.2">${esc(action.label)}</a></p>
+<p style="margin:${BUTTON_GAP}px 0;line-height:0"><a href="${esc(action.url)}" style="display:inline-block;background:${BUTTON};color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600;font-size:16px;line-height:1.2">${esc(action.label)}</a></p>
 </td></tr>
 <tr><td style="padding:0 24px 32px;font-size:16px;line-height:1.6;color:${INK}">
 Thank you,<br><strong style="font-weight:600">Cedric and Savar</strong><br><span style="color:${SECONDARY}">Co-founders, ${esc(BUSINESS_NAME)}</span>
