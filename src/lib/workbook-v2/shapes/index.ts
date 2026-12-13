@@ -121,6 +121,7 @@ import { commonBracket } from "./common-bracket";
 import { twoVariableSystem } from "./two-variable-system";
 import { factorSubstitution } from "./factor-substitution";
 import { factorCompletely } from "./factor-completely";
+import { factorPowerDifference } from "./factor-power-difference";
 import { factorMonic, factorQuadratic } from "./factor-quadratic";
 import { polynomialQuotient } from "./polynomial-quotient";
 import { polynomialDivision } from "./polynomial-division";
@@ -241,6 +242,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   twoVariableSystem,
   factorSubstitution,
   factorCompletely,
+  factorPowerDifference,
   factorQuadratic,
   factorMonic,
   mulLineTenPairs,

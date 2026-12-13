@@ -145,6 +145,7 @@ import { commonBracketFacts } from "./registrations/poly-factor-common-bracket";
 import { twoVariableSystemFacts } from "./registrations/sys2-two-variable";
 import { factorSubstitutionFacts } from "./registrations/poly-factor-substitution";
 import { factorCompletelyFacts } from "./registrations/poly-factor-completely";
+import { factorPowerDifferenceFacts } from "./registrations/factor-power-difference";
 import { factorQuadraticFacts } from "./registrations/poly-factor-quadratic";
 import { factorMonicFacts } from "./registrations/poly-factor-monic";
 import { polynomialQuotientFacts } from "./registrations/poly-divide-monomial";
@@ -257,6 +258,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   twoVariableSystemFacts,
   factorSubstitutionFacts,
   factorCompletelyFacts,
+  factorPowerDifferenceFacts,
   factorQuadraticFacts,
   factorMonicFacts,
   fracAddSubReviewRegistration,
