@@ -31,7 +31,6 @@ import { MIXED_REWRITE_NUMERATOR_DIGITS, MIXED_REWRITE_ROWS } from "../layout/mi
 import { rewritePrintProblems } from "./rewrite-print";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
-
 /** The QR code may stand beside the scan mark of its corner. */
 const QR_CORNER_ROOM = 24;
 const ONE_LINE_HEIGHT = 24;
