@@ -132,6 +132,7 @@ interface FactoredProduct {
   factors: string[];
   key: string;
   complete: boolean;
+  reduce: boolean;
 }
 
 /** Compare primitive factors, including their multiplicity. An expanded
@@ -141,7 +142,7 @@ function factoredProduct(text: string): FactoredProduct | null {
   const compact = normalizeMonomialPowers(text.trim()).replace(/[−–]/g, "-").replace(/\s+/g, "");
   const sign = /^[+-]/.exec(compact)?.[0] ?? "";
   let coefficient = BigInt(sign === "-" ? -1 : 1);
-  let complete = true, previousWasGroup = false, leading = sign;
+  let complete = true, reduce = false, previousWasGroup = false, leading = sign;
   const monomialPowers = new Map<string, number>();
   const factors: string[] = [], normalized: string[] = [];
   const bareMonomial = /([1-9]\d*)?((?:[a-z](?:\^[1-9]\d?)?)*)/y;
@@ -178,9 +179,11 @@ function factoredProduct(text: string): FactoredProduct | null {
     const powers = Number(group[2] ?? 1);
     const coefficients = terms.map(([, fraction]) => fraction.split("/").map(Number));
     if (coefficients.some(([, bottom]) => bottom !== 1)) return null;
+    // An unreduced fraction can still name the integer coefficient of a primitive factor.
+    reduce ||= polynomial.reduce;
     if (terms.length === 1) {
       const top = coefficients[0][0];
-      if (!top || !polynomial.collected || polynomial.reduce || polynomial.decimal) return null;
+      if (!top || !polynomial.collected || polynomial.decimal) return null;
       coefficient *= BigInt(top) ** BigInt(powers);
       addMonomialPowers(monomialPowers, terms[0][0], powers);
       continue;
@@ -190,7 +193,7 @@ function factoredProduct(text: string): FactoredProduct | null {
     const hasCommonLetter = [...letters[0]].some(letter => letters.every(term => term.includes(letter)));
     const flipped = coefficients[0][0] < 0;
     if (flipped && powers % 2 === 1) coefficient = -coefficient;
-    complete &&= polynomial.collected && !polynomial.reduce && !polynomial.decimal && common === 1 && !hasCommonLetter;
+    complete &&= polynomial.collected && !polynomial.decimal && common === 1 && !hasCommonLetter;
     const key = JSON.stringify(terms.map(([name], i) => [name, coefficients[i][0] * (flipped ? -1 : 1)]));
     for (let i = 0; i < powers; i++) normalized.push(key);
   }
@@ -199,6 +202,7 @@ function factoredProduct(text: string): FactoredProduct | null {
     leading,
     factors,
     complete,
+    reduce,
     key: JSON.stringify([String(coefficient), [...monomialPowers].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), normalized.sort()]),
   };
 }
@@ -236,12 +240,14 @@ function placementFactor(factor: string): boolean {
 
 export function validFactoredProduct(value: string): boolean {
   const product = factoredProduct(value);
-  return product?.complete === true && product.factors.every(placementFactor);
+  return product?.complete === true && !product.reduce && product.factors.every(placementFactor);
 }
 
 export function validExpression(value: string): boolean {
   const quotient = readRationalMonomial(value);
-  return validPolynomial(value) || factorization(value)?.complete === true || factoredProduct(value)?.complete === true || (quotient?.complete === true && !quotient.reduce);
+  if (validPolynomial(value) || factorization(value)?.complete === true || (quotient?.complete === true && !quotient.reduce)) return true;
+  const product = factoredProduct(value);
+  return product?.complete === true && !product.reduce;
 }
 
 export function matchExpression(text: string, expected: string) {
@@ -264,7 +270,8 @@ export function matchExpression(text: string, expected: string) {
   if (!product) return key && readPolynomial(text) ? { value: text.trim(), right: false } : matchPolynomial(text, expected);
   const actual = factoredProduct(text);
   if (!actual && !readPolynomial(text)) return null;
-  return { value: text.trim(), right: Boolean(product.complete && actual?.complete && actual.key === product.key) };
+  const right = product.complete && actual?.complete === true && actual.key === product.key;
+  return { value: text.trim(), right, ...(right && actual.reduce ? { note: "reduce" as const } : {}) };
 }
 
 /** Representative alternatives for the stored key. The reader checks all term and factor orders. */
