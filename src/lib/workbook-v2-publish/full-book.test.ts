@@ -5,7 +5,7 @@ import { COVER_PAGES, MAX_TOTAL_PAGES } from "@/lib/workbook-v2/assemble/plan-bo
 import { historyItems, type RankedHistoryItem } from "@/lib/workbook-v2/build/book-history";
 import { planBook, wholeBookFindings } from "@/lib/workbook-v2/build/build-book";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
-import { FULL_BOOK_SHEETS, FULL_BOOK_SNAPSHOT, fullBookPlan } from "./full-book";
+import { FULL_BOOK_SHEETS, FULL_BOOK_SNAPSHOT, LEGACY_FULL_BOOK_SNAPSHOT, fullBookPlan } from "./full-book";
 import { bookInput, requestProblem } from "./input";
 import { CHILD, PARENT, deps, fullRequest, memory, request } from "./publish.fixtures";
 import { publishV2Book } from "./job";
@@ -22,7 +22,7 @@ const planned = (region = "CA", sheets = fullBookPlan()) => {
 
 describe("the full-size invented book", () => {
   it("preserves the publish input for requests allocated before fraction marking", () => {
-    expect(sha256(canonicalJson(FULL_BOOK_SNAPSHOT))).toBe("73b8d94cfb6c9d2c4ed20b6039ebf872ce1c5d31d1aad5708f640a2be2af1a90");
+    expect(sha256(canonicalJson(LEGACY_FULL_BOOK_SNAPSHOT))).toBe("73b8d94cfb6c9d2c4ed20b6039ebf872ce1c5d31d1aad5708f640a2be2af1a90");
   });
 
   it("has a snapshot that the engine accepts", () => {

@@ -1,0 +1,211 @@
+import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
+import { faceTokenText, MIXED_REWRITE_TEMPLATE, tokenText, type BookItem, type Face, type Side } from "../contract";
+import { canonicalJson } from "../hash";
+import { gcd, lcm } from "../shapes/fraction";
+import { isSame, valueOf } from "../shapes/fraction-read";
+import { levelFiveDenominatorCap, levelFiveDenominatorFloor } from "./level-five-denominators";
+
+export const WORKBOOK_CONTENT_RULES = "source-content-v1" as const;
+const IDENTITY_RULES = "no-identities-v1" as const;
+export type WorkbookContentRules = typeof WORKBOOK_CONTENT_RULES | typeof IDENTITY_RULES;
+
+const sourceProfiles = new Map<string, WorkbookContentRules>([["5", WORKBOOK_CONTENT_RULES]]);
+
+export const contentRulesFor = (name: unknown): WorkbookContentRules | undefined =>
+  typeof name === "string" ? sourceProfiles.get(name) ?? IDENTITY_RULES : undefined;
+
+const operand = /^(?:(\d+) )?(\d+)\/(\d+)$|^(\d+)$/;
+const skillTopics = new Set(["5-4", "5-7", "5-8", "5-9", "5-11", "5-16"]);
+const printedFractions: Record<string, string> = { "½": "1/2", "¼": "1/4", "¾": "3/4" };
+const loneNumber = /^\s*(?:[+−-]?\d+(?:\.\d+)?(?: \d+\/\d+)?|[+−-]?\d+\/\d+)\s*=\s*□\s*$/;
+const conversionTasks: Record<string, RegExp> = {
+  "frac.to-improper": /\b(?:write|convert|change|rewrite)\b.*\bimproper fractions?\b/i,
+  "frac.to-mixed": /\b(?:write|convert|change|rewrite)\b.*\bmixed (?:numbers?|fractions?)\b/i,
+  "frac.reduce": /\b(?:reduce|simplify|lowest terms|simplest form)\b/i,
+  "frac.reduce-once": /\b(?:reduce|simplify|divide)\b/i,
+};
+
+function equation(face: Face): string | null {
+  if (face.kind === "column") return `${face.top} ${face.sign} ${face.bottom}`;
+  if (face.kind === "fields" || face.kind === "figure") return face.prompt;
+  if (face.kind !== "equation") return null;
+  return face.tokens.map(t => "blank" in t ? "□" : faceTokenText(t)).join(" ")
+    .replace(/⁄/g, "/").replace(/\s*\/\s*/g, "/").replace(/\s+/g, " ").trim();
+}
+
+function part(text: string) {
+  const match = operand.exec(text.trim());
+  if (!match) return null;
+  return match[4] ? { whole: Number(match[4]), top: 0, bottom: 1 } :
+    { whole: Number(match[1] ?? 0), top: Number(match[2]), bottom: Number(match[3]) };
+}
+
+function binary(text: string) {
+  const pair = /^(.+?)\s*([+−×÷-])\s*(.+)$/.exec(text);
+  if (!pair) return null;
+  const left = part(pair[1]), right = part(pair[3]);
+  return left && right ? { left, right, sign: pair[2].replace("-", "−"), terms: [pair[1].trim(), pair[3].trim()] } : null;
+}
+
+function pairOf(text: string) {
+  return /^LCM\(\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*(\d+))?\s*\)$/i.exec(text)?.slice(1).filter(Boolean).map(Number);
+}
+
+function rewriteParts(face: Face) {
+  const text = equation(face) ?? "";
+  const rewrite = /(\d+)\/(\d+)\s*=\s*□\/(\d+)/g;
+  if (text.replace(rewrite, "").trim()) return [];
+  return [...text.matchAll(rewrite)].map(([, numerator, denominator, target]) => ({
+    numerator: Number(numerator), denominator: Number(denominator), target: Number(target),
+  }));
+}
+
+/** Each missing-numerator prompt has its own identity, including inside a paired or triple rewrite. */
+export function printedExerciseKeys(face: Face, shape: string, question: unknown): string[] {
+  const rewrites = rewriteParts(face);
+  if (rewrites.length) return rewrites.map(({ numerator, denominator, target }) => `${numerator}/${denominator}=□/${target}`);
+  return [printedExerciseKey(face, shape, question)];
+}
+
+const pairKey = (numbers: number[]) => numbers.sort((a, b) => a - b).join(",");
+
+export function rewritePairKey(face: Face): string | undefined {
+  const rewrites = rewriteParts(face);
+  return rewrites.length === 2 ? pairKey(rewrites.map(({ denominator }) => denominator)) : undefined;
+}
+
+export function lcmPairKey(face: Face): string | undefined {
+  const numbers = pairOf(equation(face)?.split("=")[0].trim() ?? "");
+  return numbers?.length === 2 ? pairKey(numbers) : undefined;
+}
+
+export function linkedRewriteProblems(sheet: SnapshotSheet, items: readonly BookItem[]): string[] {
+  const sides: readonly Side[] = ["front", "back"];
+  return sides.flatMap(side => {
+    if (sheet[side].template.id !== MIXED_REWRITE_TEMPLATE) return [];
+    const own = items.filter(item => item.side === side);
+    const pairs = new Set(own.map(item => rewritePairKey(item.face)));
+    return own.flatMap(item => {
+      const pair = lcmPairKey(item.face);
+      return pair && !pairs.has(pair)
+        ? [`Sheet "${sheet.id}", ${side}, question ${item.number} asks for an LCM with no matching rewrite on the page.`]
+        : [];
+    });
+  });
+}
+
+/** Uses the printed arithmetic so compatible shapes and guided and plain sums share an identity. */
+export function printedExerciseKey(face: Face, shape: string, question: unknown): string {
+  if (face.kind === "bracket") return `${face.inside}÷${face.outside}`;
+  if (face.kind === "story") return face.tokens.map(tokenText).join(" ").replace(/\s+/g, " ").trim();
+  const text = equation(face);
+  const expression = text?.split("=")[0].trim();
+  const pair = expression && pairOf(expression);
+  if (pair) return `LCM(${pair.sort((a, b) => a - b).join(",")})`;
+  const sum = expression && binary(expression);
+  if (sum) return (sum.sign === "+" || sum.sign === "×" ? sum.terms.sort() : sum.terms).join(sum.sign);
+  if (text) return `${expression && loneNumber.test(text) ? shape + ":" : ""}${text.replace(/\s/g, "")}`;
+  return `${shape} ${canonicalJson(question)}`;
+}
+
+/** LCM for adding, subtracting and rewrite work. Products require only the printed operand denominators. */
+export function exerciseDenominator(face: Face): number {
+  if (face.kind === "story") {
+    const fractions = face.tokens.filter(token => token.kind === "math").map(token => {
+      const text = tokenText(token).replace(/⁄/g, "/");
+      return part(printedFractions[text] ?? text)?.bottom ?? 1;
+    });
+    return fractions.reduce(lcm, 1);
+  }
+  const text = equation(face);
+  if (!text) return 1;
+  const prompt = text.split("=")[0].trim();
+  const pair = pairOf(prompt);
+  if (pair) return pair.reduce(lcm, 1);
+  const printed = [...text.matchAll(/\/(\d+)/g)].map(match => Number(match[1]));
+  if (printed.length === 0) return 1;
+  if (prompt.includes("×") || prompt.includes("÷")) return Math.max(...printed);
+  return /[+−-]/.test(prompt) ? printed.reduce(lcm, 1) : Math.max(...printed);
+}
+
+function skillProblem(topic: string, expression: string): string | null {
+  const sum = binary(expression);
+  if (!sum) return skillTopics.has(topic) ? "requires the topic’s arithmetic operation" : null;
+  const { left: a, right: b, sign } = sum;
+  const alignedLeft = a.top * b.bottom, alignedRight = b.top * a.bottom;
+  const carries = alignedLeft + alignedRight >= a.bottom * b.bottom;
+  switch (topic) {
+    case "5-4": return sign === "+" && (a.bottom % b.bottom === 0 || b.bottom % a.bottom === 0) ? null : "requires related denominators";
+    case "5-7": return sign === "+" && a.bottom > 1 && b.bottom > 1 && gcd(a.bottom, b.bottom) === 1 ? null : "requires coprime denominators";
+    case "5-8": return sign === "+" && (a.whole > 0 || b.whole > 0) && !carries ? null : "requires a mixed-number sum without a carry";
+    case "5-9": return sign === "+" && carries ? null : "requires a sum with a carry";
+    case "5-11": return sign === "−" && alignedLeft >= alignedRight ? null : "requires subtraction without borrowing";
+    case "5-16": return sign === "×" && (a.bottom === 1) !== (b.bottom === 1) ? null : "requires a fraction and a whole-number factor";
+    default: return null;
+  }
+}
+
+function trivial(expression: string, division: boolean): string | null {
+  if (/(?:^|[(−-])0(?:\.0+)?\s*\+|\+\s*0(?:\.0+)?(?=\s*(?:[)×÷+−-]|$))/.test(expression)) return "+ 0";
+  let result: string | null = null;
+  valueOf(expression, false, (left, sign, right) => {
+    if (sign === "×" && (left.top === left.bottom || right.top === right.bottom)) result = "× 1";
+    if (division && sign === "÷" && (right.top === right.bottom || isSame(left, right))) result = "trivial division";
+  });
+  return result;
+}
+
+export function identityExerciseProblem(face: Face, division = true): string | null {
+  const expression = equation(face)?.split("=")[0].trim();
+  const identity = expression && trivial(expression, division);
+  if (identity) return `has a trivial operation (${identity})`;
+  return rewriteParts(face).some(({ denominator, target }) => denominator === target) ? "has an identity rewrite" : null;
+}
+
+export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape: string, face: Face): string | null {
+  const identity = identityExerciseProblem(face);
+  if (identity) return identity;
+  const rewrites = rewriteParts(face);
+  // Related-denominator guided rows have the same single-rewrite pattern as the approved source.
+  const approvedPattern = sheet.topic.code === "5-4" && side.template?.id === "book-guided-fractions"
+    && rewrites.length === 1 && [4, 6].includes(rewrites[0].denominator);
+  if (!approvedPattern && rewrites.some(({ numerator, denominator }) => gcd(numerator, denominator) > 1)) {
+    return "starts a rewrite with a fraction that is not in simplest form";
+  }
+  const text = equation(face);
+  if (text) {
+    const expression = text.split("=")[0].trim();
+    if (shape !== "frac.rewrite") {
+      const skill = skillProblem(sheet.topic.code, expression);
+      if (skill) return skill;
+    }
+    if (loneNumber.test(text) && !conversionTasks[shape]?.test(side.instruction)) return "needs an instruction naming the task";
+    if (/\brewrite both fractions\b/i.test(side.instruction) && shape !== "frac.rewrite" &&
+        (face.kind !== "equation" || face.tokens.filter(t => "blank" in t).length < 3)) {
+      return "asks for two rewrites without both numerator boxes and a sum box";
+    }
+  }
+  const cap = levelFiveDenominatorCap(sheet.topic.code, sheet.firstPage, shape);
+  const denominator = exerciseDenominator(face);
+  if (cap !== undefined && denominator > cap) return `has denominator ${denominator}; the source sheet caps it at ${cap}`;
+  return null;
+}
+
+export function contentProblems(sheet: SnapshotSheet, items: readonly BookItem[], seen: ReadonlySet<string>): string[] {
+  const own = new Set<string>();
+  const findings = items.flatMap(item => {
+    const keys = printedExerciseKeys(item.face, item.shape, item.question);
+    const repeated = new Set(keys).size !== keys.length || keys.some(key => seen.has(key) || own.has(key));
+    for (const key of keys) own.add(key);
+    const problem = exerciseProblem(sheet, sheet[item.side], item.shape, item.face) ?? (repeated ? "repeats an exercise in this book" : null);
+    return problem ? [`Sheet "${sheet.id}", ${item.side}, question ${item.number} ${problem}.`] : [];
+  });
+  const practice = items.flatMap(item => {
+    const floor = item.shape === "story" ? undefined : levelFiveDenominatorFloor(sheet.topic.code, sheet.firstPage, item.shape);
+    return floor === undefined || /review/.test(item.rowId) ? [] : [exerciseDenominator(item.face) >= floor];
+  });
+  if (practice.filter(Boolean).length < Math.ceil(practice.length / 2)) {
+    findings.push(`Sheet "${sheet.id}" is below the source difficulty of this stage: fewer than half its practice questions reach the denominator floor.`);
+  }
+  return [...findings, ...linkedRewriteProblems(sheet, items)];
+}

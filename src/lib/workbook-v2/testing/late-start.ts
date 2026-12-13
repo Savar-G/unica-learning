@@ -2,7 +2,7 @@
 // facts fixture under a new id, and the new sheets that are left from a topic to the end of the level. All content is
 // invented. A book planned from it may take every sheet that is left, and end on a short last day.
 import type { QueueEntry } from "../assemble/position";
-import factsSnapshot from "../fixtures/snapshot-facts.json";
+import { currentFactsSnapshot as factsSnapshot } from "./current-facts-snapshot";
 
 export const LATE_START_TOPICS = 20;
 export const LATE_START_SHEETS_PER_TOPIC = 10;

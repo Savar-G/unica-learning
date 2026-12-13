@@ -130,7 +130,8 @@ function sameBook(request: PublishRequest, a: Allocation, approval?: ApprovalBin
   const savedReasons = a.allocation.reasons;
   if (savedReasons !== undefined && canonicalJson(savedReasons) !== canonicalJson(reasonsOf(request))) return false;
   const { book, qrTokens, regionFromFamily } = a.allocation;
-  const asked = bookInput(request, a.workbookId, qrTokens, book.history, regionFromFamily ? book.region : undefined);
+  const asked = { ...bookInput(request, a.workbookId, qrTokens, book.history, regionFromFamily ? book.region : undefined),
+    ...(book.contentRules && { contentRules: book.contentRules }) };
   if (canonicalJson(asked) !== canonicalJson(a.allocation.book)) return false;
   const snapshot = plainCopy("The snapshot", request.snapshot);
   if (!snapshot.ok) return false;
@@ -139,6 +140,7 @@ function sameBook(request: PublishRequest, a: Allocation, approval?: ApprovalBin
 }
 
 const NO_COUNTS = { pages: 0, questions: 0, itemAnswers: 0, sheets: 0, timeLogs: 0 };
+export const PUBLISH_REQUEST_CHANGED = "the request key was used for another book";
 const ALLOCATION_CHANGED = "the book does not match its allocation";
 const SAVED_INPUT_CHANGED = "the saved input does not match its allocation";
 const INPUT_CHANGED: JobResult = { status: "failed", problems: [SAVED_INPUT_CHANGED] };
@@ -351,6 +353,7 @@ async function planInput(deps: JobDeps, request: PublishRequest, family: TestFam
     parentId: family.parentId, history: issued?.history ?? active?.allocation.book.history, historyVersion: issued?.version,
     familyRegion: region, paceRequestHash: active?.allocation.paceRequestHash ?? options.paceRequestHash,
     approval: options.approval, previousApproval: active?.allocation.approval,
+    priorContentRules: active ? active.allocation.book.contentRules ?? null : undefined,
   });
 }
 
@@ -364,7 +367,7 @@ function sameInput(a: Allocation, b: Pick<Allocation, "workbookId" | "inputHash"
 
 async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent, family: TestFamily, started: number, companionPaceHash?: string, run?: ApprovedRun): Promise<JobResult | null> {
   const approval = run?.binding;
-  const changedRequest = { status: "invalid" as const, problems: ["the request key was used for another book"] };
+  const changedRequest = { status: "invalid" as const, problems: [PUBLISH_REQUEST_CHANGED] };
   const changedApproval = { status: "invalid" as const, problems: [APPROVAL_MISMATCH] };
   const mismatch = (a: Allocation) => sameApproval(a.allocation.approval, approval) ? changedRequest : changedApproval;
   const { childId, requestKey } = intent;

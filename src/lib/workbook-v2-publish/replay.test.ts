@@ -7,7 +7,7 @@ import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { RenderError } from "@/lib/workbook-v2/renderer";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { lateStartQueue } from "@/lib/workbook-v2/testing/late-start";
-import { FULL_BOOK_SNAPSHOT } from "./full-book";
+import { LEGACY_FULL_BOOK_SNAPSHOT } from "./full-book";
 import { publishV2Book } from "./job";
 import { CHILD, memory, deps, lateRequest, request } from "./publish.fixtures";
 import { bookInput } from "./input";
@@ -36,7 +36,7 @@ describe("replay", () => {
   });
 
   it("pins the child-scoped repeat input and its under-box layout, images and PDF", async () => {
-    const first = request({ snapshot: FULL_BOOK_SNAPSHOT });
+    const first = request({ snapshot: LEGACY_FULL_BOOK_SNAPSHOT });
     const tokens = first.sheets.flatMap((_, i) => [`legacy-front-${i}`, `legacy-back-${i}`]);
     const prior = planBook({ snapshot: first.snapshot, book: bookInput(first, "legacy-first", tokens) });
     if (!prior.ok) throw new Error(prior.problems.join("\n"));
