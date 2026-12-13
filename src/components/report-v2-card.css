@@ -544,12 +544,12 @@ button.report-v2-action:disabled { cursor: wait; }
 
 /* Give the question the whole row when an algebraic expression needs more space than a phone column. */
 @media screen and (max-width: 42rem) {
-  .report-v2-result-table:has(.placement-expression) { display: block; }
-  .report-v2-result-table:has(.placement-expression) :is(thead, tbody) { display: block; }
-  .report-v2-result-table:has(.placement-expression) tr {
+  .report-v2-result-table:has(.placement-expression[data-typeset]) { display: block; }
+  .report-v2-result-table:has(.placement-expression[data-typeset]) :is(thead, tbody) { display: block; }
+  .report-v2-result-table:has(.placement-expression[data-typeset]) tr {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     column-gap: 8px;
   }
-  .report-v2-result-table:has(.placement-expression) :is(th, td):first-child { grid-column: 1 / -1; }
+  .report-v2-result-table:has(.placement-expression[data-typeset]) :is(th, td):first-child { grid-column: 1 / -1; }
 }

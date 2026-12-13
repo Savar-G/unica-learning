@@ -64,4 +64,18 @@ describe("placement question notation", () => {
     expect(html).toContain('<span aria-hidden="true">10x²y − 20xy²</span><span aria-hidden="true">5xy</span>');
     expect(html).not.toMatch(/sqrt\(|\^|⁄|10 x/);
   });
+
+  it("keeps the authored separator between the solid's dimensions", () => {
+    const html = renderToStaticMarkup(createElement(QuestionScreen, {
+      view: {
+        status: "in_progress", attemptId: "sample", grade: 9, answeredCount: 0, twoBoxAnswered: 0, resumeUntil: "",
+        question: {
+          levelId: "level-9", topicId: "9-20", form: "number", boxesCount: 1, lowestTerms: false,
+          question: { id: "slant", prompt: "Right sq. pyr., s=8 h=3: slant ht=□" },
+        },
+      },
+      phone: true, saving: false, frozen: null, error: null, onSubmit: () => {},
+    }));
+    expect(html).toContain("s=8 h=3");
+  });
 });

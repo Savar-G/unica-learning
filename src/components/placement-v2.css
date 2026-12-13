@@ -284,6 +284,8 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-symbolic-math .pv2-question { max-width: 100%; font-size: var(--pv2-symbolic-font); white-space: pre-line; }
 @media (max-width: 699px) {
   .pv2-symbolic-math .pv2-inline-symbolic { flex-direction: column; }
+  .pv2-inline-readable { flex-wrap: wrap; }
+  .pv2-inline-readable > .pv2-question { font-size: 34px; white-space: normal; }
 }
 .pv2-division-bracket {
   display: grid; grid-template-columns: repeat(4, auto); align-items: start; gap: 8px clamp(6px, 1vw, 12px);

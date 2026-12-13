@@ -536,9 +536,19 @@ describe("at-grade report view", () => {
     expect(html).toContain('class="report-v2-result-prompt"');
     expect(html).not.toMatch(/sqrt\(|\^/);
     expect(html).toContain('class="placement-radicand" aria-hidden="true">(−2)²</span></span>=□.');
-    expect(html).toContain('class="placement-expression">2x²−3xy</span>');
+    expect(html).toContain('class="placement-expression" data-typeset="true">2x²−3xy</span>');
     expect(html).toContain('class="placement-radicand" aria-hidden="true">4</span>');
-    expect(html).toContain('class="placement-expression">x².</span>');
+    expect(html).toContain('class="placement-expression" data-typeset="true">x².</span>');
+  });
+
+  it("keeps the authored separator between the solid's dimensions in both report sections", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [{
+      id: "slant", prompt: "Right sq. pyr., s=8 h=3: slant ht=□", wrote: "4", answer: "5", right: false, note: null,
+    }]]]);
+    const html = renderCard(input);
+    expect(html.match(/s=8 h=3/g)).toHaveLength(2);
+    expect(html).not.toContain("s=8h=3");
   });
 
   it("places the named cause below the work rows and keeps the no-gap state neutral", () => {

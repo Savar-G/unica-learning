@@ -229,7 +229,7 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
   const values = frozen ?? [text];
   const canSubmit = !saving && boxesProblem(form, values) === null;
   const layout = questionPrompt(view.question.question.prompt, form);
-  const authoredInstruction = layout.text.includes("\n");
+  const authoredInstruction = /^[A-Za-z][A-Za-z ]*[.!?]?\r?\n/.test(layout.text);
   const mathPrompt = hasPlacementMath(layout.text);
   const prompt = <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}><PlacementMath text={layout.text} /></p>;
   const label = <label className={authoredInstruction ? "pv2-sr" : undefined} htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>;
@@ -323,7 +323,7 @@ function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, err
               <div className="pv2-answer">{answer}</div>
             </div>
           ) : inline ? (
-            <div className="pv2-inline-entry pv2-inline-equation" data-form={form}
+            <div className={`pv2-inline-entry pv2-inline-equation${!math && form === "number" ? " pv2-inline-readable" : ""}`} data-form={form}
               style={inlinePromptStyle(layout.text.length + (inlineArithmetic ? 4 : 0))}>
               {prompt}
               <div className="pv2-answer">{answer}</div>
