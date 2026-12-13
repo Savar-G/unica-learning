@@ -35,26 +35,29 @@ export interface ColumnPlace extends PlaceFrame, AnswerArea {
 export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?: "left" | "right" }
 
 /**
- * A place for tokens, with no work area. `forms` are the fixed cells of each form of a question, in reading order: one
+ * A place for tokens, optionally with a work area. `forms` are the fixed cells of each form of a question, in reading order: one
  * form for each place of a blank. A question with fewer tokens than cells takes the first cells, or the last ones so
  * that all answer areas are in one column.
  * A `rule` is a line above a question that stands below another one. `longPrompt` is the full-width alternative.
  */
 /** `run`: the texts stand in one line from the first text cell, a space apart (text-run.ts), and not each in its cell. */
-export interface TokenPlace extends PlaceFrame { forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; longPrompt?: TokenPlace; run?: true | "book" }
+export interface TokenPlace extends PlaceFrame {
+  forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; work?: Rect; linearWork?: true | "expression";
+  longPrompt?: TokenPlace; columnVariant?: ColumnPlace; fixedMathCells?: true; leftAnchored?: true; run?: true | "book" | "book-work";
+}
 export interface GraphPlace extends TokenPlace { graph: Rect }
 
 /**
  * A place for one bracket. `above` are the cells over it, which a question must have exactly: the first area stands over
  * `inside`, a cell for each character of the number in the bracket, from the sign on. `line` is the line of the bracket.
  */
-export interface BracketPlace extends PlaceFrame { above: TokenCell[]; outside: Rect; sign: Rect; inside: Rect[]; line: Rect; work: Rect | null; alignedQuotient?: true }
+export interface BracketPlace extends PlaceFrame { above: TokenCell[]; outside: Rect; sign: Rect; inside: Rect[]; line: Rect; work: Rect | null; alignedQuotient?: true; mono?: true }
 
 /**
  * A place for a prompt and its rows, one below the other: in each row a label, then an answer area. A question with fewer
  * rows than the place takes the first ones. A `rule` is a line above a question that stands below another one.
  */
-export interface FieldsPlace extends PlaceFrame { prompt: Rect; fields: { label: Rect; area: AnswerArea }[]; rule: Rect | null }
+export interface FieldsPlace extends PlaceFrame { prompt: Rect; fields: { label: Rect; area: AnswerArea }[]; rule: Rect | null; storyPair?: { work: Rect }; system?: { lines: Rect[]; work: Rect; compact: boolean } }
 
 /**
  * A place for one drawn figure, with no work area. `frame` is the outer frame of the bars, which share its width; below it
@@ -93,6 +96,7 @@ export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   endBlankLayout?: EndBlankLayout;
   /** Partial fraction sides keep both columns spread over the available rows. */
   fractionLayout?: true;
+  leftAnchored?: true;
 }
 
 /** The rows of a side of equations that end in a blank, when it holds fewer questions than its template. */
@@ -107,5 +111,5 @@ export interface EndBlankLayout {
   area?: { w: number; h: number; x: number };
   label?: number;
   /** The texts stand in one line, a space apart (text-run.ts). */
-  run?: true | "book";
+  run?: true | "book" | "book-work";
 }

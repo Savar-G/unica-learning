@@ -210,7 +210,7 @@ function shapeValues({ parts }: Answer, form: TestForm, shapeId: string, questio
 function printedRows(face: Face, answer: Answer, templates: ReadonlyMap<string, PageTemplate>): string[] | null {
   for (const template of templates.values()) {
     for (const place of [...template.sides.front.places, ...template.sides.back.places]) {
-      if (placeProblem(template, place, face, answer) === null) return questionRows(itemRegions(place, { id: "t", number: 1, face, answer }, (name) => name), face);
+      if (placeProblem(template, place, face, answer) === null) return questionRows(itemRegions(place, { id: "t", number: 1, face, answer }, (name) => name), face, template.id);
     }
   }
   return null;

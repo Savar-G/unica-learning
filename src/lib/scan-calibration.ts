@@ -1054,6 +1054,36 @@ function spotScore(spot: readonly { x: number; y: number; apart: number }[], p: 
   return apart > 0 ? (mine - theirs) / apart : 0;
 }
 
+/** The same print masks are used for publish-time and photo-time comparisons. */
+function sheetPrint(self: PreparedPrinted, writing: readonly Box[], layout?: PagePrintContract["layout"]) {
+  const qr = self.qr ? [boundsOf(self.qr.corners)] : [];
+  const skip = [...writing, ...qr, ...markPrint(self.source, layout)];
+  return { skip, inked: printedInk(self, skip) };
+}
+
+/** The directed page-to-page test from #1697. Neither grid comes from a photo. */
+function nearTwin(printed: PrintedInk, a: Float32Array): ((b: Float32Array) => boolean) | null {
+  const { width, height, source, cells } = printed;
+  const shaped = shapedCells(a, width, cells);
+  const view = visibleCells(shaped, source, SAME_PLACE);
+  if (shaped.length === 0 || view.length < shaped.length * MIN_VISIBLE) return null;
+  const allowed = Math.floor(view.length * (1 - NEAR_TWIN_FIT));
+  return (b) => {
+    let missed = 0;
+    for (const c of view) if (!cellShows(c, a, b, null, width, height) && ++missed > allowed) return false;
+    return 1 - missed / view.length >= NEAR_TWIN_FIT;
+  };
+}
+
+/** Keep only one half-resolution grid and the source's chosen cells per page during publication. */
+export function prepareLookAlike(printed: Raster, writing: readonly Box[], layout?: PagePrintContract["layout"]) {
+  const self = preparedPrinted(printed);
+  const { inked } = sheetPrint(self, writing, layout);
+  // In the identity transform the two grids sample the same 2-by-2 boxes.
+  const { b: grid } = fitGrids(self, self.greySums, self.source, SAME_PLACE);
+  return { grid, matches: nearTwin(inked, grid) };
+}
+
 /**
  * Whether the photo is all this page, a few of `others` at a time (printed page images of the same size): fail closed on
  * evidence. A near twin is another page that holds this page's print, as pages that differ by a few digits do. Wherever a
@@ -1067,18 +1097,21 @@ export function sheetChecker(o: { photo: Raster; printed: Raster; transform: Tra
   // A bent sheet is read where its calibration aligned it (#912), each part in its place.
   const shape = o.sheet ? sheetShape(o.sheet, self.source) : undefined;
   const { width, height } = self;
-  const qr = self.qr ? [boundsOf(self.qr.corners)] : [];
-  const skip = [...(o.writing ?? []), ...qr, ...markPrint(self.source, o.layout)];
-  const inked = printedInk(self, skip);
+  const { skip, inked } = sheetPrint(self, o.writing ?? [], o.layout);
+  const twin = nearTwin(inked, fitGrids(self, self.greySums, self.source, SAME_PLACE).a);
   let grids: { a: Float32Array; b: Float32Array; contrast: (x: number, y: number) => number } | null = null;
   return (others) => {
     let tooUnclear = false;
     const out: SheetCheck = { verdict: "this-page", twins: 0, spots: 0, closest: -Infinity, faint: 0, unclear: 0 };
     for (const raster of others) {
-      if (raster === o.printed || raster.width !== o.printed.width || raster.height !== o.printed.height) continue;
+      if (!twin || raster === o.printed || raster.width !== o.printed.width || raster.height !== o.printed.height) continue;
       // (Another page's code says nothing here, reading one is slow, and nothing of this page is kept once its batch is done.)
-      const other = printedCache.get(raster) ?? printedPixels(raster);
-      if (pageFit(inked, other.greySums, other.source, SAME_PLACE, NEAR_TWIN_FIT) < NEAR_TWIN_FIT) continue;
+      // Speed (2026-12-13): most of a book's pages are not near twins, and the twin test reads only their grey. Their ink
+      // is worked out only for a twin.
+      const held = printedCache.get(raster);
+      const otherGrey = held?.greySums ?? summed(toGrey(raster), raster.width, raster.height);
+      if (!twin(fitGrids(self, otherGrey, self.source, SAME_PLACE).b)) continue;
+      const other = held ?? printedPixels(raster);
       out.twins++;
       if (!grids) { const g = fitGrids(self, greySums, o.photo, o.transform, shape); grids = { ...g, contrast: contrastTiles(g.a, g.b, width, height) }; }
       const { a, b, contrast } = grids;

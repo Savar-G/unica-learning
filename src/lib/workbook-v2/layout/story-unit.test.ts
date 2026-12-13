@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PRINT_RULES, type Face } from "../contract";
 import { PRINTED_ROLES } from "../type-roles";
+import { NARROW_ANSWER_STORY_TEMPLATE } from "./story-place";
 import { storyPlaces, unitFits } from "./story-unit";
 import type { StoryPlace } from "./template-types";
 import { TEMPLATES } from "./templates";
@@ -40,4 +41,26 @@ describe("the unit of a word problem", () => {
     expect(unitFits(places[0], "apples")).toBe(true);
     expect(storyPlaces(places, [story(unit)])).toBe(places);
   });
+});
+
+it("fits wide units with a four-character answer box and preserves space for working", () => {
+  const units = ["reading cards", "address labels", "practice sheets"];
+  const narrow = TEMPLATES.get(NARROW_ANSWER_STORY_TEMPLATE);
+  if (!narrow) throw new Error("Missing the narrow-answer story template");
+  expect(narrow.holds["characters in an answer"]).toBe(4);
+  for (const side of ["front", "back"] as const) {
+    const base = narrow.sides[side].places.filter((place): place is StoryPlace => "flow" in place);
+    expect(base).toHaveLength(3);
+    const fitted = storyPlaces(base, units.map(story));
+    const answerEdges = new Set<number>();
+    fitted.forEach((place, index) => {
+      if (!("flow" in place)) throw new Error("Expected a place for a story");
+      expect(place.answer.w).toBe(PRINT_RULES.answer.minWidth);
+      expect(place.work.w).toBeGreaterThanOrEqual(PRINT_RULES.storyWork.w);
+      expect(place.unit.w).toBeGreaterThanOrEqual(roleTextWidth(units[index], PRINTED_ROLES.unit));
+      expect(place.unit.x).toBeGreaterThan(place.reach.x + place.reach.w);
+      answerEdges.add(place.answer.x);
+    });
+    expect(answerEdges.size).toBe(1);
+  }
 });

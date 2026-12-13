@@ -21,6 +21,8 @@ interface ReportCardInput {
   questions: ReadonlyMap<string, ReportQuestion[]>;
   startPlanHref: string | null;
   callHref: string;
+  /** A verified Level 8 Clear whose Start Plan joins the workbook waitlist: the card reads like any other report. */
+  clearWaitlist?: boolean;
   onMissingTopic?: () => void;
 }
 
@@ -100,9 +102,13 @@ export function reportCardView(input: ReportCardInput) {
   });
   const goal = path.goal;
   const enrolment = planning?.enrolment;
-  const starting = !clear && enrolment === "none";
+  // A Level 8 Clear aims at the next grade, the way every other report shows its goal (decision 2026-12-12).
+  const clearWaitlist = clear && input.clearWaitlist === true && measured !== undefined;
+  const starting = clear ? clearWaitlist : enrolment === "none";
   const enrolled = enrolment === "existing" || enrolment === "v2-book";
-  const G = !clear && goal ? localizedGrade(goal.levelName, input.subdivision) : null;
+  const nextGrade = clearWaitlist ? String((ladderPosition(measured) ?? Number(measured)) + 1) : null;
+  const G = nextGrade ? localizedGrade(nextGrade, input.subdivision)
+    : !clear && goal ? localizedGrade(goal.levelName, input.subdivision) : null;
   const onMissingTopic = input.onMissingTopic ?? (() => {});
   const start = planning?.workbook1 ?? null;
   const floorRecommendation = retainedFloorRecommendation(floor, result, start);
@@ -142,7 +148,7 @@ export function reportCardView(input: ReportCardInput) {
   const afterGoalTopics = path.afterGoal.flatMap(({ topics }) => topics);
   const topicCount = steps.reduce((sum, step) => sum + step.size, 0);
   const showReach = !clear && !enrolled && (starting && start !== null || topicCount > 0);
-  const startLabel = clear ? null : fill("next.start", { child }) ?? fill("next.start", { child: "your child" });
+  const startLabel = clear && !clearWaitlist ? null : fill("next.start", { child }) ?? fill("next.start", { child: "your child" });
   const { callHref } = input;
 
   const state: ReportState = {
@@ -150,6 +156,7 @@ export function reportCardView(input: ReportCardInput) {
     fit: clear ? null : difference < 0 ? "behind" : difference > 0 ? "ahead" : "at",
     start: enrolled ? "hasPlan" : start?.stillStarts ? "written" : "new",
     rush: "none",
+    ...(clearWaitlist ? { clearWaitlist: true } : {}),
   };
   const topPass = clear ? topPassCopy(attempt, input.childName, onMissingTopic) : null;
   const clearLine = topPass ? [topPass.line, topPass.higherLevels].filter(Boolean).join(" ") || null : null;
@@ -232,7 +239,7 @@ export function reportCardView(input: ReportCardInput) {
       startLabel,
       plan: starting && startLabel && startPlanHref ? { label: startLabel, href: startPlanHref } : null,
       call: starting && callHref ? { ask: word("next.callAsk"), label: word("next.callLink"), href: callHref } : null,
-      clearCall: clear && callHref
+      clearCall: clear && !clearWaitlist && callHref
         ? { heading: fill("next.clearHead", { child }), label: word("next.clearButton"), href: callHref } : null,
       dashboard: (clear ? enrolment === "v2-book" : enrolled)
         ? { label: fill("next.dashboard", { child }), href: input.dashboardHref } : null,

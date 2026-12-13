@@ -169,6 +169,8 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     expect(mail.delivered).toHaveLength(1);
     const [message] = mail.delivered;
     expect(message.to).toBe(EMAIL);
+    expect(message.subject).toBe("Finish your child's math test");
+    expect(message.text).toContain("If you didn't ask for this email, you can ignore it.\n\nFinish the test:");
     expect(message.log).toBeUndefined();
     const url = resumeLinkUrl(ORIGIN, attemptId, token);
     expect(message.text).toContain(url);
@@ -180,7 +182,7 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     // The send log row of a secret kind: kind, outcome and Resend's id only.
     expect(SECRET_SEND_KINDS).toContain("assessment_v2_resume_link");
     expect(rows).toEqual([{
-      kind: "assessment_v2_resume_link", parent_id: null, child_id: null, outcome: "sent", email_id: "email-1", error: null, from_address: "Unica Learning <contact@unicalearning.com>",
+      kind: "assessment_v2_resume_link", parent_id: null, child_id: null, outcome: "sent", email_id: "email-1", error: null, from_address: '"Cedric and Savar, co-founders of Unica Learning" <contact@unicalearning.com>',
       to_address: null, reply_to: null, subject: null, text_body: null, html_body: null,
     }]);
     expect(JSON.stringify(rows)).not.toContain("family.example");
