@@ -63,6 +63,6 @@ export function solutionMethodFor(face: Face, shape: string): string | undefined
       : operation + " the top numbers. Keep the bottom number.";
   }
   if (equation.includes("÷")) return "Multiply by the reciprocal of the divisor.";
-  if (equation.includes("×")) return "Multiply the top numbers. Then multiply the bottom numbers.";
+  if (equation.includes("×")) return "Multiply tops and bottoms.";
   return undefined;
 }

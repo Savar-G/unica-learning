@@ -178,8 +178,9 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
     const showSteps = carries || illustrated.some(form => form.id === "fraction-borrow")
       || forms.some(id => id.startsWith("rewrite-then-") || id === "frac.to-improper" || id === "frac.to-mixed" || id === "frac.div" || id === "frac.mul");
     const equation = printedEquation(face, item.answer, steps, showSteps);
-    const method = carries && illustrated.some(form => form.id === "add-mixed-numbers")
-      ? "Add whole and fraction parts. Carry."
+    const method = illustrated.some(form => form.id === "fraction-borrow")
+      ? "Borrow. Subtract the tops."
+      : carries ? "Add. Carry one whole."
       : forms.map(formMethod).find(Boolean) ?? arithmeticMethod(face, row.shape.id, steps);
     let candidate = face.kind === "bracket" ? bracketSolution(face)
       : face.kind === "story" ? workedStory(face, row.shape.id, item.question, steps)
