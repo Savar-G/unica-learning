@@ -206,7 +206,7 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
     if (loneNumber.test(text) && sheet.topic.code.startsWith("5-") && !conversionTasks[shape]?.test(side.instruction)) {
       return "needs an instruction naming the task";
     }
-    if (/\\brewrite both fractions\\b/i.test(side.instruction) && shape !== "frac.rewrite" &&
+    if (/\brewrite both fractions\b/i.test(side.instruction) && shape !== "frac.rewrite" &&
         (face.kind !== "equation" || face.tokens.filter(t => "blank" in t).length < 3)) {
       return "asks for two rewrites without both numerator boxes and a sum box";
     }

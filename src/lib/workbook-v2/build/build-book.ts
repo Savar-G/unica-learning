@@ -221,7 +221,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
   const ready = bookKeys ? uniqueWorkedExamples(sheets, bookKeys) : sheets;
-  const requirements = bookKeys ? requiredSolutions(sheets) : new Map();
+  const requirements = bookKeys ? requiredSolutions(sheets, bank.snapshot.level.solutionForms) : new Map();
   const solutions = bookKeys ? presentRequiredSolutions(ready, sheets, requirements, bookKeys) : { ok: true as const, sheets: ready };
   if (!solutions.ok) return solutions;
   const layout = planPages(solutions.sheets, shapes);

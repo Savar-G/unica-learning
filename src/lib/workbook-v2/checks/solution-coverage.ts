@@ -1,3 +1,4 @@
+import { SOLUTION_FORM_HOOKS, type SolutionFormHook } from "../bank/snapshot";
 import type { PlannedSheet } from "../layout/build-pages";
 import { faceTokenText, templateFamily, type BookItem, type Face, type PageModel, type Side } from "../contract";
 import { PRINTED_ROLES } from "../type-roles";
@@ -34,7 +35,7 @@ function fractionForms(items: readonly BookItem[]): Form[] {
   });
 }
 
-const hooks = new Map<string, FormHook>([["5", fractionForms]]);
+const hooks: Readonly<Record<SolutionFormHook, FormHook>> = { "mixed-number-operands": fractionForms };
 const commonForms = new Map<string, string>([
   ["book-facts", "inline facts"],
   ["book-guided-fractions", "guided fraction arithmetic"],
@@ -48,9 +49,9 @@ const commonForms = new Map<string, string>([
   ["fraction-rewrite-singles", "single fraction rewrites"],
 ]);
 
-function formsOf(level: string, template: string, items: readonly BookItem[]): Form[] {
+function formsOf(extraForms: readonly SolutionFormHook[], template: string, items: readonly BookItem[]): Form[] {
   const name = commonForms.get(templateFamily(template));
-  const specific = hooks.get(level)?.(items) ?? [];
+  const specific = extraForms.flatMap(form => hooks[form](items));
   const bracket = items.find(item => item.face.kind === "bracket");
   return [...specific, ...(bracket ? [{ item: bracket, name: "long division" }] : []),
     ...(name && items.length ? [{ item: items[0], name }] : [])];
@@ -60,19 +61,20 @@ const sides: readonly Side[] = ["front", "back"];
 const pageKey = ({ sheetId, attempt, side }: Pick<SolutionRequirement, "sheetId" | "attempt" | "side">) => JSON.stringify([sheetId, attempt, side]);
 
 /** Use the order of the book, including a book that begins partway through a topic. */
-export function requiredSolutions(sheets: readonly PlannedSheet[]): ReadonlyMap<string, SolutionRequirement> {
+export function requiredSolutions(sheets: readonly PlannedSheet[],
+  extraForms: readonly SolutionFormHook[] = SOLUTION_FORM_HOOKS): ReadonlyMap<string, SolutionRequirement> {
   const required = new Map<string, SolutionRequirement>();
   const seenForms = new Set<string>();
   const seenStories = new Set<string>();
   let previousTopic: string | undefined;
   for (const entry of sheets) for (const side of sides) {
-    const { sheet, attempt, levelName } = entry;
+    const { sheet, attempt } = entry;
     const topic = sheet.topic.id;
     const items = entry.items.filter(item => item.side === side);
     if (!items.length) continue;
     const storyItem = items.find(item => item.face.kind === "story");
     const firstStory = storyItem !== undefined && !seenStories.has(topic);
-    const forms = storyItem ? [] : formsOf(levelName ?? "", sheet[side].template.id, items);
+    const forms = storyItem ? [] : formsOf(extraForms, sheet[side].template.id, items);
     const newForms = forms.filter(({ name }) => {
       if (seenForms.has(name)) return false;
       seenForms.add(name);
