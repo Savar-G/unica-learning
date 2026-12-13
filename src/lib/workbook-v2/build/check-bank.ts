@@ -9,9 +9,10 @@ import { checkItemImage } from "../checks/images";
 import { regionName } from "../checks/page-rules";
 import { checkImageFiles, checkReport } from "../checks/rendering";
 import { placeTexts, type FlowInk, type MathInk, type TextInk } from "../checks/texts";
-import { IMAGE_PIXELS_PER_INCH, isMixedBookDivision, PAPER, type BookItem, type Ink, type PageModel, type Rect, type Region, type Side } from "../contract";
+import { IMAGE_PIXELS_PER_INCH, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, PAPER, type BookItem, type Ink, type PageModel, type Rect, type Region, type Side } from "../contract";
 import { assignedFractionSlots, type AssignedFractionSlots } from "../layout/authored-fraction-slots";
 import type { PlannedSheet } from "../layout/build-pages";
+import { isStackedRewriteFront } from "../layout/fraction-rewrite-place";
 import { fitDrawnWorkbookPages } from "../layout/row-fit";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer } from "../renderer";
@@ -214,12 +215,12 @@ class BankCheck {
   }
 
   /** Check a widest form at its assigned places with the other rows on the face. */
-  private mixedDivisionForm(sheet: SnapshotSheet, side: Side, row: SnapshotRow, form: Item<unknown>, owner: string): void {
+  private drawRowWithPeers(sheet: SnapshotSheet, side: Side, row: SnapshotRow, form: Item<unknown>, owner: string): void {
     const run = ++this.runs;
     const { shape } = row;
-    const made = attempt("the widest mixed division face cannot be printed", () => {
+    const made = attempt("the widest question cannot be printed at its assigned places", () => {
       const replacement = { question: form.question, answer: form.answer, face: shape.face(form.question), steps: shape.steps(form.question), difficulty: shape.difficulty(form.question) };
-      const both = sheetItems(sheet, "bank-check-mixed-division", run)
+      const both = sheetItems(sheet, "bank-check-assigned-row", run)
         .map(item => item.side === side && item.rowId === row.id ? { ...item, ...replacement } : item);
       return { items: both.filter(item => item.side === side), plan: planPages([planned(sheet, this.levelName, both, run)], this.shapes) };
     });
@@ -233,15 +234,16 @@ class BankCheck {
     }
   }
 
-  /** `item` at the first `count` places of both sides of `both`, each of them a copy of `side`. Whether it was planned. */
+  /** `item` at the first `count` places of each applicable side. Whether it was planned. */
   private drawAt(owner: string, both: SnapshotSheet, side: Side, row: SnapshotRow, { question, answer }: Item<unknown>, count: number): boolean {
     const run = ++this.runs;
     const { shape } = row;
     const { template } = both[side];
+    const sides = isStackedRewriteFront(template.id, side) ? [side] : SIDES;
     const made = attempt("the widest question cannot be printed", () => {
       const item = { sheetId: both.id, rowId: row.id, shape: shape.id, shapeVersion: shape.version, question, answer, face: shape.face(question), steps: shape.steps(question), difficulty: shape.difficulty(question) };
-      const items = SIDES.flatMap((s) => template.sides[s].places.slice(0, count).map((_, i): BookItem => ({ ...item, id: `${both.id}/${run}/${s}/${i + 1}`, side: s, number: i + 1 })));
-      return { items, plan: planPages([planned(both, this.levelName, items, run)], this.shapes) };
+      const items = sides.flatMap((s) => template.sides[s].places.slice(0, count).map((_, i): BookItem => ({ ...item, id: `${both.id}/${run}/${s}/${i + 1}`, side: s, number: i + 1 })));
+      return { items, plan: planPages([planned(both, this.levelName, items, run)], this.shapes, sides) };
     });
     const problems = !made.ok ? made.problems : made.value.plan.ok ? [] : made.value.plan.problems;
     if (!made.ok || !made.value.plan.ok) {
@@ -332,16 +334,16 @@ class BankCheck {
     const forms = attempt("the widest question cannot be made", () => formsOf(row.shape, row.limits));
     if (!forms.ok) return this.tell(owner, forms.problems);
     const { template, rows } = sheet[side];
-    const mixed = isMixedBookDivision(template.id);
+    const mixed = isMixedBookDivision(template.id) || template.id === MIXED_REWRITE_TEMPLATE;
     const slots = assignedFractionSlots(side, sheet[side], rowIndex);
-    const assigned = mixed ? { side, first: rows.slice(0, rowIndex).reduce((count, prior) => count + prior.items, 0) } : undefined;
+    const assigned = mixed || isStackedRewriteFront(template.id, side) ? { side, first: rows.slice(0, rowIndex).reduce((count, prior) => count + prior.items, 0) } : undefined;
     const texts = attempt("the texts of the row cannot be made", () => rowTexts(row, template, slots ?? assigned));
     if (texts.ok) for (const { ink, name, side: at } of texts.value.texts) this.measure(owner, ink, name, at);
     this.tell(owner, texts.ok ? texts.value.problems : texts.problems);
     const runs = this.runs;
     if (slots) this.drawAssigned(sheet, row, forms.value, slots);
     else for (const form of forms.value) {
-      if (mixed) this.mixedDivisionForm(sheet, side, row, form, owner);
+      if (mixed) this.drawRowWithPeers(sheet, side, row, form, owner);
       else this.everywhere(sheet, side, row, form);
     }
     if (this.runs === runs && this.problems.length === before) this.tell(owner, ["nothing was drawn, because the shape gives no form of its questions."]);

@@ -8,6 +8,7 @@ import { assignedFractionSlots, fractionRowPlaces } from "../layout/authored-fra
 import { isBookFractionTemplate } from "../layout/guided-fraction";
 import { authoredEquationFits } from "../layout/example";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
+import { isStackedRewriteFront } from "../layout/fraction-rewrite-place";
 import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_DIVISION_INSTRUCTION_MAX, mixedDivisionInstruction } from "../layout/division-review";
 import { frame } from "../layout/page-frame";
@@ -192,7 +193,7 @@ function checkFit(r: FieldReader, place: string, side: Side, { template, rows, r
   }
   let start = 0;
   for (const [rowIndex, row] of rows.entries()) {
-    const rowPlaces = mixed || mixedBack || review || divisionReview ? places.slice(start, start + row.items) : undefined;
+    const rowPlaces = mixed || mixedBack || review || divisionReview || isStackedRewriteFront(template.id, side) ? places.slice(start, start + row.items) : undefined;
     start += row.items;
     const at = `${place}, row "${row.id}"`;
     if (!supportsGraphTemplate(template, row.shape.id)) {

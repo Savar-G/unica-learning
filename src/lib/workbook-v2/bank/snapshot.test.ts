@@ -96,6 +96,29 @@ describe("mixed division sides", () => {
   });
 });
 
+describe("eight-row paired rewrites", () => {
+  const threeDigitPairs = {
+    id: "rewrite-pairs",
+    shape: "frac.rewrite",
+    items: 8,
+    limits: { bottom: { min: 10, max: 11 }, target: { min: 110, max: 110 }, mode: "pair" },
+  };
+
+  it("admits three-digit numerators in the eight-row front only", () => {
+    for (const [sheetSide, template, expected] of [
+      [front, "book-rewrite-pairs-1x8", []],
+      [back, "book-rewrite-pairs-1x8", [expect.stringContaining("needs 3 characters in an answer")]],
+      [front, "fraction-rewrite-pairs-2x4", [expect.stringContaining("needs 3 characters in an answer")]],
+    ] as const) {
+      expect(problemsAfter((snapshot) => {
+        const sheet = sheetSide(snapshot);
+        put(sheet, "template", template);
+        put(sheet, "rows", [threeDigitPairs]);
+      })).toEqual(expected);
+    }
+  });
+});
+
 describe("a good snapshot", () => {
   it("is accepted with its topics, sheets and rows", () => {
     const result = validateSnapshot(copy());

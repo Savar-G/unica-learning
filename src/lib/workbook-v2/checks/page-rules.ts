@@ -5,7 +5,7 @@ import { exampleBox } from "../layout/variants";
 // level check proves that each question stands in the place that its planned template gives it.
 import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
-import { isFractionStoryTemplate } from "../layout/story-place";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
 import { faceText, printProblems } from "./face-print";
 import { MIXED_DIVISION_INSTRUCTION_MAX } from "../layout/division-review";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
@@ -24,7 +24,7 @@ import { isAcross, ROWS_BOTTOM } from "../layout/beside-frame";
 import { WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathBaseline, worksheetMathInkRect } from "../layout/worksheet-math-ink";
 import { dayTitleSplits } from "../layout/page-frame";
 import { notationNumbers, notationText, readNotation } from "../notation";
-import { rewriteStyle, rewriteTerms } from "../layout/fraction-rewrite-place";
+import { rewriteStyle, rewriteTerms, stackedRewriteNumeratorDigits } from "../layout/fraction-rewrite-place";
 import { MIXED_REWRITE_NUMERATOR_DIGITS, MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { rewritePrintProblems } from "./rewrite-print";
 
@@ -152,11 +152,24 @@ function isInLine(question: Region, area: Region, withWork: boolean, withLabel: 
  * a row that a note moves runs beside the QR code (beside-frame.ts). checkOverlaps keeps it off the QR code with its quiet
  * zone and off the page number.
  */
+function fittedCompactRows(page: PageModel): boolean {
+  return page.rowFit === "balanced" && (isBookMathLine(page.template) || isBookFractionTemplate(page.template) ||
+    page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE || rewriteStyle(page.template) !== undefined);
+}
+
 function checkBelowRows(page: PageModel, tell: Tell): void {
   const qr = page.regions.find((r) => r.role === "qr");
   if (!qr) return;
+  const compact = fittedCompactRows(page);
   for (const region of page.regions) {
-    if (region.item !== null && bottom(region.rect) > ROWS_BOTTOM + EPSILON && isAcross(region.rect, qr.rect)) tell(`${regionName(region)} goes below the bottom of the rows at ${ROWS_BOTTOM} points over the QR code`);
+    if (region.item === null) continue;
+    // A fitted slot has no ink. Check the printed question inside its envelope and keep answer reaches clear of the QR.
+    if (compact && region.role === "slot") continue;
+    const bounds = compact && region.role === "question" ? region.ink.map(mark => mark.rect) : [region.rect];
+    const limit = compact && region.role !== "answer" ? qr.rect.y - 0.5 : ROWS_BOTTOM;
+    if (bounds.some(rect => bottom(rect) > limit + EPSILON && isAcross(rect, qr.rect))) {
+      tell(`${regionName(region)} goes below the bottom of the rows at ${limit} points over the QR code`);
+    }
   }
 }
 
@@ -166,6 +179,10 @@ function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stor
   page.regions.forEach((a, i) => {
     for (const b of page.regions.slice(i + 1)) {
       if (!overlaps(a.rect, b.rect)) continue;
+      const qr = a.role === "qr" ? a : b.role === "qr" ? b : null;
+      const envelope = qr === a ? b : a;
+      if (qr && fittedCompactRows(page) && (envelope.role === "slot" ||
+          (envelope.role === "question" && envelope.ink.every(mark => !overlaps(mark.rect, qr.rect))))) continue;
       // A balanced page measures the drawn instruction, not its taller line container. The drawing checks still
       // require the precise printed gap and clear writing areas.
       if (page.rowFit && ((a.role === "instruction" && b.item !== null) || (b.role === "instruction" && a.item !== null))) continue;
@@ -299,7 +316,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const rewrite = mixedRewrite ? "pair" : rewriteStyle(page.template) ?? (terms ? (terms.length === 2 ? "pair" : "stack") : undefined);
   if (rewrite && label && question) {
     const own = page.regions.filter((r) => r.item === item.id);
-    const maxDigits = mixedRewrite ? MIXED_REWRITE_NUMERATOR_DIGITS : undefined;
+    const maxDigits = mixedRewrite ? MIXED_REWRITE_NUMERATOR_DIGITS : stackedRewriteNumeratorDigits(page.template, page.side);
     for (const problem of rewritePrintProblems(rewrite, item, label, question, own, maxDigits)) tell(`question ${item.number} ${problem}`);
     return;
   }

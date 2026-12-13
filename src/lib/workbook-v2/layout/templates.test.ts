@@ -9,7 +9,7 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { checkLayout } from "../checks/layout-check";
 import { placeProblems } from "../checks/level-check";
 import { checkPage } from "../checks/page-rules";
-import { contentLeft, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, PRINT_RULES, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, contentLeft, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, PRINT_RULES, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
 import { lineGraphOf } from "../line-graph";
 import type { Renderer } from "../renderer";
 import { SHAPES } from "../shapes";
@@ -24,6 +24,7 @@ import { buildPages } from "./build-pages";
 import { isDivisionReviewTemplate } from "./division-continuations";
 import { isBookFractionTemplate } from "./guided-fraction";
 import { fitDrawnWorkbookPages } from "./row-fit";
+import { STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
 import { LAYOUTS, LEVEL_3_LAYOUTS, needsOf, placeProblem, placesForPage, sidePlaces, supportsGraphTemplate, TEMPLATES, type ItemPlace, type PageTemplate } from "./templates";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -173,6 +174,16 @@ describe("every template", () => {
       // The outside column of the reviewed wide grid starts three points closer on the back.
       const compact = id === "facts-2x10-wide-answer" || (isMixedBookDivision(id) && "forms" in place);
       const inset = compact && i % 2 === 1 ? 3 : 0;
+      if (id === STACKED_REWRITE_TEMPLATE && "rewrite" in place) {
+        expect(place.maxNumeratorDigits).toBe(3);
+        expect(place.slot.x + place.slot.w).toBeCloseTo(front.frame.qr.x - PRINT_RULES.line.gap);
+        expect(place.question).toEqual(place.slot);
+        return [
+          moved({ ...place.slot, w: CONTENT_WIDTH }, shift),
+          moved(place.label, shift),
+          moved({ ...place.question, w: CONTENT_WIDTH }, shift),
+        ];
+      }
       return rectsOf(place).map((r) => moved(r, shift - inset));
     });
     expect(rectsOf(back.places).map(rounded)).toEqual(expected);
