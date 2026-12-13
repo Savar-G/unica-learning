@@ -1,5 +1,5 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { WORKED_SYSTEMS, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -8,6 +8,8 @@ import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-
 import { unitFits } from "./story-unit";
 import { placeRewrite, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
 import { placeLinearWork } from "./linear-working";
+import { systemLines } from "./system-working";
+import { worksheetMathWidth } from "./worksheet-math-ink";
 import { runCells } from "./text-run";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 
@@ -69,6 +71,12 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
         !("text" in marker) || marker.text !== "R" || !("blank" in remainder) || remainder.blank !== "remainder" ||
         answer.parts.length !== 2 || q.name !== "quotient" || r.name !== "remainder" || !/^\d$/.test(r.value)) {
       return `needs a one-digit divisor and named quotient and one-digit remainder answers in the template "${template.id}"`;
+    }
+  }
+  if (template.id === WORKED_SYSTEMS && face.kind === "fields" && "fields" in place) {
+    const lines = systemLines(face);
+    if (!lines || lines.some(line => worksheetMathWidth(line) > place.prompt.w)) {
+      return "needs one equation and labelled answer box for each variable";
     }
   }
   if ("rewrite" in place) {
