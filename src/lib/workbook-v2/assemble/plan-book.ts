@@ -1,3 +1,4 @@
+import { contentRulesFor, type WorkbookContentRules } from "../checks/content-rules";
 // The request of a child's next book: the first sheets of the queue, an even number of them, each day starting on its
 // first sheet, with a QR text for each page and the child's history. Pure: the caller gives the ids and the QR texts, and
 // the result is plain JSON for `planBook` and `buildBook`.
@@ -18,7 +19,7 @@ export { COVER_PAGES, MAX_TOTAL_PAGES, MAX_SHEETS } from "./physical-schedule";
 
 export interface BookSheetJson { sheetId: string; attempt: number; qr: { front: string; back: string }; startsDay?: true }
 /** A book request as plain JSON, as `readBookRequest` reads it. */
-export interface BookRequestJson { bookId: string; childId: string; sheets: BookSheetJson[]; dayPlan?: DayPlan; region?: string; scenario?: string; history?: BookHistory }
+export interface BookRequestJson { contentRules?: WorkbookContentRules; bookId: string; childId: string; sheets: BookSheetJson[]; dayPlan?: DayPlan; region?: string; scenario?: string; history?: BookHistory }
 
 export interface BookSize {
   /** Pages a day: a whole-number average. */
@@ -238,7 +239,9 @@ export function physicalRequest(input: NextBookInput, chosen: QueueEntry[], star
     return { ok: false, problems: [`The book has ${chosen.length} sheets, so it needs exactly ${2 * chosen.length} QR texts, and it has ${Array.isArray(tokens) ? tokens.length : 0}.`] };
   }
   if (input.position.childId !== input.childId) return { ok: false, problems: [`The position is of the child "${input.position.childId}", not "${input.childId}".`] };
+  const contentRules = contentRulesFor(input.snapshot.level.name);
   const raw: BookRequestJson = {
+    ...(contentRules && { contentRules }),
     bookId: input.bookId,
     childId: input.childId,
     sheets: chosen.map((entry, i) => ({

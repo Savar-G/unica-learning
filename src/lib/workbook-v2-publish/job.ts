@@ -130,7 +130,8 @@ function sameBook(request: PublishRequest, a: Allocation, approval?: ApprovalBin
   const savedReasons = a.allocation.reasons;
   if (savedReasons !== undefined && canonicalJson(savedReasons) !== canonicalJson(reasonsOf(request))) return false;
   const { book, qrTokens, regionFromFamily } = a.allocation;
-  const asked = bookInput(request, a.workbookId, qrTokens, book.history, regionFromFamily ? book.region : undefined);
+  const asked = { ...bookInput(request, a.workbookId, qrTokens, book.history, regionFromFamily ? book.region : undefined),
+    ...(book.contentRules && { contentRules: book.contentRules }) };
   if (canonicalJson(asked) !== canonicalJson(a.allocation.book)) return false;
   const snapshot = plainCopy("The snapshot", request.snapshot);
   if (!snapshot.ok) return false;
@@ -351,6 +352,7 @@ async function planInput(deps: JobDeps, request: PublishRequest, family: TestFam
     parentId: family.parentId, history: issued?.history ?? active?.allocation.book.history, historyVersion: issued?.version,
     familyRegion: region, paceRequestHash: active?.allocation.paceRequestHash ?? options.paceRequestHash,
     approval: options.approval, previousApproval: active?.allocation.approval,
+    priorContentRules: active ? active.allocation.book.contentRules ?? null : undefined,
   });
 }
 

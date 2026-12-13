@@ -5,6 +5,7 @@ import type { DayPlan } from "../assemble/physical-schedule";
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type SnapshotOptions, type TemplateLibrary } from "../bank/snapshot";
 import { checkBook, formatFinding, type BookCheckInput, type BookCheckOptions, type BookFinding, type CheckedSheet } from "../checks/book-checks";
+import { contentProblems, identityExerciseProblem, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "../checks/content-rules";
 import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
 import { pageCountFindings } from "../checks/layout-check";
@@ -21,6 +22,7 @@ import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
 import { bookInputHash, readBookRequest } from "./book-input";
 import { rowMembership } from "../checks/membership";
+import { authoredExampleKeys, uniqueWorkedExamples } from "./content-examples";
 import { pinnedItems } from "./pinned-questions";
 import { repeatNotices, sheetItems } from "./items";
 
@@ -172,13 +174,24 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const exposure = history && bookExposure(history);
   const has = rowMembership();
   const sheets: PlannedSheet[] = [];
+  const banIdentities = book.contentRules !== undefined;
+  const sourceContent = book.contentRules === WORKBOOK_CONTENT_RULES;
+  const reserved = sourceContent ? authoredExampleKeys(book.sheets.map(entry => entry.sheet)) : null;
+  if (reserved?.problems.length) return stop(reserved.problems);
+  const bookKeys = reserved?.keys;
   for (const s of book.sheets) {
     const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
     for (const side of ["front", "back"] as const) {
       if (sheet[side].proofOnly && !s.pins?.[side]) return stop([`Sheet "${sheet.id}", ${side}: the proof-only side needs its exact pins.`]);
     }
     const own = exposure?.forSheet(s.sheet.id, s.attempt) ?? null;
-    const planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
+    let planned: BookItem[];
+    try {
+      planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined, bookKeys, banIdentities);
+    } catch (error) {
+      if (!banIdentities) throw error;
+      return stop([`Sheet "${sheet.id}": ${error instanceof Error ? error.message : String(error)}.`]);
+    }
     const items: BookItem[] = [];
     for (const side of ["front", "back"] as const) {
       const pins = s.pins?.[side];
@@ -189,10 +202,18 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
         items.push(...exact.items);
       }
     }
+    if (bookKeys) {
+      const problems = contentProblems(sheet, items, bookKeys);
+      if (problems.length) return stop(problems);
+      for (const { face, shape, question } of items) for (const key of printedExerciseKeys(face, shape, question)) bookKeys.add(key);
+    } else if (banIdentities) {
+      const trivial = items.find(item => identityExerciseProblem(item.face, false));
+      if (trivial) return stop([`Sheet "${sheet.id}", ${trivial.side}, question ${trivial.number} ${identityExerciseProblem(trivial.face, false)}.`]);
+    }
     if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
-  const layout = planPages(sheets, shapes);
+  const layout = planPages(bookKeys ? uniqueWorkedExamples(sheets, bookKeys) : sheets, shapes);
   if (!layout.ok) return layout;
   const items = sheets.flatMap((s) => s.items);
   const inputHash = bookInputHash(snapshot.hash, request.value);
