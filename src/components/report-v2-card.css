@@ -382,8 +382,8 @@ button.report-v2-action:disabled { cursor: wait; }
   .report-v2-placement-halves > div { min-width: 0; padding: 26px 30px 28px; }
   .report-v2-goal { border-inline-start: 1px solid #0c0c0e29; }
   .report-v2-placement .report-v2-value { font-size: 72px; }
-  .report-v2-goal .report-v2-value, .report-v2-connector { color: #08965f; }
   .report-v2-connector {
+    color: #08965f;
     position: absolute;
     z-index: 1;
     display: grid;
