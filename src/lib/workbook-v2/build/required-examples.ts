@@ -37,8 +37,9 @@ function completedCalculation(start: string, steps: readonly Step[]): string | u
     if (normalized(left) !== normalized(combined.at(-1) ?? "")) return undefined;
     combined.push(...right);
   }
-  return combined.join(" = ").replace(/\((\d+) - 0\) \+ \((\d+\/\d+) - (\d+\/\d+)\)/g,
-    (_, whole, left, right) => `${whole === "0" ? "" : whole + " "}${left} − ${right}`);
+  return combined.join(" = ").replace(/\((\d+) - (\d+)\) \+ \((\d+\/\d+) - (\d+\/\d+)\)/g,
+    (_, leftWhole, rightWhole, left, right) =>
+      `${leftWhole === "0" ? "" : leftWhole + " "}${left} − ${rightWhole === "0" ? "" : rightWhole + " "}${right}`);
 }
 
 function matchingForms(face: Face, shape: string, want: SolutionRequirement): string[] {
@@ -179,7 +180,7 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
     const method = carries && illustrated.some(form => form.id === "add-mixed-numbers")
       ? "Add the whole numbers and the fractions. Carry one whole."
       : forms.map(formMethod).find(Boolean) ?? arithmeticMethod(face, row.shape.id, steps);
-    const candidate = face.kind === "bracket" ? bracketSolution(face)
+    let candidate = face.kind === "bracket" ? bracketSolution(face)
       : face.kind === "story" ? workedStory(face, row.shape.id, item.question, steps)
       : equation && method ? { equation, explanation: method } : undefined;
     if (!candidate || solutionProblem(candidate, row.shape.id) ||
@@ -189,7 +190,16 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
     if (box && !candidate.storyPrompt && !candidate.bracketDivision) {
       const methodWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT
         ? Math.max(72, roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) + 8) : 0;
-      if (!authoredEquationFits(candidate.equation, { ...box, w: box.w - methodWidth })) continue;
+      const room = { ...box, w: box.w - methodWidth };
+      if (!authoredEquationFits(candidate.equation, room)) {
+        const terms = candidate.equation.split(" = ");
+        if (terms.length < 4) continue;
+        const middle = illustrated.some(form => form.id === "fraction-borrow")
+          ? terms.slice(1, -1).find(term => /\b\d+\/\d+ − /.test(term)) : terms[1];
+        const short = [terms[0], middle, terms.at(-1)].join(" = ");
+        if (!middle || !authoredEquationFits(short, room)) continue;
+        candidate = { ...candidate, equation: short };
+      }
     }
     if (carries && forms.includes("add-mixed-numbers") && !forms.includes("fraction-carry")) {
       // Introduce the two new operands without also revisiting the earlier carrying method when possible.
