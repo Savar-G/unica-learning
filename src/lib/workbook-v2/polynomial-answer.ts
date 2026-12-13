@@ -139,13 +139,13 @@ interface FactoredProduct {
  * polynomial of the same value is unfinished when the key asks for factors. */
 function factoredProduct(text: string): FactoredProduct | null {
   if (text.length > 256 || /\d\s+\d/.test(text)) return null;
-  const compact = normalizeMonomialPowers(text.trim()).replace(/[−–]/g, "-").replace(/\s+/g, "");
+  const compact = normalizeMonomialPowers(text.trim()).replace(/[−–]/g, "-").replaceAll("⁄", "/").replace(/\s+/g, "");
   const sign = /^[+-]/.exec(compact)?.[0] ?? "";
   let coefficient = BigInt(sign === "-" ? -1 : 1);
   let complete = true, reduce = false, previousWasGroup = false, leading = sign;
   const monomialPowers = new Map<string, number>();
   const factors: string[] = [], normalized: string[] = [];
-  const bareMonomial = /([1-9]\d*)?((?:[a-z](?:\^[1-9]\d?)?)*)/y;
+  const bareMonomial = /(?:([1-9]\d*)(?:\/([1-9]\d*))?)?((?:[a-z](?:\^[1-9]\d?)?)*)/y;
   let position = sign.length;
   while (position < compact.length) {
     const first = position === sign.length;
@@ -159,10 +159,14 @@ function factoredProduct(text: string): FactoredProduct | null {
       if (!first && !previousWasGroup && !explicitProduct) return null;
       bareMonomial.lastIndex = position;
       const bare = bareMonomial.exec(compact);
-      if (!bare || (!bare[1] && !bare[2])) return null;
-      const monomial = bare[2] ? readPolynomial(bare[2]) : null;
+      if (!bare || !bare[0]) return null;
+      const [, numerator = "1", denominator = "1", letters] = bare;
+      const top = BigInt(numerator), bottom = BigInt(denominator);
+      if (top % bottom !== BigInt(0)) return null;
+      const monomial = letters ? readPolynomial(letters) : null;
       if (monomial && !monomial.collected) return null;
-      coefficient *= BigInt(bare[1] ?? 1);
+      coefficient *= top / bottom;
+      reduce ||= bare[2] !== undefined;
       for (const key of monomial?.terms.keys() ?? []) addMonomialPowers(monomialPowers, key, 1);
       if (first) leading += bare[0];
       else factors.push(factorSign + bare[0]);
