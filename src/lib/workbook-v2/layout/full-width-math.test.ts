@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { matchAnswer } from "../answer-kinds";
-import { planBook } from "../build/build-book";
+import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
 import { EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, PRINT_RULES, WORKING_MATH } from "../contract";
 import inventedStories from "../fixtures/snapshot-invented-topic.json";
+import { ROWS_BOTTOM } from "./beside-frame";
 import { WORKSHEET_EQUALS_RIGHT_BEARING, WORKSHEET_MATH_GAP, worksheetMathInkRect } from "./worksheet-math-ink";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
@@ -35,7 +36,9 @@ const snapshot = {
 
 function withSolution() {
   const [sheet] = snapshot.sheets;
-  const front = { ...sheet.front, template: EXAMPLE_WORKING_MATH,
+  const [row] = sheet.front.rows;
+  const expressions = [...row.limits.expressions.slice(0, -1), "(7/10 + 5/12) × (11/15 + 17/24)"].sort();
+  const front = { ...sheet.front, template: EXAMPLE_WORKING_MATH, rows: [{ ...row, limits: { expressions } }],
     authoredExample: { equation: "(1/2 + 1/6) × 3/4 = 1/2", explanation: "Add in the parentheses. Then multiply." } };
   const back = { ...sheet.back, template: WORKING_MATH };
   return { ...snapshot, sheets: [{ ...sheet, front, back }] };
@@ -79,6 +82,12 @@ describe("full-width expression worksheets", () => {
       const panel = page.regions.find(region => region.role === "example");
       if (page.side === "front") expect(panel?.ink.some(ink => ink.kind === "text" && ink.text === "Solution")).toBe(true);
       const answers = page.regions.filter(region => region.role === "answer");
+      if (page.side === "front") {
+        const long = page.regions.find(region => region.role === "question" && region.ink.some(ink => ink.kind === "text" && ink.text.includes("17/24")));
+        const start = long?.ink[0], equals = long?.ink.at(-1);
+        if (!start || !equals) throw new Error("Missing the folded equation");
+        expect(equals.rect.y).toBeGreaterThan(start.rect.y);
+      }
       expect(answers).toHaveLength(page.side === "front" ? 6 : 5);
       expect(new Set(answers.map(answer => answer.rect.x)).size).toBe(1);
       for (const work of page.regions.filter(region => region.role === "work")) {
@@ -104,6 +113,35 @@ describe("full-width expression worksheets", () => {
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
+  }, 60_000);
+
+  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI)))("fits balanced written work above the footer", async () => {
+    const [sheet] = snapshot.sheets;
+    const [opener] = withSolution().sheets;
+    const input = { ...snapshot, sheets: [{
+      ...sheet,
+      front: { ...opener.front, rowFit: "balanced" },
+      back: { ...sheet.front, template: WORKING_MATH, rowFit: "balanced",
+        rows: sheet.front.rows.map(row => ({ ...row, id: row.id + "-back" })) },
+    }] };
+    const book = await buildBook({ snapshot: input, book: {
+      bookId: "balanced-work", childId: "test-child",
+      sheets: [{ sheetId: sheet.id, attempt: 1, qr: { front: "front", back: "back" } }],
+    } }, await openRenderer(testAssets()), PART_OF_BOOK);
+    if (book.status !== "built") throw new Error(book.problems.join("\n"));
+    expect(book.pages).toHaveLength(2);
+    for (const { model } of book.pages) {
+      const work = model.regions.filter(region => region.role === "work");
+      const reach = model.regions.filter(region => region.role === "reach");
+      expect(work).toHaveLength(6);
+      expect(reach).toHaveLength(6);
+      const lastWritingRegion = Math.max(...[...work, ...reach].map(region => region.rect.y + region.rect.h));
+      expect(lastWritingRegion).toBeCloseTo(ROWS_BOTTOM);
+      for (const region of work) expect(region.rect.h).toBeCloseTo(2 * PRINT_RULES.workLine);
+      for (const region of model.regions.filter(region => region.role === "qr" || region.role === "footer")) {
+        expect(lastWritingRegion).toBeLessThan(region.rect.y);
+      }
+    }
   }, 60_000);
 
   it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI))).each([

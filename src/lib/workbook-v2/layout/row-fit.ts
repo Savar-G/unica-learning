@@ -1,4 +1,4 @@
-import { isBookMathLine, isMixedBookDivision, MIXED_REWRITE_TEMPLATE } from "../contract";
+import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_REWRITE_TEMPLATE } from "../contract";
 import { isBookFractionTemplate } from "./guided-fraction";
 import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
@@ -178,12 +178,13 @@ function rowPlan(
   const answers = lastRow.groups.flat().filter(region => region.role === "answer");
   const compactRewrites = page.template === MIXED_REWRITE_TEMPLATE || isStackedRewriteFront(page.template, page.side)
     || (page.template === "book-guided-fractions" && answers.every(region => region.rect.h === 34));
-  const compactRows = isBookFractionTemplate(page.template) || isBookMathLine(page.template) ||
+  const workingMath = isWorkingMath(page.template);
+  const compactRows = isBookFractionTemplate(page.template) || (isBookMathLine(page.template) && !workingMath) ||
     isRationalStoryTemplate(page.template) || page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE ||
     page.template === "fraction-rewrite-singles-2x6";
   const finalOutline = isMixedBookDivision(page.template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
     : compactRows ? 699.14 : undefined;
-  let last = ROW_FIT.bottom;
+  let last = workingMath ? ROWS_BOTTOM : ROW_FIT.bottom;
   if (finalOutline !== undefined) {
     const current = Math.max(...answers.map(region => bottom(region.rect)));
     if (!Number.isFinite(current)) return { problem: "the final row needs a writing box" };
@@ -194,20 +195,42 @@ function rowPlan(
   return "problem" in target ? target : { rows, tops: target.tops, exampleRowTop };
 }
 
+/** Keep two writing lines and shorten the empty question envelope that contains a folded prompt. */
+function reserveWorkingLines(page: PageModel): PageModel {
+  if (!isWorkingMath(page.template)) return page;
+  const work = new Map<string | null, Rect>();
+  const reaches = new Map<string | null, Rect>();
+  for (const { role, item, rect } of page.regions) {
+    if (role === "work") work.set(item, { ...rect, h: Math.min(rect.h, 2 * PRINT_RULES.workLine) });
+    if (role === "reach") reaches.set(item, rect);
+  }
+  const regions = page.regions.map((region) => {
+    const writing = work.get(region.item);
+    if (!writing) return region;
+    if (region.role === "work") return { ...region, rect: writing };
+    const reach = reaches.get(region.item);
+    if (region.role !== "question" || !reach) return region;
+    const end = Math.max(bottom(writing), bottom(reach), ...region.ink.map(({ rect }) => bottom(rect)));
+    return { ...region, rect: { ...region.rect, h: Math.min(region.rect.h, end - region.rect.y) } };
+  });
+  return { ...page, regions };
+}
+
 /** Fit only the authored sides that opt in. The same measured placements feed checks and marking. */
 export async function fitDrawnRows(renderer: Renderer, pages: readonly PageModel[]): Promise<readonly PageModel[]> {
-  const fitted = pages.filter((page) => page.rowFit);
-  if (!fitted.length) return pages;
+  const originals = pages.filter((page) => page.rowFit);
+  if (!originals.length) return pages;
+  const fitted = originals.map(reserveWorkingLines);
   const report = await renderer.report(fitted);
   const placed = placeTexts(fitted, report.texts);
   if (placed.problems.length) throw new RenderError(placed.problems.join("\n"));
   const printed = paintedRegions(placed);
-  const replacement = new Map(fitted.map((page) => {
+  const replacement = new Map(fitted.map((page, index) => {
     const plan = rowPlan(page, printed);
     if ("problem" in plan) throw new RenderError(`Page ${page.page}: ${plan.problem}.`);
     const moved = plan.rows.flatMap((row, i) => moveRow(row.groups, plan.tops[i] - row.bounds.top).flat());
     const byId = new Map(moved.map((region) => [region.id, region]));
-    return [page, {
+    return [originals[index], {
       ...page,
       ...(plan.exampleRowTop === undefined ? {} : { measuredExampleRowTop: plan.exampleRowTop }),
       regions: page.regions.map((region) => byId.get(region.id) ?? region),

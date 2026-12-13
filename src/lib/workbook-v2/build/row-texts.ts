@@ -1,10 +1,11 @@
 // Every text that a question of a row can print, at every place of its template, for the fit check of the bank. The widest
 // question of a row has the most digits. It need not have the widest ones: "20" is wider than "10", and a row can print both.
 import type { SnapshotRow } from "../bank/snapshot";
-import type { Answer, Face, Ink, Side } from "../contract";
+import { WORKING_MIXED, type Answer, type Face, type Ink, type Side } from "../contract";
 import { fractionRowPlaces, type AssignedFractionSlots } from "../layout/authored-fraction-slots";
 import { itemRegions } from "../layout/build-pages";
 import { isGuidedFractionTemplate } from "../layout/guided-fraction";
+import { matchesWorkingPlace } from "../layout/template-fit";
 import { needsOf, placeProblem, questionText, type ItemPlace, type PageTemplate } from "../layout/templates";
 import type { FlowInk, MathInk, TextInk } from "../checks/texts";
 import { fillNotation } from "../notation";
@@ -88,11 +89,13 @@ function groupsOf(cases: Iterable<Asked>, exact: boolean, template: PageTemplate
 }
 
 export function rowTexts(row: SnapshotRow, template: PageTemplate, assigned?: AssignedFractionSlots | { side: Side; first: number }): RowTexts {
-  const placesFor = (face: Face): RowPlace[] => assigned && "start" in assigned
+  const all = SIDES.flatMap(side => template.sides[side].places.map((place, i): RowPlace => ({ side, place, number: i + 1 })));
+  const placesFor = (face: Face): RowPlace[] => template.id === WORKING_MIXED ? all.filter(({ place }) => matchesWorkingPlace(place, face))
+    : assigned && "start" in assigned
     ? fractionRowPlaces(template, face, assigned).map(place => ({ ...place, side: assigned.side }))
     : assigned ? template.sides[assigned.side].places.slice(assigned.first, assigned.first + row.items)
     .map((place, i): RowPlace => ({ side: assigned.side, place, number: assigned.first + i + 1 }))
-    : SIDES.flatMap(side => template.sides[side].places.map((place, i): RowPlace => ({ side, place, number: i + 1 })));
+    : all;
   const problems: string[] = [];
   const texts: RowText[] = [];
   const { shape, limits } = row;

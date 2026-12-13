@@ -1,3 +1,4 @@
+import { isWorkingMath, WORKING_MIXED } from "../contract";
 // The second computation of every answer starts from what a child reads: the drawn rows of the question, taken from the
 // rectangles of the page model. A shape that picks, shows or answers a question wrong thus disagrees with itself.
 import { answerLine, WORKED_LINEAR_EQUATIONS, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
@@ -88,6 +89,9 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
   const rows = printedRows(ink, blanks, rowSeparator(face));
   if (template === WORKED_LINEAR_EQUATIONS && rows.length === 2 && rows[1] === `x=${BLANK}`) {
     return [`${rows[0]}, ${rows[1]}`];
+  }
+  if (template && (isWorkingMath(template) || template === WORKING_MIXED) && rows.length === 2 && rows[1] === "=□") {
+    return [printedRows(ink, blanks, " ")[0] + rows[1]];
   }
   return rows;
 }
