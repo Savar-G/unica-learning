@@ -8,7 +8,7 @@ import { TEMPLATES } from "../layout/templates";
 import { requiredSolutions, solutionCoverageProblems } from "./solution-coverage";
 import type { PlannedSheet } from "../layout/build-pages";
 import { PRINTED_ROLES } from "../type-roles";
-import { solutionProblem } from "./solution-rules";
+import { solutionProblem, solutionTransitionProblem } from "./solution-rules";
 import { expressionFace } from "../shapes/fraction";
 import { contentProblems, exerciseDenominator, exerciseProblem, identityExerciseProblem, linkedRewriteProblems, printedExerciseKey, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "./content-rules";
 import { commonDenominatorLimit } from "./common-denominator";
@@ -421,12 +421,74 @@ describe("workbook content rules", () => {
       equation: "84 ÷ 9 = 9 R3", explanation: "Divide. Multiply back to check the remainder.",
     })])).toEqual([expect.stringContaining("needs a division bracket and worked steps")]);
     const good = bracketSolution(bracket);
-    expect(good.explanation).toBe("9 goes into 84 nine times. 84 − 81 leaves 3. The remainder is 3.");
+    expect(good.explanation).toBe("9 goes into 84 nine times. 9 × 9 = 81. 84 − 81 leaves 3. The remainder is 3.");
     expect(solutionCoverageProblems(requirements, [page(good)])).toEqual([]);
+    const noProduct = { ...good, bracketDivision: { ...good.bracketDivision!,
+      lines: ["9 goes into 84 nine times. 84 − 81 leaves 3.", "The remainder is 3."],
+    } };
+    expect(solutionCoverageProblems(requirements, [page(noProduct)])).toEqual([expect.stringContaining("needs the multiplication fact")]);
     const noSubtraction = { ...good, bracketDivision: { ...good.bracketDivision!,
       lines: ["9 goes into 84 nine times and leaves 3.", "The remainder is 3."],
     } };
     expect(solutionCoverageProblems(requirements, [page(noSubtraction)])).toEqual([expect.stringContaining("with a subtraction")]);
+  });
+
+  it("requires separate first worked forms for carrying with a remaining fraction and for two rewrite boxes", () => {
+    const source = sheet("5-2", 25);
+    const question = (number: number, text: string, shape = "frac.add") => ({
+      ...item(text, number, shape), face: expressionFace(text),
+    });
+    const sheets: PlannedSheet[] = [
+      [question(1, "9/13 + 4/13"), question(2, "6/7 + 5/7")],
+      [question(1, "1 6/11 + 6/11")],
+      [question(1, "1 4/5 + 2 3/5")],
+      [question(1, "1/6 + 1/3", "frac.add-both-guided")],
+    ].map((items, index) => {
+      const id = "form-" + index;
+      return { sheet: { ...source, id }, attempt: 1, levelName: "5", qr: { front: "front", back: "back" },
+        items: items.map(asked => ({ ...asked, sheetId: id, side: "front" })) };
+    });
+    const requirements = requiredSolutions(sheets);
+    const first = [...requirements.values()];
+    expect(first.map(required => required.forms.at(-1)?.id)).toEqual([
+      "fraction-carry-with-fraction", "one-mixed-carry-with-fraction", "two-mixed-carry-with-fraction", "add-with-two-rewrite-boxes",
+    ]);
+    const panel = { x: 40, y: 88, w: 530, h: 67 };
+    const pages = first.map((required, index): PageModel => ({
+      id: required.sheetId, sheetId: required.sheetId, side: "front", attempt: 1, page: [27, 31, 35, 71][index],
+      levelName: "5", topicCode: "5-2", topicTitle: "Add", instruction: "Calculate.", template: "", qr: "",
+      size: PAPER, captures: [],
+      workedSolutionForms: required.forms.map(form => form.id),
+      regions: [{ id: "example", role: "example", item: null, part: null, rect: panel, ink: exampleInk(panel, null) }],
+    }));
+    expect(solutionCoverageProblems(requirements, pages)).toEqual([]);
+    const audited = pages.map((page, index) => ({
+      ...page,
+      regions: index === 1 || index === 3 ? [] : page.regions,
+      workedSolutionForms: page.workedSolutionForms?.filter(form => !form.endsWith("-carry-with-fraction")),
+    }));
+    expect(solutionCoverageProblems(requirements, audited)).toEqual([27, 31, 35, 71].map(page => expect.stringContaining("Page " + page)));
+  });
+
+  it.each([
+    ["fraction-carry-with-fraction", "6/7 + 5/7 = 1 4/7", "6/7 + 5/7 = 11/7 = 1 4/7"],
+    ["one-mixed-carry-with-fraction", "3 5/9 + 7/9 = 4 1/3", "3 5/9 + 7/9 = 3 + 12/9 = 4 1/3"],
+    ["two-mixed-carry-with-fraction", "5 7/19 + 8 14/19 = 14 2/19", "5 7/19 + 8 14/19 = 13 + 21/19 = 14 2/19"],
+    ["add-with-two-rewrite-boxes", "1/2 + 7/12 = 1 1/12", "1/2 + 7/12 = 6/12 + 7/12 = 13/12 = 1 1/12"],
+    ["rewrite-both-then-add", "3/8 + 5/12 = 19/24", "3/8 + 5/12 = 9/24 + 10/24 = 19/24"],
+    ["borrow-two-mixed-after-rewrite", "3 1/12 - 1 1/4 = 1 5/6", "3 1/12 - 1 1/4 = 2 13/12 - 1 3/12 = 1 5/6"],
+    ["borrow-whole-minus-mixed", "2 − 1 3/5 = 2/5", "2 − 1 3/5 = 1 5/5 − 1 3/5 = 2/5"],
+    ["borrow-whole-minus-fraction", "1 − 4/7 = 3/7", "1 − 4/7 = 7/7 − 4/7 = 3/7"],
+    ["product-fraction-mixed", "2/7 × 1 1/6 = 1/3", "2/7 × 1 1/6 = 2/7 × 7/6 = 1/3"],
+    ["product-mixed-mixed", "1 1/6 × 1 1/8 = 1 5/16", "1 1/6 × 1 1/8 = 7/6 × 9/8 = 1 5/16"],
+    ["product-fraction-whole", "3/5 × 4 = 2 2/5", "3/5 × 4 = 3/5 × 4/1 = 12/5 = 2 2/5"],
+    ["product-mixed-whole", "2 1/8 × 3 = 6 3/8", "2 1/8 × 3 = 17/8 × 3/1 = 51/8 = 6 3/8"],
+    ["quotient-whole-fraction", "4 ÷ 2/7 = 14", "4 ÷ 2/7 = 4/1 × 7/2 = 28/2 = 14"],
+    ["quotient-mixed-fraction", "1 1/7 ÷ 2/7 = 4", "1 1/7 ÷ 2/7 = 8/7 × 7/2 = 56/14 = 4"],
+    ["quotient-mixed-whole", "2 1/7 ÷ 3 = 5/7", "2 1/7 ÷ 3 = 15/7 × 1/3 = 15/21 = 5/7"],
+  ])("refuses a correct answer that skips its first %s working", (form, omitted, worked) => {
+    expect(solutionTransitionProblem(omitted, [form])).toMatch(/^must show/);
+    expect(solutionTransitionProblem(worked, [form])).toBeNull();
   });
 
   it("fails the book plan when a legal row cannot provide distinct exercises, while replaying legacy requests", () => {

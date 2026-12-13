@@ -69,6 +69,15 @@ export function solutionCoverageProblems(requirements: ReadonlyMap<string, Solut
       if (!bracket || !/\b\d+\s+[−-]\s+[1-9]\d*\s+leaves \d+\b/i.test(steps) || !/\bthe remainder is \d+\b/i.test(steps)) {
         return [location + " needs a division bracket and worked steps with a subtraction through the remainder."];
       }
+      const quotient = panel.ink.find(ink => ink.kind === "text" && ink.role === PRINTED_ROLES.exampleMaths);
+      if (quotient?.kind === "text" && /^[1-9](?: R\d+)?$/.test(quotient.text)) {
+        const product = /\b([1-9]\d*) × ([1-9]) = ([1-9]\d*)\. (\d+) [−-] ([1-9]\d*) leaves (\d+)\./.exec(steps);
+        if (!product) return [location + " needs the multiplication fact used in the division subtraction."];
+        const [, divisor, times, multiplied, dividend, subtracted, remainder] = product.map(Number);
+        if (times !== Number(quotient.text[0]) || divisor * times !== multiplied || multiplied !== subtracted || dividend - subtracted !== remainder) {
+          return [location + " has a multiplication fact that does not match the division subtraction."];
+        }
+      }
     }
     return requirement.forms.filter(form => !page?.workedSolutionForms?.includes(form.id))
       .map(form => location + " needs a Solution worked in the form for " + form.label + ".");

@@ -31,6 +31,34 @@ export function solutionProblem({ equation, explanation }: AuthoredExample, shap
   return solutionResultProblem(steps.at(-1) ?? "", shape, prompt.includes("+"));
 }
 
+const fractionTerm = "(?:[1-9]\\d* )?(\\d+)/([1-9]\\d*)";
+const renaming = new RegExp("^" + fractionTerm + " [+-] " + fractionTerm + "$");
+const regroupedDifference = new RegExp("^" + fractionTerm + " - ");
+const convertedProduct = /^[1-9]\d*\/[1-9]\d* × [1-9]\d*\/[1-9]\d*$/;
+
+/** The worked equation must show the operation that distinguishes the form. */
+export function solutionTransitionProblem(equation: string, forms: readonly string[]): string | null {
+  const middle = equation.replaceAll("⁄", "/").replaceAll("−", "-").split(/\s*=\s*/).slice(1, -1);
+  for (const form of forms) {
+    if (form.endsWith("-carry-with-fraction") && !middle.some(term => {
+      const sum = /^(?:\d+ \+ )?(\d+)\/([1-9]\d*)$/.exec(term);
+      return sum !== null && Number(sum[1]) > Number(sum[2]);
+    })) return "must show the fraction total before carrying the whole";
+    if ((form.startsWith("borrow-") || form === "fraction-borrow") && !middle.some(term => {
+      const left = regroupedDifference.exec(term);
+      return left !== null && Number(left[1]) >= Number(left[2]);
+    })) return "must show the borrowed whole in the numerator before subtracting";
+    if ((form.startsWith("rewrite-") && (form.endsWith("-add") || form.endsWith("-subtract")) || form === "add-with-two-rewrite-boxes")
+      && !middle.some(term => {
+        const pair = renaming.exec(term);
+        return pair !== null && pair[2] === pair[4];
+      })) return "must show the operands over their common denominator";
+    if ((form.startsWith("quotient-") || form.startsWith("product-") && form !== "product-fraction-fraction")
+      && !middle.some(term => convertedProduct.test(term))) return "must show the converted fractions in the product";
+  }
+  return null;
+}
+
 /** Validate the wording that the page actually presents, including projected compact openers. */
 export function printedSolutionProblems(pages: readonly PageModel[]): string[] {
   return pages.flatMap(page => page.regions.flatMap(region => {

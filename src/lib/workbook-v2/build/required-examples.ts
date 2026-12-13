@@ -4,7 +4,7 @@ import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 import { solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
 import { faceOperandKeys, pageOperands, solutionOverlapProblem } from "../checks/solution-operands";
 import { formMethod, formsForQuestion } from "../checks/solution-forms";
-import { solutionMethodFor, solutionProblem, solutionResultProblem, statesSolutionMethod } from "../checks/solution-rules";
+import { solutionMethodFor, solutionProblem, solutionResultProblem, solutionTransitionProblem, statesSolutionMethod } from "../checks/solution-rules";
 import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, tokenText, wordToken, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side, type Step } from "../contract";
 import type { StoryQuestion } from "../shapes/story";
 import { expressionFace } from "../shapes/fraction";
@@ -50,6 +50,9 @@ function matchingForms(face: Face, shape: string, want: SolutionRequirement): st
     ? [required.id] : []);
 }
 
+const needsIntermediate = (id: string) => /^(?:rewrite-.*-add|rewrite-then-subtract|borrow-|product-|quotient-)/.test(id)
+  || id === "add-with-two-rewrite-boxes" || id.endsWith("-carry-with-fraction");
+
 function placedForms(side: SnapshotSide, entry: PlannedSheet, want: SolutionRequirement): string[] | undefined {
   if (!side.template.sides[want.side].example) return undefined;
   const { authoredExample, rows } = side;
@@ -68,7 +71,7 @@ function placedForms(side: SnapshotSide, entry: PlannedSheet, want: SolutionRequ
       : expressionFace(expression);
     const forms = matchingForms(face, shape, want);
     // An unlike-denominator example must actually show the renamed addends before the answer.
-    if (forms.some(id => id.startsWith("rewrite-then-")) && authoredExample.equation.split(" = ").length < 3) return undefined;
+    if (solutionTransitionProblem(authoredExample.equation, forms)) return undefined;
     return forms;
   }
   const asked = entry.items.filter(item => item.side === want.side);
@@ -177,12 +180,20 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
     const steps = row.shape.steps(item.question);
     const illustrated = formsForQuestion({ face, shape: row.shape.id }, want.hooks);
     const carries = illustrated.some(form => form.id === "fraction-carry");
-    const showSteps = carries || illustrated.some(form => form.id === "fraction-borrow")
-      || forms.some(id => id.startsWith("rewrite-then-") || id === "frac.to-improper" || id === "frac.to-mixed" || id === "frac.div" || id === "frac.mul");
+    const borrows = illustrated.some(form => form.id === "fraction-borrow" || form.id.startsWith("borrow-"));
+    const product = illustrated.find(form => form.id.startsWith("product-"));
+    const quotient = illustrated.find(form => form.id.startsWith("quotient-"));
+    const showSteps = carries || borrows || illustrated.some(({ id }) => needsIntermediate(id))
+      || forms.some(id => id === "frac.to-improper" || id === "frac.to-mixed");
     const equation = printedEquation(face, item.answer, steps, showSteps);
-    const method = illustrated.some(form => form.id === "fraction-borrow")
-      ? "Borrow. Subtract the tops."
+    const method = borrows && forms.includes("borrow-two-mixed-after-rewrite") ? "Match bottoms. Borrow. Subtract."
+      : borrows ? "Borrow. Subtract the tops."
+      : forms.includes("add-with-two-rewrite-boxes") ? "Write both top numbers over the common bottom. Add."
+      : forms.includes("rewrite-both-then-add") ? "Rename both fractions. Add."
       : carries ? "Add. Carry one whole."
+      : quotient && !quotient.id.endsWith("fraction-fraction") ? "Convert. Multiply by the reciprocal."
+      : product?.id.includes("mixed") ? "Convert mixed numbers. Multiply."
+      : product?.id.includes("whole") ? "Multiply the top by the whole."
       : forms.map(formMethod).find(Boolean) ?? arithmeticMethod(face, row.shape.id, steps);
     let candidate = face.kind === "bracket" ? bracketSolution(face)
       : face.kind === "story" ? workedStory(face, row.shape.id, item.question, steps)
@@ -198,14 +209,17 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
       if (!authoredEquationFits(candidate.equation, room)) {
         const terms = candidate.equation.split(" = ");
         if (terms.length < 4) continue;
-        const middle = illustrated.some(form => form.id === "fraction-borrow")
-          ? terms.slice(1, -1).find(term => /\b\d+\/\d+ − /.test(term)) : terms[1];
+        const intermediates = terms.slice(1, -1);
+        const middle = borrows ? intermediates.findLast(term => /\b\d+\/\d+ − /.test(term))
+          : quotient ? intermediates.find(term => term.includes("×")) : terms[1];
         const short = [terms[0], middle, terms.at(-1)].join(" = ");
         if (!middle || !authoredEquationFits(short, room)) continue;
         candidate = { ...candidate, equation: short };
       }
     }
-    if (carries && forms.includes("add-mixed-numbers") && !forms.includes("fraction-carry")) {
+    if (solutionTransitionProblem(candidate.equation, forms)) continue;
+    if (carries && forms.includes("add-mixed-numbers")
+      && !forms.some(id => id === "fraction-carry" || id.endsWith("-carry-with-fraction"))) {
       // Introduce the two new operands without also revisiting the earlier carrying method when possible.
       carryExample ??= { example: candidate, forms, keys };
       continue;

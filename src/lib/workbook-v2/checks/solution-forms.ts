@@ -24,6 +24,7 @@ function mathText(face: Face): string {
 
 const term = "(?:\\d+ \\d+/\\d+|\\d+/\\d+|\\d+)";
 const additive = new RegExp("^(" + term + ")\\s*([+−-])\\s*(" + term + ")$");
+const multiplicative = new RegExp("^(" + term + ")\\s*([×÷])\\s*(" + term + ")$");
 const mixed = /^\d+ \d+\/\d+$/;
 const fraction = /(?:^| )(\d+)\/(\d+)$/;
 
@@ -51,15 +52,57 @@ function fractionForms(question: SolutionQuestion): SolutionForm[] {
   } else {
     forms.push(form(operation + "-fractions", add ? "adding fractions" : "subtracting fractions"));
   }
+  if (!add && fractions.length === 1 && !fraction.test(left)) {
+    const subtractingMixed = mixed.test(right);
+    forms.push(subtractingMixed
+      ? form("borrow-whole-minus-mixed", "borrowing when subtracting a mixed number from a whole number", true)
+      : form("borrow-whole-minus-fraction", "borrowing when subtracting a fraction from a whole number", true));
+  }
   if (fractions.length === 2) {
     const [a, b] = fractions;
     if (a.bottom !== b.bottom) forms.push(form("rewrite-then-" + operation, add ? "rewriting a fraction and then adding" : "rewriting a fraction and then subtracting"));
-    if (add && a.top * b.bottom + b.top * a.bottom >= a.bottom * b.bottom) {
-      forms.push(form("fraction-carry", "carrying a fraction sum into the whole number"));
+    if (add && a.bottom % b.bottom !== 0 && b.bottom % a.bottom !== 0) {
+      forms.push(form("rewrite-both-then-add", "rewriting both fractions before adding", true));
     }
-    if (!add && a.top * b.bottom < b.top * a.bottom) forms.push(form("fraction-borrow", "borrowing a whole in fraction subtraction"));
+    const fractionSum = a.top * b.bottom + b.top * a.bottom;
+    const oneWhole = a.bottom * b.bottom;
+    if (add && fractionSum >= oneWhole) {
+      forms.push(form("fraction-carry", "carrying a fraction sum into the whole number"));
+      if (fractionSum > oneWhole) {
+        const remaining = mixedCount === 0 ? "fraction" : mixedCount === 1 ? "one-mixed" : "two-mixed";
+        const label = mixedCount === 0 ? "carrying a fraction sum and keeping its fraction part"
+          : mixedCount === 1 ? "carrying a mixed-number and fraction sum" : "carrying a sum of two mixed numbers";
+        forms.push(form(remaining + "-carry-with-fraction", label, true));
+      }
+    }
+    if (question.shape === "frac.add-both-guided") {
+      forms.push(form("add-with-two-rewrite-boxes", "writing both numerators before adding"));
+    }
+    if (!add && a.top * b.bottom < b.top * a.bottom) {
+      forms.push(form("fraction-borrow", "borrowing a whole in fraction subtraction"));
+      if (mixedCount === 2) {
+        forms.push(form("borrow-two-mixed", "borrowing when subtracting two mixed numbers", true));
+        if (a.bottom !== b.bottom) forms.push(form("borrow-two-mixed-after-rewrite", "rewriting and borrowing when subtracting two mixed numbers", true));
+      }
+    }
   }
   return forms;
+}
+
+function fractionProductForms(face: Face): SolutionForm[] {
+  const match = multiplicative.exec(mathText(face).split("=", 1)[0].trim());
+  if (!match) return [];
+  const [, left, sign, right] = match;
+  const operandKind = (value: string) => mixed.test(value) ? "mixed" : fraction.test(value) ? "fraction" : "whole";
+  const operands = [operandKind(left), operandKind(right)];
+  if (operands.every(kind => kind === "whole")) return [];
+  const multiply = sign === "×";
+  if (multiply) operands.sort();
+  const [first, second] = operands;
+  const label = (kind: string) => kind === "fraction" ? "a fraction" : "a " + kind + " number";
+  const description = multiply ? "multiplying " + label(first) + " and " + label(second)
+    : "dividing " + label(first) + " by " + label(second);
+  return [form((multiply ? "product" : "quotient") + "-" + first + "-" + second, description)];
 }
 
 /** New registered bank hooks add level-specific forms without removing the shared forms. */
@@ -73,7 +116,7 @@ export const SOLUTION_FORM_HOOKS = Object.keys(additionalForms) as SolutionFormH
 
 export function formsForQuestion(question: SolutionQuestion, hooks: readonly SolutionFormHook[] = []): readonly SolutionForm[] {
   const { face, shape } = question;
-  const computed = fractionForms(question);
+  const computed = [...fractionForms(question), ...fractionProductForms(face)];
   if (face.kind === "bracket") computed.push(form("long-division", "long division"));
   if (shape.startsWith("frac.rewrite") && face.kind === "equation") {
     const count = face.tokens.filter(token => "blank" in token).length || mathText(face).split("=").length - 1;
