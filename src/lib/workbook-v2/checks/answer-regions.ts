@@ -2,7 +2,7 @@ import { MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, 
 import { isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { COMPACT_STORY_WORK, FRACTION_STORY_BOX, isFractionStoryTemplate } from "../layout/story-place";
-import { DIVISION_REVIEW, PRINT_RULES, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
+import { DIVISION_REVIEW, EXAMPLE_WORKING_STORIES, PRINT_RULES, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
 import { tokenRole } from "../type-roles";
 import { FRACTION_BOX, NUMERATOR_BOX } from "../layout/stacked-fraction-geometry";
 import { fractionReach, resultReach } from "../layout/stacked-fraction-line";
@@ -122,7 +122,7 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
     const leftClear = compactLine || part.name === finalBlank ? WORKSHEET_MATH_GAP : pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
     const rightClear = guidedNumerator ? NUMERATOR_RIGHT_REACH : pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? isFractionStoryTemplate(page.template) ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
     const topClear = mixedDivision ? MIXED_DIVISION_REACH.top : item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
-    const compactStory = item.face.kind === "story" && page.template.startsWith("book-");
+    const compactStory = item.face.kind === "story" && (page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES);
     const fractionClear = guidedNumerator ? fractionReach : resultReach;
     checkArea(answer, reach, part, isOpenTemplate(page.template), tell,
       bookGuided ? fractionClear.left : leftClear,
@@ -130,7 +130,7 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
       bookGuided ? fractionClear.top : compactLine ? 3.5 : topClear,
       pairedDivision, bookGuided ? fractionClear.bottom : (compactLine || compactStory ? 3.5 : mixedDivision ? MIXED_DIVISION_REACH.bottom : CLEAR.bottom), guidedNumerator, bookGuided);
     if (question && item.face.kind === "column") checkBelow(answer, question, tell);
-    else if (question) checkInLine(answer, question, item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
+    else if (question) checkInLine(answer, question, !compactLine && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);
     if (item.face.kind === "bracket" && !pairedDivision) {
       const center = (r: Rect) => r.y + r.h / 2;
