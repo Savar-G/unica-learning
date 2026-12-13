@@ -23,7 +23,7 @@ const STEPS: { n: string; title: string; text: ReactNode; vis: ReactNode; label:
   {
     n: "02",
     title: "Their workbook arrives",
-    text: "Made from the report, for your child only, and mailed home. Two a month. The first month is free.",
+    text: "Made from the report, for your child only, and mailed home. Two a month.",
     vis: (
       <div className="how-v how-v-open">
         <img src={`${ASSETS}/wb/leah-02-plan.jpg`} alt="" />
