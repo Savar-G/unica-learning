@@ -65,6 +65,7 @@ export function storyPairTemplate(id = WORKED_STORY_PAIRS): PageTemplate<FieldsP
 
 export function storyPairRowsFit(place: FieldsPlace, face: FieldsFace): boolean {
   const names = face.rows.map(row => row.blank).join(",");
-  return (names === "blank-1,blank-2" || names === "x,y") && !face.prompt.includes("\n") &&
+  const namedCaptions = names === "x,y" && face.rows.every(({ label, blank }) => label.startsWith(`${blank}: `));
+  return (names === "blank-1,blank-2" || namedCaptions) && !face.prompt.includes("\n") &&
     face.rows.every(({ label }, i) => roleTextWidth(label, PRINTED_ROLES.fieldsLabel) <= place.fields[i].label.w);
 }
