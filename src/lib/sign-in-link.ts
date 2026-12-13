@@ -2,7 +2,7 @@
 // the laptop or tablet and opens one child's start screen. The link works once and only for 24 hours.
 // Server only (node:crypto). The database keeps only the token's hash, so a database leak cannot sign anyone in.
 import { createHash, randomBytes } from "node:crypto";
-import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
+import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 
 export const LINK_TTL_MS = 24 * 60 * 60 * 1000;
 /** Links one parent can ask for in an hour. Stops a script from filling a parent's inbox. */
@@ -67,7 +67,7 @@ export function linkEmail({ parentName, childName, url }: { parentName: string; 
   const html = emailDocument({ title: subject, preview: `Open this email on the laptop or tablet that ${childName} will use.`, footer, body: `<tr><td style="padding:0 24px">
 <p style="margin:0 0 20px">Hi ${esc(first)},</p>
 <p>Open this link on the laptop or tablet that ${esc(childName)} will use for the math assessment. It signs you in and opens ${esc(childName)}'s start screen.</p>
-<p><a href="${esc(url)}" style="display:inline-block;background:#2b2622;color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600">Sign in and start</a></p>
+<p>${emailButtonLinkHtml("Sign in and start", url)}</p>
 <p style="font-size:14px;color:#555">The link works once and only for 24 hours. If it does not work, the page lets you send a new link.<br>If you did not ask for this email, you can ignore it.</p>
 </td></tr>` });
   return { subject, text: lines.join("\n\n"), html };

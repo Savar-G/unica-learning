@@ -1,7 +1,7 @@
 import "server-only";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import { emailConfigProblem, sendEmailOnce, type MailTransport, type SendLedger } from "@/lib/email-delivery";
-import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
+import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { scanPageUrl } from "@/lib/scan-tab";
 
 // "Email me the link" on the Scan pages tab (#564, D-246): a parent on a desktop gets the page's address by email, to
@@ -48,7 +48,7 @@ export function scanLinkEmail({ parentName, childName, url }: { parentName: stri
   const html = emailDocument({ title: subject, preview: `Open this email on your phone.`, footer, body: `<tr><td style="padding:0 24px">
 <p style="margin:0 0 20px">Hi ${esc(first)},</p>
 <p>Open this link on your phone to take pictures of ${esc(childName)}&#39;s finished workbook pages.</p>
-<p><a href="${esc(url)}" style="display:inline-block;background:#2b2622;color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600">Open Scan pages</a></p>
+<p>${emailButtonLinkHtml("Open Scan pages", url)}</p>
 <p style="font-size:14px;color:#555">${signIn}<br>${ignore}</p>
 </td></tr>` });
   return { subject, text, html };

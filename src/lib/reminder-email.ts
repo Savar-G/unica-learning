@@ -4,7 +4,7 @@
 // (src/lib/report-email.ts).
 // CASL: every reminder names the sender, gives the mailing address and the website, and has an unsubscribe link.
 import { familyWhen, familyZone } from "@/lib/family-time";
-import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
+import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import type { ReminderKind } from "@/lib/reminders";
 
 interface Common {
@@ -31,7 +31,6 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
 
 // Colours and font of the report email (warm look). Email clients need them inline, as hex.
 const INK_2 = "#44444c";
-const BUTTON = "#2b2622";
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
@@ -121,7 +120,7 @@ ${p(`Hi ${esc(first)},`)}
 ${paragraphs.map((x) => p(esc(x))).join("\n")}
 </td></tr>
 <tr><td style="padding:6px 24px 8px">
-<a href="${esc(e.url)}" style="display:inline-block;background:${BUTTON};color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600">${esc(button)}</a>
+${emailButtonLinkHtml(button, e.url)}
 </td></tr>
 <tr><td style="padding:0 24px 4px">${p(esc(signIn), `margin:8px 0 0;font-size:14px;color:${INK_2}`)}</td></tr>
 ` });

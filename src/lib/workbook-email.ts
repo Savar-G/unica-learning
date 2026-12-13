@@ -1,6 +1,6 @@
 import { familyPlanWords as w } from "@/lib/family-plan-words";
 import { BOOKING_URL, safeBookingUrl, SUPPORT_EMAIL } from "@/lib/contact";
-import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
+import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { PLAN_REMINDER_PARENT } from "@/lib/plan-reminder";
 import { cad } from "@/lib/site";
 import { DISPATCH_PREVIEW, GETTING_STARTED_HABITS, NEXT_WORKBOOK, walkthroughUrl } from "@/lib/getting-started";
@@ -59,7 +59,7 @@ const paragraphHtml = (s: string) => esc(s).replace(/https:\/\/unicalearning\.co
 
 function onboardingParagraph(s: string, video: string, booking = ""): string {
   if (s === `${GETTING_STARTED_VIDEO_LABEL}: ${GETTING_STARTED_VIDEO_URL}`) {
-    return `<a href="${GETTING_STARTED_VIDEO_URL}" style="display:inline-block;padding:14px 20px;border-radius:6px;background:#0c0c0e;color:#ffffff;font-weight:600;text-decoration:none">${GETTING_STARTED_VIDEO_LABEL}</a>`;
+    return emailButtonLinkHtml(GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL);
   }
   if (video && s === `Watch the 3-minute walkthrough: ${video}`) {
     return `<a href="${esc(video)}" style="color:#0c0c0e">Watch the 3-minute walkthrough</a>`;

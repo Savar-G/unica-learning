@@ -1,4 +1,4 @@
-import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
+import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { scanPageUrl } from "@/lib/scan-tab";
 
 const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -24,7 +24,7 @@ export function workbookScanReminderEmail(input: { origin: string; token: string
   const html = emailDocument({ title: subject, preview: paragraph, footer, body: `
 <tr><td style="padding:0 24px 4px"><p style="margin:0 0 14px">Hello,</p>
 <p style="margin:0 0 14px">${escapeHtml(paragraph)}</p></td></tr>
-<tr><td style="padding:6px 24px 8px"><a href="${escapeHtml(scan)}" style="display:inline-block;background:#2b2622;color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600">Scan pages</a></td></tr>
+<tr><td style="padding:6px 24px 8px">${emailButtonLinkHtml("Scan pages", scan)}</td></tr>
 <tr><td style="padding:0 24px 4px"><p style="margin:8px 0 0;font-size:14px;color:#44444c">${escapeHtml(signIn)}</p></td></tr>` });
   return { subject, text, html, headers: { "List-Unsubscribe": `<${oneClick}>`,
     "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } };

@@ -16,10 +16,56 @@ const BUTTON = "#2b2622";
  */
 const ACTION_GAP = 18;
 
+/** The button's height in every mail app: 14px padding above and below a 16px label at line-height 1.2. */
+const BUTTON_HEIGHT = 47;
+const BUTTON_PAD_X = 22;
+/** Outlook for Windows on a high-DPI screen scales VML unless the email says it was laid out at 96 DPI. */
+export const MSO_HEAD = "<!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->";
+
+/** Arial Bold advance widths in 1/1000 em, for sizing Outlook's fixed-width button. Other characters count as wide. */
+const BOLD_WIDTH: Record<string, number> = {};
+for (const [width, chars] of [
+  [238, "'"], [278, " ijl.,’"], [333, "ft:-!"], [389, "r"], [500, "z"], [556, "acekJsvxy0123456789"],
+  [611, "bdghnopquFLTZ?"], [667, "EPSVXY"], [722, "ABCDHKNRU&"], [778, "wGOQ"], [833, "M"], [889, "m"], [944, "W"],
+] as const) for (const c of chars) BOLD_WIDTH[c] = width;
+BOLD_WIDTH.I = 278;
+
+/**
+ * Outlook's button width in whole pixels: the label in 16px Arial Bold, 10% more so Segoe UI Bold never wraps to a second
+ * line, and the side padding.
+ */
+export function emailButtonWidth(label: string): number {
+  const em = [...label].reduce((sum, c) => sum + (BOLD_WIDTH[c] ?? 889), 0);
+  return Math.ceil((em * 16 * 1.1) / 1000) + 2 * BUTTON_PAD_X;
+}
+
+/** Outlook for Windows' button: a VML rounded rectangle, the whole of it a link. */
+function vmlButton(label: string, url: string): string {
+  return `<v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${esc(url)}" style="height:${BUTTON_HEIGHT}px;v-text-anchor:middle;width:${emailButtonWidth(label)}px" arcsize="13%" stroke="f" fillcolor="${BUTTON}"><w:anchorlock/><center style="color:#ffffff;font-family:'Segoe UI',Arial,sans-serif;font-size:16px;font-weight:bold">${esc(label)}</center></v:roundrect>`;
+}
+
+/** Every other mail app's button (Outlook on the web and on Mac included): the padded link. */
+function linkButton(label: string, url: string): string {
+  return `<a href="${esc(url)}" style="display:inline-block;background:${BUTTON};color:#ffffff;text-decoration:none;padding:14px ${BUTTON_PAD_X}px;border-radius:6px;font-weight:600;font-size:16px;line-height:1.2">${esc(label)}</a>`;
+}
+
+/**
+ * The one email button, with no space around it, for a layout that spaces it itself. Outlook for Windows draws email
+ * with Word, which ignores padding and rounded corners on a link, so a plain link button shows there as highlighted
+ * text. Word reads only the [if mso] part and every other mail app only the [if !mso] part.
+ */
+export function emailButtonLinkHtml(label: string, url: string): string {
+  return `<!--[if mso]>${vmlButton(label, url)}<![endif]--><!--[if !mso]><!-->${linkButton(label, url)}<!--<![endif]-->`;
+}
+
 /** The approved format's one button. Spaced like a paragraph, so the gap after it to "Thank you," matches the rest. */
 export function emailButtonHtml(label: string, url: string): string {
-  // line-height:0 keeps the line box to the button's own height, so no strut space sits under it.
-  return `<p style="margin:${ACTION_GAP}px 0;line-height:0"><a href="${esc(url)}" style="display:inline-block;background:${BUTTON};color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600;font-size:16px;line-height:1.2">${esc(label)}</a></p>`;
+  // Outlook for Windows keeps a table cell's padding. Word does not collapse margins, so the paragraph above already
+  // gives its 14px and 4px more makes the 18px the other apps show.
+  const mso = `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:4px 0 ${ACTION_GAP}px">${vmlButton(label, url)}</td></tr></table>`;
+  // Everyone else: line-height:0 keeps the line box to the button's own height, so no strut space sits under it.
+  const other = `<p style="margin:${ACTION_GAP}px 0;line-height:0">${linkButton(label, url)}</p>`;
+  return `<!--[if mso]>${mso}<![endif]--><!--[if !mso]><!-->${other}<!--<![endif]-->`;
 }
 
 /** A sign-in or confirmation code, in place of the button, with the same spacing. */
@@ -89,7 +135,7 @@ ${f.unsubscribe ? p(`<a href="${esc(f.unsubscribe.url)}" style="color:${SECONDAR
 /** Body contains trusted template rows. Escape user values before they enter it. */
 export function emailDocument({ title, preview, body, footer }: { title: string; preview: string; body: string; footer: EmailFooter }): string {
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(title)}</title></head>
+<html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(title)}</title>${MSO_HEAD}</head>
 <body style="margin:0;padding:0;background:#ffffff">
 <div style="background:#ffffff;padding:24px 0">
 <span style="display:none;max-height:0;overflow:hidden;mso-hide:all">${esc(preview)}</span>

@@ -2,7 +2,7 @@
 // and never stores the address (D-348): not on the attempt, not on an answer, and not in the send log, whose rows of
 // this kind keep only the kind, the time, the outcome and Resend's id (SECRET_SEND_KINDS).
 import { SUPPORT_EMAIL } from "@/lib/contact";
-import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
+import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { sendEmail, type EmailMessage, type SendResult } from "@/lib/email-delivery";
 import { EMAIL } from "@/lib/signup";
 import { hasNul } from "./http";
@@ -30,7 +30,7 @@ export function resumeLinkEmail(url: string): { subject: string; text: string; h
   const html = emailDocument({ title: subject, preview: "Pick up the math test at the next question.", footer, body: `<tr><td style="padding:0 24px">
 <p style="margin:0 0 20px">Hi,</p>
 <p>Your child's math test is saved. Open this link to pick up at the next question.</p>
-<p><a href="${esc(url)}" style="display:inline-block;background:#2b2622;color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600">Finish the test</a></p>
+<p>${emailButtonLinkHtml("Finish the test", url)}</p>
 <p style="font-size:14px;color:#555">${esc(lasts)}<br>${esc(device)}<br>${esc(ignore)}</p>
 </td></tr>` });
   return { subject, text: lines.join("\n\n"), html };

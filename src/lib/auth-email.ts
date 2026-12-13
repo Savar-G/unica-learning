@@ -1,4 +1,4 @@
-import { emailDocument } from "@/lib/email-brand";
+import { emailButtonLinkHtml, emailDocument } from "@/lib/email-brand";
 
 export const AUTH_EMAIL_KINDS = ["confirmation", "magic_link", "recovery"] as const;
 export type AuthEmailKind = typeof AUTH_EMAIL_KINDS[number];
@@ -12,7 +12,7 @@ export function authEmail(kind: AuthEmailKind): { subject: string; html: string 
     : kind === "confirmation" ? "Here is your code to confirm your email for Unica Learning:"
       : "Here is your code to sign in to Unica Learning:";
   const action = recovery
-    ? '<p style="margin:0 0 20px"><a href="{{ .RedirectTo }}&amp;token_hash={{ .TokenHash }}&amp;type=recovery" style="display:inline-block;background:#2b2622;color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600">Reset password</a></p>'
+    ? `<p style="margin:0 0 20px">${emailButtonLinkHtml("Reset password", "{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery")}</p>`
     : '<p style="margin:0 0 20px;font-size:28px;letter-spacing:4px;font-weight:600">{{ .Token }}</p>';
   const note = recovery ? "If you did not ask to reset your password, you can ignore this email."
     : kind === "confirmation" ? "Enter it on the signup page. If you did not ask for this code, you can ignore this email."

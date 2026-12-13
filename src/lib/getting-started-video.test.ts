@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import GettingStarted, { metadata } from "@/app/(product)/getting-started/page";
 import { GETTING_STARTED_CAPTIONS_SRC, GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_PATH, GETTING_STARTED_VIDEO_SRC, GETTING_STARTED_VIDEO_URL } from "@/lib/getting-started-video";
+import { emailButtonLinkHtml, MSO_HEAD } from "@/lib/email-brand";
 import { planStartEmail } from "@/lib/workbook-email";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/getting-started" }));
@@ -46,7 +47,7 @@ describe("the approved getting-started video", () => {
         expect(email.text).toContain(`${GETTING_STARTED_VIDEO_LABEL}: ${GETTING_STARTED_VIDEO_URL}`);
         expect(email.html).toContain(`href="${GETTING_STARTED_VIDEO_URL}"`);
         expect(email.html).toContain(`>${GETTING_STARTED_VIDEO_LABEL}</a>`);
-        expect(email.html).toContain("display:inline-block;padding:14px 20px");
+        expect(email.html).toContain(emailButtonLinkHtml(GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL));
         expect(email.text.indexOf(GETTING_STARTED_VIDEO_LABEL)).toBeLessThan(email.text.indexOf("As a parent"));
         expect(email.text).not.toContain("dispatch.invalid");
         expect(email.text.includes("Set up Maya")).toBe(grade >= 3);
@@ -70,7 +71,9 @@ describe("the approved getting-started video", () => {
         messages.push({
           ...email,
           text: email.text.replace(`${GETTING_STARTED_VIDEO_LABEL}: ${GETTING_STARTED_VIDEO_URL}\n\n`, ""),
-          html: email.html.replace(/<p style="margin:0 0 16px"><a href="https:\/\/unicalearning.com\/getting-started"[^>]*>Watch the getting-started video<\/a><\/p>/, ""),
+          // The video button, and the Outlook for Windows head that its VML button needs, are the only changes.
+          html: email.html.replace(`<p style="margin:0 0 16px">${emailButtonLinkHtml(GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL)}</p>`, "")
+            .replace(MSO_HEAD, "").replace(' xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"', ""),
         });
       }
       expect(messages).toHaveLength(216);

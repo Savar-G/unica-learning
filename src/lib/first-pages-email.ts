@@ -6,7 +6,7 @@
 // The email log (kind first_pages, one per test) is the send ledger: at most one email per test, never two.
 // CASL: it offers a plan, so it names the sender, the mailing address and the website, and has an unsubscribe link.
 import { SUPPORT_EMAIL } from "@/lib/contact";
-import { emailEndHtml, emailFooterText, emailHeaderHtml, emailSignatureText } from "@/lib/email-brand";
+import { emailButtonLinkHtml, emailEndHtml, emailFooterText, emailHeaderHtml, emailSignatureText, MSO_HEAD } from "@/lib/email-brand";
 import { sendEmailOnce, type EmailMessage, type MailTransport, type SendLedger } from "@/lib/email-delivery";
 import { familyPlanWords } from "@/lib/family-plan-words";
 import { START_PLAN_TODAY } from "@/lib/first-pages-words";
@@ -46,7 +46,6 @@ const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;",
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
 const INK = "#0c0c0e";
 const SECONDARY = "#44444c";
-const BUTTON = "#2b2622";
 
 /** The PDF's file name: the child's name in plain letters, then "workbook-1-first-pages.pdf". */
 export const firstPagesFilename = (child: string) => {
@@ -78,7 +77,7 @@ export function firstPagesEmail({ parentName, childName, url, unsubscribeUrl }: 
   ].join("\n\n");
   const p = (s: string, color = INK) => `<p style="margin:0 0 16px;color:${color}">${s}</p>`;
   const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title></head>
+<html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title>${MSO_HEAD}</head>
 <body style="margin:0;padding:0;background:#ffffff">
 <div style="background:#ffffff;padding:24px 0">
 <span style="display:none;max-height:0;overflow:hidden;mso-hide:all">The cover, the first lesson and two practice pages, attached.</span>
@@ -88,7 +87,7 @@ ${emailHeaderHtml()}
 <h1 style="margin:0 0 16px;font-size:26px;line-height:1.2;font-weight:400;letter-spacing:-0.02em;color:${INK}">${esc(subject)}</h1>
 ${p(`Hi ${esc(first)},`)}
 ${lines.map((l) => p(esc(l))).join("\n")}
-<p style="margin:8px 0 12px"><a href="${esc(url)}" style="display:inline-block;background:${BUTTON};color:#ffffff;text-decoration:none;padding:15px 24px;border-radius:6px;font-weight:600;font-size:16px;line-height:1.2">${esc(START_PLAN_TODAY)}</a></p>
+<p style="margin:8px 0 12px">${emailButtonLinkHtml(START_PLAN_TODAY, url)}</p>
 ${p(esc(freeMonth), SECONDARY)}
 </td></tr>
 ${emailEndHtml(footer)}
