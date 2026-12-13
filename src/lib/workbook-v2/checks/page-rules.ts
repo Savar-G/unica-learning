@@ -448,7 +448,6 @@ function checkIds(page: PageModel, items: ReadonlyMap<string | null, BookItem>, 
   }
 }
 
-
 /**
  * The box of a worked example. A page of an example sheet (its template id says so) has exactly one, and any other page
  * none. The box is `PRINT_RULES.example.h` high at `top`, across the content width with its border inside it, below the
