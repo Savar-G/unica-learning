@@ -2,7 +2,7 @@
 // with the laptop sign-in link) and the waitlist. The card-saved welcome is the workbook welcome (workbook-email.ts).
 // Pure: the callers send them with `sender: { to: "parent", from: "founders" }`. Each goes once by its own guard: the
 // family is created once, a child joins the waitlist once.
-import { emailDocument, emailFooterText, emailSignatureText, type EmailFooter } from "@/lib/email-brand";
+import { emailButtonHtml, emailDocument, emailFooterText, emailSignatureText, type EmailFooter } from "@/lib/email-brand";
 
 /** The founders' one line on why they built Unica Learning, from the home page's "Our promise". */
 export const FOUNDERS_WHY = "We both grew up on workbooks and tutored other kids, so we built the middle ground: personal, on paper, and affordable.";
@@ -10,7 +10,6 @@ export const FOUNDERS_WHY = "We both grew up on workbooks and tutored other kids
 const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
-const BUTTON = "#2b2622";
 
 type Block =
   | { p: string }
@@ -34,9 +33,7 @@ function build({ subject, preview, parentName, blocks, footer }: {
   };
   const htmlBlock = (b: Block) => {
     if ("p" in b) return `<p style="margin:0 0 14px">${esc(b.p)}</p>`;
-    if ("button" in b) {
-      return `<p style="margin:6px 0 20px"><a href="${esc(b.url)}" style="display:inline-block;background:${BUTTON};color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600">${esc(b.button)}</a></p>`;
-    }
+    if ("button" in b) return emailButtonHtml(b.button, b.url);
     const tag = b.ordered ? "ol" : "ul";
     const items = b.list.map((i) => `<li style="margin:0 0 8px">${i.lead ? `<strong style="font-weight:600">${esc(i.lead)}</strong> ` : ""}${esc(i.text)}</li>`).join("");
     return `<${tag} style="margin:0 0 14px;padding-left:22px">${items}</${tag}>`;
@@ -46,7 +43,7 @@ function build({ subject, preview, parentName, blocks, footer }: {
     title: subject,
     preview,
     footer,
-    body: `<tr><td style="padding:0 24px 4px">\n<p style="margin:0 0 14px">${esc(greeting)}</p>\n${blocks.map(htmlBlock).join("\n")}\n</td></tr>`,
+    body: `<tr><td style="padding:0 24px">\n<p style="margin:0 0 14px">${esc(greeting)}</p>\n${blocks.map(htmlBlock).join("\n")}\n</td></tr>`,
   });
   return { subject, text, html };
 }
