@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { matchAnswer } from "../answer-kinds";
 import { planBook } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
-import { EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, PRINT_RULES, WORKING_MATH } from "../contract";
+import { EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, PRINT_RULES, WORKING_MATH } from "../contract";
 import inventedStories from "../fixtures/snapshot-invented-topic.json";
-import { WORKSHEET_MATH_GAP, worksheetMathInkRect } from "./worksheet-math-ink";
+import { WORKSHEET_EQUALS_RIGHT_BEARING, WORKSHEET_MATH_GAP, worksheetMathInkRect } from "./worksheet-math-ink";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
 
@@ -113,5 +113,65 @@ describe("full-width expression worksheets", () => {
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
+  }, 60_000);
+});
+
+const factoringSide = (id: string, template: string, polynomials: string[]) => ({
+  template,
+  instruction: "Factor completely. Show your working.",
+  rows: [{ id, shape: "poly.factor-quadratic", items: polynomials.length, limits: { polynomials } }],
+});
+const factoringSnapshot = (template: string) => ({
+  format: 1, id: "factoring-sample", level: { id: "practice-level", name: "8" },
+  topics: [{ id: "practice-topic", code: "8-18", title: "Factorization 3", sheets: ["practice-sheet"] }],
+  sheets: [{
+    id: "practice-sheet", firstPage: 341,
+    front: factoringSide("front-factors", template, ["12x^2+2xy-2y^2", "2x^2-3x-2", "3x^2+5x-2"]),
+    back: factoringSide("back-factors", template, ["2x^2-xy-y^2", "6x^2+4xy-2y^2"]),
+  }],
+});
+const factoringPlan = (template: string) => planBook({ snapshot: factoringSnapshot(template), book: {
+  bookId: "factoring-sample-book", childId: "test-child",
+  sheets: [{ sheetId: "practice-sheet", attempt: 1, qr: { front: "front", back: "back" } }],
+} });
+
+describe("wide factoring answers", () => {
+  it("admits a 13-character key and excludes working from every answer reach", () => {
+    const narrow = factoringPlan(FULL_WIDTH_MATH);
+    if (narrow.ok) throw new Error("The original template should refuse the long key");
+    expect(narrow.problems.join("\n")).toContain("needs 13 characters in an answer");
+    const plan = factoringPlan(FULL_WIDTH_WIDE_ANSWER);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    expect(plan.items.some(item => item.answer.parts[0].value === "2(3x-y)(2x+y)")).toBe(true);
+    for (const page of plan.pages) {
+      const answers = page.regions.filter(region => region.role === "answer");
+      expect(answers).toHaveLength(page.side === "front" ? 3 : 2);
+      expect(new Set(answers.map(region => region.rect.x)).size).toBe(1);
+      for (const answer of answers) {
+        const own = page.regions.filter(region => region.item === answer.item);
+        const reach = own.find(region => region.role === "reach")!;
+        const work = own.find(region => region.role === "work")!;
+        expect(work.rect.y).toBeGreaterThanOrEqual(reach.rect.y + reach.rect.h);
+      }
+    }
+  });
+
+  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("prints the visible four-point gap and reads the answers back", async () => {
+    const renderer = await openRenderer(testAssets());
+    const plan = factoringPlan(FULL_WIDTH_WIDE_ANSWER);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    for (const page of plan.pages) {
+      const { texts } = await renderer.report([page]);
+      const equals = texts.filter(text => text.text === "=").sort((a, b) => a.start.y - b.start.y);
+      const answers = page.regions.filter(region => region.role === "answer");
+      expect(equals).toHaveLength(answers.length);
+      for (const [index, answer] of answers.entries()) {
+        const inkEnd = equals[index].end.x - WORKSHEET_EQUALS_RIGHT_BEARING;
+        expect(answer.rect.x - PRINT_RULES.answer.outline / 2 - inkEnd).toBeCloseTo(4, 2);
+      }
+    }
+    const result = await checkBank(factoringSnapshot(FULL_WIDTH_WIDE_ANSWER), renderer, { seeds: 1, requireFullPage: true });
+    expect(result.problems).toEqual([]);
+    expect(result.coverageFindings).toEqual([]);
   }, 60_000);
 });
