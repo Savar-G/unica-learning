@@ -1,7 +1,25 @@
 {
-  "road": [],
-  "needsWork": [],
-  "omittedFromNeedsWork": {},
+  "$comment": [
+    "What the parent sees for the pinned answer set (plan.mjs). Sam misses 3-13 and everything from 4-8, so the start is 4-8.",
+    "road: reportPath groups the topics from the start through the end of Level 4 (4-8 to 4-20, 13 topics) into at most three even steps, floor(i * n / 3): 4, 4 and 5 topics. Each step is named by its first topic's approved title (docs/workbook-v2-levels/level-4/approvals.json).",
+    "needsWork: missed topics at or below the start, with the questions asked of each.",
+    "omittedFromNeedsWork: missed topics above the start are not work yet. reportFindings (aboveStart) lists them under 'Later in Grade 4' in Full results."
+  ],
+  "road": [
+    { "name": "Multiplying on one line", "meta": "Grade 4 · 4 topics" },
+    { "name": "Dividing by 2-digit numbers: rounding up", "meta": "Grade 4 · 4 topics" },
+    { "name": "Improper fractions and mixed numbers", "meta": "Grade 4 · 5 topics" }
+  ],
+  "needsWork": [
+    { "title": "Remainders: ÷2 and ÷3", "grade": "Grade 3", "score": "0 of 5 right" },
+    { "title": "Multiplying on one line", "grade": "Grade 4", "score": "0 of 2 right" }
+  ],
+  "omittedFromNeedsWork": {
+    "4-9": { "title": "Dividing by 2-digit numbers that end in 1", "listedUnder": "later" },
+    "4-10": { "title": "Dividing by 2-digit numbers: fixing a big estimate", "listedUnder": "later" },
+    "4-13": { "title": "Dividing by any 2-digit number", "listedUnder": "later" },
+    "4-20": { "title": "Simplifying review", "listedUnder": "later" }
+  },
   "email": {
     "subject": "Sam's math results are ready",
     "from": "\"Cedric and Savar, co-founders of Unica Learning\" <mailer@example.invalid>",

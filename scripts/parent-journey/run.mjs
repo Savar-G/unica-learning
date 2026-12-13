@@ -65,12 +65,16 @@ function build() {
 
 async function seed(run) {
   const started = Date.now();
-  const bundle = join(run, "seed.mjs");
+  // Inside the checkout, so the bundle's package imports resolve from node_modules (as scripts/assessment-bars.mjs does).
+  const cache = join(root, "node_modules/.cache/parent-journey");
+  mkdirSync(cache, { recursive: true });
+  const bundle = join(mkdtempSync(join(cache, "seed-")), "seed.mjs");
   const { build: esbuild } = await import("esbuild");
   await esbuild({ absWorkingDir: root, entryPoints: ["scripts/parent-journey/seed.ts"], outfile: bundle, bundle: true,
     platform: "node", target: "node22", format: "esm", packages: "external", alias: { "@": join(root, "src") }, logLevel: "warning" });
   execFileSync(process.execPath, ["--conditions=react-server", bundle, run], { cwd: root, stdio: "inherit",
     env: { ...process.env, ...appEnv(), PARENT_JOURNEY_PGHOST: process.env.PARENT_JOURNEY_PGHOST } });
+  rmSync(join(bundle, ".."), { recursive: true, force: true });
   const { questions } = JSON.parse(readFileSync(join(run, "seed.json"), "utf8"));
   timing("seed", Date.now() - started, `${questions.length} questions`);
 }

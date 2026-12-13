@@ -83,7 +83,11 @@ function forward(req, res, url, credential) {
     res.writeHead(incoming.statusCode, safe);
     incoming.pipe(res);
   });
-  upstream.on("error", () => json(res, 502, { message: "local PostgREST unavailable" }));
+  upstream.on("error", error => {
+    console.error("postgrest", req.method, url.pathname, error.message);
+    if (!res.headersSent) json(res, 502, { message: "local PostgREST unavailable" });
+    else res.destroy();
+  });
   req.pipe(upstream);
 }
 
@@ -182,6 +186,10 @@ const server = createServer(async (req, res) => {
     else res.destroy();
   }
 });
+// Keep sockets open longer than the clients' idle pools, so a reused connection is never closed under a request.
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
+server.requestTimeout = 0;
 server.listen(FIXTURE.ports.gateway, "127.0.0.1", () => console.log(`fixture gateway on ${host}`));
 const stop = () => { server.close(); void db.end(); };
 process.on("SIGTERM", stop);

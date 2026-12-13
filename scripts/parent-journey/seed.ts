@@ -14,11 +14,17 @@ import { approveAll, QUICK_FREEZE } from "@/lib/workbook-v2-bank/freeze.fixtures
 import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import { FIXTURE } from "./config.mjs";
+import { reportTopicLabel } from "@/lib/assessment-v2-report/topic-labels";
 import { withSql } from "./sql.mjs";
-import { LEVELS, PARENT, questionsFor } from "./plan.mjs";
+import { kindOf, LEVELS, PARENT, minQuestions, rowsFor } from "./plan.mjs";
 
 type Rec = Record<string, unknown>;
-type SeedQuestion = ReturnType<typeof questionsFor>[number] & { topicCode: string; topicTitle: string };
+import { checkedRow, type TestRow } from "@/lib/workbook-v2/bank/test-rows";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
+
+/** One placement question as the bank's row check gives it: the prompt the server sends and the answer it marks. */
+interface SeedQuestion { id: string; key: string; prompt: string; form: string; answer: string[]; kind: string; topicCode: string; topicTitle: string }
+const promptKey = (prompt: string) => prompt.replace(/\s+/g, "");
 const run = process.argv[2];
 if (!run) throw new Error("usage: seed RUN_DIR");
 
@@ -38,11 +44,17 @@ async function seedBank(): Promise<{ questions: SeedQuestion[]; topics: Rec[] }>
     // The repository's full synthetic level, renamed; topic 8 builds on the last topic of the level below.
     const draft = levelDraft(`journey${level}`, level, { 8: [`${level}-7`, `${Number(level) - 1}-20`] });
     (draft.topics as Rec[]).forEach((topic, index) => {
-      const asked = questionsFor(Number(level), index + 1);
-      topic.test = asked.map(({ id, prompt, form, answer }) => ({ id, prompt, form,
-        entries: [{ by: "Test admin A", answer }, { by: "Test admin B", answer }] }));
-      questions.push(...asked.map((q) => ({ ...q, topicCode: String(topic.code), topicTitle: String(topic.title) })));
-      topics.push({ level, code: topic.code, title: topic.title });
+      const rows = rowsFor(Number(level), index + 1);
+      topic.test = rows;
+      const asked = rows.flatMap((row) => {
+        const checked = checkedRow(row as TestRow, SHAPES);
+        if (!checked.ok) throw new Error(`${row.id}: ${checked.problem}`);
+        return checked.questions.map((q) => ({ id: q.id, key: promptKey(q.prompt), prompt: q.prompt, form: q.form, answer: [...q.boxes],
+          kind: kindOf(index + 1), topicCode: String(topic.code), topicTitle: reportTopicLabel(String(topic.code), String(topic.title)) }));
+      });
+      if (asked.length < minQuestions(index + 1)) throw new Error(`topic ${String(topic.code)} has only ${asked.length} questions`);
+      questions.push(...asked);
+      topics.push({ level, code: topic.code, title: reportTopicLabel(String(topic.code), String(topic.title)) });
     });
     // As the launch gate's live levels: imported, every item approved, frozen with the repository's fake renderer.
     const imported = await importDraft(draft, bank);
@@ -52,6 +64,8 @@ async function seedBank(): Promise<{ questions: SeedQuestion[]; topics: Rec[] }>
     if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
     must(await db.from("bank_levels").update({ status: "live" }).eq("id", levelIdOf(draft)).select("id"), `level ${level} live`);
   }
+  if (new Set(questions.map(({ id }) => id)).size !== questions.length) throw new Error("two questions share an id");
+  if (new Set(questions.map(({ key }) => key)).size !== questions.length) throw new Error("two questions share a prompt");
   return { questions, topics };
 }
 

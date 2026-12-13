@@ -8,44 +8,54 @@ export const LIVE_RANGE = "3-5";
 export const PARENT = Object.freeze({
   email: "journey.parent@example.invalid", name: "Jordan Fixture", child: "Sam", grade: 4, country: "CA", subdivision: "BC",
 });
-export const QUESTIONS_PER_TOPIC = 16;
+/** The freeze asks at least 8 distinct questions of a topic, and 15 of the key topics 7, 13 and 20. */
+export const minQuestions = topic => ([7, 13, 20].includes(topic) ? 15 : 8);
 const KINDS = ["multiply-line", "divide-remainder", "multiply-column", "divide-exact"];
+export const kindOf = topic => KINDS[(topic - 1) % KINDS.length];
+const LAYOUTS = ["line", "bracket"];
+/** 16 disjoint remainder cells: divisor 6 to 9, line or bracket, quotient 2 to 5 or 6 to 9 (20 to 32 questions each). */
+export const REMAINDER_CELLS = [6, 7, 8, 9].flatMap(divisor => LAYOUTS.flatMap(layout =>
+  [{ min: 2, max: 5 }, { min: 6, max: 9 }].map(quotient => ({ divisor, layout, quotient }))));
+/** 18 disjoint exact cells: divisor 2 to 10, line or bracket, quotient 2 to 10 (9 questions each). */
+export const EXACT_CELLS = [2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap(divisor => LAYOUTS.map(layout => ({ divisor, layout })));
 
-/** The 16 questions of topic `topic` (1-based) of level `level`. Every prompt in the bank is different. */
-export function questionsFor(level, topic) {
-  const kind = KINDS[(topic - 1) % KINDS.length];
-  const out = [];
-  for (let k = 1; k <= QUESTIONS_PER_TOPIC; k++) {
-    const id = `pj-${level}-${topic}-${k}`;
-    const base = 400 * (level - 3) + 20 * topic + k;
-    const divisor = 2 + (k % 8);
-    const bracket = k % 2 === 0;
-    if (kind === "multiply-line") {
-      out.push({ id, kind, prompt: `${base} × ${divisor} = □`, form: "number", answer: [String(base * divisor)] });
-    } else if (kind === "multiply-column") {
-      out.push({ id, kind, prompt: `${base}\n× ${divisor}`, form: "number", answer: [String(base * divisor)] });
-    } else if (kind === "divide-remainder") {
-      const remainder = 1 + (k % (divisor - 1));
-      const dividend = base * divisor + remainder;
-      const prompt = bracket ? `□ R □\n${divisor})${dividend}` : `${dividend} ÷ ${divisor} = □ R □`;
-      out.push({ id, kind, prompt, form: "quotient_remainder", answer: [String(base), String(remainder)] });
-    } else {
-      const dividend = base * divisor;
-      const prompt = bracket ? `□\n${divisor})${dividend}` : `${dividend} ÷ ${divisor} = □`;
-      out.push({ id, kind, prompt, form: "number", answer: [String(base)] });
-    }
+/**
+ * The test rows of topic `topic` (1-based) of level `level`: the repository's own multiplication and division shapes,
+ * which freeze with the printed □ blanks of the real bank. Questions are distinct across all frozen levels, as the
+ * freeze requires. The bank's row check expands the rows; the seed records each question and answer.
+ */
+export function rowsFor(level, topic) {
+  const kind = kindOf(topic);
+  const id = `pj-${level}-${topic}`;
+  const a = 110 + 200 * (level - 3) + 10 * topic;
+  if (kind === "multiply-line") {
+    return [{ id, shape: "mul.line", form: "number", limits: { a: { min: a, max: a + 7 }, b: { min: 2, max: 9 },
+      product: { min: 20, max: 89910 }, onesRowCarries: { min: 0, max: 2 }, endsInZeroA: "allowed", endsInZeroB: "never", zeroInsideProduct: "allowed" } }];
   }
-  return out;
+  if (kind === "multiply-column") {
+    return [{ id, shape: "mul.column", form: "number", limits: { digits: { min: 3, max: 3 }, a: { min: a, max: a + 7 }, b: { min: 2, max: 9 },
+      carries: { min: 0, max: 3 }, carryIntoTens: { min: 0, max: 8 }, carryIntoHundreds: { min: 0, max: 8 }, carryIntoThousands: { min: 0, max: 8 },
+      product: { min: 100, max: 9999 }, zeroInProduct: "allowed", wholeTens: "allowed" } }];
+  }
+  // Division numbers are small (dividends to 89, quotients to 10), so each division topic of the bank gets its own cell.
+  const nth = 5 * (level - 3) + Math.floor((topic - (kind === "divide-remainder" ? 2 : 4)) / 4);
+  if (kind === "divide-remainder") {
+    const { divisor, layout, quotient } = REMAINDER_CELLS[nth];
+    return [{ id, shape: "div.remainder", form: "quotient_remainder",
+      limits: { dividend: { min: 10, max: 89 }, divisors: [divisor], quotient, remainder: "some", form: layout } }];
+  }
+  // A key topic (the last of the level) needs 15 questions: two cells.
+  const cells = topic === 20 ? [6 * (level - 3) + 4, 6 * (level - 3) + 5] : [6 * (level - 3) + (nth - 5 * (level - 3))];
+  return cells.map(cell => EXACT_CELLS[cell]).map(({ divisor, layout }) => ({ id: `${id}-${divisor}-${layout}`, shape: "div.fact",
+    form: "number", limits: { divisors: [divisor], quotient: { min: 2, max: 10 }, order: "mixed", form: layout } }));
 }
 
 /**
- * The mixed answer set, by topic code. "right" and "wrong" answer every question of the topic that way. "miss-first"
- * misses the topic's first question and answers the rest right. Topics not listed are answered right.
- * A Grade 4 child who knows Level 3 except one topic, starts Level 4 well and then stops knowing it: placed on Level 4.
+ * The mixed answer set, by topic code: every question of a "wrong" topic is missed, every other one answered right.
+ * A Grade 4 child who knows Level 3 except one topic, knows Level 4 through topic 7 and then stops: placed at 4-8.
  */
 export const ANSWER_PLAN = Object.freeze({
   "3-13": "wrong",
-  "4-6": "miss-first",
   ...Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`4-${i + 8}`, "wrong"])),
   ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`5-${i + 1}`, "wrong"])),
 });
@@ -57,12 +67,12 @@ export function wrongAnswer(question) {
 }
 
 /**
- * How the journey types the answer to `question`, the nth question it meets in its topic (0-based), and the nth
- * exact division of the run. Exact divisions take turns between a blank R (marked as R 0) and an explicit "0".
+ * How the journey types the answer to `question`, of topic `topicCode`, as the nth exact division of the run (0-based).
+ * Exact divisions take turns between a blank R (marked as R 0) and an explicit "0".
  */
-export function plannedAnswer(question, topicCode, nthInTopic, nthExactDivision) {
+export function plannedAnswer(question, topicCode, nthExactDivision) {
   const plan = ANSWER_PLAN[topicCode] ?? "right";
-  const right = plan === "right" || plan === "miss-first" && nthInTopic > 0;
+  const right = plan !== "wrong";
   const boxes = right ? [...question.answer] : wrongAnswer(question);
   if (question.kind === "divide-exact") {
     // The R box shows for an exact division too. Leaving it blank must count as remainder 0.

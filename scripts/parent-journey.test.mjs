@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import test from "node:test";
-import { ANSWER_PLAN, LEVELS, plannedAnswer, questionsFor, QUESTIONS_PER_TOPIC, wrongAnswer } from "./parent-journey/plan.mjs";
+import { ANSWER_PLAN, LEVELS, plannedAnswer, rowsFor, wrongAnswer } from "./parent-journey/plan.mjs";
 import { CRON_FILES, migrationOrder } from "./parent-journey/schema.mjs";
 import { differingPixels } from "./parent-journey/visual.mjs";
 
@@ -20,39 +20,28 @@ test("every migration is applied exactly once, same-day dependencies first", () 
   assert.throws(() => migrationOrder(migrations.filter(name => name !== "20261105_card_update_lock.sql")), /missing/);
 });
 
-test("the bank holds 16 different multiplication and division questions a topic, with arithmetic that checks out", () => {
-  const all = LEVELS.flatMap(level => Array.from({ length: 20 }, (_, i) => questionsFor(Number(level), i + 1)));
-  assert.ok(all.every(topic => topic.length === QUESTIONS_PER_TOPIC));
-  const questions = all.flat();
-  assert.equal(new Set(questions.map(q => q.prompt)).size, questions.length, "prompts are unique across the bank");
-  assert.equal(new Set(questions.map(q => q.id)).size, questions.length);
-  for (const q of questions) {
-    const numbers = q.prompt.match(/\d+/g).map(Number);
-    if (q.kind.startsWith("multiply")) assert.equal(Number(q.answer[0]), numbers[0] * numbers[1], q.prompt);
-    else {
-      const [dividend, divisor] = q.prompt.includes(")") ? [numbers[1], numbers[0]] : numbers;
-      assert.equal(Number(q.answer[0]), Math.floor(dividend / divisor), q.prompt);
-      if (q.kind === "divide-remainder") {
-        assert.equal(Number(q.answer[1]), dividend % divisor, q.prompt);
-        assert.ok(Number(q.answer[1]) > 0);
-        assert.match(q.prompt, /□ R □/);
-      } else assert.equal(dividend % divisor, 0, q.prompt);
-    }
-  }
-  assert.deepEqual(new Set(questions.map(q => q.kind)), new Set(["multiply-line", "multiply-column", "divide-remainder", "divide-exact"]));
+test("every topic is one multiplication or division shape, multiplication in its own number window", () => {
+  const rows = LEVELS.flatMap(level => Array.from({ length: 20 }, (_, i) => rowsFor(Number(level), i + 1))).flat();
+  assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
+  assert.deepEqual(new Set(rows.map(row => row.shape)), new Set(["mul.line", "mul.column", "div.remainder", "div.fact"]));
+  const multiplication = rows.filter(row => row.shape.startsWith("mul."));
+  const windows = multiplication.map(row => JSON.stringify([row.shape, row.limits.a]));
+  assert.equal(new Set(windows).size, multiplication.length, "no two multiplication rows share a shape and number window");
+  const division = rows.filter(row => row.shape.startsWith("div."));
+  const cells = division.map(row => JSON.stringify([row.shape, row.limits.divisors, row.limits.form, row.limits.quotient]));
+  assert.equal(new Set(cells).size, division.length, "no two division rows share a cell");
+  assert.equal(rowsFor(4, 20).length, 2, "the key exact-division topic has two cells");
 });
 
 test("exact divisions alternate a blank R with an explicit 0, and a miss keeps the answer's shape", () => {
-  const [exact] = questionsFor(4, 4);
-  assert.equal(exact.kind, "divide-exact");
-  assert.deepEqual(plannedAnswer(exact, "4-4", 0, 0).boxes, [exact.answer[0], ""]);
-  assert.deepEqual(plannedAnswer(exact, "4-4", 0, 1).boxes, [exact.answer[0], "0"]);
-  const [remainder] = questionsFor(4, 2);
+  const exact = { kind: "divide-exact", answer: ["9"] };
+  assert.deepEqual(plannedAnswer(exact, "4-4", 0).boxes, [exact.answer[0], ""]);
+  assert.deepEqual(plannedAnswer(exact, "4-4", 1).boxes, [exact.answer[0], "0"]);
+  const remainder = { kind: "divide-remainder", answer: ["9", "1"] };
   assert.deepEqual(wrongAnswer(remainder), [String(Number(remainder.answer[0]) + 1), remainder.answer[1]]);
-  assert.equal(plannedAnswer(remainder, "4-9", 0, 0).right, false);
-  assert.equal(ANSWER_PLAN["4-6"], "miss-first");
-  assert.equal(plannedAnswer(remainder, "4-6", 0, 0).right, false);
-  assert.equal(plannedAnswer(remainder, "4-6", 1, 0).right, true);
+  assert.equal(plannedAnswer(remainder, "4-9", 0).right, false);
+  assert.equal(ANSWER_PLAN["3-13"], "wrong");
+  assert.equal(plannedAnswer(remainder, "4-7", 0).right, true);
 });
 
 test("the visual check counts pixels beyond the channel tolerance and refuses a size change", () => {

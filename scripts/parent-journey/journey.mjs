@@ -16,7 +16,8 @@ const DESKTOP = { width: 1440, height: 900, deviceScaleFactor: 1 };
 const PHONE_WIDTH = 390;
 const STEADY_CSS = "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}";
 const PRINTED_BLANKS = /[□☐▢]/;
-const possessive = name => `${name}’s`;
+// The approved report wording writes the possessive with a straight apostrophe ("Start [child]'s Plan").
+const possessive = name => `${name}'s`;
 
 async function chromium() {
   if (process.env.CHROMIUM_PATH) return { executablePath: process.env.CHROMIUM_PATH, args: [] };
@@ -73,8 +74,17 @@ async function waitForMail(run, match, timeout = 20_000) {
   }
 }
 
+/** The parent declines optional cookies once, so the banner never covers a button. */
+async function declineCookies(page) {
+  const banner = await page.waitForSelector("[data-cookie-banner]", { visible: true, timeout: 5_000 }).catch(() => null);
+  if (!banner) return;
+  await clickText(page, "[data-cookie-banner] button", "Reject optional cookies");
+  await page.waitForSelector("[data-cookie-banner]", { hidden: true });
+}
+
 async function signIn(page, run) {
   await page.goto(`${FIXTURE.appOrigin}/sign-in?next=/start/test`, { waitUntil: "networkidle0" });
+  await declineCookies(page);
   await clickText(page, "button", "Email me a sign-in code instead");
   await page.waitForSelector("#s-email");
   await page.type("#s-email", PARENT.email);
@@ -109,16 +119,25 @@ async function startScreen(page, findings) {
   await clickText(page, "button", "Continue");
 }
 
-/** What the screen shows for the current question, read for the checks only. */
-const readQuestion = page => page.evaluate(() => {
-  const screen = document.querySelector(".pv2-question")?.closest("form, section, main, div[data-part]") ?? document.body;
+/**
+ * What the screen shows for the current question, read for the checks only. It waits for the question in hand to
+ * settle on screen (one question, fresh empty boxes), since the last one slides away first.
+ */
+const readQuestion = (page, numbers) => page.waitForFunction(want => {
+  const questions = [...document.querySelectorAll(".pv2-question")];
+  if (questions.length !== 1) return null;
+  const [question] = questions;
+  const label = question.getAttribute("aria-label") ?? "";
+  if (!want.every(n => label.includes(n))) return null;
   const boxes = [...document.querySelectorAll("button[data-pv2-box]")].map(b => b.getAttribute("aria-label"));
-  const math = [...document.querySelectorAll("[aria-label$=' times '], [aria-label*=' times '], [aria-label*=' divided by ']")]
-    .map(el => el.getAttribute("aria-label"));
+  if (!boxes.length || boxes.some(b => !b.endsWith(", empty"))) return null;
+  const screen = question.closest("form, section, main, div[data-part]") ?? document.body;
+  const text = screen.innerText;
+  if (!text.trim()) return null;
   const rem = document.querySelector('.pv2-rem[aria-label="Quotient and remainder"]');
-  return { text: screen.innerText, boxes, math, remainderR: rem?.querySelector(".pv2-rem-r")?.textContent ?? null,
+  return { text, questionText: question.innerText, boxes, math: [label], remainderR: rem?.querySelector(".pv2-rem-r")?.textContent ?? null,
     submitDisabled: document.querySelector("button.pv2-submit")?.disabled ?? null };
-});
+}, { timeout: 10_000 }, numbers).then(handle => handle.jsonValue());
 
 async function typeBoxes(page, values) {
   const boxes = await page.$$("button[data-pv2-box]");
@@ -130,48 +149,52 @@ async function typeBoxes(page, values) {
 }
 
 async function takeTest(page, seed, current, findings) {
-  const byId = new Map(seed.questions.map(q => [q.id, q]));
-  const seenInTopic = new Map();
+  // Every seeded prompt is distinct across the live levels (the freeze requires it), so the prompt names the question.
+  const lookup = served => {
+    const same = seed.questions.filter(q => q.key === String(served.prompt).replace(/\s+/g, ""));
+    return same.length === 1 ? same[0] : null;
+  };
   let exactDivisions = 0;
   let checkedEmptyBoxes = false;
   const ledger = [];
   for (let n = 1; n <= 80; n++) {
     await page.waitForFunction(() => document.querySelector("button.pv2-submit") || document.querySelector("[data-part=parent-details], [data-part=claim-details], .pv2-ask"), { timeout: 15_000 });
-    if (!(await page.$("button.pv2-submit")) || !current.question) break;
+    if (!(await page.$("button.pv2-submit"))) break;
+    await page.waitForFunction(() => window.__pjQuestion, { timeout: 15_000 });
     const questionId = current.question.id;
-    const question = byId.get(questionId.split("/").at(-1));
-    assert.ok(question, `question ${questionId} is one the fixture seeded`);
-    const shown = await readQuestion(page);
+    const question = lookup(current.question);
+    assert.ok(question, `question ${questionId} ${JSON.stringify(current.question.prompt)} is one seeded question`);
+    const shown = await readQuestion(page, question.prompt.match(/\d+/g)).catch(() => {
+      throw Error(`question ${question.key} did not settle on screen`);
+    });
     // Real answer boxes, never a printed square, on every multiplication and division prompt.
-    assert.equal(PRINTED_BLANKS.test(shown.text), false, `no printed square shows on ${question.id}: ${JSON.stringify(shown.text)}`);
-    assert.equal(/\bblank\b/.test(shown.text), false, `no "blank" stand-in shows on ${question.id}`);
+    const label = question.key;
+    assert.equal(PRINTED_BLANKS.test(shown.text), false, `no printed square shows on ${label}: ${JSON.stringify(shown.text)}`);
+    // The word may appear in the R hint under the question, never in the question itself.
+    assert.equal(/\bblank\b/i.test(shown.questionText), false, `no "blank" stand-in shows on ${label}: ${JSON.stringify(shown.questionText)}`);
+    const numbers = question.prompt.match(/\d+/g);
     if (question.kind.startsWith("multiply")) {
-      const [a, b] = question.prompt.replace("= □", "").split(/\n?×/).map(s => s.trim());
-      assert.ok(shown.math.includes(`${a} times ${b}`), `${question.id} reads as ${a} times ${b}`);
-      assert.deepEqual(shown.boxes, ["answer, empty"], `${question.id} has one answer box`);
+      assert.ok(shown.math.includes(`${numbers[0]} times ${numbers[1]}`), `${label} reads as ${numbers[0]} times ${numbers[1]}: ${shown.math}`);
+      assert.deepEqual(shown.boxes, ["answer, empty"], `${label} has one answer box`);
     } else {
-      const [dividend, divisor] = question.prompt.includes(")")
-        ? question.prompt.split("\n")[1].split(")").reverse()
-        : question.prompt.split(" = ")[0].split(" ÷ ");
-      assert.ok(shown.math.includes(`${dividend} divided by ${divisor}`) || shown.text.includes(`${divisor})${dividend}`) || shown.text.includes(dividend),
-        `${question.id} shows ${dividend} ÷ ${divisor}`);
-      assert.equal(shown.remainderR, "R", `${question.id} shows the R box`);
-      assert.deepEqual(shown.boxes, ["quotient, empty", "remainder, empty"], `${question.id} has quotient and remainder boxes`);
+      const [dividend, divisor] = question.prompt.includes(")") ? [numbers[1], numbers[0]] : numbers;
+      assert.ok(shown.math.includes(`${dividend} divided by ${divisor}`) || shown.text.replace(/\s+/g, "").includes(`${divisor})${dividend}`),
+        `${label} shows ${dividend} ÷ ${divisor}: ${shown.math} ${JSON.stringify(shown.text)}`);
+      assert.equal(shown.remainderR, "R", `${label} shows the R box`);
+      assert.deepEqual(shown.boxes, ["quotient, empty", "remainder, empty"], `${label} has quotient and remainder boxes`);
       if (!checkedEmptyBoxes) {
         assert.equal(shown.submitDisabled, true, "Submit stays off while both division boxes are empty");
         checkedEmptyBoxes = true;
       }
     }
-    const nth = seenInTopic.get(question.topicCode) ?? 0;
-    seenInTopic.set(question.topicCode, nth + 1);
-    const planned = plannedAnswer(question, question.topicCode, nth, exactDivisions);
+    const planned = plannedAnswer(question, question.topicCode, exactDivisions);
     if (question.kind === "divide-exact") exactDivisions++;
     await typeBoxes(page, planned.boxes);
     const before = questionId;
     await page.click("button.pv2-submit");
     await page.waitForFunction(id => !document.querySelector("button.pv2-submit") || window.__pjQuestion !== id, { timeout: 15_000 }, before)
-      .catch(() => { throw Error(`no next question after ${question.id}`); });
-    ledger.push({ n, id: question.id, level: question.id.split("-")[1], topicCode: question.topicCode, topicTitle: question.topicTitle,
+      .catch(() => { throw Error(`no next question after ${label}`); });
+    ledger.push({ n, key: question.key, level: question.topicCode.split("-")[0], topicCode: question.topicCode, topicTitle: question.topicTitle,
       kind: question.kind, prompt: question.prompt, typed: planned.boxes, right: planned.right });
   }
   findings.ledger = ledger;
@@ -179,62 +202,88 @@ async function takeTest(page, seed, current, findings) {
 }
 
 /** The parent's steps after the last answer, for a signed-in parent with one saved child. */
-async function finishAsParent(page) {
-  // Country and province, the goal questions, then the child choice: each screen is answered with the saved child's facts.
+async function finishAsParent(page, findings) {
+  // The report email, country and province, the goal question, the child choice: each answered with the saved facts.
+  const steps = [];
+  findings.parentSteps = steps;
   for (let step = 0; step < 12; step++) {
     await page.waitForFunction(() => document.querySelector(".pv2-ask-h, .pv2-parent-h2, article.report-v2-card"), { timeout: 15_000 });
     if (await page.$("article.report-v2-card")) return;
-    const heading = await page.$eval(".pv2-ask-h, .pv2-parent-h2", el => el.innerText.trim());
-    if (/Where do you live/.test(heading)) {
-      await clickText(page, '[aria-label=Country] button', "Canada");
-      await page.select("select", PARENT.subdivision).catch(() => undefined);
-      await clickText(page, "button", "Next");
+    const heading = await page.$$eval(".pv2-ask-h, .pv2-parent-h2", els => els.map(el => el.innerText.replace(/\s+/g, " ").trim()).join(" | "));
+    if (steps.at(-1) !== heading) steps.push(heading);
+    if (/Where should we send/.test(heading)) {
+      assert.equal(await page.$eval('input[type=email]', el => el.value), PARENT.email, "the signed-in parent's email is filled in");
+      await clickText(page, "button[type=submit], button.pv2-btn", "Continue");
+    } else if (/Where do you live/.test(heading)) {
+      await clickText(page, "[aria-label=Country] button", "Canada");
+      await page.select("select.pv2-select", PARENT.subdivision);
+      await clickText(page, "button.pv2-btn", "Next");
     } else if (/Which child is this report for/.test(heading)) {
-      await clickText(page, '[role=radiogroup][aria-label="Choose a child"] label, [role=radiogroup][aria-label="Choose a child"] [role=radio]', PARENT.child);
-      await clickText(page, "button", "Continue");
+      await clickText(page, '[role=radiogroup][aria-label="Choose a child"] label', PARENT.child);
+      await clickText(page, "button.pv2-btn", "Continue");
+    } else if (/placement report is ready/.test(heading)) {
+      await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), clickText(page, "a.pv2-btn", "See the report")]);
     } else if (/Opening the report/.test(heading)) {
-      await page.waitForSelector("article.report-v2-card", { timeout: 20_000 });
-    } else {
-      // A goal question: its first card.
+      // The claim is in flight: it opens the report or asks which child.
+    } else if (await page.$(".pv2-cards button:not([disabled])")) {
+      // The goal question: its first card.
       await page.click(".pv2-cards button");
     }
-    await new Promise(r => setTimeout(r, 300));
+    await page.waitForFunction(seen => {
+      const now = [...document.querySelectorAll(".pv2-ask-h, .pv2-parent-h2")].map(el => el.innerText.replace(/\s+/g, " ").trim()).join(" | ");
+      return document.querySelector("article.report-v2-card") || now !== seen;
+    }, { timeout: 20_000 }, heading).catch(() => { throw Error(`the parent step "${heading}" did not move on`); });
   }
-  throw Error("the parent steps did not reach the report");
+  throw Error(`the parent steps did not reach the report: ${steps.join(" → ")}`);
 }
 
 async function reportChecks(page, ledger, findings) {
-  const reportUrl = page.url();
-  const attemptId = new URL(reportUrl).pathname.split("/").at(-1);
-  // The road: visible, with the approved step grouping.
+  const attemptId = new URL(page.url()).pathname.split("/").at(-1);
+  // Everything is read first, so a failed run's findings show the whole report.
   await page.waitForSelector(".report-v2-road", { visible: true });
-  const road = await page.$$eval(".report-v2-road-step", steps => steps.map(step => ({
-    number: step.querySelector(".report-v2-road-step-number")?.innerText.trim(),
+  findings.road = await page.$$eval(".report-v2-road-step", steps => steps.map(step => ({
+    name: step.querySelector(":scope > strong")?.innerText.trim(),
     meta: step.querySelector(".report-v2-road-step-meta")?.innerText.replace(/\s+/g, " ").trim(),
   })));
-  findings.road = road;
-  assert.deepEqual(road, EXPECTED.road, "the road shows the approved steps");
-
-  // Needs work: exactly the expected topics, each a topic the ledger missed or an explained omission.
-  const work = await page.$$eval("[data-report-section=found]", ([found]) => {
-    const heading = [...found.querySelectorAll("h3, h4, p, div")].find(el => /needs to work on/.test(el.innerText) && el.children.length === 0);
-    const column = heading?.parentElement;
-    return column ? [...column.querySelectorAll("li")].map(li => li.innerText.replace(/\s+/g, " ").trim()) : [];
+  findings.work = await page.$$eval("[data-report-section=found] .report-v2-columns > div", columns => {
+    const column = columns.find(el => /needs to work on/.test(el.querySelector(":scope > h3")?.innerText ?? ""));
+    return [...(column?.querySelectorAll(":scope > ul.report-v2-findings > li") ?? [])].map(li => ({
+      title: li.querySelector("h4")?.firstChild?.textContent?.trim(),
+      grade: li.querySelector("h4 small")?.innerText.trim() ?? null,
+      score: li.querySelector(".report-v2-score")?.innerText.trim(),
+    }));
   });
-  findings.work = work;
-  assert.deepEqual(work, EXPECTED.needsWork, "Needs work lists the expected topics");
-  const missedTopics = [...new Set(ledger.filter(row => !row.right).map(row => row.topicTitle))];
-  for (const title of missedTopics) {
-    const shown = EXPECTED.needsWork.some(line => line.includes(title));
-    const omitted = EXPECTED.omittedFromNeedsWork[title];
-    assert.ok(shown || omitted, `missed topic "${title}" is in Needs work or has a documented omission`);
-  }
-
-  // Full results: every miss in the ledger is accounted for under its topic.
   await page.$eval('details[data-report-open="full-results"]', el => { el.open = true; });
-  const full = await page.$eval('[data-report-section="full"]', el => el.innerText);
-  findings.fullResults = full.slice(0, 4000);
-  for (const title of missedTopics) assert.ok(full.includes(title), `Full results lists missed topic "${title}"`);
+  const full = (await page.$eval('[data-report-section="full"]', el => el.innerText)).replace(/\s+/g, " ");
+  findings.fullResults = full.slice(0, 6000);
+  const topics = new Map();
+  for (const row of ledger) {
+    const topic = topics.get(row.topicTitle) ?? { title: row.topicTitle, code: row.topicCode, right: 0, asked: 0 };
+    topic.asked++;
+    if (row.right) topic.right++;
+    topics.set(row.topicTitle, topic);
+  }
+  const missed = [...topics.values()].filter(topic => topic.right < topic.asked);
+  findings.missedTopics = missed.map(topic => topic.title);
+
+  // The road: visible, with the approved step grouping.
+  assert.deepEqual(findings.road, EXPECTED.road, "the road shows the approved steps");
+  // Needs work: exactly the expected topics. Every missed topic is there or follows a documented omission rule.
+  assert.deepEqual(findings.work, EXPECTED.needsWork, "Needs work lists the expected topics");
+  const later = full.split(/Later in Grade \d+/).slice(1).join(" ");
+  for (const topic of missed) {
+    if (EXPECTED.needsWork.some(row => row.title === topic.title)) continue;
+    const rule = EXPECTED.omittedFromNeedsWork[topic.code];
+    assert.ok(rule, `missed topic ${topic.code} "${topic.title}" is in Needs work or has a documented omission`);
+    assert.equal(rule.title, topic.title);
+    if (rule.listedUnder === "later") assert.ok(later.includes(topic.title), `${topic.code} is listed under "Later in Grade" in Full results`);
+  }
+  // Full results: the exact ledger, topic by topic, and one "Incorrect" per miss.
+  for (const topic of topics.values()) {
+    assert.ok(full.includes(`${topic.title} ${topic.right} of ${topic.asked} right`),
+      `Full results shows ${topic.code} "${topic.title}" ${topic.right} of ${topic.asked} right`);
+  }
+  assert.equal(full.match(/\bIncorrect\b/g)?.length ?? 0, ledger.filter(row => !row.right).length, "one Incorrect per missed question");
   return attemptId;
 }
 
@@ -251,13 +300,13 @@ async function startPlan(page, sql, ids, attemptId, out, visuals) {
   }
   await page.setViewport(DESKTOP);
   await page.click(button);
-  const joined = `${cta} [role=status].report-v2-plan-feedback`;
+  // The confirmation follows the Next step section. The button stays: a second press only focuses the confirmation.
+  const joined = "[role=status].report-v2-plan-feedback";
   await page.waitForSelector(joined, { visible: true });
   assert.ok((await textOf(page, joined)).includes("You’re on the waitlist."));
   await page.reload({ waitUntil: "networkidle0" });
   await page.waitForSelector(joined, { visible: true });
   assert.ok(await page.$(`${joined} svg`), "the checkmark stays after reload");
-  assert.equal(await page.$(button), null, "Start Plan does not show again after reload");
   const joins = await sql.query("select child_id, v2_attempt_id from waitlist_joins where child_id = $1", [ids.childId]);
   assert.deepEqual(joins.rows, [{ child_id: ids.childId, v2_attempt_id: attemptId }], "one matching waitlist join");
   const cards = await sql.query("select count(*)::int as n from card_setups where parent_id = $1", [ids.parentId]);
@@ -265,24 +314,25 @@ async function startPlan(page, sql, ids, attemptId, out, visuals) {
 }
 
 async function resultsEmail(browser, run, attemptId, out, visuals) {
-  const subject = `${possessive(PARENT.child).replace("’", "'")} math results are ready`;
   const sent = await waitForMail(run, m => m.kind === "parent" && /math results are ready/.test(m.subject));
   assert.equal(sent.length, 1, "one results email");
   const [mail] = sent;
   assert.deepEqual(mail.to, [PARENT.email]);
-  assert.equal(mail.subject, EXPECTED.email.subject ?? subject);
+  assert.equal(mail.subject, EXPECTED.email.subject);
   assert.equal(mail.from, EXPECTED.email.from);
-  const actions = [...mail.html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)]
-    .map(([, href, label]) => ({ href, label: label.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() }))
-    .filter(a => !/unsubscribe|mailto:/i.test(a.href));
-  assert.equal(actions.length, 1, `the email has one action: ${JSON.stringify(actions)}`);
-  assert.equal(actions[0].label, EXPECTED.email.action);
-  assert.equal(new URL(actions[0].href).pathname, `/account/report/${attemptId}`);
   const page = await browser.newPage();
   await loopbackOnly(page, new Set());
   await steady(page);
+  await page.setContent(mail.html, { waitUntil: "load" });
+  // The email's links as a mail client shows them; unsubscribe and mailto links are not actions.
+  const actions = (await page.$$eval("a[href]", links => links.map(a => ({ href: a.href, label: a.innerText.replace(/\s+/g, " ").trim() }))))
+    .filter(a => !/unsubscribe|^mailto:/i.test(a.href));
+  assert.equal(actions.length, 1, `the email has one action: ${JSON.stringify(actions)}`);
+  assert.equal(actions[0].label, EXPECTED.email.action);
+  assert.equal(new URL(actions[0].href).pathname, `/account/report/${attemptId}`);
   for (const width of [PHONE_WIDTH, DESKTOP.width]) {
-    await page.setViewport({ ...DESKTOP, width });
+    // A short viewport, so the clip is the email's own height rather than the window's.
+    await page.setViewport({ ...DESKTOP, width, height: 100 });
     await page.setContent(mail.html, { waitUntil: "load" });
     await page.addStyleTag({ content: STEADY_CSS });
     const height = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight));
@@ -314,7 +364,9 @@ export async function journey({ run, out, timing }) {
       if (!/\/api\/assessment-v2\/attempts\b/.test(response.url()) || !response.ok()) return;
       const body = await response.json().catch(() => null);
       const question = body?.question?.question;
-      current.question = body?.status === "in_progress" && question ? question : body?.status ? null : current.question;
+      // Facts and claim replies carry no question; only a finished test clears it.
+      if (body?.status === "in_progress" && question) current.question = question;
+      else if (body?.status === "completed" || body?.status === "expired") current.question = null;
       await page.evaluate(id => { window.__pjQuestion = id; }, current.question?.id ?? null).catch(() => undefined);
     });
     let started = Date.now();
@@ -324,7 +376,9 @@ export async function journey({ run, out, timing }) {
     const ledger = await takeTest(page, seed, current, findings);
     timing("browser-test", Date.now() - started, `${ledger.length} questions`);
     started = Date.now();
-    await finishAsParent(page);
+    await finishAsParent(page, findings);
+    await page.$eval('details[data-report-open="full-results"]', el => { el.open = true; }).catch(() => undefined);
+    await page.screenshot({ path: join(out, "report.jpg"), type: "jpeg", quality: 60, fullPage: true });
     const attemptId = await reportChecks(page, ledger, findings);
     timing("browser-report", Date.now() - started);
     started = Date.now();
