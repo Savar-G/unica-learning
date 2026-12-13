@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
-import { checkedRow, ROW_QUESTIONS, type TestRow } from "./test-rows";
+import { FieldReader } from "./fields";
+import { checkedRow, readTestRows, ROW_QUESTIONS, type ShapeTestRow, type TestRow } from "./test-rows";
 
 const sevens = { tables: [7], second: { min: 0, max: 10 }, result: { min: 0, max: 100 }, order: "mixed" };
 const shaped = (shape: string, limits: unknown, form: TestRow["form"], more: Partial<TestRow> = {}): TestRow => ({ id: "row", shape, limits, form, ...more }) as TestRow;
@@ -18,6 +19,42 @@ describe("the checked questions of a shape row", () => {
     expect(seven).toMatchObject({ form: "number", lowestTerms: false });
     expect(seven?.key).toMatch(/^7×7=/);
     expect(seven?.key).not.toMatch(/\s/);
+  });
+
+  const greatestInteger = {
+    id: "greatest-integer",
+    shape: "inequality.linear",
+    form: "number",
+    response: "greatest-integer",
+    limits: { mode: "shift", start: { min: 0, max: 0 } },
+  } satisfies ShapeTestRow;
+
+  it("keeps a supported numeric response through reading and checking the row", () => {
+    const reader = new FieldReader();
+    const rows = readTestRows(reader, "Test topic", [greatestInteger], SHAPES);
+    expect(reader.problems).toEqual([]);
+    expect(rows).toEqual([greatestInteger]);
+    const row = rows?.[0];
+    if (!row) throw new Error("Expected a parsed numeric row");
+    expect(checkedRow(row, SHAPES)).toMatchObject({ ok: true, questions: [{
+      prompt: "What is the greatest integer that satisfies x-5<-5?",
+      boxes: ["-1"],
+    }] });
+  });
+
+  it("refuses the numeric response in a fraction row at both entry points", () => {
+    const reader = new FieldReader();
+    const row = { ...greatestInteger, form: "fraction" } satisfies ShapeTestRow;
+    expect(readTestRows(reader, "Test topic", [row], SHAPES)).toBeNull();
+    expect(reader.problems).toEqual([
+      'Test topic, test row "greatest-integer": response must name a supported numeric question for this shape and use the number form.',
+    ]);
+    expect(problemOf(row)).toBe("response must name a supported numeric question for this shape and use the number form");
+  });
+
+  it("refuses to ask for a greatest integer when the checked key is a lower bound", () => {
+    const row = { ...greatestInteger, limits: { mode: "negative", start: { min: 2, max: 2 } } };
+    expect(problemOf(row)).toContain('cannot ask for the response "greatest-integer"');
   });
 
   it("gives at most 30 questions of wide limits, the same ones for the same limits", () => {
