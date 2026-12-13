@@ -2,6 +2,7 @@ import { TRIPLE_REWRITE_TEMPLATE } from "../layout/fraction-rewrite-place";
 import { FULL_WIDTH_WIDE_ANSWER, MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
 import { isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
+import { isRationalStoryTemplate, rationalStoryAnswerWidth } from "../layout/rational-story-place";
 import { COMPACT_STORY_WORK, FRACTION_STORY_BOX, isFractionStoryTemplate } from "../layout/story-place";
 import { DIVISION_REVIEW, EXAMPLE_WORKING_STORIES, PRINT_RULES, WORKED_LINEAR_EQUATIONS, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
 import { tokenRole } from "../type-roles";
@@ -88,6 +89,10 @@ export function checkWork(work: Region, { face, answer }: BookItem, question: Re
 /** Each part of the answer has one answer area with one reach, and the areas come in the order of the parts. */
 export function checkParts(page: PageModel, item: BookItem, question: Region | undefined, tell: Tell): ReadonlyMap<string, Area> {
   const { parts } = item.answer;
+  const { template } = page;
+  const rationalStory = isRationalStoryTemplate(template);
+  const wideStory = rationalStory || isFractionStoryTemplate(template);
+  const storyAnswerWidth = rationalStory ? rationalStoryAnswerWidth(template) : FRACTION_STORY_BOX.w;
   const compactLine = isBookMathLine(page.template) || (isMixedBookDivision(page.template) && item.face.kind === "equation");
   const guided = isGuidedFractionTemplate(page.template);
   const bookGuided = isBookFractionTemplate(page.template);
@@ -114,14 +119,14 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
       return found.length === 1 ? found[0] : null;
     });
     if (!answer || !reach) continue;
-    if (isFractionStoryTemplate(page.template) && (!near(answer.rect.w, FRACTION_STORY_BOX.w) || !near(answer.rect.h, FRACTION_STORY_BOX.h))) {
+    if (wideStory && (!near(answer.rect.w, storyAnswerWidth) || !near(answer.rect.h, FRACTION_STORY_BOX.h))) {
       tell(`${regionName(answer)} must fit a mixed-number answer`);
     }
     areas.push(answer);
     byPart.set(part.name, { answer: answer.rect, reach: reach.rect });
     const guidedNumerator = guided && isNumerator(part);
     const leftClear = compactLine || page.template === WORKED_LINEAR_EQUATIONS || page.template === FULL_WIDTH_WIDE_ANSWER || part.name === finalBlank ? WORKSHEET_MATH_GAP : pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
-    const rightClear = guidedNumerator ? NUMERATOR_RIGHT_REACH : pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? isFractionStoryTemplate(page.template) ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
+    const rightClear = guidedNumerator ? NUMERATOR_RIGHT_REACH : pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? wideStory ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
     const topClear = mixedDivision ? MIXED_DIVISION_REACH.top : item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
     const compactStory = item.face.kind === "story" && (page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES);
     const fractionClear = guidedNumerator ? fractionReach : resultReach;
