@@ -1,3 +1,4 @@
+import { RATIONAL_STORY_SEVEN_TEMPLATE, RATIONAL_STORY_TEMPLATE } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE } from "./story-place";
 import { roleTextWidth } from "./text-width";
 import { describe, expect, it } from "vitest";
@@ -349,7 +350,7 @@ describe("the templates of tokens", () => {
       ["remainders-1x10", 10, 10], ["expressions-1x10", 10, 10], ["expressions-wide-1x10", 10, 10],
       ["fractions-1x4", 4, 4], ["fractions-1x6", 6, 6], ["fractions-1x8", 8, 8],
       ["line-graphs-1x3", 3, 3], ["brackets-2x6", 12, 12], ["brackets-2x4", 8, 8], ["brackets-2x3", 6, 6], ["brackets-1x4", 4, 4], ["brackets-1x3", 3, 3], [DIVISION_REVIEW.template, 6, 6],
-      ["places-2x2", 4, 4], ["places-2x3", 6, 6], ["figures-1x4", 4, 4], ["stories-1x3", 3, 3], [FRACTION_STORY_TEMPLATE, 3, 3], [BOOK_STORY_TEMPLATE, 3, 3], [BOOK_FRACTION_STORY_TEMPLATE, 3, 3], ["columns-2x3-wide", 6, 6], ["decimal-stacks-2x3", 6, 6],
+      ["places-2x2", 4, 4], ["places-2x3", 6, 6], ["figures-1x4", 4, 4], ["stories-1x3", 3, 3], [FRACTION_STORY_TEMPLATE, 3, 3], [BOOK_STORY_TEMPLATE, 3, 3], [BOOK_FRACTION_STORY_TEMPLATE, 3, 3], [RATIONAL_STORY_TEMPLATE, 3, 3], [RATIONAL_STORY_SEVEN_TEMPLATE, 3, 3], ["columns-2x3-wide", 6, 6], ["decimal-stacks-2x3", 6, 6],
     ]);
     const guided = TEMPLATES.get(GUIDED_FRACTION_TEMPLATE)!;
     expect([guided.sides.front.places.length, guided.sides.back.places.length]).toEqual([6, 6]);
