@@ -10,7 +10,12 @@ const marker = /sqrt\(|√\(|\^|\([^()\r\n]+\)[⁄/]\([^()\r\n]+\)/;
 function formatMath(text: string) {
   return text
     .replace(/\^(\d+)/g, (_, exponent: string) => [...exponent].map(digit => sup(Number(digit))).join(""))
-    .replace(/(?<=[\d⁰¹²³⁴⁵⁶⁷⁸⁹a-z])[\t ]+(?=[a-z]\b|[xyz]{2,3}\b)/g, "")
+    .replace(/(?<=[\d⁰¹²³⁴⁵⁶⁷⁸⁹a-z])[\t ]+(?=[a-z]\b|[xyz]{2,3}\b)/g, (space, at: number, source: string) => {
+      // The space in s=8 h=3 separates two givens. The space in 8 h is multiplication.
+      const previousValue = /[a-z]\s*=\s*[+−-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(source.slice(0, at));
+      const nextLabel = /^[a-z]\s*=/.test(source.slice(at + space.length));
+      return previousValue && nextLabel ? space : "";
+    })
     .replace(/[\t ]+(?==)/g, "")
     .replace(/-(?=[\t ]*[a-z\d(√])/g, "−");
 }
@@ -71,13 +76,14 @@ function mathContent(text: string): ReactNode {
 function mathPart(part: string) {
   return part.split(/(\r?\n)/).map((line, index) => {
     const expression = line.trim();
-    if (!expression || !(hasPlacementMath(expression) || expressionOperator.test(expression) || expression !== formatMath(expression))) {
+    const typeset = hasPlacementMath(expression);
+    if (!expression || !(typeset || expressionOperator.test(expression) || expression !== formatMath(expression))) {
       return line;
     }
     const at = line.indexOf(expression);
     // An expression stays together in the report, while surrounding prose can wrap.
     return <Fragment key={index}>{line.slice(0, at)}
-      <span className="placement-expression">{mathContent(formatMath(expression))}</span>
+      <span className="placement-expression" data-typeset={typeset || undefined}>{mathContent(formatMath(expression))}</span>
       {line.slice(at + expression.length)}</Fragment>;
   });
 }
