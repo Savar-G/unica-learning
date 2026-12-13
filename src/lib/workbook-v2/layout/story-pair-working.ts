@@ -26,13 +26,14 @@ export const storyPairTokens = (prompt: string) => prompt.split(" ").map(wordTok
 export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): FieldsPlace {
   const guide = isFactoringGuide(template);
   const flowHeight = guide ? 38 : compactRows(template) ? REVIEW_FLOW_HEIGHT : FLOW_HEIGHT;
+  const captionHeight = guide ? TYPE_ROLES[PRINTED_ROLES.fieldsLabel].lineHeight : CAPTION_HEIGHT;
   const boxWidth = answerCharacters(template) * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra;
   const { x, y, w, h } = slot;
   const left = x + INSET;
   const width = w - INSET;
   const prompt = rect(left, y, width, flowHeight);
   const answerTop = y + h - FOOT + PRINT_RULES.reach.top - 4;
-  const captionTop = answerTop - PRINT_RULES.reach.top - CAPTION_HEIGHT - 4;
+  const captionTop = answerTop - PRINT_RULES.reach.top - captionHeight - 4;
   const columns = columnsOf(template);
   const columnWidth = width / columns;
   const fields = Array.from({ length: columns }, (_, column) => {
@@ -41,7 +42,7 @@ export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): Field
     const col = left + offset;
     const answerWidth = guide && column === 1 ? PRINT_RULES.answer.minWidth : boxWidth;
     return {
-      label: rect(col + PRINT_RULES.reach.left, captionTop, Math.min(columnWidth, width - offset) - 16, CAPTION_HEIGHT),
+      label: rect(col + PRINT_RULES.reach.left, captionTop, Math.min(columnWidth, width - offset) - 16, captionHeight),
       area: areaAt(rect(col + PRINT_RULES.reach.left, answerTop, answerWidth, PRINT_RULES.answer.minHeight)),
     };
   });
