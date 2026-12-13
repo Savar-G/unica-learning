@@ -150,6 +150,8 @@ export interface ScanCropStore {
    * lease it replaces, or what begin would answer when the result is current, running or refused.
    */
   reopen(o: PhotoRef & { token: string; sheetCheck: number }): Promise<BeginAnswer>;
+  /** Expires and refunds the current lease if the job still owns it and the photo has refunds left. */
+  releaseTimeout(o: PhotoRef & { token: string }): Promise<boolean>;
   frame(o: PhotoRef): Promise<ScanFrame | null>;
   calibration(o: PhotoRef): Promise<StoredScanCalibration | null>;
   photoBytes(o: PhotoRef): Promise<Uint8Array>;
@@ -293,10 +295,18 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   }
   if (lease.status !== "started") return readScanPreview(store, ref);
   const previous = lease.previous, leased = Date.now();
-  // No result or files are stored on timeout. The lease expires and a later call checks the photo again.
-  const timedOut = (): ScanPreview => {
+  const timedOut = async (): Promise<ScanPreview> => {
     monitorProduct("scan.check_failed", { photoId: ref.photo });
-    return { status: "refused", reason: "check-timeout", retryInMs: Math.max(0, leased + SCAN_LEASE_MS + LEASE_MARGIN_MS - Date.now()) };
+    // Use the lease-based retry delay when the refund allowance is spent or a refund cannot be confirmed.
+    const released = await store.releaseTimeout({ ...ref, token }).catch(() => false);
+    if (released && previous) {
+      // A recheck can lose the previous token when its last attempt is refunded.
+      await store.clearLease({ ...ref, token: previous }).catch(() => {
+        monitorProduct("scan.recovery_failed", { photoId: ref.photo });
+      });
+    }
+    const retryInMs = released ? 0 : Math.max(0, leased + SCAN_LEASE_MS + LEASE_MARGIN_MS - Date.now());
+    return { status: "refused", reason: "check-timeout", retryInMs };
   };
 
   const finished = async (state: "ready" | "refused", result: ScanCalibrationResult, bytes: number): Promise<ScanPreview> => {
