@@ -273,6 +273,7 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-inline-symbolic .pv2-field { width: var(--pv2-answer-width); flex: none; }
 .pv2-symbolic-form > .pv2-submit { width: min(100%, 420px); }
 .pv2-question .placement-expression { white-space: normal; }
+.pv2-question .placement-expression:has(.placement-fraction) { display: inline-block; max-width: 100%; }
 .pv2-symbolic-math {
   --pv2-symbolic-font: clamp(32px, 4vw, 56px);
 }

@@ -304,7 +304,7 @@ function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, err
       tabIndex={-1} ref={focusOnShow} aria-describedby={describedBy} data-form={layout.parts ? form : undefined}
       style={layout.parts ? inlinePromptStyle(layout.text.length) : undefined}>
       {layout.parts
-        ? layout.parts.map((part, i) => <Fragment key={i}>{i > 0 && box(i - 1)}<PlacementMath text={part} /></Fragment>)
+        ? layout.parts.map((part, i) => <Fragment key={i}>{i > 0 && box(i - 1)}{part}</Fragment>)
         : <PlacementMath text={triple ? layout.text.replaceAll("; ", "\n") : layout.text} />}
     </p>
   );
