@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FAMILY_BUCKETS } from "@/lib/assessment/deletion";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 import { memoryBookStore, type MemoryBookStore } from "@/lib/workbook-v2-results/memory-store";
+import { rebuildSheetResults } from "@/lib/workbook-v2-results/rebuild";
+import type { BookStore, MarkSource } from "@/lib/workbook-v2-results/types";
 import type { ChildLevel, ChildBook, MakeBookDeps, MakeBookResult, NextBookSource, NoticeOutcome } from "./make-book";
 import { makeBook, makeBookAnswer, nextBookKeys, sourceBook, v2NextBookEnabled } from "./make-book";
 import { DEFAULT_MINIMUM_READ_DAYS, DEFAULT_NEXT_BOOK_POLICY, PACE_CHOICE_OF, pooledMinutesPerPage, scenarioFor, type NextBookPolicy } from "./next-book-policy";
@@ -36,6 +38,11 @@ interface World {
   /** The content hashes that reserved-snapshot reads asked for. */
   reservedHashes: string[];
   current: boolean;
+  /**
+   * The child's marks revision (scan_marking_revisions.revision). When set, resultsCurrent compares the results store's
+   * recorded revision with it, as the Supabase adapter does (sheet_results_revision >= revision, -1 when none).
+   */
+  marksRevision?: number;
   noticed: Map<string, readonly string[]>;
   reports: string[];
   calls: string[];
@@ -71,7 +78,8 @@ function source(): NextBookSource {
       return seen("snapshot", { ok: true as const, snapshot: structuredClone(w.snapshot) });
     },
     results: w.results,
-    resultsCurrent: async () => seen("resultsCurrent", w.current),
+    resultsCurrent: async () => seen("resultsCurrent", w.marksRevision === undefined ? w.current
+      : (w.results.tables.resultsRevision.get(CHILD) ?? -1) >= w.marksRevision),
     placement: async () => seen("placement", await w.placement()),
   };
 }
@@ -178,7 +186,8 @@ describe("refusals before the job", () => {
     expect(w.reports).toEqual([]);
   });
 
-  it("refuses while the sheet results are behind the marks, with no report", async () => {
+  it("refuses while the sheet results of a v2 book are behind the marks, with no report", async () => {
+    unscannedBook1();
     w.current = false;
     expect(await makeBook(setup(), CHILD)).toMatchObject({ status: "refused", reason: "results-behind" });
     expect(w.store.tables.allocations).toHaveLength(0);
@@ -363,6 +372,87 @@ describe("the book", () => {
     expect(paces[1]).toBe(9);
     expect(paces[0]).toBeLessThan(paces[1]);
     expect(paces[2]).toBeGreaterThan(paces[1]);
+  });
+});
+
+// UNI-406: the marks revision of a child can be ahead of its sheet results revision with no v2 book at all (v1 marks, or
+// a revision row of 0 with sheet_results_revision -1). The rebuild then answers "no-v2-books" and records nothing, and
+// recovery only takes children with a v2 book, so the first v2 book must not wait for a rebuild that never comes. A
+// child with a v2 book still waits for its results.
+describe("sheet results behind the marks", () => {
+  /** The child's marks at a revision with no mark of a v2 book. */
+  const marksAt = (version: number): MarkSource => ({ version: async () => version, marks: async () => [] });
+  const withBooks = (d: MakeBookDeps, books: BookStore["books"]): MakeBookDeps => ({ ...d, source: { ...d.source, results: { ...d.source.results, books } } });
+
+  it.each([
+    ["a shipped v1 book", [{ workbookId: BOOK_1, number: 1, status: "shipped" as const }], `v2-next:${BOOK_1}`],
+    ["no book", [], `v2-first:${CHILD}`],
+  ])("makes the first v2 book of a child with %s whose marks revision 0 is ahead of results revision -1", async (_, books, requestKey) => {
+    w.books = books;
+    w.results.tables.children.set(CHILD, PARENT);
+    w.marksRevision = 0;
+    // The rebuild has nothing to build and records nothing: the results revision stays at -1, behind the marks.
+    expect(await rebuildSheetResults({ books: w.results, marks: marksAt(0) }, CHILD)).toEqual({ status: "no-v2-books" });
+    expect(w.results.tables.resultsRevision.has(CHILD)).toBe(false);
+    const made = ok(await makeBook(setup({ policy: SHORT }), CHILD));
+    expect(made).toMatchObject({ status: "published", requestKey });
+    expect(w.store.tables.books).toHaveLength(1);
+    expect(w.reports).toEqual([]);
+    // A retry gives the same book back.
+    expect(ok(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD))).toMatchObject({ status: "existing", workbookIds: made.workbookIds });
+  });
+
+  it("waits for a v2 book's results to be rebuilt, then makes the next book", async () => {
+    unscannedBook1();
+    w.results.tables.children.set(CHILD, PARENT);
+    w.marksRevision = 0;
+    expect(await makeBook(setup({ policy: SHORT }), CHILD)).toMatchObject({ status: "refused", reason: "results-behind" });
+    expect(w.store.tables.allocations).toHaveLength(0);
+    // The rebuild of the v2 book reaches the marks revision; a newer mark puts the results behind again.
+    expect(await rebuildSheetResults({ books: w.results, marks: marksAt(0) }, CHILD)).toMatchObject({ status: "written", marksVersion: 0, problems: [] });
+    w.marksRevision = 1;
+    expect(await makeBook(setup({ policy: SHORT }), CHILD)).toMatchObject({ status: "refused", reason: "results-behind" });
+    expect(await rebuildSheetResults({ books: w.results, marks: marksAt(1) }, CHILD)).toMatchObject({ status: "written", marksVersion: 1 });
+    expect(ok(await makeBook(setup({ policy: SHORT }), CHILD))).toMatchObject({ status: "published", requestKey: `v2-next:${BOOK_1}` });
+    expect(w.reports).toEqual([]);
+  });
+
+  it("reads the revision before the v2 books, so a v2 book stored between the two reads keeps the refusal", async () => {
+    const order: string[] = [];
+    const d = withBooks(setup({ policy: SHORT }), async (childId) => { order.push("books"); return w.results.books(childId); });
+    // Book 1 is stored as a v2 book (with marks, so the results are behind) just after the revision is read.
+    const raced: MakeBookDeps = { ...d, source: { ...d.source, resultsCurrent: async () => { order.push("revision"); unscannedBook1(); return false; } } };
+    expect(await makeBook(raced, CHILD)).toMatchObject({ status: "refused", reason: "results-behind" });
+    expect(order.slice(0, 2)).toEqual(["revision", "books"]);
+    expect(w.store.tables.allocations).toHaveLength(0);
+    expect(w.reports).toEqual([]);
+  });
+
+  it("does not read the v2 books when the results are current", async () => {
+    const d = setup({ policy: SHORT });
+    let reads = 0;
+    ok(await makeBook(withBooks(d, async (childId) => { reads++; return w.results.books(childId); }), CHILD));
+    // The position reads the books once; the results check reads none.
+    expect(reads).toBe(1);
+  });
+
+  it.each([
+    ["the v2 books cannot be read", (d: MakeBookDeps) => { w.current = false; return withBooks(d, async () => { throw new Error("books read"); }); }],
+    ["the revision cannot be read", (d: MakeBookDeps) => ({ ...d, source: { ...d.source, resultsCurrent: async () => { throw new Error("revision read"); } } })],
+  ])("fails at the position step and reports it when %s, never reading it as current", async (_, broken) => {
+    expect(await makeBook(broken(setup({ policy: SHORT })), CHILD)).toMatchObject({ status: "failed", step: "position" });
+    expect(w.store.tables.allocations).toHaveLength(0);
+    expect(w.reports).toEqual(["position"]);
+  });
+
+  it.each([
+    ["no v2 book: checks the notice", false, "none"],
+    ["a v2 book: leaves the notice unchecked", true, "unchecked"],
+  ])("on a retry of a reserved book with results behind and %s", async (_, v2Book, notice) => {
+    if (v2Book) unscannedBook1();
+    expect(await makeBook(setup({ policy: SHORT, files: brokenUpload() }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
+    w.current = false;
+    expect(ok(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD))).toMatchObject({ status: "published", notice });
   });
 });
 
