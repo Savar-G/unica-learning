@@ -21,7 +21,7 @@ describe("one parent scan reminder", () => {
     const message = workbookScanReminderEmail(input);
     for (const body of [message.text, message.html]) {
       expect(body).toContain(BUSINESS_NAME);
-      expect(body.replace(/<br>/g, ", ")).toContain(MAILING_ADDRESS);
+      expect(body.replace(/<br>/g, ", ").replace(/&nbsp;/g, " ")).toContain(MAILING_ADDRESS);
       expect(body).toContain(WEBSITE);
       expect(body).toContain("your family has a delivered Unica Learning workbook");
       expect(body).toContain(`/unsubscribe?t=${input.token}`);
