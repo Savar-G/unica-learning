@@ -147,8 +147,8 @@ function solutionPair(text: string): string | null {
   return x === null || y === null ? null : `(${x}, ${y})`;
 }
 
-function matchDecimalCoordinate(text: string, expected: string): Matched | null {
-  const found = /^([+-]?)\s*(.+)$/.exec(text.trim());
+function matchExactDecimal(text: string, expected: string): Matched | null {
+  const found = /^([+-]?)\s*(.+)$/.exec(text.trim().replace(/[−–]/g, "-"));
   if (!found || !found[2].includes(".")) return null;
   const [, sign, magnitude] = found;
   const decimal = decimalValue(magnitude);
@@ -164,10 +164,16 @@ function matchDecimalCoordinate(text: string, expected: string): Matched | null 
   return { value: right ? expected : (negative ? "-" : "") + decimal, right };
 }
 
+/** Solve prompts store a fraction key in the x box and accept any exact written value. */
+function matchFractionSolution(text: string, expected: string): Matched | null {
+  const value = text.trim().replace(/^x\s*=\s*/, "");
+  return matchExactDecimal(value, expected) ?? matchSignedFraction(value, expected);
+}
+
 function matchCoordinate(text: string, expected: string): Matched | null {
   const integer = signedValue(text);
   if (integer !== null) return { value: integer, right: integer === expected };
-  const decimal = matchDecimalCoordinate(text, expected);
+  const decimal = matchExactDecimal(text, expected);
   if (decimal) return decimal;
   const value = rationalCoordinate(text);
   if (value === null) return null;
@@ -242,7 +248,10 @@ export const ANSWER_RULES = {
     isValue: value => value.startsWith("-") ? value !== "-0" && isSimplest(value.slice(1)) : isSimplest(value),
     name: "fraction in its simplest form", unit: false, region: "box", reading: "text",
     acceptedForms: (part) => [part.value],
-    match: (text, part) => part.value.startsWith("-") ? matchSignedFraction(text, part.value) : matchSimplest(text, part.value),
+    match(text, part) {
+      if (part.name === "x") return matchFractionSolution(text, part.value);
+      return part.value.startsWith("-") ? matchSignedFraction(text, part.value) : matchSimplest(text, part.value);
+    },
   },
   "place-name": {
     name: "decimal place name", unit: false, region: "box", reading: "text",
