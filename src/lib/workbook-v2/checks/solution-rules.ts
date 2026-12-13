@@ -1,6 +1,7 @@
 import type { AuthoredExample } from "../bank/authored-example";
 import { BRACKET_SIGN, faceTokenText, tokenText, type Face, type PageModel } from "../contract";
 import { gcd } from "../shapes/fraction";
+import { evaluateExpression } from "../shapes/rational-expression";
 import { PRINTED_ROLES } from "../type-roles";
 
 const action = /\b(?:add|align|borrow|calculate|cancel|carry|change|combine|compare|convert|count|divide|factor|find|goes into|keep|line up|list|multiply|read|reduce|regroup|rename|rewrite|round|simplify|start|subtract|take|use|write)\b/i;
@@ -37,6 +38,35 @@ const regroupedDifference = new RegExp("^" + fractionTerm + " - ");
 const convertedProduct = /^[1-9]\d*\/[1-9]\d* × [1-9]\d*\/[1-9]\d*$/;
 const mixedTerm = "(?:(\\d+) )?(\\d+)/([1-9]\\d*)";
 const fractionPair = new RegExp("^" + mixedTerm + " ([+-]) " + mixedTerm + "$");
+
+export const isMixedProductForm = (form: string) =>
+  form === "product-fraction-mixed-to-mixed" || form === "product-fraction-whole-to-mixed";
+
+function mixedProductProblem(prompt: string, middle: readonly string[], final: string): string | null {
+  const converted = middle[0]?.split(" × ");
+  const factors = prompt.split(" × ");
+  const rawFactor = (factor: string) => {
+    const parts = new RegExp("^" + mixedTerm + "$").exec(factor);
+    if (!parts) return factor + "/1";
+    const [, whole, top, bottom] = parts;
+    return (Number(whole ?? 0) * Number(bottom) + Number(top)) + "/" + bottom;
+  };
+  if (factors.length !== 2 || converted?.length !== 2 || !factors.every((factor, index) => rawFactor(factor) === converted[index])) {
+    return "must show the input factors converted to fractions before multiplying";
+  }
+  const product = fractionTotal(middle.at(-1) ?? "");
+  const result = evaluateExpression(prompt);
+  if (!product || product.whole || product.top <= product.bottom || !result ||
+    product.top * result.bottom !== result.top * product.bottom) {
+    return "must show the equivalent improper product before converting it to a mixed number";
+  }
+  const mixed = /^[1-9]\d* \d+\/[1-9]\d*$/.test(final);
+  const value = mixed && evaluateExpression(final);
+  if (!value || value.top !== result.top || value.bottom !== result.bottom || solutionResultProblem(final)) {
+    return "must finish the improper product as an equivalent mixed number in simplest form";
+  }
+  return null;
+}
 
 function pairedFractions(term: string) {
   const match = fractionPair.exec(term);
@@ -84,6 +114,10 @@ export function solutionTransitionProblem(equation: string, forms: readonly stri
   const [prompt, ...steps] = equation.replaceAll("⁄", "/").replaceAll("−", "-").split(/\s*=\s*/);
   const middle = steps.slice(0, -1);
   for (const form of forms) {
+    if (isMixedProductForm(form)) {
+      const problem = mixedProductProblem(prompt, middle, steps.at(-1) ?? "");
+      if (problem) return problem;
+    }
     if (form.startsWith("rewrite-both-")) {
       const problem = twoRenameProblem(form, prompt, middle);
       if (problem) return problem;

@@ -9,6 +9,7 @@ import { requiredSolutions, solutionCoverageProblems } from "./solution-coverage
 import type { PlannedSheet } from "../layout/build-pages";
 import { PRINTED_ROLES } from "../type-roles";
 import { solutionProblem, solutionTransitionProblem } from "./solution-rules";
+import { formsForQuestion } from "./solution-forms";
 import { expressionFace } from "../shapes/fraction";
 import { contentProblems, exerciseDenominator, exerciseProblem, identityExerciseProblem, linkedRewriteProblems, printedExerciseKey, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "./content-rules";
 import { commonDenominatorLimit } from "./common-denominator";
@@ -530,6 +531,8 @@ describe("workbook content rules", () => {
     ["product-fraction-mixed", "2/7 × 1 1/6 = 1/3", "2/7 × 1 1/6 = 2/7 × 7/6 = 1/3"],
     ["product-mixed-mixed", "1 1/6 × 1 1/8 = 1 5/16", "1 1/6 × 1 1/8 = 7/6 × 9/8 = 1 5/16"],
     ["product-fraction-whole", "3/5 × 4 = 2 2/5", "3/5 × 4 = 3/5 × 4/1 = 12/5 = 2 2/5"],
+    ["product-fraction-mixed-to-mixed", "2/7 × 1 1/6 = 2/7 × 7/6 = 14/42 = 1/3", "8/9 × 2 7/8 = 8/9 × 23/8 = 23/1 × 1/9 = 23/9 = 2 5/9"],
+    ["product-fraction-whole-to-mixed", "4/9 × 2 = 4/9 × 2/1 = 8/9", "3/5 × 4 = 3/5 × 4/1 = 12/5 = 2 2/5"],
     ["product-mixed-whole", "2 1/8 × 3 = 6 3/8", "2 1/8 × 3 = 17/8 × 3/1 = 51/8 = 6 3/8"],
     ["quotient-whole-fraction", "4 ÷ 2/7 = 14", "4 ÷ 2/7 = 4/1 × 7/2 = 28/2 = 14"],
     ["quotient-mixed-fraction", "1 1/7 ÷ 2/7 = 4", "1 1/7 ÷ 2/7 = 8/7 × 7/2 = 56/14 = 4"],
@@ -539,6 +542,27 @@ describe("workbook content rules", () => {
     expect(solutionTransitionProblem(worked, [form])).toBeNull();
   });
 
+  it.each([
+    ["frac.add", "2 + 9/16", ["add-whole-and-fraction"]],
+    ["frac.add", "1 + 11 2/19", ["add-whole-and-mixed"]],
+    ["frac.mul", "8/9 × 2 7/8", ["product-fraction-mixed", "product-fraction-mixed-to-mixed"]],
+    ["frac.mul", "2 7/8 × 8/9", ["product-fraction-mixed", "product-fraction-mixed-to-mixed"]],
+    ["frac.mul", "2/7 × 4", ["product-fraction-whole", "product-fraction-whole-to-mixed"]],
+    ["frac.mul", "4 × 5/9", ["product-fraction-whole", "product-fraction-whole-to-mixed"]],
+    ["frac.mul", "4/9 × 2", ["product-fraction-whole"]],
+    ["frac.mul", "2/5 × 5", ["product-fraction-whole"]],
+  ])("classifies %s %s by the operands and the product it actually gives", (shape, expression, forms) => {
+    expect(formsForQuestion({ shape, face: expressionFace(expression) }).map(form => form.id)).toEqual(forms);
+  });
+
+  it.each([
+    "3/5 × 4 = 3/5 × 4/1 = 2 2/5",
+    "3/5 × 4 = 6/5 × 2/1 = 12/5 = 2 2/5",
+    "3/5 × 4 = 3/5 × 4/1 = 13/5 = 2 2/5",
+    "3/5 × 4 = 3/5 × 4/1 = 12/5 = 2 4/10",
+  ])("rejects missing or invalid product working in %s", equation => {
+    expect(solutionTransitionProblem(equation, ["product-fraction-whole-to-mixed"])).not.toBeNull();
+  });
   it("fails the book plan when a legal row cannot provide distinct exercises, while replaying legacy requests", () => {
     const row = { id: "lcm", shape: "lcm.pair", items: 1, limits: { numbers: { min: 5, max: 6 }, form: "any" } };
     const face = { instruction: "Find the lowest common multiple.", template: "book-lcm-1x8", rows: [row] };

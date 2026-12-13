@@ -4,7 +4,7 @@ import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 import { solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
 import { faceOperandKeys, pageOperands, solutionOverlapProblem } from "../checks/solution-operands";
 import { formMethod, formsForQuestion } from "../checks/solution-forms";
-import { solutionMethodFor, solutionProblem, solutionResultProblem, solutionTransitionProblem, statesSolutionMethod } from "../checks/solution-rules";
+import { isMixedProductForm, solutionMethodFor, solutionProblem, solutionResultProblem, solutionTransitionProblem, statesSolutionMethod } from "../checks/solution-rules";
 import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, tokenText, wordToken, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side, type Step } from "../contract";
 import type { StoryQuestion } from "../shapes/story";
 import { expressionFace } from "../shapes/fraction";
@@ -13,7 +13,7 @@ import type { PlannedSheet } from "../layout/build-pages";
 import { PRINTED_ROLES } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
 import { DENSE_FRACTION_PANEL_HEIGHT, exampleBox, movedDown } from "../layout/variants";
-import { authoredEquationFits, workedExample } from "../layout/example";
+import { authoredEquationFits, companionExamplesFit, workedExample } from "../layout/example";
 import { placesForPage } from "../layout/templates";
 import { WIDE_FACTS_ID } from "../layout/wide-facts";
 import { bracketSolution } from "./division-solution";
@@ -74,7 +74,7 @@ function placedForms(side: SnapshotSide, entry: PlannedSheet, want: SolutionRequ
     if (solutionTransitionProblem(authoredExample.equation, forms)) return undefined;
     return forms;
   }
-  if (want.forms.some(form => form.id.startsWith("rewrite-both-"))) return undefined;
+  if (want.forms.some(form => form.id.startsWith("rewrite-both-") || isMixedProductForm(form.id))) return undefined;
   const asked = entry.items.filter(item => item.side === want.side);
   const worked = workedExample(entry.sheet, want.side, asked);
   if (!worked || solutionResultProblem(worked.answer.parts.at(-1)?.value ?? "", shape)) return undefined;
@@ -189,6 +189,14 @@ function fitTwoRenameExample(candidate: AuthoredExample, forms: readonly string[
   return undefined;
 }
 
+function directProduct(equation: string): string {
+  const [prompt, conversion, ...rest] = equation.split(" = ");
+  const converted = /^(\d+)\/(\d+) × (\d+)\/(\d+)$/.exec(conversion);
+  if (!converted) return equation;
+  const [, a, b, c, d] = converted.map(Number);
+  return [prompt, conversion, (a * c) + "/" + (b * d), rest.at(-1)].join(" = ");
+}
+
 function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet,
   want: SolutionRequirement, used: Set<string>, practice: ReadonlySet<string>, box?: Rect): FormExample | undefined {
   let carryExample: (FormExample & { keys: readonly string[] }) | undefined;
@@ -206,6 +214,7 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
     const carries = illustrated.some(form => form.id === "fraction-carry");
     const borrows = illustrated.some(form => form.id === "fraction-borrow" || form.id.startsWith("borrow-"));
     const product = illustrated.find(form => form.id.startsWith("product-"));
+    const mixedProduct = forms.some(isMixedProductForm);
     const quotient = illustrated.find(form => form.id.startsWith("quotient-"));
     const showSteps = carries || borrows || illustrated.some(({ id }) => needsIntermediate(id))
       || forms.some(id => id === "frac.to-improper" || id === "frac.to-mixed");
@@ -218,6 +227,8 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
       : forms.includes("add-with-two-rewrite-boxes") ? "Write both top numbers over the common bottom. Add."
       : carries ? "Add. Carry one whole."
       : quotient && !quotient.id.endsWith("fraction-fraction") ? "Convert. Multiply by the reciprocal."
+      : mixedProduct ? product?.id.includes("mixed") ? "Convert mixed. Multiply. Divide the top."
+        : "Whole over 1. Multiply. Divide top."
       : product?.id.includes("mixed") ? "Convert mixed numbers. Multiply."
       : product?.id.includes("whole") ? "Multiply the top by the whole."
       : forms.map(formMethod).find(Boolean) ?? arithmeticMethod(face, row.shape.id, steps);
@@ -236,14 +247,20 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
         ? Math.max(72, roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) + 8) : 0;
       const room = { ...box, w: box.w - methodWidth };
       if (!authoredEquationFits(candidate.equation, room)) {
-        const terms = candidate.equation.split(" = ");
-        if (terms.length < 4) continue;
-        const intermediates = terms.slice(1, -1);
-        const middle = borrows ? intermediates.findLast(term => /\b\d+\/\d+ − /.test(term))
-          : quotient ? intermediates.find(term => term.includes("×")) : terms[1];
-        const short = [terms[0], middle, terms.at(-1)].join(" = ");
-        if (!middle || !authoredEquationFits(short, room)) continue;
-        candidate = { ...candidate, equation: short };
+        if (mixedProduct) {
+          const short = directProduct(candidate.equation);
+          if (!authoredEquationFits(short, room)) continue;
+          candidate = { ...candidate, equation: short };
+        } else {
+          const terms = candidate.equation.split(" = ");
+          if (terms.length < 4) continue;
+          const intermediates = terms.slice(1, -1);
+          const middle = borrows ? intermediates.findLast(term => /\b\d+\/\d+ − /.test(term))
+            : quotient ? intermediates.find(term => term.includes("×")) : terms[1];
+          const short = [terms[0], middle, terms.at(-1)].join(" = ");
+          if (!middle || !authoredEquationFits(short, room)) continue;
+          candidate = { ...candidate, equation: short };
+        }
       }
     }
     if (solutionTransitionProblem(candidate.equation, forms)) continue;
@@ -269,6 +286,19 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
     if (candidate) return candidate;
   }
   return undefined;
+}
+
+function wholeAdditionExamples(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement,
+  used: Set<string>, box: Rect): FormExample | undefined {
+  const mixed = want.forms.find(form => form.id === "add-whole-and-mixed");
+  const proper = want.forms.find(form => form.id === "add-whole-and-fraction");
+  if (want.forms.length !== 2 || !mixed || !proper || want.story) return undefined;
+  const first = exampleOn(side, parent, { ...want, forms: [mixed], example: mixed.item }, used, box);
+  const second = exampleOn(side, parent, { ...want, forms: [proper], example: proper.item }, used, box);
+  if (!first || !second) return undefined;
+  const example = { ...first.example, explanation: "Add the whole numbers.", companion: second.example };
+  if (!companionExamplesFit(box, [example, second.example])) return undefined;
+  return { example, forms: [...first.forms, ...second.forms] };
 }
 
 function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[], story: boolean,
@@ -327,7 +357,10 @@ export function presentRequiredSolutions(presented: readonly PlannedSheet[], sou
       }
       const panel: ReturnType<typeof panelOn> = existingPanel ? { side: current } :
         panelOn(current, name, entry.items.filter(item => item.side === name), want.story, templates);
-      const generated = exampleOn(source[index].sheet[name], entry, want, used, panel.side.template.sides[name].example);
+      const box = panel.side.template.sides[name].example;
+      const sourceSide = source[index].sheet[name];
+      const generated = box && wholeAdditionExamples(sourceSide, entry, want, used, box)
+        || exampleOn(sourceSide, entry, want, used, box);
       if (!generated) {
         problems.push("Sheet " + JSON.stringify(entry.sheet.id) + ", " + name + ", cannot provide an unused worked Solution for " + want.reasons.join(" and ") + ".");
         return current;

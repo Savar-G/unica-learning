@@ -41,7 +41,7 @@ function authoredOperands(example: AuthoredExample): string[] {
   if (example.storyPrompt) {
     return [...operands(example.storyPrompt.map(tokenText).join(" ")), ...equationOperands(example.equation)];
   }
-  return equationOperands(example.equation);
+  return [example, ...(example.companion ? [example.companion] : [])].flatMap(worked => equationOperands(worked.equation));
 }
 
 export function solutionOverlapProblem(entry: PlannedSheet, side: Side): string | undefined {

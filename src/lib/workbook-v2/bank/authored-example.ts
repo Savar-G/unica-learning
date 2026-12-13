@@ -10,6 +10,8 @@ export interface AuthoredExample {
   storyPrompt?: readonly FlowToken[];
   /** Generated long division keeps its bracket and quotient separate from the method lines. */
   bracketDivision?: { dividend: string; divisor: string; result: string; lines: readonly string[] };
+  /** A second generated equation when two distinct addition forms first share a dense side. */
+  companion?: Pick<AuthoredExample, "equation" | "explanation">;
 }
 
 function trueEquation(equation: string): boolean {

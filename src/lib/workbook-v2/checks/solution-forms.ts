@@ -1,4 +1,5 @@
 import { faceTokenText, type Face } from "../contract";
+import { evaluateExpression } from "../shapes/rational-expression";
 
 export interface SolutionQuestion { shape: string; face: Face }
 export interface SolutionForm { id: string; label: string; preferred?: boolean }
@@ -43,8 +44,9 @@ function fractionForms(question: SolutionQuestion): SolutionForm[] {
   const forms: SolutionForm[] = [];
   const mixedCount = numbers.filter(number => mixed.test(number)).length;
   if (fractions.length === 1) {
-    forms.push(form(operation + "-whole-and-fraction", add ? mixedCount === 1 ? "adding a whole number and a mixed number" : "adding a whole number and a fraction" :
-      "subtracting with a whole number and a fraction", mixedCount === 1));
+    forms.push(add && mixedCount === 1 ? form("add-whole-and-mixed", "adding a whole number and a mixed number", true)
+      : form(operation + "-whole-and-fraction", add ? "adding a whole number and a fraction" :
+        "subtracting with a whole number and a fraction", mixedCount === 1));
   } else if (mixedCount === 1) {
     forms.push(form(operation + "-mixed-and-fraction", add ? "adding a mixed number and a fraction" : "subtracting with a mixed number and a fraction"));
   } else if (mixedCount === 2) {
@@ -112,7 +114,15 @@ function fractionProductForms(face: Face): SolutionForm[] {
   const label = (kind: string) => kind === "fraction" ? "a fraction" : "a " + kind + " number";
   const description = multiply ? "multiplying " + label(first) + " and " + label(second)
     : "dividing " + label(first) + " by " + label(second);
-  return [form((multiply ? "product" : "quotient") + "-" + first + "-" + second, description)];
+  const id = (multiply ? "product" : "quotient") + "-" + first + "-" + second;
+  const forms = [form(id, description)];
+  if (id === "product-fraction-mixed" || id === "product-fraction-whole") {
+    const result = evaluateExpression(left + " × " + right);
+    if (result && result.bottom > 1 && result.top > result.bottom) {
+      forms.push(form(id + "-to-mixed", description + " and turning the product into a mixed number", true));
+    }
+  }
+  return forms;
 }
 
 /** New registered bank hooks add level-specific forms without removing the shared forms. */
@@ -137,6 +147,8 @@ export function formsForQuestion(question: SolutionQuestion, hooks: readonly Sol
 }
 
 export function formMethod(formId: string): string | undefined {
+  if (formId === "add-whole-and-fraction") return "Write the whole and fraction together.";
+  if (formId === "add-whole-and-mixed") return "Add the whole numbers. Keep the fraction part.";
   if (formId === "fraction-carry") return "Add. Carry one whole.";
   if (formId === "add-mixed-and-fraction") return "Keep the whole number. Add the top numbers.";
   if (formId === "add-mixed-numbers") return "Add the whole numbers. Then add the top numbers.";

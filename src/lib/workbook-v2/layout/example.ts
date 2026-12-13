@@ -319,9 +319,35 @@ export function authoredEquationFits(equation: string, box: Rect): boolean {
   return authoredEquationInk(equation, 0, 0).every(({ rect }) => rect.x + rect.w <= room);
 }
 
+function companionPlaces(box: Rect) {
+  const left = box.x + compactCaption.x;
+  const half = (box.w - 2 * compactCaption.x) / 2;
+  const captionWidth = roleTextWidth("Solution", ROLE.exampleCaption) + 12;
+  return [
+    { left, equationWidth: half - 8, captionX: left + captionWidth, captionWidth: half - captionWidth - 8 },
+    { left: left + half, equationWidth: half, captionX: left + half, captionWidth: half },
+  ];
+}
+
+export function companionExamplesFit(box: Rect, examples: readonly AuthoredExample[]): boolean {
+  return examples.every(({ equation, explanation }, index) => {
+    const place = companionPlaces(box)[index];
+    return authoredEquationInk(equation, 0, 0).every(({ rect }) => rect.x + rect.w <= place.equationWidth)
+      && roleTextWidth(explanation, ROLE.exampleStep) <= place.captionWidth;
+  });
+}
+
 function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   if (example.bracketDivision) return divisionExampleInk(box, example.bracketDivision);
   const left = box.x + compactCaption.x;
+  if (example.companion) return companionPlaces(box).flatMap(({ left, captionX, captionWidth }, index) => {
+    const { equation, explanation } = index === 0 ? example : example.companion!;
+    const role = ROLE.exampleStep;
+    return [
+      ...authoredEquationInk(equation, left, box.y + 31.5),
+      text(onBaseline(captionX, box.y + 11.5, captionWidth, 10, size(role)), explanation, role, "left"),
+    ];
+  });
   if (box.h === DENSE_FRACTION_PANEL_HEIGHT) {
     const role = ROLE.exampleStep;
     const width = roleTextWidth(example.explanation, role) + 8;
@@ -349,7 +375,7 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
 
 export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
   const captionPlace = box.h < E.h ? compactCaption : E.caption;
-  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.bracketDivision
+  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.bracketDivision || authored?.companion
     ? roleTextWidth(caption, ROLE.exampleCaption) + 1 : box.w - 2 * captionPlace.x;
   const ink: Ink[] = [
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },
