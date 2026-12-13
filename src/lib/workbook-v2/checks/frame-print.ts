@@ -1,3 +1,4 @@
+import { MIXED_DIVISION_TEMPLATE } from "../contract";
 // What the frame of a page must print (layout 3, the approved sheets): the heading line with the unit code and the title, the
 // instruction, the footer and the number of each question, at its place, in its role of the type table. A page has no scan
 // marks. The places follow from the paper, the print rules, the QR code and the print of the question (face-print.ts), never
@@ -5,6 +6,8 @@
 import { CAPTURE_KINDS, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, TIME_FIELD, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { dayTitleSplits, WRAPPED_DAY_TITLE } from "../layout/page-frame";
+import { mixedDivisionInstruction } from "../layout/division-review";
+import { fixedMathWidth, worksheetMathText } from "../layout/worksheet-math-ink";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { faceTokens, type Area } from "./face-print";
 import { roleTextWidth } from "../layout/text-width";
@@ -98,9 +101,11 @@ export function framePrintProblems(page: PageModel): string[] {
   const divisionReview = isDivisionReviewTemplate(page.template);
   const { extra } = divisionReviewHeading(page.template, timeLog, page.topicTitle, page.instruction);
   const instruction = { x: left, y: INSTRUCTION.top + extra, w: CONTENT_WIDTH, h: INSTRUCTION.h * (divisionReview && extra === 0 ? 2 : 1) };
-  const instr = textIn("the instruction", instruction, ROLE.instruction, "left");
-  if (divisionReview) instr.prints = divisionReviewInstruction(instruction, page.instruction)
-    .map(({ rect, text }) => ({ rect, text, style: { role: ROLE.instruction, align: "left" } }));
+  const mixed = page.template === MIXED_DIVISION_TEMPLATE;
+  const lines = mixed ? mixedDivisionInstruction(page.instruction, instruction) : divisionReviewInstruction(instruction, page.instruction);
+  const directionBox = mixed ? { ...instruction, h: Math.max(...lines.map(({ rect }) => rect.y + rect.h)) - instruction.y } : instruction;
+  const instr = textIn("the instruction", directionBox, ROLE.instruction, "left");
+  if (mixed || divisionReview) instr.prints = lines.map(({ rect, text }) => ({ rect, text, style: { role: ROLE.instruction, align: "left" } }));
   const wanted: [Region | undefined, Wanted | null][] = [
     [heading, heading ? headingWanted(page, heading, left, timeLog) : null],
     [find("instruction"), instr],
@@ -134,7 +139,7 @@ const COLUMN_LABEL = { above: 44.3, inset: 4, rule: 6 };
  * starts on. The number of a stack stands above its upper number, and the number of a word problem on the line of the first
  * line of its text. A line of practice facts sets its number `inset` into the slot (`labelInset`).
  */
-export function labelProblems(face: Face, label: Region, slot: Region, question: Region, areas: ReadonlyMap<string, Area>, number?: number, inset = 0, pairedDivision = false, continuation = false, guidedTop?: number): string[] {
+export function labelProblems(face: Face, label: Region, slot: Region, question: Region, areas: ReadonlyMap<string, Area>, number?: number, inset = 0, pairedDivision = false, continuation = false, guidedTop?: number, monoBracket = false): string[] {
   const size = TYPE_ROLES[ROLE.number].size;
   const text = number === undefined ? undefined : `(${number})`;
   const wanted = (rect: Rect) => regionProblems(label, { name: "its label", rect, prints: [{ rect, style: { role: ROLE.number, align: "left" }, text }] });
@@ -148,6 +153,11 @@ export function labelProblems(face: Face, label: Region, slot: Region, question:
   }
   const quotient = pairedDivision ? areas.get("quotient")?.answer : undefined;
   if (quotient && text) {
+    if (monoBracket) {
+      const width = fixedMathWidth(text);
+      const { rect } = worksheetMathText(text, quotient.x - DIVISION_REVIEW.gap - width, quotient.y + quotient.h / 2 + 4, width);
+      return regionProblems(label, { name: "its label", rect, prints: [{ rect, style: { role: ROLE.tokens, align: "left" }, text }] });
+    }
     const w = roleTextWidth(text, ROLE.number);
     return wanted({ x: quotient.x - DIVISION_REVIEW.gap - w, y: quotient.y + (quotient.h - CELL.h) / 2, w, h: CELL.h });
   }

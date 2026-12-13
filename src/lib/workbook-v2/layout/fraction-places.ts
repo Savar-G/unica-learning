@@ -29,6 +29,7 @@ export function fractionPlaces(band: Rect, count: number, place: (slot: Rect, al
 
 /** The staggered slots have a row each, so a long prompt can use the full row. */
 export function placeForFace(place: ItemPlace, face: Face): ItemPlace {
+  if (face.kind === "column" && "forms" in place && place.columnVariant) return place.columnVariant;
   return "forms" in place && place.longPrompt && needsLongPrompt(face) ? place.longPrompt : place;
 }
 

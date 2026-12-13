@@ -286,8 +286,9 @@ class Harness {
     if (!isInside(this.reg, worst.printed, limits)) this.tell("worst-case", `worstCase(${json}) is ${show(worst.rows)}, which is outside the limits`);
     const narrow = Object.entries(widths).find(([name, width]) => !(worst.printed.widths[name] >= width));
     if (narrow) this.tell("worst-case", `worstCase(${json}) is ${show(worst.rows)}, with ${narrow[0]} ${worst.printed.widths[narrow[0]]}, and the widest has ${narrow[1]}`);
-    const small = Object.entries(needs).find(([name, need]) => !(worst.needs[name] >= need));
-    if (small) this.tell("worst-case", `worstCase(${json}) needs ${worst.needs[small[0]]} ${small[0]} and the widest question needs ${small[1]}`);
+    const capacity = shape.forms ? maxOf(shape.forms(limits).map(({ question, answer }) => formed(shape.face(question), answer).needs)) : worst.needs;
+    const small = Object.entries(needs).find(([name, need]) => !(capacity[name] >= need));
+    if (small) this.tell("worst-case", `worstCase(${json}) needs ${capacity[small[0]]} ${small[0]} and the widest question needs ${small[1]}`);
   }
 
   /** Limits that the registration names, then limits that fast-check makes inside a time limit. */

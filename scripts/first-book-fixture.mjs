@@ -34,4 +34,15 @@ export async function installFirstBook(db, migration) {
     "20261211170000_workbook_v2_private_publisher_connection.sql",
     "20261212100000_workbook_v2_first_book_exact_family.sql",
   ]) await db.query(migration(file));
+
+  // Load the existing print lock as well as the additive scan lists, so the probe can write lists for a locked book.
+  for (const table of ["workbooks", "workbook_pages"]) {
+    await section("20261029_add_workbooks.sql", new RegExp(`create table public\\.${table} \\([\\s\\S]*?\\n\\);`));
+  }
+  await db.query("alter table public.workbooks add column printed_revision text, add column generator text");
+  await db.query("grant select on public.workbooks to service_role");
+  await section("20261105_workbook_print_contract_lock.sql", /create or replace function public\.lock_printed_workbook\(\)[\s\S]*?\$\$;/);
+  await db.query(`create trigger lock_printed_workbook before insert or update on public.workbook_pages
+    for each row execute function public.lock_printed_workbook()`);
+  await db.query(migration("20261213072607_scan_page_look_alikes.sql"));
 }

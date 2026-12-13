@@ -4,6 +4,7 @@
 import { mathToken, notationToken, wordToken, type FlowToken } from "../contract";
 import { fillNotation } from "../notation";
 import { pick } from "../hash";
+import { rationalSlot } from "./rational-story";
 import type { DefinedQuestion, RegionPack, Scenario, WordForms } from "./types";
 
 /** A placeholder: a name in brackets, with no bracket inside. */
@@ -89,6 +90,10 @@ function resolve(name: string, question: DefinedQuestion, params: Readonly<Recor
   if (Object.hasOwn(question.slots, name)) {
     const value = Object.hasOwn(params, name) ? params[name] : undefined;
     return typeof value === "number" && Number.isSafeInteger(value) ? String(value) : { problem: `the slot "${name}" has no number` };
+  }
+  if ("rational" in question.solver) {
+    const operand = question.solver.rational.operands[rationalSlot(name)];
+    if (operand !== undefined) return operand;
   }
   if (isScenarioWord(name)) {
     const base = baseOf(name);

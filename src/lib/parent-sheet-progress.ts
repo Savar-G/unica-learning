@@ -63,7 +63,8 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
   const next = nextBookSheets(position, { pagesPerDay: daily, days: pace?.days ?? DEFAULT_DAYS });
   if (position.queue.length && typeof next[0] === "string") throw new Error("Next book unavailable");
   const pages = next.flatMap(entry => {
-    if (typeof entry === "string" || entry.reason === "new") return [];
+    // A practice-only sheet (UNI-328) only evens the last book of a level: it is never a page to redo.
+    if (typeof entry === "string" || entry.reason === "new" || entry.reason === "practice") return [];
     const sheet = snapshot.sheets.get(entry.sheetId)!;
     return [`Pages ${sheet.firstPage}–${sheet.firstPage + 1}`];
   });

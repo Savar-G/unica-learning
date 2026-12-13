@@ -9,17 +9,20 @@ import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
 import { pageCountFindings } from "../checks/layout-check";
 import { checkLevel } from "../checks/level-check";
+import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
 import { fitDrawnWorkbookPages } from "../layout/row-fit";
+import { levelFivePages } from "../layout/level-five-pages";
+import { referenceAlignedSheets } from "../layout/reference-label-gap";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
-import { bookInputHash, readBookRequest } from "./book-input";
+import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
 import { rowMembership } from "../checks/membership";
 import { pinnedItems } from "./pinned-questions";
 import { repeatNotices, sheetItems } from "./items";
@@ -77,6 +80,7 @@ async function draw(renderer: Renderer, pages: readonly PageModel[]): Promise<{ 
 /** What a book prints, before a typesetter draws it. */
 export interface BookPlan {
   ok: true;
+  levelFiveLayout?: true;
   bookId: string;
   snapshot: { id: string; hash: string };
   inputHash: string;
@@ -192,13 +196,18 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
-  const layout = planPages(sheets, shapes);
+  const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
+  const presented = levelFive ? levelFivePages(sheets, templates)
+    : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
+  const layout = planPages(presented, shapes);
   if (!layout.ok) return layout;
-  const items = sheets.flatMap((s) => s.items);
+  const items = presented.flatMap((s) => s.items);
+  const presentationProblems = levelFive ? levelFivePageProblems(layout.pages) : [];
+  if (presentationProblems.length) return stop(presentationProblems);
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
-    ok: true, bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
-    source: { snapshot: bank.snapshot, sheets: sheets.map(({ sheet, attempt, startsDay }) => ({ sheet, attempt, startsDay: startsDay === true })), history,
+    ok: true, ...(levelFive && { levelFiveLayout: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
+    source: { snapshot: bank.snapshot, sheets: presented.map(({ sheet, attempt, startsDay }, i) => ({ sheet, attempt, startsDay: startsDay === true, ...(book.sheets[i].practice ? { practice: true } : {}) })), history,
       ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };
 }
@@ -239,6 +248,8 @@ export async function buildBook(
   const drawing = await draw(renderer, plan.pages);
   if (typeof drawing === "string") return failed([drawing]);
   const { pages, drawn } = drawing;
+  const presentationProblems = plan.levelFiveLayout ? levelFivePageProblems(pages, drawn.texts) : [];
+  if (presentationProblems.length) return failed(presentationProblems);
   const findings = checkBook({ ...bookCheckInput(plan, drawn, checks, shapes), pages });
   if (findings.length > 0) return failed([], findings);
 

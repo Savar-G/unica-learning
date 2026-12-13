@@ -9,7 +9,7 @@ import { snapshotName } from "./freeze-level";
 import { approveAll, fullLevelDraft, TEST_ROWS, withSentinelNotes } from "./freeze.fixtures";
 import { importDraft } from "./import-draft";
 import { memoryBankStore, type MemoryBankTables } from "./memory-store";
-import { frozenItems, frozenSnapshot, hashOf, manifestHash, snapshotItems } from "./snapshot-items";
+import { freezeSnapshot, frozenItems, hashOf, manifestHash, snapshotItems } from "./snapshot-items";
 import { testReport, withTestedFlags } from "./test-topics";
 import { fakeBankSupabase, named as renamed } from "./store.fixtures";
 import { supabaseBankStore } from "./supabase-store";
@@ -76,7 +76,7 @@ export async function importedLevel(store: BankStore, tag: string, options?: { t
 
 /** A snapshot write of exactly the items that the rows give, with true hashes. */
 export function writeOf(rows: LevelRows, version: number, name = snapshotName(String(rows.level?.id), version)): SnapshotWrite {
-  const snapshot = frozenSnapshot(rows, name);
+  const snapshot = freezeSnapshot(rows, name);
   const items = frozenItems(rows, name);
   if (!snapshot || !items || !rows.level) throw new Error("no level");
   return {
@@ -88,7 +88,7 @@ export function writeOf(rows: LevelRows, version: number, name = snapshotName(St
 /** A snapshot write of the items that the rows give, with the tested flags that the freeze report gives them. */
 export function flaggedWriteOf(rows: LevelRows, version: number): SnapshotWrite {
   const write = writeOf(rows, version);
-  const snapshot = frozenSnapshot(rows, write.name);
+  const snapshot = freezeSnapshot(rows, write.name);
   if (!snapshot) throw new Error("no level");
   const flagged = withTestedFlags(snapshot, testReport(snapshot));
   const items = snapshotItems(flagged);
