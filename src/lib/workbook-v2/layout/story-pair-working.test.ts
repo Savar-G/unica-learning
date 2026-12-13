@@ -3,8 +3,10 @@ import { matchAnswer } from "../answer-kinds";
 import { planBook } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
 import { checkPage } from "../checks/page-rules";
-import { WORKED_STORY_PAIRS } from "../contract";
+import { questionRows } from "../checks/printed-answers";
+import { STORY_PAIR_EXAMPLE, STORY_PAIR_REVIEW, WORKED_STORY_PAIRS } from "../contract";
 import { openRenderer } from "../render/typst";
+import { wordCountAndTotal } from "../shapes/word-count-and-total";
 import { skipTypstTests, testAssets } from "../testing/typst";
 
 const bookFair = { setting: "book fair", first: "lined notebooks", second: "sketch notebooks", count: 24, total: 92, firstPrice: 3, secondPrice: 5 };
@@ -19,6 +21,21 @@ const snapshot = {
   topics: [{ id: "story-topic", code: "8-11", title: "Application of Equations 2", sheets: ["story-pair"] }],
   sheets: [{ id: "story-pair", firstPage: 219, front: side("book-fair", bookFair), back: side("club-sale", clubSale) }],
 };
+const weightStories = [
+  { setting: "tool shelf", first: "short bolts", second: "long bolts", count: 14, total: 67, firstWeight: 3, secondWeight: 8 },
+  { setting: "paint cabinet", first: "red caps", second: "blue caps", count: 20, total: 73, firstWeight: 3, secondWeight: 4 },
+  { setting: "craft table", first: "glass tiles", second: "stone tiles", count: 15, total: 119, firstWeight: 7, secondWeight: 9 },
+];
+const weightedSide = (id: string, template: string, items: number) => ({
+  template, instruction: "Use the count and the weight to find how many of each.",
+  rows: [{ id, shape: "word.count-and-total", items, limits: { stories: weightStories } }],
+});
+const weightSnapshot = { ...snapshot, sheets: [{
+  ...snapshot.sheets[0],
+  front: { ...weightedSide("weight-example", STORY_PAIR_EXAMPLE, 2),
+    authoredExample: { equation: "5 × 13 - 53 = 2 × 6", explanation: "Six light pieces each save 2 g." } },
+  back: weightedSide("weight-review", STORY_PAIR_REVIEW, 3),
+}] };
 
 describe("stories with two quantity boxes", () => {
   it("makes both quantities independently scannable and excludes the working", () => {
@@ -46,5 +63,22 @@ describe("stories with two quantity boxes", () => {
     const result = await checkBank(snapshot, await openRenderer(testAssets()), { seeds: 2, requireFullPage: true });
     expect(result.problems).toEqual([]);
     expect(result.coverageFindings).toEqual([]);
+  });
+
+  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("prints a worked weight opener and three independently read recall questions", async () => {
+    const result = planBook({ snapshot: weightSnapshot, book: { bookId: "weight-book", childId: "test-child",
+      sheets: [{ sheetId: "story-pair", attempt: 1, qr: { front: "front", back: "back" } }],
+    } });
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    expect(result.pages[0].regions.some(region => region.role === "example")).toBe(true);
+    expect(result.items.filter(item => item.side === "back")).toHaveLength(3);
+    for (const page of result.pages) for (const item of result.items.filter(it => it.side === page.side)) {
+      const rows = questionRows(page.regions.filter(region => region.item === item.id), item.face, page.template);
+      expect(wordCountAndTotal.solveAgain(rows)?.answer).toEqual(item.answer);
+      expect(wordCountAndTotal.solveAgain([rows[0], rows[2], rows[1]])).toBeNull();
+    }
+    const strict = await checkBank(weightSnapshot, await openRenderer(testAssets()), { seeds: 4, requireFullPage: true });
+    expect(strict.problems).toEqual([]);
+    expect(strict.coverageFindings).toEqual([]);
   });
 });
