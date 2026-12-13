@@ -48,6 +48,7 @@ const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polyn
   polynomial: polynomialStepProblem,
   "polynomial-products": productStepProblem,
   "polynomial-identities": identityStepProblem,
+  "factored-measure": identityStepProblem,
   "common-bracket": commonBracketStepProblem,
   "polynomial-substitution-factors": substitutionFactoringStepProblem,
   "integer-quadratic-factors": integerFactorStepProblem,
@@ -183,6 +184,7 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
     const expected = `The last digit is ${places} ${places === 1 ? "place" : "places"} after the decimal point.`;
     return steps[0].text === expected && steps.every(step => !step.marks.length) ? null : "the explanation gives the wrong position";
   }
+  if (working === "factored-measure") return steps.length >= 2 && steps.every(step => !step.marks.length) ? null : "show how the measure factors";
   if (working === "polynomial-quotients") return steps.every(step => step.marks.length === 0) ? null : "quotient terms should not draw marks";
   if (working === "fractions" || working === "signed-expressions" || working === "fraction-equations" || polynomialSteps[working]) return fractionLinesProblem(steps, answer, rows);
   if (answer.parts.length !== 1) return "an answer with more than one part is not worked in columns";
