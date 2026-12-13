@@ -67,7 +67,9 @@ function content(e: ReminderEmailInput): { subject: string; preview: string; par
     case "continue": {
       const until = `${name} can pick up from the same question until ${familyWhen(e.resumeUntil, familyZone(e))}.`;
       const answered = e.answered > 0
-        ? `${name} answered ${e.answered} ${e.answered === 1 ? "question" : "questions"} on the free math test, and those answers are saved.`
+        ? e.answered === 1
+          ? `${name} answered 1 question on the free math test, and that answer is saved.`
+          : `${name} answered ${e.answered} questions on the free math test, and those answers are saved.`
         : `${name} opened the free math test but hasn't answered a question yet.`;
       return {
         subject: `${name}'s math test is saved`,

@@ -70,7 +70,7 @@ describe("E12, the continue reminder", () => {
     expect(email({ kind: "continue", postal: null }).text).toContain("until 4:15 p.m. on Monday, October 12.");
   });
   it("words one answer and no answer yet", () => {
-    expect(email({ kind: "continue", answered: 1 }).text).toContain("Maya answered 1 question on the free math test, and those answers are saved. Maya can pick up");
+    expect(email({ kind: "continue", answered: 1 }).text).toContain("Maya answered 1 question on the free math test, and that answer is saved. Maya can pick up");
     const none = email({ kind: "continue", answered: 0 });
     expect(none.text).toContain("\n\nMaya opened the free math test but hasn't answered a question yet. Maya can pick up from the same question until");
     expect(none.html).toContain("Maya opened the free math test but hasn&#39;t answered a question yet.");
@@ -145,5 +145,15 @@ describe("every reminder", () => {
     expect(html).not.toMatch(/<b>A<\/b>|<i>/);
     expect(html).toContain("Jo &amp; &lt;i&gt;");
     expect(html).toContain('href="https://x.test/?a=1&amp;b=2"');
+  });
+});
+
+describe("the admin's list of emails", () => {
+  it("shows the same subject as each reminder the parent gets", async () => {
+    const { EMAIL_KINDS } = await import("@/lib/admin-dashboard");
+    for (const kind of ["start", "start_followup", "continue", "come_back"] as const) {
+      const listed = EMAIL_KINDS.find((k) => k.kind === kind)!.subject.replace("{child}", "Maya");
+      expect(listed).toBe(email({ kind }).subject);
+    }
   });
 });
