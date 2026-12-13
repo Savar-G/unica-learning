@@ -8,7 +8,7 @@ import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { isRationalStoryTemplate } from "../layout/rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
 import { checkStoryPairPrint } from "./story-pair-print";
-import { faceText, printProblems } from "./face-print";
+import { faceText, faceTextProblem, printProblems } from "./face-print";
 import { MIXED_DIVISION_INSTRUCTION_MAX } from "../layout/division-review";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { checkGuidedFinalColumn, guidedFractionPrint } from "./guided-fraction-print";
@@ -372,13 +372,8 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   if (question && !bookGuided && page.template !== WORKED_STORY_PAIRS) {
-    const printed = texts(question.ink).join("");
-    const wanted = faceText(item.face);
-    const comparable = (value: string) => {
-      const printed = isWorkingMath(page.template) ? value.replaceAll("⁄", "/") : value;
-      return compactEquation ? printed.replaceAll(" ", "") : printed;
-    };
-    if (comparable(printed) !== comparable(wanted)) tell(`question ${item.number} prints "${printed}" and must print "${wanted}"`);
+    const problem = faceTextProblem(item.face, texts(question.ink).join(""), compactEquation, isWorkingMath(page.template));
+    if (problem) tell(`question ${item.number} ${problem}`);
   }
   const areas = checkParts(page, item, question, tell);
   if (!question) return;
