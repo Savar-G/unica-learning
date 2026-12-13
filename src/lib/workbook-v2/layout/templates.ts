@@ -523,7 +523,6 @@ const LEVEL_3_EXAMPLES: readonly PageTemplate[] = [
   // The stacks below a worked example stand in the rows of the approved sheet (Carry-final).
   withExample(stacks("columns-2x4", 3, EXAMPLE_STACK_ROWS), "example-columns-2x3"),
   withExample(stacks("columns-2x4-wide", 5, EXAMPLE_STACK_ROWS), "example-columns-wide-2x3"),
-  withExample({ ...stacks("decimal-stacks-2x3", 5, EXAMPLE_STACK_ROWS), holds: decimalStacks.holds }, "example-decimal-stacks-2x3"),
   ...([
     ["facts-2x10", "example-facts-2x7"], ["facts-2x8", "example-facts-2x6"],
     ["sums-1x10", "example-sums-1x7"], ["blanks-1x10", "example-blanks-1x7"], ["sequences-2x2", "example-sequences-2x1"],
@@ -564,7 +563,7 @@ function storyOpener(): PageTemplate<StoryPlace> {
   return { ...base, id: EXAMPLE_WORKING_STORIES, sides: { front: side("front"), back: side("back") } };
 }
 
-const WITH_EXAMPLES = [...BASE, fullWidthMath(), workingMathTemplate(false), workingMathTemplate(true), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
+const WITH_EXAMPLES = [...BASE, withExample({ ...stacks("decimal-stacks-2x3", 5, EXAMPLE_STACK_ROWS), holds: decimalStacks.holds }, "example-decimal-stacks-2x3"), fullWidthMath(), workingMathTemplate(false), workingMathTemplate(true), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
