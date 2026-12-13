@@ -102,11 +102,34 @@ describe("the book after the last mastered sheet of the level", () => {
     expect(plan.ok && plan.review).toBe(null);
   });
 
-  it("refuses before every sheet is mastered, an odd review, and QR texts of the wrong count", () => {
+  it("evens an odd review with one practice-only sheet, the mastered sheet nearest the end of the level, and builds it (UNI-328)", async () => {
+    const plan = planLevelEnd(input({ struggleSheetIds: [sheets[1]] }));
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    expect(plan.review?.sheets.map(({ sheetId, attempt, reason, day }) => ({ sheetId, attempt, reason, day }))).toEqual([
+      { sheetId: sheets[1], attempt: 4, reason: "repeat", day: 1 }, { sheetId: sheets[9], attempt: 2, reason: "practice", day: 1 },
+    ]);
+    expect(plan.review?.request.sheets.map((s) => s.practice)).toEqual([undefined, true]);
+    // The cover counts the repeat, not the practice sheet.
+    expect(plan.review?.coverFacts.days.map((d) => d.repeatCount)).toEqual([1]);
+    const review = await built(plan.review!);
+    expect(review.pages.map(({ model }) => [model.sheetId, model.attempt, model.side])).toEqual([
+      [sheets[1], 4, "front"], [sheets[1], 4, "back"], [sheets[9], 2, "front"], [sheets[9], 2, "back"],
+    ]);
+    // A struggle sheet that is itself the last sheet of the level is never its own practice sheet.
+    const last = planLevelEnd(input({ struggleSheetIds: [sheets[9]], issued: [...issued, { sheetId: sheets[9], attempt: 2 }] }));
+    expect(last.ok && last.review?.sheets.map((s) => [s.sheetId, s.reason])).toEqual([[sheets[9], "repeat"], [sheets[8], "practice"]]);
+    // Its practice sheet comes before its repeat in the level: the level check leaves the practice sheet out of the order.
+    if (!last.ok || !last.review) throw new Error("not planned");
+    expect((await built(last.review)).pages.map(({ model }) => [model.sheetId, model.attempt])).toEqual([
+      [sheets[9], 3], [sheets[9], 3], [sheets[8], 2], [sheets[8], 2],
+    ]);
+  });
+
+  it("refuses before every sheet is mastered, an odd review with no sheet to practise, and QR texts of the wrong count", () => {
     const early = position({ childId: "child-1", startSheetId: sheets[0] }, issued.slice(0, 10), [], results.slice(0, 10), LEVEL);
     expect(planLevelEnd(input({ position: early }))).toEqual({ ok: false, problems: [expect.stringMatching(/^The level test is not due/)] });
-    expect(planLevelEnd(input({ struggleSheetIds: [sheets[1]], review: { bookId: "book-4", qrTokens: tokens(2, "r") } }))).toEqual({ ok: false, problems: [
-      "The struggle review has 1 sheet, and a book needs an even number of sheets (a practice-only sheet, UNI-328, is not built yet).",
+    expect(planLevelEnd(input({ struggleSheetIds: [sheets[1]], position: { ...where, practice: [] } as typeof where }))).toEqual({ ok: false, problems: [
+      "The struggle review has 1 sheet, and no mastered sheet is left to add as a practice-only sheet to make an even book.",
     ] });
     expect(planLevelEnd(input({ booklet: { bookId: "book-4-test", qrTokens: tokens(18, "t") } }))).toEqual({ ok: false, problems: [
       expect.stringMatching(/10 sheets, so it needs exactly 20 QR texts, and it has 18/),

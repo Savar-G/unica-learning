@@ -15,7 +15,7 @@ import type { SavedInput } from "./input";
 export interface StoredBookRow { snapshotId: string; snapshotHash: string; inputHash: string }
 
 /** A sheet of a sealed book, in book order: `startsDay` says that it is the first of a day. */
-export interface SealedBookSheet { sheet: SealedSheet; attempt: number; startsDay: boolean }
+export interface SealedBookSheet { sheet: SealedSheet; attempt: number; startsDay: boolean; practice?: true }
 export interface SealedBook { snapshot: SealedSnapshot; snapshotHash: string; inputHash: string; sheets: SealedBookSheet[] }
 
 export type SealedBookRead = { ok: true; book: SealedBook } | { ok: false; reason: string };
@@ -49,15 +49,18 @@ function readSheets(raw: unknown, snapshot: SealedSnapshot): { ok: true; sheets:
   if (!fields) return { ok: false, problems: r.problems };
   const sheets = r.list(place, fields, "sheets").flatMap((rawSheet, i): SealedBookSheet[] => {
     const at = `${place}, sheet ${i + 1}`;
-    const sheetFields = r.object(at, rawSheet, ["sheetId", "attempt", "qr"], ["startsDay", "pins"]);
+    const sheetFields = r.object(at, rawSheet, ["sheetId", "attempt", "qr"], ["startsDay", "pins", "practice"]);
     if (!sheetFields) return [];
     const sheet = typeof sheetFields.sheetId === "string" ? snapshot.sheets.get(sheetFields.sheetId) : undefined;
     if (!sheet) r.problem(at, `the snapshot has no sheet ${JSON.stringify(sheetFields.sheetId)}`);
     const attempt = r.count(at, sheetFields, "attempt");
     const startsDay = Object.hasOwn(sheetFields, "startsDay") ? sheetFields.startsDay : false;
     if (typeof startsDay !== "boolean") r.problem(at, "startsDay must be true or false");
+    const practice = Object.hasOwn(sheetFields, "practice") ? sheetFields.practice : undefined;
+    if (practice !== undefined && practice !== true) r.problem(at, "practice must be true");
     if (sheet?.composed && !Object.hasOwn(sheetFields, "pins")) r.problem(at, "a composed sheet needs the approved pins for both faces");
-    return sheet && attempt !== null && typeof startsDay === "boolean" ? [{ sheet, attempt, startsDay }] : [];
+    return sheet && attempt !== null && typeof startsDay === "boolean" && (practice === undefined || practice === true)
+      ? [{ sheet, attempt, startsDay, ...(practice ? { practice: true as const } : {}) }] : [];
   });
   const { compositionHash, ...request } = fields;
   if (sheets.some((s) => s.sheet.composed) && compositionHash !== sha256(canonicalJson(request))) {

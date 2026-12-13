@@ -1,4 +1,5 @@
 // These emails go once when a family is created or a child joins the waitlist.
+import { SUPPORT_HREF } from "@/lib/contact";
 import { founderEmail } from "@/lib/email-brand";
 
 const SIGNUP_REASON = "You get this email because you made an account for the free math assessment.";
@@ -59,5 +60,24 @@ export function waitlistEmail({ parentName, childName, curriculum, reportUrl }: 
     message: `Thanks for joining the waitlist. ${ready} You won't pay anything until then.`,
     label: `See ${child}'s report`, reportUrl,
     why: `You get this email because you joined the workbook waitlist from ${child}'s report.`,
+  });
+}
+
+export const ASSESSMENT_WAITLIST_UNSUBSCRIBE_URL = `${SUPPORT_HREF}?subject=Unsubscribe%20from%20the%20assessment%20waitlist`;
+
+export function testOpenEmail({ grade, parentName, url, unsubscribeUrl }: {
+  grade: 7 | 8; parentName: string | null; url: string; unsubscribeUrl: string;
+}) {
+  if (grade !== 7 && grade !== 8) throw new Error("The assessment opening email is for Grade 7 or 8.");
+  return founderEmail({
+    subject: `Grade ${grade} is now open in the Unica test`,
+    preview: "Your child can take it at home now.",
+    parentName,
+    paragraphs: [
+      `You asked us to let you know when our test opened for Grade ${grade}. It's open now. Your child can take it at home, and you'll get their report when they finish.`,
+    ],
+    action: { label: "Start the test", url, outlookWidth: 150 },
+    why: "You get this email because you joined the assessment waitlist.",
+    unsubscribe: { url: unsubscribeUrl, label: "Unsubscribe" },
   });
 }
