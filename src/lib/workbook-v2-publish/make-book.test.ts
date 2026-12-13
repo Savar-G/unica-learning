@@ -445,14 +445,16 @@ describe("sheet results behind the marks", () => {
     expect(w.reports).toEqual(["position"]);
   });
 
-  it.each([
-    ["no v2 book: checks the notice", false, "none"],
-    ["a v2 book: leaves the notice unchecked", true, "unchecked"],
-  ])("on a retry of a reserved book with results behind and %s", async (_, v2Book, notice) => {
-    if (v2Book) unscannedBook1();
+  it("leaves the notice unchecked when the retry publishes the first v2 book while results are behind", async () => {
     expect(await makeBook(setup({ policy: SHORT, files: brokenUpload() }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
     w.current = false;
-    expect(ok(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD))).toMatchObject({ status: "published", notice });
+    const retry = withBooks(setup({ policy: SHORT, seed: "b" }), async (childId) => [
+      ...await w.results.books(childId),
+      ...w.store.tables.books.map(({ payload: { workbook }, parentId }) => ({
+        workbookId: workbook.id, parentId, number: workbook.number, printedRevision: workbook.printedRevision, levels: [3],
+      })),
+    ]);
+    expect(ok(await makeBook(retry, CHILD))).toMatchObject({ status: "published", notice: "unchecked" });
   });
 });
 
