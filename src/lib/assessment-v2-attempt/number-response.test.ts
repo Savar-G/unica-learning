@@ -27,7 +27,7 @@ describe("placement questions with a numeric response", () => {
     [rowFor("quadratic.formula-monic-surds", "rounded-larger-root", { linear: at(2), constant: at(4) }),
       "x^2-2x-4=0\nWhat is the larger solution? Round to the nearest hundredth.", "3.24", "3.23"],
     [rowFor("quadratic.factor", "larger-root", { mode: "nonmonic", size: at(1) }),
-      "2x^2-1x-3=0\nWhat is the larger solution?", "1.5", "-1"],
+      "2x^2-x-3=0\nWhat is the larger solution?", "1.5", "-1"],
   ] as const)("marks the exact numeric response from %j", (row, prompt, expected, wrong) => {
     const reader = new FieldReader();
     const rows = readTestRows(reader, "Test topic", [row], SHAPES);
