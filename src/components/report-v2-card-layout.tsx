@@ -31,7 +31,7 @@ function Questions({ questions, copy }: { questions: ReportQuestion[]; copy: Rep
     <p><strong>{copy.label}</strong> <PlacementMath text={question.prompt} /></p>
     <p><strong>{copy.wrote}</strong> <PlacementMath text={question.wrote || "—"} /> <span>({question.right ? copy.right : copy.incorrect})</span></p>
     {!question.right && <p><strong>{copy.answer}</strong> <PlacementMath text={question.answer} /></p>}
-    {question.note && <p>{question.note}</p>}
+    {question.note && <p><PlacementMath text={question.note} /></p>}
   </li>)}</ol>;
 }
 
@@ -101,7 +101,7 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["ful
         <th scope="col"><span className="sr-only">{copy.resultLabel}</span></th><th scope="col">{copy.answer}</th>
       </tr></thead>
       <tbody>{row.questions.map((question) => <tr key={question.id} data-right={question.right}>
-        <td><span className="report-v2-result-prompt"><PlacementMath text={question.prompt} /></span>{question.note && <small>{question.note}</small>}</td>
+        <td><span className="report-v2-result-prompt"><PlacementMath text={question.prompt} /></span>{question.note && <small><PlacementMath text={question.note} /></small>}</td>
         <td><PlacementMath text={question.wrote || "—"} /></td>
         <td className="report-v2-result-status">{question.right ? copy.right : copy.incorrect}</td>
         <td>{!question.right && <PlacementMath text={question.answer} />}</td>

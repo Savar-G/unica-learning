@@ -33,7 +33,7 @@ describe("placement question notation", () => {
           }));
           expect(html, question.prompt).not.toMatch(/sqrt\(|\^/);
           if (question.prompt.includes("sqrt(")) {
-            expect(html, question.prompt).toContain("<msqrt>");
+            expect(html, question.prompt).toContain('class="placement-radical"');
             roots++;
           }
           if (question.prompt.includes("^")) {
@@ -45,5 +45,23 @@ describe("placement question notation", () => {
     }
     expect(roots).toBeGreaterThan(0);
     expect(powers).toBeGreaterThan(0);
+  });
+
+  it("shows the bank instruction and a stacked polynomial fraction with compact terms", () => {
+    const html = renderToStaticMarkup(createElement(QuestionScreen, {
+      view: {
+        status: "in_progress", attemptId: "sample", grade: 9, answeredCount: 0, twoBoxAnswered: 0, resumeUntil: "",
+        question: {
+          levelId: "level-10", topicId: "10-7", form: "collected_polynomial", boxesCount: 1, lowestTerms: false,
+          question: { id: "sample", prompt: "Simplify.\n(10 x^2 y − 20 x y^2)⁄(5 x y)" },
+        },
+      },
+      phone: true, saving: false, frozen: null, error: null, onSubmit: () => {},
+    }));
+    expect(html).toContain("Simplify.");
+    expect(html).toContain('class="pv2-sr"');
+    expect(html).toContain('class="placement-fraction" role="math"');
+    expect(html).toContain('<span aria-hidden="true">10x²y − 20xy²</span><span aria-hidden="true">5xy</span>');
+    expect(html).not.toMatch(/sqrt\(|\^|⁄|10 x/);
   });
 });
