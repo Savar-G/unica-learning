@@ -78,6 +78,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "alg.polynomial": "collect two terms or multiply monomials or two linear factors",
   "word.polynomial-measure": "expand a polynomial area, volume or difference of areas",
   "word.expression": "translate prose comparisons into a symbolic expression",
+  "word.perimeter": "collect like terms to find a rectangle perimeter",
   "word.one-equation": "translate a number puzzle into an equation and solve it",
   "alg.collect-terms": "expand grouped algebra and collect like terms with signed or fractional coefficients",
   "sys2.solve": "solve a pair of equations and write the ordered pair",
