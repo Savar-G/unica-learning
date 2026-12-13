@@ -1,7 +1,7 @@
 import { isWorkingMath, WORKING_MIXED } from "../contract";
 // The second computation of every answer starts from what a child reads: the drawn rows of the question, taken from the
 // rectangles of the page model. A shape that picks, shows or answers a question wrong thus disagrees with itself.
-import { answerLine, WORKED_LINEAR_EQUATIONS, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { answerLine, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { FRACTION_GLYPH_ROLE } from "../layout/stacked-fraction-geometry";
 import { guidedDenominatorsAlign, readStackedFractionLine } from "./stacked-fraction-read";
@@ -93,6 +93,7 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
   if (template && (isWorkingMath(template) || template === WORKING_MIXED) && rows.length === 2 && rows[1] === "=□") {
     return [printedRows(ink, blanks, " ")[0] + rows[1]];
   }
+  if (template === WORKED_POLYNOMIALS && rows.length === 2 && rows[1] === `=${BLANK}`) return [rows.join("")];
   return rows;
 }
 
