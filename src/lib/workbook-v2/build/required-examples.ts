@@ -3,7 +3,7 @@ import type { SnapshotSide } from "../bank/snapshot";
 import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 import { fractionSolutionForm, solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
 import { solutionMethodFor, solutionResultProblem, statesSolutionMethod } from "../checks/solution-rules";
-import { faceTokenText, PRINT_RULES, type Answer, type Face, type PageModel, type Side, type Step } from "../contract";
+import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, type Answer, type BookItem, type Face, type PageModel, type Side, type Step } from "../contract";
 import type { StoryQuestion } from "../shapes/story";
 import { expressionFace } from "../shapes/fraction";
 import { seedFrom } from "../hash";
@@ -98,7 +98,8 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
   return undefined;
 }
 
-function panelOn(side: SnapshotSide, sideName: Side, questions: number, story: boolean): { side: SnapshotSide; panel: Panel } {
+function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[], story: boolean): { side: SnapshotSide; panel: Panel } {
+  const questions = items.length;
   const template = side.template;
   const original = template.sides[sideName];
   const panel = !story && (questions >= 8 || original.places.some(place => "above" in place)) ? "dense-fraction" : "fraction";
@@ -112,13 +113,17 @@ function panelOn(side: SnapshotSide, sideName: Side, questions: number, story: b
     const remaining = first === last ? 1 : Math.max(0, (last - place.slot.y) / (last - first));
     return movedDown(place, gap * remaining);
   });
-  const positions = shifted.map(place => {
+  const positions = shifted.map((place, index) => {
     if (!("rewrite" in place) && !("above" in place)) return place;
     const next = shifted.find(other => other.slot.x === place.slot.x && other.slot.y > place.slot.y);
     if (!next) return place;
     const slot = { ...place.slot, h: Math.min(place.slot.h, next.slot.y - place.slot.y) };
     if (!("above" in place) || !place.work) return { ...place, slot };
-    const work = { ...place.work, h: Math.min(place.work.h, next.slot.y - place.work.y) };
+    const face = items[index]?.face;
+    const lines = Math.max(face?.kind === "bracket" ? face.workLines : 0, pairedDivisionTemplate(template.id) ? DIVISION_REVIEW.workLines : 0);
+    // Keep the writing lines and leave the marking clearance available to the measured row fitter.
+    const height = Math.max(lines * PRINT_RULES.workLine, next.slot.y - place.work.y - 14);
+    const work = { ...place.work, h: Math.min(place.work.h, height) };
     return { ...place, slot, work };
   });
   return { side: { ...side, template: { ...template, sides: {
@@ -146,7 +151,7 @@ export function presentRequiredSolutions(presented: readonly PlannedSheet[], sou
         return current;
       }
       if (existingPanel) return { ...current, authoredExample: example };
-      const panel = panelOn(current, name, entry.items.filter(item => item.side === name).length, want.story);
+      const panel = panelOn(current, name, entry.items.filter(item => item.side === name), want.story);
       solutionPanels[name] = panel.panel;
       return { ...panel.side, authoredExample: example };
     };
