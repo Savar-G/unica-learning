@@ -31,13 +31,16 @@ function reportPrompt(text: string) {
   return text.replace(/\s*[=:]\s*[□☐▢](?:\s*[R/⁄]\s*[□☐▢])?\s*$/, "").trimEnd();
 }
 
-function Questions({ questions, copy }: { questions: ReportQuestion[]; copy: ReportCardView["question"] }) {
-  return <ol className="report-v2-questions">{questions.map((question) => <li key={question.id}>
-    <p><strong>{copy.label}</strong> <PlacementMath text={reportPrompt(question.prompt)} /></p>
-    <p><strong>{copy.wrote}</strong> <PlacementMath text={question.wrote || "—"} /> <span>({question.right ? copy.right : copy.incorrect})</span></p>
-    {!question.right && <p><strong>{copy.answer}</strong> <PlacementMath text={question.answer} /></p>}
-    {question.note && <p><PlacementMath text={question.note} /></p>}
-  </li>)}</ol>;
+function Questions({ questions, copy, missed }: { questions: ReportQuestion[]; copy: ReportCardView["question"]; missed: boolean }) {
+  return <ol className="report-v2-questions">{questions.map((question) => {
+    const details = <>
+      <p><strong>{copy.label}</strong> <PlacementMath text={reportPrompt(question.prompt)} /></p>
+      <p><strong>{copy.wrote}</strong> <PlacementMath text={question.wrote || "—"} /> <span>({question.right ? copy.right : copy.incorrect})</span></p>
+      {!question.right && <p><strong>{copy.answer}</strong> <PlacementMath text={question.answer} /></p>}
+      {question.note && <p><PlacementMath text={question.note} /></p>}
+    </>;
+    return <li key={question.id}>{missed ? <div className="report-v2-missed-example">{details}</div> : details}</li>;
+  })}</ol>;
 }
 
 function FindingRow({ row, copy, missedExamples }: { row: Finding; copy: ReportCardView["question"]; missedExamples?: boolean }) {
@@ -57,7 +60,7 @@ function FindingRow({ row, copy, missedExamples }: { row: Finding; copy: ReportC
     </div>
     {examples.length > 0 && <details className={multiplication ? "report-v2-fact-examples" : undefined} data-report-open="question" data-report-print-expand={!multiplication || undefined}>
       <summary>{label}</summary>
-      <Questions questions={examples} copy={copy} />
+      <Questions questions={examples} copy={copy} missed={!multiplication} />
     </details>}
   </li>;
 }
