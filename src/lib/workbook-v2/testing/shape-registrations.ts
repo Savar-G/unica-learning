@@ -15,6 +15,7 @@ import { wordFactoredMeasureFacts } from "./registrations/word-factored-measure"
 import { wordExpressionFacts } from "./registrations/word-expression";
 import { wordPerimeterFacts } from "./registrations/word-perimeter";
 import { wordOneEquationFacts } from "./registrations/word-one-equation";
+import { wordSentenceEquationFacts } from "./registrations/word-sentence-equation";
 
 import { intersectionAreaFacts } from "./registrations/geometry-intersection-area";
 import { intersectionDistanceFacts } from "./registrations/geometry-intersection-distance";
@@ -298,6 +299,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   wordExpressionFacts,
   wordPerimeterFacts,
   wordOneEquationFacts,
+  wordSentenceEquationFacts,
   wordCountAndTotalFacts,
   wordPolynomialMeasureFacts,
   wordPolynomialQuotientFacts,
