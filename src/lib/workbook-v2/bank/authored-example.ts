@@ -8,11 +8,11 @@ export interface AuthoredExample {
 }
 
 function trueEquation(equation: string): boolean {
-  const common = /^LCM\(([1-9]\d{0,2}), ([1-9]\d{0,2})\) = ([1-9]\d{0,5})$/.exec(equation);
-  if (common) return lcm(Number(common[1]), Number(common[2])) === Number(common[3]);
+  const common = /^LCM\(([1-9]\d{0,2}(?:, [1-9]\d{0,2}){1,2})\) = ([1-9]\d{0,5})$/.exec(equation);
+  if (common) return common[1].split(", ").map(Number).reduce(lcm) === Number(common[2]);
 
   const terms = equation.replaceAll("−", "-").split(" = ");
-  if (terms.length < 2 || terms.length > 6 || !/^[0-9 /+=×÷−-]+$/.test(equation)) return false;
+  if (terms.length < 2 || terms.length > 6) return false;
   const [first, ...rest] = terms.map(term => evaluateExpression(term));
   return first !== null && rest.every(term => term?.top === first.top && term.bottom === first.bottom);
 }

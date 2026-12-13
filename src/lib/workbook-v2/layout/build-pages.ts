@@ -210,7 +210,7 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
     const line = left === undefined ? null : bookEquationOf(place, item, left);
     if (!line) throw new Error("the compact equation does not fit");
     return [make("slot", place.slot), make("label", line.label.rect, [line.label]), make("question", line.question, line.ink),
-      ...areaRegions(make, line.area, line.name)];
+      ...areaRegions(make, line.area, line.name), ...(place.work ? [make("work", place.work)] : [])];
   }
   if ("rewrite" in place) {
     const placed = placeRewrite(place, item.face, item.answer, number);

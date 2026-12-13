@@ -1,16 +1,18 @@
-import type { BookItem, Rect } from "../contract";
+import { faceTokenText, PRINT_RULES, type BookItem, type FaceToken, type Rect } from "../contract";
 import { fixedMathWidth, WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathText, worksheetMathWidth } from "./worksheet-math-ink";
 import type { ItemPlace, TokenPlace } from "./template-types";
 
 type EquationItem = Pick<BookItem, "face" | "answer" | "number">;
-export const bookLinePlace = (place: ItemPlace): place is TokenPlace & { run: "book" } => "run" in place && place.run === "book";
+export const bookLinePlace = (place: ItemPlace): place is TokenPlace & { run: "book" | "book-work" } => "run" in place && (place.run === "book" || place.run === "book-work");
 
-function wordsOf({ face, answer }: EquationItem): string[] | null {
+function wordsOf({ face, answer }: EquationItem, working: boolean): string[] | null {
   if (face.kind !== "equation") return null;
   const blank = face.tokens.at(-1);
   const prompt = face.tokens.slice(0, -1);
-  if (!blank || !("blank" in blank) || blank.blank !== answer.parts[0]?.name || !prompt.every(token => "text" in token)) return null;
-  const parts = prompt.map(token => token.text);
+  if (!blank || !("blank" in blank) || blank.blank !== answer.parts[0]?.name) return null;
+  if (!prompt.every((token): token is Exclude<FaceToken, { blank: string }> => "text" in token || working && "notation" in token &&
+    (token.notation.kind === "frac" || token.notation.kind === "mixed" || token.notation.kind === "num"))) return null;
+  const parts = prompt.map(token => working ? faceTokenText(token).replaceAll("⁄", "/") : faceTokenText(token));
   const lex = parts.join("").match(/\d+|[×÷+=−-]/g);
   return lex?.join("") === parts.join("").replaceAll(" ", "") ? lex : parts;
 }
@@ -31,19 +33,30 @@ export function bookEquationRails(places: readonly ItemPlace[], items: readonly 
   for (const [i, item] of items.entries()) {
     const place = places[i];
     if (!place || !bookLinePlace(place)) continue;
-    const words = wordsOf(item);
+    const words = wordsOf(item, place.run === "book-work");
     if (!words?.length) continue;
-    const edge = lineStart(place, item) + promptWidth(place, words) + WORKSHEET_MATH_GAP;
-    rails.set(place.slot.x, Math.max(edge, rails.get(place.slot.x) ?? edge));
+    if (place.run === "book-work") {
+      const area = place.forms[0].at(-1)?.area;
+      if (!area) continue;
+      const { minWidth, extra, perCharacter } = PRINT_RULES.answer;
+      const value = item.answer.parts[0]?.value ?? "";
+      const width = Math.max(minWidth, extra + perCharacter * value.length);
+      const edge = area.answer.x + area.answer.w - width;
+      rails.set(place.slot.x, Math.min(edge, rails.get(place.slot.x) ?? edge));
+    } else {
+      const edge = lineStart(place, item) + promptWidth(place, words) + WORKSHEET_MATH_GAP;
+      rails.set(place.slot.x, Math.max(edge, rails.get(place.slot.x) ?? edge));
+    }
   }
   return rails;
 }
 
 export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number) {
-  const words = wordsOf(item), part = item.answer.parts[0];
+  const working = place.run === "book-work";
+  const words = wordsOf(item, working), part = item.answer.parts[0];
   const area = place.forms[0].at(-1)?.area;
-  if (!words?.length || part?.kind !== "whole-number" || !area || item.answer.parts.length !== 1) return null;
-  const answer = { ...area.answer, x };
+  if (!words?.length || !part || !working && part.kind !== "whole-number" || !area || item.answer.parts.length !== 1) return null;
+  const answer = { ...area.answer, x, w: working ? area.answer.x + area.answer.w - x : area.answer.w };
   const reach = { x: x - WORKSHEET_MATH_GAP, y: answer.y - 3.5, w: answer.w + 2 * WORKSHEET_MATH_GAP, h: answer.h + 7 };
   if (reach.x + reach.w > place.slot.x + place.slot.w + 0.01) return null;
   const axis = answer.y + answer.h / 2;
