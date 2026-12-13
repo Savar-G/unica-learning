@@ -58,10 +58,10 @@ const place = {
   discriminant: {
     make(n) {
       const delta = (n % 3 - 1) * n;
-      return { text: `Discriminant of x^2-${2 * n}x+${n * n - delta}=0`, value: 4 * delta };
+      return { text: `For x^2-${2 * n}x+${n * n - delta}=0, discriminant`, value: 4 * delta };
     },
     read(text) {
-      const terms = matchNumbers(/^Discriminant of x\^2-(\d+)x\+(\d+)=0$/, text);
+      const terms = matchNumbers(/^For x\^2-(\d+)x\+(\d+)=0, discriminant$/, text);
       if (!terms) return null;
       const [linear, constant] = terms;
       // Four times the offset in the completed square equals the discriminant.

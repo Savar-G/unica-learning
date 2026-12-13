@@ -4,7 +4,7 @@ Already exists in the bank engine: the placement-only draft format, the tested-t
 
 ## Coverage
 
-The draft has 215 distinct checked questions and zero workbook sheets. It meets the test-only eligibility rules with 19 tested topics. Groups 1, 2 and 3 have 6, 7 and 6 tested topics. The key topics are 10-7, 10-14 and 10-20. The ladder puts 10-19 in Group 3 as a regular topic and requires the last topic, 10-20, to be its key.
+The draft has 215 distinct checked questions and zero workbook sheets. It meets the test-only eligibility rules with 19 tested topics. Groups 1, 2 and 3 have 6, 7 and 6 tested topics. The key topics are 10-7, 10-14 and 10-20. 10-19 is a regular Group 3 topic. The [draft group config](placement-draft.json) sets Group 3’s key to 10-20, and [the ladder rules](../../../src/lib/workbook-v2-bank/ladder.ts) require the last group to end at the last topic.
 
 The native check found no shared prompts with the archived lower-level snapshots, the planned Level 8 revision or the Level 9 draft. Release checks must use the active lower-level pins once the earlier levels are frozen. The importer requires a file outside Git.
 
@@ -32,7 +32,7 @@ The native check found no shared prompts with the archived lower-level snapshots
 ## Held
 
 - **10-6** is the untested topic in Group 1. Its quartic and repeated-quadratic factorization exercises need an eligible, independently checked shape that fits the factorization answer. The nearby quadratic factorization rows would assess earlier topics.
-- **10-13 choice** is held. The on-screen test lacks a single-select answer form with three labelled choices and a marker for the selected kind of solution. The numeric discriminant questions count toward 10-13.
+- **10-13 choice** is held. The on-screen test lacks a single-select answer form with three labelled choices and a marker for the selected kind of solution. The 10 numeric discriminant questions count toward 10-13. The offline review page includes a working example of the three choices in the [founder questions](founder-questions.md#10-ask-for-the-kind-of-solutions-as-a-choice), outside the checked bank.
 - **10-19 and 10-20 proof steps beyond the numeric items** are held, including sequential expressions, a choice, or a symbolic equality condition. Covering them would need linked expression or equation answers, and a choice field where the ladder asks for one.
 
 The offline page flags the rephrased rows and the held parts for Thursday, 2026-12-17 evening PT. Keep this draft for content review. No import or freeze is part of this PR.
