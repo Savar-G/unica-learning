@@ -618,11 +618,12 @@ describe("at-grade report view", () => {
     }]]]);
     const html = renderCard(input);
     for (const [numerator, denominator, variables] of fractions) {
-      const printed = `aria-label="${numerator} over ${denominator}"><span aria-hidden="true">${numerator}</span><span aria-hidden="true">${denominator}</span></span>${variables}`;
+      const signedWrapperEnd = key.startsWith("-") ? "</span>" : "";
+      const printed = `aria-label="${numerator} over ${denominator}"><span aria-hidden="true">${numerator}</span><span aria-hidden="true">${denominator}</span></span>${signedWrapperEnd}${variables}`;
       expect(html.split(printed)).toHaveLength(3);
     }
     if (key.startsWith("-")) {
-      expect(html.split('data-typeset="true">−<span class="placement-fraction"')).toHaveLength(3);
+      expect(html.split('data-typeset="true"><span class="placement-signed-fraction">−<span class="placement-fraction"')).toHaveLength(3);
     }
   });
 

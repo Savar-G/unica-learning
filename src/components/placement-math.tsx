@@ -43,6 +43,13 @@ function Fraction({ numerator, denominator, spoken }: { numerator: ReactNode; de
   </span>;
 }
 
+function afterFractionPrefix(prefix: string, fraction: ReactNode) {
+  // Binary operators and already-spaced signs keep their authored space. An adjacent unary sign stays with its stack.
+  const sign = /(?:^|[([|=+−±×÷<>≤≥,;:])\s*([+−±])$/.exec(prefix);
+  if (!sign) return <>{mathContent(prefix)}{fraction}</>;
+  return <>{mathContent(prefix.slice(0, -1))}<span className="placement-signed-fraction">{sign[1]}{fraction}</span></>;
+}
+
 function rootEnd(text: string, start: number): number {
   let depth = 1;
   for (let i = start; i < text.length; i++) {
@@ -61,8 +68,8 @@ function mathContent(text: string): ReactNode {
     if (end < 0) continue;
     const numerator = text.slice(index + 1, slash - 1);
     const denominator = text.slice(slash + 2, end);
-    return <>{mathContent(text.slice(0, index))}
-      <Fraction numerator={mathContent(numerator)} denominator={mathContent(denominator)} spoken={`${spokenMath(numerator)} over ${spokenMath(denominator)}`} />
+    return <>{afterFractionPrefix(text.slice(0, index),
+      <Fraction numerator={mathContent(numerator)} denominator={mathContent(denominator)} spoken={`${spokenMath(numerator)} over ${spokenMath(denominator)}`} />)}
       {mathContent(text.slice(end + 1))}</>;
   }
 
@@ -75,8 +82,8 @@ function mathContent(text: string): ReactNode {
     const coefficient = /^\d+$/.test(numerator) ? /^(\d+)([a-z].*)$/.exec(denominator) : null;
     const bottom = coefficient?.[1] ?? denominator;
     const following = (coefficient?.[2] ?? "") + text.slice(fraction.index + printed.length);
-    return <>{mathContent(text.slice(0, fraction.index))}
-      <Fraction numerator={numerator} denominator={bottom} spoken={`${spokenMath(numerator)} over ${spokenMath(bottom)}`} />
+    return <>{afterFractionPrefix(text.slice(0, fraction.index),
+      <Fraction numerator={numerator} denominator={bottom} spoken={`${spokenMath(numerator)} over ${spokenMath(bottom)}`} />)}
       {mathContent(following)}</>;
   }
 
@@ -93,9 +100,11 @@ function mathContent(text: string): ReactNode {
       : mathContent(radicand)}</span>
   </span>;
 
-  return <>{mathContent(text.slice(0, root.index))}
-    {root[1] ? <Fraction numerator={root[1]} denominator={radical} spoken={`${root[1]} over ${spokenMath(`√(${radicand})`)}`} /> : radical}
-    {mathContent(text.slice(end + 1))}</>;
+  const prefix = text.slice(0, root.index);
+  const rendered = root[1]
+    ? afterFractionPrefix(prefix, <Fraction numerator={root[1]} denominator={radical} spoken={`${root[1]} over ${spokenMath(`√(${radicand})`)}`} />)
+    : <>{mathContent(prefix)}{radical}</>;
+  return <>{rendered}{mathContent(text.slice(end + 1))}</>;
 }
 
 function mathPart(part: string) {

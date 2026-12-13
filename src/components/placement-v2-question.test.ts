@@ -21,6 +21,23 @@ describe("placement question notation", () => {
     }
   });
 
+  it.each([
+    ["-8/27x^3", "−827x³", 1],
+    ["+8/27x^3", "+827x³", 1],
+    ["x=-1/2", "x = −12", 1],
+    ["(-2/3x)^3", "(−23x)³", 1],
+    ["(− 2⁄3 x)^3", "(− 23x)³", 0],
+    ["x-1/2", "x − 12", 0],
+    ["1/2", "12", 0],
+    ["-7", "−7", 0],
+    ["−(x + 1)/(2x)", "−x + 12x", 1],
+    ["−2/sqrt(3)", "−2√3", 1],
+  ])("keeps the math text and separates an adjacent unary sign in %s", (text, visible, signed) => {
+    const html = renderToStaticMarkup(createElement(PlacementMath, { text }));
+    expect(html.replace(/<[^>]+>/g, "")).toBe(visible);
+    expect(html.match(/class="placement-signed-fraction"/g) ?? []).toHaveLength(signed);
+  });
+
   it("keeps a long saved expression in a wrapping, labelled answer field", () => {
     const value = "17x^4-15x^3+28x^2-43x+71";
     const html = renderToStaticMarkup(createElement(QuestionScreen, {
