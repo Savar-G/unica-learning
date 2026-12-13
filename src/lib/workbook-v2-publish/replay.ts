@@ -58,9 +58,11 @@ function readChecks(raw: unknown): BookCheckOptions | undefined | string {
 }
 
 /**
- * How every reader of a stored book plans or builds it again: a book the native publisher made may have proof-only sides
- * with sealed recipe IDs (`SnapshotOptions.sealedProofSides`). Replay, the answer history (verify-history.ts) and the admin
- * cover pass it; planning, composing or publishing a new book never does, so no new book takes such a side.
+ * How a reader of a stored book plans or builds it again: a book the native publisher made may have proof-only sides
+ * with sealed recipe IDs (`SnapshotOptions.sealedProofSides`). Replay and the answer history (verify-history.ts) pass it,
+ * and the admin cover for a saved input with no approval; planning, composing or publishing a new book never does, so no
+ * new book takes such a side. These readers lay out or draw the pages again, so they still need every template and print
+ * rule of this code. The admin cover reads a saved input with an approval as it was sealed instead (stored-book.ts).
  */
 export const STORED_BOOK = { sealedProofSides: true } as const;
 

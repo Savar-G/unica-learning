@@ -42,9 +42,9 @@ export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId
  * rows are the source of the pins and are not fitted to the template, and a book stops when such a side has no pins
  * (build/build-book.ts). `presentationRecipeId` is the SHA-256 of the sealed recipe of that proof's page; only a proof-only
  * side may name one, and the snapshot hash covers it as written. Only a reader of a stored book that passes
- * `sealedProofSides` (`STORED_BOOK` in workbook-v2-publish/replay.ts: the admin cover, replay and the answer history)
- * accepts either field; every other reader refuses them as unknown fields, so no bank, draft, composition or new book
- * takes a side that skips the fit check.
+ * `sealedProofSides` (`STORED_BOOK` in workbook-v2-publish/replay.ts: replay, the answer history and the admin cover of an
+ * input with no approval), and `readSealedSnapshot` (sealed-snapshot.ts), accept either field; every other reader refuses them as unknown fields,
+ * so no bank, draft, composition or new book takes a side that skips the fit check.
  */
 export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
 /**
@@ -92,7 +92,7 @@ export const TOPIC_CODE_LENGTH = 12;
 const sheetPlace = (id: string) => `Sheet "${id}"`;
 
 /** How a problem names an entry of a list: by its id when that is readable, else by its place in the list. */
-const nameOf = (what: string, raw: unknown, index: number) => (isRecord(raw) && isId(raw.id) ? `${what} "${raw.id}"` : `${what} ${index + 1}`);
+export const nameOf = (what: string, raw: unknown, index: number) => (isRecord(raw) && isId(raw.id) ? `${what} "${raw.id}"` : `${what} ${index + 1}`);
 
 /** A shape that throws is a fault in its code, and no problem of the file. The message says which row met it. */
 export class ShapeFault extends Error {}
@@ -190,7 +190,7 @@ function checkFit(r: FieldReader, place: string, side: Side, template: PageTempl
   }
 }
 
-function readExampleSource(r: FieldReader, place: string, raw: unknown): ExampleSource | null {
+export function readExampleSource(r: FieldReader, place: string, raw: unknown): ExampleSource | null {
   const fields = r.object(`${place}, example source`, raw, ["sheetId", "side"], ["supplementalFaceId"]);
   if (!fields) return null;
   const id = fields.sheetId;
@@ -210,11 +210,15 @@ function readExampleSource(r: FieldReader, place: string, raw: unknown): Example
   return { sheetId: id, side: fields.side, ...(typeof supplementalFaceId === "string" && { supplementalFaceId }) };
 }
 
+/** The fields of a side: those it must have, those it may have, and those only a sealed side of a stored book may have (also read by sealed-snapshot.ts). */
+export const SIDE_FIELDS = ["instruction", "template", "rows"] as const;
+export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample"] as const;
+export const SEALED_SIDE_FIELDS = ["proofOnly", "presentationRecipeId"] as const;
+
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
   const { templates, stories, sealedProofSides } = libraries;
   const place = `${sheet}, ${side} side`;
-  const sealed = sealedProofSides ? ["proofOnly", "presentationRecipeId"] : [];
-  const fields = r.object(place, raw, ["instruction", "template", "rows"], ["rowOrder", "rowFit", ...sealed, "note", "method", "exampleSource", "authoredExample"]);
+  const fields = r.object(place, raw, SIDE_FIELDS, sealedProofSides ? [...SIDE_OPTIONAL, ...SEALED_SIDE_FIELDS] : SIDE_OPTIONAL);
   if (!fields) return null;
   const exampleSource = Object.hasOwn(fields, "exampleSource") ? readExampleSource(r, place, fields.exampleSource) : undefined;
   const note = Object.hasOwn(fields, "note") ? readNote(r, `${place}, note`, fields.note) : undefined;
@@ -261,7 +265,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
 }
 
 /** A sealed presentation recipe is named by its SHA-256, as 64 lower-case hex digits. */
-const isRecipeId = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+export const isRecipeId = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 
 /** The longest method, and the room of its one line: the example box less its border and the room of the caption at each side. */
 export const MAX_METHOD_CHARACTERS = 90;
@@ -413,9 +417,9 @@ function readSheet(r: FieldReader, raw: unknown, index: number, libraries: Libra
     : null;
 }
 
-type ReadTopic = SnapshotTopic & { sheets: string[] };
+export type ReadTopic = SnapshotTopic & { sheets: string[] };
 
-function readTopic(r: FieldReader, raw: unknown, index: number, levelName: string, shapes: ShapeLibrary, allowEmptySheets: boolean): ReadTopic | null {
+export function readTopic(r: FieldReader, raw: unknown, index: number, levelName: string, shapes: ShapeLibrary, allowEmptySheets: boolean): ReadTopic | null {
   const name = nameOf("Topic", raw, index);
   const fields = r.object(name, raw, ["id", "code", "title", "sheets"], ["buildsOn", "test", "tested"]);
   if (!fields) return null;
@@ -455,7 +459,7 @@ function readGroups(r: FieldReader, fields: Fields): SnapshotGroup[] | null {
   return groups.length > 0 && groups.every((group) => group !== null) ? groups as SnapshotGroup[] : null;
 }
 
-function readLevel(r: FieldReader, fields: Fields): Snapshot["level"] | null {
+export function readLevel(r: FieldReader, fields: Fields): Snapshot["level"] | null {
   const level = r.object("The level", fields.level, ["id", "name"], ["groups"]);
   if (!level) return null;
   const id = r.id("The level", level);
@@ -466,7 +470,7 @@ function readLevel(r: FieldReader, fields: Fields): Snapshot["level"] | null {
 }
 
 /** Joins each sheet to its topic, in the order of the topics and of each topic's sheets. Every sheet is in exactly one. */
-function joinTopics(r: FieldReader, topics: readonly ReadTopic[], sheets: readonly ReadSheet[], knownSheets: ReadonlySet<string>): Map<string, SnapshotSheet> {
+export function joinTopics<S extends { id: string }>(r: FieldReader, topics: readonly ReadTopic[], sheets: readonly S[], knownSheets: ReadonlySet<string>): Map<string, S & { topic: SnapshotTopic }> {
   const owners = new Map<string, SnapshotTopic[]>();
   for (const { sheets: ids, ...topic } of topics) {
     for (const id of ids) {
@@ -480,7 +484,7 @@ function joinTopics(r: FieldReader, topics: readonly ReadTopic[], sheets: readon
     if (!topic) r.problem(sheetPlace(sheet.id), "no topic names this sheet");
     else if (second) r.problem(sheetPlace(sheet.id), "more than one topic names this sheet");
   }
-  const joined = new Map<string, SnapshotSheet>();
+  const joined = new Map<string, S & { topic: SnapshotTopic }>();
   for (const { sheets: ids, ...topic } of topics) {
     for (const id of ids) {
       const sheet = byId.get(id);
@@ -524,3 +528,4 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   if (r.problems.length > 0 || id === null || level === null || stories === undefined) return { ok: false, problems: r.problems };
   return { ok: true, snapshot: { id, level, sheets: joined, stories }, hash: sha256(canonicalJson(plain.value)) };
 }
+
