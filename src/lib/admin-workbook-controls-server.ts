@@ -8,34 +8,26 @@ import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 import { workbookStartStore } from "@/lib/workbook-v2-publish/make-book-server";
 
 // UNI-407: the database side of the three audited admin actions (src/lib/admin-workbook-controls.ts), with the service
-// role after the admin check. Each call is one function of migration 20261213203436_admin_workbook_controls, which
+// role after the admin check. Each call is one function of migration 20261213222847_admin_workbook_controls, which
 // writes its change and its audit entry together; a failed call throws, so the action answers unavailable.
 
-/**
- * The three functions are new, so the generated database types do not list them until the migration is applied and
- * the types are generated again (npm run db:types). This one narrow signature calls them meanwhile.
- */
-type ControlRpc = (fn: "admin_void_workbook" | "admin_make_bank_level_live" | "admin_set_child_start_sheet", args: Record<string, unknown>)
-  => PromiseLike<{ data: unknown; error: { message: string } | null }>;
-
 export function workbookControlsStore(db: SupabaseClient<Database>): WorkbookControlsStore {
-  const client = db as unknown as { rpc: ControlRpc };
-  const call = async (fn: Parameters<ControlRpc>[0], args: Record<string, unknown>) => {
-    const { data, error } = await client.rpc(fn, args);
-    if (error) throw new Error(`${fn}: ${error.message}`);
+  const call = async (request: PromiseLike<{ data: unknown; error: { message: string } | null }>) => {
+    const { data, error } = await request;
+    if (error) throw new Error(error.message);
     return data;
   };
   return {
     voidWorkbook: (workbookId, reason, actor) =>
-      call("admin_void_workbook", { p_workbook: workbookId, p_reason: reason, p_by: actor.id, p_by_email: actor.email || null }),
-    makeLevelLive: (levelId, read, actor) => call("admin_make_bank_level_live", {
+      call(db.rpc("admin_void_workbook", { p_workbook: workbookId, p_reason: reason, p_by: actor.id, p_by_email: actor.email || null })),
+    makeLevelLive: (levelId, read, actor) => call(db.rpc("admin_make_bank_level_live", {
       p_level: levelId, p_expected: read.expected, p_snapshot: read.snapshotId, p_snapshot_version: read.snapshotVersion,
       p_by: actor.id, p_by_email: actor.email || null,
-    }),
-    setStartSheet: (w, actor) => call("admin_set_child_start_sheet", {
+    })),
+    setStartSheet: (w, actor) => call(db.rpc("admin_set_child_start_sheet", {
       p_child: w.childId, p_level: w.levelId, p_topic: w.topicId, p_start_sheet: w.sheetId, p_snapshot_hash: w.snapshotHash,
       p_by: actor.id, p_by_email: actor.email || null,
-    }),
+    })),
     liveSnapshot: (levelId) => workbookStartStore(db).liveSnapshot(levelId),
   };
 }

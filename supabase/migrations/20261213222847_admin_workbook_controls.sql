@@ -137,6 +137,13 @@ $n$),
       $o$  if v_status in ('printed', 'shipped') then$o$,
       $n$  if v_status in ('printed', 'shipped', 'voided') then$n$),
     -- Report checkout and the v2 Book 1 trigger: a voided book is not the child's book.
+    -- Checkout resolves the start before it calls assessment_v2_commit_start. Allow the same stale decision here.
+    ('public.report_checkout_start(public.assessment_v2_attempts)',
+      $o$where b.start_sheet_id is not null or p_attempt.start_outcome is null;$o$,
+      $n$where b.start_sheet_id is not null or p_attempt.start_outcome is null
+    or (p_attempt.start_outcome = 'v1-child' and public.is_v2_family(p_attempt.parent_id)
+      and exists (select 1 from public.workbooks where child_id = p_attempt.child_id and status = 'voided')
+      and not exists (select 1 from public.workbooks where child_id = p_attempt.child_id and status <> 'voided'));$n$),
     ('public.report_checkout_eligible(uuid)',
       $o$and not exists (select 1 from public.workbooks where child_id = p_child)$o$,
       $n$and not exists (select 1 from public.workbooks where child_id = p_child and status <> 'voided')$n$),

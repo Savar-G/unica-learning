@@ -1,4 +1,4 @@
--- Hosted assertions for UNI-407 (migration 20261213203436_admin_workbook_controls): void an unshipped v1 workbook, make a
+-- Hosted assertions for UNI-407 (migration 20261213222847_admin_workbook_controls): void an unshipped v1 workbook, make a
 -- fully frozen bank level live, and set a test child's start sheet with no assessment attempt. Every synthetic family,
 -- child, workbook, attempt, level and snapshot rolls back. Run it after the migration through the Management API query
 -- endpoint (or psql); it answers one row of named checks or an error. supabase/tests/admin_workbook_controls.mjs runs the
@@ -212,6 +212,8 @@ begin
   r := public.assessment_v2_commit_start(a_e, 'ps-7a', h1);
   if r->>'outcome' is distinct from 'v1-child' then raise exception 'eligible_v1_child %', r; end if;
   if public.report_checkout_eligible(c_elig) then raise exception 'checkout_open_book'; end if;
+  if exists (select 1 from public.assessment_v2_attempts a cross join lateral public.report_checkout_start(a) s
+    where a.id = a_e and s.sheet_id = 'ps-7a' and s.snapshot_hash = h1) then raise exception 'checkout_open_book_start'; end if;
   if (public.report_retake_status(p, a_e)->>'available')::boolean then raise exception 'retake_open_book'; end if;
   insert into public.report_event_keys (attempt_id) values (a_e) returning report_key into v_key;
   if not public.insert_report_event(p, v_key, 'report_viewed', now()) then raise exception 'event_open_book_written'; end if;
@@ -222,6 +224,8 @@ begin
   r := public.admin_void_workbook(w_e, 'Moved to v2', admin, 'probe@example.invalid');
   if r->>'status' is distinct from 'voided' then raise exception 'void_eligible %', r; end if;
   if not public.report_checkout_eligible(c_elig) then raise exception 'checkout_voided_book'; end if;
+  if not exists (select 1 from public.assessment_v2_attempts a cross join lateral public.report_checkout_start(a) s
+    where a.id = a_e and s.sheet_id = 'ps-7a' and s.snapshot_hash = h1) then raise exception 'checkout_voided_book_start'; end if;
   if not (public.report_retake_status(p, a_e)->>'available')::boolean then raise exception 'retake_voided_book'; end if;
   if not public.insert_report_event(p, v_key, 'report_call_clicked', now()) then raise exception 'event_voided_book_written'; end if;
   if (select 'already-has-plan' = any (modifiers) from public.report_events where report_key = v_key and event = 'report_call_clicked') then

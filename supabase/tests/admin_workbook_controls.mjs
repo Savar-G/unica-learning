@@ -1,4 +1,4 @@
-// UNI-407: 20261213203436_admin_workbook_controls on PostgreSQL 17. No hosted URL, password or key, and no real family:
+// UNI-407: 20261213222847_admin_workbook_controls on PostgreSQL 17. No hosted URL, password or key, and no real family:
 // every row is synthetic. It builds the minimal schema of scripts/admin-workbook-controls/fixture.sql (with the
 // production bodies of the functions the migration patches), adds allocate_v2_workbook, is_v2_family and
 // bank_write_level from their migrations, applies the migration under test twice (it must be safe to apply twice), then
@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const file = (path) => readFileSync(resolve(ROOT, path), "utf8");
 const migration = (name) => file(`supabase/migrations/${name}`);
-const UNDER_TEST = "20261213203436_admin_workbook_controls.sql";
+const UNDER_TEST = "20261213222847_admin_workbook_controls.sql";
 const PROBE = "scripts/admin-workbook-controls/hosted.sql";
 
 /** The text from `start` (included) up to `end` (excluded, or the end of the file). */
@@ -54,6 +54,7 @@ async function check(db) {
   await db.exec(slice(migration("20261207200000_bank_test_only_freeze.sql"), "create or replace function public.bank_write_level"));
   // The report and alert gates the migration patches, as their migrations wrote them.
   const checkout = migration("20261207192154_report_checkout_acceptance.sql");
+  await db.exec(slice(checkout, "create function public.report_checkout_start(", "create function public.report_checkout_status("));
   await db.exec(slice(checkout, "create function public.report_checkout_eligible", "-- Use the existing parent/child index"));
   await db.exec(slice(checkout, "create function public.report_checkout_latest", "create function public.report_checkout_placement"));
   await db.exec(slice(migration("20261206053039_report_rushed_retake.sql"), "create function public.report_retake_status", "create function public.start_report_retake"));

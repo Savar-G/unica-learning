@@ -986,6 +986,37 @@ export type Database = {
         }
         Relationships: []
       }
+      bank_level_audit: {
+        Row: {
+          action: string
+          actor_email: string | null
+          actor_id: string | null
+          at: string
+          detail: NonNullable<Json>
+          id: number
+          level_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_email?: string | null
+          actor_id?: string | null
+          at?: string
+          detail?: NonNullable<Json>
+          id?: never
+          level_id: string
+        }
+        Update: {
+          action?: string
+          actor_email?: string | null
+          actor_id?: string | null
+          at?: string
+          detail?: NonNullable<Json>
+          id?: never
+          level_id?: string
+        }
+        Relationships: []
+      }
       bank_levels: {
         Row: {
           basis: Json | null
@@ -11225,6 +11256,9 @@ export type Database = {
           renderer_version: string | null
           shipped_at: string | null
           status: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
         }
         ComputedFields: never
         Insert: {
@@ -11253,6 +11287,9 @@ export type Database = {
           renderer_version?: string | null
           shipped_at?: string | null
           status?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Update: {
           approved_at?: string | null
@@ -11280,6 +11317,9 @@ export type Database = {
           renderer_version?: string | null
           shipped_at?: string | null
           status?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Relationships: [
           {
@@ -11472,6 +11512,9 @@ export type Database = {
           renderer_version: string | null
           shipped_at: string | null
           status: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
         }
         SetofOptions: {
           from: "*"
@@ -11894,6 +11937,17 @@ export type Database = {
           revision: number
         }[]
       }
+      admin_make_bank_level_live: {
+        Args: {
+          p_by: string
+          p_by_email: string
+          p_expected: string
+          p_level: string
+          p_snapshot: string
+          p_snapshot_version: number
+        }
+        Returns: Json
+      }
       admin_open_plan_cancels: {
         Args: { p_parent: string }
         Returns: {
@@ -11954,6 +12008,9 @@ export type Database = {
           renderer_version: string | null
           shipped_at: string | null
           status: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
         }[]
         SetofOptions: {
           from: "*"
@@ -12084,6 +12141,18 @@ export type Database = {
           waiting_since: string
           workbook_id: string
         }[]
+      }
+      admin_set_child_start_sheet: {
+        Args: {
+          p_by: string
+          p_by_email: string
+          p_child: string
+          p_level: string
+          p_snapshot_hash: string
+          p_start_sheet: string
+          p_topic: string
+        }
+        Returns: Json
       }
       admin_set_maya_chat_family: {
         Args: { p_change: string; p_enabled: boolean; p_parent: string }
@@ -12228,6 +12297,15 @@ export type Database = {
           up: number
         }[]
       }
+      admin_void_workbook: {
+        Args: {
+          p_by: string
+          p_by_email: string
+          p_reason: string
+          p_workbook: string
+        }
+        Returns: Json
+      }
       admin_waitlist_joins: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -12368,6 +12446,16 @@ export type Database = {
           p_gap_ms: number
           p_id: string
           p_parent: string
+        }
+        Returns: Json
+      }
+      apply_level_test_bank_state: {
+        Args: {
+          p_child: string
+          p_level: string
+          p_next_level?: string
+          p_next_start_sheet?: string
+          p_outcome: string
         }
         Returns: Json
       }
@@ -13715,16 +13803,6 @@ export type Database = {
           p_stage3_route: string
         }
         Returns: string
-      }
-      apply_level_test_bank_state: {
-        Args: {
-          p_child: string
-          p_level: string
-          p_next_level?: string
-          p_next_start_sheet?: string
-          p_outcome: string
-        }
-        Returns: Json
       }
       mark_sheet_results_revision: {
         Args: { p_child: string; p_marks_version: number }

@@ -1,5 +1,5 @@
 -- Test fixture only (supabase/tests/admin_workbook_controls.mjs, on PGlite or in its registered run's rolled-back transaction): the smallest schema that admin_workbook_controls_hosted.sql
--- and 20261213203436_admin_workbook_controls.sql need, with no data. The tables keep only the columns, keys and checks
+-- and 20261213222847_admin_workbook_controls.sql need, with no data. The tables keep only the columns, keys and checks
 -- these use. The function bodies below are the production bodies as pg_get_functiondef printed them on 2026-12-13
 -- (assessment_v2_commit_start, record_workbook_start, lock_printed_workbook, mark_workbook), so the migration's exact
 -- gate patches run against the text they will meet. The .mjs adds allocate_v2_workbook (20261202090000), is_v2_family

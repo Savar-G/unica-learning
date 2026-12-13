@@ -1,5 +1,5 @@
 // UNI-407: three audited admin actions that move a family onto v2 books without hand-written SQL. Each one is one
-// database function (migration 20261213203436_admin_workbook_controls) that makes its change and writes its audit entry
+// database function (migration 20261213222847_admin_workbook_controls) that makes its change and writes its audit entry
 // in the same transaction, and answers 'already' to a retry without writing again:
 //   * void an unshipped v1 workbook (admin_void_workbook): the book stays as history, and it no longer holds back the
 //     v2 start, the next book number or a v2 publish;
