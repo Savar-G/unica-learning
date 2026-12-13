@@ -113,6 +113,8 @@ describe("subtraction and substitution guides", () => {
     ["clear-fractions", ["(x/2+y)/4=3/4", "x-y=3"], ["4", "1"], "First equation: multiply by 8."],
     ["substitute-y", ["y=3x-2", "2x+3y=16"], ["2", "4"], "Replace y: "],
     ["four-total", ["y+z+w=9", "x+z+w=8", "x+y+w=7", "x+y+z=6"], ["1", "2", "3", "4"], "Add all four: "],
+    ["compare-triples", ["x+2y=4", "x-y+z=3", "2y+z=4"], ["2", "1", "2"], "Compare (1): "],
+    ["adjust-triple", ["x+2y=4", "x-y+z=3", "2y+z=4"], ["1 1/4", "3/4", "2 1/2"], "Change equation (1): "],
   ])("reads the %s guide independently of its key", (guide, equations, values, prompt) => {
     const input = linearSystem.readLimits({ systems: [equations], guide });
     if (!input.ok) throw new Error(input.problem);
@@ -174,6 +176,27 @@ describe("systems with labelled answer boxes", () => {
     const strict = await checkBank(snapshot, renderer, { seeds: 2, requireFullPage: true });
     expect(strict.problems).toEqual([]);
     expect(strict.coverageFindings).toEqual([]);
+  });
+
+  it("checks three bracketed equations and honours the printed variable names", () => {
+    const equations = ["2(x+y)+z=8", "z=x+y-1", "x-y=1"];
+    expect(linearSystem.readLimits({ systems: [equations] }).ok).toBe(true);
+    const answer = linearSystem.answer({ equations });
+    expect(answer.parts.map(part => [part.name, part.value])).toEqual([["x", "2"], ["y", "1"], ["z", "2"]]);
+    expect(linearSystem.solveAgain([...equations, "x=□", "y=□", "z=□"])?.answer).toEqual(answer);
+    expect(linearSystem.readLimits({ systems: [["xy+z=5", equations[1], equations[2]]] }).ok).toBe(false);
+
+    const renamed = ["2a+b=8", "a-b=1"];
+    const sides = { ...snapshot.sheets[0], front: side("renamed", renamed) };
+    const proof = planBook({ snapshot: { ...snapshot, sheets: [sides] }, book: {
+      bookId: "renamed-system-book", childId: "test-child",
+      sheets: [{ sheetId: "systems", attempt: 1, qr: { front: "front", back: "back" } }],
+    } });
+    if (!proof.ok) throw new Error(proof.problems.join("\n"));
+    const [item] = proof.items;
+    expect(item.answer.parts.map(part => [part.name, part.value])).toEqual([["a", "3"], ["b", "2"]]);
+    expect(matchAnswer("a = 3", item.answer.parts[0])?.result).toBe("right");
+    expect(matchAnswer("x = 3", item.answer.parts[0])).toBeNull();
   });
 
   it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("keeps brackets, exact decimals and fractions in their original equations", async () => {
