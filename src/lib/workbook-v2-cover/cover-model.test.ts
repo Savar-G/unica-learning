@@ -3,7 +3,8 @@ import { lateStartQueue } from "@/lib/workbook-v2/testing/late-start";
 import { allocationOf } from "@/lib/workbook-v2-publish/input";
 import { PARENT, fullRequest, lateRequest } from "@/lib/workbook-v2-publish/publish.fixtures";
 import type { PublishRequest } from "@/lib/workbook-v2-publish/types";
-import { MAX_BULLETS, coverBullets, coverModel, coverName, madeFromLabel, madeFromParagraph, pageRuns, planRows, storedCoverFacts, type CoverDay, type CoverInput } from "./cover-model";
+import { NATIVE_PAGES_PER_DAY, nativeSavedInput, proofOnlyWithoutPins, withFirstFront } from "@/lib/workbook-v2/testing/native-saved-input";
+import { LEVEL_TITLES, MAX_BULLETS, coverBullets, coverModel, coverName, madeFromLabel, madeFromParagraph, pageRuns, planRows, storedCoverFacts, type CoverDay, type CoverInput } from "./cover-model";
 
 const topic = (n: number, title = `Invented topic ${n}`) => ({ id: `topic-${n}`, code: `3-${n}`, title });
 const span = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -35,8 +36,19 @@ describe("the words of the front cover", () => {
     expect(front).toMatchObject({ brand: "Unica Learning", headline: { lead: "Level ", mark: "3" }, book: "Book 4", topic: "Multiplication and division" });
     expect(coverModel(input()).front.topic).toBe("Multiplication and division");
     expect(coverModel(input({ levelName: "4" })).front.topic).toBe("Level 4");
+    expect(coverModel(input({ levelName: "Calc 1" })).front.topic).toBe("Calc 1");
     expect(coverModel(input({ levelName: "12" })).front.headline).toEqual({ lead: "Level ", mark: "12" });
     expect(coverModel(input({ levelName: "Calc 1" })).front.headline).toEqual({ lead: "Calc ", mark: "1" });
+  });
+
+  it("print Fractions under the book number of a Level 5 book, not the level again", () => {
+    expect(LEVEL_TITLES["5"]).toBe("Fractions");
+    const front = coverModel(input({ levelName: "5" })).front;
+    expect(front).toMatchObject({ headline: { lead: "Level ", mark: "5" }, book: "Book 1", topic: "Fractions" });
+    expect(coverModel(input({ levelName: "5", book: 2 })).front).toMatchObject({ book: "Book 2", topic: "Fractions" });
+    // A title the caller gives still wins, and a level next to 5 keeps its own fallback.
+    expect(coverModel(input({ levelName: "5", levelTitle: "Invented title" })).front.topic).toBe("Invented title");
+    expect(coverModel(input({ levelName: "6" })).front.topic).toBe("Level 6");
   });
 
   it("print only the first word of the name, in composed letters, never a last name", () => {
@@ -153,5 +165,68 @@ describe("the cover facts of a stored book", () => {
     expect(storedCoverFacts(raw, { ...book, inputHash: "0".repeat(64) })).toEqual({ ok: false, reason: expect.stringMatching(/not the input the book was made from/) });
     expect(storedCoverFacts(raw, { ...book, snapshotHash: "0".repeat(64) })).toEqual({ ok: false, reason: expect.stringMatching(/another snapshot/) });
     expect(storedCoverFacts({ format: 2 }, book)).toEqual({ ok: false, reason: expect.stringMatching(/cannot be read/) });
+  });
+});
+
+describe("the cover facts of a book the native publisher saved", () => {
+  const native = nativeSavedInput();
+  const stored = (o: Partial<{ snapshotId: string; snapshotHash: string; inputHash: string }> = {}) =>
+    ({ snapshotId: native.snapshotId, snapshotHash: native.snapshotHash, inputHash: native.inputHash, pagesPerDay: NATIVE_PAGES_PER_DAY, ...o });
+
+  it("has proof-only sides with sealed recipe IDs and exact pins on every sheet", () => {
+    for (const sheet of native.saved.snapshot.sheets) {
+      for (const side of ["front", "back"] as const) {
+        expect(sheet[side]).toMatchObject({ proofOnly: true, presentationRecipeId: expect.stringMatching(/^[0-9a-f]{64}$/) });
+      }
+    }
+    for (const sheet of native.saved.book.sheets) expect(sheet).toMatchObject({ pins: { front: expect.any(Array), back: expect.any(Array) } });
+    expect(native.saved.book).toMatchObject({ dayPlan: [2, 3], compositionHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  });
+
+  it("are made from its saved input, with the snapshot and input hashes of its book row", () => {
+    const facts = storedCoverFacts(structuredClone(native.saved), stored());
+    if (!facts.ok) throw new Error(facts.reason);
+    expect(facts.levelName).toBe("5");
+    expect(facts.facts).toMatchObject({ interiorPages: 10, pagesPerDay: NATIVE_PAGES_PER_DAY });
+    // The days follow the saved day plan [2, 3]: each day's printed pages are its sheets' bank pages.
+    const topic = { id: "topic-7", code: "5-7", title: "Number facts" };
+    expect(facts.days).toEqual([
+      { day: 1, topics: [topic], pages: [121, 122, 123, 124] },
+      { day: 2, topics: [topic], pages: [125, 126, 127, 128, 129, 130] },
+    ]);
+    expect(coverModel({ child: "Ava", book: 1, levelName: facts.levelName, days: facts.days }).front).toMatchObject({
+      headline: { lead: "Level ", mark: "5" }, book: "Book 1", topic: "Fractions",
+    });
+  });
+
+  it("refuse a tampered input hash or snapshot hash, and another snapshot ID", () => {
+    expect(storedCoverFacts(native.saved, stored({ inputHash: "0".repeat(64) }))).toEqual({ ok: false, reason: expect.stringMatching(/not the input the book was made from/) });
+    expect(storedCoverFacts(native.saved, stored({ snapshotHash: "0".repeat(64) }))).toEqual({ ok: false, reason: expect.stringMatching(/names another snapshot/) });
+    expect(storedCoverFacts(native.saved, stored({ snapshotId: "another-snapshot" }))).toEqual({ ok: false, reason: expect.stringMatching(/names another snapshot/) });
+  });
+
+  it("refuse a saved input whose snapshot was changed after the book row was written, even in a sealed field", () => {
+    const other = withFirstFront(native.saved, (front) => ({ ...front, presentationRecipeId: "f".repeat(64) }));
+    expect(storedCoverFacts(other, stored())).toEqual({ ok: false, reason: expect.stringMatching(/names another snapshot/) });
+  });
+
+  it.each([
+    ["a recipe ID on a side that is not proof-only", (front: Record<string, unknown>) => { const rest = { ...front }; delete rest.proofOnly; return rest; }, /presentation recipe ID/],
+    ["a recipe ID in upper-case hex", (front: Record<string, unknown>) => ({ ...front, presentationRecipeId: "A".repeat(64) }), /presentation recipe ID/],
+    ["a recipe ID that is too short", (front: Record<string, unknown>) => ({ ...front, presentationRecipeId: "a".repeat(63) }), /presentation recipe ID/],
+    ["a recipe ID that is not text", (front: Record<string, unknown>) => ({ ...front, presentationRecipeId: 7 }), /presentation recipe ID/],
+    ["proofOnly false", (front: Record<string, unknown>) => ({ ...front, proofOnly: false }), /proofOnly must be true/],
+    ["another unknown field on a sealed side", (front: Record<string, unknown>) => ({ ...front, proofNote: "invented" }), /unknown field "proofNote"/],
+    ["proofOnly as text", (front: Record<string, unknown>) => ({ ...front, proofOnly: "true" }), /proofOnly must be true/],
+  ])("refuse %s before it plans a book", (_, change, reason) => {
+    expect(storedCoverFacts(withFirstFront(native.saved, change), stored())).toEqual({ ok: false, reason: expect.stringMatching(reason) });
+  });
+
+  it("refuse a proof-only side with no exact pins", () => {
+    const unpinned = structuredClone(native.saved);
+    delete unpinned.book.sheets[0].pins;
+    expect(storedCoverFacts(unpinned, stored())).toEqual({ ok: false, reason: expect.stringMatching(/needs the approved pins/) });
+    // A proof-only side on a sheet that takes no pins can never print its exact questions, so no book is planned.
+    expect(storedCoverFacts(proofOnlyWithoutPins(), stored())).toEqual({ ok: false, reason: expect.stringMatching(/the proof-only side needs its exact pins/) });
   });
 });

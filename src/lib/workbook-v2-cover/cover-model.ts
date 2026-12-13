@@ -3,7 +3,9 @@
 // planned it (planBook, then coverFactsOf), never planned again with new choices. Pure.
 import { WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
 import { coverFactsOf, type CoverFacts } from "@/lib/workbook-v2/assemble/workbook-plan";
+import { TEMPLATES } from "@/lib/workbook-v2/layout/templates";
 import { planBook } from "@/lib/workbook-v2/build/build-book";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
 import type { CoverModel, CoverPlanRow } from "@/lib/workbook-v2/render/cover";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 import { readSavedInput } from "@/lib/workbook-v2-publish/replay";
@@ -39,8 +41,9 @@ export interface CoverInput {
 /**
  * The words under the level on the front cover, by snapshot level name, until a level holds its own title. Level 3 is the
  * title of the approved front cover (FigJam "UNI-178 · 10 Final cover"); its 20 topics are multiplication and division.
+ * Level 5 prints "Fractions" under the book number, not the level again (founder decision, 2026-12-12).
  */
-export const LEVEL_TITLES: Readonly<Record<string, string>> = { "3": "Multiplication and division" };
+export const LEVEL_TITLES: Readonly<Record<string, string>> = { "3": "Multiplication and division", "5": "Fractions" };
 
 /** The steps of "How each day works" and the note of the plan page (FigJam "Plan-final"). */
 const STEPS = [
@@ -154,7 +157,8 @@ export type StoredCoverFacts = { ok: true; facts: CoverFacts; days: CoverDay[]; 
 export function storedCoverFacts(raw: unknown, book: StoredBook): StoredCoverFacts {
   const saved = readSavedInput(raw);
   if (typeof saved === "string") return { ok: false, reason: `The saved input of this book cannot be read: ${saved}.` };
-  const plan = planBook({ snapshot: saved.snapshot, book: saved.book });
+  // A book the native publisher made may have proof-only sides with sealed recipe IDs; only this read of a stored book takes them.
+  const plan = planBook({ snapshot: saved.snapshot, book: saved.book }, SHAPES, TEMPLATES, { sealedProofSides: true });
   if (!plan.ok) return { ok: false, reason: `The saved input of this book does not plan a book: ${plan.problems.slice(0, 3).join(" ")}` };
   if (plan.snapshot.id !== book.snapshotId || plan.snapshot.hash !== book.snapshotHash) return { ok: false, reason: "The saved input of this book names another snapshot than the book row." };
   if (plan.inputHash !== book.inputHash) return { ok: false, reason: "The saved input of this book is not the input the book was made from (its hash differs)." };
