@@ -15,6 +15,7 @@ import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../check
 import { pageCountFindings } from "../checks/layout-check";
 import { checkLevel } from "../checks/level-check";
 import { levelFivePageProblems } from "../checks/level-five-pages";
+import { levelFiveRowCountFindings } from "../checks/level-five-row-count";
 import { checkPage } from "../checks/page-rules";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
@@ -255,7 +256,9 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
     ok: true, ...(levelFive && { levelFiveLayout: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
-    source: { snapshot: bank.snapshot, sheets: solutions.sheets.map(({ sheet, attempt, startsDay }) => ({ sheet, attempt, startsDay: startsDay === true })), history,
+    source: { snapshot: bank.snapshot, sheets: solutions.sheets.map(({ sheet, attempt, startsDay }, i) => ({
+      sheet, attempt, startsDay: startsDay === true, ...(book.sheets[i].practice ? { practice: true } : {}),
+    })), history,
       ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };
 }
@@ -267,7 +270,11 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
  */
 export function wholeBookFindings(plan: BookPlan, pagesPerDay: number, volume?: import("../assemble/physical-schedule").Volume): BookFinding[] {
   const { snapshot, sheets, dayPlan } = plan.source;
-  return [...pageCountFindings(plan.pages, true), ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, dayPlan, book: "whole", pagesPerDay, volume })];
+  return [
+    ...pageCountFindings(plan.pages, true),
+    ...(plan.levelFiveLayout ? levelFiveRowCountFindings(plan.pages, sheets) : []),
+    ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, dayPlan, book: "whole", pagesPerDay, volume }),
+  ];
 }
 
 /** What the three checks of each book read of a planned book and its drawing. */

@@ -25,6 +25,7 @@ import { mixedDivisionInstruction } from "./division-review";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "./division-continuations";
 import { bookGuidedColumn, bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFinalColumn, guidedFractionPlace, type GuidedFractionPlace } from "./guided-fraction";
+import { withReferenceFactGutter } from "./reference-fact-gutter";
 
 export interface PlannedSheet {
   sheet: SnapshotSheet;
@@ -375,7 +376,9 @@ function around(ink: readonly Ink[]): Rect {
 }
 
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, printedFrontPage }: PlannedSheet, side: Side): PageModel | PageFailure {
-  const { template, instruction, note, method, rowFit, authoredExample } = sheet[side];
+  const { template: sourceTemplate, instruction, note, method, rowFit, authoredExample } = sheet[side];
+  const onSide = items.filter((item) => item.side === side);
+  const template = sourceTemplate.leftAnchored ? withReferenceFactGutter(sourceTemplate, side, onSide) : sourceTemplate;
   const divisionReview = isDivisionReviewTemplate(template.id);
   const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
   const { frame, places: fullPlaces, example } = template.sides[side];
@@ -386,7 +389,6 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const region = (name: string, role: RegionRole, rect: Rect, ink: Ink[]): Region => ({ id: at(name), role, rect, item: null, part: null, ink });
   const squares = qrSquares(frame.qr, qr[side]);
   if (typeof squares === "string") return fail("qr", squares);
-  const onSide = items.filter((item) => item.side === side);
   if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);
   // The planner checks the empty frame before it draws any questions.
   if (onSide.length > 0 && isMixedBookDivision(template.id) && (rowFit !== "balanced" || onSide.length !== fullPlaces.length || (mixedBack && side !== "back"))) {

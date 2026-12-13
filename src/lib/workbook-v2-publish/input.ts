@@ -62,6 +62,7 @@ export function bookInput(request: PublishRequest, workbookId: string, qrTokens:
       return {
         sheetId: s.sheetId, attempt: s.attempt, startsDay: s.startsDay,
         qr: { front: pageLink(qrTokens[2 * i]), back: pageLink(qrTokens[2 * i + 1]) },
+        ...(s.reason === "practice" && { practice: true as const }),
         ...(pair && { pins: { front: pair.front.questions, back: pair.back.questions } }),
       };
     }),
@@ -87,7 +88,7 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false, e
     if (!isWhole(s.day, 1, 100) || typeof s.startsDay !== "boolean") return `sheet ${i + 1} has no day`;
     if (s.startsDay !== (s.day !== day) || (s.startsDay && s.day !== day + 1)) return `sheet ${i + 1}: each day starts with its first sheet, and the days follow in order`;
     const missingLegacyReason = legacyMissingReason && s.reason === undefined && isWhole(s.attempt, 2, Number.MAX_SAFE_INTEGER);
-    if (s.attempt === 1 ? s.reason !== undefined && s.reason !== "new" : !missingLegacyReason && s.reason !== "repeat" && s.reason !== "unscanned") {
+    if (s.attempt === 1 ? s.reason !== undefined && s.reason !== "new" : !missingLegacyReason && s.reason !== "repeat" && s.reason !== "unscanned" && s.reason !== "practice") {
       return `sheet ${i + 1}: the queue reason does not match the attempt`;
     }
     day = s.day;
@@ -115,12 +116,15 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false, e
   return null;
 }
 
-/** Whether a request's last sheet is the last sheet of its snapshot's level: the last sheet of the last topic. */
+/**
+ * Whether a request ends its snapshot's level: its last sheet is the last sheet of the last topic, or the practice-only
+ * sheet that only a book that ends its level has (UNI-328).
+ */
 function endsLevelOf(r: PublishRequest): boolean {
   const topics = isRecord(r.snapshot) && Array.isArray(r.snapshot.topics) ? r.snapshot.topics : [];
   const ids = topics.flatMap((topic: unknown) => (isRecord(topic) && Array.isArray(topic.sheets) ? topic.sheets : []));
-  const last = r.sheets[r.sheets.length - 1]?.sheetId;
-  return typeof last === "string" && ids[ids.length - 1] === last;
+  const last = r.sheets[r.sheets.length - 1];
+  return last?.reason === "practice" || (typeof last?.sheetId === "string" && ids[ids.length - 1] === last.sheetId);
 }
 
 /** Only a fixed-pace request may infer its pace from the first day. */

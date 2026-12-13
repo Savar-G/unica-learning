@@ -110,5 +110,26 @@ export function memoryBookStore(): MemoryBookStore {
       if (!(PAGES_REQUESTS as readonly string[]).includes(state.pagesRequest)) throw new Error("child bank state: invalid pages_request");
       tables.states.set(`${state.childId} ${state.levelId}`, structuredClone(state));
     },
+    async applyLevelTestState({ childId, levelId, outcome, nextLevel }) {
+      if (!tables.children.has(childId)) return "missing";
+      const key = `${childId} ${levelId}`;
+      const current = tables.states.get(key);
+      if (!current) return "missing";
+      if (outcome === "fail") {
+        if (current.levelTestState === "passed") return "already-passed";
+        tables.states.set(key, { ...current, levelTestState: "failed" });
+        return "applied";
+      }
+      tables.states.set(key, { ...current, levelTestState: "passed" });
+      if (nextLevel && nextLevel.levelId !== levelId) {
+        if (!LEVEL_ID.test(nextLevel.levelId)) throw new Error("child bank state: invalid level_id");
+        if (nextLevel.startSheetId.length < 1 || nextLevel.startSheetId.length > 120) throw new Error("child bank state: invalid start_sheet_id");
+        const nextKey = `${childId} ${nextLevel.levelId}`;
+        if (!tables.states.has(nextKey)) {
+          tables.states.set(nextKey, { childId, levelId: nextLevel.levelId, startSheetId: nextLevel.startSheetId, levelTestState: "not-due", pagesRequest: current.pagesRequest });
+        }
+      }
+      return "applied";
+    },
   };
 }

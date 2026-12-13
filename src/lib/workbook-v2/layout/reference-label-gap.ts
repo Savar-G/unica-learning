@@ -3,8 +3,7 @@ import type { SnapshotSide } from "../bank/snapshot";
 import type { PlannedSheet } from "./build-pages";
 import { worksheetMathWidth } from "./worksheet-math-ink";
 
-// PDF text bounding boxes from the Level 5 print reference, in points.
-export const REFERENCE_LABEL_GAP = { equation: 4.33, stackedRewrite: 6.44, tolerance: 0.05 } as const;
+export { REFERENCE_LABEL_GAP } from "./worksheet-math-ink";
 
 export function referenceMathTextLeft(mark: Extract<Ink, { kind: "text" }>): number {
   const room = mark.rect.w - worksheetMathWidth(mark.text);

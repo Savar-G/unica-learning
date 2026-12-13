@@ -64,7 +64,7 @@ export interface BookInputJson {
   pageLayout?: import("../workbook-v2/build/book-input").BookPageLayout;
   bookId: string;
   childId: string;
-  sheets: { sheetId: string; attempt: number; startsDay: boolean; qr: { front: string; back: string }; pins?: Record<Side, ApprovedQuestion[]> }[];
+  sheets: { sheetId: string; attempt: number; startsDay: boolean; qr: { front: string; back: string }; pins?: Record<Side, ApprovedQuestion[]>; practice?: true }[];
   compositionHash?: string;
   dayPlan?: DayPlan;
   region?: string;

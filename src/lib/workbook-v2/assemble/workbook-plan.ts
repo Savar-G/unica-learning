@@ -42,7 +42,7 @@ export interface DayCoverFact {
   endPage: number;
   /** Every topic of the day, each one time, in the order the day meets them. There is no limit on topics a day. */
   topics: CoverTopic[];
-  /** The sheets of the day that are a repeat (attempt 2 or later). */
+  /** The sheets of the day that are a repeat (attempt 2 or later, not a practice-only sheet). */
   repeatCount: number;
 }
 
@@ -77,7 +77,7 @@ export function workbookSheets(chosen: readonly QueueEntry[], snapshot: Snapshot
  * the sheet, attempt and day of each sheet and the pace's pages a day and minutes a page, so a stored book's cover is made
  * again from its saved input with the same code.
  */
-export function coverFactsOf(sheets: readonly Pick<WorkbookSheet, "sheetId" | "attempt" | "day">[], snapshot: { sheets: ReadonlyMap<string, Pick<SnapshotSheet, "topic">> }, pace: Pick<ReadLevelConfig, "pagesPerDay" | "minutesPerPage">): CoverFacts {
+export function coverFactsOf(sheets: readonly (Pick<WorkbookSheet, "sheetId" | "attempt" | "day"> & Partial<Pick<WorkbookSheet, "reason">>)[], snapshot: { sheets: ReadonlyMap<string, Pick<SnapshotSheet, "topic">> }, pace: Pick<ReadLevelConfig, "pagesPerDay" | "minutesPerPage">): CoverFacts {
   const days: DayCoverFact[] = [];
   sheets.forEach((planned, i) => {
     const sheet = snapshot.sheets.get(planned.sheetId);
@@ -90,7 +90,7 @@ export function coverFactsOf(sheets: readonly Pick<WorkbookSheet, "sheetId" | "a
     fact.sheetIds.push(planned.sheetId);
     fact.sheets += 1;
     fact.endPage = 2 * i + 2;
-    if (planned.attempt > 1) fact.repeatCount += 1;
+    if (planned.attempt > 1 && planned.reason !== "practice") fact.repeatCount += 1;
     const { id, code, title } = sheet.topic;
     if (!fact.topics.some((t) => t.id === id)) fact.topics.push({ id, code, title });
   });

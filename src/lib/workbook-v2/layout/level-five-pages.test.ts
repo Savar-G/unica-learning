@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { LEVEL_5_PAGE_LAYOUT } from "../build/book-input";
 import { planBook } from "../build/build-book";
+import { checkPage } from "../checks/page-rules";
+import { bottom, right } from "../checks/rects";
 import { checkLayout } from "../checks/layout-check";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
@@ -10,10 +12,11 @@ import inventedRequest from "../fixtures/book-invented-topic.json";
 import { COMPACT_STORY_FLOW, COMPACT_STORY_WORK } from "./story-place";
 import { inventedSnapshotFile } from "../testing/sample";
 
-function continuation(template: string, shape: string, limits: unknown) {
+function continuation(template: string, shape: string, limits: unknown, items = 8, authoredExample?: { equation: string; explanation: string }) {
   const side = (id: string) => ({
     template, instruction: "Calculate.", rowOrder: "authored",
-    rows: [{ id, shape, limits, items: 8 }],
+    rows: [{ id, shape, limits, items }],
+    ...(authoredExample && { authoredExample, rowFit: "balanced" }),
   });
   const snapshot = {
     id: "middle-of-topic", format: 1, level: { id: "five", name: "5" },
@@ -62,6 +65,31 @@ describe("a continuation that opens the printed book", () => {
     const drawn = await renderer.render(pages);
     expect(checkLayout({ pages, items: plan.items, drawn, wholeBook: false })).toEqual([]);
   });
+});
+
+it.skipIf(skipTypstTests())("fits the second Solution line above all sixteen quotient-check items", async () => {
+  const explanation = "Multiply the divisor by the quotient. Then add the remainder.";
+  const plan = continuation("example-book-facts-2x8", "div.check", {
+    dividend: { min: 18, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "some",
+  }, 16, { equation: "32 × 7 + 5 = 229", explanation });
+  if (!plan.ok) throw new Error(plan.problems.join("\n"));
+  const renderer = await openRenderer(testAssets());
+  const source = plan.pages[0];
+  const pages = await fitDrawnWorkbookPages(renderer, [source]);
+  const [page] = pages;
+  const drawn = await renderer.render(pages);
+  const panel = page.regions.find(region => region.role === "example")!;
+  const line = drawn.texts.find(value => value.text === explanation)!;
+  expect(page.regions.filter(region => region.role === "slot")).toHaveLength(16);
+  expect(page.regions.filter(region => region.role === "answer").every(region => region.rect.w === 72 && region.rect.h === 40)).toBe(true);
+  expect(line.end.x).toBeLessThan(right(panel.rect));
+  expect(line.start.y + line.natural.below).toBeLessThan(bottom(panel.rect));
+  expect(levelFivePageMeasurements(page).lastBoxBottom).toBeCloseTo(699.14);
+  expect(checkLayout({ pages, items: plan.items, drawn, wholeBook: false })).toEqual([]);
+  const outside = { ...panel, ink: panel.ink.map(mark => mark.kind === "text" && mark.text === explanation
+    ? { ...mark, rect: { ...mark.rect, y: bottom(panel.rect) } } : mark) };
+  const moved = { ...page, regions: page.regions.map(region => region === panel ? outside : region) };
+  expect(checkPage(moved, plan.items)).toContain('Page 3: the ink of "example" is outside it.');
 });
 
 it.skipIf(skipTypstTests())("fits a long Level 5 story without reducing work space or moving the bottom line", async () => {

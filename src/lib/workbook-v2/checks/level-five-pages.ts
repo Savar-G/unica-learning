@@ -1,10 +1,11 @@
 import { physicalPageNumber } from "../assemble/physical-schedule";
-import { contentLeft, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
+import { contentLeft, isBookMathLine, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, PRINT_RULES, templateFamily, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
 import { drawnRowGapSpreads } from "../layout/row-fit";
 import { placeTexts } from "./texts";
-import { isCompactBookFraction } from "../layout/guided-fraction";
+import { GUIDED_FRACTION_TEMPLATE, isCompactBookFraction } from "../layout/guided-fraction";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "../layout/story-place";
 import { NUMERATOR_BOX } from "../layout/stacked-fraction-geometry";
+import { BOOK_NUMBER_BOX } from "../layout/book-math-layout";
 import { WORKSHEET_EQUALS_RIGHT_BEARING, worksheetMathWidth } from "../layout/worksheet-math-ink";
 import { REFERENCE_LABEL_GAP, referenceMathTextLeft } from "../layout/reference-label-gap";
 import { PRINTED_ROLES } from "../type-roles";
@@ -49,6 +50,23 @@ function itemGaps(ink: Region["ink"], answers: readonly Region[]) {
 const singleColumn = (template: string) => isCompactBookFraction(template) ||
   template === "book-lcm-1x8" || template === "example-book-lcm-1x8" ||
   template === MIXED_REWRITE_TEMPLATE || template === "book-rewrite-pairs-1x8";
+
+const isStory = (template: string) => template === BOOK_FRACTION_STORY_TEMPLATE || template === BOOK_STORY_TEMPLATE;
+
+function usesWorksheetType(page: PageModel): boolean {
+  if (!isCompactBookFraction(page.template) && !page.template.includes("book-lcm")) return true;
+  return page.regions.every(region => (region.role !== "question" && region.role !== "label") ||
+    region.ink.every(mark => mark.kind === "fill" || (mark.kind === "text" && mark.role === PRINTED_ROLES.tokens)));
+}
+
+function lcmBoxesFit(page: PageModel): boolean {
+  const { template, regions } = page;
+  if (!template.includes("book-lcm") && template !== MIXED_REWRITE_TEMPLATE) return true;
+  const lcmItems = new Set(regions.flatMap(region => region.role === "question" &&
+    region.ink.some(mark => mark.kind === "text" && mark.text.startsWith("LCM(")) ? [region.item] : []));
+  return regions.every(region => region.role !== "answer" || (template === MIXED_REWRITE_TEMPLATE && !lcmItems.has(region.item)) ||
+    (near(region.rect.w, BOOK_NUMBER_BOX.w) && near(region.rect.h, BOOK_NUMBER_BOX.h)));
+}
 
 function labelGaps(template: string, labels: readonly Region[], questions: readonly Region[], answers: readonly Region[]) {
   return labels.flatMap(label => {
@@ -123,6 +141,13 @@ export function levelFivePageProblems(pages: readonly PageModel[], drawn?: reado
     const wanted = physicalPageNumber(i);
     if (page.page !== wanted) problems.push(`the physical page number must be ${wanted}`);
     if (pages[i - 1]?.topicCode !== page.topicCode && !measured.solution) problems.push("the topic opener needs a worked Solution");
+    if (templateFamily(page.template) === "fractions" || page.template === GUIDED_FRACTION_TEMPLATE) {
+      problems.push("fraction practice must use the compact stacked worksheet");
+    }
+    if (!usesWorksheetType(page)) problems.push("fraction and LCM questions must use the worksheet type");
+    if (!lcmBoxesFit(page)) problems.push("each LCM answer must use the 72 by 40 point box");
+    const fitRows = singleColumn(page.template) || isStory(page.template) || isBookMathLine(page.template) || isMixedBookDivision(page.template);
+    if (fitRows && page.rowFit !== "balanced") problems.push("the rows must use measured equal gaps");
     const spreadPt = gapSpreads?.[i];
     if (page.rowFit && spreadPt !== undefined && spreadPt > ROW_GAP_TOLERANCE) {
       problems.push(`the clear row gaps differ by ${spreadPt.toFixed(2)} pt`);
@@ -132,11 +157,10 @@ export function levelFivePageProblems(pages: readonly PageModel[], drawn?: reado
         problems.push("the questions must use one left-aligned column");
       }
       if (measured.finalBoxColumns.length > 1) problems.push("the final answers must use one column");
-      if (page.rowFit !== "balanced") problems.push("the rows must use measured equal gaps");
     }
     if (page.leftAnchored && measured.hasOffsetExpression) problems.push("each expression must match the reference gap after its question number");
     if (page.leftAnchored && measured.hasOffsetGuidedRow) problems.push("guided and plain rows on the same page must start from their labels without an inset");
-    if (page.leftAnchored && drawn && (page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE) &&
+    if (page.leftAnchored && drawn && isStory(page.template) &&
         (measured.lastBoxBottom === null || Math.abs(measured.lastBoxBottom - STORY_BOTTOM) > ROW_GAP_TOLERANCE)) {
       problems.push("the last story answer must meet the 699.14-point bottom line");
     }

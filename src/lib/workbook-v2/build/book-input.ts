@@ -11,8 +11,11 @@ import { DEFAULT_INTEREST, type StoryChoice } from "../themes/types";
 import { readPinnedQuestions, type PinnedQuestion } from "./pinned-questions";
 import { readHistory, type BookHistory } from "./book-history";
 
-/** `startsDay` says that the sheet is the first of a day of the book, so that its front page has the time log. */
-export interface BookSheet { sheet: SnapshotSheet; attempt: number; qr: Record<Side, string>; startsDay: boolean; pins?: Record<Side, PinnedQuestion[]> }
+/**
+ * `startsDay` says that the sheet is the first of a day of the book, so that its front page has the time log. `practice`
+ * marks the practice-only sheet of a book that ends its level (UNI-328): only the last sheet, at attempt 2 or later.
+ */
+export interface BookSheet { sheet: SnapshotSheet; attempt: number; qr: Record<Side, string>; startsDay: boolean; pins?: Record<Side, PinnedQuestion[]>; practice?: true }
 /**
  * `stories` is the theme and the region of the word problems, or null for a snapshot with none. `history` is what the child
  * met in earlier books, or null when the request has none.
@@ -31,8 +34,10 @@ const isQrText = (value: unknown): value is string => typeof value === "string" 
 
 function readSheet(r: FieldReader, raw: unknown, index: number, snapshot: Snapshot): BookSheet | null {
   const place = `The book, sheet ${index + 1}`;
-  const fields = r.object(place, raw, ["sheetId", "attempt", "qr"], ["startsDay", "pins"]);
+  const fields = r.object(place, raw, ["sheetId", "attempt", "qr"], ["startsDay", "pins", "practice"]);
   if (!fields) return null;
+  const practice = Object.hasOwn(fields, "practice");
+  if (practice && fields.practice !== true) r.problem(place, "practice must be true when it is given");
   const startsDay = Object.hasOwn(fields, "startsDay") ? fields.startsDay : false;
   if (typeof startsDay !== "boolean") r.problem(place, "startsDay must be true or false");
   const sheet = typeof fields.sheetId === "string" ? snapshot.sheets.get(fields.sheetId) : undefined;
@@ -52,7 +57,7 @@ function readSheet(r: FieldReader, raw: unknown, index: number, snapshot: Snapsh
     back: readPinnedQuestions(r, `${place}, back pins`, rawPins, "back"),
   };
   return sheet && attempt !== null && isQrText(front) && isQrText(back) && typeof startsDay === "boolean"
-    ? { sheet, attempt, qr: { front, back }, startsDay, ...(pins && { pins }) }
+    ? { sheet, attempt, qr: { front, back }, startsDay, ...(pins && { pins }), ...(practice ? { practice: true as const } : {}) }
     : null;
 }
 
@@ -90,6 +95,12 @@ export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest |
   }
   if (!composed && compositionHash !== undefined) r.problem(place, "only a composed book has a face binding");
   r.unique("sheet and attempt", sheets.map((s) => `${s.sheet.id}, attempt ${s.attempt}`), place);
+  // A practice-only sheet only evens a book that ends its level: its last sheet, a sheet the child met before.
+  sheets.forEach((s, i) => {
+    if (!s.practice) return;
+    if (i !== sheets.length - 1) r.problem(`${place}, sheet ${i + 1}`, "a practice-only sheet must be the last sheet of the book");
+    if (s.attempt < 2) r.problem(`${place}, sheet ${i + 1}`, "a practice-only sheet must be attempt 2 or later");
+  });
   // Two pages with one QR text would send the scan of one page to the answers of the other.
   r.unique("QR text", sheets.flatMap((s) => [s.qr.front, s.qr.back]), place);
   const { dayPlan, pageLayout, contentRules } = fields;

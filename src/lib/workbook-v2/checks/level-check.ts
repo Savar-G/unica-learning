@@ -5,7 +5,7 @@ import type { AuthoredExample } from "../bank/authored-example";
 // each day has the pages a day set for this book (product spec 7.2), except a short last day of a book that ends its
 // level. The order is the place of a sheet in the snapshot: no level is named or compared.
 import { explicitDayPlanProblem, volumeSchedule } from "../assemble/physical-schedule";
-import { dayLengths, endsSnapshot, isWholeDay } from "../assemble/plan-book";
+import { dayLengths, endsLevel, isWholeDay } from "../assemble/plan-book";
 import { PRINT_RULES, tokenText, type BookItem, type PageModel, type Rect, type RegionRole, type Side } from "../contract";
 import type { SnapshotNote } from "../bank/snapshot";
 import { carryInk, itemRegions, noteInk } from "../layout/build-pages";
@@ -13,6 +13,7 @@ import { bookEquationRails } from "../layout/book-equation";
 import { bookGuidedColumn } from "../layout/book-guided-fraction";
 import { guidedFinalColumn } from "../layout/guided-fraction";
 import { exampleInk, workedExample, type Worked } from "../layout/example";
+import { withReferenceFactGutter } from "../layout/reference-fact-gutter";
 import { canonicalJson } from "../hash";
 import { carryPlaceOf } from "../layout/carry-place";
 import { placeProblem, sidePlaces, type ColumnPlace, type ItemPlace, type PageTemplate } from "../layout/templates";
@@ -56,13 +57,14 @@ export function checkLevel(input: LevelInput): BookFinding[] {
   pageOrder(sheets, pages, items, tell);
   if (pagesPerDay === undefined) return found;
 
-  // Repeats first, each part in the order of the snapshot.
+  // Repeats first, each part in the order of the snapshot. The practice-only last sheet of a book that ends its level
+  // (UNI-328) stands outside that order.
   let newSeen = false;
   let lastRepeat = -1;
   let lastNew = -1;
-  sheets.forEach(({ sheet, attempt }, k) => {
+  sheets.forEach(({ sheet, attempt, practice }, k) => {
     const at = rank.get(sheet.id);
-    if (at === undefined) return;
+    if (at === undefined || practice) return;
     if (attempt >= 2) {
       if (newSeen) tell("repeats-first", placeAt(k), `attempt ${attempt} of this sheet comes after a new sheet, and repeats come first`);
       if (at <= lastRepeat) tell("order", placeAt(k), "this repeat comes after a repeat of a sheet that is later in the level");
@@ -93,7 +95,8 @@ export function checkLevel(input: LevelInput): BookFinding[] {
       tell("pages-a-day", BOOK_PLACE, "the days do not match this volume of the schedule");
     return found;
   }
-  const ends = endsSnapshot(sheets[sheets.length - 1]?.sheet.id, snapshot);
+  const last = sheets[sheets.length - 1];
+  const ends = endsLevel(last && { sheetId: last.sheet.id, practice: last.practice === true }, snapshot);
   let start = 0;
   lengths.forEach((length, d) => {
     const first = start;
@@ -185,7 +188,8 @@ function carryProblems(page: PageModel, places: readonly ItemPlace[], worked?: W
  * template is the plan's, from the library that the planner read, so a supplied template is judged by its own places.
  */
 export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null, authoredExample?: AuthoredExample): { slot: string; message: string }[] {
-  const laid = sidePlaces(template, page.side, onPage.length, note, onPage.map((item) => item.face));
+  const fitted = template.leftAnchored ? withReferenceFactGutter(template, page.side, onPage) : template;
+  const laid = sidePlaces(fitted, page.side, onPage.length, note, onPage.map((item) => item.face));
   if (typeof laid.note === "string") return [{ slot: "note", message: `the note has no room: ${laid.note}` }];
   const { places } = laid;
   const at = (name: string) => `${page.id}/${name}`;

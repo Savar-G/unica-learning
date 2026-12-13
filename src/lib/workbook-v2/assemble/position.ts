@@ -4,15 +4,23 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { SHEET_RESULTS, type SheetResultKind } from "../results/sheet-results";
 
 export interface ChildState { childId: string; startSheetId?: string }
-/** One attempt of a sheet in a book. `pages` are its front and back page numbers in that book; `reason` is required for attempt 2 and later (`"repeat"` or `"unscanned"`) and optional (`"new"`) for attempt 1. */
+/**
+ * One attempt of a sheet in a book. `pages` are its front and back page numbers in that book; `reason` is required for
+ * attempt 2 and later (`"repeat"`, `"unscanned"` or `"practice"`) and optional (`"new"`) for attempt 1.
+ */
 export interface IssuedSheet { bookId: string; bookNumber: number; sheetId: string; attempt: number; pages: [number, number]; reason?: QueueReason }
 /** A page of a book whose scan was accepted. The same page scanned again counts one time. */
 export interface ScanReceipt { bookId: string; pageNumber: number }
 export interface SheetResultRecord { bookId: string; sheetId: string; attempt: number; result: SheetResultKind; itemsScored: number; mistakes: number }
 
-/** "repeat": a proven fail. "unscanned": a sheet with no result whose book came back with less than half of its pages. */
-export type QueueReason = "repeat" | "unscanned" | "new";
-export const QUEUE_REASONS: readonly QueueReason[] = ["repeat", "unscanned", "new"];
+/**
+ * "repeat": a proven fail. "unscanned": a sheet with no result whose book came back with less than half of its pages.
+ * "practice": a practice-only attempt of a mastered sheet (UNI-328), added to a book that ends its level with an odd
+ * number of sheets so that the book stays even. Its result never changes the position, and its pages are left out of the
+ * scan coverage of its book on both sides. It is never in the queue of a position, only in `practice`.
+ */
+export type QueueReason = "repeat" | "unscanned" | "new" | "practice";
+export const QUEUE_REASONS: readonly QueueReason[] = ["repeat", "unscanned", "new", "practice"];
 /** Full-book page scan coverage, including any retired sheets no longer in the active snapshot. */
 export interface BookScanCoverage { issuedPages: number; scannedPages: number }
 export interface QueueEntry { sheetId: string; attempt: number; reason: QueueReason }
@@ -30,6 +38,12 @@ export interface ChildPosition {
   assumedPassed: AssumedPass[];
   teamNotices: string[];
   mayaNudges: MayaNudge[];
+  /**
+   * The practice-only sheets a book may add (UNI-328): every mastered sheet from the start sheet on, the sheet nearest the
+   * end of the level first, each at its next attempt with reason "practice". A book that ends the level with an odd number
+   * of sheets adds the first one that it does not already hold. Optional for a position made by hand: none is offered.
+   */
+  practice?: QueueEntry[];
 }
 export type PositionOutcome = ChildPosition | { ok: false; problems: string[] };
 
@@ -61,9 +75,9 @@ function problemsOf(state: ChildState, issued: readonly IssuedSheet[], receipts:
     if (!isCount(s.bookNumber, 1)) tell(`${at}: the book number must be a whole number, 1 or more.`);
     if (!snapshot.sheets.has(s.sheetId)) tell(`${at}: the level has no such sheet.`);
     if (!isCount(s.attempt, 1)) tell(`${at}: the attempt must be a whole number, 1 or more.`);
-    if (s.reason !== undefined && !QUEUE_REASONS.includes(s.reason)) tell(`${at}: reason must be new, repeat or unscanned.`);
+    if (s.reason !== undefined && !QUEUE_REASONS.includes(s.reason)) tell(`${at}: reason must be new, repeat, unscanned or practice.`);
     else if (s.attempt === 1 && s.reason !== undefined && s.reason !== "new") tell(`${at}: attempt 1 cannot have reason ${JSON.stringify(s.reason)}.`);
-    else if (isCount(s.attempt, 2) && (s.reason === undefined || s.reason === "new")) tell(`${at}: attempt ${s.attempt} must have reason "repeat" or "unscanned".`);
+    else if (isCount(s.attempt, 2) && (s.reason === undefined || s.reason === "new")) tell(`${at}: attempt ${s.attempt} must have reason "repeat", "unscanned" or "practice".`);
     const pair = Array.isArray(s.pages) && s.pages.length === 2 && s.pages.every((p) => isCount(p, 1)) && s.pages[0] !== s.pages[1];
     if (!pair) tell(`${at}: pages must be two different page numbers.`);
     if (numberOf.has(s.bookId) && numberOf.get(s.bookId) !== s.bookNumber) tell(`The book "${s.bookId}" has more than one book number.`);
@@ -104,7 +118,8 @@ function problemsOf(state: ChildState, issued: readonly IssuedSheet[], receipts:
 }
 
 /**
- * The position of a child. For each sheet from the start sheet on, in the order of the level, its latest attempt decides:
+ * The position of a child. For each sheet from the start sheet on, in the order of the level, its latest attempt that is
+ * not practice-only decides (a practice-only attempt never changes the position; only its number is taken):
  *
  * 1. "mastered": the sheet is done.
  * 2. "repeat": the next attempt is due, also when the result came late and a later book has moved on.
@@ -112,7 +127,9 @@ function problemsOf(state: ChildState, issued: readonly IssuedSheet[], receipts:
  *    one time, with a notice for the team. A sheet that already repeated for this reason, or a book with half or more of
  *    its pages scanned, counts as passed until its marks arrive.
  *
- * A sheet with NUDGE_AFTER_FAILS or more failed attempts gets a nudge to Maya.
+ * A sheet with NUDGE_AFTER_FAILS or more failed attempts gets a nudge to Maya. The pages of a practice-only attempt are left
+ * out of the scan coverage of its book, on both sides: scanning only them never makes another sheet count as passed.
+ * `bookCoverage`, when given, is counted the same way by the caller.
  */
 export function position(
   state: ChildState,
@@ -134,13 +151,23 @@ export function position(
   const order = levelOrder(snapshot);
   const start = state.startSheetId === undefined ? 0 : order.findIndex((s) => s.id === state.startSheetId);
   const resultOf = (sheetId: string, attempt: number) => results.find((r) => r.sheetId === sheetId && r.attempt === attempt)?.result;
-  const issuedPages = (bookId: string) => bookCoverage?.get(bookId)?.issuedPages ?? 2 * issued.filter((s) => s.bookId === bookId).length;
-  const scannedPages = (bookId: string) => bookCoverage?.get(bookId)?.scannedPages ?? new Set(receipts.filter((r) => r.bookId === bookId).map((r) => r.pageNumber)).size;
+  const counted = issued.filter((s) => s.reason !== "practice");
+  const issuedPages = (bookId: string) => bookCoverage?.get(bookId)?.issuedPages ?? 2 * counted.filter((s) => s.bookId === bookId).length;
+  const scannedPages = (bookId: string) => {
+    const known = bookCoverage?.get(bookId)?.scannedPages;
+    if (known !== undefined) return known;
+    const own = new Set(counted.filter((s) => s.bookId === bookId).flatMap((s) => s.pages));
+    return new Set(receipts.filter((r) => r.bookId === bookId && own.has(r.pageNumber)).map((r) => r.pageNumber)).size;
+  };
 
-  const outcome: ChildPosition = { ok: true, childId: state.childId, queue: [], done: [], assumedPassed: [], teamNotices: [], mayaNudges: [] };
+  const outcome: ChildPosition = { ok: true, childId: state.childId, queue: [], done: [], assumedPassed: [], teamNotices: [], mayaNudges: [], practice: [] };
   const fresh: QueueEntry[] = [];
+  const practice: QueueEntry[] = [];
   for (const { id } of order.slice(start)) {
-    const attempts = issued.filter((s) => s.sheetId === id).sort((a, b) => a.attempt - b.attempt);
+    const every = issued.filter((s) => s.sheetId === id);
+    // The next attempt follows every attempt of the sheet, a practice-only one too.
+    const next = Math.max(0, ...every.map((s) => s.attempt)) + 1;
+    const attempts = every.filter((s) => s.reason !== "practice").sort((a, b) => a.attempt - b.attempt);
     const latest = attempts.at(-1);
     if (!latest) {
       fresh.push({ sheetId: id, attempt: 1, reason: "new" });
@@ -149,18 +176,21 @@ export function position(
     const failed = attempts.filter((s) => resultOf(id, s.attempt) === "repeat").length;
     if (failed >= NUDGE_AFTER_FAILS) outcome.mayaNudges.push({ sheetId: id, failedAttempts: failed });
     const result = resultOf(id, latest.attempt);
-    if (result === "mastered") outcome.done.push(id);
-    else if (result === "repeat") outcome.queue.push({ sheetId: id, attempt: latest.attempt + 1, reason: "repeat" });
+    if (result === "mastered") {
+      outcome.done.push(id);
+      practice.unshift({ sheetId: id, attempt: next, reason: "practice" });
+    } else if (result === "repeat") outcome.queue.push({ sheetId: id, attempt: next, reason: "repeat" });
     else {
       // Every attempt 2+ carries a durable reason, so late results on earlier attempts never alter whether an unscanned repeat was already used.
       const repeatedOnce = attempts.some((s) => s.reason === "unscanned");
       const [scanned, pages] = [scannedPages(latest.bookId), issuedPages(latest.bookId)];
       if (scanned * 2 < pages && !repeatedOnce) {
-        outcome.queue.push({ sheetId: id, attempt: latest.attempt + 1, reason: "unscanned" });
-        outcome.teamNotices.push(`Sheet "${id}", attempt ${latest.attempt} (book ${latest.bookNumber}): ${scanned} of ${pages} pages of the book were scanned, so attempt ${latest.attempt + 1} repeats the sheet one time.`);
+        outcome.queue.push({ sheetId: id, attempt: next, reason: "unscanned" });
+        outcome.teamNotices.push(`Sheet "${id}", attempt ${latest.attempt} (book ${latest.bookNumber}): ${scanned} of ${pages} pages of the book were scanned, so attempt ${next} repeats the sheet one time.`);
       } else outcome.assumedPassed.push({ sheetId: id, attempt: latest.attempt, bookId: latest.bookId });
     }
   }
   outcome.queue.push(...fresh);
+  outcome.practice = practice;
   return outcome;
 }
