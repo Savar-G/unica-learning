@@ -11,6 +11,7 @@ import { notationText } from "../notation";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, tokenRole, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { bottom, EPSILON, near, right } from "./rects";
 import { roleTextWidth } from "../layout/text-width";
+import { worksheetAnswerGap, worksheetMathWidth } from "../layout/worksheet-math-ink";
 
 const { cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, bracket: BRACKET } = PRINT_RULES;
 
@@ -36,7 +37,7 @@ export const faceBlanks = (face: Face): string[] | null => (face.kind === "colum
 interface Print { text: string | null; role?: TypeRoleName; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
 export interface Area { answer: Rect; reach: Rect }
 /** `line`: a page of practice facts, which prints each fact in one line (linePrint). */
-export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; guidedCells?: readonly TokenCell[]; monoBracket?: boolean }
+export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; opticalGap?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; guidedCells?: readonly TokenCell[]; monoBracket?: boolean }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, role: TypeRoleName, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, role, rect: { x, y, w, h }, align });
@@ -117,11 +118,14 @@ function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, 
   const space = before ? anchor.reach.x - right(before.rect) : 0;
   const gap = space >= 0 && space <= PRINT_RULES.equationGap + EPSILON ? space : 0;
   const widthFrom = (from: number, to: number) => tokens.slice(from, to).reduce((sum, t, i) => sum + widthOf(t, from + i), 0);
-  const leftOf = (i: number) => (i < at ? anchor.reach.x - gap - widthFrom(i, at) : anchor.reach.x + widthFrom(at, i));
+  const beforeAnswer = room.opticalGap && before?.kind === "text" && before.text === "=";
+  if (beforeAnswer) widths[(at - 1) % 2] = worksheetMathWidth("=");
+  const rightEdge = beforeAnswer ? anchor.answer.x - worksheetAnswerGap("=") : anchor.reach.x - gap;
+  const leftOf = (i: number) => (i < at ? rightEdge - widthFrom(i, at) : anchor.reach.x + widthFrom(at, i));
   return tokens.flatMap((t, i): Print[] => {
     if ("blank" in t) return [];
     const print = tokenBeside(t, leftOf(i), widths[i % 2], anchor.answer);
-    if (!("notation" in t)) return [print];
+    if (!("notation" in t)) return beforeAnswer && i === at - 1 ? [{ ...print, align: "left" }] : [print];
     const { height: h, align } = room;
     return [{ ...print, rect: { ...print.rect, y: middle(anchor.answer) - h / 2, h }, align }];
   });
