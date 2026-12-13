@@ -43,7 +43,11 @@ describe("Level 10 placement draft", () => {
           const key = answers[question.id];
           expect(key.boxes).toHaveLength(BOX_NAMES[key.form].length);
           expect(markAnswerV2(key.boxes, key), question.prompt).toMatchObject({ ok: true, right: true });
+          if (topic.id === "10-7") expect(question.prompt).toMatch(/^Expand and simplify\./);
           if (topic.id === "10-13") expect(key.form).toBe("number");
+          if (topic.id === "10-14") expect(question.prompt).toMatch(/^Find the sum of the squares of the roots of .+=0\.$/);
+          if (topic.id === "10-16") expect(question.prompt).toMatch(/^Find the constant term of the quotient when /);
+          if (topic.id === "10-17") expect(question.prompt).toMatch(/^Find the remainder when .+ is divided by .+\.$/);
         }
       }
     }
@@ -58,6 +62,8 @@ describe("Level 10 placement draft", () => {
     ["discriminant", 3, "-12"],
     ["discriminant", 4, "0"],
     ["sum-of-squared-roots", 3, "10"],
+    ["sum-of-squares-noninteger-roots", 2, "7"],
+    ["sum-of-squares-noninteger-roots", 4, "21"],
     ["system-positive-x", 3, "3"],
     ["quotient-constant", 7, "1"],
     ["factor-zero", 4, "4"],

@@ -202,7 +202,8 @@
               "(8x^4-4x^2)/(4x)",
               "(9x^2y+6xy^2)/(3xy)"
             ]
-          }
+          },
+          "promptStyle": "expand-and-simplify"
         }
       ]
     },
@@ -417,12 +418,13 @@
           "shape": "placement.algebra",
           "form": "number",
           "limits": {
-            "mode": "sum-of-squared-roots",
+            "mode": "sum-of-squares-noninteger-roots",
             "size": {
               "min": 2,
               "max": 16
             }
-          }
+          },
+          "promptStyle": "sum-of-squares"
         }
       ]
     },
@@ -470,7 +472,8 @@
               "min": 2,
               "max": 9
             }
-          }
+          },
+          "promptStyle": "quotient-constant"
         }
       ]
     },
@@ -505,7 +508,8 @@
               "min": -100,
               "max": 100
             }
-          }
+          },
+          "promptStyle": "polynomial-remainder"
         },
         {
           "id": "remainder-nonmonic",
@@ -528,7 +532,8 @@
               "min": -100,
               "max": 100
             }
-          }
+          },
+          "promptStyle": "polynomial-remainder"
         }
       ]
     },

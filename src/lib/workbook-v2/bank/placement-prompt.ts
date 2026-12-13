@@ -9,6 +9,10 @@ const styles = {
   "line-through-points": { shape: "line.x-intercept", form: "solution_pair" },
   "parabola-intersection": { shape: "parabola.coefficient", form: "number" },
   "right-triangle-hypotenuse": { shape: "function.value", form: "number" },
+  "expand-and-simplify": { shape: "poly.divide-monomial", form: "collected_polynomial" },
+  "sum-of-squares": { shape: "placement.algebra", form: "number" },
+  "quotient-constant": { shape: "placement.algebra", form: "number" },
+  "polynomial-remainder": { shape: "poly.remainder", form: "number" },
 } satisfies Record<string, { shape: string; form: TestForm }>;
 
 export type PromptStyle = keyof typeof styles;
@@ -21,6 +25,20 @@ export function readPromptStyle(value: unknown, shape: unknown, form: unknown): 
 export function placementPrompt(style: PromptStyle, rows: readonly string[], projected: string | undefined): string | null {
   const expression = expressionOf(rows);
   switch (style) {
+    case "expand-and-simplify":
+      return expression ? `Expand and simplify.\n${expression}` : null;
+    case "sum-of-squares": {
+      const match = /^Squares of roots: (x\^2-\d+x\+\d+=0)$/.exec(expression ?? "");
+      return match ? `Find the sum of the squares of the roots of ${match[1]}.` : null;
+    }
+    case "quotient-constant": {
+      const match = /^Quotient constant: \((.+)\)\/\((.+)\)$/.exec(expression ?? "");
+      return match ? `Find the constant term of the quotient when ${match[1]} is divided by ${match[2]}.` : null;
+    }
+    case "polynomial-remainder": {
+      const match = rows.length === 1 ? /^\(([^()]+)\)\/\(([^()]+)\)R□$/.exec(rows[0]) : null;
+      return match ? `Find the remainder when ${match[1]} is divided by ${match[2]}.` : null;
+    }
     case "larger-root-decimal":
       return projected?.endsWith("What is the larger solution?")
         ? projected.replace("What is the larger solution?", "Give the larger solution as a decimal.") : null;

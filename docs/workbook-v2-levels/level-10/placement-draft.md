@@ -14,17 +14,17 @@ The native check found no shared prompts with the archived lower-level snapshots
 | --- | --- |
 | 10-4 | The coefficient in a factor of a two-letter quadratic, treating the other letter as a parameter. |
 | 10-5 | The middle coefficient of the quadratic factor in a sum or difference of cubes. |
-| 10-7 | The polynomial left after reducing an algebraic fraction over a monomial. General fractions that retain a polynomial denominator need a rational-expression field. |
+| 10-7 | Expand and simplify an algebraic fraction over a monomial. General fractions that retain a polynomial denominator need a rational-expression field. |
 | 10-8 | The exact integer left after radical terms cancel. |
 | 10-9 | The positive square root of a squared negative number. The case-based symbolic answers are outside this set. |
 | 10-10 | The larger solution after clearing coefficients or expanding and rearranging. |
 | 10-11 | The larger irrational solution rounded to the nearest hundredth. |
 | 10-12 | The real part or the coefficient of i after multiplying by i. |
 | 10-13 | The value of the discriminant. |
-| 10-14 | The sum of the squared roots as one number. |
+| 10-14 | The sum of the squares of the roots of a quadratic with non-integer roots, using the sum and product of the roots. |
 | 10-15 | The positive x-coordinate of a solution to one linear and one quadratic equation. |
-| 10-16 | The constant term in the quotient after polynomial division. |
-| 10-17 | The remainder only, using a signed number box. |
+| 10-16 | The constant term of the quotient after polynomial division. |
+| 10-17 | Find the remainder after polynomial division and give it in the signed number box. |
 | 10-18 | The value of a for a factor of the form x − a. |
 | 10-19 | The missing coefficient that makes a polynomial identity true for every x. |
 | 10-20 | The least value of an expression and, in a separate question, the positive x where equality holds. |
@@ -35,4 +35,4 @@ The native check found no shared prompts with the archived lower-level snapshots
 - **10-13 choice** is held. The on-screen test lacks a single-select answer form with three labelled choices and a marker for the selected kind of solution. The 10 numeric discriminant questions count toward 10-13. The offline review page includes a working example of the three choices in the [founder questions](founder-questions.md#10-ask-for-the-kind-of-solutions-as-a-choice), outside the checked bank.
 - **10-19 and 10-20 proof steps beyond the numeric items** are held, including sequential expressions, a choice, or a symbolic equality condition. Covering them would need linked expression or equation answers, and a choice field where the ladder asks for one.
 
-The offline page flags the rephrased rows and the held parts for Thursday, 2026-12-17 evening PT. Keep this draft for content review. No import or freeze is part of this PR.
+The offline page flags the rephrased rows and the held parts for review. Keep this draft for content review. No import or freeze is part of this PR.

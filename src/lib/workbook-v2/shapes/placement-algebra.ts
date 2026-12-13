@@ -81,6 +81,22 @@ const place = {
       return roots.length === 2 ? roots.reduce((sum, x) => sum + x * x, 0) : null;
     },
   },
+  "sum-of-squares-noninteger-roots": {
+    make(n) {
+      const sum = n + 1;
+      const product = n === 2 ? 1 : 1 + n % 3;
+      return { text: `Squares of roots: x^2-${sum}x+${product}=0`, value: sum ** 2 - 2 * product };
+    },
+    read(text) {
+      const terms = matchNumbers(/^Squares of roots: x\^2-(\d+)x\+(\d+)=0$/, text);
+      if (!terms) return null;
+      const [sum, product] = terms;
+      const discriminant = sum ** 2 - 4 * product;
+      if (discriminant <= 0 || Number.isInteger(Math.sqrt(discriminant))) return null;
+      // Square the two quadratic-formula roots and add. The cross terms cancel.
+      return (sum ** 2 + discriminant) / 2;
+    },
+  },
   "system-positive-x": {
     make(n) {
       const y = n + 2;
