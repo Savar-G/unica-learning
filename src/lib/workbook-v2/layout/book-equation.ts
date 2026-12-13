@@ -96,7 +96,8 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   const answerWidth = !working ? area.answer.w : place.leftAnchored ? workingWidth(item) : area.answer.x + area.answer.w - x;
   const number = `(${item.number})`;
   const width = promptWidth(place, words);
-  const start = place.fixedMathCells || place.leftAnchored ? lineStart(place, item) : x - worksheetAnswerGap(words[words.length - 1]) - width;
+  const start = place.fixedMathCells || working && place.leftAnchored
+    ? lineStart(place, item) : x - worksheetAnswerGap(words.at(-1)!) - width;
   const clearance = place.leftAnchored ? worksheetAnswerGap(words.at(-1)!) : 0;
   const endOfInlineAnswer = start + width + clearance;
   // A working row that fits inline can put its answer beside its own expression.
@@ -118,8 +119,7 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   });
   const y = Math.min(...ink.map(mark => mark.rect.y));
   const end = Math.max(...ink.map(mark => mark.rect.y + mark.rect.h));
-  const questionWidth = place.fixedMathCells ? answerLeft - WORKSHEET_MATH_GAP - start
-    : place.leftAnchored ? answerLeft - clearance - start : width;
+  const questionWidth = place.fixedMathCells ? answerLeft - WORKSHEET_MATH_GAP - start : width;
   const question: Rect = { x: start, y, w: questionWidth, h: end - y };
   return { label, ink, question, area: { answer, reach }, name: part.name, work: place.work };
 }

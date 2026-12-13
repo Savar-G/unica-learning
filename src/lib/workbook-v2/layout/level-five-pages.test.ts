@@ -14,6 +14,10 @@ import inventedRequest from "../fixtures/book-invented-topic.json";
 import { COMPACT_STORY_FLOW, COMPACT_STORY_WORK } from "./story-place";
 import { exampleSheetBook, inventedSnapshotFile } from "../testing/sample";
 import { exampleInk } from "./example";
+import { fractionAdd } from "../shapes/fraction-add";
+import { bookGuidedColumn, bookGuidedPlace } from "./book-guided-fraction";
+import { sidePlaces, TEMPLATES } from "./templates";
+import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
 
 function continuation(template: string, shape: string, frontLimits: unknown, options: {
   items?: number;
@@ -39,6 +43,30 @@ function continuation(template: string, shape: string, frontLimits: unknown, opt
   };
   return planBook({ snapshot, book });
 }
+
+it("aligns short and long left-anchored fractions to the same answer rail without widening their bars", () => {
+  const template = TEMPLATES.get("book-guided-fractions")!;
+  const places = sidePlaces(template, "back", 2).places.map(place => ({ ...place, leftAnchored: true as const }));
+  const questions: Parameters<typeof fractionAdd.face>[0][] = [
+    { operands: [{ whole: 3, top: 0, bottom: 1 }, { whole: 0, top: 10, bottom: 19 }] },
+    { operands: [{ whole: 12, top: 15, bottom: 19 }, { whole: 3, top: 11, bottom: 19 }] },
+  ];
+  const rows = questions.map((question, i) => ({
+    face: fractionAdd.face(question), answer: fractionAdd.answer(question), number: i + 1,
+  }));
+  const rail = bookGuidedColumn(places, rows);
+  expect(rail?.left).toBeDefined();
+  for (const [i, { face, answer, number }] of rows.entries()) {
+    if (face.kind !== "equation") throw new Error("expected a fraction equation");
+    const natural = bookGuidedPlace(places[i], face, answer, undefined, number)!;
+    const layout = bookGuidedPlace(places[i], face, answer, rail, number)!;
+    const equals = layout.ink.at(-1)!;
+    expect(layout.areas[0].answer.x).toBe(rail?.left);
+    expect(layout.areas[0].answer.x - right(equals.rect)).toBeCloseTo(WORKSHEET_EQUALS_BOX_GAP, 2);
+    expect(layout.label).toEqual(natural.label);
+    expect(layout.ink.map(mark => mark.rect.w)).toEqual(natural.ink.map(mark => mark.rect.w));
+  }
+});
 
 describe("a continuation that opens the printed book", () => {
   it("adds the panel and balanced rows to an existing LCM worksheet", () => {

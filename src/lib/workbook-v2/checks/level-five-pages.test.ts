@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { contentLeft, PAPER, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { BOOK_FRACTION_STORY_TEMPLATE } from "../layout/story-place";
 import { LEVEL_FIVE_FRACTION_EXAMPLE } from "../layout/guided-fraction";
-import { worksheetMathWidth } from "../layout/worksheet-math-ink";
+import { WORKSHEET_EQUALS_BOX_GAP, worksheetMathWidth } from "../layout/worksheet-math-ink";
 import { PRINTED_ROLES } from "../type-roles";
 import { levelFivePageProblems } from "./level-five-pages";
 import { levelFiveRowCountFindings } from "./level-five-row-count";
@@ -95,15 +95,15 @@ describe("Level 5 print gate", () => {
     ]));
   });
 
-  it("fails the expression anchor check when a prompt is inset from its label", () => {
+  it("refuses a compact prompt too close to its label", () => {
     const page = sample();
     page.leftAnchored = true;
     expect(levelFivePageProblems([page])).toEqual([]);
-    page.regions.find(region => region.role === "question")!.ink[0].rect.x += 10;
+    page.regions.find(region => region.role === "question")!.ink[0].rect.x -= 0.06;
     expect(levelFivePageProblems([page])).toContain("Page 3: each expression must match the reference gap after its question number.");
   });
 
-  it("enforces the 4.33-point gap on each inline LCM row within 0.05 points", () => {
+  it("enforces at least the reference label gap on each aligned LCM row", () => {
     const page = sample();
     page.template = "example-book-lcm-1x8";
     page.leftAnchored = true;
@@ -111,7 +111,7 @@ describe("Level 5 print gate", () => {
     for (const mark of marks) mark.rect.x += 0.33;
     for (const answer of page.regions.filter(region => region.role === "answer")) Object.assign(answer.rect, { w: 72, h: 40 });
     expect(levelFivePageProblems([page])).toEqual([]);
-    marks[0].rect.x += 0.06;
+    marks[0].rect.x -= 0.06;
     expect(levelFivePageProblems([page])).toContain("Page 3: each expression must match the reference gap after its question number.");
   });
 
@@ -137,6 +137,9 @@ describe("Level 5 print gate", () => {
         { ...text("12", x, 20), align: "center" },
         text("=", x + 24, 20),
       ];
+      const answer = page.regions.find(answer => answer.item === region.item && answer.role === "answer")!;
+      answer.rect.x = x + 44 + WORKSHEET_EQUALS_BOX_GAP;
+      answer.rect.h = 34;
     }
     expect(levelFivePageProblems([page])).toEqual([]);
     page.regions.find(region => region.role === "question")!.ink[2].rect.x -= 0.06;
@@ -152,15 +155,29 @@ describe("Level 5 print gate", () => {
     expect(levelFivePageProblems([page])).toContain("Page 3: guided and plain rows on the same page must start from their labels without an inset.");
   });
 
-  it("refuses detached answers on mixed guided and plain fraction rows even on a shared rail", () => {
+  it.each([false, true])("refuses a detached terminal answer on an anchored fraction page (mixed: %s)", mixed => {
     const page = sample();
     page.leftAnchored = true;
-    page.regions.push(region("answer", left + 58, "one", [], 34));
+    if (mixed) page.regions.push(region("answer", left + 58, "one", [], 34));
     expect(levelFivePageProblems([page])).toEqual([]);
     for (const answer of page.regions.filter(region => region.role === "answer" && region.rect.h === 62)) answer.rect.x += 130;
     expect(levelFivePageProblems([page])).toEqual([
-      expect.stringContaining("a mixed guided/plain row must keep its final answer close to equals"),
+      expect.stringContaining("the equals sign is too far from its answer box"),
     ]);
+  });
+
+  it("measures the terminal equals after a printed guide, regardless of the guide's distance to the rail", () => {
+    const page = sample();
+    page.leftAnchored = true;
+    const question = page.regions.find(region => region.role === "question" && region.item === "one")!;
+    const answer = page.regions.find(region => region.role === "answer" && region.item === "one")!;
+    question.ink.push(text("12", left + 78, 73), text("=", left + 155, 20));
+    for (const box of page.regions.filter(region => region.role === "answer")) box.rect.x = left + 175 + WORKSHEET_EQUALS_BOX_GAP;
+    const other = page.regions.find(region => region.role === "question" && region.item === "two")!;
+    other.ink = question.ink.map(mark => ({ ...mark, rect: { ...mark.rect } }));
+    expect(levelFivePageProblems([page])).toEqual([]);
+    answer.rect.x += 42;
+    expect(levelFivePageProblems([page])).toContainEqual(expect.stringContaining("46.00 pt"));
   });
 
   it("fails the story bottom line check when the final answer box ends too high", () => {
