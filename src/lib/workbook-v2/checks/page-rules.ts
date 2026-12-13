@@ -1,5 +1,4 @@
-import { canonicalJson } from "../hash";
-import { isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, EXAMPLE_WORKING_STORIES, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { isStoryPairTemplate, isSystemTemplate, EXAMPLE_WORKING_STORIES, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
@@ -8,7 +7,7 @@ import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookM
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
 import { workedEquationPrint } from "./worked-equation-print";
-import { systemDrawing } from "../layout/system-working";
+import { checkSystemPrint } from "./system-print";
 import { checkStoryPairPrint } from "./story-pair-print";
 import { faceText, printProblems } from "./face-print";
 import { MIXED_DIVISION_INSTRUCTION_MAX } from "../layout/division-review";
@@ -394,28 +393,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (label && slot && !isSystemTemplate(page.template)) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y, mixed)) tell(`question ${item.number}: ${problem}`);
   const fullWidth = isFullWidthMath(page.template);
   if (isSystemTemplate(page.template) && item.face.kind === "fields" && slot && label) {
-    const drawing = systemDrawing(slot.rect, item.face, page.template !== WORKED_SYSTEMS);
-    if (!drawing) {
-      tell(`question ${item.number} needs space for its system and working`);
-      return;
-    }
-    const { place: expected, ink: wanted, work } = drawing;
-    const tag = label.ink[0];
-    if (!sameRect(label.rect, expected.label) || label.ink.length !== 1 || tag?.kind !== "text" ||
-        tag.role !== PRINTED_ROLES.number || tag.align !== "left" || !sameRect(tag.rect, expected.label)) {
-      tell(`question ${item.number} must put its number beside the first equation`);
-    }
-    if (!sameRect(question.rect, expected.question) || canonicalJson(question.ink) !== canonicalJson(wanted)) {
-      tell(`question ${item.number} must print its full equations, guides and variable labels in order`);
-    }
-    const freeWork = parts.get("work");
-    if (!freeWork || !sameRect(freeWork.rect, work)) tell(`question ${item.number} must leave working below all answer reaches`);
-    for (const [i, row] of item.face.rows.entries()) {
-      const area = areas.get(row.blank), wantedArea = expected.fields[i].area;
-      if (!area || !sameRect(area.answer, wantedArea.answer) || !sameRect(area.reach, wantedArea.reach)) {
-        tell(`question ${item.number} must keep the ${row.blank} answer and its reach in the assigned place`);
-      }
-    }
+    checkSystemPrint(page.template, item.number, item.face, slot, label, question, parts.get("work"), areas, tell);
     return;
   }
   const height = fullWidth ? FULL_WIDTH_MATH_PROMPT_HEIGHT : slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
