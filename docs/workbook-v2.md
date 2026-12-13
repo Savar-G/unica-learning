@@ -88,4 +88,30 @@ only counts as passed until its marks arrive does not count, so the test waits f
 - **Both books**: `planLevelEnd` gives the request, the checks and, for the booklet, its item groups and pass mark. The
   booklet's cover words are `testBookletCoverModel` in `src/lib/workbook-v2-cover/cover-model.ts`.
 - **Not built yet**: storing and publishing the booklet through the v2 book job (its allocation, rows and QR tokens), and
-  marking it (UNI-255).
+  the table that keeps a level test result (below).
+
+## The level test result (UNI-255)
+
+- **The mark** (`markLevelTest` in `src/lib/workbook-v2/assemble/level-test-result.ts`, pure): a blank first try counts
+  as wrong; a question with no mark is unmarked, a scan or marking gap. Under 80% of the questions marked, the test is
+  `unknown`: no move, no practice, a notice for the team. Else it passes when the right first tries are at least the pass
+  mark of the marked ones (`readTestMarking`: `testPassPercent`, the level's `masteryPercent` by default, D-392).
+- **Missed topics** (a fail only): a topic studied in the workbook (it has a sheet at or after the start sheet,
+  `studiedTopicIds`) is missed under `testStudiedTopicPercent` right (80%: 2 or more wrong of 5); a topic below the start
+  sheet under `testBelowStartTopicPercent` (60%: 3 or more wrong of 5). An unmarked question is never a mistake.
+- **The practice** (`levelTestPracticeEntries` and `planLevelTestPractice` in `level-test-practice.ts`, pure): a studied
+  missed topic practises its struggle sheets again as repeats, or its last `testPracticeSheetsPerTopic` sheets when none
+  struggled; a missed topic below the start sheet its last `testPracticeSheetsPerTopic` sheets (2 by default: D-392 says
+  2 to 3, and 2 keeps every topic's share even and all 20 topics in one book). Each sheet is at its next attempt, repeats
+  first, in level order; an odd book adds one practice-only sheet. A fail that misses no topic has no practice and a team
+  notice: its retest is due at once.
+- **The retest** (`practiceProgress`, `levelTestRetestDue` and `planLevelRetest`): once every practice sheet has a
+  mastered result at or after its practice attempt, and every sheet from the start sheet still has one, the booklet is
+  planned again at its next attempt (new numbers), alone, with a team notice.
+- **Applying it** (`recordLevelTest` in `src/lib/workbook-v2-results/level-test.ts`): reads the start sheet and history
+  from the BookStore and the time taken from the booklet's time log (`readTimeLogCapture`, 1 to 240 minutes; an unreadable
+  time is kept as null with a notice). A pass keeps the result, then writes `child_bank_state`: the level `passed`, then the
+  next level (chosen by the caller from the ladder) at its first sheet, `not-due`, with the same pages request; after the
+  last level, a team notice and no new row. A fail writes the level `failed`, then keeps the result with its practice. An
+  unknown keeps the result and changes nothing. The result is kept in a `LevelTestStore`, which has a memory adapter only
+  until the booklet is stored and published.
