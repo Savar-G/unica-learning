@@ -575,21 +575,110 @@ describe("comparing with the child's other pages", () => {
     // Disproved if a photo gets crops with its pages unchecked, or a slow day leaves a lasting refusal on it.
     const c = among(8, 400);
     const answer = await runScanCrops(c.store, ref, token(1), { sheetCheckMs: 50 });
-    if (answer.status !== "refused") throw new Error(JSON.stringify(answer));
-    expect(answer.reason).toBe("check-timeout");
-    // It says when the lease is over: not before the rest of its 90 s, and no later than a little after it.
-    expect(answer.retryInMs).toBeGreaterThan(80_000);
-    expect(answer.retryInMs).toBeLessThanOrEqual(92_000);
+    expect(answer).toEqual({ status: "refused", reason: "check-timeout", retryInMs: 0 });
     expect(c.m.filesOf(PHOTO)).toEqual([]);
-    expect(await readScanPreview(c.store, ref)).toEqual({ status: "busy" });
-    // A call inside the lease starts nothing.
-    const reads = c.reads();
-    expect(await runScanCrops(c.store, ref, token(3))).toEqual({ status: "busy" });
-    expect(c.reads()).toBe(reads);
-    // Once the lease has run out, the next call does the whole check.
-    c.m.advance(91_000);
+    expect(await readScanPreview(c.store, ref)).toEqual({ status: "not-started" });
     expect((await runScanCrops(c.store, ref, token(2))).status).toBe("ready");
   }, 60_000);
+
+  it("refunds the first three timeouts while a failed input read still counts against the limit", async () => {
+    const m = setup();
+    const store: ScanCropStore = {
+      ...m.store,
+      async photoBytes() { throw new Error("photo fetch failed"); },
+    };
+    await expect(runScanCrops(store, ref, token(1))).rejects.toThrow("photo fetch failed");
+    expect(m.calibrations.get(PHOTO)?.attempts).toBe(1);
+    m.advance(91_000);
+
+    for (let attempt = 2; attempt <= 4; attempt++) {
+      expect(await runScanCrops(store, ref, token(attempt), { sheetCheckMs: 0 }))
+        .toEqual({ status: "refused", reason: "check-timeout", retryInMs: 0 });
+      expect(m.calibrations.get(PHOTO)?.attempts).toBe(1);
+    }
+
+    for (let attempt = 5; attempt <= 8; attempt++) {
+      await expect(runScanCrops(store, ref, token(attempt))).rejects.toThrow("photo fetch failed");
+      m.advance(91_000);
+    }
+    expect(await runScanCrops(store, ref, token(9))).toEqual({ status: "refused", reason: "failed" });
+    expect(m.calibrations.get(PHOTO)?.attempts).toBe(5);
+  });
+
+  it("answers a timeout within its bound when the database stops answering the refund", async () => {
+    const m = setup();
+    const store: ScanCropStore = { ...m.store, releaseTimeout: () => new Promise<boolean>(() => {}) };
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const pending = runScanCrops(store, ref, token(1), { sheetCheckMs: 0 });
+      await vi.advanceTimersByTimeAsync(10_000);
+      const answer = await pending;
+      // The refund was not confirmed, so the photo waits out its lease as before.
+      expect(answer).toMatchObject({ status: "refused", reason: "check-timeout" });
+      expect(answer.status === "refused" && answer.retryInMs).toBeGreaterThan(80_000);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("refuses an always-timing-out photo after three refunds and five charged attempts", async () => {
+    const m = setup();
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      expect(await runScanCrops(m.store, ref, token(attempt), { sheetCheckMs: 0 }))
+        .toEqual({ status: "refused", reason: "check-timeout", retryInMs: 0 });
+      expect(m.calibrations.has(PHOTO)).toBe(false);
+    }
+
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const answer = await runScanCrops(m.store, ref, token(attempt + 3), { sheetCheckMs: 0 });
+      expect(answer).toMatchObject({ status: "refused", reason: "check-timeout" });
+      expect(answer.status === "refused" && answer.retryInMs).toBeGreaterThan(0);
+      expect(m.calibrations.get(PHOTO)?.attempts).toBe(attempt);
+      expect(await runScanCrops(m.store, ref, token(9))).toEqual({ status: "busy" });
+      m.advance(91_000);
+    }
+    expect(await runScanCrops(m.store, ref, token(9))).toEqual({ status: "refused", reason: "failed" });
+    expect(m.filesOf(PHOTO)).toEqual([]);
+  });
+
+  it("only refunds the current running lease of the photo's parent", async () => {
+    const m = setup();
+    const current = { ...ref, token: token(2) };
+    const stale = { ...ref, token: token(1) };
+    expect(await m.store.begin(stale)).toMatchObject({ status: "started" });
+    m.advance(91_000);
+    expect(await m.store.releaseTimeout(stale)).toBe(false);
+    expect(await m.store.begin(current)).toMatchObject({ status: "started" });
+    expect(await m.store.releaseTimeout(stale)).toBe(false);
+    expect(await m.store.releaseTimeout({ ...current, parent: token(99) })).toBe(false);
+    expect(m.calibrations.get(PHOTO)?.attempts).toBe(2);
+    expect(await m.store.releaseTimeout(current)).toBe(true);
+    expect(await m.store.releaseTimeout(current)).toBe(false);
+    expect(m.calibrations.get(PHOTO)?.attempts).toBe(1);
+  });
+
+  it("keeps the lease retry delay when the release RPC is unavailable", async () => {
+    const m = setup();
+    const store: ScanCropStore = {
+      ...m.store,
+      async releaseTimeout() { throw new Error("release RPC unavailable"); },
+    };
+    const answer = await runScanCrops(store, ref, token(1), { sheetCheckMs: 0 });
+    expect(answer).toMatchObject({ status: "refused", reason: "check-timeout" });
+    expect(answer.status === "refused" && answer.retryInMs).toBeGreaterThan(80_000);
+    expect(await runScanCrops(store, ref, token(2))).toEqual({ status: "busy" });
+  });
+
+  it("clears the old crops when rechecking an older ready result times out", async () => {
+    const m = setup();
+    expect((await runScanCrops(m.store, ref, token(1))).status).toBe("ready");
+    const stored = m.calibrations.get(PHOTO);
+    if (!stored?.result) throw new Error("Missing calibration result");
+    stored.result.sheetCheck = 0;
+    expect(m.filesOf(PHOTO).length).toBeGreaterThan(0);
+    expect(await runScanCrops(m.store, ref, token(2), { sheetCheckMs: 0 }))
+      .toEqual({ status: "refused", reason: "check-timeout", retryInMs: 0 });
+    expect(m.filesOf(PHOTO)).toEqual([]);
+    expect(await readScanPreview(m.store, ref)).toEqual({ status: "not-started" });
+  });
 
   it("a page image it cannot read fails the job rather than passing the page unchecked", async () => {
     const c = among(2);
@@ -613,7 +702,7 @@ describe("comparing with the child's other pages", () => {
     };
     try {
       expect(await runScanCrops(store, ref, token(1))).toMatchObject({ status: "refused", reason: "check-timeout" });
-      expect(c.m.calibrations.get(PHOTO)).toMatchObject({ state: "running", result: null });
+      expect(c.m.calibrations.has(PHOTO)).toBe(false);
       expect(c.m.filesOf(PHOTO)).toEqual([]);
     } finally { now.mockRestore(); }
   });
@@ -634,7 +723,7 @@ describe("comparing with the child's other pages", () => {
     release();
     await job;
     expect(answer).toMatchObject({ status: "refused", reason: "check-timeout" });
-    expect(m.calibrations.get(PHOTO)).toMatchObject({ state: "running", result: null });
+    expect(m.calibrations.has(PHOTO)).toBe(false);
     expect(m.filesOf(PHOTO)).toEqual([]);
   });
 });

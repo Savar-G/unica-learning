@@ -3,7 +3,7 @@
 // state) and the three goal answers arrive only here. Every check runs before any write, and the write is one atomic
 // claim (assessment_v2_claim_attempt): a second parent with the token is refused and learns nothing of the first, the
 // same parent claiming again gets the same answer, and a losing claim changes no child. The result never holds the flags.
-import { FAMILY_ACCOUNT_ONLY } from "./claim-copy";
+import { ACCOUNT_FULL, FAMILY_ACCOUNT_ONLY } from "./claim-copy";
 import { MAX_CHILDREN } from "@/lib/account";
 import { cleanGoals, type ChildGoals } from "@/lib/child-goals";
 import { signupPauseAt, signupPauseCutoff } from "@/lib/signup-pause-server";
@@ -100,11 +100,12 @@ const CLAIM_REFUSED: Record<Exclude<ClaimV2Result, { childId: string }>["status"
   expired: () => refuse("expired", "This test has expired. Start a new one."),
   not_completed: () => refuse("not_completed", "Finish the test before you save it."),
   already_claimed: () => refuse("already_claimed", "This test is already saved to another account."),
+  // The save screen always asks for a new child, so this answers only an older client or a direct call.
   choose_child: () => refuse("choose_child", "Which child is this report for?"),
   child_not_found: childNotFound,
   child_unavailable: () => refuse("child_unavailable", "This child is being removed from your account. Choose another child or add a new one."),
   saved_child_unavailable: () => refuse("saved_child_unavailable", "This report was saved for a child who is being removed from your account, so it cannot be opened."),
-  too_many_children: () => refuse("too_many_children", `An account can have up to ${MAX_CHILDREN} children. Choose one of your children to save this report.`),
+  too_many_children: () => refuse("too_many_children", ACCOUNT_FULL),
 };
 
 export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | ClaimV2Error> {
