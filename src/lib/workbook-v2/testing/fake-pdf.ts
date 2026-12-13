@@ -65,12 +65,23 @@ export function commandsOf(ink: Ink, height: number): string[] {
   });
 }
 
-export interface FakePage { w: number; h: number; commands: string[]; more?: string }
+export interface FakePage { w: number; h: number; commands: string[]; more?: string; hasPrintedMath?: boolean }
+
+const PRINTED_MATH_GLYPHS = "⁰⁴⁵⁶⁷⁸⁹√";
+const usesPrintedMath = new RegExp(`[${PRINTED_MATH_GLYPHS}]`);
+const needsPrintedMathGlyphs = (ink: Ink): boolean => ink.kind === "text" ? usesPrintedMath.test(ink.text)
+  : ink.kind === "flow" && ink.tokens.some(token => token.pieces.some(piece => usesPrintedMath.test(piece)));
 
 export const pdfPageOf = (page: PageModel): FakePage =>
-  ({ ...page.size, commands: [`/Artifact BMC\nq 1 0 0 -1 0 ${page.size.h} cm/c0 cs 1 scn ${box({ x: 0, y: 0, ...page.size })}\nf\nQ\nEMC`, ...page.regions.flatMap((r) => r.ink.flatMap((ink) => commandsOf(ink, page.size.h)))] });
+  ({ ...page.size, commands: [`/Artifact BMC\nq 1 0 0 -1 0 ${page.size.h} cm/c0 cs 1 scn ${box({ x: 0, y: 0, ...page.size })}\nf\nQ\nEMC`, ...page.regions.flatMap((r) => r.ink.flatMap((ink) => commandsOf(ink, page.size.h)))],
+    hasPrintedMath: page.regions.some(region => region.ink.some(needsPrintedMathGlyphs)) });
 
 const CMAP = `1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${Array.from({ length: 4 }, (_, part) => `${64} beginbfchar\n${Array.from({ length: 64 }, (_v, i) => `<${hex(part * 64 + i)}> <${hex(part * 64 + i)}>`).join("\n")}\nendbfchar`).join("\n")}\n9 beginbfchar\n${["2013", "2018", "2019", "201c", "201d", "2190", "2192", "2460", "2461"].map((c) => `<${c}> <${c}>`).join("\n")}\nendbfchar`;
+/** Add the print glyphs only to the fixture PDFs that use them, keeping older fixture bytes pinned. */
+const PRINTED_MATH_CMAP = `${CMAP}\n${PRINTED_MATH_GLYPHS.length} beginbfchar\n${[...PRINTED_MATH_GLYPHS].map(glyph => {
+  const code = hex(glyph.charCodeAt(0));
+  return `<${code}> <${code}>`;
+}).join("\n")}\nendbfchar`;
 /**
  * The math font also names the root sign, the minus sign, and a small digit 2 below the line and a wide one, which are not
  * the digit 2.
@@ -81,6 +92,7 @@ export function pdfFile(pages: readonly FakePage[], { colours = 1, catalog = "",
   const stream = (body: string, filter = "") => `<</Length ${body.length}${filter}>>\nstream\n${body}\nendstream`;
   const drawing = (body: string) => (packed ? stream(deflateSync(body).toString("latin1"), "/Filter/FlateDecode") : stream(body));
   const fonts = new Map(pages.flatMap(({ commands }) => [...commands.join("\n").matchAll(FONT_NAME)]).map(([, name, font, length, size]) => [name, { base: FONTS[Number(font)], width: (1000 * BAR) / (Number(length) * Number(size)) }]));
+  const textMap = pages.some(({ hasPrintedMath }) => hasPrintedMath) ? PRINTED_MATH_CMAP : CMAP;
   const first = 6 + fonts.size * 2;
   const objects = [
     `<</Type/Catalog/Pages 2 0 R${catalog}>>`,
@@ -90,7 +102,7 @@ export function pdfFile(pages: readonly FakePage[], { colours = 1, catalog = "",
     stream("").replace("<<", `<</N ${colours}`),
     ...[...fonts.values()].flatMap(({ base, width }, i) => [
       `<</Type/Font/Subtype/Type0/BaseFont/ABCDEF+${base}/Encoding/Identity-H/DescendantFonts[<</Type/Font/DW 0/W[0 65535 ${width + widthError}]>>]/ToUnicode ${7 + 2 * i} 0 R>>`,
-      stream(base === MATH_FONT ? MATH_CMAP : CMAP),
+      stream(base === MATH_FONT ? MATH_CMAP : textMap),
     ]),
     ...pages.flatMap(({ w, h, commands, more = "" }, i) => [`<</Type/Page/Resources 3 0 R/MediaBox[0 0 ${w} ${h}]/Parent 2 0 R/Contents ${first + 2 * i + 1} 0 R${more}>>`, drawing(commands.join("\n"))]),
   ];

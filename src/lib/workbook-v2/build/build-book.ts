@@ -14,6 +14,7 @@ import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswer
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
 import { fitDrawnWorkbookPages } from "../layout/row-fit";
+import { printedMathPages } from "../layout/printed-maths";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
@@ -67,7 +68,7 @@ const failed = (problems: string[], findings: readonly BookFinding[] = []): Buil
 async function draw(renderer: Renderer, pages: readonly PageModel[]): Promise<{ pages: readonly PageModel[]; drawn: Rendering } | string> {
   try {
     const fitted = await fitDrawnWorkbookPages(renderer, pages);
-    return { pages: fitted, drawn: await renderer.render(fitted) };
+    return { pages: fitted, drawn: await renderer.render(printedMathPages(fitted)) };
   } catch (error) {
     if (error instanceof RenderError) return error.message;
     throw error;
