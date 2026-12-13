@@ -121,6 +121,7 @@ export function claimV2ServerDeps(origin: string): ClaimDeps | null {
     store: supabaseClaimV2Store(db, attempts, finishReportFamily(db)),
     now: Date.now,
     start: { store: workbookStartStore(db), attempts, isRushed: rushDuringReportRollout(db) },
+    savePhone: async (parentId, phone) => (await import("@/lib/parent-phone-server")).storeParentPhone(db, parentId, phone),
     onClaim(owner, reportOnly, saved) {
       const reportV2 = process.env.REPORT_V2_ENABLED === "on";
       if (!reportV2 && !saved) return;

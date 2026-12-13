@@ -76,3 +76,12 @@ it("decodes the preview handler's actual HTTP response", async () => {
   ));
   expect(await calls.preview()).toEqual({ ok: true, body: { status: "found", input } });
 });
+
+it("sends the phone number only in the claim body, normalized by the server", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ attemptId, childId: "c1", alreadyClaimed: false, reportOnly: false, reportPath: `/account/report/${attemptId}` })));
+  await saveReport(ref, { firstName: " Test ", region, goals: { goal: "catch_up" }, phone: "+16045550123" }, account);
+  const [, init] = vi.mocked(fetch).mock.calls[0];
+  expect(JSON.parse(String(init?.body))).toMatchObject({ firstName: "Test", phone: "+16045550123", accountId: "p" });
+  await saveReport(ref, { firstName: "Test", region, goals: { goal: "catch_up" } }, account);
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).not.toHaveProperty("phone");
+});

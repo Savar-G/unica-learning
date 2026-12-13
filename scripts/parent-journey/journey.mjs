@@ -213,6 +213,9 @@ async function finishAsParent(page, findings) {
     if (steps.at(-1) !== heading) steps.push(heading);
     if (/Where should we send/.test(heading)) {
       assert.equal(await page.$eval('input[type=email]', el => el.value), PARENT.email, "the signed-in parent's email is filled in");
+      // The phone number sits under the email (#1684). The seeded parent has none saved, so the parent types one.
+      const phone = await page.$("input[type=tel]");
+      if (phone && !(await phone.evaluate(el => el.value))) await phone.type(PARENT.phone);
       await clickText(page, "button[type=submit], button.pv2-btn", "Continue");
     } else if (/Where do you live/.test(heading)) {
       await clickText(page, "[aria-label=Country] button", "Canada");

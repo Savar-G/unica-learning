@@ -36,6 +36,7 @@ vi.mock("@/lib/track", () => ({ track: tracked }));
 
 const ID = "11111111-2222-4333-8444-555555555555";
 const TOKEN = "t".repeat(43);
+const PHONE = "(604) 555-0123";
 type Form = PublicQuestionV2["form"];
 type InProgress = Extract<AttemptV2View, { status: "in_progress" }>;
 
@@ -132,6 +133,8 @@ const type = (input: HTMLInputElement, value: string) => act(async () => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 });
+const phoneInput = () => host.querySelector<HTMLInputElement>('input[type="tel"]')!;
+const typePhone = (value = PHONE) => type(phoneInput(), value);
 const press = (...keys: string[]) => keys.reduce<Promise<void>>((done, key) => done.then(() => act(async () => [...host.querySelectorAll<HTMLButtonElement>(".pv2-pad button")].find((b) => b.textContent === key || b.getAttribute("aria-label") === key)!.click())), Promise.resolve());
 const keydown = async (key: string, target: HTMLElement = document.body) => {
   const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
@@ -1755,14 +1758,15 @@ describe("the parent after the test (UNI-345)", () => {
   };
   /** Through the card (signing in when signed out) and the region step to the first goal question. */
   async function toGoals({ signedIn = false } = {}) {
-    if (signedIn) await click("Continue →");
-    else await signIn();
+    if (!signedIn) await signIn();
+    await typePhone();
+    await click("Continue →");
     await choose("BC");
     await click("Next →");
   }
   const goalAnswers = () => click("Catch up to grade level");
   const profile = { firstName: "Asha", region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up" } };
-  const account = { accountId: ID, accountEmail: "parent@example.com" };
+  const account = { accountId: ID, accountEmail: "parent@example.com", phone: "+16045550123" };
 
   it("asks where to send the report and verifies the email code on the End screen card first (P1)", async () => {
     await finishTest();
@@ -1780,6 +1784,12 @@ describe("the parent after the test (UNI-345)", () => {
     await click("Use a different email");
     await signIn();
     expect(auth.verifyOtp).toHaveBeenLastCalledWith({ email: "parent@example.com", token: "123456", type: "email" });
+    // The verified card stays for the phone number, which sits directly under the read-only parent email.
+    expect(host.querySelector('[data-part="parent-details"] h2')?.textContent).toBe("Where should we send Asha's placement report?");
+    expect(heading()).toBeUndefined();
+    expect(document.activeElement).toBe(phoneInput());
+    await typePhone();
+    await click("Continue →");
     expect(heading()).toBe("Where do you live?");
     expect(previewCalls()).toHaveLength(0);
     expect(claimCalls()).toHaveLength(0);
@@ -1833,12 +1843,46 @@ describe("the parent after the test (UNI-345)", () => {
   it.each([null, { user: { id: "other-parent" } }])("asks for an email code when the captured account session changed to %j", async (session) => {
     await finishTest({ parentId: ID, email: "parent@example.com" });
     auth.getSession.mockResolvedValueOnce({ data: { session }, error: null });
+    await typePhone();
     await click("Continue →");
     expect(emailInput().readOnly).toBe(false);
     expect(familyRow).not.toHaveBeenCalled();
     expect(claimCalls()).toHaveLength(0);
+    // The number typed before the session changed is kept, so verifying again goes straight on.
     await signIn();
     expect(heading()).toBe("Where do you live?");
+  });
+
+  it("keeps a phone number corrected after a changed session for the child choice that follows", async () => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ error: "session_changed", message: "Sign in again to save this report." }, 409));
+    await goalAnswers();
+    expect(emailInput().readOnly).toBe(false);
+    claims.push(() => json({ error: "choose_child", children: familyChildren }, 409));
+    familyRow.mockResolvedValue({ data: null, error: null });
+    await signIn();
+    await typePhone("+16045550199");
+    await type(parentNameInput()!, "Priya");
+    await click("Continue →");
+    expect(claimCalls().at(-1)?.body).toMatchObject({ phone: "+16045550199" });
+    await act(async () => childRadio(0).click());
+    await click("Continue →");
+    expect(claimCalls().at(-1)?.body).toMatchObject({ phone: "+16045550199" });
+  });
+
+  it("sends a phone number edited while the account check runs, not the one shown when it began", async () => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ error: "session_changed", message: "Sign in again to save this report." }, 409));
+    await goalAnswers();
+    let found!: (row: unknown) => void;
+    familyRow.mockImplementationOnce(() => new Promise((resolve) => { found = resolve; }));
+    await signIn();
+    // The lookup is still running: the parent corrects the kept number before it answers.
+    await typePhone("+16045550177");
+    await act(async () => found({ data: { id: ID, name: "Morgan" }, error: null }));
+    expect(claimCalls().at(-1)?.body).toMatchObject({ phone: "+16045550177" });
   });
 
   it("asks for email verification if sign-out races the parent lookup", async () => {
@@ -1858,6 +1902,7 @@ describe("the parent after the test (UNI-345)", () => {
     await signIn();
     expect(alertShown()).toBe("We could not check your account. Try again.");
     expect(claimCalls()).toHaveLength(0);
+    await typePhone();
     await click("Try again →");
     expect(heading()).toBe("Where do you live?");
     expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
@@ -2038,8 +2083,63 @@ describe("the parent after the test (UNI-345)", () => {
     await toGoals({ signedIn: true });
     await goalAnswers();
     expect(auth.signInWithOtp).not.toHaveBeenCalled();
-    expect(claimCalls().map((c) => c.body)).toEqual([{ ...profile, accountId: ID, accountEmail: "owner@family.ca" }]);
+    expect(claimCalls().map((c) => c.body)).toEqual([{ ...profile, accountId: ID, accountEmail: "owner@family.ca", phone: "+16045550123" }]);
     expect(nav.push).toHaveBeenCalledWith(`/account/report/${ID}?ready=1`);
+  });
+
+  it("asks for a required phone number directly under the parent email, with one hint and nothing else", async () => {
+    await finishTest({ parentId: ID, email: "owner@family.ca" });
+    const card = host.querySelector('[data-part="parent-details"]')!;
+    const fields = [...card.querySelectorAll(".pv2-field")];
+    expect(fields.map((f) => f.querySelector("label")?.textContent)).toEqual(["Parent email", "Phone number"]);
+    expect(phoneInput().labels?.[0].textContent).toBe("Phone number");
+    expect(phoneInput().required).toBe(true);
+    expect(phoneInput().type).toBe("tel");
+    expect(phoneInput().autocomplete).toBe("tel");
+    expect(fields[1].querySelectorAll("p")).toHaveLength(1);
+    expect(fields[1].querySelector("p")?.textContent).toBe("For updates about Asha's workbooks.");
+    expect(phoneInput().getAttribute("aria-describedby")).toBe(fields[1].querySelector("p")!.id);
+    expect(card.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(card.textContent).not.toMatch(/founder|text you|STOP|consent|mailing|support/i);
+    expect(button("Continue →").disabled).toBe(false);
+  });
+
+  it("refuses an empty or invalid number before anything is sent, then accepts a Canadian or US number", async () => {
+    await finishTest({ parentId: ID, email: "owner@family.ca" });
+    const error = () => host.querySelector('[data-part="parent-details"] [role="alert"]')?.textContent;
+    await click("Continue →");
+    expect(error()).toBe("Enter a valid Canadian or US phone number.");
+    expect(document.activeElement).toBe(phoneInput());
+    expect(phoneInput().getAttribute("aria-invalid")).toBe("true");
+    expect(phoneInput().getAttribute("aria-describedby")).toContain(host.querySelector('[role="alert"]')!.id);
+    expect(auth.getSession).not.toHaveBeenCalled();
+    expect(heading()).toBeUndefined();
+    await typePhone("604 555");
+    expect(error()).toBeUndefined();
+    await click("Continue →");
+    expect(error()).toBe("Enter a valid Canadian or US phone number.");
+    await typePhone("+44 20 7946 0958");
+    await click("Continue →");
+    expect(error()).toBe("Enter a valid Canadian or US phone number.");
+    expect(claimCalls()).toHaveLength(0);
+    await typePhone("(604) 555-0123");
+    await click("Continue →");
+    expect(error()).toBeUndefined();
+    expect(heading()).toBe("Where do you live?");
+  });
+
+  it("keeps the number for a retry and a changed session, and sends it only inside the claim", async () => {
+    await finishTest({ parentId: ID, email: "owner@family.ca" });
+    await typePhone("1-778-555-0188");
+    await click("Continue →");
+    await choose("BC");
+    await click("Next →");
+    claims.push(() => json({ error: "store_failed", message: "We could not save the report. Try again." }, 503));
+    await goalAnswers();
+    expect(alertShown()).toBe("We could not save the report. Try again.");
+    await click("Try again →");
+    expect(claimCalls().map((c) => (c.body as { phone?: string }).phone)).toEqual(["+17785550188", "+17785550188"]);
+    expect(previewCalls()).toHaveLength(0);
   });
 
   it("restarts normal code sign-in when the session changes and saves with the newly verified account", async () => {
@@ -2103,6 +2203,8 @@ describe("the parent after the test (UNI-345)", () => {
   it("asks the region with Canada or the United States, and allows Next only with a province or state (P4)", async () => {
     await finishTest();
     await signIn();
+    await typePhone();
+    await click("Continue →");
     expect(eyebrow()).toBe("For parents · Question 1 of 2");
     expect(heading()).toBe("Where do you live?");
     expect(document.activeElement).toBe(host.querySelector(".pv2-ask-h"));
@@ -2236,6 +2338,8 @@ describe("the launch funnel (UNI-332)", () => {
     await click(/Email me a code/);
     await type(codeInput(), "123456");
     await click(/^Sign in/);
+    await typePhone();
+    await click("Continue →");
     await choose("BC");
     await click("Next →");
     await click("Catch up to grade level");
@@ -2389,6 +2493,7 @@ describe("the launch funnel (UNI-332)", () => {
     await click("Continue →");
     answers.push(() => json(done("placed")));
     await answer();
+    await typePhone();
     await click("Continue →");
     await click(/Back/);
     await click("Continue →");
