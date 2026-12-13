@@ -3,7 +3,10 @@ import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
 import { compileApprovedComposition, type ApprovedComposition, type SupplementalOwnerApproval } from "./approved-composition";
-import type { ApprovalBinding, FrozenReleasePin, PublishRequest } from "./types";
+import { sameApproval } from "./allocation-approval";
+import type { AllocationApprovalBinding, ApprovalBinding, FrozenReleasePin, PublishRequest } from "./types";
+
+export { sameApproval } from "./allocation-approval";
 
 export const APPROVAL_MISMATCH = "the approved plan does not match this workbook request";
 export const APPROVED_INPUT_UNAVAILABLE = "the pinned approved workbook input is unavailable";
@@ -78,7 +81,7 @@ export function validRepeatApproval(value: unknown): value is NonNullable<Approv
 const isDigest = (value: unknown): value is string => typeof value === "string" && digest.test(value);
 const isRepeatText = (value: unknown): value is string => typeof value === "string" && value.length <= 4096 && value.trim().length > 0;
 
-export async function readApprovedBook(source: ApprovedBookSource, keys: ApprovedBookKeys, expected?: ApprovalBinding): Promise<
+export async function readApprovedBook(source: ApprovedBookSource, keys: ApprovedBookKeys, expected?: AllocationApprovalBinding): Promise<
   { ok: true; request: PublishRequest; binding: ApprovalBinding } | { ok: false; problem: string }
 > {
   if (!isUuid(keys.childId) || typeof keys.approvalId !== "string" || !keys.approvalId.trim()) {
@@ -148,6 +151,3 @@ export async function readApprovedBook(source: ApprovedBookSource, keys: Approve
   if (expected && !sameApproval(binding, expected)) return { ok: false, problem: APPROVAL_MISMATCH };
   return { ok: true, request, binding };
 }
-
-export const sameApproval = (left: ApprovalBinding | undefined, right: ApprovalBinding | undefined): boolean =>
-  canonicalJson(left ?? null) === canonicalJson(right ?? null);

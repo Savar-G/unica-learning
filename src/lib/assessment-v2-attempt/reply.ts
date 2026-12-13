@@ -16,6 +16,7 @@ const form = (v: unknown): v is AnswerForm => isText(v) && Object.hasOwn(BOX_NAM
 
 function isQuestion(q: unknown): q is PublicQuestionV2 {
   return record(q) && topic(q) && form(q.form) && q.boxesCount === BOX_NAMES[q.form].length && bool(q.lowestTerms)
+    && (q.presentation === undefined || q.presentation === "story" && q.form === "solution_pair")
     && record(q.question) && isText(q.question.id) && isText(q.question.prompt);
 }
 

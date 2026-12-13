@@ -466,7 +466,7 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(onClaim).not.toHaveBeenCalled();
     expect((await submit(verified)).status).toBe(200);
     expect((await submit(verified)).status).toBe(200);
-    // Both saves run the claim hook; only the fresh one carries the confirmed email for the saved report email.
+    // Both saves run the claim hook; only the fresh one carries the confirmed email for verified public results delivery.
     const owner = { attemptId: id, parentId: PARENT, childId: expect.any(String) };
     expect(onClaim.mock.calls).toEqual([[owner, false, { email }], [owner, false, undefined]]);
     expect((await attempt(id))?.parentId).toBe(PARENT);

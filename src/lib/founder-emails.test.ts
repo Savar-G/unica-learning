@@ -5,16 +5,11 @@ const SIGNED = "Thank you,\nSavar & Cedric\nCo-founders, Unica Learning";
 
 describe("the founders' emails (D-225)", () => {
   const welcome = welcomeEmail({ parentName: "Priya Shah", childName: "Asha", url: "https://unicalearning.com/account/start/c1" });
-  const wait = waitlistEmail({ parentName: "Priya Shah", childName: "Asha", curriculum: "Ontario", reportUrl: "https://unicalearning.com/account/report/r1", bookingUrl: "https://cal.com/x" });
-
-  it("are signed by the founders, greet the parent by first name, and keep the CASL footer", () => {
-    for (const e of [welcome, wait]) {
-      expect(e.text).toMatch(/^Hi Priya,/);
-      expect(e.text).toContain(SIGNED);
-      expect(e.html).toContain("Savar &amp; Cedric");
-      expect(e.text).toContain("16557 87A Ave, Surrey, BC V4N 5B2");
-      expect(e.text).not.toContain("The Unica Learning team");
-    }
+  it("welcomes the parent by first name and keeps the existing sign-off and address", () => {
+    expect(welcome.text).toMatch(/^Hi Priya,/);
+    expect(welcome.text).toContain(SIGNED);
+    expect(welcome.html).toContain("Savar &amp; Cedric");
+    expect(welcome.text).toContain("16557 87A Ave, Surrey, BC V4N 5B2");
   });
   it("welcome: who we are, the two steps and the start button", () => {
     expect(welcome.subject).toBe("Welcome to Unica Learning");
@@ -22,13 +17,21 @@ describe("the founders' emails (D-225)", () => {
     expect(welcome.text).toContain("1. Asha takes the free math test on a laptop or tablet, alone, in one sitting.");
     expect(welcome.text).toContain("Start Asha's test: https://unicalearning.com/account/start/c1");
   });
-  it("waitlist: names the curriculum, links the report and the call; 'other' names none", () => {
-    expect(wait.subject).toBe("You're on the list for Ontario workbooks");
-    expect(wait.text).toContain("See Asha's report: https://unicalearning.com/account/report/r1");
-    expect(wait.text).toContain("with one of us: https://cal.com/x");
-    const other = waitlistEmail({ parentName: "Priya", childName: "Asha", curriculum: null, reportUrl: "https://x.test/r", bookingUrl: null });
-    expect(other.subject).toBe("You're on the workbook waitlist");
-    expect(other.text).not.toContain("15-minute");
+  it.each([
+    ["BC", "We're building workbooks for the BC curriculum, and we'll email you when Asha's are ready to order."],
+    ["Ontario", "Our workbooks follow the BC curriculum for now. We'll email you if we add workbooks for the Ontario curriculum."],
+    [null, "Our workbooks follow the BC curriculum for now. We'll email you if we add workbooks for Asha's curriculum."],
+  ])("sends one waitlist confirmation for the %s curriculum", (curriculum, message) => {
+    const reportUrl = "https://example.invalid/account/report/r1";
+    const note = waitlistEmail({ parentName: null, childName: "Asha", curriculum, reportUrl });
+    const preview = note.html.match(/mso-hide:all">([^<]+)<\/span>/)?.[1]?.replaceAll("&#39;", "'");
+    expect(preview).toBe(curriculum === "BC"
+      ? "We'll email you when they're ready. You won't pay anything until then."
+      : `We'll email you if we add workbooks for ${curriculum ? `the ${curriculum} curriculum` : "Asha's curriculum"}. You won't pay anything until then.`);
+    expect(note.subject).toBe("You're on the waitlist for Asha's workbooks");
+    expect(note.text).toContain(`Hi,\n\nThanks for joining the waitlist. ${message} You won't pay anything until then.`);
+    expect(note.text).toContain(`See Asha's report: ${reportUrl}\n\nThank you,\nCedric and Savar`);
+    expect(note.html.match(/href="/g)).toHaveLength(1);
   });
   it("phone welcome: the welcome and the laptop sign-in link in one email, the link before the steps", () => {
     const phone = phoneWelcomeEmail({ parentName: "Priya Shah", childName: "Asha", url: "https://unicalearning.com/sign-in/link?t=x" });

@@ -236,8 +236,12 @@ describe("Start and Rules", () => {
     expect(button(/I understand/).disabled).toBe(false);
   });
 
-  it.each([7, 8, 9, 10, 11, 12])("shows the Grade %i waitlist before asking for a name or creating an attempt", async (grade) => {
-    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper: 6 } });
+  it.each([
+    { upper: 6, grade: 7 }, { upper: 6, grade: 8 }, { upper: 6, grade: 9 },
+    { upper: 6, grade: 10 }, { upper: 6, grade: 11 }, { upper: 6, grade: 12 },
+    { upper: 8, grade: 9 }, { upper: 8, grade: 12 },
+  ])("shows the Grade $grade waitlist with the 3–$upper range before asking for a name or creating an attempt", async ({ upper, grade }) => {
+    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper } });
     await click(String(grade));
     await click(/^Continue/);
     expect(host.querySelector("h1")?.textContent).toBe(`The assessment for Grade ${grade} isn't open yet. Join the waitlist and we'll let you know when it opens.`);
@@ -246,10 +250,12 @@ describe("Start and Rules", () => {
     expect(calls).toEqual([]);
   });
 
-  it("opens Grade 8 through the existing rules screen once the range expands", async () => {
-    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper: 8 } });
+  it.each([
+    { upper: 6, grade: 6 }, { upper: 8, grade: 6 }, { upper: 8, grade: 7 }, { upper: 8, grade: 8 },
+  ])("opens Grade $grade through the existing rules screen with the 3–$upper range", async ({ upper, grade }) => {
+    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper } });
     await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Sam");
-    await click("8");
+    await click(String(grade));
     await click(/^Continue/);
     expect(button(/I understand/).textContent).toBe("I understand. Start the warm-up →");
     expect(host.querySelector('input[type="email"]')).toBeNull();
@@ -1178,6 +1184,7 @@ describe("a question", () => {
     await resume({ kind: "test", attemptId: ID, token: TOKEN, view });
     const question = host.querySelector(".pv2-question")!;
     expect(question.textContent).toBe(displayed);
+    expect(question.classList.contains("pv2-story")).toBe(false);
     expect(question.querySelectorAll(".pv2-box")).toHaveLength(inline);
     expect(host.querySelectorAll(".pv2-box, input.pv2-input")).toHaveLength(total);
     if (displayed.endsWith("=") && inline === 0) {
@@ -1245,6 +1252,22 @@ describe("a question", () => {
     expect(submit().disabled).toBe(false);
     await act(async () => submit().click());
     expect(calls.at(-1)?.body).toMatchObject({ questionId: "q-1", boxes: ["2", "1", "4"] });
+  });
+
+  it("renders a placement story as prose and submits x and y in order", async () => {
+    const view = asking(2, "solution_pair");
+    view.question.question.prompt = "The test shelf holds x red blocks and y blue blocks. The red blocks outnumber the blue by 2. There are 8 blocks in all. What are x and y?";
+    view.question.presentation = "story";
+    localStorage.setItem(localChildNameKey(ID), "Asha");
+    await resume({ kind: "test", attemptId: ID, token: TOKEN, view });
+    expect(host.querySelector(".pv2-story")?.textContent).toBe(view.question.question.prompt);
+    const fields = [...host.querySelectorAll<HTMLInputElement>(".pv2-coordinate-fields input")];
+    expect(fields.map((input) => input.labels?.[0].textContent)).toEqual(["x", "y"]);
+    await type(fields[0], "5");
+    expect(submit().disabled).toBe(true);
+    await type(fields[1], "3");
+    await act(async () => fields[1].form!.requestSubmit());
+    expect(answerCalls()[0]?.body).toMatchObject({ boxes: ["5", "3"] });
   });
 
   it("requires x, y and z and submits their exact values through the form", async () => {

@@ -35,6 +35,8 @@ export interface ScanCalibrationDetails {
   placement?: 1 | 2;
   qrCorners?: Point[];
   qrPatches?: number;
+  /** Initial map whose layout 3 anchors and print confirmed placement. */
+  qrSeed?: "print-patches" | "paper-edges";
   /**
    * A page with no marks: how many of its far anchors the print gives (`windows`, one for each corner away from the code),
    * how many were found in the photo, and after the fit the farthest one from its place, in photo pixels.

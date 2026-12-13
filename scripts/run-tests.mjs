@@ -3,7 +3,7 @@
  * Cross-platform Vitest runner separating pure unit tests (no Chromium spawns)
  * from Chromium-backed print/scan suites. Works on macOS, Linux, and Windows cmd.exe.
  */
-import { spawnSync } from "node:child_process";
+import { localBudgetDir, runCheckProcess, withLocalBudget } from "./local-budget.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -32,7 +32,7 @@ export function findChromiumTestFiles(rootDir) {
   return found.sort();
 }
 
-function main() {
+async function main(signal) {
   const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const args = process.argv.slice(2);
   const mode = args[0];
@@ -44,13 +44,15 @@ function main() {
     return;
   }
 
-  if (mode === "--unit") {
-    const res = spawnSync(process.execPath, [vitestBin, "run", ...rest], {
+  if (mode === "--unit" || mode === "--run") {
+    const res = await runCheckProcess(process.execPath, [vitestBin, "run", ...rest], {
       cwd: rootDir,
-      stdio: "inherit",
-      env: { ...process.env, SKIP_CHROMIUM_TESTS: "1" },
+      signal,
+      env: mode === "--unit" ? { ...process.env, SKIP_CHROMIUM_TESTS: "1" } : process.env,
     });
-    process.exit(res.status ?? 1);
+    if (res.output) console.error(res.output);
+    process.exitCode = res.code;
+    return;
   }
 
   if (mode === "--chromium") {
@@ -61,18 +63,21 @@ function main() {
     }
     const env = { ...process.env };
     delete env.SKIP_CHROMIUM_TESTS;
-    const res = spawnSync(process.execPath, [vitestBin, "run", ...files, ...rest], {
+    const res = await runCheckProcess(process.execPath, [vitestBin, "run", ...files, ...rest], {
       cwd: rootDir,
-      stdio: "inherit",
+      signal,
       env,
     });
-    process.exit(res.status ?? 1);
+    if (res.output) console.error(res.output);
+    process.exitCode = res.code;
+    return;
   }
 
-  process.stderr.write("Usage: node scripts/run-tests.mjs <--unit|--chromium|--list-chromium> [vitest args...]\n");
+  process.stderr.write("Usage: node scripts/run-tests.mjs <--run|--unit|--chromium|--list-chromium> [vitest args...]\n");
   process.exit(2);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main();
+  if (process.argv[2] === "--list-chromium") main();
+  else await withLocalBudget(localBudgetDir(process.cwd()), main);
 }

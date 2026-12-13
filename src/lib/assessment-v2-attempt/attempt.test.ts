@@ -231,7 +231,7 @@ it("converges after a lost write or reply at either side of the last answer and 
         const row = store.attempts.get(attemptId)!;
         store.attempts.set(attemptId, { ...row, parentId: "parent", childId: "child", claimedAt: iso(now) });
         for (const bankStore of [bank, memoryBankStore()]) {
-          const decision = vi.fn(async () => ({ committed: false, outcome: "clear" as const }));
+          const decision = vi.fn(async () => ({ committed: false, outcome: "clear" } as const));
           const onCompleted = vi.fn();
           const view = await submitAttemptAnswer({ ...caller, bankStore, questionId: last.questionId, boxes, timeMs: last.timeMs,
             onCompleted, start: { isRushed: () => false, store: { decision, liveSnapshot: vi.fn(), commit: vi.fn() } } });

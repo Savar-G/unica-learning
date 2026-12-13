@@ -8,7 +8,7 @@ import type { PlacementResult } from "@/lib/assessment-v2";
 import { hashOf } from "@/lib/workbook-v2-bank/snapshot-items";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import type { ChildBankState } from "@/lib/workbook-v2-results/types";
-import { startRule, startSheetOf, type StartCommit, type StartDecision, type StartOutcome, type WorkbookStartStore } from "./workbook-start";
+import { startDecision, startRule, startSheetOf, type StartCommit, type StartDecision, type StartOutcome, type WorkbookStartStore } from "./workbook-start";
 
 /** The columns of assessment_v2_attempts the commit reads and writes. */
 export interface MemoryStartAttempt {
@@ -53,7 +53,7 @@ export function memoryWorkbookStartStore(): MemoryWorkbookStartStore {
   // UNI-408: a 'not-test-family' decision is decided again once the family is in the v2 group; every other one is final.
   const stale = (attempt: MemoryStartAttempt) => attempt.decision?.outcome === "not-test-family" && !!attempt.parentId && testFamilies.has(attempt.parentId);
   const decide = (attempt: MemoryStartAttempt, outcome: StartOutcome): StartCommit => {
-    attempt.decision = { committed: outcome === "written", outcome };
+    attempt.decision = startDecision(outcome);
     return { status: "decided", already: false, ...attempt.decision };
   };
 

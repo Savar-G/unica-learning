@@ -1,8 +1,8 @@
-import { monitored } from "@/lib/sentry-cron";
+import { beginWorkbookAlertCheck, monitored } from "@/lib/sentry-cron";
 import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
 import { nextBookRelease } from "@/lib/next-book-step";
-import { monitorProduct, productAfter } from "@/lib/product-monitoring";
+import { monitorProduct, productAfter, productEvent } from "@/lib/product-monitoring";
 import { productAlertsWebhook } from "@/lib/product-monitoring-delivery";
 import { adminClient } from "@/lib/supabase-auth";
 import { v2NextBookEnabled, runV2NextBooks, type V2PhaseResult } from "@/lib/workbook-v2-publish/next-book-claims";
@@ -26,20 +26,52 @@ export const maxDuration = 60;
 /** The step's budget: it answers by this long after the request began, inside the 60-second limit. */
 const STEP_MS = 55_000;
 
+// Keep the start check independent of the job queue. A successful assessment
+// can still leave setup pending without creating a workbook job.
+async function checkStarts() {
+  const db = adminClient(AbortSignal.timeout(2_000), { retry: false });
+  if (!db) throw Error("workbook_alert_database_unavailable");
+  const { data, error } = await db.rpc("claim_workbook_start_alerts", { p_report_enabled: process.env.REPORT_V2_ENABLED === "on" });
+  if (error || !data || typeof data !== "object" || Array.isArray(data)) throw Error("workbook_start_check_failed");
+  const { state, count, oldest_minutes: oldestMinutes, missed } = data;
+  const pending = productEvent("workbook.start_stalled", { count, oldestMinutes });
+  const empty = count === 0 && oldestMinutes === 0;
+  if (typeof missed !== "boolean" || !(state === "opened" && pending || state === "recovered" && empty
+    || state === "unchanged" && (pending || empty))) throw Error("workbook_start_check_invalid");
+  if (missed) monitorProduct("workbook.start_check_missed");
+  if (state === "opened") monitorProduct("workbook.start_stalled", { count, oldestMinutes });
+  if (state === "recovered") monitorProduct("workbook.start_recovered");
+}
+
+async function checkJobs() {
+  const db = adminClient(AbortSignal.timeout(2_000), { retry: false });
+  if (!db) throw Error("workbook_alert_database_unavailable");
+  const { data, error } = await db.rpc("claim_workbook_job_alerts");
+  if (error || !Array.isArray(data)) throw Error("workbook_alert_claim_failed");
+  let invalid = false;
+  for (const row of data) {
+    const reason = row?.reason;
+    if ((reason === "failed" || reason === "stalled" || reason === "waiting")
+      && Number.isSafeInteger(row.job_count) && row.job_count > 0 && row.job_count <= 1_000_000) {
+      monitorProduct(`workbook.job_${reason}`, { count: row.job_count });
+    } else invalid = true;
+  }
+  // Valid rows have already been claimed. Do not lose them to a malformed sibling.
+  if (invalid) throw Error("workbook_alert_claim_invalid");
+}
+
 function scheduleWorkbookAlerts() {
-  if (process.env.VERCEL_ENV !== "production" || !productAlertsWebhook(process.env.SLACK_PRODUCT_ALERTS_WEBHOOK_URL)) return;
-  // Leave time for this read and the Slack request even when preparation uses its full budget.
-  productAfter(after, async () => {
-    const db = adminClient(AbortSignal.timeout(2_000), { retry: false });
-    if (!db) throw Error("workbook_alert_database_unavailable");
-    const { data, error } = await db.rpc("claim_workbook_job_alerts");
-    if (error || !data) throw Error("workbook_alert_claim_failed");
-    for (const { reason, job_count } of data) {
-      if (reason === "failed" || reason === "stalled" || reason === "waiting") {
-        monitorProduct(`workbook.job_${reason}`, { count: job_count });
-      }
-    }
+  if (process.env.VERCEL_ENV !== "production") return;
+  const finish = beginWorkbookAlertCheck();
+  if (!productAlertsWebhook(process.env.SLACK_PRODUCT_ALERTS_WEBHOOK_URL)) return finish("error");
+  // Start both reads together so either can still report when the other fails.
+  const scheduled = productAfter(after, async () => {
+    const [starts, jobs] = await Promise.allSettled([checkStarts(), checkJobs()]);
+    if (starts.status === "rejected") monitorProduct("workbook.start_check_failed");
+    if (jobs.status === "rejected") monitorProduct("workbook.alert_check_failed");
+    finish(starts.status === "fulfilled" && jobs.status === "fulfilled" ? "ok" : "error");
   }, "workbook.alert_check_failed");
+  if (!scheduled) finish("error");
 }
 
 function authorized(header: string | null, secret: string): boolean {

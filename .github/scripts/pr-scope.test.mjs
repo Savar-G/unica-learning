@@ -405,3 +405,18 @@ test("every runtime dependency of the SQL comparison stores selects report check
   const missed = inputs.filter(file => !classifyScope({ eventName: "pull_request", changedFiles: [file] }).runReportCheckout);
   assert.deepEqual(missed, []);
 });
+
+test("hosted code changes require full CI even when local selection is small", async () => {
+  const { hostedScope } = await import("./pr-scope.mjs");
+  const hosted = (...changedFiles) => hostedScope({ eventName: "pull_request", changedFiles });
+  for (const file of ["src/app/page.tsx", "src/lib/x.test.ts", "worker/maya-voice/src/agent.ts", "src/app/site.css", "docs/example.ts", ".agents/skills/demo/check.py"]) {
+    const scope = hosted("README.md", file);
+    assert.equal(scope.mode, "full", file);
+    assert.equal(scope.runPrUnit, false);
+    assert.ok(scope.runEngine && scope.runVoiceWorker && scope.runLintAndTypes && scope.runReportCheckout);
+  }
+  assert.equal(hosted("README.md").mode, "skip");
+  assert.equal(hosted("docs/facts.md").mode, "affected");
+  assert.ok(hosted("docs/facts.md").extraTests.includes("src/lib/facts.test.ts"));
+  assert.equal(hostedScope({ eventName: "push", changedFiles: ["README.md"] }).mode, "full");
+});

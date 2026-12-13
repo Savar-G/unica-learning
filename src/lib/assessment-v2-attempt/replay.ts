@@ -31,6 +31,7 @@ export function publicQuestion(step: ServedQuestion, read: LadderInput): PublicQ
     topicId: step.topicId,
     question: { id: step.question.id, prompt: step.question.prompt },
     form: key.form,
+    ...(key.presentation && { presentation: key.presentation }),
     boxesCount: key.boxes.length,
     lowestTerms: key.lowestTerms,
   };

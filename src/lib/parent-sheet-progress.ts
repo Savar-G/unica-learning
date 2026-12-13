@@ -11,6 +11,8 @@ import { nextBookSheets } from "@/lib/workbook-v2/assemble/plan-book";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
+import { savedApprovedInputReader } from "@/lib/workbook-v2-publish/saved-approved-input";
+import { v2Files } from "@/lib/workbook-v2-publish/supabase-store";
 import { isComposedSheet } from "@/lib/workbook-v2-results/composed-history";
 import { childPosition } from "@/lib/workbook-v2-results/progress";
 import { supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
@@ -33,9 +35,10 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
   if (revision.error || (revision.data && revision.data.sheet_results_revision < revision.data.revision)) {
     throw new Error("Workbook marks unavailable");
   }
+  const readInput = isComposedSheet(book.bank_snapshot_id) ? savedApprovedInputReader(v2Files(db)) : undefined;
   const [read, help] = await Promise.all([
-    isComposedSheet(book.bank_snapshot_id)
-      ? readComposedSnapshot(db, parent, child, book)
+    readInput
+      ? readComposedSnapshot(db, parent, child, book, readInput)
       : readFrozenSnapshot(db, book.bank_snapshot_id, book.bank_snapshot_hash),
     parentSheetHelp(parent, child),
   ]);
@@ -43,7 +46,8 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
   if (!snapshot) throw new Error("Invalid workbook level");
   const level = levelLabel(snapshot.level.name);
   if (named !== level) throw new Error("Invalid workbook level");
-  const position = await childPosition(supabaseBookStore(db, { parentId: parent, throughBook: book.number }, scanMarkSource(db).marks), child, snapshot);
+  const store = supabaseBookStore(db, { parentId: parent, throughBook: book.number }, scanMarkSource(db).marks, readInput);
+  const position = await childPosition(store, child, snapshot);
   if (!position.ok) throw new Error("Invalid workbook position");
   // A scan can arrive or finish marking while the position is being computed.
   const latest = await readRevision();

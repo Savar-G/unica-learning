@@ -46,9 +46,10 @@ export function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView[
           <span className="report-v2-road-point" aria-hidden="true">{index + 1}</span>
           <div className="report-v2-road-step">
             <span className="report-v2-road-step-number" aria-hidden="true">{index + 1}</span>
-            {index > 0 && grade && grade !== steps[index - 1].grade && <strong className="report-v2-road-new-grade">
-              {grade} {grade === schoolGrade.grade && <span>{schoolGrade.label}</span>}
-            </strong>}
+            {index > 0 && grade && grade !== steps[index - 1].grade && <p className="report-v2-road-grade report-v2-road-new-grade">
+              <strong>{grade}</strong>
+              {grade === schoolGrade.grade && <span>{schoolGrade.label}</span>}
+            </p>}
             <strong>{name}</strong>
             <span className="report-v2-road-step-meta">{label}</span>
             <span className="report-v2-road-step-count">{topicCount}</span>
@@ -57,8 +58,8 @@ export function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView[
       </ol>
       <RoadFlag end="goal" label={goalLabel} />
     </div>
-    {continuation.map(({ grade, relation, annotation }, index) => <div key={grade}
-      className="report-v2-road-continuation" data-relation={relation} style={{ gridColumn: index + 2 }}>
+    {continuation.map(({ grade, levelName, relation, annotation }, index) => <div key={grade}
+      className="report-v2-road-continuation" data-relation={relation} data-level={levelName} style={{ gridColumn: index + 2 }}>
       <p className="report-v2-road-grade"><strong>{grade}</strong>{annotation && <span>{annotation}</span>}</p>
       <div className="report-v2-road-dashes" aria-hidden="true" />
     </div>)}

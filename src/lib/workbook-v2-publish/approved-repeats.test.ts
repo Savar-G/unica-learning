@@ -190,6 +190,12 @@ describe("exact earlier-sheet repeat grants", () => {
     await expect(resumeApprovedV2Book(retry, source, keys)).resolves.toMatchObject({ status: "invalid", problems: [ISSUE_AUTHORITY_REQUIRED] });
     authority.issue = issue;
     expect(cold.files.files.size).toBe(0);
+    await expect(resumeApprovedV2Book(retry, source, keys))
+      .resolves.toMatchObject({ status: "failed", problems: ["the saved input does not match its allocation"] });
+    expect(cold.files.files.size).toBe(0);
+    expect(publish).not.toHaveBeenCalled();
+
+    await cold.files.put({ path: allocation.inputPath, contentType: "application/json", bytes: saved! });
     await expect(resumeApprovedV2Book(retry, source, keys)).resolves.toMatchObject({ status: "refused", detail: "synthetic stop at publish boundary" });
     expect(await cold.files.get(allocation.inputPath)).toEqual(saved);
     expect(cold.store.tables.allocations).toHaveLength(1);

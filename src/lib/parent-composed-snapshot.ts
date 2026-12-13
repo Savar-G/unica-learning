@@ -6,15 +6,17 @@ import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import { bookInputHash } from "@/lib/workbook-v2/build/book-input";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
-import { readSavedInput } from "@/lib/workbook-v2-publish/replay";
-import { v2Files } from "@/lib/workbook-v2-publish/supabase-store";
+import type { savedApprovedInputReader } from "@/lib/workbook-v2-publish/saved-approved-input";
 
 type PublishedBook = Pick<Database["public"]["Tables"]["workbooks"]["Row"],
   "id" | "number" | "printed_revision" | "input_hash" | "input_path" | "bank_snapshot_id" | "bank_snapshot_hash">;
 
 const unavailable = () => new Error("Invalid composed workbook source");
 
-export async function readComposedSnapshot(db: SupabaseClient<Database>, parent: string, child: string, book: PublishedBook) {
+export async function readComposedSnapshot(
+  db: SupabaseClient<Database>, parent: string, child: string, book: PublishedBook,
+  readInput: ReturnType<typeof savedApprovedInputReader>,
+) {
   const { id, number, printed_revision, input_hash, input_path, bank_snapshot_id, bank_snapshot_hash } = book;
   if (number !== 1 || !printed_revision || !input_hash || !bank_snapshot_hash ||
     input_path !== `${parent}/${id}/${input_hash}.json`) throw unavailable();
@@ -38,11 +40,8 @@ export async function readComposedSnapshot(db: SupabaseClient<Database>, parent:
   if (typeof pin.id !== "string" || !pin.id) throw unavailable();
 
   // Verify the saved bytes and their publication hash without replaying today's rendering or question selection.
-  const bytes = await v2Files(db).get(input_path);
-  if (!bytes || sha256(bytes) !== allocation.inputDigest) throw unavailable();
-  const saved = readSavedInput(JSON.parse(new TextDecoder().decode(bytes)));
-  if (typeof saved === "string" || saved.book.bookId !== id || saved.book.childId !== child ||
-    canonicalJson(saved.approval) !== canonicalJson(approval) ||
+  const saved = await readInput(input_path, allocation.inputDigest, approval);
+  if (saved.book.bookId !== id || saved.book.childId !== child ||
     !isRecord(saved.snapshot) || saved.snapshot.id !== bank_snapshot_id ||
     sha256(canonicalJson(saved.snapshot)) !== bank_snapshot_hash ||
     bookInputHash(bank_snapshot_hash, saved.book) !== input_hash) throw unavailable();

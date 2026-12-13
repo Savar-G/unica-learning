@@ -10,6 +10,7 @@ import { isTestAccount, isV2Family } from "@/lib/workbook-v2-family";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { workbookRegionForPostal } from "./input";
 import { readPaceHistory } from "./pace-history";
+import { V2FileDownloadError } from "./saved-approved-input";
 import { historyFold, issuedVersion } from "./printed-history";
 import { readIssuedBooks, verifiedAnswers } from "./verify-history";
 import type { AllocatePairResult, AllocateResult, Allocation, AllocationCandidate, AllocationRecord, FamilyCheck, PublishResult, StoredV2Book, V2PublishStore, V2Storage } from "./types";
@@ -222,8 +223,11 @@ export function v2Files(db: SupabaseClient<Database>): V2Storage {
     async get(path) {
       const { data, error } = await bucket().download(path);
       if (error) {
-        if (/not found/i.test(error.message) || (error as { status?: unknown }).status === 404) return null;
-        throw new Error(`v2 file download: ${error.message}`);
+        const { status, statusCode, name } = error as { status?: number; statusCode?: string; name?: string };
+        if (status === 404 || statusCode === "404" || /not found/i.test(error.message)) return null;
+        const retryable = status === 408 || status === 429 || (status !== undefined && status >= 500)
+          || name === "StorageUnknownError";
+        throw new V2FileDownloadError(`v2 file download: ${error.message}`, retryable);
       }
       return new Uint8Array(await data.arrayBuffer());
     },

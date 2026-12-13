@@ -54,12 +54,21 @@ export async function readFirstBookApproval(bank: BankStore, keys: ApprovedBookK
   if (!plan || plan.withdrawnAt !== null || plan.record.id !== keys.approvalId || !isUuid(plan.record.approvedBy)
     || !nonempty(plan.grantId)) return null;
   const approvalDigest = sha256(canonicalJson(plan.record));
-  if (await records.hasGrant(plan.grantId, plan.record.approvedBy, { ...keys, action: "approve-plan", approvalDigest }) !== true) return null;
+  const planGrantId = plan.grantId;
+  const planScope = { ...keys, action: "approve-plan", approvalDigest } as const;
+  if (await records.hasGrant(planGrantId, plan.record.approvedBy, planScope) !== true) return null;
   const issue = await records.issue(keys);
   if (!issue || !nonempty(issue.grantId)) return null;
   let checkedLevelVersion: string | undefined;
   let freeze: Awaited<ReturnType<FirstBookAuthorityRecords["freeze"]>> = null;
-  const source = firstBookDecisionSource(bank, async id => id === plan.record.id ? plan.record : null, {
+  const source = firstBookDecisionSource(bank, async id => {
+    if (id !== keys.approvalId) return null;
+    const current = await records.plan(id);
+    if (!current || current.withdrawnAt !== null || current.grantId !== planGrantId
+      || sha256(canonicalJson(current.record)) !== approvalDigest
+      || await records.hasGrant(planGrantId, current.record.approvedBy, planScope) !== true) return null;
+    return current.record;
+  }, {
     issue: async () => issue,
     canAuthorizeIssue: (accountId, target, digest) =>
       records.hasGrant(issue.grantId, accountId, { ...target, action: "authorize-issue", approvalDigest: digest }),
@@ -88,7 +97,9 @@ export async function readFirstBookApproval(bank: BankStore, keys: ApprovedBookK
   });
   const result = await readApprovedBook(source, keys);
   if (!result.ok || !checkedLevelVersion || result.binding.digest !== approvalDigest) return null;
-  return { ...result, checkedLevelVersion, planGrantId: plan.grantId, issueGrantId: issue.grantId };
+  // The private job can reuse the checked reader. It must read the current records
+  // again to reserve, and the binder still revalidates the saved reservation under lock.
+  return { ...result, source, checkedLevelVersion, planGrantId, issueGrantId: issue.grantId };
 }
 
 /** Derive a candidate for the installed commit fence from one locked transaction's reads.
@@ -112,8 +123,8 @@ export async function prepareFirstBookIssueBinding(
   if (!active || active.workbookNumber !== 1 || active.childId !== keys.childId || active.requestKey !== keys.requestKey
     || active.parentId !== family.parentId || !isUuid(active.workbookId) || !INPUTS_HASH.test(active.inputHash)) return null;
   const { allocation } = active;
-  const inputDigest = allocation.inputDigest;
-  if (!sameApproval(allocation.approval, binding) || !inputDigest || !INPUTS_HASH.test(inputDigest)
+  const { approval, inputDigest } = allocation;
+  if (!approval || !sameApproval(approval, binding) || !inputDigest || !INPUTS_HASH.test(inputDigest)
     || !allocation.historyVersion || active.inputPath !== `${active.parentId}/${active.workbookId}/${active.inputHash}.json`) return null;
 
   const bytes = await deps.files.get(active.inputPath);
@@ -125,7 +136,7 @@ export async function prepareFirstBookIssueBinding(
   if (issued.version !== allocation.historyVersion) return null;
   const planned = allocationOf(request, {
     workbookId: active.workbookId, qrTokens: allocation.qrTokens, allocatedAt: active.allocatedAt, parentId: active.parentId,
-    history: issued.history, historyVersion: issued.version, familyRegion, approval: binding,
+    history: issued.history, historyVersion: issued.version, familyRegion, approval: binding, previousApproval: approval,
   });
   if (!planned.ok || planned.candidate.inputHash !== active.inputHash || sha256(planned.input) !== inputDigest
     || canonicalJson(planned.candidate.allocation) !== canonicalJson(allocation)) return null;
@@ -136,6 +147,6 @@ export async function prepareFirstBookIssueBinding(
     input_hash: active.inputHash, input_digest: inputDigest, checked_level_version: current.checkedLevelVersion,
     plan_actor: binding.approvedBy, plan_grant_id: current.planGrantId,
     issue_actor: binding.issue.authorizedBy, issue_grant_id: current.issueGrantId,
-    approval: binding,
+    approval,
   };
 }

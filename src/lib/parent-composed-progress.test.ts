@@ -6,7 +6,8 @@ import { validateSnapshot } from "./workbook-v2/bank/snapshot";
 import { childHistory, childPosition } from "./workbook-v2-results/progress";
 import { scanMarkSource } from "./workbook-v2-results/server";
 import { supabaseBookStore } from "./workbook-v2-results/supabase-store";
-import { CHILD, PARENT, SECOND_CHILD } from "./workbook-v2-publish/publish.fixtures";
+import { makeBook } from "./workbook-v2-publish/make-book";
+import { CHILD, deps, memory, PARENT, SECOND_CHILD } from "./workbook-v2-publish/publish.fixtures";
 
 vi.mock("server-only", () => ({}));
 vi.mock("./sheet-help-server", () => ({ parentSheetHelp: async () => [] }));
@@ -94,11 +95,97 @@ describe("progress for a shipped composed workbook", () => {
     expect(view?.sheets).toBeUndefined();
   });
 
+  it("downloads and verifies the compact input once per progress view", async () => {
+    const fixture = await composedProgressFixture();
+    expect(fixture.reservation.allocation.approval?.composition).toHaveProperty("pairsSha256");
+    fixture.filePage(1);
+    await expect(fixture.progress()).resolves.toMatchObject({ unavailable: false, sheets: { mastered: 0 } });
+    expect(fixture.calls.filter(path => path.startsWith("/storage/"))).toHaveLength(1);
+    fixture.tamperSavedInput();
+    await expect(fixture.progress()).resolves.toMatchObject({ unavailable: true, progress: null });
+    expect(fixture.calls.filter(path => path.startsWith("/storage/"))).toHaveLength(2);
+  });
+
+  it("retries one transient Storage read in the same view", async () => {
+    const fixture = await composedProgressFixture();
+    fixture.filePage(1);
+    fixture.failStorage(1);
+    await expect(fixture.progress()).resolves.toMatchObject({ unavailable: false, sheets: { mastered: 0 } });
+    expect(fixture.calls.filter(path => path.startsWith("/storage/"))).toHaveLength(2);
+  });
+
+  it.each([
+    ["a missing object", 1, (f: Fixture) => f.removeSavedInput()],
+    ["tampered bytes", 1, (f: Fixture) => f.tamperSavedInput()],
+    ["a wrong pairs reference", 1, (f: Fixture) => {
+      const composition = f.reservation.allocation.approval?.composition;
+      if (!composition || !("pairsSha256" in composition)) throw new Error("expected pairs reference");
+      composition.pairsSha256 = "0".repeat(64);
+    }],
+    ["a repeated transient error", 2, (f: Fixture) => f.failStorage(2)],
+  ] as const)("withholds progress and blocks next-book history on %s", async (_condition, reads, change) => {
+    const fixture = await composedProgressFixture();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      fixture.filePage(1);
+      change(fixture);
+      const view = await fixture.progress();
+      expect(view).toMatchObject({ unavailable: true, progress: null });
+      expect(view?.sheets).toBeUndefined();
+      expect(log).toHaveBeenCalledWith("[parent-view] sheet progress read failed", expect.any(String));
+      expect(fixture.calls.filter(path => path.startsWith("/storage/"))).toHaveLength(reads);
+      if (reads === 2) fixture.failStorage(2);
+      const { store, files } = memory();
+      const allocate = vi.spyOn(store, "allocate");
+      const publish = vi.spyOn(store, "publish");
+      const report = vi.fn();
+      const scanCoverage = vi.fn();
+      const next = await makeBook({
+        enabled: true, job: deps(store, files), report, notices: { scanCoverage },
+        source: {
+          books: async () => [{ workbookId: fixture.reservation.workbook_id, number: 1, status: "shipped" }],
+          levels: async () => [{ levelId: "level-5", startSheetId: null, levelTestState: "not-due", pagesRequest: "same" }],
+          snapshot: async () => ({ ok: true, snapshot: fixture.snapshot }),
+          results: supabaseBookStore(fixture.db, undefined, scanMarkSource(fixture.db).marks),
+          resultsCurrent: async () => true, placement: async () => ({ status: "v1" }), interests: async () => [],
+        },
+      }, SECOND_CHILD);
+      expect(next).toMatchObject({ status: "failed", step: "position" });
+      expect(report).toHaveBeenCalledWith("position");
+      expect(allocate).not.toHaveBeenCalled();
+      expect(publish).not.toHaveBeenCalled();
+      expect(scanCoverage).not.toHaveBeenCalled();
+      expect(fixture.rows.child_sheet_results).toEqual([]);
+      expect(fixture.calls).not.toContain("/rest/v1/rpc/write_child_sheet_results");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("keeps legacy inline composition readable", async () => {
+    const fixture = await composedProgressFixture();
+    fixture.useFullApproval();
+    fixture.filePage(1);
+    await expect(fixture.progress()).resolves.toMatchObject({ unavailable: false, sheets: { mastered: 0 } });
+    expect(fixture.calls.filter(path => path.startsWith("/storage/"))).toHaveLength(1);
+  });
+
   it("keeps a sibling's progress on history when only the other child has a composed book", async () => {
     const { filePage, progress, calls } = await composedProgressFixture();
     filePage(1);
     await expect(progress(CHILD)).resolves.toMatchObject({ unavailable: false, progress: null });
     expect(calls).not.toContain("/rest/v1/workbook_v2_allocations");
+  });
+
+  it("keeps a regular v2 book on the frozen snapshot path without a saved-input download", async () => {
+    const { book, frozen, rows, progress, calls } = await composedProgressFixture();
+    book.bank_snapshot_id = frozen.name;
+    book.bank_snapshot_hash = frozen.content_hash;
+    const regular = { ...rows.workbook_sheets[0], sheet_id: "source-sheet", front_page_number: 1, back_page_number: 2 };
+    rows.workbook_sheets.splice(0, rows.workbook_sheets.length, regular);
+    await expect(progress()).resolves.toMatchObject({ unavailable: false, sheets: { level: "Level 5", mastered: 0 } });
+    expect(calls).not.toContain("/rest/v1/workbook_v2_allocations");
+    expect(calls.filter(path => path.startsWith("/storage/"))).toEqual([]);
   });
 
   it("fails closed on a regular v2 book with a wrong frozen hash without trying a composition", async () => {

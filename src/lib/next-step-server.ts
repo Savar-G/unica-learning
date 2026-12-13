@@ -8,7 +8,7 @@ import type { ReportEnrolment } from "@/lib/assessment-v2-report/planning";
 import { gradeName, withFamilyCardOperation, type Province } from "@/lib/assessment";
 import { emailConfigProblem, sendEmail } from "@/lib/email-delivery";
 import type { SendTag } from "@/lib/email-send-kinds";
-import { SUPPORT_EMAIL, BOOKING_URL } from "@/lib/contact";
+import { SUPPORT_EMAIL } from "@/lib/contact";
 import { waitlistEmail } from "@/lib/founder-emails";
 import type { CardCheckResult, CardResult, NextStepError, ReportSrc, WaitlistResult } from "@/lib/next-step";
 import { REPORT_PLANS, reportPath, type PlanOption } from "@/lib/report-view";
@@ -344,8 +344,8 @@ export async function joinWaitlist(
   if (!data?.length) return { ok: true, state: "already" };
   // The founders' note (D-225): once per child, like the row.
   const note = waitlistEmail({
-    parentName: parent.name, childName: report.child!.first_name, curriculum: province === "other" ? null : CURRICULA[province],
-    reportUrl: `${origin}${reportPath(report.id)}`, bookingUrl: BOOKING_URL || null,
+    parentName: parent.name, childName: report.child!.first_name, curriculum: province === "other" ? null : province === "BC" ? "BC" : CURRICULA[province],
+    reportUrl: `${origin}${reportPath(report.id)}`,
   });
   after(() => sendToParent(parent.email, note, "waitlist", { kind: "waitlist_note", parentId, childId: report.child_id }));
   after(() => alertSavar({
@@ -363,7 +363,7 @@ export async function joinWaitlist(
 
 /** A founders' email to a parent, sent without a send key: its caller's row is the guard. Never throws. */
 async function sendToParent(to: string, email: { subject: string; text: string; html: string }, label: string, log: SendTag) {
-  const outcome = await sendEmail({ sender: { to: "parent", from: "founders" }, to, replyTo: SUPPORT_EMAIL, ...email, log });
+  const outcome = await sendEmail({ sender: { to: "parent", from: "results-founders" }, to, replyTo: SUPPORT_EMAIL, ...email, log });
   if (outcome.status !== "sent") console.error(`[next-step] ${label} email failed`, outcome.status, outcome.error);
 }
 

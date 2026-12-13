@@ -12968,6 +12968,10 @@ export type Database = {
         }
         Returns: Json
       }
+      claim_workbook_start_alerts: {
+        Args: { p_report_enabled: boolean }
+        Returns: Json
+      }
       clear_family_delete_attempts: {
         Args: { p_parent: string }
         Returns: undefined

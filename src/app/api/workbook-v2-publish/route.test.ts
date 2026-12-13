@@ -66,6 +66,13 @@ it("answers 403 for a child of a family that is not a test family, and writes no
   expect(m.files.files.size).toBe(0);
 });
 
+it("does not let a request choose the private publisher operator", async () => {
+  const res = await call({ ...BODY, operator: { session: "synthetic-request-session" } });
+  expect(res.status).toBe(400);
+  expect(f.options).toEqual([]);
+  expect(m.store.tables.allocations).toHaveLength(0);
+});
+
 // UNI-408 review round 3: the v2 group lets a real family on the v2 list get v2 books, but this check builds an invented
 // book, so it stays with test_accounts: the real Supabase store, asked for test families only, refuses that family.
 it("answers 403 for a real family on the v2 list that is not a test family, and writes nothing", async () => {

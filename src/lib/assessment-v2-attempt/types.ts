@@ -170,6 +170,7 @@ export interface PublicQuestionV2 {
   topicId: string;
   question: TestQuestion;
   form: QuestionAnswer["form"];
+  presentation?: QuestionAnswer["presentation"];
   boxesCount: number;
   lowestTerms: boolean;
 }
