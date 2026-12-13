@@ -14,9 +14,9 @@ export function checkCompactEquationPrint(template: string, number: number, labe
   }
   const axis = answer && answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE;
   const folded = (isWorkingMath(template) || template === WORKING_MIXED) && question.ink.some(ink => axis !== undefined && !near(worksheetMathBaseline(ink.rect), axis));
-  if (!answer || (template === MIXED_DIVISION_TEMPLATE ? !near(right(question.rect) + WORKSHEET_MATH_GAP, answer.x)
-    : last?.kind !== "text" || (!folded && !near(right(question.rect), right(last.rect))) ||
-      !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x))) {
+  const legacyMixed = answer && template === MIXED_DIVISION_TEMPLATE && near(right(question.rect) + WORKSHEET_MATH_GAP, answer.x);
+  if (!answer || (!legacyMixed && (last?.kind !== "text" || (!folded && !near(right(question.rect), right(last.rect))) ||
+      !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x)))) {
     tell(`question ${number} must clear its answer column`);
   }
   if (axis !== undefined && folded) {

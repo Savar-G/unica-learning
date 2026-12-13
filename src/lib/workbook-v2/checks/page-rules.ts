@@ -19,7 +19,7 @@ import { bottom, EPSILON, inside, near, outlineLines, overlaps, regionLocation, 
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
 import { bookGuidedPrint } from "./book-guided-print";
 import { bookGuidedFinalBlank } from "../layout/book-guided-fraction";
-import { GUIDED_FRACTION_TEMPLATE, guidedFinalBlank, isBookFractionTemplate } from "../layout/guided-fraction";
+import { GUIDED_FRACTION_TEMPLATE, guidedFinalBlank, isBookFractionTemplate, isCompactBookFraction } from "../layout/guided-fraction";
 import { graphInk } from "../layout/graph-ink";
 import { checkAnswerRails, checkParts, checkWork } from "./answer-regions";
 import { needsLongPrompt } from "../layout/fraction-places";
@@ -383,7 +383,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (!question) return;
   if (bookGuided && slot && label) {
     bookGuidedPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell,
-      finalColumn === undefined ? undefined : { left: finalColumn });
+      finalColumn === undefined ? undefined : { left: finalColumn }, isCompactBookFraction(page.template));
     return;
   }
   if (compactEquation) {

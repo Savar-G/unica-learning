@@ -3,6 +3,7 @@
 // as its publisher sealed them (readSealedBook), or for an input with no approval as planBook planned them, then
 // coverFactsOf. Never planned again with new choices. Pure.
 import { WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
+import { physicalPageNumber } from "@/lib/workbook-v2/assemble/physical-schedule";
 import { coverFactsOf, type CoverFacts } from "@/lib/workbook-v2/assemble/workbook-plan";
 import type { CoverModel, CoverPlanRow } from "@/lib/workbook-v2/render/cover";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
@@ -190,7 +191,8 @@ export function storedCoverFacts(raw: unknown, book: StoredBook): StoredCoverFac
       day += 1;
       printed.push([]);
     }
-    printed[day - 1].push(s.sheet.firstPage, s.sheet.firstPage + 1);
+    const first = saved.book.pageLayout && !saved.approval ? physicalPageNumber(2 * i) : s.sheet.firstPage;
+    printed[day - 1].push(first, first + 1);
     return { sheetId: s.sheet.id, attempt: s.attempt, day };
   });
   const levelName = read.snapshot.level.name;

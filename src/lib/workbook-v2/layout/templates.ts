@@ -14,7 +14,7 @@ import { deepFrozen } from "./copies";
 import { divisionContinuationTemplates, divisionReviewPlaces } from "./division-continuations";
 import { fractionPlaces } from "./fraction-places";
 import { rewriteLayouts, rewriteTerms } from "./fraction-rewrite-place";
-import { guidedFractionSlots, guidedFractions, isBookFractionTemplate } from "./guided-fraction";
+import { guidedFractionSlots, guidedFractions, isBookFractionTemplate, isCompactBookFraction } from "./guided-fraction";
 import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, StoryPlace, TokenCell, TokenPlace } from "./template-types";
 import { areaAt } from "./answer-area";
 import { EXPRESSION_GRID as LINE, EXPRESSION, expressionHolds, expressionPlace, expressions, fullWidthMath, fullWidthMathPlaces } from "./expression-places";
@@ -272,7 +272,7 @@ const areasOf = (p: ItemPlace): AnswerArea[] => ("forms" in p ? p.forms.flat().f
 
 function basePlaces(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
   const { places } = template.sides[side];
-  if (count > 0 && isBookFractionTemplate(template.id)) return guidedFractionSlots(side, count, places[0].slot.y, true);
+  if (count > 0 && isBookFractionTemplate(template.id)) return guidedFractionSlots(side, count, places[0].slot.y, true, isCompactBookFraction(template.id));
   if (count > 0 && count < places.length) {
     if (template.id === WORKED_STORY_PAIRS) return storyPairPlaces(side, count);
     if (isSystemTemplate(template.id)) return systemPlaces(side, count, places[0].slot.y, template.id !== WORKED_SYSTEMS);

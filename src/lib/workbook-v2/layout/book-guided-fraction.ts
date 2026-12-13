@@ -44,9 +44,11 @@ export function bookGuidedPlace(place: ItemPlace, face: EquationFace, answer: An
   const numberInk = monoText(labelText, slot.x, axis + 4);
   const ink: Ink[] = [];
   const areas: (AnswerArea & { part: string })[] = [];
-  let x = folds ? left : alignedLeft;
+  const optical = FRACTION_GAP - WORKSHEET_EQUALS_BOX_GAP;
+  const finalStart = alignedLeft + (place.opticalLine && finalEquals !== undefined ? optical : 0);
+  let x = folds ? left : finalStart;
   for (const [i, term] of terms.entries()) {
-    if (folds && i === splitAt) x = alignedLeft;
+    if (folds && i === splitAt) x = finalStart;
     const y = axis + (folds && i >= splitAt ? 31 : 0);
     const w = widths[i];
     if (term.kind === "blank") {
@@ -54,13 +56,14 @@ export function bookGuidedPlace(place: ItemPlace, face: EquationFace, answer: An
       if (!part || Boolean(term.denominator) !== isNumerator(part)) return null;
       const box = term.denominator ? NUMERATOR_BOX : FRACTION_BOX;
       if (term.name === final && finalColumn) x = finalColumn.left;
+      else if (term.name === final && place.opticalLine && finalEquals !== undefined) x -= optical;
       const area = rect(x, y - (term.denominator ? box.h : box.h / 2), box.w, box.h);
       const clear = term.denominator ? fractionReach : resultReach;
       areas.push({ part: part.name, answer: area,
         reach: rect(x - clear.left, area.y - clear.top, area.w + clear.left + clear.right, area.h + clear.top + clear.bottom) });
       if (term.denominator) ink.push(fractionDenominator(term.denominator, area));
     } else {
-      const opticalOffset = i === finalEquals ? FRACTION_GAP - WORKSHEET_EQUALS_BOX_GAP : 0;
+      const opticalOffset = !place.opticalLine && i === finalEquals ? optical : 0;
       ink.push(...paintFractionAtom(term, x + opticalOffset, y, i >= splitAt));
     }
     x += w + FRACTION_GAP;

@@ -34,6 +34,7 @@ export interface PlannedSheet {
   items: readonly BookItem[];
   /** The sheet is the first of a day, so its front page has the time log. */
   startsDay?: boolean;
+  printedFrontPage?: number;
 }
 
 /** A page that cannot be made: its problem in words, and where it is (its sheet, page and the short name of its slot). */
@@ -373,12 +374,12 @@ function around(ink: readonly Ink[]): Rect {
   return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
 }
 
-function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false }: PlannedSheet, side: Side): PageModel | PageFailure {
+function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, printedFrontPage = sheet.firstPage }: PlannedSheet, side: Side): PageModel | PageFailure {
   const { template, instruction, note, method, rowFit, authoredExample } = sheet[side];
   const divisionReview = isDivisionReviewTemplate(template.id);
   const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
   const { frame, places: fullPlaces, example } = template.sides[side];
-  const page = side === "front" ? sheet.firstPage : sheet.firstPage + 1;
+  const page = side === "front" ? printedFrontPage : printedFrontPage + 1;
   const id = `${sheet.id}/${attempt}/${side}`;
   const at = (name: string) => `${id}/${name}`;
   const fail = (slot: string, problem: string): PageFailure => ({ problem: `Page ${page}: ${problem}.`, sheet: sheet.id, page, slot });
