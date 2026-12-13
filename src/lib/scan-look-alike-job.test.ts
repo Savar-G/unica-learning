@@ -1,7 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
-import { indexNextLookAlikeBook } from "@/lib/scan-look-alike-job";
+import { INDEX_BUDGET_MS, indexNextLookAlikeBook } from "@/lib/scan-look-alike-job";
+
+it("keeps the default idle budget large enough for full books and inside the 10-minute lease", () => {
+  expect(INDEX_BUDGET_MS).toBeGreaterThanOrEqual(3 * 60_000);
+  expect(INDEX_BUDGET_MS).toBeLessThan(10 * 60_000);
+});
 
 it("ends a hung indexing turn and ignores its late claim response", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
