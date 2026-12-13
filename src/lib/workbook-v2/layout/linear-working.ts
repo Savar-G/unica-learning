@@ -10,6 +10,10 @@ const ROWS = 4;
 const PROMPT_HEIGHT = 88;
 const EQUATION_BASELINE = 19;
 const ANSWER_TOP = 37;
+const POLYNOMIAL_TOP = 86;
+const POLYNOMIAL_NOTATION_HEIGHT = 39.5;
+const POLYNOMIAL_ANSWER_TOP = POLYNOMIAL_NOTATION_HEIGHT + PRINT_RULES.reach.top;
+const POLYNOMIAL_PROMPT_HEIGHT = Math.ceil(POLYNOMIAL_ANSWER_TOP + PRINT_RULES.answer.minHeight + PRINT_RULES.reach.bottom);
 const LONG_ANSWER_CHARACTERS = 24;
 const ANSWER_LABEL_SUFFIX = ", x";
 // Admission uses a loose character budget. The place checks the complete prompt in points.
@@ -18,8 +22,10 @@ const PROMPT_CHARACTERS = Math.ceil(CONTENT_WIDTH / worksheetMathWidth("0")) + A
 type WorkedTemplateId = typeof WORKED_LINEAR_EQUATIONS | typeof WORKED_POLYNOMIALS;
 
 export function linearWorkingPlaces(side: Side, count: number, id: WorkedTemplateId = WORKED_LINEAR_EQUATIONS): TokenPlace[] {
-  return fullWidthMathPlaces(side, count, PROMPT_HEIGHT).map(place => ({
-    ...place, linearWork: id === WORKED_POLYNOMIALS ? "expression" : true,
+  const polynomial = id === WORKED_POLYNOMIALS;
+  const places = polynomial ? fullWidthMathPlaces(side, count, POLYNOMIAL_PROMPT_HEIGHT, POLYNOMIAL_TOP) : fullWidthMathPlaces(side, count, PROMPT_HEIGHT);
+  return places.map(place => ({
+    ...place, linearWork: polynomial ? "expression" : true,
   }));
 }
 
@@ -51,7 +57,7 @@ export function placeLinearWork(place: TokenPlace, { face, answer: key, number }
   const labelEnd = label.rect.x + label.rect.w;
   if (x < labelEnd + WORKSHEET_MATH_GAP) return null;
   const w = expression ? LONG_ANSWER_CHARACTERS * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra : base.answer.w;
-  const answer = { ...base.answer, x: base.answer.x + base.answer.w - w, w, y: slot.y + ANSWER_TOP };
+  const answer = { ...base.answer, x: base.answer.x + base.answer.w - w, w, y: slot.y + (expression ? POLYNOMIAL_ANSWER_TOP : ANSWER_TOP) };
   const reach = rect(
     answer.x - WORKSHEET_MATH_GAP, answer.y - PRINT_RULES.reach.top,
     answer.w + WORKSHEET_MATH_GAP + PRINT_RULES.reach.right, answer.h + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom,
@@ -60,12 +66,13 @@ export function placeLinearWork(place: TokenPlace, { face, answer: key, number }
   const axis = answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE;
   const equationInk: Ink = "notation" in prompt
     ? { kind: "math", role: PRINTED_ROLES.tokens, notation: prompt.notation, align: "right",
-      rect: rect(x, slot.y + 2, worksheetMathWidth(equation), 25) }
+      rect: rect(x, slot.y, worksheetMathWidth(equation), POLYNOMIAL_NOTATION_HEIGHT) }
     : worksheetMathText(equation, x, slot.y + EQUATION_BASELINE);
   const ink = [equationInk,
     ...(expression ? [] : [worksheetMathText("x", equalsLeft - WORKSHEET_MATH_GAP - worksheetMathWidth("x"), axis)]),
     worksheetMathText("=", equalsLeft, axis),
   ];
-  const question = rect(labelEnd + WORKSHEET_MATH_GAP, slot.y, slot.x + slot.w - labelEnd - WORKSHEET_MATH_GAP, PROMPT_HEIGHT);
+  const question = rect(labelEnd + WORKSHEET_MATH_GAP, slot.y, slot.x + slot.w - labelEnd - WORKSHEET_MATH_GAP,
+    expression ? POLYNOMIAL_PROMPT_HEIGHT : PROMPT_HEIGHT);
   return { label, ink, area: { answer, reach }, question, work, name };
 }

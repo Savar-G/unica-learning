@@ -45,11 +45,11 @@ export function expressions(id: string, answerCharacters = EXPRESSION.characters
 const FULL_WIDTH_MATH_ROWS = 6;
 const FULL_WIDTH_MATH_CHARACTERS = "thousandths".length;
 
-export function fullWidthMathPlaces(side: Side, count: number, expressionHeight: number = FULL_WIDTH_MATH_PROMPT_HEIGHT): TokenPlace[] {
-  const pitch = (ROWS_BOTTOM - LINE.top) / count;
+export function fullWidthMathPlaces(side: Side, count: number, expressionHeight: number = FULL_WIDTH_MATH_PROMPT_HEIGHT, top: number = LINE.top): TokenPlace[] {
+  const pitch = (ROWS_BOTTOM - top) / count;
   const x = contentLeft(side);
   return Array.from({ length: count }, (_, i) => {
-    const y = LINE.top + i * pitch;
+    const y = top + i * pitch;
     const place = expressionPlace(rect(x, y, CONTENT_WIDTH, expressionHeight), FULL_WIDTH_MATH_CHARACTERS, "right");
     return { ...place, slot: rect(x, y, CONTENT_WIDTH, pitch),
       work: rect(x + LABEL, y + expressionHeight, CONTENT_WIDTH - LABEL, pitch - expressionHeight) };
