@@ -88,6 +88,7 @@ export function formMethod(formId: string): string | undefined {
   if (formId === "add-mixed-and-fraction") return "Keep the whole number. Add the top numbers.";
   if (formId === "add-mixed-numbers") return "Add the whole numbers. Then add the top numbers.";
   if (formId === "rewrite-then-add") return "Make the bottom numbers the same. Then add the top numbers.";
+  if (formId === "fraction-borrow") return "Rewrite one whole as a fraction. Then subtract.";
   if (formId === "inline-division") return "Divide into equal groups.";
   if (formId === "division-check") return "Multiply the quotient and divisor. Add the remainder.";
   return undefined;

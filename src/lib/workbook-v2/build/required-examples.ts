@@ -5,15 +5,15 @@ import { solutionRequirementFor, type SolutionRequirement } from "../checks/solu
 import { faceOperandKeys, pageOperands, solutionOverlapProblem } from "../checks/solution-operands";
 import { formMethod, formsForQuestion } from "../checks/solution-forms";
 import { solutionMethodFor, solutionProblem, solutionResultProblem, statesSolutionMethod } from "../checks/solution-rules";
-import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, tokenText, wordToken, type Answer, type BookItem, type Face, type PageModel, type Side, type Step } from "../contract";
+import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, tokenText, wordToken, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side, type Step } from "../contract";
 import type { StoryQuestion } from "../shapes/story";
 import { expressionFace } from "../shapes/fraction";
 import { seedFrom } from "../hash";
 import type { PlannedSheet } from "../layout/build-pages";
 import { PRINTED_ROLES } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
-import { exampleBox, movedDown } from "../layout/variants";
-import { workedExample } from "../layout/example";
+import { DENSE_FRACTION_PANEL_HEIGHT, exampleBox, movedDown } from "../layout/variants";
+import { authoredEquationFits, workedExample } from "../layout/example";
 import { bracketSolution } from "./division-solution";
 import { fractionAdditionMethod } from "./fraction-story-method";
 
@@ -37,7 +37,8 @@ function completedCalculation(start: string, steps: readonly Step[]): string | u
     if (normalized(left) !== normalized(combined.at(-1) ?? "")) return undefined;
     combined.push(...right);
   }
-  return combined.join(" = ");
+  return combined.join(" = ").replace(/\((\d+) - 0\) \+ \((\d+\/\d+) - (\d+\/\d+)\)/g,
+    (_, whole, left, right) => `${whole === "0" ? "" : whole + " "}${left} − ${right}`);
 }
 
 function matchingForms(face: Face, shape: string, want: SolutionRequirement): string[] {
@@ -50,7 +51,6 @@ function placedForms(side: SnapshotSide, entry: PlannedSheet, want: SolutionRequ
   if (!side.template.sides[want.side].example) return undefined;
   const { authoredExample, rows } = side;
   if (want.story && !authoredExample?.storyPrompt) return undefined;
-  if (!want.forms.length && !want.story) return [];
   const shape = authoredExample ? want.example.shape : rows[0]?.shape.id;
   if (!shape) return undefined;
   if (authoredExample) {
@@ -71,6 +71,7 @@ function placedForms(side: SnapshotSide, entry: PlannedSheet, want: SolutionRequ
   const asked = entry.items.filter(item => item.side === want.side);
   const worked = workedExample(entry.sheet, want.side, asked);
   if (!worked || solutionResultProblem(worked.answer.parts.at(-1)?.value ?? "", shape)) return undefined;
+  if (!statesSolutionMethod(worked.steps.map(step => step.text).join(" "))) return undefined;
   if (worked.face.kind === "bracket") return undefined;
   return matchingForms(worked.face, shape, want);
 }
@@ -107,12 +108,13 @@ function arithmeticMethod(face: Face, shape: string, steps: readonly Step[]): st
   return undefined;
 }
 
-function workedStory(face: Extract<Face, { kind: "story" }>, question: StoryQuestion, steps: readonly Step[]): AuthoredExample | undefined {
+export function workedStory(face: Extract<Face, { kind: "story" }>, shape: string,
+  question: unknown, steps: readonly Step[]): AuthoredExample | undefined {
   const lines = steps.slice(0, -1).map(step => step.text);
   if (!lines.length) return undefined;
   const calculation: string[] = [];
-  const { solver } = question;
-  const addends = "fractionSum" in solver ? solver.fractionSum : undefined;
+  const solver = shape === "story" ? (question as StoryQuestion).solver : undefined;
+  const addends = solver && "fractionSum" in solver ? solver.fractionSum : undefined;
   const sum = addends?.join(" + ");
   for (const line of lines) {
     if (sum && !calculation.length && !line.split(" = ")[0].includes("+")) continue;
@@ -123,16 +125,24 @@ function workedStory(face: Extract<Face, { kind: "story" }>, question: StoryQues
     else calculation.push(line);
   }
   if (!calculation.length) return undefined;
-  const storyAddends = addends ?? ("rational" in solver && /^[a-d](?:\s*\+\s*[a-d])+$/.test(solver.rational.formula)
+  const storyAddends = addends ?? (solver && "rational" in solver && /^[a-d](?:\s*\+\s*[a-d])+$/.test(solver.rational.formula)
     ? solver.rational.operands : []);
-  const explanation = fractionAdditionMethod(storyAddends, lines) ?? (
+  if (shape === "word.one-equation") calculation.push("x = " + steps.at(-1)!.text);
+  const explanation = shape === "word.expression" ? "Use the signs in the story to combine the changes."
+    : shape === "word.one-equation" ? "Undo the changes in reverse order. Use the opposite operations."
+    : fractionAdditionMethod(storyAddends, lines) ?? (
     lines.some(line => line.includes("×")) ? "Multiply the number of groups by the amount in each group."
     : lines.some(line => line.includes("÷")) ? "Divide the whole amount into equal groups."
     : lines.some(line => line.includes("−") || line.includes(" - ")) ? "Subtract the amount that was taken away."
     : "Add the amounts to find the whole total.");
   // Compact Solution panels print the story in one line, with inline fractions in the same type size as the method.
-  const prompt = face.tokens.map(tokenText).join(" ").replace(/How much [^?]+ (?:now|in all)\?$/, "How much is there now?");
-  if (roleTextWidth(prompt, PRINTED_ROLES.exampleStep) > 415) return undefined;
+  const originalPrompt = face.tokens.map(tokenText).join(" ");
+  const prompt = shape === "word.expression"
+    ? originalPrompt.replace(/^The red box holds x cards\./, "Red: x cards.")
+      .replace(/The (\w+) box holds (\d+) (more|fewer) cards than the (\w+) box\./g, "$1: $2 $3 than $4.")
+      .replace(/Write the number of cards in the (\w+) box as an expression in x\./, "Write $1 in x.")
+    : originalPrompt.replace(/How much [^?]+ (?:now|in all)\?$/, "How much is there now?");
+  if (roleTextWidth(prompt, PRINTED_ROLES.exampleStep) > 490) return undefined;
   return { equation: calculation.join("  ·  ") + (face.unit ? " " + face.unit : ""), explanation,
     storyPrompt: prompt.split(/\s+/).map(word => wordToken(word)) };
 }
@@ -147,7 +157,7 @@ function* exampleCandidates(row: SnapshotRow, sheetId: string, side: Side) {
   }
 }
 
-function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement, used: Set<string>): FormExample | undefined {
+function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement, used: Set<string>, box?: Rect): FormExample | undefined {
   const row = side.rows.find(candidate => candidate.id === want.example.rowId) ?? side.rows[0];
   if (!row) return undefined;
   const practice = pageOperands(parent, want.side);
@@ -164,18 +174,23 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
     const steps = row.shape.steps(item.question);
     const illustrated = formsForQuestion({ face, shape: row.shape.id }, want.hooks);
     const carries = illustrated.some(form => form.id === "fraction-carry");
-    const carryOrRewrite = carries || forms.some(id => id.startsWith("rewrite-then-"));
-    const equation = printedEquation(face, item.answer, steps, carryOrRewrite);
+    const showSteps = carries || illustrated.some(form => form.id === "fraction-borrow") || forms.some(id => id.startsWith("rewrite-then-"));
+    const equation = printedEquation(face, item.answer, steps, showSteps);
     const method = carries && illustrated.some(form => form.id === "add-mixed-numbers")
       ? "Add the whole numbers and the fractions. Carry one whole."
       : forms.map(formMethod).find(Boolean) ?? arithmeticMethod(face, row.shape.id, steps);
     const candidate = face.kind === "bracket" ? bracketSolution(face)
-      : face.kind === "story" ? workedStory(face, item.question as StoryQuestion, steps)
+      : face.kind === "story" ? workedStory(face, row.shape.id, item.question, steps)
       : equation && method ? { equation, explanation: method } : undefined;
     if (!candidate || solutionProblem(candidate, row.shape.id) ||
       (candidate.bracketDivision ? candidate.bracketDivision.lines.some(line => roleTextWidth(line, PRINTED_ROLES.exampleStep) > 360)
         : roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) > 490) ||
       (face.kind === "story" && roleTextWidth(candidate.equation, PRINTED_ROLES.exampleStep) > 490)) continue;
+    if (box && !candidate.storyPrompt && !candidate.bracketDivision) {
+      const methodWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT
+        ? Math.max(72, roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) + 8) : 0;
+      if (!authoredEquationFits(candidate.equation, { ...box, w: box.w - methodWidth })) continue;
+    }
     if (carries && forms.includes("add-mixed-numbers") && !forms.includes("fraction-carry")) {
       // Introduce the two new operands without also revisiting the earlier carrying method when possible.
       carryExample ??= { example: candidate, forms, keys };
@@ -241,15 +256,15 @@ export function presentRequiredSolutions(presented: readonly PlannedSheet[], sou
         workedSolutionForms[name] = existingForms;
         return current;
       }
-      const generated = exampleOn(source[index].sheet[name], entry, want, used);
+      const panel: ReturnType<typeof panelOn> = existingPanel ? { side: current } :
+        panelOn(current, name, entry.items.filter(item => item.side === name), want.story, templates);
+      const generated = exampleOn(source[index].sheet[name], entry, want, used, panel.side.template.sides[name].example);
       if (!generated) {
         problems.push("Sheet " + JSON.stringify(entry.sheet.id) + ", " + name + ", cannot provide an unused worked Solution for " + want.reasons.join(" and ") + ".");
         return current;
       }
       const { example, forms } = generated;
       workedSolutionForms[name] = forms;
-      if (existingPanel) return { ...current, authoredExample: example };
-      const panel = panelOn(current, name, entry.items.filter(item => item.side === name), want.story, templates);
       if (panel.panel) solutionPanels[name] = panel.panel;
       return { ...panel.side, authoredExample: example };
     };

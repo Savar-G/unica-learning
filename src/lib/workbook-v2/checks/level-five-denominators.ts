@@ -7,7 +7,9 @@ const COMMON_CAPS: Record<string, readonly number[]> = {
   "5-2": [11, 13, 13, 15, 17, 17, 20, 20, 20, 20],
   "5-3": [13, 13, 15, 16, 18, 18, 20, 20, 20, 20],
   "5-4": [10, 12, 12, 14, 14, 16, 18, 20, 20, 20],
-  "5-5": [36, 42, 48, 54, 60, 42, 42, 42, 42, 42],
+  // Sheet 1 is the authored bridge. E45a supplies the LCM forms on sheets 2–5.
+  // Sheet 2 uses its exact-multiple subset. E50a supplies the rewrites and sums on sheets 6–10.
+  "5-5": [36, 20, 60, 60, 60, 42, 42, 42, 42, 42],
   "5-6": [40, 40, 42, 60, 70, 70, 70, 70, 70, 70],
   "5-7": [30, 35, 42, 56, 70, 70, 72, 77, 80, 80],
   "5-8": [12, 18, 24, 36, 48, 50, 60, 72, 80, 80],
@@ -30,6 +32,12 @@ export function levelFiveDenominatorCap(topic: string, firstPage: number, shape:
   // The single-fraction rewrites in 5-4 are separate practice from the sums.
   if (topic === "5-4" && shape === "frac.rewrite") return 20;
   return COMMON_CAPS[topic]?.[Math.floor((firstPage - 1) / 2) % 10];
+}
+
+/** The LCM pairs on E45a reach 20. The fraction operands on E50a reach 15. */
+export function levelFiveOperandCap(topic: string, firstPage: number, shape: string): number | undefined {
+  if (topic !== "5-5") return undefined;
+  return firstPage < 91 || shape === "lcm.pair" ? 20 : 15;
 }
 
 /** Lower bounds on the median denominator of practice sheets. Review rows may use earlier material. */

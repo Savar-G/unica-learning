@@ -2,13 +2,16 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { faceTokenText, tokenText, type Face } from "../contract";
 import { lcm } from "../shapes/fraction";
 import type { StoryQuestion } from "../shapes/story";
+import { levelFiveDenominatorCap } from "./level-five-denominators";
 
 const topicProfiles = new Map<string, number>([["5", 24]]);
 const fractionDenominators = /[/⁄]\s*([1-9]\d*)/g;
 
 export function commonDenominatorLimit(sheet: SnapshotSheet): number {
   const profile = sheet.topic.code.slice(0, sheet.topic.code.lastIndexOf("-"));
-  return Math.min(topicProfiles.get(profile) ?? Number.MAX_SAFE_INTEGER,
+  const source = sheet.topic.code === "5-5" && sheet.firstPage >= 91
+    ? levelFiveDenominatorCap(sheet.topic.code, sheet.firstPage, "frac.add") : undefined;
+  return Math.min(source ?? topicProfiles.get(profile) ?? Number.MAX_SAFE_INTEGER,
     sheet.maxCommonDenominator ?? Number.MAX_SAFE_INTEGER);
 }
 

@@ -24,6 +24,8 @@ export function solutionResultProblem(final: string, shape?: string, sum = false
 }
 
 export function solutionProblem({ equation, explanation }: AuthoredExample, shape?: string): string | null {
+  const zeroStep = /(?:^|[=(+×÷−-])\s*0(?:\.0+)?\s*\+|[+−-]\s*0(?:\.0+)?(?=\s*(?:[)=×÷+−-]|$))/;
+  if (zeroStep.test(equation) || zeroStep.test(explanation)) return "contains an addition or subtraction by zero in the working";
   if (!statesSolutionMethod(explanation)) return "needs a caption that states the method";
   const [prompt, ...steps] = equation.split("=");
   return solutionResultProblem(steps.at(-1) ?? "", shape, prompt.includes("+"));

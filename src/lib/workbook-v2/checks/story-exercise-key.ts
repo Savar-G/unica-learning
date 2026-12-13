@@ -1,9 +1,21 @@
 import { canonicalJson } from "../hash";
 import type { StoryQuestion } from "../shapes/story";
 import type { Expr } from "../themes/solver";
+import { rationalExpression } from "../themes/rational-story";
 
 const operandsKey = (operator: string, values: string[]) =>
   canonicalJson([operator, operator === "+" || operator === "×" ? values.sort() : values]);
+
+/** Match fractional story arithmetic to the same practice expression, regardless of units or wording. */
+export function fractionalStoryExpression(question: unknown): string | undefined {
+  const solver = (question as Partial<StoryQuestion> | null | undefined)?.solver;
+  if (!solver) return undefined;
+  if ("fractionSum" in solver) return solver.fractionSum.join(" + ");
+  if (!("rational" in solver)) return undefined;
+  const { formula, operands } = solver.rational;
+  if (!operands.some(value => value.includes("/"))) return undefined;
+  return rationalExpression(formula, operands) ?? undefined;
+}
 
 function applied(expr: Expr, values: ReadonlyMap<string, number>): string {
   if ("slot" in expr) return String(values.get(expr.slot));

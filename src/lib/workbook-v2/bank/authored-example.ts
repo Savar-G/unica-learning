@@ -18,7 +18,9 @@ function trueEquation(equation: string): boolean {
 
   const terms = equation.replaceAll("−", "-").split(" = ");
   if (terms.length < 2 || terms.length > 6) return false;
-  const [first, ...rest] = terms.map(term => evaluateExpression(term));
+  const [first, ...rest] = terms.map((term, index) => evaluateExpression(index === 0 || index === terms.length - 1 ? term
+    : term.replace(/\b(\d+) (\d+)\/(\d+)\b/g, (written, whole, top, bottom) =>
+      Number(top) >= Number(bottom) ? `(${whole} + ${top}/${bottom})` : written)));
   return first !== null && rest.every(term => term?.top === first.top && term.bottom === first.bottom);
 }
 

@@ -17,6 +17,9 @@ import { solutionOverlapProblems } from "./solution-operands";
 import { bracketSolution } from "../build/division-solution";
 import { exampleInk } from "../layout/example";
 import { fractionAdditionMethod } from "../build/fraction-story-method";
+import { workedStory } from "../build/required-examples";
+import { wordExpression } from "../shapes/word-expression";
+import { wordOneEquation } from "../shapes/word-one-equation";
 
 const side = (instruction = "Calculate. Write your answer.", id = "book-lcm-1x8") => ({ instruction, template: TEMPLATES.get(id)!, rows: [] });
 const sheet = (code: string, firstPage: number, instruction?: string): SnapshotSheet =>
@@ -40,9 +43,12 @@ describe("workbook content rules", () => {
     expect(levelFiveDenominatorCap("5-5", 81, "lcm.pair")).toBeLessThan(levelFiveDenominatorCap("5-5", 89, "lcm.pair")!);
     const source = sheet("5-5", 93);
     expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/6 + 1/8"))).toBeNull();
-    expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/15 + 1/19"))).toContain("285");
+    expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/15 + 1/19"))).toContain("source sheet caps it at 15");
+    expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/11 + 1/13"))).toContain("143");
+    expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/3 + 1/7"))).toBeNull();
+    expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/6 + 3/14"))).toBeNull();
     expect(exerciseDenominator(expressionFace("LCM(8, 10)"))).toBe(40);
-    const rewrite = { kind: "equation" as const, tokens: [{ text: "1/19 =" }, { blank: "blank-1" }, { text: "/342" }] };
+    const rewrite = { kind: "equation" as const, tokens: [{ text: "1/13 =" }, { blank: "blank-1" }, { text: "/351" }] };
     const rewrites = sheet("5-5", 91);
     expect(exerciseProblem(rewrites, rewrites.front, "frac.rewrite", rewrite)).toContain("42");
   });
@@ -224,7 +230,42 @@ describe("workbook content rules", () => {
       expect(exerciseProblem(source, source.front, "story", story("3/6"))).toContain("not in simplest form");
       expect(exerciseProblem(source, source.front, "story", story("2 3⁄6"))).toContain("not in simplest form");
       expect(exerciseProblem(source, source.front, "story", story("1/2"))).toBeNull();
+      expect(exerciseProblem(source, source.front, "story", story("½"))).toContain("with a slash");
     }
+  });
+
+  it("counts the same fractional sum across calculation and story forms and units", () => {
+    const story = (unit: string, fractionSum: string[]): BookItem => ({
+      ...item("", 1, "story"), face: { kind: "story", blank: "answer", tokens: [wordToken(unit)] },
+      question: { slots: [], unit, solver: { fractionSum } },
+    });
+    const source = sheet("5-5", 99);
+    const earlier = new Set(printedExerciseKeys(expressionFace("1/8 + 3/4"), "frac.add", {}));
+    const first = story("L", ["3/4", "1/8"]);
+    const second = story("m", ["1/8", "3/4"]);
+    expect(contentProblems(source, [first], earlier)).toContainEqual(expect.stringContaining("repeats an exercise"));
+    expect(contentProblems(source, [second], new Set(printedExerciseKeys(first.face, first.shape, first.question))))
+      .toContainEqual(expect.stringContaining("repeats an exercise"));
+  });
+
+  it("works generic story shapes whose questions have no theme solver", () => {
+    const expression = { changes: [4, -2] as [number, number] };
+    const equation = { change: 3, total: 11 };
+    const expressionSolution = workedStory(wordExpression.face(expression) as Extract<Face, { kind: "story" }>,
+      wordExpression.id, expression, wordExpression.steps(expression));
+    const equationSolution = workedStory(wordOneEquation.face(equation) as Extract<Face, { kind: "story" }>,
+      wordOneEquation.id, equation, wordOneEquation.steps(equation));
+    expect(expressionSolution?.equation.replaceAll(" ", "")).toContain("x+2");
+    expect(equationSolution?.equation).toContain("x = 8");
+    expect(solutionProblem(expressionSolution!)).toBeNull();
+    expect(solutionProblem(equationSolution!)).toBeNull();
+  });
+
+  it("rejects subtracting zero in the borrowing method", () => {
+    const explanation = "Rewrite one whole. Then subtract the fractions.";
+    expect(solutionProblem({ equation: "2 2/5 - 4/5 = (1 - 0) + (7/5 - 4/5) = 1 3/5", explanation }))
+      .toContain("by zero in the working");
+    expect(solutionProblem({ equation: "2 2/5 − 4/5 = 1 7/5 − 4/5 = 1 3/5", explanation })).toBeNull();
   });
 
   it("describes only the steps a fraction story actually uses", () => {

@@ -2,12 +2,12 @@ import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { faceTokenText, MIXED_REWRITE_TEMPLATE, tokenText, type BookItem, type Face, type Side } from "../contract";
 import { canonicalJson } from "../hash";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
-import { gcd, lcm } from "../shapes/fraction";
+import { expressionFace, gcd, lcm } from "../shapes/fraction";
 import { isSame, valueOf } from "../shapes/fraction-read";
 import { commonDenominator, commonDenominatorLimit, commonDenominatorProblem } from "./common-denominator";
 import { solutionResultProblem } from "./solution-rules";
-import { storyExerciseKey } from "./story-exercise-key";
-import { levelFiveDenominatorCap, levelFiveDenominatorFloor } from "./level-five-denominators";
+import { fractionalStoryExpression, storyExerciseKey } from "./story-exercise-key";
+import { levelFiveDenominatorCap, levelFiveDenominatorFloor, levelFiveOperandCap } from "./level-five-denominators";
 import { notationText } from "../notation";
 
 export const WORKBOOK_CONTENT_RULES = "source-content-v1" as const;
@@ -69,7 +69,8 @@ export function printedExerciseKeys(face: Face, shape: string, question: unknown
   if (rewrites.length) return rewrites.map(({ numerator, denominator, target }) => `${numerator}/${denominator}=□/${target}`);
   const printed = printedExerciseKey(face, shape, question);
   const story = face.kind === "story" ? storyExerciseKey(question) : undefined;
-  return story ? [printed, story] : [printed];
+  const arithmetic = face.kind === "story" ? fractionalStoryExpression(question) : undefined;
+  return [printed, ...(story ? [story] : []), ...(arithmetic ? [printedExerciseKey(expressionFace(arithmetic), shape, question)] : [])];
 }
 
 const pairKey = (numbers: number[]) => numbers.sort((a, b) => a - b).join(",");
@@ -215,6 +216,7 @@ export function identityExerciseProblem(face: Face, sameValueDivision = true): s
 }
 
 export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape: string, face: Face, question?: unknown): string | null {
+  if (face.kind === "story" && face.tokens.some(token => /[¼½¾⅐-⅞]/.test(tokenText(token)))) return "must write story fractions with a slash";
   const identity = identityExerciseProblem(face, sheet.topic.code.startsWith("5-"));
   if (identity) return identity;
   const text = equation(face);
@@ -223,6 +225,14 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
   const rewrites = rewriteParts(face);
   const linked = side.template.id === MIXED_REWRITE_TEMPLATE && shape === "lcm.pair" ? pairOf(expression) : undefined;
   const rewriteDenominators = rewrites.length > 1 ? rewrites.map(part => part.denominator) : undefined;
+  const operandCap = levelFiveOperandCap(sheet.topic.code, sheet.firstPage, shape);
+  if (operandCap !== undefined) {
+    const sourceText = face.kind === "story" ? face.tokens.map(tokenText).join(" ") : expression;
+    const operands = pairOf(expression) ?? (rewrites.length ? rewrites.map(part => part.denominator)
+      : [...sourceText.matchAll(/[/⁄]\s*(\d+)/g)].map(([, denominator]) => Number(denominator)));
+    const largest = Math.max(...operands);
+    if (largest > operandCap) return `has operand denominator ${largest}; the source sheet caps it at ${operandCap}`;
+  }
   const common = (linked ?? rewriteDenominators)?.reduce(lcm, 1) ?? commonDenominator(face, question);
   const commonProblem = commonDenominatorProblem(sheet, common);
   if (commonProblem) return commonProblem;

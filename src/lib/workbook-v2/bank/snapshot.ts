@@ -3,7 +3,6 @@ import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 // other module can trust its ids, references, limits and item counts.
 import { CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isMixedReview, supplementalPreviewId, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
-import { SOLUTION_FORM_HOOKS, type SolutionFormHook } from "../checks/solution-forms";
 import { deepFrozen, ownCopy } from "../layout/copies";
 import { assignedFractionSlots, fractionRowPlaces } from "../layout/authored-fraction-slots";
 import { isBookFractionTemplate } from "../layout/guided-fraction";
@@ -25,6 +24,9 @@ import { bindStory, isStoryRow, readStoryRow, storyForms } from "../themes/bind"
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import { FieldReader, isId, type Fields } from "./fields";
 import { plainCopy } from "./plain";
+import { readLevel, type SnapshotLevel } from "./snapshot-level";
+export { readLevel } from "./snapshot-level";
+export type { SnapshotGroup } from "./snapshot-level";
 import { readTestRows, type TestRow } from "./test-rows";
 
 export const SNAPSHOT_FORMAT = 1;
@@ -61,7 +63,6 @@ export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?:
  */
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
 /** A group of topics in a row: from the topic after the key topic of the group before, to its own key topic (a number from 1). */
-export interface SnapshotGroup { keyTopic: number }
 export interface SupplementalFace { id: string; side: SnapshotSide }
 export interface SnapshotSheet {
   id: string;
@@ -73,7 +74,7 @@ export interface SnapshotSheet {
   supplementalFaces?: readonly SupplementalFace[];
 }
 /** `stories` holds the word problems that story rows name, or null for a snapshot with none. */
-export interface Snapshot { id: string; level: { id: string; name: string; groups?: readonly SnapshotGroup[]; solutionForms?: readonly SolutionFormHook[]; maxCommonDenominator?: number }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
+export interface Snapshot { id: string; level: SnapshotLevel; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
 
 export type TemplateLibrary = ReadonlyMap<string, PageTemplate>;
 /**
@@ -87,11 +88,6 @@ interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories:
 
 export type SnapshotResult = { ok: true; snapshot: Snapshot; hash: string } | { ok: false; problems: string[] };
 
-/**
- * The form of a level name: a number from 1 to 99, or a word and a digit, such as "Calc 1". The bank freeze says which
- * names are levels and where each stands in the ladder (src/lib/workbook-v2-bank/level-names.ts); this file reads the form.
- */
-const LEVEL_LABEL = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])$/;
 /** The code of a topic anywhere in the ladder: a level name, a dash and the place of the topic, such as 2-18 or Calc 1-20. */
 const TOPIC_CODE = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])-[1-9]\d?$/;
 /** The longest topic code: a level name of 8 characters, a dash and a two-digit place. */
@@ -493,37 +489,6 @@ function readLinks(r: FieldReader, place: string, fields: Fields): string[] | nu
   const bad = links.filter((link) => typeof link !== "string" || !TOPIC_CODE.test(link));
   for (const link of bad) r.problem(place, `buildsOn must hold topic codes, a level name, a dash and a number, such as 2-18 or Calc 1-4, and it holds ${JSON.stringify(link)}`);
   return links.length > 0 && bad.length === 0 ? (links as string[]) : null;
-}
-
-function readGroups(r: FieldReader, fields: Fields): SnapshotGroup[] | null {
-  const groups = r.list("The level", fields, "groups").map((raw, i) => {
-    const place = `The level, group ${i + 1}`;
-    const group = r.object(place, raw, ["keyTopic"]);
-    const keyTopic = group ? r.count(place, group, "keyTopic") : null;
-    return keyTopic === null ? null : { keyTopic };
-  });
-  return groups.length > 0 && groups.every((group) => group !== null) ? groups as SnapshotGroup[] : null;
-}
-
-export function readLevel(r: FieldReader, fields: Fields): Snapshot["level"] | null {
-  const level = r.object("The level", fields.level, ["id", "name"], ["groups", "solutionForms", "maxCommonDenominator"]);
-  if (!level) return null;
-  const id = r.id("The level", level);
-  const name = r.text("The level", level, "name", 8);
-  if (name !== null && !LEVEL_LABEL.test(name)) r.problem("The level", `name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "${name}"`);
-  const groups = Object.hasOwn(level, "groups") ? readGroups(r, level) : undefined;
-  const solutionForms = Object.hasOwn(level, "solutionForms")
-    ? r.list("The level", level, "solutionForms").flatMap((value): SolutionFormHook[] => {
-      const form = SOLUTION_FORM_HOOKS.find(candidate => candidate === value);
-      if (!form) r.problem("The level", "unknown worked Solution form " + JSON.stringify(value));
-      return form ? [form] : [];
-    }) : undefined;
-  if (solutionForms) r.unique("worked Solution form", solutionForms);
-  const maxCommonDenominator = Object.hasOwn(level, "maxCommonDenominator")
-    ? r.count("The level", level, "maxCommonDenominator") : null;
-  return id !== null && name !== null && groups !== null
-    ? { id, name, ...(groups ? { groups } : {}), ...(solutionForms && { solutionForms }),
-      ...(maxCommonDenominator !== null && { maxCommonDenominator }) } : null;
 }
 
 /** Joins each sheet to its topic, in the order of the topics and of each topic's sheets. Every sheet is in exactly one. */
