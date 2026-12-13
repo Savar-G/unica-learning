@@ -40,9 +40,10 @@ const convertedProduct = /^[1-9]\d*\/[1-9]\d* × [1-9]\d*\/[1-9]\d*$/;
 export function solutionTransitionProblem(equation: string, forms: readonly string[]): string | null {
   const middle = equation.replaceAll("⁄", "/").replaceAll("−", "-").split(/\s*=\s*/).slice(1, -1);
   for (const form of forms) {
-    if (form.endsWith("-carry-with-fraction") && !middle.some(term => {
+    const carryWithFraction = form.endsWith("-carry-with-fraction");
+    if ((carryWithFraction || form.endsWith("-mixed-carry")) && !middle.some(term => {
       const sum = /^(?:\d+ \+ )?(\d+)\/([1-9]\d*)$/.exec(term);
-      return sum !== null && Number(sum[1]) > Number(sum[2]);
+      return sum !== null && Number(sum[1]) >= Number(sum[2]) + Number(carryWithFraction);
     })) return "must show the fraction total before carrying the whole";
     if ((form.startsWith("borrow-") || form === "fraction-borrow") && !middle.some(term => {
       const left = regroupedDifference.exec(term);

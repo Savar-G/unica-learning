@@ -473,6 +473,7 @@ describe("workbook content rules", () => {
   it.each([
     ["fraction-carry-with-fraction", "6/7 + 5/7 = 1 4/7", "6/7 + 5/7 = 11/7 = 1 4/7"],
     ["one-mixed-carry-with-fraction", "3 5/9 + 7/9 = 4 1/3", "3 5/9 + 7/9 = 3 + 12/9 = 4 1/3"],
+    ["two-mixed-carry", "5 4/17 + 1 13/17 = 7", "5 4/17 + 1 13/17 = 6 + 17/17 = 7"],
     ["two-mixed-carry-with-fraction", "5 7/19 + 8 14/19 = 14 2/19", "5 7/19 + 8 14/19 = 13 + 21/19 = 14 2/19"],
     ["add-with-two-rewrite-boxes", "1/2 + 7/12 = 1 1/12", "1/2 + 7/12 = 6/12 + 7/12 = 13/12 = 1 1/12"],
     ["rewrite-both-then-add", "3/8 + 5/12 = 19/24", "3/8 + 5/12 = 9/24 + 10/24 = 19/24"],

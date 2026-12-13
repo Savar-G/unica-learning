@@ -68,6 +68,8 @@ function fractionForms(question: SolutionQuestion): SolutionForm[] {
     const oneWhole = a.bottom * b.bottom;
     if (add && fractionSum >= oneWhole) {
       forms.push(form("fraction-carry", "carrying a fraction sum into the whole number"));
+      if (mixedCount === 1) forms.push(form("one-mixed-carry", "carrying when adding a mixed number and a fraction"));
+      if (mixedCount === 2) forms.push(form("two-mixed-carry", "carrying when adding two mixed numbers"));
       if (fractionSum > oneWhole) {
         const remaining = mixedCount === 0 ? "fraction" : mixedCount === 1 ? "one-mixed" : "two-mixed";
         const label = mixedCount === 0 ? "carrying a fraction sum and keeping its fraction part"
