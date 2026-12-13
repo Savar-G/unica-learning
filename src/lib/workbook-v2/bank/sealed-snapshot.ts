@@ -48,7 +48,14 @@ function readSealedSheet(r: FieldReader, raw: unknown, index: number): Omit<Seal
   const rawFront = fields.front;
   const hasSupplemental = isRecord(rawFront) && Object.hasOwn(rawFront, "supplementalFaces");
   const faces = hasSupplemental ? r.list(place, rawFront, "supplementalFaces") : [];
-  faces.forEach((face, i) => r.object(`${place}, supplemental face ${i + 1}`, face, ["id", ...SIDE_FIELDS], [...SIDE_OPTIONAL, ...SEALED_SIDE_FIELDS]));
+  faces.forEach((face, i) => {
+    const at = `${place}, supplemental face ${i + 1}`;
+    if (!isRecord(face)) return void r.problem(at, "this must be an object");
+    if (!Object.hasOwn(face, "id")) r.problem(at, "id is missing");
+    else r.id(at, face);
+    const { id: _id, ...side } = face;
+    readSealedSide(r, at, side);
+  });
   const regularFront = hasSupplemental ? Object.fromEntries(Object.entries(rawFront).filter(([key]) => key !== "supplementalFaces")) : rawFront;
   const front = readSealedSide(r, `${place}, front side`, regularFront);
   const back = readSealedSide(r, `${place}, back side`, fields.back);

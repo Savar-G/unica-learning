@@ -22,6 +22,36 @@ describe("a sealed snapshot", () => {
   });
 });
 
+describe("a supplemental face of a sealed snapshot", () => {
+  const withFace = (change: (face: Record<string, unknown>) => void) => {
+    const snapshot = structuredClone(snapshotFacts) as unknown as { sheets: { front: Record<string, unknown> }[] };
+    const { front } = snapshot.sheets[0];
+    const face: Record<string, unknown> = { id: "extra-face", ...structuredClone(front) };
+    change(face);
+    front.supplementalFaces = [face];
+    return snapshot;
+  };
+  const problems = (snapshot: unknown) => {
+    const read = readSealedSnapshot(snapshot);
+    return read.ok ? [] : read.problems;
+  };
+
+  it("is read with the fields of a side", () => {
+    expect(problems(withFace(() => {}))).toEqual([]);
+    expect(problems(withFace((f) => { f.proofOnly = true; f.presentationRecipeId = "a".repeat(64); }))).toEqual([]);
+  });
+
+  it.each([
+    ["proofOnly false", (f: Record<string, unknown>) => { f.proofOnly = false; }, /proofOnly must be true/],
+    ["a malformed recipe ID", (f: Record<string, unknown>) => { f.proofOnly = true; f.presentationRecipeId = "A".repeat(64); }, /presentation recipe ID/],
+    ["an unknown field on a row", (f: Record<string, unknown>) => { (f.rows as Record<string, unknown>[])[0].invented = 1; }, /unknown field "invented"/],
+    ["an unknown field on the face", (f: Record<string, unknown>) => { f.invented = 1; }, /unknown field "invented"/],
+    ["no id", (f: Record<string, unknown>) => { delete f.id; }, /id is missing/],
+  ])("refuses %s", (_, change, reason) => {
+    expect(problems(withFace(change)).join("\n")).toMatch(new RegExp(`supplemental face 1[,:].*${reason.source}`));
+  });
+});
+
 describe("a new book keeps every print rule", () => {
   const place = 'Sheet "times-facts", front side';
   const withFront = (change: (front: Record<string, unknown>) => void) => {

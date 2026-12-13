@@ -152,10 +152,12 @@ type StoredSheets =
 /**
  * The sheets of a stored book in book order, and its snapshot. A saved input with an approval was sealed by its publisher:
  * it is read as it was made, with no print rule run again, only when its snapshot, input hash and approval match the book
- * row (readSealedBook). A saved input with no approval is planned again with every rule (`planStoredBook`), as before.
+ * row (readSealedBook). A saved input with no approval, or an approval with no composition (no exact faces), is planned
+ * again with every rule (`planStoredBook`), as before.
  */
 function storedSheets(saved: SavedInput, book: StoredBook): StoredSheets {
-  if (saved.approval) {
+  // An approval with a composition was checked face by face before allocation; one without (no exact faces) is planned again.
+  if (saved.approval?.composition) {
     const sealed = readSealedBook(saved, book);
     return sealed.ok ? { ok: true, snapshot: sealed.book.snapshot, sheets: sealed.book.sheets } : sealed;
   }
