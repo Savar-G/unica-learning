@@ -4,6 +4,7 @@ import { expressionHolds, fullWidthMathPlaces } from "./expression-places";
 import { frame } from "./page-frame";
 import type { PageTemplate, TokenPlace } from "./template-types";
 import { WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathText, worksheetMathWidth } from "./worksheet-math-ink";
+import { REFERENCE_LABEL_GAP } from "./reference-label-gap";
 
 const ROWS = 4;
 const PROMPT_HEIGHT = 88;
@@ -35,10 +36,12 @@ export function placeLinearWork(place: TokenPlace, { face, answer: key, number }
   const { slot, work } = place;
   if (!base || !work) return null;
   const equation = prompt.text.slice(0, -ANSWER_LABEL_SUFFIX.length);
-  const x = slot.x + slot.w - WORKSHEET_MATH_GAP - worksheetMathWidth(equation);
   const label = worksheetMathText(`(${number})`, slot.x, slot.y + EQUATION_BASELINE);
   const labelEnd = label.rect.x + label.rect.w;
-  if (x < labelEnd + WORKSHEET_MATH_GAP) return null;
+  const left = labelEnd + (place.leftAnchored ? REFERENCE_LABEL_GAP.equation : WORKSHEET_MATH_GAP);
+  const limit = slot.x + slot.w - WORKSHEET_MATH_GAP - worksheetMathWidth(equation);
+  if (limit < left) return null;
+  const x = place.leftAnchored ? left : limit;
   const answer = { ...base.answer, y: slot.y + ANSWER_TOP };
   const reach = rect(
     answer.x - WORKSHEET_MATH_GAP, answer.y - PRINT_RULES.reach.top,
@@ -51,6 +54,6 @@ export function placeLinearWork(place: TokenPlace, { face, answer: key, number }
     worksheetMathText("x", equalsLeft - WORKSHEET_MATH_GAP - worksheetMathWidth("x"), axis),
     worksheetMathText("=", equalsLeft, axis),
   ];
-  const question = rect(labelEnd + WORKSHEET_MATH_GAP, slot.y, slot.x + slot.w - labelEnd - WORKSHEET_MATH_GAP, PROMPT_HEIGHT);
+  const question = rect(left, slot.y, slot.x + slot.w - left, PROMPT_HEIGHT);
   return { label, ink, area: { answer, reach }, question, work };
 }

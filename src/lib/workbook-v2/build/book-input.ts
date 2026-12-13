@@ -17,7 +17,8 @@ export interface BookSheet { sheet: SnapshotSheet; attempt: number; qr: Record<S
  * met in earlier books, or null when the request has none.
  */
 export const LEVEL_5_PAGE_LAYOUT = "level-5-compact" as const;
-export type BookPageLayout = typeof LEVEL_5_PAGE_LAYOUT;
+export const REFERENCE_PAGE_ALIGNMENT = "reference-alignment" as const;
+export type BookPageLayout = typeof LEVEL_5_PAGE_LAYOUT | typeof REFERENCE_PAGE_ALIGNMENT;
 
 export interface BookRequest { pageLayout?: BookPageLayout; bookId: string; childId: string; sheets: BookSheet[]; dayPlan?: DayPlan; stories: StoryChoice | null; history: BookHistory | null }
 
@@ -91,7 +92,8 @@ export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest |
   // Two pages with one QR text would send the scan of one page to the answers of the other.
   r.unique("QR text", sheets.flatMap((s) => [s.qr.front, s.qr.back]), place);
   const { dayPlan, pageLayout } = fields;
-  if (pageLayout !== undefined && (pageLayout !== LEVEL_5_PAGE_LAYOUT || composed)) {
+  const supportedLayout = pageLayout === LEVEL_5_PAGE_LAYOUT || pageLayout === REFERENCE_PAGE_ALIGNMENT;
+  if (pageLayout !== undefined && (!supportedLayout || composed)) {
     r.problem(place, "the book must use a supported layout, and composed books keep their approved layout");
   }
   if (Object.hasOwn(fields, "dayPlan")) {
@@ -99,6 +101,6 @@ export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest |
     if (problem) r.problem(place, problem);
   }
   return r.problems.length === 0 && isName(bookId) && isName(childId)
-    ? { bookId, childId, sheets, stories, history, ...(pageLayout === LEVEL_5_PAGE_LAYOUT && { pageLayout }), ...(dayPlan === undefined ? {} : { dayPlan: dayPlan as DayPlan }) }
+    ? { bookId, childId, sheets, stories, history, ...(supportedLayout && { pageLayout }), ...(dayPlan === undefined ? {} : { dayPlan: dayPlan as DayPlan }) }
     : r.problems;
 }

@@ -154,4 +154,17 @@ describe("compact worksheet equations", () => {
     expect(drawn[0].question.x).toBeGreaterThan(drawn[2].question.x);
     expect(drawn[1].question.x).toBeGreaterThan(drawn[3].question.x);
   });
+
+  it("anchors short and long working rows at the same label gap", () => {
+    const template = TEMPLATES.get("working-math-6")!;
+    const places = template.sides.front.places.slice(0, 2).filter(bookLinePlace)
+      .map(place => ({ ...place, leftAnchored: true as const }));
+    const items = [item("3×8", 1), item("1200÷50", 2)];
+    const rail = bookEquationRails(places, items).get(places[0].slot.x)!;
+    for (const [i, place] of places.entries()) {
+      const row = bookEquationOf(place, items[i], rail)!;
+      expect(row.ink[0].rect.x - row.label.rect.x - row.label.rect.w).toBeCloseTo(4.33);
+      expect(row.area.answer.x).toBe(rail);
+    }
+  });
 });

@@ -29,7 +29,7 @@ import { dayTitleSplits } from "../layout/page-frame";
 import { notationNumbers, notationText, readNotation } from "../notation";
 import { rewriteStyle, rewriteTerms, stackedRewriteNumeratorDigits } from "../layout/fraction-rewrite-place";
 import { MIXED_REWRITE_NUMERATOR_DIGITS, MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
-import { checkCompactEquationPrint } from "./compact-equation-print";
+import { checkCompactEquationPrint, matchesEquationLabelGap } from "./compact-equation-print";
 import { rewritePrintProblems } from "./rewrite-print";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
@@ -362,7 +362,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     }
     if ([labelMark, equation, variable, equals].some(mark => mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens) ||
         right(labelMark.rect) + WORKSHEET_MATH_GAP > equation.rect.x + EPSILON ||
-        !near(right(equation.rect), right(question.rect) - WORKSHEET_MATH_GAP) ||
+        (page.leftAnchored ? !matchesEquationLabelGap(labelMark.rect, equation.rect.x) : !near(right(equation.rect), right(question.rect) - WORKSHEET_MATH_GAP)) ||
         !near(right(variable.rect) + WORKSHEET_MATH_GAP, equals.rect.x) ||
         !near(right(equals.rect) + worksheetAnswerGap(equals.text), area.answer.x) ||
         !near(worksheetMathBaseline(variable.rect), worksheetMathBaseline(equals.rect)) ||
@@ -407,7 +407,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (!geometry && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }
-  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, opticalGap: page.template === FULL_WIDTH_WIDE_ANSWER, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isRationalStoryTemplate(page.template) || isFractionStoryTemplate(page.template), compactStory, guidedCells: geometry?.cells, monoBracket: mixed })) tell(`question ${item.number} ${problem}`);
+  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, opticalGap: page.template === FULL_WIDTH_WIDE_ANSWER, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isRationalStoryTemplate(page.template) || isFractionStoryTemplate(page.template), compactStory, measuredStory: page.leftAnchored && compactStory && (page.template === BOOK_STORY_TEMPLATE || page.template === BOOK_FRACTION_STORY_TEMPLATE), guidedCells: geometry?.cells, monoBracket: mixed })) tell(`question ${item.number} ${problem}`);
   const work = parts.get("work");
   if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell, pairedDivision, item.face.kind === "story" && compactStory);
 }

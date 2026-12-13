@@ -1,4 +1,4 @@
-import { LEVEL_5_PAGE_LAYOUT, type BookPageLayout } from "../workbook-v2/build/book-input";
+import { LEVEL_5_PAGE_LAYOUT, REFERENCE_PAGE_ALIGNMENT, type BookPageLayout } from "../workbook-v2/build/book-input";
 import type { CompiledComposition } from "./approved-composition";
 import { explicitDayPlanProblem, volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
 // What a v2 book job is asked for, checked before anything is written, and the allocation it saves before the build: the
@@ -187,7 +187,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   }
   const snapshot = request.snapshot as { level?: { name?: string } } | null;
   const pageLayout = source.priorPageLayout === undefined
-    ? !approval && snapshot?.level?.name === "5" ? LEVEL_5_PAGE_LAYOUT : null
+    ? approval ? null : snapshot?.level?.name === "5" ? LEVEL_5_PAGE_LAYOUT : REFERENCE_PAGE_ALIGNMENT
     : source.priorPageLayout;
   const layout = pageLayout ? { pageLayout } : {};
   const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition), ...layout };

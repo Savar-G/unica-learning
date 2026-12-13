@@ -16,12 +16,13 @@ import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
 import { fitDrawnWorkbookPages } from "../layout/row-fit";
 import { levelFivePages } from "../layout/level-five-pages";
+import { referenceAlignedSheets } from "../layout/reference-label-gap";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
-import { bookInputHash, readBookRequest } from "./book-input";
+import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
 import { rowMembership } from "../checks/membership";
 import { pinnedItems } from "./pinned-questions";
 import { repeatNotices, sheetItems } from "./items";
@@ -132,7 +133,7 @@ function answerFormFindings(sheets: readonly PlannedSheet[], shapes: ShapeLibrar
 
 /** The page models of some sheets with their questions, with every check that needs no drawing. `sides` are the sides to look at. */
 export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary, sides: readonly Side[] = ["front", "back"]): PagePlan {
-  const items = sheets.flatMap((s) => s.items);
+  const items = presented.flatMap((s) => s.items);
   const formless = checkAnswerForms(items, shapes);
   if (formless.length > 0) return { ok: false, problems: formless, findings: answerFormFindings(sheets, shapes) };
   const layout = buildPages(sheets);
@@ -195,15 +196,17 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
-  const presented = book.pageLayout ? levelFivePages(sheets, templates) : sheets;
+  const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
+  const presented = levelFive ? levelFivePages(sheets, templates)
+    : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
   const layout = planPages(presented, shapes);
   if (!layout.ok) return layout;
   const items = sheets.flatMap((s) => s.items);
-  const presentationProblems = book.pageLayout ? levelFivePageProblems(layout.pages) : [];
+  const presentationProblems = levelFive ? levelFivePageProblems(layout.pages) : [];
   if (presentationProblems.length) return stop(presentationProblems);
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
-    ok: true, ...(book.pageLayout && { levelFiveLayout: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
+    ok: true, ...(levelFive && { levelFiveLayout: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
     source: { snapshot: bank.snapshot, sheets: presented.map(({ sheet, attempt, startsDay }) => ({ sheet, attempt, startsDay: startsDay === true })), history,
       ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };

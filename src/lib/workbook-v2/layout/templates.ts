@@ -224,7 +224,9 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
     return terms ? { slot: place.slot, label: place.label, question: place.slot, rewrite: terms.length === 2 ? "pair" : "stack", pairedOnLine: true } : place;
   }) : base;
   const aligned = template.leftAnchored ? shaped.map(place => {
-    if ("run" in place && place.run === "book") return { ...place, fixedMathCells: undefined, leftAnchored: true as const };
+    if (("run" in place && (place.run === "book" || place.run === "book-work")) || ("linearWork" in place && place.linearWork)) {
+      return { ...place, fixedMathCells: undefined, leftAnchored: true as const };
+    }
     if ("rewrite" in place && place.maxNumeratorDigits === 3) return { ...place, leftAnchored: true as const };
     return place;
   }) : shaped;

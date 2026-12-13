@@ -1,7 +1,7 @@
 import type { AuthoredExample } from "../bank/authored-example";
 import type { SnapshotSide } from "../bank/snapshot";
 import { physicalPageNumber } from "../assemble/physical-schedule";
-import { answerLine, faceTokenText, isBookMathLine, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, type Side } from "../contract";
+import { answerLine, faceTokenText, isBookMathLine, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, type BookItem, type Side } from "../contract";
 import type { PlannedSheet } from "./build-pages";
 import { workedExample } from "./example";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_FRACTION_EXAMPLE, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
@@ -32,10 +32,26 @@ function compactExample(worked: NonNullable<ReturnType<typeof workedExample>>): 
   return explanation ? { equation, explanation } : undefined;
 }
 
+function orderMixedFractionPractice(entry: PlannedSheet): readonly BookItem[] {
+  // Level 5 ladder sheet 5-4 9a/9b mixes the two scaffolded rows into the unframed practice.
+  if (entry.sheet.topic.code !== "5-4" || entry.sheet.firstPage !== 77) return entry.items;
+  return (["front", "back"] as const).flatMap(side => {
+    const onSide = entry.items.filter(item => item.side === side);
+    const guided = onSide.filter(item => item.shape === "frac.rewrite" || item.shape === "frac.add-both-guided");
+    if (onSide.length !== 7 || guided.length !== 2) return onSide;
+    const plain = onSide.filter(item => !guided.includes(item));
+    const before = side === "front" ? 2 : 4;
+    return [...plain.slice(0, before), ...guided, ...plain.slice(before)].map((item, i) => ({
+      ...item, number: i + 1, id: `${entry.sheet.id}/${entry.attempt}/${side}/${i + 1}`,
+    }));
+  });
+}
+
 /** Preserve the questions selected from the bank and choose their print layout together, in book order. */
 export function levelFivePages(planned: readonly PlannedSheet[], templates: ReadonlyMap<string, PageTemplate>): PlannedSheet[] {
   return planned.map((entry, i) => {
-    const { sheet, items } = entry;
+    const { sheet } = entry;
+    const items = orderMixedFractionPractice(entry);
     const opener = planned[i - 1]?.sheet.topic.id !== sheet.topic.id;
     const face = (side: Side): SnapshotSide => {
       const value = sheet[side];
@@ -78,6 +94,6 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
       const authoredExample = worked && compactExample(worked);
       return authoredExample ? { ...presented, authoredExample } : presented;
     };
-    return { ...entry, printedFrontPage: physicalPageNumber(2 * i), sheet: { ...sheet, front: face("front"), back: face("back") } };
+    return { ...entry, items, printedFrontPage: physicalPageNumber(2 * i), sheet: { ...sheet, front: face("front"), back: face("back") } };
   });
 }

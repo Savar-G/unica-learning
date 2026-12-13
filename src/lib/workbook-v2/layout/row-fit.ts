@@ -167,6 +167,7 @@ function rowPlan(
   }
   const instructionBottom = extent(measured).bottom;
   let first = exampleRowTop ?? instructionBottom + ROW_FIT.headerGap;
+  const referenceBrackets = page.leftAnchored && page.template === DIVISION_REVIEW.template;
   if (page.template === DIVISION_REVIEW.template) {
     const quotients = rows[0].groups.flat().filter(region => region.role === "reach" && region.part === "quotient");
     // Move the whole row when its full reach extends above the normal painted-ink gap.
@@ -174,6 +175,7 @@ function rowPlan(
       const reachOverhang = rows[0].bounds.top - rect.y;
       first = Math.max(first, instructionBottom + reachOverhang + ROW_FIT.rasterClearance);
     }
+    if (referenceBrackets) first += 10.9; // The 21-point bracket pages in the print reference start 10.9 pt lower.
   }
   const mixed = rows.some((r) => r.bracketDepth !== null) && rows.some((r) => r.bracketDepth === null);
   const lastRow = rows[rows.length - 1];
@@ -184,7 +186,7 @@ function rowPlan(
   const compactRows = isBookFractionTemplate(page.template) || (isBookMathLine(page.template) && !workingMath) ||
     isRationalStoryTemplate(page.template) || page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE ||
     page.template === "fraction-rewrite-singles-2x6";
-  const finalOutline = isMixedBookDivision(page.template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
+  const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(page.template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
     : compactRows ? 699.14 : undefined;
   let last = workingMath ? ROWS_BOTTOM : ROW_FIT.bottom;
   if (finalOutline !== undefined) {

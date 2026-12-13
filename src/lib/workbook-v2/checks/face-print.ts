@@ -46,7 +46,7 @@ export const faceBlanks = (face: Face): string[] | null => (face.kind === "colum
 interface Print { text: string | null; role?: TypeRoleName; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
 export interface Area { answer: Rect; reach: Rect }
 /** `line`: a page of practice facts, which prints each fact in one line (linePrint). */
-export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; opticalGap?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; guidedCells?: readonly TokenCell[]; monoBracket?: boolean }
+export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; opticalGap?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; measuredStory?: boolean; guidedCells?: readonly TokenCell[]; monoBracket?: boolean }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, role: TypeRoleName, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, role, rect: { x, y, w, h }, align });
@@ -232,21 +232,25 @@ const STORY = PRINT_RULES.story;
  * The flow text across the top of the question, and the unit `unit.gap` right of the answer box, `unit.drop` below its
  * middle (Word-final), whatever its length: a wide unit moves the box left (story-unit.ts).
  */
-function storyPrint({ tokens, unit, blank }: StoryFace, areas: ReadonlyMap<string, Area>, question: Rect, fraction: boolean, compact: boolean): Print[] {
+function storyPrint({ tokens, unit, blank }: StoryFace, areas: ReadonlyMap<string, Area>, question: Rect, room: EquationRoom): Print[] {
   const area = areas.get(blank);
   if (!area) return [];
   const { answer } = area;
   const unitPrint = (value: string): Print => {
-    return { text: value, role: ROLE.unit, rect: storyUnitRect(question, answer, fraction), align: "left" };
+    return { text: value, role: ROLE.unit, rect: storyUnitRect(question, answer, room.fractionStory === true), align: "left" };
   };
+  const top = question.y + STORY.top;
+  const height = room.measuredStory
+    ? Math.min(STORY.flow.h, COMPACT_STORY_FLOW + Math.max(0, answer.y - top - STORY.answer.top))
+    : room.compactStory ? COMPACT_STORY_FLOW : STORY.flow.h;
   return [
-    { text: null, role: ROLE.story, rect: { x: question.x, y: question.y + STORY.top, w: question.w, h: compact ? COMPACT_STORY_FLOW : STORY.flow.h }, flow: tokens },
+    { text: null, role: ROLE.story, rect: { x: question.x, y: top, w: question.w, h: height }, flow: tokens },
     ...(unit === undefined ? [] : [unitPrint(unit)]),
   ];
 }
 
 function facePrint(face: Face, question: Region, areas: ReadonlyMap<string, Area>, isBelow: boolean, room: EquationRoom): Print[] {
-  if (face.kind === "story") return storyPrint(face, areas, question.rect, room.fractionStory === true, room.compactStory === true);
+  if (face.kind === "story") return storyPrint(face, areas, question.rect, room);
   if (face.kind === "column") return columnPrint(face, question.rect);
   if (face.kind === "fields") return fieldsPrint(face, areas, question.rect, isBelow);
   if (face.kind === "bracket") return bracketPrint(face, areas, room.divisionReview === true, room.monoBracket);
