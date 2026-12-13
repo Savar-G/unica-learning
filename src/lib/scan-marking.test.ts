@@ -3,11 +3,16 @@ import sharp from "sharp";
 import { zoomScanAnswerReach } from "@/lib/scan-photo-image";
 import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { expectedItems, firstObservation, itemKey, markingEvent, observationProblem, PHOTO_ISSUES, type Observation } from "@/lib/scan-observation";
 import { initialMarkingObservation, markingAiTimeout, MARKING_AI_TIMEOUT_MS, MARKING_MAX_DEFERRALS, MARKING_MAX_DISPATCHES, MARKING_MAX_TRANSPORT_DISPATCHES, MARKING_RETRY_WAIT_CAP_MS, MARKING_RETRY_WAIT_MS, type MarkingFailure, MARKING_MIN_AI_MS, TWO_WAYS_METHOD_MARKS, waitsForTeam, effectiveMarkingEvents, effectiveSkillMarks, markingOriginalKey, markingPageView, markingRequest, MARKING_CAP_MICROS, MARKING_ESCALATION_CAP_MICROS, MARKING_MODEL, MARKING_PROMPT_VERSION, MARKING_V2_PROMPT_VERSION, MARKING_ESCALATION_MODEL, MARKING_ESCALATION_PROMPT_VERSION, type MarkingEscalation, readMarkingOutput, runScanMarking, validMarkingOutput, unfinishedPage, unsureItems, mergeSecondLook, type EffectiveMark, type MarkingClientFactory, type MarkingFrame, type MarkingJob, type MarkingRunOptions, type MarkingRef, type MarkingStore, markingSecondLookRequest } from "@/lib/scan-marking";
 import type { AiJsonRequest } from "@/lib/ai-client";
-import { markingEscalationClient } from "@/lib/scan-marking-ai";
+import type { Database } from "@/lib/database";
+import { markingAiClient, markingEscalationClient } from "@/lib/scan-marking-ai";
 import { checkQuestionPackage, workedSteps, type NumberValue, type Operation, type QuestionPackage } from "@/lib/question-package";
 import { FIXTURES } from "@/lib/maya-gate/fixtures";
 import { memoryChildProfiles } from "@/lib/child-profile-memory";
@@ -184,7 +189,7 @@ class Store implements MarkingStore {
     const j = { token, items: structuredClone([...this.items.values()]), extraction: old?.extraction ?? null, until: this.clock + 180_000, dispatches: old?.dispatches ?? 0, deferrals: old?.deferrals ?? 0, done: false };
     this.jobs.set(ref.photo, j); return j;
   }
-  async image() { this.imageReads++; return new Uint8Array([1, 2, 3]); }
+  async image(): Promise<Uint8Array> { this.imageReads++; return new Uint8Array([1, 2, 3]); }
   roles: { model: string; role?: string }[] = [];
   async admit(ref: MarkingRef, token: string, model: string, role?: "escalation") {
     this.roles.push({ model, ...(role ? { role } : {}) });
@@ -282,7 +287,7 @@ function client(answer: unknown | (() => Promise<unknown>), requests: AiJsonRequ
 }
 const run = (s: Store, photo: string, ai: MarkingClientFactory, token = photo) => runScanMarking(s, { parent: P, photo }, token, ai, () => new Date(s.clock).toISOString());
 
-const FROZEN_PROMPT_SHA256 = "593b19037ef8c452df90ab7e9e9a09876dd7ff2f715ca17122e95c9153310a3e";
+const FROZEN_PROMPT_SHA256 = "62b860b04a5f64cc8d4409d7f7cd205cc2dfe23fd0ab7761d94f92864eb2aa41";
 const FROZEN_CONTENT_SHA256 = "803ea308db4014ebdb55c9c685cb27ca84b4ce050edd81be7ccb0ef13553fb52";
 const GOOD_ONE = "27 + 30 = 57\n57 + 9 = 66", GOOD_TWO = "39 + 30 = 69\n69 - 3 = 66";
 type Verdict = "solves" | "does-not-solve" | "unsure" | null;
@@ -608,7 +613,7 @@ describe("two-ways AI marking", () => {
     expect(JSON.stringify(items)).not.toContain("66");
     expect(request.system).toContain("method region");
     expect(request.system).toMatch(/does-not-solve/);
-    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v11");
+    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v12");
     const props = (request.schema as { properties: { readings: { items: { required: string[]; properties: { verdict: unknown; reason: unknown } } } } }).properties.readings.items;
     expect(props.required).toEqual(expect.arrayContaining(["verdict", "reason"]));
   });
@@ -616,7 +621,7 @@ describe("two-ways AI marking", () => {
     const request = markingRequest(twoWaysFrame(), new Uint8Array([1]));
     // Changing either needs the controller's approval: the paid run is valid only for what ships.
     expect(createHash("sha256").update(JSON.stringify({ system: request.system, schema: request.schema, effort: request.effort, maxTokens: request.maxTokens })).digest("hex")).toBe(FROZEN_PROMPT_SHA256);
-    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v11");
+    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v12");
   });
   it("tells the AI to report a step it cannot read and never to leave out or tidy a step", () => {
     const system = markingRequest(twoWaysFrame(), new Uint8Array([1])).system!;
@@ -1267,7 +1272,7 @@ describe("S4 whole-page readings", () => {
   });
   it.each([frame, tickFrame, circleFrame])("uses one versioned empty-area rule for number, tick and circle requests", makeFrame => {
     const request = markingRequest(makeFrame(), new Uint8Array([1, 2, 3]));
-    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v11");
+    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v12");
     expect(request.system).toMatch(/Blank requires positive visual evidence/);
     expect(request.system).toMatch(/Check for faint writing or marks before reporting blank with empty text/);
     expect(request.system).toMatch(/Never report blank for these conditions/);
@@ -1463,7 +1468,7 @@ describe("S7m spot-the-error answers", () => {
     const request = markingRequest(spotFrame(), new Uint8Array([1]));
     const items = JSON.parse((request.content[0] as { text: string }).text).items;
     expect(items.map((i: { region: string; kind: string; mark?: string }) => [i.region, i.kind, i.mark])).toEqual([["r1", "choice", "tick"], ["r1-2", "number", undefined]]);
-    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v11");
+    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v12");
     expect(request.system).toMatch(/A tick drawn in or on an option's box marks that option, even when its long stroke runs out of the box over the option's label; that is one mark, not two\./);
     expect(request.system).toMatch(/Handwriting in another requested region, such as a number written in an answer box beside the choices, belongs to that region and is never a mark on the choice\./);
     expect(request.system).toMatch(/Printed boxes, printed labels and printed symbols are never marks\./);
@@ -1708,6 +1713,56 @@ describe("the second look: unsure answers are read once more by the escalation m
     // Both dispatches settled once, each with its own cost.
     expect(s.settles).toEqual(["d0", "d1"]);
     expect([...s.spend.values()].map((x) => x.charged)).toEqual([null, 3_000]);
+  });
+
+  it.each([
+    { first: "12", opus: "12", expected: "right" },
+    { first: "13", opus: "13", expected: "wrong" },
+    { first: "12", opus: "13", expected: null },
+    { first: "13", opus: "14", expected: null },
+    { first: "12", opus: "", expected: null },
+    { first: "12", opus: null, expected: null },
+  ])("requires the second look to confirm an overwritten value: $first / $opus", async ({ first, opus, expected }) => {
+    const s = withOpus(new Store(f())), asked: AiJsonRequest[] = [];
+    const extraction = { readings: output(["0", first, "9"]).readings.map((r, index) =>
+      ({ ...r, issue: index === 1 ? "overwritten" : null, verdict: null, reason: null })) };
+    expect(validMarkingOutput(f(), extraction)).toBe(true);
+    expect(readMarkingOutput(f(), extraction)[1]).toMatchObject({
+      state: "pending", result: null, certainty: "uncertain", issue: "overwritten", readAnswerText: first,
+    });
+    const reread = opus === null ? { readings: [] } : second(opus);
+    expect(await go(s, client(extraction), client(reread, asked, 3_000, MARKING_ESCALATION_MODEL))).toBe("finished");
+    expect(asked).toHaveLength(1);
+    expect(item(s, 2)).toMatchObject({ state: expected === null ? "pending" : "scored", result: expected });
+    expect(waitsForTeam([...s.items.values()][1])).toBe(expected === null);
+  });
+
+  it("sends an overwrite to review if the second look fails or is disabled", async () => {
+    const extraction = output(["0", "12", "9"]);
+    Object.assign(extraction.readings[1], { issue: "overwritten" });
+    const failed = client(async () => { throw Error("provider down"); }, [], null, MARKING_ESCALATION_MODEL);
+    for (const escalate of [failed, undefined]) {
+      const s = withOpus(new Store(f()));
+      expect(await go(s, client(extraction), escalate)).toBe("finished");
+      expect(item(s, 2)).toMatchObject({ state: "pending", result: null, certainty: "uncertain", issue: "overwritten" });
+      expect(s.escalations.at(-1)).toBeNull();
+    }
+  });
+
+  it("won't score an overwrite first detected by Opus without a usable matching Sonnet reading", async () => {
+    const s = withOpus(new Store(f()));
+    const correction = second("12");
+    Object.assign(correction.readings[0], { issue: "overwritten" });
+    expect(await go(s, client(output(["0", null, "9"])), client(correction, [], 3_000, MARKING_ESCALATION_MODEL))).toBe("finished");
+    expect(item(s, 2)).toMatchObject({ state: "pending", result: null });
+  });
+
+  it("scores visible print-through-only boxes as blank without a second look", async () => {
+    const s = withOpus(new Store(f())), first: AiJsonRequest[] = [], asked: AiJsonRequest[] = [];
+    expect(await go(s, client(output(["0", "", "9"]), first), client(second("12"), asked, 3_000, MARKING_ESCALATION_MODEL))).toBe("finished");
+    expect(first[0].system).toContain("print-through");
+    expect(item(s, 2)).toMatchObject({ state: "scored", result: "blank", certainty: "certain" });
+    expect(asked).toHaveLength(0);
   });
 
   it("keeps the first read when the second look is unsure too, or blank where the first saw nothing readable", async () => {
@@ -2069,6 +2124,25 @@ describe("v2 answer layouts", () => {
   const withRemainder = divisionAnswer(291, 23, 2).parts;
   const noRemainder = divisionAnswer(276, 23, 2).parts;
 
+  it.each([
+    { sonnet: ["11", "2"], opus: ["11", "2"], result: "wrong" },
+    { sonnet: ["11", "2"], opus: ["12", "2"], result: null },
+    { sonnet: ["11", ""], opus: ["11", "2"], result: null },
+    { sonnet: ["11", "2"], opus: ["11"], result: null },
+  ] as const)("checks all visible boxes before scoring an overwritten v2 answer: $sonnet / $opus", async ({ sonnet, opus, result }) => {
+    const f = v2Frame(withRemainder), store = new Store(f);
+    store.prices.set(MARKING_ESCALATION_MODEL, 20_000);
+    const extraction = texts([...sonnet]);
+    Object.assign(extraction.readings[0], { issue: "overwritten" });
+    const second = texts([...opus]);
+    Object.assign(second.readings[0], { issue: "overwritten" });
+    expect(await runScanMarking(store, { parent: P, photo: f.photo }, "overwrite-v2", client(extraction),
+      () => new Date(store.clock).toISOString(), { escalate: client(second, [], 3_000, MARKING_ESCALATION_MODEL) })).toBe("finished");
+    const mark = [...store.items.values()][0];
+    expect(mark.observation.result).toBe(result);
+    expect(waitsForTeam(mark)).toBe(result === null);
+  });
+
   it("marks an exact equation solution from its x box and leaves an unfinished equation pending", () => {
     const parts: AnswerPart[] = [{ name: "x", kind: "fraction", value: "-1 1/2" }];
     expect(mark(parts, ["x = −1.50"])).toMatchObject({ result: "right", readAnswerText: "x = −1.50" });
@@ -2149,7 +2223,7 @@ describe("v2 answer layouts", () => {
       expect(visible.items[1]).toEqual({ item: "i1", region: "r1-2", box: grid, reach: grid, kind: "drawing", grid: { left: graph.left, bottom: graph.bottom, cells: graph.cells, lineCount: 1 } });
       expect(visible.system).toContain("For a drawing region");
       // Drawing pages change what the reader is sent, so v2 readings record a new prompt version.
-      expect(MARKING_V2_PROMPT_VERSION).toBe("whole-page-v2-readings-v2");
+      expect(MARKING_V2_PROMPT_VERSION).toBe("whole-page-v2-readings-v3");
       expect(cut.items.map(i => i.kind)).toEqual(["text"]);
       expect(sent(v2Frame([{ name: "answer", kind: "signed-number", value: "-1" }])).system).not.toContain("For a drawing region");
     });
@@ -2239,3 +2313,102 @@ describe("v2 answer layouts", () => {
     expect(readMarkingOutput(f, { readings: [{ ...blank("r1"), text: "9" }, blank("r1-2")] })[0]).toMatchObject({ result: null, state: "pending" });
   });
 });
+
+// SCAN_MARKING_PRIVATE_FIXTURES overrides the default directory outside the checkout.
+// The folder contains expectations, bound frame sources, straightened images and recorded-readings.json.
+// SCAN_MARKING_PRIVATE_LIVE=1 runs the model transport instead of replaying the saved extractions.
+const privateFixtures = resolve(process.env.SCAN_MARKING_PRIVATE_FIXTURES || "../unica-lane2-evidence/scan-overwrite-fixtures");
+vi.mock("server-only", () => ({}));
+
+it.skipIf(!existsSync(privateFixtures))("replays private scan marking fixtures", async () => {
+  const dir = privateFixtures;
+  const live = process.env.SCAN_MARKING_PRIVATE_LIVE === "1";
+  const key = process.env.SCAN_MARKING_OPENROUTER_API_KEY;
+  if (live && !key?.trim()) throw Error("SCAN_MARKING_OPENROUTER_API_KEY is required for the live private replay");
+  const { createClient } = await import("@supabase/supabase-js");
+  const { scanMarkingStore } = await import("@/lib/scan-marking-store");
+  const readJson = async (file: string) => JSON.parse(await readFile(resolve(dir, file), "utf8"));
+  type Truth = { question: number; key: string; written: string; read: string[] | null;
+    result: "right" | "wrong" | "blank"; reviewAllowed?: boolean };
+  type Recorded = { source: string; first: unknown; second?: unknown };
+  const expectations = await readJson("expectations.json") as Record<string, Truth[]>;
+  const recorded = live ? null : await readJson("recorded-readings.json") as Record<string, Recorded>;
+  const pages = Object.entries(expectations);
+  const total = pages.reduce((n, [, questions]) => n + questions.length, 0);
+  if (!pages.length || !total) throw Error("Private fixture expectations are empty");
+
+  // The actual model transport gets only the dedicated marking key. All Supabase IO is fixture-backed or in memory.
+  const env = { SCAN_MARKING_OPENROUTER_API_KEY: key, SCAN_MARKING_ESCALATION: "on" };
+  const liveFirst = live ? markingAiClient(env) : null;
+  const liveSecond = live ? markingEscalationClient(env) : undefined;
+  const started = execFileSync("date", ["+%F, %I:%M %p local (UTC%z)"], {
+    encoding: "utf8", env: { NODE_ENV: "test", TZ: "America/Vancouver" },
+  }).trim().replace(/UTC-0?(\d+)00/, "UTC−$1");
+  const rows: string[] = [];
+  let passed = 0;
+  const cell = (value: string | null | undefined) => (value ?? "").replaceAll("|", "\\|").replaceAll("\n", " ");
+  for (const [page, truth] of pages) {
+    const replay = recorded?.[page];
+    const first = liveFirst ?? (replay && client(replay.first));
+    if (!first) throw Error(`No extraction fixture for page ${page}`);
+    const escalate = replay ? client(async () => {
+      if (replay.second == null) throw Error("No recorded second look");
+      return replay.second;
+    }, [], null, MARKING_ESCALATION_MODEL) : liveSecond;
+    const source = await readJson(`page-${page}-frame-source.json`);
+    const straight = await readFile(resolve(dir, `page-${page}-straight.jpg`));
+    const db = createClient<Database>("https://marking-fixture.example.test", "local-fixture", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: async (input, init) => {
+        const { pathname } = new URL(String(input));
+        if (pathname.endsWith("/rpc/scan_marking_command") && JSON.parse(String(init?.body)).p_action === "frame") {
+          return Response.json(source.frame);
+        }
+        if (pathname.endsWith("/workbook_item_answers") && (init?.method ?? "GET") === "GET") {
+          return Response.json(source.answers, { headers: { "content-range": `0-${source.answers.length - 1}/${source.answers.length}` } });
+        }
+        if (pathname.includes("/storage/v1/object/") && pathname.endsWith("-straight.jpg")) {
+          return new Response(new Uint8Array(straight), { headers: { "content-type": "image/jpeg" } });
+        }
+        throw Error("Unexpected fixture database request");
+      } },
+    });
+    const adapter = scanMarkingStore(db);
+    const ref = { parent: source.frame.photo.parent_id, photo: source.frame.photo.id };
+    const frame = await adapter.frame(ref);
+    if (!frame || frame.pageNumber !== Number(page)) throw Error(`Could not bind private page ${page}`);
+    const store = new Store(frame);
+    store.image = () => adapter.image(ref);
+    Object.assign(store, { cropReach: adapter.cropReach, greyRaster: adapter.greyRaster });
+    store.prices.set(MARKING_ESCALATION_MODEL, 35_000);
+    const status = await runScanMarking(store, ref, "private-replay", first, () => new Date().toISOString(), { escalate });
+    const readings = new Map(store.jobs.get(ref.photo)?.extraction?.map(o => [o.identity.itemId, o]));
+    const items = new Map(expectedItems(frame).map(e => [e.number, e]));
+    if (items.size !== truth.length || new Set(truth.map(q => q.question)).size !== items.size ||
+        truth.some(q => !items.has(q.question))) throw Error(`Private page ${page} expectations do not cover the bound items`);
+    for (const sample of truth) {
+      const item = items.get(sample.question);
+      const observation = item && readings.get(item.identity.itemId);
+      const review = observation?.state === "pending" && observation.issue === "overwritten";
+      const sameText = sample.read === null || sample.read.every((text, i) => observation?.regions[i]?.text === text);
+      const pass = (observation?.result === sample.result && sameText) || (sample.reviewAllowed && review);
+      if (pass) passed++;
+      const marked = observation?.result ?? (observation ? "review" : "unread");
+      const note = observation?.issue ?? (status === "finished" ? "" : status);
+      const expected = sample.reviewAllowed ? `${sample.result} or overwrite review` : sample.result;
+      rows.push(`| ${page} | ${sample.question} | ${cell(sample.key)} | ${cell(sample.written)} | ${cell(observation?.regions.map(r => r.text ?? "?").join("; "))} | ${marked} | ${expected} | ${pass ? "PASS" : "FAIL"} | ${cell(replay?.source)} | ${note} |`);
+    }
+  }
+  await writeFile(resolve(dir, "rerun.md"), [
+    "# Private scan marking rerun",
+    "",
+    `${started}. ${passed}/${total} questions matched.`,
+    live ? "Live model replay." : "Offline replay of recorded or transcribed inputs. No model calls were made.",
+    "",
+    "| Page | Q | Key | Written | Read | Mark | Expected | Result | Input | Note |",
+    "|---|---|---|---|---|---|---|---|---|---|",
+    ...rows,
+    "",
+  ].join("\n"), { mode: 0o600 });
+  expect(passed).toBe(total);
+}, 900_000);
