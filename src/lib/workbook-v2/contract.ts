@@ -394,6 +394,7 @@ export const pairedDivisionTemplate = (id: string): boolean => id === DIVISION_R
 export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], label: 6 } as const;
 /** A full-width equation row reserves a separate area for written working. */
 export const WORKED_LINEAR_EQUATIONS = "worked-linear-equations-1x4";
+export const SYSTEM_VARIABLE_PAIRS: readonly string[] = ["xy", "ab", "mn", "pq"];
 export const WORKED_SYSTEMS = "worked-systems-1x2";
 export const SYSTEM_REVIEW = "worked-systems-1x3";
 export const SYSTEM_EXAMPLE = "example-worked-systems-1x2";
