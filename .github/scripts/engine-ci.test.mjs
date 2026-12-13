@@ -469,6 +469,7 @@ test("CI job timeout-minutes ceilings never increase without an explicit budget 
     "staged-build": 12,
     "voice-worker": 8,
     "assessment-bars": 8,
+    "parent-journey": 6,
     test: 3,
   };
   for (const [jobName, maxMinutes] of Object.entries(ceilings)) {
@@ -497,4 +498,23 @@ test("the assessment launch bars run as their own job, on one machine with every
   }
   const pkg = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
   assert.equal(pkg.scripts["assessment:bars"], "node scripts/assessment-bars.mjs");
+});
+
+test("the parent-journey pilot is advisory, full-run only, and keeps small failure-only evidence for three days", () => {
+  const workflow = readWorkflow();
+  const job = getJobBlock(workflow, "parent-journey");
+  assert.ok(job, "parent-journey job must exist");
+  assert.match(job, /if: needs\.scope\.outputs\.mode == 'full'\n/);
+  assert.match(job, /timeout-minutes: 6\n/);
+  assert.match(job, /runs-on: ubuntu-24\.04\n/);
+  // The pilot is measured before it can block a merge: the required aggregate does not wait for it.
+  assert.doesNotMatch(getJobBlock(workflow, "test"), /parent-journey/);
+  const upload = job.slice(job.indexOf("- name: Upload failure evidence"));
+  assert.match(upload, /if: failure\(\)\n/);
+  assert.match(upload, /retention-days: 3\n/);
+  assert.match(job, /run: node scripts\/parent-journey\/run\.mjs build\n/);
+  assert.match(job, /run: node scripts\/parent-journey\/run\.mjs journey\n/);
+  // The pinned PostgREST is checked against its published digest before it runs.
+  assert.match(job, /sha256sum -c -/);
+  for (const weaker of ["continue-on-error", "|| true", "--retry=", "retry:"]) assert.equal(job.includes(weaker), false, `parent-journey must not use ${weaker}`);
 });

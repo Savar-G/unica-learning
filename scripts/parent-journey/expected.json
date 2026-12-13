@@ -1,0 +1,10 @@
+{
+  "road": [],
+  "needsWork": [],
+  "omittedFromNeedsWork": {},
+  "email": {
+    "subject": "Sam's math results are ready",
+    "from": "\"Cedric and Savar, co-founders of Unica Learning\" <mailer@example.invalid>",
+    "action": "See Sam's report"
+  }
+}
