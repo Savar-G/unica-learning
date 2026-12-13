@@ -129,7 +129,7 @@ const CASES: Case[] = [
   },
   {
     name: "E21 scan reminder",
-    email: (parentName) => workbookScanReminderEmail({ origin: "https://unicalearning.com", token: TOKEN, parentName }),
+    email: (parentName) => workbookScanReminderEmail({ origin: "https://unicalearning.com", token: TOKEN, parentName, hasScanned: true }),
     subject: "Ready to scan your next page?",
     preview: "Send finished workbook pages from Scan pages.",
     paragraphs: ["It's been a few days since your last scan. Send finished workbook pages from Scan pages in your account, and we'll use them to plan the next workbook. You may be asked to sign in first."],

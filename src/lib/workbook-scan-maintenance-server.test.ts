@@ -10,7 +10,7 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")
 const env = { WORKBOOK_SCAN_PROGRESS_ENABLED: "test-only", WORKBOOK_SCAN_REMINDERS_ENABLED: "test-only", WORKBOOK_SCAN_TEST_PARENT_IDS: id(1) };
 function setup({ delivery = true, test = true, revokeBeforeAdmission = false, providerUnknown = false, failingRead = false,
   deliveryCount = 1, linksGate = "", clockPending = false, failGateAt = Infinity, families = false, plan = "paying", skipped = 0, closePlanAt = Infinity, reminders = "",
-  unreachable = [] as string[] } = {}) {
+  unreachable = [] as string[], scanned = true } = {}) {
   // #962: parents with no usable address, and those the run noted (the due list then leaves them out, as the SQL does).
   const noted = new Set<string>();
   // The parent a reminder is for: the listed test parent, or (reminders in families mode) the real family id(20).
@@ -53,6 +53,7 @@ function setup({ delivery = true, test = true, revokeBeforeAdmission = false, pr
           const asked = url.searchParams.get("id")?.replace(/^eq\./, "") ?? owner;
           data = [{ id: asked, name: "Jordan Lee", email: unreachable.includes(asked) ? "no address on file" : "owned-qa@example.invalid" }]; break;
         }
+        case "workbook_scan_receipts": data = scanned ? [{ id: id(8) }] : []; break;
         case "note_workbook_scan_reminder_unreachable": noted.add(body.p_parent); data = "noted"; break;
         case "read_workbook_scan_reminder_due": data = { status: "ready", episode_ids: [id(3)], child_ids: [id(2)] }; break;
         case "claim_workbook_scan_reminder":
@@ -133,6 +134,13 @@ describe("scan maintenance server release and integration", () => {
     expect(f.messages[0].sender).toEqual({ to: "parent", from: "results-founders" });
     expect(f.messages[0].text.startsWith("Hi Jordan,\n\nIt's been a few days since your last scan.")).toBe(true);
     expect(f.messages[0].headers).toMatchObject({ "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
+  });
+  it("opens with the workbook, not a last scan, for a family that has never sent a page", async () => {
+    const f = setup({ families: true, reminders: "families", scanned: false });
+    expect((await f.run()).reminders).toEqual({ sent: 1 });
+    expect(f.calls.find(c => c.name === "workbook_scan_receipts")?.query.get("parent_id")).toBe(`eq.${id(20)}`);
+    expect(f.messages[0].text.startsWith("Hi Jordan,\n\nYour workbook arrived a few days ago. Send finished workbook pages")).toBe(true);
+    expect(f.messages[0].text).not.toContain("last scan");
     expect(f.calls.find(c => c.name === "claim_workbook_scan_reminder")?.body).toMatchObject({ p_parent: id(20) });
     // A third run sends nothing more: the sent reminder's episode is used and the noted families stay out.
     f.calls.length = 0;

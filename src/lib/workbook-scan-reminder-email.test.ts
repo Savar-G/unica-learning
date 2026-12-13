@@ -3,7 +3,7 @@ import { BUSINESS_NAME, MAILING_ADDRESS, WEBSITE } from "@/lib/contact";
 import { workbookScanReminderEmail } from "@/lib/workbook-scan-reminder-email";
 import { scanPageUrl } from "@/lib/scan-tab";
 
-const input = { origin: "https://unicalearning.com", token: "a".repeat(43) };
+const input = { origin: "https://unicalearning.com", token: "a".repeat(43), hasScanned: true };
 
 describe("one parent scan reminder", () => {
   it("opens the protected Scan pages entry without child, workbook, photo or page identifiers", () => {
@@ -15,6 +15,13 @@ describe("one parent scan reminder", () => {
     expect(message.html).toContain(`href="${destination}"`);
     expect(message.text).toContain("You may be asked to sign in first.");
     expect(message.html).not.toMatch(/<img|tutor\/p|photo_id|workbook_id|child_id|written answer|score/i);
+  });
+
+  it("opens with the last scan for a family that has scanned, and with the workbook for one that never has", () => {
+    expect(workbookScanReminderEmail(input).text).toContain("It's been a few days since your last scan. Send finished workbook pages");
+    const first = workbookScanReminderEmail({ ...input, hasScanned: false });
+    expect(first.text).toContain("Your workbook arrived a few days ago. Send finished workbook pages");
+    for (const body of [first.text, first.html]) expect(body).not.toContain("last scan");
   });
 
   it("retains the shared business footer, reason and both unsubscribe routes", () => {

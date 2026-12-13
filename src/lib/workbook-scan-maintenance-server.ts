@@ -108,7 +108,10 @@ export function createWorkbookScanMaintenanceServer(db: SupabaseClient<Database>
             return { status: "not_sent" as const, reason: "recipient-unavailable", released: false };
           }
           const { token, hash: unsubscribeHash } = newToken();
-          const email = workbookScanReminderEmail({ origin: options.origin, token, parentName: data.name });
+          // A family that has never sent a page gets its own opener (Cedric, 2026-12-12). A receipt outlives photo cleanup.
+          const scanned = await db.from("workbook_scan_receipts").select("id").eq("parent_id", parent).limit(1);
+          if (scanned.error) throw new Error("scan_maintenance_scanned_read");
+          const email = workbookScanReminderEmail({ origin: options.origin, token, parentName: data.name, hasScanned: scanned.data.length > 0 });
           return sender.send({ parentId: parent, episodeIds, unsubscribeHash, signal,
             message: { sender: PARENT_NOTICE_SENDER, to: data.email, replyTo: SUPPORT_EMAIL, ...email } });
         } } : {}),
