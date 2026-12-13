@@ -49,7 +49,9 @@ type Place =
   | { kind: "fraction"; part: "top" | "bottom" | "bar" }
   | { kind: "root"; part: "index" | "sign" | "bar" | "under" }
   | { kind: "power"; part: "base" | "exponent" }
-  | { kind: "limit" | "integral"; part: "all" };
+  | { kind: "limit"; part: "all" }
+  /** `bounded` when it has its limits: Typst then sets it as a script node, and otherwise as one glyph. */
+  | { kind: "integral"; part: "all"; bounded: boolean };
 type Part = Place & { node: number; text: string };
 /**
  * A mark, the nodes that it is a part of, and the math style that Typst sets it in. The two brackets or bars round a group,
@@ -119,7 +121,7 @@ function marksOf(n: Notation, around: readonly Part[], style: MathStyle, count =
       return [...within(at, style, "lim"), ...within(at, scriptStyle(style), n.variable, "→", n.to), ...all(n.body)];
     }
     case "integral": {
-      const at = parts()({ kind: "integral", part: "all" });
+      const at = parts()({ kind: "integral", part: "all", bounded: n.lower !== null });
       return [...within(at, style, "∫"), ...within(at, scriptStyle(style), n.upper, n.lower), ...all(n.body, "d", n.variable)];
     }
   }
@@ -263,7 +265,7 @@ type Placed = ReturnType<typeof placeOf>;
  * The marks of one node in their parts, with their places, and with a line when the mark is one glyph on a line that is in
  * no smaller node of the part.
  */
-type Parted = ({ name: string; part: Part["part"]; line?: number; baseline?: number } & Placed)[];
+type Parted = ({ name: string; part: Part["part"]; line?: number; baseline?: number; frame: boolean } & Placed)[];
 const leftOf = (marks: readonly Placed[]) => Math.min(...marks.flatMap((m) => m.xs));
 /** The highest painted top and the lowest painted bottom of marks. */
 const topOf = (marks: readonly Placed[]) => Math.min(...marks.flatMap((m) => m.tops));
@@ -318,9 +320,11 @@ function barProblem(kind: "fraction" | "root", text: string, marks: Parted): str
 
 /**
  * What is wrong with a power: each mark of its exponent stands clearly above the lowest line of its base, and to its right,
- * and the exponent is not dropped below the top of a tall base: Typst sets the baseline of an exponent at most
- * SUPERSCRIPT_DROP_MAX of the size of its base below the top of the base, so the highest line that a character of the
- * exponent stands on (on the baseline of the exponent, or above it in a fraction or under a root) is no lower.
+ * and the exponent is not dropped below the top of a tall base. Typst sets the baseline of an exponent at most
+ * SUPERSCRIPT_DROP_MAX of the size of its base below the top of the base when the base is not text-like (a mark of it is
+ * set as a `frame`), so the highest line that a character of the exponent stands on (on the baseline of the exponent, or
+ * above it in a fraction or under a root) is no lower. Over a text-like base, such as 3 or (45.3) in a script, Typst
+ * raises the exponent by a fixed part of the size only, so its baseline may be lower than that below the top of the base.
  */
 function powerProblem(text: string, marks: Parted): string | null {
   const [bases, exponents] = [marks.filter((m) => m.part === "base"), marks.filter((m) => m.part === "exponent")];
@@ -328,7 +332,7 @@ function powerProblem(text: string, marks: Parted): string | null {
   const low = exponents.find((m) => !m.lines.every((y) => y <= line - POWER_RISE * size));
   if (low) return `with ${low.name} of the power "${text}" not above the line of its base`;
   const letters = exponents.filter((m) => m.baseline !== undefined).map((m) => m.baseline ?? 0);
-  if (letters.length > 0 && Math.min(...letters) > topOf(bases) + SUPERSCRIPT_DROP_MAX * size + ROOM) return `with the exponent of the power "${text}" dropped below the top of its base`;
+  if (bases.some((m) => m.frame) && letters.length > 0 && Math.min(...letters) > topOf(bases) + SUPERSCRIPT_DROP_MAX * size + ROOM) return `with the exponent of the power "${text}" dropped below the top of its base`;
   return leftOf(exponents) < rightOf(bases) - ROOM ? `with the exponent of the power "${text}" not to the right of its base` : null;
 }
 
@@ -384,6 +388,23 @@ function orderProblem(asked: readonly Mark[], drawn: readonly Drawn[], bases: Re
   return null;
 }
 
+/**
+ * Whether Typst sets a part as a node of its own that is not text-like (fragment/mod.rs of Typst): a stacked fraction, a
+ * root, a power, a limit and an integral with its limits. A node of the notation that has one of them in it is not
+ * text-like either.
+ */
+const isFrame = (part: Part) => part.kind === "fraction" || part.kind === "root" || part.kind === "power" || part.kind === "limit" || (part.kind === "integral" && part.bounded);
+
+/**
+ * Whether a tall sign is drawn as an extended shape of the MATH table, which is not text-like: from pieces, or by one of its
+ * sizes (math-glyphs.ts). A bracket of a script is another glyph of the font, which is text-like.
+ */
+function isExtended(mark: string, inks: readonly PdfInk[]): boolean {
+  if (!isTallSign(mark)) return false;
+  const [ink] = inks;
+  return inks.length > 1 || (ink?.kind === "text" && ink.glyphs === 1 && ink.prints !== undefined && TALL_SIGNS[mark].variants.includes(ink.prints[0]));
+}
+
 /** Whether a mark is one glyph on a line: not a stroke, and not a sign that Typst can make tall from pieces. */
 const onLine = (mark: string, inks: readonly PdfInk[]) => mark !== BAR && !PIECES.has(mark) && inks.length === 1;
 
@@ -400,7 +421,9 @@ function placeProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string |
     mark.in.forEach((part, k) => {
       const node = nodes.get(part.node) ?? { kind: part.kind, text: part.text, marks: [] };
       const line = k === mark.in.length - 1 && onLine(mark.mark, drawn[i].inks) ? place.ys[0] : undefined;
-      node.marks.push({ name: mark.mark === BAR ? "a bar" : `"${mark.mark}"`, part: part.part, line, baseline: onLine(mark.mark, drawn[i].inks) ? place.ys[0] : undefined, ...place });
+      // The mark is not text-like in this node when it is in a smaller node that is not, or is an extended shape.
+      const frame = mark.in.slice(k + 1).some(isFrame) || isExtended(mark.mark, drawn[i].inks);
+      node.marks.push({ name: mark.mark === BAR ? "a bar" : `"${mark.mark}"`, part: part.part, line, baseline: onLine(mark.mark, drawn[i].inks) ? place.ys[0] : undefined, frame, ...place });
       nodes.set(part.node, node);
     });
   });

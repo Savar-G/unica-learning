@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkFit } from "./checks/fit";
 import { checkImages, checkItemImage } from "./checks/images";
+import { TALL_SIGNS } from "./checks/math-glyphs";
 import { BAR, drawnMarks, notationMarks } from "./checks/notation-marks";
 import { checkPdf, checkPdfPages } from "./checks/pdf";
 import { readPdf, UNNAMED, type PdfInk, type PdfPage } from "./checks/pdf-file";
@@ -497,9 +498,21 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     ["an assembled square root", { kind: "root", index: null, radicand: tallFraction }],
     ["assembled absolute value bars", { kind: "abs", body: tallFraction }],
   ])("reads %s from the PDF", async (_name, notation) => {
-    const pages = [withSlot(notation, 300, 150)];
+    // The tallest of them is 144.41 points high: a place of 200 holds it, and the fit check says so.
+    const pages = [withSlot(notation, 300, 200)];
     const { pdf, texts } = await renderer.render(pages);
-    expect(checkPdf(pages, placeTexts(pages, texts), pdf)).toEqual([]);
+    const placed = placeTexts(pages, texts);
+    expect(checkFit(placed)).toEqual([]);
+    expect(checkPdf(pages, placed, pdf)).toEqual([]);
+  });
+
+  it("refuses the ink of a tall bracket that leaves the box of its notation in a place too low for it", async () => {
+    // In a place of 138 points the 144.41 points of the bracket go past the top of the box that Typst reports.
+    const pages = [withSlot({ kind: "group", body: tallFraction }, 300, 150)];
+    const { pdf, texts } = await renderer.render(pages);
+    const placed = placeTexts(pages, texts);
+    expect(checkFit(placed)).toEqual([expect.stringMatching(/is 144\.41 points high and its place is 138\.$/)]);
+    expect(checkPdf(pages, placed, pdf)).toEqual([expect.stringMatching(/^Page 381: the PDF draws the notation "\(1⁄.*" with ".+" painted [\d.]+ points above its box at /)]);
   });
 
   it.each<[string, () => PageModel, RegExp]>([
@@ -623,9 +636,12 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
   });
 
   it("refuses a tall bar or bracket with a piece missing or a piece of another sign, and an exponent dropped part of the way down a tall base", async () => {
-    // Towers of 3 to 8 fractions: the first where the bar has 4 pieces or more and the bracket 3 or more.
-    const depths = [3, 4, 5, 6, 7, 8];
-    const notations = depths.flatMap((k): Notation[] => [{ kind: "abs", body: tall(k) }, { kind: "group", body: tall(k) }, { kind: "power", base: { kind: "group", body: tall(k) }, exponent: num("2") }]);
+    // Towers of 3 fractions and more, as deep as the reader takes them (NOTATION_LIMITS): the first where the bar has 4
+    // pieces or more and the bracket 3 or more.
+    const threes = (k: number): Notation[] => [{ kind: "abs", body: tall(k) }, { kind: "group", body: tall(k) }, { kind: "power", base: { kind: "group", body: tall(k) }, exponent: num("2") }];
+    const depths = [3, 4, 5, 6, 7, 8].filter((k) => threes(k).every((n) => readNotation(n).ok));
+    expect(depths.length).toBeGreaterThan(1);
+    const notations = depths.flatMap(threes);
     const pages = pagesOf(notations);
     const { pdf, texts } = await renderer.render(pages);
     const placed = placeTexts(pages, texts);
@@ -663,6 +679,28 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     expect(target).toBeGreaterThan(two.y);
     expect(target).toBeLessThan(Math.max(...base.map((m) => m.y)) - 0.03 * size - 1);
     expect(changed(power, (ink) => (ink === two ? moved(two, target - two.y) : ink))).toEqual(problem(power, `with the exponent of the power "${notationText(notations[power])}" dropped below the top of its base`));
+  });
+
+  it("takes an exponent that Typst raises by its shift only, over a text-like base whose top is higher than the drop of a tall base", async () => {
+    // A digit, and a bracket of a script (another glyph of the font, which is text-like), with Typst's own exponents.
+    const group = { kind: "power", base: { kind: "group", body: num("45.3") }, exponent: { kind: "sign", sign: "≥" } } as const;
+    const notations: Notation[] = [{ kind: "row", items: [{ kind: "power", base: x, exponent: num("2") }, { kind: "sign", sign: "+" }, { kind: "power", base: num("3"), exponent: { kind: "row", items: [{ kind: "var", name: "n" }, { kind: "sign", sign: "+" }, num("1")] } }] }, { kind: "root", index: group, radicand: num("8") }];
+    const pages = pagesOf(notations, "time-log");
+    const { pdf, texts } = await renderer.render(pages);
+    const placed = placeTexts(pages, texts);
+    const read = readPdf(pdf);
+    if (typeof read === "string") throw new Error(read);
+    expect(checkPdfPages(pages, placed, read)).toEqual([]);
+    /** How far the baseline of the exponent is below the top of the ink of its base, as a part of the size of the base. */
+    const drop = (base: TextInk[], exponent: TextInk) => (exponent.y - Math.min(...base.flatMap((m) => (m.paint ?? []).flatMap((p) => (p ? [p.top] : []))))) / base[0].size;
+    const [, , , three, n] = mathTexts(read[0]);
+    expect([three.text, drop([three], n)]).toEqual(["3", expect.closeTo(0.284, 2)]);
+    // In the index the bracket of a script is not one of the sizes of the bracket, and the exponent drops 0.585 of its size.
+    const index = mathTexts(read[1]).filter((t) => t.size < 6);
+    const open = index.find((t) => t.text === "(");
+    expect(open?.prints?.length).toBe(1);
+    expect(TALL_SIGNS["("].variants).not.toContain(open?.prints?.[0]);
+    expect(drop(index.slice(0, -1), index[index.length - 1])).toBeCloseTo(0.585, 2);
   });
 
   it("refuses a part of a stacked fraction whose ink reaches over the bar though its baseline stays above it", async () => {

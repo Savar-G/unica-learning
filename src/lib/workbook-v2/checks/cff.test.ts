@@ -56,6 +56,16 @@ describe("the tall signs that the check knows", () => {
     expect(MATH.constants.superscriptBaselineDropMax / outlines.unitsPerEm).toBe(SUPERSCRIPT_DROP_MAX);
   });
 
+  // Typst takes a glyph of the ExtendedShapeCoverage, or a sign of pieces, as not text-like (notation-marks.ts).
+  it("are extended shapes of the MATH table in each of their sizes, and in none of their parts but the bar", () => {
+    for (const sign of ["|", "(", ")", "√"] as const) {
+      const v = MATH.vertical(sign);
+      expect(v?.variants.map((g) => MATH.extendedShape(g.glyph)), sign).toEqual(v?.variants.map(() => true));
+      expect(v?.parts.map((p) => MATH.extendedShape(p.glyph)), sign).toEqual(v?.parts.map(() => sign === "|"));
+    }
+    expect(MATH.extendedShape(glyphOf("7"))).toBe(false);
+  });
+
   it("takes a sign of one of its sizes, or of its parts with every extender repeated alike, and nothing else", () => {
     const [bottom, middle, top] = TALL_SIGNS["("].parts.map((p) => p.print);
     const [rightBottom, , rightTop] = TALL_SIGNS[")"].parts.map((p) => p.print);

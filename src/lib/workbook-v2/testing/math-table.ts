@@ -64,6 +64,8 @@ export interface MathFont {
   glyphOfChar(char: string): number | null;
   /** The sizes of a character that Typst may draw, from the smallest, and the pieces that it builds a taller one from, from the bottom up. */
   vertical(char: string): Construction | null;
+  /** Whether a glyph is in the ExtendedShapeCoverage of the MathGlyphInfo table: Typst does not take it as text-like. */
+  extendedShape(glyph: number): boolean;
   /** SuperscriptBaselineDropMax and AxisHeight of the MathConstants table, in units of the font. */
   constants: { superscriptBaselineDropMax: number; axisHeight: number; minConnectorOverlap: number };
 }
@@ -75,10 +77,13 @@ export function readMathFont(file = PINNED_MATH_FONT): MathFont {
   const constantsAt = u16(math, 4);
   const variantsAt = u16(math, 8);
   const coverageAt = variantsAt + u16(math, variantsAt + 2);
+  const glyphInfoAt = u16(math, 6);
+  const extendedAt = glyphInfoAt + u16(math, glyphInfoAt + 4);
   const glyphOf = (char: string) => glyphOfChar(cmap, char.codePointAt(0) ?? -1);
   return {
     outlines: readCff(cff),
     glyphOfChar: glyphOf,
+    extendedShape: (glyph) => coverageIndex(math, extendedAt, glyph) >= 0,
     constants: { superscriptBaselineDropMax: i16(math, constantsAt + 48), axisHeight: i16(math, constantsAt + 12), minConnectorOverlap: u16(math, variantsAt) },
     vertical(char) {
       const glyph = glyphOf(char);

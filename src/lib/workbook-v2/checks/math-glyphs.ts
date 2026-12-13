@@ -7,7 +7,8 @@ export interface AssemblyPart { print: string; extender: boolean }
 
 /**
  * A sign that Typst can make taller: the prints of the sizes that it draws as one glyph (the sign itself first), and the
- * parts that it builds a taller sign from, from the bottom up.
+ * parts that it builds a taller sign from, from the bottom up. Each size is an extended shape of the MATH table, which
+ * Typst does not take as text-like; the glyph that a script draws for the sign (ssty) is none of them.
  */
 export interface TallSign { variants: readonly string[]; parts: readonly AssemblyPart[] }
 
@@ -34,9 +35,10 @@ export const TALL_SIGNS: Readonly<Record<"|" | "(" | ")" | "√", TallSign>> = {
 };
 
 /**
- * SuperscriptBaselineDropMax of the pinned font, as a part of the size of the base: Typst raises an exponent at least so far
- * that its baseline is no more than this below the top of its base. Since the top of a base is never below the top of its
- * ink, the baseline of an exponent is never more than this below the top of the ink of its base.
+ * SuperscriptBaselineDropMax of the pinned font, as a part of the size of the base: Typst raises an exponent over a base
+ * that is not text-like at least so far that its baseline is no more than this below the top of its base (scripts.rs of
+ * Typst 0.15.1). Since the top of a base is never below the top of its ink, the baseline of such an exponent is never more
+ * than this below the top of the ink of its base. Over a text-like base Typst does not use it.
  */
 export const SUPERSCRIPT_DROP_MAX = 0.23;
 
