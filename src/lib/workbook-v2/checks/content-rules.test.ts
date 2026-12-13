@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { planBook } from "../build/build-book";
-import { MIXED_REWRITE_TEMPLATE, PAPER, type BookItem, type Face, type PageModel } from "../contract";
+import { MIXED_REWRITE_TEMPLATE, PAPER, wordToken, type BookItem, type Face, type PageModel } from "../contract";
 import { authoredExampleKeys } from "../build/content-examples";
 import { lcmPair } from "../shapes/lcm-pair";
 import { TEMPLATES } from "../layout/templates";
@@ -135,6 +135,19 @@ describe("workbook content rules", () => {
     expect(problem("4/6", "frac.reduce")).toBeNull();
   });
 
+  it("refuses a worked story repeated with different wording", () => {
+    const questions = (words: string, quantities: string[]): BookItem => ({
+      ...item("", 1, "story"),
+      face: { kind: "story", tokens: [wordToken(words)], unit: "L", blank: "answer" },
+      question: { unit: "L", slots: [], solver: { fractionSum: quantities } },
+    });
+    const practice = questions("Bucket", ["1/6", "3/6"]);
+    const seen = new Set(printedExerciseKeys(practice.face, practice.shape, practice.question));
+    expect(contentProblems(sheet("5-3", 59), [questions("Paint", ["3/6", "1/6"])], seen))
+      .toEqual([expect.stringContaining("repeats an exercise")]);
+    expect(contentProblems(sheet("5-3", 59), [questions("Paint", ["1/8", "3/8"])], seen)).toEqual([]);
+  });
+
   it("keeps authored Solutions available exclusively to the worked example", () => {
     const source = sheet("5-5", 81);
     source.front.authoredExample = { equation: "LCM(6, 8) = 24", explanation: "Count multiples." };
@@ -154,7 +167,7 @@ describe("workbook content rules", () => {
   it("requires Solutions on the opener, first mixed forms, and first story only", () => {
     const source = sheet("5-2", 21);
     const exercise = (side: "front" | "back", face: Face): BookItem => ({ ...item("", 1), side, face });
-    const story: Face = { kind: "story", tokens: [{ kind: "word", text: "Three groups." }], blank: "answer" };
+    const story: Face = { kind: "story", tokens: [wordToken("Groups.")], blank: "answer" };
     const entry = (id: string, front: Face, back: Face): PlannedSheet => ({
       sheet: { ...source, id }, attempt: 1, levelName: "5", qr: { front: "front", back: "back" },
       items: [exercise("front", front), exercise("back", back)],
@@ -175,7 +188,7 @@ describe("workbook content rules", () => {
       instruction: "Add.", template: "", qr: "", size: PAPER, captures: [],
       regions: [{ id: "example", role: "example", item: null, part: null, rect: { x: 0, y: 0, w: 100, h: 50 }, ink: [
         { kind: "text", role: PRINTED_ROLES.exampleCaption, text: "Solution", align: "left", rect: { x: 0, y: 0, w: 100, h: 10 } },
-        ...(required.story ? [{ kind: "flow" as const, role: PRINTED_ROLES.exampleStep, tokens: [{ kind: "word" as const, text: "Three groups." }], rect: { x: 0, y: 10, w: 100, h: 10 } }] : []),
+        ...(required.story ? [{ kind: "flow" as const, role: PRINTED_ROLES.exampleStep, tokens: [wordToken("Groups.")], rect: { x: 0, y: 10, w: 100, h: 10 } }] : []),
       ] }],
     }));
     expect(solutionCoverageProblems(requirements, pages)).toEqual([]);

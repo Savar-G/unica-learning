@@ -3,6 +3,7 @@ import { faceTokenText, MIXED_REWRITE_TEMPLATE, tokenText, type BookItem, type F
 import { canonicalJson } from "../hash";
 import { gcd, lcm } from "../shapes/fraction";
 import { isSame, valueOf } from "../shapes/fraction-read";
+import { storyExerciseKey } from "./story-exercise-key";
 import { levelFiveDenominatorCap, levelFiveDenominatorFloor } from "./level-five-denominators";
 
 export const WORKBOOK_CONTENT_RULES = "source-content-v1" as const;
@@ -63,7 +64,9 @@ function rewriteParts(face: Face) {
 export function printedExerciseKeys(face: Face, shape: string, question: unknown): string[] {
   const rewrites = rewriteParts(face);
   if (rewrites.length) return rewrites.map(({ numerator, denominator, target }) => `${numerator}/${denominator}=□/${target}`);
-  return [printedExerciseKey(face, shape, question)];
+  const printed = printedExerciseKey(face, shape, question);
+  const story = face.kind === "story" ? storyExerciseKey(question) : undefined;
+  return story ? [printed, story] : [printed];
 }
 
 const pairKey = (numbers: number[]) => numbers.sort((a, b) => a - b).join(",");
@@ -97,6 +100,7 @@ export function linkedRewriteProblems(sheet: SnapshotSheet, items: readonly Book
 export function printedExerciseKey(face: Face, shape: string, question: unknown): string {
   if (face.kind === "bracket") return `${face.inside}÷${face.outside}`;
   if (face.kind === "story") return face.tokens.map(tokenText).join(" ").replace(/\s+/g, " ").trim();
+  if (face.kind === "figure") return canonicalJson(face);
   const text = equation(face);
   const expression = text?.split("=")[0].trim();
   const pair = expression && pairOf(expression);

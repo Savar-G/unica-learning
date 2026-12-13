@@ -12,6 +12,7 @@ import { answerLine, PRINT_RULES, supplementalPreviewId, type Answer, type Face,
 import { canonicalJson, seedFrom } from "../hash";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { onBaseline, questionText } from "./templates";
+import { REQUIRED_DENSE_SOLUTION_HEIGHT } from "./required-solution-panel";
 import { roleTextWidth } from "./text-width";
 
 export interface Worked { face: Face; answer: Answer; steps: Step[] }
@@ -281,6 +282,14 @@ export function authoredEquationFits(equation: string, box: Rect): boolean {
 
 function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   const left = box.x + compactCaption.x;
+  if (box.h === REQUIRED_DENSE_SOLUTION_HEIGHT) {
+    const role = ROLE.exampleStep;
+    const gap = Math.max(72, roleTextWidth(example.explanation, role) + 8);
+    return [
+      ...authoredEquationInk(example.equation, left + gap, box.y + 27),
+      text(onBaseline(left, box.y + 37, gap - 4, 13, size(role)), example.explanation, role, "left"),
+    ];
+  }
   const standard = box.h >= E.h;
   const tall = box.h > 60;
   const baseline = box.y + (standard ? 48 : tall ? 35 : 33);
@@ -299,9 +308,11 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
 
 export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
   const captionPlace = box.h < E.h ? compactCaption : E.caption;
+  const captionWidth = box.h === REQUIRED_DENSE_SOLUTION_HEIGHT
+    ? roleTextWidth(caption, ROLE.exampleCaption) + 1 : box.w - 2 * captionPlace.x;
   const ink: Ink[] = [
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },
-    text(onBaseline(box.x + captionPlace.x, box.y + captionPlace.baseline, box.w - 2 * captionPlace.x, box.h < E.h ? 12 : 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
+    text(onBaseline(box.x + captionPlace.x, box.y + captionPlace.baseline, captionWidth, box.h < E.h ? 12 : 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
   ];
   if (authored) return [...ink, ...authoredInk(box, authored)];
   if (!worked) return ink;
