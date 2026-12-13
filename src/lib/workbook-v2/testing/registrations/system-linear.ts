@@ -13,6 +13,7 @@ for (const x of [-3, -2, -1, 0, 1, 2, 3]) {
 }
 export const threeEquations = ["x+y+z=6", "x-y+z=4", "x+y-z=2"];
 export const fourEquations = ["x+y+z+w=10", "y+z+w=9", "z+w=7", "2w=8"];
+const pivotEquations = ["y=1", "2x+y=2"];
 samples.push(
   { equations: threeEquations, values: ["3", "1", "2"], elimination: ["Eliminate x: -2y=-2", "Eliminate x: -2z=-4"] },
   { equations: fourEquations, values: ["1", "2", "3", "4"], elimination: [] },
@@ -24,6 +25,8 @@ function rows(equations: readonly string[]) {
   return [...equations, blank(0) + blank(1), ...(equations.length > 2 ? [blank(2) + (equations.length === 4 ? blank(3) : "")] : [])];
 }
 const all = samples.map(sample => sample.equations);
+// This example checks a zero leading coefficient that requires switching pivot rows.
+samples.push({ equations: pivotEquations, values: ["1/2", "1"], elimination: [] });
 const twoUnknowns = all.filter(equations => equations.length === 2);
 const entries = new Map(samples.map(sample => [JSON.stringify(rows(sample.equations)), sample]));
 // A few edits made by the harness give another valid system. Use exact row reduction
@@ -102,9 +105,9 @@ export const linearSystemFacts: ShapeRegistration = {
   smallSpaces: [{ name: "two triangular systems", limits: { systems: two }, questions: two.map(rows) }],
   witnesses: [{ limit: "systems", limits: { systems: two }, inside: rows(two[0]), outside: rows(threeEquations) }],
   harder: [{ name: "more equations", easier: rows(two[0]), harder: rows(fourEquations) }],
-  examples: [threeEquations, fourEquations].map(equations => {
+  examples: [threeEquations, fourEquations, pivotEquations].map(equations => {
     const printed = rows(equations), sample = read(printed)!;
-    return { name: `${equations.length} variables`, rows: printed, answer: sample.answer, steps: sample.steps };
+    return { name: equations === pivotEquations ? "swap pivot rows" : `${equations.length} variables`, rows: printed, answer: sample.answer, steps: sample.steps };
   }),
   refusedLimits: [{ name: "singular system", raw: { systems: [["x+y=2", "2x+2y=4"]] }, problem: "systems must contain distinct groups of two to four linear equations with exactly one solution" }],
   refusedRows: [
