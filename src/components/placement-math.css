@@ -9,6 +9,8 @@
 }
 .placement-fraction > span { padding: .08em .16em; }
 .placement-fraction > span + span { border-block-start: .06em solid currentColor; }
+.placement-signed-fraction { display: inline-block; white-space: nowrap; }
+.placement-signed-fraction > .placement-fraction { margin-inline-start: .15em; }
 .placement-radical { display: inline-flex; align-items: baseline; white-space: nowrap; }
 .placement-radical-sign { font-family: math, serif; }
 .placement-radicand { border-block-start: .06em solid currentColor; padding-inline: .06em; }

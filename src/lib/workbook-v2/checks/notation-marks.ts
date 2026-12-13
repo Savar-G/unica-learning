@@ -51,7 +51,9 @@ type Place =
   | { kind: "limit" | "integral"; part: "all" };
 type Part = Place & { node: number; text: string };
 /** A mark, the nodes that it is a part of, and the math style that Typst sets it in. */
-interface Mark { mark: string; in: readonly Part[]; style: MathStyle }
+interface Mark { mark: string; in: readonly Part[]; style: MathStyle; afterSign?: Mark }
+
+const FRACTION_SIGNS: ReadonlySet<string> = new Set(["+", "−", "±"]);
 
 /**
  * The math styles of TeX and Typst, from the largest: display, text, script and script of script. Notation alone on its
@@ -91,7 +93,18 @@ function marksOf(n: Notation, around: readonly Part[], style: MathStyle, count =
     case "num": return all(n.text);
     case "var": return all(n.name);
     case "sign": return all(DRAWN_SIGN[n.sign] ?? n.sign);
-    case "row": return all(...n.items);
+    case "row": {
+      const marks: Mark[] = [];
+      for (const [index, item] of n.items.entries()) {
+        const next = all(item);
+        const previous = n.items[index - 1];
+        if (item.kind === "frac" && item.form === "stacked" && previous?.kind === "sign" && FRACTION_SIGNS.has(previous.sign)) {
+          next[next.length - 1].afterSign = marks[marks.length - 1];
+        }
+        marks.push(...next);
+      }
+      return marks;
+    }
     case "group": return all("(", n.body, ")");
     case "frac": return n.form === "inline" ? all(n.num, "/", n.den) : stacked(n.num, n.den);
     case "mixed": return [...all(n.whole), ...stacked(n.num, n.den)];
@@ -175,6 +188,10 @@ export function showMarks(marks: readonly string[]): string {
  * from that place.
  */
 const ROOM = 0.01;
+/** Minimum painted gap from a sign to the start of the next stacked bar, relative to the sign size. */
+const SIGN_FRACTION_GAP = 0.15;
+// The pinned STIX Two Math +, − and ± advance 720 units and end at 658 units of their 1000-unit em.
+const FRACTION_SIGN_RIGHT_BEARING = 0.062;
 /**
  * How far the line of each mark of an exponent stands above the lowest line of its base at the least, as a part of the
  * size of the base. Over the same drawings, Typst put the lowest mark of an exponent 0.12 of that size above the base at
@@ -241,6 +258,23 @@ type Parted = ({ name: string; part: Part["part"]; line?: number } & Placed)[];
 const leftOf = (marks: readonly Placed[]) => Math.min(...marks.flatMap((m) => m.xs));
 const rightOf = (marks: readonly Placed[]) => Math.max(...marks.flatMap((m) => m.xs));
 const sizeOf = (marks: readonly Placed[]) => Math.max(0, ...marks.map((m) => m.size));
+
+function signedFractionProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string | null {
+  const signs = new Map<Mark, Placed>();
+  for (const [index, mark] of asked.entries()) {
+    if (FRACTION_SIGNS.has(mark.mark)) signs.set(mark, placeOf(drawn[index].inks));
+    const preceding = mark.afterSign;
+    if (!preceding) continue;
+    const sign = signs.get(preceding);
+    if (!sign) continue;
+    const bar = placeOf(drawn[index].inks);
+    const gap = leftOf([bar]) - rightOf([sign]) + FRACTION_SIGN_RIGHT_BEARING * sign.size;
+    if (gap + ROOM < SIGN_FRACTION_GAP * sign.size) {
+      return `with "${preceding.mark}" too close to the bar of the fraction "${mark.in.at(-1)?.text}"`;
+    }
+  }
+  return null;
+}
 /**
  * The highest and the lowest line by which a mark stands against a bar: of a stroke, the edges of its paint; of a text,
  * its `inkLine`, so the axis of a sign.
@@ -379,7 +413,7 @@ function placeProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string |
 export function notationProblem(notation: Notation, inks: readonly PdfInk[], { size, style }: { size: number; style: MathStyle }): string | null {
   const [asked, drawn] = [marksOf(notation, [], style), drawnOf(inks)];
   if (drawn.map((m) => m.mark).join("\n") !== asked.map((m) => m.mark).join("\n")) return `as ${showMarks(drawn.map((m) => m.mark))} and it must draw ${showMarks(asked.map((m) => m.mark))}`;
-  return sizeProblem(asked, drawn, size) ?? placeProblem(asked, drawn);
+  return sizeProblem(asked, drawn, size) ?? signedFractionProblem(asked, drawn) ?? placeProblem(asked, drawn);
 }
 
 /**
