@@ -66,6 +66,8 @@ const PRACTICE_FLOORS: Record<string, readonly [number, number, number]> = {
 export function levelFiveDenominatorFloor(topic: string, firstPage: number, shape: string): number | undefined {
   const sheet = Math.floor((firstPage - 1) / 2) % 10;
   if (topic === "5-5" && shape !== "lcm.pair") return shape === "frac.rewrite" ? 12 : 18;
+  // With simplest operands of denominator at most 20, an LCD of 24 offers no reducible unlike sums.
+  if (topic === "5-6" && (sheet === 3 || sheet === 4) && shape === "frac.add") return 18;
   if (shape === "frac.to-improper" || shape === "frac.rewrite" || !PRACTICE_FLOORS[topic]) return undefined;
   return PRACTICE_FLOORS[topic][sheet < 3 ? 0 : sheet < 7 ? 1 : 2];
 }
