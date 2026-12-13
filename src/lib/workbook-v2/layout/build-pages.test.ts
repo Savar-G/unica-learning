@@ -966,7 +966,7 @@ describe("the place of the time log", () => {
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
     // Opt-in templates have their own frames, including the full-width worksheet.
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 7 + 3 + 4 + 1 + 1 + 3 + 3 + 2 + 4 + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 2 + 1 + 1); // Linear working, story pairs, decimal stacks example three-fraction rewrites and mixed work, polynomial stories, and story pair variants.
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 7 + 3 + 4 + 1 + 1 + 3 + 3 + 2 + 4 + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 5 + 1 + 2 + 1 + 1); // Linear working, story pairs, decimal stacks example three-fraction rewrites and mixed work, factoring guides and worked algebra, polynomial stories, and story pair variants.
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;

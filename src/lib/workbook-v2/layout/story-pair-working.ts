@@ -1,4 +1,4 @@
-import { CONTENT_WIDTH, contentLeft, PRINT_RULES, WORKED_STORY_PAIRS, STORY_PAIR_REVIEW, FRACTION_STORY_PAIRS, STORY_PAIR_EXAMPLE, STORY_TRIPLE_TEMPLATE, wordToken, type FieldsFace, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, isFactoringGuide, FACTORING_GUIDE_EXAMPLE, contentLeft, PRINT_RULES, WORKED_STORY_PAIRS, STORY_PAIR_REVIEW, FRACTION_STORY_PAIRS, STORY_PAIR_EXAMPLE, STORY_TRIPLE_TEMPLATE, wordToken, type FieldsFace, type Rect, type Side } from "../contract";
 import { rect } from "../page-geometry";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { areaAt } from "./answer-area";
@@ -15,29 +15,35 @@ const compactRows = (id: string) => id === STORY_PAIR_REVIEW || id === FRACTION_
 const REVIEW_FLOW_HEIGHT = 57;
 const ANSWER_CHARACTERS = 4;
 const CAPTION_HEIGHT = PRINT_RULES.textHeight;
+const guideAnswerCharacters = 16;
 const columnsOf = (id: string) => id === STORY_TRIPLE_TEMPLATE ? 3 : 2;
-const answerCharacters = (id: string) => id === FRACTION_STORY_PAIRS ? 5 : ANSWER_CHARACTERS;
+const answerCharacters = (id: string) => isFactoringGuide(id) ? guideAnswerCharacters : id === FRACTION_STORY_PAIRS ? 5 : ANSWER_CHARACTERS;
 const FOOT = PRINT_RULES.answer.minHeight + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom;
 const INSET = PRINT_RULES.label.w + 4;
 
 export const storyPairTokens = (prompt: string) => prompt.split(" ").map(wordToken);
 
 export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): FieldsPlace {
-  const flowHeight = compactRows(template) ? REVIEW_FLOW_HEIGHT : FLOW_HEIGHT;
+  const guide = isFactoringGuide(template);
+  const flowHeight = guide ? 38 : compactRows(template) ? REVIEW_FLOW_HEIGHT : FLOW_HEIGHT;
+  const captionHeight = guide ? TYPE_ROLES[PRINTED_ROLES.fieldsLabel].lineHeight : CAPTION_HEIGHT;
   const boxWidth = answerCharacters(template) * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra;
   const { x, y, w, h } = slot;
   const left = x + INSET;
   const width = w - INSET;
   const prompt = rect(left, y, width, flowHeight);
   const answerTop = y + h - FOOT + PRINT_RULES.reach.top - 4;
-  const captionTop = answerTop - PRINT_RULES.reach.top - CAPTION_HEIGHT - 4;
+  const captionTop = answerTop - PRINT_RULES.reach.top - captionHeight - 4;
   const columns = columnsOf(template);
   const columnWidth = width / columns;
   const fields = Array.from({ length: columns }, (_, column) => {
-    const col = left + column * columnWidth;
+    const guideGap = PRINT_RULES.reach.left + PRINT_RULES.reach.right + 8;
+    const offset = column * (guide ? boxWidth + guideGap : columnWidth);
+    const col = left + offset;
+    const answerWidth = guide && column === 1 ? PRINT_RULES.answer.minWidth : boxWidth;
     return {
-      label: rect(col + PRINT_RULES.reach.left, captionTop, columnWidth - 16, CAPTION_HEIGHT),
-      area: areaAt(rect(col + PRINT_RULES.reach.left, answerTop, boxWidth, PRINT_RULES.answer.minHeight)),
+      label: rect(col + PRINT_RULES.reach.left, captionTop, Math.min(columnWidth, width - offset) - 16, captionHeight),
+      area: areaAt(rect(col + PRINT_RULES.reach.left, answerTop, answerWidth, PRINT_RULES.answer.minHeight)),
     };
   });
   const workTop = y + flowHeight + 4;
@@ -48,7 +54,7 @@ export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): Field
 }
 
 export function storyPairPlaces(side: Side, count: number, id = WORKED_STORY_PAIRS): FieldsPlace[] {
-  const example = id === STORY_PAIR_EXAMPLE ? exampleBox(side) : undefined;
+  const example = id === STORY_PAIR_EXAMPLE || id === FACTORING_GUIDE_EXAMPLE ? exampleBox(side) : undefined;
   const top = example ? example.y + example.h + PRINT_RULES.frame.gap : TOP;
   const pitch = (ROWS_BOTTOM - top) / count;
   return Array.from({ length: count }, (_, i) => storyPairPlace(rect(contentLeft(side), top + i * pitch, CONTENT_WIDTH, pitch), id));
@@ -56,18 +62,20 @@ export function storyPairPlaces(side: Side, count: number, id = WORKED_STORY_PAI
 
 export function storyPairTemplate(id = WORKED_STORY_PAIRS): PageTemplate<FieldsPlace> {
   const side = (s: Side) => {
-    const example = id === STORY_PAIR_EXAMPLE ? exampleBox(s) : undefined;
-    return { frame: frame(s), places: storyPairPlaces(s, compactRows(id) ? 3 : ROWS, id), ...(example && { example }) };
+    const example = id === STORY_PAIR_EXAMPLE || id === FACTORING_GUIDE_EXAMPLE ? exampleBox(s) : undefined;
+    const count = id === FACTORING_GUIDE_EXAMPLE ? 3 : isFactoringGuide(id) ? 4 : compactRows(id) ? 3 : ROWS;
+    return { frame: frame(s), places: storyPairPlaces(s, count, id), ...(example && { example }) };
   };
   return {
     id, faces: ["fields"],
-    holds: { rows: columnsOf(id), "characters in the prompt": 240, "characters in a label": 24, "characters in an answer": answerCharacters(id) },
+    holds: { rows: columnsOf(id), "characters in the prompt": isFactoringGuide(id) ? 100 : 240, "characters in a label": 24, "characters in an answer": answerCharacters(id) },
     sides: { front: side("front"), back: side("back") },
   };
 }
 
 export function storyPairRowsFit(place: FieldsPlace, face: FieldsFace, template = WORKED_STORY_PAIRS): boolean {
+  const required = isFactoringGuide(template) ? 1 : place.fields.length;
   const variableBoxes = template === FRACTION_STORY_PAIRS && face.rows.every((row, i) => row.blank === "xy"[i]);
-  return face.rows.length === place.fields.length && !face.prompt.includes("\n") && face.rows.every(({ label, blank }, i) =>
+  return face.rows.length >= required && face.rows.length <= place.fields.length && !face.prompt.includes("\n") && face.rows.every(({ label, blank }, i) =>
     (variableBoxes || blank === `blank-${i + 1}`) && roleTextWidth(label, PRINTED_ROLES.fieldsLabel) <= place.fields[i].label.w);
 }

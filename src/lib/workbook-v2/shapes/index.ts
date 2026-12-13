@@ -26,6 +26,7 @@ import { wordSentenceEquation } from "./word-sentence-equation";
 import { intersectionArea, intersectionDistance } from "./intersection-measurements";
 import { quadraticSolve } from "./quadratic-solve";
 import { commonBaseEquation } from "./common-base-equation";
+import { columnBinomial } from "./column-binomial";
 import { collectTerms } from "./collect-terms";
 import { exactLinearEquation } from "./exact-linear-equation";
 import { exactSubstitution } from "./exact-substitution";
@@ -128,11 +129,14 @@ import type { Shape } from "./shape";
 import { STORY_SHAPE_ID } from "./story";
 import { polynomialProduct } from "./polynomial-product";
 import { polynomialIdentity, specialProduct } from "./polynomial-identity";
+import { factoringCoefficients } from "./factoring-coefficients";
+import { factorBracketExtended } from "./factor-bracket-extended";
 import { commonBracket } from "./common-bracket";
 import { linearSystem } from "./linear-system";
 import { twoVariableSystem } from "./two-variable-system";
 import { factorSubstitution } from "./factor-substitution";
 import { factorCompletely } from "./factor-completely";
+import { factorPowerDifference } from "./factor-power-difference";
 import { factorMonic, factorQuadratic } from "./factor-quadratic";
 import { polynomialQuotient } from "./polynomial-quotient";
 import { polynomialDivision } from "./polynomial-division";
@@ -236,6 +240,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   linearRemainder,
   lcmThree,
   collectTerms,
+  columnBinomial,
   exactLinearEquation,
   exactSubstitution,
   signedFractionNumerator,
@@ -250,10 +255,13 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialProduct,
   polynomialIdentity,
   commonBracket,
+  factorBracketExtended,
+  factoringCoefficients,
   twoVariableSystem,
   linearSystem,
   factorSubstitution,
   factorCompletely,
+  factorPowerDifference,
   factorQuadratic,
   factorMonic,
   mulLineTenPairs,

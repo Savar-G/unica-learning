@@ -8,7 +8,7 @@ import { expressionTokens } from "../shapes/rational-expression";
 import type { AuthoredExample } from "../bank/authored-example";
 import { worksheetMathText, worksheetMathWidth, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 import type { SnapshotSheet } from "../bank/snapshot";
-import { answerLine, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type Ink, type Rect, type Side, type Step } from "../contract";
+import { answerLine, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type FieldsFace, type Ink, type Rect, type Side, type Step } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { onBaseline, questionText } from "./templates";
@@ -84,7 +84,7 @@ function leadOf(step: Step, number: number, named: boolean): string {
   return name ? `${number}. ${name}:` : `${number}.`;
 }
 /** The lines that a step prints: its text, broken where it has a line break. */
-const linesOfStep = (step: Step): string[] => step.text.split("\n").map((line) => line.trim()).filter(Boolean);
+const linesOfStep = (step: Step): string[] => step.text.split("\n").map((line) => line.replaceAll("−", "-").trim()).filter(Boolean);
 
 type Shown = { step: Step; number: number };
 
@@ -211,7 +211,44 @@ function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: A
 }
 
 /** The question line of a worked question as `lineInk` prints it. */
-const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1");
+const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1").replaceAll("−", "-");
+
+const FIELD_EXAMPLE = { first: 37, pitch: 13, bottom: 9 };
+
+function wrapExampleText(value: string, width: number): string[] {
+  const rows: string[] = [];
+  let line = "";
+  for (const word of value.replaceAll("−", "-").trim().split(/\s+/)) {
+    const joined = line ? `${line} ${word}` : word;
+    if (line && roleTextWidth(joined, ROLE.exampleStep) > width) {
+      rows.push(line);
+      line = word;
+    } else {
+      line = joined;
+    }
+  }
+  if (line) rows.push(line);
+  return rows;
+}
+
+/** A labelled worksheet may need several lines for its givens and its solution. */
+function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: readonly Step[]): Ink[] | null {
+  const left = box.x + E.step.left;
+  const width = box.w - 2 * E.step.left;
+  const capacity = Math.floor((box.h - FIELD_EXAMPLE.first - FIELD_EXAMPLE.bottom) / FIELD_EXAMPLE.pitch) + 1;
+  const prompt = wrapExampleText(face.prompt.replaceAll(";", ", "), width);
+  const result = wrapExampleText(answer.parts.map(({ value }, i) =>
+    `${face.rows[i].label.replace(/=$/, "")} = ${value}`).join(", "), width);
+  const working = steps.slice(0, -1).flatMap(step => linesOfStep(step).flatMap(line => wrapExampleText(line, width)));
+  const room = capacity - prompt.length - result.length;
+  if (room < 1 || working.length === 0) return null;
+  const lines = [...prompt, ...firstAndLast(working, room), ...result];
+  if (lines.some(line => roleTextWidth(line, ROLE.exampleStep) > width)) return null;
+  return lines.map((line, i) => text(
+    onBaseline(left, box.y + FIELD_EXAMPLE.first + i * FIELD_EXAMPLE.pitch, width, FIELD_EXAMPLE.pitch, size(ROLE.exampleStep)),
+    line, ROLE.exampleStep, "left",
+  ));
+}
 
 /**
  * Whether a worked question prints in its panel: a column question beside its stacks has no question line, and any other
@@ -219,6 +256,7 @@ const questionLine = (face: Face, answer: Answer) => questionText(face, answer).
  */
 function questionFits(box: Rect, { face, answer, steps }: Worked): boolean {
   if (face.kind === "column" && columnInk(box, face, answer, steps) !== null) return true;
+  if (face.kind === "fields") return fieldExampleInk(box, face, answer, steps) !== null;
   return roleTextWidth(questionLine(face, answer), ROLE.exampleMaths) <= box.w - 2 * E.step.left;
 }
 
@@ -299,6 +337,8 @@ export function exampleInk(box: Rect, worked: Worked | null, caption: string = E
   ];
   if (authored) return [...ink, ...authoredInk(box, authored)];
   if (!worked) return ink;
-  const working = worked.face.kind === "column" ? columnInk(box, worked.face, worked.answer, worked.steps) : null;
+  const { face, answer, steps } = worked;
+  const working = face.kind === "column" ? columnInk(box, face, answer, steps)
+    : face.kind === "fields" ? fieldExampleInk(box, face, answer, steps) : null;
   return [...ink, ...(working ?? lineInk(box, worked))];
 }

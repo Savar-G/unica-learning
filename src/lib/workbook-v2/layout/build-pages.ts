@@ -235,7 +235,7 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
     if (!line) throw new Error("the worked linear equation does not fit");
     return [
       make("slot", place.slot), make("label", line.label.rect, [line.label]), make("question", line.question, line.ink),
-      ...areaRegions(make, line.area, "x"), make("work", line.work),
+      ...areaRegions(make, line.area, line.name), make("work", line.work),
     ];
   }
   if (bookLinePlace(place)) {
