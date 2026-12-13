@@ -1,4 +1,4 @@
-import { MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { FULL_WIDTH_MATH, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
@@ -287,7 +287,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const mixed = isMixedBookDivision(page.template);
   const compactEquation = isBookMathLine(page.template) || (mixed && item.face.kind === "equation");
   const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
-  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision;
+  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || page.template === FULL_WIDTH_MATH;
   const bookGuided = isBookFractionTemplate(page.template);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
   const mayHaveWork = needsWork || item.face.kind === "bracket" || guided;
@@ -376,9 +376,10 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   }
   const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell, finalColumn) : null;
   if (label && slot) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y, mixed)) tell(`question ${item.number}: ${problem}`);
-  const height = slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
+  const fullWidth = page.template === FULL_WIDTH_MATH;
+  const height = fullWidth ? FULL_WIDTH_MATH_PROMPT_HEIGHT : slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
   // (A staggered fraction row is right-aligned; an equation too long for it takes the full row from the left.)
-  const align = templateFamily(page.template) !== "fractions" ? "center" : needsLongPrompt(item.face) ? "left" : "right";
+  const align = fullWidth ? "right" : templateFamily(page.template) !== "fractions" ? "center" : needsLongPrompt(item.face) ? "left" : "right";
   if (!geometry && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }

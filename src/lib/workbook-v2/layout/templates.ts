@@ -2,7 +2,7 @@
 // the left of a front page and on the right of a back page, and everything moves with it. The frame, the stacks, the
 // practice facts, the worked example, the notes and the word problems follow the approved Level 3 sheets (FigJam section
 // 09, 2026-12-01); the other layouts keep their own grids inside the same content edges.
-import { PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
+import { PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, FULL_WIDTH_MATH, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { bookMathLayouts } from "./book-math-layout";
@@ -13,7 +13,8 @@ import { fractionPlaces } from "./fraction-places";
 import { rewriteLayouts, rewriteTerms } from "./fraction-rewrite-place";
 import { guidedFractionSlots, guidedFractions, isBookFractionTemplate } from "./guided-fraction";
 import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
-import type { Needs } from "./template-needs";
+import { areaAt } from "./answer-area";
+import { EXPRESSION_GRID as LINE, EXPRESSION, expressionHolds, expressionPlace, expressions, fullWidthMath, fullWidthMathPlaces } from "./expression-places";
 import { frame, onBaseline } from "./page-frame";
 import { exampleBox, openVariant, withExample } from "./variants";
 import { WIDE_FACTS_ID, wideFactPlaces, wideFacts } from "./wide-facts";
@@ -30,18 +31,12 @@ const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h
 const LIVE = CONTENT_WIDTH;
 const liveLeft = contentLeft;
 /** Where the questions of a grid start, and the line that they end above: the QR code and the footer stand below it. */
-const ROWS_TOP = 90;
+const ROWS_TOP = LINE.top;
 const { cell: CELL, line: PRINTED_LINE, textHeight: TEXT_HEIGHT } = PRINT_RULES;
 /** The number of a question: "(16)" fits. */
 const LABEL_WIDTH = PRINT_RULES.label.w;
 const LABEL_SIZE = TYPE_ROLES[PRINTED_ROLES.number].size;
 const labelOn = (x: number, baseline: number, h = 18): Rect => onBaseline(x, baseline, LABEL_WIDTH, h, LABEL_SIZE);
-
-/** An answer area with exactly the clear space that the print rules want, or a narrower reach on its right. */
-function areaAt(answer: Rect, right: number = PRINT_RULES.reach.right, top: number = PRINT_RULES.reach.top): AnswerArea {
-  const { reach } = PRINT_RULES;
-  return { answer, reach: rect(answer.x - reach.left, answer.y - top, answer.w + reach.left + right, answer.h + top + reach.bottom) };
-}
 
 // The stacks of the approved sheets: two columns, the number of a question at the left, the stack beside it with its
 // sign at the left and its digits at the right, a rule under the lower number and the answer box under the rule. A row
@@ -106,7 +101,6 @@ const columns2x4Wide = stacks("columns-2x4-wide", 5);
 // The templates of tokens. A row is as high as the smallest answer area with its reach, so ten rows are the most that
 // stand between the instruction and the QR code. The questions run down a column, then down the next one.
 
-const LINE = { top: ROWS_TOP, pitch: 60, rows: 10 };
 const AREA = { w: PRINT_RULES.answer.minWidth, h: PRINT_RULES.answer.minHeight };
 /** An answer area of the smallest size with its reach. */
 const CLEAR_WIDTH = PRINT_RULES.reach.left + AREA.w + PRINT_RULES.reach.right;
@@ -279,6 +273,7 @@ function basePlaces(template: PageTemplate, side: Side, count: number): readonly
   const { places } = template.sides[side];
   if (count > 0 && isBookFractionTemplate(template.id)) return guidedFractionSlots(side, count, places[0].slot.y, true);
   if (count > 0 && count < places.length) {
+    if (template.id === FULL_WIDTH_MATH) return fullWidthMathPlaces(side, count);
     if (template.id === guidedFractions.id) return guidedFractionSlots(side, count);
     if (template.id === WIDE_FACTS_ID) return wideFactPlaces(side, count, endBlankPlace);
     if (template.fractionLayout) return fractionSidePlaces(side, count, Math.min(...places.map(({ slot }) => slot.y)), Math.max(...places.map(({ slot }) => slot.y + slot.h)));
@@ -356,35 +351,6 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
     return { slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), question: rect(x + LABEL, y, width, LINE.pitch), forms: [form], from: "last", rule: null };
   };
   return { id, faces: ["equation"], holds: { "places in its line": 7, "characters in a number": 3 }, sides: bothSides(LINE.rows, place) };
-}
-
-/**
- * A stand-in until the notation drawer (part 2 of UNI-274): a fraction or decimal expression as one text, "=" and an answer
- * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column. The "=" of the horizontal-fact
- * role is 9.9 points wide (Geist Mono, 16.5 points): its place of 12 points leaves the expression the room of engine s28.
- */
-const EXPRESSION = { sign: 12, characters: 9, line: 40 };
-function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell["align"]): TokenPlace {
-  const { answer, reach } = PRINT_RULES;
-  const { x, y, w, h } = slot;
-  const areaWidth = answerCharacters * answer.perCharacter + answer.extra;
-  const textWidth = w - LABEL - EXPRESSION.sign - (reach.left + areaWidth + reach.right);
-  const [left, textTop] = [x + LABEL, y + (h - TEXT_HEIGHT) / 2];
-  const form: TokenCell[] = [
-    { text: rect(left, textTop, textWidth, TEXT_HEIGHT), area: null, align },
-    { text: rect(left + textWidth, textTop, EXPRESSION.sign, TEXT_HEIGHT), area: null },
-    { text: null, area: areaAt(rect(left + textWidth + EXPRESSION.sign + reach.left, y + (h - AREA.h) / 2, areaWidth, AREA.h)) },
-  ];
-  return { slot, label: rect(x, textTop, PRINT_RULES.label.w, TEXT_HEIGHT), question: rect(left, textTop, textWidth + EXPRESSION.sign, TEXT_HEIGHT), forms: [form], from: "last", rule: null };
-}
-
-function expressionHolds(answerCharacters: number): Needs {
-  return { "places in its line": 3, "characters in a number": EXPRESSION.line, "characters in a place name": answerCharacters, "characters in an answer": answerCharacters };
-}
-
-function expressions(id: string, answerCharacters = EXPRESSION.characters, rows = LINE.rows): PageTemplate<TokenPlace> {
-  const pitch = LINE.pitch * LINE.rows / rows;
-  return { id, faces: ["equation"], holds: expressionHolds(answerCharacters), sides: bothSides(rows, (s, i) => expressionPlace(rect(liveLeft(s), LINE.top + i * pitch, LIVE, pitch), answerCharacters)) };
 }
 
 function fractionSidePlaces(side: Side, count: number, top = LINE.top, bottom = LINE.top + LINE.pitch * LINE.rows): TokenPlace[] {
@@ -579,7 +545,7 @@ const BOOK_FRACTION_ROWS = [
   bookFractionRows("example-book-guided-fractions", 163, 7, true),
   bookFractionRows("example-book-fractions-1x8", 158, 8, true),
 ];
-const WITH_EXAMPLES = [...BASE, ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
+const WITH_EXAMPLES = [...BASE, fullWidthMath(), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
