@@ -1,5 +1,6 @@
 import { fractionInverseEquationFacts } from "./registrations/eq-fraction-inverse";
 import { fracRewriteThreeRegistration } from "./registrations/frac-rewrite-three";
+import { decimalStackRegistration } from "./registrations/decimal-stack";
 import { polynomialFormsFacts } from "./registrations/poly-expand-forms";
 import { specialProductFacts } from "./registrations/poly-special-product";
 import { completeSquareSurdsFacts } from "./registrations/quadratic-complete-square-surds";
@@ -310,4 +311,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialFormsFacts,
   fractionInverseEquationFacts,
   fracRewriteThreeRegistration,
+  decimalStackRegistration,
 ];
