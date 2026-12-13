@@ -115,7 +115,6 @@ export const PROMISE: [IconName, string, string][] = [
   ["shield", "Cancel anytime", "No contract. You pay month to month, and you can cancel from your account before the next charge."],
   ["calendar", "Fits your family's schedule", "Kids are busy. Take a week or a month off, and pick up where your child left off."],
   ["test", "Free assessment, nothing to pay today", "Your child takes the free online math assessment before you choose a plan. Adding a card charges nothing."],
-  ["undo", "Cancel anytime", "No contract. Stop whenever you want."],
 ];
 
 // The home page shows the first two; pricing already says "free assessment" and "cancel anytime".
