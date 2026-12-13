@@ -10,19 +10,22 @@ export function divisionExampleInk(box: Rect, example: NonNullable<AuthoredExamp
   const left = box.x + 10;
   const inside = left + 55;
   const insideWidth = Math.max(roleTextWidth(example.dividend, math), roleTextWidth(example.result, math)) + 4;
-  const stepsLeft = inside + insideWidth + 23;
-  const text = (value: string, role: typeof math | typeof words, x: number, baseline: number, w: number): Ink => ({
-    kind: "text", text: value, role, rect: onBaseline(x, box.y + baseline, w, 12, TYPE_ROLES[role].size), align: "left",
+  const stepsLeft = inside + insideWidth + 10;
+  const stepsWidth = box.x + box.w - stepsLeft - 10;
+  const text = (value: string, role: typeof math | typeof words, x: number, baseline: number, w: number, h: number): Ink => ({
+    kind: "text", text: value, role, rect: onBaseline(x, box.y + baseline, w, h, TYPE_ROLES[role].size), align: "left",
   });
+  // Keep the divisor, bracket and dividend on the same baseline. The bracket’s descender
+  // needs more height than the digits, and its pitch must hold the entire glyph in both draws.
   return [
-    text(example.result, math, inside, 26, insideWidth),
-    text(example.divisor, math, inside - 30, 45, 17),
-    text(BRACKET_SIGN, math, inside - 12, 45, 9),
-    text(example.dividend, math, inside, 45, insideWidth),
-    { kind: "fill", color: "black", rect: { x: inside - 2, y: box.y + 30, w: insideWidth + 2, h: PRINT_RULES.line.height } },
+    text(example.result, math, inside, 25, insideWidth, 15),
+    text(example.divisor, math, inside - 31, 42, 17, 15),
+    text(BRACKET_SIGN, math, inside - 14, 42, 12, 20),
+    text(example.dividend, math, inside, 42, insideWidth, 15),
+    { kind: "fill", color: "black", rect: { x: inside - 2, y: box.y + 27, w: insideWidth + 2, h: PRINT_RULES.line.height } },
     ...example.lines.map((line, index): Ink => ({
       kind: "flow", role: words,
-      rect: { x: stepsLeft, y: box.y + 8 + index * 12, w: box.x + box.w - stepsLeft - 10, h: 12 },
+      rect: { x: stepsLeft, y: box.y + 3 + index * 14, w: stepsWidth, h: 13.5 },
       tokens: line.split(" ").map(word => word === "−"
         ? { kind: "math", pieces: [word], notation: { kind: "sign", sign: "−" } } : wordToken(word)),
     })),
