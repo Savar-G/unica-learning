@@ -86,6 +86,25 @@ function inMath(ink: PdfInk, box: Rect): boolean {
   return inside({ x: ink.x, y }) && inside({ x: ink.x + ink.w, y });
 }
 
+/**
+ * The first glyph of notation that paints outside the box that Typst reports round its ink, or paints nothing. The reader
+ * gives where each glyph of the math font paints from its outline in the embedded font. Typst measures each glyph by the
+ * whole units of its outline, so the box may be one unit of the font inside the ink at each side: 0.001 of the size.
+ */
+function paintProblem(inks: readonly PdfInk[], box: Rect): string | null {
+  for (const ink of inks) {
+    if (ink.kind !== "text") continue;
+    if (!ink.paint || ink.paint.length !== ink.glyphs) return `with "${ink.text}" whose ink it does not give`;
+    const room = EPSILON + ink.size / 1000;
+    for (const paint of ink.paint) {
+      if (!paint) return `with "${ink.text}" that paints nothing`;
+      if (paint.top < box.y - room) return `with "${ink.text}" painted ${show(box.y - paint.top)} points above its box ${at(box)}`;
+      if (paint.bottom > box.y + box.h + room) return `with "${ink.text}" painted ${show(paint.bottom - box.y - box.h)} points below its box ${at(box)}`;
+    }
+  }
+  return null;
+}
+
 function name(ink: Shown | undefined): string {
   if (!ink) return "nothing";
   const round = (r: number) => (r > 0 ? ` with round corners of ${show(r)}` : "");
@@ -117,7 +136,8 @@ function pageProblem(page: PageModel, wanted: readonly Wanted[], pdf: PdfPage): 
       // And they are the characters and strokes of the nodes of the model, in the order that Typst draws them, with the parts
       // of each stacked fraction on their sides of its bar.
       // The size of each character is the size of its role, or the size of its script below it.
-      const problem = notationProblem(model.notation, inks.slice(first, i), { size: isTypeRole(model.role) ? TYPE_ROLES[model.role].size : Number.NaN, style: model.style });
+      // And the ink of each of its glyphs is inside the box, not only its baseline.
+      const problem = notationProblem(model.notation, inks.slice(first, i), { size: isTypeRole(model.role) ? TYPE_ROLES[model.role].size : Number.NaN, style: model.style }) ?? paintProblem(inks.slice(first, i), box);
       if (problem) return `the PDF draws the notation "${model.drawn.text}" ${problem}`;
       continue;
     }
