@@ -84,6 +84,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "word.reversed-digits": "find the original digits from a sum and the effect of reversing them",
   "word.two-speeds": "find the time spent at two speeds from total time and distance",
   "word.monomial-measure": "write a rectangle area or cube volume as one monomial",
+  "word.two-equations": "use two printed facts to solve for two unknown quantities",
   "alg.collect-terms": "expand grouped algebra and collect like terms with signed or fractional coefficients",
   "sys2.solve": "solve a pair of equations and write the ordered pair",
   "sys2.two-variable": "solve a pair of linear equations with exact coefficients and write the ordered pair",

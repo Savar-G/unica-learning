@@ -12,6 +12,7 @@ import { lcmThree } from "./lcm-three";
 import { wordCountAndTotal } from "./word-count-and-total";
 import { wordPolynomialMeasure } from "./word-polynomial-measure";
 import { wordPolynomialQuotient } from "./word-polynomial-quotient";
+import { wordTwoEquations } from "./word-two-equations";
 import { wordExpression } from "./word-expression";
 import { wordOneEquation } from "./word-one-equation";
 import { wordReversedDigits } from "./word-reversed-digits";
@@ -292,6 +293,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   wordReversedDigits,
   wordPolynomialMeasure,
   wordPolynomialQuotient,
+  wordTwoEquations,
   monomialProduct,
   monomialPower,
   distributeMonomial,
