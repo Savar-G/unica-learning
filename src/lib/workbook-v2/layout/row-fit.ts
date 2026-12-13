@@ -1,5 +1,5 @@
 import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_REWRITE_TEMPLATE } from "../contract";
-import { isBookFractionTemplate, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
+import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
 import { fitDrawnDayHeadings } from "./fit-day-heading";
@@ -154,7 +154,8 @@ function rowPlan(
   if (rows.length === 0) return { problem: "there is no question row to fit" };
   let exampleRowTop: number | undefined;
   if (page.regions.some((region) => region.role === "example")) {
-    const firstBox = ["example-book-guided-fractions", LEVEL_FIVE_GUIDED_EXAMPLE].includes(page.template) ? 168
+    const firstBox = page.template === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? 143
+      : ["example-book-guided-fractions", LEVEL_FIVE_GUIDED_EXAMPLE].includes(page.template) ? 168
       : isBookFractionTemplate(page.template) || page.template === "example-book-lcm-1x8" ? 160
       : page.template === "example-book-facts-2x8" ? 164 : undefined;
     const answerTops = rows[0].groups.flat().filter(region => region.role === "answer").map(region => region.rect.y);

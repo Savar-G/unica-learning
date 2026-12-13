@@ -9,8 +9,9 @@ export const GUIDED_FRACTION_TEMPLATE = "guided-fractions-1x6";
 export const LEVEL_FIVE_FRACTIONS = "book-compact-fractions";
 export const LEVEL_FIVE_FRACTION_EXAMPLE = "example-book-compact-fractions";
 export const LEVEL_FIVE_GUIDED_EXAMPLE = "example-book-compact-guided-fractions";
+export const LEVEL_FIVE_DENSE_GUIDED_EXAMPLE = "example-book-compact-dense-guided-fractions";
 export const isCompactBookFraction = (id: string) =>
-  id === LEVEL_FIVE_FRACTIONS || id === LEVEL_FIVE_FRACTION_EXAMPLE || id === LEVEL_FIVE_GUIDED_EXAMPLE;
+  id === LEVEL_FIVE_FRACTIONS || id === LEVEL_FIVE_FRACTION_EXAMPLE || id === LEVEL_FIVE_GUIDED_EXAMPLE || id === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE;
 export const isBookFractionTemplate = (id: string): boolean => id === "book-guided-fractions" || id === "example-book-guided-fractions" || id === "example-book-fractions-1x8" || isCompactBookFraction(id);
 export const isGuidedFractionTemplate = (id: string): boolean => id === GUIDED_FRACTION_TEMPLATE || isBookFractionTemplate(id);
 export const NUMERATOR_RIGHT_REACH = 5;
@@ -46,8 +47,8 @@ export interface GuidedFractionPlace {
   question: Rect;
 }
 
-export function guidedFractionSlots(side: Side, count: number, start = 103, bookFraction?: true, opticalLine = false): GuidedFractionPlace[] {
-  const band = rect(contentLeft(side), start, CONTENT_WIDTH, 696 - start);
+export function guidedFractionSlots(side: Side, count: number, start = 103, bookFraction?: true, opticalLine = false, end = 696): GuidedFractionPlace[] {
+  const band = rect(contentLeft(side), start, CONTENT_WIDTH, end - start);
   return Array.from({ length: count }, (_, i) => {
     const h = band.h / count, y = band.y + i * h;
     return {

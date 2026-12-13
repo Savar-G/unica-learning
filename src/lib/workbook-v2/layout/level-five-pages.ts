@@ -4,13 +4,18 @@ import { physicalPageNumber } from "../assemble/physical-schedule";
 import { answerLine, faceTokenText, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, type Side } from "../contract";
 import type { PlannedSheet } from "./build-pages";
 import { workedExample } from "./example";
-import { isBookFractionTemplate, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_FRACTION_EXAMPLE, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
+import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_FRACTION_EXAMPLE, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
+import { exampleBox } from "./variants";
 import type { PageTemplate } from "./template-types";
 
 function compactExample(worked: NonNullable<ReturnType<typeof workedExample>>): AuthoredExample | undefined {
-  if (worked.face.kind !== "equation" || worked.answer.parts.length !== 1) return undefined;
-  const equation = worked.face.tokens.map(token => "blank" in token ? answerLine(worked.answer) : faceTokenText(token))
-    .join("").replaceAll("⁄", "/").replace(/\s*=\s*/g, " = ");
+  if (worked.face.kind !== "equation") return undefined;
+  const finished = worked.answer.parts.at(-1);
+  const separator = worked.face.tokens.findIndex(token => "text" in token && token.text === "=");
+  if (!finished || separator < 1 || (worked.answer.parts.length > 1 && finished.kind !== "fraction")) return undefined;
+  const expression = worked.face.tokens.slice(0, separator).flatMap(token => "blank" in token ? [] : [faceTokenText(token)]).join("").replace(/\s*([+×÷−-])\s*/g, " $1 ");
+  const result = answerLine({ parts: [finished] });
+  const equation = `${expression} = ${result}`.replaceAll("⁄", "/");
   const steps = worked.steps.slice(0, -1).map(step => step.text);
   const normalized = (value: string) => value.replace(/\s/g, "").replaceAll("⁄", "/").replaceAll("−", "-");
   const firstStep = steps.find(step => normalized(step) !== normalized(equation));
@@ -35,24 +40,33 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
         const template = { ...value.template, sides: { ...value.template.sides, [side]: { ...original, places } } };
         return { ...value, template };
       }
-      if (!value.template.fractionLayout && !isBookFractionTemplate(id)) {
+      const lcm = id === "book-lcm-1x8" || id === "example-book-lcm-1x8" ||
+        (value.template.fractionLayout === true && value.rows.every(row => row.shape.id === "lcm.pair"));
+      if (!lcm && !value.template.fractionLayout && !isBookFractionTemplate(id)) {
         return id === MIXED_REWRITE_TEMPLATE || id === "book-rewrite-pairs-1x8" || id === "fraction-rewrite-singles-2x6"
           ? { ...value, rowFit: "balanced" } : value;
       }
       const example = opener && side === "front";
-      const lcm = value.rows.every(row => row.shape.id === "lcm.pair");
-      const workedFraction = example || value.authoredExample !== undefined;
+      const withPanel = example || value.template.sides[side].example !== undefined;
       const guidedOpener = id === "example-book-guided-fractions";
-      const baseId = lcm ? example ? "example-book-lcm-1x8" : "book-lcm-1x8"
-        : guidedOpener ? id : workedFraction ? "example-book-fractions-1x8" : "book-guided-fractions";
+      const onSide = items.filter(item => item.side === side);
+      const denseGuided = withPanel && onSide.length === 8 &&
+        onSide.some(({ answer }) => answer.parts.length > 1 && answer.parts.at(-1)?.kind === "fraction");
+      const baseId = lcm ? withPanel ? "example-book-lcm-1x8" : "book-lcm-1x8"
+        : guidedOpener ? id : withPanel ? "example-book-fractions-1x8" : "book-guided-fractions";
       const base = templates.get(baseId)!;
       const template = lcm ? base : {
-        ...base, id: guidedOpener ? LEVEL_FIVE_GUIDED_EXAMPLE
-          : workedFraction ? LEVEL_FIVE_FRACTION_EXAMPLE : LEVEL_FIVE_FRACTIONS,
+        ...base, id: guidedOpener ? LEVEL_FIVE_GUIDED_EXAMPLE : denseGuided ? LEVEL_FIVE_DENSE_GUIDED_EXAMPLE
+          : withPanel ? LEVEL_FIVE_FRACTION_EXAMPLE : LEVEL_FIVE_FRACTIONS,
+        ...(denseGuided && { sides: { ...base.sides, [side]: { ...base.sides[side], example: exampleBox(side, "dense-fraction") } } }),
       };
       const presented: SnapshotSide = { ...value, template, rowFit: "balanced" };
       if (!example || value.authoredExample) return presented;
-      const worked = workedExample({ ...sheet, [side]: presented }, side, items.filter(item => item.side === side));
+      const source = { ...sheet, [side]: presented };
+      // A restricted LCM continuation can use every result in its row.
+      // Its example still needs a different pair within the same limits.
+      const worked = workedExample(source, side, onSide) ??
+        (lcm ? workedExample(source, side, onSide, { allowSharedAnswer: true }) : null);
       const authoredExample = worked && compactExample(worked);
       return authoredExample ? { ...presented, authoredExample } : presented;
     };
