@@ -9,7 +9,8 @@ import type { ShapeLibrary } from "../shapes";
 import type { EarlierSheetRepeat } from "./earlier-sheet-repeats";
 
 /** A sheet of the book: the rows that made its questions (word problems bound to the book's theme), its attempt, and whether it starts a day. */
-export interface CheckedSheet { sheet: SnapshotSheet; attempt: number; startsDay: boolean }
+/** `practice` marks the practice-only last sheet of a book that ends its level (UNI-328). */
+export interface CheckedSheet { sheet: SnapshotSheet; attempt: number; startsDay: boolean; practice?: boolean }
 
 /**
  * What a book is. A whole planned book (the normal case, and the only one that is published) has the pages a day set for

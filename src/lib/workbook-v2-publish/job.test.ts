@@ -937,6 +937,23 @@ describe("the v2 book job", () => {
     expect(files.files.size).toBe(0);
   });
 
+  it("allocates a repeat and the practice-only last sheet of a book that ends its level on a short day (UNI-328)", () => {
+    const practice = (sheets: { sheetId: string; attempt: number; reason: "repeat" | "practice" }[], pagesPerDay = 6) => request({
+      requestKey: "test-practice-0001", snapshot: lateStartSnapshot(), pagesPerDay, region: undefined,
+      sheets: sheets.map((s, i) => ({ ...s, day: 1, startsDay: i === 0 })),
+    });
+    const source = { workbookId: "book-2", qrTokens: Array.from({ length: 4 }, (_, i) => `token${String(i).padStart(19, "0")}`), allocatedAt: "2026-12-13T00:00:00.000Z", parentId: PARENT };
+    const made = allocationOf(practice([{ sheetId: "topic-20-sheet-3", attempt: 2, reason: "repeat" }, { sheetId: "topic-20-sheet-10", attempt: 2, reason: "practice" }]), source);
+    expect(made).toMatchObject({ ok: true, candidate: { allocation: { pagesPerDay: 6, reasons: ["repeat", "practice"], days: [1, 1] } } });
+    expect(made.ok && made.candidate.allocation.book.sheets.map((s) => s.practice)).toEqual([undefined, true]);
+    // A practice-only sheet only evens a book that ends its level: it is the last sheet (here on a whole day of 4 pages,
+    // so that only this rule refuses it), never attempt 1.
+    expect(allocationOf(practice([{ sheetId: "topic-20-sheet-10", attempt: 2, reason: "practice" }, { sheetId: "topic-20-sheet-3", attempt: 2, reason: "repeat" }], 4), source))
+      .toEqual({ ok: false, problems: [expect.stringMatching(/a practice-only sheet must be the last sheet of the book/)] });
+    expect(allocationOf(practice([{ sheetId: "topic-20-sheet-3", attempt: 2, reason: "repeat" }, { sheetId: "topic-20-sheet-10", attempt: 1, reason: "practice" }]), source))
+      .toEqual({ ok: false, problems: ["sheet 2: the queue reason does not match the attempt"] });
+  });
+
   it.each([
     ["a request key that is too short", { requestKey: "short" }, /request key/],
     ["a repeat without a queue reason", { sheets: request().sheets.map((s, i) => i === 0 ? { ...s, attempt: 2 } : s) }, /queue reason/],

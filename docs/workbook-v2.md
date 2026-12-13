@@ -58,12 +58,23 @@ When a child has a mastered result on every sheet from their start sheet to the 
 delivery holds two books: the review of their struggle list, and the level test as its own small booklet. A sheet that
 only counts as passed until its marks arrive does not count, so the test waits for its marks.
 
-- **The trigger**: `testBookletDue` in `src/lib/workbook-v2/assemble/test-booklet.ts` reads the child's `position`: an
-  empty queue, nothing assumed passed. The position already starts at the start sheet, so UNI-328 (a child who starts
-  mid-level, practice-only sheets) builds on the same rule.
+- **The trigger** (UNI-328): `testBookletDue` in `src/lib/workbook-v2/assemble/test-booklet.ts` reads the child's
+  `position`: an empty queue, nothing assumed passed. The position starts at the child's start sheet, so the sheets before
+  it, never issued, are never needed: a child who starts at topic 12 takes the test once topics 12 to 20 are mastered. A
+  sheet with a missing scan waits (it repeats one time, or counts as passed until its marks arrive), and a mark that
+  arrives late and fails reopens its sheet, even after the last day.
 - **The review**: each sheet of the struggle list printed again as a repeat (its next attempt, so new numbers), in level
-  order, at the level's pace with an explicit day plan. An odd number of review sheets is refused until UNI-328's
-  practice-only sheet exists.
+  order, at the level's pace with an explicit day plan, before the booklet in the same delivery. An odd number of review
+  sheets adds one practice-only sheet.
+- **The practice-only sheet** (UNI-328): a book that ends its level with an odd number of sheets (the repeats left at the
+  end of the level, in `planNextBook`, or an odd struggle review, in `planLevelEnd`) adds one sheet so that the book stays
+  even: the mastered sheet nearest the end of the level that the book does not hold, at its next attempt (new numbers),
+  as the last sheet of the book (`withPractice` in `plan-book.ts`, from `position(...).practice`). Its queue reason is
+  `practice` (saved in `workbook_sheets.queue_reason`) and its book request sheet has `practice: true`. Its result, marked,
+  failed or never scanned, never changes the position, and its pages are left out of the scan coverage of its book on
+  both sides (`position` and `childHistory`), so scanning only the practice sheet never makes the repeat count as passed.
+  A book with one ends its level, so it may end on a short last day; the level check leaves it out of the order of
+  repeats and new sheets, and the struggle list never counts its fails.
 - **The booklet**: `testBookletSnapshot` in `test-booklet-snapshot.ts` makes a snapshot of its own from the level's
   (UNI-168 decision 2A: code takes the hardest approved rows of each topic, no new content). Each topic has an item group
   on a side of its own: the hardest side of the topic with no worked example, cut to its last `itemsPerTopic` questions.
