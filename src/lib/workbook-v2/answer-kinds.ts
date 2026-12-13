@@ -214,12 +214,12 @@ function radicalRule(simplestRequired: boolean): AnswerRule {
 
 function matchQuantity(text: string, part: AnswerPart): Matched | null {
   const unit = part.unit ?? "";
-  if (!part.fractionQuantity) return exactly(whole(exactAmount(text, unit)), part);
+  if (!part.fractionQuantity && !part.decimalQuantity) return exactly(whole(exactAmount(text, unit)), part);
   const trimmed = text.trim();
   const bare = unit && trimmed.toLowerCase().endsWith(unit.toLowerCase())
     ? trimmed.slice(0, -unit.length)
     : trimmed;
-  return matchSimplest(bare, part.value);
+  return part.decimalQuantity ? exactly(decimalValue(bare.trim()), part) : matchSimplest(bare, part.value);
 }
 
 const solutionKind = (text: string): string | null => SOLUTION_KINDS.find(label => label === text.trim()) ?? null;
@@ -341,19 +341,21 @@ export function canonicalPartOrder(names: readonly string[]): boolean {
 export function answerPartProblem(part: unknown, kind: AnswerKind): string | null {
   if (!part || typeof part !== "object") return "has a part that is not a name, a kind and a value";
   const keys = Object.keys(part).sort().join();
-  const { name, kind: partKind, value, unit, fractionQuantity } = part as Partial<AnswerPart>;
+  const { name, kind: partKind, value, unit, fractionQuantity, decimalQuantity } = part as Partial<AnswerPart>;
   const fractional = kind === "quantity" && fractionQuantity === true && keys === "fractionQuantity,kind,name,unit,value";
-  if (!fractional && keys !== "kind,name,value" && keys !== "kind,name,unit,value") return "has a part that is not a name, a kind and a value";
+  const decimal = kind === "quantity" && decimalQuantity === true && keys === "decimalQuantity,kind,name,unit,value";
+  if (!fractional && !decimal && keys !== "kind,name,value" && keys !== "kind,name,unit,value") return "has a part that is not a name, a kind and a value";
   if (typeof name !== "string" || !PART_NAME.test(name)) return `has a part with the name ${JSON.stringify(name)}, which is not known`;
   if (!registeredAnswerKind(kind) || partKind !== kind) return `has a part of the kind ${JSON.stringify(partKind)}, which is not "${kind}"`;
-  const rule = ANSWER_RULES[kind];
-  if (typeof value !== "string" || !(fractional ? isSimplest(value) : rule.isValue(value))) {
-    return `has a wrong value: the part "${name}" has the value ${JSON.stringify(value)}, which is no ${fractional ? "fraction in its simplest form" : rule.name}`;
+  const rule = fractional ? ANSWER_RULES.fraction : decimal ? ANSWER_RULES.decimal : ANSWER_RULES[kind];
+  if (typeof value !== "string" || !rule.isValue(value) || fractional && value.startsWith("-")) {
+    return `has a wrong value: the part "${name}" has the value ${JSON.stringify(value)}, which is no ${rule.name}`;
   }
-  if (Object.hasOwn(part, "unit") !== rule.unit) return `the part "${name}" of the kind "${kind}" ${rule.unit ? "has no unit" : "has a unit"}`;
-  if (rule.unit && (typeof unit !== "string" || !unit || unit.trim() !== unit || !isPrintable(unit))) return `the part "${name}" has the unit ${JSON.stringify(unit)}, which cannot be printed`;
+  const takesUnit = ANSWER_RULES[kind].unit;
+  if (Object.hasOwn(part, "unit") !== takesUnit) return `the part "${name}" of the kind "${kind}" ${takesUnit ? "has no unit" : "has a unit"}`;
+  if (takesUnit && (typeof unit !== "string" || !unit || unit.trim() !== unit || !isPrintable(unit))) return `the part "${name}" has the unit ${JSON.stringify(unit)}, which cannot be printed`;
   // A digit in a unit could join the number that a child writes before it.
-  if (rule.unit && /[0-9]/.test(unit!)) return `the part "${name}" has the unit ${JSON.stringify(unit)}, which holds a digit`;
+  if (takesUnit && /[0-9]/.test(unit!)) return `the part "${name}" has the unit ${JSON.stringify(unit)}, which holds a digit`;
   return null;
 }
 
