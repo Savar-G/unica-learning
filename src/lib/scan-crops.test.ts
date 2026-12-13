@@ -241,6 +241,24 @@ describe("results made before the sheet check", () => {
     expect(m.filesOf(PHOTO).every((name) => name.startsWith(token(2)))).toBe(true);
   });
 
+  it("returns a sent version-one preview without reopening or replacing its crops", async () => {
+    const m = setup();
+    await runScanCrops(m.store, ref, token(1));
+    const photo = m.photos.get(PHOTO)!;
+    photo.sent = true;
+    m.calibrations.get(PHOTO)!.result!.sheetCheck = 1;
+    const existing = structuredClone(await m.store.calibration(ref));
+    const files = m.filesOf(PHOTO);
+    const readBytes = vi.spyOn(m.store, "photoBytes");
+
+    const view = await readScanPreview(m.store, ref);
+    expect(view).toMatchObject({ status: "ready", crops: expect.any(Array) });
+    expect(await runScanCrops(m.store, ref, token(2))).toEqual(view);
+    expect(readBytes).not.toHaveBeenCalled();
+    expect(await m.store.calibration(ref)).toEqual(existing);
+    expect(m.filesOf(PHOTO)).toEqual(files);
+  });
+
   it("removes the old crops when the photo fails the new check", async () => {
     // Disproved if an old ready result survives a failed recheck or its files remain available.
     const m = setup();

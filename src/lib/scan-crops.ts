@@ -3,6 +3,7 @@
 // job's current lease (fence_scan_object and finish_scan_calibration on the database). A job that lost either stops, and it
 // cannot bring a photo back. No AI runs here, and no mark or learning event is written.
 import type { CoveredRegionDetails, ScanCalibrationDetails } from "@/lib/scan-calibration-details";
+import { currentSheetCheck } from "@/lib/scan-marking";
 import { monitorProduct } from "@/lib/product-monitoring";
 import sharp from "sharp";
 import { decodeScanRaster as decode } from "@/lib/scan-raster-decode";
@@ -115,7 +116,7 @@ export type ScanPreview =
   | { status: "busy" };
 
 export interface ScanFrame {
-  photo: { id: string; printedRevision: string | null; active: boolean };
+  photo: { id: string; printedRevision: string | null; active: boolean; sent?: boolean };
   book: { printedRevision: string | null };
   page: {
     printContract: PagePrintContract | null; imagePath: string | null; qrToken: string | null; questions: CropQuestion[];
@@ -261,7 +262,8 @@ export async function readScanPreview(store: ScanCropStore, ref: PhotoRef): Prom
   if (stored.state === "running") return { status: "busy" };
   if (stored.state === "refused") return { status: "refused", reason: stored.result?.reason ?? "failed" };
   // Made before today's sheet check: not checked, until a job checks it again.
-  if (!checkedReady(stored.result)) return { status: "not-started" };
+  const ready = frame.photo.sent ? currentSheetCheck(stored.result) : checkedReady(stored.result);
+  if (!ready) return { status: "not-started" };
   const r = stored.result;
   if (!r?.straight || !r.crops || (!r.review && (!r.calibration || !calibrationForPhoto(r.calibration, frame.photo)))) return { status: "refused", reason: "failed" };
   const cutOff = r.cutOff?.filter((n) => !r.held?.some((h) => h.number === n));
@@ -285,6 +287,7 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   if (begin.status === "busy") return { status: "busy" };
   let lease: BeginAnswer = begin;
   if (begin.status === "ready" && !checkedReady((await store.calibration(ref))?.result)) {
+    // The versioned store checks whether Send beat this request under the same family lock.
     lease = await store.reopen({ ...ref, token, sheetCheck: SHEET_CHECK_VERSION });
     if (lease.status === "unavailable") return { status: "unavailable", reason: lease.reason };
     if (lease.status === "busy") return { status: "busy" };
