@@ -1,5 +1,5 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { WORKED_STORY_PAIRS, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -10,6 +10,7 @@ import { placeRewrite, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place
 import { placeLinearWork } from "./linear-working";
 import { tokenRole } from "../type-roles";
 import { roleTextWidth } from "./text-width";
+import { storyPairRowsFit } from "./story-pair-working";
 import { runCells } from "./text-run";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 
@@ -82,6 +83,9 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
     if ("text" in prompt && room && roleTextWidth(prompt.text, tokenRole(prompt.text)) > room.w) {
       return "does not fit the space before the equals sign";
     }
+  }
+  if (template.id === WORKED_STORY_PAIRS && face.kind === "fields" && "fields" in place && !storyPairRowsFit(place, face)) {
+    return "needs a story and two distinct quantity labels";
   }
   if ("rewrite" in place) {
     const largestLabel = isBookFractionTemplate(template.id) && number !== undefined ? number : template.sides.front.places.length;
