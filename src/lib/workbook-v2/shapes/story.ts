@@ -50,7 +50,7 @@ function answerOf(question: StoryQuestion): Answer {
   const solver = question.solver;
   const format = "rational" in solver ? solver.rational.answer : "fractionSum" in solver ? "fraction" : null;
   const part = { name: "answer", kind: "quantity" as const, value: solved.value, unit: question.unit };
-  if (format === "fraction") return { parts: [{ ...part, fractionQuantity: true }] };
+  if (format === "fraction" || format === "signed-fraction") return { parts: [{ ...part, fractionQuantity: true }] };
   if (format === "decimal") return { parts: [{ ...part, decimalQuantity: true }] };
   return { parts: [part] };
 }

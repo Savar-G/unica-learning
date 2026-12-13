@@ -12,6 +12,21 @@ describe("authored Solution examples", () => {
     expect(readAuthoredExample(new FieldReader(), "front", value)).toEqual(value);
   });
 
+  it("checks signed identities and equations with explicitly bound inputs", () => {
+    for (const example of [
+      { equation: "3(x + 2) = 3x + 6" },
+      { equation: "3x + 1 = 10", at: { x: 3 } },
+      { equation: "2a + b = 2(3) + 4 = 10", at: { a: 3, b: 4 } },
+      { equation: "+(-3) = -3, -(-3) = 3" },
+    ]) {
+      const value = { ...example, explanation: "Work through each step." };
+      expect(readAuthoredExample(new FieldReader(), "front", value)).toEqual(value);
+    }
+    const reader = new FieldReader();
+    expect(readAuthoredExample(reader, "front", { equation: "3x + 1 = 10", at: { x: 2 }, explanation: "Solve." })).toBeNull();
+    expect(reader.problems).toHaveLength(1);
+  });
+
   it.each(["7 × 3 = 24", "1/2 + 1/4 = 2/4", "LCM(8, 12) = 48", "7 × 3", "5 ÷ 0 = 5", "LCM(8, 9, 12) = 24", "(1/2 + 1/6) × 3/4 = 5/8"])("refuses an incorrect equation %s", equation => {
     const r = new FieldReader();
     expect(readAuthoredExample(r, "front", { equation, explanation: "Work through each step." })).toBeNull();

@@ -26,6 +26,31 @@ it("the example book answers what it prints", () => {
   expect(problemsOf(goodBook())).toEqual([]);
 });
 
+it("reads a signed subtraction whose operator occupies its own ink run", () => {
+  const side = (id: string) => ({
+    template: "book-working-math-6", instruction: "Subtract the integers.",
+    rows: [{ id, shape: "int.signed", items: 1, limits: { operation: "subtract", size: { min: 1, max: 2 },
+      negativeFirst: "never", negativeSecond: "never", negativeResult: "only" } }],
+  });
+  const planned = planBook({
+    snapshot: {
+      format: 1, id: "subtraction", level: { id: "practice", name: "7" },
+      topics: [{ id: "signed-operations", code: "7-3", title: "Signed operations", sheets: ["practice"] }],
+      sheets: [{ id: "practice", firstPage: 3, front: side("front"), back: side("back") }],
+    },
+    book: { bookId: "book", childId: "child", sheets: [{ sheetId: "practice", attempt: 1, qr: { front: "front", back: "back" } }] },
+  });
+  if (!planned.ok) throw new Error(planned.problems.join("\n"));
+  const [item] = planned.items;
+  expect(item.answer.parts[0].value).toBe("-1");
+  const sign = questionOf(planned.pages[0], item).ink.find(mark => mark.kind === "text" && mark.text === "-");
+  if (sign?.kind !== "text") throw new Error("Missing the printed operator");
+  sign.text = "+";
+  expect(checkPrintedAnswers(planned.pages, planned.items, SHAPES)).toEqual([
+    expect.stringContaining('the answer is "-1" by one computation and "3" by another'),
+  ]);
+});
+
 it("reads a unitless comparison from the printed prose and detects a changed comparison", () => {
   const side = (id: string) => ({
     template: "stories-1x3", instruction: "Write an expression.",

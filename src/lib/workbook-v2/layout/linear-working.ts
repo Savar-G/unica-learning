@@ -1,4 +1,4 @@
-import { CONTENT_WIDTH, PRINT_RULES, WORKED_LINEAR_EQUATIONS, isWorkedPolynomial, isExampleTemplate, faceTokenText, type Ink, type BookItem, type Side } from "../contract";
+import { CONTENT_WIDTH, LEFT_WORKED_LINEAR, PRINT_RULES, WORKED_LINEAR_EQUATIONS, isWorkedPolynomial, isExampleTemplate, faceTokenText, type Ink, type BookItem, type Side } from "../contract";
 import { PRINTED_ROLES } from "../type-roles";
 import { rect } from "../page-geometry";
 import { expressionHolds, fullWidthMathPlaces } from "./expression-places";
@@ -27,7 +27,7 @@ export function linearWorkingPlaces(side: Side, count: number, id = WORKED_LINEA
   const top = example ? example.y + example.h + PRINT_RULES.frame.gap : polynomial ? POLYNOMIAL_TOP : undefined;
   const places = fullWidthMathPlaces(side, count, polynomial ? POLYNOMIAL_PROMPT_HEIGHT : PROMPT_HEIGHT, false, top);
   return places.map(place => ({
-    ...place, linearWork: polynomial ? "expression" : true,
+    ...place, linearWork: polynomial ? "expression" : true, ...(id === LEFT_WORKED_LINEAR && { leftWorking: true }),
   }));
 }
 
@@ -38,7 +38,8 @@ export function linearWorkingTemplate(id = WORKED_LINEAR_EQUATIONS): PageTemplat
   };
   const width = isWorkedPolynomial(id) ? LONG_ANSWER_CHARACTERS : "thousandths".length;
   return {
-    id, faces: ["equation"], holds: { ...expressionHolds(width), "characters in a number": PROMPT_CHARACTERS },
+    id, ...(id === LEFT_WORKED_LINEAR && { leftAnchored: true }),
+    faces: ["equation"], holds: { ...expressionHolds(width), "characters in a number": PROMPT_CHARACTERS },
     sides: { front: side("front"), back: side("back") },
   };
 }
@@ -64,7 +65,10 @@ export function placeLinearWork(place: TokenPlace, { face, answer: key, number }
   if (limit < left) return null;
   const x = place.leftAnchored ? left : limit;
   const w = expression ? LONG_ANSWER_CHARACTERS * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra : base.answer.w;
-  const answer = { ...base.answer, x: base.answer.x + base.answer.w - w, w, y: slot.y + (expression ? POLYNOMIAL_ANSWER_TOP : ANSWER_TOP) };
+  const answer = place.leftWorking
+    ? { ...base.answer, x: slot.x + 72, y: slot.y + ANSWER_TOP,
+      w: Math.max(PRINT_RULES.answer.minWidth, PRINT_RULES.answer.extra + PRINT_RULES.answer.perCharacter * key.parts[0].value.length) }
+    : { ...base.answer, x: base.answer.x + base.answer.w - w, w, y: slot.y + (expression ? POLYNOMIAL_ANSWER_TOP : ANSWER_TOP) };
   const reach = rect(
     answer.x - WORKSHEET_MATH_GAP, answer.y - PRINT_RULES.reach.top,
     answer.w + WORKSHEET_MATH_GAP + PRINT_RULES.reach.right, answer.h + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom,
