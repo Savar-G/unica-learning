@@ -175,7 +175,8 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
     const steps = row.shape.steps(item.question);
     const illustrated = formsForQuestion({ face, shape: row.shape.id }, want.hooks);
     const carries = illustrated.some(form => form.id === "fraction-carry");
-    const showSteps = carries || illustrated.some(form => form.id === "fraction-borrow") || forms.some(id => id.startsWith("rewrite-then-"));
+    const showSteps = carries || illustrated.some(form => form.id === "fraction-borrow")
+      || forms.some(id => id.startsWith("rewrite-then-") || id === "frac.to-improper" || id === "frac.to-mixed");
     const equation = printedEquation(face, item.answer, steps, showSteps);
     const method = carries && illustrated.some(form => form.id === "add-mixed-numbers")
       ? "Add the whole numbers and the fractions. Carry one whole."

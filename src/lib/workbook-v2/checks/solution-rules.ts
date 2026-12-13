@@ -50,8 +50,8 @@ export function solutionMethodFor(face: Face, shape: string): string | undefined
   const equation = face.tokens.map(token => "blank" in token ? "" : faceTokenText(token)).join("").split("=")[0];
   if (shape.startsWith("lcm.")) return "List the multiples. Find the first number in every list.";
   if (shape.startsWith("frac.rewrite")) return "Multiply the top and bottom by the same factor.";
-  if (shape === "frac.to-improper") return "Multiply the whole number by the bottom number, then add the top number.";
-  if (shape === "frac.to-mixed") return "Divide the top number by the bottom number to find the whole part and remainder.";
+  if (shape === "frac.to-improper") return "Multiply the whole by the bottom. Add the top.";
+  if (shape === "frac.to-mixed") return "Divide the top by the bottom. Keep the remainder.";
   if (!equation.includes("/") && !equation.includes("⁄")) return undefined;
   if (/^[^+−×÷-]+[+−-][^+−×÷-]+$/.test(equation)) {
     const bottoms = [...equation.matchAll(/[/⁄](\d+)/g)].map(([, bottom]) => bottom);
