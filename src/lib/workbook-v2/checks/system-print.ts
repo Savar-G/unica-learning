@@ -1,29 +1,29 @@
-import type { FieldsFace, Region } from "../contract";
-import { systemLines, systemPlace } from "../layout/system-working";
+import { WORKED_SYSTEMS, type FieldsFace, type Region } from "../contract";
+import { canonicalJson } from "../hash";
+import { systemDrawing } from "../layout/system-working";
 import { PRINTED_ROLES } from "../type-roles";
 import type { Area } from "./face-print";
 import { sameRect } from "./rects";
 
 export function checkSystemPrint(
-  number: number, face: FieldsFace, slot: Region, label: Region, question: Region,
-  work: Region | undefined, areas: ReadonlyMap<string, Area>, tell: (problem: string) => void,
+  template: string, number: number, face: FieldsFace, slot: Region, label: Region, question: Region,
+  freeWork: Region | undefined, areas: ReadonlyMap<string, Area>, tell: (problem: string) => void,
 ): void {
-  const content = systemLines(face);
-  const expected = systemPlace(slot.rect, face.rows.length);
-  const drawing = expected.system;
+  const drawing = systemDrawing(slot.rect, face, template !== WORKED_SYSTEMS);
+  if (!drawing) {
+    tell(`question ${number} needs space for its system and working`);
+    return;
+  }
+  const { place: expected, ink: wanted, work } = drawing;
   const tag = label.ink[0];
   if (!sameRect(label.rect, expected.label) || label.ink.length !== 1 || tag?.kind !== "text" ||
       tag.role !== PRINTED_ROLES.number || tag.align !== "left" || !sameRect(tag.rect, expected.label)) {
     tell(`question ${number} must put its number beside the first equation`);
   }
-  const wanted = content && drawing ? [...content.map((text, i) => [text, drawing.lines[i]] as const),
-    ...face.rows.map(({ label }, i) => [label, expected.fields[i].label] as const)] : [];
-  if (question.ink.length !== wanted.length || question.ink.some((ink, i) => {
-    const part = wanted[i];
-    return !part || ink.kind !== "text" || ink.text !== part[0] || ink.role !== PRINTED_ROLES.tokens ||
-      ink.align !== "left" || !sameRect(ink.rect, part[1]);
-  })) tell(`question ${number} must print its full equations and variable labels in order`);
-  if (!work || !drawing || !sameRect(work.rect, drawing.work)) tell(`question ${number} must leave working below all answer reaches`);
+  if (!sameRect(question.rect, expected.question) || canonicalJson(question.ink) !== canonicalJson(wanted)) {
+    tell(`question ${number} must print its full equations, guides and variable labels in order`);
+  }
+  if (!freeWork || !sameRect(freeWork.rect, work)) tell(`question ${number} must leave working below all answer reaches`);
   for (const [i, row] of face.rows.entries()) {
     const area = areas.get(row.blank), wantedArea = expected.fields[i].area;
     if (!area || !sameRect(area.answer, wantedArea.answer) || !sameRect(area.reach, wantedArea.reach)) {

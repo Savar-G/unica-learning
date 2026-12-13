@@ -1,5 +1,5 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { WORKED_STORY_PAIRS, WORKING_MIXED, WORKED_SYSTEMS, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { WORKED_STORY_PAIRS, WORKING_MIXED, isSystemTemplate, WORKED_SYSTEMS, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -11,7 +11,7 @@ import { placeLinearWork } from "./linear-working";
 import { tokenRole } from "../type-roles";
 import { roleTextWidth } from "./text-width";
 import { storyPairRowsFit } from "./story-pair-working";
-import { systemLines } from "./system-working";
+import { systemDrawing, systemLines } from "./system-working";
 import { worksheetMathWidth } from "./worksheet-math-ink";
 import { runCells } from "./text-run";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
@@ -89,10 +89,11 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
   if (template.id === WORKED_STORY_PAIRS && face.kind === "fields" && "fields" in place && !storyPairRowsFit(place, face)) {
     return "needs a story and two distinct quantity labels";
   }
-  if (template.id === WORKED_SYSTEMS && face.kind === "fields" && "fields" in place) {
+  if (face.kind === "fields" && face.systemGuide && !isSystemTemplate(template.id)) return "needs a template that prints the system working guides";
+  if (isSystemTemplate(template.id) && face.kind === "fields" && "fields" in place) {
     const lines = systemLines(face);
-    if (!lines || lines.some(line => worksheetMathWidth(line) > place.prompt.w)) {
-      return "needs one equation and labelled answer box for each variable";
+    if (!lines || lines.some(line => worksheetMathWidth(line) > place.prompt.w) || !systemDrawing(place.slot, face, template.id !== WORKED_SYSTEMS)) {
+      return "needs room for its equations, working and labelled answer boxes";
     }
   }
   if ("rewrite" in place) {

@@ -1,5 +1,5 @@
 import { storyPairTokens } from "./story-pair-working";
-import { systemLines, systemPlace } from "./system-working";
+import { systemDrawing } from "./system-working";
 import { fixedMathWidth, worksheetMathText } from "./worksheet-math-ink";
 import { MIXED_DIVISION_TEMPLATE, isMixedBookDivision } from "../contract";
 // Puts the content of a sheet into its template rectangles. Type roles set the pitch of stack digits.
@@ -140,15 +140,11 @@ function bracketRegions(make: MakeRegion, place: BracketPlace, { face }: LaidOut
 function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut): Region[] {
   if (face.kind !== "fields" || face.rows.length > place.fields.length) throw new Error("the rows of a question must fit its place");
   if (place.system) {
-    const content = systemLines(face);
-    const fitted = systemPlace(place.slot, face.rows.length);
-    if (!content || !fitted.system) throw new Error("a system needs its equations and labelled answers");
-    const { lines, work } = fitted.system;
+    const drawing = systemDrawing(place.slot, face, place.system.compact);
+    if (!drawing) throw new Error("a system needs its equations, working and labelled answers");
+    const { place: fitted, ink, work } = drawing;
     return [
-      make("question", fitted.question, [
-        ...content.map((line, i) => text(lines[i], line, ROLE.tokens, "left")),
-        ...face.rows.map(({ label }, i) => text(fitted.fields[i].label, label, ROLE.tokens, "left")),
-      ]),
+      make("question", fitted.question, ink),
       ...face.rows.flatMap(({ blank }, i) => areaRegions(make, fitted.fields[i].area, blank)),
       make("work", work),
     ];
