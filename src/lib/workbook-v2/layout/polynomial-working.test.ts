@@ -6,17 +6,22 @@ import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { WORKSHEET_EQUALS_RIGHT_BEARING } from "./worksheet-math-ink";
 
-const side = (id: string, products: string[]) => ({
+const products = (id: string, list: string[]) => ({ id, shape: "poly.expand-product", items: list.length, limits: { products: list } });
+const side = (...rows: { id: string; shape: string; items: number; limits: Record<string, string[]> }[]) => ({
   template: WORKED_POLYNOMIALS,
-  instruction: "Expand and collect like terms. Show your working.",
-  rows: [{ id, shape: "poly.expand-product", items: products.length, limits: { products } }],
+  instruction: "Simplify each expression. Show your working.",
+  rowOrder: "authored",
+  rows,
 });
 const snapshot = {
   format: 1, id: "product-practice", level: { id: "practice-level", name: "8" },
   topics: [{ id: "product-topic", code: "8-14", title: "Multiplication of Polynomials", sheets: ["product-sheet"] }],
   sheets: [{ id: "product-sheet", firstPage: 261,
-    front: side("front-products", ["(9a+8b)(7c-6d)", "(4a-7b)(6c+5d)", "(3x+4)(5x-2)", "(2x^2+3x-4)(5x+6)"]),
-    back: side("back-products", ["(7a+9b)(2c+8d)", "(5x^2+3x-4)(2x^2+7x+8)"]),
+    front: side(
+      products("front-products", ["(9a+8b)(7c-6d)", "(4a-7b)(6c+5d)", "(2x^2+3x-4)(5x+6)"]),
+      { id: "front-quotient", shape: "poly.divide-monomial", items: 1, limits: { quotients: ["(20x^4-15x^3+10x^2)/(5x^2)"] } },
+    ),
+    back: side(products("back-products", ["(7a+9b)(2c+8d)", "(5x^2+3x-4)(2x^2+7x+8)"])),
   }],
 };
 const plan = () => planBook({ snapshot, book: { bookId: "polynomial-book", childId: "test-child",
@@ -40,7 +45,7 @@ describe("long worked polynomial rows", () => {
     }
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("draws superscripts, keeps the visible gap and checks complete keys", async () => {
+  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("draws superscripts and stacked division with the visible gap and correct keys", async () => {
     const renderer = await openRenderer(testAssets());
     const result = plan();
     if (!result.ok) throw new Error(result.problems.join("\n"));
