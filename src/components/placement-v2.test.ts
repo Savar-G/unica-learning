@@ -196,7 +196,7 @@ afterEach(async () => {
 
 describe("Start and Rules", () => {
   it.each([false, true])("shows the pause on an already open rules screen (phone: %s)", async (phone) => {
-    await render({ mode: "new", phone, liveLevels: { lower: 3, upper: 6 } });
+    await render({ mode: "new", phone, liveGrades: { lower: 3, upper: 6 } });
     await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Asha");
     await click("5");
     await click(/^Continue/);
@@ -244,8 +244,9 @@ describe("Start and Rules", () => {
     { upper: 6, grade: 7 }, { upper: 6, grade: 8 }, { upper: 6, grade: 9 },
     { upper: 6, grade: 10 }, { upper: 6, grade: 11 }, { upper: 6, grade: 12 },
     { upper: 8, grade: 9 }, { upper: 8, grade: 12 },
+    { upper: 9, grade: 10 }, { upper: 9, grade: 11 }, { upper: 9, grade: 12 },
   ])("shows the Grade $grade waitlist with the 3–$upper range before asking for a name or creating an attempt", async ({ upper, grade }) => {
-    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper } });
+    await render({ mode: "new", phone: false, liveGrades: { lower: 3, upper } });
     await click(String(grade));
     await click(/^Continue/);
     expect(host.querySelector("h1")?.textContent).toBe(`The assessment for Grade ${grade} isn't open yet. Join the waitlist and we'll let you know when it opens.`);
@@ -256,8 +257,9 @@ describe("Start and Rules", () => {
 
   it.each([
     { upper: 6, grade: 6 }, { upper: 8, grade: 6 }, { upper: 8, grade: 7 }, { upper: 8, grade: 8 },
+    { upper: 9, grade: 9 },
   ])("opens Grade $grade through the existing rules screen with the 3–$upper range", async ({ upper, grade }) => {
-    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper } });
+    await render({ mode: "new", phone: false, liveGrades: { lower: 3, upper } });
     await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Sam");
     await click(String(grade));
     await click(/^Continue/);
@@ -267,7 +269,7 @@ describe("Start and Rules", () => {
 
   it("refreshes the grade picker if a grade opens while its waitlist form is displayed", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ ok: false }, 409)));
-    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper: 6 }, waitlistGrade: 8 });
+    await render({ mode: "new", phone: false, liveGrades: { lower: 3, upper: 6 }, waitlistGrade: 8 });
     await type(host.querySelector<HTMLInputElement>('input[type="email"]')!, "parent@example.invalid");
     await click("Join the waitlist");
     await click(/^Start the assessment/);

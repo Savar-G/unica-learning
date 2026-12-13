@@ -113,15 +113,16 @@ describe("ASSESSMENT_V2_ENABLED=on cuts new tests over to v2", () => {
   describe.each([
     { range: "3-6", live: [6], closed: [7, 8, 9, 12] },
     { range: "3-8", live: [6, 7, 8], closed: [9, 12] },
-  ])("signed-in Start test with $range", ({ range, live, closed }) => {
+    { range: "3-10", grades: "3-9", live: [8, 9], closed: [10, 11, 12] },
+  ])("signed-in Start test with levels $range", ({ range, grades, live, closed }) => {
     it.each(live)("starts an owned attempt for Grade %i", async (grade) => {
-      const input = parentInput({ ...env, ASSESSMENT_V2_LIVE_LEVELS: range }, { grade });
+      const input = parentInput({ ...env, ASSESSMENT_V2_LIVE_LEVELS: range, ASSESSMENT_V2_LIVE_GRADES: grades }, { grade });
       expect(await parentTestTarget(input)).toBe(`/start/resume?attempt=${ATTEMPT}`);
       expect(input.start).toHaveBeenCalledOnce();
     });
 
     it.each(closed)("opens the waitlist for Grade %i", async (grade) => {
-      const input = parentInput({ ...env, ASSESSMENT_V2_LIVE_LEVELS: range }, { grade });
+      const input = parentInput({ ...env, ASSESSMENT_V2_LIVE_LEVELS: range, ASSESSMENT_V2_LIVE_GRADES: grades }, { grade });
       expect(await parentTestTarget(input)).toBe(`/start/test?waitlist-grade=${grade}`);
       expect(input.start).not.toHaveBeenCalled();
     });
