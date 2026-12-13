@@ -8,9 +8,19 @@ import { monomialPowerFacts } from "./registrations/alg-power-monomials";
 import { distributeMonomialFacts } from "./registrations/poly-distribute-monomial";
 import { literalEquationFacts } from "./registrations/eq-literal";
 import { commonPolynomialFactorFacts } from "./registrations/poly-factor-gcf";
+import { wordTwoSpeedsFacts } from "./registrations/word-two-speeds";
+import { wordReversedDigitsFacts } from "./registrations/word-reversed-digits";
 import { wordCountAndTotalFacts } from "./registrations/word-count-and-total";
+import { wordPolynomialMeasureFacts } from "./registrations/word-polynomial-measure";
+import { wordPolynomialQuotientFacts } from "./registrations/word-polynomial-quotient";
+import { wordFactoredMeasureFacts } from "./registrations/word-factored-measure";
+import { wordTwoEquationsFacts } from "./registrations/word-two-equations";
+import { wordThreeQuantitiesFacts } from "./registrations/word-three-quantities";
 import { wordExpressionFacts } from "./registrations/word-expression";
+import { wordPerimeterFacts } from "./registrations/word-perimeter";
 import { wordOneEquationFacts } from "./registrations/word-one-equation";
+import { wordMonomialMeasureFacts } from "./registrations/word-monomial-measure";
+import { wordSentenceEquationFacts } from "./registrations/word-sentence-equation";
 
 import { intersectionAreaFacts } from "./registrations/geometry-intersection-area";
 import { intersectionDistanceFacts } from "./registrations/geometry-intersection-distance";
@@ -302,8 +312,18 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialLimitRegistration,
   quadraticSolveFacts,
   wordExpressionFacts,
+  wordPerimeterFacts,
   wordOneEquationFacts,
+  wordSentenceEquationFacts,
   wordCountAndTotalFacts,
+  wordMonomialMeasureFacts,
+  wordPolynomialMeasureFacts,
+  wordPolynomialQuotientFacts,
+  wordFactoredMeasureFacts,
+  wordReversedDigitsFacts,
+  wordTwoSpeedsFacts,
+  wordTwoEquationsFacts,
+  wordThreeQuantitiesFacts,
   monicSurdFormulaFacts,
   parabolaZerosFacts,
   monomialProductFacts,

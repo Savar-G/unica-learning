@@ -1,5 +1,5 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { isFactoringGuide, isStoryPairTemplate, WORKING_MIXED, isSystemTemplate, WORKED_SYSTEMS, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -88,8 +88,9 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
       return "does not fit the space before the equals sign";
     }
   }
+  if (isStoryPairTemplate(template.id) && face.kind === "fields" && systemLines(face)) return "needs a template that prints each equation of the system";
   if (isStoryPairTemplate(template.id) && face.kind === "fields" && "fields" in place && !storyPairRowsFit(place, face, template.id)) {
-    return isFactoringGuide(template.id) ? "needs one or two labelled factoring answers" : "needs a story and two distinct quantity labels";
+    return isFactoringGuide(template.id) ? "needs one or two labelled factoring answers" : "needs a story and a distinct label for each quantity";
   }
   if (face.kind === "fields" && face.systemGuide && !isSystemTemplate(template.id)) return "needs a template that prints the system working guides";
   if (isSystemTemplate(template.id) && face.kind === "fields" && "fields" in place) {

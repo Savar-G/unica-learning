@@ -19,6 +19,8 @@ const finiteLimitCounts = new Map([
   ["geometry.intersection-area", 50],
   ["poly.factor-completely", 15], // All nonempty subsets of four registered polynomials.
   ["eq.fraction", 28], // All nonempty ranges of seven right sides.
+  ["word.perimeter", 15], // All nonempty subsets of four registered rectangles.
+  ["word.polynomial-quotient", 7], // All nonempty subsets of three registered stories.
 ]);
 const expansionId = "poly.expand-forms";
 const rewriteId = "frac.rewrite";
