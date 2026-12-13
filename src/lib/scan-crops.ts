@@ -99,7 +99,7 @@ export interface ScanCalibrationResult {
 }
 
 /** The sheet check's version: raise it when the rule that decides a photo is all its own page gets stricter. */
-export const SHEET_CHECK_VERSION = 1;
+export const SHEET_CHECK_VERSION = 2;
 
 /** Whether a stored result is a ready page under today's sheet check. */
 export const checkedReady = (result: { sheetCheck?: unknown } | null | undefined) =>

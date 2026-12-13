@@ -1101,7 +1101,7 @@ export function sheetChecker(o: { photo: Raster; printed: Raster; transform: Tra
   const twin = nearTwin(inked, fitGrids(self, self.greySums, self.source, SAME_PLACE).a);
   let grids: { a: Float32Array; b: Float32Array; contrast: (x: number, y: number) => number } | null = null;
   return (others) => {
-    let tooUnclear = false;
+    let tooUnclear = false, closestReadable = -Infinity;
     const out: SheetCheck = { verdict: "this-page", twins: 0, spots: 0, closest: -Infinity, faint: 0, unclear: 0 };
     for (const raster of others) {
       if (!twin || raster === o.printed || raster.width !== o.printed.width || raster.height !== o.printed.height) continue;
@@ -1139,15 +1139,25 @@ export function sheetChecker(o: { photo: Raster; printed: Raster; transform: Tra
         out.closest = Math.max(out.closest, score);
         if (score >= OTHER_PRINT) { (out.suspect ??= []).push(suspect(spot)); continue; }
         // This page's print not to be seen though it prints there: an even patch of glare looks like whichever page prints less.
-        if (spotPrints(spot, a, width) && own < MIN_SHOWN * gain) { out.faint++; (out.suspect ??= []).push(suspect(spot)); }
-        else if (score > -SHEET_MARGIN) { unclear++; undecided.push(suspect(spot)); }
+        if (spotPrints(spot, a, width) && own < MIN_SHOWN * gain) {
+          out.faint++;
+          (out.suspect ??= []).push(suspect(spot));
+          continue;
+        }
+        closestReadable = Math.max(closestReadable, score);
+        if (score > -SHEET_MARGIN) { unclear++; undecided.push(suspect(spot)); }
       }
       out.spots += spots.length;
       out.unclear += unclear;
       if (unclear > MAX_UNCLEAR * spots.length) { tooUnclear = true; (out.suspect ??= []).push(...undecided); }
     }
+    // One unreadable comparison cell can be a small print defect. Require other readable differences to agree
+    // with this page before disregarding it. Evidence for the other page and larger occlusions retain their verdicts.
+    const spot = out.suspect?.[0];
+    const isolatedFaint = out.faint === 1 && out.unclear === 0 && out.spots > 1 && out.suspect?.length === 1
+      && spot?.width === FIT_CELL * 2 && spot.height === FIT_CELL * 2 && Number.isFinite(closestReadable) && closestReadable <= -SHEET_MARGIN;
     if (out.closest >= OTHER_PRINT) out.verdict = "another-page";
-    else if (out.faint > 0 || tooUnclear) out.verdict = "faint";
+    else if ((out.faint > 0 && !isolatedFaint) || tooUnclear) out.verdict = "faint";
     return out;
   };
 }
