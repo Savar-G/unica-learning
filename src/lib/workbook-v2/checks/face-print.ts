@@ -31,6 +31,15 @@ export function faceText(face: Face): string {
 }
 
 /** The parts that the blanks of a face name. A stack has no blanks. */
+export function faceTextProblem(face: Face, printed: string, compact: boolean, workingMath: boolean): string | null {
+  const wanted = faceText(face);
+  const comparable = (value: string) => {
+    const fractionText = workingMath ? value.replaceAll("⁄", "/") : value;
+    return compact ? fractionText.replaceAll(" ", "") : fractionText;
+  };
+  return comparable(printed) === comparable(wanted) ? null : `prints "${printed}" and must print "${wanted}"`;
+}
+
 export const faceBlanks = (face: Face): string[] | null => (face.kind === "column" ? null : faceTokens(face).flatMap((t) => ("blank" in t ? [t.blank] : [])));
 
 /** One part of a face on the page. A line has no text, an outline is a line round its rectangle with this width, and a flow has tokens. A text, a flow and notation have a role. */

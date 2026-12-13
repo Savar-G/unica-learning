@@ -119,6 +119,7 @@ import { STORY_SHAPE_ID } from "./story";
 import { polynomialProduct } from "./polynomial-product";
 import { polynomialIdentity, specialProduct } from "./polynomial-identity";
 import { commonBracket } from "./common-bracket";
+import { linearSystem } from "./linear-system";
 import { twoVariableSystem } from "./two-variable-system";
 import { factorSubstitution } from "./factor-substitution";
 import { factorCompletely } from "./factor-completely";
@@ -240,6 +241,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialIdentity,
   commonBracket,
   twoVariableSystem,
+  linearSystem,
   factorSubstitution,
   factorCompletely,
   factorQuadratic,
