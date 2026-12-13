@@ -154,4 +154,13 @@ describe("systems with labelled answer boxes", () => {
     expect(strict.problems).toEqual([]);
     expect(strict.coverageFindings).toEqual([]);
   });
+
+  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("keeps brackets, exact decimals and fractions in their original equations", async () => {
+    const front = side("bracketed", ["2(x+y)=y+17", "x-y=1"]);
+    const back = side("fractional", ["x/3+y=6", "0.5x+(1/2)y=5"]);
+    const proof = { ...snapshot, sheets: [{ ...snapshot.sheets[0], front, back }] };
+    const strict = await checkBank(proof, await openRenderer(testAssets()), { seeds: 4, requireFullPage: true });
+    expect(strict.problems).toEqual([]);
+    expect(strict.coverageFindings).toEqual([]);
+  });
 });

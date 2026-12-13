@@ -2,6 +2,7 @@ import { answerLine, type Answer, type FieldsFace } from "../contract";
 import { add, divide, fraction, multiply, simplestText, subtract, type Fraction } from "./fraction";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
+import { twoVariableSystem } from "./two-variable-system";
 
 const VARIABLES = ["x", "y", "z", "w"];
 const WHOLE = /^-?(?:0|[1-9]\d{0,3})$/;
@@ -111,6 +112,18 @@ function determinant(rows: readonly number[][]): number {
   }, 0);
 }
 
+function labelledPair(answer: Answer): Answer {
+  const match = /^\(([^,]+), ([^)]+)\)$/.exec(answer.parts[0]?.value ?? "");
+  if (!match) throw new Error("A two-variable system must solve for two values");
+  return { parts: ["x", "y"].map((name, i) => ({ name, kind: "fraction", value: match[i + 1] })) };
+}
+
+function twoVariableQuestion(equations: readonly string[]) {
+  if (equations.length !== 2) return null;
+  const system = equations.join(";");
+  return twoVariableSystem.readLimits({ systems: [system] }).ok ? { system } : null;
+}
+
 /** Recover the coefficients from the printed lines and compute the keys by column replacement. */
 function readPrinted(rows: readonly string[]) {
   const lines = rows.filter(row => !row.includes("□"));
@@ -126,7 +139,10 @@ function readPrinted(rows: readonly string[]) {
   const expectedLabels = VARIABLES.slice(0, equations.length).map(name => `${name}=□`).join("");
   if (rows.slice(lines.length).join("") !== expectedLabels) return null;
   const matrix = equationsOf(equations);
-  if (!matrix) return null;
+  if (!matrix) {
+    const pair = !guide && equations.length === 2 ? twoVariableSystem.solveAgain([`${equations.join(";")}:□`]) : null;
+    return pair ? { question: { equations }, answer: labelledPair(pair.answer) } : null;
+  }
   const divisor = determinant(matrix.map(row => row.slice(0, -1)));
   if (!divisor) return null;
   const values = matrix.map((_, column) => fraction(determinant(matrix.map(row =>
@@ -136,6 +152,13 @@ function readPrinted(rows: readonly string[]) {
 
 function required({ equations, guide }: Question) {
   const rows = equationsOf(equations);
+  if (!rows && !guide) {
+    const pair = twoVariableQuestion(equations);
+    if (pair) return {
+      answer: labelledPair(twoVariableSystem.answer(pair)),
+      steps: twoVariableSystem.steps(pair).slice(0, -1).map(({ text }) => text),
+    };
+  }
   const work = rows && eliminate(rows);
   if (!rows || !work) throw new Error("The equations need one solution for every variable");
   if (guide === "eliminate-z") {
@@ -182,7 +205,7 @@ export const linearSystem: Shape<Limits, Question> = {
       }
       const rows = equationsOf(entry);
       const id = [...entry].sort().join(";");
-      if (!rows || seen.has(id) || !withinArithmetic(rows)) {
+      if (seen.has(id) || !(rows ? withinArithmetic(rows) : twoVariableQuestion(entry))) {
         return { ok: false, problem: "systems must contain distinct groups of two to four linear equations with exactly one solution" };
       }
       if (guide && !guideLines(entry, guide)) return { ok: false, problem: "the guide needs equations with matching terms in the variable being removed" };
