@@ -7,6 +7,7 @@ import { distributeMonomialFacts } from "./registrations/poly-distribute-monomia
 import { literalEquationFacts } from "./registrations/eq-literal";
 import { commonPolynomialFactorFacts } from "./registrations/poly-factor-gcf";
 import { wordExpressionFacts } from "./registrations/word-expression";
+import { wordOneEquationFacts } from "./registrations/word-one-equation";
 
 import { intersectionAreaFacts } from "./registrations/geometry-intersection-area";
 import { intersectionDistanceFacts } from "./registrations/geometry-intersection-distance";
@@ -288,6 +289,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialLimitRegistration,
   quadraticSolveFacts,
   wordExpressionFacts,
+  wordOneEquationFacts,
   monicSurdFormulaFacts,
   parabolaZerosFacts,
   monomialProductFacts,
