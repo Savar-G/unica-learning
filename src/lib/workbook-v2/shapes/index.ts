@@ -11,6 +11,7 @@ import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-bor
 import { lcmThree } from "./lcm-three";
 import { wordPolynomialMeasure } from "./word-polynomial-measure";
 import { wordPolynomialQuotient } from "./word-polynomial-quotient";
+import { wordFactoredMeasure } from "./word-factored-measure";
 import { wordExpression } from "./word-expression";
 import { wordOneEquation } from "./word-one-equation";
 import { intersectionArea, intersectionDistance } from "./intersection-measurements";
@@ -280,6 +281,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   wordOneEquation,
   wordPolynomialMeasure,
   wordPolynomialQuotient,
+  wordFactoredMeasure,
   monomialProduct,
   monomialPower,
   distributeMonomial,
