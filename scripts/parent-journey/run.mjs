@@ -87,21 +87,29 @@ async function startApp(run, logs) {
     env: appEnv({ NODE_OPTIONS: `--require=${join(import.meta.dirname, "offline-fetch.cjs")}` }) });
   next.stdout.on("data", chunk => logs.push(String(chunk)));
   next.stderr.on("data", chunk => logs.push(String(chunk)));
-  const deadline = Date.now() + 30_000;
-  for (;;) {
-    if (next.exitCode !== null) throw Error(`next start exited with ${next.exitCode}`);
-    try {
-      if ((await fetch(`${FIXTURE.appOrigin}/start/test`, { redirect: "manual" })).status < 500) break;
-    } catch { /* not listening yet */ }
-    if (Date.now() > deadline) throw Error("next start did not answer within 30 s");
-    await new Promise(r => setTimeout(r, 200));
-  }
-  timing("app-start", Date.now() - started);
-  return async () => {
+  const stop = async () => {
+    if (next.exitCode !== null) return;
     next.kill("SIGTERM");
     await Promise.race([once(next, "exit"), new Promise(r => setTimeout(r, 5000))]);
     if (next.exitCode === null) next.kill("SIGKILL");
   };
+  const deadline = Date.now() + 30_000;
+  try {
+    for (;;) {
+      if (next.exitCode !== null) throw Error(`next start exited with ${next.exitCode}`);
+      try {
+        if ((await fetch(`${FIXTURE.appOrigin}/start/test`, { redirect: "manual" })).status < 500) break;
+      } catch { /* not listening yet */ }
+      if (Date.now() > deadline) throw Error("next start did not answer within 30 s");
+      await new Promise(r => setTimeout(r, 200));
+    }
+  } catch (error) {
+    // A server that never became ready is stopped here: the caller has no stop function for it yet.
+    await stop();
+    throw error;
+  }
+  timing("app-start", Date.now() - started);
+  return stop;
 }
 
 async function withStack(body) {

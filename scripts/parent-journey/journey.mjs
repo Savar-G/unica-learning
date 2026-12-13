@@ -264,6 +264,16 @@ async function reportChecks(page, ledger, findings) {
     topics.set(row.topicTitle, topic);
   }
   const missed = [...topics.values()].filter(topic => topic.right < topic.asked);
+  findings.ledgerCounts = Object.fromEntries([...topics.values()].map(({ code, asked, right }) => [code, { asked, right }]));
+
+  // The ledger itself, against counts pinned apart from the app: a skipped or extra topic fails here.
+  assert.equal(ledger.length, EXPECTED.ledger.total, "the test asks the pinned number of questions");
+  assert.deepEqual(findings.ledgerCounts, EXPECTED.ledger.topics, "each topic asks and is answered as pinned");
+  // The division cases: a blank R, an explicit R 0 and a nonzero R, each marked as planned.
+  const exact = ledger.filter(row => row.kind === "divide-exact" && row.right);
+  assert.ok(exact.some(row => row.typed[1] === ""), "a right exact division with a blank R");
+  assert.ok(exact.some(row => row.typed[1] === "0"), "a right exact division with an explicit R 0");
+  assert.ok(ledger.some(row => row.kind === "divide-remainder" && row.right && Number(row.typed[1]) > 0), "a right division with a nonzero R");
   findings.missedTopics = missed.map(topic => topic.title);
 
   // The road: visible, with the approved step grouping.
