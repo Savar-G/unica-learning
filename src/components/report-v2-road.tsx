@@ -105,7 +105,7 @@ export function ReportCatchUpRoad({ road, reach }: { road: NonNullable<Reach["ca
     <p className="report-v2-catch-up-after">{reach.afterGoal}</p>
     {reach.start && <p className="report-v2-catch-up-start">{reach.start}</p>}
     <p className="report-v2-catch-up-estimate">{road.estimate}</p>
-    <details className="report-v2-screen-topics report-v2-catch-up-book" open>
+    <details className="report-v2-catch-up-book" data-report-print-expand open>
       <summary>What Workbook 1 covers</summary>
       <p>Two weeks, Monday to Friday: {workbook.pagesPerDay} pages a day, about {workbook.minutesPerDay} minutes.</p>
       <ol>{workbook.topics.map(({ code, title, begins }) => <li key={code}>

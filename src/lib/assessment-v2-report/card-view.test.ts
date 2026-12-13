@@ -84,7 +84,7 @@ describe("catch-up road", () => {
     expect(html).toMatch(/Order of operations with fractions and decimals.*Goal: Grade 7.*Grade 7<\/strong>.*and up/);
     expect(html).toContain("Then keep going through Grade 8, at Robin&#x27;s own pace.");
     expect(html).toContain("Robin reaches Grade 7 after about Workbook 18, if each topic is mastered the first time. When a topic needs more practice, the next workbook gives it.");
-    expect(html).toContain("What Workbook 1 covers");
+    expect(html).toMatch(/<details class="report-v2-catch-up-book" data-report-print-expand="true" open=""><summary>What Workbook 1 covers/);
     expect(html).toContain("9 pages a day, about 18 minutes");
     expect(html).toContain("(begins)");
     expect(html).not.toMatch(/\b(?:months?|January|February|March|April|May|June|July|August|September|October|November|December|2026)\b/i);
@@ -98,6 +98,14 @@ describe("catch-up road", () => {
     expect(html).toContain("12 topics · Workbooks 1 to 3");
     expect(html).toContain("20 topics · Workbooks 3 to 8");
     expect(html).toContain("Ava reaches Grade 6 after about Workbook 8");
+  });
+
+  it("describes a remaining topic when starting later than an approved summary", () => {
+    const html = renderCard(catchUpInput(6, 4, 18));
+    const firstStretch = html.split('class="report-v2-catch-up-text"')[1].split("</div>")[0];
+    expect(firstStretch).toContain("from topic 18 of 20");
+    expect(firstStretch).toContain("Simplifying fractions in one step");
+    expect(firstStretch).not.toContain("Multiplying and dividing");
   });
 
   it("uses each grade's pace when a stretch crosses into Grade 7", () => {

@@ -245,7 +245,7 @@
 .report-v2-catch-up-topics h4 { font-size: .94rem; font-weight: 500; }
 .report-v2-catch-up-topics ol { padding-inline-start: 26px; font-size: .91rem; color: var(--report-muted); }
 
-@media screen and (max-width: 700px) {
+@media screen and (max-width: 42rem) {
   .report-v2-road.report-v2-catch-up-road { display: block; margin-block-start: 12px; }
   .report-v2-catch-up-course { padding-block-start: 0; }
   .report-v2-card .report-v2-catch-up-track { display: block; }

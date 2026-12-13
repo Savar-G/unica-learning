@@ -90,6 +90,13 @@
   .support-page .report-v2-card li + li { margin-block-start: 0; }
   .report-v2-questions > li { padding: .03in .06in; margin-block-end: .04in; border: 1px solid #ccc; background: white; }
   .report-v2-card details[data-report-print-expand]::details-content { content-visibility: visible; }
+  .report-v2-card .report-v2-catch-up-book > summary {
+    display: block !important;
+    min-height: 0;
+    padding-block: .05in;
+    text-decoration: none;
+  }
+  .report-v2-catch-up-book > summary::after { display: none; }
   .report-v2-score { margin-top: .12em; font-size: 9pt; }
   .report-v2-segments i { border: 1px solid #777; background: white; }
   .report-v2-card .report-v2-segments i[data-right="true"] { background: #555; print-color-adjust: exact; }

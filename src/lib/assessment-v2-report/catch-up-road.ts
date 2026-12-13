@@ -56,7 +56,8 @@ export function catchUpRoad(path: ReportPath, schoolGrade: number, workbookStart
       ...row,
       firstTopic: start.topic,
       totalTopics,
-      summary: remainingSummaries[row.topics[0].code] ?? summaries[row.levelName] ?? row.topics[0].title,
+      summary: (start.topic === 1 ? summaries[row.levelName] : remainingSummaries[row.topics[0].code])
+        ?? row.topics[0].title,
       firstBook,
       lastBook: Math.ceil(books - 1e-9),
     });
