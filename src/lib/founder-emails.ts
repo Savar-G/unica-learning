@@ -73,9 +73,8 @@ export function testOpenEmail({ grade, parentName, url, unsubscribeUrl }: {
     subject: `Grade ${grade} is now open in the Unica test`,
     preview: "Your child can take it at home now.",
     parentName,
-    inlineGreeting: true,
     paragraphs: [
-      `you asked us to let you know when our test opened for Grade ${grade}. It's open now. Your child can take it at home, and you'll get their report when they finish.`,
+      `You asked us to let you know when our test opened for Grade ${grade}. It's open now. Your child can take it at home, and you'll get their report when they finish.`,
     ],
     action: { label: "Start the test", url, outlookWidth: 150 },
     why: "You get this email because you joined the assessment waitlist.",

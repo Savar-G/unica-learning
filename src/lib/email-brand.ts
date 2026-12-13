@@ -102,7 +102,7 @@ ${emailEndHtml(footer)}
 }
 
 /** The short founders' format shared by account access, results, and waitlist emails. */
-export function founderEmail({ subject, preview, parentName, paragraphs, action, why, unsubscribe, inlineGreeting }: {
+export function founderEmail({ subject, preview, parentName, paragraphs, action, why, unsubscribe }: {
   subject: string;
   preview: string;
   parentName?: string | null;
@@ -110,11 +110,10 @@ export function founderEmail({ subject, preview, parentName, paragraphs, action,
   action: { label: string; url: string; outlookWidth?: number } | { code: string };
   why: string;
   unsubscribe?: EmailFooter["unsubscribe"];
-  inlineGreeting?: boolean;
 }): { subject: string; text: string; html: string } {
   const first = parentName?.trim().split(/\s+/)[0];
   const greeting = first ? `Hi ${first},` : "Hi,";
-  const lines = inlineGreeting ? [`${greeting} ${paragraphs[0]}`, ...paragraphs.slice(1)] : [greeting, ...paragraphs];
+  const lines = [greeting, ...paragraphs];
   const footer = { why, unsubscribe, signer: "results-founders", support: "none" } as const;
   const actionText = "code" in action ? action.code : `${action.label}: ${action.url}`;
   const actionHtml = "code" in action ? emailCodeHtml(action.code) : emailButtonHtml(action.label, action.url, action.outlookWidth);
