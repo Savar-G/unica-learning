@@ -64,7 +64,7 @@ describe("stories with two quantity boxes", () => {
     const speedSide = {
       ...snapshot.sheets[0].back, template: FRACTION_STORY_PAIRS,
       rows: [{ id: "speed", shape: "word.two-speeds", items: 1, limits: { journeys: [
-        { route: "model loop", firstSpeed: 4, secondSpeed: 8, hours: 2.5, distance: 16 },
+        { route: "model loop", firstSpeed: 4, secondSpeed: 8, hours: 2.5, distance: 14 },
       ] } }],
     };
     const input = { ...snapshot, sheets: [{ ...snapshot.sheets[0], back: speedSide }] };
@@ -78,11 +78,11 @@ describe("stories with two quantity boxes", () => {
     expect(wordTwoSpeeds.solveAgain(rows)?.answer).toEqual(item.answer);
     expect(checkPage(page, [item])).toEqual([]);
     const [x, y] = item.answer.parts;
-    expect(x.value).toBe("1");
-    expect(y.value).toBe("1 1/2");
-    expect(matchAnswer("y = 1.50", y)?.result).toBe("right");
-    expect(matchAnswer("6/4", y)).toMatchObject({ result: "right", note: "mixed" });
-    expect(matchAnswer("1.50", x)?.result).toBe("wrong");
+    expect(x.value).toBe("1 1/2");
+    expect(y.value).toBe("1");
+    expect(matchAnswer("x = 1.50", x)?.result).toBe("right");
+    expect(matchAnswer("6/4", x)).toMatchObject({ result: "right", note: "mixed" });
+    expect(matchAnswer("1.50", y)?.result).toBe("wrong");
     const work = page.regions.find(region => region.role === "work")!;
     for (const reach of page.regions.filter(region => region.role === "reach")) {
       expect(work.rect.y + work.rect.h).toBeLessThan(reach.rect.y);

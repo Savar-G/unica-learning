@@ -94,6 +94,13 @@ export const wordTwoSpeeds: Shape<Limits, Journey> = {
     difficulty: ({ firstSpeed, secondSpeed, hours }) => firstSpeed + secondSpeed + hours,
     width: question => face(question).prompt.length,
   }),
+  // The longest story and the widest split can be two different trips, so both are a form: a template must hold each.
+  forms({ journeys }) {
+    const widest = (size: (journey: Journey) => number) => journeys.reduce((most, j) => (size(j) > size(most) ? j : most));
+    const story = widest(journey => face(journey).prompt.length);
+    const split = widest(journey => Math.max(...answer(journey).parts.map(part => part.value.length)));
+    return [...new Set([story, split])].map(journey => ({ question: { ...journey }, answer: answer(journey) }));
+  },
   identity: ({ firstSpeed, secondSpeed, hours, distance }) => [firstSpeed, secondSpeed, hours, distance],
   answer,
   face,
