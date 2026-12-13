@@ -118,10 +118,13 @@ function labelledPair(answer: Answer): Answer {
   return { parts: ["x", "y"].map((name, i) => ({ name, kind: "fraction", value: match[i + 1] })) };
 }
 
+function joinedPair(equations: readonly string[]): string | null {
+  return equations.length === 2 && equations.every(line => line === line.trim()) ? equations.join(";") : null;
+}
+
 function twoVariableQuestion(equations: readonly string[]) {
-  if (equations.length !== 2) return null;
-  const system = equations.join(";");
-  return twoVariableSystem.readLimits({ systems: [system] }).ok ? { system } : null;
+  const system = joinedPair(equations);
+  return system && twoVariableSystem.readLimits({ systems: [system] }).ok ? { system } : null;
 }
 
 /** Recover the coefficients from the printed lines and compute the keys by column replacement. */
@@ -140,7 +143,8 @@ function readPrinted(rows: readonly string[]) {
   if (rows.slice(lines.length).join("") !== expectedLabels) return null;
   const matrix = equationsOf(equations);
   if (!matrix) {
-    const pair = !guide && equations.length === 2 ? twoVariableSystem.solveAgain([`${equations.join(";")}:□`]) : null;
+    const system = !guide && joinedPair(equations);
+    const pair = system ? twoVariableSystem.solveAgain([`${system}:□`]) : null;
     return pair ? { question: { equations }, answer: labelledPair(pair.answer) } : null;
   }
   const divisor = determinant(matrix.map(row => row.slice(0, -1)));
