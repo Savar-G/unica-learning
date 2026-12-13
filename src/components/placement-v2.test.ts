@@ -1751,7 +1751,10 @@ describe("the parent after the test (UNI-345)", () => {
   async function toGoals({ signedIn = false } = {}) {
     if (signedIn) await click("Continue →");
     else await signIn();
-    if (mobileInput()) await type(mobileInput()!, "(604) 555-0199");
+    if (mobileInput()) {
+      await type(mobileInput()!, "(604) 555-0199");
+      await click("Continue →");
+    }
     await choose("BC");
     await click("Next →");
   }
@@ -1819,30 +1822,35 @@ describe("the parent after the test (UNI-345)", () => {
     await goalAnswers();
     expect(parentNameInput()?.labels?.[0].textContent).toBe("Parent name");
     expect(nav.push).not.toHaveBeenCalled();
+    await type(mobileInput()!, "(604) 555-0199");
     await type(parentNameInput()!, "Priya");
     await click("Continue →");
-    await type(mobileInput()!, "(604) 555-0199");
-    await click("Next →");
-    await goalAnswers();
     expect(claimCalls().at(-1)?.body).toEqual({ ...profile, ...account, parentName: "Priya", mobile: "+16045550199" });
     expect(nav.push).toHaveBeenCalledTimes(1);
   });
 
-  it("requires a valid mobile number before the region step proceeds and keeps the founder opt-in unchecked", async () => {
+  it("asks for a required phone number under the parent email, with one hint line and no extra text, and keeps the region on its own screen", async () => {
     familyRow.mockResolvedValue({ data: { id: ID, phone: null }, error: null });
     await finishTest();
     await signIn();
-    expect(mobileInput()?.labels?.[0].textContent).toBe("Mobile number");
-    const consent = host.querySelector<HTMLInputElement>(".pv2-mobile-consent input")!;
-    expect(consent.checked).toBe(false);
-    expect(consent.labels?.[0].textContent).toContain("Asha's results");
-    await choose("BC");
-    await click("Next →");
-    expect(alertShown()).toBe("Enter your mobile number.");
+    const card = host.querySelector('[data-part="parent-details"]')!;
+    expect(card.querySelector("h2")?.textContent).toBe("Where should we send Asha's placement report?");
+    expect([...card.querySelectorAll("label")].map((l) => l.textContent)).toEqual(["Parent email", "Phone number"]);
+    expect(mobileInput()?.labels?.[0].textContent).toBe("Phone number");
+    expect(card.querySelector(`#${mobileInput()!.getAttribute("aria-describedby")}`)?.textContent).toBe("For updates about Asha's workbooks.");
+    expect(card.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(card.textContent).not.toMatch(/founder|Reply STOP|Unica Learning|@/);
+    await click("Continue →");
+    expect(alertShown()).toBe("Enter your phone number.");
     await type(mobileInput()!, "1234");
-    await click("Next →");
-    expect(alertShown()).toBe("Enter a valid Canadian or US mobile number.");
+    await click("Continue →");
+    expect(alertShown()).toBe("Enter a valid Canadian or US phone number.");
+    expect(select()).toBeNull();
     await type(mobileInput()!, "(212) 555-0199");
+    await click("Continue →");
+    expect(host.querySelector("h1")?.textContent).toBe("Where do you live?");
+    expect(mobileInput()).toBeNull();
+    await choose("BC");
     await click("Next →");
     await goalAnswers();
     expect(claimCalls().at(-1)?.body).toMatchObject({ mobile: "+12125550199" });

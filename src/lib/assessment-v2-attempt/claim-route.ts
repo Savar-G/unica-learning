@@ -42,10 +42,10 @@ export async function claimAttemptRoute(request: Request, id: string, gate: V2Ga
   }
   const phone = normalizePhone(mobile);
   if (mobile !== undefined && (!phone || !d.saveMobile)) {
-    return v2Json({ error: "invalid_mobile", message: "Enter a valid Canadian or US mobile number." }, 400);
+    return v2Json({ error: "invalid_mobile", message: "Enter a valid Canadian or US phone number." }, 400);
   }
   if (!phone && who.parentId && who.emailVerified && !who.restricted && d.hasMobile && !await d.hasMobile(who.parentId)) {
-    return v2Json({ error: "mobile_required", message: "Enter your mobile number." }, 400);
+    return v2Json({ error: "mobile_required", message: "Enter your phone number." }, 400);
   }
   const done = await claimAttemptV2({
     attemptId: id, token: attemptTokenOf(request.headers), ...who, body: fields,
@@ -63,7 +63,7 @@ export async function claimAttemptRoute(request: Request, id: string, gate: V2Ga
   // Save the parent row in a separate transaction. Claims take a parent FOR SHARE lock before child and attempt locks.
   // A failed phone write is retryable through the existing idempotent claim and never overwrites an Account edit.
   if (who.parentId && phone && !await d.saveMobile?.(who.parentId, phone)) {
-    return v2Json({ error: "store_failed", message: "We could not save your mobile number. Try again." }, 503);
+    return v2Json({ error: "store_failed", message: "We could not save your phone number. Try again." }, 503);
   }
   return v2Json({ attemptId, childId, alreadyClaimed, reportOnly, reportPath });
 }

@@ -130,9 +130,9 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
       setStep(0);
     } else if (done.error === "mobile_required" || done.error === "invalid_mobile") {
       setVerified({ account: confirmed, needsName: verified?.needsName ?? false, needsMobile: true });
-      setMobileProblem(done.message ?? "Enter your mobile number.");
+      setMobileProblem(done.message ?? "Enter your phone number.");
       setClaimStep(null);
-      setStep(1);
+      setStep(0);
     } else if (done.error === "choose_child" && done.children) {
       setClaimStep({ kind: "choose-child", account: confirmed, children: done.children, selected: preselectedChild(done.children, fields.firstName) });
     } else if (done.error === "saved_for_other_child") {
@@ -165,10 +165,13 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
 
   const continueWithAccount = (confirmed: VerifiedAccount) => {
     if (!childName || (confirmed.needsName && parentName.trim().length < 2)) return;
-    if (claimFields && (!confirmed.needsMobile || claimFields.mobile)) {
+    if (claimFields) {
+      const phoneNumber = confirmed.needsMobile ? normalizePhone(mobile) : null;
+      const fields = { ...claimFields, firstName: childName, ...(phoneNumber && { mobile: phoneNumber }) };
       const options = confirmed.needsName ? { parentName: parentName.trim() } : {};
+      setClaimFields(fields);
       setStep(CLAIM_STEP);
-      void claim({ ...claimFields, firstName: childName }, confirmed.account, options);
+      void claim(fields, confirmed.account, options);
     } else setStep(1);
   };
 
@@ -202,7 +205,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
       inFlight.current = false;
       setSaving(false);
     }
-    if (checked && !checked.needsName) continueWithAccount(checked);
+    if (checked && !checked.needsName && !checked.needsMobile) continueWithAccount(checked);
   };
 
   if (step === CLAIM_STEP && claimFields) {
@@ -248,11 +251,15 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
           )}
           {error && <p className="pv2-error" role="alert">{error}</p>}
           {current ? (
-            <form className="pv2-parent-form" onSubmit={(e) => {
+            <form className="pv2-parent-form" noValidate onSubmit={(e) => {
               e.preventDefault();
               if (!childName || !nameReady || inFlight.current) return;
-              if (verified) continueWithAccount(verified);
-              else {
+              if (verified) {
+                const problem = verified.needsMobile ? mobileError(mobile) : null;
+                setMobileProblem(problem);
+                if (problem) e.currentTarget.querySelector<HTMLInputElement>('input[type="tel"]')?.focus();
+                else continueWithAccount(verified);
+              } else {
                 if (account === current) emailEntered("account");
                 void checkAccount(current);
               }
@@ -262,10 +269,14 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
                 <input id={`${id}-email`} className="pv2-input" type="email" value={current.email} readOnly aria-describedby={`${id}-account`} />
                 <p id={`${id}-account`} className="pv2-account-note">We send a copy of the report to this email.</p>
               </div>
+              {verified?.needsMobile && (
+                <PlacementMobileField owner={childName ? possessive(childName) : "your child's"} value={mobile} error={mobileProblem} focus
+                  onChange={(value) => { setMobile(value); setMobileProblem(null); }} />
+              )}
               {verified?.needsName && (
                 <div className="pv2-field">
                   <label className="pv2-label" htmlFor={`${id}-parent`}>Parent name</label>
-                  <input id={`${id}-parent`} className="pv2-input" ref={focusOnShow} autoComplete="name" required value={parentName} maxLength={120} onChange={(e) => setParentName(e.target.value)} />
+                  <input id={`${id}-parent`} className="pv2-input" ref={verified.needsMobile ? undefined : focusOnShow} autoComplete="name" required value={parentName} maxLength={120} onChange={(e) => setParentName(e.target.value)} />
                 </div>
               )}
               <button type="submit" className="pv2-btn pv2-btn-full" disabled={!childName || !nameReady || saving}>
@@ -290,34 +301,21 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
       <>
         <DeskTop right={back} />
         <main key="region" className="pv2-desk-main pv2-ask-main pv2-enter">
-          <form className="pv2-ask" data-part="region-select" noValidate onSubmit={(event) => {
-            event.preventDefault();
-            const problem = verified?.needsMobile ? mobileError(mobile) : null;
-            setMobileProblem(problem);
-            if (problem) event.currentTarget.querySelector('input[type="tel"]')?.focus();
-            else if (subdivision) setStep(2);
-            else event.currentTarget.querySelector("select")?.reportValidity();
-          }}>
+          <div className="pv2-ask" data-part="region-select">
             <Eyebrow>{parentEyebrow(1)}</Eyebrow>
-            {verified?.needsMobile && <>
-              <h1 className="pv2-ask-h" tabIndex={-1} ref={focusOnShow}>Your contact details</h1>
-              <PlacementMobileField child={childName} value={mobile} error={mobileProblem}
-                onChange={(value) => { setMobile(value); setMobileProblem(null); }} />
-            </>}
-            {verified?.needsMobile ? <h2 className="pv2-ask-h pv2-mobile-region">Where do you live?</h2>
-              : <h1 className="pv2-ask-h" tabIndex={-1} ref={focusOnShow}>Where do you live?</h1>}
+            <h1 className="pv2-ask-h" tabIndex={-1} ref={focusOnShow}>Where do you live?</h1>
             <div className="pv2-toggle" role="group" aria-label="Country">
               {REGION_COUNTRIES.map((c) => (
                 <button key={c} type="button" aria-pressed={country === c} onClick={() => { setCountry(c); if (c !== country) setSubdivision(""); }}>{COUNTRY_LABELS[c]}</button>
               ))}
             </div>
             <label className="pv2-sr" htmlFor={`${id}-region`}>{word}</label>
-            <select id={`${id}-region`} className="pv2-input pv2-select" required value={subdivision} onChange={(e) => setSubdivision(e.target.value)}>
+            <select id={`${id}-region`} className="pv2-input pv2-select" value={subdivision} onChange={(e) => setSubdivision(e.target.value)}>
               <option value="">Choose a {word.toLowerCase()}</option>
               {regionOptions(country).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
             </select>
-            <button className="pv2-btn" disabled={!subdivision && !verified?.needsMobile}>Next →</button>
-          </form>
+            <button type="button" className="pv2-btn" disabled={!subdivision} onClick={() => setStep(2)}>Next →</button>
+          </div>
         </main>
       </>
     );
@@ -328,7 +326,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     if (inFlight.current || !verified) return;
     const phoneNumber = verified.needsMobile ? normalizePhone(mobile) : null;
     if (verified.needsMobile && !phoneNumber) {
-      setStep(1);
+      setStep(0);
       setMobileProblem(mobileError(mobile));
       return;
     }

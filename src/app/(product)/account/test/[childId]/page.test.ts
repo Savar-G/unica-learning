@@ -123,7 +123,7 @@ it("starts the child's v2 test and opens it once ASSESSMENT_V2_ENABLED is on", a
   expect(start).toHaveBeenCalledWith(expect.objectContaining({ parentId: "p1", childId: CHILD }));
 });
 
-it("asks for a mobile number before a new signed-in start and proceeds once it has been saved", async () => {
+it("asks for a phone number before a new signed-in start and proceeds once it has been saved", async () => {
   vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
   vi.stubEnv("SIGNUP_PAUSE_FROM", undefined);
   family.phone = null;
