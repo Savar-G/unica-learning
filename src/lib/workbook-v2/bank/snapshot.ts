@@ -257,7 +257,10 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   const rowFit = fields.rowFit === "balanced" ? "balanced" : undefined;
   if (Object.hasOwn(fields, "rowFit") && !rowFit) r.problem(place, 'rowFit must be "balanced"');
   if (rowFit && note) r.problem(place, "balanced rows cannot move the panel of a note");
-  const template = typeof fields.template === "string" ? templates.get(fields.template) : undefined;
+  // Keep the sealed input and its hash as written while resolving the old ID for rendering.
+  const templateId = sealedProofSides && proofOnly && fields.template === "book-lcm-rewrite-1x8"
+    ? MIXED_REWRITE_TEMPLATE : fields.template;
+  const template = typeof templateId === "string" ? templates.get(templateId) : undefined;
   if (template?.id === MIXED_DIVISION_TEMPLATE && (side !== "back" || !rowOrder || !rowFit)) {
     r.problem(place, "the mixed division template needs a back with authored, balanced rows");
   }
