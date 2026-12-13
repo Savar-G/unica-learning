@@ -42,8 +42,9 @@ export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId
  * rows are the source of the pins and are not fitted to the template, and a book stops when such a side has no pins
  * (build/build-book.ts). `presentationRecipeId` is the SHA-256 of the sealed recipe of that proof's page; only a proof-only
  * side may name one, and the snapshot hash covers it as written. Only a reader of a stored book that passes
- * `sealedProofSides` (the admin cover, workbook-v2-cover/cover-model.ts) accepts either field; every other reader refuses
- * them as unknown fields, so no bank, draft, composition or new book takes a side that skips the fit check.
+ * `sealedProofSides` (`STORED_BOOK` in workbook-v2-publish/replay.ts: the admin cover, replay and the answer history)
+ * accepts either field; every other reader refuses them as unknown fields, so no bank, draft, composition or new book
+ * takes a side that skips the fit check.
  */
 export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
 /**
@@ -494,7 +495,7 @@ function joinTopics(r: FieldReader, topics: readonly ReadTopic[], sheets: readon
  * and each topic's sheets, may be empty lists. Every workbook, publish and preview reader leaves it out, so a snapshot
  * with no sheets is never a book. A topic still may name only sheets the snapshot has.
  * `sealedProofSides` reads the snapshot of a book the native publisher already made, whose sides may be `proofOnly` with a
- * `presentationRecipeId` (SnapshotSide). Only the admin cover of a stored book passes it.
+ * `presentationRecipeId` (SnapshotSide). Only readers of a stored book pass it (`STORED_BOOK`, workbook-v2-publish/replay.ts).
  */
 export interface SnapshotOptions { allowEmptySheets?: boolean; sealedProofSides?: boolean }
 
