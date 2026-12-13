@@ -397,6 +397,7 @@ export const WORKED_SYSTEMS = "worked-systems-1x2";
 export const SYSTEM_REVIEW = "worked-systems-1x3";
 export const SYSTEM_EXAMPLE = "example-worked-systems-1x2";
 export const isSystemTemplate = (id: string): boolean => id === WORKED_SYSTEMS || id === SYSTEM_REVIEW || id === SYSTEM_EXAMPLE;
+export const WORKED_STORY_PAIRS = "worked-story-pairs-1x2";
 export const FULL_WIDTH_MATH = "full-width-math-6";
 export const WORKING_MATH = "working-math-6";
 export const EXAMPLE_WORKING_MATH = "example-book-working-math-6";

@@ -1,5 +1,5 @@
 import { canonicalJson } from "../hash";
-import { isSystemTemplate, WORKED_SYSTEMS, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, isWorkingMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { WORKED_STORY_PAIRS, isSystemTemplate, WORKED_SYSTEMS, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, isWorkingMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
@@ -9,6 +9,7 @@ import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
 import { workedEquationPrint } from "./worked-equation-print";
 import { systemDrawing } from "../layout/system-working";
+import { checkStoryPairPrint } from "./story-pair-print";
 import { faceText, printProblems } from "./face-print";
 import { MIXED_DIVISION_INSTRUCTION_MAX } from "../layout/division-review";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
@@ -291,7 +292,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const compactEquation = isBookMathLine(page.template) || (mixed && item.face.kind === "equation");
   const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
   const compactStory = page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES;
-  const needsWork = isSystemTemplate(page.template) || item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || page.template === FULL_WIDTH_MATH || isWorkingMath(page.template) || page.template === WORKED_LINEAR_EQUATIONS || page.template === WORKED_POLYNOMIALS;
+  const needsWork = isSystemTemplate(page.template) || item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || page.template === FULL_WIDTH_MATH || isWorkingMath(page.template) || page.template === WORKED_LINEAR_EQUATIONS || page.template === WORKED_POLYNOMIALS || page.template === WORKED_STORY_PAIRS;
   const bookGuided = isBookFractionTemplate(page.template);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
   const mayHaveWork = needsWork || item.face.kind === "bracket" || guided;
@@ -350,7 +351,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     workedEquationPrint(page, item, question, label, parts.get("work"), checkParts(page, item, question, tell), tell);
     return;
   }
-  if (!isSystemTemplate(page.template) && question && !bookGuided) {
+  if (!isSystemTemplate(page.template) && question && !bookGuided && page.template !== WORKED_STORY_PAIRS) {
     const printed = texts(question.ink).join("");
     const wanted = faceText(item.face);
     const comparable = (value: string) => {
@@ -383,6 +384,10 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     if (answer && question.ink.some(mark => !near(worksheetMathBaseline(mark.rect), answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE))) {
       tell(`question ${item.number} must keep its compact equation on one baseline`);
     }
+    return;
+  }
+  if (page.template === WORKED_STORY_PAIRS && item.face.kind === "fields" && slot && label) {
+    checkStoryPairPrint(item.number, item.face, slot, label, question, parts.get("work"), areas, tell);
     return;
   }
   const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell, finalColumn) : null;
@@ -589,7 +594,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
   const guidedFinals = guided ? new Map(onPage.map(item => [item.id, guidedFinalBlank(item.face, item.answer)]))
     : bookAnswers ?? undefined;
   const guidedRewrites = bookGuided ? new Set(onPage.filter(item => rewriteTerms(item.face)).map(item => item.id)) : undefined;
-  checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story").map((i) => i.id)), tell, guidedFinals, guidedRewrites);
+  checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story" || page.template === WORKED_STORY_PAIRS).map((i) => i.id)), tell, guidedFinals, guidedRewrites);
   checkIds(page, new Map(onPage.map((i) => [i.id, i])), tell);
   if (onPage.length === 0) tell("the page has no question");
   const bookEdges = bookAnswers ? page.regions.flatMap(region =>

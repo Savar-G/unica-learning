@@ -1,5 +1,5 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { isSystemTemplate, WORKED_SYSTEMS, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { WORKED_STORY_PAIRS, isSystemTemplate, WORKED_SYSTEMS, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -10,6 +10,7 @@ import { placeRewrite, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place
 import { placeLinearWork } from "./linear-working";
 import { systemDrawing, systemLines } from "./system-working";
 import { worksheetMathWidth } from "./worksheet-math-ink";
+import { storyPairRowsFit } from "./story-pair-working";
 import { runCells } from "./text-run";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 
@@ -79,6 +80,9 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
     if (!lines || lines.some(line => worksheetMathWidth(line) > place.prompt.w) || !systemDrawing(place.slot, face, template.id !== WORKED_SYSTEMS)) {
       return "needs room for its equations, working and labelled answer boxes";
     }
+  }
+  if (template.id === WORKED_STORY_PAIRS && face.kind === "fields" && "fields" in place && !storyPairRowsFit(place, face)) {
+    return "needs a story and two distinct quantity labels";
   }
   if ("rewrite" in place) {
     const largestLabel = isBookFractionTemplate(template.id) && number !== undefined ? number : template.sides.front.places.length;
