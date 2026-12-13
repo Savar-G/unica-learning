@@ -9,6 +9,8 @@ const marker = /sqrt\(|√\(|\^|\([^()\r\n]+\)[⁄/]\([^()\r\n]+\)/;
 const monomial = String.raw`(?:\d+(?:\.\d+)?(?:[a-z][⁰¹²³⁴⁵⁶⁷⁸⁹]*)*|(?:[a-z][⁰¹²³⁴⁵⁶⁷⁸⁹]*)+)`;
 const inlineFraction = new RegExp(String.raw`(?<![\w⁰¹²³⁴⁵⁶⁷⁸⁹.])(${monomial})[⁄/](${monomial})(?![\w⁰¹²³⁴⁵⁶⁷⁸⁹⁄/]|\.\d)`);
 const adjacentGivens = /(\b[a-z][\t ]*=[\t ]*[+−-]?\d+(?:\.\d+)?(?:[\t ]+[a-z][\t ]*=[\t ]*[+−-]?\d+(?:\.\d+)?)+)/;
+const spacedProduct = /(?<![\w.,])(?:\d+(?:\.\d+)?(?:[a-z][⁰¹²³⁴⁵⁶⁷⁸⁹]*)*|[a-z][⁰¹²³⁴⁵⁶⁷⁸⁹]+)(?:[\t ]+(?:[xyz]{2,3}|[a-z][⁰¹²³⁴⁵⁶⁷⁸⁹]*)(?![\w⁰¹²³⁴⁵⁶⁷⁸⁹]))+/g;
+const withUnit = /^\d+(?:\.\d+)?[\t ]+[ghlmst](?:[\t ]|$)/;
 
 function spaceOperators(text: string) {
   return text
@@ -17,17 +19,20 @@ function spaceOperators(text: string) {
 }
 
 function formatMath(text: string) {
-  const compact = text
+  const hasNotation = hasPlacementMath(text);
+  const normalized = text
     .replace(/\^(\d+)/g, (_, exponent: string) => [...exponent].map(digit => sup(Number(digit))).join(""))
-    .replace(/(?<=[\d⁰¹²³⁴⁵⁶⁷⁸⁹a-z])[\t ]+(?=[a-z]\b|[xyz]{2,3}\b)/g, (space, at: number, source: string) => {
-      // The space in s=8 h=3 separates two givens. The space in 8 h is multiplication.
-      const previousValue = /[a-z]\s*=\s*[+−-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(source.slice(0, at));
-      const nextLabel = /^[a-z]\s*=/.test(source.slice(at + space.length));
-      return previousValue && nextLabel ? space : "";
-    })
     .replace(/-(?=[\t ]*[a-z\d(√])/g, "−");
-  // Keep adjacent labelled givens exactly as authored, such as s=8 h=3.
-  return compact.split(adjacentGivens).map((part, index) => index % 2 ? part : spaceOperators(part)).join("").trimEnd();
+  return normalized.split(adjacentGivens).map((part, index) => {
+    // Adjacent labelled givens such as s=8 h=3 already have their own spacing.
+    if (index % 2) return part;
+    // An operator or the source notation identifies a math run. Only a coefficient or an explicit power starts
+    // an implicit product; isolated letters after prose and spaces before units remain as authored.
+    const compact = hasNotation || expressionOperator.test(part)
+      ? part.replace(spacedProduct, product => withUnit.test(product) ? product : product.replace(/[\t ]+/g, ""))
+      : part;
+    return spaceOperators(compact);
+  }).join("").trimEnd();
 }
 
 const spokenMath = (text: string) => speakUpperMath(formatMath(text)
