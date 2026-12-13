@@ -4,13 +4,15 @@ import { planBook } from "../build/build-book";
 import { MIXED_REWRITE_TEMPLATE, type BookItem, type Face } from "../contract";
 import { authoredExampleKeys } from "../build/content-examples";
 import { lcmPair } from "../shapes/lcm-pair";
+import { TEMPLATES } from "../layout/templates";
+import { solutionProblem } from "./solution-rules";
 import { expressionFace } from "../shapes/fraction";
 import { contentProblems, exerciseDenominator, exerciseProblem, identityExerciseProblem, linkedRewriteProblems, printedExerciseKey, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "./content-rules";
 import { levelFiveDenominatorCap } from "./level-five-denominators";
 
-const side = (instruction = "Calculate. Write your answer.", id = "book-lcm-1x8") => ({ instruction, template: { id }, rows: [] }) as SnapshotSide;
+const side = (instruction = "Calculate. Write your answer.", id = "book-lcm-1x8") => ({ instruction, template: TEMPLATES.get(id)!, rows: [] });
 const sheet = (code: string, firstPage: number, instruction?: string): SnapshotSheet =>
-  ({ id: "practice", topic: { code }, firstPage, front: side(instruction), back: side(instruction) }) as SnapshotSheet;
+  ({ id: "practice", topic: { code, title: "Practice" }, firstPage, front: side(instruction), back: side(instruction) }) as SnapshotSheet;
 
 describe("workbook content rules", () => {
   it.each([
@@ -137,6 +139,14 @@ describe("workbook content rules", () => {
     expect(reserved.problems).toEqual([]);
     expect(contentProblems(source, [item("LCM(8,6)", 1, "lcm.pair")], reserved.keys))
       .toEqual([expect.stringContaining("repeats an exercise")]);
+  });
+
+  it("requires a method and finishes a simplifying Solution in lowest terms", () => {
+    const topic = "Adding fractions and simplifying the answer";
+    const explanation = "Add the top numbers. Then divide the top and bottom by 2.";
+    expect(solutionProblem(topic, { equation: "11/12 + 11/12 = 22/12 = 1 5/6", explanation })).toBeNull();
+    expect(solutionProblem(topic, { equation: "11/12 + 11/12 = 22/12", explanation })).toContain("simplest form");
+    expect(solutionProblem(topic, { equation: "11/12 + 11/12 = 1 5/6", explanation: "11/12 + 11/12 = 1 5/6" })).toContain("states the method");
   });
 
   it("demands larger denominators when the source advances to later mixed-number practice", () => {

@@ -6,6 +6,7 @@ import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type SnapshotOptions, type TemplateLibrary } from "../bank/snapshot";
 import { checkBook, formatFinding, type BookCheckInput, type BookCheckOptions, type BookFinding, type CheckedSheet } from "../checks/book-checks";
 import { contentProblems, identityExerciseProblem, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "../checks/content-rules";
+import { printedSolutionProblems } from "../checks/solution-rules";
 import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
 import { pageCountFindings } from "../checks/layout-check";
@@ -215,6 +216,10 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   }
   const layout = planPages(bookKeys ? uniqueWorkedExamples(sheets, bookKeys) : sheets, shapes);
   if (!layout.ok) return layout;
+  if (sourceContent) {
+    const problems = printedSolutionProblems(layout.pages);
+    if (problems.length) return stop(problems);
+  }
   const items = sheets.flatMap((s) => s.items);
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
