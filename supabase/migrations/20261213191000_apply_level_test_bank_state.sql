@@ -9,6 +9,7 @@ begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '30s';
 
+-- compat: new service-only RPC added by UNI-255; no live origin/main caller invokes it, so applying before app deploy is backward-compatible.
 create or replace function public.apply_level_test_bank_state(
   p_child uuid,
   p_level text,
@@ -25,6 +26,7 @@ declare
   v_parent uuid;
   v_state public.child_bank_state;
 begin
+  -- lock-order: verified (Rank 3 parents FOR SHARE -> Rank 6 children FOR KEY SHARE -> Rank 8 child-bank-state:<child_id> advisory lock per LOCK_ORDER.md; disjoint from Rank 4 per-parent locks)
   if p_outcome not in ('pass', 'fail') then
     return jsonb_build_object('status', 'refused', 'reason', 'outcome must be pass or fail');
   end if;
