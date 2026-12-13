@@ -1,4 +1,4 @@
-import { EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, WORKED_LINEAR_EQUATIONS, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { WORKED_STORY_PAIRS, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, WORKED_LINEAR_EQUATIONS, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
@@ -6,13 +6,14 @@ import { exampleBox } from "../layout/variants";
 import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
+import { checkStoryPairPrint } from "./story-pair-print";
 import { faceText, printProblems } from "./face-print";
 import { MIXED_DIVISION_INSTRUCTION_MAX } from "../layout/division-review";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { checkGuidedFinalColumn, guidedFractionPrint } from "./guided-fraction-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
 import { checkFactWidth, pageCoverageProblems } from "./page-coverage";
-import { bottom, EPSILON, inside, near, outlineLines, overlaps, regionLocation, regionName, right } from "./rects";
+import { bottom, EPSILON, inside, near, outlineLines, overlaps, regionLocation, regionName, right, sameRect } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
 import { bookGuidedPrint } from "./book-guided-print";
 import { bookGuidedFinalBlank } from "../layout/book-guided-fraction";
@@ -288,7 +289,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const compactEquation = isBookMathLine(page.template) || (mixed && item.face.kind === "equation");
   const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
   const compactStory = page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES;
-  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || isFullWidthMath(page.template) || isWorkingMath(page.template) || page.template === WORKED_LINEAR_EQUATIONS;
+  const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || isFullWidthMath(page.template) || isWorkingMath(page.template) || page.template === WORKED_LINEAR_EQUATIONS || page.template === WORKED_STORY_PAIRS;
   const bookGuided = isBookFractionTemplate(page.template);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
   const mayHaveWork = needsWork || item.face.kind === "bracket" || guided;
@@ -369,7 +370,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     }
     return;
   }
-  if (question && !bookGuided) {
+  if (question && !bookGuided && page.template !== WORKED_STORY_PAIRS) {
     const printed = texts(question.ink).join("");
     const wanted = faceText(item.face);
     const comparable = (value: string) => {
@@ -402,6 +403,10 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     if (answer && question.ink.some(mark => !near(worksheetMathBaseline(mark.rect), answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE))) {
       tell(`question ${item.number} must keep its compact equation on one baseline`);
     }
+    return;
+  }
+  if (page.template === WORKED_STORY_PAIRS && item.face.kind === "fields" && slot && label) {
+    checkStoryPairPrint(item.number, item.face, slot, label, question, parts.get("work"), areas, tell);
     return;
   }
   const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell, finalColumn) : null;
@@ -442,7 +447,6 @@ function checkIds(page: PageModel, items: ReadonlyMap<string | null, BookItem>, 
   }
 }
 
-const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
 
 /**
  * The box of a worked example. A page of an example sheet (its template id says so) has exactly one, and any other page
@@ -583,7 +587,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
   const guidedFinals = guided ? new Map(onPage.map(item => [item.id, guidedFinalBlank(item.face, item.answer)]))
     : bookAnswers ?? undefined;
   const guidedRewrites = bookGuided ? new Set(onPage.filter(item => rewriteTerms(item.face)).map(item => item.id)) : undefined;
-  checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story").map((i) => i.id)), tell, guidedFinals, guidedRewrites);
+  checkOverlaps(page, new Set(onPage.filter((i) => i.face.kind !== "column").map((i) => i.id)), new Set(onPage.filter((i) => i.face.kind === "story" || page.template === WORKED_STORY_PAIRS).map((i) => i.id)), tell, guidedFinals, guidedRewrites);
   checkIds(page, new Map(onPage.map((i) => [i.id, i])), tell);
   if (onPage.length === 0) tell("the page has no question");
   const bookEdges = bookAnswers ? page.regions.flatMap(region =>

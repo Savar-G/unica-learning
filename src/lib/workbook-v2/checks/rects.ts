@@ -32,3 +32,5 @@ export const regionLocation = (region: Region): string => {
   const { x, y, w, h } = region.rect;
   return `${regionName(region)} at (${size(x)}, ${size(y)}, ${size(w)} by ${size(h)})`;
 };
+
+export const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
