@@ -21,10 +21,11 @@ export function checkCompactEquationPrint(template: string, number: number, labe
     tell(`question ${number} must start ${REFERENCE_LABEL_GAP.equation} points after its label`);
   }
   const axis = answer && answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE;
-  const folded = (isWorkingMath(template) || template === WORKING_MIXED) && question.ink.some(ink => axis !== undefined && !near(worksheetMathBaseline(ink.rect), axis));
+  const working = isWorkingMath(template) || template === WORKING_MIXED;
+  const folded = working && question.ink.some(ink => axis !== undefined && !near(worksheetMathBaseline(ink.rect), axis));
   const legacyMixed = answer && template === MIXED_DIVISION_TEMPLATE && near(right(question.rect) + WORKSHEET_MATH_GAP, answer.x);
   if (!answer || (!legacyMixed && (last?.kind !== "text" || (!folded && !leftAnchored && !near(right(question.rect), right(last.rect))) ||
-      (leftAnchored ? right(last.rect) + worksheetAnswerGap(last.text) > answer.x + EPSILON
+      (leftAnchored && !working ? right(last.rect) + worksheetAnswerGap(last.text) > answer.x + EPSILON
         : !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x))))) {
     tell(`question ${number} must clear its answer column`);
   }

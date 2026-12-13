@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
+import { checkCompactEquationPrint } from "../checks/compact-equation-print";
 import { checkPage } from "../checks/page-rules";
 import { referenceFactGutterProblem } from "../checks/reference-fact-gutter";
-import { PRINT_RULES, type Answer, type EquationFace, type FaceToken } from "../contract";
+import { PRINT_RULES, WORKING_MATH, type Answer, type EquationFace, type FaceToken, type Region } from "../contract";
 import { openRenderer } from "../render/typst";
 import { lcmPair } from "../shapes/lcm-pair";
 import { lcmThree } from "../shapes/lcm-three";
@@ -157,8 +158,8 @@ describe("compact worksheet equations", () => {
     expect(drawn[1].question.x).toBeGreaterThan(drawn[3].question.x);
   });
 
-  it("anchors short and long working rows at the same label gap", () => {
-    const template = TEMPLATES.get("working-math-6")!;
+  it("keeps the label and equals clearance on both widths of anchored working row", () => {
+    const template = TEMPLATES.get(WORKING_MATH)!;
     const places = template.sides.front.places.slice(0, 2).filter(bookLinePlace)
       .map(place => ({ ...place, leftAnchored: true as const }));
     const items = [item("3×8", 1), item("1200÷50", 2)];
@@ -166,8 +167,24 @@ describe("compact worksheet equations", () => {
     for (const [i, place] of places.entries()) {
       const row = bookEquationOf(place, items[i], rail)!;
       expect(row.ink[0].rect.x - row.label.rect.x - row.label.rect.w).toBeCloseTo(4.33);
-      expect(row.area.answer.x).toBe(rail);
+      const equals = row.ink.at(-1)!.rect;
+      expect(row.area.answer.x - equals.x - equals.w).toBeCloseTo(WORKSHEET_EQUALS_BOX_GAP);
     }
+  });
+
+  it("fails a seeded wide equals-to-box gap on an anchored working row", () => {
+    const place = { ...TEMPLATES.get(WORKING_MATH)!.sides.front.places.filter(bookLinePlace)[0], leftAnchored: true as const };
+    const exercise = item("3×8", 1);
+    const row = bookEquationOf(place, exercise, bookEquationRails([place], [exercise]).get(place.slot.x)!)!;
+    const label: Region = { id: "label-1", role: "label", item: "one", part: null, rect: row.label.rect, ink: [row.label] };
+    const question: Region = { id: "question-1", role: "question", item: "one", part: null, rect: row.question, ink: row.ink };
+    const results: string[] = [];
+    const check = (x: number) => checkCompactEquationPrint(WORKING_MATH, 1, label, question,
+      { ...row.area.answer, x }, problem => results.push(problem), true);
+    check(row.area.answer.x);
+    expect(results).toEqual([]);
+    check(row.area.answer.x + 146.03);
+    expect(results).toEqual(["question 1 must clear its answer column"]);
   });
 
   it.each(["front", "back"] as const)("keeps 8.5 points between facts when the %s needs a wider gutter", side => {
