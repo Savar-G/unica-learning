@@ -1,4 +1,4 @@
-// UNI-404 keeps the database additive: 20261213130000_bank_freeze_story_dependencies adds bank_freeze_level_v2 for this
+// UNI-404 keeps the database additive: 20261213193612_bank_freeze_story_dependencies adds bank_freeze_level_v2 for this
 // code and leaves bank_freeze_level as it was for the code deployed before it, which still writes every live word
 // problem, scenario and region pack and needs each one approved. This code calls only bank_freeze_level_v2 and never falls
 // back to bank_freeze_level. The fake PostgREST models both functions with the rules of the memory store; the SQL itself
@@ -70,7 +70,7 @@ describe("the freeze functions of the database", () => {
     const { fake, store } = await imported(true);
     await approveAll(store, levelId);
     await expect(freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test founder", checks: QUICK_FREEZE }))
-      .rejects.toThrow("bank freeze: the database has no bank_freeze_level_v2; apply migration 20261213130000_bank_freeze_story_dependencies");
+      .rejects.toThrow("bank freeze: the database has no bank_freeze_level_v2; apply migration 20261213193612_bank_freeze_story_dependencies");
     expect(fake.calls.filter((call) => call.includes("/rpc/bank_freeze_level"))).toEqual(["POST /rest/v1/rpc/bank_freeze_level_v2?"]);
     expect(await store.readSnapshots(levelId)).toEqual([]);
   }, FULL_LEVEL_TIMEOUT);

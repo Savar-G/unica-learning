@@ -86,7 +86,7 @@ export interface FakeBankSupabase {
   calls: string[];
   /** Optional hook run before a request executes, for injecting concurrent writes between paged reads. */
   onRequest?: (call: string, init?: RequestInit) => Promise<void> | void;
-  /** A database without 20261213130000_bank_freeze_story_dependencies: it has bank_freeze_level and no bank_freeze_level_v2. */
+  /** A database without 20261213193612_bank_freeze_story_dependencies: it has bank_freeze_level and no bank_freeze_level_v2. */
   missingFreezeV2?: boolean;
 }
 

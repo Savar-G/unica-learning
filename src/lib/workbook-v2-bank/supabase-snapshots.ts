@@ -1,6 +1,6 @@
 // Reviews and snapshots in Supabase (migrations 20261127205833_bank_freeze_snapshots, 20261127231335_bank_freeze_integrity;
 // page decisions with their inputs hash: 20261205230126_bank_sheet_review; the scope of a snapshot:
-// 20261207200000_bank_test_only_freeze; the freeze of the word problems in use: 20261213130000_bank_freeze_story_dependencies).
+// 20261207200000_bank_test_only_freeze; the freeze of the word problems in use: 20261213193612_bank_freeze_story_dependencies).
 // The tables are insert only and service-only; the service role only reads snapshots, and bank_freeze_level_v2 writes one
 // in one transaction. bank_freeze_level stays for the code deployed before UNI-404, which writes every live item; this
 // code never calls it, so a database without bank_freeze_level_v2 refuses the freeze instead of applying the old rules. Item reads page past PostgREST's 1,000-row cap, and a caller's signal stops them.
@@ -27,7 +27,7 @@ const NON_SHEET_KINDS = SNAPSHOT_ITEM_KINDS.filter((kind) => kind !== "sheet");
 const REFUSED = "PT409";
 /** PostgREST's answer for a function that the database does not have. */
 const NO_FUNCTION = "PGRST202";
-/** The freeze function of UNI-404 (20261213130000_bank_freeze_story_dependencies). */
+/** The freeze function of UNI-404 (20261213193612_bank_freeze_story_dependencies). */
 export const FREEZE_FUNCTION = "bank_freeze_level_v2";
 
 function oneOf<T extends string>(list: readonly T[], value: string, what: string): T {
@@ -182,7 +182,7 @@ export function supabaseSnapshotStore(db: SupabaseClient<Database>, allPages: Al
         if (error.code === REFUSED) return { ok: false, problem: error.message };
         // No fallback to bank_freeze_level: it asks for other approvals and other items, so it would refuse this snapshot
         // or freeze under rules this code does not check.
-        if (error.code === NO_FUNCTION) throw new Error(`bank freeze: the database has no ${FREEZE_FUNCTION}; apply migration 20261213130000_bank_freeze_story_dependencies before this code freezes a level (${error.message})`);
+        if (error.code === NO_FUNCTION) throw new Error(`bank freeze: the database has no ${FREEZE_FUNCTION}; apply migration 20261213193612_bank_freeze_story_dependencies before this code freezes a level (${error.message})`);
         throw new Error(`bank freeze: ${error.message}`);
       }
       const answer = isObject(data) ? data : {};

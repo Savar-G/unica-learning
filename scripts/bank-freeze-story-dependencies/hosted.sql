@@ -1,4 +1,4 @@
--- UNI-404: hosted probe of 20261213130000_bank_freeze_story_dependencies. Run as postgres (Management API), after the
+-- UNI-404: hosted probe of 20261213193612_bank_freeze_story_dependencies. Run as postgres (Management API), after the
 -- migration. Everything runs in ONE DO block that always ends by raising UNI404_PROBE with the results, so the whole
 -- transaction rolls back and no synthetic row (insert-only or not) is left. Every value in "steps" must be "pass";
 -- "fail:<detail>" names a broken rule. Synthetic level id: synth-test-probe404 (invented data: the 10 sheets of

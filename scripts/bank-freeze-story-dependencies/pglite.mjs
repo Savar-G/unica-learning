@@ -1,4 +1,4 @@
-// UNI-404: 20261213130000_bank_freeze_story_dependencies on in-process PGlite (PostgreSQL 17). No hosted URL, password or
+// UNI-404: 20261213193612_bank_freeze_story_dependencies on in-process PGlite (PostgreSQL 17). No hosted URL, password or
 // key. It applies the bank migrations in order up to 20261207200000_bank_test_only_freeze, then the migration under test
 // twice, and checks that it is additive: bank_freeze_level is exactly what it was, and bank_freeze_level_v2 has its
 // security, search_path and grants. Then it runs, on the migrated database, the rolled-back probes of the code deployed
@@ -62,7 +62,7 @@ const aclOf = async (signature) => (await one(`select proacl::text acl from pg_p
 const v1Before = { def: await defOf("public.bank_freeze_level(jsonb)"), acl: await aclOf("public.bank_freeze_level(jsonb)") };
 
 // The migration under test, twice: it replays cleanly.
-const migration = process.env.UNI404_MIGRATION ? readFileSync(process.env.UNI404_MIGRATION, "utf8") : sql("20261213130000_bank_freeze_story_dependencies.sql");
+const migration = process.env.UNI404_MIGRATION ? readFileSync(process.env.UNI404_MIGRATION, "utf8") : sql("20261213193612_bank_freeze_story_dependencies.sql");
 await db.exec(migration);
 await db.exec(migration);
 
