@@ -2,7 +2,7 @@ import type { AuthoredExample } from "../bank/authored-example";
 import type { SnapshotRow, SnapshotSide, TemplateLibrary } from "../bank/snapshot";
 import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 import { solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
-import { faceOperandKeys, pageOperands } from "../checks/solution-operands";
+import { faceOperandKeys, pageOperands, solutionOverlapProblem } from "../checks/solution-operands";
 import { formMethod, formsForQuestion } from "../checks/solution-forms";
 import { solutionMethodFor, solutionProblem, solutionResultProblem, statesSolutionMethod } from "../checks/solution-rules";
 import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, tokenText, wordToken, type Answer, type BookItem, type Face, type PageModel, type Side, type Step } from "../contract";
@@ -14,6 +14,7 @@ import { PRINTED_ROLES } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
 import { exampleBox, movedDown } from "../layout/variants";
 import { workedExample } from "../layout/example";
+import { bracketSolution } from "./division-solution";
 
 type Panel = NonNullable<PageModel["solutionPanel"]>;
 export type SolutionSheet = PlannedSheet & {
@@ -53,6 +54,7 @@ function placedForms(side: SnapshotSide, entry: PlannedSheet, want: SolutionRequ
   if (!shape) return undefined;
   if (authoredExample) {
     if (solutionProblem(authoredExample, shape)) return undefined;
+    if (want.forms.some(form => form.id === "long-division") && !authoredExample.bracketDivision) return undefined;
     const expression = authoredExample.equation.split(" = ", 1)[0].trim();
     if ((shape === "lcm.pair" && !/^LCM\([\d, ]+\)$/.test(expression))
       || (shape === "div.fact" && !expression.includes("÷"))
@@ -68,6 +70,7 @@ function placedForms(side: SnapshotSide, entry: PlannedSheet, want: SolutionRequ
   const asked = entry.items.filter(item => item.side === want.side);
   const worked = workedExample(entry.sheet, want.side, asked);
   if (!worked || solutionResultProblem(worked.answer.parts.at(-1)?.value ?? "", shape)) return undefined;
+  if (worked.face.kind === "bracket") return undefined;
   return matchingForms(worked.face, shape, want);
 }
 
@@ -75,11 +78,6 @@ function printedEquation(face: Face, answer: Answer, steps: readonly Step[], sho
   const final = answer.parts.at(-1)?.value;
   if (!final) return undefined;
   if (face.kind === "column") return face.top + " " + face.sign + " " + face.bottom + " = " + final;
-  if (face.kind === "bracket") {
-    const quotient = answer.parts.find(part => part.name === "quotient")?.value;
-    if (quotient !== undefined && answer.parts.length > 1) return face.inside + " ÷ " + face.outside + " = " + quotient + " R" + final;
-    return face.inside + " ÷ " + face.outside + " = " + final;
-  }
   if (face.kind !== "equation") return steps.at(-2)?.text;
   const text = face.tokens.map(token => "blank" in token ? "□" : faceTokenText(token)).join(" ")
     .replace(/\s*[/⁄]\s*/g, "/").replace(/\s+/g, " ");
@@ -97,7 +95,6 @@ function printedEquation(face: Face, answer: Answer, steps: readonly Step[], sho
 function arithmeticMethod(face: Face, shape: string, steps: readonly Step[]): string | undefined {
   const known = solutionMethodFor(face, shape);
   if (known) return known;
-  if (face.kind === "bracket") return "Divide. Multiply back to check the remainder.";
   const method = steps.find(step => statesSolutionMethod(step.text));
   if (method) return method.text.split("\n")[0];
   if (face.kind === "column") return "Start with the ones column and work left one place at a time.";
@@ -168,9 +165,12 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
     const method = carries && illustrated.some(form => form.id === "add-mixed-numbers")
       ? "Add the whole numbers and the fractions. Carry one whole."
       : forms.map(formMethod).find(Boolean) ?? arithmeticMethod(face, row.shape.id, steps);
-    const candidate = face.kind === "story" ? workedStory(face, item.question as StoryQuestion, steps)
+    const candidate = face.kind === "bracket" ? bracketSolution(face)
+      : face.kind === "story" ? workedStory(face, item.question as StoryQuestion, steps)
       : equation && method ? { equation, explanation: method } : undefined;
-    if (!candidate || solutionProblem(candidate, row.shape.id) || roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) > 490 ||
+    if (!candidate || solutionProblem(candidate, row.shape.id) ||
+      (candidate.bracketDivision ? candidate.bracketDivision.lines.some(line => roleTextWidth(line, PRINTED_ROLES.exampleStep) > 360)
+        : roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) > 490) ||
       (face.kind === "story" && roleTextWidth(candidate.equation, PRINTED_ROLES.exampleStep) > 490)) continue;
     if (carries && forms.includes("add-mixed-numbers") && !forms.includes("fraction-carry")) {
       // Introduce the two new operands without also revisiting the earlier carrying method when possible.
@@ -233,7 +233,7 @@ export function presentRequiredSolutions(presented: readonly PlannedSheet[], sou
       const existingPanel = current.template.sides[name].example;
       if (!want) return current;
       const existingForms = placedForms(current, entry, want);
-      if (existingForms?.length === want.forms.length) {
+      if (existingForms?.length === want.forms.length && !solutionOverlapProblem(entry, name)) {
         workedSolutionForms[name] = existingForms;
         return current;
       }

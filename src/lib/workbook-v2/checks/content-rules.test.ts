@@ -13,6 +13,9 @@ import { expressionFace } from "../shapes/fraction";
 import { contentProblems, exerciseDenominator, exerciseProblem, identityExerciseProblem, linkedRewriteProblems, printedExerciseKey, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "./content-rules";
 import { commonDenominatorLimit } from "./common-denominator";
 import { levelFiveDenominatorCap } from "./level-five-denominators";
+import { solutionOverlapProblems } from "./solution-operands";
+import { bracketSolution } from "../build/division-solution";
+import { exampleInk } from "../layout/example";
 
 const side = (instruction = "Calculate. Write your answer.", id = "book-lcm-1x8") => ({ instruction, template: TEMPLATES.get(id)!, rows: [] });
 const sheet = (code: string, firstPage: number, instruction?: string): SnapshotSheet =>
@@ -313,6 +316,51 @@ describe("workbook content rules", () => {
     expect(planBook(regionalBook("7-1", "1/2 + 1/4 = 3/4", "1/4 - 1/4 = 0"))).toMatchObject({
       ok: false, problems: [expect.stringContaining("Solution uses the same operands as a question on the page")],
     });
+  });
+
+  it("refuses a worked story that uses either order of a practice story’s quantities", () => {
+    const storyTokens = (prompt: string) => prompt.split(" ").map(wordToken);
+    const source = sheet("5-1", 19);
+    const question: BookItem = {
+      ...item("", 1, "story"), face: { kind: "story", blank: "answer", tokens: storyTokens("There are 9 piles of 6 cards.") },
+    };
+    const example = {
+      explanation: "Multiply the number of groups by the amount in each group.",
+      storyPrompt: storyTokens("There are 6 stacks with 9 cards in each."),
+      equation: "6 × 9 = 54 cards",
+    };
+    const entry: PlannedSheet = {
+      sheet: { ...source, front: { ...side("Read each story.", "example-book-fractions-1x8"), authoredExample: example } },
+      items: [question], attempt: 1, levelName: "5", qr: { front: "front", back: "back" },
+    };
+    expect(solutionOverlapProblems([entry])).toEqual([expect.stringContaining("question 1")]);
+    source.front = { ...entry.sheet.front, authoredExample: { ...example,
+      storyPrompt: storyTokens("There are 9 stacks with 12 cards in each."), equation: "9 × 12 = 108 cards",
+    } };
+    expect(solutionOverlapProblems([{ ...entry, sheet: source }])).toEqual([]);
+  });
+
+  it("requires the first bracket division to print the bracket and work through the remainder", () => {
+    const source = sheet("5-1", 7);
+    const face = { kind: "bracket", inside: "84", outside: "9", workLines: 2,
+      above: [{ blank: "quotient" }, { text: "R" }, { blank: "remainder" }] } as const;
+    const bracket: Extract<Face, { kind: "bracket" }> = { ...face, above: [...face.above] };
+    const entry: PlannedSheet = { sheet: source, attempt: 1, levelName: "5", qr: { front: "front", back: "back" },
+      items: [{ ...item("", 1, "div.remainder"), face: bracket }] };
+    const requirements = requiredSolutions([entry]);
+    const rect = { x: 40, y: 88, w: 530, h: 47 };
+    const page = (authored: Parameters<typeof exampleInk>[3]): PageModel => ({
+      id: "nine", sheetId: source.id, side: "front", attempt: 1, page: 9, levelName: "5", topicCode: "5-1",
+      topicTitle: "Division", instruction: "Divide.", template: "", qr: "", size: PAPER, captures: [],
+      workedSolutionForms: ["long-division"],
+      regions: [{ id: "example", role: "example", item: null, part: null, rect, ink: exampleInk(rect, null, "Solution", authored) }],
+    });
+    expect(solutionCoverageProblems(requirements, [page({
+      equation: "84 ÷ 9 = 9 R3", explanation: "Divide. Multiply back to check the remainder.",
+    })])).toEqual([expect.stringContaining("needs a division bracket and worked steps")]);
+    const good = bracketSolution(bracket);
+    expect(good.explanation).toBe("9 goes into 84 nine times. 84 − 81 leaves 3. The remainder is 3.");
+    expect(solutionCoverageProblems(requirements, [page(good)])).toEqual([]);
   });
 
   it("fails the book plan when a legal row cannot provide distinct exercises, while replaying legacy requests", () => {

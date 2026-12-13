@@ -1,5 +1,5 @@
 import type { PlannedSheet } from "../layout/build-pages";
-import type { BookItem, PageModel, Side } from "../contract";
+import { BRACKET_SIGN, tokenText, type BookItem, type PageModel, type Side } from "../contract";
 import { PRINTED_ROLES } from "../type-roles";
 import { formsForQuestion, type SolutionForm, type SolutionFormHook } from "./solution-forms";
 
@@ -62,6 +62,14 @@ export function solutionCoverageProblems(requirements: ReadonlyMap<string, Solut
     const story = !requirement.story || panel?.ink.filter(ink => ink.kind === "flow" && ink.role === PRINTED_ROLES.exampleStep).length === 1;
     const location = page ? "Page " + page.page : "Sheet " + requirement.sheetId + " " + requirement.side;
     if (!panel || !caption || !story) return [location + " needs a worked Solution for " + requirement.reasons.join(" and ") + "."];
+    if (requirement.forms.some(form => form.id === "long-division")) {
+      const bracket = panel.ink.some(ink => ink.kind === "text" && ink.role === PRINTED_ROLES.exampleMaths && ink.text === BRACKET_SIGN);
+      const steps = panel.ink.flatMap(ink => ink.kind === "flow" && ink.role === PRINTED_ROLES.exampleStep
+        ? ink.tokens.map(tokenText) : []).join(" ");
+      if (!bracket || !/\b(?:leaves \d+|write zero in the quotient)\b/i.test(steps) || !/\bthe remainder is \d+\b/i.test(steps)) {
+        return [location + " needs a division bracket and worked steps through the remainder."];
+      }
+    }
     return requirement.forms.filter(form => !page?.workedSolutionForms?.includes(form.id))
       .map(form => location + " needs a Solution worked in the form for " + form.label + ".");
   });

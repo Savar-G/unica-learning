@@ -1,6 +1,7 @@
 import type { AuthoredExample } from "../bank/authored-example";
 import { faceTokenText, tokenText, type Face, type Side } from "../contract";
 import type { PlannedSheet } from "../layout/build-pages";
+import { workedExample } from "../layout/example";
 
 const printedNumbers = /(?:\d+\s+)?\d+\s*[/⁄]\s*\d+|\d+(?:\.\d+)?|\.\d+/g;
 const rewrite = /(\d+\s*\/\s*\d+)\s*=\s*(?:□|\d+)\s*\/\s*(\d+)/g;
@@ -25,6 +26,7 @@ export function faceOperandKeys(face: Face): string[] {
     case "bracket": return operands(face.inside + " " + face.outside);
     case "story": return operands(face.tokens.map(tokenText).join(" "));
     case "equation": return equationOperands(face.tokens.map(token => "blank" in token ? "□" : faceTokenText(token)).join(" "));
+    case "fields": return [face.prompt, ...face.rows.map(row => row.label)].flatMap(equationOperands);
     default: return [];
   }
 }
@@ -36,17 +38,25 @@ export function pageOperands(entry: PlannedSheet, side: Side): ReadonlySet<strin
 }
 
 function authoredOperands(example: AuthoredExample): string[] {
-  if (example.storyPrompt) return operands(example.storyPrompt.map(tokenText).join(" "));
+  if (example.storyPrompt) {
+    return [...operands(example.storyPrompt.map(tokenText).join(" ")), ...equationOperands(example.equation)];
+  }
   return equationOperands(example.equation);
 }
 
+export function solutionOverlapProblem(entry: PlannedSheet, side: Side): string | undefined {
+  const { template, authoredExample } = entry.sheet[side];
+  if (!template.sides[side].example) return undefined;
+  const questions = entry.items.filter(item => item.side === side);
+  const worked = authoredExample ? null : workedExample(entry.sheet, side, questions);
+  const exampleKeys = authoredExample ? authoredOperands(authoredExample) : worked ? faceOperandKeys(worked.face) : [];
+  const repeated = questions.find(item => faceOperandKeys(item.face).some(key => exampleKeys.includes(key)));
+  if (repeated) {
+    return `Sheet "${entry.sheet.id}", ${side}, Solution uses the same operands as a question on the page (question ${repeated.number}).`;
+  }
+  return undefined;
+}
+
 export function solutionOverlapProblems(entries: readonly PlannedSheet[]): string[] {
-  return entries.flatMap(entry => sides.flatMap(side => {
-    const { template, authoredExample } = entry.sheet[side];
-    if (!template.sides[side].example || !authoredExample) return [];
-    const practice = pageOperands(entry, side);
-    return authoredOperands(authoredExample).some(key => practice.has(key))
-      ? [`Sheet "${entry.sheet.id}", ${side}, Solution uses the same operands as a question on the page.`]
-      : [];
-  }));
+  return entries.flatMap(entry => sides.flatMap(side => solutionOverlapProblem(entry, side) ?? []));
 }

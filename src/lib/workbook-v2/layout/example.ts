@@ -14,6 +14,7 @@ import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-ro
 import { onBaseline, questionText } from "./templates";
 import { roleTextWidth } from "./text-width";
 import { DENSE_FRACTION_PANEL_HEIGHT } from "./variants";
+import { divisionExampleInk } from "./division-example-ink";
 
 export interface Worked { face: Face; answer: Answer; steps: Step[] }
 
@@ -319,6 +320,7 @@ export function authoredEquationFits(equation: string, box: Rect): boolean {
 }
 
 function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
+  if (example.bracketDivision) return divisionExampleInk(box, example.bracketDivision);
   const left = box.x + compactCaption.x;
   if (box.h === DENSE_FRACTION_PANEL_HEIGHT) {
     const role = ROLE.exampleStep;
@@ -347,7 +349,7 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
 
 export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
   const captionPlace = box.h < E.h ? compactCaption : E.caption;
-  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT
+  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.bracketDivision
     ? roleTextWidth(caption, ROLE.exampleCaption) + 1 : box.w - 2 * captionPlace.x;
   const ink: Ink[] = [
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },

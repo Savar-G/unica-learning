@@ -1,9 +1,9 @@
 import type { AuthoredExample } from "../bank/authored-example";
-import { faceTokenText, type Face, type PageModel } from "../contract";
+import { BRACKET_SIGN, faceTokenText, tokenText, type Face, type PageModel } from "../contract";
 import { gcd } from "../shapes/fraction";
 import { PRINTED_ROLES } from "../type-roles";
 
-const action = /\b(?:add|align|borrow|calculate|cancel|carry|change|combine|compare|convert|count|divide|factor|find|keep|line up|list|multiply|read|reduce|regroup|rename|rewrite|round|simplify|start|subtract|take|use|write)\b/i;
+const action = /\b(?:add|align|borrow|calculate|cancel|carry|change|combine|compare|convert|count|divide|factor|find|goes into|keep|line up|list|multiply|read|reduce|regroup|rename|rewrite|round|simplify|start|subtract|take|use|write)\b/i;
 const detail = /\b(?:amount|both numbers|bottom|carry|column|common|decimal|denominator|digit|equal|factor|fraction|group|hundredths?|line|multiple|numerator|ones|opposite|order|parentheses|place|power|reciprocal|remainder|root|same|sign|step|tenths?|tens|top|whole)\w*\b/i;
 
 export function statesSolutionMethod(text: string): boolean {
@@ -33,9 +33,12 @@ export function solutionProblem({ equation, explanation }: AuthoredExample, shap
 export function printedSolutionProblems(pages: readonly PageModel[]): string[] {
   return pages.flatMap(page => page.regions.flatMap(region => {
     if (region.role !== "example") return [];
-    const method = region.ink.flatMap(ink =>
-      ink.kind === "text" && (ink.role === PRINTED_ROLES.exampleCaption || ink.role === PRINTED_ROLES.exampleStep)
-        ? [ink.text] : []).join(" ");
+    const division = region.ink.some(ink => ink.kind === "text" && ink.role === PRINTED_ROLES.exampleMaths && ink.text === BRACKET_SIGN);
+    const method = region.ink.flatMap(ink => {
+      if (ink.kind === "text" && (ink.role === PRINTED_ROLES.exampleCaption || ink.role === PRINTED_ROLES.exampleStep)) return [ink.text];
+      if (division && ink.kind === "flow" && ink.role === PRINTED_ROLES.exampleStep) return ink.tokens.map(tokenText);
+      return [];
+    }).join(" ");
     return statesSolutionMethod(method) ? [] : ["Sheet " + JSON.stringify(page.sheetId) + ", " + page.side + ", Solution needs a caption that states the method."];
   }));
 }

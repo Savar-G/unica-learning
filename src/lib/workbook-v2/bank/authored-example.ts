@@ -8,6 +8,8 @@ export interface AuthoredExample {
   explanation: string;
   /** The prompt of a generated worked story. Frozen authored equations keep the original fields. */
   storyPrompt?: readonly FlowToken[];
+  /** Generated long division keeps its bracket and quotient separate from the method lines. */
+  bracketDivision?: { dividend: string; divisor: string; result: string; lines: readonly string[] };
 }
 
 function trueEquation(equation: string): boolean {
