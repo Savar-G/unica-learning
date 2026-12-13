@@ -37,9 +37,12 @@ function readAltered(printed: readonly string[]) {
   if (size < 2 || size > 4 || JSON.stringify(rows(equations)) !== JSON.stringify(printed)) return null;
   const matrix: bigint[][] = [];
   for (const equation of equations) {
-    const match = /^(-?(?:[1-9]\d?)?[xyzw](?:[+-](?:[1-9]\d?)?[xyzw])*)=(-?(?:0|[1-9]\d{0,3})(?:\.\d{1,3})?)$/.exec(equation);
+    const match = /^(-?(?:0|[1-9]\d?)?[xyzw](?:[+-](?:0|[1-9]\d?)?[xyzw])*)=(-?(?:0|[1-9]\d{0,3})(?:\.\d{1,3})?)$/.exec(equation);
     if (!match) return null;
-    const terms = match[1].match(/[+-]?(?:[1-9]\d?)?[xyzw]/g) ?? [];
+    const terms = match[1].match(/[+-]?(?:0|[1-9]\d?)?[xyzw]/g) ?? [];
+    // The expanded three-equation notation admits a written zero coefficient.
+    // The two- and four-equation forms omit it.
+    if (size !== 3 && terms.some(term => /^[+-]?0/.test(term))) return null;
     const letters = terms.map(term => term.at(-1));
     if (new Set(letters).size !== terms.length || letters.some(letter => !vars.slice(0, size).includes(letter ?? ""))) return null;
     const value = (name: string) => {
