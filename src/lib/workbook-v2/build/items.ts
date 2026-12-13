@@ -4,6 +4,7 @@
 import { MIXED_REWRITE_TEMPLATE, type BookItem, type Side } from "../contract";
 import { exerciseProblem, identityExerciseProblem, lcmPairKey, printedExerciseKey, printedExerciseKeys, rewritePairKey } from "../checks/content-rules";
 import { canonicalJson, pick, seedFrom } from "../hash";
+import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
@@ -316,11 +317,14 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
  * one shape in sequence mix. Authored row order keeps each row together, sorting mixed questions within it.
  * A row in order keeps its own sequence in either mode. Each item names its row.
  */
-function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastForms: readonly string[] | null, rowOrder: SnapshotSide["rowOrder"]): RowItem[] {
+function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastForms: readonly string[] | null,
+  rowOrder: SnapshotSide["rowOrder"], linkedRewrites: boolean): RowItem[] {
   const runs: { items: RowItem[]; ordered: boolean }[] = [];
   for (const { row, items: questions } of rows) {
     const { shape } = row;
-    const ordered = isOrdered(row);
+    // The first rewrites follow the order of the LCM prompts, even when other rewrites have lower denominators.
+    const linked = linkedRewrites && MIXED_REWRITE_ROWS.some(entry => entry.shape === shape.id);
+    const ordered = linked || isOrdered(row);
     const items = questions.map(({ question, answer }): RowItem => ({
       sheetId, side, rowId: row.id, shape: shape.id, shapeVersion: shape.version, question, answer,
       face: shape.face(question), steps: shape.steps(question), difficulty: shape.difficulty(question),
@@ -369,7 +373,8 @@ export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: numbe
   const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history, phrasings, bookKeys, banIdentities);
   const lastForms = (side: Side) => history?.last?.items.filter((item) => item.side === side).map((item) => item.form) ?? null;
   return SIDES.flatMap((side) =>
-    sideItems(sheet.id, side, rows[side], lastForms(side), sheet[side].rowOrder).map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));
+    sideItems(sheet.id, side, rows[side], lastForms(side), sheet[side].rowOrder,
+      !!bookKeys && sheet[side].template.id === MIXED_REWRITE_TEMPLATE).map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));
 }
 
 /** The rows of a sheet with a question that the row, an earlier row of the side or the front side has too. A book with them is built. */

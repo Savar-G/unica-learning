@@ -83,17 +83,36 @@ describe("workbook content rules", () => {
     ]) };
   }
 
-  it("ties each LCM on the mixed rewrite page to a pair on that page", () => {
+  it("ties both LCM prompts to the following fraction pairs, in order and within the Level 5 cap", () => {
     const source = { ...sheet("5-5", 91), back: side("Find the LCMs and rewrite the matching pairs.", MIXED_REWRITE_TEMPLATE) };
-    const lcm = { ...item("LCM(8,12)", 1, "lcm.pair"), side: "back" as const };
-    const linked = { ...item("", 2, "frac.rewrite"), side: "back" as const, face: rewrite([3, 8, 24], [5, 12, 24]) };
-    expect(linkedRewriteProblems(source, [lcm, linked])).toEqual([]);
-    expect(linkedRewriteProblems(source, [lcm, { ...linked, face: rewrite([1, 5, 20], [1, 4, 20]) }]))
-      .toEqual([expect.stringContaining("no matching rewrite")]);
+    const lcm = (text: string, number: number): BookItem => ({ ...item(text, number, "lcm.pair"), side: "back" });
+    const pair = (number: number, ...parts: [number, number, number][]): BookItem =>
+      ({ ...item("", number, "frac.rewrite"), side: "back", face: rewrite(...parts) });
+    const first = pair(3, [1, 3, 21], [2, 7, 21]);
+    const second = pair(4, [3, 8, 24], [5, 12, 24]);
+    const good = [lcm("LCM(3,7)", 1), lcm("LCM(8,12)", 2), first, second];
+    expect(linkedRewriteProblems(source, good)).toEqual([]);
+    expect(contentProblems(source, good, new Set())).toEqual([]);
+    const reported = [lcm("LCM(2,9)", 1), lcm("LCM(4,13)", 2), first, second];
+    expect(linkedRewriteProblems(source, reported)).toEqual([
+      expect.stringContaining("no matching rewrite in question 3"),
+      expect.stringContaining("no matching rewrite in question 4"),
+    ]);
+    expect(contentProblems(source, reported, new Set())).toContainEqual(expect.stringContaining("least common denominator 52"));
+    expect(linkedRewriteProblems(source, [good[0], good[1], second, { ...first, number: 5 }])).toHaveLength(2);
+    expect(linkedRewriteProblems(source, [good[0], good[1], pair(3, [1, 3, 42], [2, 7, 42]), second]))
+      .toEqual([expect.stringContaining("must use its LCM 21")]);
+    const unclear = { ...source, back: side("Find the LCM. Then write the missing numerators.", MIXED_REWRITE_TEMPLATE) };
+    expect(linkedRewriteProblems(unclear, good)).toEqual([expect.stringContaining("instruction must ask for the LCMs")]);
   });
 
-  it.each(["77 × 3+0", "0 + 7", "2 × 1", "1 × 9"])("rejects the seeded identity operation %s", text => {
-    expect(identityExerciseProblem(expressionFace(text), false)).toContain("trivial operation");
+  it.each([
+    ["77 × 3 + 0", "+ 0"], ["48 × 7 + 0", "+ 0"], ["161 × 4 + 0", "+ 0"],
+    ["89 × 7 + 0", "+ 0"], ["432 × 2 + 0", "+ 0"], ["306 × 3 + 0", "+ 0"], ["137 × 2 + 0", "+ 0"],
+    ["503 − 0", "− 0"], ["x - 0", "− 0"], ["2 × 1", "× 1"], ["1 × 9", "× 1"],
+    ["42 ÷ 1", "÷ 1"], ["2/5 ÷ 3/3", "÷ 1"], ["0 + 7", "+ 0"],
+  ])("rejects the seeded identity operation %s", (text, operation) => {
+    expect(identityExerciseProblem(expressionFace(text), false)).toContain(operation);
     expect(identityExerciseProblem(expressionFace("77 × 3+2"), false)).toBeNull();
   });
 
@@ -102,14 +121,16 @@ describe("workbook content rules", () => {
     expect(identityExerciseProblem(rewrite([1, 2, 12], [1, 3, 12]))).toBeNull();
   });
 
-  it("admits the approved single guided rewrite pattern and otherwise requires a reduced source", () => {
-    const face = rewrite([2, 4, 12]);
+  it("rejects unreduced rewrite sources and identity rewrites on every sheet type", () => {
     const fifth = sheet("5-5", 91);
     const fourth = sheet("5-4", 63);
-    expect(exerciseProblem(fifth, fifth.front, "frac.rewrite", face)).toContain("not in simplest form");
-    expect(exerciseProblem(fourth, side("Rewrite.", "book-guided-fractions"), "frac.rewrite", face)).toBeNull();
-    expect(exerciseProblem(fourth, side("Rewrite.", "fraction-rewrite-singles-2x6"), "frac.rewrite", face)).toContain("not in simplest form");
-    expect(exerciseProblem(fifth, fifth.front, "frac.rewrite", rewrite([1, 4, 12]))).toBeNull();
+    const guided = side("Rewrite.", "book-guided-fractions");
+    expect(exerciseProblem(fifth, fifth.front, "frac.rewrite", rewrite([2, 4, 12]))).toContain("not in simplest form");
+    expect(exerciseProblem(fourth, guided, "frac.rewrite", rewrite([2, 4, 12]))).toContain("not in simplest form");
+    expect(exerciseProblem(fourth, guided, "frac.rewrite", rewrite([1, 4, 12]))).toBeNull();
+    for (const [numerator, denominator, target] of [[13, 14, 14], [6, 16, 16], [15, 16, 16], [3, 20, 20], [10, 20, 20]] as const) {
+      expect(exerciseProblem(fifth, fifth.front, "frac.rewrite", rewrite([numerator, denominator, target]))).toContain("identity rewrite");
+    }
   });
 
   it("counts repeated numerator prompts across sheets and inside paired rows", () => {

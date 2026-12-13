@@ -5,7 +5,7 @@ import type { DayPlan } from "../assemble/physical-schedule";
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type SnapshotOptions, type TemplateLibrary } from "../bank/snapshot";
 import { checkBook, formatFinding, type BookCheckInput, type BookCheckOptions, type BookFinding, type CheckedSheet } from "../checks/book-checks";
-import { contentProblems, identityExerciseProblem, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "../checks/content-rules";
+import { contentProblems, identityExerciseProblem, linkedRewriteProblems, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "../checks/content-rules";
 import { requiredSolutions, solutionCoverageProblems } from "../checks/solution-coverage";
 import { presentRequiredSolutions, type SolutionSheet } from "./required-examples";
 import { solutionOverlapProblems } from "../checks/solution-operands";
@@ -242,7 +242,8 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   if (!layout.ok) return layout;
   if (bookKeys) {
     const problems = [...solutionCoverageProblems(requirements, layout.pages),
-      ...printedSolutionProblems(layout.pages), ...solutionOverlapProblems(solutions.sheets)];
+      ...printedSolutionProblems(layout.pages), ...solutionOverlapProblems(solutions.sheets),
+      ...solutions.sheets.flatMap(({ sheet, items }) => linkedRewriteProblems(sheet, items))];
     if (problems.length) return stop(problems);
   }
   const items = solutions.sheets.flatMap(entry => entry.items);

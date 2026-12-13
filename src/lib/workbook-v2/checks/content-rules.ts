@@ -1,6 +1,7 @@
 import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { faceTokenText, MIXED_REWRITE_TEMPLATE, tokenText, type BookItem, type Face, type Side } from "../contract";
 import { canonicalJson } from "../hash";
+import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { gcd, lcm } from "../shapes/fraction";
 import { isSame, valueOf } from "../shapes/fraction-read";
 import { commonDenominator, commonDenominatorLimit, commonDenominatorProblem } from "./common-denominator";
@@ -53,10 +54,10 @@ function pairOf(text: string) {
   return /^LCM\(\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*(\d+))?\s*\)$/i.exec(text)?.slice(1).filter(Boolean).map(Number);
 }
 
-function rewriteParts(face: Face) {
+function rewriteParts(face: Face, rewriteOnly = true) {
   const text = equation(face) ?? "";
   const rewrite = /(\d+)\/(\d+)\s*=\s*□\/(\d+)/g;
-  if (text.replace(rewrite, "").trim()) return [];
+  if (rewriteOnly && text.replace(rewrite, "").trim()) return [];
   return [...text.matchAll(rewrite)].map(([, numerator, denominator, target]) => ({
     numerator: Number(numerator), denominator: Number(denominator), target: Number(target),
   }));
@@ -86,15 +87,34 @@ export function lcmPairKey(face: Face): string | undefined {
 export function linkedRewriteProblems(sheet: SnapshotSheet, items: readonly BookItem[]): string[] {
   const sides: readonly Side[] = ["front", "back"];
   return sides.flatMap(side => {
-    if (sheet[side].template.id !== MIXED_REWRITE_TEMPLATE) return [];
-    const own = items.filter(item => item.side === side);
-    const pairs = new Set(own.map(item => rewritePairKey(item.face)));
-    return own.flatMap(item => {
-      const pair = lcmPairKey(item.face);
-      return pair && !pairs.has(pair)
-        ? [`Sheet "${sheet.id}", ${side}, question ${item.number} asks for an LCM with no matching rewrite on the page.`]
-        : [];
-    });
+    const source = sheet[side];
+    if (source.template.id !== MIXED_REWRITE_TEMPLATE) return [];
+    const [lcmRow] = MIXED_REWRITE_ROWS;
+    const own = items.filter(item => item.side === side).sort((a, b) => a.number - b.number);
+    const prompts = own.slice(0, lcmRow.count);
+    const pairs = own.slice(lcmRow.count, lcmRow.count * 2);
+    const location = `Sheet "${sheet.id}", ${side}`;
+    const problems: string[] = [];
+    if (!/\bLCMs?\b/i.test(source.instruction) || !/\b(?:rewrit\w*|numerators?)\b/i.test(source.instruction)
+        || !/\b(?:match\w*|same|correspond\w*|use (?:them|the LCMs?))\b/i.test(source.instruction)) {
+      problems.push(`${location}, the instruction must ask for the LCMs and connect them to the matching fraction rewrites.`);
+    }
+    if (prompts.length !== lcmRow.count || pairs.length !== lcmRow.count) {
+      return [...problems, `${location}, needs ${lcmRow.count} LCM prompts followed by their paired rewrites.`];
+    }
+    for (const [index, item] of prompts.entries()) {
+      const key = lcmPairKey(item.face);
+      const paired = pairs[index];
+      if (!key || key !== rewritePairKey(paired.face)) {
+        problems.push(`${location}, question ${item.number} asks for an LCM with no matching rewrite in question ${paired.number}.`);
+        continue;
+      }
+      const denominator = key.split(",").map(Number).reduce(lcm, 1);
+      if (rewriteParts(paired.face).some(part => part.target !== denominator)) {
+        problems.push(`${location}, question ${paired.number} must use its LCM ${denominator} as the target denominator.`);
+      }
+    }
+    return problems;
   });
 }
 
@@ -168,26 +188,33 @@ function hasUnreducedSource(face: Face, expression: string): boolean {
   return [...text.matchAll(/(\d+)[/⁄](\d+)/g)].some(([, top, bottom]) => gcd(Number(top), Number(bottom)) > 1);
 }
 
-function trivial(expression: string, division: boolean): string | null {
-  if (/(?:^|[(−-])0(?:\.0+)?\s*\+|\+\s*0(?:\.0+)?(?=\s*(?:[)×÷+−-]|$))/.test(expression)) return "+ 0";
-  if (/×\s*1(?:\.0+)?(?=\s*(?:[)×÷+−-]|$))|(?:^|[(+−-])\s*1(?:\.0+)?\s*×/.test(expression)) return "× 1";
+function trivial(expression: string, sameValueDivision: boolean): string | null {
+  const text = expression.replace(/[−–]/g, "-");
+  if (/(?:^|[(+×÷-])\s*0(?:\.0+)?\s*\+|\+\s*0(?:\.0+)?(?=\s*(?:[)×÷+-]|$))/.test(text)) return "+ 0";
+  if (/[\w)]\s*-\s*0(?:\.0+)?(?=\s*(?:[)×÷+-]|$))/.test(text)) return "− 0";
+  if (/×\s*1(?:\.0+)?(?=\s*(?:[)×÷+-]|$))|(?:^|[(+÷-])\s*1(?:\.0+)?\s*×/.test(text)) return "× 1";
+  if (/÷\s*1(?:\.0+)?(?=\s*(?:[)×÷+-]|$))/.test(text)) return "÷ 1";
   let result: string | null = null;
-  valueOf(expression, false, (left, sign, right) => {
-    if (sign === "×" && (left.top === left.bottom || right.top === right.bottom)) result = "× 1";
-    if (division && sign === "÷" && (right.top === right.bottom || isSame(left, right))) result = "trivial division";
+  const zero = BigInt(0);
+  valueOf(text, true, (left, sign, right) => {
+    if (sign === "+" && (left.top === zero || right.top === zero)) result ??= "+ 0";
+    if (sign === "-" && right.top === zero) result ??= "− 0";
+    if (sign === "×" && (left.top === left.bottom || right.top === right.bottom)) result ??= "× 1";
+    if (sign === "÷" && right.top === right.bottom) result ??= "÷ 1";
+    if (sameValueDivision && sign === "÷" && isSame(left, right)) result ??= "trivial division";
   });
   return result;
 }
 
-export function identityExerciseProblem(face: Face, division = true): string | null {
-  const expression = equation(face)?.split("=")[0].trim();
-  const identity = expression && trivial(expression, division);
+export function identityExerciseProblem(face: Face, sameValueDivision = true): string | null {
+  const expression = face.kind === "bracket" ? `${face.inside} ÷ ${face.outside}` : equation(face)?.split("=")[0].trim();
+  const identity = expression && trivial(expression, sameValueDivision);
   if (identity) return `has a trivial operation (${identity})`;
-  return rewriteParts(face).some(({ denominator, target }) => denominator === target) ? "has an identity rewrite" : null;
+  return rewriteParts(face, false).some(({ denominator, target }) => denominator === target) ? "has an identity rewrite" : null;
 }
 
 export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape: string, face: Face, question?: unknown): string | null {
-  const identity = shape === "fact.add" || shape === "fact.mul" ? null : identityExerciseProblem(face, sheet.topic.code.startsWith("5-"));
+  const identity = identityExerciseProblem(face, sheet.topic.code.startsWith("5-"));
   if (identity) return identity;
   const text = equation(face);
   const expression = text?.split("=", 1)[0].trim() ?? "";
@@ -198,11 +225,9 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
   const common = (linked ?? rewriteDenominators)?.reduce(lcm, 1) ?? commonDenominator(face, question);
   const commonProblem = commonDenominatorProblem(sheet, common);
   if (commonProblem) return commonProblem;
-  // These Level 5 story and guided forms are preserved where the approved source uses the same pattern.
-  const approvedRewrite = sheet.topic.code === "5-4" && side.template?.id === "book-guided-fractions"
-    && rewrites.length === 1 && [4, 6].includes(rewrites[0].denominator);
+  // The approved Level 5 story forms keep the quantities their teaching pattern calls for.
   const approvedStory = face.kind === "story" && approvedStorySources.has(sheet.topic.code);
-  if (!approvedRewrite && !approvedStory && !reductionShapes.has(shape) && hasUnreducedSource(face, expression)) {
+  if (!approvedStory && !reductionShapes.has(shape) && hasUnreducedSource(face, expression)) {
     return rewrites.length ? "starts a rewrite with a fraction that is not in simplest form" : "starts with a fraction that is not in simplest form";
   }
   if (text) {

@@ -1,5 +1,5 @@
 import type { AuthoredExample } from "../bank/authored-example";
-import type { SnapshotSide } from "../bank/snapshot";
+import type { SnapshotRow, SnapshotSide } from "../bank/snapshot";
 import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 import { fractionSolutionForm, solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
 import { faceOperandKeys, pageOperands } from "../checks/solution-operands";
@@ -79,12 +79,21 @@ function workedStory(face: Extract<Face, { kind: "story" }>, question: StoryQues
     storyPrompt: prompt.split(/\s+/).map(word => wordToken(word)) };
 }
 
+function* exampleCandidates(row: SnapshotRow, sheetId: string, side: Side) {
+  for (let index = 0; index < 100; index++) {
+    yield row.shape.generate(row.limits, seedFrom(sheetId, side, "new-form-solution", index));
+  }
+  // Small authored tables can have only one unused example. Check the complete table before refusing.
+  for (const question of row.shape.list?.(row.limits) ?? []) {
+    yield { question, answer: row.shape.answer(question) };
+  }
+}
+
 function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement, used: Set<string>): AuthoredExample | undefined {
   const row = side.rows.find(candidate => candidate.id === want.example.rowId) ?? side.rows[0];
   if (!row) return undefined;
   const practice = pageOperands(parent, want.side);
-  for (let index = 0; index < 100; index++) {
-    const item = row.shape.generate(row.limits, seedFrom(parent.sheet.id, want.side, "new-form-solution", index));
+  for (const item of exampleCandidates(row, parent.sheet.id, want.side)) {
     const face = row.shape.face(item.question);
     if (want.fractionForm && fractionSolutionForm(face) !== want.fractionForm) continue;
     const keys = printedExerciseKeys(face, row.shape.id, item.question);
