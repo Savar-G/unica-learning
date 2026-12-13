@@ -156,7 +156,7 @@ function isInLine(question: Region, area: Region, withWork: boolean, withLabel: 
  * zone and off the page number.
  */
 function fittedCompactRows(page: PageModel): boolean {
-  return page.rowFit === "balanced" && (isBookMathLine(page.template) || isBookFractionTemplate(page.template) ||
+  return page.rowFit === "balanced" && ((isBookMathLine(page.template) && !isWorkingMath(page.template)) || isBookFractionTemplate(page.template) ||
     isRationalStoryTemplate(page.template) || page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE || rewriteStyle(page.template) !== undefined);
 }
 

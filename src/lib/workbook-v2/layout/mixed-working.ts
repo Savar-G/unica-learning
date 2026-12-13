@@ -30,7 +30,7 @@ export function mixedWorkingPlaces(samples: readonly ItemPlace[], faces: readonl
     const placed = row.map(place => {
       const moved = movedDown(place, y - place.slot.y);
       const slot = { ...moved.slot, h: height };
-      if ("forms" in moved && moved.work) return { ...moved, slot, work: { ...moved.work, h: y + height - moved.work.y } };
+      if ("work" in moved && moved.work) return { ...moved, slot, work: { ...moved.work, h: y + height - moved.work.y } };
       return { ...moved, slot };
     });
     y += height;

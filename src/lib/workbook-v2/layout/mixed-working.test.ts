@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkBank } from "../build/check-bank";
-import { planBook } from "../build/build-book";
+import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
 import { WORKING_MIXED } from "../contract";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
@@ -24,6 +24,11 @@ const snapshot = {
   topics: [{ id: "mixed-topic", code: "6-4", title: "Exact calculations", sheets: ["mixed-sheet"] }],
   sheets: [{ id: "mixed-sheet", firstPage: 1, front: side("front", ["math", "stack", "rewrite"]), back: side("back", ["stack", "rewrite", "math"]) }],
 };
+
+const alternatingSide = (id: string, order: readonly ("stack" | "math")[]) => ({
+  template: WORKING_MIXED, instruction: "Calculate. Show your working.", rowOrder: "authored",
+  rows: order.map((kind, i) => ({ ...models[kind], id: id + "-" + i, items: 1 })),
+});
 
 describe("mixed working worksheets", () => {
   it("retains the authored question order and places neighboring stacks together", () => {
@@ -52,5 +57,31 @@ describe("mixed working worksheets", () => {
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
+  }, 60_000);
+
+  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI)))("fits six alternated stacks and equations in print", async () => {
+    const [sheet] = snapshot.sheets;
+    const mixed = { ...snapshot, sheets: [{
+      ...sheet,
+      front: alternatingSide("front", ["stack", "math", "stack", "math", "stack", "math"]),
+      back: alternatingSide("back", ["math", "stack", "math", "stack", "math", "stack"]),
+    }] };
+    const book = await buildBook({
+      snapshot: mixed,
+      book: { bookId: "mixed-alternating", childId: "test-child",
+        sheets: [{ sheetId: sheet.id, attempt: 1, qr: { front: "front", back: "back" } }] },
+    }, await openRenderer(testAssets()), PART_OF_BOOK);
+    if (book.status !== "built") throw new Error(book.problems.join("\n"));
+    expect(book.pages).toHaveLength(2);
+    for (const { model } of book.pages) {
+      const stacks = book.items.filter(item => item.side === model.side && item.face.kind === "column");
+      expect(stacks).toHaveLength(3);
+      for (const { id } of stacks) {
+        const slot = model.regions.find(region => region.item === id && region.role === "slot");
+        const work = model.regions.find(region => region.item === id && region.role === "work");
+        if (!slot || !work) throw new Error("Missing column slot or writing area");
+        expect(work.rect.y + work.rect.h).toBeCloseTo(slot.rect.y + slot.rect.h);
+      }
+    }
   }, 60_000);
 });
