@@ -1,12 +1,13 @@
 // A frozen snapshot as rows of bank_snapshot_items, both ways (architecture spec 9.2): one row per item, so a book reads
 // only the sheets it needs and two versions compare item by item. Display codes ("3-11", page 205) come from positions at
 // the freeze. Every item carries the hash of its content, and a read checks each one. A snapshot write must hold exactly
-// the items that the working copy gives (frozenItems): bank_freeze_level builds the same items in SQL and compares them.
+// the items that the working copy gives (frozenItems): bank_freeze_level_v2 builds the same items in SQL and compares them.
 import type { Json } from "@/lib/database";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { BASIS, contentOf } from "@/lib/workbook-v2/build/freeze-bank";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { draftFromRows } from "./draft";
+import { storyUses, withoutUnused } from "./story-uses";
 import type { JsonObject, LevelRows, SnapshotItemKind, SnapshotItemRow, SnapshotManifestEntry, SnapshotMeta, SnapshotWrite } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -69,8 +70,28 @@ export function frozenSnapshot(rows: LevelRows, name: string): Rec | null {
   return plain.ok ? contentOf(plain.value as Rec) : null;
 }
 
-/** The items of frozenSnapshot: what a snapshot write of these rows must hold, item for item. */
+/**
+ * The snapshot that a full freeze of these rows writes (UNI-404): frozenSnapshot with only the word problems, scenarios
+ * and region packs that a live sheet draws on (story-uses.ts). frozenSnapshot itself keeps them all: the inputs hash of
+ * a sheet's pages is computed from it (sheet-inputs.ts), so the hashes of approvals already made stay true.
+ */
+export function freezeSnapshot(rows: LevelRows, name: string): Rec | null {
+  const snapshot = frozenSnapshot(rows, name);
+  return snapshot ? withoutUnused(snapshot, storyUses(rows)) : null;
+}
+
+/** The items of freezeSnapshot: what a full snapshot write of these rows must hold, item for item (bank_freeze_level_v2). */
 export function frozenItems(rows: LevelRows, name: string): SnapshotItemRow[] | null {
+  const snapshot = freezeSnapshot(rows, name);
+  return snapshot ? snapshotItems(snapshot) : null;
+}
+
+/**
+ * The items of frozenSnapshot, every live word problem, scenario and region pack included: what a full snapshot write
+ * through bank_freeze_level must hold. Deployed code from before UNI-404 calls that function; this app calls
+ * bank_freeze_level_v2 (supabase-snapshots.ts).
+ */
+export function everyLiveItem(rows: LevelRows, name: string): SnapshotItemRow[] | null {
   const snapshot = frozenSnapshot(rows, name);
   return snapshot ? snapshotItems(snapshot) : null;
 }

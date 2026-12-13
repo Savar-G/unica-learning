@@ -26,11 +26,22 @@ export interface LevelConfig extends ResultConfig {
   testItemsPerTopic?: number;
   /** The pass mark of the level test, as a percent: the level's `masteryPercent` when not given (D-392). */
   testPassPercent?: number;
+  /**
+   * The share of a studied topic's questions (at or after the start sheet) that a failed level test must have right for
+   * the topic not to be missed, DEFAULT_STUDIED_TOPIC_PERCENT when not given (D-392: 2 or more wrong of 5 is missed).
+   */
+  testStudiedTopicPercent?: number;
+  /** The same share for a topic below the start sheet, DEFAULT_BELOW_START_TOPIC_PERCENT (D-392: 3 or more wrong of 5). */
+  testBelowStartTopicPercent?: number;
+  /** The last (harder) sheets of a missed topic practised after a failed test, DEFAULT_PRACTICE_SHEETS_PER_TOPIC (D-392). */
+  testPracticeSheetsPerTopic?: number;
 }
 
 /** The level test numbers of a config, which `readTestBooklet` reads with their defaults. */
-type TestBookletFields = "testBookletPages" | "testItemsPerTopic" | "testPassPercent";
-const TEST_BOOKLET_FIELDS: readonly TestBookletFields[] = ["testBookletPages", "testItemsPerTopic", "testPassPercent"];
+type TestBookletFields = "testBookletPages" | "testItemsPerTopic" | "testPassPercent" | "testStudiedTopicPercent" | "testBelowStartTopicPercent" | "testPracticeSheetsPerTopic";
+const TEST_BOOKLET_FIELDS: readonly TestBookletFields[] = [
+  "testBookletPages", "testItemsPerTopic", "testPassPercent", "testStudiedTopicPercent", "testBelowStartTopicPercent", "testPracticeSheetsPerTopic",
+];
 
 /**
  * A config that was read: every pace field is there and good. The level test numbers are kept only when the config gives
@@ -45,8 +56,23 @@ export const DEFAULT_TEST_ITEMS_PER_TOPIC = 5;
 /** The most questions of one topic's item group. */
 export const MOST_TEST_ITEMS_PER_TOPIC = 20;
 
+/** A studied topic is missed under 80% right: 2 or more wrong of 5 (D-392). */
+export const DEFAULT_STUDIED_TOPIC_PERCENT = 80;
+/** A topic below the start sheet is missed under 60% right: 3 or more wrong of 5 (D-392). */
+export const DEFAULT_BELOW_START_TOPIC_PERCENT = 60;
+/**
+ * The last 2 sheets of a missed topic (D-392 says 2 to 3): every topic adds an even number of sheets to the practice book,
+ * and all 20 topics of a level (40 sheets) still fit one book of MAX_SHEETS.
+ */
+export const DEFAULT_PRACTICE_SHEETS_PER_TOPIC = 2;
+/** The most practice sheets of one missed topic. */
+export const MOST_PRACTICE_SHEETS_PER_TOPIC = 5;
+
 /** The level test booklet of a level config, every number read with its default. */
 export interface TestBookletConfig { pages: number; itemsPerTopic: number; passPercent: number }
+
+/** How a level test is marked and what a fail practises (UNI-255, D-392), every number read with its default. */
+export interface TestMarkingConfig { passPercent: number; studiedTopicPercent: number; belowStartTopicPercent: number; practiceSheetsPerTopic: number }
 
 /**
  * The Workbook 1 starting midpoints and per-page time estimates, with the mastery line of product spec 7.3 (90% at Levels 1
@@ -112,6 +138,12 @@ function testBookletProblems(given: Partial<Record<TestBookletFields, unknown>>)
     problems.push(`The questions a topic of the level test must be a whole number from 2 to ${MOST_TEST_ITEMS_PER_TOPIC}, not ${show(items)}.`);
   }
   if (pass !== undefined && !isWhole(pass, 1, 100)) problems.push(`The pass percent of the level test must be a whole number from 1 to 100, not ${show(pass)}.`);
+  const { testStudiedTopicPercent: studied, testBelowStartTopicPercent: below, testPracticeSheetsPerTopic: practice } = given;
+  if (studied !== undefined && !isWhole(studied, 1, 100)) problems.push(`The studied topic percent of the level test must be a whole number from 1 to 100, not ${show(studied)}.`);
+  if (below !== undefined && !isWhole(below, 1, 100)) problems.push(`The below-start topic percent of the level test must be a whole number from 1 to 100, not ${show(below)}.`);
+  if (practice !== undefined && !isWhole(practice, 1, MOST_PRACTICE_SHEETS_PER_TOPIC)) {
+    problems.push(`The practice sheets a missed topic of the level test must be a whole number from 1 to ${MOST_PRACTICE_SHEETS_PER_TOPIC}, not ${show(practice)}.`);
+  }
   return problems;
 }
 
@@ -130,6 +162,26 @@ export function readTestBooklet(raw: unknown): { ok: true; booklet: TestBookletC
       pages: config.testBookletPages ?? DEFAULT_TEST_BOOKLET_PAGES,
       itemsPerTopic: config.testItemsPerTopic ?? DEFAULT_TEST_ITEMS_PER_TOPIC,
       passPercent: config.testPassPercent ?? config.masteryPercent,
+    },
+  };
+}
+
+/**
+ * How the level test of a config is marked (UNI-255, D-392): its pass mark (as `readTestBooklet`), the share of a topic's
+ * questions a failed test must have right for the topic not to be missed (studied, or below the start sheet), and the last
+ * sheets of a missed topic that its practice takes. Every number is data of the config.
+ */
+export function readTestMarking(raw: unknown): { ok: true; marking: TestMarkingConfig } | { ok: false; problems: string[] } {
+  const read = readLevelConfig(raw);
+  if (!read.ok) return read;
+  const { config } = read;
+  return {
+    ok: true,
+    marking: {
+      passPercent: config.testPassPercent ?? config.masteryPercent,
+      studiedTopicPercent: config.testStudiedTopicPercent ?? DEFAULT_STUDIED_TOPIC_PERCENT,
+      belowStartTopicPercent: config.testBelowStartTopicPercent ?? DEFAULT_BELOW_START_TOPIC_PERCENT,
+      practiceSheetsPerTopic: config.testPracticeSheetsPerTopic ?? DEFAULT_PRACTICE_SHEETS_PER_TOPIC,
     },
   };
 }

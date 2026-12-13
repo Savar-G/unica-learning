@@ -188,6 +188,23 @@ describe("the cover facts of a stored book", () => {
     expect(coverModel(input({ levelName: "5", days: facts.days })).plan.rows.map(row => row.pages)).toEqual(["3–4", "5–6"]);
   });
 
+  it("does not count a saved practice-only sheet as a repeat in storedCoverFacts (UNI-328)", () => {
+    const base = lateRequest([{ sheetId: "topic-20-sheet-3" }, { sheetId: "topic-20-sheet-10" }], [2], 8);
+    const repeatAndPractice: PublishRequest = {
+      ...base,
+      sheets: [
+        { sheetId: "topic-20-sheet-3", attempt: 2, day: 1, startsDay: true, reason: "repeat" },
+        { sheetId: "topic-20-sheet-10", attempt: 2, day: 1, startsDay: false, reason: "practice" },
+      ],
+    };
+    const { raw, book } = stored(repeatAndPractice);
+    const facts = storedCoverFacts(raw, book);
+    if (!facts.ok) throw new Error(facts.reason);
+    expect(facts.facts.days).toHaveLength(1);
+    expect(facts.facts.days[0].sheets).toBe(2);
+    expect(facts.facts.days[0].repeatCount).toBe(1);
+  });
+
   it("are planned again for an approved book with no composition (no exact faces), as before", () => {
     const request = fullRequest();
     const approval = {

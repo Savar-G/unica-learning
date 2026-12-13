@@ -3,7 +3,8 @@ import type { Database } from "@/lib/database";
 import { buildLookAlikeRows, storeLookAlikeRows } from "@/lib/scan-look-alikes-store";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 
-const INDEX_BUDGET_MS = 60_000;
+// Bounded well inside the 10-minute database lease (claim_scan_look_alike_book).
+export const INDEX_BUDGET_MS = 3 * 60_000;
 
 /** One idle turn. The database lease expires after failure, timeout or an interrupted worker. */
 export async function indexNextLookAlikeBook(
