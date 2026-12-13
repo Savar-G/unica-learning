@@ -42,7 +42,10 @@ export async function findLookAlikes(
       const page = pages[index];
       try {
         checkBudget();
-        const raster = await decodeScanRaster(await read(page.id), 1);
+        const bytes = await read(page.id);
+        if (overMemory || failed) return;
+        checkBudget();
+        const raster = await decodeScanRaster(bytes, 1);
         if (overMemory || failed) return;
         checkBudget();
         if (raster.width !== page.size.width || raster.height !== page.size.height) throw new Error("look-alikes: page size changed");
