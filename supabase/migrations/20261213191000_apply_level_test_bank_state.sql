@@ -1,5 +1,6 @@
 -- UNI-255: atomically apply a level test pass or fail to child_bank_state in one per-child transaction.
 -- Lock order (supabase/migrations/LOCK_ORDER.md):
+--   Rank 3: public.parents (FOR SHARE) — taken before children so fence_child_delete_write / fence_family_write never invert deletion locks
 --   Rank 6: public.children (FOR KEY SHARE)
 --   Rank 8: pg_advisory_xact_lock('child-bank-state:' || p_child)
 -- A fail never overwrites a level that already passed (safe under retries of an older failure after a newer retest passes).
@@ -30,7 +31,20 @@ begin
 
   select parent_id into v_parent
   from public.children
-  where id = p_child
+  where id = p_child;
+
+  if v_parent is null then
+    return jsonb_build_object('status', 'missing');
+  end if;
+
+  perform 1
+  from public.parents
+  where id = v_parent
+  for share;
+
+  select parent_id into v_parent
+  from public.children
+  where id = p_child and parent_id = v_parent
   for key share;
 
   if v_parent is null then

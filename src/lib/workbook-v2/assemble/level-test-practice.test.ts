@@ -199,4 +199,29 @@ describe("the practice after a failed level test (UNI-255, D-392)", () => {
     const [b1, b2] = await Promise.all([built(plan.books[0]), built(plan.books[1])]);
     expect([b1.pages.length, b2.pages.length]).toEqual([60, 60]);
   });
+
+  it("never reuses a sheet from an earlier split practice book as the final book's padding (59 sheets -> 30 + 29 + 1 distinct practice)", () => {
+    // Full-level starter with 59 struggle sheets including the final sheets of the level (topics 15-20 = 60 minus 1).
+    const fiftyNine = Array.from({ length: 6 }, (_, t) => Array.from({ length: 10 }, (_, s) => id(15 + t, s + 1))).flat().slice(1);
+    const child = studied(1, fiftyNine);
+    const missedTopics: Record<number, boolean> = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [15 + i, true]));
+    const plan = planLevelTestPractice({
+      childId: "child-1", snapshot: RAW, position: child.where, issued: child.issued, struggleSheetIds: fiftyNine, levelConfig: config,
+      mark: failed(missedTopics),
+      practice: [
+        { bookId: "book-25", qrTokens: tokens(60, "o1") },
+        { bookId: "book-26", qrTokens: tokens(60, "o2") },
+      ],
+    });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    expect(plan.entries).toHaveLength(59);
+    expect(plan.books).toHaveLength(2);
+    expect(plan.books.map((b) => b.sheets.length)).toEqual([30, 30]);
+    const padding = plan.books[1].sheets.at(-1)!;
+    expect(padding.reason).toBe("practice");
+    const book1Ids = new Set(plan.books[0].sheets.map((s) => s.sheetId));
+    expect(book1Ids.has(padding.sheetId)).toBe(false);
+    const allAttempts = plan.books.flatMap((b) => b.sheets.map((s) => `${s.sheetId}/${s.attempt}`));
+    expect(new Set(allAttempts).size).toBe(allAttempts.length);
+  });
 });

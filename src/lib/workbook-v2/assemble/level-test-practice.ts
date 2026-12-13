@@ -137,13 +137,20 @@ function practiceBooks(input: LevelTestPracticeInput, snapshot: Snapshot, plan: 
     return { ok: false as const, problems: [`The practice of the failed level test has ${plan.length} sheets and needs ${chunks.length} books (${sizes} pages), and ${specs.length} ${specs.length === 1 ? "book was" : "books were"} given.`] };
   }
   const usedIds = new Set<string>();
+  const plannedIds = new Set(plan.map((entry) => entry.sheetId));
+  const basePosition = input.position as ChildPosition;
+  // Exclude sheets already planned in any book of this multi-book plan so padding in the last book never reuses an attempt.
+  const paddingPosition: ChildPosition = {
+    ...basePosition,
+    practice: basePosition.practice?.filter((candidate) => !plannedIds.has(candidate.sheetId)),
+  };
   const shared = { childId: input.childId, ...(input.region === undefined ? {} : { region: input.region }), ...(input.scenario === undefined ? {} : { scenario: input.scenario }) };
   const books: PacedBook[] = [];
   for (let i = 0; i < chunks.length; i++) {
     const spec = specs[i];
     if (usedIds.has(spec.bookId)) return { ok: false as const, problems: [`The practice books repeat book id ${JSON.stringify(spec.bookId)}.`] };
     usedIds.add(spec.bookId);
-    const queue = evenBookSheets(input.position as ChildPosition, chunks[i], "The practice of the failed level test");
+    const queue = evenBookSheets(paddingPosition, chunks[i], "The practice of the failed level test");
     if (typeof queue[0] === "string") return { ok: false as const, problems: queue as string[] };
     const built = pacedBook(shared, spec, input.snapshot, snapshot, queue as QueueEntry[], pace);
     if (!built.ok) return built;
