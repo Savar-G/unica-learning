@@ -17,6 +17,10 @@ export function answerProblem(answer: Answer, kind: AnswerKind): string | null {
     }
     return null;
   }
+  if (kind === "linear-model") {
+    if (parts.length !== 2 || parts[0]?.name !== "blank-1" || parts[1]?.name !== "x") return "has no model equation and solution";
+    return answerPartProblem(parts[0], "linear-model") ?? answerPartProblem(parts[1], "fraction");
+  }
   if (kind === "fraction" && parts[0]?.kind === "whole-number") {
     if (parts.length < 2 || parts.length > 3) return "has no matching numerators and fraction";
     for (const [i, part] of parts.entries()) {

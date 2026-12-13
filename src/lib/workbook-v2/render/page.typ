@@ -176,9 +176,17 @@
     let style = style-of(ink.role)
     set par(leading: points(style.leading), justify: false, linebreaks: "simple")
     set text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), top-edge: "ascender", bottom-edge: "descender", hyphenate: false)
+    let temperature-unit = (number, unit) => (
+      number.kind == "math" and number.at("notation", default: none) == none
+        and unit != none and unit.kind == "word"
+        and unit.pieces.join().match(regex("^°[CF][.,;!?]?$")) != none
+    )
     let body = for (i, token) in ink.tokens.enumerate() {
+      let next = ink.tokens.at(i + 1, default: none)
+      if i > 0 and temperature-unit(ink.tokens.at(i - 1), token) { continue }
       if i > 0 [ ]
-      if token.at("notation", default: none) != none { drawn-math(token.notation, false, true) }
+      if temperature-unit(token, next) { box([#box(token.pieces.join())#h(0.25em)#box(next.pieces.join())]) }
+      else if token.at("notation", default: none) != none { drawn-math(token.notation, false, true) }
       else if token.at("role", default: none) != none {
         let own = style-of(token.role)
         set text(font: own.family, size: points(own.size), weight: own.weight, tracking: points(own.tracking), fill: luma(own.grey))

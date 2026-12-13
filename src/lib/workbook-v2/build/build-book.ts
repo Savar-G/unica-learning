@@ -13,6 +13,7 @@ import { pageCountFindings } from "../checks/layout-check";
 import { checkLevel } from "../checks/level-check";
 import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
+import { practiceProblems } from "../checks/practice-quality";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
@@ -206,6 +207,12 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
         if ("problems" in exact) return stop(exact.problems);
         items.push(...exact.items);
       }
+    }
+    for (const item of items) {
+      const rules = sheet[item.side].rows.find(row => row.id === item.rowId)?.practiceRules;
+      if (!rules?.length) continue;
+      const problems = practiceProblems(item.face, item.answer, rules);
+      if (problems.length) return stop(problems.map(problem => `Sheet "${sheet.id}", ${item.side}, question ${item.number}: ${problem}.`));
     }
     if (bookKeys) {
       const problems = contentProblems(sheet, items, bookKeys);

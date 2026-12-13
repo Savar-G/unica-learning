@@ -77,6 +77,42 @@ describe("fixed rational stories", () => {
     }
   });
 
+  it("reads a signed change and distinguishes a reversed sign from an equivalent fraction", () => {
+    const draft = structuredClone(snapshot);
+    draft.questions[0].solver.rational = { formula: "a + b", operands: ["-1/2", "-3/4"], answer: "signed-fraction" };
+    draft.questions[0].phrasings = [
+      phrasing("start", "The level changes by [a] litres and then by [b] litres. What is the net change?"),
+      phrasing("share", "Combine the changes of [a] litres and [b] litres. What is the total change?"),
+    ];
+    const plan = planBook({ snapshot: draft, book: practice });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const items = plan.items.filter(item => item.answer.parts[0].value === "-1 1/4");
+    expect(items).toHaveLength(2);
+    for (const item of items) {
+      const [part] = item.answer.parts;
+      expect(part.value).toBe("-1 1/4");
+      expect(matchAnswer("-5/4 litres", part)?.result).toBe("right");
+      expect(matchAnswer("5/4 litres", part)?.result).toBe("wrong");
+    }
+  });
+
+  it("admits wide signed operands and marks a positive result with an explicit plus", () => {
+    const draft = structuredClone(snapshot);
+    draft.questions[0].solver.rational = {
+      formula: "a + b - c", operands: ["-5/4", "123", "120.375"], answer: "signed-fraction",
+    };
+    draft.questions[0].phrasings = [
+      phrasing("start", "Combine changes of [a] litres and [b] litres. Remove [c] litres. Find the net change."),
+      phrasing("share", "Find the total of [a] litres and [b] litres, less [c] litres."),
+    ];
+    const plan = planBook({ snapshot: draft, book: practice });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const part = plan.items.find(item => item.answer.parts[0].value === "1 3/8")?.answer.parts[0];
+    if (!part) throw new Error("Missing the signed story answer");
+    expect(matchAnswer("+1 3/8 litres", part)?.result).toBe("right");
+    expect(matchAnswer("-1 3/8 litres", part)?.result).toBe("wrong");
+  });
+
   it("rejects a missing operand or a nonterminating decimal key during admission", () => {
     const draft = structuredClone(snapshot);
     draft.questions[0].phrasings[0].tokens.splice(2, 1);

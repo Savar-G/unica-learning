@@ -69,8 +69,9 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
   const blanks = regions.filter((r) => r.role === "answer" && r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON).map((r) => r.rect);
   if (face.kind === "fields" && ink[0]?.kind === "flow") {
     const [flow, ...captions] = ink;
-    const leftToRight = [...blanks].sort((a, b) => a.x - b.x);
-    const labels = [...captions].sort((a, b) => a.rect.x - b.rect.x);
+    const readOrder = (a: Rect, b: Rect) => a.x - b.x || a.y - b.y;
+    const leftToRight = [...blanks].sort(readOrder);
+    const labels = [...captions].sort((a, b) => readOrder(a.rect, b.rect));
     if (flow?.kind !== "flow" || labels.length !== face.rows.length || leftToRight.length !== face.rows.length) return [];
     return [flow.tokens.map(tokenText).join(" "), ...labels.flatMap((label, i) =>
       label.kind === "text" && Math.abs(leftToRight[i].x - label.rect.x) <= EPSILON &&
@@ -90,8 +91,13 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
   if (template && isWorkedLinearEquation(template) && rows.length === 2 && rows[1] === `x=${BLANK}`) {
     return [`${rows[0]}, ${rows[1]}`];
   }
-  if (template && (isWorkingMath(template) || template === WORKING_MIXED) && rows.length === 2 && rows[1] === "=□") {
-    return [printedRows(ink, blanks, " ")[0] + rows[1]];
+  if (template && (isWorkingMath(template) || template === WORKING_MIXED)) {
+    if (rows.length === 2 && rows[1] === "=□") return [printedRows(ink, blanks, " ")[0] + rows[1]];
+    // Working rows can place whole-number operators in separate ink runs.
+    if (face.kind === "equation" && rows.length === 1 && face.tokens.some(token =>
+      "text" in token && /^[-−]?\d+(?: [−+×÷-] \d+)+$/.test(token.text))) {
+      return [rows[0].replace(/(?<=\d)[−+×÷-](?=\d)/g, " $& ")];
+    }
   }
   if ((!template || isWorkedPolynomial(template)) && face.kind === "equation" && rows.length === 2 && rows[1] === `=${BLANK}`) return [rows.join("")];
   return rows;

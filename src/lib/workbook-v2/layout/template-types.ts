@@ -43,7 +43,7 @@ export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?:
 /** `run`: the texts stand in one line from the first text cell, a space apart (text-run.ts), and not each in its cell. */
 export interface TokenPlace extends PlaceFrame {
   forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; work?: Rect; linearWork?: true | "expression";
-  longPrompt?: TokenPlace; columnVariant?: ColumnPlace; fixedMathCells?: true; leftAnchored?: true; run?: true | "book" | "book-work";
+  longPrompt?: TokenPlace; columnVariant?: ColumnPlace; fixedMathCells?: true; leftAnchored?: true; leftWorking?: true; run?: true | "book" | "book-work";
 }
 export interface GraphPlace extends TokenPlace { graph: Rect }
 

@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { planBook } from "../build/build-book";
+import { expressionFace } from "../shapes/fraction";
+import { practiceProblems, type PracticeRule } from "./practice-quality";
+
+describe("authored practice rules", () => {
+  it.each<{ rule: PracticeRule; good: [string, string]; bad: [string, string] }>([
+    { rule: "bounded-denominators", good: ["1/5 + 1/8", "13/40"], bad: ["1/11 + 1/12 - 1/12", "1/11"] },
+    { rule: "bounded-denominators", good: ["3/4 ÷ 2/3", "1 1/8"], bad: ["1/9 ÷ 1 3/10", "10/117"] },
+    { rule: "negative-addends", good: ["(-5) + (-7)", "-12"], bad: ["5 + 7", "12"] },
+    { rule: "nonzero-result", good: ["(-5) + 7", "2"], bad: ["(-5) + 5", "0"] },
+    { rule: "different-fraction-parts", good: ["3/4 - 2 1/4", "-1 1/2"], bad: ["3/4 - 2 3/4", "-2"] },
+  ])("accepts a compliant exercise and refuses a seeded violation of $rule", ({ rule, good, bad }) => {
+    const problems = ([expression, value]: [string, string]) =>
+      practiceProblems(expressionFace(expression), { parts: [{ name: "answer", kind: "fraction", value }] }, [rule]);
+    expect(problems(good)).toEqual([]);
+    expect(problems(bad)).toHaveLength(1);
+  });
+
+  it("refuses an over-cap authored pool and chooses a compliant question when available", () => {
+    const check = (expressions: string[], practiceRules?: PracticeRule[]) => {
+      const side = (id: string, values: string[]) => ({
+        template: "book-working-math-6", instruction: "Add the fractions.",
+        rows: [{ id, shape: "frac.expression", items: 1, limits: { expressions: values }, ...(practiceRules && { practiceRules }) }],
+      });
+      return planBook({
+        snapshot: {
+          format: 1, id: "practice", level: { id: "sample", name: "7" },
+          topics: [{ id: "addition", code: "7-1", title: "Addition", sheets: ["lesson"] }],
+          sheets: [{ id: "lesson", firstPage: 3, front: side("practice", expressions), back: side("review", ["1/5 + 1/9"]) }],
+        },
+        book: { bookId: "sample-book", childId: "sample-child", sheets: [{ sheetId: "lesson", attempt: 1, qr: { front: "front", back: "back" } }] },
+      });
+    };
+    const stopped = check(["1/11 + 1/12"], ["bounded-denominators"]);
+    expect(stopped.ok ? [] : stopped.problems).toEqual([expect.stringContaining("no enumerable questions meet the practice rules")]);
+    const filtered = check(["1/11 + 1/12", "1/5 + 1/8"], ["bounded-denominators"]);
+    if (!filtered.ok) throw new Error(filtered.problems.join("\n"));
+    expect(filtered.items[0].answer.parts[0].value).toBe("13/40");
+  });
+});
