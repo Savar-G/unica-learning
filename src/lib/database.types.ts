@@ -811,6 +811,25 @@ export type Database = {
         }
         Relationships: []
       }
+      assessment_waitlist_open_email_claims: {
+        Row: {
+          claimed_at: string
+          provider_email_id: string | null
+          recipient_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string
+          provider_email_id?: string | null
+          recipient_hash: string
+        }
+        Update: {
+          claimed_at?: string
+          provider_email_id?: string | null
+          recipient_hash?: string
+        }
+        Relationships: []
+      }
       assessments: {
         Row: {
           break_ended_at: string | null
@@ -13696,6 +13715,16 @@ export type Database = {
           p_stage3_route: string
         }
         Returns: string
+      }
+      apply_level_test_bank_state: {
+        Args: {
+          p_child: string
+          p_level: string
+          p_next_level?: string
+          p_next_start_sheet?: string
+          p_outcome: string
+        }
+        Returns: Json
       }
       mark_sheet_results_revision: {
         Args: { p_child: string; p_marks_version: number }
