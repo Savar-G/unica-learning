@@ -195,7 +195,7 @@
           "id": "rationalize-coefficient",
           "shape": "root.rationalize",
           "form": "number",
-          "response": "rationalized-coefficient",
+          "response": "rationalized-square-factor-coefficient",
           "limits": {
             "mode": "single",
             "numerator": {

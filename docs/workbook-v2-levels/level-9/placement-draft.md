@@ -11,7 +11,7 @@ The draft uses the existing one-number box for the following rephrased questions
 | Topic | Placement question |
 | --- | --- |
 | 9-4 | Multiply square roots or expand conjugates whose exact result is an integer. |
-| 9-5 | Give the coefficient of the radical after rationalizing a fraction with a non-unit numerator, or simplify a sum divided by a square root to an integer. |
+| 9-5 | Give the coefficient of the radical after rationalizing a fraction whose denominator has a square factor, or simplify a sum divided by a square root to an integer. |
 | 9-6 | Give the larger root of a factorable quadratic. |
 | 9-8 | Give the larger root of a quadratic with irrational solutions, rounded to the nearest hundredth. |
 | 9-9 | Give the greatest or least integer that satisfies a linear inequality. |
@@ -20,7 +20,7 @@ The draft uses the existing one-number box for the following rephrased questions
 
 The 9-19 proof would need independently marked expression or equation boxes for multiple variables and powers, plus a choice for each reason. Full symbolic radical answers, complete sets of quadratic roots, and inequalities or ranges would need corresponding online answer forms if required later.
 
-The 2026-12-13 revision replaces four guessable denominator prompts with seven coefficient prompts in 9-5. Topic 9-7 keeps seven missing-constant questions and adds eight vertices of expanded quadratics with a leading coefficient of one-half. In 9-17 the child uses the line equation to find the shared y-coordinate. The revision also clarifies the decimal answer in 9-6, the constants in 9-9, the line through two points in 9-13, and the right triangle in 9-18. Review the shorthand for `b` in 9-12 and the abbreviations in 9-20.
+The 2026-12-13 revision replaces four guessable denominator prompts with seven coefficient prompts with square factors under the denominator radicals in 9-5. Topic 9-7 keeps seven missing-constant questions and adds eight vertices of expanded quadratics with a leading coefficient of one-half. In 9-17 the child uses the line equation to find the shared y-coordinate. The revision also clarifies the decimal answer in 9-6, the constants in 9-9, the line through two points in 9-13, and the right triangle in 9-18. Review the shorthand for `b` in 9-12 and the abbreviations in 9-20.
 
 The native ownership check against archived frozen levels and the planned Level 8 revision found zero shared questions. Every builds-on link points to a tested Level 8 topic in the archived snapshot and planned revision. Repeat the check against the active pins before release. The importer requires its input file outside every Git checkout.
 
