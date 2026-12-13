@@ -30,7 +30,7 @@ export function uniqueWorkedExamples(planned: readonly PlannedSheet[], keys: Set
     const side = (key: "front" | "back") => {
       const own = sheet[key];
       const [row, ...rest] = own.rows;
-      if (!row || own.authoredExample) return own;
+      if (!row || own.authoredExample || !own.template.sides[key].example) return own;
       const original = row.shape;
       const practice = pageOperands(entry, key);
       const chosen = new Map<string, ReturnType<typeof original.generate>>();
