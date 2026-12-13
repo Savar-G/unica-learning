@@ -6981,6 +6981,7 @@ export type Database = {
           state: string
           stored_bytes: number
           terminal_at: string | null
+          timeout_refunds: number
           width: number | null
           workbook_id: string | null
         }
@@ -7005,6 +7006,7 @@ export type Database = {
           state?: string
           stored_bytes?: number
           terminal_at?: string | null
+          timeout_refunds?: number
           width?: number | null
           workbook_id?: string | null
         }
@@ -7028,6 +7030,7 @@ export type Database = {
           state?: string
           stored_bytes?: number
           terminal_at?: string | null
+          timeout_refunds?: number
           width?: number | null
           workbook_id?: string | null
         }
@@ -14156,6 +14159,10 @@ export type Database = {
       release_scan_holds: {
         Args: { p_ids: string[]; p_parent: string }
         Returns: string[]
+      }
+      release_scan_calibration_timeout: {
+        Args: { p_id: string; p_parent: string; p_token: string }
+        Returns: boolean
       }
       release_scan_photo: {
         Args: { p_id: string; p_parent: string }

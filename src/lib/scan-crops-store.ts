@@ -39,6 +39,11 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
       }
       return data as unknown as BeginAnswer;
     },
+    async releaseTimeout({ parent, photo, token }) {
+      const { data, error } = await db.rpc("release_scan_calibration_timeout", { p_parent: parent, p_id: photo, p_token: token });
+      if (error) throw new Error("scan crops: release timeout");
+      return data === true;
+    },
     async frame({ parent, photo }) {
       const row = await db.from("scan_photos").select("id,state,created_at,expires_at,printed_revision,page_id,workbook_id").eq("id", photo).eq("parent_id", parent).maybeSingle();
       if (row.error) throw new Error("scan crops: photo");
