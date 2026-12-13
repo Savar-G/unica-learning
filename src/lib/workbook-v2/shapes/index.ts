@@ -10,6 +10,7 @@ import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
 import { wordCountAndTotal } from "./word-count-and-total";
+import { wordPolynomialMeasure } from "./word-polynomial-measure";
 import { wordExpression } from "./word-expression";
 import { wordOneEquation } from "./word-one-equation";
 import { wordReversedDigits } from "./word-reversed-digits";
@@ -286,6 +287,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   wordMonomialMeasure,
   wordTwoSpeeds,
   wordReversedDigits,
+  wordPolynomialMeasure,
   monomialProduct,
   monomialPower,
   distributeMonomial,
