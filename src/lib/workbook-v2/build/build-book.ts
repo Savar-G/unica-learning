@@ -8,6 +8,7 @@ import { checkBook, formatFinding, type BookCheckInput, type BookCheckOptions, t
 import { contentProblems, identityExerciseProblem, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "../checks/content-rules";
 import { requiredSolutions, solutionCoverageProblems } from "../checks/solution-coverage";
 import { presentRequiredSolutions, type SolutionSheet } from "./required-examples";
+import { solutionOverlapProblems } from "../checks/solution-operands";
 import { printedSolutionProblems } from "../checks/solution-rules";
 import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
@@ -166,7 +167,13 @@ export function planPages(sheets: readonly SolutionSheet[], shapes: ShapeLibrary
  * The questions and the page models of a book, with every check that needs no drawing. `sealedProofSides` replans a book
  * the native publisher already made (SnapshotOptions); a plan of a new book leaves it out.
  */
-export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { sealedProofSides = false }: Pick<SnapshotOptions, "sealedProofSides"> = {}): BookPlan | Stopped {
+export interface BookPlanOptions extends Pick<SnapshotOptions, "sealedProofSides"> {
+  /** Only a reader of an existing unversioned allocation uses its historical content rules. */
+  legacyContent?: true;
+}
+
+export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES,
+  { sealedProofSides = false, legacyContent }: BookPlanOptions = {}): BookPlan | Stopped {
   const stop = (problems: string[]) => ({ ok: false as const, problems });
   const bank = validateSnapshot(input.snapshot, shapes, templates, { sealedProofSides });
   if (!bank.ok) return bank;
@@ -185,8 +192,8 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const exposure = history && bookExposure(history);
   const has = rowMembership();
   const sheets: PlannedSheet[] = [];
-  const banIdentities = book.contentRules !== undefined;
-  const sourceContent = book.contentRules === WORKBOOK_CONTENT_RULES;
+  const sourceContent = book.contentRules === WORKBOOK_CONTENT_RULES || (!legacyContent && !sealedProofSides);
+  const banIdentities = sourceContent;
   const reserved = sourceContent ? authoredExampleKeys(book.sheets.map(entry => entry.sheet)) : null;
   if (reserved?.problems.length) return stop(reserved.problems);
   const bookKeys = reserved?.keys;
@@ -234,7 +241,8 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const layout = planPages(solutions.sheets, shapes);
   if (!layout.ok) return layout;
   if (bookKeys) {
-    const problems = [...solutionCoverageProblems(requirements, layout.pages), ...printedSolutionProblems(layout.pages)];
+    const problems = [...solutionCoverageProblems(requirements, layout.pages),
+      ...printedSolutionProblems(layout.pages), ...solutionOverlapProblems(solutions.sheets)];
     if (problems.length) return stop(problems);
   }
   const items = solutions.sheets.flatMap(entry => entry.items);
@@ -272,9 +280,9 @@ export function bookCheckInput(plan: BookPlan, drawn: Rendering, options: BookCh
  */
 export async function buildBook(
   input: BuildInput, renderer: Renderer, checks: BookCheckOptions, shapes: ShapeLibrary = SHAPES,
-  { sealedProofSides = false }: Pick<SnapshotOptions, "sealedProofSides"> = {},
+  options: BookPlanOptions = {},
 ): Promise<BuildResult> {
-  const plan = planBook(input, shapes, TEMPLATES, { sealedProofSides });
+  const plan = planBook(input, shapes, TEMPLATES, options);
   if (!plan.ok) return failed(plan.problems, plan.findings);
   if (checks.book === "whole") {
     const findings = wholeBookFindings(plan, checks.pagesPerDay, checks.volume);

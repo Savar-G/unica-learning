@@ -11,6 +11,7 @@ import { PRINTED_ROLES } from "../type-roles";
 import { solutionProblem } from "./solution-rules";
 import { expressionFace } from "../shapes/fraction";
 import { contentProblems, exerciseDenominator, exerciseProblem, identityExerciseProblem, linkedRewriteProblems, printedExerciseKey, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "./content-rules";
+import { commonDenominatorLimit } from "./common-denominator";
 import { levelFiveDenominatorCap } from "./level-five-denominators";
 
 const side = (instruction = "Calculate. Write your answer.", id = "book-lcm-1x8") => ({ instruction, template: TEMPLATES.get(id)!, rows: [] });
@@ -34,7 +35,7 @@ describe("workbook content rules", () => {
   it("uses distinct source ceilings for LCM, rewrites and sums without banning coprime pairs", () => {
     expect(levelFiveDenominatorCap("5-5", 81, "lcm.pair")).toBeLessThan(levelFiveDenominatorCap("5-5", 89, "lcm.pair")!);
     const source = sheet("5-5", 93);
-    expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/5 + 1/8"))).toBeNull();
+    expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/6 + 1/8"))).toBeNull();
     expect(exerciseProblem(source, source.front, "frac.add", expressionFace("1/15 + 1/19"))).toContain("285");
     expect(exerciseDenominator(expressionFace("LCM(8, 10)"))).toBe(40);
     const rewrite = { kind: "equation" as const, tokens: [{ text: "1/19 =" }, { blank: "blank-1" }, { text: "/342" }] };
@@ -195,9 +196,38 @@ describe("workbook content rules", () => {
   });
 
   it("demands larger denominators when the source advances to later mixed-number practice", () => {
-    const items = [item("1 1/5 + 1 1/6", 1), item("2 1/3 + 1 1/4", 2), item("2 1/5 + 1 1/3", 3)];
+    const items = [item("1 1/4 + 1 1/6", 1), item("2 1/3 + 1 1/4", 2), item("2 1/5 + 1 1/3", 3)];
     expect(contentProblems(sheet("5-8", 147), items, new Set())).toEqual([]);
     expect(contentProblems(sheet("5-8", 155), items, new Set())).toEqual([expect.stringContaining("source difficulty")]);
+  });
+
+  const regionalBook = (topic: string, practice: string, example: string) => {
+    const name = topic.split("-")[0];
+    const row = (id: string, expression: string) => ({ id, shape: "frac.expression", items: 1, limits: { expressions: [expression] } });
+    const front = { instruction: "Calculate.", template: "example-book-lcm-1x8",
+      rows: [row("practice", practice)], authoredExample: { equation: example, explanation: "Use a common denominator. Then combine the top numbers." } };
+    const back = { instruction: "Calculate.", template: "book-lcm-1x8", rows: [row("recall", "1/3 + 1/6")] };
+    const snapshot = { format: 1, id: "fraction-book", level: { id: "fraction-level", name },
+      topics: [{ id: "fraction-topic", code: topic, title: "Fraction arithmetic", sheets: ["one"] }],
+      sheets: [{ id: "one", firstPage: 81, front, back }] };
+    const book = { bookId: "book", childId: "sample", sheets: [{ sheetId: "one", attempt: 1, qr: { front: "a", back: "b" } }] };
+    return { snapshot, book };
+  };
+
+  it("refuses an LCD above 24 on Level 5 by default and allows a level to tighten the cap", () => {
+    expect(planBook(regionalBook("5-5", "1/8 + 1/6", "1/2 + 1/4 = 3/4")).ok).toBe(true);
+    expect(planBook(regionalBook("5-5", "1/8 + 1/6", "1/5 + 1/6 = 11/30"))).toMatchObject({
+      ok: false, problems: [expect.stringContaining("least common denominator 30; this workbook caps it at 24")],
+    });
+    expect(commonDenominatorLimit({ ...sheet("5-5", 81), maxCommonDenominator: 30 })).toBe(24);
+    expect(commonDenominatorLimit({ ...sheet("7-1", 1), maxCommonDenominator: 20 })).toBe(20);
+  });
+
+  it("refuses a Solution using the same operands as practice even when the operation changes", () => {
+    expect(planBook(regionalBook("7-1", "1/4 + 1/2", "1/2 - 1/5 = 3/10")).ok).toBe(true);
+    expect(planBook(regionalBook("7-1", "1/4 + 1/2", "1/2 - 1/4 = 1/4"))).toMatchObject({
+      ok: false, problems: [expect.stringContaining("Solution uses the same operands as a question on the page")],
+    });
   });
 
   it("fails the book plan when a legal row cannot provide distinct exercises, while replaying legacy requests", () => {
@@ -209,7 +239,7 @@ describe("workbook content rules", () => {
       sheets: [{ id: "one", firstPage: 81, front: face, back: { ...face, rows: [{ ...row, id: "lcm-back" }] } }],
     };
     const book = { bookId: "book", childId: "sample", sheets: [{ sheetId: "one", attempt: 1, qr: { front: "a", back: "b" } }] };
-    const legacy = planBook({ book, snapshot });
+    const legacy = planBook({ book, snapshot }, undefined, undefined, { legacyContent: true });
     expect(legacy.ok).toBe(true);
     expect(planBook({ book: { ...book, contentRules: WORKBOOK_CONTENT_RULES }, snapshot })).toMatchObject({
       ok: false, problems: [expect.stringContaining("repeats an exercise")],

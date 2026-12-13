@@ -276,7 +276,7 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
       const face = shape.face(question);
       if (!bookKeys) return !identityExerciseProblem(face, false);
       const prompts = keys(shape, question);
-      return new Set(prompts).size === prompts.length && prompts.every(key => !local.has(key) && !bookKeys.has(key)) && !exerciseProblem(sheet, sheet[side], shape.id, face);
+      return new Set(prompts).size === prompts.length && prompts.every(key => !local.has(key) && !bookKeys.has(key)) && !exerciseProblem(sheet, sheet[side], shape.id, face, question);
     };
     // Only the table selector needs a common identity. Keep the authored row and membership checks intact.
     if (bookKeys && usesTable(row)) asked.shape = { ...shape, identity: question => printedExerciseKey(shape.face(question), shape.id, question) };

@@ -194,10 +194,11 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
     : source.priorPageLayout;
   const layout = pageLayout ? { pageLayout } : {};
   const contentRules = source.priorContentRules === undefined
-    ? approval?.repeatApproval ? undefined : contentRulesFor(levelName)
+    ? contentRulesFor(levelName)
     : source.priorContentRules ?? undefined;
   const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition, contentRules), ...layout };
-  const plan = planBook({ snapshot: request.snapshot, book });
+  const plan = planBook({ snapshot: request.snapshot, book }, undefined, undefined,
+    source.priorContentRules === null ? { legacyContent: true } : undefined);
   if (!plan.ok) return { ok: false, problems: plan.problems };
   const levels = levelName && levelsOf(levelName);
   if (!levelName || !levels) return { ok: false, problems: ["the level of the snapshot is not a level from 1 to 30, Calc 1 or Calc 2"] };

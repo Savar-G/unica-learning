@@ -2,6 +2,7 @@ import type { AuthoredExample } from "../bank/authored-example";
 import type { SnapshotSide } from "../bank/snapshot";
 import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 import { fractionSolutionForm, solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
+import { faceOperands, pageOperands } from "../checks/solution-operands";
 import { solutionMethodFor, solutionResultProblem, statesSolutionMethod } from "../checks/solution-rules";
 import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, tokenText, wordToken, type Answer, type BookItem, type Face, type PageModel, type Side, type Step } from "../contract";
 import type { StoryQuestion } from "../shapes/story";
@@ -81,12 +82,14 @@ function workedStory(face: Extract<Face, { kind: "story" }>, question: StoryQues
 function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement, used: Set<string>): AuthoredExample | undefined {
   const row = side.rows.find(candidate => candidate.id === want.example.rowId) ?? side.rows[0];
   if (!row) return undefined;
+  const practice = pageOperands(parent, want.side);
   for (let index = 0; index < 100; index++) {
     const item = row.shape.generate(row.limits, seedFrom(parent.sheet.id, want.side, "new-form-solution", index));
     const face = row.shape.face(item.question);
     if (want.fractionForm && fractionSolutionForm(face) !== want.fractionForm) continue;
     const keys = printedExerciseKeys(face, row.shape.id, item.question);
-    if (keys.some(key => used.has(key)) || exerciseProblem(parent.sheet, side, row.shape.id, face)) continue;
+    const operands = faceOperands(face);
+    if ((operands !== undefined && practice.has(operands)) || keys.some(key => used.has(key)) || exerciseProblem(parent.sheet, side, row.shape.id, face, item.question)) continue;
     const final = item.answer.parts.at(-1)?.value ?? "";
     if (solutionResultProblem(final, row.shape.id)) continue;
     const steps = row.shape.steps(item.question);

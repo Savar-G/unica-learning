@@ -192,7 +192,8 @@ function rowsOf(draft: Rec): DraftRows {
     level: {
       id: levelId, display_name: String(level.name), position: ladderPosition(String(level.name)) as number,
       config: { draft: { id: json(draft.id), format: json(draft.format),
-        ...(Array.isArray(level.solutionForms) && { solutionForms: json(level.solutionForms) }) },
+        ...(Array.isArray(level.solutionForms) && { solutionForms: json(level.solutionForms) }),
+        ...(typeof level.maxCommonDenominator === "number" && { maxCommonDenominator: level.maxCommonDenominator }) },
         ladder: ladderOfDraft(draft) }, basis: noteOf(draft),
       default_region: typeof draft.defaultRegion === "string" ? draft.defaultRegion : null,
     },
@@ -280,7 +281,8 @@ export function draftFromRows(rows: LevelRows): Rec | null {
   };
   return withNote({
     format: draft?.format, id: draft?.id, level: { id: level.id, name: level.display_name, ...groupsField(level),
-      ...(Array.isArray(draft?.solutionForms) && { solutionForms: draft.solutionForms }) }, ...stories,
+      ...(Array.isArray(draft?.solutionForms) && { solutionForms: draft.solutionForms }),
+      ...(typeof draft?.maxCommonDenominator === "number" && { maxCommonDenominator: draft.maxCommonDenominator }) }, ...stories,
     topics: topics.map((topic) => withNote({
       id: topic.id, code: topic.code, title: topic.title, ...linksField(level, topic.id), sheets: sheetsOf(topic.id).map((sheet) => sheet.sheet_id),
     }, topic.basis)),

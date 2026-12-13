@@ -3,6 +3,8 @@ import { faceTokenText, MIXED_REWRITE_TEMPLATE, tokenText, type BookItem, type F
 import { canonicalJson } from "../hash";
 import { gcd, lcm } from "../shapes/fraction";
 import { isSame, valueOf } from "../shapes/fraction-read";
+import { commonDenominator, commonDenominatorLimit, commonDenominatorProblem } from "./common-denominator";
+import { solutionResultProblem } from "./solution-rules";
 import { storyExerciseKey } from "./story-exercise-key";
 import { levelFiveDenominatorCap, levelFiveDenominatorFloor } from "./level-five-denominators";
 
@@ -184,12 +186,15 @@ export function identityExerciseProblem(face: Face, division = true): string | n
   return rewriteParts(face).some(({ denominator, target }) => denominator === target) ? "has an identity rewrite" : null;
 }
 
-export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape: string, face: Face): string | null {
-  const identity = identityExerciseProblem(face, sheet.topic.code.startsWith("5-"));
+export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape: string, face: Face, question?: unknown): string | null {
+  const identity = shape === "fact.add" || shape === "fact.mul" ? null : identityExerciseProblem(face, sheet.topic.code.startsWith("5-"));
   if (identity) return identity;
   const text = equation(face);
   const expression = text?.split("=", 1)[0].trim() ?? "";
   if (unreducedFactor(expression)) return "uses a multiplier that is not in simplest form";
+  const linked = side.template.id === MIXED_REWRITE_TEMPLATE && shape === "lcm.pair" ? pairOf(expression) : undefined;
+  const commonProblem = commonDenominatorProblem(sheet, linked?.reduce(lcm, 1) ?? commonDenominator(face, question));
+  if (commonProblem) return commonProblem;
   const rewrites = rewriteParts(face);
   // These Level 5 story and guided forms are preserved where the approved source uses the same pattern.
   const approvedRewrite = sheet.topic.code === "5-4" && side.template?.id === "book-guided-fractions"
@@ -223,12 +228,16 @@ export function contentProblems(sheet: SnapshotSheet, items: readonly BookItem[]
     const keys = printedExerciseKeys(item.face, item.shape, item.question);
     const repeated = new Set(keys).size !== keys.length || keys.some(key => seen.has(key) || own.has(key));
     for (const key of keys) own.add(key);
-    const problem = exerciseProblem(sheet, sheet[item.side], item.shape, item.face) ?? (repeated ? "repeats an exercise in this book" : null);
+    const answerProblem = item.answer?.parts.some(part => solutionResultProblem(part.value, item.shape));
+    const problem = exerciseProblem(sheet, sheet[item.side], item.shape, item.face, item.question)
+      ?? (repeated ? "repeats an exercise in this book" : answerProblem ? "has an answer outside simplest form" : null);
     return problem ? [`Sheet "${sheet.id}", ${item.side}, question ${item.number} ${problem}.`] : [];
   });
   const practice = items.flatMap(item => {
     const floor = item.shape === "story" ? undefined : levelFiveDenominatorFloor(sheet.topic.code, sheet.firstPage, item.shape);
-    return floor === undefined || /review/.test(item.rowId) ? [] : [exerciseDenominator(item.face) >= floor];
+    const common = commonDenominator(item.face, item.question);
+    const target = common === undefined || floor === undefined ? floor : Math.min(floor, commonDenominatorLimit(sheet));
+    return target === undefined || /review/.test(item.rowId) ? [] : [exerciseDenominator(item.face) >= target];
   });
   if (practice.filter(Boolean).length < Math.ceil(practice.length / 2)) {
     findings.push(`Sheet "${sheet.id}" is below the source difficulty of this stage: fewer than half its practice questions reach the denominator floor.`);
