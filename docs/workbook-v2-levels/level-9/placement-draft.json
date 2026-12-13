@@ -254,8 +254,7 @@
               "min": 2,
               "max": 5
             }
-          },
-          "promptStyle": "larger-root-decimal"
+          }
         }
       ]
     },
@@ -517,7 +516,7 @@
               "max": 2
             }
           },
-          "promptStyle": "line-through-points"
+          "promptStyle": "line-through-points-varied-slopes"
         }
       ]
     },

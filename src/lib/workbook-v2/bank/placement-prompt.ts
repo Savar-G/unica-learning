@@ -7,6 +7,7 @@ const styles = {
   "larger-root-decimal": { shape: "quadratic.factor", form: "number" },
   "linear-inequality": { shape: "inequality.linear", form: "number" },
   "line-through-points": { shape: "line.x-intercept", form: "solution_pair" },
+  "line-through-points-varied-slopes": { shape: "line.x-intercept", form: "solution_pair" },
   "parabola-intersection": { shape: "parabola.coefficient", form: "number" },
   "right-triangle-hypotenuse": { shape: "function.value", form: "number" },
   "simplify": { shape: "poly.divide-monomial", form: "collected_polynomial" },
@@ -76,9 +77,17 @@ export function placementPrompt(style: PromptStyle, rows: readonly string[], pro
     case "linear-inequality":
       return projected?.replace(/\+\((-?\d+)\)/g, (_, constant: string) =>
         constant.startsWith("-") ? constant : constant === "0" ? "" : "+" + constant) ?? null;
-    case "line-through-points": {
+    case "line-through-points":
+    case "line-through-points-varied-slopes": {
       const match = /^x-intercept point, \((\d+),(\d+)\),\((\d+),(\d+)\)$/.exec(expression ?? "");
-      return match ? `Find the x-intercept of the line through (${match[1]}, ${match[2]}) and (${match[3]}, ${match[4]}).` : null;
+      if (!match) return null;
+      const [x1, y1, x2, y2] = match.slice(1).map(Number);
+      // Scaling both ordinates by the same nonzero factor keeps the checked x-intercept.
+      // The selected runs vary the magnitude, while the tail parity varies the sign.
+      const scale = style === "line-through-points-varied-slopes"
+        ? (x2 - x1 === 2 ? 2 : 1) * (y2 % 2 === 0 ? -1 : 1)
+        : 1;
+      return `Find the x-intercept of the line through (${x1}, ${y1 * scale}) and (${x2}, ${y2 * scale}).`;
     }
     case "parabola-intersection": {
       const match = /^\((\d+),\d+\) on y=ax\^2, y=([23]?x\+\d+)\. a$/.exec(expression ?? "");

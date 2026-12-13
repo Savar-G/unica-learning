@@ -56,6 +56,25 @@ describe("Level 9 placement draft", () => {
     }
   });
 
+  it("varies the slopes in 9-13 and preserves the intersection read from each prompt", () => {
+    const topic = draft.topics.find(one => one.code === "9-13");
+    const reader = new FieldReader();
+    const [row] = readTestRows(reader, "9-13", topic?.test, SHAPES) ?? [];
+    if (!row) throw new Error(reader.problems.join("\n"));
+    const result = checkedRow(row, SHAPES);
+    if (!result.ok) throw new Error(result.problem);
+    const slopes = result.questions.map(({ prompt, boxes: [x, y] }) => {
+      const points = /line through \((-?\d+), (-?\d+)\) and \((-?\d+), (-?\d+)\)\.$/.exec(prompt);
+      if (!points) throw new Error(prompt);
+      const [x1, y1, x2, y2] = points.slice(1).map(Number);
+      const slope = (y2 - y1) / (x2 - x1);
+      expect(y1 + slope * (Number(x) - x1)).toBe(0);
+      expect(y).toBe("0");
+      return slope;
+    });
+    expect(new Set(slopes)).toEqual(new Set([-2, -1, 1, 2]));
+  });
+
   it.each(draft.topics.filter((topic) => topic.test !== undefined))(
     "checks and marks each question in $code through the placement forms", (topic) => {
       const reader = new FieldReader();

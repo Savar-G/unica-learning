@@ -6,9 +6,18 @@ const mathWord = /^(?:sqrt|xy|xyz|xz|yz)$/;
 const mathWords = /\b[A-Za-z]{2,}\b/g;
 const expressionOperator = /[=+×÷≤≥<>−⁄]|\d\/\d/;
 const marker = /sqrt\(|√\(|\^|\([^()\r\n]+\)[⁄/]\([^()\r\n]+\)/;
+const monomial = String.raw`(?:\d+(?:\.\d+)?(?:[a-z][⁰¹²³⁴⁵⁶⁷⁸⁹]*)*|(?:[a-z][⁰¹²³⁴⁵⁶⁷⁸⁹]*)+)`;
+const inlineFraction = new RegExp(String.raw`(?<![\w⁰¹²³⁴⁵⁶⁷⁸⁹.])(${monomial})[⁄/](${monomial})(?![\w⁰¹²³⁴⁵⁶⁷⁸⁹⁄/]|\.\d)`);
+const adjacentGivens = /(\b[a-z][\t ]*=[\t ]*[+−-]?\d+(?:\.\d+)?(?:[\t ]+[a-z][\t ]*=[\t ]*[+−-]?\d+(?:\.\d+)?)+)/;
+
+function spaceOperators(text: string) {
+  return text
+    .replace(/[\t ]*(<=|>=|[=×<>≤≥])[\t ]*/g, " $1 ")
+    .replace(/(?<=[a-z\d⁰¹²³⁴⁵⁶⁷⁸⁹)\]])[\t ]*([+−])[\t ]*/g, " $1 ");
+}
 
 function formatMath(text: string) {
-  return text
+  const compact = text
     .replace(/\^(\d+)/g, (_, exponent: string) => [...exponent].map(digit => sup(Number(digit))).join(""))
     .replace(/(?<=[\d⁰¹²³⁴⁵⁶⁷⁸⁹a-z])[\t ]+(?=[a-z]\b|[xyz]{2,3}\b)/g, (space, at: number, source: string) => {
       // The space in s=8 h=3 separates two givens. The space in 8 h is multiplication.
@@ -16,8 +25,9 @@ function formatMath(text: string) {
       const nextLabel = /^[a-z]\s*=/.test(source.slice(at + space.length));
       return previousValue && nextLabel ? space : "";
     })
-    .replace(/[\t ]+(?==)/g, "")
     .replace(/-(?=[\t ]*[a-z\d(√])/g, "−");
+  // Keep adjacent labelled givens exactly as authored, such as s=8 h=3.
+  return compact.split(adjacentGivens).map((part, index) => index % 2 ? part : spaceOperators(part)).join("").trimEnd();
 }
 
 const spokenMath = (text: string) => speakUpperMath(formatMath(text)
@@ -53,11 +63,18 @@ function mathContent(text: string): ReactNode {
   }
 
   const root = /(?:(\d+)\s*[⁄/]\s*)?(?:sqrt|√)\(/.exec(text);
-  if (!root) return formatMath(text).replaceAll("^", "↑");
+  if (!root) {
+    const fraction = inlineFraction.exec(text);
+    if (!fraction) return text.replaceAll("^", "↑");
+    const [printed, numerator, denominator] = fraction;
+    return <>{mathContent(text.slice(0, fraction.index))}
+      <Fraction numerator={numerator} denominator={denominator} spoken={`${spokenMath(numerator)} over ${spokenMath(denominator)}`} />
+      {mathContent(text.slice(fraction.index + printed.length))}</>;
+  }
 
   const start = root.index + root[0].length;
   const end = rootEnd(text, start);
-  if (end < 0) return formatMath(text).replaceAll("sqrt(", "√(").replaceAll("^", "↑");
+  if (end < 0) return text.replaceAll("sqrt(", "√(").replaceAll("^", "↑");
 
   const radicand = text.slice(start, end);
   const fraction = /^(\d+)[⁄/](\d+)$/.exec(radicand);
@@ -74,22 +91,25 @@ function mathContent(text: string): ReactNode {
 }
 
 function mathPart(part: string) {
-  return part.split(/(\r?\n)/).map((line, index) => {
+  return part.split(/(\r?\n|[,;][\t ]*(?=[a-z][\t ]*=))/).map((line, index) => {
     const expression = line.trim();
-    const typeset = hasPlacementMath(expression);
-    if (!expression || !(typeset || expressionOperator.test(expression) || expression !== formatMath(expression))) {
+    const formatted = formatMath(expression);
+    const typeset = hasPlacementMath(expression) || (formatted !== expression && /[a-z][\t ]*[=<>]/.test(expression));
+    if (!expression || !(typeset || expressionOperator.test(expression) || expression !== formatted)) {
       return line;
     }
     const at = line.indexOf(expression);
     // An expression stays together in the report, while surrounding prose can wrap.
     return <Fragment key={index}>{line.slice(0, at)}
-      <span className="placement-expression" data-typeset={typeset || undefined}>{mathContent(formatMath(expression))}</span>
+      <span className="placement-expression" data-typeset={typeset || undefined}>{mathContent(formatted)}</span>
       {line.slice(at + expression.length)}</Fragment>;
   });
 }
 
 /** Leave the prose where it is and recognize math runs between its words. */
 export function PlacementMath({ text }: { text: string }) {
+  // A written column uses the leading sign to label the second row.
+  if (/^\d+\r?\n[+−-]\d+$/.test(text)) return text.replaceAll("-", "−");
   const parts: ReactNode[] = [];
   let start = 0;
   for (const { 0: word, index } of text.matchAll(mathWords)) {
@@ -102,5 +122,5 @@ export function PlacementMath({ text }: { text: string }) {
 }
 
 export function hasPlacementMath(text: string): boolean {
-  return marker.test(text);
+  return marker.test(text) || inlineFraction.test(text);
 }
