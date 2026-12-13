@@ -8,7 +8,7 @@ import type { PageModel } from "@/lib/workbook-v2/contract";
 import { decimalConformanceRows } from "@/lib/workbook-v2/testing/decimal-conformance";
 import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { lateStartSnapshot } from "@/lib/workbook-v2/testing/late-start";
-import { fullBookPlan, type PlannedBookSheet } from "./full-book";
+import { FULL_BOOK_SNAPSHOT, fullBookPlan, type PlannedBookSheet } from "./full-book";
 import { sha256 } from "@/lib/workbook-v2/hash";
 import { sameApproval } from "./approved-request";
 import type { FirstBookBinding, JobDeps } from "./job";
@@ -36,7 +36,7 @@ export const SMALL_PLAN: PlannedBookSheet[] = [
 ];
 
 export const request = (o: Partial<PublishRequest> = {}): PublishRequest => ({
-  requestKey: "test-book-0001", childId: CHILD, snapshot: structuredClone(CONFORMANCE_SNAPSHOT), sheets: SMALL_PLAN, region: "US", ...o,
+  requestKey: "test-book-0001", childId: CHILD, snapshot: structuredClone(FULL_BOOK_SNAPSHOT), sheets: SMALL_PLAN, region: "US", ...o,
 });
 
 export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => request({ requestKey: "test-full-book-0001", sheets: fullBookPlan(), region: "CA", ...o });

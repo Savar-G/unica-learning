@@ -14,6 +14,8 @@ import { PRINTED_ROLES } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
 import { DENSE_FRACTION_PANEL_HEIGHT, exampleBox, movedDown } from "../layout/variants";
 import { authoredEquationFits, workedExample } from "../layout/example";
+import { placesForPage } from "../layout/templates";
+import { WIDE_FACTS_ID } from "../layout/wide-facts";
 import { bracketSolution } from "./division-solution";
 import { fractionAdditionMethod } from "./fraction-story-method";
 
@@ -225,16 +227,17 @@ function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[],
   const panel = !story && (questions >= 8 || original.places.some(place => "above" in place)) ? "dense-fraction" : "fraction";
   const example = exampleBox(sideName, panel);
   const top = example.y + example.h + PRINT_RULES.frame.gap;
-  const used = original.places.slice(0, questions);
+  const places = template.id === WIDE_FACTS_ID ? placesForPage(template, sideName, questions) : original.places;
+  const used = places.slice(0, questions);
   const first = Math.min(...used.map(place => place.slot.y));
   const last = Math.max(...used.map(place => place.slot.y));
   const gap = Math.max(0, top - first);
-  const shifted = original.places.map(place => {
+  const shifted = places.map(place => {
     const remaining = first === last ? 1 : Math.max(0, (last - place.slot.y) / (last - first));
     return movedDown(place, gap * remaining);
   });
   const positions = shifted.map((place, index) => {
-    if (!("rewrite" in place) && !("above" in place)) return place;
+    if (!("rewrite" in place) && !("above" in place) && template.id !== WIDE_FACTS_ID) return place;
     const next = shifted.find(other => other.slot.x === place.slot.x && other.slot.y > place.slot.y);
     if (!next) return place;
     const slot = { ...place.slot, h: Math.min(place.slot.h, next.slot.y - place.slot.y) };

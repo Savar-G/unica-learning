@@ -252,7 +252,7 @@ function basePlaces(template: PageTemplate, side: Side, count: number): readonly
     if (isWorkedLinearEquation(template.id) || isWorkedPolynomial(template.id)) return linearWorkingPlaces(side, count, template.id);
     if (isWorkingMath(template.id)) return workingMathPlaces(side, count, template.id === EXAMPLE_WORKING_MATH);
     if (template.id === guidedFractions.id) return guidedFractionSlots(side, count);
-    if (template.id === WIDE_FACTS_ID) return wideFactPlaces(side, count, endBlankPlace);
+    if (template.id === WIDE_FACTS_ID && !template.sides[side].example) return wideFactPlaces(side, count, endBlankPlace);
     if (template.fractionLayout) return fractionSidePlaces(side, count, Math.min(...places.map(({ slot }) => slot.y)), Math.max(...places.map(({ slot }) => slot.y + slot.h)));
   }
   const layout = template.endBlankLayout;

@@ -15,7 +15,7 @@ import { readSavedInput } from "./replay";
 
 const tokens = (count: number) => Array.from({ length: 2 * count }, (_, i) => `token${String(i).padStart(19, "0")}`);
 const planned = (region = "CA", sheets = fullBookPlan()) => {
-  const plan = planBook({ snapshot: structuredClone(CONFORMANCE_SNAPSHOT), book: bookInput(request({ sheets, region }), "book-1", tokens(sheets.length)) });
+  const plan = planBook({ snapshot: structuredClone(CONFORMANCE_SNAPSHOT), book: bookInput(request({ snapshot: CONFORMANCE_SNAPSHOT, sheets, region }), "book-1", tokens(sheets.length)) }, undefined, undefined, { legacyContent: true });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   return plan;
 };
@@ -135,7 +135,7 @@ it("publishes a third full book from a compact saved history after two 1,306-ite
 it("retains the uniquely oldest eligible fact after 201 prior books", async () => {
   const { store, files } = memory();
   const makeSnapshot = (max: number) => {
-    const addition = { id: "target-fact", shape: "fact.add", items: 1, limits: { tables: [0], second: { min: 1, max }, result: { min: 0, max: 20 }, order: "mixed" } };
+    const addition = { id: "target-fact", shape: "fact.add", items: 1, limits: { tables: [3], second: { min: 1, max }, result: { min: 0, max: 20 }, order: "mixed" } };
     const copy = structuredClone(FULL_BOOK_SNAPSHOT);
     return { ...copy, sheets: copy.sheets.map((sheet) => sheet.id !== "times-facts" ? sheet : {
       ...sheet, front: { ...sheet.front, rows: [addition, ...sheet.front.rows.map((row, i) => ({ ...row, items: row.items - Number(i === 0) }))] },
@@ -147,7 +147,7 @@ it("retains the uniquely oldest eligible fact after 201 prior books", async () =
   const prior = store.tables.books[0];
   const recent = structuredClone(prior);
   const recentFact = recent.payload.itemAnswers.find((item) => item.rowId === "target-fact")!;
-  recentFact.params = { a: 0, b: 2 };
+  recentFact.params = { a: 3, b: 2 };
   for (let i = 1; i <= 200; i++) {
     const next = structuredClone(recent);
     next.payload.workbook.number = i + 3;
@@ -161,12 +161,12 @@ it("retains the uniquely oldest eligible fact after 201 prior books", async () =
   expect(result).toMatchObject({ status: "published" });
   expect(store.tables.books).toHaveLength(202);
   expect(store.tables.books.at(-1)?.payload.workbook.number).toBe(204);
-  expect(store.tables.books.at(-1)!.payload.itemAnswers.find((item) => item.rowId === "target-fact")?.params).toEqual({ a: 0, b: 1 });
+  expect(store.tables.books.at(-1)!.payload.itemAnswers.find((item) => item.rowId === "target-fact")?.params).toEqual({ a: 3, b: 1 });
   const input = await files.get(store.tables.allocations.at(-1)!.inputPath);
   const saved = readSavedInput(JSON.parse(new TextDecoder().decode(input!)));
   if (typeof saved === "string") throw new Error(saved);
   expect(saved.book.history?.exposures?.filter((exposure) => exposure.shape === "fact.add")).toEqual([
-    { shape: "fact.add", key: '{"a":0,"b":1}', rank: 3 },
-    { shape: "fact.add", key: '{"a":0,"b":2}', rank: 203 },
+    { shape: "fact.add", key: '{"a":3,"b":1}', rank: 3 },
+    { shape: "fact.add", key: '{"a":3,"b":2}', rank: 203 },
   ]);
 }, 15_000);

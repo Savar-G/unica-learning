@@ -169,20 +169,24 @@ export const LEGACY_FULL_BOOK_SNAPSHOT = {
   })).flat(),
 };
 
-/** New demo books use enough ordered facts to fill their rows without multiplying by one. */
+function productSide(id: string, items: number) {
+  return {
+    template: "facts-2x10-wide-answer", instruction: "Multiply, then add.",
+    rows: [{ id, shape: "div.check", items, limits: {
+      dividend: { min: 18, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "some",
+    } }],
+  };
+}
+
+/** A current synthetic publisher bank with enough distinct items for allocation and history stress tests. */
 export const FULL_BOOK_SNAPSHOT = {
   ...LEGACY_FULL_BOOK_SNAPSHOT,
-  id: "invented-full-level-3-v2",
-  sheets: LEGACY_FULL_BOOK_SNAPSHOT.sheets.map(sheet => {
-    if (sheet.id !== "times-facts" && !sheet.id.startsWith("times-facts-")) return sheet;
-    return {
-      ...sheet,
-      front: { ...sheet.front, rows: sheet.front.rows.map(row =>
-        row.id === "table-of-5" ? { ...row, limits: { ...row.limits, second: { min: 2, max: 10 } } } : row) },
-      back: { ...sheet.back, rows: sheet.back.rows.map(row =>
-        ({ ...row, items: 10 })) },
-    };
-  }),
+  id: "invented-full-level-3-v3",
+  sheets: LEGACY_FULL_BOOK_SNAPSHOT.sheets.map(sheet => ({
+    ...sheet,
+    front: productSide("front-products", sheet.front.rows.reduce((total, row) => total + row.items, 0)),
+    back: productSide("back-products", sheet.id.startsWith("times-facts") ? 20 : sheet.back.rows.reduce((total, row) => total + row.items, 0)),
+  })),
 };
 
 /** The sheets of a whole book of 9 days of 6 sheets. */
