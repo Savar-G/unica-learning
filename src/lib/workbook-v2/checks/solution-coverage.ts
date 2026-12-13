@@ -1,60 +1,20 @@
-import { SOLUTION_FORM_HOOKS, type SolutionFormHook } from "../bank/snapshot";
+import type { SolutionFormHook } from "../bank/snapshot";
 import type { PlannedSheet } from "../layout/build-pages";
-import { faceTokenText, templateFamily, type BookItem, type Face, type PageModel, type Side } from "../contract";
+import type { BookItem, PageModel, Side } from "../contract";
 import { PRINTED_ROLES } from "../type-roles";
+import { formsForQuestion, type SolutionForm } from "./solution-forms";
 
-type Form = { name: string; item: BookItem };
-type FormHook = (items: readonly BookItem[]) => Form[];
+interface FormWitness extends SolutionForm { item: BookItem }
 
 export interface SolutionRequirement {
   sheetId: string;
   attempt: number;
   side: Side;
   reasons: string[];
+  forms: readonly FormWitness[];
+  hooks: readonly SolutionFormHook[];
   example: BookItem;
   story: boolean;
-  fractionForm?: string;
-}
-
-const hasMixed = /\b\d+ \d+[/⁄]\d+\b/;
-const mixedOperands = /^(\d+ \d+[/⁄]\d+|\d+[/⁄]\d+|\d+)\s*[+−-]\s*(\d+ \d+[/⁄]\d+|\d+[/⁄]\d+|\d+)$/;
-
-export function fractionSolutionForm(face: Face): string | undefined {
-  if (face.kind !== "equation") return undefined;
-  const expression = face.tokens.flatMap(token => "blank" in token ? [] : [faceTokenText(token)]).join(" ")
-    .replace(/\s*[/⁄]\s*/g, "/").replace(/\s+/g, " ").split("=", 1)[0].trim();
-  const terms = mixedOperands.exec(expression)?.slice(1);
-  if (!terms || !terms.some(term => hasMixed.test(term))) return undefined;
-  return terms.some(term => /^\d+$/.test(term)) ? "a whole number with a mixed number" : "mixed numbers";
-}
-
-function fractionForms(items: readonly BookItem[]): Form[] {
-  return items.flatMap(item => {
-    const name = fractionSolutionForm(item.face);
-    return name ? [{ item, name }] : [];
-  });
-}
-
-const hooks: Readonly<Record<SolutionFormHook, FormHook>> = { "mixed-number-operands": fractionForms };
-const commonForms = new Map<string, string>([
-  ["book-facts", "inline facts"],
-  ["book-guided-fractions", "guided fraction arithmetic"],
-  ["book-fractions", "fraction arithmetic"],
-  ["fractions", "fraction arithmetic"],
-  ["book-lcm", "lowest common multiples"],
-  ["columns", "column working"],
-  ["brackets", "long division"],
-  ["book-rewrite-pairs", "paired fraction rewrites"],
-  ["book-rewrite-triples", "three fraction rewrites"],
-  ["fraction-rewrite-singles", "single fraction rewrites"],
-]);
-
-function formsOf(extraForms: readonly SolutionFormHook[], template: string, items: readonly BookItem[]): Form[] {
-  const name = commonForms.get(templateFamily(template));
-  const specific = extraForms.flatMap(form => hooks[form](items));
-  const bracket = items.find(item => item.face.kind === "bracket");
-  return [...specific, ...(bracket ? [{ item: bracket, name: "long division" }] : []),
-    ...(name && items.length ? [{ item: items[0], name }] : [])];
 }
 
 const sides: readonly Side[] = ["front", "back"];
@@ -62,7 +22,7 @@ const pageKey = ({ sheetId, attempt, side }: Pick<SolutionRequirement, "sheetId"
 
 /** Use the order of the book, including a book that begins partway through a topic. */
 export function requiredSolutions(sheets: readonly PlannedSheet[],
-  extraForms: readonly SolutionFormHook[] = SOLUTION_FORM_HOOKS): ReadonlyMap<string, SolutionRequirement> {
+  extraForms: readonly SolutionFormHook[] = []): ReadonlyMap<string, SolutionRequirement> {
   const required = new Map<string, SolutionRequirement>();
   const seenForms = new Set<string>();
   const seenStories = new Set<string>();
@@ -74,22 +34,21 @@ export function requiredSolutions(sheets: readonly PlannedSheet[],
     if (!items.length) continue;
     const storyItem = items.find(item => item.face.kind === "story");
     const firstStory = storyItem !== undefined && !seenStories.has(topic);
-    const forms = storyItem ? [] : formsOf(extraForms, sheet[side].template.id, items);
-    const newForms = forms.filter(({ name }) => {
-      if (seenForms.has(name)) return false;
-      seenForms.add(name);
-      return true;
-    });
+    const onPage = new Map<string, FormWitness>();
+    for (const item of items) for (const form of formsForQuestion(item, extraForms)) {
+      if (seenForms.has(form.id)) continue;
+      if (!onPage.has(form.id) || (form.preferred && !onPage.get(form.id)?.preferred)) onPage.set(form.id, { ...form, item });
+    }
+    const forms = [...onPage.values()];
+    for (const { id } of forms) seenForms.add(id);
     const reasons = [...(topic !== previousTopic ? ["the topic opener"] : []),
-      ...newForms.map(({ name }) => "the first practice with " + name),
+      ...forms.map(({ label }) => "the first practice with " + label),
       ...(firstStory ? ["the first story page of the topic"] : [])];
     if (firstStory) seenStories.add(topic);
     previousTopic = topic;
     if (!reasons.length) continue;
-    const example = firstStory ? storyItem : newForms[0]?.item ?? items[0];
-    const fractionForm = newForms[0] && fractionSolutionForm(newForms[0].item.face);
-    const requirement = { sheetId: sheet.id, attempt, side, reasons, example, story: firstStory,
-      ...(fractionForm && { fractionForm }) };
+    const example = firstStory ? storyItem : forms.find(form => form.preferred)?.item ?? forms[0]?.item ?? items[0];
+    const requirement = { sheetId: sheet.id, attempt, side, reasons, example, story: firstStory, forms, hooks: extraForms };
     required.set(pageKey(requirement), requirement);
   }
   return required;
@@ -102,9 +61,10 @@ export function solutionCoverageProblems(requirements: ReadonlyMap<string, Solut
     const panel = page?.regions.find(region => region.role === "example");
     const caption = panel?.ink.some(ink => ink.kind === "text" && ink.role === PRINTED_ROLES.exampleCaption && ink.text === "Solution");
     const story = !requirement.story || panel?.ink.some(ink => ink.kind === "flow" && ink.role === PRINTED_ROLES.exampleStep);
-    return panel && caption && story ? [] : [
-      (page ? "Page " + page.page : "Sheet " + requirement.sheetId + " " + requirement.side) + " needs a worked Solution for " + requirement.reasons.join(" and ") + ".",
-    ];
+    const location = page ? "Page " + page.page : "Sheet " + requirement.sheetId + " " + requirement.side;
+    if (!panel || !caption || !story) return [location + " needs a worked Solution for " + requirement.reasons.join(" and ") + "."];
+    return requirement.forms.filter(form => !page?.workedSolutionForms?.includes(form.id))
+      .map(form => location + " needs a Solution worked in the form for " + form.label + ".");
   });
 }
 

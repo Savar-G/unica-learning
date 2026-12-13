@@ -1,0 +1,91 @@
+import type { SolutionFormHook } from "../bank/snapshot";
+import { faceTokenText, type Face } from "../contract";
+
+export interface SolutionQuestion { shape: string; face: Face }
+export interface SolutionForm { id: string; label: string; preferred?: boolean }
+type FormHook = (question: SolutionQuestion) => readonly SolutionForm[];
+
+const form = (id: string, label: string, preferred?: boolean): SolutionForm => ({ id, label, ...(preferred && { preferred }) });
+
+/** Shapes which teach the same method share an introduction. Unlisted shapes introduce their own form. */
+const shapeForms = new Map<string, SolutionForm>([
+  ["fact.mul", form("whole-multiplication", "whole-number multiplication")],
+  ["mul.line-recall", form("whole-multiplication", "whole-number multiplication")],
+  ["mul.line", form("whole-multiplication", "whole-number multiplication")],
+  ["div.fact", form("inline-division", "division on a line")],
+  ["div.check", form("division-check", "checking a quotient and remainder")],
+  ["lcm.pair", form("lcm-pair", "lowest common multiples")],
+  ["story", form("word-problem", "word problems")],
+]);
+
+function mathText(face: Face): string {
+  return face.kind !== "equation" ? "" : face.tokens.flatMap(token => "blank" in token ? [] : [faceTokenText(token)]).join(" ")
+    .replace(/\s*[/⁄]\s*/g, "/").replace(/\s+/g, " ").trim();
+}
+
+const term = "(?:\\d+ \\d+/\\d+|\\d+/\\d+|\\d+)";
+const additive = new RegExp("^(" + term + ")\\s*([+−-])\\s*(" + term + ")$");
+const mixed = /^\d+ \d+\/\d+$/;
+const fraction = /(?:^| )(\d+)\/(\d+)$/;
+
+function fractionForms(question: SolutionQuestion): SolutionForm[] {
+  const match = additive.exec(mathText(question.face).split("=", 1)[0].trim());
+  if (!match) return [];
+  const [, left, sign, right] = match;
+  const numbers = [left, right];
+  const fractions = numbers.flatMap(number => {
+    const parts = fraction.exec(number);
+    return parts ? [{ top: Number(parts[1]), bottom: Number(parts[2]) }] : [];
+  });
+  if (!fractions.length) return [];
+  const add = sign === "+";
+  const operation = add ? "add" : "subtract";
+  const forms: SolutionForm[] = [];
+  const mixedCount = numbers.filter(number => mixed.test(number)).length;
+  if (fractions.length === 1) {
+    forms.push(form(operation + "-whole-and-fraction", add ? "adding a whole number and a fraction" :
+      "subtracting with a whole number and a fraction", mixedCount === 1));
+  } else if (mixedCount === 1) {
+    forms.push(form(operation + "-mixed-and-fraction", add ? "adding a mixed number and a fraction" : "subtracting with a mixed number and a fraction"));
+  } else if (mixedCount === 2) {
+    forms.push(form(operation + "-mixed-numbers", add ? "adding two mixed numbers" : "subtracting two mixed numbers"));
+  } else {
+    forms.push(form(operation + "-fractions", add ? "adding fractions" : "subtracting fractions"));
+  }
+  if (fractions.length === 2) {
+    const [a, b] = fractions;
+    if (a.bottom !== b.bottom) forms.push(form("rewrite-then-" + operation, add ? "rewriting a fraction and then adding" : "rewriting a fraction and then subtracting"));
+    if (add && a.top * b.bottom + b.top * a.bottom >= a.bottom * b.bottom) {
+      forms.push(form("fraction-carry", "carrying a fraction sum into the whole number"));
+    }
+    if (!add && a.top * b.bottom < b.top * a.bottom) forms.push(form("fraction-borrow", "borrowing a whole in fraction subtraction"));
+  }
+  return forms;
+}
+
+/** New registered bank hooks add level-specific forms without removing the shared forms. */
+const additionalForms: Readonly<Record<SolutionFormHook, FormHook>> = {
+  // Existing banks may still request this hook. Mixed-number forms are now required for every book.
+  "mixed-number-operands": () => [],
+};
+
+export function formsForQuestion(question: SolutionQuestion, hooks: readonly SolutionFormHook[] = []): readonly SolutionForm[] {
+  const { face, shape } = question;
+  const computed = fractionForms(question);
+  if (face.kind === "bracket") computed.push(form("long-division", "long division"));
+  if (shape.startsWith("frac.rewrite") && face.kind === "equation") {
+    const count = face.tokens.filter(token => "blank" in token).length || mathText(face).split("=").length - 1;
+    if (count > 0) computed.push(form("rewrite-" + count, count === 1 ? "rewriting one fraction" : "rewriting " + (count === 2 ? "two" : "three") + " fractions together"));
+  }
+  const mapped = computed.length ? computed : [shapeForms.get(shape) ?? form(shape, shape)];
+  return [...mapped, ...hooks.flatMap(hook => additionalForms[hook](question))];
+}
+
+export function formMethod(formId: string): string | undefined {
+  if (formId === "fraction-carry") return "Add the top numbers. Take out one whole.";
+  if (formId === "add-mixed-and-fraction") return "Keep the whole number. Add the top numbers.";
+  if (formId === "add-mixed-numbers") return "Add the whole numbers. Then add the top numbers.";
+  if (formId === "rewrite-then-add") return "Make the bottom numbers the same. Then add the top numbers.";
+  if (formId === "division-check") return "Multiply the divisor by the quotient. Then add the remainder.";
+  return undefined;
+}
