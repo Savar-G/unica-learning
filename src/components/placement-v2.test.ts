@@ -1158,15 +1158,15 @@ describe("the facts warm-up", () => {
 
 describe("a question", () => {
   it.each([
-    ["19-2=□", "number", "19-2=", 0, 1],
+    ["19-2=□", "number", "19 − 2 =", 0, 1],
     ["79×65=□", "number", "79 × 65 =", 0, 1],
     ["□ + 4 = 9", "number", " + 4 = 9", 1, 1],
     ["3×□=12", "number", "3×=12", 1, 1],
     ["2/4=□/8", "number", "2/4=/8", 1, 1],
     ["1/2=3/□", "number", "1/2=3/", 1, 1],
-    ["1/2=□/□", "fraction", "1/2=", 0, 2],
-    ["2/4=□", "fraction", "2/4=", 0, 2],
-    ["32⁄14=□", "mixed_number", "32⁄14=", 0, 3],
+    ["1/2=□/□", "fraction", "12 =", 0, 2],
+    ["2/4=□", "fraction", "24 =", 0, 2],
+    ["32⁄14=□", "mixed_number", "3214 =", 0, 3],
     ["4 < □ < 6", "number", "4 <  < 6", 1, 1],
     ["□/8 + □/8 = 1", "fraction", "/8 + /8 = 1", 2, 2],
     ["81 ÷ 9 = □", "number", "81 ÷ 9 =", 0, 2],
@@ -1175,11 +1175,11 @@ describe("a question", () => {
     ["□R□\n4)458", "quotient_remainder", "4458", 0, 2],
     ["79\n×65", "number", "79×65", 0, 1],
     ["37\n+27", "number", "37\n+27", 0, 1],
-    ["145\n-18", "number", "145\n-18", 0, 1],
-    ["y=2x+1; x+y=10:□", "solution_pair", "y=2x+1; x+y=10:", 0, 2],
-    ["x+y+z=6; x+2y+3z=14; x+3y+7z=28", "solution_triple", "x+y+z=6\nx+2y+3z=14\nx+3y+7z=28", 0, 3],
-    ["4x + 3 + 2x=□", "collected_polynomial", "4x + 3 + 2x=", 0, 1],
-    ["10x − 18=□", "complete_factorization", "10x − 18=", 0, 1],
+    ["145\n-18", "number", "145\n−18", 0, 1],
+    ["y=2x+1; x+y=10:□", "solution_pair", "y = 2x + 1; x + y = 10:", 0, 2],
+    ["x+y+z=6; x+2y+3z=14; x+3y+7z=28", "solution_triple", "x + y + z = 6\nx + 2y + 3z = 14\nx + 3y + 7z = 28", 0, 3],
+    ["4x + 3 + 2x=□", "collected_polynomial", "4x + 3 + 2x =", 0, 1],
+    ["10x − 18=□", "complete_factorization", "10x − 18 =", 0, 1],
     ["What is half of 4?", "number", "What is half of 4?", 0, 1],
   ] as const)("renders the answer controls for %j", async (printed, form, displayed, inline, total) => {
     const view = asking(2, form);

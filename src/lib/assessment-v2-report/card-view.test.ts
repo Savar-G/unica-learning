@@ -315,7 +315,7 @@ describe("at-grade report view", () => {
       .toEqual(["Addition facts", "Grade 4 quick check", "Grade 5 quick check", "Whole numbers"]);
     expect(strengths).toMatch(/Grade 4 quick check.*One question each on 2 topics\..*2 of 2 right/);
     expect(strengths).toMatch(/Grade 5 quick check.*One question each on 3 topics\..*3 of 3 right/);
-    expect(html).toMatch(/<h4>Equivalent fractions<small> Grade 6<\/small><\/h4>.*0 of 1 right.*See the question.*1\/2 = \?\/4/);
+    expect(html).toMatch(/<h4>Equivalent fractions<small> Grade 6<\/small><\/h4>.*0 of 1 right.*See the question.*aria-label="1 over 2".* = \?\/4/);
     const full = html.split('data-report-section="full"')[1];
     for (const [, , title] of topics) expect(full).toContain(`<h4>${title}</h4>`);
     expect(full).toMatch(/Later in Grade 6.*Order of operations.*0 of 1 right/);
@@ -361,7 +361,7 @@ describe("at-grade report view", () => {
     expect(strengths).not.toContain("Test first checked topic");
     expect(strengths).not.toContain("Test second checked topic");
     const full = html.split('data-report-section="full"')[1];
-    for (const { prompt } of questions) expect(full).toContain(prompt);
+    for (const { prompt } of questions) expect(full.replace(/<[^>]*>/g, "")).toContain(prompt);
   });
 
   it("splits a Grade 11 start and the measured Grade 12 work into honest road stretches and later-result groups", () => {
@@ -522,7 +522,48 @@ describe("at-grade report view", () => {
     const html = renderCard(input);
     expect(html).toContain('<table class="report-v2-result-table" aria-label="Equivalent fractions">');
     expect(html).toContain("Sam&#x27;s answer</th>");
-    expect(html).toContain(`<td><span class="report-v2-result-prompt">${prompt}</span></td><td>2/5</td><td class="report-v2-result-status">Incorrect</td><td>5/6</td>`);
+    const row = /<tr data-right="false"><td><span class="report-v2-result-prompt">([\s\S]*?)<\/tr>/.exec(html);
+    expect(row?.[1].replace(/<[^>]*>/g, "")).toBe(`${prompt.replaceAll("/", "")}25Incorrect56`);
+    for (const label of ["1 over 2", "1 over 3", "2 over 5", "5 over 6"]) expect(row?.[1]).toContain(`aria-label="${label}"`);
+  });
+
+  it("typesets radicals and powers in both missed examples and full results", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [{
+      id: "recorded", prompt: "Simplify sqrt((-2)^2) =□.", wrote: "2 x^2-3 x y", answer: "sqrt(4)", right: false, note: "Check x^2.",
+    }]]]);
+    const html = renderCard(input);
+    expect(html).toContain('class="report-v2-questions"');
+    expect(html).toContain('class="report-v2-result-prompt"');
+    expect(html).not.toMatch(/sqrt\(|\^/);
+    expect(html).toContain('class="placement-radicand" aria-hidden="true">(−2)²</span></span> = □.');
+    expect(html).toContain('class="placement-expression" data-typeset="true">2x² − 3xy</span>');
+    expect(html).toContain('class="placement-radicand" aria-hidden="true">4</span>');
+    expect(html).toContain('class="placement-expression" data-typeset="true">x².</span>');
+  });
+
+  it("keeps the authored separator between the solid's dimensions in both report sections", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [{
+      id: "slant", prompt: "Right sq. pyr., s=8 h=3: slant ht=□", wrote: "4", answer: "5", right: false, note: null,
+    }]]]);
+    const html = renderCard(input);
+    expect(html.match(/s=8 h=3/g)).toHaveLength(2);
+    expect(html).not.toContain("s=8h=3");
+  });
+
+  it("spaces operators and stacks fractions in report prompts and answer echoes", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [{
+      id: "vertex", prompt: "Vertex of y=x^2/2-x+3/2=□", wrote: "y=2x+2, y=-x-1", answer: "2×3<8>5", right: false, note: null,
+    }]]]);
+    const html = renderCard(input);
+    expect(html).toContain('aria-label="x squared over 2"');
+    expect(html).toContain('aria-label="3 over 2"');
+    expect(html).toContain('<span aria-hidden="true">x²</span><span aria-hidden="true">2</span>');
+    expect(html).toContain("y = 2x + 2");
+    expect(html).toContain("y = −x − 1");
+    expect(html).toContain("2 × 3 &lt; 8 &gt; 5");
   });
 
   it("places the named cause below the work rows and keeps the no-gap state neutral", () => {

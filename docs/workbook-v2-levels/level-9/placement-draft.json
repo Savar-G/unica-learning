@@ -1,0 +1,830 @@
+{
+  "format": 1,
+  "id": "level-9-placement-draft",
+  "level": {
+    "id": "level-9",
+    "name": "9",
+    "groups": [
+      {
+        "keyTopic": 7
+      },
+      {
+        "keyTopic": 14
+      },
+      {
+        "keyTopic": 20
+      }
+    ]
+  },
+  "topics": [
+    {
+      "id": "topic-1",
+      "code": "9-1",
+      "title": "Expanding and simplifying polynomials",
+      "sheets": [],
+      "buildsOn": [
+        "8-14",
+        "8-15"
+      ],
+      "test": [
+        {
+          "id": "products",
+          "shape": "poly.expand-product",
+          "form": "collected_polynomial",
+          "limits": {
+            "products": [
+              "(x+6)(x-5)",
+              "(x-8)(x-5)",
+              "(x+8)(x+2)",
+              "(2x-3)(x+5)",
+              "(3x+2)(x-4)",
+              "(2x+3)(3x-4)",
+              "(3x-2)(2x-5)"
+            ]
+          }
+        },
+        {
+          "id": "special-products",
+          "shape": "poly.expand-identity",
+          "form": "collected_polynomial",
+          "limits": {
+            "expressions": [
+              "(x-9)^2",
+              "(2x+9)^2",
+              "(3x-7)^2",
+              "(4x+7)(4x-7)",
+              "(5x-6)(5x+6)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-2",
+      "code": "9-2",
+      "title": "Factoring and solving equations",
+      "sheets": [],
+      "buildsOn": [
+        "8-7",
+        "8-17"
+      ],
+      "test": [
+        {
+          "id": "factor",
+          "shape": "poly.factor-monic",
+          "form": "complete_factorization",
+          "limits": {
+            "polynomials": [
+              "x^2+13x+40",
+              "x^2+15x+56",
+              "x^2+16x+63",
+              "x^2+14x+45",
+              "x^2-81"
+            ]
+          }
+        },
+        {
+          "id": "equation-pairs",
+          "shape": "sys2.two-variable",
+          "form": "solution_pair",
+          "limits": {
+            "systems": [
+              "3x+2y=1; 2x-y=10",
+              "3x+4y=14; -2x+5y=29",
+              "3x-y=20; 2x+3y=17",
+              "4x+3y=-19; 2x-5y=-3",
+              "5x-3y=-16; 2x+y=-2",
+              "x+3y=7; 5x+4y=-9",
+              "y=3x-11; 2x+3y=0"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-3",
+      "code": "9-3",
+      "title": "Finding square roots",
+      "sheets": [],
+      "buildsOn": [
+        "8-12"
+      ],
+      "test": [
+        {
+          "id": "whole-roots",
+          "shape": "root.square",
+          "form": "number",
+          "limits": {
+            "root": {
+              "min": 18,
+              "max": 21
+            }
+          }
+        },
+        {
+          "id": "decimal-roots",
+          "shape": "root.decimal",
+          "form": "number",
+          "limits": {
+            "size": {
+              "min": 4,
+              "max": 8
+            }
+          }
+        },
+        {
+          "id": "fraction-roots",
+          "shape": "root.fraction",
+          "form": "fraction",
+          "limits": {
+            "size": {
+              "min": 3,
+              "max": 6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-4",
+      "code": "9-4",
+      "title": "Working with square roots",
+      "sheets": [],
+      "buildsOn": [
+        "8-12"
+      ],
+      "test": [
+        {
+          "id": "multiply-square-roots",
+          "shape": "root.combine",
+          "form": "number",
+          "response": "integer-radical",
+          "limits": {
+            "mode": "like-product",
+            "scale": {
+              "min": 1,
+              "max": 2
+            }
+          }
+        },
+        {
+          "id": "expand-conjugates",
+          "shape": "root.combine",
+          "form": "number",
+          "response": "integer-radical",
+          "limits": {
+            "mode": "conjugates",
+            "scale": {
+              "min": 2,
+              "max": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-5",
+      "code": "9-5",
+      "title": "Rationalizing denominators",
+      "sheets": [],
+      "buildsOn": [
+        "8-13"
+      ],
+      "test": [
+        {
+          "id": "rationalize-coefficient",
+          "shape": "root.rationalize",
+          "form": "number",
+          "response": "rationalized-square-factor-coefficient",
+          "limits": {
+            "mode": "single",
+            "numerator": {
+              "min": 6,
+              "max": 10
+            }
+          }
+        },
+        {
+          "id": "divide-sum-by-root",
+          "shape": "root.combine",
+          "form": "number",
+          "response": "integer-radical",
+          "limits": {
+            "mode": "divide-sum",
+            "scale": {
+              "min": 2,
+              "max": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-6",
+      "code": "9-6",
+      "title": "Solving quadratics by factoring",
+      "sheets": [],
+      "buildsOn": [
+        "8-16",
+        "8-17"
+      ],
+      "test": [
+        {
+          "id": "larger-root-nonmonic",
+          "shape": "quadratic.factor",
+          "form": "number",
+          "response": "larger-root",
+          "limits": {
+            "mode": "nonmonic",
+            "size": {
+              "min": 1,
+              "max": 4
+            }
+          },
+          "promptStyle": "larger-root-decimal"
+        },
+        {
+          "id": "larger-root-move-terms",
+          "shape": "quadratic.factor",
+          "form": "number",
+          "response": "larger-root",
+          "limits": {
+            "mode": "move-terms",
+            "size": {
+              "min": 2,
+              "max": 5
+            }
+          },
+          "promptStyle": "larger-root-decimal"
+        }
+      ]
+    },
+    {
+      "id": "topic-7",
+      "code": "9-7",
+      "title": "Completing the square",
+      "sheets": [],
+      "buildsOn": [
+        "8-15",
+        "8-16"
+      ],
+      "test": [
+        {
+          "id": "complete-square-constant",
+          "shape": "quadratic.square-term",
+          "form": "number",
+          "limits": {
+            "half": {
+              "min": 2,
+              "max": 8
+            }
+          }
+        },
+        {
+          "id": "vertex-from-half-quadratic",
+          "shape": "parabola.vertex",
+          "form": "solution_pair",
+          "limits": {
+            "mode": "half",
+            "x": {
+              "min": 1,
+              "max": 2
+            },
+            "y": {
+              "min": 1,
+              "max": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-8",
+      "code": "9-8",
+      "title": "Using the quadratic formula",
+      "sheets": [],
+      "buildsOn": [
+        "8-14",
+        "8-16"
+      ],
+      "test": [
+        {
+          "id": "larger-root-rounded",
+          "shape": "quadratic.formula-monic-surds",
+          "form": "number",
+          "response": "rounded-larger-root",
+          "limits": {
+            "linear": {
+              "min": 2,
+              "max": 4
+            },
+            "constant": {
+              "min": 2,
+              "max": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-9",
+      "code": "9-9",
+      "title": "Solving inequalities",
+      "sheets": [],
+      "buildsOn": [
+        "8-2"
+      ],
+      "test": [
+        {
+          "id": "greatest-integer",
+          "shape": "inequality.linear",
+          "form": "number",
+          "response": "greatest-integer",
+          "limits": {
+            "mode": "both",
+            "start": {
+              "min": -2,
+              "max": 2
+            }
+          },
+          "promptStyle": "linear-inequality"
+        },
+        {
+          "id": "least-integer",
+          "shape": "inequality.linear",
+          "form": "number",
+          "response": "least-integer",
+          "limits": {
+            "mode": "negative",
+            "start": {
+              "min": -2,
+              "max": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-10",
+      "code": "9-10",
+      "title": "Finding a common range",
+      "sheets": [],
+      "buildsOn": [
+        "8-2",
+        "8-10"
+      ],
+      "test": [
+        {
+          "id": "count-integers-common-range",
+          "shape": "inequality.intersection",
+          "form": "number",
+          "response": "count-integers",
+          "limits": {
+            "mode": "bracket",
+            "start": {
+              "min": -3,
+              "max": 1
+            }
+          }
+        },
+        {
+          "id": "count-integers-chained",
+          "shape": "inequality.intersection",
+          "form": "number",
+          "response": "count-integers",
+          "limits": {
+            "mode": "chain",
+            "start": {
+              "min": -2,
+              "max": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-11",
+      "code": "9-11",
+      "title": "Finding the slope of a line",
+      "sheets": [],
+      "buildsOn": [
+        "8-2",
+        "8-10"
+      ],
+      "test": [
+        {
+          "id": "slope-from-points",
+          "shape": "function.value",
+          "form": "number",
+          "limits": {
+            "mode": "slope",
+            "coefficient": {
+              "min": 2,
+              "max": 4
+            },
+            "input": {
+              "min": 3,
+              "max": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-12",
+      "code": "9-12",
+      "title": "Finding the y-intercept",
+      "sheets": [],
+      "buildsOn": [
+        "8-2"
+      ],
+      "test": [
+        {
+          "id": "intercept-from-point",
+          "shape": "line.intercept",
+          "form": "number",
+          "limits": {
+            "slope": {
+              "min": -3,
+              "max": -1
+            },
+            "ordinate": {
+              "min": -1,
+              "max": 0
+            }
+          }
+        },
+        {
+          "id": "intercept-positive-slope",
+          "shape": "line.intercept",
+          "form": "number",
+          "limits": {
+            "slope": {
+              "min": 1,
+              "max": 2
+            },
+            "ordinate": {
+              "min": 1,
+              "max": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-13",
+      "code": "9-13",
+      "title": "Finding a line from points",
+      "sheets": [],
+      "buildsOn": [
+        "8-2"
+      ],
+      "test": [
+        {
+          "id": "intercept-from-two-points",
+          "shape": "line.x-intercept",
+          "form": "solution_pair",
+          "limits": {
+            "start": {
+              "min": 1,
+              "max": 2
+            },
+            "run": {
+              "min": 2,
+              "max": 3
+            },
+            "tail": {
+              "min": 1,
+              "max": 2
+            }
+          },
+          "promptStyle": "line-through-points"
+        }
+      ]
+    },
+    {
+      "id": "topic-14",
+      "code": "9-14",
+      "title": "Finding where lines meet",
+      "sheets": [],
+      "buildsOn": [
+        "8-4",
+        "8-7"
+      ],
+      "test": [
+        {
+          "id": "meet-opposite",
+          "shape": "line.intersections",
+          "form": "solution_pair",
+          "limits": {
+            "form": "opposite",
+            "x": {
+              "min": -2,
+              "max": 2
+            },
+            "y": {
+              "min": -1,
+              "max": 0
+            }
+          }
+        },
+        {
+          "id": "meet-halves",
+          "shape": "line.intersections",
+          "form": "solution_pair",
+          "limits": {
+            "form": "halves",
+            "x": {
+              "min": -2,
+              "max": 2
+            },
+            "y": {
+              "min": 0,
+              "max": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-15",
+      "code": "9-15",
+      "title": "Reading a quadratic function",
+      "sheets": [],
+      "buildsOn": [
+        "8-2",
+        "8-12"
+      ],
+      "test": [
+        {
+          "id": "read-vertex",
+          "shape": "parabola.vertex-form-values",
+          "form": "solution_pair",
+          "limits": {
+            "mode": "vertex",
+            "shift": {
+              "min": 1,
+              "max": 2
+            },
+            "offset": {
+              "min": 1,
+              "max": 2
+            }
+          }
+        },
+        {
+          "id": "read-intercept",
+          "shape": "parabola.vertex-form-values",
+          "form": "solution_pair",
+          "limits": {
+            "mode": "y-intercept",
+            "shift": {
+              "min": 1,
+              "max": 2
+            },
+            "offset": {
+              "min": 2,
+              "max": 3
+            }
+          }
+        },
+        {
+          "id": "evaluate-quadratic",
+          "shape": "function.value",
+          "form": "number",
+          "limits": {
+            "mode": "quadratic",
+            "coefficient": {
+              "min": 2,
+              "max": 3
+            },
+            "input": {
+              "min": 2,
+              "max": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-16",
+      "code": "9-16",
+      "title": "Finding a vertex from expanded form",
+      "sheets": [],
+      "buildsOn": [
+        "8-15",
+        "8-16"
+      ],
+      "test": [
+        {
+          "id": "vertex-scaled",
+          "shape": "parabola.vertex",
+          "form": "solution_pair",
+          "limits": {
+            "mode": "scaled",
+            "x": {
+              "min": -1,
+              "max": 0
+            },
+            "y": {
+              "min": -1,
+              "max": 0
+            }
+          }
+        },
+        {
+          "id": "vertex-downward",
+          "shape": "parabola.vertex",
+          "form": "solution_pair",
+          "limits": {
+            "mode": "downward",
+            "x": {
+              "min": -1,
+              "max": 0
+            },
+            "y": {
+              "min": 1,
+              "max": 2
+            }
+          }
+        },
+        {
+          "id": "extreme",
+          "shape": "parabola.feature",
+          "form": "number",
+          "limits": {
+            "mode": "extreme",
+            "x": {
+              "min": -1,
+              "max": 1
+            },
+            "y": {
+              "min": -2,
+              "max": -1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-17",
+      "code": "9-17",
+      "title": "Finding where a line meets a parabola",
+      "sheets": [],
+      "buildsOn": [
+        "8-7",
+        "8-12"
+      ],
+      "test": [
+        {
+          "id": "find-parabola-coefficient",
+          "shape": "parabola.coefficient",
+          "form": "number",
+          "limits": {
+            "coefficient": {
+              "min": 1,
+              "max": 4
+            },
+            "abscissa": {
+              "min": 2,
+              "max": 3
+            },
+            "slope": {
+              "min": 1,
+              "max": 3
+            }
+          },
+          "promptStyle": "parabola-intersection"
+        }
+      ]
+    },
+    {
+      "id": "topic-18",
+      "code": "9-18",
+      "title": "Finding lengths in right triangles",
+      "sheets": [],
+      "buildsOn": [
+        "8-2",
+        "8-12"
+      ],
+      "test": [
+        {
+          "id": "hypotenuse",
+          "shape": "function.value",
+          "form": "number",
+          "limits": {
+            "mode": "pythagoras",
+            "coefficient": {
+              "min": 2,
+              "max": 5
+            },
+            "input": {
+              "min": 2,
+              "max": 3
+            }
+          },
+          "promptStyle": "right-triangle-hypotenuse"
+        }
+      ]
+    },
+    {
+      "id": "topic-19",
+      "code": "9-19",
+      "title": "Finding distances using right triangles",
+      "sheets": [],
+      "buildsOn": [
+        "8-2",
+        "8-12"
+      ],
+      "test": [
+        {
+          "id": "distance-grid",
+          "shape": "geometry.triangle-distance",
+          "form": "number",
+          "response": "integer-radical",
+          "limits": {
+            "mode": "coordinates",
+            "scale": {
+              "min": 1,
+              "max": 4
+            }
+          }
+        },
+        {
+          "id": "distance-fractional-coordinates",
+          "shape": "geometry.triangle-distance",
+          "form": "number",
+          "response": "integer-radical",
+          "limits": {
+            "mode": "fractional-coordinates",
+            "scale": {
+              "min": 1,
+              "max": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "topic-20",
+      "code": "9-20",
+      "title": "Finding lengths in three dimensions",
+      "sheets": [],
+      "buildsOn": [
+        "8-2",
+        "8-12"
+      ],
+      "test": [
+        {
+          "id": "cuboid-face",
+          "shape": "geometry.solid-distance",
+          "form": "number",
+          "limits": {
+            "mode": "face",
+            "scale": {
+              "min": 1,
+              "max": 3
+            }
+          }
+        },
+        {
+          "id": "cuboid-space",
+          "shape": "geometry.solid-distance",
+          "form": "number",
+          "limits": {
+            "mode": "space",
+            "scale": {
+              "min": 1,
+              "max": 4
+            }
+          }
+        },
+        {
+          "id": "pyramid-slant",
+          "shape": "geometry.solid-distance",
+          "form": "number",
+          "limits": {
+            "mode": "slant",
+            "scale": {
+              "min": 1,
+              "max": 4
+            }
+          }
+        },
+        {
+          "id": "pyramid-height",
+          "shape": "geometry.solid-distance",
+          "form": "number",
+          "limits": {
+            "mode": "altitude",
+            "scale": {
+              "min": 1,
+              "max": 4
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "sheets": []
+}
