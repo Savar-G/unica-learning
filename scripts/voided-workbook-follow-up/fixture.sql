@@ -1,6 +1,6 @@
 -- Test fixture only (supabase/tests/voided_workbook_follow_up.mjs, on PGlite or in its registered run's rolled-back
 -- transaction), run after scripts/admin-workbook-controls/fixture.sql: the tables the edit and Production functions of
--- 20261213235012_voided_workbook_follow_up.sql read, with no data. Each table keeps the columns, keys and checks of its
+-- 20261213235959_voided_workbook_follow_up.sql read, with no data. Each table keeps the columns, keys and checks of its
 -- migrations (20261031_add_workbook_drafts and _runs, 20261102_workbook_edit, _comments, _edit_recovery,
 -- _comment_resume, _edit_call_ledger, 20261102155653_workbook_comment_admin_keys, 20261107042155_workbook_comment_routing)
 -- that those functions and the hosted probe use. The .mjs adds the call ledger table and the function bodies from their

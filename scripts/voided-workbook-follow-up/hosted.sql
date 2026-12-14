@@ -1,4 +1,4 @@
--- Hosted assertions for the UNI-407 follow-up (migration 20261213235012_voided_workbook_follow_up, after
+-- Hosted assertions for the UNI-407 follow-up (migration 20261213235959_voided_workbook_follow_up, after
 -- 20261213222847_admin_workbook_controls). Every synthetic family, child, draft, workbook, run, comment and edit rolls back.
 -- Run it after the migration through the Management API query endpoint (or psql); it answers one row of named checks or an
 -- error. supabase/tests/voided_workbook_follow_up.mjs runs the same file over a minimal schema with the production function

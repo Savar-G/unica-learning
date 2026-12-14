@@ -1,4 +1,4 @@
-// UNI-407 follow-up: 20261213235012_voided_workbook_follow_up on PostgreSQL 17, after 20261213222847_admin_workbook_controls.
+// UNI-407 follow-up: 20261213235959_voided_workbook_follow_up on PostgreSQL 17, after 20261213222847_admin_workbook_controls.
 // No hosted URL, password or key, and no real family: every row is synthetic. It builds the minimal schema of
 // scripts/admin-workbook-controls/fixture.sql and scripts/voided-workbook-follow-up/fixture.sql, adds the functions the
 // follow-up patches or calls with their bodies from their migrations, applies 20261213222847, then
@@ -21,7 +21,7 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const file = (path) => readFileSync(resolve(ROOT, path), "utf8");
 const migration = (name) => file(`supabase/migrations/${name}`);
 const PRIOR = "20261213222847_admin_workbook_controls.sql";
-const UNDER_TEST = "20261213235012_voided_workbook_follow_up.sql";
+const UNDER_TEST = "20261213235959_voided_workbook_follow_up.sql";
 const PROBE = "scripts/voided-workbook-follow-up/hosted.sql";
 
 /** The text from `start` (included) up to `end` (excluded, or the end of the file). */
