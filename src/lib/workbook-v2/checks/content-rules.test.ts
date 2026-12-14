@@ -381,11 +381,32 @@ describe("workbook content rules", () => {
     });
   });
 
+  it("detects the same printed answer from different operands in either worked equation", () => {
+    const source = sheet("5-16", 309);
+    const example = {
+      equation: "5/6 × 4 4/7 = 5/6 × 32/7 = 80/21 = 3 17/21",
+      explanation: "Convert the mixed number. Multiply, then divide the top.",
+    };
+    const question = {
+      ...item("6/7 × 4 4/9", 5, "frac.mul"),
+      answer: { parts: [{ name: "answer", kind: "fraction" as const, value: "3 17⁄21" }] },
+    };
+    const distinct = { equation: "5/9 × 3 = 5/9 × 3/1 = 15/9 = 1 2/3", explanation: "Write the whole over one." };
+    const problems = (worked: typeof example & { companion?: typeof example }) => solutionOverlapProblems([{
+      sheet: { ...source, front: { ...side("Multiply.", "example-book-fractions-1x8"), authoredExample: worked } },
+      items: [question], attempt: 1, levelName: "5", qr: { front: "front", back: "back" },
+    }]);
+    expect(problems(example)).toEqual([expect.stringContaining("same printed answer as a question on the page (question 5)")]);
+    expect(problems({ ...distinct, companion: example })).toEqual(problems(example));
+    expect(problems(distinct)).toEqual([]);
+  });
+
   it("refuses a worked story that uses either order of a practice story’s quantities", () => {
     const storyTokens = (prompt: string) => prompt.split(" ").map(wordToken);
     const source = sheet("5-1", 19);
     const question: BookItem = {
       ...item("", 1, "story"), face: { kind: "story", blank: "answer", tokens: storyTokens("There are 9 piles of 6 cards.") },
+      answer: { parts: [{ name: "answer", kind: "quantity", value: "54", unit: "cards" }] },
     };
     const example = {
       explanation: "Multiply the number of groups by the amount in each group.",

@@ -21,6 +21,9 @@ export interface Worked { face: Face; answer: Answer; steps: Step[] }
 /** How many seeds the example tries before a side prints its box with no worked question. */
 const EXAMPLE_TRIES = 20;
 
+export const printedAnswerKey = (text: string): string => text.trim().replaceAll("⁄", "/").replaceAll("−", "-")
+  .replace(/\s*\/\s*/g, "/").replace(/\s+/g, " ");
+
 /**
  * The worked question of a side: one more question of its first row, or null when the row has no plain question to show.
  * It never shows a question of the page, nor the answer of one (`asked`): the box would give that answer away. The first
@@ -33,13 +36,14 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
   const seed = [seedId, exampleSource.side, "example"] as const;
   if (!row) return null;
   // An answer is compared as it prints: 4 stored as a fraction and 4 stored as a whole number read the same.
-  const faces = new Set(asked.map((a) => canonicalJson(a.face))), answers = new Set(asked.map((a) => answerLine(a.answer)));
+  const faces = new Set(asked.map((a) => canonicalJson(a.face)));
+  const answers = new Set(asked.map((a) => printedAnswerKey(answerLine(a.answer))));
   for (let k = 0; k < EXAMPLE_TRIES; k++) {
     try {
       const { question, answer } = row.shape.generate(row.limits, k === 0 ? seedFrom(...seed) : seedFrom(...seed, k));
       const face = row.shape.face(question);
       if (face.kind === "story") return null;
-      if (faces.has(canonicalJson(face)) || (!allowSharedAnswer && answers.has(answerLine(answer)))) continue;
+      if (faces.has(canonicalJson(face)) || (!allowSharedAnswer && answers.has(printedAnswerKey(answerLine(answer))))) continue;
       const worked = { face, answer, steps: row.shape.steps(question) };
       // A question whose line is wider than the panel cannot print: try the next seed, as for a question of the page.
       const box = sheet[side].template.sides[side].example;

@@ -2,11 +2,13 @@ import type { AuthoredExample } from "../bank/authored-example";
 import type { SnapshotRow, SnapshotSide, TemplateLibrary } from "../bank/snapshot";
 import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 import { solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
-import { faceOperandKeys, pageOperands, solutionOverlapProblem } from "../checks/solution-operands";
+import { authoredAnswerOverlap, faceOperandKeys, pageOperands, solutionOverlapProblem } from "../checks/solution-operands";
 import { formMethod, formsForQuestion } from "../checks/solution-forms";
 import { isMixedProductForm, solutionMethodFor, solutionProblem, solutionResultProblem, solutionTransitionProblem, statesSolutionMethod } from "../checks/solution-rules";
 import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, tokenText, wordToken, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side, type Step } from "../contract";
 import type { StoryQuestion } from "../shapes/story";
+import type { DivFactLimits } from "../shapes/div-fact";
+import type { Range } from "../shapes/shape";
 import { expressionFace } from "../shapes/fraction";
 import { seedFrom } from "../hash";
 import type { PlannedSheet } from "../layout/build-pages";
@@ -90,6 +92,8 @@ function printedEquation(face: Face, answer: Answer, steps: readonly Step[], sho
   if (face.kind !== "equation") return steps.at(-2)?.text;
   const text = face.tokens.map(token => "blank" in token ? "□" : faceTokenText(token)).join(" ")
     .replace(/\s*[/⁄]\s*/g, "/").replace(/\s+/g, " ");
+  const lcm = /^LCM\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/.exec(text);
+  if (lcm) return `LCM(${lcm[1]}, ${lcm[2]}) = ${final}`;
   if (showSteps) {
     const chain = completedCalculation(text.split("=", 1)[0].trim(), steps);
     if (chain) return chain;
@@ -200,6 +204,8 @@ function directProduct(equation: string): string {
 function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet,
   want: SolutionRequirement, used: Set<string>, practice: ReadonlySet<string>, box?: Rect): FormExample | undefined {
   let carryExample: (FormExample & { keys: readonly string[] }) | undefined;
+  const questions = parent.items.filter(item => item.side === want.side);
+  const teachesFactCarry = /\bCarry \d+ ten/.test(parent.sheet[want.side].authoredExample?.explanation ?? "");
   for (const item of exampleCandidates(row, parent.sheet.id, want.side)) {
     const face = row.shape.face(item.question);
     if (want.story && face.kind !== "story") continue;
@@ -219,8 +225,13 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
     const showSteps = carries || borrows || illustrated.some(({ id }) => needsIntermediate(id))
       || forms.some(id => id === "frac.to-improper" || id === "frac.to-mixed");
     const equation = printedEquation(face, item.answer, steps, showSteps);
+    const fact = teachesFactCarry && /^(\d)(\d)\s*×\s*(\d)\s*=/.exec(equation ?? "");
+    const [tens, ones, factor] = fact ? fact.slice(1).map(Number) : [0, 0, 0];
+    const carry = Math.floor(ones * factor / 10);
+    if (teachesFactCarry && !carry) continue;
     const twoRenames = forms.some(id => id.startsWith("rewrite-both-"));
-    const method = twoRenames ? borrows ? "Rename both fractions. Borrow. Subtract."
+    const method = carry ? `Multiply the ones: ${ones} × ${factor} = ${ones * factor}. Carry ${carry} ten${carry === 1 ? "" : "s"}. Then ${tens} × ${factor} + ${carry} = ${tens * factor + carry} tens.`
+      : twoRenames ? borrows ? "Rename both fractions. Borrow. Subtract."
       : carries ? "Rename both fractions. Add. Carry." : `Rename both fractions. ${equation?.includes("+") ? "Add" : "Subtract"}.`
       : borrows && forms.includes("borrow-two-mixed-after-rewrite") ? "Match bottoms. Borrow. Subtract."
       : borrows ? "Borrow. Subtract the tops."
@@ -235,7 +246,7 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
     let candidate = face.kind === "bracket" ? bracketSolution(face)
       : face.kind === "story" ? workedStory(face, row.shape.id, item.question, steps)
       : equation && method ? { equation, explanation: method } : undefined;
-    if (!candidate || solutionProblem(candidate, row.shape.id) ||
+    if (!candidate || authoredAnswerOverlap(candidate, questions) || solutionProblem(candidate, row.shape.id) ||
       (candidate.bracketDivision ? candidate.bracketDivision.lines.some(line => roleTextWidth(line, PRINTED_ROLES.exampleStep) > 360)
         : roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) > 490) ||
       (face.kind === "story" && roleTextWidth(candidate.equation, PRINTED_ROLES.exampleStep) > 490)) continue;
@@ -284,6 +295,22 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
   for (const row of rows) {
     const candidate = exampleInRow(row, side, parent, want, used, practice, box);
     if (candidate) return candidate;
+  }
+  // A division review can print every quotient from 2 through 9. The ten fact still uses the same method.
+  if (primary?.shape.id === "div.fact" && parent.sheet.topic.code === "5-1") {
+    const limits = { ...(primary.limits as DivFactLimits), quotient: { min: 10, max: 10 } };
+    return exampleInRow({ ...primary, limits }, side, parent, want, used, practice, box);
+  }
+  if (parent.sheet.topic.code === "5-19" && want.forms.some(form => form.id === "rewrite-both-two-mixed-then-subtract-and-borrow")) {
+    // One more whole keeps the same denominators and borrowing method when practice uses every result in the row.
+    for (const row of rows) {
+      if (row.shape.id !== "frac.sub") continue;
+      const limits = row.limits as { whole: Range };
+      const exampleLimits = row.shape.readLimits({ ...limits, whole: { ...limits.whole, max: limits.whole.max + 1 } });
+      if (!exampleLimits.ok) continue;
+      const candidate = exampleInRow({ ...row, limits: exampleLimits.limits }, side, parent, want, used, practice, box);
+      if (candidate) return candidate;
+    }
   }
   return undefined;
 }
@@ -346,9 +373,19 @@ export function presentRequiredSolutions(presented: readonly PlannedSheet[], sou
     const solutionPanels: Partial<Record<Side, Panel>> = {};
     const workedSolutionForms: Partial<Record<Side, readonly string[]>> = {};
     const side = (name: Side): SnapshotSide => {
-      const want = solutionRequirementFor(requirements, entry.sheet.id, entry.attempt, name);
+      let want = solutionRequirementFor(requirements, entry.sheet.id, entry.attempt, name);
       const current = entry.sheet[name];
       const existingPanel = current.template.sides[name].example;
+      const questions = entry.items.filter(item => item.side === name);
+      const authored = current.authoredExample;
+      const shared = authored && authoredAnswerOverlap(authored, questions);
+      if (!want && existingPanel && authored && shared) {
+        const example = shared;
+        const face = expressionFace(authored.equation.split(" = ", 1)[0]);
+        const forms = formsForQuestion({ face, shape: example.shape }).map(form => ({ ...form, item: example }));
+        want = { sheetId: entry.sheet.id, attempt: entry.attempt, side: name, reasons: ["the existing Solution"],
+          forms, hooks: [], example, story: Boolean(authored.storyPrompt) };
+      }
       if (!want) return current;
       const existingForms = placedForms(current, entry, want);
       if (existingForms?.length === want.forms.length && !solutionOverlapProblem(entry, name)) {
@@ -356,12 +393,21 @@ export function presentRequiredSolutions(presented: readonly PlannedSheet[], sou
         return current;
       }
       const panel: ReturnType<typeof panelOn> = existingPanel ? { side: current } :
-        panelOn(current, name, entry.items.filter(item => item.side === name), want.story, templates);
+        panelOn(current, name, questions, want.story, templates);
       const box = panel.side.template.sides[name].example;
       const sourceSide = source[index].sheet[name];
       const generated = box && wholeAdditionExamples(sourceSide, entry, want, used, box)
         || exampleOn(sourceSide, entry, want, used, box);
       if (!generated) {
+        if (current.template.id === "example-book-lcm-1x8" && existingForms?.length === want.forms.length && authored && shared
+          && authored.equation.startsWith("LCM(") && questions.every(question => question.shape === "lcm.pair")) {
+          // Keep the reserved, distinct LCM pair once the row has no available distinct result.
+          const exempt = { ...current, authoredExample: { ...authored, allowSharedLcmAnswer: true as const } };
+          if (!solutionOverlapProblem({ ...entry, sheet: { ...entry.sheet, [name]: exempt } }, name)) {
+            workedSolutionForms[name] = existingForms;
+            return exempt;
+          }
+        }
         problems.push("Sheet " + JSON.stringify(entry.sheet.id) + ", " + name + ", cannot provide an unused worked Solution for " + want.reasons.join(" and ") + ".");
         return current;
       }

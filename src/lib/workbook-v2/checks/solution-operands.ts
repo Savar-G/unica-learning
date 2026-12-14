@@ -1,7 +1,7 @@
 import type { AuthoredExample } from "../bank/authored-example";
-import { faceTokenText, tokenText, type Face, type Side } from "../contract";
+import { answerLine, faceTokenText, tokenText, type BookItem, type Face, type Side } from "../contract";
 import type { PlannedSheet } from "../layout/build-pages";
-import { workedExample } from "../layout/example";
+import { printedAnswerKey, workedExample } from "../layout/example";
 
 const printedNumbers = /(?:\d+\s+)?\d+\s*[/⁄]\s*\d+|\d+(?:\.\d+)?|\.\d+/g;
 const rewrite = /(\d+\s*\/\s*\d+)\s*=\s*(?:□|\d+)\s*\/\s*(\d+)/g;
@@ -37,6 +37,17 @@ export function pageOperands(entry: PlannedSheet, side: Side): ReadonlySet<strin
   return new Set(entry.items.filter(item => item.side === side).flatMap(item => faceOperandKeys(item.face)));
 }
 
+export function authoredAnswerOverlap(example: AuthoredExample, questions: readonly BookItem[]): BookItem | undefined {
+  const final = (equation: string) => printedAnswerKey(equation.split(" · ").at(-1)!.split(" = ").at(-1)!);
+  const answer = final(example.equation);
+  const companion = example.companion && final(example.companion.equation);
+  const lcmException = example.allowSharedLcmAnswer && example.equation.startsWith("LCM(");
+  return questions.find(question => {
+    const key = printedAnswerKey(answerLine(question.answer));
+    return key === companion || (key === answer && !(lcmException && question.shape === "lcm.pair"));
+  });
+}
+
 function authoredOperands(example: AuthoredExample): string[] {
   if (example.storyPrompt) {
     return [...operands(example.storyPrompt.map(tokenText).join(" ")), ...equationOperands(example.equation)];
@@ -53,6 +64,10 @@ export function solutionOverlapProblem(entry: PlannedSheet, side: Side): string 
   const repeated = questions.find(item => faceOperandKeys(item.face).some(key => exampleKeys.includes(key)));
   if (repeated) {
     return `Sheet "${entry.sheet.id}", ${side}, Solution uses the same operands as a question on the page (question ${repeated.number}).`;
+  }
+  const shared = authoredExample && authoredAnswerOverlap(authoredExample, questions);
+  if (shared) {
+    return `Sheet "${entry.sheet.id}", ${side}, Solution gives the same printed answer as a question on the page (question ${shared.number}).`;
   }
   return undefined;
 }

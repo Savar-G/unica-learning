@@ -12,6 +12,8 @@ export interface AuthoredExample {
   bracketDivision?: { dividend: string; divisor: string; result: string; lines: readonly string[] };
   /** A second generated equation when two distinct addition forms first share a dense side. */
   companion?: Pick<AuthoredExample, "equation" | "explanation">;
+  /** The compact LCM opener exhausted the row's available results. Never read from frozen input. */
+  allowSharedLcmAnswer?: true;
 }
 
 function trueEquation(equation: string): boolean {

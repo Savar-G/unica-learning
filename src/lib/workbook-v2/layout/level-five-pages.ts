@@ -89,10 +89,10 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
       const source = { ...sheet, [side]: presented };
       // A restricted LCM continuation can use every result in its row.
       // Its example still needs a different pair within the same limits.
-      const worked = workedExample(source, side, onSide) ??
-        (lcm ? workedExample(source, side, onSide, { allowSharedAnswer: true }) : null);
+      const distinct = workedExample(source, side, onSide);
+      const worked = distinct ?? (lcm ? workedExample(source, side, onSide, { allowSharedAnswer: true }) : null);
       const authoredExample = worked && compactExample(worked);
-      return authoredExample ? { ...presented, authoredExample } : presented;
+      return authoredExample ? { ...presented, authoredExample: distinct ? authoredExample : { ...authoredExample, allowSharedLcmAnswer: true } } : presented;
     };
     return { ...entry, items, printedFrontPage: physicalPageNumber(2 * i), sheet: { ...sheet, front: face("front"), back: face("back") } };
   });
