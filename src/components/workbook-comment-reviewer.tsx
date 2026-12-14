@@ -216,8 +216,8 @@ export function WorkbookCommentReviewer({ detail, history }: { detail: RunDetail
       </div>
       <aside className="wbr-comments" aria-label="Review comments"><h3>Comments <span>{pending.length} pending</span></h3>
         <p>{authorCounts(pending, detail.adminNames).map(c => `${c.name} ${c.count}`).join(" · ")}</p>
-        <p className="adm-sub">Select a question or a place on the page. Save each comment, then send them together.</p>
-        {anchor && <form className="wbr-compose" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+        {!locked && !readOnly && <p className="adm-sub">Select a question or a place on the page. Save each comment, then send them together.</p>}
+        {!locked && !readOnly && anchor && <form className="wbr-compose" onSubmit={(e) => { e.preventDefault(); void add(); }}>
           <strong>{location(anchor)}</strong><label>What needs to change?<textarea ref={input} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); setAnchor(null); } if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void add(); } }} /></label>
           <label>Change type<select value={displayRoute} onChange={e => setRequestedRoute(e.target.value as CommentRoute | "auto")}>
