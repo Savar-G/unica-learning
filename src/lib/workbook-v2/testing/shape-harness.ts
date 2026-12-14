@@ -508,7 +508,11 @@ class Harness {
     const printable = this.options.diagnosticReadback ? bookSpaces.filter((space) => space.fitting.length) : bookSpaces;
     if (!printable.length) return void this.tell("book", "no registered limits fit a production template");
     const { input, limitsOf } = sampleBook(this.shape.id, printable, this.wantedSeeds);
-    const plan = planBook(input, shapeLibrary([this.watched]), this.options.templates);
+    // This stress book is not a child's book: it repeats each small limits space on many sheets to print every template
+    // and place, so it cannot meet the book-wide content rules (distinct printed exercises across the book, a worked
+    // Solution for each new form, no identity exercises). Those rules have their own tests (checks/content-rules.test.ts and
+    // checks/level-five-pages.test.ts); here the builder is asked only to place and print the shape.
+    const plan = planBook(input, shapeLibrary([this.watched]), this.options.templates, { legacyContent: true });
     if (!plan.ok) return void this.tell("book", plan.problems.slice(0, 3).join(" "));
     const unfilled = unfilledSides(plan.pages, [...new Set([...fitting.values()].flat())]);
     if (unfilled.length > 0) this.tell("evidence", `no page of the book fills ${unfilled.join(" and ")}`);
