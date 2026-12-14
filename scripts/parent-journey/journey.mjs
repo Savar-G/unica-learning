@@ -293,6 +293,20 @@ async function reportChecks(page, ledger, findings) {
   return attemptId;
 }
 
+async function checkPhoneResultRows(page) {
+  const rows = await page.$$eval(".report-v2-result-table tbody tr", rows => rows.map(row => {
+    const [question, submitted, , answer] = [...row.cells].map(cell => cell.getBoundingClientRect());
+    return {
+      prompt: row.querySelector(".report-v2-result-prompt").textContent,
+      stacked: getComputedStyle(row).display === "grid"
+        && Math.abs(question.width - row.getBoundingClientRect().width) < 1
+        && submitted.top >= question.bottom - 1 && answer.top >= question.bottom - 1,
+    };
+  }));
+  assert.ok(rows.length > 0, "the phone report has Full Results rows");
+  assert.deepEqual(rows.filter(row => !row.stacked).map(row => row.prompt), [], "every phone Full Results question fills its row above the answers");
+}
+
 async function startPlan(page, sql, ids, attemptId, out, visuals) {
   const cta = '[data-report-section="next"]';
   const button = `${cta} button.report-v2-action`;
@@ -300,6 +314,7 @@ async function startPlan(page, sql, ids, attemptId, out, visuals) {
   assert.equal((await textOf(page, button)).replace(/\s+/g, " ").trim(), `Start ${possessive(PARENT.child)} Plan`);
   for (const width of [PHONE_WIDTH, DESKTOP.width]) {
     await page.setViewport({ ...DESKTOP, width });
+    if (width === PHONE_WIDTH) await checkPhoneResultRows(page);
     const section = await page.$(cta);
     await section.scrollIntoView();
     visuals.push(await compareWithBaseline(`start-plan-cta-${width}`, await section.screenshot({ type: "png" }), out));

@@ -554,7 +554,12 @@ describe("at-grade report view", () => {
     expect(rows[0][2]).toContain(">Incorrect</td>");
     expect(rows[1][2]).toContain(">Right</td>");
     expect(rows[1][2]).not.toContain(label("Answer"));
-    expect(html.split('class="report-v2-questions"')[1]?.split("</ol>")[0]).not.toContain("report-v2-result-label");
+    const missed = html.split('class="report-v2-missed-example"')[1]?.split("</ol>")[0];
+    expect(missed).toContain("<strong>Question</strong>");
+    expect(missed).toContain("<strong>Sam wrote</strong> 2, 4 <span>(Incorrect)</span>");
+    expect(missed).toContain("<strong>Answer</strong>");
+    expect(missed).not.toContain("Count the sides");
+    expect(missed).not.toContain("report-v2-result-label");
   });
 
   it("typesets radicals and powers in both missed examples and full results", () => {

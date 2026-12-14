@@ -493,11 +493,38 @@ button.report-v2-action:disabled { cursor: wait; }
   .report-v2-full-trigger { min-height: 44px; }
   .report-v2-card .report-v2-results { columns: 1; }
   .report-v2-card .report-v2-result-table { font-size: 13px; }
-  .report-v2-card .report-v2-result-table th { font-size: 9px; }
-  /* Reserve space for the single-line Answer heading used in Round 8. */
-  .report-v2-result-table col:first-child { width: auto; }
-  .report-v2-result-table col:last-child { width: 4.5em; }
-  .report-v2-card .report-v2-result-table th:last-child { white-space: nowrap; }
+
+  /* Keep the semantic column headers when each phone row shows its own labels. */
+  .report-v2-result-table, .report-v2-result-table tbody { display: block; }
+  .report-v2-result-table colgroup { display: none; }
+  .report-v2-result-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .report-v2-result-table tbody tr, .report-v2-missed-example {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+  }
+  .report-v2-result-table tbody tr { padding-block: 4px; }
+  .report-v2-result-table td:first-child, .report-v2-missed-example > :is(:first-child, :nth-child(n+4)) { grid-column: 1 / -1; }
+  .report-v2-result-table td:last-child { grid-area: 2 / 2 / span 2; }
+  .report-v2-result-label, .report-v2-missed-example > p > strong {
+    display: block;
+    margin-block-end: 2px;
+  }
+  .report-v2-missed-example > p { overflow-wrap: anywhere; white-space: pre-line; }
+  .report-v2-missed-example > p > strong {
+    color: var(--report-muted);
+    font: 500 .72em/1.2 "Geist Mono", var(--mono);
+    letter-spacing: .05em;
+    text-transform: uppercase;
+  }
+  .report-v2-missed-example > p:nth-child(2) > span:last-child { display: block; font-size: .86em; }
 }
 
 @media (max-width: 42rem) {
@@ -544,30 +571,3 @@ button.report-v2-action:disabled { cursor: wait; }
 }
 .report-preview-dialog figure { margin: 1rem 0; text-align: center; }
 .report-preview-dialog img { width: auto; height: auto; max-width: 100%; max-height: 72dvh; margin: auto; }
-
-/* Keep the semantic column headers when each phone row shows its own labels. */
-@media screen and (max-width: 42rem) {
-  .report-v2-result-table:has(.placement-expression[data-typeset]) { display: block; }
-  .report-v2-result-table:has(.placement-expression[data-typeset]) colgroup { display: none; }
-  .report-v2-result-table:has(.placement-expression[data-typeset]) thead {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .report-v2-result-table:has(.placement-expression[data-typeset]) tbody { display: block; }
-  .report-v2-result-table:has(.placement-expression[data-typeset]) tbody tr {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 12px;
-    padding-block: 4px;
-  }
-  .report-v2-result-table:has(.placement-expression[data-typeset]) td:first-child { grid-column: 1 / -1; }
-  .report-v2-result-table:has(.placement-expression[data-typeset]) td:last-child { grid-area: 2 / 2 / span 2; }
-  .report-v2-result-table:has(.placement-expression[data-typeset]) .report-v2-result-label {
-    display: block;
-    margin-block-end: 2px;
-  }
-}

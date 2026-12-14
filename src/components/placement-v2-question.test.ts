@@ -22,6 +22,18 @@ describe("placement question notation", () => {
   });
 
   it.each([
+    ["Find last year's x and y.", "Find last year's x and y."],
+    ["Find last year’s x = 3 and y = 4.", "Find last year’s x = 3 and y = 4."],
+    ["One jug weighs 1,820 g and another weighs 1,070 g.", "One jug weighs 1,820 g and another weighs 1,070 g."],
+    ["Find 480 g − 215 g.", "Find 480 g − 215 g."],
+    ["Simplify 2 x^2 - 3 x y.", "Simplify 2x² − 3xy."],
+    ["Simplify 2 xy + 3 xy.", "Simplify 2xy + 3xy."],
+  ])("keeps prose spaces and compacts algebraic products in %s", (text, expected) => {
+    const html = renderToStaticMarkup(createElement(PlacementMath, { text }));
+    expect(html.replace(/<[^>]+>/g, "").replaceAll("&#x27;", "'")).toBe(expected);
+  });
+
+  it.each([
     ["-8/27x^3", "−827x³", 1],
     ["+8/27x^3", "+827x³", 1],
     ["x=-1/2", "x = −12", 1],
