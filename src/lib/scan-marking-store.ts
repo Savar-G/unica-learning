@@ -140,7 +140,8 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
       throw new Error("marking_defer");
     },
     async extract(ref, token, observations, model, escalation, timeLog) {
-      const prompt = isV2(ref) ? MARKING_V2_PROMPT_VERSION : MARKING_PROMPT_VERSION;
+      const basePrompt = isV2(ref) ? MARKING_V2_PROMPT_VERSION : MARKING_PROMPT_VERSION;
+      const prompt = timeLog ? basePrompt + "+time-box-v1" : basePrompt;
       const capture = timeLog && { state: timeLog.state, start: timeLog.start, finish: timeLog.finish, minutes: timeLog.minutes };
       return await command("extract", ref.parent, ref.photo, token, toJson({ observations, model, prompt, ...v2Args(ref),
         ...(escalation ? { escalation } : {}), ...(capture ? { timeLog: capture } : {}) })) === true;

@@ -1947,6 +1947,44 @@ it("reads the two time fields in the answer request and leaves answer effects in
   }
 });
 
+it("reads visibly empty Time boxes alongside answers and retains obscured Time as unclear", async () => {
+  const start = { x: 20, y: 10, width: 40, height: 20 };
+  const finish = { ...start, x: 80 };
+  const reach = (box: typeof start) => ({ ...box, x: box.x - 6, width: box.width + 12 });
+  const frameWithTime: MarkingFrame = { ...frame("photo-a"),
+    timeLogFields: [
+      { name: "start", box: start, reach: reach(start) },
+      { name: "finish", box: finish, reach: reach(finish) },
+    ],
+  };
+  const printedColon = Buffer.from(
+    '<svg width="130" height="50"><rect width="130" height="50" fill="white"/>'
+    + '<path d="M40 17h2m-2 6h2m58-6h2m-2 6h2" stroke="black" stroke-width="2"/></svg>');
+  const image = await sharp(printedColon).jpeg().toBuffer();
+  for (const obscured of [false, true]) {
+    const store = Object.assign(new Store({ ...frameWithTime, cropTimeBox: zoomScanAnswerReach }),
+      { image: async () => image });
+    const extracts = vi.spyOn<MarkingStore, "extract">(store, "extract");
+    const requests: AiJsonRequest[] = [];
+    const timeNames = ["Close-up of time box c1-1", "Close-up of time box c1-2"];
+    const marked = await run(store, "photo-a", client(async () => {
+      const captions = requests[0].content.filter(part => part.type === "text").map(part => part.text);
+      const uncertain = obscured || !timeNames.every(name => captions.includes(name));
+      return { readings: [...output(["0", "12", "9"]).readings,
+        ...["c1-1", "c1-2"].map(region => ({ item: "c1", region, verdict: null, reason: null,
+          text: null, state: uncertain ? "uncertain" : "blank", issue: uncertain ? "unreadable" : null }))] };
+    }, requests));
+    expect(marked).toBe("finished");
+    expect(extracts.mock.calls[0][5]).toMatchObject({ state: obscured ? "unclear" : "blank", minutes: null });
+    expect(requests[0].system).toContain("preprinted colon");
+    expect(requests[0].system).toContain("faint or ambiguous handwriting");
+    expect(requests[0].content.slice(-4).map(part => part.type === "text" ? part.text : part.type))
+      .toEqual([timeNames[0], "image", timeNames[1], "image"]);
+    expect([...store.items.values()].map(item => item.observation.result)).toEqual(["right", "right", "right"]);
+    expect(requests).toHaveLength(1);
+  }
+});
+
 it("reads the time boxes on a first page whose answers need no reading and never changes its marks", async () => {
   const first = { x: 10, y: 300, width: 40, height: 25 }, last = { ...first, x: 80 };
   const contract = { pageOfDay: 1, layout: { version: V2_SCAN_LAYOUT_VERSION, side: "front" },

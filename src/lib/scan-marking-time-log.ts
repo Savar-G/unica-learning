@@ -77,7 +77,7 @@ function timeField(output: unknown, alias: TimeLogAlias): string | null {
   if (rows.length !== 1) return null;
   const [r] = rows;
   if (r.issue !== null || r.verdict !== null || r.reason !== null) return null;
-  if (r.state === "blank" && r.text === "") return "";
+  if (r.state === "blank" && (r.text === "" || r.text === null)) return "";
   return r.state === "written" && typeof r.text === "string" && r.text !== "" ? r.text : null;
 }
 
