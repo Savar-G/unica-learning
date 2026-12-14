@@ -662,7 +662,8 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     const phrasing = (id: string, start: string) => ({ id, tokens: `${start}, before opening the shop, the [place] [verb] [groups] [containers] for the school fair. She puts [each] [things] in each container before she puts everything on the counter for the fair. How many [things] are in the containers altogether?`.split(" ").map((word) => ({ word })) });
     const level = storyLevel(["muffin-boxes"], ["muffin-boxes"], (s) => {
       canadaOnly(s);
-      s.questions.find((q) => q.id === "muffin-boxes")!.phrasings = [phrasing("morning", "This morning"), phrasing("saturday", "On Saturday")];
+      const muffins = s.questions.find((q) => q.id === "muffin-boxes")!;
+      muffins.phrasings = [muffins.phrasings[0], phrasing("morning", "This morning"), phrasing("saturday", "On Saturday")];
     });
     const renderer = await typst();
     expect((await checkBank(level, renderer, QUICK_STORY)).problems).toEqual([]);

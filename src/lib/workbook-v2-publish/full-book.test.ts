@@ -136,11 +136,12 @@ it("retains the uniquely oldest eligible fact after 201 prior books", async () =
   const { store, files } = memory();
   const makeSnapshot = (max: number) => {
     const addition = { id: "target-fact", shape: "fact.add", items: 1, limits: { tables: [3], second: { min: 1, max }, result: { min: 0, max: 20 }, order: "mixed" } };
-    const otherAddition = { id: "other-facts", shape: "fact.add", items: 19,
+    const otherAddition = { id: "other-facts", shape: "fact.add", items: 13,
       limits: { tables: [8, 9, 10, 11], second: { min: 2, max: 8 }, result: { min: 0, max: 20 }, order: "mixed" } };
     const copy = structuredClone(FULL_BOOK_SNAPSHOT);
     return { ...copy, sheets: copy.sheets.map((sheet) => sheet.id !== "times-facts" ? sheet : {
-      ...sheet, front: { ...sheet.front, instruction: "Add.", rows: [addition, otherAddition] },
+      ...sheet, front: { ...sheet.front, template: "example-facts-2x7", instruction: "Add.", rows: [addition, otherAddition],
+        authoredExample: { equation: "2 + 4 = 6", explanation: "Add both numbers." } },
     }) };
   };
   const sheets = request().sheets.slice(0, 2);
