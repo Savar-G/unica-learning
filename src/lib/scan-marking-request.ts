@@ -24,9 +24,9 @@ const CORRECTIONS_AND_PRINT_THROUGH = [
   "In a number, fraction or text answer, look for added strokes over an earlier digit or a strike through an earlier answer.",
   "When exactly one answer is clearly struck through and one clean, separate replacement starts inside the same answer box, return written with the replacement text and issue clear-replacement. For example, if 23 is crossed out and 26 is written beside it without a strike, read 26 as clear-replacement. The relative positions and the shape of the strike must identify which answer is cancelled. Do not infer it from the maths or assume the rightmost answer is final.",
   "For an overwritten digit, overlapping strokes, or an unclear cancellation, use issue overwritten. Return written with the candidate only when the final writing is legible, otherwise uncertain with null text. Use multiple-marks when two entries could both be intended. Never return blank for a struck answer without a replacement.",
-  "Faint print-through from the other side, such as mirrored or pale printed glyphs, is printed text.",
-  "If the whole box is visible and has only print-through, return blank with empty text and null issue.",
-  "Check for light pencil or pen on this side before calling it blank. If you cannot distinguish visible handwriting, report uncertain with issue unreadable.",
+  "Faint print-through from the other side, such as mirrored or pale printed glyphs, boxes, lines or fractions, is printed text. A soft shadow edge or uneven lighting across a box is not ink.",
+  "If the whole box is visible and has only print-through or shadow, return blank with empty text and null issue.",
+  "Check for light pencil or pen on this side before calling it blank. Faint or partial pencil or pen strokes on this side are handwriting, never blank. Use uncertain with issue unreadable only when handwriting is present but cannot be read; not being sure about print-through or shadow in an otherwise empty box is not a reason for it.",
 ].join(" ");
 
 const READINGS_SCHEMA: AiJsonRequest["schema"] = { type: "object", additionalProperties: false, required: ["readings"], properties: { readings: { type: "array", items: { type: "object", additionalProperties: false, required: ["item", "region", "state", "text", "issue", "verdict", "reason"], properties: {
