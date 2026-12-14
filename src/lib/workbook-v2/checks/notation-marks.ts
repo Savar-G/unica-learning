@@ -2,6 +2,7 @@
 // pinned Typst draws them. `page.typ` draws each kind of node with one fixed function, so the order follows from the nodes:
 // a stacked fraction draws its top, its bottom and then its bar; a root draws its index, its sign, its bar and then what is
 // under it; an attachment draws its base, then what is above it, then what is below it.
+import { isAssembly, SUPERSCRIPT_DROP_MAX, TALL_SIGNS } from "./math-glyphs";
 import { UNNAMED, type PdfInk } from "./pdf-file";
 import { EPSILON } from "./rects";
 import { notationText, SIGNS, type Notation, type Sign } from "../notation";
@@ -48,10 +49,15 @@ type Place =
   | { kind: "fraction"; part: "top" | "bottom" | "bar" }
   | { kind: "root"; part: "index" | "sign" | "bar" | "under" }
   | { kind: "power"; part: "base" | "exponent" }
-  | { kind: "limit" | "integral"; part: "all" };
+  | { kind: "limit"; part: "all" }
+  /** `bounded` when it has its limits: Typst then sets it as a script node, and otherwise as one glyph. */
+  | { kind: "integral"; part: "all"; bounded: boolean };
 type Part = Place & { node: number; text: string };
-/** A mark, the nodes that it is a part of, and the math style that Typst sets it in. */
-interface Mark { mark: string; in: readonly Part[]; style: MathStyle }
+/**
+ * A mark, the nodes that it is a part of, and the math style that Typst sets it in. The two brackets or bars round a group,
+ * an absolute value or the arguments of a function have one `pair` number: Typst makes both as tall as what is between them.
+ */
+interface Mark { mark: string; in: readonly Part[]; style: MathStyle; pair?: number }
 
 /**
  * The math styles of TeX and Typst, from the largest: display, text, script and script of script. Notation alone on its
@@ -74,9 +80,14 @@ const scriptStyle = (style: MathStyle): MathStyle => (style <= 1 ? 2 : 3);
 const INDEX_STYLE: MathStyle = 3;
 
 /** The marks that the notation must draw, in their order, each with the nodes that it is a part of and its style. */
-function marksOf(n: Notation, around: readonly Part[], style: MathStyle, count = { nodes: 0 }): Mark[] {
+function marksOf(n: Notation, around: readonly Part[], style: MathStyle, count = { nodes: 0, pairs: 0 }): Mark[] {
   const within = (at: readonly Part[], as: MathStyle, ...parts: (Notation | string | null)[]) => parts.flatMap((p) => (p === null ? [] : typeof p === "string" ? plain(p).map((mark) => ({ mark, in: at, style: as })) : marksOf(p, at, as, count)));
   const all = (...parts: (Notation | string | null)[]) => within(around, style, ...parts);
+  /** The marks of a body between two brackets or bars that Typst makes as tall as it. */
+  const enclosed = (open: string, close: string, ...body: (Notation | string)[]): Mark[] => {
+    const pair = count.pairs++;
+    return [{ mark: open, in: around, style, pair }, ...all(...body), { mark: close, in: around, style, pair }];
+  };
   /** A function that gives the parts of this node, which gets its number here. */
   const parts = () => {
     const node = count.nodes++;
@@ -92,7 +103,7 @@ function marksOf(n: Notation, around: readonly Part[], style: MathStyle, count =
     case "var": return all(n.name);
     case "sign": return all(DRAWN_SIGN[n.sign] ?? n.sign);
     case "row": return all(...n.items);
-    case "group": return all("(", n.body, ")");
+    case "group": return enclosed("(", ")", n.body);
     case "frac": return n.form === "inline" ? all(n.num, "/", n.den) : stacked(n.num, n.den);
     case "mixed": return [...all(n.whole), ...stacked(n.num, n.den)];
     case "power": {
@@ -103,14 +114,14 @@ function marksOf(n: Notation, around: readonly Part[], style: MathStyle, count =
       const of = parts();
       return [...within(of({ kind: "root", part: "index" }), INDEX_STYLE, n.index), ...within(of({ kind: "root", part: "sign" }), style, "√"), { mark: BAR, in: of({ kind: "root", part: "bar" }), style }, ...marksOf(n.radicand, of({ kind: "root", part: "under" }), style, count)];
     }
-    case "abs": return all("|", n.body, "|");
-    case "apply": return all(n.name, "(", ...n.args.flatMap((arg, i) => (i === 0 ? [arg] : [",", arg])), ")");
+    case "abs": return enclosed("|", "|", n.body);
+    case "apply": return [...all(n.name), ...enclosed("(", ")", ...n.args.flatMap((arg, i) => (i === 0 ? [arg] : [",", arg])))];
     case "limit": {
       const at = parts()({ kind: "limit", part: "all" });
       return [...within(at, style, "lim"), ...within(at, scriptStyle(style), n.variable, "→", n.to), ...all(n.body)];
     }
     case "integral": {
-      const at = parts()({ kind: "integral", part: "all" });
+      const at = parts()({ kind: "integral", part: "all", bounded: n.lower !== null });
       return [...within(at, style, "∫"), ...within(at, scriptStyle(style), n.upper, n.lower), ...all(n.body, "d", n.variable)];
     }
   }
@@ -189,6 +200,15 @@ const POWER_RISE = 0.03;
  */
 const BAR_REACH = 0.3;
 /**
+ * How far a tall sign may stop short of what it must reach, as a part of its size: a bracket or bar of what it encloses, and
+ * a root sign that Typst builds from pieces of its bar and of the bottom of what is under it. Typst makes a bracket at least
+ * as tall as twice the farthest reach of what it encloses from the math axis, less 0.1 of its size, round the axis, so each
+ * end stops at most 0.05 of its size short; a root sign it makes at least as tall as its bar and what is under it. The
+ * outline of a glyph stops 0.001 of the size inside the advance that Typst measures. A bracket that lost a piece is also
+ * shorter than the one on its other side, or has a gap, or is not the parts of its sign.
+ */
+const REACH = 0.1;
+/**
  * The width of a bar at the least, as a part of the size of the largest mark of its fraction or root. Typst draws the bar
  * of a fraction and of a root 0.068 of its size wide, and so 0.068 of the size of that mark at the least: half of that.
  */
@@ -222,14 +242,22 @@ const SIGN_CLEAR = 0.09;
 const INDEX_LEFT = 0.2;
 const INDEX_RISE = 0.15;
 
+/** The painted top and bottom of an ink: of a stroke, the edges of its paint; of a text, the ink of its glyphs (pdf-file.ts). */
+function paintOf(ink: PdfInk): { tops: number[]; bottoms: number[] } {
+  if (ink.kind === "line") return { tops: [Math.min(ink.from.y, ink.to.y) - ink.width / 2], bottoms: [Math.max(ink.from.y, ink.to.y) + ink.width / 2] };
+  const glyphs = ink.kind === "text" ? (ink.paint ?? []).filter((p) => p !== null) : [];
+  return { tops: glyphs.map((p) => p.top), bottoms: glyphs.map((p) => p.bottom) };
+}
+
 /**
  * The lines that letters stand on, the lines by which they stand against a bar (`inkLine`: the axis for a sign), the left
- * and right ends, the size of the letters and the width of the strokes, of the inks of one mark, and whether all its texts
+ * and right ends, the painted tops and bottoms, the size of the letters and the width of the strokes, of the inks of one
+ * mark, how many pieces it has (more than one for a tall sign that Typst builds from pieces), and whether all its texts
  * are signs. A stroke stands where it is drawn, and has no size.
  */
-function placeOf(inks: readonly PdfInk[]): { ys: number[]; lines: number[]; xs: number[]; size: number; width: number; sign: boolean } {
-  const each = inks.map((ink) => (ink.kind === "line" ? { ys: [ink.from.y, ink.to.y], lines: [ink.from.y, ink.to.y], xs: [ink.from.x, ink.to.x], size: 0, width: ink.width, sign: false } : ink.kind === "text" ? { ys: [ink.y], lines: [inkLine(ink)], xs: [ink.x, ink.x + ink.w], size: ink.size, width: Infinity, sign: isSign(ink.text) } : { ys: [], lines: [], xs: [], size: 0, width: Infinity, sign: false }));
-  return { ys: each.flatMap((p) => p.ys), lines: each.flatMap((p) => p.lines), xs: each.flatMap((p) => p.xs), size: Math.max(0, ...each.map((p) => p.size)), width: Math.min(...each.map((p) => p.width)), sign: each.length > 0 && each.every((p) => p.sign) };
+function placeOf(inks: readonly PdfInk[]): { ys: number[]; lines: number[]; xs: number[]; tops: number[]; bottoms: number[]; size: number; width: number; sign: boolean; pieces: number } {
+  const each = inks.map((ink) => ({ ...paintOf(ink), ...(ink.kind === "line" ? { ys: [ink.from.y, ink.to.y], lines: [ink.from.y, ink.to.y], xs: [ink.from.x, ink.to.x], size: 0, width: ink.width, sign: false } : ink.kind === "text" ? { ys: [ink.y], lines: [inkLine(ink)], xs: [ink.x, ink.x + ink.w], size: ink.size, width: Infinity, sign: isSign(ink.text) } : { ys: [], lines: [], xs: [], size: 0, width: Infinity, sign: false }) }));
+  return { ys: each.flatMap((p) => p.ys), lines: each.flatMap((p) => p.lines), xs: each.flatMap((p) => p.xs), tops: each.flatMap((p) => p.tops), bottoms: each.flatMap((p) => p.bottoms), size: Math.max(0, ...each.map((p) => p.size)), width: Math.min(...each.map((p) => p.width)), sign: each.length > 0 && each.every((p) => p.sign), pieces: inks.length };
 }
 
 type Placed = ReturnType<typeof placeOf>;
@@ -237,8 +265,11 @@ type Placed = ReturnType<typeof placeOf>;
  * The marks of one node in their parts, with their places, and with a line when the mark is one glyph on a line that is in
  * no smaller node of the part.
  */
-type Parted = ({ name: string; part: Part["part"]; line?: number } & Placed)[];
+type Parted = ({ name: string; part: Part["part"]; line?: number; baseline?: number; frame: boolean } & Placed)[];
 const leftOf = (marks: readonly Placed[]) => Math.min(...marks.flatMap((m) => m.xs));
+/** The highest painted top and the lowest painted bottom of marks. */
+const topOf = (marks: readonly Placed[]) => Math.min(...marks.flatMap((m) => m.tops));
+const bottomOf = (marks: readonly Placed[]) => Math.max(...marks.flatMap((m) => m.bottoms));
 const rightOf = (marks: readonly Placed[]) => Math.max(...marks.flatMap((m) => m.xs));
 const sizeOf = (marks: readonly Placed[]) => Math.max(0, ...marks.map((m) => m.size));
 /**
@@ -271,22 +302,37 @@ function barProblem(kind: "fraction" | "root", text: string, marks: Parted): str
   const parts = marks.filter((m) => m.part === "top" || m.part === "bottom" || m.part === "under");
   for (const m of parts) {
     if (m.part === "top" ? lowOf(m) + clearOf(m, false) >= above : highOf(m) - clearOf(m, true) <= below) return `with ${m.name} of ${node} on the wrong side of its bar`;
+    // Typst leaves a gap between the box of each part and the bar, and the box is round the ink: no paint of a part
+    // reaches the paint of the bar.
+    if (m.part === "top" ? bottomOf([m]) > above + ROOM : topOf([m]) < below - ROOM) return `with ${m.name} of ${node} painted over its bar`;
     if (!m.xs.every((x) => x >= left - ROOM && x <= right + ROOM)) return `with the bar of ${node} too short to reach across ${m.name}`;
   }
   const sign = marks.filter((m) => m.part === "sign");
   if (kind === "root" && Math.abs(left - rightOf(sign)) > ROOM) return `with the bar of ${node} not starting at its sign`;
+  // A root sign that Typst builds from pieces goes from its bar down past what is under it: Typst makes it that tall.
+  const reach = REACH * sizeOf(sign) + ROOM;
+  if (kind === "root" && sign.some((m) => m.pieces > 1) && (topOf(sign) > above + reach || bottomOf(sign) < bottomOf(parts) - reach)) return `with the sign of ${node} not reaching from its bar past what is under it`;
   if (right > rightOf(parts) + BAR_REACH * size || (kind === "fraction" && left < leftOf(parts) - BAR_REACH * size)) return `with the bar of ${node} too long`;
   const index = marks.filter((m) => m.part === "index");
   if (index.length > 0 && (rightOf(index) > rightOf(sign) - INDEX_LEFT * sizeOf(sign) || Math.max(...index.flatMap((m) => m.lines)) > Math.max(...parts.flatMap((m) => m.ys)) - INDEX_RISE * sizeOf(sign))) return `with the index of ${node} not above the left of its sign`;
   return null;
 }
 
-/** What is wrong with a power: each mark of its exponent stands clearly above the lowest line of its base, and to its right. */
+/**
+ * What is wrong with a power: each mark of its exponent stands clearly above the lowest line of its base, and to its right,
+ * and the exponent is not dropped below the top of a tall base. Typst sets the baseline of an exponent at most
+ * SUPERSCRIPT_DROP_MAX of the size of its base below the top of the base when the base is not text-like (a mark of it is
+ * set as a `frame`), so the highest line that a character of the exponent stands on (on the baseline of the exponent, or
+ * above it in a fraction or under a root) is no lower. Over a text-like base, such as 3 or (45.3) in a script, Typst
+ * raises the exponent by a fixed part of the size only, so its baseline may be lower than that below the top of the base.
+ */
 function powerProblem(text: string, marks: Parted): string | null {
   const [bases, exponents] = [marks.filter((m) => m.part === "base"), marks.filter((m) => m.part === "exponent")];
   const [line, size] = [Math.max(...bases.flatMap((m) => m.ys)), sizeOf(bases)];
   const low = exponents.find((m) => !m.lines.every((y) => y <= line - POWER_RISE * size));
   if (low) return `with ${low.name} of the power "${text}" not above the line of its base`;
+  const letters = exponents.filter((m) => m.baseline !== undefined).map((m) => m.baseline ?? 0);
+  if (bases.some((m) => m.frame) && letters.length > 0 && Math.min(...letters) > topOf(bases) + SUPERSCRIPT_DROP_MAX * size + ROOM) return `with the exponent of the power "${text}" dropped below the top of its base`;
   return leftOf(exponents) < rightOf(bases) - ROOM ? `with the exponent of the power "${text}" not to the right of its base` : null;
 }
 
@@ -342,6 +388,23 @@ function orderProblem(asked: readonly Mark[], drawn: readonly Drawn[], bases: Re
   return null;
 }
 
+/**
+ * Whether Typst sets a part as a node of its own that is not text-like (fragment/mod.rs of Typst): a stacked fraction, a
+ * root, a power, a limit and an integral with its limits. A node of the notation that has one of them in it is not
+ * text-like either.
+ */
+const isFrame = (part: Part) => part.kind === "fraction" || part.kind === "root" || part.kind === "power" || part.kind === "limit" || (part.kind === "integral" && part.bounded);
+
+/**
+ * Whether a tall sign is drawn as an extended shape of the MATH table, which is not text-like: from pieces, or by one of its
+ * sizes (math-glyphs.ts). A bracket of a script is another glyph of the font, which is text-like.
+ */
+function isExtended(mark: string, inks: readonly PdfInk[]): boolean {
+  if (!isTallSign(mark)) return false;
+  const [ink] = inks;
+  return inks.length > 1 || (ink?.kind === "text" && ink.glyphs === 1 && ink.prints !== undefined && TALL_SIGNS[mark].variants.includes(ink.prints[0]));
+}
+
 /** Whether a mark is one glyph on a line: not a stroke, and not a sign that Typst can make tall from pieces. */
 const onLine = (mark: string, inks: readonly PdfInk[]) => mark !== BAR && !PIECES.has(mark) && inks.length === 1;
 
@@ -358,7 +421,9 @@ function placeProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string |
     mark.in.forEach((part, k) => {
       const node = nodes.get(part.node) ?? { kind: part.kind, text: part.text, marks: [] };
       const line = k === mark.in.length - 1 && onLine(mark.mark, drawn[i].inks) ? place.ys[0] : undefined;
-      node.marks.push({ name: mark.mark === BAR ? "a bar" : `"${mark.mark}"`, part: part.part, line, ...place });
+      // The mark is not text-like in this node when it is in a smaller node that is not, or is an extended shape.
+      const frame = mark.in.slice(k + 1).some(isFrame) || isExtended(mark.mark, drawn[i].inks);
+      node.marks.push({ name: mark.mark === BAR ? "a bar" : `"${mark.mark}"`, part: part.part, line, baseline: onLine(mark.mark, drawn[i].inks) ? place.ys[0] : undefined, frame, ...place });
       nodes.set(part.node, node);
     });
   });
@@ -379,8 +444,43 @@ function placeProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string |
 export function notationProblem(notation: Notation, inks: readonly PdfInk[], { size, style }: { size: number; style: MathStyle }): string | null {
   const [asked, drawn] = [marksOf(notation, [], style), drawnOf(inks)];
   if (drawn.map((m) => m.mark).join("\n") !== asked.map((m) => m.mark).join("\n")) return `as ${showMarks(drawn.map((m) => m.mark))} and it must draw ${showMarks(asked.map((m) => m.mark))}`;
-  return sizeProblem(asked, drawn, size) ?? placeProblem(asked, drawn);
+  return sizeProblem(asked, drawn, size) ?? placeProblem(asked, drawn) ?? signProblem(asked, drawn);
 }
+
+/**
+ * What is wrong with the tall signs of a notation. A sign that Typst builds from pieces is the parts of its sign in the
+ * pinned font (math-glyphs.ts), from the bottom up, each piece reaching the one below it with no gap; one part alone is a
+ * sign that lost its other pieces. A sign of one glyph is otherwise taken by its name, like every other character. The two
+ * brackets or bars of a pair are as tall as each other, round one place, and reach the ink of what is between them.
+ */
+function signProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string | null {
+  for (const { mark, inks } of drawn) {
+    if (!isTallSign(mark)) continue;
+    const prints = inks.map((ink) => (ink.kind === "text" && ink.glyphs === 1 ? ink.prints?.[0] : undefined));
+    // A sign of one glyph that is a part of the sign and not one of its sizes is what is left of a sign of pieces.
+    const sign = TALL_SIGNS[mark];
+    if (inks.length === 1 && prints[0] !== undefined && sign.parts.some((p) => p.print === prints[0]) && !sign.variants.includes(prints[0])) return `with the pieces of "${mark}" not the parts of that sign`;
+    if (inks.length < 2) continue;
+    if (!prints.every((p) => p !== undefined) || !isAssembly(sign, prints)) return `with the pieces of "${mark}" not the parts of that sign`;
+    // Typst draws the pieces from the bottom up.
+    const places = inks.map((ink) => placeOf([ink]));
+    const gap = places.findIndex((p, k) => k > 0 && bottomOf([p]) < topOf([places[k - 1]]) - ROOM);
+    if (gap > 0) return `with a gap between pieces ${gap} and ${gap + 1} of "${mark}"`;
+  }
+  const pairs = new Map<number, number[]>();
+  asked.forEach((m, i) => { if (m.pair !== undefined) pairs.set(m.pair, [...(pairs.get(m.pair) ?? []), i]); });
+  for (const [open, close] of pairs.values()) {
+    const [a, b] = [placeOf(drawn[open].inks), placeOf(drawn[close].inks)];
+    const names = `"${asked[open].mark}" and "${asked[close].mark}"`;
+    if (Math.abs(topOf([a]) - topOf([b])) > ROOM || Math.abs(bottomOf([a]) - bottomOf([b])) > ROOM) return `with ${names} not of one height`;
+    const body = drawn.slice(open + 1, close).map((d) => placeOf(d.inks));
+    const reach = REACH * a.size + ROOM;
+    if (body.length > 0 && (topOf([a]) > topOf(body) + reach || bottomOf([a]) < bottomOf(body) - reach)) return `with ${names} shorter than what is between them`;
+  }
+  return null;
+}
+
+const isTallSign = (mark: string): mark is keyof typeof TALL_SIGNS => mark in TALL_SIGNS;
 
 /**
  * How far the size of a character of the math font may be from the size of its style. Typst writes the size of a font as
