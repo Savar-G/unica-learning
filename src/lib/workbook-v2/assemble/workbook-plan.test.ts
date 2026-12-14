@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { validateSnapshot, type Snapshot } from "../bank/snapshot";
 import type { BookHistory } from "../build/book-history";
 import { planBook } from "../build/build-book";
-import rawFacts from "../fixtures/snapshot-facts.json";
+import { currentFactsSnapshot as rawFacts } from "../testing/current-facts-snapshot";
 import type { BookItem } from "../contract";
 import { canonicalJson } from "../hash";
 import { TEMPLATES } from "../layout/templates";
@@ -14,6 +14,7 @@ import { DEFAULT_DAYS, DEFAULT_ITEMS_PER_BOOK, readLevelConfig, WORKBOOK_1_PACES
 import { COVER_PAGES, historyFromBooks, MAX_SHEETS, MAX_TOTAL_PAGES, nextBookSheets, planNextBook } from "./plan-book";
 import { position, type ChildPosition, type IssuedSheet, type QueueEntry, type ScanReceipt, type SheetResultRecord } from "./position";
 import { coverFactsOf, planWorkbook, workbookSheets, type WorkbookPlan } from "./workbook-plan";
+
 
 /**
  * An invented Level 3 bank shaped like product spec 16.5: topics 3-7 to 3-16, 10 sheets each, every sheet a copy of the
@@ -185,10 +186,12 @@ describe("W1-1: a level config is data", () => {
     expect(bigintPlan).toEqual({ ok: false, problems: [expect.stringMatching(/not 1n/)] });
 
     // A template whose front QR box enters the spine zone must be rejected by planNextBook and planWorkbook, matching planBook.
-    const orig = TEMPLATES.get("facts-2x10")!;
+    // Break the template that the facts sheet of this bank prints on.
+    const used = FACTS_SHEET.front.template;
+    const orig = TEMPLATES.get(used)!;
     const brokenTemplate = structuredClone(orig);
     brokenTemplate.sides.front.frame.qr.x = 0;
-    const brokenTemplates = new Map([...TEMPLATES, ["facts-2x10", brokenTemplate]]);
+    const brokenTemplates = new Map([...TEMPLATES, [used, brokenTemplate]]);
     const brokenBank = validateSnapshot(structuredClone(RAW_LEVEL_3), undefined, brokenTemplates);
     if (!brokenBank.ok) throw new Error(brokenBank.problems.join("\n"));
     const brokenPos = placed("child-1", empty(), undefined, brokenBank.snapshot);
@@ -199,7 +202,7 @@ describe("W1-1: a level config is data", () => {
     // A template whose question place overlaps the footer must also be rejected before returning a request.
     const slotTemplate = structuredClone(orig);
     slotTemplate.sides.front.places[0].slot.y = slotTemplate.sides.front.frame.footer.y - 4;
-    const slotTemplates = new Map([...TEMPLATES, ["facts-2x10", slotTemplate]]);
+    const slotTemplates = new Map([...TEMPLATES, [used, slotTemplate]]);
     const slotBank = validateSnapshot(structuredClone(RAW_LEVEL_3), undefined, slotTemplates);
     if (!slotBank.ok) throw new Error(slotBank.problems.join("\n"));
     const slotPos = placed("child-1", empty(), undefined, slotBank.snapshot);

@@ -9,9 +9,12 @@ import { canonicalJson, sha256 } from "../hash";
 import { planBook } from "./build-book";
 import { answerLine, type Answer, type Step } from "../contract";
 import rawSnapshot from "../fixtures/snapshot.json";
-import factsSnapshot from "../fixtures/snapshot-facts.json";
+import { identityFreeFactsSnapshot } from "../testing/identity-free-facts";
 import { SHAPES } from "../shapes";
 import { fixture, skipTypstTests } from "../testing/typst";
+
+/** The facts fixture with in-order tables past × 1 (rule: no identity exercises in a new book). */
+const factsSnapshot = identityFreeFactsSnapshot();
 
 let folder = "";
 const run = (args: string[], env: Record<string, string> = {}): Promise<{ code: number; output: string }> => new Promise((resolve) => {

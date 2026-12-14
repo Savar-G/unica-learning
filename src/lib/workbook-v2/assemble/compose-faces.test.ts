@@ -5,10 +5,13 @@ import type { PinnedQuestion } from "../build/pinned-questions";
 import { canonicalJson, sha256 } from "../hash";
 import { exampleSheetInput } from "../testing/sample";
 import book from "../fixtures/book-facts.json";
-import snapshot from "../fixtures/snapshot-facts.json";
+import { identityFreeFactsSnapshot } from "../testing/identity-free-facts";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { bookForComposition, composeWorkbookFaces } from "./compose-faces";
+
+/** The facts fixture with in-order tables past × 1 (rule: no identity exercises in a new book). */
+const snapshot = identityFreeFactsSnapshot();
 
 const sides = ["front", "back"] as const;
 const approved = planBook({ snapshot, book });

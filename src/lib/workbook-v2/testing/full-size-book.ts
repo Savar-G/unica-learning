@@ -12,7 +12,7 @@ import { validateSnapshot, type Snapshot } from "../bank/snapshot";
 import { bookCheckInput, planBook, wholeBook, type BookPlan } from "../build/build-book";
 import type { BookCheckInput } from "../checks/book-input";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
-import factsSnapshot from "../fixtures/snapshot-facts.json";
+import { currentFactsSnapshot as factsSnapshot } from "./current-facts-snapshot";
 import fractionsSnapshot from "../fixtures/snapshot-fractions.json";
 import { upperAlgebraSide } from "./upper-algebra-side";
 import { algebraSide } from "./algebra-side";
@@ -21,6 +21,7 @@ import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import placeValueSnapshot from "../fixtures/snapshot-place-value.json";
 import type { Renderer } from "../renderer";
 import { sheetResult, type ItemMark } from "../results/sheet-results";
+
 
 /** The pages a day of the full-size book. */
 export const FULL_SIZE_PAGES_A_DAY = 6;

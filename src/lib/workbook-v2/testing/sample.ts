@@ -12,6 +12,7 @@ import inventedDraftFile from "../fixtures/draft-invented-topic.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
+import { currentFactsSnapshot } from "./current-facts-snapshot";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
 import rawSnapshot from "../fixtures/snapshot.json";
 import { buildPages } from "../layout/build-pages";
@@ -62,7 +63,11 @@ export const placesBook = (): GoodBook => plannedBook({ snapshot: placesSnapshot
 export const inventedBook = (): GoodBook => plannedBook({ snapshot: inventedSnapshot, book: inventedRequest });
 
 export const inventedSnapshotFile = () => structuredClone(inventedSnapshot);
-export const factsSnapshotFile = () => structuredClone(factsSnapshot);
+/**
+ * The facts level for a new book. A new book prints each exercise once across the book and skips × 1, so its sheets use
+ * the large practice pool of the current facts fixture (rules: .design/decisions.md, "Rules for every workbook, every level").
+ */
+export const factsSnapshotFile = () => structuredClone(currentFactsSnapshot);
 
 /** The checked snapshot of the invented topic: three invented sheets in one topic, for tests of results and position. */
 export function inventedTopicSnapshot(): Snapshot {

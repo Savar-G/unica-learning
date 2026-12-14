@@ -10,7 +10,7 @@ import placesBook from "../fixtures/book-place-value.json";
 import { repeatFindings } from "../checks/repeat-rule";
 import { rowMembership } from "../checks/membership";
 import { canonicalJson, sha256 } from "../hash";
-import factsSnapshotFixture from "../fixtures/snapshot-facts.json";
+import { identityFreeFactsSnapshot } from "../testing/identity-free-facts";
 import factsBookFixture from "../fixtures/book-facts.json";
 import { checkImages } from "../checks/images";
 import { validateSnapshot } from "../bank/snapshot";
@@ -34,6 +34,9 @@ import { drawnRowProblems, fitDrawnRows, ROW_FIT, rowTargets } from "../layout/r
 import { placeTexts } from "../checks/texts";
 import { STACK_DIGIT_PITCH } from "../type-roles";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BuiltBook } from "./build-book";
+
+/** The facts fixture with in-order tables past × 1 (rule: no identity exercises in a new book). */
+const factsSnapshotFixture = identityFreeFactsSnapshot();
 
 // A hook between the layout and the checks: the layout of the engine makes no wrong page, and one must still stop a book.
 const layout = vi.hoisted(() => ({ change: (pages: PageModel[]) => pages }));

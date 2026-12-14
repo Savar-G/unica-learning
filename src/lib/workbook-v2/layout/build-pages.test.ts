@@ -15,7 +15,7 @@ import { SHAPES, shapeLibrary } from "../shapes";
 import { wholeNumber } from "../shapes/shape";
 import { validateSnapshot } from "../bank/snapshot";
 import { sheetItems } from "../build/items";
-import factsSnapshot from "../fixtures/snapshot-facts.json";
+import { identityFreeFactsSnapshot } from "../testing/identity-free-facts";
 import factsRequest from "../fixtures/book-facts.json";
 import carrySnapshot from "../fixtures/snapshot.json";
 import carryRequest from "../fixtures/book.json";
@@ -27,6 +27,9 @@ import { carryPlaceOf } from "./carry-place";
 import { GUIDED_FRACTION_TEMPLATE } from "./guided-fraction";
 import { fitProblem, LAYOUTS, needsOf, questionText, sidePlaces, TEMPLATES, type ColumnPlace, type ItemPlace } from "./templates";
 import { LINE_BOX_EMS, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
+
+/** The facts fixture with in-order tables past × 1 (rule: no identity exercises in a new book). */
+const factsSnapshot = identityFreeFactsSnapshot();
 
 const pages = () => goodPages();
 const regions = (page: PageModel, role: RegionRole) => page.regions.filter((r) => r.role === role);
