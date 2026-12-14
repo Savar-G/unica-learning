@@ -293,7 +293,7 @@ function client(answer: unknown | (() => Promise<unknown>), requests: AiJsonRequ
 }
 const run = (s: Store, photo: string, ai: MarkingClientFactory, token = photo) => runScanMarking(s, { parent: P, photo }, token, ai, () => new Date(s.clock).toISOString());
 
-const FROZEN_PROMPT_SHA256 = "62b860b04a5f64cc8d4409d7f7cd205cc2dfe23fd0ab7761d94f92864eb2aa41";
+const FROZEN_PROMPT_SHA256 = "4ee5a0da55777bb51b173511c966efd64c5db2382d040c4d0b333270adf91a6b";
 const FROZEN_CONTENT_SHA256 = "803ea308db4014ebdb55c9c685cb27ca84b4ce050edd81be7ccb0ef13553fb52";
 const GOOD_ONE = "27 + 30 = 57\n57 + 9 = 66", GOOD_TWO = "39 + 30 = 69\n69 - 3 = 66";
 type Verdict = "solves" | "does-not-solve" | "unsure" | null;
@@ -658,7 +658,7 @@ describe("two-ways AI marking", () => {
     expect(JSON.stringify(items)).not.toContain("66");
     expect(request.system).toContain("method region");
     expect(request.system).toMatch(/does-not-solve/);
-    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v12");
+    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v13");
     const props = (request.schema as { properties: { readings: { items: { required: string[]; properties: { verdict: unknown; reason: unknown } } } } }).properties.readings.items;
     expect(props.required).toEqual(expect.arrayContaining(["verdict", "reason"]));
   });
@@ -666,7 +666,7 @@ describe("two-ways AI marking", () => {
     const request = markingRequest(twoWaysFrame(), new Uint8Array([1]));
     // Changing either needs the controller's approval: the paid run is valid only for what ships.
     expect(createHash("sha256").update(JSON.stringify({ system: request.system, schema: request.schema, effort: request.effort, maxTokens: request.maxTokens })).digest("hex")).toBe(FROZEN_PROMPT_SHA256);
-    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v12");
+    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v13");
   });
   it("tells the AI to report a step it cannot read and never to leave out or tidy a step", () => {
     const system = markingRequest(twoWaysFrame(), new Uint8Array([1])).system!;
@@ -1317,7 +1317,7 @@ describe("S4 whole-page readings", () => {
   });
   it.each([frame, tickFrame, circleFrame])("uses one versioned empty-area rule for number, tick and circle requests", makeFrame => {
     const request = markingRequest(makeFrame(), new Uint8Array([1, 2, 3]));
-    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v12");
+    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v13");
     expect(request.system).toMatch(/Blank requires positive visual evidence/);
     expect(request.system).toMatch(/Check for faint writing or marks before reporting blank with empty text/);
     expect(request.system).toMatch(/Never report blank for these conditions/);
@@ -1513,7 +1513,7 @@ describe("S7m spot-the-error answers", () => {
     const request = markingRequest(spotFrame(), new Uint8Array([1]));
     const items = JSON.parse((request.content[0] as { text: string }).text).items;
     expect(items.map((i: { region: string; kind: string; mark?: string }) => [i.region, i.kind, i.mark])).toEqual([["r1", "choice", "tick"], ["r1-2", "number", undefined]]);
-    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v12");
+    expect(MARKING_PROMPT_VERSION).toBe("whole-page-scalar-readings-v13");
     expect(request.system).toMatch(/A tick drawn in or on an option's box marks that option, even when its long stroke runs out of the box over the option's label; that is one mark, not two\./);
     expect(request.system).toMatch(/Handwriting in another requested region, such as a number written in an answer box beside the choices, belongs to that region and is never a mark on the choice\./);
     expect(request.system).toMatch(/Printed boxes, printed labels and printed symbols are never marks\./);
@@ -2222,6 +2222,24 @@ describe("v2 answer layouts", () => {
   }
   const texts = (values: (string | null)[]) => ({ readings: values.map((text, n) => reading(n === 0 ? "r1" : `r1-${n + 1}`, text, text === null ? "blurry" : null)) });
   const mark = (parts: AnswerPart[], values: (string | null)[]) => readMarkingOutput(v2Frame(parts), texts(values))[0];
+  it("checks a separate replacement against the key and holds competing readings", () => {
+    const f = v2Frame([{ name: "answer", kind: "whole-number", value: "53" }]);
+    const read = (text: string, issue: string) => {
+      const response = texts([text]);
+      Object.assign(response.readings[0], { issue });
+      return response;
+    };
+    const clear = read("53", "clear-replacement");
+    expect(validMarkingOutput(f, clear)).toBe(true);
+    expect(readMarkingOutput(f, clear)[0]).toMatchObject({ state: "scored", result: "right", readAnswerText: "53" });
+    expect(readMarkingOutput(f, read("51", "clear-replacement"))[0]).toMatchObject({ state: "scored", result: "wrong" });
+    for (const issue of ["multiple-marks", "overwritten"]) {
+      const prior = readMarkingOutput(f, read("51", issue));
+      expect(prior[0]).toMatchObject({ state: "pending", result: null });
+      expect(readMarkingOutput(f, clear, { confirmAgainst: prior })[0]).toMatchObject({ state: "pending", result: null });
+    }
+  });
+
   const withRemainder = divisionAnswer(291, 23, 2).parts;
   const noRemainder = divisionAnswer(276, 23, 2).parts;
 
@@ -2324,7 +2342,7 @@ describe("v2 answer layouts", () => {
       expect(visible.items[1]).toEqual({ item: "i1", region: "r1-2", box: grid, reach: grid, kind: "drawing", grid: { left: graph.left, bottom: graph.bottom, cells: graph.cells, lineCount: 1 } });
       expect(visible.system).toContain("For a drawing region");
       // Drawing pages change what the reader is sent, so v2 readings record a new prompt version.
-      expect(MARKING_V2_PROMPT_VERSION).toBe("whole-page-v2-readings-v3");
+      expect(MARKING_V2_PROMPT_VERSION).toBe("whole-page-v2-readings-v4");
       expect(cut.items.map(i => i.kind)).toEqual(["text"]);
       expect(sent(v2Frame([{ name: "answer", kind: "signed-number", value: "-1" }])).system).not.toContain("For a drawing region");
     });

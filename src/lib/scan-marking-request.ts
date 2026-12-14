@@ -11,16 +11,19 @@ export const MARKING_MAX_TOKENS = 4096;
 export const MAX_VERDICT_REASON = 120;
 export type MarkingReachCrop = (image: Uint8Array, reach: Box) => Promise<Uint8Array | null>;
 type RequestRegion = ((MarkingRegion | V2MarkingRegion | DrawingMarkingRegion) & { item: string; region: string; reach?: Box }) | TimeLogAlias;
+export const CLEAR_REPLACEMENT = "clear-replacement";
+
+export function acceptsClearReplacement(region: RequestRegion): boolean {
+  const kind = region.kind === "v2-answer" ? ANSWER_RULES[region.part.kind].reading : region.kind;
+  return kind === "number" || kind === "fraction" || kind === "text";
+}
 
 const DRAWING_READING = " For a drawing region, read only the visible pencil or pen strokes inside the grid. Use grid coordinates, with y increasing upward. For each unmistakable straight stroke, report its label and three observed points in order along the stroke, separated by spaces, for example: 1 -2,1 0,2 2,3. Use decimals to locate a stroke between grid lines. Put each stroke on a separate line. For one requested stroke use label 1. For two strokes, use 1 for the handwritten ① and 2 for the handwritten ②, and append the coordinates of the centre of each handwritten label as a fourth point on its line. If a label is absent, duplicated or unclear, or a stroke is short, crooked, erased, crossed out, or has conflicting marks, report uncertain. Do not estimate from the equations, supplied points, boxed answers, or printed grid lines. Return blank only if the entire grid is clearly visible without handwritten ink. Verdict and reason are null.";
 
 const CORRECTIONS_AND_PRINT_THROUGH = [
   "In a number, fraction or text answer, look for added strokes over an earlier digit or a strike through an earlier answer.",
-  "Read the LAST ink that was written, even if the earlier digit is darker or easier to recognize.",
-  "Read a single replacement above, below or beside the struck answer if it starts in the same answer area.",
-  "For any visible overwrite or struck answer use issue overwritten, even if the replacement is clear.",
-  "Return written with only the final transcription if you can tell which ink came last, or uncertain with null text if you cannot.",
-  "Never return blank for a struck answer without a replacement. Use multiple-marks for unrelated competing entries.",
+  "When exactly one answer is clearly struck through and one clean, separate replacement starts inside the same answer box, return written with the replacement text and issue clear-replacement. For example, if 23 is crossed out and 26 is written beside it without a strike, read 26 as clear-replacement. The relative positions and the shape of the strike must identify which answer is cancelled. Do not infer it from the maths or assume the rightmost answer is final.",
+  "For an overwritten digit, overlapping strokes, or an unclear cancellation, use issue overwritten. Return written with the candidate only when the final writing is legible, otherwise uncertain with null text. Use multiple-marks when two entries could both be intended. Never return blank for a struck answer without a replacement.",
   "Faint print-through from the other side, such as mirrored or pale printed glyphs, is printed text.",
   "If the whole box is visible and has only print-through, return blank with empty text and null issue.",
   "Check for light pencil or pen on this side before calling it blank. If you cannot distinguish visible handwriting, report uncertain with issue unreadable.",
@@ -29,7 +32,7 @@ const CORRECTIONS_AND_PRINT_THROUGH = [
 const READINGS_SCHEMA: AiJsonRequest["schema"] = { type: "object", additionalProperties: false, required: ["readings"], properties: { readings: { type: "array", items: { type: "object", additionalProperties: false, required: ["item", "region", "state", "text", "issue", "verdict", "reason"], properties: {
   item: { type: "string" }, region: { type: "string" }, state: { type: "string", enum: ["written", "blank", "uncertain"] },
   text: { anyOf: [{ type: "string", description: `At most ${MAX_READ_TEXT} characters.` }, { type: "null" }] },
-  issue: { anyOf: [{ type: "string", enum: [...MODEL_READING_ISSUES] }, { type: "null" }] },
+  issue: { anyOf: [{ type: "string", enum: [...MODEL_READING_ISSUES, CLEAR_REPLACEMENT] }, { type: "null" }] },
   verdict: { anyOf: [{ type: "string", enum: [...METHOD_JUDGMENTS] }, { type: "null" }] },
   reason: { anyOf: [{ type: "string", description: `At most ${MAX_VERDICT_REASON} characters.` }, { type: "null" }] },
 } } } } };
@@ -120,7 +123,8 @@ export function validMarkingReadings(local: readonly RequestRegion[], output: un
     if (r.reason !== null && (typeof r.reason !== "string" || r.reason.length > MAX_VERDICT_REASON)) return false;
     return typeof r.state === "string" && ["written", "blank", "uncertain"].includes(r.state) &&
       (r.text === null || (typeof r.text === "string" && r.text.length <= MAX_READ_TEXT)) &&
-      (r.issue === null || (MODEL_READING_ISSUES as readonly unknown[]).includes(r.issue)) &&
+      (r.issue === null || (MODEL_READING_ISSUES as readonly unknown[]).includes(r.issue) ||
+        (r.issue === CLEAR_REPLACEMENT && r.state === "written" && typeof r.text === "string" && r.text.trim() !== "" && acceptsClearReplacement(alias))) &&
       (r.state !== "uncertain" || r.issue !== null);
   });
 }

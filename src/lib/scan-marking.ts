@@ -3,9 +3,9 @@
 import { monitorProduct } from "@/lib/product-monitoring";
 import { createHash } from "node:crypto";
 import type { AiClient, AiJsonRequest } from "@/lib/ai-client";
-import { expectedItems, firstObservation, waitsForTeam, itemKey, markingEvent, MAX_READ_TEXT, MODEL_READING_ISSUES, pageCompletion, PHOTO_ISSUES, readingIssueText, type ReadingIssue, type RegionReading, type ExpectedItem, type MarkResult, type Observation, type PageForObservation } from "@/lib/scan-observation";
+import { expectedItems, firstObservation, waitsForTeam, itemKey, markingEvent, MAX_READ_TEXT, pageCompletion, PHOTO_ISSUES, readingIssueText, type ReadingIssue, type RegionReading, type ExpectedItem, type MarkResult, type Observation, type PageForObservation } from "@/lib/scan-observation";
 import { answerReach } from "@/lib/scan-answer-reach";
-import { MAX_VERDICT_REASON, validMarkingReadings, firstLook, firstLookRequest, secondLookRequest, type MarkingReachCrop } from "@/lib/scan-marking-request";
+import { acceptsClearReplacement, MAX_VERDICT_REASON, validMarkingReadings, firstLook, firstLookRequest, secondLookRequest, type MarkingReachCrop } from "@/lib/scan-marking-request";
 import { markingRegions, v2MarkingRegions, type DrawingMarkingRegion, type MarkingRegion, type V2MarkingRegion } from "@/lib/scan-marking-regions";
 import { checkFractionReading } from "@/lib/scan-marking-fractions";
 import { checkMethodReading, differentStrategies, METHOD_JUDGMENTS, type MethodJudgment } from "@/lib/scan-marking-methods";
@@ -19,11 +19,11 @@ import type { SkillMark } from "@/lib/assessment/skill-state";
 import type { HelpMark } from "@/lib/needs-help";
 import type { ScanCleanFailure } from "@/lib/scan-states";
 import { rasterIssue, readDrawing, visibleRegion, type DrawingRaster } from "@/lib/scan-marking-drawing";
-import { checkOverwrite, mergeSecondLook, overwriteNeedsReview } from "@/lib/scan-marking-second-look";
+import { answerIssue, mergeSecondLook, overwriteNeedsReview } from "@/lib/scan-marking-second-look";
 export { mergeSecondLook } from "@/lib/scan-marking-second-look";
 
-export const MARKING_PROMPT_VERSION = "whole-page-scalar-readings-v12";
-export const MARKING_V2_PROMPT_VERSION = "whole-page-v2-readings-v3";
+export const MARKING_PROMPT_VERSION = "whole-page-scalar-readings-v13";
+export const MARKING_V2_PROMPT_VERSION = "whole-page-v2-readings-v4";
 export const MARKING_MODEL = "anthropic/claude-sonnet-5.5";
 /**
  * The second look (decision 2026-11-13): the answers MARKING_MODEL leaves unsure are read once more by this model, on the
@@ -232,8 +232,8 @@ function readRegion(a: Alias, readings: unknown[], raster?: DrawingRaster | null
   if (!r) return { regionId: a.regionId, text: null, value: null, certainty: "not-read", result: null, issue: "missing" };
   const text = typeof r.text === "string" && r.text.length <= MAX_READ_TEXT ? r.text : null;
   if (a.kind === "drawing") return readDrawing(a, r, text, raster);
-  let issue = r.issue == null ? null : typeof r.issue === "string" && (MODEL_READING_ISSUES as readonly string[]).includes(r.issue) ? r.issue as ReadingIssue : "unreadable";
-  const correction = checkOverwrite(r.state, text, issue, first);
+  const { issue: modelIssue, correction } = answerIssue(r.state, text, r.issue, acceptsClearReplacement(a), first);
+  let issue = modelIssue;
   if (correction.kind === "pending") return { ...heldRegion(a, "overwritten"), text: correction.text };
   const overwrite = correction.kind === "confirmed";
   if (overwrite) { issue = null; r = { ...r, issue: null }; }
