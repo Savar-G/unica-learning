@@ -181,6 +181,7 @@ export interface PageModel {
   rowFit?: "balanced";
   /** The first row’s measured top below a worked example, saved before moving rows. */
   measuredExampleRowTop?: number;
+  solutionPanel?: "fraction" | "dense-fraction";
   size: { w: number; h: number };
   /** The text that the QR code of this page holds. */
   qr: string;

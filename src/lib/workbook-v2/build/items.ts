@@ -6,6 +6,7 @@ import { exerciseProblem, identityExerciseProblem, lcmPairKey, printedExerciseKe
 import { canonicalJson, pick, seedFrom } from "../hash";
 import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
+import { STORY_SHAPE_ID } from "../shapes/story";
 import { skipCount } from "../shapes/skip-count";
 import { questionKey, type ShapeSpace } from "../shapes/shape";
 import { compareRank, historyKey, type ExposureRank, phrasingOf, type LastAttempt, type SheetHistory } from "./book-history";
@@ -100,7 +101,7 @@ function nextSpaceItem(
   penalty: Penalty,
   historySize: number,
   allows?: AskedRow["allows"],
-): Item<unknown> {
+): Item<unknown> | null {
   const uses = (key: string) => used.filter((on) => on.has(key)).length * penalty.weight + penalty.of(key);
   const total = space.count;
   const start = pick(seed, total);
@@ -117,8 +118,7 @@ function nextSpaceItem(
     }
     index = (index + stride) % total;
   }
-  if (!best) throw new Error("no eligible question in the indexed row");
-  return best.item;
+  return best?.item ?? null;
 }
 
 function triedItems(row: SnapshotRow, seedOf: AskedRow["seedOf"], sheetUsed: Set<string>, sideUsed: Set<string>, met: Met, penalty: Penalty, history: SheetHistory | null, phrasings?: string[], allows?: AskedRow["allows"], take?: (question: unknown) => void): Item<unknown>[] {
@@ -126,9 +126,10 @@ function triedItems(row: SnapshotRow, seedOf: AskedRow["seedOf"], sheetUsed: Set
   const hasIndex = row.shape.id !== skipCount.id || history?.selection === 2;
   const space = hasIndex && (allows || history?.bookWide || penalty !== NO_PENALTY) ? row.shape.space?.(row.limits) : undefined;
   return Array.from({ length: row.items }, (_, place) => {
-    const { question, answer } = space
-      ? nextSpaceItem(row.shape, space, seedOf(place, 0), used, penalty, history?.recency.size ?? 0, allows)
-      : nextItem(row, (attempt) => seedOf(place, attempt), used, met, penalty, allows);
+    const indexed = space && nextSpaceItem(row.shape, space, seedOf(place, 0), used, penalty, history?.recency.size ?? 0, allows);
+    if (space && !indexed && row.shape.id !== STORY_SHAPE_ID) throw new Error("no eligible question in the indexed row");
+    // A story index names its definition. Trying new seeds also varies its quantities.
+    const { question, answer } = indexed ?? nextItem(row, (attempt) => seedOf(place, attempt), used, met, penalty, allows);
     take?.(question);
     for (const on of used) on.add(keyOf(row.shape, question));
     const phrasing = phrasings && phrasingOf({ shape: row.shape.id, question });
@@ -211,10 +212,12 @@ function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> 
   return { front: rowsOf("front"), back: rowsOf("back") };
 }
 
+const isRewrite = (row: SnapshotRow) => row.shape.id === "frac.rewrite" || row.shape.id === "frac.rewrite-three";
+
 const usesTable = (row: SnapshotRow): boolean => Boolean(row.shape.list) || isOrdered(row);
 
 function chooseTableQuestions(rows: Record<Side, SideRow[]>, history: SheetHistory | null, attempt: number, take?: (shape: Shape, question: unknown) => void, separateRewrites = false): void {
-  const inTable = (one: SideRow) => usesTable(one.row) && (!separateRewrites || one.row.shape.id !== "frac.rewrite");
+  const inTable = (one: SideRow) => usesTable(one.row) && (!separateRewrites || !isRewrite(one.row));
   const all = SIDES.flatMap((side) => rows[side]);
   const listed = [...new Map(all.filter(inTable).map(({ row }) => [row.shape.id, row.shape])).values()];
   for (const shape of listed) {
@@ -247,10 +250,10 @@ function chooseRewrites(sheet: SnapshotSheet, side: Side, rows: SideRow[], take:
   const linked = sheet[side].template.id === MIXED_REWRITE_TEMPLATE
     ? rows.filter(one => one.row.shape.id === "lcm.pair").flatMap(({ row, items }) => items.map(item => lcmPairKey(row.shape.face(item.question))))
     : [];
-  for (const { row, asked, items } of rows.filter(one => one.row.shape.id === "frac.rewrite")) {
+  for (const { row, asked, items } of rows.filter(one => isRewrite(one.row))) {
     const candidates = row.shape.list!(row.limits);
     for (let index = 0; index < row.items; index++) {
-      const required = linked.shift();
+      const required = row.shape.id === "frac.rewrite" ? linked.shift() : undefined;
       const choices = candidates.filter(question => asked.allows?.(question) &&
         (required === undefined || required === rewritePairKey(row.shape.face(question))));
       if (choices.length === 0) throw new Error(`row "${row.id}" has no distinct ${required ? "rewrite for LCM " + required : "rewrite"}`);
@@ -273,7 +276,8 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
     asked.allows = question => {
       const face = shape.face(question);
       if (!bookKeys) return !identityExerciseProblem(face, false);
-      return keys(shape, question).every(key => !local.has(key) && !bookKeys.has(key)) && !exerciseProblem(sheet, sheet[side], shape.id, face);
+      const prompts = keys(shape, question);
+      return new Set(prompts).size === prompts.length && prompts.every(key => !local.has(key) && !bookKeys.has(key)) && !exerciseProblem(sheet, sheet[side], shape.id, face, { question, rowId: row.id });
     };
     // Only the table selector needs a common identity. Keep the authored row and membership checks intact.
     if (bookKeys && usesTable(row)) asked.shape = { ...shape, identity: question => printedExerciseKey(shape.face(question), shape.id, question) };
