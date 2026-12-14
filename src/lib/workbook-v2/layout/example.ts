@@ -217,7 +217,10 @@ function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: A
 }
 
 /** The question line of a worked question as `lineInk` prints it. */
-const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1").replaceAll("−", "-");
+function questionLine(face: Face, answer: Answer): string {
+  const text = questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1").replaceAll("−", "-");
+  return face.kind === "equation" ? solutionEquations(text).join("    ·    ") : text;
+}
 
 const FIELD_EXAMPLE = { first: 37, pitch: 13, bottom: 9 };
 
@@ -287,7 +290,20 @@ function lineInk(box: Rect, { face, answer, steps }: Worked): Ink[] {
  */
 export const compactCaption = { x: 10, baseline: 13 } as const;
 
-function authoredEquationInk(equation: string, left: number, baseline: number): Ink[] {
+const EQUATION_GAP = 12;
+const EQUATION_SEPARATOR = "·";
+const rewriteEquality = /-?\d+\s*[/⁄]\s*\d+\s*=\s*-?\d+\s*[/⁄]\s*\d+/g;
+
+/** Separate independent equalities while leaving the equals signs of a calculation chain together. */
+function solutionEquations(equation: string): string[] {
+  const explicit = equation.split(/\s*[;·]\s*|\r?\n/).map(part => part.trim());
+  if (explicit.length > 1 && explicit.every(part => part.includes("="))) return explicit;
+  const rewrites = equation.match(rewriteEquality);
+  if (rewrites && rewrites.length > 1 && !equation.replace(rewriteEquality, "").trim()) return rewrites;
+  return [equation];
+}
+
+function singleEquationInk(equation: string, left: number, baseline: number): Ink[] {
   const ink: Ink[] = [];
   let x = left;
   if (equation.includes("/")) {
@@ -317,6 +333,24 @@ function authoredEquationInk(equation: string, left: number, baseline: number): 
   return ink;
 }
 
+function authoredEquationInk(equation: string, left: number, baseline: number): Ink[] {
+  const equations = solutionEquations(equation);
+  if (equations.length === 1) return singleEquationInk(equation, left, baseline);
+  const ink: Ink[] = [];
+  let x = left;
+  for (const [index, part] of equations.entries()) {
+    if (index > 0) {
+      const separator = worksheetMathText(EQUATION_SEPARATOR, x + EQUATION_GAP, baseline + 4);
+      ink.push(separator);
+      x = separator.rect.x + separator.rect.w + EQUATION_GAP;
+    }
+    const words = singleEquationInk(part.replace(/\s*[/⁄]\s*/g, "/").replace(/\s*=\s*/g, " = "), x, baseline);
+    ink.push(...words);
+    x = Math.max(...words.map(mark => mark.rect.x + mark.rect.w));
+  }
+  return ink;
+}
+
 /** Measure the same ink rectangles the panel draws, including the space between stacked fractions. */
 export function authoredEquationFits(equation: string, box: Rect): boolean {
   const room = box.w - 2 * compactCaption.x;
@@ -327,8 +361,9 @@ function companionPlaces(box: Rect) {
   const left = box.x + compactCaption.x;
   const half = (box.w - 2 * compactCaption.x) / 2;
   const captionWidth = roleTextWidth("Solution", ROLE.exampleCaption) + 12;
+  const betweenEquations = 2 * EQUATION_GAP + worksheetMathWidth(EQUATION_SEPARATOR);
   return [
-    { left, equationWidth: half - 8, captionX: left + captionWidth, captionWidth: half - captionWidth - 8 },
+    { left, equationWidth: half - betweenEquations, captionX: left + captionWidth, captionWidth: half - captionWidth - 8 },
     { left: left + half, equationWidth: half, captionX: left + half, captionWidth: half },
   ];
 }
@@ -344,14 +379,23 @@ export function companionExamplesFit(box: Rect, examples: readonly AuthoredExamp
 function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   if (example.bracketDivision) return divisionExampleInk(box, example.bracketDivision);
   const left = box.x + compactCaption.x;
-  if (example.companion) return companionPlaces(box).flatMap(({ left, captionX, captionWidth }, index) => {
-    const { equation, explanation } = index === 0 ? example : example.companion!;
-    const role = ROLE.exampleStep;
+  if (example.companion) {
+    const places = companionPlaces(box);
+    const baseline = box.y + 31.5;
+    const companion = example.companion;
+    const separatorX = places[1].left - EQUATION_GAP - worksheetMathWidth(EQUATION_SEPARATOR);
     return [
-      ...authoredEquationInk(equation, left, box.y + 31.5),
-      text(onBaseline(captionX, box.y + 10.75, captionWidth, 11.5, size(role)), explanation, role, "left"),
+      worksheetMathText(EQUATION_SEPARATOR, separatorX, baseline + 4),
+      ...places.flatMap(({ left, captionX, captionWidth }, index) => {
+        const { equation, explanation } = index === 0 ? example : companion;
+        const role = ROLE.exampleStep;
+        return [
+          ...authoredEquationInk(equation, left, baseline),
+          text(onBaseline(captionX, box.y + 10.75, captionWidth, 11.5, size(role)), explanation, role, "left"),
+        ];
+      }),
     ];
-  });
+  }
   if (box.h === DENSE_FRACTION_PANEL_HEIGHT) {
     const role = ROLE.exampleStep;
     const width = roleTextWidth(example.explanation, role) + 8;

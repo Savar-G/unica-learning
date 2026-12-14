@@ -136,6 +136,34 @@ it.skipIf(skipTypstTests())("fits the second Solution line above all sixteen quo
   expect(checkPage(moved, plan.items)).toContain('Page 3: the ink of "example" is outside it.');
 });
 
+it.each([
+  ["1/3 = 5/15 3/5 = 9/15", 1],
+  ["1/2 = 3/6 2/3 = 4/6 1/6 = 1/6", 2],
+  ["1 + 2 = 3; 7 - 2 = 5", 1],
+  ["1/2 = 2/4 = 3/6", 0],
+])("separates independent Solution equations in %s while preserving a single calculation chain", (equation, count) => {
+  const panel = { x: 46, y: 20, w: 500, h: 72 };
+  const equations = exampleInk(panel, null, "Solution", { equation, explanation: "Rewrite each fraction." })
+    .filter(mark => mark.kind === "text" || mark.kind === "fill").slice(1, -1);
+  const marks = equations.flatMap((mark, i) => mark.kind === "text" && mark.text === "·" ? [i] : []);
+  expect(marks).toHaveLength(count);
+  for (const index of marks) {
+    const separator = equations[index].rect;
+    const previous = Math.max(...equations.slice(0, index).map(mark => right(mark.rect)));
+    const next = equations[index + 1].rect.x;
+    expect(separator.x - previous).toBeGreaterThanOrEqual(10);
+    expect(next - right(separator)).toBeGreaterThanOrEqual(10);
+  }
+});
+
+it("puts a visible separator between companion Solutions", () => {
+  const ink = exampleInk({ x: 46, y: 20, w: 500, h: 56 }, null, "Solution", {
+    equation: "1 + 2 = 3", explanation: "Add the whole numbers.",
+    companion: { equation: "8 + 19/20 = 8 19/20", explanation: "Add the fraction." },
+  });
+  expect(ink.filter(mark => mark.kind === "text" && mark.text === "·")).toHaveLength(1);
+});
+
 it.skipIf(skipTypstTests())("prints the worked quotient above the dividend's ones and refuses the old alignment", async () => {
   const [base] = exampleSheetBook().pages;
   const panel = base.regions.find(region => region.role === "example")!;
