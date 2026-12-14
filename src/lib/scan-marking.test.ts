@@ -1947,7 +1947,7 @@ it("reads the two time fields in the answer request and leaves answer effects in
   }
 });
 
-it("reads visibly empty Time boxes alongside answers and retains obscured Time as unclear", async () => {
+it("reads blank, obscured and filled Time boxes alongside answers", async () => {
   const start = { x: 20, y: 10, width: 40, height: 20 };
   const finish = { ...start, x: 80 };
   const reach = (box: typeof start) => ({ ...box, x: box.x - 6, width: box.width + 12 });
@@ -1961,7 +1961,7 @@ it("reads visibly empty Time boxes alongside answers and retains obscured Time a
     '<svg width="130" height="50"><rect width="130" height="50" fill="white"/>'
     + '<path d="M40 17h2m-2 6h2m58-6h2m-2 6h2" stroke="black" stroke-width="2"/></svg>');
   const image = await sharp(printedColon).jpeg().toBuffer();
-  for (const obscured of [false, true]) {
+  for (const expectedState of ["blank", "unclear", "read"] as const) {
     const store = Object.assign(new Store({ ...frameWithTime, cropTimeBox: zoomScanAnswerReach }),
       { image: async () => image });
     const extracts = vi.spyOn<MarkingStore, "extract">(store, "extract");
@@ -1969,13 +1969,18 @@ it("reads visibly empty Time boxes alongside answers and retains obscured Time a
     const timeNames = ["Close-up of time box c1-1", "Close-up of time box c1-2"];
     const marked = await run(store, "photo-a", client(async () => {
       const captions = requests[0].content.filter(part => part.type === "text").map(part => part.text);
-      const uncertain = obscured || !timeNames.every(name => captions.includes(name));
+      const uncertain = expectedState === "unclear" || !timeNames.every(name => captions.includes(name));
+      const preservesColon = requests[0].system.includes("Keep the preprinted colon as the separator");
       return { readings: [...output(["0", "12", "9"]).readings,
-        ...["c1-1", "c1-2"].map(region => ({ item: "c1", region, verdict: null, reason: null,
-          text: null, state: uncertain ? "uncertain" : "blank", issue: uncertain ? "unreadable" : null }))] };
+        ...["c1-1", "c1-2"].map((region, i) => ({
+          item: "c1", region, verdict: null, reason: null,
+          text: expectedState === "read" ? (preservesColon ? ["9:05", "9:23"] : ["905", "923"])[i] : null,
+          state: uncertain ? "uncertain" : expectedState === "read" ? "written" : "blank",
+          issue: uncertain ? "unreadable" : null,
+        }))] };
     }, requests));
     expect(marked).toBe("finished");
-    expect(extracts.mock.calls[0][5]).toMatchObject({ state: obscured ? "unclear" : "blank", minutes: null });
+    expect(extracts.mock.calls[0][5]).toMatchObject({ state: expectedState, minutes: expectedState === "read" ? 18 : null });
     expect(requests[0].system).toContain("preprinted colon");
     expect(requests[0].system).toContain("faint or ambiguous handwriting");
     expect(requests[0].content.slice(-4).map(part => part.type === "text" ? part.text : part.type))

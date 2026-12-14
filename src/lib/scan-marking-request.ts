@@ -32,7 +32,7 @@ export function request(image: Uint8Array, local: readonly RequestRegion[]): AiJ
 }
 
 const FIRST_LOOK = " Labeled close-ups are magnified views of those same answer reaches. Check the close-up when deciding whether ink is an additional digit or a printed line.";
-const TIME_READING = " For each Time box, transcribe only handwritten time exactly as written. Include AM or PM only if written. Never infer a missing digit, separator or AM or PM. Ignore the preprinted colon, rule and labels. A fully visible box containing only print is blank: return state blank, empty text, and null issue. Use uncertain for faint or ambiguous handwriting or when part of the box is unreadable. Verdict and reason are null.";
+const TIME_READING = " For each Time box, transcribe only handwritten time exactly as written. Include AM or PM only if written. Never infer a missing digit or AM or PM. Keep the preprinted colon as the separator when legible handwritten hours and minutes are written on opposite sides of it. Keep only one separator. Ignore the printed rule and labels. A fully visible box containing only print, including a preprinted colon with no handwriting, is blank: return state blank, empty text, and null issue. Use uncertain for faint or ambiguous handwriting or when part of the box is unreadable. Verdict and reason are null.";
 
 export function firstLook(image: Uint8Array, local: readonly RequestRegion[]): AiJsonRequest {
   const read = request(image, local);
