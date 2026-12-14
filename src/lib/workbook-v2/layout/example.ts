@@ -219,15 +219,16 @@ function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: A
 /** The question line of a worked question as `lineInk` prints it. */
 function questionLine(face: Face, answer: Answer): string {
   const text = questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1").replaceAll("−", "-");
-  return face.kind === "equation" ? solutionEquations(text).join("    ·    ") : text;
+  return face.kind === "equation" ? solutionEquations(text).join(TEXT_EQUATION_SEPARATOR) : text;
 }
 
 const FIELD_EXAMPLE = { first: 37, pitch: 13, bottom: 9 };
+const TEXT_EQUATION_SEPARATOR = "\u00a0\u00a0·\u00a0\u00a0";
 
 function wrapExampleText(value: string, width: number): string[] {
   const rows: string[] = [];
   let line = "";
-  for (const word of value.replaceAll("−", "-").trim().split(/\s+/)) {
+  for (const word of value.replaceAll("−", "-").trim().split(/[ \t\r\n]+/)) {
     const joined = line ? `${line} ${word}` : word;
     if (line && roleTextWidth(joined, ROLE.exampleStep) > width) {
       rows.push(line);
@@ -240,14 +241,20 @@ function wrapExampleText(value: string, width: number): string[] {
   return rows;
 }
 
+/** These spaces are kept together by the text wrapper. */
+export function separatedFieldEquations(line: string): string {
+  const equations = solutionEquations(line);
+  return equations.length > 1 ? equations.join(TEXT_EQUATION_SEPARATOR) : line.replaceAll(";", ", ");
+}
+
 /** A labelled worksheet may need several lines for its givens and its solution. */
 function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: readonly Step[]): Ink[] | null {
   const left = box.x + E.step.left;
   const width = box.w - 2 * E.step.left;
   const capacity = Math.floor((box.h - FIELD_EXAMPLE.first - FIELD_EXAMPLE.bottom) / FIELD_EXAMPLE.pitch) + 1;
-  const prompt = wrapExampleText(face.prompt.replaceAll(";", ", "), width);
+  const prompt = wrapExampleText(separatedFieldEquations(face.prompt), width);
   const result = wrapExampleText(answer.parts.map(({ value }, i) =>
-    `${face.rows[i].label.replace(/=$/, "")} = ${value}`).join(", "), width);
+    `${face.rows[i].label.replace(/=$/, "")} = ${value}`).join(TEXT_EQUATION_SEPARATOR), width);
   const working = steps.slice(0, -1).flatMap(step => linesOfStep(step).flatMap(line => wrapExampleText(line, width)));
   const room = capacity - prompt.length - result.length;
   if (room < 1 || working.length === 0) return null;
@@ -296,7 +303,7 @@ const rewriteEquality = /-?\d+\s*[/⁄]\s*\d+\s*=\s*-?\d+\s*[/⁄]\s*\d+/g;
 
 /** Separate independent equalities while leaving the equals signs of a calculation chain together. */
 function solutionEquations(equation: string): string[] {
-  const explicit = equation.split(/\s*[;·]\s*|\r?\n/).map(part => part.trim());
+  const explicit = equation.split(/\s*[;·]\s*|,\s+(?![^()]*\))|\r?\n/).map(part => part.trim());
   if (explicit.length > 1 && explicit.every(part => part.includes("="))) return explicit;
   const rewrites = equation.match(rewriteEquality);
   if (rewrites && rewrites.length > 1 && !equation.replace(rewriteEquality, "").trim()) return rewrites;

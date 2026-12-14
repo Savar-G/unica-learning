@@ -13,7 +13,7 @@ import { levelFivePageMeasurements } from "../checks/level-five-pages";
 import inventedRequest from "../fixtures/book-invented-topic.json";
 import { COMPACT_STORY_FLOW, COMPACT_STORY_WORK } from "./story-place";
 import { exampleSheetBook, inventedSnapshotFile } from "../testing/sample";
-import { exampleInk } from "./example";
+import { exampleInk, separatedFieldEquations } from "./example";
 import { fractionAdd } from "../shapes/fraction-add";
 import { bookGuidedColumn, bookGuidedPlace } from "./book-guided-fraction";
 import { sidePlaces, TEMPLATES } from "./templates";
@@ -140,6 +140,8 @@ it.each([
   ["1/3 = 5/15 3/5 = 9/15", 1],
   ["1/2 = 3/6 2/3 = 4/6 1/6 = 1/6", 2],
   ["1 + 2 = 3; 7 - 2 = 5", 1],
+  ["0.6 = 6/10 = 3/5, 0.35 = 35/100 = 7/20", 1],
+  ["LCM(4, 6) = 12; 1/4 = 3/12; 5/6 = 10/12", 2],
   ["1/2 = 2/4 = 3/6", 0],
 ])("separates independent Solution equations in %s while preserving a single calculation chain", (equation, count) => {
   const panel = { x: 46, y: 20, w: 500, h: 72 };
@@ -154,6 +156,14 @@ it.each([
     expect(separator.x - previous).toBeGreaterThanOrEqual(10);
     expect(next - right(separator)).toBeGreaterThanOrEqual(10);
   }
+});
+
+it("separates simultaneous equations without changing single equations or prose", () => {
+  const join = "\u00a0\u00a0·\u00a0\u00a0";
+  expect(separatedFieldEquations("x+y=4;x-y=2")).toBe(`x+y=4${join}x-y=2`);
+  expect(separatedFieldEquations("x=3, y=1")).toBe(`x=3${join}y=1`);
+  expect(separatedFieldEquations("f(x, y) = x+y")).toBe("f(x, y) = x+y");
+  expect(separatedFieldEquations("Find both numbers; check the sum")).toBe("Find both numbers,  check the sum");
 });
 
 it("puts a visible separator between companion Solutions", () => {
