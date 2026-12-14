@@ -163,6 +163,7 @@ it("separates simultaneous equations without changing single equations or prose"
   expect(separatedFieldEquations("x+y=4;x-y=2")).toBe(`x+y=4${join}x-y=2`);
   expect(separatedFieldEquations("x=3, y=1")).toBe(`x=3${join}y=1`);
   expect(separatedFieldEquations("f(x, y) = x+y")).toBe("f(x, y) = x+y");
+  expect(separatedFieldEquations("At x = -2, 7x - 2 = -16")).toBe("At x = -2, 7x - 2 = -16");
   expect(separatedFieldEquations("Find both numbers; check the sum")).toBe("Find both numbers,  check the sum");
 });
 

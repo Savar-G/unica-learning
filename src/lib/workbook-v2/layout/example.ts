@@ -255,7 +255,8 @@ function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: rea
   const prompt = wrapExampleText(separatedFieldEquations(face.prompt), width);
   const result = wrapExampleText(answer.parts.map(({ value }, i) =>
     `${face.rows[i].label.replace(/=$/, "")} = ${value}`).join(TEXT_EQUATION_SEPARATOR), width);
-  const working = steps.slice(0, -1).flatMap(step => linesOfStep(step).flatMap(line => wrapExampleText(line, width)));
+  const working = steps.slice(0, -1).flatMap(step => linesOfStep(step)
+    .flatMap(line => wrapExampleText(solutionEquations(line).join(TEXT_EQUATION_SEPARATOR), width)));
   const room = capacity - prompt.length - result.length;
   if (room < 1 || working.length === 0) return null;
   const lines = [...prompt, ...firstAndLast(working, room), ...result];
@@ -286,7 +287,8 @@ function lineInk(box: Rect, { face, answer, steps }: Worked): Ink[] {
     text(onBaseline(left, box.y + E.line.question, box.w - 2 * E.step.left, DIGIT_H, size(ROLE.exampleMaths)), questionLine(face, answer), ROLE.exampleMaths, "left"),
     ...placed.flatMap(({ lead, first, lines }) => [
       text(onBaseline(left, box.y + down + first, words - left, 16, size(ROLE.exampleStepLead)), lead, ROLE.exampleStepLead, "left"),
-      ...lines.map(({ line, baseline }) => text(onBaseline(words, box.y + down + baseline, wordsRoom(box, words), 16, size(ROLE.exampleStep)), line, ROLE.exampleStep, "left")),
+      ...lines.map(({ line, baseline }) => text(onBaseline(words, box.y + down + baseline, wordsRoom(box, words), 16, size(ROLE.exampleStep)),
+        solutionEquations(line).join(TEXT_EQUATION_SEPARATOR), ROLE.exampleStep, "left")),
     ]),
   ];
 }
@@ -303,7 +305,10 @@ const rewriteEquality = /-?\d+\s*[/⁄]\s*\d+\s*=\s*-?\d+\s*[/⁄]\s*\d+/g;
 
 /** Separate independent equalities while leaving the equals signs of a calculation chain together. */
 function solutionEquations(equation: string): string[] {
-  const explicit = equation.split(/\s*[;·]\s*|,\s+(?![^()]*\))|\r?\n/).map(part => part.trim());
+  const separator = /\b(?!LCM\b)[a-z]{2,}\b/i.test(equation)
+    ? /\s*[;·]\s*|\r?\n/
+    : /\s*[;·]\s*|,\s+(?![^()]*\))|\r?\n/;
+  const explicit = equation.split(separator).map(part => part.trim());
   if (explicit.length > 1 && explicit.every(part => part.includes("="))) return explicit;
   const rewrites = equation.match(rewriteEquality);
   if (rewrites && rewrites.length > 1 && !equation.replace(rewriteEquality, "").trim()) return rewrites;
