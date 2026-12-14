@@ -16,7 +16,7 @@ import { PRINTED_ROLES } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
 import { DENSE_FRACTION_PANEL_HEIGHT, exampleBox, movedDown } from "../layout/variants";
 import { authoredEquationFits, companionExamplesFit, workedExample } from "../layout/example";
-import { placesForPage } from "../layout/templates";
+import { EXAMPLE_SHEET_OF, placesForPage } from "../layout/templates";
 import { WIDE_FACTS_ID } from "../layout/wide-facts";
 import { bracketSolution } from "./division-solution";
 import { fractionAdditionMethod } from "./fraction-story-method";
@@ -360,10 +360,20 @@ function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[],
     const work = { ...place.work, h: Math.min(place.work.h, height) };
     return { ...place, slot, work };
   });
+  // Moving tall rows (column stacks) under the panel can leave less room than a slot needs. Those layouts have an approved
+  // example sheet with fewer rows under its worked example; use it when it holds the side, as the page rules refuse overlaps.
+  const crowded = positions.slice(0, questions).some((place, i) => positions.slice(i + 1, questions).some(other => rectsMeet(place.slot, other.slot)));
+  const sheetId = crowded ? EXAMPLE_SHEET_OF.get(template.id) : undefined;
+  const exampleSheet = sheetId && templates.get(sheetId);
+  if (exampleSheet && exampleSheet.sides[sideName].places.length >= questions) {
+    return { side: { ...side, template: { ...exampleSheet, ...(template.leftAnchored && { leftAnchored: true }) } } };
+  }
   return { side: { ...side, template: { ...template, sides: {
     ...template.sides, [sideName]: { ...original, places: positions, example },
   } } }, panel };
 }
+
+const rectsMeet = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** Reserve the example prompts across the book, then fill each newly required panel. */
 export function presentRequiredSolutions(presented: readonly PlannedSheet[], source: readonly PlannedSheet[],
