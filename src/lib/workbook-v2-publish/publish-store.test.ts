@@ -168,7 +168,9 @@ describe("the Supabase issued history reader", () => {
       }
     }
     expect(result.history.lastAttempts.map(({ attempt }) => attempt)).toEqual([count, count, count, count]);
-    expect(result.history.exposures).toContainEqual({ shape: "fact.mul", key: '{"a":5,"b":1}', rank: books[count - 1].number });
+    // The publisher fixture prints division checks since its facts sheets met the new-book rules (c72088321: no × 1,
+    // each exercise once per book), so the latest book's rank is read on one of those.
+    expect(result.history.exposures).toContainEqual(expect.objectContaining({ shape: "div.check", rank: books[count - 1].number }));
   });
 
   it("folds the same history when the older book finishes last", async () => {

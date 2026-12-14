@@ -109,7 +109,8 @@ describe("the v2 book job", () => {
     }));
     expect(firstBook.history).toMatchObject({ childId: CHILD, exposures: [] });
     expect(secondBook.history?.exposures).toEqual(expect.arrayContaining([
-      expect.objectContaining({ shape: "fact.mul", key: '{"a":5,"b":1}' }),
+      // The fixture prints division checks since its facts sheets met the new-book rules (c72088321).
+      expect.objectContaining({ shape: "div.check" }),
     ]));
     expect(secondBook.history?.lastAttempts).toHaveLength(4);
     expect(siblingBook.history).toMatchObject({ childId: SECOND_CHILD, exposures: [], lastAttempts: [], seenPhrasings: [] });
