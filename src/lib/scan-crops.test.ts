@@ -226,7 +226,7 @@ describe("making the crops", () => {
 });
 
 describe("results made before the sheet check", () => {
-  it.each([undefined, 0])("rechecks a ready result with version %s before returning its crops", async (sheetCheck) => {
+  it.each([undefined, 0, 1])("rechecks a ready result with version %s before returning its crops", async (sheetCheck) => {
     // Disproved if an old ready result reaches the preview without reading the photo again.
     const m = setup();
     expect((await runScanCrops(m.store, ref, token(1))).status).toBe("ready");
@@ -237,8 +237,26 @@ describe("results made before the sheet check", () => {
     const answers = await Promise.all([runScanCrops(store, ref, token(2)), runScanCrops(store, ref, token(3))]);
     expect(answers.map((a) => a.status).sort()).toEqual(["busy", "ready"]);
     expect(reads).toBe(1);
-    expect(m.calibrations.get(PHOTO)).toMatchObject({ state: "ready", result: { sheetCheck: 1 } });
+    expect(m.calibrations.get(PHOTO)).toMatchObject({ state: "ready", result: { sheetCheck: 2 } });
     expect(m.filesOf(PHOTO).every((name) => name.startsWith(token(2)))).toBe(true);
+  });
+
+  it("returns a sent version-one preview without reopening or replacing its crops", async () => {
+    const m = setup();
+    await runScanCrops(m.store, ref, token(1));
+    const photo = m.photos.get(PHOTO)!;
+    photo.sent = true;
+    m.calibrations.get(PHOTO)!.result!.sheetCheck = 1;
+    const existing = structuredClone(await m.store.calibration(ref));
+    const files = m.filesOf(PHOTO);
+    const readBytes = vi.spyOn(m.store, "photoBytes");
+
+    const view = await readScanPreview(m.store, ref);
+    expect(view).toMatchObject({ status: "ready", crops: expect.any(Array) });
+    expect(await runScanCrops(m.store, ref, token(2))).toEqual(view);
+    expect(readBytes).not.toHaveBeenCalled();
+    expect(await m.store.calibration(ref)).toEqual(existing);
+    expect(m.filesOf(PHOTO)).toEqual(files);
   });
 
   it("removes the old crops when the photo fails the new check", async () => {
@@ -781,9 +799,11 @@ describe("readable QR with hidden marks", () => {
     return r;
   };
 
-  async function scan(sheet: ReturnType<typeof fixture>, cover = false, curl = 0, distant = false) {
-    const printed = await pagePng(fixture(false, false, distant));
-    const photo = photographed(sheet, size, corners, { shade: 0.12 });
+  async function scan(sheet: ReturnType<typeof fixture>, cover = false, curl = 0, distant = false, faintPrint?: Box) {
+    const original = fixture(false, false, distant);
+    if (faintPrint) drawDigit(original, faintPrint, 8);
+    const printed = await pagePng(original);
+    const photo = faintPrint ? sheet : photographed(sheet, size, corners, { shade: 0.12 });
     const folded = curl ? curled(photo, curl, { edge: "right", reach: 0.65 }) : photo;
     // The footer lies flat underneath the curl.
     if (curl) folded.data.set(photo.data.subarray(1450 * size.width), 1450 * size.width);
@@ -795,7 +815,12 @@ describe("readable QR with hidden marks", () => {
     m.printed.set("page.png", printed);
     if (cover) {
       m.photos.get(PHOTO)!.frame.page.others = ["other.png"];
-      m.printed.set("other.png", await pagePng(fixture(true, false, distant)));
+      const alternate = fixture(!faintPrint, false, distant);
+      if (faintPrint) {
+        fillBox(alternate, 835, 118, 65, 60, 255);
+        drawDigit(alternate, { x: 840, y: 123, width: 55, height: 49 }, 8);
+      }
+      m.printed.set("other.png", await pagePng(alternate));
     }
     const preview = await runScanCrops(m.store, ref, token(1));
     return { m, preview, result: (await m.store.calibration(ref))?.result };
@@ -859,6 +884,16 @@ describe("readable QR with hidden marks", () => {
     });
     expect(result?.crops?.map((c) => c.number)).toEqual([1, 2, 4, 5]);
   }, 30_000);
+
+  it("keeps the answer near one unreadable print cell when the rest of the sheet matches", async () => {
+    const sheet = fixture(false, true, true);
+    const { m, preview, result } = await scan(sheet, true, 0, true, { x: 1060, y: 740, width: 23, height: 24 });
+
+    expect(preview).toMatchObject({ status: "ready" });
+    expect(result?.held).toBeUndefined();
+    expect(result?.crops?.map((c) => c.number)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(readDigit(await cropRaster(m, "crop-3", token(1)), shownBox(m, 3), answers[2].box)).toBe(answers[2].digit);
+  });
 
   it("holds only the questions under a same-template sheet (#975)", async () => {
     const sheet = fixture(false, true), other = fixture(true, true);

@@ -3,12 +3,12 @@ import { scanPhotoIsActive } from "@/lib/scan-photo-active";
 import { SCAN_BUCKET, SCAN_HEADERS, scanJson, type scanSession } from "@/lib/scan-photo-server";
 
 type Session = Pick<Awaited<ReturnType<typeof scanSession>>, "db" | "admin" | "parent" | "active">;
-type PhotoRow = { id: string; parent_id: string; child_id: string; state: string; created_at: string; expires_at: string } | null;
+type PhotoRow = { id: string; parent_id: string; child_id: string; sent_at: string | null; state: string; created_at: string; expires_at: string } | null;
 
 const active = (p: PhotoRow) => p && scanPhotoIsActive(p, Date.now());
 
 const readPhoto = (session: Session, id: string) =>
-  session.db.from("scan_photos").select("id,parent_id,child_id,state,created_at,expires_at").eq("id", id).maybeSingle();
+  session.db.from("scan_photos").select("id,parent_id,child_id,state,created_at,expires_at,sent_at").eq("id", id).maybeSingle();
 
 /**
  * Serves one file of a photo: every photo, crop and straightened page goes through here. RLS scopes the read to the owner or

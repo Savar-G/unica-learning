@@ -4,6 +4,8 @@ import { deflateSync } from "node:zlib";
 import type { Ink, PageModel, Rect } from "../contract";
 import { INK_GREYS } from "../line-graph";
 import { FONT_FILES, TEXT_INKS, TYPE_ROLES, type FontFile } from "../type-roles";
+import type { Segment } from "../checks/cff";
+import { BLOCK, cidFontProgram } from "./fake-cff";
 import { BAR, fractionDrawing, linesOf } from "./fake-typesetter";
 
 /** The math font, which draws notation and no text of the model. */
@@ -77,22 +79,47 @@ const CMAP = `1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${Array.f
  */
 const MATH_CMAP = `${CMAP}\n4 beginbfchar\n<221a> <221a>\n<2212> <2212>\n<2082> <2082>\n<ff12> <ff12>\nendbfchar`;
 
-export function pdfFile(pages: readonly FakePage[], { colours = 1, catalog = "", packed = false, widthError = 0 } = {}): Uint8Array {
+/** The codes that each font of the pages shows, by the name of the font. */
+const SHOWN = /\/(f\d+x\d+x[\d.]+) [\d.]+ Tf[^[]*\[<([0-9a-f]+)>\]TJ/g;
+function codesOf(pages: readonly FakePage[]): Map<string, Set<number>> {
+  const codes = new Map<string, Set<number>>();
+  for (const [, name, hexes] of pages.flatMap(({ commands }) => [...commands.join("\n").matchAll(SHOWN)])) {
+    const own = codes.get(name) ?? new Set<number>();
+    for (const code of hexes.match(/.{4}/g) ?? []) own.add(parseInt(code, 16));
+    codes.set(name, own);
+  }
+  return codes;
+}
+
+/**
+ * The PDF of the pages. The math font embeds its outlines as Typst does (a CID-keyed CFF, FontFile3): a synthetic block for
+ * each code that it shows (`BLOCK`), or the outline that `mathOutlines` gives for that code.
+ */
+export function pdfFile(pages: readonly FakePage[], { colours = 1, catalog = "", packed = false, widthError = 0, mathOutlines = new Map() as ReadonlyMap<number, readonly Segment[]> } = {}): Uint8Array {
   const stream = (body: string, filter = "") => `<</Length ${body.length}${filter}>>\nstream\n${body}\nendstream`;
   const drawing = (body: string) => (packed ? stream(deflateSync(body).toString("latin1"), "/Filter/FlateDecode") : stream(body));
   const fonts = new Map(pages.flatMap(({ commands }) => [...commands.join("\n").matchAll(FONT_NAME)]).map(([, name, font, length, size]) => [name, { base: FONTS[Number(font)], width: (1000 * BAR) / (Number(length) * Number(size)) }]));
   const first = 6 + fonts.size * 2;
+  const codes = codesOf(pages);
+  // The font programs of the math font come after the pages, one for each name of the font.
+  const programs = [...fonts].filter(([, { base }]) => base === MATH_FONT).map(([name]) => name);
+  const programRef = (name: string) => `${first + 2 * pages.length + programs.indexOf(name)} 0 R`;
+  const descriptor = (name: string, base: string) => (base === MATH_FONT ? `/FontDescriptor<</Type/FontDescriptor/FontName/ABCDEF+${base}/FontFile3 ${programRef(name)}>>` : "");
   const objects = [
     `<</Type/Catalog/Pages 2 0 R${catalog}>>`,
     `<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_, i) => `${first + 2 * i} 0 R`).join(" ")}]>>`,
     `<</ProcSet[/PDF/Text]/ColorSpace<</c0 4 0 R>>/Font<<${[...fonts.keys()].map((name, i) => `/${name} ${6 + 2 * i} 0 R`).join("")}>>>>`,
     "[/ICCBased 5 0 R]",
     stream("").replace("<<", `<</N ${colours}`),
-    ...[...fonts.values()].flatMap(({ base, width }, i) => [
-      `<</Type/Font/Subtype/Type0/BaseFont/ABCDEF+${base}/Encoding/Identity-H/DescendantFonts[<</Type/Font/DW 0/W[0 65535 ${width + widthError}]>>]/ToUnicode ${7 + 2 * i} 0 R>>`,
+    ...[...fonts].flatMap(([name, { base, width }], i) => [
+      `<</Type/Font/Subtype/Type0/BaseFont/ABCDEF+${base}/Encoding/Identity-H/DescendantFonts[<</Type/Font/DW 0/W[0 65535 ${width + widthError}]${descriptor(name, base)}>>]/ToUnicode ${7 + 2 * i} 0 R>>`,
       stream(base === MATH_FONT ? MATH_CMAP : CMAP),
     ]),
     ...pages.flatMap(({ w, h, commands, more = "" }, i) => [`<</Type/Page/Resources 3 0 R/MediaBox[0 0 ${w} ${h}]/Parent 2 0 R/Contents ${first + 2 * i + 1} 0 R${more}>>`, drawing(commands.join("\n"))]),
+    ...programs.map((name) => {
+      const program = cidFontProgram(new Map([...(codes.get(name) ?? [])].map((code) => [code, mathOutlines.get(code) ?? BLOCK])));
+      return stream(Buffer.from(program).toString("latin1"), "/Subtype/CIDFontType0C");
+    }),
   ];
   let file = "%PDF-1.7\n";
   const offsets = objects.map((body, i) => {

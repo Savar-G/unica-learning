@@ -6,7 +6,7 @@ import type { AuthoredExample } from "../bank/authored-example";
 // level. The order is the place of a sheet in the snapshot: no level is named or compared.
 import { explicitDayPlanProblem, volumeSchedule } from "../assemble/physical-schedule";
 import { dayLengths, endsLevel, isWholeDay } from "../assemble/plan-book";
-import { PRINT_RULES, tokenText, type BookItem, type PageModel, type Rect, type RegionRole, type Side } from "../contract";
+import { PRINT_RULES, tokenText, type BookItem, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import type { SnapshotNote } from "../bank/snapshot";
 import { carryInk, itemRegions, noteInk } from "../layout/build-pages";
 import { bookEquationRails } from "../layout/book-equation";
@@ -16,6 +16,7 @@ import { exampleInk, workedExample, type Worked } from "../layout/example";
 import { withReferenceFactGutter } from "../layout/reference-fact-gutter";
 import { canonicalJson } from "../hash";
 import { carryPlaceOf } from "../layout/carry-place";
+import { qrSquares } from "../layout/qr";
 import { placeProblem, sidePlaces, type ColumnPlace, type ItemPlace, type PageTemplate } from "../layout/templates";
 import { pagesPerDayOf, type BookCheckData, type BookCheckOptions, type CheckedSheet } from "./book-input";
 import { tailOf } from "./blank";
@@ -110,10 +111,68 @@ export function checkLevel(input: LevelInput): BookFinding[] {
   return found;
 }
 
-/** The rectangles of a question that its place decides: where it stands, and where each answer is written. */
-const PLACED: ReadonlySet<RegionRole> = new Set(["slot", "answer", "reach"]);
+/**
+ * The rectangles of a question that its place decides: where it stands, its number, its face with every ink of it (the
+ * digits of a stack, their role and their place), where each answer is written and where it is worked.
+ */
+const PLACED: ReadonlySet<RegionRole> = new Set(["slot", "label", "question", "answer", "reach", "work"]);
 const show = ({ x, y, w, h }: Rect) => `(${x}, ${y}, ${w} by ${h})`;
 const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
+
+type Side4 = keyof Rect;
+const WHOLE: readonly Side4[] = ["x", "y", "w", "h"];
+const sameOn = (a: Rect, b: Rect, sides: readonly Side4[]) => sides.every((k) => near(a[k], b[k]));
+/**
+ * What a balanced page (`rowFit`) keeps of the planned rectangle of a part, or of one of its inks, once its rows are fitted
+ * to the drawing (layout/row-fit.ts): each row moves down as a whole, by the move of its answer areas. The fitting may also
+ * deepen the text of a word problem and the question round it, lowering what stands below the text but not the number of
+ * the question, and it may shorten the lines of work of a worked equation. So it keeps the across of every part, the height
+ * of the number, the top of the work area, and every ink of a face but the flow text, whose top and height it may change.
+ */
+function fittedSides(role: RegionRole, ink?: Ink): readonly Side4[] {
+  if (role === "label") return ["x", "w", "h"];
+  if (role === "work") return ["x", "y", "w"];
+  if (role === "question") return ink === undefined || ink.kind === "flow" ? ["x", "w"] : WHOLE;
+  return WHOLE;
+}
+/** An ink as the plan has it, but for its rectangle. */
+const inkKind = (ink: Ink): string => canonicalJson({ ...ink, rect: null });
+const inkName = (ink: Ink): string => (ink.kind === "text" ? `"${ink.text}" in the role "${ink.role}"` : ink.kind === "math" || ink.kind === "flow" ? `${ink.kind === "math" ? "notation" : "flow text"} in the role "${ink.role}"` : `a ${ink.kind}`);
+
+/**
+ * The QR code is where the frame of the side puts it, and it prints the squares of the payload of its page there. A page
+ * with no QR code or with two is a problem of the page rules, which find it on every page.
+ */
+function qrProblems(page: PageModel, template: PageTemplate): { slot: string; message: string }[] {
+  const qr = page.regions.filter((r) => r.role === "qr");
+  if (qr.length !== 1) return [];
+  const [{ rect, ink }] = qr;
+  const box = template.sides[page.side].frame.qr;
+  const problem = (message: string) => [{ slot: "qr", message: `the QR code ${message}` }];
+  if (!sameRect(rect, box)) return problem(`is at ${show(rect)}, and the template "${template.id}" puts it at ${show(box)}`);
+  const squares = qrSquares(box, page.qr);
+  if (typeof squares === "string") return problem(`cannot print its payload: ${squares}`);
+  const same = ink.length === squares.length && squares.every((want, i) => inkKind(ink[i]) === inkKind(want) && sameRect(ink[i].rect, want.rect));
+  return same ? [] : problem(`does not print the squares of its payload where the template "${template.id}" puts them`);
+}
+
+/** Where a printed part of a question is not its planned part: its rectangle, then each ink of it, in the planned order. */
+function partProblem(got: Region, want: Region, dy: number, fitted: boolean, template: string): string | null {
+  const name = tailOf(want.id);
+  const moved = (r: Rect): Rect => ({ ...r, y: r.y + dy });
+  const sides = fitted ? fittedSides(want.role) : WHOLE;
+  const b = moved(want.rect);
+  if (!sameOn(got.rect, b, sides)) return `has "${name}" at ${show(got.rect)}, and its place on the template "${template}" puts it at ${show(b)}`;
+  if (want.role !== "label" && want.role !== "question" && want.role !== "work") return null;
+  if (got.ink.length !== want.ink.length) return `prints ${got.ink.length} inks in "${name}", and its place on the template "${template}" prints ${want.ink.length}`;
+  for (const [i, wanted] of want.ink.entries()) {
+    const ink = got.ink[i];
+    if (inkKind(ink) !== inkKind(wanted)) return `prints ${inkName(ink)} in "${name}" where its place on the template "${template}" prints ${inkName(wanted)}`;
+    const at = moved(wanted.rect);
+    if (!sameOn(ink.rect, at, fitted ? fittedSides(want.role, wanted) : WHOLE)) return `prints ${inkName(ink)} of "${name}" at ${show(ink.rect)}, and its place on the template "${template}" puts it at ${show(at)}`;
+  }
+  return null;
+}
 
 /**
  * The panel of a worked example is where the planned side puts it: its rectangle, its border and its caption (the method of
@@ -222,10 +281,11 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
       const b = { ...want.rect, y: want.rect.y + dy };
       // A balanced slot encloses the moved regions. The page rules check its contents and its separation from other rows.
       if (page.rowFit && want.role === "slot" && near(a.x, b.x) && near(a.w, b.w)) continue;
-      if (!sameRect(a, b)) return problem(`has "${name}" at ${show(a)}, and its place on the template "${template.id}" puts it at ${show(b)}`);
+      const wrong = partProblem(got, want, dy, page.rowFit !== undefined, template.id);
+      if (wrong) return problem(wrong);
     }
-    return printed.length === wanted.length ? [] : problem(`has ${printed.length} slots, answer areas and reaches, and its place on the template "${template.id}" has ${wanted.length}`);
-  })];
+    return printed.length === wanted.length ? [] : problem(`has ${printed.length} slots, numbers, faces, answer areas, reaches and work areas, and its place on the template "${template.id}" has ${wanted.length}`);
+  }), ...qrProblems(page, template)];
 }
 
 /**

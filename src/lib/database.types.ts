@@ -6947,6 +6947,7 @@ export type Database = {
         Row: {
           charged_micros: number | null
           created_at: string
+          credit_retry_at: string | null
           id: string
           model: string
           period: string
@@ -6957,6 +6958,7 @@ export type Database = {
         Insert: {
           charged_micros?: number | null
           created_at?: string
+          credit_retry_at?: string | null
           id?: string
           model: string
           period: string
@@ -6966,6 +6968,7 @@ export type Database = {
         Update: {
           charged_micros?: number | null
           created_at?: string
+          credit_retry_at?: string | null
           id?: string
           model?: string
           period?: string
@@ -14301,6 +14304,16 @@ export type Database = {
         Returns: boolean
       }
       reopen_scan_calibration: {
+        Args: {
+          p_id: string
+          p_lease_seconds?: number
+          p_parent: string
+          p_sheet_check: number
+          p_token: string
+        }
+        Returns: Json
+      }
+      reopen_scan_calibration_v2: {
         Args: {
           p_id: string
           p_lease_seconds?: number
