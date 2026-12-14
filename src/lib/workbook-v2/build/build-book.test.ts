@@ -67,6 +67,18 @@ async function built(i: Input, renderer: Renderer = fake()): Promise<BuiltBook> 
   return result;
 }
 
+// The selection tests below choose questions by the child's history, with times tables through × 1 and rows that run out
+// of questions across sheets. A new book skips × 1 and prints each exercise once across the book (.design/decisions.md,
+// "Rules for every workbook, every level (2026-12-13)"), so the rows these controls need exist only in historical books,
+// which the same selection still rebuilds. The new-book rules have their own tests in checks/content-rules.test.ts.
+const HISTORICAL = { legacyContent: true } as const;
+const planHistorical = (input: Parameters<typeof planBook>[0]) => planBook(input, undefined, undefined, HISTORICAL);
+async function builtHistorical(i: Input, renderer: Renderer = fake()): Promise<BuiltBook> {
+  const result = await buildBook(i, renderer, PART_OF_BOOK, undefined, HISTORICAL);
+  if (result.status !== "built") throw new Error(result.problems.join("\n"));
+  return result;
+}
+
 /** The book of the plain input, built one time for all the tests that compare with it. */
 let plainBook: Promise<BuiltBook> | undefined;
 const plain = () => (plainBook ??= built(input()));
@@ -79,7 +91,7 @@ it("uses the last eligible numbers across sheets, then the least recent number a
   const back = { ...front, rows: [{ ...front.rows[0], id: "one-number", limits: { ...limits, number: { min: 101, max: 101 } } }] };
   const snapshot = { ...placesSnapshot, sheets: placesSnapshot.sheets.map((sheet) => ({ ...sheet, front, back })) };
   const build = async (history: ReturnType<typeof historyFromBooks>) => {
-    const result = await buildBook({ snapshot, book: { ...placesBook, history } }, fake(), PART_OF_BOOK);
+    const result = await buildBook({ snapshot, book: { ...placesBook, history } }, fake(), PART_OF_BOOK, undefined, HISTORICAL);
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     return result;
   };
@@ -102,7 +114,7 @@ it("uses the last eligible numbers across sheets, then the least recent number a
   expect(fronts(await build(exhausted))).toEqual([{ number: target }, { number: other }]);
   const legacy = { books: exhausted.books, lastAttempts: [], seenPhrasings: [] };
   expect(fronts(await build(legacy))).toEqual([{ number: target }, { number: target }]);
-  expect(planBook({ snapshot, book: { ...placesBook, history: { ...history, childId: "a-sibling" } } }))
+  expect(planHistorical({ snapshot, book: { ...placesBook, history: { ...history, childId: "a-sibling" } } }))
     .toEqual({ ok: false, problems: ["The book: the history belongs to another child."] });
 });
 
@@ -116,7 +128,7 @@ it.each([1, 4])("repeats an exhausted fact row of %i with a legal swap or a diff
     put(back, "template", "facts-2x10");
     put(back, "rows", [{ id: "subtract", shape: "fact.sub", items: 1, limits: { tables: [7], second: { min: 2, max: 2 }, result: { min: 5, max: 5 }, order: "mixed" } }]);
   });
-  const first = await built(source);
+  const first = await builtHistorical(source);
   const history = { childId: source.book.childId, ...historyFromBooks([first]) };
   if (count === 1) {
     const { a, b } = first.items[0].question as { a: number; b: number };
@@ -124,7 +136,7 @@ it.each([1, 4])("repeats an exhausted fact row of %i with a legal swap or a diff
   }
   const repeat = await buildBook({
     ...source, book: { ...source.book, bookId: "repeat-facts", sheets: source.book.sheets.map((s) => ({ ...s, attempt: 2 })), history },
-  }, fake(), PART_OF_BOOK);
+  }, fake(), PART_OF_BOOK, undefined, HISTORICAL);
   if (repeat.status !== "built") throw new Error(repeat.problems.join("\n"));
   const prior = first.items.filter((i) => i.side === "front").map((i) => i.question);
   const now = repeat.items.filter((i) => i.side === "front").map((i) => i.question);
@@ -151,7 +163,7 @@ it("uses the only unused fact on the next sheet before reusing any", async () =>
     book.sheets.push({ sheetId: second.id, attempt: 1, qr: { front: "more-facts-front", back: "more-facts-back" } });
     put(book, "history", { childId: book.childId, books: [], lastAttempts: [], seenPhrasings: [] });
   });
-  const book = await built(source);
+  const book = await builtHistorical(source);
   const [front, next] = source.book.sheets.map(({ sheetId }) => book.items.filter((i) => i.sheetId === sheetId && i.side === "front").map((i) => (i.question as { b: number }).b));
   expect(new Set(front).size).toBe(5);
   expect(new Set(next).size).toBe(5);
@@ -176,7 +188,7 @@ it("uses the ordered run with an unseen fact even if its other fact is more rece
       ],
     });
   });
-  const book = await built(source);
+  const book = await builtHistorical(source);
   expect(book.items.filter((i) => i.side === "front").map((i) => i.question)).toEqual([{ a: 6, b: 1 }, { a: 6, b: 2 }]);
 });
 
@@ -630,9 +642,9 @@ describe("rows in order that choose among the runs of their tables", () => {
       const front = { ...tested, rows: tested.rows.map((row) => row.id.startsWith("fill-") ? { ...unrelated.rows[0], id: row.id, items: row.items } : row) };
       const snapshot = snapshotOf([{ id: "current", front, back: unrelated }]);
       const input = { snapshot, book: bookOf("new-policy", "child-a", "current", 2, seenHistory(shape, seen)) } as unknown as Input;
-      const result = await built(input);
+      const result = await builtHistorical(input);
       expect(["first", "second"].map((id) => itemKeys(result, id))).toEqual(expected.map((items) => items.map(canonicalJson)));
-      const plan = planBook(input);
+      const plan = planHistorical(input);
       if (!plan.ok) throw new Error(plan.problems.join("\n"));
       const worseItems = new Map([["first", [...worse[0]]], ["second", [...worse[1]]]]);
       const items = plan.items.map((item) => ({ ...item, question: worseItems.get(item.rowId)?.shift() ?? item.question }));
@@ -661,14 +673,14 @@ describe("rows in order that choose among the runs of their tables", () => {
     const book = bookOf("ordered-capacity", childId, "current", 2, history);
     const control = bookOf("ordered-control", childId, "control", 1).sheets[0];
     const input = { snapshot, book: { ...book, sheets: [{ ...book.sheets[0], startsDay: true }, control] } } as unknown as Input;
-    const result = await buildBook(input, fake(), wholeBook(4));
+    const result = await buildBook(input, fake(), wholeBook(4), undefined, HISTORICAL);
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     const questions = result.items.filter((item) => item.sheetId === "current" && item.shape === "fact.add");
     const keys = questions.map((item) => canonicalJson(item.question));
     expect(new Set(keys).size).toBe(20);
     expect(keys.filter((key) => exposed.map(canonicalJson).includes(key))).toEqual([]);
 
-    const plan = planBook(input);
+    const plan = planHistorical(input);
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     // Both assignments are legal and distinct. Only the second uses a seen fact.
     const assignment = (last: number) => plan.items.map((item) => {
@@ -751,12 +763,12 @@ describe("rows in order that choose among the runs of their tables", () => {
     const book = bookOf("ordered-certificate", history.childId, "current", 2, history);
     const control = bookOf("certificate-control", history.childId, "control", 1).sheets[0];
     const input = { snapshot, book: { ...book, sheets: [{ ...book.sheets[0], startsDay: true }, control] } };
-    const result = await buildBook(input, fake(), wholeBook(4));
+    const result = await buildBook(input, fake(), wholeBook(4), undefined, HISTORICAL);
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     expect(score((id) => run(result, id))).toEqual(optimum);
 
     if (variant === "reported") {
-      const plan = planBook(input);
+      const plan = planHistorical(input);
       if (!plan.ok) throw new Error(plan.problems.join("\n"));
       const older = front.find(({ id }) => run(result, id)[0].a !== 0)!.id;
       const items = plan.items.map((item) => {
@@ -782,7 +794,7 @@ describe("rows in order that choose among the runs of their tables", () => {
     ]) {
       const snapshot = snapshotOf([{ id: "current", front: side([mul("ordered", tables, 2, "up", { min: 1, max: 2 })]) }]);
       const prior = { ...history, lastAttempts: [{ ...lastAttempts[0], items: lastAttempts[0].items.map((item) => ({ ...item, side: priorSide })) }] };
-      const result = await built({ snapshot, book: bookOf("new-order", "child-a", "current", 2, prior) } as unknown as Input);
+      const result = await builtHistorical({ snapshot, book: bookOf("new-order", "child-a", "current", 2, prior) } as unknown as Input);
       expect(run(result, "ordered")).toEqual([1, 2].map((b) => ({ a: want, b })));
     }
   });
@@ -799,7 +811,7 @@ describe("rows in order that choose among the runs of their tables", () => {
     ]);
     const book = bookOf("issued-gap", "child-a", "earlier", 1, history);
     const current = bookOf("issued-gap-current", "child-a", "current", 1).sheets[0];
-    const result = await buildBook({ snapshot, book: { ...book, sheets: [...book.sheets, current] } }, fake(), PART_OF_BOOK);
+    const result = await buildBook({ snapshot, book: { ...book, sheets: [...book.sheets, current] } }, fake(), PART_OF_BOOK, undefined, HISTORICAL);
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     expect(run(result, "forced")).toEqual([{ a: 3, b: 1 }]);
     // Without the field the costs are 4+1 and 3+3. With book 10 issued, they are 11+1 and 3+3.
@@ -830,7 +842,7 @@ describe("rows in order that choose among the runs of their tables", () => {
     }));
     const book = bookOf("large-rank", "child-a", "older", 1, history);
     const sheets = ["older", "newer", "choose"].map((name) => bookOf(name, "child-a", name, 1).sheets[0]);
-    const result = await buildBook({ snapshot, book: { ...book, sheets } }, fake(), PART_OF_BOOK);
+    const result = await buildBook({ snapshot, book: { ...book, sheets } }, fake(), PART_OF_BOOK, undefined, HISTORICAL);
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     expect(run(result, "choose")).toEqual([{ a: 0, b: 1 }]);
   });
@@ -844,11 +856,11 @@ describe("rows in order that choose among the runs of their tables", () => {
     const history = { ...seenHistory("fact.mul", []), exposures };
     const snapshot = snapshotOf([{ id: "current", front: side([mul("age", tables, 2, "up", { min: 1, max: 2 })]) }]);
     const input = { snapshot, book: bookOf("exact-age", "child-a", "current", 2, history) };
-    const result = await buildBook(input, fake(), PART_OF_BOOK);
+    const result = await buildBook(input, fake(), PART_OF_BOOK, undefined, HISTORICAL);
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     expect(run(result, "age")).toEqual(questions.slice(2, 4));
 
-    const plan = planBook(input);
+    const plan = planHistorical(input);
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     let slot = 0;
     const items = plan.items.map((item) => item.rowId === "age" ? { ...item, question: questions[slot++] } : item);
@@ -1031,7 +1043,7 @@ describe("rows in order that choose among the runs of their tables", () => {
     // share some; the first row must print the 5s and share none.
     const snapshot = snapshotOf([{ id: "column-multiplication-1", front: side([mul("flexible", [3, 5], 6, "up"), mul("threes-a", [3], 6, "up"), mul("threes-b", [3], 6, "up")]) }]);
     for (const child of CHILDREN) {
-      const result = await buildBook({ snapshot, book: bookOf("ordered-book", child, "column-multiplication-1", 1) } as unknown as Input, fake(), PART_OF_BOOK);
+      const result = await buildBook({ snapshot, book: bookOf("ordered-book", child, "column-multiplication-1", 1) } as unknown as Input, fake(), PART_OF_BOOK, undefined, HISTORICAL);
       if (result.status !== "built") throw new Error(`${child}: ${result.problems.join("\n")}`);
       expect(run(result, "flexible").map((q) => q.a)).toEqual(Array(6).fill(5));
     }
@@ -1046,10 +1058,10 @@ describe("rows in order that choose among the runs of their tables", () => {
       { id: "repeat-sheet", front: side([mul("fives-or-sixes", [5, 6], 9, "up")]) },
     ]);
     for (const child of CHILDREN) {
-      const one = await built({ snapshot, book: bookOf("book-1", child, "seen-fives", 1) } as unknown as Input);
-      const two = await built({ snapshot, book: bookOf("book-2", child, "seen-six", 1) } as unknown as Input);
+      const one = await builtHistorical({ snapshot, book: bookOf("book-1", child, "seen-fives", 1) } as unknown as Input);
+      const two = await builtHistorical({ snapshot, book: bookOf("book-2", child, "seen-six", 1) } as unknown as Input);
       const history = historyFromBooks([one, two]);
-      const result = await buildBook({ snapshot, book: bookOf("book-3", child, "repeat-sheet", 2, history) } as unknown as Input, fake(), PART_OF_BOOK);
+      const result = await buildBook({ snapshot, book: bookOf("book-3", child, "repeat-sheet", 2, history) } as unknown as Input, fake(), PART_OF_BOOK, undefined, HISTORICAL);
       if (result.status !== "built") throw new Error(`${child}: ${result.problems.join("\n")}`);
       expect(run(result, "fives-or-sixes").map((q) => q.a)).toEqual(Array(9).fill(6));
     }
@@ -1065,8 +1077,8 @@ describe("rows in order that choose among the runs of their tables", () => {
     }]);
     for (const child of CHILDREN.slice(0, 4)) {
       for (const snapshot of [fivesBack, ninesBack]) {
-        const one = await built({ snapshot, book: bookOf("book-1", child, "repeat-sheet", 1) } as unknown as Input);
-        const two = await built({ snapshot, book: bookOf("book-2", child, "repeat-sheet", 2, historyFromBooks([one])) } as unknown as Input);
+        const one = await builtHistorical({ snapshot, book: bookOf("book-1", child, "repeat-sheet", 1) } as unknown as Input);
+        const two = await builtHistorical({ snapshot, book: bookOf("book-2", child, "repeat-sheet", 2, historyFromBooks([one])) } as unknown as Input);
         for (const book of [one, two]) expect(new Set(book.items.filter((i) => i.side === "back").map((i) => `${i.shape} ${canonicalJson(i.question)}`)).size).toBe(20);
       }
     }
@@ -1100,7 +1112,7 @@ describe("rows in order that choose among the runs of their tables", () => {
       };
       const childId = CHILDREN[0];
       const own = exact ? { ...history, childId, selection: 2 } : history;
-      const book = await built({ snapshot, book: bookOf("repeat", childId, "current", 2, own) } as unknown as Input);
+      const book = await builtHistorical({ snapshot, book: bookOf("repeat", childId, "current", 2, own) } as unknown as Input);
       expect(run(book, "front-two-three")).toEqual([{ a: 3, b: 2 }]);
       expect(run(book, "front-five-six")).toEqual([{ a: 6, b: 5 }]);
       expect(run(book, "fives-or-eights")).toEqual([{ a: 5, b: 6 }, { a: 5, b: 7 }]);
@@ -1110,13 +1122,13 @@ describe("rows in order that choose among the runs of their tables", () => {
     const FRONT = side([mul("front-fives", [5], 3, "mixed", { min: 1, max: 3 }), mul("front-seven", [7], 1, "mixed", { min: 6, max: 6 })]);
     const PAST = side([mul("seen-five", [5], 1, "mixed", { min: 1, max: 1 }), mul("seen-three", [3], 2, "mixed", { min: 1, max: 2 })]);
     const repeatOf = async (snapshot: ReturnType<typeof snapshotOf>, child: string, books: BuiltBook[]) =>
-      built({ snapshot, book: bookOf("replay", child, "current", 2, historyFromBooks(books)) } as unknown as Input);
+      builtHistorical({ snapshot, book: bookOf("replay", child, "current", 2, historyFromBooks(books)) } as unknown as Input);
 
     it("keep the 3s on a back that can be all different, as the 5s would repeat the front three times more", async () => {
       // The back's 7s must repeat 7 × 6, so only each side is all different. The 5s have one seen question and the 3s two.
       const snapshot = snapshotOf([{ id: "past", front: PAST }, { id: "current", front: FRONT, back: side([mul("three-or-five", [3, 5], 9, "up"), mul("back-sevens", [7], 9, "up")]) }]);
       for (const child of CHILDREN.slice(0, 4)) {
-        const book = await repeatOf(snapshot, child, [await built({ snapshot, book: bookOf("earlier", child, "past", 1) } as unknown as Input)]);
+        const book = await repeatOf(snapshot, child, [await builtHistorical({ snapshot, book: bookOf("earlier", child, "past", 1) } as unknown as Input)]);
         expect(run(book, "three-or-five").map((q) => q.a)).toEqual(Array(9).fill(3));
         expect([copies(book, "back"), copies(book)]).toEqual([0, 1]);
       }
@@ -1133,7 +1145,7 @@ describe("rows in order that choose among the runs of their tables", () => {
       // The two rows of 7 × 6 to 7 × 8 repeat three questions; the 5s would also repeat 5 × 4, 5 × 5 and the front's fives.
       const snapshot = snapshotOf([{ id: "past", front: PAST }, { id: "current", front: FRONT, back: repeatingBack([3, 5]) }]);
       for (const child of CHILDREN.slice(0, 4)) {
-        const book = await repeatOf(snapshot, child, [await built({ snapshot, book: bookOf("earlier", child, "past", 1) } as unknown as Input)]);
+        const book = await repeatOf(snapshot, child, [await builtHistorical({ snapshot, book: bookOf("earlier", child, "past", 1) } as unknown as Input)]);
         expect(run(book, "three-or-five").map((q) => q.a)).toEqual(Array(8).fill(3));
         expect([copies(book, "back"), copies(book)]).toEqual([3, 4]);
       }
@@ -1147,9 +1159,9 @@ describe("rows in order that choose among the runs of their tables", () => {
       const children = Array.from({ length: 18 }, (_, i) => `review-${i + 1}`);
       let replayed = 0;
       for (const child of children) {
-        const first = await built({ snapshot, book: bookOf("last-book", child, "current", 1) } as unknown as Input);
+        const first = await builtHistorical({ snapshot, book: bookOf("last-book", child, "current", 1) } as unknown as Input);
         if (run(first, "three-or-five")[0].a !== 2) continue;
-        const book = await repeatOf(snapshot, child, [await built({ snapshot, book: bookOf("older", child, "past", 1) } as unknown as Input), first]);
+        const book = await repeatOf(snapshot, child, [await builtHistorical({ snapshot, book: bookOf("older", child, "past", 1) } as unknown as Input), first]);
         expect(run(book, "three-or-five").map((q) => q.a)).toEqual(Array(8).fill(3));
         expect([copies(book, "back"), copies(book)]).toEqual([3, 4]);
         replayed++;
@@ -1170,9 +1182,9 @@ describe("rows in order that choose among the runs of their tables", () => {
       const children = Array.from({ length: 24 }, (_, i) => `review-${i + 1}`);
       let replayed = 0;
       for (const child of children) {
-        const first = await built({ snapshot, book: bookOf("first", child, "current", 1) } as unknown as Input);
+        const first = await builtHistorical({ snapshot, book: bookOf("first", child, "current", 1) } as unknown as Input);
         if (canonicalJson(run(first, "four-or-five")) !== canonicalJson([{ a: 5, b: 4 }]) || run(first, "three-five-or-six")[0].a !== 6) continue;
-        const later = await built({ snapshot, book: bookOf("later", child, "later", 1) } as unknown as Input);
+        const later = await builtHistorical({ snapshot, book: bookOf("later", child, "later", 1) } as unknown as Input);
         const book = await repeatOf(snapshot, child, [first, later]);
         expect(run(book, "four-or-five")).toEqual([{ a: 4, b: 5 }]);
         expect(run(book, "three-five-or-six")).toEqual([{ a: 5, b: 4 }, { a: 5, b: 5 }]);
@@ -1195,9 +1207,9 @@ describe("rows in order that choose among the runs of their tables", () => {
       ]);
       let replayed = 0;
       for (const child of CHILDREN) {
-        const first = await built({ snapshot, book: bookOf("first", child, "current", 1) } as unknown as Input);
+        const first = await builtHistorical({ snapshot, book: bookOf("first", child, "current", 1) } as unknown as Input);
         if (run(first, "turnable-front")[0].a !== 4 || run(first, "back-run")[0].a !== 6) continue;
-        const later = await built({ snapshot, book: bookOf("later", child, "later", 1) } as unknown as Input);
+        const later = await builtHistorical({ snapshot, book: bookOf("later", child, "later", 1) } as unknown as Input);
         const book = await repeatOf(snapshot, child, [first, later]);
         expect(run(book, "back-run")).toEqual([{ a: 7, b: 4 }]);
         expect(run(book, "turnable-front")).toEqual([{ a: 4, b: 7 }]);
