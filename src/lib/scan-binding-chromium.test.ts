@@ -217,8 +217,10 @@ describe.skipIf(!chromium)("one sheet, this page: a near twin's print anywhere o
 
   it("heavy glare on one spot that tells the pages apart refuses as too faint to read", async () => {
     // The heading is the one line here where the pages differ, and the rest of the page is clear: it cannot be read there.
-    const { photo } = await uploaded(glared(written(p5, () => 3), 0.1, { x0: 80, y0: 95, x1: 500, y1: 140 }));
+    const { photo, bytes } = await uploaded(glared(written(p5, () => 3), 0.1, { x0: 80, y0: 95, x1: 500, y1: 140 }));
     expect(calibrateAmong(photo, p5, others)).toEqual({ status: "refused", reason: "faint" });
+    const { preview } = await job(bytes, p5, "00000000-0000-4000-8000-0000000000c5");
+    expect(preview).toMatchObject({ status: "ready", original: true, crops: [] });
   }, 60_000);
 
   it("the job files page 5 by its code and withholds the crops of page 8 over it", async () => {
