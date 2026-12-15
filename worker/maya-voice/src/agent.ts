@@ -205,7 +205,7 @@ export class MayaVoiceAgent extends voice.Agent {
 
   /** One-shot: the next speech's audio does not wait for its (empty) board plan to be sent (the worker's own opening). */
   ungatedNext = false;
-  /** The Inworld steering tag at the start of each speech request (MAYA_VOICE_STYLE, D-351). Null: none. */
+  /** The Inworld steering tag at the start of each speech request (MAYA_VOICE_STYLE, D-393). Null: none. */
   voiceStyle: string | null = null;
   /** Who owns the speech whose voice stream starts now (the run knows its turns). Absent: the speech is not attributed. */
   utteranceOwner: (() => UtteranceOwner) | null = null;
@@ -449,7 +449,7 @@ export class VoiceCallRun {
       heardVad?: VAD;
       /** The worker's detector's minimum silence (VoiceTuning.detectorMinSilenceMs). Absent: the session's VAD as it is. */
       detectorMinSilenceMs?: number;
-      /** The Inworld steering tag for every speech request (VoiceConfig.style, D-351). Absent: none. */
+      /** The Inworld steering tag for every speech request (VoiceConfig.style, D-393). Absent: none. */
       voiceStyle?: string;
     },
   ) {

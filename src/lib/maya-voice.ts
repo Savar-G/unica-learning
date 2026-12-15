@@ -167,7 +167,7 @@ export const INFERENCE_TTS_MODELS = {
 export type InferenceTtsModel = keyof typeof INFERENCE_TTS_MODELS;
 /**
  * The code default voice, D-338: Savar chose "Voice 12" from a 12-voice blind set on 2026-11-12, Cartesia Sonic 3.6
- * "Katie". Production uses Inworld TTS-2 "Sarah" with a steering tag (D-351), set by the worker's secrets, so a rollback
+ * "Katie". Production uses Inworld TTS-2 "Sarah" with a steering tag (D-393), set by the worker's secrets, so a rollback
  * to Katie is one setting (docs/maya-voice-deploy.md).
  */
 export const INFERENCE_TTS_DEFAULT: InferenceTtsModel = "cartesia/sonic-3.6";
@@ -324,7 +324,7 @@ const VOICE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 export const VOICE_STYLE_MAX_CHARS = 200;
 
 /**
- * The steering tag of MAYA_VOICE_STYLE (D-351): Inworld TTS-2 reads a bracketed instruction at the start of a request as
+ * The steering tag of MAYA_VOICE_STYLE (D-393): Inworld TTS-2 reads a bracketed instruction at the start of a request as
  * how to speak, and does not say it. Brackets in the setting are optional. Empty: no tag. A bracket inside the text, a
  * line break or more than VOICE_STYLE_MAX_CHARS characters is a problem: Inworld would read part of it out.
  */
@@ -350,7 +350,7 @@ const has = <T extends string>(list: readonly T[], v: string): v is T => (list a
  * `MAYA_TTS`: `fake` (default); `inference` (the LiveKit key, voice `MAYA_VOICE`, model `MAYA_TTS_MODEL` from
  * INFERENCE_TTS_MODELS, default cartesia/sonic-3.6 with Katie's voice, D-338); or `inworld` (the direct plugin, `INWORLD_API_KEY`, voice
  * `MAYA_VOICE`, model `MAYA_TTS_MODEL`, default inworld-tts-2). Only Inworld TTS-2 uses `MAYA_VOICE_STYLE`
- * at the start of each speech request (D-351).
+ * at the start of each speech request (D-393).
  *
  * The tuning settings (`voiceTuning`: the silence limits, the turn delay and the interruption options) are read here too.
  *
