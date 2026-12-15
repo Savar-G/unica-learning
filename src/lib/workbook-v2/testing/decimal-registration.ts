@@ -24,6 +24,7 @@ type DecimalCase = {
   id: string;
   operands: readonly string[];
   prefix?: string;
+  stacked?: true;
   example: { text: string; result: string; calculation?: string };
   invalid: string;
 } & ({
@@ -37,11 +38,17 @@ type DecimalCase = {
 export function decimalRegistration(config: DecimalCase): ShapeRegistration {
   const { id, kind, operands, prefix = "", example, invalid } = config;
   const all = [...operands].sort();
-  const rowsOf = (expression: string) => line(prefix + expression);
+  const rowsOf = (expression: string): Rows => {
+    if (!config.stacked) return line(prefix + expression);
+    const [first, operator, second] = expression.split(" ");
+    return [first, operator + second];
+  };
   const small = all.slice(0, 2);
   const byLength = [...all].sort((a, b) => a.length - b.length);
   function read(rows: Rows): Printed | null {
-    const printed = expressionIn(rows);
+    const printed = config.stacked
+      ? rows.length === 2 && rows[0] && rows[1] ? `${rows[0]} ${rows[1][0]} ${rows[1].slice(1)}` : null
+      : expressionIn(rows);
     if (!printed?.startsWith(prefix)) return null;
     const text = printed.slice(prefix.length);
     if (text.length > 100) return null;
@@ -54,10 +61,18 @@ export function decimalRegistration(config: DecimalCase): ShapeRegistration {
     if (!pair || pair[0] < BigInt(0)) return null;
     const value = kind === "decimal" ? decimalText(pair) : simplest(pair);
     if (value === null) return null;
+    let characters = Math.max(printed.length, value.length);
+    if (config.stacked) {
+      const [top, operator, bottom] = printed.split(" ");
+      const scale = (number: string) => number.split(".")[1]?.length ?? 0;
+      const places = Math.max(scale(top), scale(bottom));
+      const width = (number: string) => operator === "×" ? number.length : number.split(".")[0].length + places + 1;
+      characters = Math.max(width(top), 1 + width(bottom), value.length);
+    }
     return {
       answer: { parts: [{ name: "answer", kind, value }] },
       features: { expressions: text },
-      widths: { characters: Math.max(printed.length, value.length) },
+      widths: { characters },
       steps: [said(`${work} = ${value}`), said(value)],
     };
   }

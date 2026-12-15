@@ -9,14 +9,19 @@ import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { hasContinuedFacts, readTabToken, resolveResumeState, saveLocalChildName, saveTabToken, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
 import { serverBoxes } from "@/lib/assessment-v2-attempt/test-screen";
+import { gradeIsLive } from "@/lib/assessment-v2-attempt/live-levels";
+import type { PlacementLevelRange } from "@/lib/assessment-v2";
 import {
-  attemptPath, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type InProgressView, type ReportAccount, type ResumeOpening, type V2Reply,
+  attemptPath, finishedTestOf, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type FinishedTest, type InProgressView, type ReportAccount,
+  type ResumeOpening, type V2Reply,
 } from "@/lib/assessment-v2-attempt/test-client";
 import type { AttemptV2View } from "@/lib/assessment-v2-attempt/types";
+import { channelOf, placementFunnel } from "@/lib/assessment-v2-attempt/funnel";
 import { NameScreen, NoticeScreen, OpenFailedScreen, PlacementFrame, RulesScreen, StartScreen } from "@/components/placement-v2-desk";
 import { PlacementFacts, type ClosedStage } from "@/components/placement-v2-facts";
 import { FINISH_LATER, FinishLater } from "@/components/placement-v2-later";
 import { QuestionScreen, type AnswerTiming } from "@/components/placement-v2-question";
+import { AssessmentWaitlist } from "@/components/assessment-waitlist";
 
 const ParentFinish = dynamic(() => import("@/components/placement-v2-parent").then((m) => m.ParentFinish));
 
@@ -32,6 +37,7 @@ export const TAB_NOT_KEPT = `This browser cannot keep the test open after a relo
  */
 type Stage =
   | { name: "start" }
+  | { name: "waitlist"; grade: number }
   | { name: "rules" }
   | { name: "opening" }
   | { name: "facts"; mode: "start" | "resume" }
@@ -42,7 +48,9 @@ type Stage =
 interface Pending { questionId: string; values: string[]; timing: AnswerTiming }
 
 /** `account`: a signed-in parent with a confirmed address, where the report goes (UNI-345); null or absent asks for one. */
-export type PlacementTestProps = { phone: boolean; account?: ReportAccount | null } & ({ mode: "new" } | { mode: "resume"; opening: ResumeOpening });
+export type PlacementTestProps = { phone: boolean; account?: ReportAccount | null } & (
+  { mode: "new"; liveLevels?: PlacementLevelRange | null; waitlistGrade?: number } | { mode: "resume"; opening: ResumeOpening }
+);
 
 function browserStorage(kind: "localStorage" | "sessionStorage"): NameStorage | null {
   try {
@@ -92,18 +100,37 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (opening?.kind === "end") return { attemptId: opening.attemptId, token: opening.token };
     return null;
   });
-  const [stage, setStage] = useState<Stage>(() => (opening ? firstStage(opening) : { name: "start" }));
+  const [stage, setStage] = useState<Stage>(() => {
+    if (opening) return firstStage(opening);
+    return props.mode === "new" && props.waitlistGrade !== undefined
+      ? { name: "waitlist", grade: props.waitlistGrade }
+      : { name: "start" };
+  });
   const [grade, setGrade] = useState<number | null>(opening?.kind === "test" ? opening.view.grade : null);
   const [typedName, setTypedName] = useState("");
   const [nameDone, setNameDone] = useState(false);
   const storedName = useStoredName(opening?.attemptId ?? null);
+  // UNI-411: a signed-in parent's own attempt names its saved child; the report uses that name, so the page never asks.
+  const savedName = opening && opening.kind !== "tab" ? opening.childName?.trim() || null : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [tabKept, setTabKept] = useState(true);
-  const name = nameDone || !opening ? typedName.trim() : storedName;
+  const name = nameDone || !opening ? typedName.trim() : savedName ?? storedName;
+  const waitlistGrade = props.mode === "new" && grade !== null && props.liveLevels && !gradeIsLive(grade, props.liveLevels) ? grade : null;
 
-  const show = useCallback((view: AttemptV2View) => setStage(stageOf(view)), []);
+  /**
+   * The test is finished (UNI-332): its last answer's reply, a read that settled a lost reply, or a reload that opens the
+   * End screen (the tab's read, or the server's End opening) all send the funnel's finished events through this one
+   * handler, once per test in this tab, so a reload after the server stored the last answer still counts the test.
+   */
+  const phone = props.phone;
+  const finishedHere = useCallback((attemptId: string, done: FinishedTest) => placementFunnel.finished(attemptId, channelOf(phone), done), [phone]);
+
+  const show = useCallback((view: AttemptV2View) => {
+    if (view.status === "completed") finishedHere(view.attemptId, finishedTestOf(view));
+    setStage(stageOf(view));
+  }, [finishedHere]);
 
   /** Opens a reloaded attempt with the token this tab keeps; with none, the link opens no test. One read, no retry by itself. */
   const openFromTab = async (attemptId: string) => {
@@ -117,6 +144,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (read.ok) {
       setAttempt(ref);
       setGrade(read.body.grade);
+      if (read.body.status === "completed") finishedHere(ref.attemptId, finishedTestOf(read.body));
       return setStage(resumedStage(read.body));
     }
     if (read.error === "expired") return setStage({ name: "expired" });
@@ -133,6 +161,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (opening.kind !== "tab" && opening.token && !saveTabToken(opening.attemptId, opening.token, browserStorage("sessionStorage"))) setTabKept(false);
     if (new URLSearchParams(window.location.search).has("token")) window.history.replaceState(window.history.state, "", attemptPath(opening.attemptId));
     if (opening.kind === "tab") void openFromTab(opening.attemptId);
+    else if (opening.kind === "end") finishedHere(opening.attemptId, opening.finished);
     else if (opening.kind === "test" && opening.view.answeredCount === 0) setStage(resumedStage(opening.view));
   };
 
@@ -143,13 +172,18 @@ export function PlacementTestV2(props: PlacementTestProps) {
     setError(null);
     const started = await startAttempt(grade);
     setBusy(false);
-    if (!started.ok) return setError(START_FAILED);
+    if (!started.ok) {
+      if (started.error === "grade_not_open") return setStage({ name: "waitlist", grade });
+      if (started.status === 409 && started.error === "signup_paused") return setError("New math tests are paused for now.");
+      return setError(START_FAILED);
+    }
     const { token, ...view } = started.body;
     const ref = { attemptId: view.attemptId, token };
     saveLocalChildName(ref.attemptId, typedName, browserStorage("localStorage"));
     setTabKept(saveTabToken(ref.attemptId, token, browserStorage("sessionStorage")));
     window.history.replaceState(window.history.state, "", attemptPath(ref.attemptId));
     setAttempt(ref);
+    placementFunnel.started(ref.attemptId, channelOf(props.phone));
     setStage({ name: "facts", mode: "start" });
   };
 
@@ -165,7 +199,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     setPending(sent);
     setBusy(true);
     setError(null);
-    const saved = await submitAnswer(attempt, { questionId, boxes: serverBoxes(sent.values), ...sent.timing });
+    const saved = await submitAnswer(attempt, { questionId, boxes: serverBoxes(sent.values, stage.view.question.form), ...sent.timing });
     const reply = settled(saved) ? saved : await readAttemptView(attempt);
     setBusy(false);
     if (reply.ok) {
@@ -188,7 +222,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (stage.name === "opening") {
       return error && opening ? <OpenFailedScreen message={error} busy={busy} onRetry={() => void openFromTab(opening.attemptId)} /> : null;
     }
-    if (opening && !nameDone && stage.name !== "end") {
+    if (opening && !savedName && !nameDone && stage.name !== "end") {
       if (storedName === undefined) return null;
       if (storedName === null) {
         const done = () => {
@@ -198,11 +232,14 @@ export function PlacementTestV2(props: PlacementTestProps) {
         return <NameScreen name={typedName} onName={setTypedName} onContinue={done} />;
       }
     }
-    if (stage.name === "start") return <StartScreen name={typedName} onName={setTypedName} grade={grade} onGrade={setGrade} onContinue={() => setStage({ name: "rules" })} />;
+    if (stage.name === "waitlist") return <AssessmentWaitlist grade={stage.grade} onBack={() => setStage({ name: "start" })} />;
+    if (stage.name === "start") return <StartScreen name={typedName} onName={setTypedName} grade={grade} onGrade={setGrade}
+      waitlist={waitlistGrade !== null}
+      onContinue={() => setStage(waitlistGrade === null ? { name: "rules" } : { name: "waitlist", grade: waitlistGrade })} />;
     if (stage.name === "rules") {
       return <RulesScreen name={typedName.trim()} grade={grade ?? 0} phone={props.phone} busy={busy} error={error} onBack={() => { setError(null); setStage({ name: "start" }); }} onStart={() => void begin()} />;
     }
-    if (stage.name === "end") return <ParentFinish attempt={attempt} name={name} account={props.account ?? null} />;
+    if (stage.name === "end") return <ParentFinish attempt={attempt} name={name} account={props.account ?? null} phone={props.phone} />;
     if (stage.name === "facts") {
       return attempt && <PlacementFacts attempt={attempt} mode={stage.mode} onPlacement={show} onClosed={setStage} />;
     }

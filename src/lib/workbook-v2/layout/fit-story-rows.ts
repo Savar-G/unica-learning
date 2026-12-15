@@ -1,0 +1,41 @@
+import { PRINT_RULES, type PageModel, type Rect, type Region } from "../contract";
+import { EPSILON } from "../checks/rects";
+import type { PlacedFlow } from "../checks/texts";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
+
+function extendRow(region: Region, extra: number): Region {
+  const deeper = (rect: Rect) => ({ ...rect, h: rect.h + extra });
+  const lower = (rect: Rect) => ({ ...rect, y: rect.y + extra });
+  if (region.role === "slot") return { ...region, rect: deeper(region.rect) };
+  if (region.role === "question") {
+    const ink = region.ink.map(mark => ({ ...mark, rect: mark.kind === "flow" ? deeper(mark.rect) : lower(mark.rect) }));
+    return { ...region, rect: deeper(region.rect), ink };
+  }
+  if (region.role === "work" || region.role === "answer" || region.role === "reach") {
+    return { ...region, rect: lower(region.rect), ink: region.ink.map(mark => ({ ...mark, rect: lower(mark.rect) })) };
+  }
+  return region;
+}
+
+/** Keep the reference layout for short stories and retain the bank's five-line allowance for longer ones. */
+export function fitStoryRows(pages: readonly PageModel[], flows: readonly PlacedFlow[]): readonly PageModel[] {
+  const extensions = new Map<PageModel, Map<string, number>>();
+  for (const { page, region, ink, pieces } of flows) {
+    if (!region.item || !page.leftAnchored ||
+        (page.template !== BOOK_STORY_TEMPLATE && page.template !== BOOK_FRACTION_STORY_TEMPLATE)) continue;
+    const used = Math.max(...pieces.map(({ drawn }) => drawn.start.y + drawn.natural.below)) - ink.rect.y;
+    if (used <= ink.rect.h + EPSILON || used > PRINT_RULES.story.flow.h + EPSILON) continue;
+    const rows = extensions.get(page) ?? new Map<string, number>();
+    rows.set(region.item, used - ink.rect.h);
+    extensions.set(page, rows);
+  }
+  if (!extensions.size) return pages;
+  return pages.map(page => {
+    const rows = extensions.get(page);
+    if (!rows) return page;
+    return { ...page, regions: page.regions.map(region => {
+      const extra = region.item && rows.get(region.item);
+      return extra ? extendRow(region, extra) : region;
+    }) };
+  });
+}

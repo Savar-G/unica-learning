@@ -17,7 +17,7 @@ const VOICE_COMPANY = "Cartesia";
 export const metadata = pageMetadata(PAGE);
 
 export default function Privacy() {
-  return <SupportPage label="Updated 6 December 2026" title="Privacy policy">
+  return <SupportPage label="Updated 8 December 2026" title="Privacy policy">
     <JsonLd data={pageJsonLd(PAGE)} />
     <p className="lead">{BUSINESS_NAME} is responsible for the information you share through this website. This policy explains what we collect, why we use it, and the choices you have.</p>
     <h2>What you share with us</h2>
@@ -26,6 +26,7 @@ export default function Privacy() {
     <p>When a child starts our placement test before a parent creates an account, we store their grade, their test answers, how long each answer took, whether the page was left during a question, the test result and timing checks, the time the test started, a random test number, and a scrambled copy of the code that lets the test be resumed, with no name, email address, or account details. During the placement test, their first name stays on their device. If a parent asks us to email a link to finish the test later, we send that one email and do not save the email address.</p>
     {/* D-350 (UNI-345): the code-first report save and email after the test. Keep in step with docs/assessment-v2-claim.md. */}
     <p>After the test, sign in or enter the code we email you, then answer four questions to read the report on the same device. Your child&apos;s first name stays on the device until the report is saved to your account. We ask for your name if you need a family account. When you save, we keep the test, your child&apos;s first name, country and province or state, and your three answers about your child and math with your family account. We send a short report to your confirmed account email after you save. If the email does not arrive, you can still read the report in your account. Our record of the report email keeps no email address and no copy of the email.</p>
+    <p>If you join the assessment waitlist, we keep your email address, the grade you chose, when you joined, and the promo code if you entered one. We use this to contact you when the assessment for that grade opens. You can email us to remove your entry.</p>
     <p>When you send us a message through our contact form, we get your name, email address and message by email. We use them only to reply to you, and we do not add them to your account or to any list.</p>
     <p>For your workbook program, we keep welcome and delivery email records, the delivery method, and any carrier and tracking details. We use these to tell you what happens next and help you track your workbook. We keep a copy of each email and its send status. These records are removed with your family account.</p>
     {interestPickerOpen() && <p>When you add a child, you can choose up to 3 interests, such as animals or space. This is optional. We use them only to choose the themes of word problems in your child&apos;s books. You can change or clear them from your account.</p>}

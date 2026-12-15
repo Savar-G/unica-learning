@@ -34,7 +34,7 @@ Checked date for every row: 2026-11-14.
 | Each book is matched to the child's level and gaps, not only their grade. A child can start behind, at or ahead of their grade. | `src/lib/faq.ts:19`, `src/lib/faq.ts:20` | 2026-11-14 |
 | The curriculum page includes a guide to math skills in the existing 30-level sequence, from Kindergarten to Grade 9. | `src/lib/curriculum.ts:1` | 2026-11-14 |
 | Province-specific alignment is expanding, so the books may not yet cover every topic in a local curriculum. | `src/app/(site)/pricing/page.tsx:52`, `src/lib/faq.ts:20` | 2026-11-14 |
-| A workbook made by the new generator uses its level number as the name, for example Level 5. Previously printed books keep their original U-level names in history. | [UNI-222 label decision](https://github.com/Savar-G/unica-learning/pull/1275), `src/lib/workbook-v2-placement.ts` | 2026-11-29 |
+| A workbook made by the new generator uses its level number as the name, for example Level 5. Previously printed books keep their original U-level names in history. | [UNI-222 label decision](https://github.com/Savar-G/unica-learning/pull/1275), `src/lib/workbook-v2-from-v1-assessment.ts` | 2026-11-29 |
 
 ## The free assessment and the report
 
@@ -57,7 +57,7 @@ The child takes the assessment alone, in one sitting (Savar, 2026-11-14). If the
 |---|---|---|
 | Each child gets paper workbooks made for them. Each new book is built from how the child did in the last one. | `src/lib/faq.ts:7`, `src/lib/ai-summary.ts:41` | 2026-11-14 |
 | The first book starts at the level and gaps the assessment finds. | `src/lib/faq.ts:19`, `src/app/(site)/pricing/page.tsx:32` | 2026-11-14 |
-| Level 2 builds the adding and subtracting that Level 3 depends on. | `src/lib/workbook-v2-placement.ts` (Level 2/3 cutoff) | 2026-11-29 |
+| Level 2 builds the adding and subtracting that Level 3 depends on. | `src/lib/workbook-v2-from-v1-assessment.ts` (Level 2/3 cutoff) | 2026-11-29 |
 | Two paper workbooks arrive each month. | `src/app/(site)/pricing/page.tsx:33` | 2026-11-14 |
 | The books are mailed home. Delivery is included, across Canada. | `src/lib/faq.ts:16`, `src/lib/faq.ts:27` | 2026-11-14 |
 | The next book arrives before the current one runs out. | `src/lib/faq.ts:16` | 2026-11-14 |
