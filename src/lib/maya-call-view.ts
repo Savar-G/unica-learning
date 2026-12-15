@@ -173,7 +173,7 @@ export function callView(record: CallRecord, trace: MayaTrace, alerts: AlertStat
   const window = { endMs: inkWindowEnd(trace) };
   const history = record.mode !== "text" ? recorded : ink.length > 0 ? withInkLog(recorded, ink, window) : withChildInk(recorded, record.childInk ?? null, window);
   const exchange = record.status === "live" && record.live ? childExchangeTarget(record.live.text.session) : undefined;
-  const exchangeResult = trace.checkedExchange?.turns.find((t) => t.childAction)?.actions[0]?.batchId;
+  const exchangeResult = trace.checkedExchange?.turns.findLast((t) => t.childAction)?.actions[0]?.batchId;
   return {
     id: record.id,
     kind: record.kind,

@@ -13,6 +13,7 @@ import type { OperationPackage } from "@/lib/question-package";
 import { sentencesOf } from "./say-check";
 import { tutorBoardNumbers, tutorKind, safeCommand } from "./tutor";
 import type { TutorCommand } from "./tutor-kind";
+import { equationAction, FORMS, N, OP_WORDS, PL, PLACES, placeOf, toNumber, trade, write, type Action } from "./board-clause-forms";
 
 /** Why a clause code read as a board action drew nothing (the trace's `boardReads`). */
 /**
@@ -110,7 +111,7 @@ export function deriveDrawings(pkg: OperationPackage, sentences: readonly string
       // Review of #1094 (f4c382735): every other clause that carries a place or a value is about the same step of the
       // active problem as this action (a reason may be about an earlier step); else the action draws nothing.
       if (!together(c.k, c.action)) { reads.push({ sentence: at, clause: c.text, drew: false, reason: "other_step" }); continue; }
-      const tried = drawClause(c.action);
+      const tried = drawClause(c.action, c.k);
       if ("reason" in tried) { reads.push({ sentence: at, clause: c.text, drew: false, reason: tried.reason }); continue; }
       reads.push({ sentence: at, clause: c.text, drew: true });
       commands.push(...tried.commands);
@@ -165,8 +166,31 @@ export function deriveDrawings(pkg: OperationPackage, sentences: readonly string
     }
 
     /** One clause's action as one of the kind's own actions, or why it draws nothing. */
-    function drawClause(a: Action): { commands: TutorCommand[]; keys: string[]; needs: string[] } | { reason: ReadReason } {
-      const match = [...actions].find(([, cs]) => cs.length === 1 && commandAction(cs[0])?.key === a.key);
+    function drawClause(a: Action, k: number): { commands: TutorCommand[]; keys: string[]; needs: string[] } | { reason: ReadReason } {
+      // #1096 review: the steps the sentence's other action clauses name. A long-division row draws only for that step.
+      const sentenceSteps = parsed.clauses.reduce<number[] | null>((acc, c, j) => {
+        if (j === k || (c.read?.type !== "action" && c.read?.type !== "equation")) return acc;
+        const st = stepsOf(c.read.action, facts);
+        return !st?.length ? acc : acc ? acc.filter((x) => st.includes(x)) : st;
+      }, null);
+      const matchesAction = (key: string, cs: TutorCommand[]): boolean => {
+        if (cs.length !== 1) return false;
+        const ca = commandAction(cs[0]);
+        if (!ca) return false;
+        if (ca.key === a.key) return a.at === undefined || (a.at === "above") === (ca.at === "above");
+        // #1096: atomic long-division row actions bind to their step's exact value, place and combined quantity.
+        const [aType] = a.key.split("|");
+        const [cType, cVal, cStep] = ca.key.split("|");
+        if (aType !== cType || (aType !== "div_product" && aType !== "div_diff" && aType !== "div_combine")) return false;
+        const step = facts.divStepInfo.find((st) => st.step === Number(cStep));
+        if (!step || Number(cVal) !== a.values[0]) return false;
+        if (a.places[0] && a.places[0] !== step.place) return false;
+        if (aType === "div_combine" && a.values[1] !== undefined && a.values[1] !== step.current) return false;
+        if (sentenceSteps && !sentenceSteps.includes(divStepIndex(facts, step))) return false;
+        return key.startsWith("div:");
+      };
+      const candidates = [...actions].filter(([key, cs]) => matchesAction(key, cs));
+      const match = candidates.find(([key]) => !all().includes(key)) ?? candidates[0];
       if (match) {
         const [key, cs] = match;
         const note = cs[0].op === "write" && typeof cs[0].text === "string" ? noteKey(cs[0].text) : null;
@@ -225,7 +249,22 @@ function stepsOf(a: Action, f: ProblemFacts): number[] | null {
     return own.length ? own : f.steps.has(a.key) ? [f.stepInfo.length - 1] : [];
   }
   if (type === "place") return at(a.places[0]);
+  if (type === "div_product") {
+    return f.divStepInfo.flatMap((st) => (st.product === a.values[0] && (!a.places[0] || st.place === a.places[0]) ? [divStepIndex(f, st)] : []));
+  }
+  if (type === "div_diff") {
+    return f.divStepInfo.flatMap((st) => (st.remainder === a.values[0] && (!a.places[0] || st.place === a.places[0]) ? [divStepIndex(f, st)] : []));
+  }
+  if (type === "div_combine") {
+    return f.divStepInfo.flatMap((st) => (st.step > 1 && st.digit === a.values[0] && st.current === a.values[1] && (!a.places[0] || st.place === a.places[0]) ? [divStepIndex(f, st)] : []));
+  }
   return null;
+}
+
+/** A long-division step as an index of `stepInfo` (by its place), so it compares with the steps of a written digit. */
+function divStepIndex(f: ProblemFacts, st: { step: number; place: string }): number {
+  const i = f.stepInfo.findIndex((x) => x.place === st.place);
+  return i >= 0 ? i : st.step - 1;
 }
 
 /** The places a kind's drawing may name, and none. */
@@ -279,102 +318,6 @@ function stepEquations(pkg: OperationPackage): Set<string> {
 // equation has the same operation and operands in the same roles ("8 plus 4 is 12" is not 12 − 8 = 4), and earlier
 // work the kind draws first (a trade before a digit) must be stated too.
 
-/** One action as code reads it: `key` holds every field; `values` and `places` say what it names. */
-interface Action {
-  key: string;
-  values: number[];
-  places: string[];
-  /** An equation's parts, in order. */
-  eq?: { operands: number[]; ops: string[]; result: number };
-}
-
-const PLACES = ["ones", "tens", "hundreds", "thousands", "ten thousands", "hundred thousands"] as const;
-
-/** A board column or a spoken place word ("ten", "ones", "ten_thousands") as a place, or null. */
-function placeOf(word: unknown): string | null {
-  if (typeof word !== "string") return null;
-  const w = word.replace(/_/g, " ").toLowerCase().trim().replace(/\s+/g, " ");
-  const plural = w.endsWith("s") ? w : `${w}s`;
-  return (PLACES as readonly string[]).includes(plural) ? plural : null;
-}
-
-const SMALL = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
-const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
-
-/** A number as a clause says it ("45,672", "twelve", "forty-two", "three hundred five"), or null. */
-function toNumber(text: string): number | null {
-  const t = text.trim();
-  if (/^\d{1,3}(?:,\d{3})+$|^\d+$/.test(t)) return Number(t.replace(/,/g, ""));
-  let total = 0;
-  let part = 0;
-  let last: "unit" | "ten" | "scale" | null = null;
-  for (const w of t.split(/[- ]+/)) {
-    const small = SMALL.indexOf(w);
-    const ten = TENS.indexOf(w);
-    if (small >= 0) { if (last === "unit") return null; part += small; last = "unit"; }
-    else if (ten >= 0) { if (last === "unit" || last === "ten") return null; part += (ten + 2) * 10; last = "ten"; }
-    else if (w === "hundred") { if (part === 0 || part >= 100) return null; part *= 100; last = "scale"; }
-    else if (w === "thousand") { if (part === 0) return null; total += part * 1000; part = 0; last = "scale"; }
-    else return null;
-  }
-  return last === null ? null : total + part;
-}
-
-const NUM_WORDS = [...SMALL, ...TENS, "hundred", "thousand"].join("|");
-const N = String.raw`(\d[\d,]*|(?:${NUM_WORDS})(?:[- ](?:${NUM_WORDS}))*)`;
-const OP_WORDS = String.raw`plus|minus|times|multiplied by|divided by|take away|[+\-−–×*÷/]|x`;
-const PL = String.raw`(hundred thousands?|ten thousands?|thousands?|hundreds?|tens?|ones?)`;
-const AT = String.raw`(?: place| column)?`;
-// "I'll write 4 in the ones." (the board writes for the child) reads as the same action; "we will" stays unread.
-const WHO = String.raw`(?:(?:we|you|let's|let us|i'll|i will) )?(?:can )?`;
-
-const OP_OF: Record<string, string> = { plus: "+", "+": "+", minus: "−", "take away": "−", "-": "−", "−": "−", "–": "−", times: "×", "multiplied by": "×", "×": "×", x: "×", "*": "×", "divided by": "÷", "÷": "÷", "/": "÷" };
-
-/** An equation's action from its expression ("12 minus 8", "12 − 8") and result, or null when code cannot read it whole. */
-function equationAction(expression: string, result: string): Action | null {
-  const parts = expression.trim().split(new RegExp(String.raw` (${OP_WORDS}) `));
-  if (parts.length < 3 || parts.length % 2 === 0) return null;
-  const operands = parts.filter((_, i) => i % 2 === 0).map(toNumber);
-  const ops = parts.filter((_, i) => i % 2 === 1).map((o) => OP_OF[o]);
-  const r = toNumber(result);
-  if (r === null || operands.some((x) => x === null) || ops.some((o) => !o)) return null;
-  const key = `equation|${operands.map((x, i) => (i === 0 ? String(x) : `${ops[i - 1]}${x}`)).join("")}=${r}`;
-  return { key, values: [...(operands as number[]), r], places: [], eq: { operands: operands as number[], ops, result: r } };
-}
-
-const write = (value: number | null, place: string | null | undefined): Action | null =>
-  value === null || (place !== undefined && place !== null && !placeOf(place)) ? null : { key: `write|${value}|${place ? placeOf(place) : "-"}`, values: [value], places: place ? [placeOf(place)!] : [] };
-
-const trade = (fromPlace: string, give: number | null, toPlace: string, get: number | null): Action | null => {
-  const from = placeOf(fromPlace);
-  const to = placeOf(toPlace);
-  return from && to && give !== null && get !== null ? { key: `trade|${give} ${from}|${get} ${to}`, values: [give, get], places: [from, to] } : null;
-};
-
-/** The plain positive forms, each read whole into one action (anchored). Anything else is not read as positive. */
-const FORMS: { re: RegExp; read: (m: RegExpMatchArray) => Action | null }[] = [
-  // An equation: "12 minus 8 is 4", "6 times 870 is 5220".
-  { re: new RegExp(String.raw`^((?:${N.slice(1, -1)})(?: (?:${OP_WORDS}) (?:${N.slice(1, -1)}))+) (?:is|equals|makes|gives|=) ${N}$`), read: (m) => equationAction(m[1], m[2]) },
-  // Writing a value: "write 4 in the ones", "4 goes in the ones place", "the ones digit is 4", "write 240".
-  { re: new RegExp(String.raw`^${WHO}(?:write|put) (?:a |the )?${N}(?: (?:in|into|under|below) the ${PL}${AT})?$`), read: (m) => write(toNumber(m[1]), m[2] ?? null) },
-  { re: new RegExp(String.raw`^(?:the )?${N} goes (?:in|into) the ${PL}${AT}$`), read: (m) => write(toNumber(m[1]), m[2]) },
-  { re: new RegExp(String.raw`^the ${PL} digit is ${N}$`), read: (m) => write(toNumber(m[2]), m[1]) },
-  // A trade with both of its quantities: "we trade 1 ten for 10 ones", "we trade 10 ones for 1 ten".
-  { re: new RegExp(String.raw`^${WHO}(?:trade|regroup|exchange|borrow|carry) (?:a |the )?${N} ${PL} (?:for|into) ${N} ${PL}$`), read: (m) => trade(m[2], toNumber(m[1]), m[4], toNumber(m[3])) },
-  // A place: "look at the ten thousands".
-  { re: new RegExp(String.raw`^${WHO}(?:look at|see) the ${PL}${AT}$`), read: (m) => (placeOf(m[1]) ? { key: `place|${placeOf(m[1])}`, values: [], places: [placeOf(m[1])!] } : null) },
-  // A chart and a division: "let's put 45,672 in a place value chart", "let's share 84 into 4 groups".
-  { re: new RegExp(String.raw`^${WHO}(?:put|write) ${N} in (?:a|the) (?:place value |place-value )?(?:place )?chart$`), read: (m) => {
-    const n = toNumber(m[1]);
-    return n === null ? null : { key: `chart|${n}`, values: [n], places: [] };
-  } },
-  { re: new RegExp(String.raw`^${WHO}(?:share|divide|split) ${N} (?:into|by|between|among) ${N}(?: (?:equal )?groups)?$`), read: (m) => {
-    const a = toNumber(m[1]);
-    const b = toNumber(m[2]);
-    return a === null || b === null ? null : { key: `divide|${a}|${b}`, values: [a, b], places: [] };
-  } },
-];
-
 /** What is true of the active problem, for the state facts: its numbers, and each place's values as the trades change them. */
 export interface ProblemFacts {
   numbers: ReadonlySet<number>;
@@ -390,6 +333,8 @@ export interface ProblemFacts {
   stepInfo: readonly { place: string | null; numbers: ReadonlySet<number>; equations: ReadonlySet<string>; result: number | null }[];
   /** A whole-number subtraction: each place's printed top digit, for the board-state check (`placeValue`). Else null. */
   printed: Readonly<Record<string, number>> | null;
+  /** #1096: long-division steps in board order (1-indexed step), for tying atomic clauses to their rows. */
+  divStepInfo: readonly { step: number; place: string; digit: number; current: number; quotient: number; product: number; remainder: number }[];
 }
 
 /**
@@ -448,7 +393,18 @@ export function problemFacts(pkg: OperationPackage): ProblemFacts {
     equations: new Set([...st.work.matchAll(/(\d+(?: [+−×÷] \d+)+) = (\d+)/g)].map((m) => `equation|${m[1].replace(/ /g, "")}=${m[2]}`)),
     result: typeof st.result === "number" ? st.result : null,
   }));
-  return { numbers: new Set(ops), states, steps: stepEquations(pkg), stepInfo, printed };
+  const rawDiv = pkg.steps.filter((st): st is Extract<OperationPackage["steps"][number], { kind: "divide-digit" }> => st.kind === "divide-digit");
+  const firstDiv = rawDiv.findIndex((st) => st.write !== null);
+  const divStepInfo = (firstDiv < 0 ? rawDiv : rawDiv.slice(firstDiv)).map((st, idx) => ({
+    step: idx + 1,
+    place: placeOf(st.place) ?? st.place,
+    digit: st.digit,
+    current: st.current,
+    quotient: st.quotient,
+    product: st.product,
+    remainder: st.remainder,
+  }));
+  return { numbers: new Set(ops), states, steps: stepEquations(pkg), stepInfo, printed, divStepInfo };
 }
 
 /**
@@ -592,8 +548,19 @@ function commandAction(c: TutorCommand): Action | null {
   const target = typeof c.target === "object" && c.target !== null ? (c.target as Record<string, unknown>) : {};
   const num = (v: unknown) => (typeof v === "string" && /^\d+$/.test(v) ? Number(v) : typeof v === "number" && Number.isInteger(v) ? v : null);
   switch (c.op) {
-    case "put":
-      return write(num(c.value), target.part === "cell" ? (placeOf(target.column) ?? "?") : null);
+    case "put": {
+      const v = num(c.value);
+      if (target.part === "row" && typeof target.rowId === "string" && v !== null) {
+        const prod = /^product(\d+)$/.exec(target.rowId);
+        if (prod) return { key: `div_product|${v}|${prod[1]}`, values: [v], places: [] };
+        const diff = /^difference(\d+)$/.exec(target.rowId);
+        if (diff) return { key: `div_diff|${v}|${diff[1]}`, values: [v], places: [] };
+        const bring = /^bring(\d+)$/.exec(target.rowId);
+        if (bring) return { key: `div_combine|${v}|${bring[1]}`, values: [v], places: [] };
+      }
+      const cell = write(v, target.part === "cell" ? (placeOf(target.column) ?? "?") : null);
+      return cell && target.rowId === "quotient" ? { ...cell, at: "above" } : cell;
+    }
     case "write": {
       const m = typeof c.text === "string" ? /^(.+?) = (\d+)$/.exec(c.text) : null;
       return m ? equationAction(m[1], m[2]) : null;
