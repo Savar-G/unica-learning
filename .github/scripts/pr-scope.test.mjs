@@ -350,7 +350,7 @@ test("Typst suites outside the engine and cover inputs select the renderer job",
 });
 
 test("shared voice dependencies select the worker even without a worker edit", () => {
-  for (const name of ["board/index", "board-protocol", "board-rpc", "board-speech", "ai-usage", "product-monitoring", "product-monitoring-delivery", "sentry-options"]) {
+  for (const name of ["board/index", "board-protocol", "board-rpc", "board-speech", "ai-usage", "product-monitoring", "product-monitoring-delivery", "sentry-options", "voice-pen"]) {
     assert.ok(classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/" + name + ".ts"] }).runVoiceWorker, name);
   }
 });
