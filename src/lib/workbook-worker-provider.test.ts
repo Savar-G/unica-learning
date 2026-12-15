@@ -38,6 +38,8 @@ async function workerTurn(options: { provider?: string; home?: string; auth?: bo
           "@/lib/workbook-job-deps": `${eventCode} export async function runWorkbookJobWith(_db, id, _place, options) { event("claim " + id + " " + options.resume); return "done"; }`,
           "@/lib/workbook-job-store": `${eventCode} export function workbookWorkerQueue() { return { candidates: async () => { event("queue"); return [{id: "synthetic-run", resume: ${!!options.resume}}]; }, beat: async () => {} }; }`,
           "@/lib/workbook-job": 'export const STALE_SECONDS = 360;',
+          // Idle turns index scan look-alikes; the real module loads image code this synthetic worker does not need.
+          "@/lib/scan-look-alike-job": 'export async function indexNextLookAlikeBook() {}',
         };
         b.onResolve({ filter: /.*/ }, args => modules[args.path] ? { path: args.path, namespace: "synthetic" } : undefined);
         b.onLoad({ filter: /.*/, namespace: "synthetic" }, args => ({ contents: modules[args.path], loader: "js" }));

@@ -19,7 +19,7 @@ function fakeDb(o: { due?: { id: string; parent_id: string; child_id: string }[]
       return { data: args.p_ids, error: null };
     },
   };
-  return { db: db as unknown as SupabaseClient<Database>, calls };
+  return { db: db as unknown as SupabaseClient<Database>, calls, rpcTarget: db };
 }
 const decide = (open: Record<string, string>): SendDecide => async (_parent, child) => ({ open: open[child] === "open", reason: open[child] ?? "child_unknown" });
 
@@ -90,8 +90,10 @@ it("reports one failure for a failed due Send and still defers its pages", async
 });
 it("emits Send only for the committed new rows, and reports a caught due-list error", async () => {
   const observer = vi.fn(); setProductObserver(observer);
-  const { db } = fakeDb({ filed: { a: "leah" } });
-  const rpc = vi.spyOn(db, "rpc").mockResolvedValueOnce({ data: [{ sent: ["a"], newly_sent: ["a"] }], error: null } as never).mockResolvedValueOnce({ data: [{ sent: ["a"], newly_sent: [] }], error: null } as never);
+  const { db, rpcTarget } = fakeDb({ filed: { a: "leah" } });
+  const rpc = vi.spyOn(rpcTarget, "rpc")
+    .mockResolvedValueOnce({ data: [{ sent: ["a"], newly_sent: ["a"] }], error: null })
+    .mockResolvedValueOnce({ data: [{ sent: ["a"], newly_sent: [] }], error: null });
   await sendFamilyPhotos(db, "family", ["a"], {}, decide({ leah: "open" }));
   await sendFamilyPhotos(db, "family", ["a"], {}, decide({ leah: "open" }));
   expect(observer).toHaveBeenCalledExactlyOnceWith({ code: "scan.send_accepted", attributes: { count: 1 } });

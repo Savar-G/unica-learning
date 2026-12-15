@@ -8,7 +8,7 @@ import type { AnonymousTestCopy, AttemptStatus, FactsTest, HelpAnswer, Placement
 import type { KnownPlan } from "@/lib/parent-plan";
 import type { LogKind, LogStatus } from "@/lib/reminders";
 import type { SendKind, SendOutcome } from "@/lib/email-send-kinds";
-import type { PlanId } from "@/lib/site";
+import type { SavedPlanId } from "@/lib/site";
 import type { SheetHelpEmailState } from "@/lib/sheet-help-state";
 import type { ScanCalibrationResult } from "@/lib/scan-crops";
 import type { ScanBlockedReason, ScanCalibrationState, ScanJobState, ScanPhotoState, ScanRejectReason } from "@/lib/scan-states";
@@ -63,7 +63,7 @@ type ColumnTypes = KnownColumns<{
   bank_curriculum_signoffs: { scope: CurriculumSignoffScope; founder: CurriculumFounder };
   bank_curriculum_missing_sheets: { status: CurriculumSheetStatus };
   bank_region_packs: { status: BankItemStatus; units: JsonObject; coins: JsonObject; spelling: JsonObject; grade_names: JsonObject | null; basis: JsonObject | null };
-  card_setups: { plan: PlanId };
+  card_setups: { plan: SavedPlanId };
   child_plan_states: { kind: KnownPlan["kind"] };
   children: { province: Province; math_help: MathHelp | null };
   email_log: { kind: LogKind; status: LogStatus | null };
@@ -128,7 +128,7 @@ type NullArgs = KnownArgs<{
   // A null user id resolves the Auth recipient of an open report link without claiming it.
   assessment_v2_claim_by_link: "p_user_id";
   // Existing-family saves omit parent setup fields; one of existing child id or first name is sent.
-  assessment_v2_save_report: "p_email" | "p_parent_name" | "p_finish_claim" | "p_existing_child_id" | "p_first_name";
+  assessment_v2_save_report: "p_email" | "p_parent_name" | "p_finish_claim" | "p_existing_child_id" | "p_first_name" | "p_feeling" | "p_help";
   // Optional child creation id, region columns, and interests.
   add_family_child: "p_child_id" | "p_country" | "p_subdivision" | "p_interests";
   record_customer_activity: "p_child" | "p_book" | "p_page" | "p_note";
@@ -200,6 +200,9 @@ type NullArgs = KnownArgs<{
   assessment_v2_commit_start: "p_start_sheet" | "p_snapshot_hash";
   // UNI-360: a card record names its plan, price, SetupIntent, refusal detail, v2 attempt and region only when it has them.
   record_report_card_v1: "p_plan" | "p_price" | "p_setup_intent" | "p_detail" | "p_attempt" | "p_report_only" | "p_country" | "p_province";
+  // Admin Assessment overview: a null bound is open.
+  admin_assessment_v2_attempts: "p_from" | "p_to";
+  admin_assessment_v2_waitlist: "p_from" | "p_to";
 }>;
 type WithNullArgs<Fn, K> = Fn extends unknown
   ? { [P in keyof Fn]: P extends "Args" ? { [A in keyof Fn[P]]: A extends K ? Fn[P][A] | null : Fn[P][A] } : Fn[P] }
@@ -226,13 +229,16 @@ type Functions = {
       ? Omit<Fns[F], "Returns"> & { Returns: RpcReturns<F> }
       : Fns[F]
 } & {
+  report_checkout_billing: { Args: { p_card: string }; Returns: Json };
+  card_update_issued_at: { Args: { p_parent: string; p_card: string }; Returns: string | null };
+  due_report_checkouts: { Args: { p_limit: number }; Returns: { id: string; stripe_customer_id: string }[] };
   assessment_v2_report_email: { Args: { p_attempt_id: string; p_parent_id: string }; Returns: string | null };
   assessment_v2_hold_report_email: { Args: { p_attempt_id: string; p_parent_id: string; p_child_id: string }; Returns: string | null };
   assessment_v2_save_report: {
     Args: {
       p_attempt_id: string; p_parent_id: string; p_now: string; p_max_children: number;
       p_existing_child_id: string | null; p_first_name: string | null;
-      p_province: string; p_country: string; p_subdivision: string; p_goal: string; p_feeling: string; p_help: string;
+      p_province: string; p_country: string; p_subdivision: string; p_goal: string; p_feeling: string | null; p_help: string | null;
       p_email: string | null; p_parent_name: string | null; p_create_new_child: boolean; p_finish_claim: string | null;
     };
     Returns: Json;

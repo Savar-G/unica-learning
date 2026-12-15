@@ -4,6 +4,7 @@ import type { Database } from "@/lib/database";
 import type { MailTransport, SendLedger } from "@/lib/email-delivery";
 import { sendEmailOnce } from "@/lib/email-delivery";
 import { SITE_URL } from "@/lib/metadata";
+import { PARENT_NOTICE_SENDER } from "@/lib/parent-notice-email";
 import { sheetHelpEmail } from "@/lib/sheet-help-email";
 import { adminClient } from "@/lib/supabase-auth";
 
@@ -38,7 +39,7 @@ export async function sheetHelpCall(parent: string, id: string) {
 
 async function recipient(db: DB, notice: Pick<Notice, "id" | "parent_id" | "child_id">) {
   const [parent, test, deleting] = await Promise.all([
-    db.from("parents").select("email, deletion_requested_at").eq("id", notice.parent_id).maybeSingle(),
+    db.from("parents").select("email, name, deletion_requested_at").eq("id", notice.parent_id).maybeSingle(),
     db.from("test_accounts").select("parent_id").eq("parent_id", notice.parent_id).maybeSingle(),
     db.from("child_deletions").select("child_id").eq("child_id", notice.child_id).maybeSingle(),
   ]);
@@ -49,7 +50,7 @@ async function recipient(db: DB, notice: Pick<Notice, "id" | "parent_id" | "chil
   const { data, error } = await db.from("sheet_help_notices").select("child:children!inner(first_name)")
     .eq("id", notice.id).eq("parent_id", notice.parent_id).eq("child_id", notice.child_id).maybeSingle();
   if (error) throw new Error("sheet_help_recipient_notice");
-  return data?.child.first_name ? { to: parent.data.email, child: data.child.first_name } : null;
+  return data?.child.first_name ? { to: parent.data.email, child: data.child.first_name, parentName: parent.data.name } : null;
 }
 
 function updateNotice(db: DB, notice: DeliveryNotice, patch: Database["public"]["Tables"]["sheet_help_notices"]["Update"]) {
@@ -110,8 +111,8 @@ export async function sendSheetHelpNotices(db: DB, options: { child?: string; tr
       if (update.error) throw new Error("sheet_help_skip");
       continue;
     }
-    const { to, child } = address;
-    const message = { sender: { to: "parent" as const }, to, idempotencyKey: `sheet-help/${notice.id}`, ...sheetHelpEmail({ ...notice, child }, SITE_URL) };
+    const { to, child, parentName } = address;
+    const message = { sender: PARENT_NOTICE_SENDER, to, idempotencyKey: `sheet-help/${notice.id}`, ...sheetHelpEmail({ ...notice, child, parentName }, SITE_URL) };
     await sendEmailOnce(sheetHelpLedger(db, notice, started), notice.id, message, {
       transport: options.transport,
       admit: async () => {

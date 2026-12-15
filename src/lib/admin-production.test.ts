@@ -121,6 +121,20 @@ describe("the stage of each child's current book", () => {
     expect(b).toMatchObject({ stage: "printed", number: 2 });
   });
 
+  // UNI-408 review: two v2 volumes in production at once: the one furthest behind is current, so volume 1 is never
+  // hidden behind volume 2.
+  it("reads the earliest outstanding v2 volume as the current one", () => {
+    const f = family();
+    const v2 = (number: number, status: WorkbookSummary["status"]) => book({ ...f, number, status, generator: "v2" });
+    expect(only({ workbooks: [v2(1, "draft"), v2(2, "draft")] })).toMatchObject({ stage: "review", number: 1 });
+    expect(only({ workbooks: [v2(1, "approved"), v2(2, "approved")] })).toMatchObject({ stage: "approved", number: 1 });
+    expect(only({ workbooks: [v2(1, "printed"), v2(2, "approved")] })).toMatchObject({ stage: "approved", number: 2 });
+    expect(only({ workbooks: [v2(1, "shipped"), v2(2, "shipped"), v2(3, "draft")] })).toMatchObject({ stage: "review", number: 3 });
+    expect(only({ workbooks: [v2(1, "shipped"), v2(2, "shipped")] })).toMatchObject({ stage: "shipped", number: 2 });
+    // v1 books keep the highest stored book.
+    expect(only({ workbooks: [book({ ...f, number: 1, status: "approved" }), book({ ...f, number: 2, status: "shipped" })] })).toMatchObject({ stage: "shipped", number: 2 });
+  });
+
   it("says who stopped a run and that a quiet run stopped", () => {
     const f = family();
     const b = only({ runs: [

@@ -7,6 +7,8 @@ import type { GapTopic, Ladder, LevelEvidenceState, PlacementResult, PlacementSt
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { answer, DEFAULT_PLACEMENT_RULES, next, result as placementResult, start } from "@/lib/assessment-v2";
 import type { ReportPlanningStore } from "./planning";
+import grade3Source from "../../../docs/workbook-v2-levels/level-3/topic-map.json";
+import grade4Source from "../../../docs/workbook-v2-levels/level-4/topic-map.json";
 
 vi.mock("server-only", () => ({}));
 
@@ -14,13 +16,13 @@ const { V2ReportCard } = await import("@/components/report-v2");
 const { barPercent, LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
 const { buildV2ReportFromStore, buildV2TokenReport, loadV2ReportView, regionLabelOf, supabaseTopicTitles, v2ReportDeps } = await import("./server");
 const { supabaseV2ChildReader } = await import("./child-reader");
-const { reportEmail } = await import("@/lib/assessment-v2-attempt/report-email");
 const { generateAttemptToken, hashAttemptToken } = await import("@/lib/assessment-v2-attempt/token");
 const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
 const { attemptPurchase, opensCardPage, PLAN_PRICES, purchaseCurrency, v2Purchase } = await import("./purchase");
 const { memoryBankStore } = await import("@/lib/workbook-v2-bank/memory-store");
 const { createClient } = await import("@supabase/supabase-js");
-const { frozenBank } = await import("@/lib/assessment-v2-attempt/attempt.fixtures");
+const { frozenBank, importAndFreeze, levelDraft } = await import("@/lib/assessment-v2-attempt/attempt.fixtures");
+const { withOwnPrompts } = await import("@/lib/workbook-v2-bank/freeze.fixtures");
 const { memoryAssessmentV2Store } = await import("@/lib/assessment-v2-attempt/memory-store");
 const { readLadder } = await import("@/lib/workbook-v2-bank/ladder-reader");
 type V2ReportInput = import("./view").V2ReportInput;
@@ -106,9 +108,6 @@ describe("v2ReportView", () => {
     const old = v2ReportView(input(clear));
     expect(old.headline).toBe("Passed Level 8.");
     expect(old.subline).toBe("Kai passed the highest level checked in this test.");
-    const email = reportEmail(old, "https://fixture.invalid");
-    expect(email.text).toContain("The report also shows a gap in Grade 3 work.");
-    expect(email.html).toContain("The report also shows a gap in Grade 3 work.");
     expect(v2ReportView(input({ levels, liveLevels, result: result("clear") }))).toMatchObject({
       headline: "Math placement", subline: "",
     });
@@ -526,14 +525,38 @@ describe("v2Purchase", () => {
     expect(opensCardPage({ kind: "none", reason: "clear" })).toBe(false);
   });
 
-  // R2: a Clear child never gets the step, in any region, whatever the prices and the other inputs.
-  it("never opens the step for a Clear child", () => {
+  // R2: a Clear child never gets a card checkout, in any region, whatever the prices and the other inputs.
+  it("never opens checkout for a Clear child", () => {
     fc.assert(fc.property(
       fc.constantFrom("CA", "US", null, "MX"), fc.constantFrom("BC", "ON", "other", null), fc.boolean(), fc.option(fc.double({ min: 1, max: 500, noNaN: true }), { nil: null }),
       (country, province, reportOnly, usd) => {
         expect(v2Purchase({ status: "clear", reportOnly, country, province }, { CAD: 79.99, USD: usd })).toEqual({ kind: "none", reason: "clear" });
       },
     ));
+  });
+
+  it("offers the waitlist only for an eligible Clear on the pinned 3–8 ladder", () => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    const bc = { country: "CA", province: "BC" };
+    const pins = LEVELS.slice(0, 6).map((level, index) => ({
+      ...level, position: index + 3, snapshotId: `snapshot-${level.levelId}`, snapshotName: "fixture", version: 1, contentHash: "fixture",
+    }));
+    const ceiling = {
+      result: result("clear", { levels: [{ levelId: "lvl-8", passed: true, by: "probe" }], levelEvidence: [] }),
+      rules: { liveLevels: { lower: 3, upper: 8 } }, ladderVersions: pins, reportOnly: false,
+    };
+    const callOnly = { kind: "none", reason: "clear" };
+    expect(attemptPurchase(ceiling, bc)).toEqual({ kind: "waitlist" });
+    expect(attemptPurchase({ ...ceiling, reportOnly: true }, bc)).toEqual(callOnly);
+    expect(attemptPurchase(ceiling, { country: null, province: "other" })).toEqual(callOnly);
+    expect(attemptPurchase({ ...ceiling, ladderVersions: pins.slice(0, 5) }, bc)).toEqual(callOnly);
+    expect(attemptPurchase({ ...ceiling, result: result("clear", { levels: [], levelEvidence: [] }) }, bc)).toEqual(callOnly);
+    expect(attemptPurchase({
+      ...ceiling, rules: { liveLevels: { lower: 3, upper: 6 } }, ladderVersions: pins.slice(0, 4),
+      result: result("clear", { levels: [{ levelId: "lvl-6", passed: true, by: "probe" }] }),
+    }, bc)).toEqual(callOnly);
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "off");
+    expect(attemptPurchase(ceiling, bc)).toEqual(callOnly);
   });
 
   it("reads a result with no start topic as Clear, as the report does", () => {
@@ -619,15 +642,15 @@ describe("buildV2ReportFromStore", () => {
   const PARENT = "parent-1";
   const CHILD: V2ReportChild = { firstName: "Leah", province: "BC", country: "CA", subdivision: null, postal: "V5K 0A1", timeZone: null };
 
-  async function seeded(over: { status?: "completed" | "in_progress" | "expired"; parentId?: string | null; childId?: string | null; reportOnly?: boolean; outcome?: PlacementStatus; child?: Partial<V2ReportChild>; pinnedQuestions?: boolean } = {}) {
-    const ladder = await readLadder(bank);
+  async function seeded(over: { status?: "completed" | "in_progress" | "expired"; parentId?: string | null; childId?: string | null; reportOnly?: boolean; outcome?: PlacementStatus; child?: Partial<V2ReportChild>; pinnedQuestions?: boolean } = {}, source = bank) {
+    const ladder = await readLadder(source);
     if (!ladder.ok) throw new Error(ladder.problems.join("\n"));
     const store = memoryAssessmentV2Store();
     const id = await store.insertAttempt({
       accessTokenHash: "0".repeat(64), grade: 3, seed: 1, rulesVersion: "v2-test", rules: DEFAULT_PLACEMENT_RULES,
       ladderVersions: [...ladder.versions].reverse(), startedAt: "2026-12-04T19:00:00.000Z", resumeUntil: "2026-12-05T19:00:00.000Z",
     });
-    const [low, high] = ladder.versions;
+    const [low, high = low] = ladder.versions;
     const topicOf = (levelId: string, n: number) => ({ levelId, topicId: `${ladder.versions.find((v) => v.levelId === levelId)!.levelName}-${n}` });
     const outcome = over.outcome ?? "placed";
     const placement: PlacementResult = {
@@ -635,12 +658,13 @@ describe("buildV2ReportFromStore", () => {
       gapTopics: [{ ...topicOf(low.levelId, 7), source: "builds-on", explains: topicOf(high.levelId, 8) }],
       levelEvidence: [{ levelId: low.levelId, state: "not-assessed" }, { levelId: high.levelId, state: "not-passed" }], topicStates: [], levels: [], answers: [],
     };
+    const { topicId } = topicOf(high.levelId, 1);
     const questionIds = Object.entries(ladder.answers)
-      .filter(([, key]) => key.levelId === high.levelId && key.topicId === "3-1").map(([questionId]) => questionId);
+      .filter(([, key]) => key.levelId === high.levelId && key.topicId === topicId).map(([questionId]) => questionId);
     for (const [position, timeMs] of [[0, 50_000], [1, 70_000]] as const) {
       const questionId = over.pinnedQuestions ? questionIds[position] : `q${position}`;
       if (!questionId) throw new Error("Expected a synthetic pinned question");
-      await store.insertAnswer(id, { position, levelId: high.levelId, topicId: "3-1", questionId, boxes: ["1"], right: true, timeMs, awayCount: 0, awayMs: 0, answeredAt: "2026-12-04T19:10:00.000Z" }, { resumeUntil: "2026-12-05T19:10:00.000Z", now: "2026-12-04T19:10:00.000Z" });
+      await store.insertAnswer(id, { position, levelId: high.levelId, topicId, questionId, boxes: ["1"], right: true, timeMs, awayCount: 0, awayMs: 0, answeredAt: "2026-12-04T19:10:00.000Z" }, { resumeUntil: "2026-12-05T19:10:00.000Z", now: "2026-12-04T19:10:00.000Z" });
     }
     const flags: AttemptV2Flags = { answerCount: 2, totalTimeMs: 120_000, tooFastCount: 0, tooFastRightCount: 0, tooFastShare: 0, tooFastQuestionIds: [], totalAwayCount: 0, totalAwayMs: 0, awayQuestionIds: [] };
     await store.completeAttempt(id, { completedAt: "2026-12-04T20:00:00.000Z", result: placement, flags }, null);
@@ -653,6 +677,111 @@ describe("buildV2ReportFromStore", () => {
     };
     return { store, id, childReader, reads, low, high };
   }
+
+  it.each([
+    { level: "6", start: 4, sizes: [3, 7, 7] },
+    { level: "6", start: 8, sizes: [4, 4, 5] },
+    { level: "7", start: 8, sizes: [4, 4, 5] },
+  ])("shows the measured Level $level road from topic $start without a live book", async ({ level, start, sizes }) => {
+    const source = memoryBankStore();
+    await importAndFreeze(source, withOwnPrompts(levelDraft(`road-${level}`, level, {}), `Road ${level}`));
+    const { store, id, childReader, high } = await seeded({ reportOnly: false, pinnedQuestions: true }, source);
+    const row = store.attempts.get(id)!;
+    store.attempts.set(id, {
+      ...row, grade: Number(level),
+      result: { ...row.result!, start: { levelId: high.levelId, topicId: `${level}-${start}` }, workingLevel: high.levelId, gapTopics: [] },
+    });
+    const planningStore: ReportPlanningStore = {
+      readSavedPlan: async () => null, savedPlan: async () => null,
+      state: async () => ({ enrolment: "none", committed: null }),
+      planOnce: async () => { throw new Error("A test-only start must not build a workbook"); },
+      liveLevels: async () => [], snapshot: async () => null, interests: async () => [], report: vi.fn(),
+    };
+    const loaded = await buildV2ReportFromStore({
+      attemptStore: store, bankStore: source, childReader, parentId: PARENT, attemptId: id,
+      planningStore, card: { src: "account" },
+    });
+    if (loaded.status !== "found") throw new Error("Expected an owned report");
+    expect(loaded.report.planning?.plan).toBeNull();
+    const { reach, next } = loaded.report.card!;
+    expect(reach?.start).toContain(`topic ${start} of 20 in Grade ${level}.`);
+    expect(reach?.steps.map(({ size }) => size)).toEqual(sizes);
+    expect(reach?.steps.flatMap(({ topics }) => topics.map(({ code }) => code)))
+      .toEqual(Array.from({ length: 21 - start }, (_, i) => `${level}-${i + start}`));
+    const names = start === 4
+      ? ["Adding fractions and mixed numbers", "Order of operations with fractions", "Decimals and fractions together"]
+      : reach?.steps.map(({ topics }) => topics[0].title);
+    expect(reach?.steps.map(({ name }) => name)).toEqual(names);
+    expect(reach?.topicGroups.slice(0, sizes.length)).toEqual(reach?.steps.map(({ name, topics }, index) => ({
+      label: `Step ${index + 1}: ${name}`, topics,
+    })));
+    expect(next.call?.href).toBeTruthy();
+  });
+
+  it("shows parent-facing findings and continues a Grade 3 Workbook 1 start at topic 19 into measured Level 4", async () => {
+    const source = memoryBankStore();
+    const three = withOwnPrompts(levelDraft("late-road-three", "3", {}), "Road 3");
+    three.topics = (three.topics as Record<string, unknown>[]).map((topic, i) => ({ ...topic, title: grade3Source.topics[i].title }));
+    await importAndFreeze(source, three);
+    const four = withOwnPrompts(levelDraft("late-road-four", "4", {}), "Road 4");
+    four.topics = (four.topics as Record<string, unknown>[]).map((topic, i) => ({ ...topic, title: grade4Source.topics[i].title }));
+    await importAndFreeze(source, four);
+    const { store, id, childReader, low, high } = await seeded({ reportOnly: false, pinnedQuestions: true }, source);
+    const row = store.attempts.get(id)!;
+    const topics = grade3Source.topics.map(({ code, title }, i) => ({
+      code, title, sheets: [`grade-3-sheet-${i + 1}`],
+    }));
+    const plan = {
+      snapshotHash: "live-grade-three", start: {
+        code: "3-19", title: topics[18].title, levelId: low.levelId, levelName: "3", index: 19, total: 20,
+      },
+      topics: topics.slice(18), region: null, scenario: null,
+      books: [{ sheets: [{ sheetId: "grade-3-sheet-19", attempt: 1 }], volume: null }],
+    };
+    store.attempts.set(id, {
+      ...row, grade: 4,
+      result: {
+        ...row.result!, start: { levelId: low.levelId, topicId: "3-19" }, workingLevel: high.levelId,
+        gapTopics: [{ levelId: low.levelId, topicId: "3-19", source: "hole" }],
+        topicStates: [
+          { levelId: low.levelId, topicId: "3-18", state: "answered", verdict: true, answers: [true] },
+          { levelId: low.levelId, topicId: "3-19", state: "answered", verdict: false, answers: [false] },
+          { levelId: high.levelId, topicId: "4-13", state: "answered", verdict: true, answers: [true] },
+        ],
+      },
+    });
+    const loaded = await buildV2ReportFromStore({
+      attemptStore: store, bankStore: source, childReader, parentId: PARENT, attemptId: id, card: { src: "account" },
+      planningStore: {
+        readSavedPlan: async () => null,
+        state: async () => ({ enrolment: "none", committed: null }),
+        planOnce: async () => ({ status: "ready", plan }),
+        liveLevels: async () => [{ levelId: low.levelId, levelName: "3", snapshotId: "live", hash: plan.snapshotHash, topics }],
+        snapshot: async () => null, interests: async () => [], report: vi.fn(),
+      },
+    });
+    if (loaded.status !== "found") throw new Error("Expected an owned report");
+    expect(loaded.report.planning?.plan?.start.code).toBe("3-19");
+    expect(loaded.report.planning?.path.stopsAt).toBe("4");
+    const { reach, placement, found, full } = loaded.report.card!;
+    expect(placement.level).toBe("Level 4");
+    expect(reach?.start).toContain("topic 19 of 20 in Grade 3");
+    const road = reach?.steps.flatMap(({ topics }) => topics.map(({ code }) => code));
+    expect(road?.slice(0, 3)).toEqual(["3-19", "3-20", "4-1"]);
+    expect(road?.at(-1)).toBe("4-20");
+    expect(reach?.steps.map(({ name }) => name)).toEqual([
+      "Long division: 3 digits ÷ 1 digit", "Adding and multiplying warm-up", "Dividing by any 2-digit number",
+    ]);
+    const disclosed = reach?.topicGroups.flatMap(({ topics }) => topics) ?? [];
+    expect(disclosed).toHaveLength(22);
+    expect(disclosed).toContainEqual({ code: "4-16", title: "Improper fractions and mixed numbers" });
+    const sourceTitles = [...grade3Source.topics, ...grade4Source.topics].map(({ title }) => title);
+    for (const { title } of disclosed) expect(sourceTitles).not.toContain(title);
+    expect(found.strong.map(({ title }) => title)).toEqual(["2 digits ÷ 1 digit, remainders"]);
+    expect(found.work.map(({ title }) => title)).toEqual(["Long division: 3 digits ÷ 1 digit"]);
+    expect(found.cause).toContain("long division: 3 digits ÷ 1 digit");
+    expect(full.laterGroups.flatMap(({ rows }) => rows.map(({ title }) => title))).toContain("Dividing by any 2-digit number");
+  });
 
   it("loads a completed attempt this parent claimed, with titles from its pinned snapshots", async () => {
     const { store, id, childReader, reads } = await seeded();
@@ -667,8 +796,8 @@ describe("buildV2ReportFromStore", () => {
     expect(view.regionLabel).toBe("British Columbia");
     expect([titleOf("3-8"), titleOf("2-7")]).not.toContain("undefined");
     expect(view.headline).toBe("Level 3 looks like the right place for Leah to start.");
-    expect(view.startTopicLabel).toBe(titleOf("3-8"));
-    expect(view.gaps).toEqual([{ title: titleOf("2-7"), levelLabel: "Level 2", reason: `An earlier skill that helps with ${titleOf("3-8")}.` }]);
+    expect(view.startTopicLabel).toBe("2 digits × 1 digit: up to ×7");
+    expect(view.gaps).toEqual([{ title: titleOf("2-7"), levelLabel: "Level 2", reason: "An earlier skill that helps with 2 digits × 1 digit: up to ×7." }]);
     expect(view.levelFacts.map((f) => f.label)).toEqual(["Level 2", "Level 3"]);
     expect(view.factsLine).toBe("2 questions answered · about 2 min");
     expect(view.reportOnlyNote).not.toBeNull();
@@ -676,7 +805,7 @@ describe("buildV2ReportFromStore", () => {
   });
 
   it("separates the bounded floor from a retained start on the signed-in fallback", async () => {
-    const { store, id, childReader, low, high } = await seeded({ reportOnly: false });
+    const { store, id, childReader, low, high } = await seeded({ reportOnly: false, pinnedQuestions: true });
     const row = store.attempts.get(id);
     if (!row?.result) throw new Error("Expected a synthetic placement");
     store.attempts.set(id, {
@@ -688,7 +817,8 @@ describe("buildV2ReportFromStore", () => {
     const topic = { code: "2-3", title: "Earlier workbook topic" };
     const plan = {
       snapshotHash: "retained-snapshot", start: { ...topic, levelId: low.levelId, levelName: "2", index: 3, total: 20 },
-      topics: [topic], region: null, scenario: null, books: [{ sheets: [{ sheetId: "retained-first-sheet", attempt: 1 }], volume: null }],
+      topics: [topic, { code: "2-4", title: "Next workbook topic" }], region: null, scenario: null,
+      books: [{ sheets: [{ sheetId: "retained-first-sheet", attempt: 1 }], volume: null }],
     };
     const planningStore: ReportPlanningStore = {
       state: async () => ({ enrolment: "none", committed: { levelId: low.levelId, sheetId: "retained-first-sheet", fromAttempt: false } }),
@@ -707,6 +837,17 @@ describe("buildV2ReportFromStore", () => {
     expect(loaded.report.planning?.plan).toEqual(plan);
     expect(loaded.report.card).toBeUndefined();
 
+    const redesigned = await buildV2ReportFromStore({
+      attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id,
+      planningStore, card: { src: "account" },
+    });
+    if (redesigned.status !== "found") throw new Error("Expected a retained-start report");
+    const { reach } = redesigned.report.card!;
+    expect(reach?.start).toBe("Workbook 1 still starts with earlier workbook topic.");
+    const roadTopics = reach?.steps.flatMap(({ topics }) => topics.map(({ code }) => code));
+    expect(roadTopics?.slice(0, 3)).toEqual(["2-3", "2-4", "3-1"]);
+    expect(redesigned.report.planning?.plan).toEqual(plan);
+
     store.attempts.set(id, { ...store.attempts.get(id)!, reportOnly: true });
     const planOnce = vi.fn(planningStore.planOnce);
     const liveLevels = async () => [{
@@ -715,7 +856,7 @@ describe("buildV2ReportFromStore", () => {
     }];
     const readOnly = await buildV2ReportFromStore({
       attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id,
-      planningStore: { ...planningStore, planOnce, liveLevels, readSavedPlan: async () => null },
+      planningStore: { ...planningStore, planOnce, liveLevels, readSavedPlan: async () => null }, card: { src: "account" },
     });
     expect(readOnly).toMatchObject({
       status: "found", report: {
@@ -723,6 +864,10 @@ describe("buildV2ReportFromStore", () => {
         view: {
           headline: "The test recommends Level 3, Topic 1, the first available topic.",
           whereText: "Workbook 1 still starts with earlier workbook topic.",
+        },
+        card: {
+          reach: { steps: expect.arrayContaining([expect.objectContaining({ name: topic.title, grade: "Grade 2" })]) },
+          next: { plan: null },
         },
       },
     });
@@ -733,11 +878,7 @@ describe("buildV2ReportFromStore", () => {
     });
     if (summary.status !== "found") throw new Error("Expected an owned summary");
     expect(summary.report.planning).toBeUndefined();
-    const message = reportEmail(summary.report.view, "https://fixture.invalid");
-    for (const body of [message.text, message.html]) {
-      expect(body).toContain("The test recommends Level 3, Topic 1, the first available topic.");
-      expect(body).not.toMatch(/starts at Level 3|Grade 3 work, where|Workbook 1 still starts/);
-    }
+    expect(summary.report.view.headline).toBe("The test recommends Level 3, Topic 1, the first available topic.");
   });
 
   // UNI-324 R1, R2, R4: the purchase step of each region and outcome, as the report page and the card routes read it.
@@ -789,21 +930,37 @@ describe("buildV2ReportFromStore", () => {
     });
   });
 
-  it("keeps the earlier report when the planning read fails", async () => {
-    const { store, id, childReader } = await seeded({ child: { firstName: "Sam" }, pinnedQuestions: true, reportOnly: false });
+  it.each([false, true])("keeps measured Grade 3 results without a supported plan (planning error: %s)", async (failed) => {
+    const { store, id, high, childReader } = await seeded({ child: { firstName: "Sam" }, pinnedQuestions: true, reportOnly: false });
+    const row = store.attempts.get(id)!;
+    const result = row.result!;
+    store.attempts.set(id, {
+      ...row, grade: 5, rules: { ...row.rules, liveLevels: { lower: 3, upper: 6 } },
+      result: { ...result, start: { levelId: high.levelId, topicId: "3-1" }, workingLevel: high.levelId, gapTopics: [],
+        topicStates: [{ levelId: high.levelId, topicId: "3-1", state: "passed-test-questions", verdict: true, answers: [true, true] }] },
+    });
     const problems: string[] = [];
     const loaded = await buildV2ReportFromStore({
       attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id, card: { src: "account" },
       planningStore: {
         readSavedPlan: async () => null,
-        state: async () => { throw new Error("planning is down"); },
+        state: async () => {
+          if (failed) throw new Error("planning is down");
+          return { enrolment: "none", committed: null };
+        },
         planOnce: async () => ({ status: "failed" }), liveLevels: async () => [], snapshot: async () => null, interests: async () => [],
         report: (problem) => { problems.push(problem); },
       },
     });
     if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
-    expect(loaded.report.card).toBeUndefined();
-    expect(problems).toContain("report_plan_failed");
+    expect(loaded.report.card).toMatchObject({
+      placement: { level: "Level 3", subline: "Grade 3 work, where Sam starts", schoolLine: "Sam is in Grade 5 at school.",
+        goal: "Grade 5", timing: "At their own pace" },
+      reach: failed ? null : { steps: expect.arrayContaining([expect.objectContaining({ grade: "Grade 3" })]) },
+      next: { plan: null, call: null, dashboard: null },
+      full: { groups: [{ rows: [{ questions: [expect.objectContaining({ right: true }), expect.objectContaining({ right: true })] }] }] },
+    });
+    expect(problems.includes("report_plan_failed")).toBe(failed);
   });
 
   // UNI-346: whether the region is known does not depend on the result: a Clear child and a check-in with no region still
@@ -980,9 +1137,9 @@ describe("supabaseTopicTitles", () => {
   it("reads only the topic rows of the given snapshots, in one query", async () => {
     const urls: URL[] = [];
     const read = reader(() => Response.json([
-      { snapshot_id: "s1", code: "3-8", title: "Area" }, { snapshot_id: "s1", code: "3-9", title: null }, { snapshot_id: "s2", code: "2-7", title: "Arrays" },
+      { snapshot_id: "s1", code: "3-8", title: "Multiplication 3" }, { snapshot_id: "s1", code: "3-9", title: null }, { snapshot_id: "s2", code: "2-7", title: "Arrays" },
     ]), urls);
-    expect(await read(["s1", "s2"])).toEqual({ "3-8": "Area", "2-7": "Arrays" });
+    expect(await read(["s1", "s2"])).toEqual({ "3-8": "2 digits × 1 digit: up to ×7", "2-7": "Arrays" });
     expect(urls).toHaveLength(1);
     expect(urls[0].pathname).toBe("/rest/v1/bank_snapshot_items");
     expect(urls[0].searchParams.get("kind")).toBe("eq.topic");

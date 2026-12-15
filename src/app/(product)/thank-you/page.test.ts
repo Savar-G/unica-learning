@@ -6,6 +6,7 @@ import type { CardUnavailable, RecordedCard } from "@/lib/saved-card";
 // that did not finish shows the pending state, and a card the report no longer offers shows the refused state.
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error(`Redirect to ${path}`); } }));
 const recorded = vi.hoisted(() => ({ value: { state: "saved", plan: "one" } as RecordedCard | CardUnavailable }));
 vi.mock("@/lib/next-step-server", () => ({ recordCardSaved: vi.fn(async () => recorded.value) }));
 vi.mock("@/lib/stripe", () => ({
@@ -46,6 +47,13 @@ describe("the thank-you page for a report's card", () => {
     // Kept: a plan uses the card (the customer's default, a subscription or a plan start).
     expect(await cardShown({ state: "refused", savedBefore: false, removed: false })).toMatchObject({ card: "pending", confirmationRef: null });
     expect(await cardShown({ state: "refused", savedBefore: true, removed: false })).toMatchObject({ card: "pending", confirmationRef: null });
+  });
+
+  it("returns to the current report after a stale winning checkout or completed refusal", async () => {
+    const reportId = "abc-report";
+    await expect(cardShown({ state: "rejected", reportId })).rejects.toThrow("Redirect to /account/report/abc-report");
+    await expect(cardShown({ state: "refused", savedBefore: false, removed: true, reportId })).rejects.toThrow("Redirect to /account/report/abc-report");
+    expect(await cardShown({ state: "refused", savedBefore: false, removed: false, reportId })).toMatchObject({ card: "pending" });
   });
 
   it("shows the generic words, never saved, when the family or child is being deleted", async () => {
