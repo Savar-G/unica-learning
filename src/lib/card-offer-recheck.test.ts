@@ -31,6 +31,7 @@ const db = {
   card: { id: CARD, parent_id: PARENT, child_id: CHILD, report_id: null as string | null, stripe_customer_id: "cus_1", card_saved_at: null as string | null, card_saved_session: null as string | null, plan: "one", price: 79.99 },
   alerts: [] as { session: string; detail: string | null; attempt: string | null }[],
   rpcCalls: 0,
+  legacyRegistrations: [] as Record<string, unknown>[],
   /** report_card_methods_in_use_v1: the cards plan starts and card updates recorded for the customer. */
   methodsInUse: [] as string[],
   /** The family or child is being deleted. */
@@ -51,6 +52,7 @@ function reset() {
   db.card = { ...db.card, report_id: null, card_saved_at: null, card_saved_session: null, plan: "one", price: 79.99 };
   db.alerts = [];
   db.rpcCalls = 0;
+  db.legacyRegistrations = [];
   db.methodsInUse = [];
   db.deleting = false;
   db.beforeRecord = null;
@@ -131,12 +133,16 @@ const client = {
   async rpc(name: string, args: Record<string, unknown>) {
     await Promise.resolve();
     if (name === "report_card_methods_in_use_v1") return { data: args.p_customer === db.card.stripe_customer_id ? [...db.methodsInUse] : [], error: null };
+    if (name === "register_report_checkout") {
+      db.legacyRegistrations.push(args);
+      return { data: { status: "eligible" }, error: null };
+    }
     if (name !== "record_report_card_v1") throw new Error(`Unexpected rpc ${name}`);
     return { data: recordReportCard(args), error: null };
   },
 } as unknown as SupabaseClient<Database>;
 
-const { supabaseCardStore } = await import("@/lib/saved-card-server");
+const { supabaseCardStore, savedCards } = await import("@/lib/saved-card-server");
 
 const evidence = (over: Partial<CardEvidence> = {}): CardEvidence => ({
   ref: CARD, customer: "cus_1", savedFor: { plan: "one", price: 79.99 }, savedAt: "2026-12-06T18:00:00.000Z",
@@ -394,4 +400,24 @@ describe("recovery with more than one Checkout Session", () => {
     expect(await recordFoundCards([older, newer], cards)).toEqual({ state: "saved", plan: "one" });
     expect(db.card.card_saved_at).toBe("2026-12-06T18:00:00.000Z");
   });
+});
+
+
+it("registers the verified return from a pre-R7 v1 link so the legacy writer can save it", async () => {
+  reset();
+  db.reports.set(REPORT, { child_id: CHILD, cta: "card" });
+  const { store } = savedCards(client, null);
+  const legacy = evidence({ metadata: { source: "report", report_id: REPORT } });
+  db.beforeRecord = () => expect(db.legacyRegistrations).toEqual([{
+    p_card: CARD, p_customer: "cus_1", p_session: legacy.session, p_version: "v1", p_report: REPORT,
+  }]);
+  expect(await store.record(legacy)).toMatchObject({ state: "saved", recorded: true });
+});
+
+it("keeps the refusal path for an older v1 report that no longer offers the card", async () => {
+  reset();
+  db.reports.set(REPORT, { child_id: CHILD, cta: "waitlist" });
+  const { store } = savedCards(client, null);
+  expect(await store.record(evidence({ metadata: { source: "report", report_id: REPORT } }))).toMatchObject({ state: "refused" });
+  expect(db.legacyRegistrations).toEqual([]);
 });

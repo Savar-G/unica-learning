@@ -10,21 +10,16 @@ import type { StoredAttemptV2 } from "./types";
 
 export interface AttemptStartDeps {
   store: WorkbookStartStore;
-  /**
-   * Whether the attempt was clearly rushed. Rushed detection is UNI-372; until it exists no attempt is rushed.
-   */
-  isRushed?: (stored: StoredAttemptV2) => boolean | Promise<boolean>;
+  /** A caller that records starts must explicitly choose the rush policy for first attempts. */
+  isRushed: (stored: StoredAttemptV2) => boolean | Promise<boolean>;
 }
-
-/** No attempt is rushed until UNI-372 sets the rule. */
-export const notRushed = (): boolean => false;
 
 /** The start outcome, or null when the attempt is not finished and claimed. Errors are reported, never thrown. */
 export async function settleAttemptStart(start: AttemptStartDeps | undefined, stored: StoredAttemptV2 | null): Promise<RecordStartResult | { status: "rushed" } | null> {
   const attempt = stored?.attempt;
   if (!start || !stored || !attempt || attempt.status !== "completed" || !attempt.childId || !attempt.result) return null;
   try {
-    if (!attempt.retakeOf && await (start.isRushed ?? notRushed)(stored)) return { status: "rushed" };
+    if (!attempt.retakeOf && await start.isRushed(stored)) return { status: "rushed" };
     const done = await recordWorkbookStart(start.store, { id: attempt.id, result: attempt.result });
     // A start deferred because its level is not live yet (frozen for the placement test only, UNI-330) is expected, so it
     // is not reported; the attempt stays undecided and a later read writes the start once the level is live.

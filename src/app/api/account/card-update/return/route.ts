@@ -1,10 +1,9 @@
 import { finishCardUpdate, type CardUpdateFinish } from "@/lib/billing";
 import { liveCardUpdates } from "@/lib/billing-server";
 import { planManagementAccess } from "@/lib/parent-dashboard-access";
-import { ACCOUNT_PATH, type CardNotice } from "@/lib/parent-shell";
+import { ACCOUNT_PATH, cardUpdateReturn, type CardNotice } from "@/lib/parent-shell";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 
-const SESSION = /^cs_(?:test|live)_[A-Za-z0-9]+$/;
 const NOTICE: Record<CardUpdateFinish, CardNotice | null> = { updated: "updated", stale: null, unconfirmed: "unconfirmed", incomplete: "unchanged", not_found: "failed", failed: "failed" };
 
 // The writes keep inside this: see writeWindow in card-reconcile.ts.
@@ -22,7 +21,8 @@ export async function GET(request: Request) {
   if (!(await planManagementAccess(parent))) return to("/account");
   const session = url.searchParams.get("session_id");
   const seams = liveCardUpdates();
-  const result: CardUpdateFinish = session && SESSION.test(session) && seams ? await finishCardUpdate(parent, session, seams) : "failed";
+  const result: CardUpdateFinish = session && cardUpdateReturn(session) && seams ? await finishCardUpdate(parent, session, seams) : "failed";
+  if (result === "unconfirmed") return to(`${ACCOUNT_PATH}?card=unconfirmed&retryCard=${session}`);
   const notice = NOTICE[result];
   return to(notice ? `${ACCOUNT_PATH}?card=${notice}` : ACCOUNT_PATH);
 }

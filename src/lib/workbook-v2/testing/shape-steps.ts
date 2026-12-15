@@ -49,6 +49,7 @@ const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polyn
   "polynomial-products": productStepProblem,
   "polynomial-identities": identityStepProblem,
   "common-bracket": commonBracketStepProblem,
+  "extended-common-bracket": identityStepProblem,
   "polynomial-substitution-factors": substitutionFactoringStepProblem,
   "integer-quadratic-factors": integerFactorStepProblem,
   "polynomial-quotients": quotientStepProblem,
@@ -63,7 +64,8 @@ const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polyn
 
 /** The registration says how the answer is worked. The shape cannot: a stack is always worked in columns, on its paper. */
 function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, read: readonly ParsedStep[]): string | null {
-  if (kind === "column" && working !== "columns") return "a column stack must be worked in columns";
+  const decimalStack = kind === "column" && working === "fractions" && answer.parts[0]?.kind === "decimal";
+  if (kind === "column" && working !== "columns" && working !== "algebra-columns" && !decimalStack) return "a column stack must be worked in columns";
   if (kind === "bracket" && working === "columns") return "a bracket is not worked in columns";
   if (working === "log-domain") {
     const shift = /\(x - ([1-9])\)=□$/.exec(rows[0])?.[1];
@@ -106,6 +108,9 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
   if (working === "intersection") {
     return steps.length >= 2 && steps.every(step => step.marks.length === 0)
       && steps.at(-1)?.text === answer.parts[0].value ? null : "show the bounds and their intersection";
+  }
+  if (working === "algebra-columns" || working === "factoring-scaffold") {
+    return steps.length >= 2 && steps.every(step => step.marks.length === 0) ? null : "show the algebra before the answer";
   }
   if (working === "collect-terms") {
     return steps.length === 2 && steps.every(step => step.marks.length === 0) ? null : "show the expression and its collected terms";
@@ -169,6 +174,16 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
     return steps.length === 2 && steps.every(s => s.marks.length === 0) && steps[0].text === `${root} × ${root} = ${radicand}` ? null : "the root must square to the given value";
   }
   if (working === "division") return divisionProblem(steps, answer, rows, read);
+  if (working === "story-system") {
+    return steps.length === 4 && steps[0].text.startsWith("x + y = ") && steps[1].text.includes("x + ") &&
+      steps[2].text === `x = ${answer.parts[0].value}, y = ${answer.parts[1].value}` &&
+      steps.every(step => step.marks.length === 0) ? null : "show both equations and both quantities";
+  }
+  if (working === "system-elimination") {
+    const solved = answer.parts.map(({ name, value }) => `Substitute: ${name} = ${value}`).reverse();
+    return solved.every((line, i) => line === steps[steps.length - solved.length - 1 + i]?.text) &&
+      steps.every(step => step.marks.length === 0) ? null : "substitute for every labelled variable";
+  }
   if (working === "lines") return linesProblem(steps, answer, read);
   if (working === "places") return placesProblem(steps, answer, rows, read);
   if (working === "place-name") {
@@ -204,7 +219,12 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const substitutesSolution = question.working === "fraction-equations";
   const exact = substitutesSolution || question.working === "quadratic-factor" || question.working === "radical-arithmetic" || question.working === "intersection" || question.working === "pythagoras" || question.working === "paired-roots" || question.working === "point-slope" || question.working === "line-equation" || question.working === "fractions" || question.working === "signed-expressions" || checkPolynomialStep !== undefined || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex" || question.working === "polynomial";
   // Common-base working is checked against the independent power table in its registration.
-  const read = exact || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
+  const directedAlgebra = question.working === "factoring-scaffold" || question.working === "algebra-columns";
+  if (directedAlgebra) for (const { text } of before) {
+    const problem = /[a-z]/.test(text) ? identityStepProblem(text) : fractionStepProblem(text, true);
+    if (problem) tell("steps-true", `the step "${text}" must be a true equality`);
+  }
+  const read = exact || directedAlgebra || question.working === "story-system" || question.working === "system-elimination" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const equation = substitutesSolution ? text.replace(/(\d+)?x/g, (_, coefficient?: string) =>
