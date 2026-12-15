@@ -8,6 +8,7 @@ import { mayaCalls, type CallSeams } from "@/lib/maya-call";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
 import type { WorkbookSelectionReader } from "@/lib/maya-workbook-question";
+import { memoryV2ItemReader, type V2BookFacts, type V2ItemRow } from "@/lib/maya-workbook-v2";
 
 export const WORKBOOK_FIXTURE_IDS = {
   parent: "11111111-1111-4111-8111-111111111111", child: "22222222-2222-4222-8222-222222222222",
@@ -39,9 +40,12 @@ export async function mayaWorkbookFixture() {
     alerts: { send: async () => {}, list: async () => [] }, clock: () => now, seed: () => 42,
     newId: () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`,
   };
+  // The book is a v1 book. A v2 test sets its generator and printed revision here and adds its answer rows.
+  const v2Books = new Map<string, V2BookFacts>([[ids.workbook, { parentId: ids.parent, childId: ids.child, generator: "v1", printedRevision: null }]]);
+  const v2Rows: V2ItemRow[] = [];
   const reader: WorkbookSelectionReader = {
     books, child: async child => children.some(c => c.id === child) ? { parentId: ids.parent, firstName: "Iris", grade: 2 } : null,
-    isTestFamily: seams.isTestFamily,
+    isTestFamily: seams.isTestFamily, v2: memoryV2ItemReader(v2Books, v2Rows),
   };
-  return { ids, book, books, reader, store, seams, calls: mayaCalls(seams), advance: () => { now += 5000; } };
+  return { ids, book, books, reader, v2Books, v2Rows, store, seams, calls: mayaCalls(seams), advance: () => { now += 5000; } };
 }

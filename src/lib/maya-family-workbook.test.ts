@@ -44,6 +44,14 @@ async function setup() {
       const revision = f.store.rows()[0].revision;
       return Response.json(input.p_revision === revision ? { status: "accepted", revision, text: input.p_text, fates: input.p_fates } : { status: "conflict", admitted: false });
     }
+    // Workbook v2 facts and answer rows (UNI-393), from the fixture, read through the Supabase adapter's own filters.
+    const eq = (key: string) => url.searchParams.get(key)?.replace(/^eq\./, "");
+    if (table === "workbooks") {
+      const book = f.v2Books.get(eq("id") ?? "");
+      return Response.json(book ? { parent_id: book.parentId, child_id: book.childId, generator: book.generator, printed_revision: book.printedRevision } : null);
+    }
+    if (table === "workbook_item_answers") return Response.json(f.v2Rows.filter(r => r.parent_id === eq("parent_id") && r.child_id === eq("child_id") &&
+      r.workbook_id === eq("workbook_id") && r.printed_revision === eq("printed_revision") && String(r.page_number) === eq("page_number") && String(r.question_number) === eq("question_number")));
     throw Error(`Unexpected database access: ${table}`);
   } } });
   const ctx = { db, parent: f.ids.parent, child: f.ids.child, name: "Iris", grade: 4, zone: "America/Vancouver" as const };
@@ -178,6 +186,7 @@ it.each(["no pending", "shipped pending", "withdrawn pending"])("opens a new shi
    pages:[{number:4,type:"practice",dayLabel:"Tuesday",qrToken:"new-synthetic-token",image:{path:`${f.ids.parent}/${OTHER}/page-4.png`,width:600,height:780},
      questions:[{number:3,box:{x:0,y:0,width:100,height:100},package:{...source.package,id:OTHER+":4:3",ref:{source:"workbook",workbookId:OTHER,page:4,question:3}}}]}]});
  expect(write.status,JSON.stringify(write)).toBe("written"); f.books.setStatus(OTHER,"shipped");
+ f.v2Books.set(OTHER, { parentId: f.ids.parent, childId: f.ids.child, generator: "v1", printedRevision: null });
  if (mode === "withdrawn pending") f.books.setStatus(f.ids.workbook,"printed");
  if (mode !== "no pending") f.recover();
  const r=await runChat(f.ctx,{type:"start",id:"77777777-7777-4777-8777-777777777777",question:{source:"workbook",workbookId:OTHER,page:4,question:3}});

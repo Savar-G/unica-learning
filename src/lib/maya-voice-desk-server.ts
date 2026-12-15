@@ -1,4 +1,7 @@
 import "server-only";
+import { resolveV2Question, supabaseV2ItemReader, type V2ItemReader } from "@/lib/maya-workbook-v2";
+import { v2TeachingPackage, type MethodSources } from "@/lib/maya-v2-teaching";
+import { serverMethodSources } from "@/lib/maya-v2-teaching-server";
 import { monitorProduct } from "@/lib/product-monitoring";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
@@ -81,6 +84,10 @@ export interface VoiceDeps {
   calls: MayaCalls;
   store: Pick<CallStore, "get">;
   books: Pick<WorkbookStore, "workbook" | "question">;
+  /** Workbook v2 answer rows (UNI-393): a v2 question starts only when it is its printed row's copy. */
+  v2: V2ItemReader;
+  /** The method records and worked examples a v2 question is taught with (UNI-394). */
+  methods: MethodSources;
   notice: Pick<MayaNotice, "accepted">;
   project: ReturnType<typeof livekitProject>;
   /** The child's used seconds of the family week now (see voiceUsedSeconds). */
@@ -92,7 +99,7 @@ export function serverVoiceDeps(ctx: ChatContext): VoiceDeps {
   const { db, parent, child, zone } = ctx;
   // The route checked the family, the child and the voice gate before this request; the module keeps that explicit.
   const calls = mayaCalls({ ...callSeams(db), canCallVoice: async (p, c) => p === parent && c === child });
-  return { calls, store: mayaCallStore(db), books: workbookStore(db), notice: mayaNotice(noticeStore(db)), project: livekitProject(process.env), usedSeconds: () => readVoiceUsedSeconds(db, parent, child, zone), now: Date.now };
+  return { calls, store: mayaCallStore(db), books: workbookStore(db), v2: supabaseV2ItemReader(db), methods: serverMethodSources(db), notice: mayaNotice(noticeStore(db)), project: livekitProject(process.env), usedSeconds: () => readVoiceUsedSeconds(db, parent, child, zone), now: Date.now };
 }
 
 /**
@@ -184,12 +191,15 @@ export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: Voic
   if (!book || book.childId !== child || book.parentId !== parent || book.status !== "shipped") return reply(null, { error: "not_found" });
   const question = await deps.books.question(ref);
   if (question.status !== "found") return reply(null, { error: "invalid_question" });
+  const v2 = await resolveV2Question(deps.v2, { parent, child, workbook: ref.workbookId, page: ref.page, question: ref.question }, question.package);
+  if (v2.kind === "refused") return reply(null, { error: "invalid_question" });
+  const pkg = await v2TeachingPackage(question.package, v2.kind === "v2" ? v2.item : undefined, deps.methods);
   // The weekly limit: the call gets the time left when that is under the normal 10 minutes.
   const limitMs = voiceCallLimitMs(voiceWeekLeft(await deps.usedSeconds()));
   if (limitMs === null) return reply(null, { error: "voice_week_used" });
   let started: Awaited<ReturnType<MayaCalls["startVoice"]>>;
   try {
-    started = await deps.calls.startVoice({ id: action.id, kind: "family", parentId: parent, childId: child, childName: name, grade: ctx.grade, startedBy: parent, package: question.package, limitMs });
+    started = await deps.calls.startVoice({ id: action.id, kind: "family", parentId: parent, childId: child, childName: name, grade: ctx.grade, startedBy: parent, package: pkg, limitMs });
   } catch (e) {
     // A second request with the same id may have made the call first: that call is the answer.
     const raced = await deps.store.get(action.id);

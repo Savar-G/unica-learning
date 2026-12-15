@@ -145,6 +145,8 @@ describe("runChat: admission before any streamed word", () => {
       if (table === "maya_notice_acceptances") return Response.json([{ parent_id: f.ids.parent, notice_version: MAYA_NOTICE_VERSION, accepted_by: f.ids.parent, accepted_at: "2026-11-06T12:00:00Z" }]);
       if (table === "maya_chat_messages") return new Response(null, { status: 200, headers: { "content-range": "*/0" } });
       if (table === "workbook_pages") return Response.json({ id: "page-four" });
+      // The fixture book is a v1 book (UNI-393 reads its generator before any v2 answer row).
+      if (table === "workbooks") return Response.json({ parent_id: f.ids.parent, child_id: f.ids.child, generator: "v1", printed_revision: null });
       if (table === "recover_maya_chat_message") {
         if (!lapsed) return Response.json({ status: "none" });
         // As the database: a new revision for the claim, then the message's own words.

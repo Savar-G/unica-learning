@@ -21,6 +21,7 @@ import {
   type Place,
   type WorkedStep,
 } from "@/lib/question-package";
+import { spokenQuestion, v2PrintedPrompt } from "./spoken-question";
 import { patternOf } from "./pattern";
 import { PATTERN_OPENING, PATTERN_TEMPLATES, patternClose, patternExampleShow, patternHelp, patternTopHint } from "./pattern-lines";
 import { simplestWords, teachSteps } from "./fractions";
@@ -961,18 +962,12 @@ function placeParts(value: AnswerValue): { parts: string; total: string } | null
 /** The sentences of a question text, each with its own end mark. */
 const sentencesOf = (text: string) => text.split(/(?<=[.?!])\s+/).map((s) => s.trim()).filter(Boolean);
 
-/** Controller-owned opening. Only checked operation data is read aloud, never arbitrary workbook prose. */
+/** Controller-owned opening: checked operation data, or a v2 book's code-written printed prompt (spoken-question.ts). */
 export function workbookOpening(pkg: OperationPackage): string | null {
   // A place-value question is named without its number, so the opening fits a grade 3 turn (the number is on the page).
-  const expr = pkg.operation.kind === "place-value" ? placeOpeningText(pkg.operation) : questionExpr(pkg);
+  const expr = v2PrintedPrompt(pkg) ?? (pkg.operation.kind === "place-value" ? placeOpeningText(pkg.operation) : questionExpr(pkg));
   return pkg.ref.source === "workbook" ? (patternOf(pkg) ? PATTERN_OPENING : WORKBOOK_OPENING)
     .replace("{page}", String(pkg.ref.page)).replace("{number}", String(pkg.ref.question)).replace("{expr}", expr) : null;
-}
-
-/** The question in spoken words ("52 minus 28"): the signs of the written question said as words. */
-export function spokenQuestion(text: string): string {
-  return text.replace(/\s*[\u2212-]\s*(?=\d|\()/g, " minus ").replace(/\s*\+\s*/g, " plus ").replace(/\s*[×x\u00d7]\s*(?=\d|\()/g, " times ")
-    .replace(/\s*÷\s*/g, " divided by ").replace(/\s*=\s*/g, " equals ").replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -982,7 +977,7 @@ export function spokenQuestion(text: string): string {
  */
 export function openingLine(pkg: OperationPackage, workbook?: { page: number; number: number }): string {
   // The derived expression gives the pattern's method. Use the same checked label as the workbook opening.
-  const expr = patternOf(pkg) ? "the pattern" : spokenQuestion(pkg.operation.kind === "place-value" ? placeOpeningText(pkg.operation) : questionExpr(pkg));
+  const expr = v2PrintedPrompt(pkg, true) ?? (patternOf(pkg) ? "the pattern" : spokenQuestion(pkg.operation.kind === "place-value" ? placeOpeningText(pkg.operation) : questionExpr(pkg)));
   const template = workbook ? OPENING_LINES.workbook : OPENING_LINES.plain;
   return template.replace("{page}", String(workbook?.page ?? "")).replace("{number}", String(workbook?.number ?? "")).replace("{question}", expr);
 }

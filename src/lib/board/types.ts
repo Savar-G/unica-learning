@@ -36,7 +36,8 @@ export type Target =
  */
 export type Place = { region: "main" } | { below: string } | { rightOf: string } | { near: Target; side: "right" | "below" };
 
-export const MARK_STYLES = ["highlight", "circle", "underline", "strike", "check"] as const;
+/** `cancel` (UNI-392): the cancellation slash, a long slash through a factor or a fraction part that cancels. */
+export const MARK_STYLES = ["highlight", "circle", "underline", "strike", "check", "cancel"] as const;
 export type MarkStyle = (typeof MARK_STYLES)[number];
 export const CLEAR_SCOPES = ["maya_annotations", "maya_objects"] as const;
 export type ClearScope = (typeof CLEAR_SCOPES)[number];
@@ -106,8 +107,22 @@ export interface PlaceChartCommand {
   place: Place;
 }
 
+/**
+ * Lines of working (UNI-392): each equation written under the one before, with the equals signs in one column. `text`
+ * is the first line; `put` on row "line2", "line3"... writes each next line, in order. `rows` lines are reserved (2 to
+ * 8, 4 when absent), so the work never moves. The core checks each line's form (one "="), not its math.
+ */
+export interface WorkingCommand {
+  op: "working";
+  id: string;
+  text: string;
+  rows?: number;
+  place: Place;
+  ink?: Ink;
+}
+
 /** Commands that create a new math object with its own layout. Later representations join this union. */
-export type CreateCommand = ColumnsCommand | DivisionCommand | WriteCommand | ModelCommand | FractionCommand | NumberLineCommand | PlaceChartCommand;
+export type CreateCommand = ColumnsCommand | DivisionCommand | WriteCommand | ModelCommand | FractionCommand | NumberLineCommand | PlaceChartCommand | WorkingCommand;
 
 export type Command =
   | CreateCommand
@@ -228,7 +243,7 @@ export interface Rect {
   h: number;
 }
 
-export type PathKind = "glyph" | "rule" | "strike" | "arrow" | "highlight" | "circle" | "underline" | "check";
+export type PathKind = "glyph" | "rule" | "strike" | "arrow" | "highlight" | "circle" | "underline" | "check" | "slash";
 
 /**
  * One pen stroke of Maya's, for any renderer: an open polyline drawn from its first point to its last. Points are in
