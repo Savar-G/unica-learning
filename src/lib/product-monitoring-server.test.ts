@@ -109,3 +109,17 @@ it("uses a cleared Sentry scope, a stable fingerprint, and the allowlisted paylo
     level: "error", fingerprint: ["product", "feedback.failed"], extra: { count: 1 },
   }));
 });
+
+it("sends only a count and an age bucket for a stalled start, and no identifiers on recovery", async () => {
+  const s = setup();
+  const attributes = { count: 2, oldestMinutes: 60, name: "PRIVATE", callId: "11111111-1111-4111-8111-111111111111" };
+  s.observer({ code: "workbook.start_stalled", attributes });
+  s.observer({ code: "workbook.start_recovered", attributes });
+  s.observer({ code: "workbook.start_stalled", attributes: { ...attributes, oldestMinutes: 39 } });
+  expect(s.tasks).toHaveLength(2);
+  for (const task of s.tasks) await task();
+  expect(s.fetch.mock.calls.map(call => JSON.parse(String(call[1]?.body)).text)).toEqual([
+    "workbook.start_stalled count=2 oldestMinutes=60 https://unicalearning.com/admin/workbooks",
+    "workbook.start_recovered https://unicalearning.com/admin/workbooks",
+  ]);
+});

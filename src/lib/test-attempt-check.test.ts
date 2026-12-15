@@ -294,15 +294,15 @@ describe("the start screen on a resume (#253)", () => {
   it("says whether the test is past the break: stage 1 locked", async () => {
     for (const [row, afterBreak] of [[openTest(5), false], [openTest(STAGE1), false], [openTest(STAGE1, { route: "up" }), true], [openTest(20), true]] as const) {
       const memory = family(row);
-      expect((await startStates(memory.store, P1, T0 + 2 * HOUR)).get(C1)).toMatchObject({ kind: "resume", afterBreak });
+      expect((await startStates(memory.store, P1, T0 + 2 * HOUR))!.get(C1)).toMatchObject({ kind: "resume", afterBreak });
     }
   });
 
   it("says when the next step is the part 2 grid, also after Done checking: stage 2 locks only with the finish", async () => {
     // Seed 1, first answer wrong: an area is an early sign; D-145: no extra round comes between the grid and the finish.
     const memory = family(openTest(42, { seed: 1, script: (_, i) => i !== 0 }));
-    expect((await startStates(memory.store, P1, T0 + 2 * HOUR)).get(C1)).toEqual({ kind: "finish", attemptId: "a1", checkGrid: true });
+    expect((await startStates(memory.store, P1, T0 + 2 * HOUR))!.get(C1)).toEqual({ kind: "finish", attemptId: "a1", checkGrid: true });
     await doneChecking(memory.store, P1, "a1", "stage2", T0 + 2 * HOUR);
-    expect((await startStates(memory.store, P1, T0 + 3 * HOUR)).get(C1)).toEqual({ kind: "finish", attemptId: "a1", checkGrid: true });
+    expect((await startStates(memory.store, P1, T0 + 3 * HOUR))!.get(C1)).toEqual({ kind: "finish", attemptId: "a1", checkGrid: true });
   });
 });
