@@ -5,9 +5,6 @@ import { exampleInk } from "../layout/example";
 import { TEMPLATES } from "../layout/templates";
 import { ANSWER_KINDS, isExampleTemplate, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Rect, type Region } from "../contract";
 import inventedBookFixture from "../fixtures/book-invented-topic.json";
-import carrySnapshot from "../fixtures/snapshot.json";
-import carryRequest from "../fixtures/book.json";
-import inventedSnapshotFixture from "../fixtures/snapshot-invented-topic.json";
 import { openRenderer } from "../render/typst";
 import type { Renderer, Rendering } from "../renderer";
 import { SHAPES } from "../shapes";
@@ -18,7 +15,7 @@ import { fakeRenderer } from "../testing/fake-renderer";
 import { FULL_SIZE_PAGES_A_DAY, fullSizeCheckInput } from "../testing/full-size-book";
 import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
 import { lateStartQueue, lateStartSnapshot } from "../testing/late-start";
-import { exampleSheetInput, shortFactsInput } from "../testing/sample";
+import { exampleSheetInput, inventedStoryOpener, notePracticeInput, shortFactsInput } from "../testing/sample";
 import { drawPage, paint, pagePng, toPng } from "../testing/raster";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { BOOK_CHECK_STEPS, checkBook, checkLayout, checkLevel, formatFinding, type BookCheckInput, type BookFinding } from "./book-checks";
@@ -34,7 +31,8 @@ const TITLES = { source: "Source", layout: "Layout", level: "Level" } as const;
 
 /** A golden Book 2 of the facts level, planned and drawn: the weak child repeats a sheet with the history of Book 1. */
 async function goldenBook(child: "weak" | "strong"): Promise<BookCheckInput> {
-  const plan = planBook(goldenInput(SYNTHETIC_LEVELS[0], child));
+  // Shared workbook rules (2026-12-13) apply to new content. The golden input replays an earlier history.
+  const plan = planBook(goldenInput(SYNTHETIC_LEVELS[0], child), undefined, undefined, { legacyContent: true });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   return bookCheckInput(plan, await fakeRenderer().render(plan.pages), wholeBook(PAGES_A_DAY), SHAPES);
 }
@@ -144,7 +142,7 @@ describe("the source check", () => {
   it("stops a word problem whose page asks another question than the frozen phrasing filled for its question and numbers", async () => {
     // The sheet of word problems alone: the ribbon problem asks how long the ribbon is now, and the key is the length left.
     const book = { ...structuredClone(inventedBookFixture), childId: "story-child", sheets: [structuredClone(inventedBookFixture.sheets[2])] };
-    const plan = planBook({ snapshot: inventedSnapshotFixture, book });
+    const plan = planBook({ snapshot: inventedStoryOpener(), book });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const input = bookCheckInput(plan, await fakeRenderer().render(plan.pages), PART_OF_BOOK, SHAPES);
     expect(checkBook(input)).toEqual([]);
@@ -765,12 +763,9 @@ describe("a full-size book of 120 pages", () => {
 describe("the level check of a note", () => {
   // Six stacks in three rows with a note after row 2: the side gives the note its place.
   const plan = () => {
-    const snapshot = structuredClone(carrySnapshot);
-    for (const row of snapshot.sheets[0].front.rows) row.items = 3;
-    Object.assign(snapshot.sheets[0].front, { note: { text: "Line up the ones first.", afterRow: 2 } });
-    const planned = planBook({ snapshot, book: carryRequest });
+    const planned = planBook(notePracticeInput({ text: "Line up the ones first.", afterRow: 2 }));
     if (!planned.ok) throw new Error(planned.problems.join("\n"));
-    const [page] = planned.pages;
+    const [, page] = planned.pages;
     return { page, template: TEMPLATES.get(page.template)!, items: planned.items.filter((i) => i.id.startsWith(`${page.id}/`)) };
   };
   const NOTE = { text: "Line up the ones first.", afterRow: 2 };
@@ -808,10 +803,7 @@ describe("the level check of a note", () => {
   it("refuses a note after a row that the side does not have, and never moves it to the last row", () => {
     const { page, template, items } = plan();
     expect(placeProblems(page, template, items, { ...NOTE, afterRow: 999 })).toEqual([{ slot: "note", message: "the note has no room: the note comes after row 999, and the side has 3 rows of questions" }]);
-    const snapshot = structuredClone(carrySnapshot);
-    for (const row of snapshot.sheets[0].front.rows) row.items = 3;
-    Object.assign(snapshot.sheets[0].front, { note: { text: "Line up the ones first.", afterRow: 4 } });
-    const planned = planBook({ snapshot, book: carryRequest });
+    const planned = planBook(notePracticeInput({ text: "Line up the ones first.", afterRow: 4 }));
     expect(planned.ok ? [] : planned.problems.join("\n")).toMatch(/the note comes after row 4, and the side has 3 rows of questions/);
   });
 });

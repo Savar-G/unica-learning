@@ -5,11 +5,12 @@ import type { DayPlan } from "../assemble/physical-schedule";
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type SnapshotOptions, type TemplateLibrary } from "../bank/snapshot";
 import { checkBook, formatFinding, type BookCheckInput, type BookCheckOptions, type BookFinding, type CheckedSheet } from "../checks/book-checks";
-import { contentProblems, identityExerciseProblem, linkedRewriteProblems, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "../checks/content-rules";
+import { contentProblems, contentRulesFor, identityExerciseProblem, linkedRewriteProblems, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "../checks/content-rules";
 import { requiredSolutions, solutionCoverageProblems } from "../checks/solution-coverage";
 import { presentRequiredSolutions, type SolutionSheet } from "./required-examples";
 import { solutionOverlapProblems } from "../checks/solution-operands";
 import { printedSolutionProblems } from "../checks/solution-rules";
+import { firstBookRepeatHistory, matchesEarlierSheetRepeat, type EarlierSheetRepeat } from "../checks/earlier-sheet-repeats";
 import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
 import { pageCountFindings } from "../checks/layout-check";
@@ -27,7 +28,7 @@ import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { bindSheet } from "../themes/sheets";
-import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
+import { bookExposure, historyItems, historyKey, seenPhrasingIds, type BookHistory } from "./book-history";
 import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
 import { rowMembership } from "../checks/membership";
 import { authoredExampleKeys, uniqueWorkedExamples } from "./content-examples";
@@ -174,10 +175,12 @@ export function planPages(sheets: readonly SolutionSheet[], shapes: ShapeLibrary
 export interface BookPlanOptions extends Pick<SnapshotOptions, "sealedProofSides"> {
   /** Only a reader of an existing unversioned allocation uses its historical content rules. */
   legacyContent?: true;
+  /** Verified exact grants supplied by the trusted publisher or reconstructed from a bound saved input. */
+  approvedEarlierSheetRepeats?: readonly EarlierSheetRepeat[];
 }
 
 export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES,
-  { sealedProofSides = false, legacyContent }: BookPlanOptions = {}): BookPlan | Stopped {
+  { sealedProofSides = false, legacyContent, approvedEarlierSheetRepeats = [] }: BookPlanOptions = {}): BookPlan | Stopped {
   const stop = (problems: string[]) => ({ ok: false as const, problems });
   const bank = validateSnapshot(input.snapshot, shapes, templates, { sealedProofSides });
   if (!bank.ok) return bank;
@@ -196,11 +199,21 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const exposure = history && bookExposure(history);
   const has = rowMembership();
   const sheets: PlannedSheet[] = [];
-  const sourceContent = book.contentRules === WORKBOOK_CONTENT_RULES || (!legacyContent && !sealedProofSides);
+  const scopedRules = contentRulesFor(bank.snapshot.level.name);
+  // Stored replay follows an explicit rule version in the saved request. New books follow the level's scope.
+  const sourceContent = sealedProofSides ? book.contentRules === WORKBOOK_CONTENT_RULES
+    : scopedRules !== undefined && (book.contentRules === scopedRules || !legacyContent);
   const banIdentities = sourceContent;
   const reserved = sourceContent ? authoredExampleKeys(book.sheets.map(entry => entry.sheet)) : null;
   if (reserved?.problems.length) return stop(reserved.problems);
   const bookKeys = reserved?.keys;
+  const repeatGrants = bookKeys && approvedEarlierSheetRepeats.length ? approvedEarlierSheetRepeats : undefined;
+  const unmatchedGrants = "the repeat grants do not match the ordered occurrences and predecessors of this first book";
+  if (repeatGrants && (!firstBookRepeatHistory(history) || book.sheets.some(sheet => sheet.attempt !== 1 || !sheet.pins))) {
+    return stop([unmatchedGrants]);
+  }
+  const previousPrints = new Map<string, BookItem>();
+  let grantIndex = 0;
   for (const s of book.sheets) {
     const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
     for (const side of ["front", "back"] as const) {
@@ -225,9 +238,23 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
       }
     }
     if (bookKeys) {
-      const problems = contentProblems(sheet, items, bookKeys);
+      let accepted: EarlierSheetRepeat | undefined;
+      const allowsEarlierRepeat = repeatGrants && ((item: BookItem, key: string) => {
+        const grant = accepted?.itemId === item.id ? accepted : repeatGrants[grantIndex];
+        const [identity] = historyItems([item], shapes);
+        if (!identity || !matchesEarlierSheetRepeat(grant, item, historyKey(identity.shape, identity.key), previousPrints.get(key))) return false;
+        if (grant !== accepted) {
+          accepted = grant;
+          grantIndex++;
+        }
+        return true;
+      });
+      const problems = contentProblems(sheet, items, bookKeys, allowsEarlierRepeat);
       if (problems.length) return stop(problems);
-      for (const { face, shape, question } of items) for (const key of printedExerciseKeys(face, shape, question)) bookKeys.add(key);
+      for (const item of items) for (const key of printedExerciseKeys(item.face, item.shape, item.question)) {
+        bookKeys.add(key);
+        if (repeatGrants) previousPrints.set(key, item);
+      }
     } else if (banIdentities) {
       const trivial = items.find(item => identityExerciseProblem(item.face, false));
       if (trivial) return stop([`Sheet "${sheet.id}", ${trivial.side}, question ${trivial.number} ${identityExerciseProblem(trivial.face, false)}.`]);
@@ -235,6 +262,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
+  if (repeatGrants && grantIndex !== repeatGrants.length) return stop([unmatchedGrants]);
   const ready = bookKeys ? uniqueWorkedExamples(sheets, bookKeys) : sheets;
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
   const presented = levelFive ? levelFivePages(ready, templates)

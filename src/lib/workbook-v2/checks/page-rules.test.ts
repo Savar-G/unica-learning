@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { contentLeft, mathToken, notationToken, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Region, type RegionRole } from "../contract";
-import { divisionBook, exampleSheetBook, factsBook, goodBook, inventedBook, placesBook, shortFactsBook, type GoodBook } from "../testing/sample";
+import { notePracticeInput, divisionBook, exampleSheetBook, factsBook, goodBook, inventedBook, placesBook, shortFactsBook, type GoodBook } from "../testing/sample";
 import { checkPage } from "./page-rules";
 import { pageCoverageProblems } from "./page-coverage";
 import { planBook } from "../build/build-book";
-import carrySnapshot from "../fixtures/snapshot.json";
-import carryRequest from "../fixtures/book.json";
 
 const find = (page: PageModel, role: RegionRole, index = 0): Region => {
   const region = page.regions.filter((r) => r.role === role)[index];
@@ -801,12 +799,9 @@ describe("the answer-box test and the worked example", () => {
 describe("the note of a side", () => {
   // A page of six stacks with a note after its last row: the grey panel with round corners and its words.
   const notePage = (change: (note: Region, page: PageModel) => PageModel | void = () => undefined) => {
-    const snapshot = structuredClone(carrySnapshot);
-    for (const row of snapshot.sheets[0].front.rows) row.items = 3;
-    Object.assign(snapshot.sheets[0].front, { note: { text: "Line up the ones first." } });
-    const plan = planBook({ snapshot, book: carryRequest });
+    const plan = planBook(notePracticeInput({ text: "Line up the ones first." }));
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
-    const page = plan.pages[0];
+    const page = plan.pages[1];
     return checkPage(change(find(page, "note"), page) ?? page, plan.items).join("\n");
   };
   const repaint = (note: Region, change: Partial<Extract<Ink, { kind: "fill" }>>) => {

@@ -1,4 +1,4 @@
-import { contentRulesFor, type WorkbookContentRules } from "../workbook-v2/checks/content-rules";
+import { contentRulesFor, WORKBOOK_CONTENT_RULES, type WorkbookContentRules } from "../workbook-v2/checks/content-rules";
 import { LEVEL_5_PAGE_LAYOUT, REFERENCE_PAGE_ALIGNMENT, type BookPageLayout } from "../workbook-v2/build/book-input";
 import type { CompiledComposition } from "./approved-composition";
 import { explicitDayPlanProblem, volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
@@ -201,8 +201,10 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
     ? contentRulesFor(levelName)
     : source.priorContentRules ?? undefined;
   const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition, contentRules), ...layout };
+  const grants = approval?.repeatApproval?.occurrences;
+  if (grants && !composition) return { ok: false, problems: ["an earlier-sheet repeat grant needs the exact approved composition"] };
   const plan = planBook({ snapshot: request.snapshot, book }, undefined, undefined,
-    source.priorContentRules === null ? { legacyContent: true } : undefined);
+    { ...(source.priorContentRules === null && { legacyContent: true as const }), approvedEarlierSheetRepeats: grants });
   if (!plan.ok) return { ok: false, problems: plan.problems };
   const levels = levelName && levelsOf(levelName);
   if (!levelName || !levels) return { ok: false, problems: ["the level of the snapshot is not a level from 1 to 30, Calc 1 or Calc 2"] };
@@ -212,9 +214,10 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   // A published book is a whole book: one that breaks its page count, order or days is refused before it is allocated.
   const whole = wholeBookFindings(plan, pagesPerDay, request.volume);
   if (whole.length > 0) return { ok: false, problems: [...new Set(whole.map(formatFinding))] };
-  if (approval?.repeatApproval) {
+  if (grants) {
     const repeats = repeatFindings({
-      ...plan.source, items: plan.items, earlierSheetRepeats: approval.repeatApproval.occurrences,
+      ...plan.source, items: plan.items, earlierSheetRepeats: grants,
+      ...(contentRules === WORKBOOK_CONTENT_RULES && { strictEarlierSheetRepeats: true as const }),
     }, itemPlaces(plan.pages, plan.items), rowMembership());
     if (repeats.length > 0) return { ok: false, problems: [...new Set(repeats.map(formatFinding))] };
   }

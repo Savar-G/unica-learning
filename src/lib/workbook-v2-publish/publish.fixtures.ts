@@ -8,7 +8,7 @@ import type { PageModel } from "@/lib/workbook-v2/contract";
 import { decimalConformanceRows } from "@/lib/workbook-v2/testing/decimal-conformance";
 import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { lateStartSnapshot } from "@/lib/workbook-v2/testing/late-start";
-import { FULL_BOOK_SNAPSHOT, fullBookPlan, type PlannedBookSheet } from "./full-book";
+import { FULL_BOOK_SNAPSHOT, LEGACY_FULL_BOOK_SNAPSHOT, fullBookPlan, type PlannedBookSheet } from "./full-book";
 import { sha256 } from "@/lib/workbook-v2/hash";
 import { sameApproval } from "./approved-request";
 import type { FirstBookBinding, JobDeps } from "./job";
@@ -38,6 +38,20 @@ export const SMALL_PLAN: PlannedBookSheet[] = [
 export const request = (o: Partial<PublishRequest> = {}): PublishRequest => ({
   requestKey: "test-book-0001", childId: CHILD, snapshot: structuredClone(FULL_BOOK_SNAPSHOT), sheets: SMALL_PLAN, region: "US", ...o,
 });
+
+// The Level 3 scope under D-347 keeps existing story selection. Keep story rows for region tests
+// and the larger arithmetic pools for publisher scheduling and history checks.
+const storySheet = LEGACY_FULL_BOOK_SNAPSHOT.sheets.find(sheet => sheet.id === "story-problems")!;
+export const STORY_BOOK_SNAPSHOT = {
+  ...FULL_BOOK_SNAPSHOT,
+  id: "invented-publisher-story-bank",
+  sheets: FULL_BOOK_SNAPSHOT.sheets.map(sheet => sheet.id === "story-problems"
+    ? storySheet
+    : sheet),
+};
+
+export const storyRequest = (o: Partial<PublishRequest> = {}): PublishRequest =>
+  request({ snapshot: structuredClone(STORY_BOOK_SNAPSHOT), ...o });
 
 export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => request({ requestKey: "test-full-book-0001", sheets: fullBookPlan(), region: "CA", ...o });
 

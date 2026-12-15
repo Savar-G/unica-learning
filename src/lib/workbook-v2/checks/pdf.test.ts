@@ -5,10 +5,9 @@ import { notationText, type Notation } from "../notation";
 import { checkPdf } from "../testing/drawn-checks";
 import { fillOf, mathGlyphOf, pagesPdf, pdfFile, pdfPageOf, type FakePage } from "../testing/fake-pdf";
 import { reportedTexts } from "../testing/fake-typesetter";
-import { divisionBook, exampleSheetBook, exampleSheetInput, factsBook, goodPages } from "../testing/sample";
+import { notePracticeInput, divisionBook, exampleSheetBook, exampleSheetInput, factsBook, goodPages } from "../testing/sample";
 import { planBook } from "../build/build-book";
 import carrySnapshot from "../fixtures/snapshot.json";
-import carryRequest from "../fixtures/book.json";
 import { TEXT_INKS, TYPE_ROLES } from "../type-roles";
 import { EPSILON, inside } from "./rects";
 import type { Segment } from "./cff";
@@ -277,12 +276,9 @@ describe("the round corners in the PDF", () => {
   // Only the note (4.5 points) and the worked example and carry boxes (2.25 points) are round: the PDF draws a round corner
   // exactly where the model has one, with its radius, and nowhere else.
   const notePage = (): PageModel => {
-    const snapshot = structuredClone(carrySnapshot);
-    for (const row of snapshot.sheets[0].front.rows) row.items = 3;
-    Object.assign(snapshot.sheets[0].front, { note: { text: "Line up the ones first." } });
-    const plan = planBook({ snapshot, book: carryRequest });
+    const plan = planBook(notePracticeInput({ text: "Line up the ones first." }));
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
-    return plan.pages[0];
+    return plan.pages[1];
   };
   /** The same page with the first ink of the first region of `role` given `radius`: what a PDF that draws it so shows. */
   const rounded = (page: PageModel, role: string, radius: number | undefined): PageModel => {

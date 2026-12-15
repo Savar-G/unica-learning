@@ -14,7 +14,7 @@ export const WORKBOOK_CONTENT_RULES = "source-content-v1" as const;
 export type WorkbookContentRules = typeof WORKBOOK_CONTENT_RULES;
 
 export const contentRulesFor = (name: unknown): WorkbookContentRules | undefined =>
-  typeof name === "string" ? WORKBOOK_CONTENT_RULES : undefined;
+  typeof name === "string" && name !== "3" ? WORKBOOK_CONTENT_RULES : undefined;
 
 const operand = /^(?:(\d+) )?(\d+)\/(\d+)$|^(\d+)$/;
 const skillTopics = new Set(["5-4", "5-7", "5-8", "5-9", "5-11", "5-16"]);
@@ -258,13 +258,14 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
   return null;
 }
 
-export function contentProblems(sheet: SnapshotSheet, items: readonly BookItem[], seen: ReadonlySet<string>): string[] {
+export function contentProblems(sheet: SnapshotSheet, items: readonly BookItem[], seen: ReadonlySet<string>,
+  allowsEarlierRepeat: (item: BookItem, key: string) => boolean = () => false): string[] {
   const own = new Set<string>();
   const findings = items.flatMap(item => {
     const keys = printedExerciseKeys(item.face, item.shape, item.question);
     const repeated = new Set<string>();
     for (const key of keys) {
-      if (seen.has(key) || own.has(key)) repeated.add(key);
+      if (own.has(key) || (seen.has(key) && !allowsEarlierRepeat(item, key))) repeated.add(key);
       own.add(key);
     }
     const rewriteKeys = [...repeated].filter(key => /^\d+\/\d+=□\/\d+$/.test(key));

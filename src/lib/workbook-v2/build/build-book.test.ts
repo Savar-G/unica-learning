@@ -27,7 +27,7 @@ import { pagesPdf } from "../testing/fake-pdf";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { drawPage, paint, pagePng, toPng } from "../testing/raster";
 import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
-import { shortFactsInput, stackOf } from "../testing/sample";
+import { inventedStoryOpener, shortFactsInput, stackOf } from "../testing/sample";
 import type { StoryQuestion } from "../shapes/story";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { drawnRowProblems, fitDrawnRows, ROW_FIT, rowTargets } from "../layout/row-fit";
@@ -257,7 +257,7 @@ describe("a good input", () => {
   // Rules for every workbook, every level (2026-12-13): work the first appearance in the same form, with unused operands.
   it("works the first bar model in the Level 3 bank with four practice questions on that side", () => {
     const book = { ...inventedBookFixture, sheets: [inventedBookFixture.sheets[1]] };
-    const planned = planBook({ snapshot: inventedSnapshotFixture, book });
+    const planned = planBook({ snapshot: inventedStoryOpener(), book });
     if (!planned.ok) throw new Error(planned.problems.join("\n"));
     const [front] = planned.pages;
     expect(front.workedSolutionForms).toContain("figure.bar");
@@ -272,7 +272,7 @@ describe("a good input", () => {
   it("puts a time log on the front of a figure sheet when it starts a day, and ignores inherited startsDay", () => {
     const book = structuredClone(inventedBookFixture);
     book.sheets[1].startsDay = true;
-    const planned = planBook({ snapshot: inventedSnapshotFixture, book });
+    const planned = planBook({ snapshot: inventedStoryOpener(), book });
     if (!planned.ok) throw new Error(planned.problems.join("\n"));
     expect(planned.pages.map((p) => p.captures.map((c) => c.kind))).toEqual([["time-log"], [], ["time-log"], [], ["time-log"], []]);
 
@@ -1261,7 +1261,7 @@ describe("a book of word problems", () => {
   const storyBook = (change: (book: StoryInput["book"]) => unknown = () => {}, childId = "story-child"): StoryInput => {
     const book = { ...structuredClone(inventedBookFixture), childId, sheets: [structuredClone(inventedBookFixture.sheets[2])] } as StoryInput["book"];
     change(book);
-    return { snapshot: inventedSnapshotFixture, book };
+    return { snapshot: inventedStoryOpener(), book };
   };
   const planned = (i: StoryInput) => {
     const plan = planBook(i);

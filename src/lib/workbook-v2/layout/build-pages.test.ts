@@ -10,12 +10,13 @@ import { canonicalJson, sha256 } from "../hash";
 import { checkPage } from "../checks/page-rules";
 import { placeProblems } from "../checks/level-check";
 import { near } from "../checks/rects";
-import { exampleSheetBook, exampleSheetInput, factsBook, goodPages, inventedBook, placesBook, shortFactsBook } from "../testing/sample";
+import { notePracticeInput, exampleSheetBook, exampleSheetInput, factsBook, goodPages, inventedBook, placesBook, shortFactsBook } from "../testing/sample";
 import { SHAPES, shapeLibrary } from "../shapes";
 import { wholeNumber } from "../shapes/shape";
 import { validateSnapshot } from "../bank/snapshot";
 import { sheetItems } from "../build/items";
 import { identityFreeFactsSnapshot } from "../testing/identity-free-facts";
+import { currentFactsSnapshot } from "../testing/current-facts-snapshot";
 import factsRequest from "../fixtures/book-facts.json";
 import carrySnapshot from "../fixtures/snapshot.json";
 import carryRequest from "../fixtures/book.json";
@@ -28,7 +29,7 @@ import { GUIDED_FRACTION_TEMPLATE } from "./guided-fraction";
 import { fitProblem, LAYOUTS, needsOf, questionText, sidePlaces, TEMPLATES, type ColumnPlace, type ItemPlace } from "./templates";
 import { LINE_BOX_EMS, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 
-/** The facts fixture with in-order tables past × 1 (rule: no identity exercises in a new book). */
+// The shared workbook rules (2026-12-13) require identity-free facts and disjoint printed exercises.
 const factsSnapshot = identityFreeFactsSnapshot();
 
 const pages = () => goodPages();
@@ -120,7 +121,7 @@ describe("the two pages of a sheet", () => {
     // Disproved if a part the scanner looks for stands outside the zone the contract gives it, or a zone covers the code.
     const inside = (a: Rect, b: Rect) => a.x >= b.x - 0.01 && a.y >= b.y - 0.01 && a.x + a.w <= b.x + b.w + 0.01 && a.y + a.h <= b.y + b.h + 0.01;
     const crosses = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-    const day = planBook({ snapshot: factsSnapshot, book: { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], startsDay: true }] } });
+    const day = planBook({ snapshot: currentFactsSnapshot, book: { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], startsDay: true }] } });
     if (!day.ok) throw new Error(day.problems.join("\n"));
     let timed = 0;
     for (const page of [...pages(), ...day.pages]) {
@@ -147,7 +148,7 @@ describe("the two pages of a sheet", () => {
     const footers = (attempt: number) => {
       const book = structuredClone(factsRequest);
       for (const sheet of book.sheets) sheet.attempt = attempt;
-      const plan = planBook({ snapshot: factsSnapshot, book });
+      const plan = planBook({ snapshot: currentFactsSnapshot, book });
       if (!plan.ok) throw new Error(plan.problems.join("\n"));
       return plan.pages.map((page) => texts(one(page, "footer"))[0]);
     };
@@ -158,9 +159,9 @@ describe("the two pages of a sheet", () => {
 
   it("prints no level in the footer of a Level 5 book, on first and repeat attempts (Intro-final)", () => {
     const snapshot = {
-      ...factsSnapshot,
-      level: { ...factsSnapshot.level, name: "5" },
-      topics: factsSnapshot.topics.map(topic => ({ ...topic, code: topic.code.replace(/^2-/, "5-") })),
+      ...currentFactsSnapshot,
+      level: { ...currentFactsSnapshot.level, name: "5" },
+      topics: currentFactsSnapshot.topics.map(topic => ({ ...topic, code: topic.code.replace(/^2-/, "5-") })),
     };
     const book = structuredClone(factsRequest);
     book.sheets[0].attempt = 2;
@@ -231,11 +232,7 @@ describe("the two pages of a sheet", () => {
 describe("the note of a side", () => {
   // A page of stacks in two columns, with a note after a row of them.
   const carry = (note?: { text: string; afterRow?: number }) => {
-    const snapshot = structuredClone(carrySnapshot);
-    // Six stacks in three rows, as on Carry-final.
-    for (const row of snapshot.sheets[0].front.rows) row.items = 3;
-    if (note) Object.assign(snapshot.sheets[0].front, { note });
-    const plan = planBook({ snapshot, book: carryRequest });
+    const plan = planBook(notePracticeInput(note));
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     return Object.assign(plan.pages, { items: plan.items });
   };
@@ -246,16 +243,16 @@ describe("the note of a side", () => {
   });
 
   it("prints one grey panel with round corners, the bold lead and the words, and moves the rows below it down", () => {
-    const [plainFront] = carry();
+    const [, plainBack] = carry();
     const book = carry({ text: "Think of the times table.", afterRow: 2 });
-    const [front, back] = book;
-    const panel = one(front, "note");
+    const [opener, practice] = book;
+    const panel = one(practice, "note");
     const [fill, words] = panel.ink;
     expect(fill).toEqual({ kind: "fill", rect: panel.rect, color: "note-grey", radius: PRINT_RULES.note.radius });
     expect(words.kind === "flow" && words.tokens.map((t) => [tokenText(t), t.role ?? null])).toEqual([["Note:", PRINTED_ROLES.noteLead], ...["Think", "of", "the", "times", "table."].map((w) => [w, null])]);
     expect(panel.rect.h).toBe(PRINT_RULES.note.h);
     // Rows 1 and 2 stay; every row below moves down by the height of the panel and its room.
-    const before = slots(plainFront), after = slots(front);
+    const before = slots(plainBack), after = slots(practice);
     const rowTops = [...new Set(before.map((r) => r.y))].sort((a, b) => a - b);
     for (const [i, rect] of after.entries()) {
       const moved = before[i].y > rowTops[1] ? PRINT_RULES.note.h + PRINT_RULES.note.shift : 0;
@@ -263,20 +260,35 @@ describe("the note of a side", () => {
     }
     expect(panel.rect.y).toBeGreaterThan(Math.max(...before.filter((r) => r.y <= rowTops[1]).map((r) => r.y)));
     expect(panel.rect.y + panel.rect.h).toBeLessThan(Math.min(...after.filter((r) => r.y > rowTops[1] + 1).map((r) => r.y)));
-    expect(regions(back, "note")).toEqual([]);
-    expect(checkPage(front, book.items)).toEqual([]);
+    expect(regions(opener, "note")).toEqual([]);
+    expect(checkPage(practice, book.items)).toEqual([]);
   });
 
   it("stands between the last row and the QR code when it names no row, and moves nothing", () => {
-    const [plainFront] = carry();
+    const [, plainBack] = carry();
     const book = carry({ text: "Check each answer." });
-    const [front] = book;
-    expect(slots(front)).toEqual(slots(plainFront));
-    const panel = one(front, "note");
-    expect(panel.rect.y).toBeGreaterThan(Math.max(...slots(front).map((r) => r.y)));
-    expect(panel.rect.y + panel.rect.h).toBeLessThan(one(front, "qr").rect.y);
-    expect(checkPage(front, book.items)).toEqual([]);
+    const [, practice] = book;
+    expect(slots(practice)).toEqual(slots(plainBack));
+    const panel = one(practice, "note");
+    expect(panel.rect.y).toBeGreaterThan(Math.max(...slots(practice).map((r) => r.y)));
+    expect(panel.rect.y + panel.rect.h).toBeLessThan(one(practice, "qr").rect.y);
+    expect(checkPage(practice, book.items)).toEqual([]);
   });
+});
+
+// D-347 and the Level 4 column opener decision: reserve the approved Solution sheet with six practice stacks.
+it("works a Level 4 column opener on the approved sheet", () => {
+  const input = notePracticeInput();
+  const snapshot = input.snapshot as typeof carrySnapshot;
+  snapshot.level.name = "4";
+  snapshot.topics[0].code = "4-1";
+  const plan = planBook({ ...input, snapshot });
+  if (!plan.ok) throw new Error(plan.problems.join("\n"));
+  const [front, back] = plan.pages;
+  expect(front.template).toBe("example-columns-2x3");
+  expect(regions(front, "slot")).toHaveLength(6);
+  expect(texts(one(front, "example"))[0]).toBe("Solution");
+  expect(regions(back, "example")).toHaveLength(0);
 });
 
 describe("a sheet of 4 digits by 1 digit", () => {
@@ -1206,37 +1218,34 @@ describe("a note with a worked pair", () => {
     { caption: "(Multiplication)", top: "23", sign: "×", bottom: "2", result: "46" },
   ];
   const withPair = (note: Record<string, unknown>) => {
-    const snapshot = structuredClone(carrySnapshot);
-    for (const row of snapshot.sheets[0].front.rows) row.items = 3;
-    Object.assign(snapshot.sheets[0].front, { note });
-    return planBook({ snapshot, book: carryRequest });
+    return planBook(notePracticeInput(note));
   };
 
   it("prints its words on one line at the top, then the two stacks with \"=\" between them, in a taller panel after the last row", () => {
     const plan = withPair({ text: "Two times a number is that number added to itself.", pair: PAIR });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
-    const [front] = plan.pages;
-    const panel = one(front, "note");
+    const [, practice] = plan.pages;
+    const panel = one(practice, "note");
     expect(panel.rect.h).toBe(PRINT_RULES.note.pair.h);
     expect(texts(panel)).toEqual(["(Addition)", "2", "3", "+", "2", "3", "4", "6", "=", "(Multiplication)", "2", "3", "×", "2", "4", "6"]);
     expect(panel.ink.filter((i) => i.kind === "text" && i.role === PRINTED_ROLES.exampleResult).map((i) => i.kind === "text" && i.text)).toEqual(["4", "6", "4", "6"]);
     for (const ink of panel.ink) expect(ink.rect.y + ink.rect.h, ink.kind).toBeLessThanOrEqual(panel.rect.y + panel.rect.h);
-    expect(panel.rect.y).toBeGreaterThan(Math.max(...regions(front, "slot").map((s) => s.rect.y + s.rect.h)));
-    expect(panel.rect.y + panel.rect.h).toBeLessThan(one(front, "qr").rect.y);
-    expect(checkPage(front, plan.items)).toEqual([]);
+    expect(panel.rect.y).toBeGreaterThan(Math.max(...regions(practice, "slot").map((s) => s.rect.y + s.rect.h)));
+    expect(panel.rect.y + panel.rect.h).toBeLessThan(one(practice, "qr").rect.y);
+    expect(checkPage(practice, plan.items)).toEqual([]);
   });
 
   it("is checked by the level check: each ink of the pair where its side puts it", () => {
     const text = "Two times a number is that number added to itself.";
     const plan = withPair({ text, pair: PAIR });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
-    const [front] = plan.pages;
-    const template = TEMPLATES.get(front.template)!;
-    const onPage = plan.items.filter((i) => i.id.startsWith(`${front.id}/`));
+    const [, practice] = plan.pages;
+    const template = TEMPLATES.get(practice.template)!;
+    const onPage = plan.items.filter((i) => i.id.startsWith(`${practice.id}/`));
     const note = { text, pair: PAIR as never };
-    expect(placeProblems(front, template, onPage, note)).toEqual([]);
+    expect(placeProblems(practice, template, onPage, note)).toEqual([]);
     const other = { text, pair: [PAIR[0], { ...PAIR[1], caption: "(Times)" }] as never };
-    expect(placeProblems(front, template, onPage, other).map((p) => p.message)).toEqual(["the note does not print its worked pair as its side has it"]);
+    expect(placeProblems(practice, template, onPage, other).map((p) => p.message)).toEqual(["the note does not print its worked pair as its side has it"]);
   });
 
   it.each<[string, Record<string, unknown>, RegExp]>([

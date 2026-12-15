@@ -14,7 +14,7 @@ import { skipCount } from "../shapes/skip-count";
 import { questionKey } from "../shapes/shape";
 import type { BookCheckData, CheckedSheet } from "./book-input";
 import { attemptOf, BOOK_PLACE, finder, type BookFinding, type Place } from "./findings";
-import { firstBookRepeatHistory, printedRepeatDigest } from "./earlier-sheet-repeats";
+import { firstBookRepeatHistory, matchesEarlierSheetRepeat } from "./earlier-sheet-repeats";
 import type { RowHas } from "./membership";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -253,7 +253,9 @@ function listedComparison(checked: CheckedSheet, rows: ReadonlyMap<string, Print
 }
 
 /** What the repeat rule finds wrong with the sheets of a book. */
-export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [] }: Pick<BookCheckData, "sheets" | "items" | "history" | "earlierSheetRepeats">, placeOf: (item: BookItem) => Place, has: RowHas): BookFinding[] {
+export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [], strictEarlierSheetRepeats }:
+  Pick<BookCheckData, "sheets" | "items" | "history" | "earlierSheetRepeats" | "strictEarlierSheetRepeats">,
+  placeOf: (item: BookItem) => Place, has: RowHas): BookFinding[] {
   const found: BookFinding[] = [];
   const tell = finder("source", found);
   const cache = new Map<string, Pool | null>();
@@ -263,11 +265,8 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
   let previousPrints: Printed[] = [];
   let consumed = 0;
   const offers = new Map(mayGrant ? earlierSheetRepeats.map(grant => [grant.itemId, grant] as const) : []);
-  const matches = ({ item, key }: Printed, grant: (typeof earlierSheetRepeats)[number] | undefined) => {
-    const predecessor = earlier.get(key);
-    return grant !== undefined && grant.itemId === item.id && grant.key === key && predecessor?.id === grant.predecessorId
-      && printedRepeatDigest(item) === grant.itemDigest && printedRepeatDigest(predecessor) === grant.predecessorDigest;
-  };
+  const matches = ({ item, key }: Printed, grant: (typeof earlierSheetRepeats)[number] | undefined) =>
+    matchesEarlierSheetRepeat(grant, item, key, earlier.get(key));
   const claim = (one: Printed) => {
     if (!mayGrant || !matches(one, earlierSheetRepeats[consumed])) return false;
     consumed++;
@@ -317,8 +316,9 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
       // Read grants in physical order across listed assignments and independently checked pools.
       for (const one of printed) {
         if (!seen(one.key)) continue;
+        const granted = strictEarlierSheetRepeats && claim(one);
         if (selection === 2 && (one.row.shape.list || runsOf(one.row))) {
-          if (listed?.needed.has(one.item.id) && claim(one)) approvedListed.add(one.item.id);
+          if (listed?.needed.has(one.item.id) && (granted || (!strictEarlierSheetRepeats && claim(one)))) approvedListed.add(one.item.id);
           continue;
         }
         const pool = poolOf(one.row, cache, has, selection);
@@ -327,7 +327,7 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
         const swappedFrom = turnedKey(one);
         if (swappedFrom !== null && before.has(swappedFrom)) continue;
         if (hasOther(pool, onSheet, (key) => !seen(key), historyApplies.recency.keys())) {
-          if (!claim(one)) tell("unseen-first", placeOf(one.item), `question ${one.item.number} was in an earlier book, and its row "${one.row.id}" has questions that the child has not seen`);
+          if (!granted && (strictEarlierSheetRepeats || !claim(one))) tell("unseen-first", placeOf(one.item), `question ${one.item.number} was in an earlier book, and its row "${one.row.id}" has questions that the child has not seen`);
         } else if (selection === 2 && one.row.shape.id === skipCount.id) {
           const rank = historyApplies.recency.get(one.key)!;
           const older = [...historyApplies.recency].some(([key, previous]) => previous < rank && !onSheet.has(key) && ("keys" in pool ? pool.keys.has(key) : pool.holds(key) === true));

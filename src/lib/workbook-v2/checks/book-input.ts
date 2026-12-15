@@ -18,7 +18,11 @@ export interface CheckedSheet { sheet: SnapshotSheet; attempt: number; startsDay
  * and at most 120, its sheets are in level order with repeats first, and each day has this many pages. A part of a book
  * (a fixture or a test of some sheets) says so: it skips only those rules.
  */
-interface RepeatCheckOptions { earlierSheetRepeats?: readonly EarlierSheetRepeat[] }
+interface RepeatCheckOptions {
+  earlierSheetRepeats?: readonly EarlierSheetRepeat[];
+  /** A new book lists every earlier-sheet repeat, including one that the source row would otherwise force. */
+  strictEarlierSheetRepeats?: true;
+}
 export type BookCheckOptions = ({ book: "whole"; pagesPerDay: number; volume?: Volume } | { book: "part" }) & RepeatCheckOptions;
 
 /** A whole planned book with this many pages a day. */

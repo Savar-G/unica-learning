@@ -2,7 +2,7 @@
 import { validateSnapshot, type Snapshot } from "../bank/snapshot";
 import { planBook, type BuildInput } from "../build/build-book";
 import { sheetItems } from "../build/items";
-import type { BookItem, ColumnFace, Face, PageModel, Region } from "../contract";
+import { EXAMPLE_WORKING_STORIES, type BookItem, type ColumnFace, type Face, type PageModel, type Region } from "../contract";
 import rawBook from "../fixtures/book.json";
 import divisionRequest from "../fixtures/book-division.json";
 import factsRequest from "../fixtures/book-facts.json";
@@ -63,6 +63,16 @@ export const placesBook = (): GoodBook => plannedBook({ snapshot: placesSnapshot
 export const inventedBook = (): GoodBook => plannedBook({ snapshot: inventedSnapshot, book: inventedRequest });
 
 export const inventedSnapshotFile = () => structuredClone(inventedSnapshot);
+/** Shared workbook rules (2026-12-13): the first story page has space for its distinct worked story. */
+export function inventedStoryOpener() {
+  const snapshot = inventedSnapshotFile();
+  const story = snapshot.sheets.find(sheet => sheet.id === "story-problems-1")!;
+  story.front.template = EXAMPLE_WORKING_STORIES;
+  Object.assign(story.front, { authoredExample: {
+    equation: "28 × 1/2 = 14", explanation: "Multiply the whole amount by the fraction.",
+  } });
+  return snapshot;
+}
 /**
  * The facts level for a new book. A new book prints each exercise once across the book and skips × 1, so its sheets use
  * the large practice pool of the current facts fixture (rules: .design/decisions.md, "Rules for every workbook, every level").
@@ -91,6 +101,14 @@ export function exampleSheetInput(template = "example-columns-2x3"): BuildInput 
 }
 /** The example book with an example sheet on its first page: the worked example on top, then 6 stacks (product spec 16.3). */
 export const exampleSheetBook = (template = "example-columns-2x3"): GoodBook => plannedBook(exampleSheetInput(template));
+/** Shared workbook rules (2026-12-13): the opener has a worked Solution. A practice side may carry the note. */
+export function notePracticeInput(note?: Record<string, unknown>): BuildInput {
+  const snapshot = structuredClone(rawSnapshot);
+  const [{ front, back }] = snapshot.sheets;
+  for (const side of [front, back]) for (const row of side.rows) row.items = 3;
+  if (note) Object.assign(back, { note });
+  return { snapshot, book: rawBook };
+}
 export const goodPages = (): PageModel[] => goodBook().pages;
 
 /** The stack of a question, for tests of a book that prints nothing else. */

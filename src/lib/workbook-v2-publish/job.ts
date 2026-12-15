@@ -509,7 +509,9 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   const buildStart = deps.clock();
   // A published book is a whole book: its page count, order and days are checked at the pages a day of its allocation.
   const historicalRules = pinned.allocation.book.contentRules === undefined ? { legacyContent: true as const } : undefined;
-  const built = await buildBook(saved, await deps.renderer(), checksOf(saved, checks), undefined, historicalRules);
+  const built = await buildBook(saved, await deps.renderer(), checksOf(saved, checks), undefined, {
+    ...historicalRules, approvedEarlierSheetRepeats: saved.approval?.repeatApproval?.occurrences,
+  });
   if (built.status === "failed") return { status: "failed", problems: built.problems };
   if (built.record.inputHash !== pinned.inputHash) return { status: "failed", problems: ["the built book is not the book of its allocation"] };
   const build = deps.clock() - buildStart;

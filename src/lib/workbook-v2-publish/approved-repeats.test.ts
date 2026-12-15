@@ -34,6 +34,7 @@ function fixture(kind: "space" | "listed" | "ordered" | "required-listed" = "spa
   const side = (id: string, sheetId: string) => ({ instruction: "Multiply.", template: listed ? "facts-2x10" : "columns-2x4",
     rows: [{ id, shape: listed ? "fact.mul" : "mul.column", items: perSide, limits: kind === "required-listed" && sheetId === "second"
       ? { ...facts, tables: id === "front" ? [2] : [3], second: { min: 2, max: id === "front" ? 2 : 3 } }
+      : kind === "ordered" && id === "back" ? { ...facts, tables: [3], second: { min: 4, max: 9 } }
       : listed ? facts : limits }] });
   const sheetIds = ["first", "second"];
   const snapshot = {
@@ -56,7 +57,8 @@ function fixture(kind: "space" | "listed" | "ordered" | "required-listed" = "spa
   };
   const pin = (sheetId: string, faceId: string, a: number) => ({
     sheetId, faceId, questions: Array.from({ length: perSide }, (_, i) => {
-      const question = listed ? { a: a - 10, b: reversed ? perSide + 1 - i : i + 2 } : { a, b: 2 };
+      const b = kind === "ordered" && faceId === "back" ? 4 : 2;
+      const question = listed ? { a: a - 10, b: b + (reversed ? perSide - 1 - i : i) } : { a, b: 2 };
       return { rowId: faceId, question, answers: (listed ? factMul : mulColumn).answer(question).parts };
     }),
   });
@@ -68,7 +70,9 @@ function fixture(kind: "space" | "listed" | "ordered" | "required-listed" = "spa
   const compiled = compileApprovedComposition(request, release.contentHash, faces, []);
   if (!compiled.ok) throw new Error(compiled.problem);
   const syntheticBook = bookInput(compiled.request, CHILD, Array.from({ length: 4 }, (_, i) => String(i).repeat(24)), undefined, undefined, compiled.composition);
-  const printed = planBook({ snapshot: compiled.request.snapshot, book: syntheticBook });
+  // The shared workbook rules (2026-12-13) check replacement and issuance separately.
+  // Read the historical representation to capture the exact repeat receipts, then test new issuance below.
+  const printed = planBook({ snapshot: compiled.request.snapshot, book: syntheticBook }, undefined, undefined, { legacyContent: true });
   if (!printed.ok) throw new Error(printed.problems.join("\n"));
   const occurrences = printed.items.slice(perSide * 2).map((item, i) => {
     const [identity] = historyItems([item]);
@@ -101,7 +105,7 @@ describe("exact earlier-sheet repeat grants", () => {
     const rejected = memory();
     reseal(grant.occurrences.slice(0, -1));
     await expect(publishApprovedV2Book(deps(rejected.store, rejected.files), source, keys))
-      .resolves.toMatchObject({ status: "invalid", problems: expect.arrayContaining([expect.stringContaining("better complete question assignment")]) });
+      .resolves.toMatchObject({ status: "invalid", problems: expect.arrayContaining([expect.stringContaining("repeats an exercise")]) });
     expect(rejected.store.tables.allocations).toHaveLength(0);
 
     const accepted = memory();
@@ -123,18 +127,47 @@ describe("exact earlier-sheet repeat grants", () => {
     };
     const ungranted = publish([requiredA]);
     await expect(ungranted.result).resolves.toMatchObject({
-      status: "invalid", problems: expect.arrayContaining([expect.stringContaining("better complete question assignment")]),
+      status: "invalid", problems: expect.arrayContaining([expect.stringContaining("repeats an exercise")]),
     });
     expect(ungranted.store.tables.allocations).toHaveLength(0);
 
-    const redundant = publish([requiredA, avoidableB]);
-    await expect(redundant.result).resolves.toMatchObject({
-      status: "invalid", problems: expect.arrayContaining([expect.stringContaining("grants do not match the ordered occurrences")]),
-    });
-    expect(redundant.store.tables.allocations).toHaveLength(0);
-
-    await expect(publish([avoidableB]).result).resolves.toMatchObject({ status: "published" });
+    await expect(publish([avoidableB]).result).resolves.toMatchObject({ status: "invalid" });
+    await expect(publish([requiredA, avoidableB]).result).resolves.toMatchObject({ status: "published" });
   });
+
+  // Chief ruling (2026-12-14): exact signed repeats may pass only with the approved request, release, ordered pins and predecessor.
+  it.each(["request", "release", "ordered pins", "predecessor", "another book"] as const)(
+    "refuses reuse with a different %s before allocation", async mismatch => {
+      const { source, keys, approval, grant } = fixture("listed");
+      const world = memory();
+      const amended = { ...keys };
+      const expected = {
+        request: APPROVAL_MISMATCH,
+        release: "the pinned approved workbook input is unavailable",
+        "ordered pins": "the approved exact face order or question pins changed",
+        predecessor: "repeats an exercise",
+        "another book": REPEAT_APPROVAL_MISMATCH,
+      }[mismatch];
+      if (mismatch === "request") amended.requestKey = "different-request";
+      if (mismatch === "release") approval.release = { ...approval.release, version: approval.release.version + 1 };
+      if (mismatch === "ordered pins") approval.exact!.faces.pairs.reverse();
+      if (mismatch === "predecessor") {
+        const [first, other] = grant.occurrences;
+        const occurrences = [{ ...first, predecessorId: other.predecessorId, predecessorDigest: other.predecessorDigest }, other];
+        approval.repeatApproval = { digest: repeatApprovalDigest(keys.approvalId, approval.approvedBy, approval.exact!.digest, occurrences), occurrences };
+      }
+      if (mismatch === "another book") {
+        amended.childId = CHILD;
+        approval.plan = { ...approval.plan, childId: CHILD };
+        const faces = approval.exact!.faces;
+        approval.exact = { faces, digest: exactApprovalDigest(approval.plan, approval.release, faces) };
+      }
+      await expect(publishApprovedV2Book(deps(world.store, world.files), source, amended)).resolves.toMatchObject({
+        status: "invalid", problems: expect.arrayContaining([expect.stringContaining(expected)]),
+      });
+      expect(world.store.tables.allocations).toHaveLength(0);
+      expect(world.files.files.size).toBe(0);
+    });
 
   it("still refuses pins that are not a legal ordered run", async () => {
     const { source, keys } = fixture("ordered", true);

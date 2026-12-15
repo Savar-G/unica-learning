@@ -21,3 +21,9 @@ export function firstBookRepeatHistory(history: BookHistory | null): boolean {
     && history.books.length === 0 && history.lastAttempts.length === 0
     && history.seenPhrasings.length === 0 && history.exposures?.length === 0;
 }
+
+export function matchesEarlierSheetRepeat(grant: EarlierSheetRepeat | undefined, item: BookItem, key: string,
+  predecessor: BookItem | undefined): boolean {
+  return grant !== undefined && grant.itemId === item.id && grant.key === key && predecessor?.id === grant.predecessorId
+    && printedRepeatDigest(item) === grant.itemDigest && printedRepeatDigest(predecessor) === grant.predecessorDigest;
+}

@@ -1,4 +1,4 @@
-import { contentRulesFor, type WorkbookContentRules } from "../checks/content-rules";
+import { WORKBOOK_CONTENT_RULES, type WorkbookContentRules } from "../checks/content-rules";
 // Reads what a book is made for: the child, the sheets and the QR text of each page. All of it comes from the caller;
 // the engine makes no id, no token and no date of its own.
 import { explicitDayPlanProblem, type DayPlan } from "../assemble/physical-schedule";
@@ -104,8 +104,7 @@ export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest |
   // Two pages with one QR text would send the scan of one page to the answers of the other.
   r.unique("QR text", sheets.flatMap((s) => [s.qr.front, s.qr.back]), place);
   const { dayPlan, pageLayout, contentRules } = fields;
-  const supported = contentRulesFor(snapshot.level.name);
-  if (contentRules !== undefined && contentRules !== supported) r.problem(place, "the book must use supported content rules");
+  if (contentRules !== undefined && contentRules !== WORKBOOK_CONTENT_RULES) r.problem(place, "the book must use supported content rules");
   const supportedLayout = pageLayout === LEVEL_5_PAGE_LAYOUT || pageLayout === REFERENCE_PAGE_ALIGNMENT;
   if (pageLayout !== undefined && (!supportedLayout || composed)) {
     r.problem(place, "the book must use a supported layout, and composed books keep their approved layout");
@@ -115,6 +114,6 @@ export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest |
     if (problem) r.problem(place, problem);
   }
   return r.problems.length === 0 && isName(bookId) && isName(childId)
-    ? { bookId, childId, sheets, stories, history, ...(supported && contentRules === supported && { contentRules: supported }), ...(supportedLayout && { pageLayout }), ...(dayPlan === undefined ? {} : { dayPlan: dayPlan as DayPlan }) }
+    ? { bookId, childId, sheets, stories, history, ...(contentRules === WORKBOOK_CONTENT_RULES && { contentRules }), ...(supportedLayout && { pageLayout }), ...(dayPlan === undefined ? {} : { dayPlan: dayPlan as DayPlan }) }
     : r.problems;
 }
