@@ -2,12 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PLACEMENT_RULES } from "@/lib/assessment-v2";
 import type { ClaimV2Store } from "@/lib/assessment-v2-attempt/claim-store";
 
-const { state, scheduled, email, preview, savedEmail } = vi.hoisted(() => ({
+const { state, scheduled, email, preview } = vi.hoisted(() => ({
   state: { verified: true, store: null as ClaimV2Store | null },
   scheduled: [] as (() => Promise<void>)[],
   email: vi.fn<() => Promise<void>>(),
   preview: vi.fn<() => Promise<void>>(),
-  savedEmail: vi.fn<() => Promise<void>>(),
 }));
 const parentId = "11111111-1111-4111-8111-111111111111";
 const childId = "22222222-2222-4222-8222-222222222222";
@@ -18,7 +17,6 @@ vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => { schedule
 vi.mock("@sentry/nextjs", () => ({}));
 vi.mock("@/lib/assessment-v2-report/results-email-server", () => ({ sendV2ResultsEmail: email }));
 vi.mock("@/lib/assessment-v2-report/preview-server", () => ({ queueWorkbookPreview: preview }));
-vi.mock("@/lib/assessment-v2-attempt/report-send-server", () => ({ sendSavedReportEmail: savedEmail }));
 vi.mock("@/lib/assessment-v2-attempt/access-server", () => ({ assessmentV2Access: () => ({ open: true }) }));
 vi.mock("@/lib/assessment-v2-attempt/supabase-store", () => ({ supabaseAssessmentV2Store: () => ({ readAttempt: async () => null }) }));
 vi.mock("@/lib/workbook-v2-publish/make-book-server", () => ({ workbookStartStore: () => ({}) }));
@@ -80,7 +78,6 @@ describe("verified report claim hooks", () => {
     scheduled.length = 0;
     email.mockReset().mockResolvedValue(undefined);
     preview.mockReset().mockResolvedValue(undefined);
-    savedEmail.mockReset().mockResolvedValue(undefined);
     state.verified = true;
     vi.stubEnv("REPORT_V2_ENABLED", "on");
   });
@@ -96,12 +93,11 @@ describe("verified report claim hooks", () => {
     expect(email).not.toHaveBeenCalled();
     expect(preview).not.toHaveBeenCalled();
     await scheduled[0]();
-    expect(email).toHaveBeenCalledExactlyOnceWith(expect.anything(), { parentId, childId: saved.childId, attemptId });
+    expect(email).toHaveBeenCalledExactlyOnceWith(expect.anything(), { parentId, childId: saved.childId, attemptId }, {
+      verifiedClaim: { email: "fixture@example.test", origin: "https://fixture.invalid" },
+    });
     expect(preview).toHaveBeenCalledExactlyOnceWith(parentId, attemptId);
-    // The saved report email runs after the results email: both hold the attempt's one report email, so one sends.
-    expect(savedEmail).toHaveBeenCalledExactlyOnceWith(expect.anything(), { parentId, childId: saved.childId, attemptId }, { email: "fixture@example.test" }, "https://fixture.invalid");
-    expect(email.mock.invocationCallOrder[0]).toBeLessThan(savedEmail.mock.invocationCallOrder[0]);
-    expect(savedEmail.mock.invocationCallOrder[0]).toBeLessThan(preview.mock.invocationCallOrder[0]);
+    expect(email.mock.invocationCallOrder[0]).toBeLessThan(preview.mock.invocationCallOrder[0]);
 
     const retry = await claim();
     expect(await retry.json()).toMatchObject({ alreadyClaimed: true, childId: saved.childId });
@@ -109,7 +105,7 @@ describe("verified report claim hooks", () => {
     await scheduled[1]();
     expect(email).toHaveBeenCalledTimes(2);
     expect(preview).toHaveBeenCalledTimes(2);
-    expect(savedEmail).toHaveBeenCalledTimes(1);
+    expect(email.mock.calls[1]).toEqual([expect.anything(), { parentId, childId: saved.childId, attemptId }, undefined]);
   });
 
   it("keeps the email for a report-only claim and skips its workbook preview", async () => {
@@ -117,7 +113,9 @@ describe("verified report claim hooks", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ reportOnly: true, childId });
     await scheduled[0]();
-    expect(email).toHaveBeenCalledExactlyOnceWith(expect.anything(), { parentId, childId, attemptId });
+    expect(email).toHaveBeenCalledExactlyOnceWith(expect.anything(), { parentId, childId, attemptId }, {
+      verifiedClaim: { email: "fixture@example.test", origin: "https://fixture.invalid" },
+    });
     expect(preview).not.toHaveBeenCalled();
   });
 
@@ -135,14 +133,13 @@ describe("verified report claim hooks", () => {
     expect(scheduled).toEqual([]);
   });
 
-  it("sends only the saved report email while Report v2 is off, and nothing for a retry", async () => {
+  it("keeps the results email for the verified claim while Report v2 is off", async () => {
     vi.stubEnv("REPORT_V2_ENABLED", "off");
     const claim = fixture();
     expect((await claim()).status).toBe(200);
     expect(scheduled).toHaveLength(1);
     await scheduled[0]();
-    expect(savedEmail).toHaveBeenCalledOnce();
-    expect(email).not.toHaveBeenCalled();
+    expect(email).toHaveBeenCalledOnce();
     expect(preview).not.toHaveBeenCalled();
     expect((await claim()).status).toBe(200);
     expect(scheduled).toHaveLength(1);

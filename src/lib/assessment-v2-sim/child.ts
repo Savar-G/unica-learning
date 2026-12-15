@@ -1,6 +1,11 @@
-// The simulated child of the UNI-305 prototype (placement_sim_v15): a sharp frontier on the invented ladder, with a
-// right chance that depends only on where a topic sits against it. Seeded, so every run gives the same children.
-import { TOP, TOPICS_PER_LEVEL } from "./ladder";
+// The simulated child of the UNI-305 prototype (placement_sim_v15): a sharp frontier on the simulation ladder, with a
+// right chance that depends only on where a topic sits against it. Seeded, so every run gives the same children. On a
+// level with real structure (ladder.ts), a type's topic range is scaled to the level's topic count; on an invented
+// level of 20 topics it is the prototype's range, so the invented ladder draws exactly the prototype's children.
+import { INVENTED, LEVELS, TOPICS_PER_LEVEL, type SimLadder } from "./ladder";
+
+/** What the child model reads from a ladder: where each level starts and how many topics it has. */
+type LadderShape = Pick<SimLadder, "top" | "levelOf" | "first" | "topicsIn">;
 
 export interface SimChild {
   grade: number;
@@ -20,15 +25,15 @@ const UNKNOWN = 0.1;
 /** The true start is the first topic a child gets right less often than this. */
 const START_BELOW = 0.75;
 
-export function rightChance(child: SimChild, t: number): number {
-  if (t < child.frontier) return (Math.floor(t / TOPICS_PER_LEVEL) < 6 ? MASTERED : MASTERED_FROM_LEVEL_7) - child.slip;
+export function rightChance(child: SimChild, t: number, ladder: LadderShape = INVENTED): number {
+  if (t < child.frontier) return (ladder.levelOf(t) < 6 ? MASTERED : MASTERED_FROM_LEVEL_7) - child.slip;
   return t < child.frontier + LEARNING_WIDTH ? LEARNING : UNKNOWN;
 }
 
 /** The first topic whose right chance is below 75%; the top (a Clear) when there is none. */
-export function trueStart(chance: (t: number) => number): number {
-  for (let t = 0; t < TOP; t++) if (chance(t) < START_BELOW) return t;
-  return TOP;
+export function trueStart(chance: (t: number) => number, top: number = INVENTED.top): number {
+  for (let t = 0; t < top; t++) if (chance(t) < START_BELOW) return t;
+  return top;
 }
 
 interface TypeShape {
@@ -63,19 +68,37 @@ export function fitsBand(type: ChildType, band: Band): boolean {
   const [low, high] = BANDS[band];
   const { levels } = TYPE_SHAPES[type];
   const levelOf = (grade: number, offset: number) => grade - 1 + offset;
-  return levelOf(high, levels[1]) >= 0 && levelOf(low, levels[0]) < TOP / TOPICS_PER_LEVEL;
+  return levelOf(high, levels[1]) >= 0 && levelOf(low, levels[0]) < LEVELS;
+}
+
+/** The levels (from 1) a type's children of a band can have their frontier on, clipped to the ladder. */
+export function levelsOf(type: ChildType, band: Band): [number, number] {
+  const [low, high] = BANDS[band];
+  const { levels } = TYPE_SHAPES[type];
+  return [Math.max(1, low + levels[0]), Math.min(LEVELS, high + levels[1])];
+}
+
+/**
+ * A type's topic range (from 0, of 20) on a level of `count` topics: the same share of the level. For 20 topics it is
+ * the range itself.
+ */
+export function scaledTopics([from, to]: readonly [number, number], count: number): [number, number] {
+  const low = Math.floor((from * count) / TOPICS_PER_LEVEL);
+  return [low, Math.max(low, Math.floor(((to + 1) * count) / TOPICS_PER_LEVEL) - 1)];
 }
 
 /** A child of the type in the band. A frontier off the ladder is drawn again (grade, level and topic), never clipped. */
-export function drawChild(type: ChildType, band: Band, random: Random): SimChild {
+export function drawChild(type: ChildType, band: Band, random: Random, ladder: LadderShape = INVENTED): SimChild {
   if (!fitsBand(type, band)) throw new Error(`Every ${type} child of ${band} is off the ladder.`);
   const { levels, topics, slip } = TYPE_SHAPES[type];
   const [low, high] = BANDS[band];
   for (;;) {
     const grade = random.int(low, high);
     const level = grade - 1 + random.int(levels[0], levels[1]);
-    const frontier = level * TOPICS_PER_LEVEL + random.int(topics[0], topics[1]);
-    if (level >= 0 && frontier < TOP) return { grade, frontier, slip };
+    const on = level >= 0 && level < LEVELS;
+    // The topic is drawn even for a level off the ladder, so a child takes as many numbers whatever the ladder.
+    const topic = random.int(...scaledTopics(topics, on ? ladder.topicsIn(level) : TOPICS_PER_LEVEL));
+    if (on) return { grade, frontier: ladder.first(level) + topic, slip };
   }
 }
 

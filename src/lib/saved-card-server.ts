@@ -3,11 +3,12 @@ import type Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { REPORT_PLANS } from "@/lib/report-view";
-import type { PlanId } from "@/lib/site";
+import type { SavedPlanId } from "@/lib/site";
 import type { CardEvidence, CardProvider, CardStore, CardWrite, SavedCards } from "@/lib/saved-card";
-import { keepSavedPlan } from "@/lib/stripe";
+import { CARD_UPDATE_SOURCE, keepSavedPlan, REPORT_SOURCE } from "@/lib/stripe";
 import { customerSubscriptions, refusedByStripe } from "@/lib/stripe-subscriptions";
 import { cardDecision, type CardDecide } from "@/lib/card-offer-server";
+import { registerReportCheckout } from "@/lib/report-checkout-store";
 
 // The saved-card module's seams (src/lib/saved-card.ts) for the live site: card_setups in Supabase, read and written
 // with the secret key, and Stripe's Checkout Sessions.
@@ -53,33 +54,42 @@ export function checkoutEvidence(session: Stripe.Checkout.Session, savedAt = new
 
 /** Stripe as the card provider. Without a key it cannot tell, so every answer is unknown. */
 export function stripeCardProvider(client: Stripe | null): CardProvider {
-  return {
-    async find({ id, customer }) {
-      if (!client) throw new Error("No Stripe key");
-      const found: CardEvidence[] = [];
-      let unclear = false;
-      let cursor: string | undefined;
-      for (let page = 0; page < PAGES; page++) {
-        const sessions = await client.checkout.sessions.list(
-          { customer, limit: 100, expand: ["data.setup_intent"], ...(cursor && { starting_after: cursor }) }, READ);
-        for (const session of sessions.data) {
-          if (session.mode !== "setup") continue;
-          const evidence = checkoutEvidence(session);
-          if (evidence?.ref === id) {
-            found.push(evidence);
-          } else if (evidence || session.status === "complete" || (typeof session.setup_intent === "object" && session.setup_intent?.status === "processing")) {
-            // A finished setup for another row, one that does not add up, or a card Stripe is still saving.
-            unclear = true;
-          }
+  const candidates: NonNullable<CardProvider["candidates"]> = async ({ id, customer }) => {
+    if (!client) throw new Error("No Stripe key");
+    const found: CardEvidence[] = [];
+    let unclear = false;
+    let cursor: string | undefined;
+    for (let page = 0; page < PAGES; page++) {
+      const sessions = await client.checkout.sessions.list(
+        { customer, limit: 100, expand: ["data.setup_intent"], ...(cursor && { starting_after: cursor }) }, READ);
+      for (const session of sessions.data) {
+        if (session.mode !== "setup") continue;
+        // A signed-in card update reuses the customer and the row's ref. It is billing history, never report consent.
+        if (session.metadata?.source === CARD_UPDATE_SOURCE) continue;
+        const evidence = checkoutEvidence(session);
+        if (evidence?.ref === id) {
+          found.push(evidence);
+        } else if (evidence || session.status === "complete" || (typeof session.setup_intent === "object" && session.setup_intent?.status === "processing")) {
+          // A finished setup for another row, one that does not add up, or a card Stripe is still saving.
+          unclear = true;
         }
-        if (!sessions.has_more) break;
-        cursor = sessions.data.at(-1)?.id;
-        if (!cursor) throw new Error("Checkout Session pages did not advance");
-        if (page === PAGES - 1 && !found.length) throw new Error("Too many Checkout Sessions to read");
       }
+      if (!sessions.has_more) break;
+      if (page === PAGES - 1) {
+        unclear = true;
+        break;
+      }
+      cursor = sessions.data.at(-1)?.id;
+      if (!cursor) throw new Error("Checkout Session pages did not advance");
+    }
+    return { found: found.sort((a, b) => a.savedAt.localeCompare(b.savedAt) || a.session.localeCompare(b.session)), unclear };
+  };
+  return {
+    candidates,
+    async find(row) {
+      const { found, unclear } = await candidates(row);
       if (!found.length && unclear) throw new Error("A finished card setup does not match the row");
-      // Oldest first: the first card saved keeps its plan, and a refused one cannot hide a later one (UNI-360).
-      return found.sort((a, b) => a.savedAt.localeCompare(b.savedAt) || a.session.localeCompare(b.session));
+      return found;
     },
     async keepPlan(evidence) {
       if (!client) return;
@@ -145,7 +155,7 @@ function readCardWrite(data: unknown): CardWrite | "changed" | null {
   if (a.status === "refused") return { state: "refused", alerted: a.alerted === true, savedBefore: a.saved_before === true };
   // The row's stored plan, as load() returns it: an older row can hold a plan the site no longer offers.
   if (a.status === "saved" && typeof a.plan === "string" && a.plan) {
-    return { state: "saved", plan: a.plan as PlanId, recorded: a.recorded === true, ...(a.legacy_unverified === true && { unverified: true as const }) };
+    return { state: "saved", plan: a.plan as SavedPlanId, recorded: a.recorded === true, ...(a.legacy_unverified === true && { unverified: true as const }) };
   }
   // An answer this code does not know.
   throw new Error(`Card record answered ${typeof a.status === "string" ? a.status : "nothing"}`);
@@ -155,7 +165,7 @@ function readCardWrite(data: unknown): CardWrite | "changed" | null {
  * card_setups as the card store. Every read and write filters by the parent and the child, or by the ref and customer.
  * `decide`: the report's purchase decision for a card (card-offer-server.ts); tests pass their own.
  */
-export function supabaseCardStore(db: SupabaseClient<Database>, decide: CardDecide = cardDecision(db)): CardStore {
+export function supabaseCardStore(db: SupabaseClient<Database>, decide: CardDecide = cardDecision(db), registerLegacy = false): CardStore {
   const table = () => db.from("card_setups");
   const load: CardStore["load"] = async ({ parentId, childId }) => {
     const { data, error } = await table().select(CARD_COLUMNS).eq("child_id", childId).eq("parent_id", parentId).maybeSingle();
@@ -185,6 +195,14 @@ export function supabaseCardStore(db: SupabaseClient<Database>, decide: CardDeci
       for (let tries = 0; tries < RECORD_TRIES; tries++) {
         const decision = await decide(evidence);
         if (!decision) return null;
+        const { source, report_id: reportId, checkout_version: version, v2_attempt_id: attempt } = evidence.metadata;
+        if (registerLegacy && decision.offered && source === REPORT_SOURCE && reportId && !version && !attempt) {
+          // A completed pre-R7 v1 link has no registration. Record its verified Stripe evidence
+          // before the legacy write so a later v2 registration cannot mask the original link.
+          await registerReportCheckout(db, {
+            cardId: evidence.ref, customer: evidence.customer, sessionId: evidence.session, version: "v1", reportId,
+          });
+        }
         const { data, error } = await db.rpc("record_report_card_v1", {
           p_card: evidence.ref, p_customer: evidence.customer, p_saved_at: evidence.savedAt,
           p_plan: evidence.savedFor?.plan ?? null, p_price: evidence.savedFor?.price ?? null,
@@ -208,5 +226,41 @@ export function supabaseCardStore(db: SupabaseClient<Database>, decide: CardDeci
   };
 }
 
-/** The module's seams on the live site. */
-export const savedCards = (db: SupabaseClient<Database>, client: Stripe | null): SavedCards => ({ store: supabaseCardStore(db), provider: stripeCardProvider(client) });
+/** Share the UNI-360 legacy writer and removal policy. Only the atomic R7 writer can record a v2 session. */
+export function savedCards(db: SupabaseClient<Database>, client: Stripe | null): SavedCards {
+  const legacy = supabaseCardStore(db, cardDecision(db), true);
+  const store: CardStore = {
+    ...legacy,
+    async record(evidence) {
+      if (evidence.metadata.source === CARD_UPDATE_SOURCE) return null;
+      const { checkout_version: version, v2_attempt_id: attempt, report_id: report, report_key: key } = evidence.metadata;
+      if (version === "v2" || attempt) {
+        if (evidence.metadata.source !== REPORT_SOURCE) return null;
+        const args = {
+          p_card: evidence.ref, p_customer: evidence.customer, p_session: evidence.session,
+          p_metadata: evidence.metadata, p_payment_method: evidence.paymentMethod ?? "",
+          p_saved_at: evidence.savedAt, p_plan: evidence.savedFor?.plan ?? "", p_price: evidence.savedFor?.price ?? 0,
+          ...(evidence.setupIntent ? { p_setup_intent: evidence.setupIntent } : {}),
+        };
+        const result = await db.rpc("record_report_checkout_with_events", args);
+        // A missing schema-cache function did not run. Preserve R7 completion during rollout or rollback.
+        const { data, error } = result.error?.code === "PGRST202"
+          ? await db.rpc("record_report_checkout", args) : result;
+        if (error) throw new Error(`Card saved mark failed: ${error.message}`);
+        if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid card completion");
+        if (data.status === "ignored") return { state: "rejected", reportId: null };
+        if (data.status === "rejected") return { state: "rejected", reportId: typeof data.reportId === "string" ? data.reportId : null };
+        if (data.status === "refused") return { state: "refused", alerted: data.alerted === true, savedBefore: data.saved_before === true,
+          ...(typeof data.reportId === "string" ? { reportId: data.reportId } : {}) };
+        if (data.status === "unavailable") return { state: "unavailable" };
+        if (data.status === "saved" && (data.plan === "one" || data.plan === "both") && typeof data.recorded === "boolean") {
+          return { state: "saved", plan: data.plan, recorded: data.recorded };
+        }
+        throw new Error("Invalid card completion");
+      }
+      if (version && (version !== "v1" || !report || report !== key || evidence.metadata.source !== REPORT_SOURCE)) return null;
+      return legacy.record(evidence);
+    },
+  };
+  return { store, provider: stripeCardProvider(client) };
+}
