@@ -24,7 +24,7 @@ describe("the assets in a Vercel function", () => {
 
   it("lists the linux x64 program, the drawing file, the fonts and the licences for the bundle, and nothing else", () => {
     expect(workbookV2TraceFiles()).toEqual([
-      `./${bundledTypstRelPath()}`, "./src/lib/workbook-v2/render/page.typ", "./src/lib/workbook-v2/render/fonts/**",
+      `./${bundledTypstRelPath()}`, "./src/lib/workbook-v2/render/page.typ", "./src/lib/workbook-v2/render/cover.typ", "./src/lib/workbook-v2/render/fonts/**",
       "./THIRD_PARTY_NOTICES.md", "./node_modules/qrcode/license", "./node_modules/jsqr/LICENSE",
     ]);
   });

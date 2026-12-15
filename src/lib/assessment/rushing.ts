@@ -3,7 +3,7 @@
 // knows; very fast right answers still count. When too many answers are very fast, the report says the result may not
 // be reliable and offers a new test at once. Pure, like the session: every time comes in with the answers.
 // Starting values; Savar tunes them from the first real results. Never inline them.
-import { UNKNOWN_RESPONSE } from "./adaptive";
+import { UNKNOWN_RESPONSE } from "./constants";
 import { TOO_FAST_MS } from "./flags";
 import type { Answer } from "./types";
 

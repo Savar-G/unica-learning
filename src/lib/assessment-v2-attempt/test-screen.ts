@@ -6,7 +6,68 @@ import { boxesProblem } from "./marking";
 import type { PublicQuestionV2 } from "./types";
 
 export type AnswerForm = PublicQuestionV2["form"];
+export type NumericAnswerForm = Exclude<AnswerForm, "collected_polynomial" | "complete_factorization">;
 export type PadKey = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "-" | "del";
+
+export type ArithmeticPrompt =
+  | { kind: "division-line" | "division-bracket"; dividend: string; divisor: string }
+  | { kind: "multiplication-column"; top: string; bottom: string }
+  | { kind: "multiplication-line"; top: string; bottom: string };
+
+// Frozen placement rows carry the printed notation. Recognize complete arithmetic prompts for on-screen layout
+// without changing the pinned prompt, question identity or answer form.
+export function arithmeticPrompt(prompt: string, form: NumericAnswerForm): ArithmeticPrompt | null {
+  if (form !== "number" && form !== "quotient_remainder") return null;
+  const rows = prompt.trim().split(/\r?\n/).map((row) => row.trim().replace(/[\t ]+/g, ""));
+  const blanks = form === "number" ? "□" : "□R□";
+  if (rows.length === 1) {
+    const line = /^(\d{1,6})÷([1-9]\d?)=(□(?:R□)?)?$/.exec(rows[0]);
+    if (line && (line[3] ?? blanks) === blanks) return { kind: "division-line", dividend: line[1], divisor: line[2] };
+    const product = form === "number" && /^(\d+(?:\.\d+)?)×(\d+(?:\.\d+)?)=□$/.exec(rows[0]);
+    if (product) return { kind: "multiplication-line", top: product[1], bottom: product[2] };
+  }
+  if (rows.length !== 2) return null;
+  const bracket = /^([1-9]\d?)\)(\d{1,6})$/.exec(rows[1]);
+  if (bracket && rows[0] === blanks) return { kind: "division-bracket", dividend: bracket[2], divisor: bracket[1] };
+  const multiplier = /^×(\d{1,3})$/.exec(rows[1]);
+  if (form === "number" && multiplier && /^\d{1,6}$/.test(rows[0])) {
+    return { kind: "multiplication-column", top: rows[0], bottom: multiplier[1] };
+  }
+  return null;
+}
+
+export function isQuotientOnlyDivision(prompt: string, form: AnswerForm): boolean {
+  if (form !== "number") return false;
+  const math = arithmeticPrompt(prompt, form);
+  // A number key can also ask for a decimal quotient, which still takes one box.
+  return (math?.kind === "division-line" || math?.kind === "division-bracket") && Number(math.dividend) % Number(math.divisor) === 0;
+}
+
+const PRINTED_BLANK = /[□☐▢]|_{2,}/g;
+
+/** Keep the printed equation and map its blanks to the controls that collect the answer. */
+export function questionPrompt(prompt: string, form: AnswerForm): { text: string; inline: boolean; parts?: string[] } {
+  const coordinates = form === "solution_pair" || form === "solution_triple";
+  const symbolic = form === "collected_polynomial" || form === "complete_factorization";
+  const oneLine = !/[\r\n]/.test(prompt);
+  const parts = prompt.split(PRINTED_BLANK);
+  const blanks = parts.length - 1;
+  // A printed blank for the complete answer can use the standard input group, including its fraction bar or R.
+  const trailingBlank = blanks === 1 && parts[1].trim() === "" && /[=:]\s*$/.test(parts[0]);
+  const separator = parts[1]?.trim();
+  const trailingPair = blanks === 2 && /=\s*$/.test(parts[0]) && parts[2].trim() === "" && (
+    form === "fraction" && (separator === "/" || separator === "⁄") || form === "quotient_remainder" && separator === "R"
+  );
+  if (trailingBlank || trailingPair) {
+    const text = parts[0].trimEnd();
+    return { text, inline: oneLine && !coordinates && text.endsWith("=") };
+  }
+  if (!coordinates && !symbolic && blanks > 0 && blanks === BOX_NAMES[form].length) {
+    return { text: parts.join(""), inline: false, parts };
+  }
+  const text = prompt.replace(PRINTED_BLANK, "blank").replace(/(=)\s*\?\s*$/, "$1").trimEnd();
+  return { text, inline: oneLine && !coordinates && blanks === 0 && text.endsWith("=") };
+}
 
 /** The pad, in the order it is drawn: digits, then the decimal point, minus and delete. Submit sits after them. */
 export const PAD_KEYS: readonly PadKey[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", ".", "-", "del"];
@@ -14,8 +75,13 @@ export const PAD_KEYS: readonly PadKey[] = ["1", "2", "3", "4", "5", "6", "7", "
 /** What each box of an answer form is called on screen and to a screen reader. */
 export const BOX_NAMES: Readonly<Record<AnswerForm, readonly string[]>> = {
   number: ["answer"],
+  collected_polynomial: ["collected expression"],
+  complete_factorization: ["complete factorization"],
   fraction: ["top number", "bottom number"],
   quotient_remainder: ["quotient", "remainder"],
+  mixed_number: ["whole number", "numerator", "denominator"],
+  solution_pair: ["x", "y"],
+  solution_triple: ["x", "y", "z"],
 };
 
 /** The most digits one box takes. */
@@ -29,10 +95,13 @@ export interface BoxRule { decimal: boolean; minus: boolean }
  * one-box number has a decimal point, and the remainder has no minus. The marking accepts a negative bottom number (it
  * marks 3/−4, and lowest terms need a positive one), so the bottom box keeps its minus.
  */
-export const BOX_RULES: Readonly<Record<AnswerForm, readonly BoxRule[]>> = {
+export const BOX_RULES: Readonly<Record<NumericAnswerForm, readonly BoxRule[]>> = {
   number: [{ decimal: true, minus: true }],
   fraction: [{ decimal: false, minus: true }, { decimal: false, minus: true }],
   quotient_remainder: [{ decimal: false, minus: true }, { decimal: false, minus: false }],
+  mixed_number: Array.from({ length: 3 }, () => ({ decimal: false, minus: false })),
+  solution_pair: [{ decimal: true, minus: true }, { decimal: true, minus: true }],
+  solution_triple: Array.from({ length: 3 }, () => ({ decimal: true, minus: true })),
 };
 
 /** Whether a pad key does anything in a box with this rule: the decimal point and minus are off where the form has none. */
@@ -55,9 +124,9 @@ export function applyPadKey(value: string, key: PadKey, rule: BoxRule = BOX_RULE
 }
 
 /** The boxes of the question on screen, its answer form, and the box that takes the next key. */
-export interface Boxes { form: AnswerForm; focus: number; values: string[] }
+export interface Boxes { form: NumericAnswerForm; focus: number; values: string[] }
 
-export const emptyBoxes = (form: AnswerForm): Boxes => ({ form, focus: 0, values: BOX_NAMES[form].map(() => "") });
+export const emptyBoxes = (form: NumericAnswerForm): Boxes => ({ form, focus: 0, values: BOX_NAMES[form].map(() => "") });
 /** The rule of the box that takes the next key. */
 export const focusRule = (boxes: Boxes): BoxRule => BOX_RULES[boxes.form][boxes.focus] ?? BOX_RULES.number[0];
 export const pressBox = (boxes: Boxes, key: PadKey): Boxes => ({
@@ -69,7 +138,8 @@ export const moveFocus = (boxes: Boxes, step: 1 | -1): Boxes => ({ ...boxes, foc
 export const focusBox = (boxes: Boxes, focus: number): Boxes => (boxes.focus === focus ? boxes : { ...boxes, focus });
 
 /** The boxes as the server marks them: a trailing decimal point ("3.") is dropped. */
-export const serverBoxes = (values: readonly string[]): string[] => values.map((v) => v.replace(/\.$/, ""));
+export const serverBoxes = (values: readonly string[], form?: AnswerForm): string[] =>
+  form === "collected_polynomial" || form === "complete_factorization" ? [...values] : values.map((v) => v.replace(/\.$/, ""));
 
 /** Submit is allowed only when the marking of the form accepts the boxes: a lone ".", "-" or "-." never counts (D5, D13). */
 export const answerReady = (boxes: Boxes): boolean => boxesProblem(boxes.form, serverBoxes(boxes.values)) === null;
@@ -77,7 +147,7 @@ export const answerReady = (boxes: Boxes): boolean => boxesProblem(boxes.form, s
 /** Why Submit stays off although every box holds a digit (a bottom number of 0), in the marking's own words; else null. */
 export const answerProblem = (boxes: Boxes): string | null => (boxes.values.every((v) => /\d/.test(v)) ? boxesProblem(boxes.form, serverBoxes(boxes.values)) : null);
 
-/** On a two-box question every arrow key switches boxes, except while focus is in a text field: down or right to the next, up or left to the previous (D6). */
+/** On a question with multiple boxes, down or right goes to the next box and up or left goes to the previous one (D6). */
 export const ARROW_STEP: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
 
 export const isTwoBox = (form: AnswerForm): boolean => BOX_NAMES[form].length === 2;

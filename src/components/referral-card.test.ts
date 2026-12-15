@@ -20,3 +20,25 @@ it("does not overwrite a confirmed code with a new share draft",async()=>{
  keepReferralDraft("U-NEWNEW1",localStorage);await render({ok:true,overview:{...overview,appliedCode:"U-CONFIRM1",canApply:false}});expect(host.textContent).toContain("Referral code confirmed: U-CONFIRM1");expect(host.querySelector("input")).toBeNull();
 });
 it("reports copy failure and keeps a selectable code",async()=>{await render({ok:true,overview});Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("Denied");}}});const button=[...host.querySelectorAll("button")].find(b=>b.textContent==="Copy code")!;await act(async()=>button.click());expect(host.textContent).toContain("We could not copy it");expect(host.textContent).toContain("U-OWNOWN1");});
+const FREE="Your free month stays.";
+const confirmIn=async(keepsFreeMonth?:boolean)=>{
+ const after={...overview,appliedCode:"U-SOURCE1",canApply:false,...(keepsFreeMonth===undefined?{}:{keepsFreeMonth})};
+ const before={...overview,...(keepsFreeMonth===undefined?{}:{keepsFreeMonth})};
+ vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(Response.json({ok:true,overview:before})).mockResolvedValue(Response.json({ok:true,overview:after})));
+ const ref=createRef<ReferralEntryHandle>();await act(async()=>root.render(createElement(ReferralCard,{ref})));
+ const input=host.querySelector("input")!;await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(input,"U-SOURCE1");input.dispatchEvent(new Event("input",{bubbles:true}));});
+ const scope=host.textContent!;let ok=false;await act(async()=>{ok=await ref.current!.confirm();});expect(ok).toBe(true);return{scope,after:host.textContent!};
+};
+it.each([["a new family with no saved card",undefined],["a family whose free month has ended or who saved under the new checkout",false]] as const)("never promises a free month to %s",async(_,keeps)=>{
+ const {scope,after}=await confirmIn(keeps);
+ expect(scope).toContain("The discount covers each enrolled child, including the sibling price. Separate referrals give separate discounted months.");
+ expect(scope).not.toContain(FREE);expect(after).not.toContain(FREE);
+ expect(after).toContain("Referral code confirmed: U-SOURCE1. Your family gets 50% off one paid month for each enrolled child.");
+ expect(after).toContain("Referral code confirmed.");expect(after).not.toMatch(/ {2}/);
+});
+it("keeps the free month line for a family that saved a card under the old offer",async()=>{
+ const {scope,after}=await confirmIn(true);
+ expect(scope).toContain("The discount covers each enrolled child, including the sibling price. Your free month stays. Separate referrals give separate discounted months.");
+ expect(after).toContain("Referral code confirmed: U-SOURCE1. Your family gets 50% off one paid month for each enrolled child. Your free month stays.");
+ expect(after).toContain("Referral code confirmed. Your free month stays.");
+});

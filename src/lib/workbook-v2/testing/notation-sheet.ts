@@ -1,6 +1,7 @@
 // A synthetic sheet with every kind of notation, for the tests of the drawer and its checks. The page geometry of the
 // higher levels is not drawn yet (UNI-249), so the slots here are plain rectangles inside the frame of the example page.
 import { notationToken, wordToken, type Ink, type Notation, type PageModel, type Region, type Rect } from "../contract";
+import { PRINTED_ROLES, type TypeRoleName } from "../type-roles";
 import { goodPages } from "./sample";
 
 const num = (text: string) => ({ kind: "num", text }) as const;
@@ -25,24 +26,25 @@ export const EVERY_NOTATION: Readonly<Record<string, Notation>> = {
   "indefinite integral": { kind: "integral", lower: null, upper: null, body: { kind: "group", body: row(num("2"), v("x"), sign("+"), num("1")) }, variable: v("x") },
 };
 
-export const NOTATION_SIZE = 18;
-/** The place of each slot: two columns of six on the example page, inside its frame. */
-const SLOT = { x: 110, y: 110, w: 220, h: 72, gap: 6, pitch: 78 } as const;
+/** Notation in a slot takes the role of a worked example's working: 18 points. */
+export const NOTATION_ROLE: TypeRoleName = "example-maths";
+/** The place of each slot: two columns of six on the example page, inside its frame (a front page: x from 112 to 582). */
+const SLOT = { x: 114, y: 110, w: 220, h: 72, gap: 6, pitch: 78 } as const;
 /** The word problem below the slots, with notation inside its text. */
-export const STORY_RECT: Rect = { x: 110, y: 584, w: 440, h: 60 };
-export const STORY_SIZE = 12;
+export const STORY_RECT: Rect = { x: 114, y: 584, w: 440, h: 60 };
+export const STORY_ROLE: TypeRoleName = PRINTED_ROLES.story;
 
 const slotRect = (i: number): Rect => ({ x: SLOT.x + (i % 2) * (SLOT.w + 4 * SLOT.gap), y: SLOT.y + Math.floor(i / 2) * SLOT.pitch, w: SLOT.w, h: SLOT.h });
 
 /** A slot that holds one notation, centred in its place, with room round it. */
-export function notationSlot(page: PageModel, id: string, rect: Rect, notation: Notation, size = NOTATION_SIZE): Region {
-  const ink: Ink = { kind: "math", rect: { x: rect.x + SLOT.gap, y: rect.y + SLOT.gap, w: rect.w - 2 * SLOT.gap, h: rect.h - 2 * SLOT.gap }, color: "black", notation, size, align: "center" };
+export function notationSlot(page: PageModel, id: string, rect: Rect, notation: Notation, role = NOTATION_ROLE): Region {
+  const ink: Ink = { kind: "math", rect: { x: rect.x + SLOT.gap, y: rect.y + SLOT.gap, w: rect.w - 2 * SLOT.gap, h: rect.h - 2 * SLOT.gap }, role, notation, align: "center" };
   return { id: `${page.id}/${id}`, role: "slot", rect, item: null, part: null, ink: [ink] };
 }
 
 /** A word problem slot whose text holds `tokens`, as a story question of a higher level would print it. */
-export function storySlot(page: PageModel, id: string, rect: Rect, tokens: Extract<Ink, { kind: "flow" }>["tokens"], size = STORY_SIZE): Region {
-  const ink: Ink = { kind: "flow", rect, color: "black", tokens, size, weight: 400, leading: 5 };
+export function storySlot(page: PageModel, id: string, rect: Rect, tokens: Extract<Ink, { kind: "flow" }>["tokens"], role = STORY_ROLE): Region {
+  const ink: Ink = { kind: "flow", rect, role, tokens };
   return { id: `${page.id}/${id}`, role: "slot", rect, item: null, part: null, ink: [ink] };
 }
 

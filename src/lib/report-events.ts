@@ -1,5 +1,11 @@
 const PAGE_REPORT_EVENTS = ["report_viewed", "report_call_clicked"] as const;
-export const REPORT_EVENTS = [...PAGE_REPORT_EVENTS, "report_call_booked"] as const;
+export const REPORT_EVENTS = [
+  ...PAGE_REPORT_EVENTS,
+  "report_call_booked",
+  "report_plan_started",
+  "report_plan_failed",
+  "report_start_mismatch",
+] as const;
 export const REPORT_EVENT_STATUSES = ["placed", "early-sign", "clear"] as const;
 export type ReportEvent = typeof PAGE_REPORT_EVENTS[number];
 

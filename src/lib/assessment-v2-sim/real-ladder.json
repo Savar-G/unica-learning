@@ -1,0 +1,1017 @@
+{
+  "levels": [
+    {
+      "groups": [
+        {
+          "keyTopic": 6
+        },
+        {
+          "keyTopic": 12
+        },
+        {
+          "keyTopic": 20
+        }
+      ],
+      "name": "3",
+      "snapshotHash": "52f10d842f204979b4bdbcfab6c0c9ccf025f83dc2414c0a35ca623cbe1eca8b",
+      "topics": [
+        {
+          "buildsOn": [],
+          "code": "3-1",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-1"
+          ],
+          "code": "3-2",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-2"
+          ],
+          "code": "3-3",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-3"
+          ],
+          "code": "3-4",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-4"
+          ],
+          "code": "3-5",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-1",
+            "3-3"
+          ],
+          "code": "3-6",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-6"
+          ],
+          "code": "3-7",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-4",
+            "3-7"
+          ],
+          "code": "3-8",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-5",
+            "3-8"
+          ],
+          "code": "3-9",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-9"
+          ],
+          "code": "3-10",
+          "tested": false
+        },
+        {
+          "buildsOn": [
+            "3-9"
+          ],
+          "code": "3-11",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-5"
+          ],
+          "code": "3-12",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-12"
+          ],
+          "code": "3-13",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-13"
+          ],
+          "code": "3-14",
+          "tested": false
+        },
+        {
+          "buildsOn": [
+            "3-13"
+          ],
+          "code": "3-15",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-15"
+          ],
+          "code": "3-16",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-12",
+            "3-16"
+          ],
+          "code": "3-17",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-16",
+            "3-17"
+          ],
+          "code": "3-18",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-17"
+          ],
+          "code": "3-19",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-18",
+            "3-19"
+          ],
+          "code": "3-20",
+          "tested": true
+        }
+      ]
+    },
+    {
+      "groups": [
+        {
+          "keyTopic": 8
+        },
+        {
+          "keyTopic": 14
+        },
+        {
+          "keyTopic": 20
+        }
+      ],
+      "name": "4",
+      "snapshotHash": "6d4ef7871a56347fa9ec950181ceb538ca76100cb26f14931374aa7d8c235723",
+      "topics": [
+        {
+          "buildsOn": [
+            "3-1",
+            "3-11"
+          ],
+          "code": "4-1",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-1"
+          ],
+          "code": "4-2",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-2"
+          ],
+          "code": "4-3",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-3"
+          ],
+          "code": "4-4",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-3"
+          ],
+          "code": "4-5",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-1",
+            "4-1"
+          ],
+          "code": "4-6",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-1",
+            "4-5"
+          ],
+          "code": "4-7",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-5",
+            "4-7"
+          ],
+          "code": "4-8",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-20",
+            "4-8"
+          ],
+          "code": "4-9",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-9"
+          ],
+          "code": "4-10",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-10"
+          ],
+          "code": "4-11",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-10",
+            "4-11"
+          ],
+          "code": "4-12",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-10",
+            "4-12"
+          ],
+          "code": "4-13",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "3-20",
+            "4-13"
+          ],
+          "code": "4-14",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-14"
+          ],
+          "code": "4-15",
+          "tested": false
+        },
+        {
+          "buildsOn": [
+            "3-20"
+          ],
+          "code": "4-16",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-16"
+          ],
+          "code": "4-17",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-17"
+          ],
+          "code": "4-18",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-18"
+          ],
+          "code": "4-19",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-16",
+            "4-19"
+          ],
+          "code": "4-20",
+          "tested": true
+        }
+      ]
+    },
+    {
+      "groups": [
+        {
+          "keyTopic": 7
+        },
+        {
+          "keyTopic": 14
+        },
+        {
+          "keyTopic": 20
+        }
+      ],
+      "name": "5",
+      "snapshotHash": "db6ce1371235a3a85ecbdabcc2f86b01dc4bf075bf33f5a0bd49854ea263e42c",
+      "topics": [
+        {
+          "buildsOn": [
+            "3-20",
+            "4-8"
+          ],
+          "code": "5-1",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-16"
+          ],
+          "code": "5-2",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-20",
+            "5-2"
+          ],
+          "code": "5-3",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-2"
+          ],
+          "code": "5-4",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-4"
+          ],
+          "code": "5-5",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-3",
+            "5-5"
+          ],
+          "code": "5-6",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-6"
+          ],
+          "code": "5-7",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-20",
+            "5-7"
+          ],
+          "code": "5-8",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-8"
+          ],
+          "code": "5-9",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-7",
+            "5-9"
+          ],
+          "code": "5-10",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-8"
+          ],
+          "code": "5-11",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-11"
+          ],
+          "code": "5-12",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-7",
+            "5-12"
+          ],
+          "code": "5-13",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-10",
+            "5-13"
+          ],
+          "code": "5-14",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-16",
+            "4-19"
+          ],
+          "code": "5-15",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-15"
+          ],
+          "code": "5-16",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-15"
+          ],
+          "code": "5-17",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-16",
+            "5-17"
+          ],
+          "code": "5-18",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-14",
+            "5-18"
+          ],
+          "code": "5-19",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-19"
+          ],
+          "code": "5-20",
+          "tested": true
+        }
+      ]
+    },
+    {
+      "groups": [
+        {
+          "keyTopic": 7
+        },
+        {
+          "keyTopic": 13
+        },
+        {
+          "keyTopic": 20
+        }
+      ],
+      "name": "6",
+      "snapshotHash": "9841512f79124bda66c4e9b7f2af37a6db4b2900fe997000c187d6572eae2a7f",
+      "topics": [
+        {
+          "buildsOn": [
+            "5-1",
+            "4-19"
+          ],
+          "code": "6-1",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-20"
+          ],
+          "code": "6-2",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-2"
+          ],
+          "code": "6-3",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-5",
+            "5-6"
+          ],
+          "code": "6-4",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-4",
+            "5-9"
+          ],
+          "code": "6-5",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-2",
+            "6-4"
+          ],
+          "code": "6-6",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-3",
+            "6-6"
+          ],
+          "code": "6-7",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-3",
+            "6-6"
+          ],
+          "code": "6-8",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-7",
+            "6-8"
+          ],
+          "code": "6-9",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-9"
+          ],
+          "code": "6-10",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-7",
+            "6-10"
+          ],
+          "code": "6-11",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-10",
+            "6-11"
+          ],
+          "code": "6-12",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-11",
+            "6-12"
+          ],
+          "code": "6-13",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "4-19"
+          ],
+          "code": "6-14",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-12",
+            "6-14"
+          ],
+          "code": "6-15",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-13",
+            "6-15"
+          ],
+          "code": "6-16",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "5-16"
+          ],
+          "code": "6-17",
+          "tested": false
+        },
+        {
+          "buildsOn": [
+            "6-7",
+            "6-12"
+          ],
+          "code": "6-18",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-14"
+          ],
+          "code": "6-19",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-14",
+            "6-19"
+          ],
+          "code": "6-20",
+          "tested": true
+        }
+      ]
+    },
+    {
+      "groups": [
+        {
+          "keyTopic": 7
+        },
+        {
+          "keyTopic": 14
+        },
+        {
+          "keyTopic": 20
+        }
+      ],
+      "name": "7",
+      "snapshotHash": "b23973781af2f05783daf221371786387c244140120d3ff4f28f1f678e778232",
+      "topics": [
+        {
+          "buildsOn": [
+            "6-2",
+            "6-3"
+          ],
+          "code": "7-1",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-13",
+            "6-16"
+          ],
+          "code": "7-2",
+          "tested": true
+        },
+        {
+          "buildsOn": [],
+          "code": "7-3",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-1",
+            "7-3"
+          ],
+          "code": "7-4",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-3"
+          ],
+          "code": "7-5",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-4",
+            "7-5"
+          ],
+          "code": "7-6",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-5",
+            "7-6"
+          ],
+          "code": "7-7",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-1",
+            "7-7"
+          ],
+          "code": "7-8",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-6",
+            "7-8"
+          ],
+          "code": "7-9",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-4",
+            "7-9"
+          ],
+          "code": "7-10",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-9"
+          ],
+          "code": "7-11",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-10",
+            "7-11"
+          ],
+          "code": "7-12",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-3",
+            "7-12"
+          ],
+          "code": "7-13",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-6",
+            "7-13"
+          ],
+          "code": "7-14",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-14"
+          ],
+          "code": "7-15",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-15",
+            "7-10"
+          ],
+          "code": "7-16",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-13",
+            "6-18"
+          ],
+          "code": "7-17",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-15",
+            "7-17"
+          ],
+          "code": "7-18",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-16",
+            "7-18"
+          ],
+          "code": "7-19",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "6-14",
+            "7-19"
+          ],
+          "code": "7-20",
+          "tested": true
+        }
+      ]
+    },
+    {
+      "groups": [
+        {
+          "keyTopic": 7
+        },
+        {
+          "keyTopic": 14
+        },
+        {
+          "keyTopic": 20
+        }
+      ],
+      "name": "8",
+      "snapshotHash": "2ec8293143e19d289e8a21ea78a2260f8c597ca89c33cd19dd89912db4621d07",
+      "topics": [
+        {
+          "buildsOn": [
+            "7-13",
+            "7-14"
+          ],
+          "code": "8-1",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-12",
+            "7-20"
+          ],
+          "code": "8-2",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-1",
+            "8-2"
+          ],
+          "code": "8-3",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-3"
+          ],
+          "code": "8-4",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-4",
+            "7-15"
+          ],
+          "code": "8-5",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-3",
+            "7-16"
+          ],
+          "code": "8-6",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-5",
+            "8-6"
+          ],
+          "code": "8-7",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-4",
+            "8-7"
+          ],
+          "code": "8-8",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-8",
+            "8-7"
+          ],
+          "code": "8-9",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-17",
+            "8-2"
+          ],
+          "code": "8-10",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-7",
+            "8-10"
+          ],
+          "code": "8-11",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "7-11",
+            "7-13"
+          ],
+          "code": "8-12",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-12",
+            "7-15"
+          ],
+          "code": "8-13",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-13",
+            "8-1"
+          ],
+          "code": "8-14",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-14",
+            "8-13"
+          ],
+          "code": "8-15",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-15",
+            "8-13"
+          ],
+          "code": "8-16",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-16",
+            "8-15"
+          ],
+          "code": "8-17",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-17",
+            "8-14"
+          ],
+          "code": "8-18",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-16",
+            "8-1"
+          ],
+          "code": "8-19",
+          "tested": true
+        },
+        {
+          "buildsOn": [
+            "8-19",
+            "8-17"
+          ],
+          "code": "8-20",
+          "tested": true
+        }
+      ]
+    }
+  ],
+  "version": 1
+}

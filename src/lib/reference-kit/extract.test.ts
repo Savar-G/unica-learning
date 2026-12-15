@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHECKED_DIGESTS_FILE, importReferenceRecords } from "@/lib/reference-record";
 import { MemoryReferenceStore } from "@/lib/reference-record/import-store.fixtures";
 import { checkAndMarkPage } from "./check";
@@ -287,6 +287,51 @@ describe("extractFolder (reference:extract)", () => {
     });
   });
 
+  it("only reuses readings from the same instructions and model, including on a resumed run", async () => {
+    const dir = () => {
+      const folder = mkdtempSync(join(tmpdir(), "ref-model-"));
+      tempDirs.push(folder);
+      return folder;
+    };
+    const photosDir = dir(), outDir = dir(), repoRoot = dir();
+    writeFileSync(join(photosDir, "one.jpg"), await makePhotoBytes(1600, 1200, 7));
+    const calls: string[] = [];
+    const runCli: RunCli = async cmd => {
+      calls.push(cmd);
+      return { code: 0, stdout: JSON.stringify(makeReaderPayload("3a")), stderr: "" };
+    };
+    const run = async (modelA?: string) => {
+      calls.length = 0;
+      const res = await extractFolder({ photosDir, outDir, repoRoot, source: "sample", runCli, modelA });
+      expect(res.exitCode).toBe(0);
+      return calls.sort();
+    };
+    expect(await run()).toEqual(["claude", "codex"]);
+    expect(await run()).toEqual([]);
+    expect(await run("gpt-test")).toEqual(["codex"]);
+    expect(await run("gpt-test")).toEqual([]);
+    const report = join(outDir, "reader-b", "run.json");
+    const prior = JSON.parse(readFileSync(report, "utf8"));
+    delete prior.photos[0].reading_sha256;
+    writeFileSync(report, JSON.stringify(prior));
+    expect(await run("gpt-test")).toEqual(["claude"]);
+    const failed = await extractFolder({
+      photosDir, outDir, repoRoot, source: "sample", modelA: "gpt-new",
+      runCli: async () => ({ code: 1, stdout: "", stderr: "unavailable" }),
+    });
+    expect(failed.counts.double_read).toBe(0);
+    expect(await run("gpt-new")).toEqual(["codex"]);
+    const prompts = await import("./read-prompt");
+    const changed = prompts.REFERENCE_READ_PROMPT + "\nRead every item.";
+    const prompt = vi.spyOn(prompts, "REFERENCE_READ_PROMPT", "get").mockReturnValue(changed);
+    try {
+      expect(await run("gpt-new")).toEqual(["claude", "codex"]);
+      expect(await run("gpt-new")).toEqual([]);
+    } finally {
+      prompt.mockRestore();
+    }
+  });
+
   it("resumes by skipping cached digests without --force, and with --force deletes old readings and final record before re-reading", async () => {
     const repo = mkdtempSync(join(tmpdir(), "ref-ext-res-repo-"));
     const photosDir = mkdtempSync(join(tmpdir(), "ref-ext-res-in-"));
@@ -397,6 +442,51 @@ describe("extractFolder (reference:extract)", () => {
     expect(limited.exitCode).toBe(0);
     expect(limited.preparedCount).toBe(1);
     expect(calls).toBe(2);
+  });
+
+  it.each([
+    ["small photo outside the limit", 1, /--allow-small.*without --limit/],
+    ["small photo in a full run", undefined, /--allow-small/],
+    ["empty input folder", undefined, /photos folder/],
+  ] as const)("does not relabel stale readings (%s)", async (scenario, limit, message) => {
+    const repoRoot = mkdtempSync(join(tmpdir(), "ref-retain-repo-"));
+    const photosDir = mkdtempSync(join(tmpdir(), "ref-retain-in-"));
+    const outDir = mkdtempSync(join(tmpdir(), "ref-retain-out-"));
+    tempDirs.push(repoRoot, photosDir, outDir);
+    const normal = join(photosDir, "01.jpg"), small = join(photosDir, "02.jpg");
+    writeFileSync(normal, await makePhotoBytes(1600, 1200, 41));
+    writeFileSync(small, await makePhotoBytes(600, 400, 42));
+    const calls: string[] = [];
+    const runCli: RunCli = async (cmd, _args, opts) => {
+      calls.push(cmd);
+      const { width } = await sharp(join(opts.cwd, "page.jpg")).metadata();
+      return { code: 0, stdout: JSON.stringify(makeReaderPayload(width === 600 ? "4a" : "3a")), stderr: "" };
+    };
+    const opts = { photosDir, outDir, repoRoot, source: "sample", runCli };
+    expect((await extractFolder({ ...opts, allowSmall: true })).counts.double_read).toBe(2);
+    const files = ["reader-b/reader.json", "reader-b/run.json", "final/report.json", "final/sample-M-4a.json"];
+    const saved = () => files.map(file => readFileSync(join(outDir, file), "utf8"));
+    const before = saved();
+    if (scenario === "empty input folder") {
+      rmSync(normal);
+      rmSync(small);
+    }
+    calls.length = 0;
+    const changed = { ...opts, modelB: "claude-new" };
+    await expect(extractFolder({ ...changed, limit })).rejects.toThrow(message);
+    expect(calls).toEqual([]);
+    expect(saved()).toEqual(before);
+    if (scenario === "empty input folder") return;
+    expect((await extractFolder({ ...changed, allowSmall: true })).counts.double_read).toBe(2);
+    expect(calls).toEqual(["claude", "claude"]);
+    calls.length = 0;
+    expect((await extractFolder({ ...changed, limit })).exitCode).toBe(0);
+    expect(calls).toEqual([]);
+    checkAndMarkPage({ workDir: outDir, page: "sample:M:4a", repoRoot, photoCompared: true });
+    const checked = readFileSync(join(outDir, "final/sample-M-4a.json"));
+    expect((await extractFolder({ ...changed, limit, modelA: "gpt-new" })).exitCode).toBe(0);
+    expect(calls).toEqual(["codex"]);
+    expect(readFileSync(join(outDir, "final/sample-M-4a.json"))).toEqual(checked);
   });
 
   it("refuses same reader families, mismatched model families, and invalid --source", async () => {
@@ -556,6 +646,7 @@ describe("extractFolder (reference:extract)", () => {
       outDir,
       source: "sample",
       repoRoot: repo,
+      modelA: "gpt-new",
       onProgress: (line) => run4Progress.push(line),
       runCli: async (cmd) => {
         run4Calls.push(cmd);
@@ -630,6 +721,14 @@ describe("extractFolder (reference:extract)", () => {
     const full = await extractFolder({ photosDir, outDir, source: "sample", repoRoot: repo, runCli: fakeCli });
     expect(full.counts.double_read).toBe(2);
 
+    // The second photo would retain the old reading under the new model name.
+    const meta = join(outDir, "reader-a", "reader.json");
+    const original = readFileSync(meta, "utf8");
+    await expect(extractFolder({
+      photosDir, outDir, source: "sample", repoRoot: repo, runCli: fakeCli, limit: 1, modelA: "gpt-new",
+    })).rejects.toThrow(/without --limit/);
+    expect(readFileSync(meta, "utf8")).toEqual(original);
+
     const limited = await extractFolder({
       photosDir,
       outDir,
@@ -650,6 +749,24 @@ describe("extractFolder (reference:extract)", () => {
     expect(runB.photos.map((p: { photo_sha256: string }) => p.photo_sha256).sort()).toEqual(
       [prep1.sha256, prep2.sha256].sort(),
     );
+
+    // A legacy human check without a digest still protects both readings when only one named the checked page.
+    const ref = "sample:M:4a";
+    checkAndMarkPage({ workDir: outDir, page: ref, repoRoot: repo, photoCompared: true });
+    const final = join(outDir, "final", "sample-M-4a.json");
+    const checked = readFileSync(final);
+    writeFileSync(join(outDir, "final", CHECKED_DIGESTS_FILE), JSON.stringify({ version: 1, pages: [], checked_before: [ref] }));
+    const b = runB.photos.find((entry: { source_ref: string }) => entry.source_ref === ref);
+    b.source_ref = "sample:M:5a";
+    const file = join(outDir, "reader-b", b.record_file);
+    const record = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...record, source_ref: b.source_ref }));
+    writeFileSync(join(outDir, "reader-b", "run.json"), JSON.stringify(runB));
+    const partial = await extractFolder({
+      photosDir, outDir, source: "sample", repoRoot: repo, runCli: fakeCli, limit: 1, modelB: "claude-new",
+    });
+    expect(partial.exitCode).toBe(0);
+    expect(readFileSync(final)).toEqual(checked);
   });
 
   it("cleans up removed or replaced photos while keeping human_checked removed photos, and keeps manifest import-valid", async () => {

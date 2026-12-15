@@ -34,6 +34,23 @@ describe("reports for clearly rushed tests", () => {
     expect(isClearlyRushed(slowWrong)).toBe(false);
   });
 
+  it("matches the integer threshold for every count through the 60-question placement bound and one beyond", () => {
+    for (let total = 0; total <= 61; total++) {
+      for (let wrong = 0; wrong <= total; wrong++) {
+        const sample = stored(total, wrong);
+        // At 3999 ms only the wrong answers qualify. Correct answers at the same speed stay in the denominator.
+        const expected = total >= 15 && 2 * wrong >= total;
+        expect(isClearlyRushed(sample), total + " answers, " + wrong + " fast errors").toBe(expected);
+        if (wrong > 0) {
+          sample.answers[wrong - 1].timeMs = 4000;
+          expect(isClearlyRushed(sample)).toBe(total >= 15 && 2 * (wrong - 1) >= total);
+        }
+        sample.attempt.result = null;
+        expect(isClearlyRushed(sample)).toBe(false);
+      }
+    }
+  });
+
   it("exempts a Clear result even with mostly very quick misses", () => {
     const clear = stored(20, 18);
     const result = clear.attempt.result;

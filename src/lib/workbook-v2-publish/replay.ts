@@ -5,8 +5,11 @@
 // the saved input, its plan, the snapshot, the input hash, the engine, the renderer, the fonts, the build, the page count,
 // any page model, then any page's pixels, and last the PDF, so a later difference that only follows from an earlier one is
 // never reported as the cause.
-import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BookCheckOptions } from "@/lib/workbook-v2/build/build-book";
+import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BookCheckOptions, type BuildInput } from "@/lib/workbook-v2/build/build-book";
+import { REPEAT_APPROVAL_MISMATCH, validRepeatApproval } from "./approved-request";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
+import { TEMPLATES } from "@/lib/workbook-v2/layout/templates";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { fontHashes, rendererVersion } from "./contract-writer";
@@ -54,16 +57,35 @@ function readChecks(raw: unknown): BookCheckOptions | undefined | string {
   return 'the checks of the saved input are not { "book": "part" } or { "book": "whole", "pagesPerDay": a whole number }';
 }
 
+/**
+ * How a reader of a stored book plans or builds it again: a book the native publisher made may have proof-only sides
+ * with sealed recipe IDs (`SnapshotOptions.sealedProofSides`). Replay and the answer history (verify-history.ts) pass it,
+ * and the admin cover for a saved input with no approval; planning, composing or publishing a new book never does, so no
+ * new book takes such a side. These readers lay out or draw the pages again, so they still need every template and print
+ * rule of this code. The admin cover reads a saved input with an approval as it was sealed instead (stored-book.ts).
+ */
+export const STORED_BOOK = { sealedProofSides: true } as const;
+
+/** The plan of a stored book from its saved input, with the same snapshot and input hashes as when it was made. */
+export const planStoredBook = (saved: Pick<BuildInput, "snapshot" | "book">) =>
+  planBook({ snapshot: saved.snapshot, book: saved.book }, SHAPES, TEMPLATES, STORED_BOOK);
+
 /** The saved input of a book, or why it is not one. An input with no checks is read as before, as a part of a book. */
 export function readSavedInput(raw: unknown): SavedInput | string {
   if (!isPlainObject(raw) || raw.format !== 1 || !isPlainObject(raw.book) || raw.snapshot === undefined) return "the saved input is not a v2 book input of format 1";
   const checks = readChecks(raw.checks);
   if (typeof checks === "string") return checks;
+  if (isPlainObject(raw.approval) && Object.hasOwn(raw.approval, "repeatApproval")
+      && (checks?.book !== "whole" || !isPlainObject(raw.approval.composition) || !validRepeatApproval(raw.approval.repeatApproval))) {
+    return REPEAT_APPROVAL_MISMATCH;
+  }
   return { ...(raw as unknown as SavedInput), ...(checks ? { checks } : {}) };
 }
 
 /** What the checks of a saved input's book are: its own, or a part of a book for an input saved before they were kept. */
-export const checksOf = (saved: Pick<SavedInput, "checks">): BookCheckOptions => saved.checks ?? PART_OF_BOOK;
+export function checksOf(saved: Pick<SavedInput, "checks" | "approval">, checks = saved.checks ?? PART_OF_BOOK): BookCheckOptions {
+  return saved.approval?.repeatApproval ? { ...checks, earlierSheetRepeats: saved.approval.repeatApproval.occurrences } : checks;
+}
 
 const isNonEmptyString = (v: unknown): v is string => typeof v === "string" && v !== "";
 
@@ -131,7 +153,7 @@ export async function replayBook(raw: unknown, rawExpected: ReplayExpected, rend
   if (typeof saved === "string") return differ({ kind: "input-format", message: saved });
   const expected = readReplayExpected(rawExpected);
   if (typeof expected === "string") return differ({ kind: "input-format", message: expected });
-  const plan = planBook({ snapshot: saved.snapshot, book: saved.book });
+  const plan = planStoredBook(saved);
   if (!plan.ok) return differ({ kind: "plan", message: "the saved input does not plan a book" }, ["the saved input does not plan a book:", ...plan.problems]);
   const causes: FirstDifference[] = [];
   const snapshotHash = expected.expectedSnapshotHash;
@@ -144,7 +166,7 @@ export async function replayBook(raw: unknown, rawExpected: ReplayExpected, rend
 
   const started = clock();
   // A replay reproduces the book and its findings with the checks that it was built with: a published book is a whole book.
-  const built = await buildBook({ snapshot: saved.snapshot, book: saved.book }, renderer, checksOf(saved));
+  const built = await buildBook({ snapshot: saved.snapshot, book: saved.book }, renderer, checksOf(saved), SHAPES, STORED_BOOK);
   if (built.status === "failed") return differ({ kind: "build", message: "the book does not build again" }, ["the book does not build again:", ...built.problems]);
   const buildMs = Math.round(clock() - started);
   const pdfSha256 = sha256(built.pdf);
