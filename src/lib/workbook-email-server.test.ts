@@ -59,7 +59,8 @@ describe("workbook email delivery through its public server interface", () => {
     ]);
     expect(dispatches.map((r) => r.status).sort()).toEqual(["busy", "sent"]);
     expect(f.messages).toHaveLength(2);
-    expect(f.messages[0].text).toContain("ready and will be shipped soon");
+    expect(f.messages[0].text).toContain("ready and will ship soon");
+    expect(f.messages.every((m) => m.sender.to === "parent" && m.sender.from === "results-founders")).toBe(true);
     expect([...f.rows.values()].every((r) => r.status === "sent")).toBe(true);
     expect(f.requests.filter((r) => !r.pathname.endsWith("/rpc/claim_workbook_email") && !r.pathname.endsWith("/workbook_emails")).every((r) => ["/rest/v1/card_setups", "/rest/v1/parents", "/rest/v1/children"].includes(r.pathname))).toBe(true);
   });
@@ -69,7 +70,8 @@ describe("workbook email delivery through its public server interface", () => {
     expect(outcomes.map((r) => r.status).sort()).toEqual(["busy", "sent"]);
     expect(f.messages).toHaveLength(1);
     expect(f.messages[0].to).toBe("real-parent@example.com");
-    expect(f.messages[0].text).toContain("Tracking number: A123");
+    expect(f.messages[0].text).toContain("Your tracking number is A123.");
+    expect(f.messages[0].sender).toEqual({ to: "parent", from: "results-founders" });
     expect(f.requests.find((u) => u.pathname.endsWith("/children"))?.searchParams.get("parent_id")).toBe("eq.parent-1");
   });
   it("gives each workbook a distinct notice", async () => {

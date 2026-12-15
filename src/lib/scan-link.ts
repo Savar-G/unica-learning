@@ -1,7 +1,7 @@
 import "server-only";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import { emailConfigProblem, sendEmailOnce, type MailTransport, type SendLedger } from "@/lib/email-delivery";
-import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
+import { PARENT_NOTICE_SENDER, parentNoticeEmail } from "@/lib/parent-notice-email";
 import { scanPageUrl } from "@/lib/scan-tab";
 
 // "Email me the link" on the Scan pages tab (#564, D-246): a parent on a desktop gets the page's address by email, to
@@ -34,24 +34,19 @@ export interface ScanLinkStore {
 /** "unsure": the email may have gone (no answer from the provider). */
 export type ScanLinkResult = "sent" | "not_found" | "too_many" | "unsure" | "failed";
 
-const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
-
-export function scanLinkEmail({ parentName, childName, url }: { parentName: string; childName: string; url: string }) {
-  const first = parentName.trim().split(/\s+/)[0] || parentName;
-  const subject = `Take pictures of ${childName}'s workbook pages`;
-  const footer = { why: "You get this email because you asked for the link to Scan pages." };
-  const open = `Open this link on your phone to take pictures of ${childName}'s finished workbook pages.`;
-  const signIn = "If your phone asks, sign in with the same account.";
-  const ignore = "If you did not ask for this email, you can ignore it.";
-  const text = [`Hi ${first},`, open, url, signIn, ignore, emailSignatureText(), emailFooterText(footer)].join("\n\n");
-  const html = emailDocument({ title: subject, preview: `Open this email on your phone.`, footer, body: `<tr><td style="padding:0 24px">
-<p style="margin:0 0 20px">Hi ${esc(first)},</p>
-<p>Open this link on your phone to take pictures of ${esc(childName)}&#39;s finished workbook pages.</p>
-<p><a href="${esc(url)}" style="display:inline-block;background:#2b2622;color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600">Open Scan pages</a></p>
-<p style="font-size:14px;color:#555">${signIn}<br>${ignore}</p>
-</td></tr>` });
-  return { subject, text, html };
+/** The approved one-button email (2026-12-11): the sign-in and ignore notes sit above "Open Scan pages". */
+export function scanLinkEmail({ parentName, childName, url }: { parentName: string | null; childName: string; url: string }) {
+  return parentNoticeEmail({
+    subject: `Take pictures of ${childName}'s workbook pages`,
+    preview: "Open this email on your phone.",
+    parentName,
+    paragraphs: [
+      `Open this email on your phone to take pictures of ${childName}'s finished workbook pages. If your phone asks, sign in with the same account.`,
+      "If you didn't ask for this email, you can ignore it.",
+    ],
+    action: { label: "Open Scan pages", url },
+    why: "You get this email because you asked for the link to Scan pages.",
+  });
 }
 
 export async function sendScanLink(
@@ -73,7 +68,7 @@ export async function sendScanLink(
     unknown: (id, error) => store.unknown(id, error),
   };
   const email = scanLinkEmail({ parentName: to.parentName, childName: to.childName, url: scanPageUrl(origin) });
-  const outcome = await sendEmailOnce(ledger, null, { sender: { to: "parent" }, to: to.email, replyTo: SUPPORT_EMAIL, ...email, log: { kind: "scan_link", parentId: parent, childId: child } }, transport ? { transport } : {});
+  const outcome = await sendEmailOnce(ledger, null, { sender: PARENT_NOTICE_SENDER, to: to.email, replyTo: SUPPORT_EMAIL, ...email, log: { kind: "scan_link", parentId: parent, childId: child } }, transport ? { transport } : {});
   if (outcome.status === "busy") return "too_many";
   if (outcome.status === "sent") return "sent";
   console.error("[scan-link] email not sent", outcome.status, outcome.error);

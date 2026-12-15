@@ -52,6 +52,9 @@ export function AdminPage({ title, lead, actions, wide = false, note, children }
 /** The dashed "test" tag beside a test or team family in a list (shown only while the switch is on). */
 export const TestTag = ({ test }: { test: boolean | null | undefined }) => (test ? <> <span className="adm-chip is-test" title="A test or team family: left out of every number">test</span></> : null);
 
+/** UNI-408: a family that gets v2 workbooks (on the v2 list, or a test family). Says nothing about whether it is counted. */
+export const V2Tag = ({ v2 }: { v2: boolean | null | undefined }) => (v2 ? <> <span className="adm-chip is-info" title="This family gets v2 workbooks">v2</span></> : null);
+
 export type Tone = "ok" | "warn" | "bad" | "info" | "muted";
 
 export const Chip = ({ tone, children }: { tone: Tone; children: ReactNode }) => <span className={`adm-chip is-${tone}`}>{children}</span>;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { formatInZone } from "@/lib/family-time";
-import { freeMonthWords, openingPath, otherTests, reportAction, whatHappensNext } from "@/lib/parent-assessment";
+import { freeMonthWords, openingPath, otherTests, reportAction, testWords, whatHappensNext } from "@/lib/parent-assessment";
 import type { ChildView } from "@/lib/parent-view";
 import { nextStep } from "@/lib/report-view";
 import { sampleReportView } from "@/lib/sample-children";
@@ -32,6 +32,42 @@ describe("where a child opens", () => {
   it("carries the saved messages to the report, and nothing else", () => {
     const path = openingPath(child({ opensOn: "report_start_free_month", reportIds: ["r1"] }), { password: "1", pin: "1", existing: "1", desk: "error", child: "c1", other: "x" });
     expect(path).toBe("/account/report/r1?password=1&pin=1&existing=1&desk=error");
+  });
+
+  it("opens a newer completed v2 report instead of an older v1 report, keeping saved messages", () => {
+    const path = openingPath(
+      child({ opensOn: "report_start_free_month", reportIds: ["r1"], finishedTests: [{ reportId: "r1", finishedAt: 1000 }] }),
+      { password: "1" },
+      { state: { kind: "wait", completedAt: 2000, opensAt: 9999 }, report: { path: "/account/report/v2-1", completedAt: 2000 } },
+    );
+    expect(path).toBe("/account/report/v2-1?password=1");
+  });
+
+  it("keeps the newer v1 report when the v2 report is older", () => {
+    const path = openingPath(
+      child({ opensOn: "report_start_free_month", reportIds: ["r2"], finishedTests: [{ reportId: "r2", finishedAt: 3000 }] }),
+      {},
+      { state: { kind: "wait", completedAt: 3000, opensAt: 9999 }, report: { path: "/account/report/v2-1", completedAt: 2000 } },
+    );
+    expect(path).toBe("/account/report/r2");
+  });
+
+  it("opens a completed v2 report when the child has no v1 report yet", () => {
+    const path = openingPath(
+      child({ opensOn: "start_test", reportIds: [] }),
+      {},
+      { state: { kind: "wait", completedAt: 2000, opensAt: 9999 }, report: { path: "/account/report/v2-1", completedAt: 2000 } },
+    );
+    expect(path).toBe("/account/report/v2-1");
+  });
+
+  it("stays on the home page when an open v2 attempt can be resumed, even with an older v1 report", () => {
+    const path = openingPath(
+      child({ opensOn: "report_start_free_month", reportIds: ["r1"], finishedTests: [{ reportId: "r1", finishedAt: 1000 }] }),
+      {},
+      { state: { kind: "resume", attemptId: "v2-open", resumeUntil: 9999 }, report: { path: "/account/report/v2-1", completedAt: 2000 } },
+    );
+    expect(path).toBeNull();
   });
 });
 
@@ -106,5 +142,18 @@ describe("the free month's words", () => {
     const all = [...Object.values(words), ...whatHappensNext("Leah").flatMap((s) => [s.title, s.detail])].join(" ");
     expect(all).not.toMatch(/\b(?:trial|she|her)\b/i);
     expect(all).toContain("Leah");
+  });
+});
+
+describe("how it works, before the test", () => {
+  it("says the plan starts from the report and nothing is paid until the workbooks can be ordered", () => {
+    for (const state of [{ kind: "start", retake: false }, { kind: "expired", attemptId: "a1" }] as const) {
+      const words = testWords(state, "Leah", false);
+      expect(words.info.steps?.[2]).toEqual({
+        title: "You choose what comes next",
+        detail: "For the BC curriculum, start the plan from the report. You won't pay anything until the workbooks are ready to order.",
+      });
+      expect(JSON.stringify(words)).not.toMatch(/free month|Nothing is charged/);
+    }
   });
 });
