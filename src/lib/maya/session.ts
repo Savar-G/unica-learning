@@ -52,7 +52,7 @@ import { compensations, findOffer, normalSlots, openingLine, packageLines, stepE
 import { freeTalkProblem, hardFeeling, CALM_PHRASES, replyFor, workProblem, FALLBACK_GROUP, FEELING_SMALLTALK, NEUTRAL_SMALLTALK, PHRASE_ACTS, PHRASE_GROUPS, PHRASES, type PhraseGroup } from "./phrases";
 import { chooseWording, heardInCall, nameNow, newVariety, withName, type Variety, type WordingHistory } from "./variety";
 import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, readAnswer, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
-import { isEqualForm, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps } from "./fractions";
+import { asksSimplest, isEqualForm, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps } from "./fractions";
 import { patternOf, patternRows } from "./pattern";
 import { frameOwed, topicQuestion } from "./topic-frame";
 import { clockAnswers, clockValues } from "./clock-lines";
@@ -72,8 +72,12 @@ import type { TalkReviewResult } from "./talk-review";
 import { exactSafe, mathOnly, wordsOf } from "./math-vocab";
 import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type AskedRead } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
+import { hasFalseFractionWork } from "./fraction-equations";
+import { supportsCheckedFraction } from "./checked-fraction";
+import { checkedFractionHost, deliverFractionTurn, fractionBoardFate, fractionTransferEvent, type FractionSessionHooks } from "./checked-fraction-hooks";
+import { initCheckedFraction, matchesFractionProposal, planFractionChildAction, planFractionTurn, type CheckedFractionLesson } from "./checked-fraction-session";
 import { transferPackage } from "./transfer";
-import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
+import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type ExchangeTarget, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
 import { checkedExchangePlan, childExchangePlan, deliverExchange, exchangeDelivery, helpUnconfirmed, leadsWithBoard, matchesRegroupingInstruction, recordRegroupingSupport, regroupingReversal, sessionScopeReason, transferNow, transferOutcome } from "./checked-exchange-turns";
 import { asksWriteTotal, checkColumnClaims, claimPlaces, columnClaims, writesTotal } from "./column-claims";
 import { copiesStep } from "./copy-step";
@@ -584,6 +588,8 @@ export interface Session {
    */
   tutor?: { help: number; drawn: string[]; sent?: { batch: string; keys: string[] }[]; offer?: true; childFirst?: string[] };
   checkedExchange?: CheckedExchangeLesson;
+  /** #1156: the checked fraction lesson (fraction-add and fraction-subtract in the supported forms). */
+  checkedFraction?: CheckedFractionLesson;
   checkedRoutine?: true;
   sensitiveHold?: true;
   unsafeRequestAt?: number;
@@ -675,6 +681,9 @@ export function createSession(input: {
     ...(tutor ? { tutor: { help: 0, drawn: [] } } : {}),
     ...(input.checkedExchange === true && tutor && pkg && supportsCheckedExchange(pkg) ? { checkedExchange: { version: 1, progression: 1, transfers: 1, id: `${input.callId}:regrouping`, turns: [] } } : {}),
     ...(input.checkedRoutine === true && tutor && pkg && supportsCheckedExchange(pkg) ? { checkedRoutine: true } : {}),
+    // #1156: fractions have no tutor kind; the same switches start the checked fraction lesson on a conversational call.
+    ...(input.checkedExchange === true && input.tutor === true && input.conversational === true && teachable && pkg && supportsCheckedFraction(pkg)
+      ? { checkedFraction: initCheckedFraction(input.callId, pkg, asksSimplest(pkg))! } : {}),
   };
 }
 
@@ -886,6 +895,7 @@ export const transferEventKey = (callId: string) => `call:${callId}:transfer`;
 
 export function transferLearningEvent(session: Session, family: { parentId: string; childId: string }, relatedEventId: string): NewLearningEvent | null {
   const original = learningEvent(session, family);
+  if (session.checkedFraction) return original && fractionTransferEvent(session, original, relatedEventId, transferEventKey(session.callId), endTime(session));
   const transfer = session.checkedExchange?.transfer;
   if (!original || !transfer || (transfer.state !== "started" && transfer.state !== "finished")) return null;
   const turns = session.checkedExchange!.turns.filter((turn) => turn.transfer);
@@ -1904,6 +1914,13 @@ export function step(session: Session, event: SessionEvent): StepResult {
           return refuse(s, "act_not_allowed", "No matching checked exchange is due.");
         }
         return deliverExchange(s, plan, effects);
+      }
+      if (event.fallback && isObject(event.proposal) && event.proposal.checkedFraction === 1 && s.checkedFraction) {
+        const target = readExchangeTarget(event.proposal.childAction);
+        const host = checkedFractionHost(s, fractionHooks);
+        const plan = host && (target ? planFractionChildAction(host, target) : planFractionTurn(host));
+        if (!plan || !matchesFractionProposal(event.proposal, s.checkedFraction, plan)) return refuse(s, "act_not_allowed", "No matching checked fraction turn is due.");
+        return deliverFractionTurn(s, plan, effects, fractionHooks);
       }
       if (shape) return { session: s, effects, refusal: { code: "invalid_proposal", reason: shape, allowed: (gate(s, {}) ?? actsNow(s, {}, false)).acts } };
       {
@@ -3976,7 +3993,7 @@ function ownTurn(s: Session, target: WorkedStep | null, value: AnswerValue, opti
     return whole !== null ? String(whole) : run.replace(NUMBER_RUN, part => String(plainNumber(part) ?? MATH_LITERALS[part] ?? part));
   }).replace(/\b(?:equal\s+)?groups?\s+of\b/g, " times ");
   const math = groupMath(kept);
-  if (opts.fractions ? falseEquationResults(math, opts).length > 0 : [...math.matchAll(EQUATION)].some((m) => !trueEquation(m))) return "false_sum";
+  if (opts.fractions ? falseEquationResults(math, opts).length > 0 || hasFalseFractionWork(kept, opts) : [...math.matchAll(EQUATION)].some((m) => !trueEquation(m))) return "false_sum";
   // One number said to be another ("16 is 66.", "9 is 16."); a listed sum ("2, 3, 1 is 6") is a sum.
   // Read overlapping pairs too: an operand suffix ("1 is 6") must not hide a later false equality ("6 equals 5").
   for (const m of joined.matchAll(/(?=\b(\d+)\s+(?:is|equals|makes?|=)\s+(\d+)(?!\d|[./]\d))/g)) {
@@ -5318,6 +5335,51 @@ function tutorGate(s: Session, reading: Reading): Allowed | null {
   return g;
 }
 
+export const hasCheckedLesson = (s: Session): boolean => !!(s.checkedExchange || s.checkedFraction);
+
+/** The checked lesson's turns as the adapters read them: ids, board actions, playback and child actions. */
+export function checkedLessonTurns(s: Session): readonly { id: string; actions: readonly { batchId: string; kind: string; delivery: "generated" | "sent"; fate?: "shown" | "skipped" | "cancelled"; presented?: true }[]; playback?: "finished" | "interrupted"; childAction?: ExchangeTarget }[] {
+  return s.checkedExchange?.turns ?? s.checkedFraction?.turns ?? [];
+}
+
+/** #1156: the session internals the fraction lesson reads and writes, passed so session.ts keeps only the hooks. */
+export const fractionHooks: FractionSessionHooks<Session> = {
+  teachingNow: (s) => !!s.package && !s.outcome && s.expect === "maya" && isTeaching(s.state) && s.state !== "OPEN" && gate(s, {}) === null,
+  childMove: (s) => !s.outcome && !s.safety.flagged && !s.sensitiveHold && isTeaching(s.state) && s.expect === "child" && !s.turn,
+  closingAtMs: (s) => limitsOf(s).closingAtMs,
+  unclear: (s) => !!s.turn && (s.turn.uncertain || hasTranscriptAlternatives(s)),
+  view: (s, pkg) => (pkg === s.package ? s : { ...s, package: pkg, done: [], solved: null, lastResult: null, passed: [] }),
+  heardRight: (s) => !!s.turn && !childSaysFalse(s.turn.text) && heardAnswers(s).some((a) => a.step === "result" && a.verdict === "right"),
+  final: (s) => {
+    if (!s.turn || saysGuess(s.turn.text)) return null;
+    const read = turnRead(s);
+    return read.sure && !read.choice ? read.final : null;
+  },
+  tells: (s, pkg, texts) => tellsAnswer(s, pkg, texts, [], false),
+  boardTexts: (command) => boardTexts(command),
+  yes: (s) => !!s.turn && yesReply(s.turn.text),
+  done: (s) => !!s.turn && doneReply(s.turn.text),
+  recordHelp: (s, kind) => {
+    if (kind === "hint") s.hints += 1;
+    if (!s.assistance.includes(kind)) s.assistance.push(kind);
+    s.stuckStep ??= workSteps(s.package!)[0]?.id ?? "result";
+  },
+  close: (s, text, effects) => {
+    s.turns.push({ at: s.now!, speaker: "maya", text, state: "CLOSE", act: "close" });
+    delete s.tutor?.offer;
+    delete s.mathClaim;
+    end(s, closeCause(s), effects, false);
+  },
+  guide: (s, text) => {
+    s.turns.push({ at: s.now!, speaker: "maya", text, state: s.state, act: "guide" });
+    s.turn = null;
+    delete s.tutor?.offer;
+    delete s.mathClaim;
+    waitForChild(s);
+  },
+  eventKey: (s) => transferEventKey(s.callId),
+};
+
 /**
  * Code's verdict on the word the child said for a word question (a claim's yes or no, true or false, or a comparison
  * word), or null when the turn holds no such word or the question has none. The same verdict sets the stance of the
@@ -6225,6 +6287,7 @@ export function streamedDrawing(session: Session, sentences: readonly string[], 
  */
 function boardFate(session: Session, e: Extract<SessionEvent, { type: "board_fate" }>): StepResult {
   const s: Session = structuredClone(session);
+  if (s.checkedFraction && fractionBoardFate(s, e, fractionHooks)) return { session: s, effects: [], refusal: null };
   const turns = s.checkedExchange?.turns ?? [];
   const actions = turns.flatMap((turn) => turn.actions);
   const action = actions.find((action) => action.batchId === e.batch);
