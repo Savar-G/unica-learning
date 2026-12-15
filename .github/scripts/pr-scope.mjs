@@ -71,7 +71,7 @@ const CODE_LINT_PATTERN = /^(?:(src\/|scripts\/).*\.[cm]?[jt]sx?|docs\/feature-m
 const MAYA_BEHAVIOUR_PATTERN = /^(src\/lib\/(maya|number-words|question-package)|docs\/maya-gate\.md)/;
 const FAMILY_ZONES_PATTERN = /^(supabase\/|src\/lib\/(family-time|canada-postal-zones|supported-time-zones)|scripts\/generate-family-zones)/;
 // Scope runs before npm ci. The tooling test checks these paths against the worker's imports.
-export const VOICE_WORKER_PATTERN = /^(worker\/|src\/lib\/(maya|board[./-]|assessment\/index\.ts$|(?:learning-events(?:-memory)?|ai-usage|product-monitoring(?:-delivery)?|sentry-options)\.ts$))/;
+export const VOICE_WORKER_PATTERN = /^(worker\/|src\/lib\/(maya|board[./-]|assessment\/index\.ts$|(?:learning-events(?:-memory)?|ai-usage|product-monitoring(?:-delivery)?|sentry-options|voice-pen)\.ts$))/;
 // The placement engine and its launch-bar simulation (UNI-311). The CLI is in scripts/, which already runs full.
 const ASSESSMENT_BARS_PATTERN = /^src\/lib\/assessment-v2(-sim)?\//;
 const FULL_HISTORY_PATTERN = /^src\/lib\/(workbook-book1|workbook-plan|workbook-placement|child-profile|workbook-sample-profiles)/;
