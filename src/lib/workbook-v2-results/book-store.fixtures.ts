@@ -182,6 +182,19 @@ export function fakeBookSupabase(): FakeBookSupabase {
         return json(200, { status: "refused", reason: e instanceof Error ? e.message : "refused" });
       }
     }
+    if (method === "POST" && path === "/rest/v1/rpc/apply_level_test_bank_state") {
+      try {
+        const status = await memory.applyLevelTestState({
+          childId: body.p_child,
+          levelId: body.p_level,
+          outcome: body.p_outcome,
+          nextLevel: body.p_next_level && body.p_next_start_sheet ? { levelId: body.p_next_level, startSheetId: body.p_next_start_sheet } : null,
+        });
+        return json(200, { status });
+      } catch (e) {
+        return json(400, { message: e instanceof Error ? e.message : "invalid" });
+      }
+    }
     if (method === "POST" && path === "/rest/v1/child_bank_state") {
       try {
         for (const r of [body].flat()) await memory.saveChildState({ childId: r.child_id, levelId: r.level_id, startSheetId: r.start_sheet_id, levelTestState: r.level_test_state, pagesRequest: r.pages_request });

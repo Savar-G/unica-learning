@@ -1,23 +1,30 @@
 // One input becomes one book, or a list of problems. Everything that decides the book is in the input and in the
 // renderer's pinned program and fonts: no network, database, clock, random source or AI. The renderer is the edge: only
 // it touches files and starts a program (render/typst.ts). Every check runs before anything is returned.
+import type { DayPlan } from "../assemble/physical-schedule";
 import { plainCopy } from "../bank/plain";
-import { validateSnapshot, type Snapshot, type TemplateLibrary } from "../bank/snapshot";
+import { validateSnapshot, type Snapshot, type SnapshotOptions, type TemplateLibrary } from "../bank/snapshot";
 import { checkBook, formatFinding, type BookCheckInput, type BookCheckOptions, type BookFinding, type CheckedSheet } from "../checks/book-checks";
 import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
 import { pageCountFindings } from "../checks/layout-check";
 import { checkLevel } from "../checks/level-check";
+import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
-import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerProblem, regionsByItem } from "../checks/printed-answers";
+import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
+import { fitDrawnWorkbookPages } from "../layout/row-fit";
+import { levelFivePages } from "../layout/level-five-pages";
+import { referenceAlignedSheets } from "../layout/reference-label-gap";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
-import { bookInputHash, readBookRequest } from "./book-input";
+import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
+import { rowMembership } from "../checks/membership";
+import { pinnedItems } from "./pinned-questions";
 import { repeatNotices, sheetItems } from "./items";
 
 export { PART_OF_BOOK, wholeBook, type BookCheckOptions } from "../checks/book-checks";
@@ -60,9 +67,10 @@ export type BuildResult = BuiltBook | { status: "failed"; problems: string[]; fi
 const failed = (problems: string[], findings: readonly BookFinding[] = []): BuildResult =>
   (findings.length > 0 ? { status: "failed", problems: [...new Set(findings.map(formatFinding))], findings: [...findings] } : { status: "failed", problems });
 
-async function draw(renderer: Renderer, pages: readonly PageModel[]): Promise<Rendering | string> {
+async function draw(renderer: Renderer, pages: readonly PageModel[]): Promise<{ pages: readonly PageModel[]; drawn: Rendering } | string> {
   try {
-    return await renderer.render(pages);
+    const fitted = await fitDrawnWorkbookPages(renderer, pages);
+    return { pages: fitted, drawn: await renderer.render(fitted) };
   } catch (error) {
     if (error instanceof RenderError) return error.message;
     throw error;
@@ -72,6 +80,7 @@ async function draw(renderer: Renderer, pages: readonly PageModel[]): Promise<Re
 /** What a book prints, before a typesetter draws it. */
 export interface BookPlan {
   ok: true;
+  levelFiveLayout?: true;
   bookId: string;
   snapshot: { id: string; hash: string };
   inputHash: string;
@@ -79,7 +88,7 @@ export interface BookPlan {
   pages: PageModel[];
   notices: string[];
   /** What the three checks of each book read of the input: the snapshot, the sheets in printed order, and the history. */
-  source: { snapshot: Snapshot; sheets: CheckedSheet[]; history: BookHistory | null };
+  source: { snapshot: Snapshot; sheets: CheckedSheet[]; history: BookHistory | null; dayPlan?: DayPlan };
 }
 
 /** A plan that stops has its problems in plain words and, when its pages were made, the findings that name each place. */
@@ -93,9 +102,9 @@ type PagePlan = { ok: true; pages: PageModel[] } | Stopped;
 function pageFindings(pages: readonly PageModel[], items: readonly BookItem[], shapes: ShapeLibrary, startsDay: (page: PageModel) => boolean): BookFinding[] {
   const found: BookFinding[] = [];
   const placeOf = itemPlaces(pages, items);
-  const regions = regionsByItem(pages);
+  const check = printedAnswerChecker(pages, shapes);
   for (const item of items) {
-    const problem = printedAnswerProblem(item, regions.get(item.id) ?? [], shapes);
+    const problem = check(item);
     if (problem) finder("source", found)("answer-twice", placeOf(item), `question ${item.number} (${problem.rows.join(" ")}): ${problem.problem}`);
   }
   const named = placeNamer(pages);
@@ -144,10 +153,13 @@ export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary,
   return { ok: false, problems, findings: pageFindings(pages, items, shapes, wantsLog) };
 }
 
-/** The questions and the page models of a book, with every check that needs no drawing. */
-export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES): BookPlan | Stopped {
+/**
+ * The questions and the page models of a book, with every check that needs no drawing. `sealedProofSides` replans a book
+ * the native publisher already made (SnapshotOptions); a plan of a new book leaves it out.
+ */
+export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { sealedProofSides = false }: Pick<SnapshotOptions, "sealedProofSides"> = {}): BookPlan | Stopped {
   const stop = (problems: string[]) => ({ ok: false as const, problems });
-  const bank = validateSnapshot(input.snapshot, shapes, templates);
+  const bank = validateSnapshot(input.snapshot, shapes, templates, { sealedProofSides });
   if (!bank.ok) return bank;
   const request = plainCopy("The book", input.book);
   if (!request.ok) return request;
@@ -162,20 +174,41 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const { history } = book;
   const seen = seenPhrasingIds(history);
   const exposure = history && bookExposure(history);
-  const sheets = book.sheets.map((s) => {
+  const has = rowMembership();
+  const sheets: PlannedSheet[] = [];
+  for (const s of book.sheets) {
     const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
+    for (const side of ["front", "back"] as const) {
+      if (sheet[side].proofOnly && !s.pins?.[side]) return stop([`Sheet "${sheet.id}", ${side}: the proof-only side needs its exact pins.`]);
+    }
     const own = exposure?.forSheet(s.sheet.id, s.attempt) ?? null;
-    const items = sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
+    const planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
+    const items: BookItem[] = [];
+    for (const side of ["front", "back"] as const) {
+      const pins = s.pins?.[side];
+      if (!pins) items.push(...planned.filter((item) => item.side === side));
+      else {
+        const exact = pinnedItems(sheet, s.attempt, side, pins, has);
+        if ("problems" in exact) return stop(exact.problems);
+        items.push(...exact.items);
+      }
+    }
     if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
-    return { ...s, sheet, items, levelName: bank.snapshot.level.name };
-  });
-  const layout = planPages(sheets, shapes);
+    sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
+  }
+  const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
+  const presented = levelFive ? levelFivePages(sheets, templates)
+    : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
+  const layout = planPages(presented, shapes);
   if (!layout.ok) return layout;
-  const items = sheets.flatMap((s) => s.items);
+  const items = presented.flatMap((s) => s.items);
+  const presentationProblems = levelFive ? levelFivePageProblems(layout.pages) : [];
+  if (presentationProblems.length) return stop(presentationProblems);
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
-    ok: true, bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
-    source: { snapshot: bank.snapshot, sheets: sheets.map(({ sheet, attempt, startsDay }) => ({ sheet, attempt, startsDay })), history },
+    ok: true, ...(levelFive && { levelFiveLayout: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
+    source: { snapshot: bank.snapshot, sheets: presented.map(({ sheet, attempt, startsDay }, i) => ({ sheet, attempt, startsDay: startsDay === true, ...(book.sheets[i].practice ? { practice: true } : {}) })), history,
+      ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };
 }
 
@@ -185,8 +218,8 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
  * them again with the drawing.
  */
 export function wholeBookFindings(plan: BookPlan, pagesPerDay: number, volume?: import("../assemble/physical-schedule").Volume): BookFinding[] {
-  const { snapshot, sheets } = plan.source;
-  return [...pageCountFindings(plan.pages, true), ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, book: "whole", pagesPerDay, volume })];
+  const { snapshot, sheets, dayPlan } = plan.source;
+  return [...pageCountFindings(plan.pages, true), ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, dayPlan, book: "whole", pagesPerDay, volume })];
 }
 
 /** What the three checks of each book read of a planned book and its drawing. */
@@ -198,19 +231,26 @@ export function bookCheckInput(plan: BookPlan, drawn: Rendering, options: BookCh
  * The book of an input, or every problem. Every check that needs no drawing runs first; then the three checks of each
  * book (source, layout, level) stop a wrong book. `checks` says what the input is: a whole planned book with its pages a
  * day (`wholeBook`), whose page count, order and days are checked too, or, only for fixtures and tests, a part of a book
- * (`PART_OF_BOOK`). There is no default: a caller that publishes must say that its book is whole.
+ * (`PART_OF_BOOK`). There is no default: a caller that publishes must say that its book is whole. `sealedProofSides`
+ * rebuilds a book the native publisher already made (replay.ts, `STORED_BOOK`); a new book leaves it out.
  */
-export async function buildBook(input: BuildInput, renderer: Renderer, checks: BookCheckOptions, shapes: ShapeLibrary = SHAPES): Promise<BuildResult> {
-  const plan = planBook(input, shapes);
+export async function buildBook(
+  input: BuildInput, renderer: Renderer, checks: BookCheckOptions, shapes: ShapeLibrary = SHAPES,
+  { sealedProofSides = false }: Pick<SnapshotOptions, "sealedProofSides"> = {},
+): Promise<BuildResult> {
+  const plan = planBook(input, shapes, TEMPLATES, { sealedProofSides });
   if (!plan.ok) return failed(plan.problems, plan.findings);
   if (checks.book === "whole") {
     const findings = wholeBookFindings(plan, checks.pagesPerDay, checks.volume);
     if (findings.length > 0) return failed([], findings);
   }
-  const { pages, items } = plan;
-  const drawn = await draw(renderer, pages);
-  if (typeof drawn === "string") return failed([drawn]);
-  const findings = checkBook(bookCheckInput(plan, drawn, checks, shapes));
+  const { items } = plan;
+  const drawing = await draw(renderer, plan.pages);
+  if (typeof drawing === "string") return failed([drawing]);
+  const { pages, drawn } = drawing;
+  const presentationProblems = plan.levelFiveLayout ? levelFivePageProblems(pages, drawn.texts) : [];
+  if (presentationProblems.length) return failed(presentationProblems);
+  const findings = checkBook({ ...bookCheckInput(plan, drawn, checks, shapes), pages });
   if (findings.length > 0) return failed([], findings);
 
   return {

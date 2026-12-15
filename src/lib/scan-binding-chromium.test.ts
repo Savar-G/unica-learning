@@ -217,8 +217,10 @@ describe.skipIf(!chromium)("one sheet, this page: a near twin's print anywhere o
 
   it("heavy glare on one spot that tells the pages apart refuses as too faint to read", async () => {
     // The heading is the one line here where the pages differ, and the rest of the page is clear: it cannot be read there.
-    const { photo } = await uploaded(glared(written(p5, () => 3), 0.1, { x0: 80, y0: 95, x1: 500, y1: 140 }));
+    const { photo, bytes } = await uploaded(glared(written(p5, () => 3), 0.1, { x0: 80, y0: 95, x1: 500, y1: 140 }));
     expect(calibrateAmong(photo, p5, others)).toEqual({ status: "refused", reason: "faint" });
+    const { preview } = await job(bytes, p5, "00000000-0000-4000-8000-0000000000c5");
+    expect(preview).toMatchObject({ status: "ready", original: true, crops: [] });
   }, 60_000);
 
   it("the job files page 5 by its code and withholds the crops of page 8 over it", async () => {
@@ -262,12 +264,14 @@ describe.skipIf(!chromium)("one sheet, this page: a near twin's print anywhere o
     expect(a.status, a.status === "refused" ? a.reason : "").toBe("calibrated");
   }, 60_000);
 
-  it("the job with no time left for the other pages says so, stores nothing, and a later call can still check", async () => {
+  it("the job with no time left stores nothing and can be retried immediately", async () => {
     const { bytes } = await uploaded(written(p5, () => 3));
     const id = "00000000-0000-4000-8000-0000000000c3";
     const { m, preview } = await job(bytes, p5, id, 0);
-    expect(preview).toMatchObject({ status: "refused", reason: "check-timeout" });
+    const ref = { parent: PARENT, photo: id };
+    expect(preview).toEqual({ status: "refused", reason: "check-timeout", retryInMs: 0 });
     expect(m.filesOf(id)).toEqual([]);
-    expect(await readScanPreview(m.store, { parent: PARENT, photo: id })).toEqual({ status: "busy" });
+    expect(await readScanPreview(m.store, ref)).toEqual({ status: "not-started" });
+    expect((await runScanCrops(m.store, ref, "00000000-0000-4000-8000-000000000003")).status).toBe("ready");
   }, 60_000);
 });

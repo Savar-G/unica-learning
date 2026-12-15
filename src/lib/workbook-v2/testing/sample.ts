@@ -97,7 +97,7 @@ export function stackOf({ face }: { face: Face }): ColumnFace {
 const moved = (region: Region, dx: number, dy: number): Region =>
   ({ ...region, rect: { ...region.rect, x: region.rect.x + dx, y: region.rect.y + dy }, ink: region.ink.map((ink) => ({ ...ink, rect: { ...ink.rect, x: ink.rect.x + dx, y: ink.rect.y + dy } })) });
 
-/** A corner of each example page: its heading, one scan mark, one question and its QR code. Drawing takes a fifth of the time. */
+/** A corner of each example page: its heading, one question and its QR code. Drawing takes a fifth of the time. */
 export function smallPages(): PageModel[] {
   return goodPages().map((page) => {
     const named = (name: string): Region => {
@@ -107,10 +107,12 @@ export function smallPages(): PageModel[] {
     };
     const qr = named("qr");
     const heading = named("heading");
+    // The heading ends 300 points from its left, and so does its title.
+    const end = heading.rect.x + 300;
     const rect = { ...heading.rect, w: 300 };
     return {
       ...page, size: { w: 434, h: 394 },
-      regions: [named("mark-tl"), { ...heading, rect, ink: heading.ink.map((ink) => ({ ...ink, rect })) }, ...["label-1", "question-1", "answer-1"].map(named), moved(qr, 340 - qr.rect.x, 300 - qr.rect.y)],
+      regions: [{ ...heading, rect, ink: heading.ink.map((ink) => ({ ...ink, rect: { ...ink.rect, w: Math.min(ink.rect.w, end - ink.rect.x) } })) }, ...["label-1", "question-1", "answer-1"].map(named), moved(qr, 340 - qr.rect.x, 300 - qr.rect.y)],
     };
   });
 }

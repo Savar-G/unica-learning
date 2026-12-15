@@ -15,6 +15,12 @@
 -- deletion removes the rows through the parent and child foreign keys, and deleting the call question's event (for
 -- example, a test deletion through the assessment foreign key) removes its related event (on delete cascade). The
 -- append-only trigger refuses updates only.
+-- 2026-12-15: wrapped in begin / set local lock_timeout and statement_timeout / commit for the repo guard added in
+-- #1630 (supabase/migrations/LOCK_ORDER.md). The DDL below is unchanged from what was applied on 2026-11-20.
+begin;
+set local lock_timeout = '5s';
+set local statement_timeout = '30s';
+
 alter table public.learning_events add constraint learning_events_id_child_key unique (id, child_id);
 
 alter table public.learning_events
@@ -47,3 +53,5 @@ alter table public.learning_events add constraint learning_events_transfer_check
 );
 
 create index learning_events_related_idx on public.learning_events (related_event_id) where related_event_id is not null;
+
+commit;

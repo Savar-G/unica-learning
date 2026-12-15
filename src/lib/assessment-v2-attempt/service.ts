@@ -9,15 +9,16 @@ import { readLadder, readLadderAtVersions, type LadderInput } from "@/lib/workbo
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { factsGuardOf, isFactsDamaged } from "./facts-record";
 import { computeAttemptV2Flags } from "./flags";
-import { placementLiveLevels } from "./live-levels";
+import { levelVersionSuffix, placementLiveLevels } from "./live-levels";
 import { markAnswerV2 } from "./marking";
-import { publicQuestion, replayAttempt, twoBoxAnsweredOf } from "./replay";
+import { isQuotientOnlyDivision } from "./test-screen";
+import { pinnedQuestion, publicQuestion, replayAttempt, twoBoxAnsweredOf } from "./replay";
 import { isClearlyRushed } from "./report-reliability";
 import { settleAttemptStart, type AttemptStartDeps } from "./start";
 import { hasNul } from "./http";
 import { hashAttemptToken, verifyAttemptToken } from "./token";
 import {
-  V2_MAX_GRADE, V2_MIN_GRADE, V2_RESUME_HOURS,
+  isV2Grade, V2_MAX_GRADE, V2_MIN_GRADE, V2_RESUME_HOURS,
   type AnswerInsert, type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Error, type AttemptV2ErrorCode, type AttemptV2Outcome,
   type AttemptV2Result, type AttemptV2Row, type AttemptV2View, type FactsColumn, type FactsStepRecord, type NewAttemptV2, type PublicAttemptV2Result,
   type PublicQuestionV2, type StoredAttemptV2,
@@ -31,7 +32,7 @@ const MAX_BOX_CHARS = 64;
 
 const STATUS: Record<AttemptV2ErrorCode, number> = {
   bad_request: 400, forbidden: 403, not_found: 404, expired: 410, not_in_progress: 409, already_answered: 409, wrong_question: 409, bank_unavailable: 503, email_failed: 502, rate_limited: 429,
-  busy: 503, bad_answer: 400, step_ended: 409, step_full: 409, not_current_fact: 409, attempt_finished: 409, attempt_expired: 410, facts_damaged: 500,
+  grade_not_open: 409, busy: 503, bad_answer: 400, step_ended: 409, step_full: 409, not_current_fact: 409, attempt_finished: 409, attempt_expired: 410, facts_damaged: 500,
 };
 /** Writes refused because another write came first are read again and made again this many times, then refused as busy. */
 export const WRITE_TRIES = 3;
@@ -55,7 +56,7 @@ export interface Caller { attemptId: string; token?: string | null; parentId?: s
 
 export interface StartedV2 { attemptId: string; token: string; grade: number; status: "in_progress"; resumeUntil: string; answeredCount: 0; twoBoxAnswered: 0; question: PublicQuestionV2 }
 
-export const isV2Grade = (grade: unknown): grade is number => typeof grade === "number" && Number.isInteger(grade) && grade >= V2_MIN_GRADE && grade <= V2_MAX_GRADE;
+export { isV2Grade } from "./types";
 
 /** A new attempt on the live frozen ladder, pinned, with its first question and its token (only the hash is stored). */
 export async function prepareAttempt(grade: number, deps: Omit<StartDeps, "store">): Promise<AttemptV2Outcome<{ attempt: NewAttemptV2; token: string; question: PublicQuestionV2 }>> {
@@ -65,7 +66,7 @@ export async function prepareAttempt(grade: number, deps: Omit<StartDeps, "store
   if (!read.ok) return refuse("bank_unavailable", read.problems.join(" "));
   const rules = {
     ...DEFAULT_PLACEMENT_RULES,
-    version: `${DEFAULT_PLACEMENT_RULES.version}/levels-${liveLevels.lower}-${liveLevels.upper}`,
+    version: DEFAULT_PLACEMENT_RULES.version + levelVersionSuffix(liveLevels),
     liveLevels,
   };
   const seed = deps.newSeed();
@@ -248,6 +249,15 @@ const ANSWER_REFUSED: Record<Exclude<AnswerInsert, { ok: true }>["reason"], () =
 
 export interface AnswerInputV2 { questionId: unknown; boxes: unknown; timeMs: unknown; awayCount?: unknown; awayMs?: unknown }
 
+/** Grade the live remainder box for exact division while retaining the pinned key and legacy zero-remainder storage. */
+function markPlacementAnswer(boxes: string[], key: LadderInput["answers"][string], prompt: string) {
+  if (boxes.length !== 2 || !isQuotientOnlyDivision(prompt, key.form)) return markAnswerV2(boxes, key);
+  const [quotient] = key.boxes;
+  const marked = markAnswerV2(boxes, { ...key, form: "quotient_remainder", boxes: [quotient.replace(/\.0*$/, ""), "0"] });
+  if (!marked.ok || marked.normalized[1] !== "0") return marked;
+  return { ...marked, normalized: marked.normalized.slice(0, 1) };
+}
+
 const count = (value: unknown, fallback?: number): number | null => {
   const n = value === undefined ? fallback : value;
   return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= INT4_MAX ? n : null;
@@ -288,7 +298,8 @@ async function repeatedAnswer(input: Deps, stored: StoredAttemptV2, fields: { qu
     return { ok: true, view: closed };
   }
   const key = read.answers[fields.questionId];
-  const marked = key ? markAnswerV2(fields.boxes, key) : null;
+  const question = pinnedQuestion(read, last);
+  const marked = key && question ? markPlacementAnswer(fields.boxes, key, question.prompt) : null;
   if (!marked?.ok || marked.normalized.length !== last.boxes.length || marked.normalized.some((box, i) => box !== last.boxes[i])) return alreadyAnswered();
   if (closed) {
     await settleAttemptStart(input.start, stored);
@@ -319,7 +330,7 @@ export async function submitAttemptAnswer(input: Caller & Deps & AnswerInputV2):
   // saved last answer may finish it, never an answer to another question.
   if (step === "finished") return refuse("wrong_question", "This is not the question the test is on.");
   if (step.question.id !== fields.questionId) return refuse("wrong_question", "This is not the question the test is on.");
-  const marked = markAnswerV2(fields.boxes, read.answers[step.question.id]);
+  const marked = markPlacementAnswer(fields.boxes, read.answers[step.question.id], step.question.prompt);
   if (!marked.ok) return refuse("bad_request", marked.error);
   const row: AttemptV2AnswerRow = {
     position: stored.answers.length, levelId: step.levelId, topicId: step.topicId, questionId: step.question.id, boxes: marked.normalized,

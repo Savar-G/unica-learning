@@ -1,6 +1,6 @@
 // The report's next step (#66): what the browser sends to the card and waitlist routes, and what they answer.
 // Shared by the report page (client) and the routes (server).
-import type { PlanId } from "@/lib/site";
+import type { PlanId, SavedPlanId } from "@/lib/site";
 
 export const CARD_ROUTE = "/api/account/card";
 export const CARD_CHECK_ROUTE = "/api/account/card/check";
@@ -29,14 +29,15 @@ export type NextStepError = "bad_json" | "signed_out" | "invalid" | "not_found" 
 export type CardResult =
   | { ok: true; state: "stripe"; cardUrl: string }
   | { ok: true; state: "later" | "unknown" }
-  | { ok: true; state: "saved"; plan: PlanId }
+  | { ok: true; state: "saved"; plan: SavedPlanId }
+  | { ok: true; state: "redirect"; reportUrl: string }
   | { ok: false; error: NextStepError };
 
 /**
  * The card check when the report opens without a stored saved card. saved: with its plan. absent: Stripe has no card
  * for this child, so the plan buttons work. unknown: the site could not tell, so the buttons stay off until a retry.
  */
-export type CardCheckResult = { state: "saved"; plan: PlanId } | { state: "absent" } | { state: "unknown" };
+export type CardCheckResult = { state: "redirect"; reportUrl: string } | { state: "saved"; plan: SavedPlanId } | { state: "absent" } | { state: "unknown" };
 
 /** joined: this click added the child. already: the child was on the waitlist before, so nothing new was stored. */
 export type WaitlistResult = { ok: true; state: "joined" | "already" } | { ok: false; error: NextStepError };

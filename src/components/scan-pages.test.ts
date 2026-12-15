@@ -41,6 +41,7 @@ const calls: string[] = [];
 let marking: number | null;
 // While set, every upload waits for it: a photo stays sending.
 let putGate: Promise<void> | null;
+const UPLOAD_MS = 1;
 // How long the Undo holds a page that passed (#915): long by default, so a test sends only when it says so.
 let undoMs: number;
 // A sibling whose book the next upload's code belongs to (#915), and whether marking is open in the list.
@@ -56,10 +57,13 @@ const buttons = () => [...document.querySelectorAll("button")];
 const button = (text: string) => buttons().find((b) => b.textContent === text || b.getAttribute("aria-label") === text);
 const settle = async () => { for (let i = 0; i < 30; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
 const render = async () => { await act(async () => root.render(createElement(ScanPages, { childrenList: kids, parent: "parent", noticeAcknowledged: acknowledged, undoMs, allPages, duplicateMs, captureRenewMs }))); await settle(); };
-const choose = async (input: "camera" | "library", ...names: string[]) => {
+const dispatchFiles = async (input: "camera" | "library", ...names: string[]) => {
   const el = host.querySelector<HTMLInputElement>(input === "camera" ? "input[capture]" : "input[multiple]")!;
   Object.defineProperty(el, "files", { configurable: true, value: names.map((n) => new File(["x"], n, { type: "image/jpeg" })) });
   await act(async () => { el.dispatchEvent(new Event("change", { bubbles: true })); });
+};
+const choose = async (input: "camera" | "library", ...names: string[]) => {
+  await dispatchFiles(input, ...names);
   await settle();
 };
 const text = () => document.body.textContent ?? "";
@@ -115,7 +119,7 @@ beforeEach(() => {
       if (expired.has(id)) return Response.json({ error: "expired" }, { status: 409 });
       uploading++; mostAtOnce = Math.max(mostAtOnce, uploading);
       if (putGate) await putGate;
-      await new Promise((r) => setTimeout(r, 1));
+      await new Promise((r) => setTimeout(r, UPLOAD_MS));
       uploading--;
       const name = await (init!.body as Blob).text();
       const page = PAGES.find((p) => name.includes(p.id));
@@ -1287,12 +1291,20 @@ it("shows a duplicate as information that clears itself, outside the pages that 
   await render();
   await choose("library", "p10.jpg");
   photos.get([...photos.keys()][0])!.sentAt = "2026-11-05T12:00:00Z";
-  await choose("library", "again-p10.jpg");
-  expect(text()).toContain("Page 10 is already scanned.");
-  expect(text()).not.toMatch(/need(s)? another photo/);
-  expect(button("Use this new photo instead")).toBeUndefined();
-  await act(async () => { await new Promise((r) => setTimeout(r, 150)); }); await settle();
-  expect(text()).not.toContain("already scanned");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await dispatchFiles("library", "again-p10.jpg");
+    await act(async () => { await vi.advanceTimersByTimeAsync(UPLOAD_MS); });
+    expect(text()).toContain("Page 10 is already scanned.");
+    expect(text()).not.toMatch(/need(s)? another photo/);
+    expect(button("Use this new photo instead")).toBeUndefined();
+    await act(async () => { await vi.advanceTimersByTimeAsync(duplicateMs - 1); });
+    expect(text()).toContain("Page 10 is already scanned.");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(text()).not.toContain("already scanned");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("offers Use this new photo instead for a ready photo not sent, and the new photo replaces it (#4)", async () => {

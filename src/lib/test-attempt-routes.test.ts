@@ -23,6 +23,17 @@ vi.mock("@/lib/supabase-auth", () => ({
   adminClient: () => (secretKey ? {} : null),
 }));
 vi.mock("@/lib/test-attempt-server", () => ({ attemptStore: () => memory.store }));
+// UNI-333: the v2 gate and the family's v2 attempts, which decide whether a brand-new v1 test is refused.
+const v2 = vi.hoisted(() => ({ open: false, attempts: [] as import("@/lib/assessment-v2-attempt/account-state").V2ChildAttempt[], fail: false, gateCalls: 0 }));
+vi.mock("@/lib/assessment-v2-attempt/access-server", () => ({
+  assessmentV2Access: async () => { v2.gateCalls++; return { open: v2.open, parentId: null }; },
+}));
+vi.mock("@/lib/assessment-v2-attempt/account-state-server", () => ({
+  readV2ChildAttempts: async () => {
+    if (v2.fail) throw new Error("assessment v2 child attempts: read failed");
+    return v2.attempts;
+  },
+}));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void afterResponse.push(task) }));
 vi.mock("@/lib/report-job", () => ({ runReportJob: async (id: string, origin: string) => void reportJobs.push([id, origin]) }));
 
@@ -83,6 +94,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  Object.assign(v2, { open: false, attempts: [], fail: false, gateCalls: 0 });
 });
 
 describe("POST /api/account/assessments (start or continue)", () => {
@@ -91,10 +104,29 @@ describe("POST /api/account/assessments (start or continue)", () => {
     expect(memory.tests).toMatchObject([{ id: "a1", parentId: P1, childId: CHILD, status: "in_progress", startedAt: T0 }]);
   });
 
-  it("continues the open test", async () => {
+  it("refuses a new test or an expired restart during the pause and reopens after rollback", async () => {
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "off");
+    vi.stubEnv("SIGNUP_PAUSE_FROM", new Date(T0).toISOString());
+    const paused = { status: 409, body: { ok: false, error: "signup_paused" } };
+    expect(await sent(await start({ childId: CHILD, resume: true }))).toEqual(paused);
+    expect(memory.tests).toEqual([]);
+    family(stored(startAttempt(TEST, T0), { answered: 3 }));
+    vi.setSystemTime(T0 + 25 * HOUR);
+    expect((await start({ childId: CHILD })).status).toBe(410);
+    const before = structuredClone(memory.tests);
+    expect(await sent(await start({ childId: CHILD, restart: true }))).toEqual(paused);
+    expect(memory.tests).toEqual(before);
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "");
+    expect(await sent(await start({ childId: CHILD, restart: true }))).toEqual({ status: 200, body: { ok: true, id: "a2", resumed: false } });
+  });
+
+  it("continues the open test during the pause", async () => {
     family(stored(startAttempt(TEST, T0), { answered: 3 }));
     vi.setSystemTime(T0 + 2 * HOUR);
+    vi.stubEnv("SIGNUP_PAUSE_FROM", new Date(T0 + HOUR).toISOString());
     expect(await sent(await start({ childId: CHILD }))).toEqual({ status: 200, body: { ok: true, id: TEST, resumed: true } });
+    expect((await step(TEST)).status).toBe(200);
+    expect(memory.tests.map(({ id }) => id)).toEqual([TEST]);
   });
 
   it("answers 410 expired when the open test ran out of time, and 200 with a new test on Start again", async () => {
@@ -150,6 +182,62 @@ describe("POST /api/account/assessments (start or continue)", () => {
     secretKey = false;
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await sent(await start({ childId: CHILD }))).toEqual({ status: 503, body: { ok: false, error: "store_failed" } });
+    expect(memory.tests).toEqual([]);
+  });
+});
+
+describe("POST /api/account/assessments after the v2 cut-over (UNI-333)", () => {
+  beforeEach(() => {
+    v2.open = true;
+  });
+
+  it("refuses a brand-new v1 test from a start screen left open before ASSESSMENT_V2_ENABLED=on, and opens none", async () => {
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
+    expect(await sent(await start({ childId: CHILD }))).toEqual({ status: 409, body: { ok: false, error: "use_v2" } });
+    expect(memory.tests).toEqual([]);
+  });
+
+  it("refuses Start again after a v1 test ran out of time, since the next test is the v2 test", async () => {
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
+    family(stored(startAttempt(TEST, T0), { answered: 3 }));
+    vi.setSystemTime(T0 + 25 * HOUR);
+    expect(await sent(await start({ childId: CHILD, restart: true }))).toEqual({ status: 409, body: { ok: false, error: "use_v2" } });
+    expect(memory.tests.map((t) => t.id)).toEqual([TEST]);
+  });
+
+  it("still continues an open v1 test, without asking the v2 gate", async () => {
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
+    family(stored(startAttempt(TEST, T0), { answered: 3 }));
+    vi.setSystemTime(T0 + 2 * HOUR);
+    expect(await sent(await start({ childId: CHILD }))).toEqual({ status: 200, body: { ok: true, id: TEST, resumed: true } });
+    expect(v2.gateCalls).toBe(0);
+  });
+
+  it("still starts a v1 test for a child below Grade 3", async () => {
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
+    memory = memoryAttemptStore({ children: [{ id: CHILD, parentId: P1, grade: 2, province: "BC" }] });
+    expect(await sent(await start({ childId: CHILD }))).toEqual({ status: 200, body: { ok: true, id: "a1", resumed: false } });
+  });
+
+  it("still starts a v1 test for a family the v2 gate closes (created after a signup pause's cutoff)", async () => {
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
+    v2.open = false;
+    expect(await sent(await start({ childId: CHILD }))).toEqual({ status: 200, body: { ok: true, id: "a1", resumed: false } });
+  });
+
+  it("under test-only refuses a test family's new v1 test only beside an open v2 attempt", async () => {
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "test-only");
+    v2.attempts = [{ id: TEST, childId: CHILD, status: "in_progress", resumeUntil: T0 + HOUR, completedAt: null }];
+    expect(await sent(await start({ childId: CHILD }))).toEqual({ status: 409, body: { ok: false, error: "use_v2" } });
+    v2.attempts = [{ id: TEST, childId: CHILD, status: "in_progress", resumeUntil: T0 - HOUR, completedAt: null }];
+    expect(await sent(await start({ childId: CHILD }))).toEqual({ status: 200, body: { ok: true, id: "a1", resumed: false } });
+  });
+
+  it("fails closed when the open v2 attempts cannot be read", async () => {
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "test-only");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    v2.fail = true;
+    expect(await sent(await start({ childId: CHILD }))).toEqual({ status: 502, body: { ok: false, error: "store_failed" } });
     expect(memory.tests).toEqual([]);
   });
 });
@@ -664,8 +752,9 @@ describe("POST /api/account/assessments/[id]/finish (score the test)", () => {
     expect(reportJobs).toEqual([[TEST, "https://unica.test"], [TEST, "https://unica.test"]]);
   });
 
-  it("scores a test with every answer in long after its deadline", async () => {
+  it("scores a test with every answer in long after its deadline, including during the signup pause", async () => {
     allIn();
+    vi.stubEnv("SIGNUP_PAUSE_FROM", new Date(T0 + HOUR).toISOString());
     vi.setSystemTime(T0 + 3 * DAY);
     expect(await sent(await finish({ help: "no" }))).toEqual({ status: 200, body: { ok: true } });
     expect(memory.tests[0]).toMatchObject({ status: "completed", completedAt: T0 + 3 * DAY });

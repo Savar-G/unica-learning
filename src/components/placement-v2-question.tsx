@@ -1,13 +1,15 @@
 "use client";
 
 // One question of the v2 test (UNI-321, design UNI-320 "r4-final", Spotlight): the progress dots, the question, its answer
-// boxes (one, a fraction's two, or a quotient and remainder), the answer pad and the keyboard. Keyed by question, so a
+// boxes, the answer pad and the keyboard. Keyed by question, so a
 // new question starts with empty boxes. No whiteboard, audio, break, help question or review grid.
-import { useCallback, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { Fragment, useCallback, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import type { InProgressView } from "@/lib/assessment-v2-attempt/test-client";
+import { boxesProblem } from "@/lib/assessment-v2-attempt/marking";
+import { MAX_POLYNOMIAL_ANSWER_CHARS } from "@/lib/workbook-v2/placement-polynomial";
 import {
-  ARROW_STEP, BOX_NAMES, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, boxHintVisible, doneDots, emptyBoxes, focusBox, focusRule, isTwoBox,
-  keyAllowed, moveFocus, pressBox, progressLabel, type PadKey,
+  ARROW_STEP, BOX_NAMES, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, arithmeticPrompt, boxHintVisible, doneDots, emptyBoxes, focusBox, focusRule,
+  isQuotientOnlyDivision, keyAllowed, moveFocus, pressBox, progressLabel, questionPrompt, type ArithmeticPrompt, type NumericAnswerForm, type PadKey,
 } from "@/lib/assessment-v2-attempt/test-screen";
 import { focusOnShow, Wordmark } from "@/components/placement-v2-desk";
 
@@ -107,16 +109,50 @@ function Box({ name, value, active, onPick }: { name: string; value: string; act
   );
 }
 
-function AnswerBoxes({ form, values, focus, onPick }: { form: InProgressView["question"]["form"]; values: readonly string[]; focus: number; onPick: (i: number) => void }) {
-  const names = BOX_NAMES[form];
-  const box = (i: number) => <Box key={i} name={names[i]} value={values[i] ?? ""} active={focus === i} onPick={() => onPick(i)} />;
-  if (form === "fraction") {
-    return <span className="pv2-frac" role="group" aria-label="Fraction answer">{box(0)}<i className="pv2-bar" aria-hidden="true" />{box(1)}</span>;
+function AnswerBoxes({ form, box }: { form: NumericAnswerForm; box: (i: number) => ReactNode }) {
+  const fraction = (top: number, bottom: number) => (
+    <span className="pv2-frac" role="group" aria-label="Fraction answer">
+      {box(top)}<i className="pv2-bar" aria-hidden="true" />{box(bottom)}
+    </span>
+  );
+  if (form === "fraction") return fraction(0, 1);
+  if (form === "mixed_number") {
+    return <span className="pv2-mixed" role="group" aria-label="Mixed number answer">{box(0)}{fraction(1, 2)}</span>;
   }
   if (form === "quotient_remainder") {
     return <span className="pv2-rem" role="group" aria-label="Quotient and remainder">{box(0)}<span className="pv2-rem-r" aria-hidden="true">R</span>{box(1)}</span>;
   }
   return <span className="pv2-one">{box(0)}</span>;
+}
+
+// Use the length to budget for the expression after reserving the live answer's width.
+const inlinePromptStyle = (length: number): CSSProperties => ({
+  "--pv2-prompt-length": Math.max(1, length),
+} as CSSProperties);
+
+function ArithmeticNotation({ math, describedBy }: { math: ArithmeticPrompt; describedBy: string }) {
+  const focus = { role: "math", tabIndex: -1, ref: focusOnShow, "aria-describedby": describedBy } as const;
+  if (math.kind === "multiplication-column") {
+    return <p {...focus} className="pv2-question pv2-column" aria-label={`${math.top} times ${math.bottom}`}>
+      <span className="pv2-column-top" aria-hidden="true">{math.top}</span>
+      <span className="pv2-column-sign" aria-hidden="true">×</span>
+      <span className="pv2-column-bottom" aria-hidden="true">{math.bottom}</span>
+    </p>;
+  }
+  if (math.kind === "multiplication-line") {
+    return <p {...focus} className="pv2-question" aria-label={`${math.top} times ${math.bottom}`}>
+      <span aria-hidden="true">{math.top} × {math.bottom} =</span>
+    </p>;
+  }
+  if (math.kind === "division-bracket") {
+    return <p {...focus} className="pv2-question pv2-bracket-notation" aria-label={`${math.dividend} divided by ${math.divisor}`}>
+      <span className="pv2-divisor" aria-hidden="true">{math.divisor}</span>
+      <span className="pv2-dividend" aria-hidden="true">{math.dividend}</span>
+    </p>;
+  }
+  return <p {...focus} className="pv2-question" aria-label={`${math.dividend} divided by ${math.divisor}`}>
+    <span aria-hidden="true">{math.dividend} ÷ {math.divisor} =</span>
+  </p>;
 }
 
 /** Which box takes the keys. Visible on the first BOX_HINT_QUESTIONS two-box questions; screen readers always hear it (D7). */
@@ -175,44 +211,150 @@ export interface QuestionScreenProps {
   under?: ReactNode;
 }
 
-export function QuestionScreen({ view, phone, saving, frozen, error, onSubmit, under }: QuestionScreenProps) {
-  const { form, lowestTerms, question } = view.question;
-  const twoBox = isTwoBox(form);
+export function QuestionScreen(props: QuestionScreenProps) {
+  const { form } = props.view.question;
+  return form === "collected_polynomial" || form === "complete_factorization"
+    ? <SymbolicQuestionScreen {...props} form={form} />
+    : <NumericQuestionScreen {...props} form={form} />;
+}
+
+function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, under }: QuestionScreenProps & {
+  form: "collected_polynomial" | "complete_factorization";
+}) {
   const progressId = useId();
+  const inputId = useId();
+  const [text, setText] = useState("");
+  const [clockRef, readClock] = useQuestionClock();
+  const values = frozen ?? [text];
+  const canSubmit = !saving && boxesProblem(form, values) === null;
+  const layout = questionPrompt(view.question.question.prompt, form);
+  const prompt = <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}>{layout.text}</p>;
+  const label = <label htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>;
+  const field = <div className="pv2-field">
+    {!layout.inline && label}
+    <input className="pv2-input" id={inputId} type="text" inputMode="text" maxLength={MAX_POLYNOMIAL_ANSWER_CHARS} aria-required="true"
+      autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
+      value={values[0]} readOnly={frozen !== null} onChange={(event) => setText(event.target.value)} />
+  </div>;
+  return (
+    <div className="pv2-spot" ref={clockRef}>
+      <header className="pv2-spot-top">
+        <Wordmark />
+        <div className="pv2-spot-center"><Progress answered={view.answeredCount} labelId={progressId} /></div>
+        <span aria-hidden="true" />
+      </header>
+      <main className="pv2-stage pv2-q-in">
+        {!layout.inline && prompt}
+        <form className={`pv2-answer-form${layout.inline ? " pv2-symbolic-form" : ""}`} onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit([...values], readClock()); }}>
+          {layout.inline
+            ? <>
+              {label}
+              <div className="pv2-inline-entry pv2-inline-equation pv2-inline-symbolic" style={inlinePromptStyle(layout.text.length)}>{prompt}{field}</div>
+            </>
+            : field}
+          <button type="submit" className="pv2-submit" disabled={!canSubmit}>Submit</button>
+        </form>
+        {error && <p className="pv2-error" role="alert">{error}</p>}
+      </main>
+      <div className="pv2-under">{under}</div>
+    </div>
+  );
+}
+
+function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, error, onSubmit, under }: QuestionScreenProps & { form: NumericAnswerForm }) {
+  const { lowestTerms, question, presentation } = view.question;
+  const story = presentation === "story";
+  const math = story ? null : arithmeticPrompt(question.prompt, keyForm);
+  const layout = story ? { text: question.prompt, inline: false } : questionPrompt(question.prompt, keyForm);
+  const inlineArithmetic = math?.kind === "division-line" || math?.kind === "multiplication-line";
+  const groupedMath = math && !inlineArithmetic ? math : null;
+  const inline = inlineArithmetic || layout.inline;
+  const form = isQuotientOnlyDivision(question.prompt, keyForm) ? "quotient_remainder" : keyForm;
+  const multipleBoxes = BOX_NAMES[form].length > 1;
+  const mixed = form === "mixed_number";
+  const triple = form === "solution_triple";
+  const coordinates = form === "solution_pair" || triple;
+  const remainder = form === "quotient_remainder";
+  const progressId = useId();
+  const remainderNoteId = useId();
   const [boxes, setBoxes] = useState(() => emptyBoxes(form));
   const [clockRef, readClock] = useQuestionClock();
   const locked = frozen !== null;
   const press = useCallback((key: PadKey) => {
     if (!locked) setBoxes((b) => pressBox(b, key));
-  }, [locked]);
-  const move = useCallback((step: 1 | -1) => setBoxes((b) => moveFocus(b, step)), []);
+  }, [locked, setBoxes]);
+  const move = useCallback((step: 1 | -1) => setBoxes((b) => moveFocus(b, step)), [setBoxes]);
   const values: readonly string[] = frozen ?? boxes.values;
   const canSubmit = !saving && (locked || answerReady(boxes));
   const problem = locked ? null : answerProblem(boxes);
   const submit = useCallback(() => {
     if (canSubmit) onSubmit([...values], readClock());
   }, [canSubmit, values, onSubmit, readClock]);
-  const keysRef = useAnswerKeys(press, submit, twoBox ? move : null);
+  const keysRef = useAnswerKeys(press, submit, multipleBoxes ? move : null);
   const rule = focusRule(boxes);
+  const describedBy = remainder ? `${progressId} ${remainderNoteId}` : progressId;
+  const box = (i: number) => <Box name={BOX_NAMES[form][i]} value={values[i] ?? ""} active={boxes.focus === i}
+    onPick={() => setBoxes((b) => focusBox(b, i))} />;
+  const answer = <AnswerBoxes form={form} box={box} />;
+  const prompt = math ? <ArithmeticNotation math={math} describedBy={describedBy} /> : (
+    <p className={`pv2-question${triple ? " pv2-system" : ""}${story ? " pv2-story" : ""}${layout.parts ? " pv2-inline-entry pv2-in-place" : ""}`}
+      tabIndex={-1} ref={focusOnShow} aria-describedby={describedBy} data-form={layout.parts ? form : undefined}
+      style={layout.parts ? inlinePromptStyle(layout.text.length) : undefined}>
+      {layout.parts
+        ? layout.parts.map((part, i) => <Fragment key={i}>{i > 0 && box(i - 1)}{part}</Fragment>)
+        : triple ? layout.text.replaceAll("; ", "\n") : layout.text}
+    </p>
+  );
   return (
     <div className="pv2-spot" ref={clockRef}>
-      <div className="pv2-keys" ref={keysRef}>
+      <div className="pv2-keys" ref={coordinates ? undefined : keysRef}>
         <header className="pv2-spot-top">
           <Wordmark />
           <div className="pv2-spot-center"><Progress answered={view.answeredCount} labelId={progressId} /></div>
           <span aria-hidden="true" />
         </header>
         <main className="pv2-stage pv2-q-in">
-          <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}>{question.prompt}</p>
-          {lowestTerms && <p className="pv2-question-note">Write the fraction in lowest terms.</p>}
-          <div className="pv2-answer">
-            <AnswerBoxes form={form} values={values} focus={boxes.focus} onPick={(i) => setBoxes((b) => focusBox(b, i))} />
-          </div>
-          {twoBox && <BoxHint name={BOX_NAMES[form][boxes.focus]} visible={boxHintVisible(view.twoBoxAnswered)} phone={phone} />}
+          {groupedMath ? (
+            <div className={`pv2-arithmetic pv2-${groupedMath.kind}`}>
+              {prompt}
+              <div className="pv2-answer">{answer}</div>
+            </div>
+          ) : inline ? (
+            <div className="pv2-inline-entry pv2-inline-equation" data-form={form}
+              style={inlinePromptStyle(layout.text.length + (inlineArithmetic ? 4 : 0))}>
+              {prompt}
+              <div className="pv2-answer">{answer}</div>
+            </div>
+          ) : prompt}
+          {remainder && <p className="pv2-question-note" id={remainderNoteId}>Leave R blank if there is no remainder.</p>}
+          {mixed
+            ? <p className="pv2-question-note">{lowestTerms ? "Write the mixed number in lowest terms." : "Write a mixed number."}</p>
+            : lowestTerms && <p className="pv2-question-note">Write the fraction in lowest terms.</p>}
+          {!groupedMath && !inline && !layout.parts && <div className="pv2-answer">
+            {coordinates ? (
+              <form className="pv2-answer-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+                <fieldset className="pv2-coordinate-fields">
+                  <legend>{triple ? "Enter x, y and z" : "Enter x and y"}</legend>
+                  {BOX_NAMES[form].map((label, i) => (
+                    <label className="pv2-field" key={label}>{label}
+                      <input className="pv2-input" type="text" inputMode="text" maxLength={25} aria-required="true"
+                        autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
+                        value={values[i] ?? ""} readOnly={locked} onChange={(event) => {
+                          const value = event.target.value;
+                          setBoxes((b) => ({ ...b, values: b.values.map((current, at) => at === i ? value : current) }));
+                        }} />
+                    </label>
+                  ))}
+                </fieldset>
+                <button type="submit" className="pv2-submit" disabled={!canSubmit}>Submit</button>
+              </form>
+            ) : answer}
+          </div>}
+          {multipleBoxes && !coordinates && <BoxHint name={BOX_NAMES[form][boxes.focus]} visible={mixed || boxHintVisible(view.twoBoxAnswered)} phone={phone} />}
           {problem && <p className="pv2-question-note" role="status">{problem}</p>}
           {error && <p className="pv2-error" role="alert">{error}</p>}
         </main>
-        <AnswerPad press={press} submit={submit} canSubmit={canSubmit} allowed={(k) => keyAllowed(k, rule)} frozen={locked} />
+        {!coordinates && <AnswerPad press={press} submit={submit} canSubmit={canSubmit} allowed={(k) => keyAllowed(k, rule)} frozen={locked} />}
         <div className="pv2-under">{under}</div>
       </div>
     </div>
