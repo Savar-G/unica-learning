@@ -32,6 +32,35 @@ function cronCall(request: Request): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
+function beginCheckIn(monitorSlug: string, monitor: Monitor, failureIssueThreshold: number) {
+  const started = Date.now();
+  let checkInId: string;
+  try {
+    checkInId = Sentry.captureCheckIn({ monitorSlug, status: "in_progress" }, {
+      schedule: { type: "crontab", value: monitor.schedule },
+      timezone: "Etc/UTC",
+      checkinMargin: 5,
+      maxRuntime: monitor.maxRuntime,
+      failureIssueThreshold,
+      recoveryThreshold: 1,
+    });
+  } catch { return () => {}; } // A monitoring outage must not stop the scheduled work.
+  return (status: "ok" | "error") => {
+    try {
+      Sentry.captureCheckIn({ checkInId, monitorSlug, status, duration: (Date.now() - started) / 1000 });
+      // A check may finish inside after(), after the route's own flush.
+      const flush = () => Sentry.flush(2000).catch(() => false);
+      try { after(flush); } catch { void flush(); }
+    } catch { /* Monitoring cannot change the result. */ }
+  };
+}
+
+// The route can return 200 before either database check has started. Three missed
+// 15-minute runs plus the grace period open a separate issue, even if no run resumes.
+export function beginWorkbookAlertCheck() {
+  return beginCheckIn("workbook-alert-checks", CRON_MONITORS["next-book-prepare"], 3);
+}
+
 /**
  * The route handler with check-ins around each scheduled call. An answer of 500 or more, or a throw, is a failed run.
  * `?dry=1` calls are not runs and do not check in.
@@ -40,20 +69,7 @@ export function monitored(slug: CronSlug, handler: (request: Request) => Promise
   const monitor = CRON_MONITORS[slug];
   return async (request) => {
     if (!cronCall(request) || new URL(request.url).searchParams.get("dry") === "1") return handler(request);
-    const started = Date.now();
-    const checkInId = Sentry.captureCheckIn({ monitorSlug: slug, status: "in_progress" }, {
-      schedule: { type: "crontab", value: monitor.schedule },
-      timezone: "Etc/UTC",
-      checkinMargin: 5,
-      maxRuntime: monitor.maxRuntime,
-      failureIssueThreshold: 2,
-      recoveryThreshold: 1,
-    });
-    const end = (status: "ok" | "error") => {
-      Sentry.captureCheckIn({ checkInId, monitorSlug: slug, status, duration: (Date.now() - started) / 1000 });
-      // The check-in must leave before the function stops. Outside a request (a test), flush now.
-      try { after(() => Sentry.flush(2000)); } catch { void Sentry.flush(2000); }
-    };
+    const end = beginCheckIn(slug, monitor, 2);
     try {
       const response = await handler(request);
       end(response.status >= 500 ? "error" : "ok");

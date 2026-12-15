@@ -13,6 +13,11 @@ export function signupPauseCutoff(env: Readonly<Record<string, string | undefine
   return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === canonical ? timestamp : NaN;
 }
 
+/** Once configured, block new tests independently of the family's signup cohort. */
+export function assessmentStartsPaused(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return signupPauseCutoff(env) !== null;
+}
+
 export function signupPauseAt(cutoff: number | null, createdAt: string | null): PauseState {
   if (cutoff === null) return "open";
   if (createdAt === null) return "unavailable";

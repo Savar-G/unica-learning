@@ -10,13 +10,16 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database";
 import { isDeepStrictEqual as same } from "node:util";
-import { createBook1Baseline, proveBook1PlanningCapture, readBook1Baseline, type Book1BaselineRecord, type Book1CurriculumSource, type Book1PlanningProof } from "./workbook-book1-baseline";
-import { recoverBook1PlanningInput, type Book1RecoveryRefusal, type Book1RecoverySources, type PinnedPlanningEngine } from "./workbook-book1-recovery";
+import type { Book1BaselineRecord, Book1CurriculumSource, Book1PlanningProof } from "./workbook-book1-baseline";
+import type { Book1RecoveryRefusal, Book1RecoverySources, PinnedPlanningEngine } from "./workbook-book1-recovery";
 import type { Book1CorrectionSources, SecondTryRow } from "./workbook-correction-journal";
 import { isUuid } from "./workbook-content";
 import type { RunFrame } from "./workbook-job";
 import type { FrozenBook1Sources, WorkbookPreviewRequest } from "./workbook-progress-source";
 import type { DraftForApproval } from "./workbook-ship";
+
+// Keep the curriculum out of the reminders job until a book needs to be prepared or checked.
+const loadBaseline = () => import("./workbook-book1-baseline");
 
 /** The three service-only functions of migration workbook_book1_baseline. */
 export interface Book1BaselineSql {
@@ -64,12 +67,12 @@ export function book1BaselineRepository(sql: Book1BaselineSql): Book1BaselineRep
       const activity = counts(a.initial_activity);
       if (a.status !== "found" || typeof a.id !== "string" || typeof a.payload !== "string" || typeof a.hash !== "string" || typeof a.boundary_at !== "string" || !activity) throw Error("baseline-unavailable");
       const record = { payload: a.payload, hash: a.hash };
-      const b = readBook1Baseline(record);
+      const b = (await loadBaseline()).readBook1Baseline(record);
       if (!b || b.id !== a.id || b.parentId !== scope.parentId || b.childId !== scope.childId || b.runId !== scope.runId || b.draftId !== scope.draftId) throw Error("baseline-invalid-record");
       return { id: a.id, record, boundaryAt: a.boundary_at, initialActivity: activity };
     },
     async save(actor, scope, id, record) {
-      const b = readBook1Baseline(record);
+      const b = (await loadBaseline()).readBook1Baseline(record);
       if (!b || b.id !== id || b.parentId !== scope.parentId || b.childId !== scope.childId || b.runId !== scope.runId || b.draftId !== scope.draftId) return "conflict";
       const a = await sql.command(args("save", actor, scope, id, record));
       if (!object(a)) throw Error("baseline-sql-answer");
@@ -140,6 +143,7 @@ export async function prepareBook1Baseline(deps: Omit<Book1CaptureDeps, "reposit
   if (final.revision !== o.revision) return refuse("revision-changed");
   const framed = await deps.frame(o.runId);
   if (!framed) return refuse("frame-not-found");
+  const { proveBook1PlanningCapture, createBook1Baseline } = await loadBaseline();
   let planning: Book1PlanningProof;
   const captured = proveBook1PlanningCapture(framed.frame, framed.reference);
   if (captured.ok) planning = captured.proof;
@@ -150,6 +154,7 @@ export async function prepareBook1Baseline(deps: Omit<Book1CaptureDeps, "reposit
     if (!sources) return refuse("planning-recovery-sources-missing");
     const build = framed.frame.versions.build;
     const engine = build ? await deps.recovery.engine(build) : null;
+    const { recoverBook1PlanningInput } = await import("./workbook-book1-recovery");
     const recovered = recoverBook1PlanningInput(sources, engine);
     if (!recovered.ok) return refuse(`recovery-${recovered.reason satisfies Book1RecoveryRefusal}`);
     planning = recovered.proof;

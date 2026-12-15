@@ -3,8 +3,11 @@
 // job's current lease (fence_scan_object and finish_scan_calibration on the database). A job that lost either stops, and it
 // cannot bring a photo back. No AI runs here, and no mark or learning event is written.
 import type { CoveredRegionDetails, ScanCalibrationDetails } from "@/lib/scan-calibration-details";
+import { currentSheetCheck } from "@/lib/scan-marking";
 import { monitorProduct } from "@/lib/product-monitoring";
 import sharp from "sharp";
+import { decodeScanRaster as decode } from "@/lib/scan-raster-decode";
+import { sheetWriting } from "@/lib/scan-sheet-writing";
 import {
   answerPlacement,
   boxDistance,
@@ -97,7 +100,7 @@ export interface ScanCalibrationResult {
 }
 
 /** The sheet check's version: raise it when the rule that decides a photo is all its own page gets stricter. */
-export const SHEET_CHECK_VERSION = 1;
+export const SHEET_CHECK_VERSION = 2;
 
 /** Whether a stored result is a ready page under today's sheet check. */
 export const checkedReady = (result: { sheetCheck?: unknown } | null | undefined) =>
@@ -113,7 +116,7 @@ export type ScanPreview =
   | { status: "busy" };
 
 export interface ScanFrame {
-  photo: { id: string; printedRevision: string | null; active: boolean };
+  photo: { id: string; printedRevision: string | null; active: boolean; sent?: boolean };
   book: { printedRevision: string | null };
   page: {
     printContract: PagePrintContract | null; imagePath: string | null; qrToken: string | null; questions: CropQuestion[];
@@ -150,6 +153,8 @@ export interface ScanCropStore {
    * lease it replaces, or what begin would answer when the result is current, running or refused.
    */
   reopen(o: PhotoRef & { token: string; sheetCheck: number }): Promise<BeginAnswer>;
+  /** Expires and refunds the current lease if the job still owns it and the photo has refunds left. */
+  releaseTimeout(o: PhotoRef & { token: string }): Promise<boolean>;
   frame(o: PhotoRef): Promise<ScanFrame | null>;
   calibration(o: PhotoRef): Promise<StoredScanCalibration | null>;
   photoBytes(o: PhotoRef): Promise<Uint8Array>;
@@ -166,22 +171,19 @@ export interface ScanCropStore {
 /** The largest number of crops at a time. Uploads of one job only. */
 const UPLOADS_AT_ONCE = 4;
 
-async function decode(bytes: Uint8Array, channels: 1 | 3): Promise<Raster> {
-  const image = sharp(bytes, { limitInputPixels: 48_000_000, failOn: "warning" });
-  const { data, info } = await (channels === 1 ? image.greyscale() : image.removeAlpha().toColourspace("srgb")).raw().toBuffer({ resolveWithObject: true });
-  // (A grey JPEG stays one channel when asked for three; say what the bytes really are.)
-  return { width: info.width, height: info.height, channels: info.channels === 1 ? 1 : 3, data: new Uint8Array(data) };
-}
-
 const LEASE_MARGIN_MS = 2_000;
 /** How many of the child's other pages one step holds at a time: a child's whole history does not fit in a function's memory. */
 const OTHERS_AT_ONCE = 4;
+/** How many batches of other pages are downloading ahead of the one being compared: their bytes only, not their pixels. */
+const FETCH_AHEAD = 3;
 /**
  * The time one job may take up to the end of the sheet check, in ms. The route has 60 s, the lease 90 s, and the files
  * still have to be made and stored after it.
  */
 const SHEET_CHECK_MS = 35_000;
 const CHECK_TIMEOUT = Symbol("check-timeout");
+/** The time a timed-out job may spend giving its attempt back, in ms: 35 s + 10 s stays inside the route's 60 s. */
+const TIMEOUT_RECOVERY_MS = 10_000;
 
 /** Bounds reads and decoding without letting a late answer resume the job. Reads make no stored changes. */
 async function beforeDeadline<T>(read: () => Promise<T>, deadline: number): Promise<T | typeof CHECK_TIMEOUT> {
@@ -217,23 +219,33 @@ function fetchOthers(store: ScanCropStore, paths: readonly string[], from: numbe
 
 /**
  * Speed (#915): each batch's download overlaps the work before it. The first batch is fetched while the photo is
- * calibrated (`first`), and each next batch while the one before is compared. Suspect print is localized per batch.
+ * calibrated (`first`), and the next FETCH_AHEAD batches while one is compared. Suspect print is localized per batch.
  */
-async function sheetVerdict(store: ScanCropStore, ask: ReturnType<typeof sheetChecker>, paths: readonly string[], deadline: number, localize: (spot: Box) => void, first?: OtherBatch): Promise<SheetRefusal | "this-page" | "timeout"> {
+async function sheetVerdict(store: ScanCropStore, ask: ReturnType<typeof sheetChecker>, paths: readonly string[], deadline: number, localize: (spot: Box, isolatedFaint: boolean) => boolean, first?: OtherBatch): Promise<SheetRefusal | "this-page" | "timeout"> {
   let reason: SheetRefusal | undefined;
-  let pending: OtherBatch | null = paths.length ? first ?? fetchOthers(store, paths, 0) : null;
+  // Speed (2026-12-13): a book's page images are small files that each wait on the network. FETCH_AHEAD batches are on
+  // their way while one is decoded and compared; only one batch is ever decoded at a time.
+  const pending = new Map<number, OtherBatch>();
+  let fetched = 0;
   for (let i = 0; i < paths.length; i += OTHERS_AT_ONCE) {
-    const current = pending!;
+    for (; fetched < paths.length && fetched <= i + FETCH_AHEAD * OTHERS_AT_ONCE; fetched += OTHERS_AT_ONCE)
+      pending.set(fetched, fetched === 0 && first ? first : fetchOthers(store, paths, fetched));
+    const current = pending.get(i)!;
+    pending.delete(i);
     const batch = await beforeDeadline(async () => Promise.all((await current).map((bytes) => decode(bytes, 1))), deadline);
     if (batch === CHECK_TIMEOUT) return "timeout";
-    pending = i + OTHERS_AT_ONCE < paths.length ? fetchOthers(store, paths, i + OTHERS_AT_ONCE) : null;
     for (const other of batch) {
       if (Date.now() >= deadline) return "timeout";
       const check = ask([other]);
       // A synchronous comparison runs to its end. Its late answer is not used, and the next page does not start.
       if (Date.now() >= deadline) return "timeout";
       if (check.verdict === "this-page") continue;
-      check.suspect?.forEach(localize);
+      const suspects = check.suspect ?? [];
+      if (check.verdict === "faint" && check.isolatedFaint && suspects.length === 1) {
+        if (localize(suspects[0], true)) continue;
+      } else {
+        suspects.forEach(spot => localize(spot, false));
+      }
       if (check.verdict === "another-page" || !reason) reason = check.verdict;
     }
   }
@@ -255,7 +267,8 @@ export async function readScanPreview(store: ScanCropStore, ref: PhotoRef): Prom
   if (stored.state === "running") return { status: "busy" };
   if (stored.state === "refused") return { status: "refused", reason: stored.result?.reason ?? "failed" };
   // Made before today's sheet check: not checked, until a job checks it again.
-  if (!checkedReady(stored.result)) return { status: "not-started" };
+  const ready = frame.photo.sent ? currentSheetCheck(stored.result) : checkedReady(stored.result);
+  if (!ready) return { status: "not-started" };
   const r = stored.result;
   if (!r?.straight || !r.crops || (!r.review && (!r.calibration || !calibrationForPhoto(r.calibration, frame.photo)))) return { status: "refused", reason: "failed" };
   const cutOff = r.cutOff?.filter((n) => !r.held?.some((h) => h.number === n));
@@ -279,6 +292,7 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   if (begin.status === "busy") return { status: "busy" };
   let lease: BeginAnswer = begin;
   if (begin.status === "ready" && !checkedReady((await store.calibration(ref))?.result)) {
+    // The versioned store checks whether Send beat this request under the same family lock.
     lease = await store.reopen({ ...ref, token, sheetCheck: SHEET_CHECK_VERSION });
     if (lease.status === "unavailable") return { status: "unavailable", reason: lease.reason };
     if (lease.status === "busy") return { status: "busy" };
@@ -286,10 +300,20 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   }
   if (lease.status !== "started") return readScanPreview(store, ref);
   const previous = lease.previous, leased = Date.now();
-  // No result or files are stored on timeout. The lease expires and a later call checks the photo again.
-  const timedOut = (): ScanPreview => {
+  const timedOut = async (): Promise<ScanPreview> => {
     monitorProduct("scan.check_failed", { photoId: ref.photo });
-    return { status: "refused", reason: "check-timeout", retryInMs: Math.max(0, leased + SCAN_LEASE_MS + LEASE_MARGIN_MS - Date.now()) };
+    // Use the lease-based retry delay when the refund allowance is spent or a refund cannot be confirmed.
+    // Bounded: a database that stops answering must not hold the timeout answer past the route's limit. A refund that
+    // lands after the bound only frees the photo sooner than the lease-based delay says.
+    const recovery = Date.now() + TIMEOUT_RECOVERY_MS;
+    const released = (await beforeDeadline(() => store.releaseTimeout({ ...ref, token }), recovery).catch(() => false)) === true;
+    if (released && previous) {
+      // A recheck can lose the previous token when its last attempt is refunded.
+      const cleared = await beforeDeadline(() => store.clearLease({ ...ref, token: previous }), recovery).catch(() => CHECK_TIMEOUT);
+      if (cleared === CHECK_TIMEOUT) monitorProduct("scan.recovery_failed", { photoId: ref.photo });
+    }
+    const retryInMs = released ? 0 : Math.max(0, leased + SCAN_LEASE_MS + LEASE_MARGIN_MS - Date.now());
+    return { status: "refused", reason: "check-timeout", retryInMs };
   };
 
   const finished = async (state: "ready" | "refused", result: ScanCalibrationResult, bytes: number): Promise<ScanPreview> => {
@@ -318,10 +342,9 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   if (!input) return finished("refused", { reason: "printed-page-changed" }, 0);
   const [photo, printed] = input;
   if (!frame.page.qrToken) return finished("refused", { reason: "qr-mismatch", details: { qrRead: 0 } }, 0);
-  const { layout, captures } = contract.contract;
+  const { layout } = contract.contract;
   const v2 = layout !== undefined;
-  const writing = frame.page.questions.flatMap((q) => (q.regions ?? []).flatMap((r) => (r.box ? [r.box] : [])));
-  for (const capture of captures ?? []) for (const field of capture.fields) writing.push(field.box);
+  const writing = sheetWriting(frame.page.questions, contract.contract);
   const firstOthers = frame.page.others.length ? fetchOthers(store, frame.page.others, 0) : undefined;
   const result = calibratePhoto({ photo, printed, contract, pageLink: pageUrl(frame.page.qrToken), writing, manualPlacement: o.manualPlacement });
   if (Date.now() >= deadline) return timedOut();
@@ -343,11 +366,15 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
       return box ? [{ number: q.number, box }] : [];
     });
     let unclaimed = false;
-    const localize = (spot: Box) => {
+    const localize = (spot: Box, isolatedFaint: boolean) => {
       const near = boxes.map(({ number, box }) => ({ number, distance: boxDistance(box, spot) }));
-      const nearest = Math.min(...near.map((q) => q.distance));
-      if (nearest > 96) { unclaimed = true; return; }
-      for (const q of near) if (q.distance === nearest) held.set(q.number, "covered");
+      const nearest = Math.min(...near.map(q => q.distance));
+      if (nearest > 96) { unclaimed = true; return false; }
+      const closest = near.filter(q => q.distance === nearest);
+      // A single cell outside one question can be print noise. The answer regions still pass their normal placement check.
+      if (isolatedFaint && nearest > 0 && closest.length === 1) return true;
+      for (const q of closest) held.set(q.number, "covered");
+      return false;
     };
     const sheet = await sheetVerdict(store, ask, frame.page.others, deadline, localize, firstOthers);
     if (sheet === "timeout") return timedOut();

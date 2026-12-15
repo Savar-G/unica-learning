@@ -43,7 +43,7 @@ export function homeJsonLd() {
         description: SITE_DESCRIPTION,
         provider: { "@id": ORG_ID },
         areaServed: { "@type": "Country", name: "Canada" },
-        audience: { "@type": "PeopleAudience", suggestedMinAge: 5, suggestedMaxAge: 14 },
+        audience: { "@type": "PeopleAudience", suggestedMinAge: 8, suggestedMaxAge: 18 },
         offers: [offer(PLANS.one)],
       },
     ],

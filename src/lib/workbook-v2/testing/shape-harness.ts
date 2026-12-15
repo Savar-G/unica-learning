@@ -200,7 +200,9 @@ class Harness {
     if (known !== undefined) return known;
     const solved = this.guard("solve-again", () => this.shape.solveAgain(rows));
     const asked = solved ? this.inspect(solved.question) : this.tell("solve-again", `solveAgain finds no question in ${show(rows)}`);
-    if (asked && keyOf(asked.rows) !== key) this.tell("printed", `${show(rows)} is printed as ${show(asked.rows)}`);
+    if (asked && keyOf(asked.rows) !== key && !this.reg.samePrintedRows?.(rows, asked.rows)) {
+      this.tell("printed", `${show(rows)} is printed as ${show(asked.rows)}`);
+    }
     this.byRows.set(key, asked);
     return asked;
   }
@@ -280,8 +282,9 @@ class Harness {
     if (!isInside(this.reg, worst.printed, limits)) this.tell("worst-case", `worstCase(${json}) is ${show(worst.rows)}, which is outside the limits`);
     const narrow = Object.entries(widths).find(([name, width]) => !(worst.printed.widths[name] >= width));
     if (narrow) this.tell("worst-case", `worstCase(${json}) is ${show(worst.rows)}, with ${narrow[0]} ${worst.printed.widths[narrow[0]]}, and the widest has ${narrow[1]}`);
-    const small = Object.entries(needs).find(([name, need]) => !(worst.needs[name] >= need));
-    if (small) this.tell("worst-case", `worstCase(${json}) needs ${worst.needs[small[0]]} ${small[0]} and the widest question needs ${small[1]}`);
+    const capacity = shape.forms ? maxOf(shape.forms(limits).map(({ question, answer }) => formed(shape.face(question), answer).needs)) : worst.needs;
+    const small = Object.entries(needs).find(([name, need]) => !(capacity[name] >= need));
+    if (small) this.tell("worst-case", `worstCase(${json}) needs ${capacity[small[0]]} ${small[0]} and the widest question needs ${small[1]}`);
   }
 
   /** Limits that the registration names, then limits that fast-check makes inside a time limit. */
@@ -518,7 +521,9 @@ class Harness {
       printedRowsOf.set(row, [...(printedRowsOf.get(row) ?? []), rows]);
       const limits = limitsOf.get(row);
       if (known && limits && !isInside(this.reg, known.printed, limits)) this.tell("inside", `${id} prints ${show(rows)}, which is outside the limits of its row ${canonicalJson(limits)}`);
-      if (known && keyOf(known.rows) !== keyOf(rows)) this.tell("layout", `${id} prints ${show(rows)} and the first place prints ${show(known.rows)}`);
+      if (known && keyOf(known.rows) !== keyOf(rows) && !this.reg.samePrintedRows?.(known.rows, rows)) {
+        this.tell("layout", `${id} prints ${show(rows)} and the first place prints ${show(known.rows)}`);
+      }
       if (known && (known.steps !== canonicalJson(steps) || !Object.is(known.score, difficulty))) this.tell("determinism", `${id}: the steps or the score of ${canonicalJson(question)} changed`);
     }
     for (const [row, all] of printedRowsOf) {
@@ -539,7 +544,7 @@ class Harness {
 /** All checks with a given number of seeds. Only a test of the harness itself calls this. */
 export function runChecks(shape: Shape, registration: ShapeRegistration, seeds: number, options: HarnessOptions): ShapeReport {
   const started = performance.now();
-  const h = new Harness(shape, registration, seeds, options);
+  const h = new Harness(shape, registration, seeds, { ...options, templates: options.templates ?? registration.templates });
   for (const problem of registryProblems(new Map([[shape.id, shape]]), [registration])) h.tell("registration", problem);
   if (h.failures.size === 0) {
     h.guard("registration", () => h.prepare());

@@ -11,3 +11,5 @@
 # Shape registries: parallel shape branches append/insert one line per block and merge cleanly with union.
 src/lib/workbook-v2/shapes/index.ts merge=union
 src/lib/workbook-v2/testing/shape-registrations.ts merge=union
+# Assessment v2 real-ladder manifest: keep LF endings across Windows/macOS so --check never sees CRLF drift.
+src/lib/assessment-v2-sim/real-ladder.json text eol=lf

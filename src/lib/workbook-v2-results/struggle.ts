@@ -98,7 +98,8 @@ export async function childStruggleList(books: StruggleStore, marks: MarkSource,
     else attemptsBySheet.set(row.sheetId, [attempt]);
   }
   for (const [sheetId, attempts] of attemptsBySheet) {
-    if (attempts.filter((row) => row.result === "repeat").length >= NUDGE_AFTER_FAILS) output.sheetsFailedAtLeastThreeTimes++;
+    // A practice-only attempt (UNI-328) never counts as a fail, as in position(); it is never a repeat either.
+    if (attempts.filter((row) => row.result === "repeat" && row.reason !== "practice").length >= NUDGE_AFTER_FAILS) output.sheetsFailedAtLeastThreeTimes++;
     const repeatCount = attempts.filter((row) => row.reason === "repeat").length;
     if (repeatCount >= level.thresholds.sheetRepeats) output.sheets.push({ sheetId, repeatCount, attempts: attempts.sort((a, b) => a.attempt - b.attempt) });
   }

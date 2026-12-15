@@ -1,7 +1,8 @@
-// The fixed answer sequences of UNI-305 and the random-child rule check (the prototype's fuzz), on the real engine.
+// The fixed answer sequences of UNI-305, pinned on the invented ladder, and the random-child rule check (the prototype's
+// fuzz) on any simulation ladder, on the real engine.
 import { result as resultOf, type PlacementResult, type PlacementState } from "@/lib/assessment-v2";
 import { Random } from "./child";
-import { LEVELS, MOST_ON_KEY, MOST_ON_OTHER, TOP, topicId, topicIndex } from "./ladder";
+import { LEVELS, MOST_ON_KEY, MOST_ON_OTHER } from "./ladder";
 import { MOST_QUESTIONS, takeTest, type Setup, type Taken } from "./simulate";
 
 const F = false;
@@ -57,15 +58,19 @@ export const FIXED_SEQUENCES: readonly FixedSequence[] = [
   },
 ];
 
-/** One line for each way a sequence's result differs from what is expected. */
+/**
+ * One line for each way a sequence's result differs from what is expected. The sequences name invented topics, so they
+ * run only on the invented ladder (inventedSetup).
+ */
 export function fixedSequenceFailures(setup: Setup, sequences: readonly FixedSequence[] = FIXED_SEQUENCES): string[] {
+  if (setup.sim.realLevels.length > 0) throw new Error("The fixed answer sequences are pinned on the invented ladder: run them on inventedSetup().");
   const out: string[] = [];
   for (const { name, grade, script, expect } of sequences) {
     let taken: Taken;
     try {
       // A scripted topic is wrong past the end of its script.
       taken = takeTest(setup, grade, 7, (t, before) => {
-        const answers = script(topicId(t));
+        const answers = script(setup.sim.topicId(t));
         return answers ? (answers[before] ?? false) : true;
       });
     } catch (error) {
@@ -106,13 +111,13 @@ export function testProblems(taken: Taken, setup: Setup): string[] {
   const probed = result.levels.filter((l) => l.by === "probe").map((l) => l.levelId);
   if (new Set(probed).size !== probed.length) out.push("a level probed twice");
   if (result.gapTopics.length > setup.rules.maxGapSlots) out.push(`${result.gapTopics.length} gap topics`);
-  for (const gap of result.gapTopics) if (topicIndex(gap.topicId) >= taken.start) out.push(`gap ${gap.topicId} is not below the start`);
+  for (const gap of result.gapTopics) if (setup.sim.topicIndex(gap.topicId) >= taken.start) out.push(`gap ${gap.topicId} is not below the start`);
   if (result.levelEvidence.length !== LEVELS) out.push(`${result.levelEvidence.length} level evidence entries`);
   if (result.status === "early-sign" && result.cutStep !== 2 && result.cutStep !== 3) out.push(`early sign with cut step ${result.cutStep}`);
   if (result.status !== "early-sign" && (result.cutStep === 2 || result.cutStep === 3)) out.push(`a step-${result.cutStep} stop without an early sign`);
   if (result.status === "clear") {
     if (result.start !== null) out.push("a Clear with a start topic");
-    const top = result.topicStates.find((s) => s.topicId === topicId(TOP - 1));
+    const top = result.topicStates.find((s) => s.topicId === setup.sim.topicId(setup.sim.top - 1));
     if (top?.answers.slice(0, setup.rules.confirmStreak).filter(Boolean).length !== setup.rules.confirmStreak) out.push("a Clear without the top topic right 5 of 5");
   }
   return out;
@@ -131,7 +136,7 @@ export function fuzzFailures(setup: Setup, runs: number, seed: number): string[]
   for (let run = 0; run < runs; run++) {
     const random = Random.stream(seed, `fuzz/${run}`);
     const grade = random.int(0, 14);
-    const chance = Array.from({ length: TOP }, () => Math.min(1, random.next() * 1.3));
+    const chance = Array.from({ length: setup.sim.top }, () => Math.min(1, random.next() * 1.3));
     let taken: Taken;
     try {
       taken = takeTest(setup, grade, random.int(0, 0x7fffffff), (t) => random.next() < chance[t]);

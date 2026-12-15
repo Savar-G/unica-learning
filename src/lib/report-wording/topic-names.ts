@@ -1,7 +1,5 @@
-// Topic names for the report (UNI-365). There is one list of topic names: the workbook generator's own, the `title` of
-// each topic in the level's bank snapshot. The report never keeps a second list. This seam reads those titles through
-// an injected reader (the v2 report's `V2TopicTitleReader`, which reads the attempt's pinned snapshots) and hands out
-// `TopicName` values, the only values a [topic] slot takes.
+// Topic names for the report (UNI-365). The v2 report reader resolves the topic codes from pinned snapshots to
+// approved parent-facing titles. This seam hands out `TopicName` values, the only values a [topic] slot takes.
 //
 // A topic with no title gets no name: the sentence that needs it is hidden and `report_text_missing` is logged. Only on
 // test data, and never on the production deployment, does it get a clearly marked placeholder instead

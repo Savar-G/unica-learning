@@ -41,6 +41,13 @@ describe("monitored", () => {
     expect(captureCheckIn).not.toHaveBeenCalled();
   });
 
+  it("still runs the job if check-in reporting throws", async () => {
+    captureCheckIn.mockImplementationOnce(() => { throw Error("monitor unavailable"); });
+    const handler = monitored("next-book-prepare", async () => Response.json({ ok: true }));
+    expect(await (await handler(call("Bearer s3cret"))).json()).toEqual({ ok: true });
+    expect(captureCheckIn).toHaveBeenCalledOnce();
+  });
+
   it("names a schedule for every monitor", () => {
     for (const m of Object.values(CRON_MONITORS)) expect(m.schedule.split(" ")).toHaveLength(5);
   });

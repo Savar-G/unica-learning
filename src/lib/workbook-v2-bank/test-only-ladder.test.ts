@@ -6,6 +6,7 @@ import { answer, DEFAULT_PLACEMENT_RULES, next, result, start, type PlacementRes
 import { reportCardView } from "@/lib/assessment-v2-report/card-view";
 import { buildReportPlanning, type ReportPlanningStore } from "@/lib/assessment-v2-report/planning";
 import { renderResultsEmail } from "@/lib/assessment-v2-report/results-email";
+import { reportTopicLabel } from "@/lib/assessment-v2-report/topic-labels";
 import { v2ReportView } from "@/lib/assessment-v2-report/view";
 import { freezeTestLevel } from "./freeze-level";
 import { testOnlyDraft, withOwnPrompts } from "./freeze.fixtures";
@@ -79,7 +80,8 @@ describe("a placement test on levels frozen for the test only", () => {
     const levels = ladder.versions.map(({ levelId, levelName }) => ({ levelId, levelName }));
     const topicTitles = Object.fromEntries(ladder.ladder.flatMap((level) => level.groups.flatMap((group) => group.topics))
       .map((topic) => [topic.id, `Invented topic ${topic.id.split("-")[1]}`]));
-    const startTitle = placed.start ? topicTitles[placed.start.topicId] : undefined;
+    if (!placed.start) throw new Error("Expected a starting topic");
+    const startTitle = topicTitles[placed.start.topicId];
     expect(startTitle).toBeTruthy();
 
     const missing = vi.fn();
@@ -112,7 +114,9 @@ describe("a placement test on levels frozen for the test only", () => {
     expect(savedPlan).toHaveBeenCalledOnce();
     expect(report).not.toHaveBeenCalled();
     expect(planning).toMatchObject({ enrolment: "none", plan: null, liveSnapshotMatches: false });
-    expect(planning.workbook1).toMatchObject({ code: placed.start?.topicId, title: startTitle, levelId: placed.start?.levelId });
+    expect(planning.workbook1).toMatchObject({
+      code: placed.start.topicId, title: reportTopicLabel(placed.start.topicId, startTitle), levelId: placed.start.levelId,
+    });
 
     const card = reportCardView({
       attempt: { grade: GRADE, levels, topicTitles, result: placed }, planning,
@@ -123,11 +127,10 @@ describe("a placement test on levels frozen for the test only", () => {
     expect(card.placement.level).toBe(`Level ${placed.start?.topicId.split("-")[0]}`);
 
     const email = renderResultsEmail({
-      childName: "Sam", parentName: null, state: card.state, card, facts: { retakeAvailable: true, v2Book: false }, strength: null, links,
+      childName: "Sam", parentName: null, reportUrl: links.report,
     });
-    if (!email) throw new Error("Missing results email.");
     expect(email.subject).toBe("Sam's math results are ready");
-    expect(email.text).toContain(`${card.placement.level} is the right place for Sam to start.`);
+    expect(email.text).toContain("Sam's math placement report is ready.");
     expect(email.text).toContain(links.report);
     expect(email.text).not.toMatch(/undefined|null/);
   });
