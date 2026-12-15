@@ -1,28 +1,34 @@
 // Reviews and snapshots in Supabase (migrations 20261127205833_bank_freeze_snapshots, 20261127231335_bank_freeze_integrity;
 // page decisions with their inputs hash: 20261205230126_bank_sheet_review; the scope of a snapshot:
-// 20261207200000_bank_test_only_freeze).
-// The tables are insert only and service-only; the service role only reads snapshots, and bank_freeze_level writes one in
-// one transaction. Item reads page past PostgREST's 1,000-row cap, and a caller's signal stops them.
+// 20261207200000_bank_test_only_freeze; the freeze of the word problems in use: 20261213193612_bank_freeze_story_dependencies).
+// The tables are insert only and service-only; the service role only reads snapshots, and bank_freeze_level_v2 writes one
+// in one transaction. bank_freeze_level stays for the code deployed before UNI-404, which writes every live item; this
+// code never calls it, so a database without bank_freeze_level_v2 refuses the freeze instead of applying the old rules. Item reads page past PostgREST's 1,000-row cap, and a caller's signal stops them.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
 import { isSameDecision, REQUEST_USED } from "./reviews";
 import type { BankStore, JsonObject, ReviewDecision, ReviewKind, ReviewResult, ReviewRow, SnapshotItemKind, SnapshotItemRow, SnapshotManifestEntry, SnapshotMeta, SnapshotScope, SnapshotWriteResult } from "./types";
 import { REVIEW_DECISIONS, REVIEW_KINDS, SNAPSHOT_ITEM_KINDS, SNAPSHOT_SCOPES } from "./types";
 
-type SnapshotMethods = Pick<BankStore, "readReviews" | "addReview" | "readSnapshots" | "readSnapshotMeta" | "readSnapshotItems" | "readSnapshotManifest" | "writeSnapshot">;
+type SnapshotMethods = Pick<BankStore, "readReviews" | "addReview" | "readSnapshots" | "readSnapshotsForLevels" | "readSnapshotBatch" | "readSnapshotMeta" | "readSnapshotItems" | "readSnapshotManifest" | "writeSnapshot">;
 type Page<T> = (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
 type AllPages = <T>(what: string, page: Page<T>, signal?: AbortSignal) => Promise<T[]>;
 
+const SNAPSHOT_BATCH_SIZE = 16;
 const SNAPSHOT_COLUMNS = "id, level_id, version, name, content_hash, manifest_hash, min_engine_version, item_count, frozen_by, frozen_at, scope";
 const ITEM_COLUMNS = "kind, key, position, content, hash";
 const MANIFEST_COLUMNS = "kind, key, position, hash";
 const NON_SHEET_KINDS = SNAPSHOT_ITEM_KINDS.filter((kind) => kind !== "sheet");
 
 /**
- * A refusal of bank_freeze_level (a stale read, a taken version, an item not approved, or items that are not the working
+ * A refusal of bank_freeze_level_v2 (a stale read, a taken version, an item not approved, or items that are not the working
  * copy) or of a review insert (an item that is not live at that revision).
  */
 const REFUSED = "PT409";
+/** PostgREST's answer for a function that the database does not have. */
+const NO_FUNCTION = "PGRST202";
+/** The freeze function of UNI-404 (20261213193612_bank_freeze_story_dependencies). */
+export const FREEZE_FUNCTION = "bank_freeze_level_v2";
 
 function oneOf<T extends string>(list: readonly T[], value: string, what: string): T {
   if ((list as readonly string[]).includes(value)) return value as T;
@@ -122,6 +128,33 @@ export function supabaseSnapshotStore(db: SupabaseClient<Database>, allPages: Al
     readSnapshots: async (levelId) => (await allPages("snapshots", (from, to) => db.from("bank_snapshots")
       .select(SNAPSHOT_COLUMNS).eq("level_id", levelId).order("version").range(from, to))).map(metaOf),
 
+    async readSnapshotsForLevels(levelIds) {
+      const rows: SnapshotMeta[] = [];
+      for (let i = 0; i < levelIds.length; i += SNAPSHOT_BATCH_SIZE) {
+        const page = await allPages("snapshots", (from, to) => db.from("bank_snapshots").select(SNAPSHOT_COLUMNS)
+          .in("level_id", levelIds.slice(i, i + SNAPSHOT_BATCH_SIZE)).order("id").range(from, to));
+        rows.push(...page.map(metaOf));
+      }
+      return rows;
+    },
+
+    async readSnapshotBatch(ids) {
+      const snapshots = new Map<string, { meta: SnapshotMeta; items: SnapshotItemRow[] }>();
+      // Bound the size of each IN filter and keep the order stable across PostgREST pages.
+      for (let i = 0; i < ids.length; i += SNAPSHOT_BATCH_SIZE) {
+        const batch = ids.slice(i, i + SNAPSHOT_BATCH_SIZE);
+        const [metadata, items] = await Promise.all([
+          allPages("snapshots", (from, to) => db.from("bank_snapshots").select(SNAPSHOT_COLUMNS)
+            .in("id", batch).order("id").range(from, to)),
+          allPages("snapshot items", (from, to) => db.from("bank_snapshot_items").select(`snapshot_id, ${ITEM_COLUMNS}`)
+            .in("snapshot_id", batch).order("snapshot_id").order("kind").order("key").range(from, to)),
+        ]);
+        for (const row of metadata) snapshots.set(row.id, { meta: metaOf(row), items: [] });
+        for (const row of items) snapshots.get(row.snapshot_id)?.items.push(itemOf(row));
+      }
+      return snapshots;
+    },
+
     readSnapshotMeta: async (snapshotId, signal) => {
       const { data, error } = await stoppable(db.from("bank_snapshots").select(SNAPSHOT_COLUMNS).eq("id", snapshotId), signal).maybeSingle();
       if (error) throw new Error(`bank read snapshot: ${error.message}`);
@@ -144,9 +177,12 @@ export function supabaseSnapshotStore(db: SupabaseClient<Database>, allPages: Al
     writeSnapshot: async (write): Promise<SnapshotWriteResult> => {
       // The items are plain JSON already; the round trip drops nothing.
       const payload: Json = JSON.parse(JSON.stringify(write));
-      const { data, error } = await db.rpc("bank_freeze_level", { p_freeze: payload });
+      const { data, error } = await db.rpc("bank_freeze_level_v2", { p_freeze: payload });
       if (error) {
         if (error.code === REFUSED) return { ok: false, problem: error.message };
+        // No fallback to bank_freeze_level: it asks for other approvals and other items, so it would refuse this snapshot
+        // or freeze under rules this code does not check.
+        if (error.code === NO_FUNCTION) throw new Error(`bank freeze: the database has no ${FREEZE_FUNCTION}; apply migration 20261213193612_bank_freeze_story_dependencies before this code freezes a level (${error.message})`);
         throw new Error(`bank freeze: ${error.message}`);
       }
       const answer = isObject(data) ? data : {};

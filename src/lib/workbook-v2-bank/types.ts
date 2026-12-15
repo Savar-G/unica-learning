@@ -257,6 +257,11 @@ export interface BankStore {
    * have, that is retired, or that is at another revision. Reviews are never changed or deleted.
    */
   addReview(review: NewReview): Promise<ReviewResult>;
+  /** Only stores with immutable snapshots may share verified ladders across requests on this client. */
+  readonly snapshotCacheScope?: object;
+  /** Bulk reads keep the entire manifest and page through the row limit. */
+  readSnapshotsForLevels?(levelIds: readonly string[]): Promise<SnapshotMeta[]>;
+  readSnapshotBatch?(ids: readonly string[]): Promise<Map<string, { meta: SnapshotMeta; items: SnapshotItemRow[] }>>;
   /** The snapshots of the level, the oldest version first. */
   readSnapshots(levelId: string): Promise<SnapshotMeta[]>;
   /** `signal` stops the reads of a caller that no longer waits (the snapshot read check passes its deadline). */

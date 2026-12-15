@@ -14,6 +14,7 @@ export type RegionCountry = (typeof REGION_COUNTRIES)[number];
 
 export const V2_MIN_GRADE = 3;
 export const V2_MAX_GRADE = 12;
+export const isV2Grade = (grade: unknown): grade is number => typeof grade === "number" && Number.isInteger(grade) && grade >= V2_MIN_GRADE && grade <= V2_MAX_GRADE;
 /** An unfinished attempt can be resumed this long after it started or after its last answer. */
 export const V2_RESUME_HOURS = 24;
 /** An attempt no parent claimed is deleted this long after it started (D-348; the deletion job is A13). */
@@ -169,6 +170,7 @@ export interface PublicQuestionV2 {
   topicId: string;
   question: TestQuestion;
   form: QuestionAnswer["form"];
+  presentation?: QuestionAnswer["presentation"];
   boxesCount: number;
   lowestTerms: boolean;
 }
@@ -181,6 +183,7 @@ export type AttemptV2View =
 
 export type AttemptV2ErrorCode =
   | "bad_request"
+  | "grade_not_open"
   | "not_found"
   | "forbidden"
   | "expired"

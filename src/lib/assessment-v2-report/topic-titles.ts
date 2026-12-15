@@ -4,6 +4,7 @@ import type { Database } from "@/lib/database";
 import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
+import { reportTopicLabel } from "./topic-labels";
 
 export type V2TopicTitleReader = (snapshotIds: readonly string[]) => Promise<Record<string, string>>;
 const isRec = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -18,7 +19,7 @@ export function titledSnapshotIds(result: PlacementResult, pins: readonly Pinned
 
 const addTitle = (titles: Record<string, string>, topic: unknown) => {
   const [code, title] = isRec(topic) ? [textOf(topic.code), textOf(topic.title)] : [null, null];
-  if (code && title) titles[code] = title;
+  if (code && title) titles[code] = reportTopicLabel(code, title);
 };
 
 /**
