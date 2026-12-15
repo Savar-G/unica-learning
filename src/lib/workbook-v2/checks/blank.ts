@@ -1,6 +1,8 @@
 // Layers 2 and 3 of the fit checks: a page image has ink only where the model prints it, and only in the greys of the model.
 // It knows no face, part or template: the model says where ink may be, and the paper and the print rules say where not.
 import { IMAGE_PIXELS_PER_INCH, PRINT_RULES, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { roleOverhang } from "../layout/text-width";
+import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import type { PageImage } from "./page-image";
 import { regionName } from "./page-rules";
 import { outlineLines } from "./rects";
@@ -10,7 +12,7 @@ const SCALE = IMAGE_PIXELS_PER_INCH / 72;
 const INK = 245;
 const WHITE = 255;
 /** The middle of a letter can come out this much lighter than its colour. */
-const GREY_ROOM = 2;
+export const GREY_ROOM = 2;
 /** An edge in whole pixels is a sum of decimals, so it can differ in the last digits. */
 const ROUNDING = 1e-6;
 
@@ -33,9 +35,41 @@ export interface Stray { place: string; slot: string; x: number; y: number }
 /** The last part of the id of a rectangle: its name on its page, such as "answer-3". */
 export const tailOf = (id: string): string => id.slice(id.lastIndexOf("/") + 1);
 
-const inkRects = (ink: Ink): Rect[] => (ink.kind === "outline" ? outlineLines(ink.rect, ink.width) : [ink.rect]);
+/** The rectangles that an ink covers. A round corner of an outline curves inside the lines of its sides: a square of the radius at each corner holds it. */
+export const inkRects = (ink: Ink): Rect[] => {
+  if (ink.kind === "flow" && ink.role === PRINTED_ROLES.story) {
+    // Geist Regular has a negative left side bearing of up to 10 font units in printable ASCII.
+    const overhang = TYPE_ROLES[ink.role].size * 0.015;
+    const { x, w } = ink.rect;
+    return [{ ...ink.rect, x: x - overhang, w: w + overhang }];
+  }
+  if (ink.kind !== "outline") return [ink.rect];
+  const lines = outlineLines(ink.rect, ink.width);
+  const r = ink.radius ?? 0;
+  if (r <= 0) return lines;
+  const { x, y, w, h } = ink.rect;
+  const side = r + ink.width;
+  const corners = [[x, y], [x + w - r, y], [x, y + h - r], [x + w - r, y + h - r]].map(([cx, cy]) => ({ x: cx - ink.width / 2, y: cy - ink.width / 2, w: side, h: side }));
+  return [...lines, ...corners];
+};
 
-interface Zone { name: string; slot: string; rect: Rect; region: Region | null }
+/**
+ * The strips beside a text or a flow where its letters may print outside its rectangle. A letter of Geist may print a
+ * little outside its advance box, as the "j" that starts a line does, so a text or a flow may print as far left and right
+ * of its rectangle as a letter of its roles can reach (layout/text-width.ts, GLYPH_OVERHANGS). Notation is drawn in the
+ * math font, which that table does not measure.
+ */
+const overhangRects = (ink: Ink): Rect[] => {
+  if (ink.kind !== "text" && ink.kind !== "flow") return [];
+  const roles = ink.kind === "flow" ? [ink.role, ...ink.tokens.flatMap((t) => t.role ?? [])] : [ink.role];
+  const reach = Math.max(...roles.map(roleOverhang));
+  if (!(reach > 0)) return [];
+  const { x, y, w, h } = ink.rect;
+  return [{ x: x - reach, y, w: reach, h }, { x: x + w, y, w: reach, h }];
+};
+
+/** `written` is a zone that a child writes in: an answer area, a work area, the reach of one, a field of the time field. */
+interface Zone { name: string; slot: string; rect: Rect; region: Region | null; written?: boolean }
 
 const ZONE_ROLES: readonly Region["role"][] = ["answer", "reach", "work", "qr"];
 
@@ -46,13 +80,14 @@ function zonesOf(page: PageModel): Zone[] {
   const front = page.side === "front";
   const edge = (name: string, slot: string, rect: Rect): Zone => ({ name, slot, rect, region: null });
   const own = ZONE_ROLES.flatMap((role) => page.regions.filter((r) => r.role === role));
-  // A child writes a time in each box of a capture: the box and its reach are blank but for the border of the box.
+  const written = (region: Region) => region.role === "answer" || region.role === "work" || region.role === "reach";
+  // A child writes a time in each field of a capture: the field and its reach are blank but for the colon it stands round.
   const captured = page.captures.flatMap((capture) => capture.fields.flatMap(({ name, rect, reach }): Zone[] => [
-    { name: `the box "${name}" of the ${capture.kind}`, slot: `${tailOf(capture.id)}-${name}`, rect, region: null },
-    { name: `the reach of the box "${name}" of the ${capture.kind}`, slot: `${tailOf(capture.id)}-${name}`, rect: reach, region: null },
+    { name: `the box "${name}" of the ${capture.kind}`, slot: `${tailOf(capture.id)}-${name}`, rect, region: null, written: true },
+    { name: `the reach of the box "${name}" of the ${capture.kind}`, slot: `${tailOf(capture.id)}-${name}`, rect: reach, region: null, written: true },
   ]));
   return [
-    ...own.map((region) => ({ name: regionName(region), slot: tailOf(region.id), rect: region.rect, region })),
+    ...own.map((region) => ({ name: regionName(region), slot: tailOf(region.id), rect: region.rect, region, written: written(region) })),
     ...captured,
     edge("the spine zone", "spine-zone", { x: front ? 0 : w - spine, y: 0, w: spine, h }),
     edge("the margin", "margin", { x: front ? w - margin : 0, y: 0, w: margin, h }),
@@ -85,6 +120,22 @@ class Remains {
   clear(box: Box): void {
     const { left, top, right, bottom } = inImage(box, this.image);
     for (let y = top; y < bottom && left < right; y++) this.low.fill(WHITE, y * this.image.width + left, y * this.image.width + right);
+  }
+
+  /** Clears the pixels of a part of the image that are in none of the boxes of `kept`. */
+  clearBesides(box: Box, kept: readonly Box[]): void {
+    const { left, top, right, bottom } = inImage(box, this.image);
+    const near = kept.filter((k) => k.left < right && k.right > left && k.top < bottom && k.bottom > top);
+    for (let y = top; y < bottom && left < right; y++) {
+      const spans = near.filter((k) => k.top <= y && y < k.bottom).sort((a, b) => a.left - b.left);
+      let x = left;
+      for (const span of spans) {
+        if (span.left > x) this.low.fill(WHITE, y * this.image.width + x, y * this.image.width + Math.min(span.left, right));
+        x = Math.max(x, span.right);
+        if (x >= right) break;
+      }
+      if (x < right) this.low.fill(WHITE, y * this.image.width + x, y * this.image.width + right);
+    }
   }
 
   restore(box: Box): void {
@@ -125,12 +176,19 @@ class Remains {
 export function strayInk(page: PageModel, image: PageImage): Stray[] {
   const left = new Remains(image);
   const clearInk = (inks: readonly Ink[]) => inks.flatMap(inkRects).forEach((rect) => left.clear(outer(rect)));
-  clearInk(page.regions.flatMap((r) => r.ink));
+  const inks = page.regions.flatMap((r) => r.ink);
+  clearInk(inks);
   const zones = zonesOf(page);
   for (const { rect } of zones) left.restore(inner(rect));
-  // A zone holds only its own print: the border of an answer area or of the box of a capture, and the squares of a QR code.
+  // The letters of a text may print a little beside its rectangle. Those strips are cleared too, but for each pixel whose
+  // middle is in a zone that a child writes in (it is checked as if the text had no letter that reaches out) and each pixel
+  // that is all in a zone.
+  const kept = [...zones.filter((z) => z.written).map((z) => middles(z.rect)), ...zones.map((z) => inner(z.rect))];
+  for (const rect of inks.flatMap(overhangRects)) left.clearBesides(outer(rect), kept);
+  // A zone holds only its own print: the border of an answer area, the squares of a QR code, and the colon that a field of
+  // the time field stands round.
   for (const region of page.regions) if (region.role === "answer" || region.role === "qr") clearInk(region.role === "qr" ? region.ink : region.ink.filter((i) => i.kind === "outline"));
-  clearInk(page.captures.flatMap((capture) => capture.fields.map(({ rect }): Ink => ({ kind: "outline", rect, color: "black", width: PRINT_RULES.timeLog.box.outline }))));
+  clearInk(page.regions.filter((r) => r.role === "capture").flatMap((r) => r.ink));
 
   const places: Zone[] = [
     ...zones,
@@ -161,9 +219,10 @@ export function inkOutside(image: PageImage, rect: Rect): { x: number; y: number
 
 /**
  * The first area of a grey that is not near one in the list: three by three pixels of one value. The soft edge of black ink is never
- * that large, because an edge that is three pixels deep has black or white in its middle.
+ * that large, because an edge that is three pixels deep has black or white in its middle. `inText` says, for a grey that a
+ * text may print in and a pixel, whether a text of that grey holds the pixel, so that it may print there.
  */
-export function flatGrey({ width, height, low: given }: PageImage, greys: readonly number[]): { x: number; y: number; grey: number } | null {
+export function flatGrey({ width, height, low: given }: PageImage, greys: readonly number[], inText: (grey: number, at: number) => boolean = () => false): { x: number; y: number; grey: number } | null {
   const isGood = new Uint8Array(256);
   for (const grey of greys) isGood.fill(1, Math.max(0, grey - GREY_ROOM), grey + GREY_ROOM + 1);
   const low = given.byteOffset === 0 ? given : given.slice();
@@ -171,9 +230,9 @@ export function flatGrey({ width, height, low: given }: PageImage, greys: readon
   for (let at = nextOff(low, 0); at >= 0 && at < last; at = low[at + 1] === WHITE ? nextOff(low, at + 2) : at + 1) {
     const grey = low[at];
     if (isGood[grey] || low[at + 1] !== grey || low[at + 2] !== grey || at % width > width - 3) continue;
-    let flat = true;
-    for (const row of [at + width, at + 2 * width]) flat &&= low[row] === grey && low[row + 1] === grey && low[row + 2] === grey;
-    if (flat) return { x: (at % width) / SCALE, y: Math.floor(at / width) / SCALE, grey };
+    const [one, two] = [at + width, at + 2 * width];
+    const flat = low[one] === grey && low[one + 1] === grey && low[one + 2] === grey && low[two] === grey && low[two + 1] === grey && low[two + 2] === grey;
+    if (flat && !inText(grey, at)) return { x: (at % width) / SCALE, y: Math.floor(at / width) / SCALE, grey };
   }
   return null;
 }

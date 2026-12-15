@@ -4,13 +4,14 @@ import { validateSnapshot } from "../bank/snapshot";
 import { readBookRequest } from "../build/book-input";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BuiltBook } from "../build/build-book";
 import rawFacts from "../fixtures/snapshot-facts.json";
+import rawCarry from "../fixtures/snapshot.json";
 import rawStories from "../fixtures/snapshot-invented-topic.json";
 import storyBook from "../fixtures/book-invented-topic.json";
 import { canonicalJson } from "../hash";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { formatFinding } from "../checks/findings";
 import { lateStartQueue, lateStartSnapshot } from "../testing/late-start";
-import { dayLengths, endsSnapshot, historyFromBooks, isWholeDay, MAX_SHEETS, nextBookSheets, planNextBook, type BookRequestJson, type NextBookInput } from "./plan-book";
+import { dayLengths, endsSnapshot, historyFromBooks, isWholeDay, MAX_SHEETS, nextBookSheets, physicalRequest, planNextBook, type BookRequestJson, type NextBookInput } from "./plan-book";
 import { levelOrder, type ChildPosition, type QueueEntry } from "./position";
 
 const bank = validateSnapshot(structuredClone(rawFacts));
@@ -219,5 +220,31 @@ describe("the history of a child from built books", () => {
     expect(history.seenPhrasings.length).toBeGreaterThan(0);
     expect(new Set(history.seenPhrasings.map((p) => `${p.question}/${p.phrasing}`)).size).toBe(history.seenPhrasings.length);
     expect(JSON.parse(JSON.stringify(history))).toEqual(history);
+  });
+});
+
+// The frame check of a planned book lays out its pages with no items: a note that the whole book prints must not stop it.
+describe("a planned book with a note on a side", () => {
+  const carry = (note: { text: string; afterRow?: number }) => {
+    const raw = structuredClone(rawCarry);
+    // Six stacks in three rows, as on Carry-final, with room for a note after row 2.
+    for (const row of raw.sheets[0].front.rows) row.items = 3;
+    Object.assign(raw.sheets[0].front, { note });
+    const read = validateSnapshot(raw);
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    return Object.assign(read.snapshot, { raw });
+  };
+  const request = (snapshot: ReturnType<typeof carry>, id = levelOrder(snapshot)[0].id) => physicalRequest(
+    input({ snapshot, position: positionOf([{ sheetId: id, attempt: 1, reason: "new" }]), qrTokens: tokens(2) }),
+    [{ sheetId: id, attempt: 1, reason: "new" }], [true],
+  );
+
+  it.each([{ afterRow: 2 }, {}])("accepts a note that the whole book prints (%o)", (where) => {
+    const snapshot = carry({ text: "Think of the times table.", ...where });
+    const outcome = request(snapshot);
+    expect(outcome.ok ? [] : outcome.problems).toEqual([]);
+    if (!outcome.ok) return;
+    const built = planBook({ snapshot: snapshot.raw, book: outcome.request });
+    expect(built.ok ? [] : built.problems).toEqual([]);
   });
 });

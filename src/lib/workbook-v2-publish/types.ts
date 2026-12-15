@@ -1,4 +1,7 @@
-import type { Volume } from "../workbook-v2/assemble/physical-schedule";
+import type { ApprovedQuestion, CompiledComposition } from "./approved-composition";
+import type { EarlierSheetRepeat } from "../workbook-v2/checks/earlier-sheet-repeats";
+import type { Side } from "../workbook-v2/contract";
+import type { DayPlan, Volume } from "../workbook-v2/assemble/physical-schedule";
 // The seams of the v2 book job (UNI-141, docs/workbook-v2-engine.md "Publishing"): the store of allocations and books, and
 // the file store. Each has a memory adapter (memory-store.ts) and a Supabase adapter (supabase-store.ts), and both pass the
 // tests of publish-store.test.ts. The engine (src/lib/workbook-v2) knows none of this.
@@ -21,7 +24,12 @@ export interface PublishRequest {
   snapshot: unknown;
   sheets: PlannedBookSheet[];
   volume?: Volume;
-  /** Requested daily average. Older requests infer it from the first day. */
+  /**
+   * Trusted server input in whole sheets per day, in book order. A caller that exposes this choice must record the
+   * approver and bind approval to the child and request key before submitting the plan.
+   */
+  dayPlan?: DayPlan;
+  /** Required rounded daily average for an explicit plan. Fixed-pace requests may infer it from the first day. */
   pagesPerDay?: number;
   /** The region pack and the interest of the word problems; the snapshot's defaults when absent. */
   region?: string;
@@ -37,7 +45,7 @@ export interface PaceHistory {
 }
 
 /** Server-side plan request. The caller supplies the sample minimum, estimator and child's position. */
-export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pagesPerDay" | "volume"> {
+export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pagesPerDay" | "volume" | "dayPlan"> {
   position: ChildPosition;
   levelConfig: LevelConfig;
   /** The saved parent choice, when the caller has one for this schedule. */
@@ -51,13 +59,41 @@ export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pa
 
 /** The book request of the engine, with the ids and QR texts that the allocation made. Plain JSON. */
 export interface BookInputJson {
+  pageLayout?: import("../workbook-v2/build/book-input").BookPageLayout;
   bookId: string;
   childId: string;
-  sheets: { sheetId: string; attempt: number; startsDay: boolean; qr: { front: string; back: string } }[];
+  sheets: { sheetId: string; attempt: number; startsDay: boolean; qr: { front: string; back: string }; pins?: Record<Side, ApprovedQuestion[]>; practice?: true }[];
+  compositionHash?: string;
+  dayPlan?: DayPlan;
   region?: string;
   scenario?: string;
   history?: BookHistory;
 }
+
+export interface FrozenReleasePin {
+  id: string;
+  name: string;
+  version: number;
+  contentHash: string;
+  manifestHash: string;
+}
+
+/** Authorization of one preplanned request, separate from its engine input hash. */
+export interface ApprovalBinding {
+  id: string;
+  approvedBy: string;
+  release: FrozenReleasePin;
+  digest: string;
+  issue: { id: string; authorizedBy: string };
+  composition?: CompiledComposition;
+  repeatApproval?: { digest: string; occurrences: readonly EarlierSheetRepeat[] };
+}
+
+/** New composed reservations keep only the ordered pairs' hash. The saved input keeps the full binding. */
+export type ReferencedApprovalBinding = Omit<ApprovalBinding, "composition"> & {
+  composition: Omit<CompiledComposition, "pairs"> & { pairsSha256: string };
+};
+export type AllocationApprovalBinding = ApprovalBinding | ReferencedApprovalBinding;
 
 /** What an allocation saves before the build, so that a retry builds the same book. */
 export interface AllocationRecord {
@@ -67,6 +103,7 @@ export interface AllocationRecord {
   /** Absent on the first compact input format. */
   historyFormat?: 2;
   inputDigest?: string;
+  approval?: AllocationApprovalBinding;
   snapshotId: string;
   snapshotHash: string;
   /** The number of a numbered level; empty for Calc 1 and Calc 2, which have no number. */
@@ -112,12 +149,21 @@ export type AllocatePairResult =
   | { status: "existing"; first: Allocation }
   | { status: "refused"; reason: string };
 
-/** A child's family for the job: a test family may get v2 books; any other family gets none. */
+/**
+ * A child's family for the job: "test" is a family in the v2 group (public.is_v2_family: a test family, or one on the v2
+ * list, UNI-408), which may get v2 books; "not-test" is any other family, which gets none. The names predate the list.
+ */
 export type FamilyCheck = { status: "test"; parentId: string; region?: "CA" | "US" } | { status: "not-test" } | { status: "unknown-child" };
 
 export interface PublishedRef { workbookId: string; printedRevision: string | null }
 
 export type PublishResult = ({ status: "published" | "existing" } & PublishedRef) | { status: "refused"; reason: string };
+
+/** Exact reservation and saved bytes for a completed-only publisher RPC call. */
+export interface ApprovedCompletion {
+  workbook: Pick<PublishPayload["workbook"], "id" | "childId" | "number" | "inputHash" | "inputPath" | "bankSnapshotId" | "bankSnapshotHash">;
+  confirmApproved: { parentId: string; requestKey: string; inputDigest: string };
+}
 
 export interface PayloadPage {
   number: number;
@@ -220,6 +266,8 @@ export interface V2PublishStore {
   findByInputHash(inputHash: string): Promise<PublishedRef | null>;
   /** Writes every row of the book, or nothing; the same input hash again writes nothing and gives back the book. */
   publish(payload: PublishPayload): Promise<PublishResult>;
+  /** Rechecks completion and current authority under the publish locks without writing workbook rows. */
+  confirmApproved(payload: ApprovedCompletion): Promise<PublishResult>;
   /** A v2 book's identity and fingerprints, or null. */
   storedBook(workbookId: string): Promise<StoredV2Book | null>;
 }

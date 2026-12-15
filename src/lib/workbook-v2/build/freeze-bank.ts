@@ -13,6 +13,9 @@ import { STORY_SHAPE_ID } from "../shapes/story";
 import { bindSheet } from "../themes/sheets";
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import { TEMPLATES } from "../layout/templates";
+import { dayTitleLines, dayTitleSplits, frame, headingTexts, TITLE_ESTIMATE_BAND } from "../layout/page-frame";
+import { roleAdvanceWidth } from "../layout/text-width";
+import { PRINTED_ROLES } from "../type-roles";
 import { checkBank, type BankOptions, type BankReport } from "./check-bank";
 import { launchPackProblems, packConventionProblems, PACK_CONVENTIONS } from "../themes/pack-conventions";
 
@@ -31,6 +34,7 @@ export interface FreezeOptions extends BankOptions {
 export interface RowCapacity {
   row: string;
   side: Side;
+  faceId?: string;
   /** The places that the row fills on its side. */
   items: number;
   /** The different questions that its limits allow. */
@@ -49,7 +53,7 @@ export interface SheetCapacity {
 }
 
 export type FreezeResult =
-  | { ok: true; snapshot: Record<string, unknown>; hash: string; capacity: SheetCapacity[]; checked: BankReport["checked"] }
+  | { ok: true; snapshot: Record<string, unknown>; hash: string; capacity: SheetCapacity[]; checked: BankReport["checked"]; warnings: string[] }
   | { ok: false; problems: string[] };
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -116,17 +120,61 @@ function levelProblems(content: Record<string, unknown>): string[] {
   return problems;
 }
 
-/** Marking reads only the kinds of answer that it knows: a row of another kind could print a question that nobody can mark. */
-function kindProblems(sheets: ReadonlyMap<string, SnapshotSheet>): string[] {
-  return [...sheets.values()].flatMap((sheet) => SIDES.flatMap((side) => sheet[side].rows.flatMap(({ id, shape }) =>
-    (registeredAnswerKind(shape.answerKind) ? [] : [`Sheet "${sheet.id}", ${side} side, row "${id}": the shape "${shape.id}" has the answer kind "${shape.answerKind}", which marking cannot read.`]))));
+const points = (n: number) => Math.round(n * 100) / 100;
+
+export interface TitleFit { problems: string[]; warnings: string[] }
+
+/**
+ * The title of each topic against its place in the heading on the first page of a day, where it ends before the time
+ * field: the narrowest place that it has. Its width is estimated before the drawings from the advances of its letters
+ * (layout/text-width.ts, `roleAdvanceWidth`). A title clearly over its place may use two lines on a day start if the
+ * ordinary one-line header also fits on the other pages. Within the band the typesetter
+ * measures it on every drawn page (checks/fit.ts), and that check decides.
+ */
+export function titleFit(content: Record<string, unknown>): TitleFit {
+  const fit: TitleFit = { problems: [], warnings: [] };
+  const topics = Array.isArray(content.topics) ? content.topics.filter(isRecord) : [];
+  for (const { code, title } of topics) {
+    if (typeof code !== "string" || typeof title !== "string") continue;
+    const heading = frame("front").heading;
+    const width = roleAdvanceWidth(title, PRINTED_ROLES.heading);
+    const place = headingTexts(heading, code, true).title.w;
+    const ordinary = headingTexts(heading, code, false).title.w;
+    if (width > ordinary * (1 + TITLE_ESTIMATE_BAND)) {
+      fit.problems.push(`Topic "${code}": the title "${title}" needs ${points(width)} points on one line and its place on pages without a Time field is ${points(ordinary)} points.`);
+      continue;
+    }
+    if (dayTitleLines(title, place)) continue;
+    const said = `Topic "${code}": the title "${title}" is ${points(width)} points wide by the advances of its letters and its place on a first page of a day is ${points(place)}`;
+    const band = `${TITLE_ESTIMATE_BAND * 100}%`;
+    if (width > place * (1 + TITLE_ESTIMATE_BAND)) {
+      // A break that looks too wide by advances alone can still fit when drawn.
+      if (!dayTitleSplits(title).length) fit.problems.push(`${said}. It does not fit in two lines beside the Time field.`);
+    } else if (width >= place * (1 - TITLE_ESTIMATE_BAND)) fit.warnings.push(`${said}, within ${band}: the drawn check of the freeze decides whether it fits.`);
+  }
+  return fit;
 }
 
-function rowCapacity(sheet: SnapshotSheet, side: Side, { id, shape, limits, items }: SnapshotRow): RowCapacity {
+function capacitySides(sheet: SnapshotSheet): { side: Side; rows: SnapshotRow[]; faceId?: string }[] {
+  return [
+    ...SIDES.map((side) => ({ side, rows: sheet[side].rows })),
+    ...(sheet.supplementalFaces ?? []).map((face) => ({ side: "front" as const, rows: face.side.rows, faceId: face.id })),
+  ];
+}
+
+const printsOn = (side: Side, faceId?: string) => faceId ? `supplemental face "${faceId}"` : `${side} side`;
+
+/** Marking reads only the kinds of answer that it knows: a row of another kind could print a question that nobody can mark. */
+function kindProblems(sheets: ReadonlyMap<string, SnapshotSheet>): string[] {
+  return [...sheets.values()].flatMap((sheet) => capacitySides(sheet).flatMap(({ side, rows, faceId }) => rows.flatMap(({ id, shape }) =>
+    registeredAnswerKind(shape.answerKind) ? [] : [`Sheet "${sheet.id}", ${printsOn(side, faceId)}, row "${id}": the shape "${shape.id}" has the answer kind "${shape.answerKind}", which marking cannot read.`])));
+}
+
+function rowCapacity(sheet: SnapshotSheet, side: Side, { id, shape, limits, items }: SnapshotRow, faceId?: string): RowCapacity {
   const possible = shape.count(limits);
   const attempts = Math.floor(possible / items);
-  const warnings = attempts < UNSEEN_ATTEMPTS ? [`Sheet "${sheet.id}", ${side} side, row "${id}": its limits allow ${possible} ${possible === 1 ? "question" : "questions"} for ${items} ${items === 1 ? "place" : "places"}, so the next attempt of the sheet repeats ${attempts === 0 ? "a question" : "questions"} of this row.`] : [];
-  return { row: id, side, items, possible, attemptsWithoutRepeat: attempts, warnings };
+  const warnings = attempts < UNSEEN_ATTEMPTS ? [`Sheet "${sheet.id}", ${printsOn(side, faceId)}, row "${id}": its limits allow ${possible} ${possible === 1 ? "question" : "questions"} for ${items} ${items === 1 ? "place" : "places"}, so the next attempt of the sheet repeats ${attempts === 0 ? "a question" : "questions"} of this row.`] : [];
+  return { row: id, side, ...(faceId && { faceId }), items, possible, attemptsWithoutRepeat: attempts, warnings };
 }
 
 /** Largest pool of a shape with no list that we draw in full to check overlap across different limits (covers all of figure.bar, max 490). */
@@ -317,8 +365,8 @@ function shapeSharedCapacity(sheet: SnapshotSheet, entries: readonly RowEntry[])
 }
 
 function sheetCapacity(sheet: SnapshotSheet): SheetCapacity {
-  const entries: RowEntry[] = SIDES.flatMap((side) =>
-    sheet[side].rows.map((row) => ({ side, row, capacity: rowCapacity(sheet, side, row), limitKey: canonicalJson(row.limits) })),
+  const entries: RowEntry[] = capacitySides(sheet).flatMap(({ side, rows, faceId }) =>
+    rows.map((row) => ({ side, row, capacity: rowCapacity(sheet, side, row, faceId), limitKey: canonicalJson(row.limits) })),
   );
   const byShape = new Map<string, RowEntry[]>();
   for (const entry of entries) {
@@ -361,6 +409,7 @@ function mergeRegionCapacities(perRegion: readonly [string, SheetCapacity][]): S
   const rows: RowCapacity[] = first.rows.map((row, i) => ({
     row: row.row,
     side: row.side,
+    ...(row.faceId && { faceId: row.faceId }),
     items: row.items,
     possible: Math.min(...perRegion.map(([, c]) => c.rows[i].possible)),
     attemptsWithoutRepeat: Math.min(...perRegion.map(([, c]) => c.rows[i].attemptsWithoutRepeat)),
@@ -388,33 +437,35 @@ export function capacityOf(sheets: ReadonlyMap<string, SnapshotSheet>, stories: 
  * What the freeze finds before the drawings, in plain words. `bank` is the checked snapshot once its content is valid, so
  * a caller can still read the capacity of its sheets when a later rule (a full level, say) refuses it.
  */
-export interface ContentCheck { problems: string[]; content: Record<string, unknown> | null; bank: { snapshot: Snapshot; hash: string } | null }
+export interface ContentCheck { problems: string[]; content: Record<string, unknown> | null; bank: { snapshot: Snapshot; hash: string } | null; warnings: string[] }
 
 /** Every check of `freezeBank` that draws nothing. It changes nothing, and the same draft gives the same result. */
 export function freezeContent(draft: unknown, options: FreezeOptions = {}): ContentCheck {
   const { requireFullLevel = false, shapes = SHAPES, templates = TEMPLATES } = options;
-  if (!isRecord(draft)) return { problems: ["The draft must be an object."], content: null, bank: null };
+  const refused = (problems: string[], content: Record<string, unknown> | null = null): ContentCheck => ({ problems, content, bank: null, warnings: [] });
+  if (!isRecord(draft)) return refused(["The draft must be an object."]);
   const plain = plainCopy("The draft", draft);
-  if (!plain.ok) return { problems: plain.problems, content: null, bank: null };
+  if (!plain.ok) return refused(plain.problems);
   const copied = plain.value as Record<string, unknown>;
   const content = contentOf(copied);
   const left = [...packConventionProblems(copied.regionPacks), ...misplacedNotes(content)];
-  if (left.length > 0) return { problems: left, content: null, bank: null };
+  if (left.length > 0) return refused(left);
   const valid = validateSnapshot(content, shapes, templates);
-  if (!valid.ok) return { problems: valid.problems, content, bank: null };
+  if (!valid.ok) return refused(valid.problems, content);
   const bank = { snapshot: valid.snapshot, hash: valid.hash };
   const { sheets, stories } = bank.snapshot;
-  const problems = [...kindProblems(sheets), ...pageProblems(content, sheets), ...(requireFullLevel ? levelProblems(content) : [])];
-  if (problems.length > 0) return { problems, content, bank };
-  return { problems: requireFullLevel ? launchPackProblems(stories, copied.regionPacks) : [], content, bank };
+  const titles = titleFit(content);
+  const problems = [...titles.problems, ...kindProblems(sheets), ...pageProblems(content, sheets), ...(requireFullLevel ? levelProblems(content) : [])];
+  if (problems.length > 0) return { problems, content, bank, warnings: titles.warnings };
+  return { problems: requireFullLevel ? launchPackProblems(stories, copied.regionPacks) : [], content, bank, warnings: titles.warnings };
 }
 
 /** The frozen snapshot of a draft, or every problem of it. It changes nothing, and the same draft gives the same result. */
 export async function freezeBank(draft: unknown, renderer: Renderer, options: FreezeOptions = {}): Promise<FreezeResult> {
   // The drawings take most of the time of a freeze, so they wait until the content is whole.
-  const { problems, content, bank } = freezeContent(draft, options);
+  const { problems, content, bank, warnings } = freezeContent(draft, options);
   if (problems.length > 0 || !content || !bank) return { ok: false, problems };
   const report = await checkBank(content, renderer, options);
   if (report.problems.length > 0) return { ok: false, problems: report.problems };
-  return { ok: true, snapshot: content, hash: bank.hash, capacity: capacityOf(bank.snapshot.sheets, bank.snapshot.stories), checked: report.checked };
+  return { ok: true, snapshot: content, hash: bank.hash, capacity: capacityOf(bank.snapshot.sheets, bank.snapshot.stories), checked: report.checked, warnings };
 }

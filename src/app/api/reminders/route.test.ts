@@ -4,7 +4,7 @@ import type { Database } from "@/lib/database";
 import { memoryTransport } from "@/lib/email-delivery-memory";
 import { memoryMonthlyStore } from "@/lib/monthly-summary-email-memory";
 import type { MonthlyStore } from "@/lib/monthly-summary-email";
-import { recoverV2ResultsEmails } from "@/lib/assessment-v2-report/results-email-server";
+import { recoverV2ResultsEmails } from "@/lib/assessment-v2-report/results-email-recovery";
 import { reverifyParentExplanationPrice } from "@/lib/parent-explanation-price-server";
 
 vi.mock("server-only", () => ({}));
@@ -107,7 +107,7 @@ vi.mock("@/lib/maya-call-sweep-server", () => ({
     return { due: 0 };
   },
 }));
-vi.mock("@/lib/assessment-v2-report/results-email-server", () => ({
+vi.mock("@/lib/assessment-v2-report/results-email-recovery", () => ({
   recoverV2ResultsEmails: vi.fn(async (_db: unknown, { transport }: { transport: unknown }) => {
     h.transports.add(transport);
     return { due: 1 };

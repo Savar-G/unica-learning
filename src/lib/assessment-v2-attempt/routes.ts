@@ -1,23 +1,42 @@
 // The handlers behind /api/assessment-v2/attempts/*, with the gate and the deps passed in so they are tested without
 // Next. The route files only wire the server gate and deps. No response holds an expected answer or the flags.
+import { monitorProduct } from "@/lib/product-monitoring";
+import { assessmentStartsPaused } from "@/lib/signup-pause-server";
 import { attemptTokenOf, isAttemptId, parseStartBody, readJsonBody, v2Closed, v2Error, v2Json } from "./http";
 import type { AssessmentV2Access } from "./access-server";
+import { gradeIsLive, placementLiveLevels } from "./live-levels";
 import { readResumeAddress } from "./resume-client";
-import { readAttempt, startAnonymousAttempt, submitAttemptAnswer, type StartDeps } from "./service";
-import type { ResumeOpening } from "./test-client";
+import { isV2Grade, readAttempt, startAnonymousAttempt, submitAttemptAnswer, type StartDeps } from "./service";
+import { InvalidAttemptData } from "./stored-placement";
+import type { AttemptV2Outcome, AttemptV2View } from "./types";
+import { finishedTestOf, type ResumeOpening } from "./test-client";
 
 export type V2Gate = () => Promise<AssessmentV2Access>;
 export type V2Deps = () => StartDeps | null;
 
 const unavailable = () => v2Json({ error: "store_failed", message: "The test cannot be saved right now." }, 503);
+async function attemptReply(pending: Promise<AttemptV2Outcome<{ view: AttemptV2View }>>) {
+  try {
+    const result = await pending;
+    return result.ok ? v2Json(result.view) : v2Error(result);
+  } catch (error) {
+    if (!(error instanceof InvalidAttemptData)) throw error;
+    monitorProduct("assessment.invalid_attempt");
+    return unavailable();
+  }
+}
+
 const notFound = () => v2Json({ error: "not_found", message: "No test was found." }, 404);
 
 export async function startAttemptRoute(request: Request, gate: V2Gate, deps: V2Deps): Promise<Response> {
   if (!(await gate()).open) return v2Closed();
+  if (assessmentStartsPaused()) return v2Json({ error: "signup_paused" }, 409);
   const body = await readJsonBody(request);
   if (!body.ok) return v2Error(body);
   const start = parseStartBody(body.value);
   if (!start.ok) return v2Error(start);
+  const range = placementLiveLevels();
+  if (range && isV2Grade(start.value.grade) && !gradeIsLive(start.value.grade, range)) return v2Json({ error: "grade_not_open" }, 409);
   const d = deps();
   if (!d) return unavailable();
   const started = await startAnonymousAttempt({ grade: start.value.grade, ...d });
@@ -32,8 +51,7 @@ export async function readAttemptRoute(request: Request, id: string, gate: V2Gat
   if (!isAttemptId(id)) return notFound();
   const d = deps();
   if (!d) return unavailable();
-  const read = await readAttempt({ attemptId: id, token: attemptTokenOf(request.headers), parentId: access.parentId, ...d });
-  return read.ok ? v2Json(read.view) : v2Error(read);
+  return attemptReply(readAttempt({ attemptId: id, token: attemptTokenOf(request.headers), parentId: access.parentId, ...d }));
 }
 
 export async function submitAnswerRoute(request: Request, id: string, gate: V2Gate, deps: V2Deps): Promise<Response> {
@@ -45,8 +63,7 @@ export async function submitAnswerRoute(request: Request, id: string, gate: V2Ga
   const d = deps();
   if (!d) return unavailable();
   const { questionId, boxes, timeMs, awayCount, awayMs } = body.value;
-  const done = await submitAttemptAnswer({ attemptId: id, token: attemptTokenOf(request.headers), parentId: access.parentId, questionId, boxes, timeMs, awayCount, awayMs, ...d });
-  return done.ok ? v2Json(done.view) : v2Error(done);
+  return attemptReply(submitAttemptAnswer({ attemptId: id, token: attemptTokenOf(request.headers), parentId: access.parentId, questionId, boxes, timeMs, awayCount, awayMs, ...d }));
 }
 
 /**
@@ -69,7 +86,10 @@ export function queryReader(query: Record<string, string | string[] | undefined>
   return { get: (key) => { const value = query[key]; return value === undefined ? null : typeof value === "string" ? value : ""; } };
 }
 
-export async function resumePageState(params: { get(key: string): string | null }, gate: V2Gate, deps: V2Deps): Promise<ResumePage | null> {
+/** The saved child's first name for the signed-in parent's own attempt; null when there is none to give. */
+export type OwnedChildName = (parentId: string, attemptId: string) => Promise<string | null>;
+
+export async function resumePageState(params: { get(key: string): string | null }, gate: V2Gate, deps: V2Deps, childName?: OwnedChildName): Promise<ResumePage | null> {
   const access = await gate();
   if (!access.open) return null;
   const address = readResumeAddress(params);
@@ -85,7 +105,14 @@ export async function resumePageState(params: { get(key: string): string | null 
     throw new Error(`assessment v2 resume: ${read.code}`);
   }
   if (read.view.status === "expired") return { kind: "expired" };
+  // UNI-411: the owner's attempt is a saved child's (started from Account), and the report reads that child, so the page
+  // carries the saved name and never asks for one. A failed lookup leaves the page as before: this device asks.
+  const owner = !token && access.parentId ? access.parentId : null;
+  const name = owner && childName ? (await childName(owner, attemptId).catch(() => null))?.trim() : undefined;
+  const named = name ? { childName: name } : {};
   // The End screen keeps the address's token: the parent's claim after the test needs it (UNI-345). The owner's is null.
-  if (read.view.status === "completed") return { kind: "end", attemptId, token };
-  return { kind: "test", attemptId, token, view: read.view };
+  // `finished` (the status and question count the read already gives) lets a reload after the last answer still count
+  // the finished test in the launch funnel (UNI-332).
+  if (read.view.status === "completed") return { kind: "end", attemptId, token, finished: finishedTestOf(read.view), ...named };
+  return { kind: "test", attemptId, token, view: read.view, ...named };
 }

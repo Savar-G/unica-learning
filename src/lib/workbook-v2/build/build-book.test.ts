@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { tokenText, type Answer, type Face, type PageModel } from "../contract";
+import { ENGINE_VERSION, tokenText, type Answer, type Face, type PageModel, type Region } from "../contract";
 import rawBook from "../fixtures/book.json";
 import rawSnapshot from "../fixtures/snapshot.json";
 import inventedBookFixture from "../fixtures/book-invented-topic.json";
@@ -11,6 +11,8 @@ import { repeatFindings } from "../checks/repeat-rule";
 import { rowMembership } from "../checks/membership";
 import { canonicalJson, sha256 } from "../hash";
 import factsSnapshotFixture from "../fixtures/snapshot-facts.json";
+import factsBookFixture from "../fixtures/book-facts.json";
+import { checkImages } from "../checks/images";
 import { validateSnapshot } from "../bank/snapshot";
 import { historyFromBooks, planNextBook } from "../assemble/plan-book";
 import { levelOrder, position, type SheetResultRecord } from "../assemble/position";
@@ -25,9 +27,12 @@ import { pagesPdf } from "../testing/fake-pdf";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { drawPage, paint, pagePng, toPng } from "../testing/raster";
 import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
-import { stackOf } from "../testing/sample";
+import { shortFactsInput, stackOf } from "../testing/sample";
 import type { StoryQuestion } from "../shapes/story";
 import { skipTypstTests, testAssets } from "../testing/typst";
+import { drawnRowProblems, fitDrawnRows, ROW_FIT, rowTargets } from "../layout/row-fit";
+import { placeTexts } from "../checks/texts";
+import { STACK_DIGIT_PITCH } from "../type-roles";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BuiltBook } from "./build-book";
 
 // A hook between the layout and the checks: the layout of the engine makes no wrong page, and one must still stop a book.
@@ -184,7 +189,7 @@ describe("a good input", () => {
       expect(steps.at(-1)).toEqual({ text: value, marks: [] });
       expect(shapeVersion).toBe(SHAPES.get(shape)?.version);
     }
-    expect(book.record).toMatchObject({ bookId: "example-book", engine: "2.0.0-s27", ...IDENTITY, snapshot: { id: "invented-level-3-v1" } });
+    expect(book.record).toMatchObject({ bookId: "example-book", engine: ENGINE_VERSION, ...IDENTITY, snapshot: { id: "invented-level-3-v1" } });
     expect(book.record.snapshot.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(book.record.inputHash).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -266,6 +271,8 @@ describe("a good input", () => {
 describe("a build stops, draws nothing and says why", () => {
   it.each<[string, (i: Input) => unknown, string]>([
     ["a bad snapshot", (i) => put(i.snapshot.sheets[0].front, "rows", []), 'Sheet "column-multiplication-1", front side: rows must have at least 1 entry.'],
+    // A new book never takes a side the native publisher sealed; only the admin cover of a stored book reads one.
+    ["a proof-only side in a new book", (i) => put(i.snapshot.sheets[0].back, "proofOnly", true), 'Sheet "column-multiplication-1", back side: unknown field "proofOnly".'],
     ["no child", (i) => put(i.book, "childId", ""), "The book: childId must use only letters, digits and dashes."],
     ["a child of the wrong type", (i) => put(i.book, "childId", 7), "The book: childId must use only letters, digits and dashes."],
     ["no book id", (i) => put(i.book, "bookId", " "), "The book: bookId must use only letters, digits and dashes."],
@@ -384,8 +391,13 @@ describe("a build stops, draws nothing and says why", () => {
     if (!goodWithLog.ok) throw new Error("no plan");
     const [frontWithLog] = goodWithLog.pages;
     const captureRegion = frontWithLog.regions.find((r) => r.role === "capture")!;
+    // The heading line of the first page of a day ends before its time field; on other pages it runs across the page.
+    const plain = planBook(input());
+    if (!plain.ok) throw new Error("no plan");
+    const headingOf = (page: PageModel) => structuredClone(page.regions.find((r) => r.role === "heading")!);
+    const withHeading = (page: PageModel, heading: Region) => page.regions.map((r) => (r.role === "heading" ? heading : r));
 
-    layout.change = (pages) => pages.map((p) => ({ ...p, captures: [], regions: p.regions.filter((r) => r.role !== "capture") }));
+    layout.change = (pages) => pages.map((p, i) => ({ ...p, captures: [], regions: (i === 0 ? withHeading(p, headingOf(plain.pages[0])) : p.regions).filter((r) => r.role !== "capture") }));
     const renderer = fake();
     expect(await buildBook(input((i) => put(i.book.sheets[0], "startsDay", true)), renderer, PART_OF_BOOK)).toEqual({
       status: "failed",
@@ -394,7 +406,7 @@ describe("a build stops, draws nothing and says why", () => {
     });
     expect(renderer.drawn).toEqual([]);
 
-    layout.change = (pages) => pages.map((p, i) => (i === 0 ? { ...p, captures: structuredClone(frontWithLog.captures), regions: [...p.regions, structuredClone(captureRegion)] } : p));
+    layout.change = (pages) => pages.map((p, i) => (i === 0 ? { ...p, captures: structuredClone(frontWithLog.captures), regions: [...withHeading(p, headingOf(frontWithLog)), structuredClone(captureRegion)] } : p));
     expect(await buildBook(input(), renderer, PART_OF_BOOK)).toEqual({
       status: "failed",
       problems: ['Level check, sheet "column-multiplication-1", page 381, slot "time-log": a page that does not start a day has a time log.'],
@@ -405,7 +417,7 @@ describe("a build stops, draws nothing and says why", () => {
 
   it("a typesetter that puts a rectangle in another place", async () => {
     const good = fake();
-    const renderer = fake({ render: async (pages) => { const out = await good.render(pages); out.positions[4] = { ...out.positions[4], rect: { ...out.positions[4].rect, x: 0 } }; return out; } });
+    const renderer = fake({ render: async (pages) => { const out = await good.render(pages); out.positions[0] = { ...out.positions[0], rect: { ...out.positions[0].rect, x: 0 } }; return out; } });
     const result = await buildBook(input(), renderer, PART_OF_BOOK);
     expect(result).toMatchObject({ status: "failed", problems: [expect.stringMatching(/^Layout check, sheet "column-multiplication-1", page 381, slot "heading": ".*heading" is at \(0, .* and the model puts it at/)] });
   });
@@ -452,7 +464,7 @@ describe("a build stops, draws nothing and says why", () => {
     ["a blank page", (o, pages) => put(o.images, "0", pagePng({ ...pages[0], regions: [] })), /^Layout check, sheet "column-multiplication-1", page 381, slot "qr": the image has no QR code that can be read in its box\.$/m],
     ["a page with no QR ink", (o, pages) => put(o.images, "1", pagePng({ ...pages[1], regions: pages[1].regions.filter((r) => r.role !== "qr") })), /^Layout check, sheet "column-multiplication-1", page 382, slot "qr": the image has no QR code that can be read in its box\.$/m],
     ["the images of two pages in each other's place", (o) => o.images.reverse(), /^Layout check, sheet "column-multiplication-1", page 381, slot "qr": .*QR code[^]*^Layout check, sheet "column-multiplication-1", page 382, slot "qr": .*QR code/m],
-    ["a page with no printed text", (o, pages) => put(o.images, "0", pagePng({ ...pages[0], regions: pages[0].regions.map((r) => ({ ...r, ink: r.ink.filter((i) => i.kind !== "text") })) })), /^Layout check, sheet "column-multiplication-1", page 381, slot "heading": "heading" must print "3-20 · Multiplying 2 digits by 1 digit" and the image has no ink there\.$/m],
+    ["a page with no printed text", (o, pages) => put(o.images, "0", pagePng({ ...pages[0], regions: pages[0].regions.map((r) => ({ ...r, ink: r.ink.filter((i) => i.kind !== "text") })) })), /^Layout check, sheet "column-multiplication-1", page 381, slot "heading": "heading" must print "3-20" and the image has no ink there\.$/m],
     ["a page with a black square in an answer area", (o, pages) => { const canvas = drawPage(pages[0]); paint(canvas, { x: 150, y: 190, w: 3, h: 3 }); put(o.images, "0", toPng(canvas)); }, /^Layout check, sheet "column-multiplication-1", page 381, slot "answer-1": the image has ink that the model does not have, at \(150, 190\) in "answer-1"\.$/m],
     ["bytes that are not an image", (o) => put(o.images, "0", new TextEncoder().encode("page")), /^Layout check, sheet "column-multiplication-1", page 381, slot "page": the page image cannot be read\.$/m],
   ])("a typesetter whose image is %s, with a good report", async (_name, change, problem) => {
@@ -460,8 +472,8 @@ describe("a build stops, draws nothing and says why", () => {
   });
 
   it.each<[string, Change, RegExp]>([
-    ["a text that does not fit its place", (o) => { Object.assign(o.texts[0].natural, { w: 500 }); }, /^Layout check, sheet "column-multiplication-1", page 381, slot "heading": the text "3-20 · Multiplying 2 digits by 1 digit" of "heading" is 500 points wide and its place is 443\.$/m],
-    ["a digit in another place", (o) => { for (const at of [o.texts[6].start, o.texts[6].end]) at.x -= 24; }, /^Layout check, sheet "column-multiplication-1", page 381, slot "slot-1": question 1 must have "\d" of its line 2 in the ones, and it stands in the tens\.$/m],
+    ["a text that does not fit its place", (o) => { Object.assign(o.texts[0].natural, { w: 500 }); }, /^Layout check, sheet "column-multiplication-1", page 381, slot "heading": the text "3-20" of "heading" is 500 points wide and its place is 37\.$/m],
+    ["a digit in another place", (o) => { for (const at of [o.texts[7].start, o.texts[7].end]) at.x -= STACK_DIGIT_PITCH; }, /^Layout check, sheet "column-multiplication-1", page 381, slot "slot-1": question 1 must have "\d" of its line 2 in the ones, and it stands in the tens\.$/m],
     ["a PDF of other pages", (o, pages) => put(o, "pdf", pagesPdf([...pages].reverse())), /^Layout check, sheet "column-multiplication-1", page 381, slot "page": the PDF draws/m],
     ["a PDF that cannot be read", (o) => put(o, "pdf", new TextEncoder().encode("%PDF-1.7")), /^Layout check, sheet "none", page none, slot "none": The PDF cannot be read\.$/m],
   ])("a typesetter that gives %s", async (_name, change, problem) => {
@@ -1342,7 +1354,112 @@ describe("a book of word problems", () => {
   });
 });
 
+describe("balanced print rows", () => {
+  it("moves the entire paired quotient reach below the instruction and still rejects ink inside it", async () => {
+    const raw = structuredClone(factsSnapshotFixture);
+    const first = raw.sheets[0];
+    const snapshot = { ...raw, sheets: [{ ...first, front: {
+      template: "division-review-2x3", instruction: "Calculate. Show your work.", rowFit: "balanced",
+      rows: [{ id: "brackets", shape: "div.mental-bracket", items: 6, limits: {
+        dividend: { min: 120, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "any",
+      } }],
+    } }, ...raw.sheets.slice(1)] };
+    const book = { ...factsBookFixture, sheets: [factsBookFixture.sheets[0]] };
+    const plan = planBook({ snapshot, book });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const renderer = fakeRenderer();
+    const [front] = await fitDrawnRows(renderer, plan.pages);
+    const ink = placeTexts([front], (await renderer.report([front])).texts);
+    const instructionBottom = Math.max(...ink.texts.filter(({ region }) => region.role === "instruction")
+      .map(({ drawn }) => drawn.start.y + drawn.natural.below));
+    const reach = front.regions.find(region => region.id.endsWith("/reach-1-quotient"))!.rect;
+    const answer = front.regions.find(region => region.id.endsWith("/answer-1-quotient"))!.rect;
+    expect(reach.y - instructionBottom).toBeGreaterThanOrEqual(0.49);
+    expect(answer.y - reach.y).toBeCloseTo(9.6);
+    const image = drawPage(front);
+    expect(checkImages([front], [toPng(image)]).some(problem => problem.includes('"reach-1-quotient"'))).toBe(false);
+    paint(image, { x: reach.x + 1, y: reach.y + 1, w: 2, h: 2 });
+    expect(checkImages([front], [toPng(image)]).some(problem =>
+      problem.includes("ink that the model does not have") && problem.includes('"reach-1-quotient"'))).toBe(true);
+  });
+
+  it("holds the empty gaps equal when the middle row is taller", () => {
+    const bounds = (height: number) => ({ top: 0, bottom: height, clearAbove: 5, clearBelow: 5 });
+    const rows = [bounds(20), bounds(75), bounds(35)];
+    expect(rowTargets(rows, 90, 280, 23)).toEqual({ tops: [90, 137.5, 240] });
+    expect(rowTargets(rows, 90, 250, 23)).toEqual({ problem: "the rows leave 12.50 points between them and need at least 23.00" });
+    expect(rowTargets([bounds(20)], 90, 112, 23)).toEqual({ problem: "the row does not fit above the footer" });
+  });
+  it.skipIf(skipTypstTests())("rejects a moved single row beneath a worked example", async () => {
+    const input = shortFactsInput("example-facts-2x7", 1);
+    const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" } }[] };
+    snapshot.sheets[0].front.rowFit = "balanced";
+    const planned = planBook(input);
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const engine = await openRenderer(testAssets());
+    const [front] = await fitDrawnRows(engine, [planned.pages[0]]);
+    expect(front.regions.some((region) => region.role === "example")).toBe(true);
+    expect(front.regions.filter((region) => region.role === "slot")).toHaveLength(1);
+    const problems = async (page: PageModel) => {
+      const report = await engine.report([page]);
+      return drawnRowProblems([page], placeTexts([page], report.texts)).map((finding) => finding.problem);
+    };
+    expect(await problems(front)).toEqual([]);
+
+    const move = <R extends { y: number }>(rect: R) => ({ ...rect, y: rect.y + 2 * ROW_FIT.measuredTolerance });
+    const shifted = { ...front, regions: front.regions.map((region) => region.item
+      ? { ...region, rect: move(region.rect), ink: region.ink.map((ink) => ({ ...ink, rect: move(ink.rect) })) }
+      : region) };
+    expect(await problems(shifted)).toEqual(["row 1 misses its measured vertical placement"]);
+  });
+
+  it.skipIf(skipTypstTests())("fits a drawn sheet and rejects a moved middle row", async () => {
+    const input = shortFactsInput("facts-2x8", 8);
+    const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" } }[] };
+    const engine = await openRenderer(testAssets());
+    const baseline = await buildBook(input, engine, PART_OF_BOOK);
+    snapshot.sheets[0].front.rowFit = "balanced";
+    const result = await buildBook(input, engine, PART_OF_BOOK);
+    expect(result.status === "built" ? [] : result.problems).toEqual([]);
+    expect(baseline.status, baseline.status === "failed" ? baseline.problems.join("\n") : undefined).toBe("built");
+    if (baseline.status !== "built" || result.status !== "built") return;
+    const [front, back] = result.pages.map((p) => p.model);
+    expect(back).toEqual(baseline.pages[1].model);
+    expect(result.items).toEqual(baseline.items);
+    expect(front.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y).not.toEqual(baseline.pages[0].model.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y);
+    expect(front.regions.find((r) => r.id.endsWith("/footer"))).toEqual(baseline.pages[0].model.regions.find((r) => r.id.endsWith("/footer")));
+    const slots = front.regions.filter((r) => r.role === "slot");
+    const secondY = [...new Set(slots.map((slot) => slot.rect.y))][1];
+    const shifted = new Set(slots.filter((slot) => slot.rect.y === secondY).map((slot) => slot.item));
+    const move = <R extends { y: number }>(r: R) => ({ ...r, y: r.y + 2 * ROW_FIT.measuredTolerance });
+    const tampered = { ...front, regions: front.regions.map((r) => shifted.has(r.item)
+      ? { ...r, rect: move(r.rect), ink: r.ink.map((ink) => ({ ...ink, rect: move(ink.rect) })) }
+      : r) };
+    const report = await engine.report([tampered]);
+    expect(drawnRowProblems([tampered], placeTexts([tampered], report.texts)).map((p) => p.problem)).toEqual(["row 2 misses its measured vertical placement"]);
+  });
+});
+
 describe.skipIf(skipTypstTests())("with the real Typst", () => {
+  it.each([
+    ["Count each value in 3 -> 7 -> 11", ["Count each value", "in 3 -> 7 -> 11"]],
+    ["Dividing by any 2-digit number", ["Dividing by any 2-digit number"]],
+  ])("uses the drawn day-title width for %s", async (title, lines) => {
+    const request = input(({ snapshot, book }) => {
+      snapshot.topics[0].title = title;
+      put(book.sheets[0], "startsDay", true);
+    });
+    const planned = planBook(request);
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const result = await buildBook(request, await openRenderer(testAssets()), PART_OF_BOOK);
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    const [front, back] = result.pages.map(page => page.model);
+    const heading = front.regions.find(region => region.role === "heading");
+    expect(heading?.ink.slice(1).map(mark => mark.kind === "text" ? mark.text : null)).toEqual(lines);
+    expect(front.regions.filter(region => region.role !== "heading")).toEqual(planned.pages[0].regions.filter(region => region.role !== "heading"));
+    expect(back).toEqual(planned.pages[1]);
+  });
+
   it("builds Book 1, takes invented marks, builds Book 2 from the position with every check, and replays Book 1 to the same bytes", async () => {
     const renderer = await openRenderer(testAssets());
     const bank = validateSnapshot(structuredClone(factsSnapshotFixture));
@@ -1383,8 +1500,8 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     expect(two.pages.map((p) => [p.model.sheetId, p.model.attempt])).toEqual([B, B, C, C, D, D, E, E].map((id, i) => [id, i < 6 ? 2 : 1]));
     expect(two.pages.map((p) => p.model.captures.length)).toEqual([1, 0, 0, 0, 1, 0, 0, 0]);
     const footer = (p: PageModel) => p.regions.find((r) => r.role === "footer")?.ink.flatMap((i) => (i.kind === "text" ? [i.text] : []));
-    expect(footer(two.pages[0].model)).toEqual([`Level 2 · Page ${pagesOf(B)[0]} · #2`]);
-    expect(footer(two.pages[6].model)).toEqual([`Level 2 · Page ${two.pages[6].model.page}`]);
+    expect(footer(two.pages[0].model)).toEqual([`Page ${pagesOf(B)[0]} · #2`]);
+    expect(footer(two.pages[6].model)).toEqual([`Page ${two.pages[6].model.page}`]);
     // The repeat of B prints questions that B did not print, where its rows have them.
     const printed = (book: BuiltBook, sheetId: string) => book.items.filter((i) => i.sheetId === sheetId).map((i) => `${i.shape} ${canonicalJson(i.question)}`);
     expect(printed(two, B).filter((k) => printed(one, B).includes(k)).length).toBeLessThan(printed(two, B).length / 2);
