@@ -20,63 +20,154 @@ value and says so in section 9.
 | Header + content | 866 px tall (header 126, gap 20, content area 720) |
 | Content area | 688 by 720 px. **Every page fills to this same bottom edge; nothing overflows** (the fit check fails a page that does) |
 | Footer | 688 by 42 px, top at y 950 (20 below the content area) |
-| Scan marks | An L-shaped corner mark, 18 by 18 px, 3 px stroke `#111111`, 22 px in from each corner, on every page |
+| Scan marks | None on scan layout 3 (engine s29 and later): the scanner places a photo from the QR code and print the page already has. Only frozen layout 2 books, printed before s29, have an L-shaped corner mark, 18 by 18 px, 3 px stroke `#111111`, 22 px in from each corner |
 | Background | `#FFFFFF` |
 
 ## 2. Type
 
-Fonts: **Geist** (words) and **Geist Mono** (numbers, maths, labels, IDs). Line height 140% unless listed.
+One type table serves every workbook page and every level (D-351, approved by Savar and Cedric on 2026-12-01 from the
+six approved Level 3 frames). **No workbook text uses a font, weight, size or ink outside this table.** A level does not
+scale it. A new level, topic or layout uses these roles; a new role comes only with founder approval
+([design review](../../docs/agents/design-review.md) section 3).
 
-| Role | Font | Size / line height | Colour | Notes |
-|---|---|---|---|---|
-| Cover title | Geist Light | 66 / 118%, letter-spacing −3% | `#0C0C0E` | Two lines; the second sits on a `#FFD23F` highlight block |
-| Page title | Geist Light | 30 / 118% | `#0C0C0E` | "Warm-up", "Factor pairs". One line of at most 4 words that names what every card on the page practises, written by code (D-201) |
-| Page subtitle | Geist Regular | 15 | `#44444C` | One line under the title ("Read the example, then answer the questions.") |
-| Day label | Geist Mono Medium | 13 / 120%, upper case, letter-spacing 4% | page-type colour (section 3) | "DAY 1 · PAGE 2 OF 8" (D-201: the skill is not repeated here) |
-| Name and Date | Geist Regular | 13 | `#0C0C0E` | With 1 px `#0C0C0E` writing rules |
-| Chip label | Geist Mono Medium | 13 / 120%, upper case, letter-spacing 4% | chip text colour | |
-| Chip side note | Geist Regular | 13 | `#44444C` | "Read the example, then try it." beside a chip |
-| Panel label | Geist Mono Medium | 13 / 120%, upper case, letter-spacing 4% | `#44444C`, or `#1B3FA6` on blue cards | "WORKED EXAMPLE · FACTOR PAIRS OF 24", "TRY THIS FIRST" |
-| Body and instructions | Geist Regular | 15 | `#0C0C0E` | Stories, explanations |
-| Story text in lists | Geist Regular | 14 to 16 | `#0C0C0E` | Mixed set stories 14; word problems 16 |
-| Fact or equation | Geist Mono Regular | 17 | `#0C0C0E` | "3 × 4 =" in warm-up grids |
-| Inline maths in text | Geist Mono Regular | 15 | `#0C0C0E` | "0.5 + 0.03 + 0.007 =" |
-| Column arithmetic | Geist Mono Regular | 22 to 24 / 118% | `#0C0C0E` | Vertical sums; carries and trades in `#2453D4` at 13 |
-| Big numbers in models | Geist Mono Regular or Medium | 26 / 118% | `#0C0C0E` | Place-value charts |
-| Given and worked numbers | Geist Mono Regular | same size as the maths | `#2453D4` | "Watch one" answers, highlighted points on a number line |
-| Item number | Geist Mono Medium | 14 / 120% | `#0C0C0E` | "9", "10" before a list item |
-| Grid item number | Geist Mono Regular | 13 / 120% | `#44444C` | Small numbers in fact grids |
-| Box label | Geist Mono Regular | 13 / 120%, letter-spacing 4% | `#44444C` | "SHOW YOUR WORK", "ANSWER", "METHOD 1" |
-| Choice word | Geist Regular | 16 | `#0C0C0E` | "yes", "no" beside tick boxes |
-| "Tick one" | Geist Mono Regular | 13 | `#44444C` | With a 16 px example box holding a tick |
-| Page ID | Geist Mono Regular | 11 / 120% | `#0C0C0E` | Footer |
-| Wordmark | Geist Medium | 14 | `#0C0C0E` | "Unica Learning" plus a 4 by 4 px `#FF6A3D` square at its baseline |
+**One source.** The table lives in one file: `src/lib/workbook-v2/design/tokens.json`. The v2 renderer, its drawing file
+and its PDF and image checks read that file. The Typst source test checks that text style arguments come from roles.
+The runtime checks verify the reported size, weight and tracking. `npm run check:guard` checks for direct style
+literals and a stale table. `npm run design:type-table` writes the table below from the file. A change to the type table
+needs founder approval. Make the change in the token file. The v2 cover (UNI-252), the welcome guide (UNI-227) and the
+level-test booklet (UNI-254) use the same tokens when they are built.
 
-**Minimum sizes by level** (child-facing text): 13 px from U10; 18 px at U4 to U9; 20 px body at U1 to U3. The renderer
-scales the whole type ramp up by level band; it never scales a single element.
+Sizes are in pt, with the Figma px of the frames (1 px = 0.75 pt). Line height is the distance from one line to the
+next. Tracking is in Figma pixels. Text is set as typed.
+
+<!-- type-table:start. Written by npm run design:type-table from src/lib/workbook-v2/design/tokens.json. Do not edit by hand. -->
+| Role | Font | Weight | Size pt (px) | Line height pt | Tracking px | Ink |
+|---|---|---|---|---|---|---|
+| Unit code | Geist Mono | Bold 700 | 15 (20) | 22.5 (150%) | 0 | `#0C0C0E` |
+| Page title | Geist | SemiBold 600 | 14.5 (19.33) | 21.75 (150%) | 0 | `#0C0C0E` |
+| Time log | Geist Mono | Regular 400 | 9.5 (12.67) | 14.25 (150%) | 0 | `#27272A` |
+| Instruction | Geist | Medium 500 | 12 (16) | 18 (150%) | 0 | `#0C0C0E` |
+| Number label | Geist Mono | SemiBold 600 | 12 (16) | 18 (150%) | 0 | `#0C0C0E` |
+| Column maths | Geist Mono | Regular 400 | 21 (28) | 31.5 (150%) | 6.67 | `#0C0C0E` |
+| Horizontal fact | Geist Mono | Regular 400 | 16.5 (22) | 24.75 (150%) | -0.22 | `#0C0C0E` |
+| Body large | Geist | Regular 400 | 13 (17.33) | 18.75 (144%) | 0 | `#0C0C0E` |
+| Answer unit | Geist | Medium 500 | 13.5 (18) | 20.25 (150%) | 0 | `#0C0C0E` |
+| Example maths | Geist Mono | Regular 400 | 18 (24) | 27 (150%) | 4 | `#0C0C0E` |
+| Example result | Geist Mono | Bold 700 | 18 (24) | 27 (150%) | 4 | `#0C0C0E` |
+| Example carry digit | Geist Mono | Bold 700 | 10.5 (14) | 15.75 (150%) | 0 | `#0C0C0E` |
+| Example connector | Geist Mono | Regular 400 | 16 (21.33) | 24 (150%) | 0 | `#52525B` |
+| Example label | Geist Mono | SemiBold 600 | 8 (10.67) | 12 (150%) | 0.43 | `#52525B` |
+| Example caption | Geist | Regular 400 | 10.5 (14) | 15.75 (150%) | 0 | `#52525B` |
+| Lead-in label | Geist | Bold 700 | 10.5 (14) | 15.75 (150%) | 0 | `#0C0C0E` |
+| Small body | Geist | Regular 400 | 10.5 (14) | 15.75 (150%) | 0 | `#0C0C0E` |
+| Footer page | Geist Mono | Regular 400 | 11 (14.67) | 16.5 (150%) | 0 | `#52525B` |
+| Plan title | Geist | Bold 700 | 24 (32) | 36 (150%) | -0.8 | `#0C0C0E` |
+| Small label | Geist Mono | Bold 700 | 10 (13.33) | 15 (150%) | 0.67 | `#0C0C0E` |
+| Table cell | Geist | Regular 400 | 12 (16) | 18 (150%) | 0 | `#27272A` |
+| Table number | Geist Mono | Regular 400 | 12 (16) | 18 (150%) | 0 | `#27272A` |
+| Plan body | Geist | Regular 400 | 12 (16) | 18 (150%) | 0 | `#27272A` |
+| Cover brand | Geist | Medium 500 | 18 (24) | 27 (150%) | -0.48 | `#0C0C0E` |
+| Cover level | Geist | Light 300 | 90 (120) | 90 (100%) | -2.4 | `#0C0C0E` |
+| Cover book number | Geist | Medium 500 | 18 (24) | 18 (100%) | -0.48 | `#0C0C0E` |
+| Cover topic | Geist | Light 300 | 45 (60) | 46.5 (103%) | -2.4 | `#0C0C0E` |
+
+| Ink | Print grey (0 is black, 255 is white) |
+|---|---|
+| `#0C0C0E` | 12 |
+| `#27272A` | 39 |
+| `#52525B` | 83 |
+<!-- type-table:end -->
+
+Where and when each role is used:
+
+| Role | Where used | When used |
+|---|---|---|
+| Unit code | Page header, left ("3-4") | Every practice page |
+| Page title | Page header, after the unit code, bottom aligned | Every practice page |
+| Time log | Page header, right ("Time __:__ to __:__") | First page of each day only |
+| Instruction | Under the header | Every practice page, one line |
+| Number label | Question and step numbers; day labels ("Day 1") | Before every question; day header; plan table first column |
+| Column maths | Practice stacks (digits and sign) | Every column question. Tracking applies to digits. The sign has zero tracking. |
+| Horizontal fact | Fact rows ("6 × 3 =") | Fluency pages |
+| Body large | Word problem text; cover child's box text and bullets | Word problems; cover |
+| Answer unit | After the answer box ("muffins") | Word problems with a unit |
+| Example maths | Worked-example stacks | Intro and new-method pages. Tracking applies to digits. The sign has zero tracking. |
+| Example result | Answer row of a worked example | Intro and new-method pages |
+| Example carry digit | Small carry above a worked-example stack | Regrouping examples |
+| Example connector | "→" and "=" between two examples | Worked examples with two parts |
+| Example label | "Step 1", "Step 2", "← carry" | Worked examples and first carry questions |
+| Example caption | "(Addition)", the line under the instruction | Worked examples |
+| Lead-in label | "Note:", "1. Ones:" | Start of a note or a worked step |
+| Small body | Note text, worked-step text | Notes; worked examples |
+| Footer page | "Page 11", inner bottom corner (the QR code takes the outer bottom corner) | Every interior page |
+| Plan title | Top of the plan page | Plan page only |
+| Small label | Chip and card labels; plan table header, "How each day works", "1. Time log"; cover label ("Made from ...") | Day pages; plan page; cover child's box |
+| Table cell | Plan topic column | Plan page |
+| Table number | Plan pages column ("1–4") | Plan page |
+| Plan body | "How each day works" text | Plan page |
+| Cover brand | "Unica Learning", top left | Front cover |
+| Cover level | "Level 3" | Front cover |
+| Cover book number | "Book 4", under the level | Front cover |
+| Cover topic | "Multiplication and division" | Front cover, one or two lines |
+
+Where a paragraph is one text box per line (the cover box, the plan "How each day works"), the distance from one line to
+the next is the line height of its role.
+
+**Allowed fonts and weights.** Geist Light 300 (cover level and cover topic only), Regular 400, Medium 500, SemiBold 600
+and Bold 700; Geist Mono Regular 400, SemiBold 600 and Bold 700. Use Geist Mono in the roles that specify it.
+Inline numbers in word problems use the same Geist Regular body role as the words. Thin, ExtraLight, ExtraBold,
+Black, Geist Mono Light and Medium, italics and other font families are outside the table. Set short labels in
+upper case where the component calls for it.
+
+**Inks.** Text uses `#0C0C0E` (main), `#27272A` (secondary) or `#52525B` (muted), and no other colour; no text is orange.
+All three print inside the book, as one grey each with black only (the grey of each is in the second table above).
+Answer areas, their outlines, the QR code (and the scan marks of a layout 2 book), rules and every other line stay black on white.
+
+**The v2 renderer** draws these roles today: page title (the heading, one text until UNI-299 splits it into the unit code
+and the title), instruction, number label, column maths (stack digits and signs, bracket numbers, the number of a
+place-value question), horizontal fact (equations, sequences, the texts above a bracket, the numbers of a bar model),
+example maths (the bracket sign), body large (word problems, graph prompts, and a token of a question row that has a
+space, a word or more than 6 characters), answer unit (units and place-value labels), example label (the "Solution"
+label of a worked example, its "Step 1" labels and the "← carry" label), small body (the graph note, the caption of a
+worked example that names its method, the words of a note), time log (time logs and graph numbers) and footer page.
+Since engine 2.0.0-s30 it also draws the parts of FigJam section 09 (UNI-181): answer boxes with round corners of 3 pt,
+the carry boxes of a worked example that carries (step 1 white with a dashed ink border, step 2 grey with "+4" and a
+solid border), the carry places above the tens of the first row of stacks under such an example (dashed grey borders of
+4.5 pt dashes and 2.25 pt gaps), a note with a worked pair (Intro-final), and the unit of a word problem always right of
+its box (a wide unit moves the box left). A practice fact prints in one line with a space on each side of its sign and
+before "=" ("6 × 12 ="); a longer fact has narrower spaces of one width, never under half a space. A note after row 1 of
+a carry page moves row 3 below the bottom of the rows (700 pt): the row runs beside the QR code, and its slot and work
+area are cut to stay off the QR code with its quiet zone and off the page number. A part of a question goes below
+700 pt only where it does not stand over the QR code across the page. The words of a note take at most 2 lines of its
+panel, and an instruction must fit on one line; the engine measures both.
+Notation keeps the STIX Two Math font and takes the size and ink of its role. The token file names the role of each of
+these texts (`elements`). Typst applies the tracking of each text
+run. Practice stack digits use the glyph advance plus the role's digit tracking, measured from the ones position.
+The renderer pins Geist Regular, Medium, SemiBold and Bold and Geist Mono Regular, SemiBold and Bold from the Geist
+v1.9.2 release. Geist Light is for the cover (UNI-252).
 
 ## 3. Page types and colours
 
-Each page type has one colour. The day label in the header is plain text in the type colour; the chip under the title
-uses the type's chip colours.
+Use the number label role for day labels and the small label role for chip text. Both use main ink (`#0C0C0E`).
+Apply the page type colour to chip fills and panels.
 
-| Page type | Day label | Chip fill | Chip text | Panels |
-|---|---|---|---|---|
-| Warm-up | `#064E32` | `#E3F5EC` | `#064E32` | Fix it box |
-| Practice (incl. Practice 2) | `#0B7A4F` | `#E3F5EC` | `#064E32` | Watch one `#E3F5EC` |
-| New idea (and Unit B new step) | `#2453D4` | `#EAF0FF` | `#1B3FA6` | Worked example `#EAF0FF`; Try this first and Now you cards |
-| Word problems, Math in the world | `#C2410C` | `#FFEDE5` | `#7C2D12` | Info cards `#FFEDE5` |
-| Remember these + Mixed set | `#8A6500` | Mixed set `#FFD23F`; Remember these `#FFF6D6` | `#0C0C0E`; `#5A4300` | Remember these panel `#FFF6D6` |
-| Challenge | `#2B2622` | `#FFF0B8` with a 1.5 px `#2B2622` border | `#0C0C0E` | Challenge cards |
-| Fix it (chip only) | n/a | `#FDECEC` | `#B42318` | Fix it box `#FDECEC` |
-| Spot the error (chip only) | n/a | `#EAF0FF` | `#1B3FA6` | Blue-outlined card |
+| Page type | Chip fill | Panels |
+|---|---|---|
+| Warm-up | `#E3F5EC` | Fix it box |
+| Practice (incl. Practice 2) | `#E3F5EC` | Watch one `#E3F5EC` |
+| New idea (and Unit B new step) | `#EAF0FF` | Worked example `#EAF0FF`; Try this first and Now you cards |
+| Word problems, Math in the world | `#FFEDE5` | Info cards `#FFEDE5` |
+| Remember these + Mixed set | Mixed set `#FFD23F`; Remember these `#FFF6D6` | Remember these panel `#FFF6D6` |
+| Challenge | `#FFF0B8` with a 1.5 px `#2B2622` border | Challenge cards |
+| Fix it (chip only) | `#FDECEC` | Fix it box `#FDECEC` |
+| Spot the error (chip only) | `#EAF0FF` | Blue-outlined card |
 
 Other colours:
 
 | Use | Value |
 |---|---|
 | Ink | `#0C0C0E` |
-| Secondary text | `#44444C` |
+| Secondary and muted text | `#27272A` and `#52525B`, only in the roles of section 2 |
 | Hairline and card borders | `#D4D4DA` (1 px) |
 | Work box border | `#CCCCD1` (1 px) |
 | Table row rules | `#E0E0E5` (1 px) |
@@ -95,7 +186,7 @@ All radii in px. Strokes are inside the shape.
 **Header** (688 wide, vertical, gap 8): on the first page of each day only, a Name and Date row (18 tall) with writing rules. Add 18 px of separation below this row. Then print the day label, page title and one-line instruction.
 
 **Footer** (688 by 42, horizontal, gap 12; D-187): QR code 42 by 42 at the left; then a stack of two lines, gap 3: the
-page ID (`UL·LEAH·W03·D01·P2`) and the book page number ("Page 4", Geist Mono Regular 11, `#44444C`); the wordmark at
+page ID (`UL·LEAH·W03·D01·P2`) and the book page number ("Page 4", in the footer page role of section 2); the wordmark at
 the right edge.
 
 **Chip** (height 28, radius 999, padding 6 by 10, gap 8): an optional 16 px icon and the label. Mateo icons: book for
@@ -125,21 +216,22 @@ or card width.
 **Item card** (Now finish two, On your own, word problems): white, 1 px `#D4D4DA`, radius 10, padding 16. A card holds one
 item; two cards side by side are 336 wide with a 16 gap.
 
-**Number badge** for numbered cards: a 24 px grey circle with the number in Geist Mono 13. **Step badge** in a Mixed
-set: a 20 px black circle with a white Geist Mono 13 digit (① ②).
+**Number badge** for numbered cards: a 24 px grey circle with the number in the number label role (section 2). **Step
+badge** in a Mixed set: a 20 px outlined circle with a number in the same role.
 
 **Worked example panel**: `#EAF0FF`, radius 12, padding 18 by 22. Label "WORKED EXAMPLE · <what>"; either two white
 inner cards ("METHOD 1 · ...", "METHOD 2 · ...", radius 12; the samples say "WAY 1", "WAY 2") side by side, or the worked figure at the left and "WHAT'S GOING ON"
-text at the right (gap 26).
+text at the right (gap 26). Use the small label role for panel and card headings. Use the worked-example roles in
+section 2 for the maths, including any result or carry digit, and the small body role for the explanation.
 
 **Try this first card** and **Now you card**: white, 1.5 px `#3366F0`, radius 12, padding 16 20 18 20, gap 12 to 14.
-Labels in `#1B3FA6`.
+Use the small label role for the labels.
 
-**Read the example panel**: `#E3F5EC`, radius 12 (10 in Leah), the worked answer in `#2453D4`.
+**Read the example panel**: `#E3F5EC`, radius 12 (10 in Leah). Use the example result role for the worked answer.
 
-**Remember panel** (Unit B reminder): `#EAF0FF`, radius 12 to 16, label `#2453D4`.
+**Remember panel** (Unit B reminder): `#EAF0FF`, radius 12 to 16. Use the small label role for the label.
 
-**Remember these panel** (review recap): `#FFF6D6`, radius 16, label `#5A4300`.
+**Remember these panel** (review recap): `#FFF6D6`, radius 16. Use the small label role for the label.
 
 **Spot the error card**: white, 1.5 px `#3366F0`, radius 12, after a blue "SPOT THE ERROR" chip with the side note "One
 move is wrong. Find it, then write the fix." Holds the wrong work ("SAM'S WORK"), "THE FIX" with answer boxes, and
@@ -158,26 +250,26 @@ label inside it ("Show your work" is on the page's work line); a written reason'
 question text. A Show what you know card with work space puts its answer box at the bottom right the same way. On the 8-page day: 1 or 2 full-width cards (688 wide, gap 16); on the
 6-page day: 2 cards side by side (336 wide). The samples' 2 by 2 grid of four is not used.
 
-**Math in the world**: an info row of cards (`#FFEDE5`, radius 8, label `#7A2E0E`: for example EDGING $4 per metre, SOIL,
+**Math in the world**: an info row of cards (`#FFEDE5`, radius 8, small label role: for example EDGING $4 per metre, SOIL,
 BUDGET), a "PLAN: WHAT WILL YOU FIND, AND IN WHAT ORDER?" work box, lettered parts a to d with answer boxes, a large
 work box, and a "Final answer:" writing line.
 
-**Visual models** (drawn by code from item data, never images): number lines (2 px ink line, ticks, labels Geist Mono
-16; hops as 2 px `#2453D4` arcs; start and end points as filled `#3366F0` dots with blue labels); ten-frames (2 by 5
+**Visual models** (drawn by code from item data, never images): number lines (2 px ink line, ticks, labels in the horizontal
+fact role; hops as 2 px `#2453D4` arcs; start and end points as filled `#3366F0` dots); ten-frames (2 by 5
 cells, 1.2 px ink, counters as filled circles); counters and dot groups (orange `#FF6A3D`, blue `#3366F0`, green
 `#16A06A`, taken away `#D4D4DA`); base-ten blocks (rods and unit squares, white with 1 px ink outline, traded units
-grey); arrays of squares (`#3366F0`); place-value charts (column headings Geist Mono 13, letter-spacing 2%); circles
-with labelled radius and diameter (2 px `#2453D4`); column arithmetic with crossed-out digits and small blue trades.
+grey); arrays of squares (`#3366F0`); place-value charts (column headings in the small label role); circles
+with labelled radius and diameter (2 px `#2453D4`); column arithmetic with crossed-out digits and trades in the example carry digit role.
 
 ## 5. Cover
 
-Top row: the wordmark at the left (Geist Medium 22 with its orange square); "Workbook <n> · 10 days" at the right (Geist Mono 13, `#44444C`, letter-spacing 4%;
+Top row: the wordmark at the left (cover brand role, with its orange square); "Workbook <n> · 10 days" at the right (small label role;
 the samples say "Sample workbook · 3 days").
 
 The Unica mark: a 3 by 3 grid of 36 px squares with 1.2 px ink borders; filled cells top-left `#FFD23F`, top-right
 `#3366F0`, centre `#FF6A3D`, bottom-left `#16A06A`.
 
-"Made for <Name> · Level U<n> · <level title>" (Geist Medium 22, `#44444C`; the level title from the curriculum data, for example "Big numbers and multiplication facts"; at most 2 lines). The plain cover title uses two lines with the second line on the yellow highlight. The Made from card keeps its assessment or previous-workbook source label. Under it, print "In this workbook, <name> will learn to:" and three plain skills. Do not print a parent task or a next-page notice. Keep the footer.
+"Made for <Name> · Level U<n> · <level title>" (body large role; the level title from the curriculum data, for example "Big numbers and multiplication facts"; at most 2 lines). The plain cover title uses two lines with the second line on the yellow highlight. The Made from card keeps its assessment or previous-workbook source label. Under it, print "In this workbook, <name> will learn to:" and three plain skills. Do not print a parent task or a next-page notice. Keep the footer.
 
 ## 5a. Binding blanks
 
@@ -185,15 +277,15 @@ Show the level map in the browser account. Do not print a My levels page. Add bl
 
 ## 6. How + Plan page
 
-Header line "How it works · <Name>'s plan" (Geist Mono Medium 12) and "Workbook <n>" at the right.
+Header line "How it works · <Name>'s plan" (small label role) and "Workbook <n>" at the right.
 
-**Plan table**: columns DAY, TOPIC, PAGES (Geist Mono Medium 11, `#44444C`, under a 1 px ink rule); one row a day (56
-tall, 1 px `#E0E0E5` rules; a 1 px ink rule under the column heads): "Day 1" (Geist Mono Medium 16), the Unit A topic (Geist Medium 18) over the Unit B topic
-(Geist 14, `#44444C`), the book page range (Geist Mono 16), and a **done tick box** per day (20 px, as section 4;
+**Plan table**: columns DAY, TOPIC, PAGES (small label role, under a 1 px ink rule); one row a day (56
+tall, 1 px `#E0E0E5` rules; a 1 px ink rule under the column heads): "Day 1" (number label role), the Unit A topic over the Unit B topic (both table cell role),
+the book page range (table number role), and a **done tick box** per day (20 px, as section 4;
 from the skeleton, not in the samples). Day 5 and Day 10 rows name the Friday 5; Day 10 is "Show what you know". In a
 test workbook the Day 7 row says the level test is done alone.
 
-**How it works**: four chips with two lines each (Geist 14): 5 DAYS A WEEK (green: "One day of the book on 5 days of the week, for example Monday to Friday. Do the days in order. <n> pages a day, about <x> minutes.", with ", plus Extra if there's time" when the book has Extra; plan rows 54 tall),
+**How it works**: four chips with two lines each (plan body role): 5 DAYS A WEEK (green: "One day of the book on 5 days of the week, for example Monday to Friday. Do the days in order. <n> pages a day, about <x> minutes.", with ", plus Extra if there's time" when the book has Extra; plan rows 54 tall),
 SCAN (yellow: "Scan each finished page in the Unica app."), STUCK? (blue: "Call the Teaching Assistant."), FIX IT (red:
 "Anything your child got wrong last time comes back as new questions."). This is the only page that mentions scanning or
 the Teaching Assistant.
@@ -212,9 +304,9 @@ the Try this first card from U19. On Days 5 and 10 the Friday 5 replaces the Mix
 |---|---|---|
 | 1 Warm-up | "Warm-up"; "A warm-up on things you learned before. Do every question." (no timing or counting words, Savar 2026-11-09) | WARM-UP chip, no side note; fact grid, 3 columns of 213 (gap 24), up to 30 facts (10 rows) or 15 facts plus Fix it; Fix it box (workbook 2 on, Days 1 to 5, up to 3 items); ordinary facts fill the available room |
 | 2 New idea | the skill's short title, or the unit title when skills mix (D-201); "Before you ..." or "Try it first. Then see how it works." (U19 on) | NEW IDEA chip (+ "Unit A · new step"); Try this first card (U19 on); worked example panel, two ways or figure + "What's going on"; Spot the error card or Now you card (2 to 4 items) |
-| 3 Practice | the skill's short title, or the unit title when skills mix (D-201); "Read the example, then answer the questions." | PRACTICE chip + one-line rule; Watch one panel (1 worked item, answer in blue); "FINISH THESE" (2 items, partly filled in blue); "ON YOUR OWN" (3 to 8 items) |
+| 3 Practice | the skill's short title, or the unit title when skills mix (D-201); "Read the example, then answer the questions." | PRACTICE chip + one-line rule; Watch one panel (1 worked item); "FINISH THESE" (2 partly filled items); "ON YOUR OWN" (3 to 8 items) |
 | 4 Practice 2 | the skill's short title, or the unit title when skills mix (D-201); "Each row is a little harder than the one before." | PRACTICE chip; rows of items getting harder (up to 12 column problems in a 4-column grid, labelled rows such as "TWO DIGITS", "HARDER: THREE DIGITS", "LOOK FIRST: SOME DON'T NEED A TRADE"); one Solve it two ways item (heading "Solve it two ways"; METHOD 1 and METHOD 2 work boxes + Answer box); one Spot the error card |
-| 5 Word problems | "Number stories to <n>" up to U12, "Word problems" from U13 (D-201); "Read it. Work it out in the box. Write the answer." | 3 stories, each: number, story (up to 3 lines), optional picture (dots, blocks), work box, ANSWER box with unit word; one "How do you know?" or "Did you need to ...? How do you know?" with 2 writing lines. Story number in Geist Light 26; stories separated by full-width 1.5 px `#FF6A3D` rules; answer boxes 80 to 96 by 40 |
+| 5 Word problems | "Number stories to <n>" up to U12, "Word problems" from U13 (D-201); "Read it. Work it out in the box. Write the answer." | 3 stories, each: number, story (up to 3 lines), optional picture (dots, blocks), work box, ANSWER box with unit word; one "How do you know?" or "Did you need to ...? How do you know?" with 2 writing lines. Story number in the number label role; stories separated by full-width 1.5 px `#FF6A3D` rules; answer boxes 80 to 96 by 40 |
 | 6 Unit B | the skill's short title, or the Unit B unit title when skills mix (D-201); "Answer the questions. Use the example if you need help." | NEW IDEA or REMEMBER chip + "Unit B · new step" or "From yesterday"; reminder panel (figure + "What's going on"); PRACTICE chip; up to 8 items, "HARDER: TWO MORE EACH" rows last |
 | 7 Review + Mixed set | "Review" ("Review and Friday 5" with the Friday 5; "Remember these?" until 2026-11-09); "Things you learned before, so they stay fresh." | 8 review items in 2 columns (answer boxes at the right of each column); MIXED SET chip + "Tick + or −, then write the answer."; 3 to 4 Mixed set items |
 | 8 Challenge | "Challenge"; "Test yourself." | CHALLENGE chip; 3 Challenge cards a day (D-228; the skeleton had 1 to 2), full width and stacked, each with a large work box; spare room goes to spaced review. The samples' four cards in a 2 by 2 grid were sample-only |
@@ -240,7 +332,7 @@ the Try this first card from U19. On Days 5 and 10 the Friday 5 replaces the Mix
 
 ### 7.3 Early levels (U4 to U9, from Ava)
 
-- Bigger maths (Geist Mono 30 to 34 in facts) and fewer items: warm-up facts in 2 columns, with no separate mental-math item.
+- Fewer items, in the same type roles (a level does not scale the type, D-351): warm-up facts in 2 columns, with no separate mental-math item.
 - A "For the grown-up:" line under the New idea title ("Read the blue box aloud. Show both ways with a finger ...").
 - Pictures carry the stories: dot groups beside every word problem; ten-frames and number lines in practice.
 - The skeleton starts the Warm-up at U8 and the Mixed set at U10 (the samples are for format only). Default until Savar
@@ -250,15 +342,17 @@ the Try this first card from U19. On Days 5 and 10 the Friday 5 replaces the Mix
 
 ## 8. Rules the renderer and generator keep
 
-1. The generator fills slots with content data; the renderer owns every position, size, colour and font.
+1. The generator fills slots with content data; the renderer owns every position, and every font, weight, size and ink
+   comes from the type table (section 2).
 2. Every answer item has a number, an answer region, and a stored box on the page image (D-187).
-3. Every day page shows the header, the footer (QR, page ID, page number, wordmark) and the four scan marks; the cover,
-   plan and back cover show the footer and the scan marks.
+3. Every day page shows the header and the footer (QR, page ID, page number, wordmark); the cover, plan and back cover
+   show the footer. A layout 3 page prints no scan marks, and its contract writer refuses a page model with a `scan-mark`
+   region. Only a frozen layout 2 book prints the four scan marks.
 4. Nothing overflows the content area; a page that does not fit is regenerated, never shrunk.
 5. Clarity comes from instructions and structure, not bigger elements: every choice names its options; every box says
    what goes in it when it is not obvious.
 6. No school grade, no scan or Teaching Assistant prompt on a day page, no answer key in the book.
-7. One page type per page; its colour shows only in the day label, chips and panels.
+7. Use one page type per page. Apply its colour to chip fills and panels. Use the inks in section 2 for text.
 8. Every level uses this one design language. A new level, topic or page layout prints for a family only after the
    founder design audit in `docs/agents/design-review.md` section 3 (D-347).
 
@@ -324,6 +418,6 @@ Issue #479 updates the workbook print contract. Name and Date print only on each
 
 Answer boxes are at least 56 px high at U1 to U9 and 48 px from U10. Calculation space is white and sits under the question. Use 32 px for a short calculation with round numbers, 64 px for other multi-digit calculations, and 96 px for multi-step calculations. A digit recall needs no calculation space, and neither does a question that is only its calculation ("834 − 121 = ?") with no carrying or borrowing: the child would copy it again, so it is not on the "Show your work" line. One that carries or borrows keeps its space, and so does one whose decimals have different numbers of places ("12 + 0.5 = ?"): lining up the decimal point is the skill. Two-method regions include space for their method labels. Larger story and Challenge areas grow into the available room. Calculation pages can use six questions when their work areas require the room. A calculation Practice 2 page with both an error question and a two-method question can use four ordinary questions, for six tasks in total. Other practice pages keep at least eight. A calculation New idea page can keep two practice questions beside its worked example. A calculation practice page can use a short reminder to make room for work. Complete every two-column row. A comparison ("Write < or >: 278 ? 578") prints its answer box between the two numbers ("278 [ ] 578"). An answer box that does not fit beside its question (a long word answer) takes its own row at the right. Friday 5 keeps five questions and uses a full-width final row. Add questions while they fit, up to about 33 minutes a day. Every day must stay below 35 minutes. Challenge keeps three cards. Strict overflow checks stay in force.
 
-Every day page has a short, plain instruction. A page with calculation space prints, on its own line under the instruction, bold on the yellow `#FFD23F` highlight, "Show your work under questions 7 and 8." with the real question numbers (Savar, 2026-11-09); the instruction does not say it too, and those work spaces print no label. Keep its circle instruction. A review section is labelled "Review", at most once a page and never under a title that says Review; a reminder box under the "Remember" chip has no "Remember" label of its own. Adult guidance is only for Kindergarten. Use "Read how it works, then try it." for a new idea and "Test yourself." under "Challenge". The error card shows "SPOT THE ERROR", the worked answer, "Is it right?", Yes and No, then "If it's not right, fix it:" and an answer box. Do not print a person's work label.
+Every day page has a short, plain instruction. A page with calculation space prints, on its own line under the instruction, in the lead-in label role on the yellow `#FFD23F` highlight, "Show your work under questions 7 and 8." with the real question numbers (Savar, 2026-11-09); the instruction does not say it too, and those work spaces print no label. Keep its circle instruction. A review section is labelled "Review", at most once a page and never under a title that says Review; a reminder box under the "Remember" chip has no "Remember" label of its own. Adult guidance is only for Kindergarten. Use "Read how it works, then try it." for a new idea and "Test yourself." under "Challenge". The error card shows "SPOT THE ERROR", the worked answer, "Is it right?", Yes and No, then "If it's not right, fix it:" and an answer box. Do not print a person's work label.
 
 The cover has a plain title and three learning skills. It has no parent task or next-page notice. The help page names Maya and browser scanning. Do not print a My levels page. See `docs/workbook-feedback-479.md` for the shared schedule and permanent checks. Savar must approve the new U4 sample before merge.

@@ -1,8 +1,9 @@
-// Draws a page model as a page image, for tests that need no Typst. A text is a black bar on its line.
+// Draws a page model as a page image, for tests that need no Typst. A text is a bar on its line, in the grey of its role.
 import { crc32, deflateSync } from "node:zlib";
 import { IMAGE_PIXELS_PER_INCH, type Ink, type PageModel, type Rect } from "../contract";
-import { BAR, barOf, fractionDrawing, linesOf } from "./fake-typesetter";
 import { INK_GREYS } from "../line-graph";
+import { TEXT_INKS, TYPE_ROLES } from "../type-roles";
+import { BAR, barOf, fractionDrawing, linesOf } from "./fake-typesetter";
 
 const pixels = (points: number) => Math.round((points * IMAGE_PIXELS_PER_INCH) / 72);
 
@@ -22,6 +23,18 @@ const outlineSides = ({ x, y, w, h }: Rect, line: number): Rect[] => [
   { x: x - line / 2, y, w: line, h }, { x: x + w - line / 2, y, w: line, h },
 ];
 
+/** The dashes of a side of a dashed outline, from its start: each `dash` long, `gap` apart. */
+function dashesOf(side: Rect, [dash, gap]: readonly [number, number]): Rect[] {
+  const along = side.w > side.h;
+  const length = along ? side.w : side.h;
+  const pieces: Rect[] = [];
+  for (let at = 0; at < length; at += dash + gap) {
+    const piece = Math.min(dash, length - at);
+    pieces.push(along ? { ...side, x: side.x + at, w: piece } : { ...side, y: side.y + at, h: piece });
+  }
+  return pieces;
+}
+
 /** Paints a rectangle as a typesetter does: a pixel that is covered in part gets a part of the colour. */
 export function paintSmooth({ width, height, grey }: Canvas, r: Rect, value = 0): void {
   const scale = IMAGE_PIXELS_PER_INCH / 72;
@@ -38,14 +51,15 @@ export function paintInk(canvas: Canvas, ink: Ink): void {
   if (ink.kind === "math") {
     const fraction = fractionDrawing(ink);
     if (!fraction) return;
-    for (const { x, y } of fraction.glyphs) paint(canvas, { x, y: y - BAR, w: BAR, h: BAR });
+    const grey = TEXT_INKS[TYPE_ROLES[ink.role].ink];
+    for (const { x, y } of fraction.glyphs) paint(canvas, { x, y: y - BAR, w: BAR, h: BAR }, grey);
     const { x, y, w, stroke } = fraction.bar;
-    paintSmooth(canvas, { x, y: y - stroke / 2, w, h: stroke });
+    paintSmooth(canvas, { x, y: y - stroke / 2, w, h: stroke }, grey);
     return;
   }
   if (ink.kind === "fill") paint(canvas, ink.rect, INK_GREYS[ink.color] ?? 0);
-  else if (ink.kind !== "outline") for (const line of linesOf(ink)) paint(canvas, barOf(line));
-  else for (const line of outlineSides(ink.rect, ink.width)) paint(canvas, line);
+  else if (ink.kind !== "outline") for (const line of linesOf(ink)) paint(canvas, barOf(line), TEXT_INKS[TYPE_ROLES[ink.role].ink]);
+  else for (const line of outlineSides(ink.rect, ink.width).flatMap((side) => (ink.dash ? dashesOf(side, ink.dash) : [side]))) paint(canvas, line, INK_GREYS[ink.color] ?? 0);
 }
 
 export function drawPage(page: PageModel): Canvas {

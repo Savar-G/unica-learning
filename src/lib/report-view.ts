@@ -462,9 +462,13 @@ export function cardStep(name: string, offer: FamilyPlanOffer | null): NextStep 
 export function nextStep(v: ReportView): NextStep {
   const name = v.childName;
   if (v.model.callToAction === "card") return cardStep(name, v.planOffer ?? null);
+  return waitlistStep(name, v.province);
+}
+
+export function waitlistStep(name: string, province: Province): NextStep {
   return {
     kind: "waitlist",
-    title: v.province === "other" ? "Books for more provinces are coming" : `Books for the ${CURRICULA[v.province]} curriculum are coming`,
+    title: province === "other" ? "Books for more provinces are coming" : `Books for the ${CURRICULA[province]} curriculum are coming`,
     text: `Join the waitlist and we will email you when they are ready. ${name}'s report stays in your account.`,
     plans: [],
     email: { label: "Join the waitlist", step: "waitlist" },

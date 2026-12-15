@@ -80,18 +80,26 @@ function importAllowed(file, zone, target) {
 }
 
 /** The import targets of a file: a text, or null when the target is not a plain text. */
-export function importsOf(source) {
+export function importsOf(source, { runtimeOnly = false } = {}) {
   const found = [];
   const add = (node, names = null) => found.push({ target: node && ts.isStringLiteralLike(node) ? node.text : null, names });
   const visit = (node) => {
     if (ts.isImportDeclaration(node)) {
       const bindings = node.importClause?.namedBindings;
+      if (runtimeOnly && (node.importClause?.isTypeOnly || (!node.importClause?.name && bindings
+        && ts.isNamedImports(bindings) && bindings.elements.length && bindings.elements.every(e => e.isTypeOnly)))) return;
       const named = bindings && ts.isNamedImports(bindings) && !node.importClause.name ? bindings.elements.map((e) => (e.propertyName ?? e.name).text) : null;
       add(node.moduleSpecifier, named);
-    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) add(node.moduleSpecifier);
-    else if (ts.isImportTypeNode(node)) add(ts.isLiteralTypeNode(node.argument) ? node.argument.literal : null);
-    else if (ts.isImportEqualsDeclaration(node)) add(null);
-    else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) add(node.arguments[0]);
+    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
+      const clause = node.exportClause;
+      if (runtimeOnly && (node.isTypeOnly || (clause && ts.isNamedExports(clause)
+        && clause.elements.length && clause.elements.every(e => e.isTypeOnly)))) return;
+      add(node.moduleSpecifier);
+    } else if (!runtimeOnly && ts.isImportTypeNode(node)) add(ts.isLiteralTypeNode(node.argument) ? node.argument.literal : null);
+    else if (ts.isImportEqualsDeclaration(node)) {
+      if (!runtimeOnly) add(null);
+      else if (!node.isTypeOnly && ts.isExternalModuleReference(node.moduleReference)) add(node.moduleReference.expression);
+    } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) add(node.arguments[0]);
     ts.forEachChild(node, visit);
   };
   visit(source);
@@ -198,8 +206,8 @@ function levelBranch(source) {
   return found && found.getText(source).slice(0, 80);
 }
 
-/** What a drawing file may take from outside: its pages, the version that it is pinned to, and whether it reports. */
-const TYPST_GIVEN = ['json("pages.json")', "str(sys.version)", '"report" in sys.inputs'];
+/** What a drawing file may take from outside: its pages, the type tokens, the version that it is pinned to, and whether it reports. */
+const TYPST_GIVEN = ['json("pages.json")', 'json("tokens.json")', "str(sys.version)", '"report" in sys.inputs'];
 /** What depends on the time or the computer, or reads another file, or can make any of these from a text. */
 const TYPST_BANNED = /(?<![\w-])(datetime|sys|random|eval|read|json|csv|yaml|toml|xml|cbor|image|plugin|bibliography|import|include)(?![\w-])/;
 
