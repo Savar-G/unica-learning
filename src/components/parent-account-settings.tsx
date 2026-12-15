@@ -8,21 +8,21 @@ import { SupportPage } from "@/components/support-page";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 import type { Region } from "@/lib/assessment-v2-attempt/regions";
 
-function CardNote({ card }: { card: unknown }) {
+function CardNote({ card, retryCard }: { card: unknown; retryCard?: string | null }) {
   if (card === "updated") return <p role="status" className="acct-alert">Your new card is saved. We use it for your plan&apos;s next charge.</p>;
   if (card === "unchanged") return <p role="status" className="acct-alert">Your card did not change.</p>;
-  if (card === "unconfirmed") return <p role="status" className="acct-alert">We could not confirm your card update. Try again in a few minutes, or email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</p>;
+  if (card === "unconfirmed") return <p role="status" className="acct-alert">We could not confirm your card update. {retryCard ? <a href={retryCard}>Try again</a> : "Try again"} in a few minutes, or email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</p>;
   if (card === "failed") return <p role="alert" className="acct-alert">We could not update your card. Try again, or email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</p>;
   return null;
 }
 
-export function ParentAccountSettings({ card, billing, details, hasCard, region, snapshot, note }: {
-  card: unknown; billing: ReactNode; details: ReactNode; hasCard: boolean; region: Region | null; snapshot: string; note?: ReactNode;
+export function ParentAccountSettings({ card, retryCard, billing, details, hasCard, region, snapshot, note }: {
+  card: unknown; retryCard?: string | null; billing: ReactNode; details: ReactNode; hasCard: boolean; region: Region | null; snapshot: string; note?: ReactNode;
 }) {
   return (
     <SupportPage label="Your account" title="Account">
       {note}
-      <CardNote card={card} />
+      <CardNote card={card} retryCard={retryCard} />
       {billing}
       <ReferralCard className="acct-referral" />
       <h2>Settings</h2>

@@ -1,38 +1,36 @@
 "use client";
 
-// Parent goals (D-325): three select-one questions about one child, right after signup and before the test. Every
-// question needs an answer (Savar's choice: required, no skip). Analytics get only that the step was saved, never an
-// answer. The server checks the answers again (src/app/api/account/children/[id]/goals/route.ts).
+// The main goal is required for the child's first test. Analytics receive only whether the step was saved.
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { GOAL_QUESTIONS, type ChildGoals, type GoalKey } from "@/lib/child-goals";
+import { useRef, useState, type FormEvent } from "react";
+import { GOAL_QUESTIONS, type ChildGoals } from "@/lib/child-goals";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 import { track } from "@/lib/track";
 import "./child-goals.css";
 
-type Draft = { [K in GoalKey]: ChildGoals[K] | null };
+const [question] = GOAL_QUESTIONS;
 
-export function ChildGoalsForm({ childId, name, start, next }: { childId: string; name: string; start: Draft; next: string }) {
+export function ChildGoalsForm({ childId, name, next }: { childId: string; name: string; next: string }) {
   const router = useRouter();
-  const [form, setForm] = useState<Draft>(start);
-  const [missing, setMissing] = useState<GoalKey[]>([]);
+  const [goal, setGoal] = useState<ChildGoals["goal"] | null>(null);
+  const [missing, setMissing] = useState(false);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const firstOptionRef = useRef<HTMLInputElement>(null);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const empty = GOAL_QUESTIONS.map((q) => q.key).filter((k) => !form[k]);
-    setMissing(empty);
     setFailed(false);
-    if (empty.length) {
-      document.querySelector<HTMLInputElement>(`input[name="goal-${empty[0]}"]`)?.focus();
+    setMissing(goal === null);
+    if (!goal) {
+      firstOptionRef.current?.focus();
       return;
     }
     setBusy(true);
     let status = 0;
     try {
-      const res = await fetch(`/api/account/children/${childId}/goals`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
+      const res = await fetch(`/api/account/children/${childId}/goals`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ goal }) });
       status = res.status;
     } catch {}
     if (status === 401) {
@@ -51,33 +49,20 @@ export function ChildGoalsForm({ childId, name, start, next }: { childId: string
 
   return (
     <form className="goals" onSubmit={(e) => void submit(e)} noValidate>
-      {GOAL_QUESTIONS.map((q, i) => {
-        const bad = missing.includes(q.key);
-        return (
-          <fieldset key={q.key} className={`goals-q${bad ? " bad" : ""}`} aria-describedby={bad ? `goal-err-${q.key}` : undefined}>
-            <legend><span className="goals-n" aria-hidden="true">{i + 1}</span>{q.question.replace("{name}", name)}</legend>
-            <div className="goals-picks">
-              {q.options.map((o) => (
-                <label key={o.id} className="goals-pick">
-                  <input
-                    type="radio"
-                    name={`goal-${q.key}`}
-                    value={o.id}
-                    checked={form[q.key] === o.id}
-                    onChange={() => {
-                      setForm((f) => ({ ...f, [q.key]: o.id }));
-                      setMissing((m) => m.filter((k) => k !== q.key));
-                    }}
-                  />
-                  {o.label}
-                </label>
-              ))}
-            </div>
-            {bad && <p className="goals-err" id={`goal-err-${q.key}`}>Choose one answer.</p>}
-          </fieldset>
-        );
-      })}
-      {failed && <p className="acct-alert" role="alert">We could not save your answers. Try again in a moment. If this keeps happening, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</p>}
+      <fieldset className={`goals-q${missing ? " bad" : ""}`} aria-describedby={missing ? "goal-error" : undefined}>
+        <legend>{question.question.replace("{name}", name)}</legend>
+        <div className="goals-picks">
+          {question.options.map((option, index) => (
+            <label key={option.id} className="goals-pick">
+              <input ref={index === 0 ? firstOptionRef : undefined} type="radio" name="goal" value={option.id}
+                checked={goal === option.id} onChange={() => { setGoal(option.id); setMissing(false); }} />
+              {option.label}
+            </label>
+          ))}
+        </div>
+        {missing && <p className="goals-err" id="goal-error">Choose one answer.</p>}
+      </fieldset>
+      {failed && <p className="acct-alert" role="alert">We could not save your answer. Try again in a moment. If this keeps happening, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</p>}
       <button className="btn" type="submit" disabled={busy} aria-busy={busy}>
         {busy ? <span className="spin" aria-label="Saving" /> : <>Continue <span className="arr" aria-hidden="true">→</span></>}
       </button>

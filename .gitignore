@@ -12,6 +12,7 @@ worker/*/node_modules
 !.yarn/versions
 
 # testing
+/.vitest-local/
 /coverage
 
 # next.js
@@ -69,3 +70,6 @@ supabase/.temp/
 .gstack/
 /.ai-usage/
 /.workbook-v2/
+
+# Parent-journey pilot failure evidence (scripts/parent-journey/)
+/.parent-journey/

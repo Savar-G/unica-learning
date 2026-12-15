@@ -170,6 +170,8 @@ export interface WorkbookSummary {
   levels: number[];
   /** workbooks.level_name: the only name of a v2 book of Calc 1 or Calc 2, whose `levels` are empty. */
   levelName?: string;
+  /** workbooks.generator: "v2" on a book the v2 book job made (UNI-408: a draft with no run, approved on its own page); absent on a v1 book. */
+  generator?: "v2";
   status: WorkbookStatus;
   pdfPath: string | null;
   profileBuild: string | null;

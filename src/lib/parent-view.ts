@@ -542,7 +542,7 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
   let newlyMastered: string[] = [];
   let repeatedMistake: { name: string; days: number } | null = null;
   {
-    const progress = await reader.overviewProgress(child.id).catch(markingReadFailed);
+    const progress = await reader.overviewProgress(child.id).catch(progressReadFailed);
     const book = workbooks.filter((w) => w.childId === child.id).sort((a, b) => b.number - a.number)[0];
     const read = progress ? await readSkillStates(reader, child, book, progress.skillMarks) : null;
     // A failed history read leaves the dates out and keeps the counts from the rule.
@@ -701,8 +701,8 @@ export interface ProgressNumbers {
 }
 
 /** A failed marking read hides the marks and the tile; the log says so, so a lasting fault is seen. */
-const markingReadFailed = (e: unknown) => {
-  console.error("[parent-view] marking read failed", e instanceof Error ? e.message : "failed");
+const progressReadFailed = (e: unknown, source: "marking" | "sheet progress" = "marking") => {
+  console.error(`[parent-view] ${source} read failed`, e instanceof Error ? e.message : "failed");
   return null;
 };
 
@@ -725,14 +725,14 @@ export async function readProgress(reader: ParentViewReader, childId: string, no
     try {
       const sheets = await reader.sheetProgress(child.id);
       if (sheets) return { child, sheets, progress: null, unavailable: false };
-    } catch {
-      return { child, progress: null, unavailable: true };
+    } catch (error) {
+      return { child, progress: progressReadFailed(error, "sheet progress"), unavailable: true };
     }
   }
   let markingFailed = false;
   const [children, family, tests, reports, workbooks, marking, scans, deliveries, corrections] = await Promise.all([
     reader.children(), reader.family(), reader.tests(), reader.reports(), reader.shippedWorkbooks(),
-    reader.overviewProgress(child.id).catch((e) => { markingFailed = true; return markingReadFailed(e); }), reader.savedScans(), reader.deliveries(), reader.deliveryCorrections(),
+    reader.overviewProgress(child.id).catch((e) => { markingFailed = true; return progressReadFailed(e); }), reader.savedScans(), reader.deliveries(), reader.deliveryCorrections(),
   ]);
   if (markingFailed) return { child, progress: null, unavailable: true };
   if (!marking || marking.skillMarks.length === 0) return { child, progress: null, unavailable: false };

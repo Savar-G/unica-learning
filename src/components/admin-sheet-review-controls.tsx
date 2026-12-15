@@ -49,23 +49,26 @@ function useReviewPost(sheetId: string) {
   return { post, waiting: busy || refreshing, error };
 }
 
-export function CommentForm({ sheetId, revision }: { sheetId: string; revision: number }) {
+export function CommentForm({ sheetId, revision, faceIds = [] }: { sheetId: string; revision: number; faceIds?: readonly string[] }) {
   const { post, waiting, error } = useReviewPost(sheetId);
   const [body, setBody] = useState("");
   const [place, setPlace] = useState("");
+  const faceId = faceIds.find((id) => place === `face-${id}`);
+  const prefix = faceId ? `Supplemental face ${faceId}\n` : "";
   return (
     <form className="sr-form" onSubmit={async (e) => {
       e.preventDefault();
       const sent = body;
       // Text typed while the save runs stays: only the text that was saved is cleared.
-      if (await post({ action: "comment", revision, body: sent, ...placeOf(place) })) setBody((now) => (now === sent ? "" : now));
+      if (await post({ action: "comment", revision, body: prefix + sent, ...placeOf(place) })) setBody((now) => (now === sent ? "" : now));
     }}>
       <label className="sr-label" htmlFor="sr-comment">Comment on revision {revision}</label>
-      <textarea id="sr-comment" className="sr-text" rows={3} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What should change, and where?" />
+      <textarea id="sr-comment" className="sr-text" rows={3} maxLength={4000 - prefix.length} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What should change, and where?" />
       <div className="sr-form-row">
         <label className="sr-label" htmlFor="sr-place">About</label>
         <select id="sr-place" value={place} onChange={(e) => setPlace(e.target.value)}>
           {COMMENT_PLACES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          {faceIds.map((id) => <option key={id} value={`face-${id}`}>Supplemental face {id}</option>)}
         </select>
         <button type="submit" className="adm-btn" disabled={waiting || body.trim() === ""}>Add comment</button>
       </div>
@@ -127,7 +130,7 @@ export function DecisionForm({ sheetId, revision, inputs, engine, canApprove }: 
           </button>
         ))}
       </div>
-      {canApprove ? null : <p className="adm-sub">Approve needs all six pages drawn and shown. Reload the page to draw them again; you can still ask for changes or reject.</p>}
+      {canApprove ? null : <p className="adm-sub">Approve needs every page drawn and shown. Reload the page to draw them again; you can still ask for changes or reject.</p>}
       {error ? <p className="sr-error" role="alert">{error}</p> : null}
     </div>
   );

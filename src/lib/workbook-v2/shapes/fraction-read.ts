@@ -67,7 +67,7 @@ function apply(a: Exact, sign: string, b: Exact, bounded: boolean): Exact | null
  * The exact value of a printed expression of numbers, + - × ÷ and round brackets: first what is in brackets and the minus
  * sign in front of a number or a bracket, then × and ÷, then + and -, each from the left. Null for anything else, a sign with nothing on one side, or a division by 0.
  */
-export function valueOf(text: string, powers = false): Exact | null {
+export function valueOf(text: string, powers = false, onOperation?: (left: Exact, sign: string, right: Exact, value: Exact) => void): Exact | null {
   const found = tokens(powers ? text.replace(/\) *\(/g, ") × (") : text);
   if (!found || found.length === 0) return null;
   const list: Token[] = found;
@@ -96,7 +96,9 @@ export function valueOf(text: string, powers = false): Exact | null {
     while (value && (next() === "×" || next() === "÷")) {
       const sign = list[at++] as string;
       const right = factor();
-      value = right && apply(value, sign, right, powers);
+      const applied = right && apply(value, sign, right, powers);
+      if (right && applied) onOperation?.(value, sign, right, applied);
+      value = applied;
     }
     return value;
   }
@@ -105,7 +107,9 @@ export function valueOf(text: string, powers = false): Exact | null {
     while (value && (next() === "+" || next() === "-")) {
       const sign = list[at++] as string;
       const right = product();
-      value = right && apply(value, sign, right, powers);
+      const applied = right && apply(value, sign, right, powers);
+      if (right && applied) onOperation?.(value, sign, right, applied);
+      value = applied;
     }
     return value;
   }
@@ -119,6 +123,15 @@ export function simplestOf({ top, bottom }: Exact): string | null {
   const [whole, rest] = [top / bottom, top % bottom];
   if (rest === ZERO) return String(whole);
   return whole === ZERO ? `${rest}/${bottom}` : `${whole} ${rest}/${bottom}`;
+}
+
+/** The same terminating precision as the generated decimal key, using exact integers. */
+export function exactDecimal(value: Exact): string | null {
+  if (value.top < BigInt(0)) return null;
+  const scale = BigInt(1000000);
+  if (scale % value.bottom !== BigInt(0)) return null;
+  const digits = String(value.top * scale / value.bottom).padStart(7, "0");
+  return (digits.slice(0, -6) + "." + digits.slice(-6)).replace(/0+$/, "").replace(/\.$/, "");
 }
 
 /** The value as a fraction in lowest terms with its top over its bottom: 11/4. */

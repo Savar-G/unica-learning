@@ -13,12 +13,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { isUuid } from "@/lib/workbook-content";
-import { planBook } from "@/lib/workbook-v2/build/build-book";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { openRenderer, projectAssets } from "@/lib/workbook-v2/render/typst";
 import { fontHashes, rendererVersion } from "@/lib/workbook-v2-publish/contract-writer";
-import { readReplayExpected, readSavedInput, replayBook, type FirstDifference, type ReplayExpected } from "@/lib/workbook-v2-publish/replay";
+import { planStoredBook, readReplayExpected, readSavedInput, replayBook, type FirstDifference, type ReplayExpected } from "@/lib/workbook-v2-publish/replay";
 import { storedReplayBundle } from "./workbook-v2-stored-book";
 
 const USAGE = "Usage: npm run workbook:v2:replay -- --workbook UUID | --bundle FOLDER | --input-file FILE --expected-pdf-sha256 HEX --expected-page-sha256s FILE [--expected-input-hash HEX] [--expected-snapshot-hash HEX]";
@@ -37,7 +36,7 @@ async function fromFiles(values: Record<string, string | undefined>, renderer: R
   if (inputHash === undefined) {
     const input = readSavedInput(saved);
     if (typeof input === "string") throw new Error(input);
-    const plan = planBook({ snapshot: input.snapshot, book: input.book });
+    const plan = planStoredBook(input);
     if (!plan.ok) throw new Error(["First difference (plan): the saved input does not plan a book", "", "Every difference:", ...plan.problems.map((p) => `- ${p}`)].join("\n"));
     inputHash = plan.inputHash;
   }

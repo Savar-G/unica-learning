@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { PRINT_CONTRACT_VERSION, SCAN_MANIFEST_VERSION, SCAN_MARKS } from "@/lib/workbook-print-contract";
+import { workbookWorker } from "@/lib/workbook-worker";
 import { workbookScanProgress, type AcceptedScanReceipt, type ScanProgressBook } from "@/lib/workbook-scan-progress";
 import { planNextBook } from "@/lib/workbook-v2/assemble/plan-book";
 import { levelOrder, position } from "@/lib/workbook-v2/assemble/position";
@@ -62,6 +63,32 @@ async function seedLegacyEvidence(fake: ReturnType<typeof fakeSupabase>) {
 }
 
 describe("the v2 book job", () => {
+  it("finishes publishing while a separate worker is still waiting on indexing", async () => {
+    const started = deferred();
+    const release = deferred();
+    const idleWork = vi.fn(async () => { started.open(); await release.promise; });
+    const worker = workbookWorker({
+      queue: { candidates: async () => [], beat: async () => {} },
+      runJob: async () => "done",
+      keepAwake: () => () => {},
+      idleWork,
+    });
+    const indexing = worker.tick();
+    const { store, files } = memory();
+    try {
+      await started.promise;
+      // A caller still carrying the old publish hook must not join the outstanding worker job.
+      const legacyDeps = { ...deps(store, files), indexLookAlikes: async () => { await indexing; } };
+      const result = await publishV2Book(legacyDeps, request());
+      expect(result.status).toBe("published");
+      expect(store.tables.books).toHaveLength(1);
+      expect(await Promise.race([indexing, Promise.resolve("still indexing")])).toBe("still indexing");
+    } finally {
+      release.open();
+      await indexing;
+    }
+  }, 10_000);
+
   it("uses written answers for the child's repeat and keeps siblings out of the history", async () => {
     const fake = fakeSupabase("V6B 1A1");
     const withStore = (seed: string) => deps(v2PublishStore(fake.db), v2Files(fake.db), { seed });
@@ -908,6 +935,23 @@ describe("the v2 book job", () => {
     expect(allocationOf(lateRequest(lateStartQueue(19), [3, 3, 3, 3, 3, 3, 2], 6), source)).toMatchObject({ ok: true, candidate: { allocation: { pagesPerDay: 6 } } });
     expect(store.tables.allocations).toHaveLength(0);
     expect(files.files.size).toBe(0);
+  });
+
+  it("allocates a repeat and the practice-only last sheet of a book that ends its level on a short day (UNI-328)", () => {
+    const practice = (sheets: { sheetId: string; attempt: number; reason: "repeat" | "practice" }[], pagesPerDay = 6) => request({
+      requestKey: "test-practice-0001", snapshot: lateStartSnapshot(), pagesPerDay, region: undefined,
+      sheets: sheets.map((s, i) => ({ ...s, day: 1, startsDay: i === 0 })),
+    });
+    const source = { workbookId: "book-2", qrTokens: Array.from({ length: 4 }, (_, i) => `token${String(i).padStart(19, "0")}`), allocatedAt: "2026-12-13T00:00:00.000Z", parentId: PARENT };
+    const made = allocationOf(practice([{ sheetId: "topic-20-sheet-3", attempt: 2, reason: "repeat" }, { sheetId: "topic-20-sheet-10", attempt: 2, reason: "practice" }]), source);
+    expect(made).toMatchObject({ ok: true, candidate: { allocation: { pagesPerDay: 6, reasons: ["repeat", "practice"], days: [1, 1] } } });
+    expect(made.ok && made.candidate.allocation.book.sheets.map((s) => s.practice)).toEqual([undefined, true]);
+    // A practice-only sheet only evens a book that ends its level: it is the last sheet (here on a whole day of 4 pages,
+    // so that only this rule refuses it), never attempt 1.
+    expect(allocationOf(practice([{ sheetId: "topic-20-sheet-10", attempt: 2, reason: "practice" }, { sheetId: "topic-20-sheet-3", attempt: 2, reason: "repeat" }], 4), source))
+      .toEqual({ ok: false, problems: [expect.stringMatching(/a practice-only sheet must be the last sheet of the book/)] });
+    expect(allocationOf(practice([{ sheetId: "topic-20-sheet-3", attempt: 2, reason: "repeat" }, { sheetId: "topic-20-sheet-10", attempt: 1, reason: "practice" }]), source))
+      .toEqual({ ok: false, problems: ["sheet 2: the queue reason does not match the attempt"] });
   });
 
   it.each([
