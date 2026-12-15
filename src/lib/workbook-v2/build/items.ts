@@ -216,9 +216,16 @@ function chooseTableQuestions(rows: Record<Side, SideRow[]>, history: SheetHisto
   }
 }
 
+export interface FixedTableQuestion { side: Side; rowId: string; place: number; question: unknown }
+
 /** The listed or ordered rows under the saved selection rule, before any reordering of equal-difficulty mixed questions. */
-export function listedQuestions(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory) {
+export function listedQuestions(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory,
+  fixed: readonly FixedTableQuestion[] = []) {
   const rows = askedRows(sheet, seedFrom(childId, sheet.id, attempt));
+  if (fixed.length) for (const side of SIDES) for (const { asked } of rows[side]) {
+    const own = fixed.filter(question => question.side === side && question.rowId === asked.id);
+    if (own.length) asked.fixed = new Map(own.map(({ place, question }) => [place, question]));
+  }
   chooseTableQuestions(rows, history, attempt);
   return SIDES.flatMap((side) => rows[side].filter(({ row }) => usesTable(row)).map(({ row, items }) => ({
     side, row, keys: items.map(({ question }) => keyOf(row.shape, question)),

@@ -9,7 +9,9 @@ import { decimalConformanceRows } from "@/lib/workbook-v2/testing/decimal-confor
 import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { lateStartSnapshot } from "@/lib/workbook-v2/testing/late-start";
 import { fullBookPlan, type PlannedBookSheet } from "./full-book";
-import type { JobDeps } from "./job";
+import { sha256 } from "@/lib/workbook-v2/hash";
+import { sameApproval } from "./approved-request";
+import type { FirstBookBinding, JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, type MemoryStoreOptions } from "./memory-store";
 import type { AllocatePairResult, PublishPayload, PublishRequest, V2PublishStore, V2Storage } from "./types";
 
@@ -88,6 +90,19 @@ export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: Jo
 
 export const memory = () => ({ store: memoryPublishStore(STORE_OPTIONS), files: memoryFiles() });
 
+/** Stage check for publisher unit tests. The private operation tests exercise session and grant checks. */
+export function approvedDeps(store: V2PublishStore, files: V2Storage, options?: Parameters<typeof deps>[2]) {
+  const bindFirstBook: FirstBookBinding = async (keys, saved) => {
+    const a = await store.findAllocation(keys.requestKey, keys.childId, saved.parentId);
+    if (!a || a.workbookNumber !== 1 || a.workbookId !== saved.workbookId || a.inputHash !== saved.inputHash
+      || a.inputPath !== saved.inputPath || a.allocation.inputDigest !== saved.inputDigest
+      || a.allocation.approval?.id !== keys.approvalId || !sameApproval(a.allocation.approval, saved.approval)) return false;
+    const bytes = await files.get(saved.inputPath);
+    return bytes !== null && sha256(bytes) === saved.inputDigest;
+  };
+  return { ...deps(store, files, options), bindFirstBook };
+}
+
 // ---------- A fake Supabase for the Supabase adapters ----------
 
 type Row = Record<string, unknown>;
@@ -153,6 +168,8 @@ export interface FakeSupabase {
   calls: string[];
   /** Set to make the next call of this RPC write and then lose its answer (a 504 after the write). */
   loseNext: Set<string>;
+  /** Parent ids on the v2 list (public.workbook_v2_families, UNI-408): is_v2_family answers true for them too. */
+  v2List: Set<string>;
 }
 
 export function fakeSupabase(
@@ -163,10 +180,11 @@ export function fakeSupabase(
   const m = memory();
   const calls: string[] = [];
   const loseNext = new Set<string>();
+  const v2List = new Set<string>();
   const json = (status: number, body: unknown) => Response.json(body, { status });
   const tables = () => {
     const rows = { children: STORE_OPTIONS.children.map((c) => ({ id: c.id, parent_id: c.parentId })), test_accounts: STORE_OPTIONS.testParents.map((p) => ({ parent_id: p })),
-      parents: [{ id: PARENT, postal }], workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[], workbook_item_answers: [] as Row[], workbook_sheets: [] as Row[],
+      parents: [{ id: PARENT, postal }, { id: REAL_PARENT, postal: null }], workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[], workbook_item_answers: [] as Row[], workbook_sheets: [] as Row[],
       workbook_v2_allocations: m.store.tables.allocations.map(a => ({ child_id: a.childId, parent_id: a.parentId, request_key: a.requestKey,
         workbook_id: a.workbookId, workbook_number: a.workbookNumber, input_hash: a.inputHash, input_path: a.inputPath,
         allocated_at: a.allocatedAt, allocation: a.allocation })) };
@@ -195,9 +213,18 @@ export function fakeSupabase(
     const method = init?.method ?? "GET";
     const path = decodeURIComponent(url.pathname);
     calls.push(`${method} ${path}`);
+    // is_v2_family, read with GET: a test family (test_accounts) or one on the v2 list. The memory store's gate is testParents.
+    if (method === "GET" && path === "/rest/v1/rpc/is_v2_family") {
+      const p = url.searchParams.get("p") ?? "";
+      return json(200, STORE_OPTIONS.testParents.includes(p) || v2List.has(p));
+    }
     if (method === "POST" && path.startsWith("/rest/v1/rpc/")) {
       const name = path.slice("/rest/v1/rpc/".length);
       const body = JSON.parse(String(init?.body));
+      if (name === "publish_v2_workbook" && body.p_payload.confirmApproved) {
+        const result = await m.store.confirmApproved(body.p_payload);
+        return json(200, result.status === "existing" ? { ...result, confirmedApproved: true } : result);
+      }
       const answer = name === "allocate_v2_workbook" ? await m.store.allocate(body.p_allocation)
         : name === "allocate_v2_workbook_pair" ? pairAnswer(await m.store.allocatePair(body.p_first, body.p_second))
         : name === "publish_v2_workbook" ? await m.store.publish(body.p_payload) : null;
@@ -239,5 +266,5 @@ export function fakeSupabase(
     return tableRead ? tableRead(url, respond) : respond();
   };
   const db = createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
-  return { db, memory: m, calls, loseNext };
+  return { db, memory: m, calls, loseNext, v2List };
 }

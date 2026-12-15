@@ -89,7 +89,7 @@ export async function escalationEvalMain() {
     let second: Observation[] = [];
     try {
       const output = await transport.client.json(await markingSecondLookRequest(c.photo.frame, image, c.asked, zoomScanAnswerReach), AbortSignal.timeout(120_000));
-      second = readMarkingOutput(c.photo.frame, output);
+      second = readMarkingOutput(c.photo.frame, output, { confirmAgainst: c.first ?? undefined });
     } catch { failures++; }
     const cost = transport.costMicros();
     if (cost === null) unpriced++; else spentMicros += cost;

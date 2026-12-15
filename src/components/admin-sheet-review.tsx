@@ -32,13 +32,27 @@ function Pages({ seeds, drawn, firstPage }: { seeds: readonly SeedPlan[]; drawn:
               {plan && !plan.ok ? (
                 <ul className="sr-problems">{plan.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>
               ) : pages.length > 0 ? (
-                <div className="sr-pair">
-                  {pages.map((p) => (
-                    <a key={p.side} href={p.url} target="_blank" rel="noreferrer">
-                      <Image unoptimized src={p.url} alt={`Seed ${seed}, ${p.side}: page ${p.side === "front" ? firstPage : firstPage + 1}`} width={1275} height={1650} />
-                    </a>
-                  ))}
-                </div>
+                <>
+                  <div className="sr-pair">
+                    {pages.filter((p) => !p.faceId).map((p) => (
+                      <a key={p.side} href={p.url} target="_blank" rel="noreferrer">
+                        <Image unoptimized src={p.url} alt={`Seed ${seed}, ${p.side}: page ${p.side === "front" ? firstPage : firstPage + 1}`} width={1275} height={1650} />
+                      </a>
+                    ))}
+                  </div>
+                  {plan?.ok ? plan.supplemental?.map(({ faceId }) => (
+                    <section key={faceId} aria-label={`Supplemental face ${faceId}`}>
+                      <h3>Supplemental face {faceId}</h3>
+                      <div className="sr-pair">
+                        {pages.filter((p) => p.faceId === faceId).map((p) => (
+                          <a key={p.side} href={p.url} target="_blank" rel="noreferrer">
+                            <Image unoptimized src={p.url} alt={`Supplemental face ${faceId}, seed ${seed}, ${p.side} margin`} width={1275} height={1650} />
+                          </a>
+                        ))}
+                      </div>
+                    </section>
+                  )) : null}
+                </>
               ) : <p className="adm-empty">No pages.</p>}
               {plan?.ok && plan.notices.length > 0 ? <ul className="sr-notices">{plan.notices.map((n, i) => <li key={i}>{n}</li>)}</ul> : null}
             </figure>
@@ -73,12 +87,12 @@ function Decision({ view, drawn }: { view: SheetReviewView; drawn: DrawnReview }
   );
 }
 
-function Comments({ view }: { view: SheetReviewView }) {
+function Comments({ view, faceIds }: { view: SheetReviewView; faceIds: readonly string[] }) {
   const { header, comments } = view;
   return (
     <section className="sr-panel" aria-labelledby="sr-comments">
       <h2 id="sr-comments">Comments ({view.openComments} open)</h2>
-      {header.retired ? null : <CommentForm sheetId={header.sheetId} revision={header.revision} />}
+      {header.retired ? null : <CommentForm sheetId={header.sheetId} revision={header.revision} faceIds={faceIds} />}
       {comments.length === 0 ? <p className="adm-empty">No comments yet.</p> : (
         <ul className="sr-comments">
           {comments.map((c) => (
@@ -103,7 +117,7 @@ export function SheetReview({ view, seeds, drawn }: { view: SheetReviewView; see
       <Pages seeds={seeds} drawn={drawn} firstPage={view.header.firstPage} />
       <div className="sr-side">
         <Decision view={view} drawn={drawn} />
-        <Comments view={view} />
+        <Comments view={view} faceIds={[...new Set(drawn.pages.flatMap((p) => p.faceId ? [p.faceId] : []))]} />
       </div>
     </div>
   );

@@ -533,8 +533,14 @@ export type Database = {
           team_notified_at: string | null
           workbook_1_plan: Json | null
           workbook_1_plan_claimed_at: string | null
+          report_checkout_placement: boolean | null
+          report_checkout_start: {
+            level_id: string
+            sheet_id: string
+            snapshot_hash: string
+          } | null
         }
-        ComputedFields: never
+        ComputedFields: "report_checkout_placement" | "report_checkout_start"
         Insert: {
           access_token_hash: string
           child_id?: string | null
@@ -723,6 +729,104 @@ export type Database = {
         Update: {
           claimed_at?: string
           id?: number
+        }
+        Relationships: []
+      }
+      assessment_v2_timing_benchmarks: {
+        Row: {
+          active_ms: number | null
+          attempt_id: string | null
+          created_at: string
+          device: string | null
+          duration_ms: number
+          grade: number | null
+          id: string
+          level_id: string | null
+          measured_at: string
+          measured_by: string
+          question_count: number | null
+          run_tag: string | null
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          active_ms?: number | null
+          attempt_id?: string | null
+          created_at?: string
+          device?: string | null
+          duration_ms: number
+          grade?: number | null
+          id?: string
+          level_id?: string | null
+          measured_at?: string
+          measured_by: string
+          question_count?: number | null
+          run_tag?: string | null
+          source: string
+        }
+        Update: {
+          active_ms?: number | null
+          attempt_id?: string | null
+          created_at?: string
+          device?: string | null
+          duration_ms?: number
+          grade?: number | null
+          id?: string
+          level_id?: string | null
+          measured_at?: string
+          measured_by?: string
+          question_count?: number | null
+          run_tag?: string | null
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assessment_v2_timing_benchmarks_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "assessment_v2_attempts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assessment_waitlist: {
+        Row: {
+          created_at: string
+          email: string
+          grade: number
+          promo_code: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          grade: number
+          promo_code?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          grade?: number
+          promo_code?: string | null
+        }
+        Relationships: []
+      }
+      assessment_waitlist_open_email_claims: {
+        Row: {
+          claimed_at: string
+          provider_email_id: string | null
+          recipient_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string
+          provider_email_id?: string | null
+          recipient_hash: string
+        }
+        Update: {
+          claimed_at?: string
+          provider_email_id?: string | null
+          recipient_hash?: string
         }
         Relationships: []
       }
@@ -1821,6 +1925,7 @@ export type Database = {
         Row: {
           card_saved_at: string | null
           card_saved_session: string | null
+          checkout_version: string | null
           child_id: string
           created_at: string
           id: string
@@ -1837,6 +1942,7 @@ export type Database = {
         Insert: {
           card_saved_at?: string | null
           card_saved_session?: string | null
+          checkout_version?: string | null
           child_id: string
           created_at?: string
           id?: string
@@ -1852,6 +1958,7 @@ export type Database = {
         Update: {
           card_saved_at?: string | null
           card_saved_session?: string | null
+          checkout_version?: string | null
           child_id?: string
           created_at?: string
           id?: string
@@ -5588,6 +5695,107 @@ export type Database = {
           },
         ]
       }
+      report_checkout_acceptance: {
+        Row: {
+          accepted_at: string
+          attempt_id: string
+          card_setup_id: string
+          child_id: string
+          finalized_at: string | null
+          id: string
+          payment_method_id: string
+          plan_inputs_hash: string
+          report_key: string
+          session_id: string
+          voided_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string
+          attempt_id: string
+          card_setup_id: string
+          child_id: string
+          finalized_at?: string | null
+          id?: string
+          payment_method_id: string
+          plan_inputs_hash: string
+          report_key: string
+          session_id: string
+          voided_at?: string | null
+        }
+        Update: {
+          accepted_at?: string
+          attempt_id?: string
+          card_setup_id?: string
+          child_id?: string
+          finalized_at?: string | null
+          id?: string
+          payment_method_id?: string
+          plan_inputs_hash?: string
+          report_key?: string
+          session_id?: string
+          voided_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_checkout_acceptance_card_setup_id_fkey"
+            columns: ["card_setup_id"]
+            isOneToOne: false
+            referencedRelation: "card_setups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "report_checkout_acceptance_child_id_fkey"
+            columns: ["child_id"]
+            isOneToOne: false
+            referencedRelation: "children"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "report_checkout_acceptance_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: true
+            referencedRelation: "report_checkout_sessions"
+            referencedColumns: ["session_id"]
+          },
+        ]
+      }
+      report_checkout_sessions: {
+        Row: {
+          card_setup_id: string
+          created_at: string
+          refused_payment_method_id: string | null
+          report_key: string
+          session_id: string
+          version: string
+        }
+        ComputedFields: never
+        Insert: {
+          card_setup_id: string
+          created_at?: string
+          refused_payment_method_id?: string | null
+          report_key: string
+          session_id: string
+          version: string
+        }
+        Update: {
+          card_setup_id?: string
+          created_at?: string
+          refused_payment_method_id?: string | null
+          report_key?: string
+          session_id?: string
+          version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_checkout_sessions_card_setup_id_fkey"
+            columns: ["card_setup_id"]
+            isOneToOne: false
+            referencedRelation: "card_setups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       report_event_keys: {
         Row: {
           attempt_id: string
@@ -5991,6 +6199,33 @@ export type Database = {
             columns: ["parent_id"]
             isOneToOne: false
             referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      scan_look_alike_index_runs: {
+        Row: {
+          printed_revision: string
+          retry_after: string | null
+          workbook_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          printed_revision: string
+          retry_after?: string | null
+          workbook_id: string
+        }
+        Update: {
+          printed_revision?: string
+          retry_after?: string | null
+          workbook_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_look_alike_index_runs_workbook_id_fkey"
+            columns: ["workbook_id"]
+            isOneToOne: false
+            referencedRelation: "workbooks"
             referencedColumns: ["id"]
           },
         ]
@@ -6712,6 +6947,7 @@ export type Database = {
         Row: {
           charged_micros: number | null
           created_at: string
+          credit_retry_at: string | null
           id: string
           model: string
           period: string
@@ -6722,6 +6958,7 @@ export type Database = {
         Insert: {
           charged_micros?: number | null
           created_at?: string
+          credit_retry_at?: string | null
           id?: string
           model: string
           period: string
@@ -6731,6 +6968,7 @@ export type Database = {
         Update: {
           charged_micros?: number | null
           created_at?: string
+          credit_retry_at?: string | null
           id?: string
           model?: string
           period?: string
@@ -6744,6 +6982,36 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "scan_marking_prices"
             referencedColumns: ["model"]
+          },
+        ]
+      }
+      scan_page_look_alikes: {
+        Row: {
+          comparison_key: string
+          look_alike_ids: string[]
+          page_id: string
+          printed_revision: string
+        }
+        ComputedFields: never
+        Insert: {
+          comparison_key: string
+          look_alike_ids: string[]
+          page_id: string
+          printed_revision: string
+        }
+        Update: {
+          comparison_key?: string
+          look_alike_ids?: string[]
+          page_id?: string
+          printed_revision?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_page_look_alikes_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: true
+            referencedRelation: "workbook_pages"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -6792,6 +7060,7 @@ export type Database = {
           state: string
           stored_bytes: number
           terminal_at: string | null
+          timeout_refunds: number
           width: number | null
           workbook_id: string | null
         }
@@ -6816,6 +7085,7 @@ export type Database = {
           state?: string
           stored_bytes?: number
           terminal_at?: string | null
+          timeout_refunds?: number
           width?: number | null
           workbook_id?: string | null
         }
@@ -6839,6 +7109,7 @@ export type Database = {
           state?: string
           stored_bytes?: number
           terminal_at?: string | null
+          timeout_refunds?: number
           width?: number | null
           workbook_id?: string | null
         }
@@ -7564,6 +7835,7 @@ export type Database = {
           parent_id: string
           province: string
           report_id: string | null
+          v2_attempt_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -7573,6 +7845,7 @@ export type Database = {
           parent_id: string
           province: string
           report_id?: string | null
+          v2_attempt_id?: string | null
         }
         Update: {
           child_id?: string
@@ -7581,6 +7854,7 @@ export type Database = {
           parent_id?: string
           province?: string
           report_id?: string | null
+          v2_attempt_id?: string | null
         }
         Relationships: [
           {
@@ -10861,6 +11135,33 @@ export type Database = {
           },
         ]
       }
+      workbook_v2_families: {
+        Row: {
+          added_at: string
+          added_by: string
+          parent_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          added_at?: string
+          added_by?: string
+          parent_id: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string
+          parent_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workbook_v2_families_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: true
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workbook_workers: {
         Row: {
           build: string | null
@@ -11002,6 +11303,42 @@ export type Database = {
       }
     }
     Views: {
+      assessment_v2_benchmark_timing_summary: {
+        Row: {
+          avg_active_ms: number | null
+          avg_duration_ms: number | null
+          avg_question_count: number | null
+          grade: number | null
+          latest_measured_at: string | null
+          level_id: string | null
+          median_duration_ms: number | null
+          p90_duration_ms: number | null
+          sample_count: number | null
+          source: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      assessment_v2_grade_timing_summary: {
+        Row: {
+          attempt_count: number | null
+          avg_active_ms: number | null
+          avg_away_ms: number | null
+          avg_facts_ms: number | null
+          avg_questions_asked: number | null
+          avg_wall_ms: number | null
+          cohort: string | null
+          grade: number | null
+          median_active_ms: number | null
+          median_wall_ms: number | null
+          p90_active_ms: number | null
+          p90_wall_ms: number | null
+          rushed_excluded_count: number | null
+          unclaimed_count: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       customer_activity_history: {
         Row: {
           actor: string | null
@@ -11280,6 +11617,63 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_assessment_v2_attempts: {
+        Args: {
+          p_from: string
+          p_limit: number
+          p_to: string
+          p_with_tests: boolean
+        }
+        Returns: {
+          active_ms: number
+          child_id: string
+          child_name: string
+          completed_at: string
+          grade: number
+          id: string
+          is_test: boolean
+          live_lower: number
+          parent_id: string
+          parent_name: string
+          question_count: number
+          report_only: boolean
+          result_status: string
+          resume_until: string
+          rushed: boolean
+          start_level_id: string
+          start_topic_id: string
+          started_at: string
+          status: string
+          waitlist_at: string
+          waitlist_inferred: boolean
+          wall_ms: number
+        }[]
+      }
+      admin_assessment_v2_waitlist: {
+        Args: {
+          p_from: string
+          p_limit: number
+          p_to: string
+          p_with_tests: boolean
+        }
+        Returns: {
+          attempt_id: string
+          child_id: string
+          child_name: string
+          created_at: string
+          grade: number
+          id: string
+          inferred: boolean
+          is_test: boolean
+          live_lower: number
+          parent_id: string
+          parent_name: string
+          province: string
+          result_status: string
+          start_level_id: string
+          start_topic_id: string
+        }[]
+      }
       admin_assessments: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -11349,6 +11743,7 @@ export type Database = {
         Returns: {
           card_saved_at: string | null
           card_saved_session: string | null
+          checkout_version: string | null
           child_id: string
           created_at: string
           id: string
@@ -11705,6 +12100,10 @@ export type Database = {
         Args: { p_parent: string; p_test: boolean }
         Returns: undefined
       }
+      admin_set_v2_family: {
+        Args: { p_on: boolean; p_parent: string }
+        Returns: undefined
+      }
       admin_site_traffic: {
         Args: { p_days?: number; p_with_tests?: boolean }
         Returns: Json
@@ -11841,6 +12240,7 @@ export type Database = {
           parent_id: string
           province: string
           report_id: string | null
+          v2_attempt_id: string | null
         }[]
         SetofOptions: {
           from: "*"
@@ -11978,6 +12378,10 @@ export type Database = {
         Args: { p_workbook: Json }
         Returns: undefined
       }
+      approve_v2_workbook: {
+        Args: { p_by: string; p_by_email: string; p_workbook: string }
+        Returns: Json
+      }
       approve_workbook_draft: {
         Args: {
           p_by: string
@@ -11998,6 +12402,21 @@ export type Database = {
       assert_plan_workbook_allowed: {
         Args: { p_child: string; p_number: number; p_shipping: boolean }
         Returns: undefined
+      }
+      assessment_v2_benchmark_timing: {
+        Args: { p_benchmark_ids?: string[] }
+        Returns: {
+          avg_active_ms: number
+          avg_duration_ms: number
+          avg_question_count: number
+          grade: number
+          latest_measured_at: string
+          level_id: string
+          median_duration_ms: number
+          p90_duration_ms: number
+          sample_count: number
+          source: string
+        }[]
       }
       assessment_v2_claim_attempt: {
         Args: {
@@ -12054,6 +12473,25 @@ export type Database = {
       assessment_v2_expire_if_due: {
         Args: { p_attempt_id: string; p_now: string }
         Returns: boolean
+      }
+      assessment_v2_grade_timing: {
+        Args: { p_attempt_ids?: string[] }
+        Returns: {
+          attempt_count: number
+          avg_active_ms: number
+          avg_away_ms: number
+          avg_facts_ms: number
+          avg_questions_asked: number
+          avg_wall_ms: number
+          cohort: string
+          grade: number
+          median_active_ms: number
+          median_wall_ms: number
+          p90_active_ms: number
+          p90_wall_ms: number
+          rushed_excluded_count: number
+          unclaimed_count: number
+        }[]
       }
       assessment_v2_hold_report_email: {
         Args: { p_attempt_id: string; p_child_id: string; p_parent_id: string }
@@ -12142,7 +12580,12 @@ export type Database = {
         Returns: Json
       }
       bank_canonical_json: { Args: { p_value: Json }; Returns: string }
+      bank_canonical_json_walk: {
+        Args: { p_depth: number; p_value: Json }
+        Returns: string
+      }
       bank_freeze_level: { Args: { p_freeze: Json }; Returns: Json }
+      bank_freeze_level_v2: { Args: { p_freeze: Json }; Returns: Json }
       bank_json_key_index: { Args: { p_key: string }; Returns: number }
       bank_json_utf16_sort_key: { Args: { p_key: string }; Returns: string }
       bank_level_place: { Args: { p_name: string }; Returns: number }
@@ -12281,6 +12724,10 @@ export type Database = {
           start_state: string
           start_subscription: string
         }[]
+      }
+      card_update_issued_at: {
+        Args: { p_card: string; p_parent: string }
+        Returns: string
       }
       card_update_rows: {
         Args: {
@@ -12555,6 +13002,14 @@ export type Database = {
         }
         Returns: string
       }
+      claim_scan_look_alike_book: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          book_id: string
+          lease_until: string
+          revision: string
+        }[]
+      }
       claim_social_refresh: { Args: { p_started_at: string }; Returns: boolean }
       claim_workbook_edit: {
         Args: { p_id: string; p_lease: string; p_runner: string }
@@ -12606,6 +13061,10 @@ export type Database = {
           p_parent: string
           p_unsubscribe_hash: string
         }
+        Returns: Json
+      }
+      claim_workbook_start_alerts: {
+        Args: { p_report_enabled: boolean }
         Returns: Json
       }
       clear_family_delete_attempts: {
@@ -12832,6 +13291,13 @@ export type Database = {
           event_at: string
           kind: string
           parent_id: string
+        }[]
+      }
+      due_report_checkouts: {
+        Args: { p_limit: number }
+        Returns: {
+          id: string
+          stripe_customer_id: string
         }[]
       }
       due_report_v2_results_emails: {
@@ -13200,6 +13666,7 @@ export type Database = {
         Returns: boolean
       }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_v2_family: { Args: { p: string }; Returns: boolean }
       issue_sign_in_link: {
         Args: {
           p_child: string
@@ -13209,6 +13676,10 @@ export type Database = {
           p_ttl_seconds: number
         }
         Returns: string
+      }
+      join_assessment_waitlist: {
+        Args: { p_email: string; p_grade: number; p_promo_code?: string }
+        Returns: boolean
       }
       link_booking_family: {
         Args: { pid: string; sid: number }
@@ -13247,6 +13718,16 @@ export type Database = {
           p_stage3_route: string
         }
         Returns: string
+      }
+      apply_level_test_bank_state: {
+        Args: {
+          p_child: string
+          p_level: string
+          p_next_level?: string
+          p_next_start_sheet?: string
+          p_outcome: string
+        }
+        Returns: Json
       }
       mark_sheet_results_revision: {
         Args: { p_child: string; p_marks_version: number }
@@ -13605,6 +14086,38 @@ export type Database = {
         }
         Returns: Json
       }
+      record_report_checkout: {
+        Args: {
+          p_card: string
+          p_customer: string
+          p_metadata: Json
+          p_payment_method: string
+          p_plan: string
+          p_price: number
+          p_saved_at: string
+          p_session: string
+          p_setup_intent?: string
+        }
+        Returns: Json
+      }
+      record_report_checkout_failure: {
+        Args: { p_key: string; p_parent: string }
+        Returns: boolean
+      }
+      record_report_checkout_with_events: {
+        Args: {
+          p_card: string
+          p_customer: string
+          p_metadata: Json
+          p_payment_method: string
+          p_plan: string
+          p_price: number
+          p_saved_at: string
+          p_session: string
+          p_setup_intent?: string
+        }
+        Returns: Json
+      }
       record_report_email_click: {
         Args: { p_parent: string; p_report: string }
         Returns: undefined
@@ -13711,6 +14224,16 @@ export type Database = {
         }
         Returns: Json
       }
+      register_report_checkout: {
+        Args: {
+          p_card: string
+          p_customer: string
+          p_report: string
+          p_session: string
+          p_version: string
+        }
+        Returns: Json
+      }
       reject_scan_photo: {
         Args: { p_id: string; p_parent: string; p_reason: string }
         Returns: string
@@ -13733,6 +14256,10 @@ export type Database = {
       }
       release_plan_start_email: {
         Args: { p_card: string; p_generation: number; p_token: string }
+        Returns: boolean
+      }
+      release_scan_calibration_timeout: {
+        Args: { p_id: string; p_parent: string; p_token: string }
         Returns: boolean
       }
       release_scan_holds: {
@@ -13786,6 +14313,16 @@ export type Database = {
         }
         Returns: Json
       }
+      reopen_scan_calibration_v2: {
+        Args: {
+          p_id: string
+          p_lease_seconds?: number
+          p_parent: string
+          p_sheet_check: number
+          p_token: string
+        }
+        Returns: Json
+      }
       replace_ready_scan_photo: {
         Args: { p_old: string; p_page: string; p_parent: string }
         Returns: string
@@ -13804,6 +14341,79 @@ export type Database = {
       report_card_methods_in_use_v1: {
         Args: { p_customer: string }
         Returns: string[]
+      }
+      report_checkout_billing: { Args: { p_card: string }; Returns: Json }
+      report_checkout_eligible: { Args: { p_child: string }; Returns: boolean }
+      report_checkout_latest: {
+        Args: { p_child: string; p_parent: string }
+        Returns: {
+          access_token_hash: string
+          child_id: string | null
+          claimed_at: string | null
+          committed_start: boolean | null
+          completed_at: string | null
+          created_child_on_claim: boolean | null
+          facts: Json | null
+          flags: Json | null
+          grade: number
+          id: string
+          ladder_versions: NonNullable<Json>
+          last_answer_at: string | null
+          parent_id: string | null
+          report_only: boolean
+          result: Json | null
+          results_email_attempts: number
+          results_email_claimed_at: string | null
+          results_email_id: string | null
+          results_email_retry_at: string | null
+          results_email_started_at: string | null
+          resume_email_count: number
+          resume_until: string
+          retake_of: string | null
+          rules: NonNullable<Json>
+          rules_version: string
+          rushed_seen_at: string | null
+          seed: number
+          start_decided_at: string | null
+          start_outcome: string | null
+          started_at: string
+          status: string
+          team_notified_at: string | null
+          workbook_1_plan: Json | null
+          workbook_1_plan_claimed_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "assessment_v2_attempts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      report_checkout_placement: {
+        Args: {
+          p_attempt: Omit<
+            Database["public"]["Tables"]["assessment_v2_attempts"]["Row"],
+            Database["public"]["Tables"]["assessment_v2_attempts"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
+      report_checkout_start: {
+        Args: {
+          p_attempt: Omit<
+            Database["public"]["Tables"]["assessment_v2_attempts"]["Row"],
+            Database["public"]["Tables"]["assessment_v2_attempts"]["ComputedFields"]
+          >
+        }
+        Returns: {
+          level_id: string
+          sheet_id: string
+          snapshot_hash: string
+        }[]
+      }
+      report_checkout_status: {
+        Args: { p_attempt: string; p_parent: string }
+        Returns: Json
       }
       report_event_key_for: {
         Args: { p_attempt: string; p_parent: string }
@@ -14487,6 +15097,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      void_report_checkout: { Args: { p_child: string }; Returns: undefined }
       workbook_book1_access: {
         Args: { p_child: string; p_parent: string }
         Returns: boolean
