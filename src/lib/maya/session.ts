@@ -73,7 +73,7 @@ import { exactSafe, mathOnly, wordsOf } from "./math-vocab";
 import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type AskedRead } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
 import { transferPackage } from "./transfer";
-import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
+import { lessonObservations, readExchangeTarget, readLessonBrief, supportsCheckedExchange, type CheckedExchangeLesson, type LessonBrief, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
 import { checkedExchangePlan, childExchangePlan, deliverExchange, exchangeDelivery, helpUnconfirmed, leadsWithBoard, matchesRegroupingInstruction, recordRegroupingSupport, regroupingReversal, sessionScopeReason, transferNow, transferOutcome } from "./checked-exchange-turns";
 import { asksWriteTotal, checkColumnClaims, claimPlaces, columnClaims, writesTotal } from "./column-claims";
 import { copiesStep } from "./copy-step";
@@ -618,10 +618,12 @@ export function createSession(input: {
   tutor?: boolean;
   checkedExchange?: boolean;
   checkedRoutine?: boolean;
+  /** #1145: the child's teaching brief for this question's standard, read at the call's start; null or left out: none. */
+  brief?: LessonBrief | null;
 }): Session {
   const { pkg, held } = teachableOf(input.package);
   const teachable = held === null;
-  const tutor = input.tutor === true && input.conversational === true && teachable && isTutorQuestion(pkg);
+  const tutor = tutorTeaches(input.package, input);
   return {
     version: 4,
     callId: input.callId,
@@ -673,9 +675,27 @@ export function createSession(input: {
     outcome: null,
     ...shorterLimits(input.limitMs),
     ...(tutor ? { tutor: { help: 0, drawn: [] } } : {}),
-    ...(input.checkedExchange === true && tutor && pkg && supportsCheckedExchange(pkg) ? { checkedExchange: { version: 1, progression: 1, transfers: 1, id: `${input.callId}:regrouping`, turns: [] } } : {}),
+    ...(checkedLessonFor(input.package, input) && pkg ? { checkedExchange: { version: 1, progression: 1, transfers: 1, reviewStart: true, id: `${input.callId}:regrouping`, turns: [], ...briefFor(input.brief, pkg) } } : {}),
     ...(input.checkedRoutine === true && tutor && pkg && supportsCheckedExchange(pkg) ? { checkedRoutine: true } : {}),
   };
+}
+
+/** D-345: the tutor core teaches this question on this call. */
+function tutorTeaches(raw: unknown, o: { tutor?: boolean; conversational?: boolean }): boolean {
+  const { pkg, held } = teachableOf(raw);
+  return o.tutor === true && o.conversational === true && held === null && isTutorQuestion(pkg);
+}
+
+/** A new session with these options teaches the checked regrouping lesson (#1145: only then is a brief read). */
+export function checkedLessonFor(raw: unknown, o: { tutor?: boolean; conversational?: boolean; checkedExchange?: boolean }): boolean {
+  const { pkg } = teachableOf(raw);
+  return o.checkedExchange === true && tutorTeaches(raw, o) && !!pkg && supportsCheckedExchange(pkg);
+}
+
+/** The brief, when it is one and is about this question's standard. */
+function briefFor(value: unknown, pkg: OperationPackage): { brief?: LessonBrief } {
+  const brief = readLessonBrief(value);
+  return brief && brief.standard === pkg.skill.standard ? { brief } : {};
 }
 
 /**
@@ -872,7 +892,14 @@ export function learningEvent(session: Session, family: { parentId: string; chil
     timeMs: Math.min(endTime(session) - session.startedAt, MAX_TIME_MS),
     occurredAt: isoTime(endTime(session)),
     evidence: { kind: "call", id: session.callId },
+    ...observationsOf(session, false),
   };
+}
+
+/** #1145: the call's checked lesson observations, when it made any. */
+function observationsOf(session: Session, transfer: boolean): Pick<NewLearningEvent, "observations"> {
+  const observations = lessonObservations(session.checkedExchange, transfer);
+  return observations.length > 0 ? { observations } : {};
 }
 
 /**
@@ -895,8 +922,11 @@ export function transferLearningEvent(session: Session, family: { parentId: stri
   const helped = turns.find((turn) => turn.support);
   const open = !transfer.done.includes("ones") ? "ones" : !transfer.done.includes("tens") ? "tens" : "result";
   const started = transfer.startedAt ?? session.startedAt!;
+  // The related question's own observations, never the call question's.
+  const base: NewLearningEvent = { ...original };
+  delete base.observations;
   return {
-    ...original,
+    ...base,
     key: transferEventKey(session.callId),
     question: { source: "transfer", relatedEventId, text: transferPackage(session.package!, transfer.operands).text },
     result,
@@ -904,6 +934,7 @@ export function transferLearningEvent(session: Session, family: { parentId: stri
     hints: Math.min(turns.filter((turn) => turn.support === "hinted").length, MAX_HINTS),
     timeMs: Math.min(Math.max(0, endTime(session) - started), MAX_TIME_MS),
     assistance: outcome.assistance,
+    ...observationsOf(session, true),
   };
 }
 
