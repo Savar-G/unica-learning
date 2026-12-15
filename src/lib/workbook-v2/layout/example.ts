@@ -15,6 +15,7 @@ import { onBaseline, questionText } from "./templates";
 import { roleTextWidth } from "./text-width";
 import { DENSE_FRACTION_PANEL_HEIGHT } from "./variants";
 import { divisionExampleInk } from "./division-example-ink";
+import { barModelInk } from "./bar-model-ink";
 
 export interface Worked { face: Face; answer: Answer; steps: Step[] }
 
@@ -391,6 +392,20 @@ export function companionExamplesFit(box: Rect, examples: readonly AuthoredExamp
 function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   if (example.bracketDivision) return divisionExampleInk(box, example.bracketDivision);
   const left = box.x + compactCaption.x;
+  if (example.barModel) {
+    const { parts, total } = example.barModel;
+    const frame = { x: left, y: box.y + 17, w: 168, h: PRINT_RULES.textHeight + 2 };
+    const bracket = { ...frame, y: frame.y + frame.h + 2, h: 3 };
+    const workLeft = frame.x + frame.w + 14;
+    const workWidth = box.x + box.w - compactCaption.x - workLeft;
+    const role = ROLE.exampleStep;
+    return [
+      ...barModelInk(parts, frame, bracket),
+      text({ ...frame, y: bracket.y + bracket.h + 1, h: 12 }, total, role, "center"),
+      text(onBaseline(workLeft, box.y + 32, workWidth, 13, size(role)), example.explanation, role, "left"),
+      text(onBaseline(workLeft, box.y + 53, workWidth, 15, size(role)), example.equation, role, "left"),
+    ];
+  }
   if (example.companion) {
     const places = companionPlaces(box);
     const baseline = box.y + 31.5;
@@ -435,7 +450,7 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
 
 export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
   const captionPlace = box.h < E.h ? compactCaption : E.caption;
-  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.bracketDivision || authored?.companion
+  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.bracketDivision || authored?.barModel || authored?.companion
     ? roleTextWidth(caption, ROLE.exampleCaption) + 1 : box.w - 2 * captionPlace.x;
   const ink: Ink[] = [
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },

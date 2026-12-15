@@ -64,6 +64,7 @@ function placedForms(side: SnapshotSide, entry: PlannedSheet, want: SolutionRequ
   if (authoredExample) {
     if (solutionProblem(authoredExample, shape)) return undefined;
     if (want.forms.some(form => form.id === "long-division") && !authoredExample.bracketDivision) return undefined;
+    if (want.forms.some(form => form.id === "figure.bar") && !authoredExample.barModel) return undefined;
     const expression = authoredExample.equation.split(" = ", 1)[0].trim();
     if ((shape === "lcm.pair" && !/^LCM\([\d, ]+\)$/.test(expression))
       || (shape === "div.fact" && !expression.includes("÷"))
@@ -243,7 +244,12 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
       : product?.id.includes("mixed") ? "Convert mixed numbers. Multiply."
       : product?.id.includes("whole") ? "Multiply the top by the whole."
       : forms.map(formMethod).find(Boolean) ?? arithmeticMethod(face, row.shape.id, steps);
-    let candidate = face.kind === "bracket" ? bracketSolution(face)
+    let candidate: AuthoredExample | undefined = face.kind === "bracket" ? bracketSolution(face)
+      : face.kind === "figure" ? {
+        equation: face.figure.parts.join(" + ") + " = " + final,
+        explanation: "Add the equal groups to find the total.",
+        barModel: { parts: face.figure.parts, total: final },
+      }
       : face.kind === "story" ? workedStory(face, row.shape.id, item.question, steps)
       : equation && method ? { equation, explanation: method } : undefined;
     if (!candidate || authoredAnswerOverlap(candidate, questions) || solutionProblem(candidate, row.shape.id) ||
@@ -256,7 +262,7 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
     } else if (box && !candidate.storyPrompt && !candidate.bracketDivision) {
       const methodWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT
         ? Math.max(72, roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) + 8) : 0;
-      const room = { ...box, w: box.w - methodWidth };
+      const room = { ...box, w: box.w - methodWidth - (candidate.barModel ? 182 : 0) };
       if (!authoredEquationFits(candidate.equation, room)) {
         if (mixedProduct) {
           const short = directProduct(candidate.equation);
@@ -348,6 +354,14 @@ function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[],
     return movedDown(place, gap * remaining);
   });
   const positions = shifted.map((place, index) => {
+    // The bar, bracket and answer keep their sizes. Only the spare space at the foot of the row yields to the panel.
+    if ("totalLabel" in place) {
+      const next = shifted[index + 1];
+      if (!next) return place;
+      const h = Math.min(place.slot.h, next.slot.y - place.slot.y);
+      if (place.reach.y + place.reach.h > place.slot.y + h) return place;
+      return { ...place, slot: { ...place.slot, h }, question: { ...place.question, h } };
+    }
     if (!("rewrite" in place) && !("above" in place) && template.id !== WIDE_FACTS_ID) return place;
     const next = shifted.find(other => other.slot.x === place.slot.x && other.slot.y > place.slot.y);
     if (!next) return place;

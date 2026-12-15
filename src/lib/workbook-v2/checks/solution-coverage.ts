@@ -79,6 +79,10 @@ export function solutionCoverageProblems(requirements: ReadonlyMap<string, Solut
         }
       }
     }
+    if (requirement.forms.some(form => form.id === "figure.bar")) {
+      const labels = panel.ink.filter(ink => ink.kind === "text" && ink.role === PRINTED_ROLES.figure);
+      if (labels.length < 2) return [location + " needs a Solution drawn as a bar model with equal groups."];
+    }
     return requirement.forms.filter(form => !page?.workedSolutionForms?.includes(form.id))
       .map(form => location + " needs a Solution worked in the form for " + form.label + ".");
   });

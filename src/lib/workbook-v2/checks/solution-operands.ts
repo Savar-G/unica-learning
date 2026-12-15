@@ -24,6 +24,7 @@ export function faceOperandKeys(face: Face): string[] {
   switch (face.kind) {
     case "column": return operands(face.top + " " + face.bottom);
     case "bracket": return operands(face.inside + " " + face.outside);
+    case "figure": return operands(face.figure.parts.join(" "));
     case "story": return operands(face.tokens.map(tokenText).join(" "));
     case "equation": return equationOperands(face.tokens.map(token => "blank" in token ? "□" : faceTokenText(token)).join(" "));
     case "fields": return [face.prompt, ...face.rows.map(row => row.label)].flatMap(equationOperands);

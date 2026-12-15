@@ -26,6 +26,7 @@ import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTempl
 import { bookGuidedColumn, bookGuidedPlace, type GuidedFinalRail } from "./book-guided-fraction";
 import { guidedFinalColumn, guidedFractionPlace, type GuidedFractionPlace } from "./guided-fraction";
 import { withReferenceFactGutter } from "./reference-fact-gutter";
+import { barModelInk } from "./bar-model-ink";
 
 export interface PlannedSheet {
   sheet: SnapshotSheet;
@@ -172,9 +173,6 @@ function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut):
   ];
 }
 
-const FIGURE = PRINT_RULES.figure;
-const outline = (rect: Rect, width: number): Ink => ({ kind: "outline", rect, color: BLACK, width });
-
 /**
  * The bars share the frame, each outlined with its part in it, away from its border. Below them the bracket of the total:
  * a tick at each end and a line between them. Then the label of the total, the prompt, and the answer area.
@@ -183,18 +181,9 @@ function figureRegions(make: MakeRegion, place: FigurePlace, { face, answer }: L
   if (face.kind !== "figure" || answer.parts.length !== 1) throw new Error("a figure has one answer area");
   const { frame, bracket } = place;
   const { parts, totalLabel } = face.figure;
-  const width = frame.w / parts.length;
-  const bars = parts.flatMap((part, i): Ink[] => {
-    const bar = { ...frame, x: frame.x + i * width, w: width };
-    return [outline(bar, FIGURE.outline), text({ x: bar.x + FIGURE.inset, y: bar.y + (bar.h - PRINT_RULES.textHeight) / 2, w: width - 2 * FIGURE.inset, h: PRINT_RULES.textHeight }, part, ROLE.figure, "center")];
-  });
-  const line = PRINT_RULES.line.height;
   return [
     make("question", place.question, [
-      ...bars,
-      fill({ ...bracket, w: line }),
-      fill({ ...bracket, x: bracket.x + bracket.w - line, w: line }),
-      fill({ ...bracket, y: bracket.y + bracket.h - line, h: line }),
+      ...barModelInk(parts, frame, bracket),
       text(place.totalLabel, totalLabel, ROLE.figure, "center"),
       text(place.prompt, face.prompt, ROLE.figure, "right"),
     ]),
