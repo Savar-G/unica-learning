@@ -30,7 +30,7 @@ export async function v2Offer(admin: SupabaseClient<Database>, parentId: string,
   if (!attempt || attempt.parentId !== parentId || !attempt.childId || attempt.status !== "completed" || !attempt.result) return null;
   const child = await supabaseV2ChildReader(admin)(parentId, attempt.childId);
   if (!child) return null;
-  const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly }, child);
+  const purchase = attemptPurchase({ ...attempt, result: attempt.result }, child);
   return { attempt: { ...attempt, childId: attempt.childId }, child, purchase, card: opensCardPage(purchase) };
 }
 
@@ -69,7 +69,8 @@ export function cardDecision(admin: SupabaseClient<Database>): CardDecide {
       if (!offer || offer.attempt.childId !== row.child_id) return refused("no-report");
       return {
         offered: offer.card,
-        detail: offer.card ? null : offer.purchase.kind === "none" ? offer.purchase.reason : offer.purchase.currency.toLowerCase(),
+        detail: offer.card ? null : offer.purchase.kind === "purchase" ? offer.purchase.currency.toLowerCase()
+          : offer.purchase.kind === "waitlist" ? "waitlist" : offer.purchase.reason,
         attempt: { id: offer.attempt.id, reportOnly: offer.attempt.reportOnly },
         region: { country: offer.child.country, province: offer.child.province },
       };

@@ -33,7 +33,7 @@ export type ScanBlockedReason = (typeof SCAN_BLOCKED_REASONS)[number];
  * migration 20261114023202_scan_marking_clean_failures, #868; null for every other dispatch). Only a 429 whose body the
  * database accepted as OpenRouter's clean error envelope: its hold is freed (charge 0). A time-out or 5xx is never one.
  */
-export const SCAN_CLEAN_FAILURES = ["rate-limit"] as const;
+export const SCAN_CLEAN_FAILURES = ["rate-limit", "credit-limit"] as const;
 export type ScanCleanFailure = (typeof SCAN_CLEAN_FAILURES)[number];
 
 export const SCAN_REJECT_REASONS = ["qr", "size", "image", "flat", "page", "duplicate", "refused", "expired", "busy", "unavailable", "unexpected"] as const;

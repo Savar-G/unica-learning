@@ -7,10 +7,10 @@
 // every family, child or test id, drawings, strokes, typed working and all free text. Every time is milliseconds since the test started: an exact date and time could be matched to other records of
 // the family. Pure: the source is what the database function family_copy_sources returns for one test
 // (supabase/migrations/20261016_test_copies_without_names.sql).
-import { UNKNOWN_RESPONSE } from "./adaptive";
+import { UNKNOWN_RESPONSE } from "./constants";
 import { BANKS } from "./bank";
 import { isGrade } from "./grades";
-import { fromRemovedRound } from "./session";
+import { fromRemovedRound } from "./question-template";
 import { INTERESTS, LEARNING_GOALS, LEARNING_STYLES, MATH_FEELINGS, WEEKLY_TIMES } from "@/lib/learning-style";
 import type { Placement, Province, Route } from "./types";
 

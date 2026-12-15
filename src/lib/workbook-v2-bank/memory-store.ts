@@ -21,7 +21,11 @@ export interface MemoryBankTables extends MemorySnapshotTables {
   regionPacks: Map<string, RegionPackRow>;
 }
 
-export type MemoryBankStore = BankStore & { tables: MemoryBankTables };
+export type MemoryBankStore = BankStore & {
+  tables: MemoryBankTables;
+  /** bank_freeze_level, which deployed code from before UNI-404 calls; writeSnapshot is bank_freeze_level_v2 (memory-snapshots.ts). */
+  writeSnapshotV1: BankStore["writeSnapshot"];
+};
 
 const copy = <T>(value: T): T => structuredClone(value);
 const inLevel = <T extends { level_id: string }>(rows: Map<string, T>, levelId: string): T[] => [...rows.values()].filter((row) => row.level_id === levelId).map(copy);

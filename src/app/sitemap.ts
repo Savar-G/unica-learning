@@ -23,7 +23,7 @@ const PATHS: { path: string; updated?: string }[] = [
   { path: "/curriculum", updated: "2026-11-30" },
   { path: "/sample-report", updated: "2026-11-19" },
   { path: "/contact", updated: "2026-10-18" },
-  { path: "/privacy", updated: "2026-12-06" },
+  { path: "/privacy", updated: "2026-12-08" },
   { path: "/terms", updated: "2026-11-30" },
   { path: "/resources", updated: newest([FOOTER_UPDATED, ...RESOURCES.map((r) => r.meta.updated)]) },
   ...RESOURCES.map((r) => ({ path: resourcePath(r.meta.slug), updated: newest([FOOTER_UPDATED, r.meta.updated]) })),

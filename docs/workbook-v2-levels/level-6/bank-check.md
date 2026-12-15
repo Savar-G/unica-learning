@@ -2,6 +2,25 @@
 
 The private authoring draft covers 20 topics and 200 two-sided sheets. It has 21 fixed Solution examples and original same-topic word problems. Topic 17 can use the current whole-number story engine. The other 190 sheets wait for additional question shapes and layouts.
 
+## Read-only admission recheck, 2026-12-13
+
+Rechecked engine main at `5728b15f6` with both the original 200-sheet draft and a prior mapping to current shape names. The original draft still admits the ten Topic 6-17 sheets and refuses 190. The mapped draft admits 21 sheets individually and refuses 179. Both full drafts are refused. Individual admission checks the sheet and its available item pools, before drawing.
+
+| Draft | Findings |
+| --- | --- |
+| Original | 706 unregistered row shapes and 380 missing side templates |
+| With existing shape mappings | 341 unregistered row shapes, 355 missing side templates, and four difficulty-order findings |
+
+| Missing template | Sides after mapping | Work to verify |
+| --- | ---: | --- |
+| Six-place full-width maths | 300 | Use the existing exact fraction and decimal generators where they preserve the written operations. Check groups, intermediate lines, missing operands, and three-fraction rewrites against the answer regions. |
+| Six-place column working | 17 | Verify partial-product or decimal-point alignment, enough room to write, and the final-answer reaches. |
+| Three full-width stories | 38 | Verify exact numeric answers with units and room for working. Each row needs three more distinct questions for two unseen attempts. |
+
+The 21 individually admitted sheets had zero native draw errors in a one-seed check plus widest-item draws. The check flagged 38 page-coverage findings across the 11 mapped sheets outside Topic 6-17. These sheets still need print fit review.
+
+The authored Solution panel engine is available through [#1611](https://github.com/Savar-G/unica-learning/pull/1611). Level 6 still needs to attach and verify the opener examples on its worksheet templates. For layout work, reconcile the Level 6 geometry with the shared changes tracked in [UNI-351](https://linear.app/unica-learning/issue/UNI-351) and [UNI-386](https://linear.app/unica-learning/issue/UNI-386). The earlier print results below describe the original bank run.
+
 ## Import and print
 
 | Scope | Result |

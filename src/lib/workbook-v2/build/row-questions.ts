@@ -4,13 +4,21 @@
 // a seen one. A question of the last attempt prints in its swapped form when it can, and the sides after the first are
 // chosen and counted with the questions of the sides before them as they print.
 import { compareRank, type ExposureRank } from "./book-history";
-import { pick } from "../hash";
+import { canonicalJson, pick } from "../hash";
 import type { Shape } from "../shapes";
 import { questionKey } from "../shapes/shape";
 import { selectRuns, type SelectionWork } from "./ordered-selection";
 
 /** A row of the bank on one side of a sheet, with the seed of each place and try. */
-export interface AskedRow { id: string; shape: Shape; limits: unknown; items: number; seedOf(place: number, attempt: number): string }
+export interface AskedRow {
+  id: string;
+  shape: Shape;
+  limits: unknown;
+  items: number;
+  seedOf(place: number, attempt: number): string;
+  /** Exact printed positions held fixed by the selection-2 comparison. */
+  fixed?: ReadonlyMap<number, unknown>;
+}
 
 export interface Question { key: string; question: unknown }
 export interface Row extends AskedRow { list: Question[]; runs: Question[][] | null; front: boolean }
@@ -56,7 +64,10 @@ const keysOf = (chosen: ReadonlyMap<AskedRow, Question[]>): string[] => [...chos
 const count = (questions: readonly Question[], keys: Keys): number => questions.filter((q) => keys.has(q.key)).length;
 
 function prepared(row: AskedRow, front: boolean): Row {
-  const runs = row.shape.orderedRuns?.(row.limits, row.items)?.map((run) => run.map(asked(row.shape))) ?? null;
+  const legal = row.shape.orderedRuns?.(row.limits, row.items) ?? null;
+  const fixed = row.fixed && [...row.fixed].map(([place, question]) => [place, canonicalJson(question)] as const);
+  const matching = fixed && legal ? legal.filter(run => fixed.every(([place, form]) => canonicalJson(run[place]) === form)) : legal;
+  const runs = matching?.map(run => run.map(asked(row.shape))) ?? null;
   const wrong = runs?.find((run) => run.length !== row.items);
   if (wrong) throw new Error(`the row "${row.id}" in order has ${wrong.length} questions and must have ${row.items}`);
   if (runs?.length === 0) throw new Error(`the row "${row.id}" in order has no ${row.items} questions`);

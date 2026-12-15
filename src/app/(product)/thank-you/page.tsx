@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { reportPath } from "@/lib/report-view";
 import { pageMetadata } from "@/lib/metadata";
 import { BookingResult } from "@/components/booking-result";
 import type { CardResult } from "@/lib/booking-result";
@@ -24,6 +26,7 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
   // The report's plan choice (#66) returns here with from=report; the reserve form does not.
   let path: "report" | "signup" = from === REPORT_SOURCE ? "report" : "signup";
   const client = stripe();
+  let currentReport: string | null = null;
   if (client && typeof session_id === "string" && /^cs_(test_|live_)?[A-Za-z0-9]{10,200}$/.test(session_id)) {
     try {
       const session = await client.checkout.sessions.retrieve(session_id, { expand: ["setup_intent"] });
@@ -39,6 +42,7 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
         // A refused card that stayed on the customer (a plan uses it) is "pending": the page does not say it was removed.
         // A family or child being deleted gets the generic words.
         const recorded = path === "report" ? await recordCardSaved(evidence) : { state: "saved" as const };
+        if (recorded.state === "rejected" || (recorded.state === "refused" && recorded.removed)) currentReport = recorded.reportId ?? null;
         card = recorded.state === "saved" ? "saved"
           : recorded.state === "refused" && recorded.removed ? (recorded.savedBefore ? "not_added" : "refused")
           : recorded.state === "unavailable" ? null
@@ -49,6 +53,7 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
       // A failed lookup must not claim that Stripe saved a card.
     }
   }
+  if (currentReport) redirect(reportPath(currentReport));
   return <SupportPage label="Your next step" title="">
     <BookingResult card={card} confirmationRef={confirmationRef} path={path} />
   </SupportPage>;

@@ -245,6 +245,13 @@ describe("the billing store", () => {
     expect(await rpcStore(() => Response.json({ state: "no_match" })).store.recordCard("card-1", CARD)).toEqual({ state: "no_match" });
   });
 
+  it("keeps the precision of the database's card update time through to the record", async () => {
+    const { store, sent } = rpcStore(() => Response.json({ state: "no_match" }));
+    const issuedAt = "2026-12-07T19:50:00.123456+00:00";
+    await store.recordCard("card-1", { ...CARD, issuedAt });
+    expect(sent[0].body).toMatchObject({ p_session_created_at: issuedAt });
+  });
+
   it("throws on a record answer it cannot read or that fails, so no card is written", async () => {
     for (const answer of ["maybe", { state: "maybe" }, null]) await expect(rpcStore(() => Response.json(answer)).store.recordCard("card-1", CARD)).rejects.toThrow("unreadable");
     await expect(rpcStore(() => Response.json({ message: "boom" }, { status: 500 })).store.recordCard("card-1", CARD)).rejects.toThrow("record");

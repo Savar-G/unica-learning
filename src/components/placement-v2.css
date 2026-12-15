@@ -22,6 +22,12 @@
 .pv2-root :where(h1, p, ol, fieldset) { margin: 0; }
 .pv2-root :where(button, input) { font-family: inherit; }
 .pv2-root :focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
+/* Reserve the measured banner height at entry, including when the form needs to scroll. */
+.pv2-root:has(.pv2-start) {
+  box-sizing: border-box;
+  padding-block-end: var(--ck-space, 0px);
+}
+html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-sr {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
@@ -194,6 +200,7 @@
 .pv2-stage {
   flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 20px; min-width: 0; padding: 12px 24px 24px; text-align: center;
+  container-type: inline-size;
 }
 /* Headings and the question take focus when their screen shows (D12); they are not controls, so no focus ring. */
 .pv2-root .pv2-question:focus, .pv2-root .pv2-end-title:focus, .pv2-root .pv2-h1:focus { outline: none; }
@@ -201,11 +208,22 @@
   max-width: 22ch; font: 300 clamp(40px, 5vw, 72px)/1.15 var(--sans); letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere;
 }
+.pv2-question.pv2-system { font-size: clamp(25px, 4vw, 48px); }
+.pv2-question.pv2-story {
+  max-width: 42ch;
+  font: 400 clamp(19px, 2.7vw, 28px)/1.5 var(--sans);
+  letter-spacing: normal;
+  text-align: left;
+}
 .pv2-question-note { font-size: 18px; line-height: 1.4; color: var(--ink-2); }
 .pv2-answer { display: flex; justify-content: center; max-width: 100%; margin-top: 4px; font: 300 clamp(48px, 6vw, 84px)/1 var(--sans); }
+.pv2-answer-form { display: grid; gap: 12px; width: min(100%, 420px); font: 400 16px/1.3 var(--sans); }
+.pv2-coordinate-fields { display: flex; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.pv2-coordinate-fields legend { margin: 0 auto 8px; padding: 0; }
+.pv2-coordinate-fields .pv2-field { flex: 1 1 0; min-width: 0; }
 .pv2-frac { display: inline-grid; justify-items: center; align-items: center; gap: 10px; }
 .pv2-bar { display: block; width: calc(100% + 16px); height: 3px; border-radius: 2px; background: var(--ink); }
-.pv2-rem { display: inline-flex; align-items: center; gap: 14px; max-width: 100%; }
+.pv2-rem, .pv2-mixed { display: inline-flex; align-items: center; gap: 14px; max-width: 100%; }
 .pv2-rem-r { font: 400 0.5em/1 var(--sans); color: var(--ink-2); letter-spacing: 0.02em; }
 .pv2-box {
   position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 120px; height: 96px; padding: 0 16px;
@@ -221,7 +239,71 @@
   font-size: min(var(--pv2-font), calc(var(--pv2-room) / (var(--pv2-chars, 1) * 0.66)));
 }
 .pv2-frac .pv2-box { min-width: 112px; height: 84px; --pv2-font: 48px; }
-.pv2-rem .pv2-box { --pv2-room: calc(50vw - 100px); }
+:where(.pv2-rem, .pv2-mixed) .pv2-box { --pv2-room: calc(50vw - 100px); }
+.pv2-arithmetic { max-width: 100%; }
+.pv2-arithmetic > .pv2-answer { margin-top: 0; }
+.pv2-inline-entry {
+  --pv2-inline-box-width: clamp(72px, 11cqi, 120px);
+  --pv2-answer-width: var(--pv2-inline-box-width);
+  --pv2-inline-gap: clamp(6px, 1cqi, 12px);
+  --pv2-inline-font: min(clamp(34px, 5vw, 72px),
+    calc((100cqi - var(--pv2-answer-width) - var(--pv2-inline-gap)) / (0.65 * var(--pv2-prompt-length))));
+}
+.pv2-inline-entry[data-form="mixed_number"] { --pv2-answer-width: calc(2 * var(--pv2-inline-box-width) + 16px); }
+.pv2-inline-equation[data-form="quotient_remainder"] {
+  --pv2-inline-font: clamp(34px, 5vw, 72px);
+  /* Leave room for the equation, the R and their gaps before sizing the two boxes. */
+  --pv2-inline-box-width: clamp(48px, calc((100cqi - 184px) / 2), clamp(72px, 11cqi, 120px));
+}
+.pv2-inline-equation {
+  display: flex; align-items: center; justify-content: center; gap: var(--pv2-inline-gap); max-width: 100%;
+}
+.pv2-inline-equation > .pv2-question, .pv2-question.pv2-in-place {
+  font-size: var(--pv2-inline-font); max-width: 100%; white-space: nowrap; overflow-wrap: normal;
+}
+.pv2-inline-equation > .pv2-answer { margin-top: 0; flex: none; }
+.pv2-inline-equation .pv2-bar { width: 100%; }
+.pv2-inline-entry .pv2-box {
+  inline-size: var(--pv2-inline-box-width); min-inline-size: 0; --pv2-room: calc(var(--pv2-inline-box-width) - 28px);
+}
+.pv2-in-place .pv2-box { vertical-align: middle; }
+.pv2-in-place[data-form="fraction"] { --pv2-answer-width: calc(2 * var(--pv2-inline-box-width)); }
+.pv2-symbolic-form { width: 100%; justify-items: center; }
+.pv2-inline-symbolic { --pv2-answer-width: clamp(105px, 27cqi, 340px); }
+.pv2-inline-symbolic .pv2-field { width: var(--pv2-answer-width); flex: none; }
+.pv2-symbolic-form > .pv2-submit { width: min(100%, 420px); }
+.pv2-division-bracket {
+  display: grid; grid-template-columns: repeat(4, auto); align-items: start; gap: 8px clamp(6px, 1vw, 12px);
+}
+.pv2-bracket-notation {
+  display: grid; grid-column: 1 / 3; grid-row: 2; grid-template-columns: subgrid; align-items: baseline; max-width: none;
+}
+.pv2-divisor { justify-self: end; }
+.pv2-dividend {
+  border-block-start: 2px solid currentColor; border-inline-start: 2px solid currentColor;
+  border-start-start-radius: 6px; padding-inline: 0.15em; text-align: end;
+}
+.pv2-division-bracket > .pv2-answer {
+  display: grid; grid-column: 2 / -1; grid-row: 1; grid-template-columns: subgrid;
+}
+.pv2-division-bracket .pv2-rem {
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: inherit;
+}
+.pv2-division-bracket :is(.pv2-one, .pv2-rem > .pv2-box:first-child) { justify-self: end; }
+.pv2-division-bracket .pv2-one .pv2-box, .pv2-division-bracket .pv2-rem > .pv2-box {
+  --pv2-entry-width: clamp(84px, 11vw, 132px);
+  --pv2-room: calc(var(--pv2-entry-width) - 28px);
+  inline-size: var(--pv2-entry-width); min-inline-size: 0; padding-inline: 10px;
+}
+.pv2-division-bracket .pv2-rem > .pv2-box:last-child { --pv2-entry-width: clamp(54px, 7vw, 84px); }
+.pv2-multiplication-column { display: grid; justify-items: center; gap: 12px; }
+.pv2-column {
+  display: grid; grid-template-columns: auto auto; justify-items: end; column-gap: 0.25em;
+  border-block-end: 2px solid currentColor; padding-inline: 0.14em;
+}
+.pv2-column-top { grid-column: 2; }
+.pv2-column-sign { grid-column: 1; }
+.pv2-column-bottom { grid-column: 2; }
 .pv2-box.is-on { border: 3px solid var(--sky); box-shadow: 0 0 0 5px rgba(91, 141, 239, 0.14); }
 .pv2-box:focus-visible { outline-offset: 5px; }
 .pv2-caret { display: inline-block; width: 2px; height: 0.82em; margin-left: 3px; background: var(--sky); animation: pv2-blink 1.05s steps(1) infinite; }
@@ -259,7 +341,7 @@
 }
 .pv2-k1 { grid-area: k1; } .pv2-k2 { grid-area: k2; } .pv2-k3 { grid-area: k3; } .pv2-k4 { grid-area: k4; } .pv2-k5 { grid-area: k5; }
 .pv2-k6 { grid-area: k6; } .pv2-k7 { grid-area: k7; } .pv2-k8 { grid-area: k8; } .pv2-k9 { grid-area: k9; } .pv2-k0 { grid-area: k0; }
-.pv2-kdot { grid-area: kdot; } .pv2-kneg { grid-area: kneg; } .pv2-kdel { grid-area: kdel; } .pv2-submit { grid-area: ksub; }
+.pv2-kdot { grid-area: kdot; } .pv2-kneg { grid-area: kneg; } .pv2-kdel { grid-area: kdel; } .pv2-pad > .pv2-submit { grid-area: ksub; }
 .pv2-key {
   display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 60px;
   border: 1px solid transparent; border-radius: 14px; background: var(--card); color: var(--ink); cursor: pointer;
@@ -364,6 +446,7 @@
   .pv2-top { height: auto; min-height: 50px; padding: 8px 16px; }
   .pv2-mark { font-size: 16px; }
   .pv2-start, .pv2-rules, .pv2-end, .pv2-solo, .pv2-ask-main { grid-template-columns: minmax(0, 1fr); padding: 18px 16px 28px; gap: 18px; }
+  body:has([data-cookie-banner]) .pv2-start-form { gap: 12px; }
   .pv2-parent-card { padding: 22px 20px; }
   .pv2-ask > .pv2-btn { width: 100%; }
   .pv2-cards button { min-height: 56px; font-size: 16px; }
@@ -390,9 +473,9 @@
   .pv2-answer { font-size: 44px; }
   .pv2-box { min-width: 72px; height: 62px; --pv2-font: 34px; --pv2-room: calc(100vw - 70px); border-radius: 12px; padding: 0 12px; }
   .pv2-frac .pv2-box { min-width: 66px; height: 54px; --pv2-font: 30px; }
-  .pv2-rem .pv2-box { --pv2-room: calc(50vw - 66px); }
+  :where(.pv2-rem, .pv2-mixed) .pv2-box { --pv2-room: calc(50vw - 66px); }
   .pv2-box.is-on { box-shadow: 0 0 0 3px rgba(91, 141, 239, 0.14); }
-  .pv2-rem { gap: 10px; }
+  .pv2-rem, .pv2-mixed { gap: 10px; }
 
   .pv2-pad {
     width: 100%; margin: 0; padding: 12px 16px 4px; gap: 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0;
@@ -405,6 +488,13 @@
   }
   .pv2-submit { font-size: 17px; }
   .pv2-under { min-height: 48px; padding: 0 16px 8px; }
+}
+
+@media (max-width: 359px) {
+  .pv2-inline-equation[data-form="quotient_remainder"] .pv2-box {
+    padding-inline: 6px;
+    --pv2-room: calc(var(--pv2-inline-box-width) - 18px);
+  }
 }
 
 /* UNI-345: the account's address on the parent card, and the report shown in place under the banner. */
