@@ -38,6 +38,25 @@ describe("matchAnswer", () => {
     for (const [text, expected] of rows) expect([text, read(text, p)]).toEqual([text, expected]);
   });
 
+  it("marks a fraction-keyed equation solution by exact value", () => {
+    const key = part("x", "fraction", "-1 1/2");
+    expect(read("−1.500", key)).toEqual(right(key.value));
+    expect(read("x = −1.5", key)).toEqual(right(key.value));
+    expect(read("x = -3/2", key)).toEqual({ ...right("-3/2"), note: "mixed" });
+    expect(read("1.5", key)).toEqual(wrong("1.5"));
+    expect(read("x = -1.50000000000000001", key)).toEqual(wrong("-1.50000000000000001"));
+    expect(read("0.3333333333333333", part("x", "fraction", "1/3"))).toEqual(wrong("0.3333333333333333"));
+    expect(read("0.0", part("x", "fraction", "0"))).toEqual(right("0"));
+    for (const unfinished of ["2x = -3", "x = -1 - 1/2", "x = 3/-2", "y = -1.5"]) expect(read(unfinished, key)).toBeNull();
+  });
+
+  it("keeps fraction and conversion answers in the form their question asks for", () => {
+    expect(read("1.5", part("answer", "fraction", "1 1/2"))).toBeNull();
+    expect(read("x = 1.5", part("answer", "fraction", "1 1/2"))).toBeNull();
+    expect(read("1.5", part("answer", "improper-fraction", "3/2"))).toBeNull();
+    expect(read("3/2", part("answer", "decimal", "1.5"))).toBeNull();
+  });
+
   it("marks the square and both roots together", () => {
     const key = part("answer", "square-and-roots", "64, ±8");
     expect(read("64, ±8", key)).toEqual(right(key.value));
@@ -254,6 +273,25 @@ describe("algebra answer boxes", () => {
     ["(3)(x+1)", "3(x+1)"],
   ])("accepts %s for the factored key %s", (text, key) => {
     expect(read(text, part("answer", "simplified-expression", key))?.result).toBe("right");
+  });
+
+  it("marks the complete non-monic factorization with the approved fraction note", () => {
+    const key = part("answer", "simplified-expression", "2(3x-y)(2x+y)");
+    expect(read("(y+2x)(−y+3x) × 2", key)?.result).toBe("right");
+    for (const value of [
+      "2(6/2x-y)(2x+y)",
+      "(4/2)(2x+y)(3x-y)",
+      "4/2 × (3x-y) × (2x+y)",
+      "(y+2x) × (3x-y) × 6⁄3",
+    ]) {
+      expect(read(value, key)).toEqual({ result: "right", value, note: "reduce" });
+    }
+    expect(read("2(6x²+xy-y²)", key)?.result).toBe("wrong");
+    expect(read("2(3x-y)(x+x+y)", key)?.result).toBe("wrong");
+    expect(read("(6x-2y)(2x+y)", key)?.result).toBe("wrong");
+    expect(read("2(6/2x+y)(2x+y)", key)?.result).toBe("wrong");
+    expect(read("6/2 × (3x-y) × (2x+y)", key)?.result).toBe("wrong");
+    expect(read("4/0 × (3x-y) × (2x+y)", key)).toBeNull();
   });
 
   it("does not read addition or subtraction as factor separators", () => {

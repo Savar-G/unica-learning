@@ -2,8 +2,7 @@
 // with the answers. The flags go to Savar's alert and the stored placement (the admin area, #77), never to the parent's
 // report. The report gets only one thing from them: helpLikely, which says the level may be too high.
 // Starting values; tune them from the first real results and never inline them.
-import { UNKNOWN_RESPONSE } from "./adaptive";
-import { atLeast } from "./constants";
+import { atLeast, UNKNOWN_RESPONSE } from "./constants";
 import type { Answer } from "./types";
 
 /** An answer faster than this, on a test question, is too fast to have been worked out. The facts section is not counted. */

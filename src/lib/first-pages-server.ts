@@ -1,7 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { FirstPagesResult } from "@/lib/first-pages";
-import { runFirstPagesWith } from "@/lib/first-pages-deps";
 import type { AdminFirstPagesSet } from "@/components/admin-first-pages";
 import { firstPagesCandidates, firstPagesOfChild, queueFirstPages, type QueueAnswer } from "@/lib/first-pages-store";
 import { STALE_SECONDS } from "@/lib/workbook-run-record";
@@ -80,6 +79,7 @@ export async function runFirstPagesNow(id: string) {
   const admin = adminClient();
   if (!admin) return null;
   try {
+    const { runFirstPagesWith } = await import("@/lib/first-pages-deps");
     return await runFirstPagesWith(admin, id, { subscription: false, timeLimitMs: 60_000, build: process.env.VERCEL_GIT_COMMIT_SHA || CODE_LOAD });
   } catch (e) {
     console.error("[first pages] job failed", id, e instanceof Error ? e.message : String(e));

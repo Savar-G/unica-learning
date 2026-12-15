@@ -1,19 +1,22 @@
 import { describe, expect, it } from "vitest";
 import raw from "../fixtures/snapshot.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
+import { canonicalJson, sha256 } from "../hash";
+import { DIVISION_REVIEW_TEMPLATE } from "../layout/division-continuations";
 import { TEMPLATES, type PageTemplate } from "../layout/templates";
 import { gcd as gcdOf, lcm as lcmOf } from "../shapes/fraction";
 import { wholeNumber } from "../shapes/shape";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
-import { validateSnapshot } from "./snapshot";
+import { validateSnapshot, type SnapshotOptions } from "./snapshot";
+import { TEST_FORMS } from "./test-rows";
 
 type Raw = typeof raw;
 const copy = (): Raw => structuredClone(raw);
 /** The problems of the good snapshot after one change. */
-function problemsAfter(change: (s: Raw) => unknown): string[] {
+function problemsAfter(change: (s: Raw) => unknown, options: SnapshotOptions = {}): string[] {
   const s = copy();
   const replaced = change(s);
-  const result = validateSnapshot(replaced !== undefined && replaced !== null && typeof replaced === "object" && "format" in replaced ? replaced : s);
+  const result = validateSnapshot(replaced !== undefined && replaced !== null && typeof replaced === "object" && "format" in replaced ? replaced : s, SHAPES, TEMPLATES, options);
   return result.ok ? [] : result.problems;
 }
 /** Breaks the types on purpose: a bank file is text that a person wrote. */
@@ -23,12 +26,118 @@ const drop = (target: object, key: string) => { Reflect.deleteProperty(target, k
 const front = (s: Raw) => s.sheets[0].front;
 const back = (s: Raw) => s.sheets[0].back;
 
+describe("mixed LCM and rewrite sides", () => {
+  const lcm = { id: "lcm-review", shape: "lcm.pair", items: 2, limits: { numbers: { min: 3, max: 7 }, form: "any" } };
+  const rewrites = { id: "rewrite-review", shape: "frac.rewrite", items: 6, limits: { bottom: { min: 3, max: 7 }, target: { min: 6, max: 35 }, mode: "pair" } };
+  const useMixedFront = (snapshot: Raw, rows: readonly unknown[]) => {
+    put(front(snapshot), "template", "fraction-rewrite-review-2-plus-4");
+    put(front(snapshot), "rowOrder", "authored");
+    put(front(snapshot), "rows", rows);
+  };
+
+  it("accepts the authored two LCM and six paired rewrite rows", () => {
+    const withThreeDigits = { ...rewrites, limits: { bottom: { min: 10, max: 11 }, target: { min: 110, max: 110 }, mode: "pair" } };
+    expect(problemsAfter((s) => useMixedFront(s, [lcm, withThreeDigits]))).toEqual([]);
+  });
+
+  it("reads the earlier rewrite layout only for a sealed side, preserving the input hash", () => {
+    const snapshot = copy();
+    useMixedFront(snapshot, [lcm, rewrites]);
+    put(front(snapshot), "template", "book-lcm-rewrite-1x8");
+    expect(validateSnapshot(snapshot)).toMatchObject({ ok: false });
+    put(front(snapshot), "proofOnly", true);
+    const read = validateSnapshot(snapshot, SHAPES, TEMPLATES, { sealedProofSides: true });
+    expect(read).toMatchObject({ ok: true, hash: sha256(canonicalJson(snapshot)) });
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    expect(read.snapshot.sheets.get(snapshot.sheets[0].id)?.front.template).toBe(TEMPLATES.get("fraction-rewrite-review-2-plus-4"));
+    expect(front(snapshot).template).toBe("book-lcm-rewrite-1x8");
+  });
+
+  it("refuses a valid single rewrite row in the mixed template", () => {
+    const single = { ...rewrites, limits: { bottom: { min: 10, max: 10 }, target: { min: 20, max: 20 }, mode: "one" } };
+    expect(problemsAfter((s) => useMixedFront(s, [lcm, single]))).toEqual([
+      expect.stringContaining("needs a rewrite with one numerator blank per given denominator"),
+    ]);
+    expect(problemsAfter((s) => {
+      put(front(s), "template", "fraction-rewrite-stacked-1x6");
+      put(front(s), "rows", [single]);
+    })).toEqual([]);
+  });
+
+  it.each([
+    [rewrites, lcm],
+    [lcm, { ...rewrites, items: 5 }],
+  ])("refuses a mixed side whose rows do not match its places", (first, second) => {
+    expect(problemsAfter((s) => useMixedFront(s, [first, second]))).toEqual([
+      'Sheet "column-multiplication-1", front side: the mixed rewrite template needs two LCM questions followed by six paired rewrites.',
+    ]);
+  });
+});
+
+describe("mixed division sides", () => {
+  const direction = "Divide. Do the four facts above, and then write the quotient and remainder in each box.";
+  const facts = { id: "division-fact", shape: "div.fact", items: 4,
+    limits: { divisors: [3, 4, 5], quotient: { min: 2, max: 9 }, order: "mixed", form: "line" } };
+  const brackets = { id: "mental-division", shape: "div.mental-bracket", items: 4,
+    limits: { dividend: { min: 24, max: 98 }, divisor: { min: 3, max: 9 }, remainder: "any" } };
+  const mixed = (rows = [facts, brackets]) => ({
+    instruction: direction, template: "book-mixed-division-4-4", rowOrder: "authored", rowFit: "balanced", rows,
+  });
+
+  it("reads a balanced back with four facts, four brackets, and a measured two-line instruction", () => {
+    expect(problemsAfter(s => { Object.assign(back(s), mixed()); })).toEqual([]);
+  });
+
+  it("refuses reversed rows and keeps the ordinary instruction limit", () => {
+    expect(problemsAfter(s => { Object.assign(back(s), mixed([brackets, facts])); }))
+      .toContainEqual(expect.stringContaining("four inline division facts followed by four mental bracket questions"));
+    expect(problemsAfter(s => put(back(s), "instruction", direction)))
+      .toContainEqual(expect.stringContaining("the limit is 80"));
+  });
+});
+
+describe("eight-row paired rewrites", () => {
+  const threeDigitPairs = {
+    id: "rewrite-pairs",
+    shape: "frac.rewrite",
+    items: 8,
+    limits: { bottom: { min: 10, max: 11 }, target: { min: 110, max: 110 }, mode: "pair" },
+  };
+
+  it("admits three-digit numerators in the eight-row front only", () => {
+    for (const [sheetSide, template, expected] of [
+      [front, "book-rewrite-pairs-1x8", []],
+      [back, "book-rewrite-pairs-1x8", [expect.stringContaining("needs 3 characters in an answer")]],
+      [front, "fraction-rewrite-pairs-2x4", [expect.stringContaining("needs 3 characters in an answer")]],
+    ] as const) {
+      expect(problemsAfter((snapshot) => {
+        const sheet = sheetSide(snapshot);
+        put(sheet, "template", template);
+        put(sheet, "rows", [threeDigitPairs]);
+      })).toEqual(expected);
+    }
+  });
+});
+
 describe("a good snapshot", () => {
   it("is accepted with its topics, sheets and rows", () => {
     const result = validateSnapshot(copy());
     if (!result.ok) throw new Error(result.problems.join("\n"));
     expect(result.snapshot.sheets.get("column-multiplication-1")).toMatchObject({ firstPage: 381, topic: { code: "3-20" } });
     expect(result.snapshot.sheets.get("column-multiplication-1")?.front.rows.map((r) => [r.id, r.items])).toEqual([["no-carry", 4], ["one-carry", 4]]);
+  });
+
+  it("keeps the note of a side, with or without the row it comes after, and a side with none has none", () => {
+    const s = copy();
+    put(front(s), "note", { text: "Line up the ones first.", afterRow: 1 });
+    put(back(s), "note", { text: "Check each answer." });
+    const result = validateSnapshot(s);
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const sheet = result.snapshot.sheets.get("column-multiplication-1")!;
+    expect([sheet.front.note, sheet.back.note]).toEqual([{ text: "Line up the ones first.", afterRow: 1 }, { text: "Check each answer." }]);
+    const plain = validateSnapshot(copy());
+    if (!plain.ok) throw new Error(plain.problems.join("\n"));
+    expect(Object.hasOwn(plain.snapshot.sheets.get("column-multiplication-1")!.front, "note")).toBe(false);
   });
 
   it("keeps the groups of its level and the builds-on links of its topics", () => {
@@ -78,6 +187,27 @@ describe("a good snapshot", () => {
   });
 });
 
+describe("the two-fact, four-bracket review", () => {
+  const facts = { id: "division-facts", shape: "div.fact", items: 2, limits: {
+    divisors: [7, 8, 9], quotient: { min: 2, max: 9 }, order: "mixed", form: "line",
+  } };
+  const brackets = { id: "division-brackets", shape: "div.mental-bracket", items: 4, limits: {
+    dividend: { min: 12, max: 99 }, divisor: { min: 2, max: 9 }, remainder: "some",
+  } };
+  const putReview = (rows: readonly unknown[]) => (s: Raw) => put(s.sheets[0], "back", {
+    instruction: "Divide. For (3)–(6), write the quotient above the number and the remainder in the R box.",
+    template: DIVISION_REVIEW_TEMPLATE, rows,
+  });
+
+  it("admits the full review with the bracket row after the facts", () => {
+    expect(problemsAfter(putReview([facts, brackets]))).toEqual([]);
+    expect(problemsAfter(putReview([brackets, facts]))).toEqual(expect.arrayContaining([
+      expect.stringContaining('row "division-brackets"'),
+      expect.stringContaining('row "division-facts"'),
+    ]));
+  });
+});
+
 const ROW = 'Sheet "column-multiplication-1", front side, row "no-carry"';
 
 describe("a bad snapshot is refused, and the problem names the place", () => {
@@ -112,7 +242,8 @@ describe("a bad snapshot is refused, and the problem names the place", () => {
     ["a level name that is a word", (s) => { put(s.level, "name", "Mars"); put(s.topics[0], "code", "Mars-20"); }, 'The level: name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "Mars".'],
     ["a level name with a zero in front", (s) => { put(s.level, "name", "03"); put(s.topics[0], "code", "03-20"); }, 'The level: name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "03".'],
     ["a level name that is level 0", (s) => { put(s.level, "name", "0"); put(s.topics[0], "code", "0-20"); }, 'The level: name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "0".'],
-    ["an instruction that is too long", (s) => put(front(s), "instruction", "x".repeat(61)), 'Sheet "column-multiplication-1", front side: instruction has 61 characters and the limit is 60.'],
+    ["an instruction that is too long", (s) => put(front(s), "instruction", "x".repeat(81)), 'Sheet "column-multiplication-1", front side: instruction has 81 characters and the limit is 80.'],
+    ["an instruction wider than the content", (s) => put(front(s), "instruction", "W".repeat(60)), 'Sheet "column-multiplication-1", front side: the instruction does not fit on one line of the content.'],
     ["an empty instruction", (s) => put(front(s), "instruction", "  "), 'Sheet "column-multiplication-1", front side: instruction must be text with no space at its ends.'],
     ["an instruction on two lines", (s) => put(front(s), "instruction", "Multiply.\nThen check."), 'Sheet "column-multiplication-1", front side: instruction has a character that the fonts cannot print.'],
     ["a character that the fonts do not hold", (s) => put(s.topics[0], "title", "Multiplying 二"), 'Topic "topic-20": title has a character that the fonts cannot print.'],
@@ -121,6 +252,13 @@ describe("a bad snapshot is refused, and the problem names the place", () => {
     ["an id with a slash", (s) => put(s.sheets[0], "id", "a/b"), 'Sheet 1: id must use only small letters, digits and dashes.'],
     ["an unknown field on a sheet", (s) => put(s.sheets[0], "basis", "a made-up source"), 'Sheet "column-multiplication-1": unknown field "basis".'],
     ["an unknown field on a row", (s) => put(front(s).rows[0], "note", "x"), `${ROW}: unknown field "note".`],
+    ["a note that is too long", (s) => put(front(s), "note", { text: "x".repeat(201) }), 'Sheet "column-multiplication-1", front side, note: text has 201 characters and the limit is 200.'],
+    ["a note of three lines", (s) => put(front(s), "note", { text: "Look at the ones digit first and write it in the box. Then look at the tens digit, add any carry to it, and write the tens. Check the whole answer." }), 'Sheet "column-multiplication-1", front side, note: the words take more than 2 lines of the note panel of the template "columns-2x4".'],
+    ["a note with a word wider than its panel", (s) => put(front(s), "note", { text: "x".repeat(120) }), 'Sheet "column-multiplication-1", front side, note: the words take more than 2 lines of the note panel of the template "columns-2x4".'],
+    ["a note with no text", (s) => put(front(s), "note", { afterRow: 1 }), 'Sheet "column-multiplication-1", front side, note: text is missing.'],
+    ["a note after row 0", (s) => put(front(s), "note", { text: "Check.", afterRow: 0 }), 'Sheet "column-multiplication-1", front side, note: afterRow must be a whole number, 1 or more.'],
+    ["an unknown field on a note", (s) => put(front(s), "note", { text: "Check.", colour: "red" }), 'Sheet "column-multiplication-1", front side, note: unknown field "colour".'],
+    ["a note that is only text", (s) => put(front(s), "note", "Check."), 'Sheet "column-multiplication-1", front side, note: this must be an object.'],
     ["an unknown field at the top", (s) => put(s, "extra", 1), 'The snapshot: unknown field "extra".'],
     ["another format", (s) => put(s, "format", 2), "The snapshot: format must be 1."],
     ["no level", (s) => drop(s, "level"), "The snapshot: level is missing."],
@@ -135,8 +273,8 @@ describe("a bad snapshot is refused, and the problem names the place", () => {
     ["test rows that are not a list", (s) => put(s.topics[0], "test", {}), 'Topic "topic-20": test must be a list of test rows.'],
     ["a tested flag that is not true or false", (s) => put(s.topics[0], "tested", "yes"), 'Topic "topic-20": tested must be true or false.'],
     ["a test row of word problems", (s) => put(s.topics[0], "test", [{ id: "w", shape: "story", limits: { questions: ["q"] }, form: "number" }]), 'Topic "topic-20", test row "w": a word problem is never a test row: test rows are not taken from word sheets.'],
-    ["a test row with another answer form", (s) => put(s.topics[0], "test", [{ id: "t", shape: "fact.mul", limits: {}, form: "decimal" }]), 'Topic "topic-20", test row "t": form must be one of "number", "fraction", "quotient_remainder".'],
-    ["lowest terms on a row that is not a fraction", (s) => put(s.topics[0], "test", [{ id: "t", prompt: "6 + 1 =", entries: [], form: "number", lowestTerms: true }]), 'Topic "topic-20", test row "t": only a fraction row can ask for lowest terms.'],
+    ["a test row with another answer form", (s) => put(s.topics[0], "test", [{ id: "t", shape: "fact.mul", limits: {}, form: "decimal" }]), `Topic "topic-20", test row "t": form must be one of ${TEST_FORMS.map(form => JSON.stringify(form)).join(", ")}.`],
+    ["lowest terms on a row that is not a fraction", (s) => put(s.topics[0], "test", [{ id: "t", prompt: "6 + 1 =", entries: [], form: "number", lowestTerms: true }]), 'Topic "topic-20", test row "t": only a fraction or mixed number row can ask for lowest terms.'],
     ["a test row that stands for no workbook skill", (s) => put(s.topics[0], "test", [{ id: "t", prompt: "6 + 1 =", entries: [{ by: "Ana", answer: ["7"] }], form: "number", standsFor: "alg.nothing" }]), 'Topic "topic-20", test row "t": standsFor must name a shape of the workbook, and it is "alg.nothing".'],
     ["an entered test row with no prompt", (s) => put(s.topics[0], "test", [{ id: "t", entries: [{ by: "Ana", answer: ["7"] }], form: "number" }]), 'Topic "topic-20", test row "t": prompt is missing.'],
   ])("%s", (_name, change, problem) => {
@@ -243,6 +381,14 @@ describe("the questions of a side fit its template", () => {
     [8, 1, ['Sheet "column-multiplication-1", front side: 9 questions do not fit the template "columns-2x4", which has 8 places.']],
   ])("%i and %i questions", (first, second, problems) => {
     expect(problemsAfter((s) => { put(front(s).rows[0], "items", first); put(front(s).rows[1], "items", second); })).toEqual(problems);
+  });
+
+  it("skips the fit of a proof-only side, whose exact pins are fitted on the page, and of no other side", () => {
+    const overfull = (s: Raw) => { put(front(s).rows[0], "items", 8); put(front(s).rows[1], "items", 1); };
+    const sealed = { sealedProofSides: true };
+    expect(problemsAfter((s) => { overfull(s); put(front(s), "proofOnly", true); }, sealed)).toEqual([]);
+    expect(problemsAfter((s) => { overfull(s); put(front(s), "proofOnly", true); put(back(s), "rows", front(s).rows.map((row) => ({ ...row, id: `${row.id}-back` }))); }, sealed))
+      .toEqual(['Sheet "column-multiplication-1", back side: 9 questions do not fit the template "columns-2x4", which has 8 places.']);
   });
 
   const base = TEMPLATES.get("columns-2x4");
@@ -506,5 +652,64 @@ describe("a back that recaps reducing sums before shared-factor practice", () =>
       expect(gcdOf(left.bottom, right.bottom)).toBeGreaterThan(1);
       expect(top > bottom || (top % bottom !== 0 && gcdOf(top, bottom) > 1)).toBe(true);
     }
+  });
+});
+
+describe("a side the native publisher sealed from a reviewed proof", () => {
+  const recipe = "0123456789abcdef".repeat(4);
+  const place = 'Sheet "column-multiplication-1", front side';
+  const SEALED = { sealedProofSides: true };
+  const reasons = (change: (side: Raw["sheets"][number]["front"]) => void, options: SnapshotOptions = SEALED) => problemsAfter((s) => change(front(s)), options);
+
+  it("is refused as an unknown field by every reader that does not read a stored book, so no bank, draft or new book takes it", () => {
+    expect(reasons((side) => put(side, "proofOnly", true), {})).toEqual([`${place}: unknown field "proofOnly".`]);
+    expect(reasons((side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", recipe); }, {}))
+      .toEqual([`${place}: unknown field "proofOnly".`, `${place}: unknown field "presentationRecipeId".`]);
+    // An overfull side marked proof-only is refused too: the unknown field stops the side before any fit is skipped.
+    expect(problemsAfter((s) => { put(front(s).rows[0], "items", 8); put(front(s).rows[1], "items", 1); put(front(s), "proofOnly", true); }))
+      .toEqual([`${place}: unknown field "proofOnly".`]);
+  });
+
+  it("is the only new field a stored book's reader takes: any other unknown field is still refused", () => {
+    expect(reasons((side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", recipe); put(side, "proofNote", "x"); }))
+      .toEqual([`${place}: unknown field "proofNote".`]);
+    expect(reasons((side) => put(side, "recipeId", recipe))).toEqual([`${place}: unknown field "recipeId".`]);
+  });
+
+  it("is proof-only, and may name the SHA-256 of its sealed presentation recipe", () => {
+    expect(reasons((side) => put(side, "proofOnly", true))).toEqual([]);
+    expect(reasons((side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", recipe); })).toEqual([]);
+    const s = copy();
+    put(front(s), "proofOnly", true);
+    put(front(s), "presentationRecipeId", recipe);
+    const read = validateSnapshot(s, SHAPES, TEMPLATES, SEALED);
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    expect(read.snapshot.sheets.get("column-multiplication-1")?.front.proofOnly).toBe(true);
+    expect(read.snapshot.sheets.get("column-multiplication-1")?.back.proofOnly).toBeUndefined();
+  });
+
+  it("keeps every sealed field in the snapshot hash", () => {
+    const hashOf = (id: string) => {
+      const s = copy();
+      put(front(s), "proofOnly", true);
+      put(front(s), "presentationRecipeId", id);
+      const read = validateSnapshot(s, SHAPES, TEMPLATES, SEALED);
+      if (!read.ok) throw new Error(read.problems.join("\n"));
+      return read.hash;
+    };
+    expect(hashOf(recipe)).not.toBe(hashOf("f".repeat(64)));
+    expect(hashOf(recipe)).not.toBe((validateSnapshot(copy()) as { hash: string }).hash);
+  });
+
+  it.each<[string, (side: Raw["sheets"][number]["front"]) => void, string]>([
+    ["proofOnly false", (side) => put(side, "proofOnly", false), `${place}: proofOnly must be true.`],
+    ["proofOnly as text", (side) => put(side, "proofOnly", "true"), `${place}: proofOnly must be true.`],
+    ["a recipe ID without proofOnly", (side) => put(side, "presentationRecipeId", recipe), `${place}: a presentation recipe ID must be a SHA-256 in lower-case hex on a proof-only side.`],
+    ["a recipe ID with proofOnly false", (side) => { put(side, "proofOnly", false); put(side, "presentationRecipeId", recipe); }, `${place}: a presentation recipe ID must be a SHA-256 in lower-case hex on a proof-only side.`],
+    ["an upper-case recipe ID", (side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", recipe.toUpperCase()); }, `${place}: a presentation recipe ID must be a SHA-256 in lower-case hex on a proof-only side.`],
+    ["a short recipe ID", (side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", recipe.slice(1)); }, `${place}: a presentation recipe ID must be a SHA-256 in lower-case hex on a proof-only side.`],
+    ["a recipe ID that is not text", (side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", null); }, `${place}: a presentation recipe ID must be a SHA-256 in lower-case hex on a proof-only side.`],
+  ])("refuses %s", (_, change, problem) => {
+    expect(reasons(change)).toContain(problem);
   });
 });

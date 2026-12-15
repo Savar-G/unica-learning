@@ -29,11 +29,12 @@ export interface TextMissingEvent {
 export type TextMissingSink = (event: TextMissingEvent) => void;
 
 /**
- * These sentences need the school grade [S] for validation even when they print only the work grade [W].
+ * These sentences need grade context for validation even when they do not print that context.
  */
 export const CHECK_SLOTS = {
   "where.at": ["S"],
-  "where.startAt": ["S"],
+  "where.startWork": ["level"],
+  "where.goalTimingMonths": ["W", "G"],
   "where.ahead": ["S"],
   "where.aheadMore": ["S"],
 } as const satisfies Partial<Record<WordingKey, readonly SlotName[]>>;
@@ -78,7 +79,7 @@ export const logReportTextMissing: TextMissingSink = (event) => {
 };
 
 /** Keys whose level is a numbered level and whose [W] is that level's grade: Level N matches Grade N. */
-const NUMBERED_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.behind", "where.at", "where.ahead", "where.aheadMore", "full.level"]);
+const NUMBERED_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.behind", "where.at", "where.ahead", "where.aheadMore", "where.startWork", "full.level"]);
 /** Keys written only for a Calc level, which has no grade to match. */
 const CALC_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.aheadCalc", "full.levelCalc"]);
 
@@ -88,13 +89,7 @@ const CALC_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.aheadCalc", "full.l
  * below; k grades ahead: exactly [k] below. Goals must be above the work grade.
  */
 function gradesAgree(key: string, values: Readonly<Record<string, unknown>>): boolean {
-  if (key === "where.startAt" || key === "where.startDifferent") {
-    const w = gradeNumber(String(values.W));
-    const s = gradeNumber(String(values.S));
-    return String(values.W).startsWith("Grade ") && w !== null && s !== null
-      && (key === "where.startAt" ? w === s : w !== s);
-  }
-  if (key === "reach.goalMonths" || key === "reach.goalPace" || key === "reach.goalCatchUpMonths" || key === "reach.goalCatchUpPace") {
+  if (key === "where.goalTimingMonths" || key === "reach.goalMonths" || key === "reach.goalPace" || key === "reach.goalCatchUpMonths" || key === "reach.goalCatchUpPace") {
     const work = gradeNumber(String(values.W));
     const goal = gradeNumber(String(values.G));
     return work !== null && goal !== null && goal > work;
@@ -104,7 +99,7 @@ function gradesAgree(key: string, values: Readonly<Record<string, unknown>>): bo
   if (!NUMBERED_LEVEL_KEYS.has(key)) return true;
   const w = gradeNumber(String(values.W));
   if (!level.startsWith("Level ") || !String(values.W).startsWith("Grade ") || gradeNumber(level) !== w || w === null) return false;
-  if (key === "full.level") return true;
+  if (key === "where.startWork" || key === "full.level") return true;
   const s = gradeNumber(String(values.S));
   if (s === null) return false;
   if (key === "where.behind") return s > w;

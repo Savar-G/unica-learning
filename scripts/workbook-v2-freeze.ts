@@ -76,4 +76,4 @@ for (const sheet of result.capacity) {
   const note = sheet.exact ? "" : " (different limits of a shape with no list were too large to compare for overlap)";
   console.log(`Sheet "${sheet.sheet}": ${bound} before a row repeats a question${note}.`);
 }
-for (const warning of result.capacity.flatMap((sheet) => sheet.warnings)) console.log(`Warning: ${warning}`);
+for (const warning of [...result.warnings, ...result.capacity.flatMap((sheet) => sheet.warnings)]) console.log(`Warning: ${warning}`);

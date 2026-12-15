@@ -3,6 +3,8 @@
 // runs on the memory store and on the Supabase store over a fake PostgREST. bank_freeze_level and bank_write_level keep
 // the same rules in SQL (migration 20261207200000_bank_test_only_freeze, probed by supabase/tests/bank_test_only_freeze.mjs).
 import { describe, expect, it } from "vitest";
+import { markAnswerV2 } from "@/lib/assessment-v2-attempt/marking";
+import { publicQuestion } from "@/lib/assessment-v2-attempt/replay";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { contentOf } from "@/lib/workbook-v2/build/freeze-bank";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
@@ -32,6 +34,25 @@ function mixedDraft(tag: string, name = "3"): Rec {
   return entered;
 }
 
+function placementStoryDraft(): Rec {
+  const draft = mixedDraft("placement-story", "8");
+  recs(draft.topics)[10].test = Array.from({ length: 8 }, (_, index) => {
+    const x = index + 2;
+    const y = x + 3;
+    return {
+      id: `synthetic-story-${index + 1}`,
+      prompt: `A test shelf has x blocks and a second shelf has y. There are ${x + y} blocks in all. The second shelf has 3 more. What are x and y?`,
+      form: "solution_pair",
+      presentation: "story",
+      entries: [
+        { by: "Fixture checker one", answer: [String(x), String(y)] },
+        { by: "Fixture checker two", answer: [String(x), String(y)] },
+      ],
+    };
+  });
+  return draft;
+}
+
 async function imported(store: BankStore, draft: Rec): Promise<string> {
   const result = await importDraft(draft, store);
   if (!result.ok) throw new Error(result.problems.join("\n"));
@@ -58,6 +79,29 @@ const STORES: [string, () => BankStore][] = [
 ];
 
 describe.each(STORES)("a test-only freeze on the %s store", (_name, makeStore) => {
+  it("freezes standalone stories and serves their prose and ordered pair controls from the pin", async () => {
+    const store = makeStore();
+    const draft = placementStoryDraft();
+    const { levelId } = await testFrozen(store, draft);
+    expect(await store.exportLevelDraft(levelId)).toEqual(draft);
+
+    const latest = await readLadder(store);
+    if (!latest.ok) throw new Error(latest.problems.join("\n"));
+    const pinned = await readLadderAtVersions(store, latest.versions);
+    if (!pinned.ok) throw new Error(pinned.problems.join("\n"));
+    const topic = pinned.ladder[0].groups.flatMap((group) => group.topics).find(({ id }) => id === "8-11")!;
+    expect(topic.tested).toBe(true);
+    expect(topic.questions).toHaveLength(8);
+    const question = topic.questions.find(({ id }) => id.endsWith("synthetic-story-1-1"))!;
+    expect(publicQuestion({ levelId, topicId: topic.id, question }, pinned)).toEqual({
+      levelId, topicId: "8-11", question, form: "solution_pair", presentation: "story", boxesCount: 2, lowestTerms: false,
+    });
+    const key = pinned.answers[question.id];
+    expect(markAnswerV2(["2.0", "10/2"], key)).toMatchObject({ ok: true, right: true });
+    expect(markAnswerV2(["5", "2"], key)).toMatchObject({ ok: true, right: false });
+    expect(markAnswerV2(["2"], key).ok).toBe(false);
+  });
+
   it("case A: imports a draft with no sheet, reads it back field for field, freezes it for the test and reads the ladder", async () => {
     const store = makeStore();
     const draft = mixedDraft("tqa");
@@ -128,6 +172,18 @@ describe.each(STORES)("a test-only freeze on the %s store", (_name, makeStore) =
 });
 
 describe("a draft and a snapshot with no sheet", () => {
+  it.each([{ form: "number" }, { fromSheet: "synthetic-word-sheet" }, { presentation: "verse" }])(
+    "rejects story metadata outside a standalone entered solution pair (%j)",
+    (fields) => {
+      const draft = placementStoryDraft();
+      Object.assign(recs(recs(draft.topics)[10].test)[0], fields);
+      expect(checkDraft(draft)).toMatchObject({
+        ok: false,
+        problems: expect.arrayContaining([expect.stringContaining('story presentation requires a standalone entered "solution_pair"')]),
+      });
+    },
+  );
+
   it("reads empty sheet lists only when asked, and still refuses a topic that names a missing sheet", () => {
     const draft = contentOf(testOnlyDraft("tqv"));
     expect(validateSnapshot(draft)).toMatchObject({ ok: false, problems: expect.arrayContaining(["The snapshot: sheets must have at least 1 entry."]) });
