@@ -16,6 +16,7 @@ import {
   type QuestionPackage,
   type WorkbookQuestionRef,
 } from "@/lib/question-package";
+import { upgradedFractionPackage } from "@/lib/workbook-v2-publish/fraction-copy";
 import {
   isPrintedRevision,
   isSha256,
@@ -402,7 +403,9 @@ export function storedContent(stored: StoredQuestion, at: WorkbookQuestionRef): 
   if (ref.source !== "workbook" || ref.workbookId !== at.workbookId || ref.page !== at.page || ref.question !== at.question) {
     return unavailable(`the stored package ${refText(ref, at.workbookId)}`);
   }
-  return { status: "found", package: check.package };
+  // v2 fraction sums published before fraction-copy.ts are stored not-checked; read them as checked (no write).
+  const upgraded = check.status === "not-checked" ? upgradedFractionPackage(check.package) : null;
+  return { status: "found", package: upgraded ?? check.package };
 }
 
 /** A question read from its stored form. */

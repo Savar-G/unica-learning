@@ -21,6 +21,7 @@ import {
 } from "@/lib/question-package";
 import { BRACKET_SIGN, faceTokenText, tokenText, writtenFraction, type AnswerKind, type BookItem, type Face, type FaceToken } from "@/lib/workbook-v2/contract";
 import type { Expr } from "@/lib/workbook-v2/themes/solver";
+import { FRACTION_STANDARD, fractionOperation, fractionPackage } from "./fraction-copy";
 
 /** The printed blank of an answer area in a prompt. */
 const BLANK = "□";
@@ -42,6 +43,7 @@ export function promptOf(face: Face): string {
 /** The BC standard of a shape: facts of + and -, columns of + and -, and multiplication and division. */
 function standardOf(shape: string): string {
   if (shape === "fact.add" || shape === "fact.sub") return "3.4";
+  if (shape.startsWith("frac.")) return FRACTION_STANDARD;
   if (shape === "add.column" || shape === "sub.column") return "3.3";
   return "3.5";
 }
@@ -200,8 +202,27 @@ function checkedCopy(item: BookItem, ref: WorkbookQuestionRef, level: number): Q
   return null;
 }
 
+/** A proper fraction operand ({ whole: 0, top, bottom }) of a v2 fraction item. */
+function operandFraction(raw: unknown): Extract<AnswerValue, { type: "fraction" }> | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { whole, top, bottom } = raw as Record<string, unknown>;
+  return whole === 0 && isWhole(top) && isWhole(bottom) ? { type: "fraction", numerator: top, denominator: bottom } : null;
+}
+
+/** A checked package for a frac.add or frac.sub item of two proper fractions (fraction-copy.ts), else null. */
+function fractionCopy(item: BookItem, ref: WorkbookQuestionRef, level: number): QuestionPackage | null {
+  if (item.answer.parts.length !== 1 || item.answer.parts[0].kind !== "fraction") return null;
+  const q = (item.question ?? {}) as Record<string, unknown>;
+  const add = item.shape === "frac.add" || item.shape === "frac.add-carry-or-reduce";
+  if (!add && item.shape !== "frac.sub") return null;
+  const [a, b] = add ? (Array.isArray(q.operands) && q.operands.length === 2 ? q.operands.map(operandFraction) : [null, null]) : [operandFraction(q.left), operandFraction(q.right)];
+  const operation = a && b ? fractionOperation(add ? "fraction-add" : "fraction-subtract", a, b) : null;
+  const part = item.answer.parts[0];
+  return operation && fractionPackage(operation, valueOf(part.value, part.kind), { id: `v2:${item.id}`, ref, text: promptOf(item.face), level, regionId: regionId(part.name) });
+}
+
 export function copiedPackage(item: BookItem, ref: WorkbookQuestionRef, level: number): QuestionPackage {
-  const checked = checkedCopy(item, ref, level);
+  const checked = checkedCopy(item, ref, level) ?? fractionCopy(item, ref, level);
   if (checked) return checked;
   const regions: AnswerRegion[] = item.answer.parts.map((p) => {
     if (p.kind === "solution-kind") return { id: regionId(p.name), kind: "choice", mark: "tick", label: null, choices: [...SOLUTION_KINDS], answer: p.value };

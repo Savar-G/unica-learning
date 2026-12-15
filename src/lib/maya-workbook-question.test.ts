@@ -118,4 +118,42 @@ describe("a stored workbook question", () => {
     expect(call.view.model.fake).toBe(true);
     expect(rebuild).toHaveBeenCalledWith(f.ids.child, expect.objectContaining({ factsOnly: true }));
   });
+
+  // A Level 5 book published before v2 fraction sums were checked (fraction-copy.ts): read as checked, no write.
+  const v2Package = (ref: { source: "workbook"; workbookId: string; page: number; question: number }) => ({
+    id: `v2:item-${ref.question}`, ref, templateId: null, textSource: "code",
+    text: ref.question === 1 ? "5⁄14 + 1⁄2 = □" : "7 12⁄17 + 9 14⁄17 = □",
+    item: { format: "write-number", scorable: false, parentChecked: false, checks: [], error: null, regions: [{ id: "answer", kind: "box", label: null,
+      answer: ref.question === 1 ? { type: "fraction", numerator: 6, denominator: 7 } : { type: "mixed", whole: 17, numerator: 9, denominator: 17 } }] },
+    answer: null, operation: null, steps: [], skill: { standard: "3.5", skills: [] }, level: 5, difficulty: 2, wrongAnswers: [], easierExample: null,
+  });
+
+  it("teaches a stored v2 sum of two proper fractions through a scripted text session, never saying the answer first", async () => {
+    const f = await mayaWorkbookFixture(v2Package);
+    const selected = await selectWorkbookQuestion({ childId: f.ids.child, workbookId: f.ids.workbook, reference: "page 4 number 1" }, f.reader);
+    if (!selected.ok) throw Error(selected.error);
+    expect(selected.package.operation?.kind).toBe("fraction-add");
+    let call = await f.calls.start({ ...selected, kind: "admin_test", confirmWorkbook: true, startedBy: "admin" });
+    if (!call.ok) throw Error(call.error);
+    const said = [...call.output.say];
+    for (const text of ["I don't know how to start.", "Okay.", "14", "Can you help me?", "7/14", "12/14", "6/7", "I wrote it.", "Okay."]) {
+      if (call.view.status === "ended") break;
+      f.advance();
+      // Until the child says the sum, Maya never says it in any form.
+      if (text === "12/14") expect(said.join(" ")).not.toMatch(/12\/14|6\/7/);
+      call = await f.calls.input(call.view.id, call.view.revision, { type: "child", text }, "Iris");
+      if (!call.ok) throw Error(call.error);
+      said.push(...call.output.say);
+    }
+    expect(said[0]).toMatch(/^Hi, I'm Maya, an AI helper\. Let's do page 4, number 1: 5[/⁄]14 \+ 1[/⁄]2\b/);
+    expect(call.view.outcome?.reason).toBe("solved");
+    expect(call.view.model.fake).toBe(true);
+  });
+
+  it("still refuses a stored v2 sum of mixed numbers, which Maya cannot teach yet", async () => {
+    const f = await mayaWorkbookFixture(v2Package);
+    const selected = await selectWorkbookQuestion({ childId: f.ids.child, workbookId: f.ids.workbook, reference: "page 4 number 3" }, f.reader);
+    expect(selected.ok).toBe(false);
+    if (!selected.ok) expect(selected.say).not.toMatch(/9[/⁄]17/);
+  });
 });
