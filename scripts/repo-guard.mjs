@@ -22,9 +22,12 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
+import { checkBaseline } from "./baseline-guard.mjs";
+import { checkGuides } from "./guide-links.mjs";
 import { checkEngine } from "./engine-guard.mjs";
 import { checkMigrations } from "./migration-guard.mjs";
 import { checkPolicy, scanPolicy } from "./policy-guard.mjs";
+import { checkPlacementImports } from "./placement-imports.mjs";
 import { checkPrintedBookImports } from "./printed-book-guard.mjs";
 import { checkWorkbookType } from "./workbook-type-guard.mjs";
 
@@ -32,7 +35,7 @@ export const DEFAULT_MAX_LINES = 600;
 export const AGENTS_MD_MAX_LINES = 45;
 export const AGENTS_MD_MAX_BYTES = 3_500;
 
-const CODE_FILE = /\.(ts|tsx|mts|js|mjs)$/;
+const CODE_FILE = /\.[cm]?[jt]sx?$/;
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 const GENERATED_FILES = new Set([
   "src/lib/database.types.ts",
@@ -294,6 +297,7 @@ export function checkRepo(rootDir, baseline, { maxLines = DEFAULT_MAX_LINES } = 
     }
   }
 
+  violations.push(...checkBaseline(rootDir, baseline, DEFAULT_MAX_LINES), ...checkGuides(rootDir));
   const policy = checkPolicy(rootDir, baseline, { pageRoutes: scan.pageRoutes, stripComments: stripCommentsPreservingStrings });
   violations.push(...policy.violations);
   tightenable.push(...policy.tightenable);
@@ -302,7 +306,9 @@ export function checkRepo(rootDir, baseline, { maxLines = DEFAULT_MAX_LINES } = 
   tightenable.push(...migs.tightenable);
   violations.push(...checkEngine(rootDir));
   violations.push(...checkWorkbookType(rootDir));
-  violations.push(...checkPrintedBookImports(rootDir, [...walkFiles(rootDir, "src"), ...walkFiles(rootDir, "scripts")]));
+  const sources = walkFiles(rootDir, "src");
+  violations.push(...checkPlacementImports(rootDir, sources));
+  violations.push(...checkPrintedBookImports(rootDir, [...sources, ...walkFiles(rootDir, "scripts")]));
 
   return { ok: violations.length === 0, violations, tightenable, scan };
 }
@@ -315,7 +321,7 @@ export function buildRatchetedBaseline(scan, existing = null, { maxLines = DEFAU
   for (const [file, lines] of Object.entries(scan.lineCounts)) {
     if (lines <= maxLines) continue;
     const prev = existing?.maxLines?.[file];
-    nextMaxLines.push([file, prev === undefined ? lines : Math.min(prev, lines)]);
+    if (!existing || prev !== undefined) nextMaxLines.push([file, prev === undefined ? lines : Math.min(prev, lines)]);
   }
 
   const nextUseEffect = [];
@@ -361,6 +367,7 @@ export function buildRatchetedBaseline(scan, existing = null, { maxLines = DEFAU
     accentContrastCounts: sortObj(nextAccentContrast),
     adhocEmailRegexCounts: sortObj(nextEmailRegex),
     legacyMigrations: nextLegacyMig,
+    ...(existing?.migrationSqlHistoricThrough ? { migrationSqlHistoricThrough: existing.migrationSqlHistoricThrough } : {}),
     ...(migrationSqlEnforceAfter ? { migrationSqlEnforceAfter } : {}),
   };
 }

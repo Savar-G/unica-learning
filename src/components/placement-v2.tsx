@@ -9,6 +9,8 @@ import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { hasContinuedFacts, readTabToken, resolveResumeState, saveLocalChildName, saveTabToken, type NameStorage } from "@/lib/assessment-v2-attempt/resume-client";
 import { serverBoxes } from "@/lib/assessment-v2-attempt/test-screen";
+import { gradeIsLive } from "@/lib/assessment-v2-attempt/live-levels";
+import type { PlacementLevelRange } from "@/lib/assessment-v2";
 import {
   attemptPath, finishedTestOf, readAttemptView, startAttempt, submitAnswer, type AttemptRef, type FinishedTest, type InProgressView, type ReportAccount,
   type ResumeOpening, type V2Reply,
@@ -19,6 +21,7 @@ import { NameScreen, NoticeScreen, OpenFailedScreen, PlacementFrame, RulesScreen
 import { PlacementFacts, type ClosedStage } from "@/components/placement-v2-facts";
 import { FINISH_LATER, FinishLater } from "@/components/placement-v2-later";
 import { QuestionScreen, type AnswerTiming } from "@/components/placement-v2-question";
+import { AssessmentWaitlist } from "@/components/assessment-waitlist";
 
 const ParentFinish = dynamic(() => import("@/components/placement-v2-parent").then((m) => m.ParentFinish));
 
@@ -34,6 +37,7 @@ export const TAB_NOT_KEPT = `This browser cannot keep the test open after a relo
  */
 type Stage =
   | { name: "start" }
+  | { name: "waitlist"; grade: number }
   | { name: "rules" }
   | { name: "opening" }
   | { name: "facts"; mode: "start" | "resume" }
@@ -44,7 +48,9 @@ type Stage =
 interface Pending { questionId: string; values: string[]; timing: AnswerTiming }
 
 /** `account`: a signed-in parent with a confirmed address, where the report goes (UNI-345); null or absent asks for one. */
-export type PlacementTestProps = { phone: boolean; account?: ReportAccount | null } & ({ mode: "new" } | { mode: "resume"; opening: ResumeOpening });
+export type PlacementTestProps = { phone: boolean; account?: ReportAccount | null } & (
+  { mode: "new"; liveLevels?: PlacementLevelRange | null; waitlistGrade?: number } | { mode: "resume"; opening: ResumeOpening }
+);
 
 function browserStorage(kind: "localStorage" | "sessionStorage"): NameStorage | null {
   try {
@@ -94,16 +100,24 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (opening?.kind === "end") return { attemptId: opening.attemptId, token: opening.token };
     return null;
   });
-  const [stage, setStage] = useState<Stage>(() => (opening ? firstStage(opening) : { name: "start" }));
+  const [stage, setStage] = useState<Stage>(() => {
+    if (opening) return firstStage(opening);
+    return props.mode === "new" && props.waitlistGrade !== undefined
+      ? { name: "waitlist", grade: props.waitlistGrade }
+      : { name: "start" };
+  });
   const [grade, setGrade] = useState<number | null>(opening?.kind === "test" ? opening.view.grade : null);
   const [typedName, setTypedName] = useState("");
   const [nameDone, setNameDone] = useState(false);
   const storedName = useStoredName(opening?.attemptId ?? null);
+  // UNI-411: a signed-in parent's own attempt names its saved child; the report uses that name, so the page never asks.
+  const savedName = opening && opening.kind !== "tab" ? opening.childName?.trim() || null : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [tabKept, setTabKept] = useState(true);
-  const name = nameDone || !opening ? typedName.trim() : storedName;
+  const name = nameDone || !opening ? typedName.trim() : savedName ?? storedName;
+  const waitlistGrade = props.mode === "new" && grade !== null && props.liveLevels && !gradeIsLive(grade, props.liveLevels) ? grade : null;
 
   /**
    * The test is finished (UNI-332): its last answer's reply, a read that settled a lost reply, or a reload that opens the
@@ -158,7 +172,11 @@ export function PlacementTestV2(props: PlacementTestProps) {
     setError(null);
     const started = await startAttempt(grade);
     setBusy(false);
-    if (!started.ok) return setError(START_FAILED);
+    if (!started.ok) {
+      if (started.error === "grade_not_open") return setStage({ name: "waitlist", grade });
+      if (started.status === 409 && started.error === "signup_paused") return setError("New math tests are paused for now.");
+      return setError(START_FAILED);
+    }
     const { token, ...view } = started.body;
     const ref = { attemptId: view.attemptId, token };
     saveLocalChildName(ref.attemptId, typedName, browserStorage("localStorage"));
@@ -204,7 +222,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (stage.name === "opening") {
       return error && opening ? <OpenFailedScreen message={error} busy={busy} onRetry={() => void openFromTab(opening.attemptId)} /> : null;
     }
-    if (opening && !nameDone && stage.name !== "end") {
+    if (opening && !savedName && !nameDone && stage.name !== "end") {
       if (storedName === undefined) return null;
       if (storedName === null) {
         const done = () => {
@@ -214,7 +232,10 @@ export function PlacementTestV2(props: PlacementTestProps) {
         return <NameScreen name={typedName} onName={setTypedName} onContinue={done} />;
       }
     }
-    if (stage.name === "start") return <StartScreen name={typedName} onName={setTypedName} grade={grade} onGrade={setGrade} onContinue={() => setStage({ name: "rules" })} />;
+    if (stage.name === "waitlist") return <AssessmentWaitlist grade={stage.grade} onBack={() => setStage({ name: "start" })} />;
+    if (stage.name === "start") return <StartScreen name={typedName} onName={setTypedName} grade={grade} onGrade={setGrade}
+      waitlist={waitlistGrade !== null}
+      onContinue={() => setStage(waitlistGrade === null ? { name: "rules" } : { name: "waitlist", grade: waitlistGrade })} />;
     if (stage.name === "rules") {
       return <RulesScreen name={typedName.trim()} grade={grade ?? 0} phone={props.phone} busy={busy} error={error} onBack={() => { setError(null); setStage({ name: "start" }); }} onStart={() => void begin()} />;
     }

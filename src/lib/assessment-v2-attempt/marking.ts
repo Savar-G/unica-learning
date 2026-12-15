@@ -1,8 +1,8 @@
 import { MAX_ANSWER_DIGITS } from "@/lib/workbook-v2/bank/answer-limits";
 import { pairCoordinate } from "@/lib/workbook-v2/bank/pair-response";
 // Marks the boxes a child wrote against a question's answer key (UNI-316). Exact: numbers compare as scaled BigInt
-// decimals and fractions by cross-multiplication, so no floating-point drift. A box that is not a number of the form
-// (empty, letters, a zero denominator, a negative remainder, the wrong count of boxes) is refused, not marked wrong.
+// decimals and fractions by cross-multiplication, so no floating-point drift. A malformed answer is refused.
+// A blank remainder with a whole-number quotient is an answer with remainder zero.
 import type { QuestionAnswer } from "@/lib/workbook-v2-bank/ladder-reader";
 import { isCollectedPolynomialKey, isCompleteFactorizationKey, matchesCollectedPolynomial, matchesCompleteFactorization, polynomialResponse } from "@/lib/workbook-v2/placement-polynomial";
 
@@ -85,7 +85,8 @@ function readBoxes(form: Exclude<AnswerForm, "collected_polynomial" | "complete_
     return { ok: false, error: form === "solution_pair" ? "Enter both x and y as exact numbers." : "Enter x, y and z as exact numbers." };
   }
   if (boxes.length !== 2) return boxesError(2, boxes.length);
-  const [first, second] = boxes.map(integerOf);
+  const first = integerOf(boxes[0]);
+  const second = form === "quotient_remainder" && boxes[1].trim() === "" ? ZERO : integerOf(boxes[1]);
   if (first === null || second === null) return { ok: false, error: "Write a whole number in each box." };
   if (form === "fraction" && second === ZERO) return { ok: false, error: "The bottom number cannot be 0." };
   if (form === "quotient_remainder" && second < ZERO) return { ok: false, error: "The remainder cannot be negative." };

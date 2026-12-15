@@ -9,6 +9,66 @@ export type AnswerForm = PublicQuestionV2["form"];
 export type NumericAnswerForm = Exclude<AnswerForm, "collected_polynomial" | "complete_factorization">;
 export type PadKey = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "-" | "del";
 
+export type ArithmeticPrompt =
+  | { kind: "division-line" | "division-bracket"; dividend: string; divisor: string }
+  | { kind: "multiplication-column"; top: string; bottom: string }
+  | { kind: "multiplication-line"; top: string; bottom: string };
+
+// Frozen placement rows carry the printed notation. Recognize complete arithmetic prompts for on-screen layout
+// without changing the pinned prompt, question identity or answer form.
+export function arithmeticPrompt(prompt: string, form: NumericAnswerForm): ArithmeticPrompt | null {
+  if (form !== "number" && form !== "quotient_remainder") return null;
+  const rows = prompt.trim().split(/\r?\n/).map((row) => row.trim().replace(/[\t ]+/g, ""));
+  const blanks = form === "number" ? "□" : "□R□";
+  if (rows.length === 1) {
+    const line = /^(\d{1,6})÷([1-9]\d?)=(□(?:R□)?)?$/.exec(rows[0]);
+    if (line && (line[3] ?? blanks) === blanks) return { kind: "division-line", dividend: line[1], divisor: line[2] };
+    const product = form === "number" && /^(\d+(?:\.\d+)?)×(\d+(?:\.\d+)?)=□$/.exec(rows[0]);
+    if (product) return { kind: "multiplication-line", top: product[1], bottom: product[2] };
+  }
+  if (rows.length !== 2) return null;
+  const bracket = /^([1-9]\d?)\)(\d{1,6})$/.exec(rows[1]);
+  if (bracket && rows[0] === blanks) return { kind: "division-bracket", dividend: bracket[2], divisor: bracket[1] };
+  const multiplier = /^×(\d{1,3})$/.exec(rows[1]);
+  if (form === "number" && multiplier && /^\d{1,6}$/.test(rows[0])) {
+    return { kind: "multiplication-column", top: rows[0], bottom: multiplier[1] };
+  }
+  return null;
+}
+
+export function isQuotientOnlyDivision(prompt: string, form: AnswerForm): boolean {
+  if (form !== "number") return false;
+  const math = arithmeticPrompt(prompt, form);
+  // A number key can also ask for a decimal quotient, which still takes one box.
+  return (math?.kind === "division-line" || math?.kind === "division-bracket") && Number(math.dividend) % Number(math.divisor) === 0;
+}
+
+const PRINTED_BLANK = /[□☐▢]|_{2,}/g;
+
+/** Keep the printed equation and map its blanks to the controls that collect the answer. */
+export function questionPrompt(prompt: string, form: AnswerForm): { text: string; inline: boolean; parts?: string[] } {
+  const coordinates = form === "solution_pair" || form === "solution_triple";
+  const symbolic = form === "collected_polynomial" || form === "complete_factorization";
+  const oneLine = !/[\r\n]/.test(prompt);
+  const parts = prompt.split(PRINTED_BLANK);
+  const blanks = parts.length - 1;
+  // A printed blank for the complete answer can use the standard input group, including its fraction bar or R.
+  const trailingBlank = blanks === 1 && parts[1].trim() === "" && /[=:]\s*$/.test(parts[0]);
+  const separator = parts[1]?.trim();
+  const trailingPair = blanks === 2 && /=\s*$/.test(parts[0]) && parts[2].trim() === "" && (
+    form === "fraction" && (separator === "/" || separator === "⁄") || form === "quotient_remainder" && separator === "R"
+  );
+  if (trailingBlank || trailingPair) {
+    const text = parts[0].trimEnd();
+    return { text, inline: oneLine && !coordinates && text.endsWith("=") };
+  }
+  if (!coordinates && !symbolic && blanks > 0 && blanks === BOX_NAMES[form].length) {
+    return { text: parts.join(""), inline: false, parts };
+  }
+  const text = prompt.replace(PRINTED_BLANK, "blank").replace(/(=)\s*\?\s*$/, "$1").trimEnd();
+  return { text, inline: oneLine && !coordinates && blanks === 0 && text.endsWith("=") };
+}
+
 /** The pad, in the order it is drawn: digits, then the decimal point, minus and delete. Submit sits after them. */
 export const PAD_KEYS: readonly PadKey[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", ".", "-", "del"];
 

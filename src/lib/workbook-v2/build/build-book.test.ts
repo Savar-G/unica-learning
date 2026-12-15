@@ -11,6 +11,8 @@ import { repeatFindings } from "../checks/repeat-rule";
 import { rowMembership } from "../checks/membership";
 import { canonicalJson, sha256 } from "../hash";
 import factsSnapshotFixture from "../fixtures/snapshot-facts.json";
+import factsBookFixture from "../fixtures/book-facts.json";
+import { checkImages } from "../checks/images";
 import { validateSnapshot } from "../bank/snapshot";
 import { historyFromBooks, planNextBook } from "../assemble/plan-book";
 import { levelOrder, position, type SheetResultRecord } from "../assemble/position";
@@ -25,9 +27,11 @@ import { pagesPdf } from "../testing/fake-pdf";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { drawPage, paint, pagePng, toPng } from "../testing/raster";
 import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
-import { stackOf } from "../testing/sample";
+import { shortFactsInput, stackOf } from "../testing/sample";
 import type { StoryQuestion } from "../shapes/story";
 import { skipTypstTests, testAssets } from "../testing/typst";
+import { drawnRowProblems, fitDrawnRows, ROW_FIT, rowTargets } from "../layout/row-fit";
+import { placeTexts } from "../checks/texts";
 import { STACK_DIGIT_PITCH } from "../type-roles";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BuiltBook } from "./build-book";
 
@@ -267,6 +271,8 @@ describe("a good input", () => {
 describe("a build stops, draws nothing and says why", () => {
   it.each<[string, (i: Input) => unknown, string]>([
     ["a bad snapshot", (i) => put(i.snapshot.sheets[0].front, "rows", []), 'Sheet "column-multiplication-1", front side: rows must have at least 1 entry.'],
+    // A new book never takes a side the native publisher sealed; only the admin cover of a stored book reads one.
+    ["a proof-only side in a new book", (i) => put(i.snapshot.sheets[0].back, "proofOnly", true), 'Sheet "column-multiplication-1", back side: unknown field "proofOnly".'],
     ["no child", (i) => put(i.book, "childId", ""), "The book: childId must use only letters, digits and dashes."],
     ["a child of the wrong type", (i) => put(i.book, "childId", 7), "The book: childId must use only letters, digits and dashes."],
     ["no book id", (i) => put(i.book, "bookId", " "), "The book: bookId must use only letters, digits and dashes."],
@@ -1348,7 +1354,112 @@ describe("a book of word problems", () => {
   });
 });
 
+describe("balanced print rows", () => {
+  it("moves the entire paired quotient reach below the instruction and still rejects ink inside it", async () => {
+    const raw = structuredClone(factsSnapshotFixture);
+    const first = raw.sheets[0];
+    const snapshot = { ...raw, sheets: [{ ...first, front: {
+      template: "division-review-2x3", instruction: "Calculate. Show your work.", rowFit: "balanced",
+      rows: [{ id: "brackets", shape: "div.mental-bracket", items: 6, limits: {
+        dividend: { min: 120, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "any",
+      } }],
+    } }, ...raw.sheets.slice(1)] };
+    const book = { ...factsBookFixture, sheets: [factsBookFixture.sheets[0]] };
+    const plan = planBook({ snapshot, book });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const renderer = fakeRenderer();
+    const [front] = await fitDrawnRows(renderer, plan.pages);
+    const ink = placeTexts([front], (await renderer.report([front])).texts);
+    const instructionBottom = Math.max(...ink.texts.filter(({ region }) => region.role === "instruction")
+      .map(({ drawn }) => drawn.start.y + drawn.natural.below));
+    const reach = front.regions.find(region => region.id.endsWith("/reach-1-quotient"))!.rect;
+    const answer = front.regions.find(region => region.id.endsWith("/answer-1-quotient"))!.rect;
+    expect(reach.y - instructionBottom).toBeGreaterThanOrEqual(0.49);
+    expect(answer.y - reach.y).toBeCloseTo(9.6);
+    const image = drawPage(front);
+    expect(checkImages([front], [toPng(image)]).some(problem => problem.includes('"reach-1-quotient"'))).toBe(false);
+    paint(image, { x: reach.x + 1, y: reach.y + 1, w: 2, h: 2 });
+    expect(checkImages([front], [toPng(image)]).some(problem =>
+      problem.includes("ink that the model does not have") && problem.includes('"reach-1-quotient"'))).toBe(true);
+  });
+
+  it("holds the empty gaps equal when the middle row is taller", () => {
+    const bounds = (height: number) => ({ top: 0, bottom: height, clearAbove: 5, clearBelow: 5 });
+    const rows = [bounds(20), bounds(75), bounds(35)];
+    expect(rowTargets(rows, 90, 280, 23)).toEqual({ tops: [90, 137.5, 240] });
+    expect(rowTargets(rows, 90, 250, 23)).toEqual({ problem: "the rows leave 12.50 points between them and need at least 23.00" });
+    expect(rowTargets([bounds(20)], 90, 112, 23)).toEqual({ problem: "the row does not fit above the footer" });
+  });
+  it.skipIf(skipTypstTests())("rejects a moved single row beneath a worked example", async () => {
+    const input = shortFactsInput("example-facts-2x7", 1);
+    const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" } }[] };
+    snapshot.sheets[0].front.rowFit = "balanced";
+    const planned = planBook(input);
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const engine = await openRenderer(testAssets());
+    const [front] = await fitDrawnRows(engine, [planned.pages[0]]);
+    expect(front.regions.some((region) => region.role === "example")).toBe(true);
+    expect(front.regions.filter((region) => region.role === "slot")).toHaveLength(1);
+    const problems = async (page: PageModel) => {
+      const report = await engine.report([page]);
+      return drawnRowProblems([page], placeTexts([page], report.texts)).map((finding) => finding.problem);
+    };
+    expect(await problems(front)).toEqual([]);
+
+    const move = <R extends { y: number }>(rect: R) => ({ ...rect, y: rect.y + 2 * ROW_FIT.measuredTolerance });
+    const shifted = { ...front, regions: front.regions.map((region) => region.item
+      ? { ...region, rect: move(region.rect), ink: region.ink.map((ink) => ({ ...ink, rect: move(ink.rect) })) }
+      : region) };
+    expect(await problems(shifted)).toEqual(["row 1 misses its measured vertical placement"]);
+  });
+
+  it.skipIf(skipTypstTests())("fits a drawn sheet and rejects a moved middle row", async () => {
+    const input = shortFactsInput("facts-2x8", 8);
+    const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" } }[] };
+    const engine = await openRenderer(testAssets());
+    const baseline = await buildBook(input, engine, PART_OF_BOOK);
+    snapshot.sheets[0].front.rowFit = "balanced";
+    const result = await buildBook(input, engine, PART_OF_BOOK);
+    expect(result.status === "built" ? [] : result.problems).toEqual([]);
+    expect(baseline.status, baseline.status === "failed" ? baseline.problems.join("\n") : undefined).toBe("built");
+    if (baseline.status !== "built" || result.status !== "built") return;
+    const [front, back] = result.pages.map((p) => p.model);
+    expect(back).toEqual(baseline.pages[1].model);
+    expect(result.items).toEqual(baseline.items);
+    expect(front.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y).not.toEqual(baseline.pages[0].model.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y);
+    expect(front.regions.find((r) => r.id.endsWith("/footer"))).toEqual(baseline.pages[0].model.regions.find((r) => r.id.endsWith("/footer")));
+    const slots = front.regions.filter((r) => r.role === "slot");
+    const secondY = [...new Set(slots.map((slot) => slot.rect.y))][1];
+    const shifted = new Set(slots.filter((slot) => slot.rect.y === secondY).map((slot) => slot.item));
+    const move = <R extends { y: number }>(r: R) => ({ ...r, y: r.y + 2 * ROW_FIT.measuredTolerance });
+    const tampered = { ...front, regions: front.regions.map((r) => shifted.has(r.item)
+      ? { ...r, rect: move(r.rect), ink: r.ink.map((ink) => ({ ...ink, rect: move(ink.rect) })) }
+      : r) };
+    const report = await engine.report([tampered]);
+    expect(drawnRowProblems([tampered], placeTexts([tampered], report.texts)).map((p) => p.problem)).toEqual(["row 2 misses its measured vertical placement"]);
+  });
+});
+
 describe.skipIf(skipTypstTests())("with the real Typst", () => {
+  it.each([
+    ["Count each value in 3 -> 7 -> 11", ["Count each value", "in 3 -> 7 -> 11"]],
+    ["Dividing by any 2-digit number", ["Dividing by any 2-digit number"]],
+  ])("uses the drawn day-title width for %s", async (title, lines) => {
+    const request = input(({ snapshot, book }) => {
+      snapshot.topics[0].title = title;
+      put(book.sheets[0], "startsDay", true);
+    });
+    const planned = planBook(request);
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const result = await buildBook(request, await openRenderer(testAssets()), PART_OF_BOOK);
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    const [front, back] = result.pages.map(page => page.model);
+    const heading = front.regions.find(region => region.role === "heading");
+    expect(heading?.ink.slice(1).map(mark => mark.kind === "text" ? mark.text : null)).toEqual(lines);
+    expect(front.regions.filter(region => region.role !== "heading")).toEqual(planned.pages[0].regions.filter(region => region.role !== "heading"));
+    expect(back).toEqual(planned.pages[1]);
+  });
+
   it("builds Book 1, takes invented marks, builds Book 2 from the position with every check, and replays Book 1 to the same bytes", async () => {
     const renderer = await openRenderer(testAssets());
     const bank = validateSnapshot(structuredClone(factsSnapshotFixture));

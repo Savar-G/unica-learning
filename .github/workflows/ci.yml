@@ -1,12 +1,9 @@
 name: CI
 
-# Two-tier CI (docs/ci/README.md):
-# - On every `push` to `main`, `workflow_dispatch`, or high-blast-radius PR (configs, CI, DB, data, scripts, core shared
-#   modules, >40 files), the full suite runs: 8 duration-balanced vitest shards (`unit`) plus `engine` (the workbook v2
-#   engine tests and type check), `scan-binding-scale` (3 machines), `maya-behaviour`, `family-zones`, `lint-and-types`, and `voice-worker`.
-# - On scoped pull requests, `scope` selects `affected` mode: `engine` runs whenever `src/lib/workbook-v2/**` changes
-#   (`unit` does not run), `pr-unit` runs Vitest `--changed` (excluding engine tests) plus dynamically-read consumer tests, `lint-and-types` runs when code changed, and
-#   `maya-behaviour` / `family-zones` / `voice-worker` run when their paths change. Docs-only PRs select `skip` mode.
+# See .github/scripts/pr-scope.mjs for job selection.
+# Code PRs and manual runs use the full suite. Main can reuse an exact successful full PR run
+# and still checks the merged commit on GitHub. Documentation and design changes
+# keep their focused consumer tests or link checks.
 # - The final job, named exactly `test`, aggregates every job and verifies nothing required was skipped or failed.
 #   Vercel lists `test` as a Deployment Check (Settings → Build and Deployment), so a main commit whose full suite fails
 #   is built but never promoted to production. Branches get no Vercel build (main-only deploys, #774), so `lint-and-types`
@@ -30,19 +27,27 @@ concurrency:
 jobs:
   scope:
     name: Change scope
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     outputs:
       mode: ${{ steps.classify.outputs.mode }}
+      source_tree: ${{ steps.source.outputs.tree }}
+      verified_run: ${{ steps.proof.outputs.run }}
       reason: ${{ steps.classify.outputs.reason }}
       base_sha: ${{ steps.classify.outputs.base_sha }}
       run_pr_unit: ${{ steps.classify.outputs.run_pr_unit }}
       run_changed_unit: ${{ steps.classify.outputs.run_changed_unit }}
       extra_tests: ${{ steps.classify.outputs.extra_tests }}
       run_engine: ${{ steps.classify.outputs.run_engine }}
+      run_staged_build: ${{ steps.classify.outputs.run_staged_build }}
       run_lint_and_types: ${{ steps.classify.outputs.run_lint_and_types }}
       run_maya_behaviour: ${{ steps.classify.outputs.run_maya_behaviour }}
       run_family_zones: ${{ steps.classify.outputs.run_family_zones }}
+      run_report_checkout: ${{ steps.classify.outputs.run_report_checkout }}
       run_voice_worker: ${{ steps.classify.outputs.run_voice_worker }}
       run_assessment_bars: ${{ steps.classify.outputs.run_assessment_bars }}
       needs_full_history: ${{ steps.classify.outputs.needs_full_history }}
@@ -54,6 +59,20 @@ jobs:
           # Depth 2 fetches the commit and its parents: on pull_request HEAD^1 is the base and HEAD^2 the PR head, on a
           # push HEAD^1 is the commit before.
           fetch-depth: 2
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22.23.1'
+      - id: source
+        if: github.event_name == 'pull_request'
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - id: proof
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_BEFORE: ${{ github.event.before }}
+        run: node .github/scripts/verified-push.mjs >> "$GITHUB_OUTPUT"
+      - name: Check links in repository instructions
+        run: node scripts/guide-links.mjs
       - id: initial-scope
         run: node .github/scripts/pr-scope.mjs >> "$GITHUB_OUTPUT"
       - name: Measure affected test workload
@@ -66,6 +85,7 @@ jobs:
           node .github/scripts/pr-scope.mjs --measure-affected > "$RUNNER_TEMP/ci-scope"
       - id: classify
         env:
+          VERIFIED_RUN: ${{ steps.proof.outputs.run }}
           WORKLOAD_OUTCOME: ${{ steps.workload.outcome }}
           RUN_CHANGED_UNIT: ${{ steps.initial-scope.outputs.run_changed_unit }}
         run: |
@@ -89,7 +109,7 @@ jobs:
           EVENT_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: node scripts/golden-baseline-base.mjs
 
-  # Full 8-shard unit suite (runs on main pushes, workflow_dispatch, and high-blast-radius PRs).
+  # Full 8-shard unit suite for code PRs, main pushes and manual runs.
   # Shard 1 is pinned to hold src/lib/workbook-book1-recovery.test.ts (#472), which loads pinned planners from Git
   # commits, so only shard 1 needs full history (`fetch-depth: 0`); shards 2–8 use a shallow checkout.
   unit:
@@ -162,10 +182,10 @@ jobs:
           npm test -- "${files[@]}" --testTimeout=60000
         timeout-minutes: 8
 
-  # Workbook v2 engine tests on two runners, with no browser, database, or network after install.
+  # Workbook v2 engine tests on four runners, with no browser, database, or network after install.
   # Runs on every full run and on every PR that changes files under src/lib/workbook-v2/.
   engine:
-    name: Workbook engine (${{ matrix.shard }}/3)
+    name: Workbook engine (${{ matrix.shard }}/4)
     needs: [scope]
     if: needs.scope.outputs.run_engine == 'true'
     runs-on: ubuntu-24.04
@@ -173,7 +193,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         timeout-minutes: 4
@@ -201,7 +221,7 @@ jobs:
       - name: Engine tests
         id: engine_tests
         env:
-          ENGINE_SHARD: ${{ matrix.shard }}/3
+          ENGINE_SHARD: ${{ matrix.shard }}/4
         run: |
           start_ms=$(node -e 'process.stdout.write(String(Date.now()))')
           set +e
@@ -238,6 +258,13 @@ jobs:
           WORKBOOK_V2_REQUIRE_TYPST: '1'
         run: npx vitest run src/lib/workbook-v2-review/render-cache.test.ts
         timeout-minutes: 3
+      - name: Cover pages (with pinned Typst)
+        # Shard 3: the cover of a real book, drawn for the longest and widest plans (UNI-252).
+        if: matrix.shard == 3
+        env:
+          WORKBOOK_V2_REQUIRE_TYPST: '1'
+        run: npx vitest run src/lib/workbook-v2-cover/cover-plan.test.ts
+        timeout-minutes: 4
 
   maya-behaviour:
     name: Maya behaviour and word limits
@@ -293,7 +320,7 @@ jobs:
       - run: npm test -- src/lib/${{ matrix.file }}.test.ts --maxWorkers=1
         timeout-minutes: 9
 
-  # SQL comparison of family windows and concurrent quota probes (the only CI job that needs Postgres).
+  # SQL comparison of family windows and concurrent quota probes.
   family-zones:
     name: Family zones SQL
     needs: [scope]
@@ -337,6 +364,52 @@ jobs:
           PGUSER: postgres
           PGPASSWORD: maya-ci-only
 
+  # Run the checkout migration and its selected dependencies on a disposable Unix-socket cluster.
+  report-checkout:
+    name: Report checkout SQL
+    needs: [scope]
+    if: needs.scope.outputs.run_report_checkout == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        timeout-minutes: 2
+        with:
+          node-version: '22.23.1'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        timeout-minutes: 3
+      - name: Run checkout and registered database tests
+        env:
+          # PostgreSQL is preinstalled on ubuntu-24.04. The fixture starts its own cluster.
+          PG_BIN: /usr/lib/postgresql/16/bin
+        run: npm run test:report-checkout
+        timeout-minutes: 2
+
+  # The completed Workbook 1 approval fence needs real PostgreSQL 17.
+  workbook-completed-retry:
+    name: Workbook publish authority SQL
+    needs: [scope]
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+      - name: Run workbook publish authority SQL fixtures
+        timeout-minutes: 3
+        run: |
+          docker run --rm --network none --user postgres \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/repo,readonly" \
+            --entrypoint bash postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5 \
+            /repo/supabase/tests/workbook_v2_completed_retry.sh
+
   # Lint, app type check, retention worker bundle check, and CI script self-tests.
   lint-and-types:
     name: Lint and app types
@@ -349,7 +422,8 @@ jobs:
         timeout-minutes: 4
         with:
           persist-credentials: false
-          fetch-depth: 1
+          # The tip before a multi-commit push can be older than the first parent.
+          fetch-depth: ${{ github.event_name == 'push' && github.event.commits[1].id && '0' || '2' }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
@@ -358,15 +432,23 @@ jobs:
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
       - name: Architectural guardrails
+        env:
+          MIGRATION_BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: npm run check:guard
         timeout-minutes: 1
+      - name: Changed placement and workbook start coverage
+        if: github.event_name == 'pull_request'
+        env:
+          COVERAGE_BASE: HEAD^1
+        run: npm run check:coverage
+        timeout-minutes: 2
       - name: Fast lint (Oxlint)
         run: npx oxlint src worker/maya-voice/src scripts/workbook-worker.ts scripts/retention-worker.ts
         timeout-minutes: 2
-      # Full runs (main pushes, workflow_dispatch, high-blast-radius PRs including lint config edits) also run ESLint
-      # to enforce the 4 ESLint-only rules not yet implemented in Oxlint (docs/ci/README.md).
+      # Full runs (main pushes, workflow_dispatch and code PRs) also run ESLint
+      # to enforce the 4 ESLint-only rules not yet implemented in Oxlint.
       - name: Full lint (ESLint)
-        if: needs.scope.outputs.mode == 'full'
+        if: needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'verified'
         run: npx eslint src scripts/workbook-worker.ts scripts/retention-worker.ts
         timeout-minutes: 4
       - name: App type check
@@ -378,7 +460,7 @@ jobs:
         run: node scripts/build-retention-worker.mjs && node --conditions=react-server .retention/worker.mjs --help
         timeout-minutes: 2
       - name: CI tooling self-tests
-        run: node --test .github/scripts/blog-publish.test.mjs .github/scripts/unit-shards.test.mjs .github/scripts/pr-scope.test.mjs .github/scripts/engine-ci.test.mjs scripts/ci-audit.test.mjs scripts/pre-push-check.test.mjs scripts/repo-guard.test.mjs scripts/shape-fingerprint-base.test.mjs scripts/golden-baseline-base.test.mjs
+        run: node --test .github/scripts/*.test.mjs scripts/*.test.mjs
         timeout-minutes: 2
 
   # The root tsconfig.json excludes worker/, so the Maya voice worker's own type check and tests run here.
@@ -414,7 +496,7 @@ jobs:
         run: npm run voice:test
         timeout-minutes: 5
 
-  # The Assessment v2 launch bars (UNI-311, docs/assessment-v2-bars.md): 2,400,000 simulated placement tests through the
+  # The Assessment v2 launch bars (UNI-311): 2,400,000 simulated placement tests through the
   # real engine on the 12-level simulation ladder (UNI-331: the real groups, tested flags and builds-on links of every
   # level in src/lib/assessment-v2-sim/real-ladder.json, invented structure elsewhere), the three fixed answer sequences
   # and the random-child rule check. Runs on every full run and on PRs that change src/lib/assessment-v2/ or its
@@ -443,17 +525,112 @@ jobs:
         run: npm run assessment:bars
         timeout-minutes: 4
 
+  staged-build:
+    name: Isolated production build
+    needs: [scope]
+    if: needs.scope.outputs.run_staged_build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Compare two clean staged builds without external access
+        run: bash scripts/synthetic.sh --verify-build
+
+  # UNI-412 pilot: one Grade 4 parent journey in Chromium against a production build of this commit, a PostgreSQL 17
+  # service with every migration, PostgREST, and a loopback Auth stand-in and mail sink (scripts/parent-journey/).
+  # Synthetic data only; no hosted service is called. Advisory while its timings are measured: `test` does not need it.
+  parent-journey:
+    name: Parent journey (pilot)
+    needs: [scope]
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    services:
+      postgres:
+        image: postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        timeout-minutes: 2
+        with:
+          node-version: '22.23.1'
+          cache: npm
+      - name: Install dependencies (timed)
+        timeout-minutes: 3
+        run: |
+          start=$(date +%s%3N)
+          npm ci --no-audit --no-fund
+          node -e 'import("@sparticuz/chromium").then(async (m) => console.log(await m.default.executablePath()))'
+          echo "timing install $(( $(date +%s%3N) - start ))" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install pinned PostgREST
+        timeout-minutes: 1
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/postgrest.tar.xz" \
+            https://github.com/PostgREST/postgrest/releases/download/v16.7/postgrest-v16.7-linux-static-x86-64.tar.xz
+          echo "c1c292f547fba55bf42f1328124d317f56116242382375ed069eee0d9216805e  $RUNNER_TEMP/postgrest.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/postgrest.tar.xz" -C "$RUNNER_TEMP"
+          echo "POSTGREST_BIN=$RUNNER_TEMP/postgrest" >> "$GITHUB_ENV"
+      - name: Production build with fixture settings
+        timeout-minutes: 4
+        run: node scripts/parent-journey/run.mjs build
+      - name: Parent journey in Chromium
+        timeout-minutes: 2
+        env:
+          PARENT_JOURNEY_PGHOST: 127.0.0.1
+        run: node scripts/parent-journey/run.mjs journey
+      - name: Keep failure evidence under 5 MiB
+        if: failure()
+        run: |
+          [ -d .parent-journey ] || exit 0
+          # Logs keep their last 256 KiB; the full-page pictures go first if the rest is still too big.
+          for log in .parent-journey/*.log; do
+            [ -f "$log" ] && tail -c 262144 "$log" > "$log.tail" && mv "$log.tail" "$log"
+          done
+          size=$(du -sb .parent-journey | cut -f1)
+          if [ "$size" -gt 5242880 ]; then rm -f .parent-journey/report.jpg .parent-journey/failure.jpg; fi
+          du -sb .parent-journey
+      - name: Upload failure evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: parent-journey-${{ github.run_attempt }}
+          path: .parent-journey/
+          # The evidence folder starts with a dot, which upload-artifact skips unless told otherwise.
+          include-hidden-files: true
+          retention-days: 3
+          if-no-files-found: ignore
+
   # The required check. Keep this name exactly `test`: Vercel's Deployment Check and branch rules use it.
   test:
-    needs: [scope, unit, pr-unit, engine, scan-binding-scale, maya-behaviour, family-zones, lint-and-types, voice-worker, assessment-bars]
+    needs: [scope, staged-build, unit, pr-unit, engine, scan-binding-scale, maya-behaviour, family-zones, report-checkout, workbook-completed-retry, lint-and-types, voice-worker, assessment-bars]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - name: Required CI jobs passed
         env:
+          RUN_BUILD: ${{ needs.scope.outputs.run_staged_build }}
+          BUILD_RESULT: ${{ needs.staged-build.result }}
           SCOPE_RESULT: ${{ needs.scope.result }}
           MODE: ${{ needs.scope.outputs.mode }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          VERIFIED_RUN: ${{ needs.scope.outputs.verified_run }}
           REASON: ${{ needs.scope.outputs.reason }}
           RUN_PR_UNIT: ${{ needs.scope.outputs.run_pr_unit }}
           RUN_ENGINE: ${{ needs.scope.outputs.run_engine }}
@@ -468,15 +645,26 @@ jobs:
           ENGINE_RESULT: ${{ needs.engine.result }}
           MAYA_RESULT: ${{ needs.maya-behaviour.result }}
           ZONES_RESULT: ${{ needs.family-zones.result }}
+          RUN_REPORT_CHECKOUT: ${{ needs.scope.outputs.run_report_checkout }}
+          REPORT_CHECKOUT_RESULT: ${{ needs.report-checkout.result }}
+          WORKBOOK_COMPLETED_RETRY_RESULT: ${{ needs.workbook-completed-retry.result }}
           LINT_RESULT: ${{ needs.lint-and-types.result }}
           VOICE_RESULT: ${{ needs.voice-worker.result }}
           BARS_RESULT: ${{ needs.assessment-bars.result }}
         run: |
           echo "scope=$SCOPE_RESULT mode=$MODE ($REASON)"
-          echo "unit=$UNIT_RESULT pr-unit=$PR_UNIT_RESULT engine=$ENGINE_RESULT scan-binding=$SCAN_BINDING_RESULT maya=$MAYA_RESULT zones=$ZONES_RESULT lint=$LINT_RESULT voice=$VOICE_RESULT bars=$BARS_RESULT"
+          echo "unit=$UNIT_RESULT pr-unit=$PR_UNIT_RESULT engine=$ENGINE_RESULT scan-binding=$SCAN_BINDING_RESULT maya=$MAYA_RESULT zones=$ZONES_RESULT report-checkout=$REPORT_CHECKOUT_RESULT workbook-completed-retry=$WORKBOOK_COMPLETED_RETRY_RESULT lint=$LINT_RESULT voice=$VOICE_RESULT bars=$BARS_RESULT"
           test "$SCOPE_RESULT" = "success"
+          if [[ "$EVENT" == push && "$MODE" != verified ]]; then
+            [[ "$MODE" == full && "$RUN_BUILD" == true ]] || exit 1
+          fi
           case "$MODE" in
             full|affected|skip) ;;
+            verified)
+              [[ "$EVENT" == push && "$REF" == refs/heads/main && "$VERIFIED_RUN" =~ ^[1-9][0-9]*$ ]] || exit 1
+              [[ "$RUN_LINT" == true && "$LINT_RESULT" == success ]] || exit 1
+              echo "Full tests and isolated build passed in PR run $VERIFIED_RUN" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+              ;;
             *)
               echo "FAIL: unexpected mode '$MODE'" >&2
               exit 1
@@ -505,12 +693,19 @@ jobs:
           }
           # In full mode every job must succeed and in skip mode none may run, whatever the flags say.
           flag() { case "$MODE" in full) echo true ;; skip) echo false ;; *) echo "$1" ;; esac; }
+          check_job "staged-build" "$RUN_BUILD" "$BUILD_RESULT"
           check_job "unit" "$([ "$MODE" = "full" ] && echo true || echo false)" "$UNIT_RESULT"
           check_job "scan-binding-scale" "$([ "$MODE" = "full" ] && echo true || echo false)" "$SCAN_BINDING_RESULT"
           check_job "pr-unit" "$([ "$MODE" = "affected" ] && echo "$RUN_PR_UNIT" || echo false)" "$PR_UNIT_RESULT"
           check_job "engine" "$(flag "$RUN_ENGINE")" "$ENGINE_RESULT"
           check_job "maya-behaviour" "$(flag "$RUN_MAYA")" "$MAYA_RESULT"
           check_job "family-zones" "$(flag "$RUN_ZONES")" "$ZONES_RESULT"
+          check_job "report-checkout" "$(flag "$RUN_REPORT_CHECKOUT")" "$REPORT_CHECKOUT_RESULT"
+          check_job "workbook-completed-retry" "$(flag false)" "$WORKBOOK_COMPLETED_RETRY_RESULT"
           check_job "lint-and-types" "$(flag "$RUN_LINT")" "$LINT_RESULT"
           check_job "voice-worker" "$(flag "$RUN_VOICE")" "$VOICE_RESULT"
           check_job "assessment-bars" "$(flag "$RUN_BARS")" "$BARS_RESULT"
+      # The jobs API records the evaluated step name and conclusion for this exact attempt.
+      - name: Full suite v1 ${{ github.event.pull_request.number }} ${{ needs.scope.outputs.base_sha }} ${{ github.event.pull_request.head.sha }} ${{ needs.scope.outputs.source_tree }}
+        if: success() && github.event_name == 'pull_request' && needs.scope.outputs.mode == 'full' && needs.staged-build.result == 'success'
+        run: echo "Full PR suite and isolated build passed."

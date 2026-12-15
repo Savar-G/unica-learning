@@ -3,7 +3,7 @@ import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES } from "../assemble/plan-book"
 import { bookCheckInput, buildBook, PART_OF_BOOK, planBook, wholeBook, type BookPlan, type BuildInput } from "../build/build-book";
 import { exampleInk } from "../layout/example";
 import { TEMPLATES } from "../layout/templates";
-import { ANSWER_KINDS, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Rect, type Region } from "../contract";
+import { ANSWER_KINDS, isExampleTemplate, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Rect, type Region } from "../contract";
 import inventedBookFixture from "../fixtures/book-invented-topic.json";
 import carrySnapshot from "../fixtures/snapshot.json";
 import carryRequest from "../fixtures/book.json";
@@ -540,7 +540,8 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       expect(places(findings)).toEqual(numbers.map((n) => ["level", "page-template", front.page, `slot-${n}`]));
       const [answer] = front.regions.filter((r) => r.role === "answer");
       expect(answer.rect.w).toBeCloseTo(115.4125, 4);
-      expect(findings[0].message).toMatch(/^question \d+ has "answer-\d+" at \([\d.]+, [\d.]+, 115\.41\d* by [\d.]+\), and its place on the template "example-columns-2x3" puts it at \([\d.]+, [\d.]+, 80\.2075 by [\d.]+\)$/);
+      // The wider stack stands over the wider box, so its face is the first part that is not where the plan puts it.
+      expect(findings[0].message).toMatch(/^question \d+ has "question-\d+" at \([\d.]+, [\d.]+, 115\.41\d* by [\d.]+\), and its place on the template "example-columns-2x3" puts it at \([\d.]+, [\d.]+, 80\.2075 by [\d.]+\)$/);
     });
 
     it.each(["front", "back"] as const)("stops two facts of example-facts-2x7-open read out of order on the %s: question 1 on the right, question 2 on the left", async (side) => {
@@ -649,10 +650,25 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       expect(built.places.filter(([check]) => check !== "level")).toEqual(roles[0] === "slot" ? [] : [["layout", "page-rule", front.page, `work-${number}`]]);
     });
 
+    it("prints working and labelled answers for a multi-equation example", () => {
+      const box = TEMPLATES.get("example-worked-polynomials-1x3")!.sides.front.example!;
+      const ink = exampleInk(box, {
+        face: { kind: "fields", prompt: "x+2y+3z=21;2x+3y+3z=31;4x+y+3z=43",
+          rows: ["x", "y", "z"].map(variable => ({ label: variable + "=", blank: variable })) },
+        answer: { parts: [{ name: "x", kind: "fraction", value: "8" }, { name: "y", kind: "fraction", value: "2" },
+          { name: "z", kind: "fraction", value: "3" }] },
+        steps: [{ text: "Subtract the first equation from the other two.", marks: [] }, { text: "8, 2, 3", marks: [] }],
+      });
+      expect(ink.flatMap(mark => mark.kind === "text" ? [mark.text] : [])).toEqual([
+        "Solution", "x+2y+3z=21, 2x+3y+3z=31, 4x+y+3z=43",
+        "Subtract the first equation from the other two.", "x = 8, y = 2, z = 3",
+      ]);
+    });
+
     it("finds the worked example of each side of every example template only in its planned place", () => {
       const [page] = plannedOf(shortFactsInput("facts-2x10")).pages;
       const examples = [...TEMPLATES.values()].filter((t) => t.sides.front.example);
-      expect(examples).toHaveLength(22);
+      expect(examples.map(({ id }) => id)).toEqual([...TEMPLATES.keys()].filter(isExampleTemplate));
       for (const template of examples) {
         for (const side of ["front", "back"] as const) {
           const rect = template.sides[side].example!;

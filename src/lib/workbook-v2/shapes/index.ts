@@ -1,3 +1,5 @@
+import { fractionInverseEquation } from "./fraction-inverse-equation";
+import { decimalStack } from "./decimal-stack";
 import { polynomialForms } from "./polynomial-forms";
 import { completeSquareSurds } from "./complete-square-surds";
 import { monomialPower } from "./monomial-power";
@@ -8,10 +10,13 @@ import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
+import { wordCountAndTotal } from "./word-count-and-total";
 import { wordExpression } from "./word-expression";
+import { wordOneEquation } from "./word-one-equation";
 import { intersectionArea, intersectionDistance } from "./intersection-measurements";
 import { quadraticSolve } from "./quadratic-solve";
 import { commonBaseEquation } from "./common-base-equation";
+import { columnBinomial } from "./column-binomial";
 import { collectTerms } from "./collect-terms";
 import { exactLinearEquation } from "./exact-linear-equation";
 import { exactSubstitution } from "./exact-substitution";
@@ -20,6 +25,7 @@ import { signedRewrite } from "./signed-rewrite";
 import { numberLineMove } from "./number-line-move";
 import { fractionMixedProductsLast } from "./fraction-mixed-products-last";
 import { fractionAdd, fractionAddCarryOrReduce } from "./fraction-add";
+import { fractionAddBothGuided, fractionAddGuided } from "./fraction-add-guided";
 import { addWholeThenFractions } from "./add-whole-then-fractions";
 import { addFractionsThenMixed } from "./add-fractions-then-mixed";
 import { addLargestDenominatorLast } from "./add-largest-denominator-last";
@@ -64,6 +70,7 @@ import { factAdd, factMul, factSub } from "./facts";
 import { missingAddend, missingFactor } from "./missing";
 import { mulColumn } from "./mul-column";
 import { mulLine } from "./mul-line";
+import { mulLineRecall } from "./mul-line-recall";
 import { mulLineTenPairs } from "./mul-line-ten-pairs";
 import { mulLineTensFirst } from "./mul-line-tens-first";
 import { subColumn } from "./sub-column";
@@ -75,6 +82,7 @@ import { divRemainder } from "./div-remainder";
 import { divLong } from "./div-long";
 import { divMentalBracket } from "./div-mental-bracket";
 import { divCheck } from "./div-check";
+import { fractionRewrite, fractionRewriteThree } from "./fraction-rewrite";
 import { divTwoDigit } from "./div-two-digit";
 import { fractionDivide } from "./fraction-divide";
 import { placeValue } from "./place-value";
@@ -111,10 +119,14 @@ import type { Shape } from "./shape";
 import { STORY_SHAPE_ID } from "./story";
 import { polynomialProduct } from "./polynomial-product";
 import { polynomialIdentity, specialProduct } from "./polynomial-identity";
+import { factoringCoefficients } from "./factoring-coefficients";
+import { factorBracketExtended } from "./factor-bracket-extended";
 import { commonBracket } from "./common-bracket";
+import { linearSystem } from "./linear-system";
 import { twoVariableSystem } from "./two-variable-system";
 import { factorSubstitution } from "./factor-substitution";
 import { factorCompletely } from "./factor-completely";
+import { factorPowerDifference } from "./factor-power-difference";
 import { factorMonic, factorQuadratic } from "./factor-quadratic";
 import { polynomialQuotient } from "./polynomial-quotient";
 import { polynomialDivision } from "./polynomial-division";
@@ -139,6 +151,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   addColumn,
   mulColumn,
   mulLine,
+  mulLineRecall,
   subColumn,
   factAdd,
   factSub,
@@ -153,6 +166,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   divLong,
   divMentalBracket,
   divCheck,
+  fractionRewrite,
   divTwoDigit,
   fractionDivide,
   placeValue,
@@ -216,6 +230,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   linearRemainder,
   lcmThree,
   collectTerms,
+  columnBinomial,
   exactLinearEquation,
   exactSubstitution,
   signedFractionNumerator,
@@ -230,9 +245,13 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialProduct,
   polynomialIdentity,
   commonBracket,
+  factorBracketExtended,
+  factoringCoefficients,
   twoVariableSystem,
+  linearSystem,
   factorSubstitution,
   factorCompletely,
+  factorPowerDifference,
   factorQuadratic,
   factorMonic,
   mulLineTenPairs,
@@ -241,6 +260,8 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   fractionMixedAlternation,
   fractionAddSubReview,
   fractionAddCarryOrReduce,
+  fractionAddGuided,
+  fractionAddBothGuided,
   addWholeThenFractions,
   addFractionsThenMixed,
   addLargestDenominatorLast,
@@ -266,6 +287,8 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   polynomialLimit,
   quadraticSolve,
   wordExpression,
+  wordOneEquation,
+  wordCountAndTotal,
   monomialProduct,
   monomialPower,
   distributeMonomial,
@@ -279,4 +302,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   completeSquareSurds,
   specialProduct,
   polynomialForms,
+  fractionInverseEquation,
+  fractionRewriteThree,
+  decimalStack,
 ]);

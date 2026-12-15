@@ -18,6 +18,7 @@ import type { BookStore, LevelTestState, PagesRequest } from "@/lib/workbook-v2-
 import { companionOf, publishV2Book, resumeV2Book, type JobDeps, type JobResult } from "./job";
 import { DEFAULT_NEXT_BOOK_POLICY, PACE_CHOICE_OF, scenarioFor, type NextBookPolicy } from "./next-book-policy";
 import type { Allocation, PacedPublishRequest, V2PublishStore } from "./types";
+import type { PlacementStart } from "./workbook-start";
 
 export interface ChildLevel { levelId: string; startSheetId: string | null; levelTestState: LevelTestState; pagesRequest: PagesRequest }
 export interface ChildBook { workbookId: string; number: number; status: WorkbookStatus }
@@ -38,8 +39,16 @@ export interface NextBookSource {
   snapshot(levelId: string | null, contentHash?: string): Promise<LevelSnapshot>;
   /** The issued sheets, accepted scans and sheet results of the child's v2 books. */
   results: BookStore;
-  /** False while the child's sheet results are behind the child's marks (the recovery queue rebuilds them). */
+  /**
+   * False while the child's sheet results are behind the child's marks (the recovery queue rebuilds them). makeBook asks
+   * resultsReady, which also reads the child's v2 books.
+   */
   resultsCurrent(childId: string, parentId: string): Promise<boolean>;
+  /**
+   * UNI-408: the start of a child with no level in the bank (placementStart in workbook-start.ts): a placement decided
+   * before the family joined the v2 group is decided again; "v1" keeps the child on the v1 run.
+   */
+  placement(childId: string, parentId: string): Promise<PlacementStart>;
 }
 
 export type NoticeOutcome = "noted" | "existing";
@@ -63,13 +72,12 @@ export interface MakeBookDeps {
   policy?: Partial<NextBookPolicy>;
 }
 
-export type NextBookRefusal = "invalid-child" | "unknown-child" | "not-test-family" | "not-enrolled" | "newer-book" | "results-behind"
+export type NextBookRefusal = "invalid-child" | "unknown-child" | "not-test-family" | "not-enrolled" | "no-start" | "newer-book" | "results-behind"
   | "no-level" | "several-levels" | "no-live-snapshot" | "no-pace" | "plan";
 /** Refusals that say "not now" or "not this family": no fault, so no report to monitoring. */
-const QUIET: readonly NextBookRefusal[] = ["invalid-child", "unknown-child", "not-test-family", "not-enrolled", "newer-book", "results-behind"];
+const QUIET: readonly NextBookRefusal[] = ["invalid-child", "unknown-child", "not-test-family", "not-enrolled", "no-start", "newer-book", "results-behind"];
 
-/** WORKBOOK_V2_NEXT_BOOK: "test-only" turns the next v2 book on for families in public.test_accounts. Anything else is off. */
-export const v2NextBookEnabled = (env: { WORKBOOK_V2_NEXT_BOOK?: string }): boolean => env.WORKBOOK_V2_NEXT_BOOK === "test-only";
+export { v2NextBookEnabled } from "./next-book-claims";
 
 /** The team notice of a book: none needed, written now or before, not written (reported), or not checked on a resume. */
 export type BookNotice = "none" | NoticeOutcome | "failed" | "unchecked";
@@ -128,6 +136,20 @@ async function finished(store: V2PublishStore, first: Allocation | null, found: 
   return second && await published(store, second) ? [first.workbookId, second.workbookId] : null;
 }
 
+/**
+ * UNI-406: whether the sheet results that a position reads are current. They are when the results revision has reached the
+ * marks revision. They are also when the child has no v2 book: then no sheet result exists or can be built, because
+ * rebuildSheetResults answers "no-v2-books" and records nothing, and the recovery queue only takes children with a v2 book,
+ * so a marks revision ahead from v1 marks would refuse the first v2 book forever. The revision is read before the books:
+ * a v2 book stored after the revision read is seen by the books read and keeps the refusal. A v2 book stored after both
+ * reads is numbered after the source book, so the position (booksThrough the source) does not read it.
+ * Any v2 book, of any status, with results behind is refused. A failed read throws; it is never read as current.
+ */
+async function resultsReady(deps: MakeBookDeps, childId: string, parentId: string): Promise<boolean> {
+  if (await deps.source.resultsCurrent(childId, parentId)) return true;
+  return (await deps.source.results.books(childId)).length === 0;
+}
+
 type Planned = { ok: true; request: PacedPublishRequest; position: ChildPosition }
   | { ok: false; result: MakeBookResult & { status: "refused" | "failed" } };
 const refused = (reason: NextBookRefusal, ...problems: string[]) => ({ status: "refused" as const, reason, problems });
@@ -146,7 +168,7 @@ async function planRequest(deps: MakeBookDeps, childId: string, parentId: string
   const bank = validateSnapshot(read.snapshot);
   if (!bank.ok) return { ok: false, result: failed("snapshot", bank.problems) };
   setStep("position");
-  if (!await deps.source.resultsCurrent(childId, parentId)) return { ok: false, result: refused("results-behind", "The child's sheet results are behind the marks.") };
+  if (!await resultsReady(deps, childId, parentId)) return { ok: false, result: refused("results-behind", "The child's sheet results are behind the marks.") };
   const position = await childPosition(booksThrough(deps.source.results, source?.number ?? 0), childId, bank.snapshot, level.startSheetId);
   if (!position.ok) return { ok: false, result: failed("position", position.problems) };
   const policy = { ...DEFAULT_NEXT_BOOK_POLICY, ...deps.policy };
@@ -187,7 +209,7 @@ async function resumedNotice(deps: MakeBookDeps, childId: string, parentId: stri
     const read = await snapshot();
     const bank = read.ok ? validateSnapshot(read.snapshot) : null;
     const open = (await deps.source.levels(childId, parentId)).filter((level) => level.levelTestState !== "passed");
-    if (!bank?.ok || open.length !== 1 || !await deps.source.resultsCurrent(childId, parentId)) return "unchecked";
+    if (!bank?.ok || open.length !== 1 || !await resultsReady(deps, childId, parentId)) return "unchecked";
     const position = await childPosition(booksThrough(deps.source.results, source?.number ?? 0), childId, bank.snapshot, open[0].startSheetId);
     return position.ok ? await notify(deps, workbookId, position) : "unchecked";
   } catch {
@@ -241,15 +263,24 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
     const [first, second] = await Promise.all([
       store.findAllocation(keys.requestKey, childId, family.parentId), store.findAllocation(keys.secondRequestKey, childId, family.parentId),
     ]);
-    // A child with no level in the bank and no reserved next book is not in the v2 program: callers keep the v1 path.
+    // A child with no level in the bank and no reserved next book: its placement start is read (and a placement decided
+    // before the family joined the v2 group is decided again, UNI-408). A child that stays on v1 books is not in the v2
+    // program, so callers keep the v1 path; any other child of the v2 group is refused, never given a v1 run.
     setStep("level");
-    const levels = first ? [] : await deps.source.levels(childId, family.parentId);
-    if (!first && levels.length === 0) return outcome(refused("not-enrolled", "The child has no level in the bank."));
+    let levels = first ? [] : await deps.source.levels(childId, family.parentId);
+    if (!first && levels.length === 0) {
+      const placed = await deps.source.placement(childId, family.parentId);
+      if (placed.status === "v1") return outcome(refused("not-enrolled", "The child has no level in the bank."));
+      if (placed.status === "none") return outcome(refused("no-start", placed.problem));
+      levels = await deps.source.levels(childId, family.parentId);
+      if (levels.length === 0) return outcome(refused("no-start", "The child has no level in the bank."));
+    }
     setStep("books");
     const ours = new Set([first?.workbookId, second?.workbookId]);
     const newer = books.find((b) => b.number > (source?.number ?? 0) && !ours.has(b.workbookId));
     if (newer) return outcome(refused("newer-book", `Workbook ${newer.number} is newer than the last shipped workbook.`));
     if (first) {
+      if (first.allocation.approval) return outcome(failed("publish", ["The book requires its approved issuance entry."]));
       // The book is reserved: publish the reservation as it was saved. Its notices are written again when the position can be read.
       const reserved = () => deps.source.snapshot(null, first.allocation.snapshotHash);
       const done = await finished(store, first, second);
@@ -285,6 +316,7 @@ const REFUSAL_TEXT: Readonly<Record<NextBookRefusal, string>> = {
   "unknown-child": "This child is unavailable.",
   "not-test-family": "v2 workbooks are only for test families.",
   "not-enrolled": "This child has no level in the bank.",
+  "no-start": "This family gets v2 workbooks, but this child has no v2 start yet, so no workbook was made.",
   "newer-book": "A newer workbook of this child is not shipped yet, so no next workbook is made.",
   "results-behind": "This child's sheet results are being rebuilt from new marks. Try again in a few minutes.",
   "no-level": "This child has no open level in the bank.",
@@ -295,8 +327,9 @@ const REFUSAL_TEXT: Readonly<Record<NextBookRefusal, string>> = {
 };
 
 /**
- * The admin "Prepare next workbook" answer of a v2 book. Null when the switch is off or the child is not in the v2
- * program (no level in the bank and no reserved book): the v1 run starts instead.
+ * The admin "Prepare next workbook" answer of a v2 book. Null when the switch is off or the child stays on v1 books (no
+ * level in the bank, no reserved book, no v2 start or v2 book, and a v1 book or a saved card): the v1 run starts
+ * instead. A child of the v2 group with no v2 start ("no-start") is refused with why, never given a v1 run (UNI-408).
  */
 export function makeBookAnswer(result: MakeBookResult): { status: number; body: Record<string, unknown> } | null {
   switch (result.status) {
@@ -305,7 +338,10 @@ export function makeBookAnswer(result: MakeBookResult): { status: number; body: 
       return { status: result.status === "published" ? 201 : 200, body: { ok: true, generator: "v2", status: result.status, workbookId: result.workbookIds[0], workbookIds: result.workbookIds } };
     case "refused":
       if (result.reason === "not-enrolled") return null;
-      return { status: 409, body: { ok: false, generator: "v2", error: REFUSAL_TEXT[result.reason], reason: result.reason, ...(result.reason === "plan" ? { problems: result.problems } : {}) } };
+      // The Prepare button shows only `error`, so a missing v2 start says why in it.
+      return { status: 409, body: { ok: false, generator: "v2", reason: result.reason,
+        error: result.reason === "no-start" ? [REFUSAL_TEXT[result.reason], ...result.problems].join(" ") : REFUSAL_TEXT[result.reason],
+        ...(result.reason === "plan" || result.reason === "no-start" ? { problems: result.problems } : {}) } };
     case "failed":
       return { status: 500, body: { ok: false, generator: "v2", error: `The v2 workbook stopped at the ${result.step} step. Try again; a retry makes the same workbook.` } };
   }

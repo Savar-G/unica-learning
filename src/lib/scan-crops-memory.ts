@@ -12,6 +12,8 @@ export interface MemoryScanPhoto {
   bytes: Uint8Array;
   frame: Omit<ScanFrame, "photo"> & { printedRevision: string | null };
   storedBytes: number;
+  sent?: boolean;
+  timeoutRefunds?: number;
 }
 
 export function memoryScanCropStore(o: { now: () => number }) {
@@ -55,6 +57,7 @@ export function memoryScanCropStore(o: { now: () => number }) {
       if (!active(p)) return { status: "terminal" };
       const c = calibrations.get(ref.photo);
       if (!c) return store.begin(ref);
+      if (c.state === "ready" && p.sent) return { status: "ready" };
       // Only a ready result of an older sheet check, as reopen_scan_calibration: anything else answers as begin does.
       const version = (c.result as { sheetCheck?: unknown } | null)?.sheetCheck;
       if (c.state !== "ready" || (typeof version === "number" && version >= ref.sheetCheck)) return store.begin(ref);
@@ -62,10 +65,23 @@ export function memoryScanCropStore(o: { now: () => number }) {
       Object.assign(c, { state: "running", result: null, token: ref.token, leaseUntil: o.now() + SCAN_LEASE_MS, attempts: 1 });
       return { status: "started", previous };
     },
+    async releaseTimeout(ref) {
+      const p = own(ref), c = calibrations.get(ref.photo);
+      if (frozen.has(ref.parent) || !p || !active(p) || !c || c.state !== "running" || c.token !== ref.token || c.leaseUntil <= o.now()) return false;
+      const refunds = p.timeoutRefunds ?? 0;
+      if (refunds >= 3) return false;
+      p.timeoutRefunds = refunds + 1;
+      if (c.attempts === 1) calibrations.delete(ref.photo);
+      else {
+        c.attempts--;
+        c.leaseUntil = Number.NEGATIVE_INFINITY;
+      }
+      return true;
+    },
     async frame(ref) {
       const p = own(ref);
       if (!p) return null;
-      return { photo: { id: ref.photo, printedRevision: p.frame.printedRevision, active: active(p) }, book: p.frame.book, page: p.frame.page };
+      return { photo: { id: ref.photo, printedRevision: p.frame.printedRevision, active: active(p), sent: p.sent }, book: p.frame.book, page: p.frame.page };
     },
     async calibration(ref) {
       const c = calibrations.get(ref.photo);

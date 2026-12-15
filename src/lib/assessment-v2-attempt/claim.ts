@@ -3,9 +3,10 @@
 // state) and the three goal answers arrive only here. Every check runs before any write, and the write is one atomic
 // claim (assessment_v2_claim_attempt): a second parent with the token is refused and learns nothing of the first, the
 // same parent claiming again gets the same answer, and a losing claim changes no child. The result never holds the flags.
-import { FAMILY_ACCOUNT_ONLY } from "./claim-copy";
+import { ACCOUNT_FULL, FAMILY_ACCOUNT_ONLY } from "./claim-copy";
 import { MAX_CHILDREN } from "@/lib/account";
 import { cleanGoals, type ChildGoals } from "@/lib/child-goals";
+import { signupPauseAt, signupPauseCutoff } from "@/lib/signup-pause-server";
 import type { ClaimChildProfile, ClaimV2Result, ClaimV2Store } from "./claim-store";
 import { hasNul, isAttemptId as isUuid } from "./http";
 import { cleanRegion, regionColumns, type Region } from "./regions";
@@ -43,7 +44,7 @@ const nestedExtra = (body: Record<string, unknown>) => (Object.keys(NESTED_KEYS)
   return Object.keys(nested).filter((key) => !NESTED_KEYS[name].has(key)).map((key) => `${name}.${key}`);
 });
 
-/** The claim body, checked: exactly one of `existingChildId` or `firstName`, a known region, and all three goal answers. */
+/** The claim body, checked: exactly one of `existingChildId` or `firstName`, a known region, and a main goal. */
 export function parseClaimBody(body: Record<string, unknown>): ClaimBody | ClaimV2Error {
   const extra = [...Object.keys(body).filter((key) => !BODY_KEYS.has(key)), ...nestedExtra(body)];
   if (extra.length > 0) return refuse("bad_request", `Unknown field: ${extra.join(", ")}.`);
@@ -62,7 +63,7 @@ export function parseClaimBody(body: Record<string, unknown>): ClaimBody | Claim
   const region = cleanRegion(body.region);
   if (!region) return refuse("bad_request", "Choose Canada or the United States, and the province or state.");
   const goals = cleanGoals(body.goals);
-  if (!goals) return refuse("bad_request", "Answer all three questions about your child.");
+  if (!goals) return refuse("bad_request", "Choose your main math goal for your child.");
   return { child, region, goals };
 }
 
@@ -99,11 +100,12 @@ const CLAIM_REFUSED: Record<Exclude<ClaimV2Result, { childId: string }>["status"
   expired: () => refuse("expired", "This test has expired. Start a new one."),
   not_completed: () => refuse("not_completed", "Finish the test before you save it."),
   already_claimed: () => refuse("already_claimed", "This test is already saved to another account."),
+  // The save screen always asks for a new child, so this answers only an older client or a direct call.
   choose_child: () => refuse("choose_child", "Which child is this report for?"),
   child_not_found: childNotFound,
   child_unavailable: () => refuse("child_unavailable", "This child is being removed from your account. Choose another child or add a new one."),
   saved_child_unavailable: () => refuse("saved_child_unavailable", "This report was saved for a child who is being removed from your account, so it cannot be opened."),
-  too_many_children: () => refuse("too_many_children", `An account can have up to ${MAX_CHILDREN} children. Choose one of your children to save this report.`),
+  too_many_children: () => refuse("too_many_children", ACCOUNT_FULL),
 };
 
 export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | ClaimV2Error> {
@@ -123,6 +125,8 @@ export async function claimAttemptV2(input: ClaimV2Input): Promise<ClaimedV2 | C
   }
   if (attempt.status === "expired") return CLAIM_REFUSED.expired();
   if (attempt.status !== "completed") return CLAIM_REFUSED.not_completed();
+  // A pre-cutoff guest can save the test they started. A newer unclaimed attempt must not bypass account-first signup.
+  if (!attempt.parentId && signupPauseAt(signupPauseCutoff(), attempt.startedAt) !== "open") return CLAIM_REFUSED.not_found();
   if (attempt.grade < V2_MIN_GRADE || attempt.grade > V2_MAX_GRADE) return refuse("bad_request", `The test is for grades ${V2_MIN_GRADE} to ${V2_MAX_GRADE}.`);
   const body = parseClaimBody(input.body);
   if (isError(body)) return body;

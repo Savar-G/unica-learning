@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
-import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
+import { freezeTestLevel } from "@/lib/workbook-v2-bank/freeze-level";
+import { testOnlyDraft, withOwnPrompts } from "@/lib/workbook-v2-bank/freeze.fixtures";
+import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
+import { memoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
+import { named } from "@/lib/workbook-v2-bank/store.fixtures";
 
 vi.mock("server-only", () => ({}));
 
 const { assessmentV2Access } = await import("./access-server");
-const { fakeAttemptsDb, frozenBank, markedDb } = await import("./attempt.fixtures");
+const { fakeAttemptsDb, levelIdOf, markedDb } = await import("./attempt.fixtures");
 const { computeAttemptV2Flags } = await import("./flags");
 const { startParentAttemptV2 } = await import("./parent-start");
 const { parentStartRoute } = await import("./parent-start-route");
@@ -75,13 +79,19 @@ const CASES: { name: string; make(): Family }[] = [
   },
 ];
 
-let bank: MemoryBankStore;
+const bank = memoryBankStore();
 
 beforeAll(async () => {
-  bank = (await frozenBank()).bank;
+  for (const grade of [3, 4, 5, 6]) {
+    const draft = withOwnPrompts(named(testOnlyDraft(`parent-start-${grade}`), String(grade)), `L${grade}`);
+    const imported = await importDraft(draft, bank);
+    if (!imported.ok) throw new Error(imported.problems.join("\n"));
+    const frozen = await freezeTestLevel(bank, levelIdOf(draft), { frozenBy: "Test admin" });
+    if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
+  }
 }, 180_000);
 
-beforeEach(() => vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-3"));
+beforeEach(() => vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-6"));
 afterEach(() => vi.unstubAllEnvs());
 
 describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
@@ -115,8 +125,8 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     onCompleted.mockClear();
   });
 
-  it("starts an attempt owned by the family and child from its first row, for every grade from 3 to 12", async () => {
-    for (let grade = 3; grade <= 12; grade++) {
+  it("starts an attempt owned by the family and child from its first row for each live grade", async () => {
+    for (let grade = 3; grade <= 6; grade++) {
       const childId = family.addChild(parent, grade);
       const started = await start(childId);
       if (!started.ok) throw new Error(started.message);
@@ -126,18 +136,46 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
       expect(row).toMatchObject({ parentId: parent, childId, claimedAt: row.startedAt, reportOnly: false, status: "in_progress", grade });
       expect(row.accessTokenHash).toMatch(/^[0-9a-f]{64}$/);
     }
-    expect(family.attemptIds()).toHaveLength(10);
+    expect(family.attemptIds()).toHaveLength(4);
+  });
+
+  it("refuses a new owned attempt for a closed grade through the signed-in start route", async () => {
+    const childId = family.addChild(parent, 8);
+    const request = new Request("https://example.invalid/api/account/assessment-v2/start", {
+      method: "POST", body: JSON.stringify({ childId }),
+    });
+    const reply = await parentStartRoute(request, async () => parent, async () => ({ open: true, parentId: parent }), deps);
+    expect(reply.status).toBe(409);
+    expect(await reply.json()).toMatchObject({ error: "grade_not_open" });
+    expect(family.attemptIds()).toEqual([]);
+  });
+
+  it("still resumes an owned attempt after its grade closes", async () => {
+    const childId = family.addChild(parent, 6);
+    const started = await start(childId);
+    expect(started).toMatchObject({ ok: true, status: "in_progress", resumed: false });
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-5");
+    expect(await start(childId)).toEqual({ ...started, resumed: true });
+    expect(family.attemptIds()).toHaveLength(1);
   });
 
   it("lets the parent finish the test with the session alone, while another parent gets 404", async () => {
     const childId = family.addChild(parent, 4);
     const other = randomUUID();
-    const gateFor = (who: string) => async () => ({ open: true, parentId: who });
+    const gateFor = (who: string) => () => assessmentV2Access({ ...process.env, ASSESSMENT_V2_ENABLED: "on" }, { signedIn: async () => who });
     const post = (body: unknown) => new Request("https://x.invalid/", { method: "POST", body: JSON.stringify(body) });
     const startResponse = await parentStartRoute(post({ childId }), async () => parent, async () => ({ open: true, parentId: parent }), deps);
     expect(startResponse.status).toBe(201);
     const started = await startResponse.json();
     expect(JSON.stringify(started)).not.toMatch(/token/i);
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00Z");
+    const open = await parentStartRoute(post({ childId }), async () => parent, gateFor(parent), deps);
+    expect(open.status).toBe(200);
+    expect(await open.json()).toMatchObject({ attemptId: started.attemptId, resumed: true });
+    const freshChild = family.addChild(parent, 4);
+    expect((await parentStartRoute(post({ childId: freshChild, attemptId: started.attemptId }), async () => parent, gateFor(parent), deps)).status).toBe(404);
+    expect((await parentStartRoute(post({ childId }), async () => other, gateFor(other), deps)).status).toBe(404);
+    expect(family.attemptIds()).toEqual([started.attemptId]);
     const id: string = started.attemptId;
     const ladder = await pinned(id);
     const noHeaders = new Request("https://x.invalid/");
@@ -223,6 +261,27 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     expect((await store.readAttempt(started.attemptId))!.answers).toHaveLength(1);
   });
 
+  // UNI-411: a test started from Account is the saved child's, so the resume page carries that child's name and the test
+  // never asks for it. Only the owner's session reads it; a resume link (token) or another session gets no name.
+  it("gives the owner's resume page the saved child's name, and no one else", async () => {
+    const childId = family.addChild(parent, 5);
+    const gateFor = (who: string | null) => async () => ({ open: true, parentId: who });
+    const started = await start(childId);
+    if (!started.ok || started.status !== "in_progress") throw new Error("not started");
+    const asked: [string, string][] = [];
+    const childName = async (parentId: string, attemptId: string) => {
+      asked.push([parentId, attemptId]);
+      return parentId === parent ? "Alex" : null;
+    };
+    const address = new URLSearchParams({ attempt: started.attemptId });
+    expect(await resumePageState(address, gateFor(parent), deps, childName)).toMatchObject({ kind: "test", token: null, childName: "Alex" });
+    expect(asked).toEqual([[parent, started.attemptId]]);
+    expect(await resumePageState(address, gateFor(randomUUID()), deps, childName)).toEqual({ kind: "tab", attemptId: started.attemptId });
+    // A name lookup that fails or finds nothing leaves the page as before: this device asks for the name.
+    expect(await resumePageState(address, gateFor(parent), deps, async () => null)).not.toHaveProperty("childName");
+    expect(await resumePageState(address, gateFor(parent), deps, async () => { throw new Error("down"); })).not.toHaveProperty("childName");
+  });
+
   it("resumes the open attempt inside its 24-hour window instead of starting another", async () => {
     const childId = family.addChild(parent, 4);
     family.addWorkbook(parent, childId, "v2");
@@ -271,6 +330,10 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     const first = await start(childId);
     if (!first.ok) throw new Error(first.message);
     clock += 25 * HOUR;
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00Z");
+    expect(await start(childId)).toMatchObject({ ok: false, code: "not_found" });
+    expect(family.attemptIds()).toEqual([first.attemptId]);
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "");
     const fresh = await start(childId);
     if (!fresh.ok) throw new Error(fresh.message);
     expect(fresh).toMatchObject({ resumed: false, status: "in_progress", answeredCount: 0, resumeUntil: new Date(clock + 24 * HOUR).toISOString() });

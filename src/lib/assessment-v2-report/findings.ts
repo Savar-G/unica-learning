@@ -56,8 +56,10 @@ export function reportQuestions(read: LadderInput, answers: readonly AttemptV2An
       throw new Error("A question in this report is missing from its pinned snapshot.");
     }
     const questions = byTopic.get(stored.topicId) ?? [];
-    const wrote = answerText(stored.boxes, key.form);
-    const answer = answerText(key.boxes, key.form);
+    const addedRemainder = key.form === "number" && stored.boxes.length === 2;
+    const form = addedRemainder ? "quotient_remainder" : key.form;
+    const wrote = answerText(stored.boxes, form);
+    const answer = answerText(addedRemainder ? [...key.boxes, "0"] : key.boxes, form);
     const mistake = !stored.right && knownMistake(prompt, wrote, answer);
     const mixed = key.form === "mixed_number" ? markAnswerV2(stored.boxes, key) : null;
     const canSimplify = key.form === "mixed_number" && key.lowestTerms && mixed?.ok && mixed.valueRight && !mixed.formRight;

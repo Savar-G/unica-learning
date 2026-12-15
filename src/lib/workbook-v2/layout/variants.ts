@@ -7,9 +7,11 @@ import type { ItemPlace, PageTemplate, TemplateSide } from "./templates";
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
 /** The box of a worked example on a side: below the instruction, across the content width, with its border inside it. */
-export function exampleBox(side: Side): Rect {
+export const DENSE_FRACTION_PANEL_HEIGHT = 47;
+
+export function exampleBox(side: Side, compact?: "fact" | "fraction" | "dense-fraction"): Rect {
   const edge = PRINT_RULES.example.outline;
-  return { x: contentLeft(side) + edge / 2, y: PRINT_RULES.example.top, w: CONTENT_WIDTH - edge, h: PRINT_RULES.example.h };
+  return { x: contentLeft(side) + edge / 2, y: compact ? 88 : PRINT_RULES.example.top, w: CONTENT_WIDTH - edge, h: compact === "fact" ? 57 : compact === "fraction" ? 67 : compact === "dense-fraction" ? DENSE_FRACTION_PANEL_HEIGHT : PRINT_RULES.example.h };
 }
 
 /**
@@ -34,3 +36,12 @@ export function withExample<P extends ItemPlace>(base: PageTemplate<P>, id: stri
 
 /** The variant of a template whose answer areas print with no box, for the answer-box test. */
 export const openVariant = <P extends ItemPlace>(base: PageTemplate<P>): PageTemplate<P> => deepFrozen({ ...base, id: `${base.id}${OPEN_TEMPLATE_SUFFIX}`, open: true });
+
+/** The same place `dy` lower: every rectangle in it moves. */
+export function movedDown<T>(value: T, dy: number): T {
+  if (Array.isArray(value)) return value.map((v) => movedDown(v, dy)) as T;
+  if (value === null || typeof value !== "object") return value;
+  const record = value as Record<string, unknown>;
+  if (typeof record.x === "number" && typeof record.y === "number" && typeof record.w === "number" && typeof record.h === "number") return { ...record, y: record.y + dy } as T;
+  return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, movedDown(v, dy)])) as T;
+}

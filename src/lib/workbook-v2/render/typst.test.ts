@@ -28,7 +28,7 @@ import { characterCodes } from "../testing/glyphs";
 import { exampleSheetBook, goodPages, smallPages } from "../testing/sample";
 import { quickAssets, quickRenderer, skipTypstTests, testAssets, testFiles, typstMode } from "../testing/typst";
 import { TYPE_ROLES, type TypeRoleName } from "../type-roles";
-import { PINS } from "./pins";
+import { COVER_FONTS, PINS } from "./pins";
 import { drawingHash, openRenderer, projectAssets, type RenderAssets } from "./typst";
 
 /** One role of each pinned font file: the first in the table that uses it. */
@@ -69,7 +69,8 @@ describe("the drawing file", () => {
 
 describe("the fonts", () => {
   it("are the pinned files and no other, with their licence", () => {
-    expect(readdirSync(testFiles().fontsDir, { recursive: true }).map(String).sort()).toEqual([...Object.keys(PINS.fonts), "OFL.txt", "STIX-OFL.txt"].sort());
+    // The book's fonts, and Geist Light, which only a cover draws with (UNI-252, render/cover.ts).
+    expect(readdirSync(testFiles().fontsDir, { recursive: true }).map(String).sort()).toEqual([...new Set([...Object.keys(PINS.fonts), ...Object.keys(COVER_FONTS)]), "OFL.txt", "STIX-OFL.txt"].sort());
   });
 
   it("hold every character that a bank file may print", () => {
@@ -527,6 +528,20 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       const inline = out.texts.find((run) => run.text === "21 - 5 = 16");
       expect(inline).toMatchObject({ font: "geist", weight: 400, size: 13 });
       expect([checkTexts(pages, out.texts), checkFit(pages, out.texts), checkImages(pages, out.images), checkPdf(pages, out.texts, out.pdf)]).toEqual([[], [], [], []]);
+    });
+
+    it("in a flow whose line starts with a \"j\" passes the image check, though the \"j\" prints left of its rectangle", async () => {
+      // The "j" of Geist Regular starts 5 font units left of its advance box. A flow that starts at the left edge of a pixel
+      // printed ink in the pixel before it, which the image check took for ink that the model does not have.
+      const [page] = goodPages();
+      const flows = [271, 272, 273].map((pixel, i): Region => {
+        const ink = flow(words("juice boxes for the class"), { x: (pixel * 72) / 150, y: 200 + i * 150, w: 80, h: 100 });
+        return { id: `${page.id}/question-${i + 1}`, role: "question", rect: ink.rect, item: null, part: null, ink: [ink] };
+      });
+      const pages = [{ ...page, regions: [...page.regions.filter((r) => r.role === "qr"), ...flows] }];
+      const out = await renderDrawing(assets(), pages);
+      expect(out.texts.filter((run) => run.text === "juice")).toHaveLength(3);
+      expect([checkTexts(pages, out.texts), checkFit(pages, out.texts), checkImages(pages, out.images)]).toEqual([[], [], []]);
     });
 
     const TEXT = "text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text)";

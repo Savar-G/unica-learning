@@ -2,20 +2,27 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { answer, DEFAULT_PLACEMENT_RULES, next, result, start } from "@/lib/assessment-v2";
 import { v2ReportView } from "@/lib/assessment-v2-report/view";
 import { readLadder, readLadderAtVersions } from "@/lib/workbook-v2-bank/ladder-reader";
-import { withOwnPrompts } from "@/lib/workbook-v2-bank/freeze.fixtures";
+import { freezeTestLevel } from "@/lib/workbook-v2-bank/freeze-level";
+import { testOnlyDraft, withOwnPrompts } from "@/lib/workbook-v2-bank/freeze.fixtures";
+import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
 import { memoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
-import { importAndFreeze, levelDraft, levelIdOf } from "./attempt.fixtures";
+import { named } from "@/lib/workbook-v2-bank/store.fixtures";
+import { levelIdOf } from "./attempt.fixtures";
 import { placementLiveLevels } from "./live-levels";
 import { memoryAssessmentV2Store } from "./memory-store";
 import { publicQuestion } from "./replay";
+import { startAttemptRoute } from "./routes";
 import { prepareAttempt, readAttempt, startAnonymousAttempt, submitAttemptAnswer } from "./service";
 import { hashAttemptToken } from "./token";
 
 const bank = memoryBankStore();
 const drafts = Array.from({ length: 8 }, (_, i) => {
   const name = String(i + 2);
-  const links: Record<number, string[]> = i === 1 ? { 1: ["2-20"] } : {};
-  return withOwnPrompts(levelDraft(`range-${name}`, name, links), `L${name}`);
+  const draft = named(testOnlyDraft(`range-${name}`), name);
+  const topics = draft.topics as Record<string, unknown>[];
+  for (const topic of topics) delete topic.buildsOn;
+  if (name === "3") topics[0].buildsOn = ["2-20"];
+  return withOwnPrompts(draft, `L${name}`);
 });
 const levelId = (level: number) => levelIdOf(drafts[level - 2]);
 const now = () => Date.parse("2026-12-06T18:00:00Z");
@@ -29,17 +36,44 @@ it.each(["8-3", "0-8", "3", "3-8.5", ""])("rejects a malformed live range %j", (
   expect(placementLiveLevels(value)).toBeNull();
 });
 
+it("defaults to Grades 3 through 6", () => {
+  expect(placementLiveLevels()).toEqual({ lower: 3, upper: 6 });
+});
+
+it.each(["3-6", "3-8"])("rejects a grade above %s before reading the bank or writing an attempt", async (range) => {
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", range);
+  const nextGrade = Number(range.at(-1)) + 1;
+  const request = new Request("https://example.invalid/api/assessment-v2/attempts", {
+    method: "POST", body: JSON.stringify({ grade: nextGrade }),
+  });
+  const deps = vi.fn();
+  const response = await startAttemptRoute(request, async () => ({ open: true, parentId: null }), deps);
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: "grade_not_open" });
+  expect(deps).not.toHaveBeenCalled();
+});
+
 describe("new placement on a frozen live range", () => {
+  beforeEach(() => vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-8"));
+
   beforeAll(async () => {
-    for (const draft of drafts) await importAndFreeze(bank, draft);
+    for (const draft of drafts) {
+      const imported = await importDraft(draft, bank);
+      if (!imported.ok) throw new Error(imported.problems.join("\n"));
+      const frozen = await freezeTestLevel(bank, levelIdOf(draft), { frozenBy: "Test admin" });
+      if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
+    }
   }, 180_000);
 
-  it("uses only the numbered phase-one snapshots, before question ownership and link resolution", async () => {
+  it.each([
+    { upper: 6, levels: [3, 4, 5, 6] },
+    { upper: 8, levels: [3, 4, 5, 6, 7, 8] },
+  ])("uses only the 3–$upper snapshots, before question ownership and link resolution", async ({ upper, levels }) => {
     const readSnapshots = vi.fn(bank.readSnapshots);
-    const read = await readLadder({ ...bank, readSnapshots }, { lower: 3, upper: 8 });
+    const read = await readLadder({ ...bank, readSnapshots }, { lower: 3, upper });
     if (!read.ok) throw new Error(read.problems.join("\n"));
-    expect(read.versions.map(({ levelName }) => levelName)).toEqual(["3", "4", "5", "6", "7", "8"]);
-    expect(readSnapshots.mock.calls.flat()).toEqual([3, 4, 5, 6, 7, 8].map(levelId));
+    expect(read.versions.map(({ levelName }) => levelName)).toEqual(levels.map(String));
+    expect(readSnapshots.mock.calls.flat()).toEqual(levels.map(levelId));
     expect(read.ladder[0].groups[0].topics[0]).toMatchObject({ id: "3-1", buildsOn: [] });
   });
 

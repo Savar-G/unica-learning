@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import type { Answer, Face, Step } from "../contract";
+import { isBookMathLine, WORKING_MIXED, type Answer, type Face, type Step } from "../contract";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import * as layout from "../layout/build-pages";
 import { columns2x4, TEMPLATES, type PageTemplate } from "../layout/templates";
@@ -55,11 +55,13 @@ const said = (...texts: string[]): Step[] => texts.map((text, i) => step(text, i
 
 const REAL = new Map([factMulRegistration, skipCountRegistration, missingFactorRegistration, divFactRegistration].map((reg) => [reg.id, reg]));
 const REGISTRATIONS = new Map([addRegistration, lessRegistration, ...REAL.values()].map((reg) => [reg.id, reg]));
+// These seeded fault fixtures keep the stock worksheets, including their blank positions.
+const STOCK_FIXTURE_TEMPLATES = new Map([...TEMPLATES].filter(([id]) => !isBookMathLine(id) && id !== WORKING_MIXED));
 
 /** A few seeds are enough for a fault that every run meets. */
 function check({ shape, registration, options, seeds = 32 }: Broken): ShapeReport {
   const full = { ...(REGISTRATIONS.get(shape.id) ?? plusOne(1, 2).registration), ...registration };
-  const templates = REAL.has(shape.id) ? TEMPLATES : new Map([[short.id, short]]);
+  const templates = REAL.has(shape.id) ? STOCK_FIXTURE_TEMPLATES : new Map([[short.id, short]]);
   const all = { templates, fingerprints: {}, ...(seeds === SEEDS ? {} : { madeLimits: 40 }), ...options };
   const report = seeds === SEEDS ? checkShape(shape, full, all) : runChecks(shape, full, seeds, all);
   if (options?.fingerprints !== undefined) return report;
@@ -296,7 +298,8 @@ const REFUSED: readonly Refused[] = [
     ["a question too few", (l) => ((l.tables.length > 5 ? factMul.list?.(l).slice(1) : factMul.list?.(l)) ?? []), /the list of .* has 120 questions, 120 of them different, and the limits allow 121/],
     ["a question twice in the place of another", (l) => { const all = factMul.list?.(l) ?? []; return all.length > 100 ? [...all.slice(1), all[1]] : all; }, /has 121 questions, 120 of them different/],
     ["a question outside the limits in the place of another", (l) => { const all = factMul.list?.(l) ?? []; return l.second.min > 1 ? [{ a: all[0].a, b: 0 }, ...all.slice(1)] : all; }, /has \["\d+×0=□"\], which is outside the limits/],
-  ] as [string, (l: FactLimits) => FactQuestion[], RegExp][]).map(([fault, list, message]): Refused => ["list", `a list with ${fault}`, () => ({ shape: fact({ list }) }), message]),
+  ] as [string, (l: FactLimits) => FactQuestion[], RegExp][]).map(([fault, list, message]): Refused =>
+    ["list", `a list with ${fault}`, () => ({ shape: fact({ list }) }), message]),
   ...([
     ["rows that go down in the place of up", (row, l) => (l.order === "up" ? row.reverse() : row), /has \["\d+×\d+=□"\] after \["\d+×\d+=□"\]/],
     ["no rows for limits that ask for some", (row, l) => (l.order === "down" ? null : row), /gave no rows and the limits ask for some/],

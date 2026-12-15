@@ -16,9 +16,9 @@ import { tokensFile } from "../type-roles";
 import { PINS, type Pins } from "./pins";
 import { readRegularFile } from "./regular-file";
 
-const TIME_LIMIT_MS = 60_000;
+export const TIME_LIMIT_MS = 60_000;
 const OUTPUT_LIMIT_BYTES = 256 * 1024 * 1024;
-const EXECUTABLE_MODE = 0o755;
+export const EXECUTABLE_MODE = 0o755;
 
 export interface RenderAssets {
   /** The installed Typst program. */
@@ -85,7 +85,7 @@ interface CheckedProgram {
  * The program starts from the place that was checked. Someone who can change that file between the check and the start
  * can change this code too, and a copy for each drawing would be checked again by macOS, which takes seconds.
  */
-async function checkProgram(
+export async function checkProgram(
   program: string,
   hash: string | undefined,
   version: string,
@@ -103,9 +103,10 @@ async function checkProgram(
   return { sha256: hash, stageBytes: null };
 }
 
-async function readFonts(fontsDir: string, pins: Pins): Promise<DrawingKit["fonts"]> {
+/** Reads each font of `pinned` from the folder and checks it against its hash. */
+export async function readFonts(fontsDir: string, pinned: Readonly<Record<string, string>>): Promise<DrawingKit["fonts"]> {
   const fonts: { file: string; bytes: Uint8Array }[] = [];
-  for (const [file, hash] of Object.entries(pins.fonts)) {
+  for (const [file, hash] of Object.entries(pinned)) {
     const bytes = await readFile(join(fontsDir, file)).catch(() => null);
     if (!bytes) throw new RenderError(`The font ${file} is not in ${fontsDir}.`);
     if (sha256(bytes) !== hash) throw new RenderError(`The font ${file} is not the pinned file.`);
@@ -120,11 +121,11 @@ async function readKit(assets: RenderAssets, pins: Pins): Promise<DrawingKit> {
   const checked = await checkProgram(program, pins.targets[assets.target]?.programSha256, pins.version, assets.target, copyIfNotExecutable);
   const template = await readFile(assets.template).catch(() => null);
   if (!template) throw new RenderError(`The drawing file ${assets.template} is not there.`);
-  return { pins, program, programSha256: checked.sha256, copyIfNotExecutable, template, fonts: await readFonts(assets.fontsDir, pins) };
+  return { pins, program, programSha256: checked.sha256, copyIfNotExecutable, template, fonts: await readFonts(assets.fontsDir, pins.fonts) };
 }
 
 /** Runs Typst with no environment of the computer, so that no setting reaches it. Any warning is a failure. */
-function typst(program: string, folder: string, args: readonly string[], timeoutMs: number): Promise<string> {
+export function runTypst(program: string, folder: string, args: readonly string[], timeoutMs: number): Promise<string> {
   return new Promise((done, fail) => {
     execFile(program, args, { cwd: folder, env: { NODE_ENV: "production" }, timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: OUTPUT_LIMIT_BYTES }, (error, stdout, stderr) => {
       if (error || stderr.trim() !== "") fail(new RenderError(`Typst reported: ${stderr.trim() || error?.message || "nothing"}`));
@@ -171,8 +172,8 @@ function readReport(json: string): Report {
 /** The folder of one drawing, with the checked files in it. */
 interface Drawing { folder: string; run(args: readonly string[]): Promise<string>; pages: readonly PageModel[] }
 
-const FONT_ARGS = ["--ignore-system-fonts", "--ignore-embedded-fonts", "--font-path", "fonts"];
-const COMPILE = ["compile", ...FONT_ARGS, "--creation-timestamp", "0"];
+export const FONT_ARGS = ["--ignore-system-fonts", "--ignore-embedded-fonts", "--font-path", "fonts"];
+export const COMPILE = ["compile", ...FONT_ARGS, "--creation-timestamp", "0"];
 
 async function drawPdf({ folder, run }: Drawing): Promise<Uint8Array> {
   await run([...COMPILE, "page.typ", "book.pdf"]);
@@ -228,7 +229,7 @@ export async function openRenderer(assets: RenderAssets, pins: Pins = PINS, opti
     const folder = await mkdtemp(join(tmpdir(), "workbook-v2-"));
     try {
       const executable = await fillFolder(kit, folder, pages, checked.stageBytes);
-      return await work({ folder, pages, run: (args) => typst(executable, folder, args, timeoutMs) });
+      return await work({ folder, pages, run: (args) => runTypst(executable, folder, args, timeoutMs) });
     } finally {
       await rm(folder, { recursive: true, force: true });
     }

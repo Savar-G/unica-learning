@@ -10,6 +10,7 @@ import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import rawSnapshot from "../fixtures/snapshot.json";
+import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { placesForPage, TEMPLATES, type ItemPlace, type PageTemplate } from "../layout/templates";
 import { RenderError, type Renderer } from "../renderer";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
@@ -20,7 +21,9 @@ import { drawPage, paint, toColourPng, toPng } from "../testing/raster";
 import { exampleSheetInput, stackOf } from "../testing/sample";
 import { quickRenderer, skipTypstTests, testAssets } from "../testing/typst";
 import { BANK_SEEDS, checkBank, FIGURE_SAMPLE_SEEDS } from "./check-bank";
-import { capacityOf, contentOf, freezeBank, FULL_LEVEL, UNSEEN_ATTEMPTS } from "./freeze-bank";
+import { capacityOf, contentOf, freezeBank, freezeContent, FULL_LEVEL, titleFit, UNSEEN_ATTEMPTS } from "./freeze-bank";
+import { frame, headingTexts, TITLE_ESTIMATE_BAND } from "../layout/page-frame";
+import { roleAdvanceWidth, roleTextWidth } from "../layout/text-width";
 import { validateSnapshot } from "../bank/snapshot";
 import { eachDigit, storyCombos } from "./story-combos";
 import { buildBook, PART_OF_BOOK, planBook } from "./build-book";
@@ -28,7 +31,7 @@ import inventedDraft from "../fixtures/draft-invented-topic.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import { canonicalJson, sha256 } from "../hash";
 import { rowTexts } from "./row-texts";
-import { STACK_DIGIT_PITCH } from "../type-roles";
+import { PRINTED_ROLES, STACK_DIGIT_PITCH } from "../type-roles";
 import { STACK } from "../checks/face-print";
 import { checkImages } from "../checks/images";
 
@@ -180,6 +183,24 @@ describe("the texts of a row", () => {
     expect(texts.has("4") && texts.has("21")).toBe(false);
   });
 
+  it("measures only legal denominator guides on the registered guided fraction template", () => {
+    const shape = SHAPES.get("frac.add-guided");
+    const template = TEMPLATES.get(GUIDED_FRACTION_TEMPLATE);
+    if (!shape || !template) throw new Error("missing guided fraction shape or template");
+    const limits = shape.readLimits({
+      bottom: { min: 2, max: 4 }, common: { min: 4, max: 4 }, pairs: "any",
+      relation: "multiple", regroup: "any", reduction: "any", result: "any",
+    });
+    if (!limits.ok) throw new Error(limits.problem);
+    const { texts, problems } = rowTexts({ id: "guided", shape, limits: limits.limits, items: 1 }, template);
+    expect(problems).toEqual([]);
+    for (const side of ["front", "back"] as const) {
+      const guides = texts.flatMap(({ side: printed, ink }) => printed === side && ink.kind === "text"
+        && /^\/\d+$/.test(ink.text) ? [ink.text] : []);
+      expect(new Set(guides)).toEqual(new Set(["/4"]));
+    }
+  });
+
   it("have every digit in each place of a stack that a shape with no list can fill, on both sides", () => {
     // The widest question is 5 + 5 with the answer 10: another one may be 12 - 5, with a digit in the tens of its top line.
     const shape: Shape = { ...mul(), worstCase: () => ({ question: null, answer: { parts: [{ name: "answer", kind: "whole-number", value: "10" }] } }), face: () => ({ kind: "column", top: "5", sign: "-", bottom: "5" }) };
@@ -221,6 +242,22 @@ describe("the texts of a row", () => {
     // 92, 94, 96, 98 and a blank for 100: each place may hold three digits, whichever they are.
     expect(texts.has("100")).toBe(false);
     expect([...texts]).toEqual(expect.arrayContaining(["000", "444", "999"]));
+  });
+
+  it("measures the legal quotient digits without copying a wider fragment's digit bound", async () => {
+    const limits = { dividend: { min: 31, max: 39 }, divisor: { min: 9, max: 9 }, remainder: "any" };
+    const snapshot = rowOf("facts-2x10", "div.check", limits);
+    const { report, texts } = await measured(snapshot);
+    expect(report.problems).toEqual([]);
+    expect(texts.has("3")).toBe(true);
+    expect(texts.has("4")).toBe(true);
+    expect(texts.has("999")).toBe(false);
+
+    const overflow = fakeRenderer({ report: ({ texts }) => {
+      for (const text of texts) if (text.text === "4") text.natural.w = 90;
+    } });
+    const checked = await checkBank(snapshot, overflow, { ...FEW, seeds: 1 });
+    expect(checked.problems.some((problem) => problem.includes('the text "4"') && problem.includes("90 points wide"))).toBe(true);
   });
 
   it("that do not fit name every row that prints them", async () => {
@@ -965,6 +1002,7 @@ describe("the freeze of a draft", () => {
     ["a template that a row does not fit", (d) => { d.sheets[1].front.template = "places-2x2"; }, /Sheet "equal-groups-1", front side, row "two-or-three-bars": the template "places-2x2" has no place for a figure question/],
     ["a row that asks for more questions than its limits allow", (d) => { d.sheets[1].front.rows[0].limits = { groups: { min: 2, max: 2 }, size: { min: 2, max: 2 }, product: { min: 4, max: 4 } }; }, /row "two-or-three-bars": the row asks for 2 different questions and its limits allow 1/],
     ["a level of one topic when a full level is asked for", (d) => { Object.assign(d, { full: true }); }, /^The level has 1 topic and a full level has 20\.\nTopic "topic-20" has 3 sheets and a topic of a full level has 10\.$/],
+    ["an indivisible title that does not fit on a day start", (d) => { d.topics[0].title = "W".repeat(24); }, /^Topic "3-20": the title "W{24}" is [0-9.]+ points wide by the advances of its letters and its place on a first page of a day is 213\.75\. It does not fit in two lines beside the Time field\.$/],
   ])("refuses %s and gives no snapshot", async (_name, change, problem) => {
     const draft = draftWith((d) => { cut(d); change(d); });
     const full = Reflect.get(draft, "full") === true;
@@ -978,6 +1016,85 @@ describe("the freeze of a draft", () => {
   });
 
   it("asks for 20 topics of 10 sheets only for a full level", () => expect(FULL_LEVEL).toEqual({ topics: 20, sheets: 10 }));
+
+  it("measures each title before the drawings, against the place that the heading leaves it beside the time field", () => {
+    // A code of 4 characters leaves 213.75 points, one of 3 leaves 222.75.
+    expect(headingTexts(frame("front").heading, "3-12", true).title.w).toBe(213.75);
+    expect(headingTexts(frame("front").heading, "3-1", true).title.w).toBe(222.75);
+    const topics = [
+      { code: "3-1", title: "Add and subtract warm-up" },
+      { code: "3-12", title: "Starting division: missing factors" },
+      { code: "3-13", title: "W".repeat(24) },
+      { code: "3-14", title: "Mixing different operations with whole numbers and positive fractions in one practice session" },
+    ];
+    expect(titleFit({ topics }).problems.map((p) => p.slice(0, 12))).toEqual(['Topic "3-13"', 'Topic "3-14"']);
+    // The advances of the letters in Geist SemiBold, with no room for kerning.
+    expect(roleAdvanceWidth("Add and subtract warm-up", PRINTED_ROLES.heading)).toBeCloseTo(roleTextWidth("Add and subtract warm-up", PRINTED_ROLES.heading) / 1.02, 9);
+  });
+
+  describe("a title whose estimate is within 3% of its place", () => {
+    // The estimate sums advances and Typst shapes the line, so it is wrong both ways near the place (213.75 points beside a
+    // code of 4 characters). The approved titles of 4-13 and 8-12 sum to 214.66 and 214.63 and draw at 211.11 and 209.35:
+    // they fit. "Count each value in 3 -> 7 -> 11" sums to 212.74 and draws at 217.14: it does not.
+    const near: [string, string, number][] = [["4-13", "Dividing by any 2-digit number", 214.66], ["8-12", "Multiplying terms with powers", 214.63], ["3-20", "Count each value in 3 -> 7 -> 11", 212.74]];
+
+    it.each(near)("%s \"%s\" is not refused before the drawings: a warning names it and says that the drawn check decides", (code, title, width) => {
+      expect(TITLE_ESTIMATE_BAND).toBe(0.03);
+      expect(Math.round(roleAdvanceWidth(title, PRINTED_ROLES.heading) * 100) / 100).toBe(width);
+      expect(titleFit({ topics: [{ code, title }] })).toEqual({ problems: [], warnings: [`Topic "${code}": the title "${title}" is ${width} points wide by the advances of its letters and its place on a first page of a day is 213.75, within 3%: the drawn check of the freeze decides whether it fits.`] });
+    });
+
+    it("wraps a clearly overwide title and accepts a shorter title without warning", () => {
+      const code = "3-20";
+      const at = (title: string) => roleAdvanceWidth(title, PRINTED_ROLES.heading) / 213.75;
+      // 4.2% and 9.4% over: two lines fit. 5.7% under: no warning.
+      expect([at("Dividing by any 2-digit numbers"), at("Starting division: missing factors"), at("Divide by any 2-digit number")].map((r) => Math.round(r * 1000) / 1000)).toEqual([1.042, 1.094, 0.943]);
+      expect(titleFit({ topics: [{ code, title: "Dividing by any 2-digit numbers" }] })).toEqual({ problems: [], warnings: [] });
+      expect(titleFit({ topics: [{ code, title: "Divide by any 2-digit number" }] })).toEqual({ problems: [], warnings: [] });
+    });
+
+    it("freezes with the warning when the drawings pass, and a refusal of the drawings gives no snapshot", async () => {
+      const draft = draftWith((d) => { cut(d); d.topics[0].title = "Dividing by any 2-digit number"; });
+      const warning = 'Topic "3-20": the title "Dividing by any 2-digit number" is 214.66 points wide by the advances of its letters and its place on a first page of a day is 213.75, within 3%: the drawn check of the freeze decides whether it fits.';
+      expect(freezeContent(draft, QUICK)).toMatchObject({ problems: [], warnings: [warning] });
+      expect(await freezeBank(draft, fakeRenderer(), QUICK)).toMatchObject({ ok: true, warnings: [warning] });
+      expect(await freezeBank(draftWith(cut), fakeRenderer(), QUICK)).toMatchObject({ ok: true, warnings: [] });
+    });
+
+    describe.skipIf(skipTypstTests())("with the real Typst, which decides", () => {
+      let folder = "";
+      beforeAll(() => { folder = mkdtempSync(join(tmpdir(), "workbook-v2-title-")); });
+      afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
+      it("freezes a title that the estimate passes and Typst must wrap beside Time", async () => {
+        const draft = draftWith((d) => { cut(d); d.topics[0].title = "Count each value in 3 -> 7 -> 11"; });
+        expect(freezeContent(draft, QUICK).problems).toEqual([]);
+        const real = await quickRenderer(folder);
+        const fronts: PageModel[] = [];
+        const renderer: Renderer = { ...real, render: (pages) => {
+          fronts.push(...pages.filter(page => page.captures.some(capture => capture.kind === "time-log")));
+          return real.render(pages);
+        } };
+        const result = await freezeBank(draft, renderer, QUICK);
+        if (!result.ok) throw new Error(result.problems.join("\n"));
+        expect(fronts[0].regions.find(region => region.role === "heading")?.ink).toHaveLength(3);
+      });
+
+      it("freezes a long title printed on two lines beside Time", async () => {
+        const draft = draftWith((d) => { cut(d); d.topics[0].title = "Starting division: missing factors"; });
+        const result = await freezeBank(draft, await quickRenderer(folder), QUICK);
+        expect(result.ok ? [] : result.problems).toEqual([]);
+        expect(result).toMatchObject({ ok: true, warnings: [] });
+      });
+
+      it("freezes an approved title that the estimate puts over its place and Typst draws inside it", async () => {
+        const draft = draftWith((d) => { cut(d); d.topics[0].title = "Dividing by any 2-digit number"; });
+        const result = await freezeBank(draft, await quickRenderer(folder), QUICK);
+        expect(result.ok ? [] : result.problems).toEqual([]);
+        expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining('Topic "3-20"')] });
+      });
+    });
+  });
 
   it("refuses a row of an answer kind that marking cannot read", async () => {
     const shapes = shapeLibrary([...SHAPES.values()].map((shape) => (shape.id === "figure.bar" ? { ...shape, answerKind: "time" as "whole-number" } : shape)));

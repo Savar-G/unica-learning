@@ -1,10 +1,16 @@
+import { MIXED_DIVISION_TEMPLATE } from "../contract";
 // What the frame of a page must print (layout 3, the approved sheets): the heading line with the unit code and the title, the
 // instruction, the footer and the number of each question, at its place, in its role of the type table. A page has no scan
 // marks. The places follow from the paper, the print rules, the QR code and the print of the question (face-print.ts), never
 // from a template. The words are for the rules of the page.
-import { CAPTURE_KINDS, CONTENT_WIDTH, contentLeft, PRINT_RULES, TIME_FIELD, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { CAPTURE_KINDS, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, TIME_FIELD, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
+import { dayTitleSplits, WRAPPED_DAY_TITLE } from "../layout/page-frame";
+import { mixedDivisionInstruction } from "../layout/division-review";
+import { fixedMathWidth, worksheetMathText } from "../layout/worksheet-math-ink";
+import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { faceTokens, type Area } from "./face-print";
+import { roleTextWidth } from "../layout/text-width";
 import { bottom, near } from "./rects";
 
 const { frame: { gap: GAP, heading: HEADING, instruction: INSTRUCTION, footer: FOOTER }, label: LABEL, cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, figure: FIGURE, story: STORY } = PRINT_RULES;
@@ -53,16 +59,30 @@ const onBaseline = (x: number, baseline: number, w: number, h: number, size: num
  */
 function headingWanted(page: PageModel, region: Region, left: number, timeLog: boolean): Wanted {
   const end = timeLog ? TIME_FIELD.rect.x - GAP : left + CONTENT_WIDTH;
-  const rect = { x: left, y: HEADING.top, w: end - left, h: HEADING.h };
+  const divisionTitle = divisionReviewHeading(page.template, timeLog, page.topicTitle, page.instruction);
+  const rect = { x: left, y: HEADING.top, w: end - left, h: HEADING.h + divisionTitle.extra };
   const codeSize = TYPE_ROLES[ROLE.unitCode].size;
   const code = region.ink.find((i) => i.kind === "text" && i.role === ROLE.unitCode);
   const codeWidth = [...(code?.kind === "text" ? code.text : page.topicCode)].length * 0.6 * codeSize;
   const titleLeft = left + Math.max(HEADING.title.from, codeWidth + HEADING.title.gap);
+  const width = end - titleLeft;
+  const printed = region.ink.slice(1).map(ink => ink.kind === "text" ? ink.text : null);
+  const lines = divisionTitle.compact ? divisionTitle.lines
+    : timeLog && !isDivisionReviewTemplate(page.template) && printed.length === 2
+      ? dayTitleSplits(page.topicTitle).find(([a, b]) => a === printed[0] && b === printed[1])
+      : null;
+  const { top, line } = WRAPPED_DAY_TITLE;
+  const style = { role: ROLE.heading, align: "left" } as const;
+  const title = lines
+    ? lines.map((text, i) => ({ rect: { x: titleLeft, y: top + i * line, w: width, h: line }, style, text }))
+    : divisionTitle.lines.map((text, i) => ({
+      rect: onBaseline(titleLeft, HEADING.baseline + i * divisionTitle.pitch, width, HEADING.text, TYPE_ROLES[ROLE.heading].size), style, text,
+    }));
   return {
-    name: "the heading", rect,
+    name: "the heading", rect: lines ? { ...rect, y: top, h: 2 * line } : rect,
     prints: [
       { rect: onBaseline(left, HEADING.baseline, codeWidth + 1, HEADING.text, codeSize), style: { role: ROLE.unitCode, align: "left" }, text: page.topicCode },
-      { rect: onBaseline(titleLeft, HEADING.baseline, end - titleLeft, HEADING.text, TYPE_ROLES[ROLE.heading].size), style: { role: ROLE.heading, align: "left" }, text: page.topicTitle },
+      ...title,
     ],
   };
 }
@@ -78,9 +98,17 @@ export function framePrintProblems(page: PageModel): string[] {
   const problems = marks.length > 0 ? [`the page prints ${marks.length} scan marks, and the approved page has none`] : [];
   const heading = find("heading");
   const timeLog = page.captures.some((c) => c.kind === "time-log");
+  const divisionReview = isDivisionReviewTemplate(page.template);
+  const { extra } = divisionReviewHeading(page.template, timeLog, page.topicTitle, page.instruction);
+  const instruction = { x: left, y: INSTRUCTION.top + extra, w: CONTENT_WIDTH, h: INSTRUCTION.h * (divisionReview && extra === 0 ? 2 : 1) };
+  const mixed = page.template === MIXED_DIVISION_TEMPLATE;
+  const lines = mixed ? mixedDivisionInstruction(page.instruction, instruction) : divisionReviewInstruction(instruction, page.instruction);
+  const directionBox = mixed ? { ...instruction, h: Math.max(...lines.map(({ rect }) => rect.y + rect.h)) - instruction.y } : instruction;
+  const instr = textIn("the instruction", directionBox, ROLE.instruction, "left");
+  if (mixed || divisionReview) instr.prints = lines.map(({ rect, text }) => ({ rect, text, style: { role: ROLE.instruction, align: "left" } }));
   const wanted: [Region | undefined, Wanted | null][] = [
     [heading, heading ? headingWanted(page, heading, left, timeLog) : null],
-    [find("instruction"), textIn("the instruction", { x: left, y: INSTRUCTION.top, w: CONTENT_WIDTH, h: INSTRUCTION.h }, ROLE.instruction, "left")],
+    [find("instruction"), instr],
   ];
   const front = page.side === "front";
   wanted.push([find("footer"), textIn("the footer", { x: front ? left : left + CONTENT_WIDTH - FOOTER.w, y: FOOTER.top, w: FOOTER.w, h: FOOTER.h }, ROLE.footer, front ? "left" : "right")]);
@@ -111,7 +139,7 @@ const COLUMN_LABEL = { above: 44.3, inset: 4, rule: 6 };
  * starts on. The number of a stack stands above its upper number, and the number of a word problem on the line of the first
  * line of its text. A line of practice facts sets its number `inset` into the slot (`labelInset`).
  */
-export function labelProblems(face: Face, label: Region, slot: Region, question: Region, areas: ReadonlyMap<string, Area>, number?: number, inset = 0): string[] {
+export function labelProblems(face: Face, label: Region, slot: Region, question: Region, areas: ReadonlyMap<string, Area>, number?: number, inset = 0, pairedDivision = false, continuation = false, guidedTop?: number, monoBracket = false): string[] {
   const size = TYPE_ROLES[ROLE.number].size;
   const text = number === undefined ? undefined : `(${number})`;
   const wanted = (rect: Rect) => regionProblems(label, { name: "its label", rect, prints: [{ rect, style: { role: ROLE.number, align: "left" }, text }] });
@@ -123,7 +151,17 @@ export function labelProblems(face: Face, label: Region, slot: Region, question:
     const flowTop = question.rect.y + STORY.top;
     return wanted(onBaseline(slot.rect.x, flowTop + 1.005 * TYPE_ROLES[ROLE.story].size, LABEL.w, STORY.label, size));
   }
-  const y = lineTop(face, question, areas);
+  const quotient = pairedDivision ? areas.get("quotient")?.answer : undefined;
+  if (quotient && text) {
+    if (monoBracket) {
+      const width = fixedMathWidth(text);
+      const { rect } = worksheetMathText(text, quotient.x - DIVISION_REVIEW.gap - width, quotient.y + quotient.h / 2 + 4, width);
+      return regionProblems(label, { name: "its label", rect, prints: [{ rect, style: { role: ROLE.tokens, align: "left" }, text }] });
+    }
+    const w = roleTextWidth(text, ROLE.number);
+    return wanted({ x: quotient.x - DIVISION_REVIEW.gap - w, y: quotient.y + (quotient.h - CELL.h) / 2, w, h: CELL.h });
+  }
+  const y = guidedTop ?? (continuation && face.kind === "bracket" ? slot.rect.y : lineTop(face, question, areas));
   if (y === null) return [];
   const h = face.kind === "bracket" ? CELL.h : TEXT_HEIGHT;
   return wanted({ x: slot.rect.x + inset, y, w: LABEL.w, h });

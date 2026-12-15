@@ -1,8 +1,13 @@
+import { testPin } from "./stored-placement.fixtures";
 import fc from "fast-check";
 import { isDeepStrictEqual } from "node:util";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
-import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
+import { memoryBankStore, type MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
+import { testOnlyDraft } from "@/lib/workbook-v2-bank/freeze.fixtures";
+import { freezeTestLevel } from "@/lib/workbook-v2-bank/freeze-level";
+import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
+import { reportQuestions } from "@/lib/assessment-v2-report/findings";
 
 vi.mock("server-only", () => ({}));
 
@@ -166,6 +171,79 @@ function harness({ make }: StoreCase) {
   return { store, attemptRow, attemptCount, setFacts, setResult, own, patches, state, deps, finishTest };
 }
 
+it("converges after a lost write or reply at either side of the last answer and completion", async () => {
+  // Get a real reachable last question once. Every trace starts from the same pinned prefix.
+  const baseline = harness(CASES[0]);
+  const started = await startAnonymousAttempt({ grade: 4, ...baseline.deps() });
+  if (!started.ok) throw new Error(started.message);
+  const { attemptId, token } = started;
+  const empty = (await baseline.store.readAttempt(attemptId))!;
+  await baseline.finishTest(attemptId, token, () => true);
+  const finished = (await baseline.store.readAttempt(attemptId))!;
+  const last = finished.answers.at(-1)!;
+  const boxes = [...(await pinned(baseline.store, attemptId)).answers[last.questionId].boxes];
+  const prefix = finished.answers.slice(0, -1);
+  const now = Date.parse(last.answeredAt);
+  for (const lost of ["before-answer", "after-answer", "before-finish", "after-finish"] as const) {
+    for (const retry of ["repeat", "reload"] as const) {
+      const store = memoryAssessmentV2Store();
+      store.attempts.set(attemptId, { ...empty.attempt, lastAnswerAt: prefix.at(-1)?.answeredAt ?? null,
+        resumeUntil: iso(Date.parse(prefix.at(-1)?.answeredAt ?? empty.attempt.startedAt) + 24 * HOUR) });
+      store.answers.set(attemptId, structuredClone(prefix));
+      const caller = { attemptId, token, bankStore: bank, store, now: () => now };
+      const post = (via: AssessmentV2Store) => submitAttemptAnswer({
+        ...caller, store: via, questionId: last.questionId, boxes, timeMs: last.timeMs,
+      });
+      const fail = (at: string) => { if (at === lost) throw new Error("lost " + at); };
+      await expect(post({
+        ...store,
+        async insertAnswer(...args) {
+          fail("before-answer");
+          const saved = await store.insertAnswer(...args);
+          fail("after-answer");
+          return saved;
+        },
+        async completeAttempt(...args) {
+          fail("before-finish");
+          const saved = await store.completeAttempt(...args);
+          fail("after-finish");
+          return saved;
+        },
+      })).rejects.toThrow("lost " + lost);
+      const durable = (await store.readAttempt(attemptId))!;
+      expect(durable.answers).toEqual(lost === "before-answer" ? prefix : finished.answers);
+      expect(durable.attempt.result).toEqual(lost === "after-finish" ? finished.attempt.result : null);
+      const recovered = retry === "repeat" ? await post(store) : await readAttempt(caller);
+      if (retry === "reload" && lost === "before-answer") {
+        expect(recovered).toMatchObject({ ok: true, view: { status: "in_progress", question: { question: { id: last.questionId } } } });
+        expect(await post(store)).toMatchObject({ ok: true, view: { status: "completed" } });
+      } else {
+        expect(recovered).toMatchObject({ ok: true, view: { status: "completed" } });
+      }
+      const final = await store.readAttempt(attemptId);
+      expect(final?.answers).toEqual(finished.answers);
+      expect(final?.attempt.result).toEqual(finished.attempt.result);
+      expect(await post(store)).toEqual(await readAttempt({ ...caller, now: () => now + 48 * HOUR }));
+      expect(await store.readAttempt(attemptId)).toEqual(final);
+      // A lost completion can be followed by a claim. Replaying the last answer must settle the start
+      // with or without the pinned bank, but must not enqueue completion mail a second time.
+      if (lost === "after-finish" && retry === "repeat") {
+        const row = store.attempts.get(attemptId)!;
+        store.attempts.set(attemptId, { ...row, parentId: "parent", childId: "child", claimedAt: iso(now) });
+        for (const bankStore of [bank, memoryBankStore()]) {
+          const decision = vi.fn(async () => ({ committed: false, outcome: "clear" } as const));
+          const onCompleted = vi.fn();
+          const view = await submitAttemptAnswer({ ...caller, bankStore, questionId: last.questionId, boxes, timeMs: last.timeMs,
+            onCompleted, start: { isRushed: () => false, store: { decision, liveSnapshot: vi.fn(), commit: vi.fn() } } });
+          expect(view).toMatchObject({ ok: true, view: { status: "completed" } });
+          expect(decision).toHaveBeenCalledWith(attemptId);
+          expect(onCompleted).not.toHaveBeenCalled();
+        }
+      }
+    }
+  }
+}, 60_000);
+
 // A freeze is the slow step, so one freeze again of level two serves every store: each has an attempt open across it.
 it("keeps the pinned ladder and rules when a level is frozen again mid-attempt, in every store", async () => {
   const open = await Promise.all(CASES.map(async (storeCase) => {
@@ -200,6 +278,60 @@ it("keeps the pinned ladder and rules when a level is frozen again mid-attempt, 
     expect(last.status === "completed" && last.result).toEqual(baseline);
   }
 }, 120_000);
+
+it("scores a live remainder box against pinned one-box division and retries the original stored format", async () => {
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-3");
+  const store = memoryAssessmentV2Store();
+  const bankStore = memoryBankStore();
+  const draft = testOnlyDraft("division-remainder");
+  (draft.topics as Record<string, unknown>[]).forEach((topic, index) => {
+    topic.test = Array.from({ length: 16 }, (_, offset) => {
+      const quotient = 2 + 16 * index + offset;
+      return {
+        id: `division-${offset}`, form: "number", prompt: `${3 * quotient}÷3=`,
+        entries: ["Test admin A", "Test admin B"].map((by) => ({ by, answer: [`${quotient}.0`] })),
+      };
+    });
+  });
+  const imported = await importDraft(draft, bankStore);
+  if (!imported.ok) throw new Error(imported.problems.join("\n"));
+  const frozen = await freezeTestLevel(bankStore, levelIdOf(draft), { frozenBy: "Test admin" });
+  if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
+
+  const deps = { store, bankStore, now: () => T0, newSeed: () => 7, newToken: () => "division-token" };
+  const started = await startAnonymousAttempt({ ...deps, grade: 3 });
+  if (!started.ok) throw new Error(started.message);
+  const caller = { ...deps, attemptId: started.attemptId, token: started.token };
+  const startRow = (await store.readAttempt(started.attemptId))!;
+  const ladder = await readLadderAtVersions(bankStore, startRow.attempt.ladderVersions);
+  if (!ladder.ok) throw new Error(ladder.problems.join("\n"));
+  const post = (questionId: string, boxes: string[]) => submitAttemptAnswer({ ...caller, questionId, boxes, timeMs: 9000 });
+  const firstId = started.question.question.id;
+  for (const boxes of [["", ""], ["", "1"]]) {
+    expect(await post(firstId, boxes)).toMatchObject({ ok: false, code: "bad_request" });
+  }
+  expect((await store.readAttempt(started.attemptId))!.answers).toEqual([]);
+
+  const quotientOf = (id: string) => String(Number(ladder.answers[id].boxes[0]));
+  const quotient = quotientOf(firstId);
+  let reply = await post(firstId, [quotient, "1"]);
+  let finalId = firstId;
+  for (let step = 0; reply.ok && reply.view.status === "in_progress" && step < 40; step++) {
+    finalId = reply.view.question.question.id;
+    reply = await post(finalId, [quotientOf(finalId), ""]);
+  }
+  expect(reply).toMatchObject({ ok: true, view: { status: "completed" } });
+  const completed = (await store.readAttempt(started.attemptId))!;
+  expect(completed.answers[0]).toMatchObject({ boxes: [quotient, "1"], right: false });
+  const reported = reportQuestions(ladder, completed.answers);
+  expect(reported.get(completed.answers[0].topicId)?.[0]).toMatchObject({ wrote: `${quotient} r 1`, answer: `${quotient}.0 r 0`, right: false });
+  const lastQuotient = quotientOf(finalId);
+  expect(completed.answers.at(-1)).toMatchObject({ boxes: [lastQuotient], right: true });
+  for (const boxes of [[`${lastQuotient}.0`], [lastQuotient, "0"], [lastQuotient, ""]]) {
+    expect(await post(finalId, boxes)).toEqual(reply);
+  }
+  expect((await store.readAttempt(started.attemptId))!.answers).toEqual(completed.answers);
+}, 30_000);
 
 describe.each(CASES)("attempt tracer over $name", (storeCase) => {
   let store: AssessmentV2Store;
@@ -358,7 +490,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       expect(response.status).toBe(400);
     }
     expect(attemptCount()).toBe(0);
-    const response = await startAttemptRoute(post({ grade: 5 }), open, deps);
+    const response = await startAttemptRoute(post({ grade: 3 }), open, deps);
     expect(response.status).toBe(201);
     const body = await response.json();
     expect(Object.keys(body).sort()).toEqual(["answeredCount", "attemptId", "grade", "question", "resumeUntil", "status", "token", "twoBoxAnswered"]);
@@ -480,7 +612,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     const open = async () => ({ open: true, parentId: null });
     const post = (body: unknown, headers: Record<string, string> = {}) => new Request("https://x.invalid/", { method: "POST", body: JSON.stringify(body), headers });
     expect((await startAttemptRoute(post({ grade: 4 }), closed, deps)).status).toBe(404);
-    const started = await (await startAttemptRoute(post({ grade: 4 }), open, deps)).json();
+    const started = await (await startAttemptRoute(post({ grade: 3 }), open, deps)).json();
     const id: string = started.attemptId;
     const get = (headers: Record<string, string>) => new Request("https://x.invalid/", { headers });
     expect((await readAttemptRoute(get({ authorization: `Bearer ${started.token}` }), id, closed, deps)).status).toBe(404);
@@ -506,7 +638,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     const token = "bare-token";
     const attemptId = await store.insertAttempt({
       accessTokenHash: hashAttemptToken(token), grade: 4, seed: over.seed ?? 7, rulesVersion: DEFAULT_PLACEMENT_RULES.version, rules: DEFAULT_PLACEMENT_RULES,
-      ladderVersions: [], startedAt: iso(T0), resumeUntil: iso(T0 + (over.dueMs ?? 24 * HOUR)),
+      ladderVersions: [testPin(3)], startedAt: iso(T0), resumeUntil: iso(T0 + (over.dueMs ?? 24 * HOUR)),
     });
     return { attemptId, token };
   }
@@ -988,7 +1120,8 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
   it("F6: a finished attempt's GET and POST replies hold the facts lines, never their answers, seed or rules", async () => {
     const open = async () => ({ open: true, parentId: null });
     const post = (body: unknown, token: string) => new Request("https://x.invalid/", { method: "POST", body: JSON.stringify(body), headers: { "x-attempt-token": token } });
-    const started = await (await startAttemptRoute(new Request("https://x.invalid/", { method: "POST", body: JSON.stringify({ grade: 4 }) }), open, deps)).json();
+    const started = await startAnonymousAttempt({ grade: 4, ...deps() });
+    if (!started.ok) throw new Error(started.message);
     const caller = { attemptId: started.attemptId as string, token: started.token as string, ...deps() };
     expect(await startFactsStep(caller)).toMatchObject({ ok: true });
     for (let i = 0; i < 6; i++) {
@@ -999,7 +1132,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       await submitFactAnswer({ ...caller, factId: read.facts.facts[0].id, response: String(solve(read.facts.facts[0])) });
     }
     const ladder = await pinned(store, caller.attemptId);
-    let body = started;
+    let body: { status: string; question: typeof started.question } = started;
     for (let n = 0; body.status === "in_progress"; n++) {
       if (n > 400) throw new Error("the test never finished");
       state.clock += 20;

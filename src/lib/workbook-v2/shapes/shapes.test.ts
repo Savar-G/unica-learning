@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import fc from "fast-check";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ANSWER_RULES, matchAnswer } from "../answer-kinds";
 import { buildBook, PART_OF_BOOK } from "../build/build-book";
 import { ANSWER_KINDS, FACE_KINDS, faceTokenText, REGION_ROLES } from "../contract";
@@ -10,11 +10,12 @@ import placesSnapshot from "../fixtures/snapshot-place-value.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import rawSnapshot from "../fixtures/snapshot.json";
 import { canonicalJson, pick, seedFrom } from "../hash";
+import { isBookFractionTemplate } from "../layout/guided-fraction";
 import { fitProblem, TEMPLATES } from "../layout/templates";
 import { oversizedEquationAnswer } from "../layout/template-needs";
 import { openRenderer } from "../render/typst";
-import { FINGERPRINTS_DIR, readShapeFingerprints } from "../testing/shape-fingerprints";
-import { checkShape, checkShapes, SAMPLE_SEED, SEEDS } from "../testing/shape-harness";
+import { FINGERPRINTS_DIR } from "../testing/shape-fingerprints";
+import { registryProblems } from "../testing/shape-registration";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { commonBracketStepProblem } from "../testing/polynomial-steps";
 import { skipTypstTests, testAssets } from "../testing/typst";
@@ -22,28 +23,11 @@ import { SHAPES } from "./index";
 import { figureBar, type FigureBarLimits } from "./figure-bar";
 import { placeValue, type PlaceValueLimits } from "./place-value";
 
-// Exhaust each registered limit space when there are fewer than 60.
-const finiteLimitCounts = new Map([
-  ["geometry.intersection-distance", 4],
-  ["geometry.intersection-area", 50],
-  ["poly.factor-completely", 15], // All nonempty subsets of four registered polynomials.
-  ["eq.fraction", 28], // All nonempty ranges of seven right sides.
-]);
-const expansionId = "poly.expand-forms";
+const rewriteId = "frac.rewrite";
 
 describe("registered shapes", () => {
-  const fingerprints = readShapeFingerprints();
-  const { problems, reports } = checkShapes(
-    new Map([...SHAPES].filter(([id]) => id !== expansionId)),
-    SHAPE_REGISTRATIONS.filter(({ id }) => id !== expansionId),
-    { fingerprints },
-  );
-  const expansion = SHAPES.get(expansionId)!;
-  const registration = SHAPE_REGISTRATIONS.find(({ id }) => id === expansionId)!;
+  const expansion = SHAPES.get("poly.expand-forms")!;
   const wide = TEMPLATES.get("expressions-wide-1x10")!;
-  const diagnosticReadback = { ...wide, id: "diagnostic-expansion-readback", holds: { ...wide.holds, "characters in an answer": 64 } };
-  reports.push(checkShape(expansion, registration, { fingerprints, diagnosticReadback }));
-
   it("marks collected expansions exactly and keeps oversized answers out of the production slot", () => {
     const limits = { form: "cube", n: { min: 6, max: 6 } };
     const { question, answer } = expansion.worstCase(limits);
@@ -53,9 +37,8 @@ describe("registered shapes", () => {
     expect(matchAnswer("(x-6y)^3", part)?.result).not.toBe("right");
     expect(fitProblem(wide, expansion.face(question), answer)).toContain("characters in an answer");
   });
-  afterAll(() => console.info(`[shape-harness] ${reports.map((r) => `${r.shape} v${r.version}: ${Math.round(r.durationMs)} ms, ${r.evidence.seeds} seeds, ${r.evidence.spaces} of ${r.evidence.limits} limits, ${r.evidence.questions} questions`).join("; ")} (fast-check seed ${SAMPLE_SEED})`));
 
-  it("are registered, each one time", () => expect(problems).toEqual([]));
+  it("are registered, each one time", () => expect(registryProblems(SHAPES, SHAPE_REGISTRATIONS)).toEqual([]));
 
   it("have one registration file and one fingerprint file each, with the name of the shape", () => {
     const regFiles = readdirSync("src/lib/workbook-v2/testing/registrations").sort();
@@ -63,16 +46,6 @@ describe("registered shapes", () => {
     expect(regFiles).toEqual([...SHAPES.keys()].map((id) => `${id.replaceAll(".", "-")}.ts`).sort());
     expect(fpFiles).toEqual([...SHAPES.keys()].map((id) => `${id}.json`).sort());
     expect(SHAPE_REGISTRATIONS.map((r) => r.id).sort()).toEqual([...SHAPES.keys()].sort());
-  });
-
-  it.each([...SHAPES.keys()])("%s passes every check on at least 1,000 seeds", (id) => {
-    const report = reports.find((r) => r.shape === id);
-    expect(report?.failures.map((f) => f.message)).toEqual([]);
-    expect(report?.evidence.seeds).toBeGreaterThanOrEqual(1000);
-    const finite = finiteLimitCounts.get(id);
-    if (finite === undefined) expect(report?.evidence.spaces).toBeGreaterThanOrEqual(60);
-    else expect(report?.evidence.spaces).toBe(finite);
-    expect(SEEDS).toBe(1000);
   });
 
   // Product rule: a child writes every answer. A true or false, tick or circle question would need another face, kind or rectangle.
@@ -123,11 +96,14 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
       const template = shape === "integral.linear-definite"
         ? TEMPLATES.get("expressions-wide-1x10")
         : templates.find((t) =>
-          fitProblem(t, face, worst.answer) === null && oversizedEquationAnswer(t, found, limits) === null,
+          !isBookFractionTemplate(t.id) && fitProblem(t, face, worst.answer) === null && oversizedEquationAnswer(t, found, limits) === null,
         );
       return { instruction: "Work it out.", template: template?.id, rows: [{ id: name, shape, limits, items: Math.min(template?.sides.front.places.length ?? 0, found.count(limits)) }] };
     };
-    const sides = SHAPE_REGISTRATIONS.filter(({ id }) => !drawn.has(id)).flatMap(({ id, cases }) => [cases[0], cases[cases.length - 1]].map(({ limits }, i) => side(`${id.replaceAll(".", "-")}-${i}`, id, limits)))
+    const sides = SHAPE_REGISTRATIONS.filter(({ id }) => !drawn.has(id)).flatMap(({ id, cases }) => {
+      const examples = id === rewriteId ? [cases[0]] : [cases[0], cases[cases.length - 1]];
+      return examples.map(({ limits }, i) => side(`${id.replaceAll(".", "-")}-${i}`, id, limits));
+    })
       .filter(({ template, rows: [{ shape }] }, i, all) => all.findIndex((s) => s.rows[0].shape === shape) === i || all.findIndex((s) => s.template === template) === i);
     const own = sides.flatMap((front, i) => (i % 2 === 0 ? [{ id: `sheet-${i}`, front, back: sides[i + 1] ?? { ...front, rows: front.rows.map((row) => ({ ...row, id: "again" })) } }] : []));
     const sheets = [...own, ...examples].map((sheet, i) => ({ ...sheet, firstPage: 2 * i + 1 }));
@@ -139,7 +115,7 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
     if (result.status !== "built") return;
     expect(new Set(result.items.map((item) => item.shape))).toEqual(new Set(SHAPES.keys()));
     expect(result.notices.filter((notice) => examples.some(({ id }) => notice.includes(`"${id}"`)))).toEqual([]);
-  });
+  }, 90_000); // real Typst over every registered shape: about 19 s on CI before Level 6, and each new shape adds a sheet
 });
 
 describe("decimal conversion", () => {
