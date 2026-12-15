@@ -27,3 +27,13 @@ export async function recordReportEvent(db: SupabaseClient<Database>, parent: st
     return false;
   }
 }
+
+/** A checkout diagnostic uses the same owner and cohort checks as the report. */
+export async function recordReportCheckoutFailure(db: SupabaseClient<Database>, parent: string, key: string): Promise<void> {
+  try {
+    const { error } = await db.rpc("record_report_checkout_failure", { p_parent: parent, p_key: key });
+    if (error && error.code !== "PGRST202") throw error;
+  } catch {
+    console.error("[report events] checkout failure write failed");
+  }
+}

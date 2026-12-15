@@ -131,6 +131,7 @@ export function TakeTest({ childId, name, breakAfter, ready, done, mode: firstMo
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<TestError | null>(null);
   const [mode, setMode] = useState<StartMode>(firstMode);
+  const router = useRouter();
   const testId = useRef<string | null>(null);
   // Set once the facts section is over (or was over before a resume), so it never shows twice.
   const factsDone = useRef(false);
@@ -333,6 +334,8 @@ export function TakeTest({ childId, name, breakAfter, ready, done, mode: firstMo
     const started = await call<StartResult>("/api/account/assessments", post({ childId, restart: mode === "restart" }));
     if (!started.ok) {
       track("test_error", { code: started.error, status: "start" });
+      // UNI-333: this screen was opened before the cut-over; reloaded, the test page opens the child's v2 test.
+      if (started.error === "use_v2") return router.refresh();
       if (started.error === "expired") setMode("restart");
       setFailure(started.error);
       setBusy(false);
@@ -636,6 +639,7 @@ function Problem({ error }: { error: TestError | null }) {
   if (!error) return null;
   const text =
     error === "signed_out" ? <>The sign-in ended. Ask your grown-up to <Link href="/sign-in">sign in</Link> again. Your earlier answers are saved.</>
+    : error === "signup_paused" ? "New math tests are paused for now."
     : error === "not_ready" ? "The test for this grade is not ready yet."
     : error === "expired" ? "This test has closed. You can start again from your account."
     : error === "retake_closed" ? <>A new test opens 30 days after the last one. <Link href="/account">Your account</Link> shows the date.</>

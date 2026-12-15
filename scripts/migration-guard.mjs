@@ -1,11 +1,15 @@
 /**
  * Static SQL migration guardrails (supabase/migrations/LOCK_ORDER.md).
- * Runs in scripts/repo-guard.mjs (< 50 ms) to catch Postgres lock-order inversions,
+ * Runs in scripts/repo-guard.mjs to catch Postgres lock-order inversions,
  * unbounded ALTER TABLE locks, missing SECURITY DEFINER search_path, and live-RPC
  * backward-compatibility oversights BEFORE the first review round.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { baseRevision, migrationContext, verifyRpc } from "./rpc-compat.mjs";
 import { join } from "node:path";
+
+import { statements, unboundedAlters } from "./sql-statements.mjs";
 
 const LOCK_DOC = "supabase/migrations/LOCK_ORDER.md";
 
@@ -14,32 +18,6 @@ export function stripSqlComments(sql) {
   return sql
     .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
     .replace(/--[^\n]*/g, "");
-}
-
-/** Extract `CREATE [OR REPLACE] FUNCTION ... AS $tag$ ... $tag$` blocks. */
-export function extractSqlFunctions(rawSql) {
-  const fns = [];
-  const headerRe = /create\s+(?:or\s+replace\s+)?function\s+(?:(?:"?public"?\.)?"?([a-z_][a-z0-9_]*)"?)\s*\([^)]*\)([\s\S]*?)\bas\s+(\$[a-z0-9_]*\$)/gi;
-  let match;
-  while ((match = headerRe.exec(rawSql)) !== null) {
-    const name = match[1].toLowerCase();
-    const attrsBefore = match[2];
-    const tag = match[3];
-    const bodyStart = match.index + match[0].length;
-    const bodyEnd = rawSql.indexOf(tag, bodyStart);
-    if (bodyEnd === -1) continue;
-    const afterEnd = rawSql.indexOf(";", bodyEnd + tag.length);
-    const attrsAfter = afterEnd === -1 ? rawSql.slice(bodyEnd + tag.length) : rawSql.slice(bodyEnd + tag.length, afterEnd);
-    fns.push({
-      name,
-      isReplace: /^create\s+or\s+replace\b/i.test(match[0]),
-      attrs: `${attrsBefore}\n${attrsAfter}`,
-      rawBody: rawSql.slice(bodyStart, bodyEnd),
-      cleanBody: stripSqlComments(rawSql.slice(bodyStart, bodyEnd)),
-    });
-    headerRe.lastIndex = afterEnd === -1 ? bodyEnd + tag.length : afterEnd + 1;
-  }
-  return fns;
 }
 
 const FOR_LOCK = "\\bfor\\s+(?:key\\s+share|share|no\\s+key\\s+update|update)\\b";
@@ -148,52 +126,46 @@ export function findLockOrderViolation(cleanBody) {
   return null;
 }
 
-/** Collects RPC names called via `.rpc("name")` in non-test src/ files. */
-export function scanCalledRpcs(rootDir, srcFiles) {
-  const rpcs = new Set();
-  const re = /\.rpc\s*\(\s*["']([a-z_][a-z0-9_]*)["']/gi;
-  for (const rel of srcFiles) {
-    if (/\.test\.[cm]?[jt]sx?$/.test(rel)) continue;
-    const raw = readFileSync(join(rootDir, rel), "utf8");
-    if (!raw.includes(".rpc(")) continue;
-    let m;
-    while ((m = re.exec(raw)) !== null) rpcs.add(m[1].toLowerCase());
-  }
-  return rpcs;
-}
-
 /** Checks one SQL migration file and returns violations. */
-export function checkMigrationSql(relFile, rawSql, calledRpcs = new Set()) {
+export function checkMigrationSql(relFile, rawSql, calledRpcs = new Set(), { historic = false, compatible } = {}) {
   const violations = [];
-  const cleanSql = stripSqlComments(rawSql);
-
-  // 1. Bounded ALTER TABLE lock wait.
-  const alterMatch = /\balter\s+table\b/i.exec(cleanSql);
-  if (alterMatch) {
-    const beforeAlter = cleanSql.slice(0, alterMatch.index);
-    if (!/\bset\s+(?:local\s+)?lock_timeout\s*=/i.test(beforeAlter)) {
+  let batch;
+  try {
+    batch = statements(rawSql);
+    for (const absent of historic ? [] : unboundedAlters(batch)) {
       violations.push({
-        rule: "migration-alter-lock-timeout",
-        file: relFile,
-        message: `${relFile} runs ALTER TABLE without setting lock_timeout first. Add \`set local lock_timeout = '5s';\` before ALTER TABLE (${LOCK_DOC}).`,
+        rule: "migration-alter-lock-timeout", file: relFile,
+        message: relFile + ": ALTER TABLE needs positive SET LOCAL " + absent.join(" and ") + " within BEGIN/COMMIT. See " + LOCK_DOC,
       });
     }
+  } catch (error) {
+    return [{ rule: "migration-syntax", file: relFile, message: relFile + ": " + error.message }];
   }
 
-  // 2. No parents FOR UPDATE outside deletion-only workers (never cross a `;` statement boundary).
-  const hasDeletionMarker = /--\s*lock-order\s*:\s*deletion-only\b/i.test(rawSql);
-  if (!hasDeletionMarker && /\bfrom\s+(?:public\.)?parents\b[^;]*?\bfor\s+update\b/i.test(cleanSql)) {
-    violations.push({
-      rule: "migration-no-parents-for-update",
-      file: relFile,
-      message: `${relFile} locks public.parents FOR UPDATE. Use FOR SHARE (or annotate \`-- lock-order: deletion-only\` for deletion workers) to avoid 40P01 cycles with fence_family_write / child updates (${LOCK_DOC}).`,
-    });
-  }
-
-  // 3–5. Per-function checks.
-  const hasCompatNote = /--\s*compat\s*:/i.test(rawSql);
-  for (const fn of extractSqlFunctions(rawSql)) {
-    if (/\bsecurity\s+definer\b/i.test(fn.attrs) && !/\bset\s+search_path\s*=/i.test(fn.attrs)) {
+  for (const { stmt, before, source } of batch) {
+    const def = stmt.CreateFunctionStmt;
+    const hasDeletionMarker = def && /^\s*--\s*lock-order\s*:\s*deletion-only\b/im.test(before);
+    if (!hasDeletionMarker && /\bfrom\s+(?:public\.)?parents\b[^;]*?\bfor\s+update\b/i.test(stripSqlComments(source))) {
+      violations.push({
+        rule: "migration-no-parents-for-update", file: relFile,
+        message: relFile + ": use parents FOR SHARE. Only a deletion worker can carry -- lock-order: deletion-only.",
+      });
+    }
+    const change = stmt.DropStmt ?? stmt.RenameStmt ?? stmt.AlterObjectSchemaStmt;
+    if (["OBJECT_FUNCTION", "OBJECT_ROUTINE"].includes(change?.removeType ?? change?.renameType ?? change?.objectType)) {
+      for (const obj of change.objects ?? [change.object]) {
+        const name = obj.ObjectWithArgs.objname.at(-1).String.sval;
+        if (calledRpcs.has(name)) violations.push({ rule: "migration-live-rpc-drop", file: relFile, message: relFile + ": cannot drop, move or rename live RPC " + name });
+      }
+    }
+    if (!def) continue;
+    const options = def.options?.map(o => o.DefElem) ?? [];
+    const rawBody = options.find(o => o.defname === "as")?.arg.List.items[0].String.sval ?? "";
+    const fn = { name: def.funcname.at(-1).String.sval, rawBody, cleanBody: stripSqlComments(rawBody), isReplace: def.replace };
+    const hasCompatNote = /^\s*--\s*compat\s*:\s*\S/im.test(before);
+    const definer = options.some(o => o.defname === "security" && o.arg.Boolean.boolval);
+    const path = options.findLast(o => o.arg?.VariableSetStmt?.name === "search_path")?.arg.VariableSetStmt;
+    if (definer && path?.kind !== "VAR_SET_VALUE") {
       violations.push({
         rule: "migration-security-definer-search-path",
         file: relFile,
@@ -212,6 +184,12 @@ export function checkMigrationSql(relFile, rawSql, calledRpcs = new Set()) {
       }
     }
 
+    if (calledRpcs.has(fn.name) && compatible && !compatible(def)) {
+      violations.push({
+        rule: "migration-rpc-contract", file: relFile,
+        message: relFile + ": cannot confirm base arguments, results, literal JSON fields and statuses for " + fn.name + ". Use a new versioned RPC.",
+      });
+    }
     if (fn.isReplace && calledRpcs.has(fn.name) && !hasCompatNote) {
       violations.push({
         rule: "migration-rpc-compat-note",
@@ -237,17 +215,36 @@ function migrationTimestamp(filename) {
 export function checkMigrations(rootDir, baseline, srcFiles) {
   const migDir = join(rootDir, "supabase/migrations");
   if (!existsSync(migDir)) return { violations: [], tightenable: [] };
-  const calledRpcs = scanCalledRpcs(rootDir, srcFiles);
-  const cutoff = baseline.migrationSqlEnforceAfter ?? "";
-  const files = readdirSync(migDir).filter((f) => f.endsWith(".sql")).sort();
+  const base = baseRevision(rootDir);
+  const original = base && new Set(execFileSync("git", ["ls-tree", "--name-only", base + ":supabase/migrations"], {
+    cwd: rootDir, encoding: "utf8",
+  }).trim().split("\n").filter(f => f.endsWith(".sql")));
   const violations = [];
-
+  const files = readdirSync(migDir).filter(f => f.endsWith(".sql")).sort();
+  if (original) {
+    const edits = execFileSync("git", ["diff", "--no-renames", "--diff-filter=MD", "--name-only", base, "--", "supabase/migrations/*.sql"],
+      { cwd: rootDir, encoding: "utf8" }).trim();
+    for (const file of edits ? edits.split("\n") : []) {
+      violations.push({ rule: "migration-history", file, message: file + ": leave applied migrations intact. Add a new migration." });
+    }
+  }
+  let callers, live;
   for (const file of files) {
     const ts = migrationTimestamp(file);
-    if (cutoff && (!ts || ts <= cutoff)) continue;
+    const historic = (original ? original.has(file) : Boolean(baseline.migrationSqlHistoricThrough))
+      && ts <= (baseline.migrationSqlHistoricThrough ?? "");
+    if (baseline.migrationSqlEnforceAfter && (!ts || ts <= baseline.migrationSqlEnforceAfter) && (!original || original.has(file))) continue;
+    const rel = "supabase/migrations/" + file;
     const raw = readFileSync(join(migDir, file), "utf8");
-    violations.push(...checkMigrationSql(`supabase/migrations/${file}`, raw, calledRpcs));
+    if (historic) {
+      // Existing batches were applied in an implicit transaction and used file-wide notes.
+      violations.push(...checkMigrationSql(rel, raw, new Set(), { historic }));
+      continue;
+    }
+    callers ??= migrationContext(rootDir, srcFiles, null);
+    live ??= base ? migrationContext(rootDir, [], base) : new Set();
+    const compatible = def => original?.has(file) || !live.has(def.funcname.at(-1).String.sval) || verifyRpc(rootDir, base, def);
+    violations.push(...checkMigrationSql(rel, raw, new Set([...callers, ...live]), { compatible }));
   }
-
   return { violations, tightenable: [] };
 }

@@ -23,6 +23,7 @@ import type { PlacementResult } from "@/lib/assessment-v2";
 import { readLadderAtVersions } from "@/lib/workbook-v2-bank/ladder-reader";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
+import { ladderPosition } from "@/lib/workbook-v2-bank/level-names";
 import { supabaseV2ChildReader, type V2ChildReader, type V2ReportChild } from "./child-reader";
 import { buildReportPlanning, reportPlanningMode, unresolvedFloorStart, type ReportPlanning, type ReportPlanningStore } from "./planning";
 import { supabaseReportPlanningStore } from "./planning-store";
@@ -31,6 +32,7 @@ import { floorRecommendation, liveFloorOf, retainedFloorRecommendation, v2Report
 import { childSwitchPath } from "@/lib/parent-shell";
 import { reportCardView, schoolGradeLabel, type ReportCardView } from "./card-view";
 import { reportQuestions } from "./findings";
+import { measuredReportPath } from "./path";
 import { readReportRetake } from "./rush-server";
 import { bankTopicTitles, supabaseTopicTitles, titledSnapshotIds, type V2TopicTitleReader } from "./topic-titles";
 export { bankTopicTitles, supabaseTopicTitles, titledSnapshotIds } from "./topic-titles";
@@ -140,33 +142,59 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   const view = v2ReportView(reportInput, () => monitorProduct("report_text_missing"), retainedFloor);
   // The existing card step also respects enrolment that happened after this test finished.
   const enrolled = planning?.enrolment === "existing" || planning?.enrolment === "v2-book";
-  const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
+  const purchase = attemptPurchase({ ...attempt, result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
+  // A missing enrolment read cannot establish that a child needs a workbook.
+  const offer = purchase.kind === "waitlist" && planning?.enrolment !== "none" ? { kind: "none", reason: "report-only" } as const : purchase;
   const regionKnown = purchaseCurrency(child) !== null;
   let redesigned: ReportCardView | undefined;
-  // A planning read that failed leaves no enrolment to go on: the card step keeps the earlier report.
-  if (card && regionKnown && planning && planning.enrolment !== null && !unresolvedFloor) {
+  // A title from the assessment snapshot can name the measured topic. A floor without a live start or a retained
+  // plan cannot promise that topic for Workbook 1.
+  const fallbackFloor = floor && workbook && workbook.total === null && !workbook.stillStarts && !planning?.plan;
+  const cardPlanning = planning?.enrolment == null || (planning.enrolment === "none" && (unresolvedFloor || fallbackFloor))
+    ? undefined : planning;
+  if (card && regionKnown) {
     try {
-      const findingsSnapshots = titledSnapshotIds(attempt.result, pins, true).filter((id) => !baselineSnapshots.includes(id));
-      const [read, findingsTitles] = await Promise.all([
+      const working = pins.find(({ levelId }) => levelId === attempt.result?.workingLevel)?.levelName;
+      const stop = planning?.path.stopsAt;
+      const missingMeasuredTopics = stop && working && (ladderPosition(stop) ?? Infinity) <= (ladderPosition(working) ?? -Infinity);
+      const roadPlanning = attempt.result.status !== "clear" && attempt.result.start && planning?.enrolment === "none"
+        && (!planning.path.steps.length || missingMeasuredTopics) ? planning : null;
+      const cardSnapshots = (roadPlanning ? pins.map(({ snapshotId }) => snapshotId) : titledSnapshotIds(attempt.result, pins, true))
+        .filter((id) => !baselineSnapshots.includes(id));
+      const [read, cardTitles] = await Promise.all([
         readLadderAtVersions(bankStore, pins),
-        findingsSnapshots.length > 0 ? readTopicTitles(findingsSnapshots) : {},
+        cardSnapshots.length > 0 ? readTopicTitles(cardSnapshots) : {},
       ]);
       if (!read.ok) throw new Error("The report's pinned questions could not be read.");
+      const titles = { ...topicTitles, ...cardTitles };
+      // A test-only level can supply the caption's position even without a live Workbook 1 catalogue.
+      const start = cardPlanning?.workbook1;
+      const pinnedTopics = start?.total === null
+        ? read.ladder.find(({ id, name }) => id === start.levelId && name === start.levelName)?.groups.flatMap(({ topics }) => topics)
+        : undefined;
+      const pinnedIndex = pinnedTopics?.findIndex(({ id }) => id === start?.code) ?? -1;
       redesigned = reportCardView({
-        attempt: { ...reportInput, topicTitles: { ...topicTitles, ...findingsTitles } },
-        planning, questions: reportQuestions(read, answers), childName: view.childName,
+        attempt: { ...reportInput, topicTitles: titles },
+        planning: cardPlanning && start && pinnedTopics && pinnedIndex >= 0
+          ? { ...cardPlanning, workbook1: { ...start, index: pinnedIndex + 1, total: pinnedTopics.length } }
+          : cardPlanning,
+        curriculumPath: roadPlanning
+          ? measuredReportPath(attempt.result, read.ladder, titles, attempt.grade, roadPlanning)
+          : undefined,
+        questions: reportQuestions(read, answers), childName: view.childName,
         regionLabel: view.regionLabel, dateLabel: view.dateLabel, schoolGrade: reportInput.schoolGrade,
         subdivision: child.subdivision, dashboardHref: childSwitchPath(attempt.childId),
-        startPlanHref: opensCardPage(purchase)
+        startPlanHref: cardPlanning && opensCardPage(offer)
           ? reportReturnPath(attempt.id, { src: card.src, step: "plan" }) : null,
-        callHref: safeBookingUrl(BOOKING_URL),
+        callHref: cardPlanning ? safeBookingUrl(BOOKING_URL) : "",
+        clearWaitlist: offer.kind === "waitlist" && attempt.result.status === "clear",
         onMissingTopic: () => monitorProduct("report_text_missing"),
       }) ?? undefined;
     } catch {
       monitorProduct("report_text_missing");
     }
   }
-  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, regionKnown, planning, card: redesigned } };
+  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase: offer, province: child.province, regionKnown, planning, card: redesigned } };
 }
 
 /**

@@ -3,9 +3,9 @@
 import { monitorProduct } from "@/lib/product-monitoring";
 import { createHash } from "node:crypto";
 import type { AiClient, AiJsonRequest } from "@/lib/ai-client";
-import { expectedItems, firstObservation, waitsForTeam, itemKey, markingEvent, MAX_READ_TEXT, MODEL_READING_ISSUES, pageCompletion, PHOTO_ISSUES, readingIssueText, type ReadingIssue, type RegionReading, type ExpectedItem, type MarkResult, type Observation, type PageForObservation } from "@/lib/scan-observation";
+import { expectedItems, firstObservation, waitsForTeam, itemKey, markingEvent, MAX_READ_TEXT, pageCompletion, PHOTO_ISSUES, readingIssueText, type ReadingIssue, type RegionReading, type ExpectedItem, type MarkResult, type Observation, type PageForObservation } from "@/lib/scan-observation";
 import { answerReach } from "@/lib/scan-answer-reach";
-import { MAX_VERDICT_REASON, validMarkingReadings, firstLook, firstLookRequest, secondLookRequest, type MarkingReachCrop } from "@/lib/scan-marking-request";
+import { acceptsClearReplacement, MAX_VERDICT_REASON, validMarkingReadings, firstLook, firstLookRequest, secondLookRequest, type MarkingReachCrop } from "@/lib/scan-marking-request";
 import { markingRegions, v2MarkingRegions, type DrawingMarkingRegion, type MarkingRegion, type V2MarkingRegion } from "@/lib/scan-marking-regions";
 import { checkFractionReading } from "@/lib/scan-marking-fractions";
 import { checkMethodReading, differentStrategies, METHOD_JUDGMENTS, type MethodJudgment } from "@/lib/scan-marking-methods";
@@ -17,9 +17,11 @@ import type { Box, PrintedRegion } from "@/lib/workbook-print-contract";
 import type { NewLearningEvent } from "@/lib/learning-events";
 import type { ScanCleanFailure } from "@/lib/scan-states";
 import { rasterIssue, readDrawing, visibleRegion, type DrawingRaster } from "@/lib/scan-marking-drawing";
+import { answerIssue, mergeSecondLook, overwriteNeedsReview } from "@/lib/scan-marking-second-look";
+export { mergeSecondLook } from "@/lib/scan-marking-second-look";
 
-export const MARKING_PROMPT_VERSION = "whole-page-scalar-readings-v11";
-export const MARKING_V2_PROMPT_VERSION = "whole-page-v2-readings-v2";
+export const MARKING_PROMPT_VERSION = "whole-page-scalar-readings-v13";
+export const MARKING_V2_PROMPT_VERSION = "whole-page-v2-readings-v4";
 export const MARKING_MODEL = "anthropic/claude-sonnet-5.5";
 /**
  * The second look (decision 2026-11-13): the answers MARKING_MODEL leaves unsure are read once more by this model, on the
@@ -27,7 +29,7 @@ export const MARKING_MODEL = "anthropic/claude-sonnet-5.5";
  * enabled; evidence in docs/scan-marking-escalation.md.
  */
 export const MARKING_ESCALATION_MODEL = "anthropic/claude-opus-5.5";
-export const MARKING_ESCALATION_PROMPT_VERSION = `${MARKING_PROMPT_VERSION}+second-look-v1`;
+export const MARKING_ESCALATION_PROMPT_VERSION = `${MARKING_PROMPT_VERSION}+second-look-v2`;
 /**
  * Off: the AI reads every two-ways item (both methods and the answer), and every one waits for our team, never Right.
  * On: code's method rules (`src/lib/scan-marking-methods.ts`, D-302) can mark a valid pair. The method rules ship apart.
@@ -155,15 +157,11 @@ export interface MarkingStore {
   publish(parent: string, child: string): Promise<number>;
   effective(parent: string, child: string): Promise<EffectiveMark[]>;
 }
-/**
- * A provider failure of the latest transport attempt that shows no sign the model ran (#868): a 429 whose OpenRouter
- * error envelope is clean (`clean429`: no cost, no generation id, no usage). A time-out, 408, 5xx or lost answer is
- * never one: it may still have reached the model.
- */
+/** A provider refusal with no generation or usage evidence. Unanswered calls may still have been charged. */
 export interface MarkingFailure {
   /** One of SCAN_CLEAN_FAILURES, the values of `scan_marking_dispatches.clean_failure`. */
   kind: ScanCleanFailure;
-  /** The 429's Retry-After, in ms; null when absent or unreadable. */
+  /** How long to back off, in ms; null for a rate limit without a usable hint. */
   retryAfterMs: number | null;
   /** The HTTP status and the error body as received, for the store to check again. */
   evidence: { status: number; body: string };
@@ -172,7 +170,7 @@ export interface MarkingTransport {
   client: AiClient;
   /** Cost of the latest transport response, never a model-written JSON property. */
   costMicros(): number | null;
-  /** The clean 429 of the latest transport attempt, or null (an answer, or a failure that may have been charged). */
+  /** The clean refusal of the latest transport attempt, if any. */
   failure?(): MarkingFailure | null;
 }
 /** The factory must bind beforeAttempt to the existing AiClient transport hook. Tests use the same hook. */
@@ -208,21 +206,6 @@ export function unsureItems(observations: readonly Observation[], frame: Marking
   const cutDrawings = new Set(frame.questions.flatMap(q => q.v2?.drawing?.visible === false ? [q.v2.itemId] : []));
   return observations.filter(o => o.method === "code" && o.state === "pending" && (!asked || asked.includes(o.identity.itemId)) && !held.has(o.identity.itemId) && !cutDrawings.has(o.identity.itemId) && !rasterIssue(o.regions)).map(o => o.identity.itemId);
 }
-/**
- * The second look's marks replace the first read's only where the first was unsure and the second is a mark (scored).
- * Anything else, including a second look that is unsure too, keeps the first read's observation.
- */
-export function mergeSecondLook(first: readonly Observation[], second: readonly Observation[], asked: readonly string[]): { observations: Observation[]; decided: string[] } {
-  const decided: string[] = [];
-  const observations = first.map(o => {
-    if (!asked.includes(o.identity.itemId) || o.state !== "pending") return o;
-    const s = second.find(x => x.identity.itemId === o.identity.itemId && x.state === "scored" && x.result !== null);
-    if (!s) return o;
-    decided.push(o.identity.itemId);
-    return s;
-  });
-  return { observations, decided };
-}
 export function markingRequest(frame: MarkingFrame, image: Uint8Array): AiJsonRequest {
   const local = aliases(frame, expectedItems(frame)).filter(a => a.expected.method === "code" && visibleRegion(a) && !heldIssue(frame, a.expected.number));
   return firstLook(image, [...local, ...timeLogAliases(frame.timeLogFields, frame.limitReach)]);
@@ -240,17 +223,24 @@ export function currentSheetCheck(result: unknown): boolean {
 function heldRegion(a: Alias, issue: ReadingIssue): RegionReading {
   return { regionId: a.regionId, text: null, value: null, certainty: "uncertain", result: null, issue, ...(a.kind === "method" ? { verdict: null, verdictReason: null, methodKind: null } : {}) };
 }
-function readRegion(a: Alias, readings: unknown[], raster?: DrawingRaster | null): RegionReading {
+function readRegion(a: Alias, readings: unknown[], raster?: DrawingRaster | null, first?: RegionReading): RegionReading {
   if (!visibleRegion(a)) return heldRegion(a, "cut-off");
   const matches = readings.filter(r => object(r) && r.item === a.item && r.region === a.region);
-  const r = matches.length === 1 && object(matches[0]) ? matches[0] : null;
+  let r = matches.length === 1 && object(matches[0]) ? matches[0] : null;
   if (!r) return { regionId: a.regionId, text: null, value: null, certainty: "not-read", result: null, issue: "missing" };
   const text = typeof r.text === "string" && r.text.length <= MAX_READ_TEXT ? r.text : null;
   if (a.kind === "drawing") return readDrawing(a, r, text, raster);
-  const issue = r.issue == null ? null : typeof r.issue === "string" && (MODEL_READING_ISSUES as readonly string[]).includes(r.issue) ? r.issue as ReadingIssue : "unreadable";
+  const { issue: modelIssue, correction } = answerIssue(r.state, text, r.issue, acceptsClearReplacement(a), first);
+  let issue = modelIssue;
+  if (correction.kind === "pending") return { ...heldRegion(a, "overwritten"), text: correction.text };
+  const overwrite = correction.kind === "confirmed";
+  if (overwrite) { issue = null; r = { ...r, issue: null }; }
   const blank = r.state === "blank" && issue === null && (text === "" || (r.text === null && r.issue === null));
   const input = text?.trim() ?? "";
-  if (a.kind === "v2-answer") return readV2Region(a, r, text, issue);
+  if (a.kind === "v2-answer") {
+    const read = readV2Region(a, r, text, issue);
+    return overwrite ? { ...read, issue: "overwritten" } : read;
+  }
   const numeric = a.kind === "number" ? exactNumber(input, a.wholeOnly) : null;
   const fraction = a.kind === "fraction" && r.state === "written" && issue === null ? checkFractionReading(input, a) : null;
   const judgment = a.kind === "method" && METHOD_JUDGMENTS.includes(r.verdict as MethodJudgment) ? r.verdict as MethodJudgment : null;
@@ -270,7 +260,7 @@ function readRegion(a: Alias, readings: unknown[], raster?: DrawingRaster | null
       : a.kind === "text" ? checkWordsReading(input, a.answer)
         : value === a.answer ? "right" : "wrong";
   return { regionId: a.regionId, text: blank ? "" : text, value: value === null ? null : String(value), certainty: certain ? "certain" : "uncertain",
-    result, issue: certain ? result === null ? a.kind === "method" ? "method-form" : "answer-form" : null : issue ?? "unreadable", ...evidence };
+    result, issue: overwrite ? "overwritten" : certain ? result === null ? a.kind === "method" ? "method-form" : "answer-form" : null : issue ?? "unreadable", ...evidence };
 }
 /** The two methods must be two different strategies (D-302). Code compares their families, never the text. */
 function twoWaysRegions(group: readonly Alias[], regions: readonly RegionReading[]): RegionReading[] {
@@ -303,7 +293,7 @@ function twoWaysText(group: readonly Alias[], regions: readonly RegionReading[])
   return [...answer, ...methods].join("; ").slice(0, MAX_READ_TEXT);
 }
 /** `methodMarks` overrides the switch only so a test can prove the off path. */
-export function readMarkingOutput(frame: MarkingFrame, output: unknown, options: { methodMarks?: boolean; raster?: DrawingRaster | null } = {}): Observation[] {
+export function readMarkingOutput(frame: MarkingFrame, output: unknown, options: { methodMarks?: boolean; raster?: DrawingRaster | null; confirmAgainst?: readonly Observation[] } = {}): Observation[] {
   const methodMarks = options.methodMarks ?? TWO_WAYS_METHOD_MARKS;
   const expected = expectedItems(frame), local = aliases(frame, expected);
   const readings = object(output) && Array.isArray(output.readings) && output.readings.length <= (Array.isArray(frame.timeLogFields) ? 402 : 400) ? output.readings : [];
@@ -314,16 +304,22 @@ export function readMarkingOutput(frame: MarkingFrame, output: unknown, options:
     if (hold) return { ...first, issue: hold, certainty: "uncertain", regions: group.map((a) => heldRegion(a, hold)) };
     if (!group.length) return first;
     const twoWays = e.twoWays === true;
-    const read = group.map(a => readRegion(a, readings, options.raster));
+    const prior = options.confirmAgainst?.find(o => itemKey(o.identity) === itemKey(e.identity));
+    const read = group.map(a => readRegion(a, readings, options.raster, prior?.regions.find(r => r.regionId === a.regionId)));
     const regions = twoWays ? twoWaysRegions(group, read) : read;
     const v2 = group[0].kind === "v2-answer" ? v2MarkedParts(group.flatMap(a => a.kind === "v2-answer" ? [a.part] : []), regions) : null;
-    const result = v2 ? v2.result : twoWays ? (methodMarks ? twoWaysResult(regions) : null)
+    const overwrite = regions.some(r => r.issue === "overwritten");
+    const unconfirmed = overwrite && overwriteNeedsReview(regions, prior?.regions);
+    const result = unconfirmed ? null : v2 ? v2.result : twoWays ? (methodMarks ? twoWaysResult(regions) : null)
         : regions.some(r => r.result === "wrong") ? "wrong" : regions.every(r => r.result === "right") ? "right"
           : regions.every(r => r.result === "blank") ? "blank" : null;
     const readAnswerText = v2?.text !== undefined ? v2.text : group.length === 1 ? regions[0].text : regions.every(r => r.result === "blank") ? "" : twoWays ? twoWaysText(group, regions)
       : regions.map((r, n) => `${group[n].kind === "choice" ? "Choice" : group[n].kind === "text" ? "Words" : "Number"}: ${r.text ?? "Not read"}`).join("; ").slice(0, MAX_READ_TEXT);
-    return { ...first, readAnswerText, regions, certainty: regions.every(r => r.certainty === "certain") ? "certain" : "uncertain",
-      state: result === null ? "pending" : "scored", result, help: "none", issue: twoWays ? (methodMarks ? twoWaysIssue(group, regions, result) : regions.find(r => r.issue && PHOTO_ISSUES.includes(r.issue))?.issue ?? "method-form") : regions.find(r => r.issue)?.issue ?? (result === null ? "incomplete" : null) };
+    const issue = overwrite && result === null ? "overwritten" : twoWays
+      ? (methodMarks ? twoWaysIssue(group, regions, result) : regions.find(r => r.issue && PHOTO_ISSUES.includes(r.issue))?.issue ?? "method-form")
+      : regions.find(r => r.issue && r.issue !== "overwritten")?.issue ?? (result === null ? "incomplete" : null);
+    return { ...first, readAnswerText, regions, certainty: !unconfirmed && regions.every(r => r.certainty === "certain") ? "certain" : "uncertain",
+      state: result === null ? "pending" : "scored", result, help: "none", issue };
   });
 }
 function originalEvents(frame: MarkingFrame, observations: Observation[], at: string): NewLearningEvent[] {
@@ -430,6 +426,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
       // A dispatch whose settle threw: tried once more at the end with its cost only (never as clean), as before #868.
       let unsettled: { open: string; cost: number | null } | null = null;
       const reportRateLimit = () => { if (confirmed) options.onRateLimit?.(confirmed.retryAfterMs); };
+      const isCreditLimit = () => confirmed?.kind === "credit-limit";
       /** Settles the open dispatch once (it is closed before the call, so no path settles it twice). True: a clean 429 the store confirmed. */
       const settleOpen = async () => {
         if (!dispatch) return false;
@@ -486,7 +483,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
             monitorProduct("scan.marking_deferred", { photoId: ref.photo, status: e.status });
             return e.status;
           }
-          if (clean) {
+          if (clean && !isCreditLimit()) {
             try {
               const deferred = await store.defer(ref, token);
               if (deferred !== "terminal") monitorProduct("scan.marking_deferred", { photoId: ref.photo, status: deferred });
@@ -550,7 +547,9 @@ async function secondLook(store: MarkingStore, ref: MarkingRef, token: string, f
     if (!dispatch || !transport) return false;
     const open = dispatch, cost = transport.costMicros(), failure = cost === null ? transport.failure?.() ?? null : null;
     dispatch = null;
-    return (await store.settle(open, cost, failure)) === true && failure !== null;
+    const clean = (await store.settle(open, cost, failure)) === true && failure !== null;
+    if (clean && failure.kind === "credit-limit") options.onRateLimit?.(failure.retryAfterMs);
+    return clean;
   };
   const beforeAttempt = async () => {
     // One attempt only: a client retry is refused here, before any admission.
@@ -574,7 +573,7 @@ async function secondLook(store: MarkingStore, ref: MarkingRef, token: string, f
     if (timeout === null) return none;
     const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout);
     const output = await transport.client.json(prepared, signal);
-    const merged = mergeSecondLook(first, readMarkingOutput(frame, output, { raster }), asked);
+    const merged = mergeSecondLook(first, readMarkingOutput(frame, output, { raster, confirmAgainst: first }), asked);
     return { observations: merged.observations, escalation: merged.decided.length ? { model: transport.client.model, prompt: MARKING_ESCALATION_PROMPT_VERSION, items: merged.decided } : null };
   } catch (error) {
     failed = true;

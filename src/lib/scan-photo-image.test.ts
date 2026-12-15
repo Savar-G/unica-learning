@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import sharp from "sharp";
 import QRCode from "qrcode";
 import jsQR from "jsqr";
+import { outlinePhotoCodes } from "./scan-qr-outline";
+import { applyTransform, perspectiveTransform } from "./scan-raster";
+import { scanLayoutPixels } from "./workbook-print-layout";
 import { blankPage, drawPrintedContent, drawQr, photographed, rasterSharp, uprightCorners } from "./scan-synthetic";
 import { buildPrintContract } from "./workbook-print-contract";
 import { normalizeScanPhoto, readScanBody, scanGreyRaster } from "./scan-photo-image";
@@ -55,6 +58,40 @@ describe("scan photo normalization", () => {
     expect((await normalizeScanPhoto(bytes)).token).toBe(token);
     await expect(normalizeScanPhoto(await photo(`https://other.example/tutor/p/${token}`))).rejects.toThrow("qr");
   });
+  it("reads the original QR in a rectified markless footer with a softened, shadowed finder", async () => {
+    const size = { width: 1200, height: 1600 };
+    const paper = { width: 1275, height: 1650 };
+    const corners = [{ x: 326, y: 520 }, { x: 909, y: 564 }, { x: 1126, y: 1382 }, { x: 40, y: 1334 }];
+    const { qr } = scanLayoutPixels({ version: 3, side: "front" }, paper);
+    const map = perspectiveTransform([{ x: 0, y: 0 }, { x: paper.width, y: 0 }, { x: paper.width, y: paper.height }, { x: 0, y: paper.height }], corners)!;
+    const finder = applyTransform(map, { x: qr.x + 0.19 * qr.width, y: qr.y + 0.81 * qr.height });
+    const capture = async (link: string) => {
+      const sheet = blankPage(paper.width, paper.height);
+      drawPrintedContent(sheet);
+      drawQr(sheet, qr, link);
+      const photo = photographed(sheet, size, corners, { shade: 0.12 });
+      const pixels = await rasterSharp(photo).blur(1.1).greyscale().raw().toBuffer();
+      const softened = await rasterSharp(photo).blur(1.5).greyscale().raw().toBuffer();
+      for (let y = Math.floor(finder.y) - 15; y <= finder.y + 15; y++) {
+        for (let x = Math.floor(finder.x) - 15; x <= finder.x + 15; x++) {
+          const radius = Math.hypot(x - finder.x, y - finder.y);
+          if (radius > 15) continue;
+          const strength = Math.min(1, (15 - radius) / 5), i = y * size.width + x;
+          pixels[i] = Math.round(pixels[i] * (1 - strength) + softened[i] * 0.8 * strength);
+        }
+      }
+      return sharp(pixels, { raw: { ...size, channels: 1 } }).jpeg({ quality: 88 }).toBuffer();
+    };
+    const link = `https://unicalearning.com/tutor/p/${token}`;
+    const bytes = await capture(link);
+    const whole = await sharp(bytes).ensureAlpha().raw().toBuffer();
+    expect(jsQR(new Uint8ClampedArray(whole), size.width, size.height, { inversionAttempts: "attemptBoth" })).toBeNull();
+    const rgb = await sharp(bytes).removeAlpha().raw().toBuffer();
+    expect(outlinePhotoCodes({ ...size, channels: 3, data: rgb }).next().value?.link).toBe(link);
+    expect((await normalizeScanPhoto(bytes)).token).toBe(token);
+    await expect(normalizeScanPhoto(await capture(`https://unicalearning.com:8443/tutor/p/${token}`))).rejects.toThrow("qr");
+  }, 25_000);
+
   it("keeps looking when the first code it reads is not a page link, and finds the page's own small code low on the left", async () => {
     // A real photo (2026-11-14) gave a whole-photo read that was no page link; the search stopped there and refused the
     // photo, though its own code read at once in a crop. Disproved if this photo is refused for its code.

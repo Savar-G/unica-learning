@@ -7,7 +7,7 @@ import { savedSignupPromoCode } from "@/lib/signup-promo";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import "./signup-pause.css";
 
-export const metadata = pageMetadata({ path: SIGNUP_PAUSE_PATH, title: "Thanks for signing up", description: "", index: false });
+export const metadata = pageMetadata({ path: SIGNUP_PAUSE_PATH, title: "You’re on the waitlist", description: "", index: false });
 
 export default async function SignupThanksPage() {
   const db = await sessionClient();

@@ -38,6 +38,18 @@ describe("the checked questions of a shape row", () => {
     expect(improper.questions.map((q) => q.boxes)).toEqual([["9", "4"], ["11", "4"]]);
   });
 
+  it("rereads reducible improper fractions and checks their mixed answers in three boxes", () => {
+    const limits = { bottom: { min: 10, max: 10 }, whole: { min: 1, max: 1 }, wholeAnswer: "never", reduces: "only", unitFractionResult: "never" };
+    const row = shaped("frac.to-mixed", limits, "mixed_number", { lowestTerms: true });
+    const result = checkedRow(row, SHAPES);
+    if (!result.ok) throw new Error(result.problem);
+    expect(result.questions.map(({ boxes, lowestTerms }) => ({ boxes, lowestTerms }))).toEqual(
+      ["2", "3", "4"].map((top) => ({ boxes: ["1", top, "5"], lowestTerms: true })),
+    );
+    expect(problemOf(shaped("frac.to-mixed", { ...limits, unitFractionResult: "sometimes" }, "mixed_number"))).toMatch(/^unitFractionResult must be /);
+    expect(problemOf(shaped("frac.to-mixed", { ...limits, wholeAnswer: "only", reduces: "allowed" }, "mixed_number"))).toMatch(/not a mixed number in three boxes$/);
+  });
+
   it("refuses an answer that is not in the form of the row", () => {
     expect(problemOf(shaped("div.remainder", { dividend: { min: 10, max: 49 }, divisors: [4], quotient: { min: 2, max: 9 }, remainder: "some", form: "line" }, "number")))
       .toMatch(/has the answer "\d R\d", which is not one number in one box$/);

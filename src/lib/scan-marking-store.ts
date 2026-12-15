@@ -124,9 +124,11 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
       return { dispatch: str(record(r).dispatch) };
     },
     async settle(dispatch, costMicros, failure) {
-      // #868: a clean 429 goes with no cost only. The database checks its body again and answers "clean" only when it
-      // recorded the dispatch as one (hold freed, not counted); `true` means it counts and keeps its hold.
-      const clean = costMicros === null && failure?.kind === "rate-limit" ? { failure: failure.kind, status: failure.evidence.status, body: failure.evidence.body } : {};
+      // The database verifies a clean refusal and records it before releasing the hold.
+      const clean = costMicros === null && failure ? {
+        failure: failure.kind, status: failure.evidence.status, body: failure.evidence.body,
+        ...(failure.kind === "credit-limit" ? { retryAfterMs: failure.retryAfterMs } : {}),
+      } : {};
       const r = await command("settle", null, null, dispatch, { cost: costMicros, ...clean });
       if (r === "clean") return true;
       if (r !== true) throw new Error("marking_cost_reconciliation");
@@ -140,7 +142,8 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
       throw new Error("marking_defer");
     },
     async extract(ref, token, observations, model, escalation, timeLog) {
-      const prompt = isV2(ref) ? MARKING_V2_PROMPT_VERSION : MARKING_PROMPT_VERSION;
+      const basePrompt = isV2(ref) ? MARKING_V2_PROMPT_VERSION : MARKING_PROMPT_VERSION;
+      const prompt = timeLog ? basePrompt + "+time-box-v1" : basePrompt;
       const capture = timeLog && { state: timeLog.state, start: timeLog.start, finish: timeLog.finish, minutes: timeLog.minutes };
       return await command("extract", ref.parent, ref.photo, token, toJson({ observations, model, prompt, ...v2Args(ref),
         ...(escalation ? { escalation } : {}), ...(capture ? { timeLog: capture } : {}) })) === true;
