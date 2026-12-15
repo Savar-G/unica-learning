@@ -117,6 +117,8 @@ export interface VoiceCall {
   observeBoard(snapshot: BoardSnapshot): Promise<void>;
   /** Reports worker playout for a checked turn. A finished handle does not prove the child heard it. */
   exchangePlayback?(turnId: string, playback: "finished" | "interrupted"): Promise<void>;
+  /** A lone backchannel said over Maya (#1147): saved in the trace only, never a child turn. */
+  backchannel?(text: string): Promise<void>;
   reconcileExchange?(retiredTurns: readonly string[]): Promise<void>;
   /** B1: batches the board core refused at staging (board-speech `refused`): the session counts them as skipped. */
   boardRefused?(batchIds: readonly string[]): void;

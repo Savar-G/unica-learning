@@ -13,6 +13,7 @@ import { detectorVad, HeardSignals, PrepareSignal, silentFinal } from "./heard-s
 import { boardAudio, countedSynthesis, type SilentSpeech } from "./speech-audio";
 import { telemetry, type UtteranceOwner } from "./telemetry";
 import { finalMark, type FinalMark } from "./turn-timing";
+import { labTurnHandling, type StagingLab } from "./staging";
 
 const userTexts = (ctx: llm.ChatContext) =>
   ctx.items.flatMap((i) => (i.type === "message" && i.role === "user" ? [i.textContent ?? ""] : []));
@@ -23,7 +24,7 @@ const stoppedSpeakingAt = (ctx: llm.ChatContext) => {
 };
 
 /** The turn and interruption settings a real call sets (src/lib/maya-voice.ts `VoiceTuning`). */
-export type TurnTuning = Pick<VoiceTuning, "turnMinDelayMs" | "interruptMinMs" | "interruptMinWords">;
+export type TurnTuning = Pick<VoiceTuning, "turnMinDelayMs" | "interruptMinMs" | "interruptMinWords"> & Partial<Pick<VoiceTuning, "interruptMode" | "falseInterruptionMs">>;
 
 /**
  * A session for a voice call: LiveKit's pipeline with Maya's agent. `fake` turns off voice activity detection. `tuning`
@@ -31,7 +32,19 @@ export type TurnTuning = Pick<VoiceTuning, "turnMinDelayMs" | "interruptMinMs" |
  * LiveKit adds after the speech-to-text end of turn (its default is 500 ms), and when the child's speech stops Maya
  * (`minDuration`, `minWords`). A test's `endpointingMs` wins over `turn.turnMinDelayMs`.
  */
-export function voiceSession(providers: { stt: stt.STT; tts: tts.TTS; fake: boolean }, tuning: { endpointingMs?: number; aecWarmupDuration?: number; turn?: TurnTuning } = {}) {
+export function voiceSession(providers: { stt: stt.STT; tts: tts.TTS; fake: boolean }, tuning: { endpointingMs?: number; aecWarmupDuration?: number; turn?: TurnTuning; lab?: StagingLab } = {}) {
+  // A non-production deployment's lab settings (./staging.ts); production has none and keeps the settings below.
+  const lab = labTurnHandling(tuning.lab);
+  // Speech this long stops Maya, and (with `minWords` above 0) only once the speech-to-text has heard that many words.
+  // The other options (the false interruption timeout and its resume) keep LiveKit's defaults. `mode` is set on real
+  // calls only: the fakes run no VAD, and LiveKit refuses adaptive detection without one. A lab's mode wins.
+  const interruption = {
+    ...(tuning.turn ? { minDuration: tuning.turn.interruptMinMs, minWords: tuning.turn.interruptMinWords } : {}),
+    ...(tuning.turn?.interruptMode ? { mode: tuning.turn.interruptMode } : {}),
+    ...(tuning.turn?.falseInterruptionMs !== undefined ? { falseInterruptionTimeout: tuning.turn.falseInterruptionMs } : {}),
+    ...(lab.interruptionMode ? { mode: lab.interruptionMode } : {}),
+    ...(lab.falseInterruptionMs !== undefined ? { falseInterruptionTimeout: lab.falseInterruptionMs } : {}),
+  };
   return new voice.AgentSession({
     stt: providers.stt,
     tts: providers.tts,
@@ -41,13 +54,11 @@ export function voiceSession(providers: { stt: stt.STT; tts: tts.TTS; fake: bool
     ...(providers.fake ? { vad: null } : {}),
     // The speech-to-text says when the child's turn ends (AssemblyAI's end of turn; the fake's end of speech).
     turnHandling: {
-      turnDetection: "stt",
+      turnDetection: lab.turnDetection ?? "stt",
       preemptiveGeneration: { enabled: false },
       ...(tuning.endpointingMs !== undefined ? { endpointing: { minDelay: tuning.endpointingMs, maxDelay: tuning.endpointingMs } }
         : tuning.turn ? { endpointing: { minDelay: tuning.turn.turnMinDelayMs } } : {}),
-      // Speech this long stops Maya, and (with `minWords` above 0) only once the speech-to-text has heard that many words.
-      // The other options (the false interruption timeout and its resume) keep LiveKit's defaults.
-      ...(tuning.turn ? { interruption: { minDuration: tuning.turn.interruptMinMs, minWords: tuning.turn.interruptMinWords } } : {}),
+      ...(Object.keys(interruption).length ? { interruption } : {}),
     },
     ...(tuning.aecWarmupDuration !== undefined ? { aecWarmupDuration: tuning.aecWarmupDuration } : {}),
     // The session's own pause policy (src/lib/maya) decides about silence, not LiveKit's away timer.
@@ -61,6 +72,11 @@ interface AgentHooks {
   greetingOver(): Promise<void>;
   /** True when the child went on speaking within the wait; `text` ends in a number word that can go on. */
   childWentOn(text: string): Promise<boolean>;
+  /**
+   * True when a final transcript is a lone backchannel said while Maya speaks (#1147): the run records it, and the
+   * transcript never reaches LiveKit, so a paused speech resumes. Absent: every transcript goes on.
+   */
+  backchannel?(text: string): boolean;
   /** Gives the call a prepare hint (`PrepareSignal`). False: dropped (no `prepare`, or a child turn runs). */
   prepare?(text: string): boolean;
 }
@@ -141,6 +157,7 @@ export class MayaVoiceAgent extends voice.Agent {
     const finals = this.finals;
     const marks = this.marks;
     const callId = this.call.id;
+    const hooks = this.hooks;
     /**
      * A start of speech held back while the input is silent (no detector speech, a low peak): a phantom transcript then
      * leaves the session's user state alone. It goes on as soon as anything of the speech is kept.
@@ -166,6 +183,11 @@ export class MayaVoiceAgent extends voice.Agent {
             if (silentFinal(heard, limit)) {
               // Words in digital silence: not a child turn, never answered. The signals go in the log, no words.
               console.warn("[maya voice] dropped transcript", callId, heard);
+              return;
+            }
+            if (hooks.backchannel?.(event.alternatives[0]?.text ?? "")) {
+              // Maya goes on: LiveKit never reads the words, so its pause ends in a resume. The signals go in the log, no words.
+              console.info("[maya voice] backchannel over Maya", callId, heard);
               return;
             }
             finals.push(event.alternatives.map((a) => ({ text: a.text, confidence: a.confidence })));

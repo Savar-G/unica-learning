@@ -1491,6 +1491,19 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
             later(() => persistExchangeEvidence((s) => s.boardFates(fates)));
           }
         },
+        async backchannel(text) {
+          if (inactive() || !session.backchannel(text)) return;
+          later(async () => {
+            const live = record.live;
+            if (inactive() || !live) return;
+            const saved = textSession(record, pkg, idleModel(record), name, live.text);
+            saved.backchannel(text);
+            const change: CallChange = { live: { ...live, text: await saved.saved() } };
+            if (!(await store.update(record.id, record.revision, change))) { lose(true); return; }
+            record = { ...record, ...change, revision: record.revision + 1 };
+          });
+          await queue;
+        },
         async exchangePlayback(turnId, playback) {
           if (inactive() || !session.exchangePlayback(turnId, playback)) return;
           later(() => persistExchangeEvidence((s) => s.exchangePlayback(turnId, playback)));
