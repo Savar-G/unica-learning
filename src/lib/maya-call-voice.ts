@@ -60,6 +60,8 @@ export interface AdmissionSample {
 export interface VoiceSay {
   /** The turn's admission interval, once, when the gate is done (also when it refuses the turn). */
   admission?(sample: AdmissionSample): void;
+  /** The child text recorded synchronously by this input, for local proof runs. */
+  childHeard?(text: string): void;
   begun?(plan: { model: boolean; streams: boolean; conversational: boolean }): void;
   part?(sentence: string, index: number): void;
   cancel?(fromIndex: number): void;
@@ -117,6 +119,8 @@ export interface VoiceCall {
   observeBoard(snapshot: BoardSnapshot): Promise<void>;
   /** Reports worker playout for a checked turn. A finished handle does not prove the child heard it. */
   exchangePlayback?(turnId: string, playback: "finished" | "interrupted"): Promise<void>;
+  /** A lone backchannel said over Maya (#1147): saved in the trace only, never a child turn. */
+  backchannel?(text: string): Promise<void>;
   reconcileExchange?(retiredTurns: readonly string[]): Promise<void>;
   /** B1: batches the board core refused at staging (board-speech `refused`): the session counts them as skipped. */
   boardRefused?(batchIds: readonly string[]): void;
