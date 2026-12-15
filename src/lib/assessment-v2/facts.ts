@@ -161,6 +161,8 @@ const MAX_TYPED = 999;
 export const MAX_FACT_ANSWERS = 600;
 const MAX_SECONDS = 600;
 const MAX_LATE_MS = 10_000;
+/** The longest facts step a stored result can hold (factsResultOf: elapsedMs <= seconds * 1000). The timing summary's SQL cap. */
+export const MAX_FACTS_ELAPSED_MS = MAX_SECONDS * 1000;
 /** A rules version: short plain text (no quote or backslash, so a stored step's text holds no key inside a string). */
 const VERSION = /^[0-9A-Za-z.-]{1,32}$/;
 
@@ -451,6 +453,16 @@ function answerFits(value: unknown, limitMs: number): boolean {
     && isWhole(atMs, 0, limitMs) && (browserMs === null || isWhole(browserMs, 0, atMs)) && isWhole(serverMs, 0, atMs) && typeof value.correct === "boolean";
 }
 
+/** The operation lines and clock shared by stored and public results. */
+export function isPublicFactsResult(value: unknown): value is PublicFactsResultV2 {
+  if (!isRec(value)) return false;
+  const { seconds, elapsedMs, endedBy, operations } = value;
+  return isWhole(seconds, 1, MAX_SECONDS) && isWhole(elapsedMs, 0, seconds * 1000)
+    && (endedBy === "time" || endedBy === "early")
+    && Array.isArray(operations) && (operations.length === 2 || operations.length === 4)
+    && operations.every((line, i) => lineFits(line, FACT_OPERATIONS[i], seconds * 1000 + MAX_LATE_MS));
+}
+
 /**
  * A stored facts result (the result record's `facts`) within the writer's bounds, or null: the writer's keys only, a
  * step of at most 10 minutes, 2 or 4 operation lines in the writer's order, at most 600 answers, every count and time a
@@ -458,11 +470,11 @@ function answerFits(value: unknown, limitMs: number): boolean {
  */
 export function factsResultOf(value: unknown): FactsResultV2 | null {
   if (!isRec(value) || !hasKeys(value, ["rulesVersion", "seconds", "elapsedMs", "endedBy", "operations", "answers"])) return null;
-  const { rulesVersion, seconds, elapsedMs, endedBy, operations, answers } = value;
-  if (typeof rulesVersion !== "string" || !VERSION.test(rulesVersion) || !isWhole(seconds, 1, MAX_SECONDS)) return null;
+  const { rulesVersion, answers } = value;
+  if (!isPublicFactsResult(value)) return null;
+  const { seconds } = value;
+  if (typeof rulesVersion !== "string" || !VERSION.test(rulesVersion)) return null;
   const limitMs = seconds * 1000 + MAX_LATE_MS;
-  if (!isWhole(elapsedMs, 0, seconds * 1000) || (endedBy !== "time" && endedBy !== "early")) return null;
-  if (!Array.isArray(operations) || (operations.length !== 2 && operations.length !== 4) || !operations.every((line, i) => lineFits(line, FACT_OPERATIONS[i], limitMs))) return null;
   if (!Array.isArray(answers) || answers.length > MAX_FACT_ANSWERS || !answers.every((a) => answerFits(a, limitMs))) return null;
   return value as unknown as FactsResultV2;
 }

@@ -11,7 +11,8 @@ import { serverDeps } from "@/lib/workbook-v2-publish/server";
 // "Authorization: Bearer <CRON_SECRET>" and the body {"childId": "<uuid>", "requestKey": "<8 to 120 characters>"}, and
 // optionally "sheets" (2, 4 or 6, or a multiple of 6 up to 54: the first sheets of the plan). The same request key again writes
 // nothing and gives back the same book. It is off in production unless WORKBOOK_V2_TEST_PUBLISH=on, and each function
-// instance runs one book at a time (a second call while one runs gets 429).
+// instance runs one book at a time (a second call while one runs gets 429). A test family is one in public.test_accounts:
+// a real family on the v2 list (UNI-408) gets its real books from Prepare and day 7, never this invented one.
 
 export const maxDuration = 60;
 
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
   if (busy) return new Response("A book is being built", { status: 429, headers: { "Retry-After": "30" } });
   busy = true;
   try {
-    const deps = serverDeps();
+    const deps = serverDeps({ testFamiliesOnly: true });
     if (!deps) return new Response("Not configured", { status: 503 });
     const sheets = fullBookPlan(body.sheets);
     // The days of the plan have 6 sheets, or all the sheets of a book of one day (2, 4 or 6).

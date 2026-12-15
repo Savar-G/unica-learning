@@ -1,6 +1,6 @@
 import { isDiscriminantAnswer } from "../discriminant";
 // What an answer must look like, whoever computed it. The build asks it of both computations before it compares them.
-import { answerPartProblem } from "../answer-kinds";
+import { answerPartProblem, canonicalPartOrder } from "../answer-kinds";
 import type { Answer, AnswerKind } from "../contract";
 
 /** What is wrong with an answer of a kind, or null: known names, each one time, and a value in the form of the kind. */
@@ -16,6 +16,15 @@ export function answerProblem(answer: Answer, kind: AnswerKind): string | null {
       if (problem) return problem;
     }
     return null;
+  }
+  if (kind === "fraction" && parts[0]?.kind === "whole-number") {
+    if (parts.length < 2 || parts.length > 3) return "has no matching numerators and fraction";
+    for (const [i, part] of parts.entries()) {
+      const problem = answerPartProblem(part, i < parts.length - 1 ? "whole-number" : "fraction");
+      if (problem) return problem;
+    }
+    const names = parts.map(part => part.name);
+    return names[0] === "blank-1" && canonicalPartOrder(names) ? null : "has no matching numerators and fraction";
   }
   for (const part of parts as unknown[]) {
     const problem = answerPartProblem(part, kind);

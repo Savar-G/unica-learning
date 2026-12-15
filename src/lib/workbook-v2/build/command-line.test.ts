@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { validateSnapshot } from "../bank/snapshot";
+import { canonicalJson, sha256 } from "../hash";
+import { planBook } from "./build-book";
 import { answerLine, type Answer, type Step } from "../contract";
 import rawSnapshot from "../fixtures/snapshot.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
@@ -198,14 +201,20 @@ describe.skipIf(skipTypstTests()).concurrent("the bank check command, with the r
 
   it("reports legacy layout findings and fails the command when full-page coverage is required", async () => {
     const file = join(folder, "sequence-coverage.json");
-    writeFileSync(file, JSON.stringify(snapshotOf(2)));
+    // Two short counts in a template of four places do not reach both outer quarters of the page.
+    const snapshot = snapshotOf(2);
+    for (const side of [snapshot.sheets[0].front, snapshot.sheets[0].back]) {
+      side.template = "sequences-2x2";
+      side.rows = side.rows.map((row) => ({ ...row, limits: { ...row.limits, terms: { min: 5, max: 5 } } }));
+    }
+    writeFileSync(file, JSON.stringify(snapshot));
 
     const audit = await command(["--snapshot", file], {}, "", bundledCheck);
     expect(audit).toMatchObject({ code: 0, output: expect.stringContaining("Model-based page coverage findings") });
-    expect(audit.output).toMatch(/template "sequences-2x1".*unused side margin/);
+    expect(audit.output).toMatch(/template "sequences-2x2".*unused side margin/);
 
     const strict = await command(["--snapshot", file, "--require-full-page"], {}, "", bundledCheck);
-    expect(strict).toMatchObject({ code: 1, output: expect.stringMatching(/template "sequences-2x1".*unused side margin/) });
+    expect(strict).toMatchObject({ code: 1, output: expect.stringMatching(/template "sequences-2x2".*unused side margin/) });
   });
 });
 
@@ -222,6 +231,29 @@ describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst",
   const ALL_FILES = ["answers.json", "book.pdf", "page-1.png", "page-2.png", "pages.json", "positions.json", "record.json"];
   const [ONE, TWO] = ["empty/book", "new/deep/book"];
 
+  it("writes a native book and its proof mappings only when a face plan is used", async () => {
+    const source = structuredClone(rawSnapshot);
+    const { id } = source.sheets[0];
+    const bank = validateSnapshot(source);
+    if (!bank.ok) throw new Error(bank.problems.join("\n"));
+    const file = join(folder, "duplex-plan.json");
+    const book = JSON.parse(readFileSync(fixture("book.json"), "utf8"));
+    const approved = planBook({ snapshot: source, book });
+    if (!approved.ok) throw new Error(approved.problems.join("\n"));
+    const face = (side: "front" | "back") => ({
+      sheetId: id, side, questions: approved.items.filter(item => item.side === side)
+        .map(({ rowId, question, answer }) => ({ rowId, question, answers: answer.parts })),
+    });
+    writeFileSync(file, JSON.stringify({
+      sourceHash: bank.hash, requestHash: sha256(canonicalJson(book)), snapshotId: "cli-composed", topics: [{
+      id: source.topics[0].id, pairs: [{ id, front: face("front"), back: face("back") }],
+    }] }));
+    const args = ["--snapshot", fixture("snapshot.json"), "--book", fixture("book.json"), "--out", join(folder, "duplex-native")];
+    expect(await command([...args, "--face-plan", file])).toMatchObject({ code: 0 });
+    expect(files("duplex-native")).toEqual(expect.arrayContaining(["book.pdf", "book-input.json", "face-sources.json", "snapshot.json"]));
+    expect(json("duplex-native", "face-sources.json")).toMatchObject({ sourceHash: bank.hash, requestHash: sha256(canonicalJson(book)), pairs: [{ id, topicId: source.topics[0].id, composedSheetId: expect.stringMatching(/^composed-/) }] });
+  });
+
   it("writes the book, and a second fresh process on a computer with other settings writes the same bytes", async () => {
     const hash = expect.stringMatching(/^[0-9a-f]{64}$/) as unknown;
     const [one, two] = await makeExample();
@@ -237,7 +269,7 @@ describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst",
     expect(answers).toHaveLength(16);
     expect(answers.every((item) => typeof item.shapeVersion === "number" && item.shapeVersion === SHAPES.get(item.shape)?.version)).toBe(true);
     for (const { answer, steps } of answers) expect(steps.at(-1)).toEqual({ text: answerLine(answer), marks: [] });
-    expect(json(ONE, "positions.json")).toEqual(expect.arrayContaining([{ id: "column-multiplication-1/1/front/answer-1", sheet: 1, rect: { x: 134, y: 178, w: 72, h: 42 } }]));
+    expect(json(ONE, "positions.json")).toEqual(expect.arrayContaining([{ id: "column-multiplication-1/1/front/answer-1", sheet: 1, rect: { x: 148, y: 173, w: 80.2075, h: 40 } }]));
     expect(json(ONE, "record.json")).toMatchObject({ bookId: "example-book", typst: "0.15.1", program: hash, template: hash, fonts: { "Geist-Regular.ttf": hash, "Geist-SemiBold.ttf": hash } });
   });
 

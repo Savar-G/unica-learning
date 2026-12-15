@@ -16,6 +16,7 @@ import { supabaseV2ChildReader } from "./child-reader";
 import type { ReportPlanningInput } from "./planning";
 import { supabaseReportPlanningStore } from "./planning-store";
 import { readReportRetake } from "./rush-server";
+import { reportTopicLabel } from "./topic-labels";
 import { planWorkbook1, type Workbook1Plan } from "./workbook-plan";
 
 type DB = SupabaseClient<Database>;
@@ -195,8 +196,8 @@ export async function workbookPreviewFor(db: DB, parentId: string, attemptId: st
       .not("images", "is", null).is("superseded_at", null).is("failed_at", null).maybeSingle();
     if (error) throw error;
     if (!data) return null;
-    return context.plan.topics.map(({ title }, index) => ({
-      title, href: `/api/account/report-preview/${data.id}/${index}`,
+    return context.plan.topics.map(({ code, title }, index) => ({
+      title: reportTopicLabel(code, title), href: `/api/account/report-preview/${data.id}/${index}`,
     }));
   } catch {
     monitorProduct("report_preview_failed");

@@ -2,11 +2,25 @@ import { afterEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database";
-import { book1HasActivity, book1SiteDeps } from "./workbook-book1-capture-server";
+import { book1HasActivity, book1SiteDeps, reconcileBook1BaselinesNow } from "./workbook-book1-capture-server";
+
+const loadCurriculum = vi.hoisted(() => vi.fn());
+vi.mock("./workbook-curriculum", async (original) => {
+  loadCurriculum();
+  return original();
+});
 
 // #870 The site's capture deps carry this deploy's commit (the source a run frame's versions.build uses).
 const db = {} as SupabaseClient<Database>;
 afterEach(() => { vi.unstubAllEnvs(); });
+
+it("checks for pending books without loading the curriculum on an idle reminder run", async () => {
+  const rpc = vi.fn(async () => ({ data: [], error: null }));
+  const idle = { rpc } as unknown as SupabaseClient<Database>;
+  expect(await reconcileBook1BaselinesNow(idle)).toMatchObject({ due: 0 });
+  expect(rpc).toHaveBeenCalledOnce();
+  expect(loadCurriculum).not.toHaveBeenCalled();
+});
 
 it("reads the deploy's commit from VERCEL_GIT_COMMIT_SHA", () => {
   // Wrong if: the site compares a frame's build with anything but the deploy's commit, or invents one when none is set.

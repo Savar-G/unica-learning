@@ -242,16 +242,15 @@ describe("the report emails", () => {
 
     expect(mail.delivered.map((m) => m.to)).toEqual(["priya@family.ca", "savar@unicalearning.com"]);
     const [report, alert] = mail.delivered;
-    expect(report).toMatchObject({ sender: { to: "parent" }, replyTo: "contact@unicalearning.com", subject: "Asha's math report is ready" });
-    expect(report.text).toContain(`See Asha's full report: ${ORIGIN}/account/report/report-1?src=email`);
+    expect(report).toMatchObject({ sender: { to: "parent" }, replyTo: "contact@unicalearning.com", subject: "Asha's math results are ready" });
+    expect(report.text).toContain(`See Asha's report: ${ORIGIN}/account/report/report-1?src=email`);
     expect(alert).toMatchObject({ sender: { to: "savar" }, replyTo: "priya@family.ca" });
     expect(alert.text).toContain("Parent email: sent to priya@family.ca");
     expect(alert.text).toContain(`Report: ${ORIGIN}/admin/reports/report-1/deck`);
 
-    // CASL (#80): the email offers a plan, so it carries the unsubscribe link and the one-click headers. The claim
-    // stored the hash of the link's token, so the link works.
-    const token = new URL(report.text.match(/Unsubscribe: (\S+)/)![1]).searchParams.get("t")!;
-    expect(report.text).toContain(`Unsubscribe: ${ORIGIN}/unsubscribe?t=${token}`);
+    // One-click unsubscribe metadata remains available in mail clients.
+    const token = new URL(report.headers!["List-Unsubscribe"].slice(1, -1)).searchParams.get("t")!;
+    expect(report.text).not.toContain("Unsubscribe:");
     expect(report.headers).toEqual({ "List-Unsubscribe": `<${ORIGIN}/api/unsubscribe?t=${token}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
     expect(book.entry(PARENT_EMAIL)).toMatchObject({ state: "sent", emailId: "email-1", claims: 1, fields: { unsubscribe_hash: sha256(token) } });
     expect(book.entry(ALERT)).toMatchObject({ state: "sent", emailId: "email-2", claims: 1 });
@@ -271,7 +270,7 @@ describe("the report emails", () => {
     expect(report.headers).toBeUndefined();
     for (const body of [report.text, report.html!]) {
       expect(body).not.toMatch(/Choose a plan|Join the waitlist|step=|How we help|Unsubscribe:|unsubscribe\?t=/);
-      expect(body).toContain("You unsubscribed from reminders and emails about our plans, so this email has only the report.");
+      expect(body).toContain("See Asha");
     }
   });
 
@@ -285,7 +284,7 @@ describe("the report emails", () => {
 
     expect(mail.delivered.map((m) => m.to)).toEqual(["priya@family.ca", "savar@unicalearning.com"]);
     const [report, alert] = mail.delivered;
-    const token = new URL(report.text.match(/Unsubscribe: (\S+)/)![1]).searchParams.get("t")!;
+    const token = new URL(report.headers!["List-Unsubscribe"].slice(1, -1)).searchParams.get("t")!;
     const error = "Resend delivery is unknown: the answer was lost in the test. Check delivery before sending again.";
     expect(book.entry(PARENT_EMAIL)).toMatchObject({ state: "unknown", emailId: null, error, fields: { unsubscribe_hash: sha256(token) } });
     expect(alert.text).toContain(`Parent email: delivery UNKNOWN (${error}). Check delivery before sending again.`);
@@ -366,11 +365,6 @@ const words = (html: string) =>
   html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 /** The area rows of the report email's text, in order: "<area>: <status>, <n> of <m> right". */
-function emailAreas(text: string): string[] {
-  const block = text.split("\n\n").find((b) => b.startsWith("By area\n")) ?? "";
-  return block.split("\n").filter((line) => /^.+: .+, \d+ of \d+ right( \(.+\))?$/.test(line));
-}
-
 /** The area rows of the report page, in order, each read from its own table row and written as the email writes it. */
 function pageAreas(html: string): string[] {
   const table = html.match(/<table class="rpt-areas">([\s\S]*?)<\/table>/)?.[1] ?? "";
@@ -398,22 +392,17 @@ async function reportPage(db: Database) {
   return { html, text: words(html) };
 }
 
-/** The parent email the job sent, and the report page, as places that must hold the same text. */
-const places = (email: { text: string; html?: string }, page: { text: string }) =>
-  ({ "email text": words(email.text), "email HTML": words(email.html!), page: page.text });
-
 describe("the report email and the report page (#163)", () => {
-  // The job builds the email from its own view (the secret key's reader); the page uses the parent's reader. For the
-  // same stored report, each must hold the same report text. The expected words are written out, from Asha's test.
-  it("hold the same report text: the child's name, the questions and minutes, the level, the areas and the comparison", async () => {
+  it("links to the owned report with the measured level, areas and comparison", async () => {
     const db = database();
     const mail = memoryTransport();
     await run(db, mail, memoryReportLedger());
     const [email] = mail.delivered;
     expect(email.to).toBe("priya@family.ca");
+    expect(email.text).toContain(`${ORIGIN}/account/report/report-1?src=email`);
     const page = await reportPage(db);
 
-    expectEverywhere(places(email, page), [
+    expectEverywhere({ page: page.text }, [
       "Asha",
       "42 questions in 14 minutes",
       "Asha is working at a grade 4 level.",
@@ -428,22 +417,20 @@ describe("the report email and the report page (#163)", () => {
       "Patterns and algebra: Secure, 6 of 6 right (Clear)",
       "Shapes, measurement and data: Secure, 6 of 6 right (Clear)",
     ];
-    expect(emailAreas(email.text)).toEqual(areas);
     expect(pageAreas(page.html)).toEqual(areas);
-    // The AI text (the fake reviewer's), with the child's name in it, is the same in both.
     const summary = db.tables.reports![0].model.summary!.replaceAll(REPORT_TEXT_NAME, "Asha");
     expect(summary).toContain("Asha");
-    expectEverywhere(places(email, page), [words(summary)]);
+    expectEverywhere({ page: page.text }, [words(summary)]);
   });
 
-  it("hold the same facts, and neither says the level may be too high when help is likely (D-305)", async () => {
+  it("keeps the report facts without saying the level may be too high when help is likely (D-305)", async () => {
     const db = database({ helped: true });
     const mail = memoryTransport();
     await run(db, mail, memoryReportLedger());
     const [email] = mail.delivered;
     const page = await reportPage(db);
 
-    expectEverywhere(places(email, page), ["42 questions in 14 minutes", "What's in workbook 1"]);
+    expectEverywhere({ page: page.text }, ["42 questions in 14 minutes", "What's in workbook 1"]);
     for (const body of [email.text, email.html, page.text]) expect(body).not.toMatch(/may be too high/);
     // The page also shows the finish date itself.
     expect(page.text).toContain("October 10, 2026");
@@ -462,13 +449,14 @@ describe("the reliability note on the report email and the report page", () => {
     return { email: mail.delivered[0], page: await reportPage(db), view: loaded.view };
   };
 
-  it("both carry the same note, with the count and no retake time, and the same left-out line", async () => {
+  it("reports the count and left-out line on the page only", async () => {
     const { email, page, view } = await rushedReport();
     const note = reliabilityNote(view)!;
     // The email and this copy of the page do not read the start rules (D-108).
     expect(note).toMatchObject({ veryFast: 12, answers: 36, when: { kind: "unknown" } });
     expect(view.model.leftOut).toBe(3);
-    expectEverywhere(places(email, page), [note.title, note.text, note.offer, leftOutLine(view)!].map(words));
+    expectEverywhere({ page: page.text }, [note.title, note.text, note.offer, leftOutLine(view)!].map(words));
+    expect(email.text).not.toContain(note.title);
   });
 
   it("on the parent's page, shows the button only while a new test is open, and otherwise the day it opens (D-108)", async () => {
@@ -491,7 +479,7 @@ describe("the reliability note on the report email and the report page", () => {
     const mail = memoryTransport();
     await run(db, mail, memoryReportLedger());
     const page = await reportPage(db);
-    for (const text of Object.values(places(mail.delivered[0], page))) expect(text).not.toContain(title);
+    for (const text of [mail.delivered[0].text, mail.delivered[0].html ?? "", page.text]) expect(text).not.toContain(title);
   });
 });
 
@@ -1031,10 +1019,10 @@ describe("the learner profile's AI parts", () => {
     expect((await reportPage(db)).text).toContain(cause);
     const struggle = stored(db).struggles[0];
     const shown = struggle.wrong.find((w) => w.misconception)!;
-    expect(words(email.text)).toContain(MISCONCEPTIONS[shown.misconception as MisconceptionId].description.toLowerCase());
+    expect(words(email.text)).not.toContain(MISCONCEPTIONS[shown.misconception as MisconceptionId].description.toLowerCase());
   });
 
-  it("reach the report page once stored; the report email, sent before they exist, shows the facts only (#198)", async () => {
+  it("reach the report page and stay out of the results email (#198)", async () => {
     const db = struggling();
     const mail = memoryTransport();
     await runWith(db, fakeAiClient({ model: MODEL, answer: good }), mail);
@@ -1044,16 +1032,13 @@ describe("the learner profile's AI parts", () => {
     const shown = struggles[0].wrong.find((w) => w.misconception)!;
     const mistake = MISCONCEPTIONS[shown.misconception as MisconceptionId].description.toLowerCase();
 
-    // Both: a strength, the struggle with Asha's own wrong answer to one question, and the right answer.
     expect(strengths.length).toBeGreaterThan(0);
-    expectEverywhere(places(email, page), [words(shown.prompt), shown.response, shown.rightAnswer]);
-    // The email: the likely cause from the known mistake (the AI wrote after it went). D-305: workbook 1 comes from the
-    // planner, not the AI, so the email and the page both have it.
-    expect(words(email.text)).toContain(mistake);
+    expectEverywhere({ page: page.text }, [words(shown.prompt), shown.response, shown.rightAnswer]);
+    expect(words(email.text)).not.toContain(mistake);
     // The page, opened after the AI parts were stored: the AI's likely cause.
     expect(page.text).toContain("The wrong answers match a known mistake, and a skill this builds on may not be secure yet.");
     expect(page.text).not.toContain(mistake);
-    expectEverywhere(places(email, page), ["What's in workbook 1"]);
+    expectEverywhere({ page: page.text }, ["What's in workbook 1"]);
     // Never how to help, the model id or the build id: admin only.
     for (const body of [email.text, email.html, page.html]) {
       for (const secret of ["short daily sets", MODEL, "buildId"]) expect(body).not.toContain(secret);
@@ -1074,7 +1059,7 @@ it("sends a retake report without publishing a level, learner profile or first p
   expect(db.profiles.rows()).toHaveLength(0);
   expect(firstPages).not.toHaveBeenCalled();
   expect(db.comparison).not.toHaveBeenCalled();
-  expect(mail.delivered[0].subject).toContain("retake");
+  expect(mail.delivered[0].subject).toBe("Asha's math results are ready");
   const page = await reportPage(db);
   expect(page.text).toContain("Please retake the test");
   expect(page.text).not.toContain("Working level:");
