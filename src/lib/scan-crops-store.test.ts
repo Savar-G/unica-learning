@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { buildLookAlikeRows, storeLookAlikeRows } from "@/lib/scan-look-alikes-store";
+import { publishV2Book } from "@/lib/workbook-v2-publish/job";
+import { deps, memory, rowsOf, request, PARENT as BOOK_PARENT } from "@/lib/workbook-v2-publish/publish.fixtures";
+import { sha256Hex } from "@/lib/workbook-print-contract";
+import { lookAlikeKey } from "@/lib/scan-look-alikes";
+import { sheetWriting } from "@/lib/scan-sheet-writing";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/scan-photo-server", () => ({ SCAN_BUCKET: "scan-photos", scanPath: (parent: string, photo: string) => `${parent}/${photo}/photo.jpg` }));
@@ -20,7 +26,7 @@ function fakeDb(tables: Record<string, Row[]>, o: { maxRows?: number; failPagesA
   let pageReads = 0;
   const query = (table: string) => {
     const tests: ((r: Row) => boolean)[] = [];
-    let sorted: string | null = null, limit = Infinity;
+    let sorted: string | null = null, limit = Infinity, offset = 0;
     const builder = {
       select: () => builder,
       eq: (c: string, v: unknown) => { tests.push((r) => r[c] === v); return builder; },
@@ -30,10 +36,20 @@ function fakeDb(tables: Record<string, Row[]>, o: { maxRows?: number; failPagesA
       not: (c: string) => { tests.push((r) => r[c] !== null); return builder; },
       order: (c: string) => { sorted = c; return builder; },
       limit: (n: number) => { limit = n; return builder; },
+      range: (from: number, to: number) => { offset = from; limit = to - from + 1; return builder; },
+      upsert: async (rows: Row[], { onConflict }: { onConflict: string }) => {
+        for (const row of rows) {
+          const existing = tables[table].find((current) => current[onConflict] === row[onConflict]);
+          const scoped = { ...row, "workbook_pages.parent_id": tables.workbook_pages.find((page) => page.id === row.page_id)?.parent_id };
+          if (existing) Object.assign(existing, scoped);
+          else tables[table].push(scoped);
+        }
+        return { error: null };
+      },
       rows: () => {
         const found = tables[table].filter((r) => tests.every((t) => t(r)));
         if (sorted) found.sort((a, b) => (String(a[sorted!]) < String(b[sorted!]) ? -1 : 1));
-        return found.slice(0, Math.min(limit, o.maxRows ?? 1000));
+        return found.slice(offset, offset + Math.min(limit, o.maxRows ?? 1000));
       },
       maybeSingle: async () => ({ data: builder.rows()[0] ?? null, error: null }),
       then: (done: (v: unknown) => unknown) => {
@@ -51,37 +67,105 @@ function family(pages: Row[]) {
     scan_photos: [{ id: PHOTO, parent_id: PARENT, state: "saved", created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 86_400_000).toISOString(), printed_revision: "r", page_id: PAGE, workbook_id: BOOK }],
     workbooks: [{ id: BOOK, parent_id: PARENT, child_id: CHILD, printed_revision: "r" }],
     workbook_questions: [],
+    scan_page_look_alikes: [] as Row[],
     workbook_pages: [{ id: PAGE, parent_id: PARENT, workbook_id: BOOK, page_number: 5, page_type: "practice", image_path: "self.png", print_contract: null, qr_token: "t", ...SIZE }, ...pages],
   };
 }
 const other = (n: number, path = `other-${n}.png`, more: Row = {}) => ({ id: pageId(n), parent_id: PARENT, workbook_id: BOOK, page_number: n, page_type: "practice", image_path: path, ...SIZE, ...more });
 const othersOf = async (db: SupabaseClient<Database>) => (await scanCropStore(db).frame({ parent: PARENT, photo: PHOTO }))!.page.others;
 
+const earlyPrintContract = {
+  version: 1, workbookId: BOOK, page: 5, label: "invented/1/front", day: 2, pageOfDay: 1,
+  coordinates: {
+    units: "image-px", origin: "top-left", x: "right", y: "down", orientation: "portrait",
+    image: { width: 1275, height: 1650 }, cssPage: { width: 612, height: 792 }, scale: { x: 150 / 72, y: 150 / 72 },
+  },
+  marks: { anchor: "outer-corner", order: ["tl", "tr", "br", "bl"], points: {
+    tl: { x: 187.5, y: 75 }, tr: { x: 1200, y: 75 }, br: { x: 1200, y: 1575 }, bl: { x: 187.5, y: 1575 },
+  } },
+  fingerprints: { content: "invented", image: "f".repeat(64) },
+};
+
 it("reads early v2 page rows in the crop frame and refuses an explicit unsupported layout", async () => {
   const tables = family([]);
   Object.assign(tables.workbooks[0], { generator: "v2" });
-  const old = {
-    version: 1, workbookId: BOOK, page: 5, label: "invented/1/front", day: 2, pageOfDay: 1,
-    coordinates: {
-      units: "image-px", origin: "top-left", x: "right", y: "down", orientation: "portrait",
-      image: { width: 1275, height: 1650 }, cssPage: { width: 612, height: 792 }, scale: { x: 150 / 72, y: 150 / 72 },
-    },
-    marks: { anchor: "outer-corner", order: ["tl", "tr", "br", "bl"], points: {
-      tl: { x: 187.5, y: 75 }, tr: { x: 1200, y: 75 }, br: { x: 1200, y: 1575 }, bl: { x: 187.5, y: 1575 },
-    } },
-    fingerprints: { content: "invented", image: "f".repeat(64) },
-  };
   const read = async (contract: object) => {
     Object.assign(tables.workbook_pages[0], { print_contract: contract });
     const frame = await scanCropStore(fakeDb(tables).db).frame({ parent: PARENT, photo: PHOTO });
     expect(frame?.book.printedRevision).toBe("r");
     return frame?.page.printContract;
   };
-  expect(await read(old)).toMatchObject({ layout: { version: 2, side: "front" }, captures: [{ id: "invented/1/front/time-log" }] });
-  expect(await read({ ...old, layout: { version: 99, side: "front" } })).toBeNull();
+  expect(await read(earlyPrintContract)).toMatchObject({ layout: { version: 2, side: "front" }, captures: [{ id: "invented/1/front/time-log" }] });
+  expect(await read({ ...earlyPrintContract, layout: { version: 99, side: "front" } })).toBeNull();
+});
+
+it("builds and stores a list from published v2 rows and resolves it with answer and time-capture boxes", async () => {
+  const { store, files } = memory();
+  const result = await publishV2Book(deps(store, files), request());
+  expect(result).toMatchObject({ status: "published" });
+  const [{ payload }] = store.tables.books;
+  const published = rowsOf(payload, BOOK_PARENT);
+  const { id: workbookId, printedRevision } = payload.workbook;
+  const [source] = published.workbook_pages;
+  const image = await files.get(payload.pages[0].image.path);
+  if (!image) throw new Error("Missing published page image");
+  const imageHash = await sha256Hex(image);
+  expect(source.image_path).toBe(`${BOOK_PARENT}/${workbookId}/${imageHash}.png`);
+  const { scan_photos, scan_page_look_alikes } = family([]);
+  Object.assign(scan_photos[0], { parent_id: BOOK_PARENT, page_id: source.id, workbook_id: workbookId, printed_revision: printedRevision });
+  const { db } = fakeDb({ ...published, scan_photos, scan_page_look_alikes });
+  const read = () => scanCropStore(db).frame({ parent: BOOK_PARENT, photo: PHOTO });
+  const before = await read();
+  expect(before?.page.others).toHaveLength(published.workbook_pages.length - 1);
+  expect(before?.page.questions.some((q) => q.regions?.some((r) => r.box))).toBe(true);
+  expect(before?.page.printContract?.captures?.[0]?.fields.length).toBeGreaterThan(0);
+
+  const built = await buildLookAlikeRows(db, { workbookId, printedRevision }, files.get);
+  expect(built.pages).toBe(published.workbook_pages.length);
+  expect(built.rows).toHaveLength(built.pages);
+  await storeLookAlikeRows(db, built.rows);
+  expect((await read())?.page.others).toEqual([]);
+
+  const answer = payload.questions.find((q) => q.pageNumber === 1 && q.regions.some((r) => r.box));
+  const question = published.workbook_questions.find((q) => q.page_id === source.id && q.question_number === answer?.number);
+  if (!answer || !question) throw new Error("Missing a published answer box");
+  question.regions = answer.regions.map((r) => ({ ...r, box: r.box && { ...r.box, width: r.box.width - 1 } }));
+  expect((await read())?.page.others).toEqual(before?.page.others);
+  question.regions = answer.regions;
+
+  const contract = payload.pages[0].printContract;
+  if (!contract.captures?.length) throw new Error("Missing a published time capture");
+  source.print_contract = { ...contract, captures: contract.captures.map((c) => ({
+    ...c, fields: c.fields.map((f) => ({ ...f, box: { ...f.box, width: f.box.width - 1 } })),
+  })) };
+  expect((await read())?.page.others).toEqual(before?.page.others);
 });
 
 describe("the child's other pages", () => {
+  it("uses the book's list for the current revision and keeps the comparisons with another book", async () => {
+    const olderBook = "77777777-7777-4777-8777-777777777777";
+    const own = [other(1), other(2)];
+    const tables = family([...own, other(3, "older.png", { workbook_id: olderBook })]);
+    tables.workbooks.push({ id: olderBook, parent_id: PARENT, child_id: CHILD, printed_revision: "old" });
+    Object.assign(tables.workbooks[0], { generator: "v2" });
+    Object.assign(tables.workbook_pages[0], { print_contract: earlyPrintContract });
+    const { db } = fakeDb(tables);
+    const fallback = await scanCropStore(db).frame({ parent: PARENT, photo: PHOTO });
+    const contract = fallback?.page.printContract;
+    if (!contract) throw new Error("Missing fixture print contract");
+    const source = { id: PAGE, image_path: "self.png" };
+    const row = {
+      page_id: PAGE, "workbook_pages.parent_id": PARENT, printed_revision: "r", look_alike_ids: [own[1].id],
+      comparison_key: lookAlikeKey([source, ...own], source, contract, sheetWriting(fallback.page.questions, contract)),
+    };
+    tables.scan_page_look_alikes.push(row);
+    expect(await othersOf(db)).toEqual(["other-2.png", "older.png"]);
+    row.look_alike_ids = [];
+    expect(await othersOf(db)).toEqual(["older.png"]);
+    row.printed_revision = "stale";
+    expect(await othersOf(db)).toEqual(["other-1.png", "other-2.png", "older.png"]);
+  });
+
   it("finds the only near twin when it is candidate 1,001 of 1,001", async () => {
     // Disproved if the answer stops at the database's 1,000-row limit.
     const pages = Array.from({ length: 1000 }, (_, i) => other(i + 1));

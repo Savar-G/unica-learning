@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { SUPPORT_EMAIL } from "@/lib/contact";
-import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
+import { founderEmail } from "@/lib/email-brand";
 import type { EmailMessage, SendResult } from "@/lib/email-delivery";
 import { DELETE_CODE_LENGTH, type FamilyDeleteStore, type ProveCode } from "@/lib/family-delete";
 import { hashPin, matches } from "@/lib/parent-pin";
@@ -83,7 +83,7 @@ export async function requestDeleteCode(parent: string, account: { email: string
   const begun = await codes.begin(parent, hash, policy);
   if (begun.kind !== "ok") return { ok: false, error: begun.kind, retryAt: begun.until };
 
-  const sent = await send({ sender: { to: "parent" }, to: account.email, replyTo: SUPPORT_EMAIL, ...deleteCodeEmail(code, !!action) });
+  const sent = await send({ sender: { to: "parent", from: "results-founders" }, to: account.email, replyTo: SUPPORT_EMAIL, ...deleteCodeEmail(code, !!action) });
   if (sent.status === "refused") {
     // No one has this code, so take it back. The send stays counted. If this fails, the code ends by itself.
     await codes.spend(parent, hash).catch(() => false);
@@ -108,29 +108,29 @@ export function codeProof(codes: Pick<DeleteCodeStore, "read" | "spend">, parent
 
 /** The email. It names no child and has no link: the code is typed on the page the parent already has open. */
 export function deleteCodeEmail(code: string, child = false) {
+  const duration = DELETE_CODE_POLICY.ttlMs / 60_000;
   if (child) {
-    const subject = "Your code to delete one child from Unica Learning";
-    const footer = { why: "You get this email because someone asked to delete one child on your account page." };
-    const asked = "Someone signed in to your account and asked to delete one child. Enter this code on that child's delete form to confirm it:";
-    const limits = "The code ends in 10 minutes and works once. This stops that child's workbook plan and removes that child's data. Your account and other children stay. You cannot undo this.";
-    const notYou = `If you did not ask for this, do not enter the code and do not give it to anyone. Someone else may be signed in to your account, so change your password now and email ${SUPPORT_EMAIL}.`;
-    return {
-      subject, text: ["Hello,", asked, code, limits, notYou, emailSignatureText(), emailFooterText(footer)].join("\n\n"),
-      html: emailDocument({ title: subject, preview: "Enter this code only if you asked to delete one child.", footer, body: `<tr><td style="padding:0 24px"><p>Hello,</p><p>${asked}</p><p style="font-size:30px;letter-spacing:0.12em">${code}</p><p>${limits}</p><p>${notYou}</p></td></tr>` }),
-    };
+    return founderEmail({
+      subject: "Your code to delete one child from Unica Learning",
+      preview: "Enter this code only if you asked to delete one child.",
+      paragraphs: [
+        "Someone signed in to your account and asked to delete one child. This stops that child's workbook plan and removes that child's data. Your account and your other children stay. You can't undo this.",
+        `If this wasn't you, don't enter the code and don't give it to anyone. Someone else may be signed in, so change your password now and email ${SUPPORT_EMAIL}.`,
+        `If it was you, enter this code on that child's delete form. It ends in ${duration} minutes and works once.`,
+      ],
+      action: { code },
+      why: "You get this email because someone asked to delete one child on your account page.",
+    });
   }
-  const subject = "Your code to delete your Unica Learning family account";
-  const footer = { why: "You get this email because someone asked to delete the family account on your account page." };
-  const asked = "Someone signed in to your account and asked to delete your family's account. Enter this code on your account page to confirm it:";
-  const limits = "The code ends in 10 minutes and works once. A delete stops every workbook plan and removes your family's data. You cannot undo this.";
-  const notYou = `If you did not ask for this, do not enter the code and do not give it to anyone. Your family's account stays as it is. Someone else may be signed in to your account, so change your password now and email ${SUPPORT_EMAIL}.`;
-  const text = ["Hello,", asked, code, limits, notYou, emailSignatureText(), emailFooterText(footer)].join("\n\n");
-  const html = emailDocument({ title: subject, preview: "Enter this code only if you asked to delete your family's account.", footer, body: `<tr><td style="padding:0 24px">
-<p style="margin:0 0 20px">Hello,</p>
-<p>Someone signed in to your account and asked to delete your family&#39;s account. Enter this code on your account page to confirm it:</p>
-<p style="margin:24px 0;font-size:30px;line-height:1.2;font-weight:600;letter-spacing:0.12em">${code}</p>
-<p>The code ends in 10 minutes and works once. A delete stops every workbook plan and removes your family&#39;s data. You cannot undo this.</p>
-<p><strong>If you did not ask for this,</strong> do not enter the code and do not give it to anyone. Your family&#39;s account stays as it is. Someone else may be signed in to your account, so change your password now and email <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</p>
-</td></tr>` });
-  return { subject, text, html };
+  return founderEmail({
+    subject: "Your code to delete your Unica Learning family account",
+    preview: "Enter this code only if you asked to delete your family's account.",
+    paragraphs: [
+      "Someone signed in to your account and asked to delete your family's account. A delete stops every workbook plan and removes your family's data. You can't undo this.",
+      `If this wasn't you, don't enter the code and don't give it to anyone. Your family's account stays as it is. Someone else may be signed in, so change your password now and email ${SUPPORT_EMAIL}.`,
+      `If it was you, enter this code on your account page. It ends in ${duration} minutes and works once.`,
+    ],
+    action: { code },
+    why: "You get this email because someone asked to delete the family account on your account page.",
+  });
 }

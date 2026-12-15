@@ -46,5 +46,5 @@ export async function recordCheckoutCard(sessionId: string, completedAt: Date, s
   if (!evidence || evidence.metadata.source !== REPORT_SOURCE) return "ignored";
   const recorded = await seams.record(evidence);
   return recorded.state === "saved" || recorded.state === "refused" || recorded.state === "missing" || recorded.state === "unavailable"
-    ? recorded.state : "unknown";
+    ? recorded.state : recorded.state === "rejected" ? "ignored" : "unknown";
 }

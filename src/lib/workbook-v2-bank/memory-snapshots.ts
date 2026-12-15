@@ -15,7 +15,11 @@
 // level header and its topics (frozenTestItems), needs no approval and no default region, is refused for a live level,
 // and must give the level 3 groups and every topic its tested flag; every other check runs as for a "full" write. A
 // "full" write must hold at least one sheet, and no write may give a topic a code that the latest snapshot of another
-// frozen level that is not retired already uses (the ladder reader refuses two topics with one code).
+// frozen level that is not retired already uses (the ladder reader refuses two topics with one code). With UNI-404
+// (bank_freeze_level_v2, writeSnapshot) a full write copies only the word problems, scenarios and region packs that a
+// live sheet draws on (frozenItems), and one of them counts as approved through the sheets that draw on it
+// (unapprovedInStore). writeSnapshotV1 keeps the rules of bank_freeze_level, which deployed code from before UNI-404
+// calls: every live item approved and copied (everyLiveItem).
 // Each write checks and writes with no await
 // in between, as the lock of bank_freeze_level does, so two concurrent writes cannot both take one version or both pass
 // the checks against the other levels. A page decision (20261205230126_bank_sheet_review) is refused when the level has
@@ -24,8 +28,8 @@
 import { ladderStoreProblem } from "./ladder";
 import { isLevelName, LEVEL_NAME_RULE } from "./level-names";
 import { frozenHeaderName, frozenNames, linksFromAbove, linksIntoFrozen, type FrozenOther } from "./links-from-above";
-import { isSameDecision, latestReviewOf, liveItems, REQUEST_USED, storyRegionProblem } from "./reviews";
-import { frozenItems, frozenSnapshot, frozenTestItems, holdsBasis, itemsThatDiffer, snapshotWriteProblem } from "./snapshot-items";
+import { freezeItems, isSameDecision, latestReviewOf, liveItems, REQUEST_USED, storyRegionProblem, unapprovedInStore } from "./reviews";
+import { everyLiveItem, frozenItems, frozenSnapshot, frozenTestItems, holdsBasis, itemsThatDiffer, snapshotWriteProblem } from "./snapshot-items";
 import { testStoreProblem, withoutTested } from "./test-topics";
 import { SNAPSHOT_SCOPES, type BankStore, type LevelRow, type LevelRows, type NewReview, type OtherSnapshot, type ReviewKind, type ReviewResult, type ReviewRow, type SnapshotItemRow, type SnapshotMeta, type SnapshotWrite, type SnapshotWriteResult } from "./types";
 
@@ -37,7 +41,16 @@ export interface MemorySnapshotTables {
   snapshotItems: Map<string, readonly SnapshotItemRow[]>;
 }
 
-type SnapshotMethods = Pick<BankStore, "readReviews" | "addReview" | "readSnapshots" | "readSnapshotMeta" | "readSnapshotItems" | "readSnapshotManifest" | "writeSnapshot">;
+type SnapshotMethods = Pick<BankStore, "readReviews" | "addReview" | "readSnapshots" | "readSnapshotMeta" | "readSnapshotItems" | "readSnapshotManifest" | "writeSnapshot"> & {
+  /**
+   * The write of bank_freeze_level, which deployed code from before UNI-404 still calls: every live item must be approved
+   * at its current revision and a full snapshot holds every live item. writeSnapshot is bank_freeze_level_v2.
+   */
+  writeSnapshotV1: BankStore["writeSnapshot"];
+};
+
+/** The rules of a full freeze: bank_freeze_level ("v1") or bank_freeze_level_v2 ("v2", UNI-404). */
+type FreezeRules = "v1" | "v2";
 
 const copy = <T>(value: T): T => structuredClone(value);
 /** A frozen copy: what goes into an insert-only table can never change. */
@@ -100,7 +113,7 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, leve
   /** The other levels that are not retired, each with its latest snapshot when it has one. */
   const otherLevels = (levelId: string) => levelRows().filter((level) => level.id !== levelId && level.status !== "retired").map((level) => ({ level, latest: latestOf(level.id) }));
 
-  const writeSnapshot = async (write: SnapshotWrite): Promise<SnapshotWriteResult> => {
+  const writeWith = async (rules: FreezeRules, write: SnapshotWrite): Promise<SnapshotWriteResult> => {
     const { levelId } = write;
     const scope = write.scope ?? "full";
     if (!(SNAPSHOT_SCOPES as readonly string[]).includes(scope)) throw new Error(`bank level ${levelId}: the scope of a snapshot is "full" or "test"`);
@@ -125,11 +138,14 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, leve
     }
     // A test-only snapshot copies no sheet, question, scenario or region pack, so it needs neither their approval nor a
     // default region for them.
-    const regionProblem = testOnly ? null : storyRegionProblem(rows);
+    // bank_freeze_level copies every live item and needs each one approved; bank_freeze_level_v2 copies only the word
+    // problems, scenarios and region packs that a live sheet draws on, approved through those sheets (UNI-404).
+    const copied = rules === "v1" ? liveItems(rows) : freezeItems(rows);
+    const regionProblem = testOnly ? null : storyRegionProblem(rows, copied);
     if (regionProblem) return { ok: false, problem: regionProblem };
-    const latestReview = latestReviewOf(tables.reviews.filter((r) => r.level_id === levelId));
-    const liveRows = liveItems(rows);
-    const unapproved = testOnly ? [] : liveRows.filter((item) => latestReview(item)?.decision !== "approved");
+    const levelReviews = tables.reviews.filter((r) => r.level_id === levelId);
+    const latestReview = latestReviewOf(levelReviews);
+    const unapproved = testOnly ? [] : rules === "v1" ? copied.filter((item) => latestReview(item)?.decision !== "approved") : unapprovedInStore(rows, levelReviews);
     if (unapproved.length > 0) {
       return { ok: false, problem: `bank level ${levelId}: these items are not approved at their current revision: ${unapproved.map((i) => `${i.kind} "${i.key}" (revision ${i.revision})`).join(", ")}` };
     }
@@ -169,13 +185,13 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, leve
     }
     const taken = takenTopicCodes(tables, others, write.items);
     if (taken) return { ok: false, problem: `bank level ${levelId}: these topic codes are already used by another frozen level (${taken.levels.join(", ")}): ${taken.codes.join(", ")}` };
-    const live = new Set(testOnly ? [] : liveRows.map((item) => `${item.kind}/${item.key}`));
+    const live = new Set(testOnly ? [] : copied.map((item) => `${item.kind}/${item.key}`));
     const given = new Set(write.items.filter((item) => item.kind !== "level" && item.kind !== "topic").map((item) => `${item.kind}/${item.key}`));
     if (testOnly && given.size > 0) return { ok: false, problem: `bank level ${levelId}: a test-only snapshot holds only the level header and its topics: ${[...given].join(", ")}` };
     const mismatch = [...live].filter((k) => !given.has(k)).concat([...given].filter((k) => !live.has(k)));
     if (mismatch.length > 0) return { ok: false, problem: `bank level ${levelId}: the snapshot items do not match the working copy: ${mismatch.join(", ")}` };
     if (write.items.some((item) => holdsBasis(item.content))) throw new Error('new row for relation "bank_snapshot_items" violates check constraint "bank_snapshot_items_content_check"');
-    const expected = (testOnly ? frozenTestItems(rows, write.name) : frozenItems(rows, write.name)) ?? [];
+    const expected = (testOnly ? frozenTestItems(rows, write.name) : rules === "v1" ? everyLiveItem(rows, write.name) : frozenItems(rows, write.name)) ?? [];
     const differ = itemsThatDiffer(expected, write.items.map((item) => (item.kind === "topic" ? { ...item, content: withoutTested(item.content) as typeof item.content } : item)));
     if (differ.length > 0) return { ok: false, problem: `bank level ${levelId}: the content of these snapshot items is not the approved working copy: ${differ.join(", ")}` };
     const hashes = snapshotWriteProblem(write);
@@ -228,6 +244,7 @@ export function memorySnapshotStore(tables: MemorySnapshotTables, { rowsOf, leve
       return items.filter((item) => !wanted || NON_SHEET.has(item.kind) || wanted.has(item.key)).map(copy);
     },
     readSnapshotManifest: async (snapshotId) => (tables.snapshotItems.get(snapshotId) ?? []).map(({ kind, key, position, hash }) => ({ kind, key, position, hash })),
-    writeSnapshot,
+    writeSnapshot: (write) => writeWith("v2", write),
+    writeSnapshotV1: (write) => writeWith("v1", write),
   };
 }

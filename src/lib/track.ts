@@ -41,8 +41,12 @@
 // Report reading (UNI-376, src/lib/report-reading.ts): report_section_seen and report_section_opened (section), report_scroll_depth
 // (depth 25, 50, 75 or 100), report_time_on_page (seconds, sent when the page hides, at most 600 in all), report_print_requested and
 // report_retake_clicked. Each also carries status (placed, early-sign or clear) and report_key (a random id per report). No personal data.
+// Placement test v2 launch funnel (UNI-332, src/lib/assessment-v2-attempt/funnel.ts): placement_test_started,
+// placement_test_finished (status), placement_questions_asked (count), placement_early_sign, placement_email_entered
+// (src code or account) and placement_test_flagged (status gated or noted), each once per test, with channel computer or
+// phone where the test screen knows it. No email, name, region, grade, level or id travels with them.
 // Analytics run only after the visitor accepts (see consent.ts). Without consent an event is dropped, not queued.
-// Only src, plan, subject, curriculum, price, status, code, card, channel, section, depth, seconds and report_key travel with an event (see analytics.ts).
+// Only src, plan, subject, curriculum, price, status, code, card, channel, section, depth, seconds, report_key and count travel with an event (see analytics.ts).
 // posthog-js is imported on demand so it stays out of the first-load bundle.
 // Ad conversions (D-126, src/lib/ad-tags.ts): account_created, report_open and card_saved also go to Meta Pixel and the
 // Google tag when they are set up, after consent and never on a child's page. No props travel to them.

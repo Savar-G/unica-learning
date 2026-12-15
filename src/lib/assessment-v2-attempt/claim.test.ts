@@ -1,12 +1,16 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_PLACEMENT_RULES } from "@/lib/assessment-v2";
+import { computeAttemptV2Flags } from "./flags";
+import { testPin } from "./stored-placement.fixtures";
 import { MAX_CHILDREN } from "@/lib/account";
 import { MATH_FEELINGS, MATH_HELPS, SIGNUP_GOALS } from "@/lib/learning-style";
 
 vi.mock("server-only", () => ({}));
 
+const { assessmentV2Access } = await import("./access-server");
 const { fakeAttemptsDb } = await import("./attempt.fixtures");
 const { CLAIM_FIRST_NAME_MAX, claimAttemptV2, parseClaimBody } = await import("./claim");
 const { REGION_SUBDIVISIONS } = await import("./regions");
@@ -51,10 +55,10 @@ function attemptRow(id: string, token: string, seed: Seed): AttemptV2Row {
   const startedAt = seed.startedAt ?? new Date(T0 - HOUR).toISOString();
   const status = seed.status ?? "completed";
   return {
-    id, accessTokenHash: hashAttemptToken(token), grade: seed.grade ?? 4, seed: 7, rulesVersion: "r1", rules: { version: "r1" } as unknown as AttemptV2Row["rules"],
-    ladderVersions: [], startedAt, resumeUntil: seed.resumeUntil ?? new Date(T0 + 23 * HOUR).toISOString(), status, lastAnswerAt: null,
+    id, accessTokenHash: hashAttemptToken(token), grade: seed.grade ?? 4, seed: 7, rulesVersion: "r1", rules: { ...DEFAULT_PLACEMENT_RULES, version: "r1" },
+    ladderVersions: [testPin(2, "2")], startedAt, resumeUntil: seed.resumeUntil ?? new Date(T0 + 23 * HOUR).toISOString(), status, lastAnswerAt: null,
     completedAt: status === "completed" ? new Date(T0).toISOString() : null, result: status === "completed" ? RESULT : null,
-    flags: status === "completed" ? { answerCount: 1 } as unknown as AttemptV2Row["flags"] : null, facts: null,
+    flags: status === "completed" ? computeAttemptV2Flags(Array.from({ length: seed.answers ?? 2 }, (_, i) => answerRow(i))) : null, facts: null,
     parentId: seed.parentId ?? null, childId: seed.childId ?? null, claimedAt: seed.parentId ? new Date(T0).toISOString() : null, reportOnly: false,
   };
 }
@@ -135,6 +139,23 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     claimAttemptV2({ attemptId, token, parentId: who.parentId === undefined ? PARENT : who.parentId, emailVerified: who.emailVerified ?? true, restricted: who.restricted, createNewChild: who.createNewChild, body, store: env.store, now: () => T0 });
   const attempt = async (id: string) => env.store.readAttempt(id);
   const goodBody = { firstName: "Maya", region: BC, goals: GOALS };
+
+  it("makes a goal-only child and keeps omitted legacy answers on an existing child", async () => {
+    const first = env.seed({ grade: 7 });
+    const created = await claim(first.id, first.token, { ...goodBody, goals: { goal: "catch_up" } });
+    if (!created.ok) throw new Error(created.message);
+    expect(env.children().find((child) => child.id === created.childId)).toMatchObject({
+      learning_goal: "catch_up", math_feeling: null, math_help: null,
+    });
+    const legacy = env.seed({ grade: 7 });
+    expect(await claim(legacy.id, legacy.token, { existingChildId: created.childId, region: BC, goals: GOALS })).toMatchObject({ ok: true });
+    const next = env.seed({ grade: 7 });
+    const goalOnly = { existingChildId: created.childId, region: BC, goals: { goal: "next_grade" } };
+    expect(await claim(next.id, next.token, goalOnly)).toMatchObject({ ok: true });
+    expect(await claim(next.id, next.token, goalOnly)).toMatchObject({ ok: true, alreadyClaimed: true });
+    expect(env.children()).toHaveLength(1);
+    expect(env.children()[0]).toMatchObject({ learning_goal: "next_grade", math_feeling: "okay", math_help: "parent" });
+  });
 
   it.each([
     { region: { country: "ca", subdivision: "bc" }, saved: { country: "CA", subdivision: "BC", province: "BC" } },
@@ -320,7 +341,8 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     for (let i = 0; i < MAX_CHILDREN; i++) env.addChild(PARENT, `Kid ${i}`);
     const { id, token } = env.seed();
     const done = await claim(id, token, goodBody, { createNewChild: true });
-    expect(done).toMatchObject({ ok: false, code: "too_many_children", status: 409 });
+    // Saved children start from Account (2026-12-12): the save screen shows this sentence, not the list.
+    expect(done).toMatchObject({ ok: false, code: "too_many_children", status: 409, message: `Your account already has ${MAX_CHILDREN} children. Start this child's test from Account.` });
     expect(!done.ok && done.children?.map((c) => c.firstName).sort()).toEqual(Array.from({ length: MAX_CHILDREN }, (_, i) => `Kid ${i}`).sort());
   });
 
@@ -355,7 +377,7 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     { name: "grade 13", seed: { grade: 13 }, code: "bad_request", status: 400 },
     { name: "unknown region", body: { ...goodBody, region: { country: "CA", subdivision: "TX" } }, code: "bad_request", status: 400 },
     { name: "no region", body: { firstName: "Maya", goals: GOALS }, code: "bad_request", status: 400 },
-    { name: "a missing goal", body: { ...goodBody, goals: { goal: "catch_up", feeling: "okay" } }, code: "bad_request", status: 400 },
+    { name: "a missing goal", body: { ...goodBody, goals: { feeling: "okay" } }, code: "bad_request", status: 400 },
     { name: "an unknown goal", body: { ...goodBody, goals: { ...GOALS, goal: "keep_up" } }, code: "bad_request", status: 400 },
     { name: "an empty name", body: { ...goodBody, firstName: "   " }, code: "bad_request", status: 400 },
     { name: "a 41-character name", body: { ...goodBody, firstName: "a".repeat(41) }, code: "bad_request", status: 400 },
@@ -412,7 +434,9 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(session).not.toHaveBeenCalled();
     expect((await claimAttemptRoute(request({}), id, async () => ({ open: true, parentId: PARENT }), session, deps)).status).toBe(404);
     expect((await claimAttemptRoute(request(), id, async () => ({ open: true, parentId: PARENT }), session, () => null)).status).toBe(503);
-    const ok = await claimAttemptRoute(request({ "x-attempt-token": token }), id, async () => ({ open: true, parentId: PARENT }), session, deps);
+    const pause = { ASSESSMENT_V2_ENABLED: "on", SIGNUP_PAUSE_FROM: "2026-12-07T20:00:00Z" };
+    const access = () => assessmentV2Access(pause, { signedIn: async () => PARENT, db: null });
+    const ok = await claimAttemptRoute(request({ "x-attempt-token": token }), id, access, session, deps);
     expect(ok.status).toBe(200);
     const json = await ok.json() as Rec;
     expect(Object.keys(json).sort()).toEqual(["alreadyClaimed", "attemptId", "childId", "reportOnly", "reportPath"]);
@@ -422,6 +446,38 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     const unverified = await claimAttemptRoute(request(), id, async () => ({ open: true, parentId: PARENT }), async () => ({ parentId: OTHER, emailVerified: false }), deps);
     expect(await unverified.json()).toMatchObject({ error: "unconfirmed" });
     expect(onClaim).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves the phone number after the claim, refuses one that is not Canadian or US, and still accepts a claim without one", async () => {
+    const { id, token } = env.seed();
+    const savePhone = vi.fn(async () => true);
+    const submit = (extra: Rec, phoneSaver: typeof savePhone | null = savePhone) => claimAttemptRoute(
+      new Request("https://unica.test/claim", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ ...goodBody, ...extra }) }),
+      id, async () => ({ open: true, parentId: null }), async () => ({ parentId: PARENT, emailVerified: true }),
+      () => ({ store: env.store, now: () => T0, savePhone: phoneSaver ?? undefined }),
+    );
+    for (const phone of ["", "604 555", "+44 20 7946 0958", 6045550123, "call me", "604-555-0123 ext 5"]) {
+      const refused = await submit({ phone });
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual({ error: "invalid_phone", message: "Enter a valid Canadian or US phone number." });
+    }
+    expect((await submit({ phone: "(604) 555-0123" }, null)).status).toBe(400);
+    expect(savePhone).not.toHaveBeenCalled();
+    expect(env.children()).toHaveLength(0);
+    const saved = await submit({ phone: "(604) 555-0123" });
+    expect(saved.status).toBe(200);
+    expect(savePhone).toHaveBeenCalledExactlyOnceWith(PARENT, "+16045550123");
+    // The retry after a failed write repeats the write on the idempotent claim and makes no second child.
+    savePhone.mockResolvedValueOnce(false);
+    const failed = await submit({ phone: "604 555 0123" });
+    expect(failed.status).toBe(503);
+    expect(await failed.json()).toEqual({ error: "store_failed", message: "We could not save the report. Try again." });
+    expect((await submit({ phone: "604 555 0123" })).status).toBe(200);
+    expect(savePhone).toHaveBeenCalledTimes(3);
+    expect(env.children()).toHaveLength(1);
+    // An older tab that sends no number still saves its report.
+    expect((await submit({})).status).toBe(200);
+    expect(savePhone).toHaveBeenCalledTimes(3);
   });
 
   it("queues mail only after a fresh claim using the confirmed session email", async () => {
@@ -443,7 +499,7 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(onClaim).not.toHaveBeenCalled();
     expect((await submit(verified)).status).toBe(200);
     expect((await submit(verified)).status).toBe(200);
-    // Both saves run the claim hook; only the fresh one carries the confirmed email for the saved report email.
+    // Both saves run the claim hook; only the fresh one carries the confirmed email for verified public results delivery.
     const owner = { attemptId: id, parentId: PARENT, childId: expect.any(String) };
     expect(onClaim.mock.calls).toEqual([[owner, false, { email }], [owner, false, undefined]]);
     expect((await attempt(id))?.parentId).toBe(PARENT);
@@ -529,5 +585,19 @@ describe("assessment v2 attempts in family and child deletion", () => {
     expect(sql).toContain("attempt_id uuid not null references public.assessment_v2_attempts (id) on delete cascade");
     expect(sql).toContain("create trigger fence_family_write before insert or update on public.assessment_v2_attempts");
     expect(sql).toContain("create trigger fence_child_delete_write before insert or update on public.assessment_v2_attempts");
+  });
+});
+
+// Option A (2026-12-12): removing the save screen's chooser leaves the email-link save alone. Its newest definition still
+// reuses exactly one saved child of the same first name (Savar's decision 3); none or several add a new child.
+describe("the email-link save's same-name rule", () => {
+  it("is unchanged: no later migration redefines assessment_v2_claim_by_link, and the reuse rule is still there", () => {
+    const dir = join(process.cwd(), "supabase/migrations");
+    const defining = readdirSync(dir).filter((file) => file.endsWith(".sql")).sort()
+      .filter((file) => /create or replace function public\.assessment_v2_claim_by_link\b/i.test(readFileSync(join(dir, file), "utf8")));
+    expect(defining.at(-1)).toBe("20261206211500_assessment_v2_report_claim_locks.sql");
+    const sql = readFileSync(join(dir, defining.at(-1)!), "utf8").replace(/\s+/g, " ");
+    expect(sql).toContain("where parent_id = p_user_id and lower(btrim(first_name)) = lower(btrim(v_pending.first_name));");
+    expect(sql).toContain("if coalesce(array_length(v_matches, 1), 0) = 1 then v_child := v_matches[1]; end if;");
   });
 });

@@ -7,9 +7,10 @@ import type { RenderProblem } from "@/lib/workbook-render";
 import type { MarkResult, WorkbookShipStore } from "@/lib/workbook-ship";
 import { teachingFrame } from "@/lib/workbook-teaching-frame";
 import { workbookPlanRefusal } from "@/lib/workbook-plan-refusal";
+import { approveV2Workbook } from "@/lib/workbook-v2-family";
 
-// The ship store (#314) in Supabase (migration workbook_ship). Pass a client with the secret key: approve_workbook_draft
-// and mark_workbook are service-only. The draft's current revision is its latest; its content is the revision's own
+// The ship store (#314) in Supabase (migration workbook_ship). Pass a client with the secret key: approve_workbook_draft,
+// mark_workbook and approve_v2_workbook (UNI-408, migration 20261208183257_workbook_v2_families) are service-only. The draft's current revision is its latest; its content is the revision's own
 // (#313 edits), else the draft row's (revision 1). Tests use src/lib/workbook-ship-memory.ts. No Next.js or React.
 
 const answerOf = (data: unknown) => data as { status?: unknown; reason?: unknown; workbookId?: unknown; to?: unknown; at?: unknown; firstShipped?: unknown } | null;
@@ -57,6 +58,12 @@ export function workbookShipStore(db: SupabaseClient<Database>): WorkbookShipSto
       if (a?.status === "approved" && typeof a.workbookId === "string") return { status: "approved", workbookId: a.workbookId };
       if (a?.status === "refused" && typeof a.reason === "string") return { status: "refused", reason: a.reason };
       throw new Error("workbook approve: unexpected answer");
+    },
+
+    async approveV2({ workbookId, actor }) {
+      if (!isUuid(workbookId)) return { status: "not-found" };
+      const answer = await approveV2Workbook(db, { workbookId, actor });
+      return answer.status === "refused" && answer.reason === "the workbook is not known" ? { status: "not-found" } : answer;
     },
 
     async mark({ workbookId, to, actor }): Promise<MarkResult> {
