@@ -21,6 +21,8 @@ import type { ChatSpend } from "@/lib/maya-chat";
 import type { WorkbookQuestionRef } from "@/lib/question-package";
 import { familyWorkbookIsShipped, selectFamilyWorkbookQuestion, type FamilyWorkbookReader } from "@/lib/maya-workbook-question";
 import type { ExchangeTarget } from "@/lib/maya/checked-exchange";
+import type { StepEntryTarget } from "@/lib/maya/step-entry";
+import { childStepEntryCheck } from "@/lib/maya/step-entry-turns";
 
 type DB = SupabaseClient<Database>;
 
@@ -162,6 +164,7 @@ export type ChatAction = { type: "start"; id: string; question: WorkbookQuestion
   { type: "start"; id: string; workbookId: string; reference: string; question?: never } | { type: "read"; id: string } |
   { type: "child"; id: string; messageId: string; revision: number; text: string; fates?: BoardFateReport[] } |
   { type: "exchange"; id: string; revision: number; target: ExchangeTarget; fates?: BoardFateReport[] } |
+  { type: "entry"; id: string; revision: number; target: StepEntryTarget; value: string } |
   { type: "end"; id: string; revision: number };
 
 /**
@@ -301,6 +304,12 @@ export async function runChat(ctx: ChatContext, action: ChatAction, options: { s
     if (record.status === "live" && (await usage()).left === 0) return reply(record, "cap");
     const result = await calls.input(record.id, action.revision, { type: "exchange", target: action.target, fates: action.fates }, name);
     return reply(await store.get(record.id), result.ok ? undefined : result.error);
+  }
+  if (action.type === "entry") {
+    // The child's step entry (UNI-392) only reads the live lesson: its verdict, never the cell's value. "stale" when the
+    // board moved on or no cell is offered (no session plan offers one yet).
+    const live = record.status === "live" && record.revision === action.revision ? record.live : undefined;
+    return { ...await reply(record), entry: live ? childStepEntryCheck(live.text.session, action.target, action.value) : "stale" };
   }
   const result = await calls.input(record.id, action.revision, { type: "end" }, name);
   return reply(await store.get(record.id), result.ok ? undefined : result.error);

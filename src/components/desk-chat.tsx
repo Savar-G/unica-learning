@@ -7,7 +7,9 @@ import { chatCapLine, chatSpendLine, type ChatUsage, type ChatView, type ChatRep
 import { CHAT_STREAM_TYPE, isChatStream, readChatStream } from "@/lib/maya-chat-stream";
 import type { Batch } from "@/lib/board";
 import type { ExchangeTarget } from "@/lib/maya/checked-exchange";
+import type { StepEntryResult, StepEntryTarget } from "@/lib/maya/step-entry";
 import { OurBoard } from "@/components/our-board";
+import type { StepEntryControl } from "@/components/maya-step-entry";
 import { Icon } from "@/components/desk-icons";
 
 const ERROR = "Your message could not be sent. Try again in a moment.";
@@ -478,6 +480,16 @@ export function useDeskChat(initial: ChatUsage | null, at: { book: string; page:
     } catch { return false; }
     finally { requestBusy.current = false; if (generation === epoch.current) setBusy(false); }
   };
+  /** The child's step entry (UNI-392): the verdict only, or null when the entry did not reach Maya. */
+  const entry = async (target: StepEntryTarget, value: string): Promise<StepEntryResult | null> => {
+    if (!chat || chat.ended || chat.pending || pending.current || requestBusy.current) return null;
+    requestBusy.current = true;
+    setBusy(true);
+    const generation = epoch.current;
+    try { return (await request({ type: "entry", id: chat.id, revision: chat.revision, target, value }, generation))?.entry ?? null; }
+    catch { return null; }
+    finally { requestBusy.current = false; if (generation === epoch.current) setBusy(false); }
+  };
   // #1107: the saved conversation, then the turn in flight: the child's words and Maya's one message as it grows.
   const shown = useMemo(() => {
     if (!chat || !live || live.id !== chat.id) return chat;
@@ -486,7 +498,7 @@ export function useDeskChat(initial: ChatUsage | null, at: { book: string; page:
     const batches = [...chat.batches, ...live.batches.filter((b) => !chat.batches.some((x) => x.transactionId === b.transactionId))];
     return { ...chat, batches, transcript: [...chat.transcript, { speaker: "child" as const, text: live.child, second }, ...(said ? [{ speaker: "maya" as const, text: said, second }] : [])] };
   }, [chat, live]);
-  return { usage, chat: ownerKey === key ? shown : null, busy, error, act, exchange, retry: refresh, uncertain, saveBoard, callInk };
+  return { usage, chat: ownerKey === key ? shown : null, busy, error, act, exchange, entry, retry: refresh, uncertain, saveBoard, callInk };
 }
 export type DeskChatState = ReturnType<typeof useDeskChat>;
 
@@ -527,7 +539,7 @@ export function ChatControls({ state, picked, held = false }: { state: DeskChatS
  * picked up again starts from the ink the call holds and the ink on this device (`restore`), unless a draft holds all of
  * it; until the call answers, the board says it is coming.
  */
-export function ChatBoard({ chat, still, carry, restore, onBoard, onExchange, exchangeDisabled }: {
+export function ChatBoard({ chat, still, carry, restore, onBoard, onExchange, onEntry, exchangeDisabled }: {
   chat: ChatView;
   still: boolean;
   /** The question's board the chat started from: its ink comes onto the chat's board. */
@@ -536,6 +548,7 @@ export function ChatBoard({ chat, still, carry, restore, onBoard, onExchange, ex
   restore?: InkEvent[] | "loading" | null;
   onBoard?: (history: BoardHistory) => void;
   onExchange?: (target: ExchangeTarget) => Promise<boolean>;
+  onEntry?: StepEntryControl["submit"];
   exchangeDisabled?: boolean;
 }) {
   // Read once, when the board starts: the board takes it only then.
@@ -551,7 +564,8 @@ export function ChatBoard({ chat, still, carry, restore, onBoard, onExchange, ex
     question={null}
     at={{ book: "chat", page: 0, question: null }}
     chat={{ id: chat.id, batches: chat.batches, carry, exchangeResult: chat.exchangeResult,
-      ...(chat.exchange && onExchange && !chat.ended ? { exchange: { target: chat.exchange, disabled: exchangeDisabled, submit: onExchange } } : {}) }}
+      ...(chat.exchange && onExchange && !chat.ended ? { exchange: { target: chat.exchange, disabled: exchangeDisabled, submit: onExchange } } : {}),
+      ...(chat.entry && onEntry && !chat.ended ? { entry: { target: chat.entry, disabled: exchangeDisabled, submit: onEntry } } : {}) }}
     onChange={onBoard}
     restore={restored}
     still={still}

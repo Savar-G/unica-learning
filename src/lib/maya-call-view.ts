@@ -8,6 +8,8 @@ import type { AlertState, CallFlag } from "@/lib/maya-call-flag";
 import type { CallKind, CallRecord, CallStatus } from "@/lib/maya-call";
 import { childExchangeTarget } from "@/lib/maya/session";
 import type { ExchangeTarget } from "@/lib/maya/checked-exchange";
+import type { StepEntryTarget } from "@/lib/maya/step-entry";
+import { childStepEntryTarget } from "@/lib/maya/step-entry-turns";
 import { SPEND_CLOSE, spendCloseOf } from "@/lib/maya-spend";
 import type { MayaTrace } from "@/lib/maya-trace";
 import type { QuestionRef } from "@/lib/question-package";
@@ -64,6 +66,8 @@ export interface CallView {
   batches: Batch[];
   exchange?: ExchangeTarget;
   exchangeResult?: string;
+  /** The answer step cell offered for the child's entry (UNI-392): its place, never its value. */
+  entry?: StepEntryTarget;
   /** Saved board times and child ink, for the admin replay. Older calls rebuild this from their trace. */
   boardHistory: BoardHistory;
   /** Service diagnostics belong only in the closed technical details. */
@@ -173,6 +177,7 @@ export function callView(record: CallRecord, trace: MayaTrace, alerts: AlertStat
   const window = { endMs: inkWindowEnd(trace) };
   const history = record.mode !== "text" ? recorded : ink.length > 0 ? withInkLog(recorded, ink, window) : withChildInk(recorded, record.childInk ?? null, window);
   const exchange = record.status === "live" && record.live ? childExchangeTarget(record.live.text.session) : undefined;
+  const entry = record.status === "live" && record.live ? childStepEntryTarget(record.live.text.session) : undefined;
   const exchangeResult = trace.checkedExchange?.turns.find((t) => t.childAction)?.actions[0]?.batchId;
   return {
     id: record.id,
@@ -197,6 +202,7 @@ export function callView(record: CallRecord, trace: MayaTrace, alerts: AlertStat
     batches: observed ? history.events.flatMap(e => e.kind === "maya" ? [{ transactionId: e.batchId, commands: e.commands }] : []) : batchesOf(replayableBoard(trace)),
     ...(exchange ? { exchange } : {}),
     ...(exchangeResult ? { exchangeResult } : {}),
+    ...(entry ? { entry } : {}),
     boardHistory: history,
     technicalNotes: trace.turns.flatMap((t) => t.kind === "technical" ? [t.detail] : []),
     outcome: record.outcome ?? trace.outcome,

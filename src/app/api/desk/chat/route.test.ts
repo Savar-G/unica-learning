@@ -57,6 +57,21 @@ it("checks the selected desk before passing a structured board action", async ()
   expect((await POST(request(action))).status).toBe(403);
   expect(run).not.toHaveBeenCalled();
 });
+it("checks a step entry's target and bounds its raw value before the desk check (UNI-392)", async () => {
+  const action = { type: "entry", id, revision: 2, value: "7",
+    target: { lessonId: "a-lesson", turnId: "a-turn", boardRevision: 2, objectId: "question", cell: { kind: "carry", place: "tens" }, batchId: "call-b2" } };
+  run.mockResolvedValue({ ...done, entry: "correct" });
+  expect(await (await POST(request(action))).json()).toEqual({ ...done, entry: "correct" });
+  expect(run).toHaveBeenCalledWith({ child: "selected-child" }, action);
+  run.mockClear();
+  gate.mockClear();
+  for (const bad of [{ ...action, value: 7 }, { ...action, value: "7".repeat(17) }, { ...action, revision: -1 },
+    { ...action, target: { ...action.target, cell: { kind: "carry", place: "tens", value: "1" } } }]) {
+    expect((await POST(request(bad))).status).toBe(400);
+  }
+  expect(gate).not.toHaveBeenCalled();
+  expect(run).not.toHaveBeenCalled();
+});
 it("streams an admitted turn's checked sentences, then its one final reply", async () => {
   // Falsifier: the JSON-only route answers one JSON body after the whole turn.
   const batch = { transactionId: "call-b2", commands: [{ op: "highlight", id: "h1" }] };

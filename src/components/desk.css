@@ -116,6 +116,8 @@
 .desk-exchange button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .desk-exchange button:disabled { opacity: 0.55; cursor: default; }
 .desk-exchange p { margin: 0; color: var(--ink-2); font: 500 14px/1.4 var(--sans); }
+.desk-entry-cell { min-height: 44px; padding: 0 8px; border: 1px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); font: 600 20px/1.2 var(--sans); text-align: center; }
+.desk-entry-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .desk-board-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 64px; gap: 10px; padding: 0 12px 12px; }
 .desk-canvas { position: relative; min-height: 0; display: grid; place-items: center; overflow: hidden; padding: 24px 24px 72px; border: 1px solid var(--line-soft); border-radius: 12px;
   background-color: #fff; background-image: radial-gradient(#d6d8de 1.2px, transparent 1.4px); background-size: 22px 22px; }

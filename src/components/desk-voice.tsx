@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Avatar, Icon } from "@/components/desk-icons";
 import { MayaBoard } from "@/components/maya-board";
 import { ExchangeControls } from "@/components/maya-exchange-controls";
+import { StepEntry } from "@/components/maya-step-entry";
 import { VoiceInk } from "@/components/voice-ink";
 import { clock, useMayaVoiceRoom, useMicCheck, type MayaState } from "@/components/maya-voice-room";
 import type { BoardSnapshot } from "@/lib/board-protocol";
@@ -431,7 +432,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
   const screen = voiceScreen({ flow, phase: room.phase, callEnded: call?.ended === true, hungUp, error: room.error });
   return {
     enabled: initial !== null, usage, liveLeft, flow, screen, call, mic, room: { phase: room.phase, maya: room.maya, error: room.error, seconds: room.seconds, fakeSpeech: room.fakeSpeech, sending: room.sending, hearing: room.hearing, say: room.say },
-    audioHost: room.audioHost, startError, board, shown, boardBatch, exchange: room.exchange, pen: room.pen,
+    audioHost: room.audioHost, startError, board, shown, boardBatch, exchange: room.exchange, entry: room.entry, pen: room.pen,
     /** A call is under way or just ended: the desk's own controls give way to the call's. */
     engaged: flow !== "idle",
     /** Maya's board shows for the call and until the child is back on the page. */
@@ -470,6 +471,7 @@ export function VoiceBoard({ state, still }: { state: DeskVoiceState; still: boo
   const { board, shown, call, boardBatch } = state;
   const exchange = state.screen === "live" && call?.exchange?.batchId === boardBatch ? call.exchange : undefined;
   const showExchangeResult = !!call?.exchangeResult && call.exchangeResult === boardBatch;
+  const entry = state.screen === "live" && call?.entry?.batchId === boardBatch ? call.entry : undefined;
   return (
     <section className="desk-board" id="voice-board" aria-labelledby="desk-board-title">
       <header>
@@ -481,6 +483,7 @@ export function VoiceBoard({ state, still }: { state: DeskVoiceState; still: boo
         {board.steps.length > 0 && <MayaBoard steps={board.steps} viewBox={board.viewBox} instant={still || showExchangeResult} shown={shown} label="Maya's drawing for your question" />}
       </VoiceInk>
       {exchange && <ExchangeControls key={exchange.turnId} target={exchange} submit={state.exchange} />}
+      {entry && <StepEntry key={`${entry.turnId}:${JSON.stringify(entry.cell)}`} target={entry} submit={state.entry} />}
     </section>
   );
 }
