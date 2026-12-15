@@ -2,11 +2,13 @@ import { createClient } from "@supabase/supabase-js";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "@/lib/database";
+import { buildBook, PART_OF_BOOK, planBook } from "@/lib/workbook-v2/build/build-book";
+import { exampleSheetInput } from "@/lib/workbook-v2/testing/sample";
 import { RenderError } from "@/lib/workbook-v2/renderer";
 import { openRenderer } from "@/lib/workbook-v2/render/typst";
 import { skipTypstTests, testAssets } from "@/lib/workbook-v2/testing/typst";
 import { allPagesShown, drawReview, IMAGE_URL_SECONDS, memoryRenderCache, supabaseRenderCache, type RenderCache } from "./render-cache";
-import { planReview } from "./render-plan";
+import { planReview, renderKey, reviewBook, type SeedPlan } from "./render-plan";
 import { reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type ReviewWorld } from "./review.fixtures";
 
 // The drawn pages of a review, cached by render key: a hit draws nothing, a miss draws every page in one call.
@@ -113,6 +115,26 @@ describe("supabaseRenderCache", () => {
 
 // The unit shards have no Typst: this block runs in the engine job, which installs it and sets WORKBOOK_V2_REQUIRE_TYPST.
 describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("drawReview with the pinned Typst", () => {
+  it("caches the same day-start image that the book prints after a measured title wrap", async () => {
+    const snapshot = exampleSheetInput().snapshot as { topics: { title: string }[]; sheets: { id: string }[] };
+    snapshot.topics[0].title = "Count each value in 3 -> 7 -> 11";
+    const sheetId = snapshot.sheets[0].id;
+    const book = reviewBook(sheetId, 1);
+    const input = { snapshot, book };
+    const planned = planBook(input);
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const seeds: SeedPlan[] = [{ seed: 1, ok: true, inputHash: planned.inputHash, pages: planned.pages, notices: [] }];
+    const key = renderKey(seeds)!;
+    const renderer = await openRenderer(testAssets());
+    const built = await buildBook(input, renderer, PART_OF_BOOK);
+    if (built.status !== "built") throw new Error(built.problems.join("\n"));
+    const cache = memoryRenderCache();
+    const review = await drawReview({ sheetId, seeds, renderKey: key }, cache, async () => renderer, () => 0);
+    expect(review.problem).toBeNull();
+    expect(cache.files.get(`${key}/seed-1-front.png`)).toEqual(Uint8Array.from(built.pages[0].image));
+    expect(cache.files.get(`${key}/seed-1-back.png`)).toEqual(Uint8Array.from(built.pages[1].image));
+  });
+
   it("draws the pages of each synthetic sheet as PNG images", async () => {
     for (const sheetId of Object.values(SYNTH_SHEETS)) {
       const cache = memoryRenderCache();

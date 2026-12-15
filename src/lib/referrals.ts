@@ -67,7 +67,11 @@ export interface ReferralProvider {
   apply(invoice: ReferralInvoice, reservation: ReferralReservation): Promise<void>;
   startResult(reservation: ReferralReservation): Promise<{ invoice: ReferralInvoice | null; absent: boolean }>;
 }
-export interface Referrals { store: ReferralStore; provider: ReferralProvider }
+export interface Referrals {
+  store: ReferralStore; provider: ReferralProvider;
+  /** Whether the family saved a card under the old free-month offer and still has that month. Absent means no. */
+  freeMonth?(parent: string): Promise<boolean>;
+}
 
 function accepted(reply: ReferralReply): ReferralReply {
   if (!reply.ok) throw new Error(`Referral command refused: ${reply.error ?? "unavailable"}`);
@@ -94,12 +98,22 @@ export async function refreshReferralHistory(parent: string, { store, provider }
   }
 }
 
+/** The free-month sentence is the only thing that waits on this read, so a Stripe slowdown drops the sentence instead. */
+export const FREE_MONTH_READ_MS = 2500;
+function withinFreeMonthRead(read: Promise<boolean>): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), FREE_MONTH_READ_MS); });
+  return Promise.race([read, late]).finally(() => clearTimeout(timer));
+}
+
 export async function referralOverview(parent: string, services: Referrals, origin: string): Promise<ReferralResult> {
   try {
+    // A failed or slow read makes no free-month promise; it never holds the referral details.
+    const keepsFreeMonth = withinFreeMonthRead(Promise.resolve().then(() => services.freeMonth?.(parent)).then(keeps => keeps === true, () => false));
     await refreshReferralHistory(parent, services);
     const reply = await services.store.command({ action: "overview", parent });
     if (!reply.ok || !reply.overview) return { ok: false, error: parentError(reply) };
-    return { ok: true, overview: { ...reply.overview, shareUrl: new URL(`/start?referral=${reply.overview.code}`, origin).href } };
+    return { ok: true, overview: { ...reply.overview, shareUrl: new URL(`/start?referral=${reply.overview.code}`, origin).href, keepsFreeMonth: await keepsFreeMonth } };
   } catch { return { ok: false, error: "unavailable" }; }
 }
 

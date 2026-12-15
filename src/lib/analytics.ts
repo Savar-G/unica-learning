@@ -4,7 +4,7 @@
 // and this file reacts to the change event (this tab) and the storage event (other tabs).
 import { getConsent, subscribeConsent, type ConsentState } from "@/lib/consent";
 import { isScanEvent, scanStatus } from "@/lib/scan-events";
-import { adminRoute, scanRoute, redactPathTokens } from "@/lib/url-tokens";
+import { adminRoute, decodedRoute, scanRoute, redactPathTokens } from "@/lib/url-tokens";
 
 type Props = Record<string, unknown>;
 
@@ -41,7 +41,8 @@ function adminEvent(event: Scrubbable): boolean {
 }
 
 // Only anonymous offer and flow fields reach analytics. Name, email, postal code and child grade never do.
-const PROP_KEYS = new Set(["src", "plan", "subject", "curriculum", "price", "status", "code", "card", "channel", "section", "depth", "seconds", "report_key"]);
+// `count` is the number of placement questions a finished test asked (UNI-332), never a score or a grade.
+const PROP_KEYS = new Set(["src", "plan", "subject", "curriculum", "price", "status", "code", "card", "channel", "section", "depth", "seconds", "report_key", "count"]);
 
 export function sanitizeProps(props: Props = {}): Props {
   const out: Props = {};
@@ -116,6 +117,83 @@ export function scrubEvent<T extends Scrubbable>(event: T): T {
   return event;
 }
 
+/**
+ * The placement test's launch funnel (UNI-332, src/lib/assessment-v2-attempt/funnel.ts): each event and the only props it
+ * may carry. funnel.test.ts keeps this in step with the funnel's own schema.
+ */
+export const FUNNEL_EVENT_PROPS: Readonly<Record<string, readonly string[]>> = {
+  placement_test_started: ["channel"],
+  placement_test_finished: ["channel", "status"],
+  placement_questions_asked: ["channel", "count"],
+  placement_early_sign: ["channel"],
+  placement_email_entered: ["channel", "src"],
+  placement_test_flagged: ["status"],
+};
+
+/**
+ * What PostHog needs to count an anonymous funnel event: the project key, the anonymous ids, the library, the event's
+ * own id and time, the person-profile switch, and the page (with no id and no query, see funnelPage). Nothing else the
+ * SDK adds survives: no campaign tags, first or session-entry page, referrer, user agent, screen, browser or time zone.
+ */
+const FUNNEL_SDK_PROPS = new Set([
+  "token", "distinct_id", "$device_id", "$session_id", "$window_id", "$lib", "$lib_version", "$insert_id", "$time",
+  "$process_person_profile", "$is_identified", "$geoip_disable", "$host", "$current_url", "$pathname",
+]);
+
+const isFunnelEvent = (event: unknown): event is string => typeof event === "string" && event.startsWith("placement_");
+
+/**
+ * A funnel event's page with no id, token, query or hash: a report's address keeps /account/report/[id], and any
+ * id-like path part (a UUID, or a long token with a digit) reads [id]. A QR or admin path is redacted as everywhere else.
+ */
+export function funnelPage(value: string): { url: string; path: string } | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(value, "https://unicalearning.com");
+  } catch {
+    return null;
+  }
+  const path = redactPathTokens(decodedRoute(parsed.pathname))
+    .replace(/^(\/+account\/+report)\/+[^/]+/i, "$1/[id]")
+    .split("/")
+    .map((part) => (/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(part) || (/^[\w-]{20,}$/.test(part) && /\d/.test(part)) ? "[id]" : part))
+    .join("/");
+  return { url: parsed.origin + path, path };
+}
+
+/**
+ * The last gate for a funnel event (UNI-332): only its own props and the SDK fields PostHog needs, with the page's id
+ * and query removed. Person properties ($set, $set_once) never travel with it. An unknown placement_ event is dropped.
+ */
+export function funnelOnly<T extends Scrubbable>(event: T): T | null {
+  const own = event.event && Object.hasOwn(FUNNEL_EVENT_PROPS, event.event) ? FUNNEL_EVENT_PROPS[event.event] : null;
+  if (!own) return null;
+  const from = event.properties ?? {};
+  const properties: Props = {};
+  for (const key of Object.keys(from)) {
+    if (own.includes(key) || FUNNEL_SDK_PROPS.has(key)) properties[key] = from[key];
+  }
+  for (const key of ["$current_url", "$pathname"] as const) {
+    const value = properties[key];
+    if (value === undefined) continue;
+    const page = typeof value === "string" ? funnelPage(value) : null;
+    if (!page) delete properties[key];
+    else properties[key] = key === "$current_url" ? page.url : page.path;
+  }
+  if (typeof properties.$host === "string" && /[/?#@]/.test(properties.$host)) delete properties.$host;
+  // The event's own props once more, as funnel.ts and sanitizeProps send them: short strings with no address, or counts.
+  for (const key of own) {
+    const value = properties[key];
+    if (value === undefined) continue;
+    const fine = (typeof value === "string" && value.length <= 40 && !value.includes("@")) || (typeof value === "number" && Number.isFinite(value));
+    if (!fine) delete properties[key];
+  }
+  const out = { event: event.event, properties } as T;
+  if (event.uuid !== undefined) out.uuid = event.uuid;
+  if (event.timestamp !== undefined) out.timestamp = event.timestamp;
+  return out;
+}
+
 export function createAnalytics(deps: Deps) {
   let client: Client | null = null;
   let loading: Promise<void> | null = null;
@@ -159,7 +237,9 @@ export function createAnalytics(deps: Deps) {
       if (event.event?.startsWith("scan_") && !isScanEvent(event.event)) return null;
       // Scan events can leave only through the fixed transport below. SDK defaults never cross this boundary.
       if (event.event && isScanEvent(event.event)) return null;
-      return allowed() && !adminEvent(event) ? scrubEvent(event) : null;
+      if (!allowed() || adminEvent(event)) return null;
+      // The launch funnel keeps only its own fields and what PostHog needs; the SDK's own extras never travel (UNI-332).
+      return isFunnelEvent(event.event) ? funnelOnly(event) : scrubEvent(event);
     },
   };
 

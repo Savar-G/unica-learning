@@ -33,7 +33,7 @@ export interface BugFixture {
   failure: string;
   renderer: "fake" | "typst";
   /** The book input; `checks` says when it is a whole book (a published book, or a whole planned one), and else it is a part of a book. */
-  input: { format: 1; snapshot: unknown; book: unknown; checks?: SavedInput["checks"] };
+  input: { format: 1; snapshot: unknown; book: unknown; checks?: SavedInput["checks"]; approval?: SavedInput["approval"] };
   expected?: ReplayExpected;
   expect: BugExpectation;
 }
@@ -183,7 +183,8 @@ export function readBugFixture(raw: unknown): BugFixture | string {
     name: raw.name,
     failure: raw.failure,
     renderer: raw.renderer,
-    input: { format: 1, snapshot: input.snapshot, book: input.book, ...(input.checks ? { checks: input.checks } : {}) },
+    input: { format: 1, snapshot: input.snapshot, book: input.book, ...(input.checks ? { checks: input.checks } : {}),
+      ...(input.approval === undefined ? {} : { approval: input.approval }) },
     ...(expected ? { expected } : {}),
     expect,
   };
@@ -217,13 +218,15 @@ export async function createBugFixture(request: BugFixtureRequest, renderer: Ren
   if (!NAME.test(request.name)) throw new Error(`The fixture name ${JSON.stringify(request.name)} must be 3 to 64 small letters, digits and dashes, starting with a letter.`);
   if (request.failure.trim() === "") throw new Error("Say what is wrong: the failure must not be empty.");
   const raw = isObject(request.input) ? request.input : {};
-  const input = readSavedInput({ format: 1, snapshot: raw.snapshot, book: raw.book, ...(raw.checks === undefined ? {} : { checks: raw.checks }) });
+  const input = readSavedInput({ format: 1, snapshot: raw.snapshot, book: raw.book,
+    ...(raw.checks === undefined ? {} : { checks: raw.checks }), ...(raw.approval === undefined ? {} : { approval: raw.approval }) });
   if (typeof input === "string") throw new Error(`The input is not a book input: ${input}.`);
   const safeOutDir = resolvedPath(request.outDir);
   const safeFile = resolvedPath(join(safeOutDir, `${request.name}.json`));
   const fixture: BugFixture = {
     format: 1, name: request.name, failure: request.failure, renderer: request.renderer,
-    input: { format: 1, snapshot: input.snapshot, book: input.book, ...(input.checks ? { checks: input.checks } : {}) }, ...(request.expected ? { expected: request.expected } : {}), expect: request.expect,
+    input: { format: 1, snapshot: input.snapshot, book: input.book, ...(input.checks ? { checks: input.checks } : {}),
+      ...(input.approval === undefined ? {} : { approval: input.approval }) }, ...(request.expected ? { expected: request.expected } : {}), expect: request.expect,
   };
   const checked = readBugFixture(JSON.parse(JSON.stringify(fixture)));
   if (typeof checked === "string") throw new Error(`The fixture is not valid: ${checked}.`);

@@ -1,12 +1,19 @@
 // Reviews of the working copy (architecture spec 9.2): an approval belongs to one exact revision of a sheet, question,
 // scenario or region pack. An edit makes a new revision (import-draft.ts), which needs a new approval. A freeze needs the
-// latest review of the current revision of every item that is not retired to be an approval. bank_freeze_level checks
-// the same rule again inside its transaction. A sheet approval made on the review page also names the hash of the page
-// inputs that the reviewer saw (sheet-inputs.ts): it counts only while the inputs give that hash, since a word problem
-// that a sheet draws can change without a new sheet revision. bank_freeze_level cannot draw, so it does not check the
-// hash; its stale-read check makes it write only the rows that this check read. A page decision also names the level
+// latest review of the current revision of every sheet that is not retired to be an approval. A word problem (question),
+// scenario or region pack has no screen of its own (UNI-404): it counts as approved when every live sheet that draws on
+// it (story-uses.ts) has a current approval, either on pages whose hash is the current one (they showed this revision of
+// the item) or, for an approval recorded with no hash, together with an approval of the item's own current revision.
+// A rejection or request for changes of the item's own current revision still refuses it. An item that no live sheet
+// draws on is not part of the freeze at all. bank_freeze_level_v2 checks the same rule again inside its transaction. A
+// sheet approval made on the review page also names the hash of the page inputs that the reviewer saw (sheet-inputs.ts):
+// it counts only while the inputs give that hash (or the hash recorded before UNI-404, while the inputs still give it:
+// acceptedInputsOf), since a word problem that a sheet draws can change without a new sheet revision. The hash covers
+// only what the sheet draws on, so an edit of an item no sheet draws on makes no approval stale. bank_freeze_level_v2
+// cannot draw, so it does not check the hash; its stale-read check makes it write only the rows that this check read. A page decision also names the level
 // version that its hash was checked against, and the store refuses it when the level changed before the write.
-import { INPUTS_HASH, sheetInputsOf } from "./sheet-inputs";
+import { acceptedInputsOf, INPUTS_HASH } from "./sheet-inputs";
+import { storyUses, type StoryUses } from "./story-uses";
 import type { BankStore, LevelRows, NewReview, ReviewKind, ReviewResult, ReviewRow } from "./types";
 import { REVIEW_DECISIONS, REVIEW_KINDS } from "./types";
 
@@ -57,35 +64,115 @@ export function latestReviewOf(reviews: readonly ReviewRow[]): (item: LiveItem) 
   return (item) => byItem.get(itemKey(item.kind, item.key))?.find((r) => r.revision === item.revision);
 }
 
-export function storyRegionProblem(rows: LevelRows): string | null {
-  if (rows.level?.default_region !== null || !liveItems(rows).some((item) => item.kind !== "sheet")) return null;
+/**
+ * The items that a full freeze copies, at their current revision: every live sheet, and every word problem, scenario and
+ * region pack that a live sheet draws on. The others stay in the working copy and never reach the snapshot.
+ */
+export function freezeItems(rows: LevelRows, uses: StoryUses = storyUses(rows)): LiveItem[] {
+  return liveItems(rows).filter((item) => item.kind === "sheet" || uses.isUsed(item.kind, item.key));
+}
+
+/**
+ * Why a freeze of these rows needs a default region first, or null: it copies a word problem, scenario or region pack and
+ * the level names no default region. `items` are the items that the freeze copies (freezeItems; every live item for the
+ * freeze of bank_freeze_level, which deployed code from before UNI-404 still calls).
+ */
+export function storyRegionProblem(rows: LevelRows, items: readonly LiveItem[] = freezeItems(rows)): string | null {
+  if (rows.level?.default_region !== null || !items.some((item) => item.kind !== "sheet")) return null;
   return `For level "${rows.level.id}", set a default region or retire its questions, scenarios and region packs before it can freeze.`;
 }
 
 /**
- * An approval made on pages that have changed since: its hash is not the hash of the current inputs. The freeze and the
- * review page use this one rule. An approval with no hash (one recorded outside the page) is not stale.
+ * An approval made on pages that have changed since: its hash is not a hash of the current inputs (acceptedInputsOf: the
+ * inputs hash, or a hash recorded before UNI-404 that the rows still give). The freeze and the review page use this one
+ * rule. An approval with no hash (one recorded outside the page) is not stale.
  */
-export const isStaleApproval = (review: Pick<ReviewRow, "decision" | "inputs_hash">, currentHash: string | null): boolean =>
-  review.decision === "approved" && review.inputs_hash != null && review.inputs_hash !== currentHash;
+export const isStaleApproval = (review: Pick<ReviewRow, "decision" | "inputs_hash">, currentHashes: string | null | readonly string[]): boolean =>
+  review.decision === "approved" && review.inputs_hash != null
+  && !(typeof currentHashes === "string" || currentHashes === null ? [currentHashes] : currentHashes).includes(review.inputs_hash);
+
+/** The most sheet ids that one problem names; the rest are counted. */
+const MOST_NAMED = 5;
+const namedSheets = (ids: readonly string[]): string => {
+  const sorted = [...ids].sort();
+  const shown = sorted.slice(0, MOST_NAMED).map((id) => `"${id}"`).join(", ");
+  return sorted.length > MOST_NAMED ? `${shown} and ${sorted.length - MOST_NAMED} more` : shown;
+};
+
+/** An item that a freeze copies, with the problem that stops the freeze for it, or null when it counts as approved. */
+export interface ItemApproval { item: LiveItem; problem: string | null }
+
+/**
+ * Each item that a full freeze copies (freezeItems), with why it does not count as approved at its current revision.
+ * A sheet needs its own latest review to be an approval whose hash, if it names one, is the hash of the current pages.
+ * A word problem, scenario or region pack needs every live sheet that draws on it to have such an approval, and an
+ * approval with no hash counts for it only with an approval of the item's own current revision.
+ */
+export function itemApprovals(rows: LevelRows, reviews: readonly ReviewRow[]): ItemApproval[] {
+  const byItem = reviewsByItem(reviews);
+  const inputsOf = acceptedInputsOf(rows);
+  const uses = storyUses(rows);
+  const items = freezeItems(rows, uses);
+  const revisionOf = new Map(items.filter((item) => item.kind === "sheet").map((item) => [item.key, item.revision]));
+  const latestOf = (kind: ReviewKind, key: string, revision: number | undefined) => byItem.get(itemKey(kind, key))?.find((r) => r.revision === revision);
+  const sheetProblem = (item: LiveItem, name: string): string | null => {
+    const all = byItem.get(itemKey(item.kind, item.key)) ?? [];
+    const latest = all.find((r) => r.revision === item.revision);
+    if (latest && isStaleApproval(latest, inputsOf(item.key))) {
+      return `${name} (revision ${item.revision}) was approved by ${latest.reviewer} on pages that have changed since (a word problem, scenario or region pack it draws from, or its level or topic): open the sheet again and decide.`;
+    }
+    if (latest?.decision === "approved") return null;
+    if (latest) return `${name} (revision ${item.revision}) ${latest.decision === "rejected" ? "was rejected" : "needs changes, asked"} by ${latest.reviewer}: fix it, then approve revision ${item.revision}.`;
+    const older = all.find((r) => r.revision < item.revision && r.decision === "approved");
+    if (older) return `${name} was approved at revision ${older.revision} and changed to revision ${item.revision} since: approve revision ${item.revision}.`;
+    return `${name} (revision ${item.revision}) is not approved.`;
+  };
+  return items.map((item) => {
+    const name = `${LABELS[item.kind]} "${item.key}"`;
+    if (item.kind === "sheet") return { item, problem: sheetProblem(item, name) };
+    const own = latestOf(item.kind, item.key, item.revision);
+    if (own && own.decision !== "approved") {
+      return { item, problem: `${name} (revision ${item.revision}) ${own.decision === "rejected" ? "was rejected" : "needs changes, asked"} by ${own.reviewer}: fix it, then approve revision ${item.revision}.` };
+    }
+    const uncovered = uses.sheetsUsing(item.kind, item.key).filter((sheetId) => {
+      const approval = latestOf("sheet", sheetId, revisionOf.get(sheetId));
+      if (approval?.decision !== "approved" || isStaleApproval(approval, inputsOf(sheetId))) return true;
+      return approval.inputs_hash == null && own?.decision !== "approved";
+    });
+    return {
+      item,
+      problem: uncovered.length === 0 ? null
+        : `${name} (revision ${item.revision}) counts as approved only when every live sheet that draws on it is approved on pages that show this revision, and these are not: ${namedSheets(uncovered)}. Open them on the review page and approve them.`,
+    };
+  });
+}
+
+/**
+ * The items that bank_freeze_level_v2 refuses as not approved, at their current revision (the memory store runs the same
+ * rule): the rule of itemApprovals without the inputs hashes, which the database cannot compute. A sheet approval that
+ * names a hash counts there; freezeLevel has checked that hash against the rows, and the stale-read check makes the
+ * database write only those rows.
+ */
+export function unapprovedInStore(rows: LevelRows, reviews: readonly ReviewRow[]): LiveItem[] {
+  const latest = latestReviewOf(reviews);
+  const uses = storyUses(rows);
+  const items = freezeItems(rows, uses);
+  const sheets = new Map(items.filter((item) => item.kind === "sheet").map((item) => [item.key, item]));
+  return items.filter((item) => {
+    const own = latest(item);
+    if (item.kind === "sheet") return own?.decision !== "approved";
+    if (own && own.decision !== "approved") return true;
+    return uses.sheetsUsing(item.kind, item.key).some((sheetId) => {
+      const sheet = sheets.get(sheetId);
+      const approval = sheet ? latest(sheet) : undefined;
+      return approval?.decision !== "approved" || (approval.inputs_hash == null && own?.decision !== "approved");
+    });
+  });
+}
 
 /** One problem in plain words for each item that is not approved at its current revision; none when the level may freeze. */
 export function approvalProblems(rows: LevelRows, reviews: readonly ReviewRow[]): string[] {
-  const byItem = reviewsByItem(reviews);
-  const inputsOf = sheetInputsOf(rows);
-  return liveItems(rows).flatMap((item) => {
-    const name = `${LABELS[item.kind]} "${item.key}"`;
-    const all = byItem.get(itemKey(item.kind, item.key)) ?? [];
-    const latest = all.find((r) => r.revision === item.revision);
-    if (latest && item.kind === "sheet" && isStaleApproval(latest, inputsOf(item.key))) {
-      return [`${name} (revision ${item.revision}) was approved by ${latest.reviewer} on pages that have changed since (a word problem, scenario or region pack it draws from, or its level or topic): open the sheet again and decide.`];
-    }
-    if (latest?.decision === "approved") return [];
-    if (latest) return [`${name} (revision ${item.revision}) ${latest.decision === "rejected" ? "was rejected" : "needs changes, asked"} by ${latest.reviewer}: fix it, then approve revision ${item.revision}.`];
-    const older = all.find((r) => r.revision < item.revision && r.decision === "approved");
-    if (older) return [`${name} was approved at revision ${older.revision} and changed to revision ${item.revision} since: approve revision ${item.revision}.`];
-    return [`${name} (revision ${item.revision}) is not approved.`];
-  });
+  return itemApprovals(rows, reviews).flatMap(({ problem }) => (problem ? [problem] : []));
 }
 
 /**
@@ -99,7 +186,7 @@ export function rowsProblem(rows: LevelRows, review: Pick<NewReview, "level_id" 
   const item = liveItems(rows).find((one) => one.kind === review.item_kind && one.key === review.item_key);
   if (!item) return `${name} is not an item of level "${review.level_id}" that is not retired.`;
   if (item.revision !== review.revision) return `${name} is at revision ${item.revision}, not revision ${review.revision}: review the current revision.`;
-  if (review.inputs_hash != null && review.inputs_hash !== sheetInputsOf(rows)(review.item_key)) {
+  if (review.inputs_hash != null && !acceptedInputsOf(rows)(review.item_key).includes(review.inputs_hash)) {
     return `The pages of ${name.toLowerCase()} have changed since they were shown (a word problem, scenario or region pack it draws from, or its level or topic): reload the sheet and decide again.`;
   }
   return null;

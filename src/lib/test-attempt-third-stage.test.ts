@@ -146,7 +146,7 @@ describe("a child with no third stage after the lock", () => {
   it("says All your answers are in on a resume, not Check your answers", async () => {
     const memory = family(onGrid(partly));
     await doneChecking(memory.store, P1, "a1", "stage2", at);
-    expect((await startStates(memory.store, P1, at + HOUR)).get(C1)).toEqual({ kind: "finish", attemptId: "a1" });
+    expect((await startStates(memory.store, P1, at + HOUR))!.get(C1)).toEqual({ kind: "finish", attemptId: "a1" });
   });
 });
 
@@ -201,7 +201,7 @@ describe("the lock under real conditions", () => {
   it("lets a child come back to the grid long after the deadline, and opens 24 hours for the third stage", async () => {
     const memory = family(onGrid(right));
     const late = T0 + 10 * DAY;
-    expect((await startStates(memory.store, P1, late)).get(C1)).toEqual({ kind: "finish", attemptId: "a1", checkGrid: true });
+    expect((await startStates(memory.store, P1, late))!.get(C1)).toEqual({ kind: "finish", attemptId: "a1", checkGrid: true });
     expect(await doneChecking(memory.store, P1, "a1", "stage2", late)).toMatchObject({ ok: true, step: { number: 43 } });
     expect(memory.tests[0].resumeUntil).toBe(late + DAY);
     const q = memory.tests[0].test.stage3!.up[0];
@@ -211,7 +211,7 @@ describe("the lock under real conditions", () => {
   it("closes a third stage left for more than 24 hours, like any open test", async () => {
     const memory = family(onGrid(right));
     await doneChecking(memory.store, P1, "a1", "stage2", at);
-    expect((await startStates(memory.store, P1, at + 2 * DAY)).get(C1)).not.toMatchObject({ kind: "finish" });
+    expect((await startStates(memory.store, P1, at + 2 * DAY))!.get(C1)).not.toMatchObject({ kind: "finish" });
     expect(await nextStep(memory.store, P1, "a1", at + 2 * DAY)).toMatchObject({ ok: false, error: "expired" });
   });
 

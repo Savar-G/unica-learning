@@ -40,7 +40,7 @@ function stripeFake(family: MemoryFamily, { noCreate = false, refused = false, p
     if (url.pathname === "/v1/prices") return Response.json({data:[{id:"price_7999",active:true,currency:"cad",product:"unica_math",unit_amount:7999,recurring:{interval:"month",interval_count:1,usage_type:"licensed"}}],has_more:false});
     if (url.pathname.startsWith("/v1/products/")) return json({ id: "unica_math" });
     if (method === "GET" && url.pathname === "/v1/subscriptions") return json({ object: "list", has_more: false, data: plans });
-    if (method === "GET" && url.pathname.startsWith("/v1/customers/")) return json({ id: "cus_1", invoice_settings: { default_payment_method: { id: "pm_1", type: "card" } } });
+    if (method === "GET" && url.pathname.startsWith("/v1/customers/")) return json({ id: "cus_1", metadata: {}, invoice_settings: { default_payment_method: { id: "pm_1", type: "card" } } });
     if (method === "POST" && url.pathname === "/v1/subscriptions") {
       if (permissionRefused) return Response.json({ error: { type: "invalid_request_error", message: "Raw provider permission error" } }, { status: 403 });
       if (refused) return Response.json({ error: { type: "card_error", code: "card_declined", message: "Raw provider refusal" } }, { status: 402 });
@@ -62,8 +62,9 @@ function world({ noCreate = false, refused = false, permissionRefused = false } 
   const stripe = stripeFake(family, { noCreate, refused, permissionRefused });
   h.rows = billing.store;
   h.client = stripe.client;
-  // The card hold's two database functions, with their rules.
+  // The billing eligibility and family card hold reads and writes.
   h.service = { rpc: async (name: string) => {
+    if (name === "report_checkout_billing") return { data: { status: "legacy" }, error: null };
     if (name === "begin_family_card_operation") {
       if (family.fenced) return { error: { code: "55000" } };
       family.holds += 1;

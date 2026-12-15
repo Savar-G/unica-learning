@@ -16,7 +16,7 @@ const isRec = (value: unknown): value is Rec => typeof value === "object" && val
 const recs = (value: unknown): Rec[] => (Array.isArray(value) ? value.filter(isRec) : []);
 
 /** The answer the attempt service marks a question against: the boxes the child must fill, in the question's form. */
-export interface QuestionAnswer { levelId: string; topicId: string; form: TestForm; boxes: string[]; lowestTerms: boolean }
+export interface QuestionAnswer { levelId: string; topicId: string; form: TestForm; boxes: string[]; lowestTerms: boolean; presentation?: "story" }
 
 /** A rung whose builds-on links are still the snapshot's codes: the reader keeps only links to topics on the ladder. */
 export interface ReadLevel { level: LadderLevel; answers: Record<string, QuestionAnswer> }
@@ -101,7 +101,10 @@ export function ladderLevelOf(snapshot: Rec, levelId: string, levelName: string,
     const tooFew = short.get(id);
     if (tooFew) problems.push(tooFew);
     const questions = tested ? own[i].map((q) => ({ id: `${id}/${q.id}`, prompt: q.prompt })) : [];
-    if (tested) for (const q of own[i]) answers[`${id}/${q.id}`] = { levelId, topicId: id, form: q.form, boxes: [...q.boxes], lowestTerms: q.lowestTerms };
+    if (tested) for (const q of own[i]) answers[`${id}/${q.id}`] = {
+      levelId, topicId: id, form: q.form, boxes: [...q.boxes], lowestTerms: q.lowestTerms,
+      ...(q.presentation && { presentation: q.presentation }),
+    };
     const buildsOn = Array.isArray(topic.buildsOn) ? topic.buildsOn.map(String) : [];
     return { id, key, tested, buildsOn, questions };
   });

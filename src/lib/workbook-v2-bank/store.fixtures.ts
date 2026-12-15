@@ -33,11 +33,18 @@ export function named(draft: Rec, name: string): Rec {
 }
 
 /** The draft with `count` more questions: copies of its first question under new ids. */
-export function withExtraQuestions(draft: Rec, count: number, prefix = "extra"): Rec {
+export function withExtraQuestions(draft: Rec, count: number, prefix = "extra", { named = false }: { named?: boolean } = {}): Rec {
   const copy = structuredClone(draft);
   const first = recs(copy.questions)[0];
   const extra = Array.from({ length: count }, (_, i) => ({ ...structuredClone(first), id: `${prefix}-${i + 1}`, basis: { note: `Synthetic copy ${i + 1}.` } }));
   copy.questions = [...recs(copy.questions), ...extra];
+  if (named) {
+    // A freeze copies only the questions that a live sheet draws on (UNI-404): the first story row names the copies too.
+    const row = recs(copy.sheets).flatMap((sheet) => recs((sheet.front as Rec).rows)).find((one) => one.shape === "story");
+    if (!row) throw new Error("the draft has no story row to name the extra questions");
+    const limits = row.limits as { questions: string[] };
+    limits.questions = [...limits.questions, ...extra.map((one) => one.id)];
+  }
   return copy;
 }
 
@@ -79,6 +86,8 @@ export interface FakeBankSupabase {
   calls: string[];
   /** Optional hook run before a request executes, for injecting concurrent writes between paged reads. */
   onRequest?: (call: string, init?: RequestInit) => Promise<void> | void;
+  /** A database without 20261213193612_bank_freeze_story_dependencies: it has bank_freeze_level and no bank_freeze_level_v2. */
+  missingFreezeV2?: boolean;
 }
 
 export function fakeBankSupabase(): FakeBankSupabase {
@@ -119,9 +128,15 @@ export function fakeBankSupabase(): FakeBankSupabase {
       if (written.ok) return json(200, { version: written.version });
       return json(400, { code: written.problem.includes("belong to another level") ? "23505" : "PT409", message: written.problem });
     }
-    if (method === "POST" && path === "/rest/v1/rpc/bank_freeze_level") {
+    // bank_freeze_level keeps the rules that deployed code from before UNI-404 calls; bank_freeze_level_v2 has the rules
+    // of UNI-404. Without the migration there is no bank_freeze_level_v2: PostgREST answers PGRST202 (missingFreezeV2).
+    if (method === "POST" && (path === "/rest/v1/rpc/bank_freeze_level" || path === "/rest/v1/rpc/bank_freeze_level_v2")) {
+      if (path.endsWith("_v2") && fake.missingFreezeV2) {
+        return json(404, { code: "PGRST202", message: "Could not find the function public.bank_freeze_level_v2(p_freeze) in the schema cache" });
+      }
       try {
-        const written = await memory.writeSnapshot(JSON.parse(String(init?.body)).p_freeze);
+        const write = JSON.parse(String(init?.body)).p_freeze;
+        const written = await (path.endsWith("_v2") ? memory.writeSnapshot(write) : memory.writeSnapshotV1(write));
         return written.ok ? json(200, { snapshotId: written.snapshotId, version: written.version }) : json(400, { code: "PT409", message: written.problem });
       } catch (error) {
         return json(400, { code: "23514", message: error instanceof Error ? error.message : String(error) });

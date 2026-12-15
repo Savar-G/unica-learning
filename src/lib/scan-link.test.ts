@@ -26,7 +26,7 @@ it("emails the page's address to the parent's own email, naming the child", asyn
   expect(mail.delivered).toHaveLength(1);
   const [email] = mail.delivered;
   expect(email.to).toBe("dana@example.com");
-  expect(email.sender).toEqual({ to: "parent" });
+  expect(email.sender).toEqual({ to: "parent", from: "results-founders" });
   expect(email.subject).toContain("Iris");
   expect(email.text).toContain("Hi Dana,");
   expect(email.text).toContain("Iris's finished workbook pages");

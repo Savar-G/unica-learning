@@ -9,7 +9,7 @@ import { bindStory } from "../themes/bind";
 import type { BookCheckData, CheckedSheet } from "./book-input";
 import { attemptOf, finder, itemPlaces, NONE, pagePlace, type BookFinding } from "./findings";
 import { rowMembership } from "./membership";
-import { printedAnswerProblem, regionsByItem } from "./printed-answers";
+import { printedAnswerChecker, regionsByItem } from "./printed-answers";
 import { repeatFindings } from "./repeat-rule";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -122,8 +122,9 @@ export function checkSource(input: BookCheckData): BookFinding[] {
   }
 
   // The second computation of every answer reads the printed rows of the page model, with code apart from the first.
+  const check = printedAnswerChecker(pages, shapes, regions);
   for (const item of items) {
-    const problem = printedAnswerProblem(item, regions.get(item.id) ?? [], shapes);
+    const problem = check(item);
     if (problem) tell("answer-twice", placeOf(item), `question ${item.number} (${problem.rows.join(" ")}): ${problem.problem}`);
   }
 

@@ -1,6 +1,8 @@
 // Starting values from D-083 and D-084. Tune them from the first real results; never inline them.
 import type { Grade, ReportedStrand, Strand } from "./types";
 
+export const UNKNOWN_RESPONSE = "I don't know yet";
+
 /**
  * A band's id names the bank folder it draws from (bank/grades-1-2 and so on), so stored data and tests keep their keys.
  * Since D-156 the "1-2" band also takes Kindergarten and the "6-7" band also takes the older grades.

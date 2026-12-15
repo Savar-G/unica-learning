@@ -103,9 +103,9 @@ const has = (state: ReportState) => state.start === "hasPlan";
 const comparisonLines = (state: ReportState): WordingKey[] =>
   state.fit === "behind" ? ["where.behind"] : state.fit === "at" ? ["where.at"] : state.fit === "ahead" ? ["where.ahead", "where.aheadMore", "where.aheadCalc"] : [];
 const COMPARISONS: readonly WordingKey[] = ["where.behind", "where.at", "where.ahead", "where.aheadMore", "where.aheadCalc"];
-const PLACEMENT_SUBLINES: readonly WordingKey[] = ["where.startAt", "where.startDifferent", "where.startCalc"];
+const PLACEMENT_SUBLINES: readonly WordingKey[] = ["where.startWork", "where.startCalc"];
 const placementSublines = (state: ReportState): WordingKey[] =>
-  state.fit === "at" ? ["where.startAt"] : state.fit === "behind" ? ["where.startDifferent"] : ["where.startDifferent", "where.startCalc"];
+  state.fit === "ahead" ? ["where.startWork", "where.startCalc"] : ["where.startWork"];
 const starting = (state: ReportState) => state.status !== "clear" && state.rush !== "rushed" && !has(state);
 
 function pageRequired(state: ReportState): WordingKey[] {
@@ -113,11 +113,20 @@ function pageRequired(state: ReportState): WordingKey[] {
   if (state.rush === "rushed") return [...keys, "rushed.title", "rushed.body", "rushed.retake", "rushed.seeAnyway"];
   keys.push("header.print", "where.title", "found.title", "found.strong", "found.work", "found.right", "found.emptyWork", "found.causeOne",
     "full.title", "full.lead", "full.open", "full.adapts", "next.band");
-  if (state.status === "clear") return [...keys, "where.label", "where.clearLevel", "where.clearLine", "next.clearHead", "next.clearButton", ...(has(state) ? ["next.dashboard" as const] : [])];
+  if (state.status === "clear") {
+    keys.push("where.label", "where.clearLevel", "where.clearLine");
+    // A Level 8 Clear reads like any other report: a goal, the usual next step and call line, and what's included.
+    if (state.clearWaitlist) {
+      keys.push("where.goalLabel", "where.goal", "where.goalTimingPace", "next.head", "next.start", "next.waitlistJoined", "next.waitlistAvailability",
+        "next.callAsk", "next.callLink", "included.title", "included.workbooks", "included.marking", "included.maya", "included.dashboard");
+    } else keys.push("next.clearHead", "next.clearButton");
+    if (has(state)) keys.push("next.dashboard");
+    return keys;
+  }
   const fit = state.fit;
   keys.push("where.startLabel", "where.level", "where.goalLabel", "where.goal", "where.goalTimingPace", ...placementSublines(state), "found.causeChecked", "found.causeNotChecked");
-  // M and its "In about [months]" line are hidden when the child already has a plan (spec v19).
-  if (!has(state)) keys.push("where.goalTiming", "reach.goalMonths", "reach.goalPace");
+  // The goal-road projection is hidden when the child already has a plan.
+  if (!has(state)) keys.push("where.goalTimingMonths", "reach.goalMonths", "reach.goalPace");
   if (!has(state) && fit === "behind") keys.push("reach.goalCatchUpMonths", "reach.goalCatchUpPace");
   // Section 3, the road, is hidden when the child already has a plan (spec v18.1).
   if (!has(state)) keys.push("reach.title", "reach.head", fit === "behind" ? "reach.thenBehind" : "reach.then", "reach.steps", "reach.startsHere", "reach.goal", "reach.stepMeta", "reach.seeEvery");
@@ -138,13 +147,18 @@ function pageForbidden(state: ReportState): WordingKey[] {
   if (state.rush === "rushed") keys.push(...of("where."), ...of("found."), ...of("reach."), ...of("next."), ...of("included."), ...of("full."));
   else keys.push(...of("rushed."));
   if (state.rush !== "seenAnyway") keys.push("where.caution", "where.retakeLink");
-  if (state.status === "clear") keys.push(...of("reach."), ...of("included."), "next.start", "next.head", "next.callLink", "where.startLabel", "where.level", "where.goal", "where.goalTiming", "where.goalTimingPace", "where.early", "found.causeChecked", "found.causeWorkbookOne");
+  if (state.status === "clear") keys.push(...of("reach."), "where.startLabel", "where.level", "where.early", "found.causeChecked", "found.causeWorkbookOne");
   else keys.push("where.label", "where.clearLevel", "where.clearLine", "next.clearHead", "next.clearButton");
-  if (!starting(state)) keys.push(...of("included."), "next.start", "next.head", "next.callAsk", "next.callLink", "reach.workbookStart", "reach.workbookStill", "where.early", "found.causeWorkbookOne", "found.causeWorkbookTwo");
+  if (state.clearWaitlist) keys.push("next.clearHead");
+  else if (!starting(state)) {
+    keys.push(...of("included."), "next.head", "next.start", "next.waitlistJoined", "next.waitlistAvailability", "next.callAsk", "next.callLink",
+      "reach.workbookStart", "reach.workbookStill", "where.early", "found.causeWorkbookOne", "found.causeWorkbookTwo");
+    if (state.status === "clear") keys.push("where.goal", "where.goalTimingPace");
+  }
   if (state.start !== "new") keys.push("reach.workbookStart", "reach.workbookBelow");
   if (state.start !== "written") keys.push("reach.workbookStill");
   if (!has(state)) keys.push("next.dashboard");
-  else keys.push(...of("reach."), "where.goalTiming");
+  else keys.push(...of("reach."));
   if (state.status !== "early") keys.push("where.early");
   if (state.fit !== "behind") keys.push("reach.thenBehind", "reach.goalCatchUpMonths", "reach.goalCatchUpPace");
   keys.push(...COMPARISONS);
@@ -178,7 +192,7 @@ function emailForbidden(state: ReportState): WordingKey[] {
 
 describe("the sentences of each state", () => {
   it("covers every combination of status, grade, rushed and start", () => {
-    expect(REPORT_STATES).toHaveLength(2 * 3 * 3 * 3 + 3);
+    expect(REPORT_STATES).toHaveLength(2 * 3 * 3 * 3 + 4);
     expect(EMAIL_STATES.every((s) => s.rush !== "seenAnyway")).toBe(true);
     expect(stateLabel({ status: "early", fit: "behind", rush: "seenAnyway", start: "hasPlan" })).toBe("Early sign, behind, rushed, seen anyway, already has a plan");
   });
@@ -311,7 +325,7 @@ describe("the sentences of each state", () => {
 
   it("keeps the measured level and goal when the child already has a plan, and hides the road", () => {
     const shown = wordingFor({ status: "placed", fit: "behind", rush: "none", start: "hasPlan" }, "page");
-    expect(shown).toEqual(expect.arrayContaining(["where.startLabel", "where.level", "where.startDifferent", "where.goal", "where.goalTimingPace", "next.dashboard"]));
+    expect(shown).toEqual(expect.arrayContaining(["where.startLabel", "where.level", "where.startWork", "where.goal", "where.goalTimingPace", "next.dashboard"]));
     expect(shown.filter((key) => key.startsWith("reach."))).toEqual([]);
   });
 
@@ -551,11 +565,11 @@ describe("every template, filled", () => {
   // The level lines need a school grade that fits them; the Calc lines take only a Calc level, the others only a
   // numbered one, so each sample refuses the other's lines as a mismatch.
   const FITTING_S: Partial<Record<WordingKey, string>> = {
-    "where.at": "Grade 6", "where.ahead": "Grade 5", "where.aheadMore": "Grade 4", "where.startAt": "Grade 6",
+    "where.at": "Grade 6", "where.ahead": "Grade 5", "where.aheadMore": "Grade 4",
   };
   const NOT_FOR: Record<"a level" | "Calc", readonly WordingKey[]> = {
     "a level": ["where.aheadCalc", "full.levelCalc"],
-    Calc: ["where.behind", "where.at", "where.ahead", "where.aheadMore", "where.startAt", "where.startDifferent", "full.level"],
+    Calc: ["where.behind", "where.at", "where.ahead", "where.aheadMore", "where.startWork", "full.level"],
   };
   it.each([["a level", SAMPLE], ["Calc", CALC_SAMPLE]] as const)("fills with %s and keeps the copy rules", (name, sample) => {
     for (const key of WORDING_KEYS) {
@@ -691,8 +705,12 @@ describe("more date forms", () => {
         Object.values(o).forEach(walk);
       }
     };
-    for (const level of readdirSync(dir)) {
-      try { walk(JSON.parse(readFileSync(join(dir, level, "topic-map.json"), "utf8"))); } catch { /* a level with no topic map */ }
+    const levels = readdirSync(dir).filter((name) => /^level-\d+$/.test(name));
+    for (let n = 3; n <= 12; n++) expect(levels).toContain(`level-${n}`);
+    for (const level of levels) {
+      const before = titles.length;
+      walk(JSON.parse(readFileSync(join(dir, level, "topic-map.json"), "utf8")));
+      expect(titles.length, level).toBeGreaterThan(before);
     }
     expect(titles.length).toBeGreaterThan(100);
     const names = topicNames(Object.fromEntries(titles.map((t, i) => [`t${i}`, t])), LIVE);
@@ -743,14 +761,12 @@ describe("Cedric's 2026-12-05 wording", () => {
     expect(events.map((e) => [e.slot, e.reason])).toEqual([["k", "bad-value"], ["k", "bad-value"]]);
   });
 
-  it("checks the grades behind the compact placement sublines", () => {
+  it("checks that the work grade matches the numbered placement", () => {
     const { events, onMissing } = collect();
-    expect(fillWording("where.startAt", { child: "Sam", W: "Grade 7", S: "Secondary 1" }, { onMissing }))
-      .toBe("Grade 7 work, Sam's grade at school");
-    expect(fillWording("where.startAt", { child: "Sam", W: "Grade 6", S: "Grade 7" }, { onMissing })).toBeNull();
-    expect(fillWording("where.startDifferent", { W: "Grade 7", S: "Secondary 1" }, { onMissing })).toBeNull();
-    expect(fillWording("where.startDifferent", { W: "Calc 1", S: "Grade 12" }, { onMissing })).toBeNull();
-    expect(events.map(({ reason }) => reason)).toEqual(["mismatch", "mismatch", "mismatch"]);
+    expect(fillWording("where.startWork", { level: "Level 6", W: "Grade 6" }, { onMissing })).toBe("Grade 6 work");
+    expect(fillWording("where.startWork", { level: "Level 6", W: "Grade 7" }, { onMissing })).toBeNull();
+    expect(fillWording("where.startWork", { level: "Calc 1", W: "Calc 1" }, { onMissing })).toBeNull();
+    expect(events.map(({ reason }) => reason)).toEqual(["mismatch", "mismatch"]);
   });
 
   it.each(["Calc 1", "Calc 2"])("writes the approved ahead line for %s", (level) => {
@@ -759,6 +775,14 @@ describe("Cedric's 2026-12-05 wording", () => {
 
   it.each(REPORT_STATES.filter((s) => s.fit !== null && s.rush !== "rushed").map((state) => [stateLabel(state), state] as const))("shows only its own placement subline: %s", (_label, state) => {
     expect(wordingFor(state, "page").filter((key) => PLACEMENT_SUBLINES.includes(key))).toEqual(placementSublines(state));
+  });
+
+  it("validates concise goal timing against the measured grade and supported month range", () => {
+    const onMissing = vi.fn();
+    expect(fillWording("where.goalTimingMonths", { months: 1, W: "Grade 6", G: "Grade 7" })).toBe("In about 1 month");
+    expect(fillWording("where.goalTimingMonths", { months: 3, W: "Grade 6", G: "Secondary 1" })).toBe("In about 3 months");
+    expect(fillWording("where.goalTimingMonths", { months: 3, W: "Grade 6", G: "Grade 6" }, { onMissing })).toBeNull();
+    expect(fillWording("where.goalTimingMonths", { months: 7, W: "Grade 6", G: "Grade 7" }, { onMissing })).toBeNull();
   });
 
   it("writes one goal line, in months or at their own pace, to the school grade when behind", () => {

@@ -291,7 +291,10 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
       if (selected !== null) {
         const child = children.find((c) => c.id === selected && c.parent_id === parentId);
         if (!child) return { status: "child_not_found", children: choices() };
-        Object.assign(child, profile);
+        Object.assign(child, profile, {
+          math_feeling: profile.math_feeling ?? child.math_feeling,
+          math_help: profile.math_help ?? child.math_help,
+        });
         childId = child.id;
         reportOnly = hasV2Book(parentId, childId);
       } else {
