@@ -180,7 +180,10 @@ export function Desk(props: DeskProps) {
   const greeting = `Hi${props.name ? ` ${props.name}` : ""}! Which question are you on? Pick it from your page.`;
   // Maya's latest words lead "Maya says"; the whole conversation stays in the transcript (#1151).
   const talkLines = voice.call && voice.flow !== "idle" ? voice.call.transcript : chat.chat?.transcript ?? [];
-  const latest = [...talkLines].reverse().find((line) => line.speaker !== "child")?.text ?? props.problem ?? greeting;
+  const mayaLine = (lines: readonly { speaker: string; text: string }[]) => lines.findLast((line) => line.speaker !== "child")?.text ?? props.problem ?? greeting;
+  const latest = mayaLine(talkLines);
+  // A screen reader hears Maya's whole lines only: the streamed message would be read again from its start on every chunk.
+  const spoken = mayaLine(voice.call && voice.flow !== "idle" ? voice.call.transcript : chat.saved?.transcript ?? []);
   const status = voice.engaged ? "Call" : props.chatUsage ? "Chat" : null;
 
   return (
@@ -208,7 +211,8 @@ export function Desk(props: DeskProps) {
         </section>
 
         <div className="desk-main">
-          {paper && <p className="desk-paper-note" role="status">Write this step in your workbook. You can still ask Maya for help.</p>}
+          {/* Mounted empty, so the note is announced when paper turns on. */}
+          <p className={paper ? "desk-paper-note" : "sr-only"} role="status">{paper ? "Write this step in your workbook. You can still ask Maya for help." : ""}</p>
           <PaperContext value={{ paper, setPaper }}>
             {voice.showBoard ? <VoiceBoard state={voice} still={still} /> : chat.chat ? <ChatBoard chat={chat.chat} still={still} carry={{ book: ready?.book.id ?? "none", page: ready?.page.number ?? 0, question: card?.number ?? null }}
               restore={chat.callInk?.id === chat.chat.id ? chat.callInk.log : null} onBoard={(h) => chat.saveBoard(chat.chat!.id, h)}
@@ -244,7 +248,8 @@ export function Desk(props: DeskProps) {
           </dl>
           {props.notice && <p className="desk-event warn">{props.notice}</p>}
           {!props.problem && (props.chatUsage || props.voice) && !seenTip && !mayaStarted && <p className="desk-event">{SAFETY_TIP}</p>}
-          <p className="desk-cue" aria-live="polite">{latest}</p>
+          <p className="desk-cue" aria-hidden="true">{latest}</p>
+          <p className="sr-only" aria-live="polite">{spoken}</p>
           {!!chat.chat?.hint && <p className="desk-event">Hint {chat.chat.hint} of 3</p>}
           {!paper && !voice.showBoard && !!chat.chat?.batches.length && <button className="desk-quiet" type="button" onClick={() => document.getElementById("chat-board")?.scrollIntoView({ behavior: still ? "instant" : "smooth", block: "center" })}>Show me on the board</button>}
           {(chatOpen || props.problem) && <details className="desk-transcript">

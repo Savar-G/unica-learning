@@ -74,7 +74,11 @@ import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
 import { transferPackage } from "./transfer";
 import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
+import { supportsCheckedMultiply, type CheckedMultiplyLesson } from "./checked-multiply";
+import { initCheckedMultiply, matchesMultiplyProposal, planMultiplyChildAction, planMultiplyTurn } from "./multiply-lesson";
+import { multiplyBoardFate, multiplyHidesAnswer, multiplyTransferEvent } from "./multiply-session";
 import { checkedExchangePlan, childExchangePlan, deliverExchange, exchangeDelivery, helpUnconfirmed, leadsWithBoard, matchesRegroupingInstruction, recordRegroupingSupport, regroupingReversal, sessionScopeReason, transferNow, transferOutcome } from "./checked-exchange-turns";
+import { deliverMultiply, multiplyHelpPort, multiplyHost } from "./checked-multiply-turns";
 import { asksWriteTotal, checkColumnClaims, claimPlaces, columnClaims, writesTotal } from "./column-claims";
 import { copiesStep } from "./copy-step";
 import { agreementClause, askedStep as askedOperationStep, bindingReview, checkedSubtractionQuestion, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
@@ -85,6 +89,7 @@ import { hideName as redactChildName } from "../child-name-redaction";
 import { benignSafetyContext, needsSafetyRead, resolvesSafetyHold, SAFETY_CLARIFICATION, SAFETY_PAUSE, sensitiveHearing } from "./sensitive-input";
 
 export { checkedExchangeProposal, checkedExchangeWaitingForBoard, childExchangeProposal, childExchangeTarget } from "./checked-exchange-turns";
+export { checkedLessonTurns, hasCheckedLesson } from "./checked-multiply-turns";
 
 /** Closing starts 9 minutes into the call; the call ends at 10 minutes. */
 export const TIME_LIMITS = { closingAtMs: 9 * 60_000, endAtMs: 10 * 60_000 } as const;
@@ -584,6 +589,7 @@ export interface Session {
    */
   tutor?: { help: number; drawn: string[]; sent?: { batch: string; keys: string[] }[]; offer?: true; childFirst?: string[] };
   checkedExchange?: CheckedExchangeLesson;
+  checkedMultiply?: CheckedMultiplyLesson;
   checkedRoutine?: true;
   sensitiveHold?: true;
   unsafeRequestAt?: number;
@@ -674,7 +680,8 @@ export function createSession(input: {
     ...shorterLimits(input.limitMs),
     ...(tutor ? { tutor: { help: 0, drawn: [] } } : {}),
     ...(input.checkedExchange === true && tutor && pkg && supportsCheckedExchange(pkg) ? { checkedExchange: { version: 1, progression: 1, transfers: 1, id: `${input.callId}:regrouping`, turns: [] } } : {}),
-    ...(input.checkedRoutine === true && tutor && pkg && supportsCheckedExchange(pkg) ? { checkedRoutine: true } : {}),
+    ...(input.checkedExchange === true && tutor && pkg && supportsCheckedMultiply(pkg) ? { checkedMultiply: initCheckedMultiply(input.callId, pkg) } : {}),
+    ...(input.checkedRoutine === true && tutor && pkg && (supportsCheckedExchange(pkg) || supportsCheckedMultiply(pkg)) ? { checkedRoutine: true } : {}),
   };
 }
 
@@ -886,8 +893,22 @@ export const transferEventKey = (callId: string) => `call:${callId}:transfer`;
 
 export function transferLearningEvent(session: Session, family: { parentId: string; childId: string }, relatedEventId: string): NewLearningEvent | null {
   const original = learningEvent(session, family);
+  if (!original) return null;
+  if (session.checkedMultiply?.transfer) {
+    const m = multiplyTransferEvent(session.checkedMultiply, session.package!);
+    return m && {
+      ...original,
+      key: transferEventKey(session.callId),
+      question: { source: "transfer", relatedEventId, text: m.text },
+      result: m.result,
+      stuckStep: m.result === "right" ? null : "result",
+      hints: Math.min(m.hintedTurns, MAX_HINTS),
+      timeMs: Math.min(Math.max(0, endTime(session) - (m.startedAt ?? session.startedAt!)), MAX_TIME_MS),
+      assistance: m.assistance,
+    };
+  }
   const transfer = session.checkedExchange?.transfer;
-  if (!original || !transfer || (transfer.state !== "started" && transfer.state !== "finished")) return null;
+  if (!transfer || (transfer.state !== "started" && transfer.state !== "finished")) return null;
   const turns = session.checkedExchange!.turns.filter((turn) => turn.transfer);
   const outcome = transferOutcome(session).transfer!;
   const result = outcome.result === "unfinished" ? "blank" : outcome.assistance === "independent" ? "right" : "right_with_help";
@@ -1904,6 +1925,15 @@ export function step(session: Session, event: SessionEvent): StepResult {
           return refuse(s, "act_not_allowed", "No matching checked exchange is due.");
         }
         return deliverExchange(s, plan, effects);
+      }
+      if (event.fallback && isObject(event.proposal) && event.proposal.checkedMultiply === 1) {
+        const target = readExchangeTarget(event.proposal.childAction);
+        const host = multiplyHost(s);
+        const plan = target ? planMultiplyChildAction(host, target) : planMultiplyTurn(host, event.proposal.afterFailure === true);
+        if (!plan || !matchesMultiplyProposal(event.proposal, plan)) {
+          return refuse(s, "act_not_allowed", "No matching checked multiplication turn is due.");
+        }
+        return deliverMultiply(s, plan, effects);
       }
       if (shape) return { session: s, effects, refusal: { code: "invalid_proposal", reason: shape, allowed: (gate(s, {}) ?? actsNow(s, {}, false)).acts } };
       {
@@ -4532,6 +4562,7 @@ export function heardAnswers(session: Session): ChildAnswer[] {
   if (!pkg || !session.turn || session.scopeDue) return [];
   if (session.checkedExchange?.progression && pkg.operation.kind === "subtract" &&
     regroupingReversal(session.turn.text, ...pkg.operation.operands)) return [];
+  if (multiplyHidesAnswer(session.checkedMultiply, pkg, session.turn.text)) return [];
   const read = turnRead(session);
   if (read.choice) return [];
   const found: ChildAnswer[] = [];
@@ -6225,6 +6256,7 @@ export function streamedDrawing(session: Session, sentences: readonly string[], 
  */
 function boardFate(session: Session, e: Extract<SessionEvent, { type: "board_fate" }>): StepResult {
   const s: Session = structuredClone(session);
+  if (s.checkedMultiply && BOARD_FATES.includes(e.fate)) multiplyBoardFate(s.checkedMultiply, e.batch, e.fate, multiplyHelpPort(s));
   const turns = s.checkedExchange?.turns ?? [];
   const actions = turns.flatMap((turn) => turn.actions);
   const action = actions.find((action) => action.batchId === e.batch);
