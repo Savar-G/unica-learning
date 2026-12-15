@@ -13,6 +13,12 @@
 -- does not write the column works as before. Deletion needs no change: the column belongs to rows that the existing
 -- foreign keys already delete with the family, the child, the test or the call question's event. The append-only
 -- trigger still refuses every update.
+-- 2026-12-15: wrapped in begin / set local lock_timeout and statement_timeout / commit for the repo guard added in
+-- #1630 (supabase/migrations/LOCK_ORDER.md). The DDL below is unchanged from what was applied on 2026-11-20.
+begin;
+set local lock_timeout = '5s';
+set local statement_timeout = '30s';
+
 alter table public.learning_events
   add column observations jsonb,
   add constraint learning_events_observations_check check (
@@ -23,3 +29,5 @@ alter table public.learning_events
       else false end
     )
   );
+
+commit;
