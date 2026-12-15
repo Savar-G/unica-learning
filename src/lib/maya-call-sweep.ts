@@ -59,7 +59,7 @@
 import { limitsOf } from "@/lib/maya";
 import type { CallRecord, CallSeams, MayaCalls } from "@/lib/maya-call";
 import { VOICE_CALL_STALE_MS } from "@/lib/maya-voice";
-import { productMonitoringSuppressed, withoutProductMonitoring } from "@/lib/product-monitoring";
+import { productMonitoringSuppressed, withoutProductMonitoring } from "@/lib/product-monitoring-quiet";
 
 /** How long after its own end time a live call counts as abandoned, and after its end an unfinished call is retried. */
 export const SWEEP_GRACE_MS = 5 * 60_000;

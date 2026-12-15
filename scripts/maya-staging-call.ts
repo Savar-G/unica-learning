@@ -39,7 +39,7 @@ import { callSeams } from "@/lib/maya-call-seams";
 import { mayaCallStore } from "@/lib/maya-call-store";
 import { mayaCalls } from "@/lib/maya-call";
 import { sweepSeams } from "@/lib/maya-call-sweep";
-import { withoutProductMonitoring } from "@/lib/product-monitoring";
+import { withoutProductMonitoring } from "@/lib/product-monitoring-quiet";
 
 const { values: args } = parseArgs({ options: {
   assessment: { type: "string" }, question: { type: "string" }, admin: { type: "string" }, clips: { type: "string" }, out: { type: "string" },
