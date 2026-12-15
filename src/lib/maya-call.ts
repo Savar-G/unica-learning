@@ -1456,7 +1456,8 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           const childBatch = session.session.checkedExchange?.turns.find((t) => t.childAction)?.actions[0]?.batchId;
           const fates = snapshotFates(copy).filter((f) => f.fate === "shown" || f.batchId !== childBatch).slice(-32);
           const presented = copy.events.flatMap((e) => e.kind === "presented" ? [e.batchId] : []);
-          const observe = (s: TextSession) => { s.boardFates(fates); s.exchangePresented(presented); };
+          // UNI-392: where the child drew (never what) goes to the next brief with the fates.
+          const observe = (s: TextSession) => { s.boardFates(fates); s.exchangePresented(presented); s.childInk(copy); };
           // B1: the screen's word on each batch reaches the session at once (the next turn's brief reads it).
           if (!inactive() && !session.ended) observe(session);
           later(async () => {

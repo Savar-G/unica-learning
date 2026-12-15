@@ -1,4 +1,4 @@
-import { applyBatch, boardView, createScene } from "@/lib/board";
+import { addChildInk, applyBatch, boardView, createScene } from "@/lib/board";
 import type { BoardSnapshot } from "@/lib/board-protocol";
 import { fitView, type PlayStep } from "@/lib/board-svg";
 import { formatInZone } from "@/lib/family-time";
@@ -112,12 +112,16 @@ export const afterCallLine = (call: { safetyMessage: string | null } | null): st
 /**
  * The board of a call, from what the browser received over the board RPC (the same rule as the admin call screen):
  * Maya's batches in order, each with the board's view after it. Null when a batch does not apply (the receiver and the
- * board core disagree), so the screen keeps what it shows.
+ * board core disagree), so the screen keeps what it shows. The child's ink (UNI-392) goes on in its place too: Maya's
+ * later work was placed around it, so it replays where the receiver put it. The ink itself is painted by voice-ink.tsx.
  */
 export function boardOfSnapshot(snapshot: BoardSnapshot): { steps: PlayStep[]; viewBox: string } | null {
   let scene = createScene();
   const steps: PlayStep[] = [];
   for (const event of snapshot.events) {
+    if (event.kind === "ink") {
+      try { scene = addChildInk(scene, event).scene; } catch { return null; }
+    }
     if (event.kind !== "batch") continue;
     const r = applyBatch(scene, { transactionId: event.batchId, commands: event.commands });
     if (!r.ok) return null;

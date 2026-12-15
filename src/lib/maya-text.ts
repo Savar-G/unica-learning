@@ -27,6 +27,8 @@
 //
 // Every session writes a trace (src/lib/maya-trace.ts). The clock and the random seed are passed in.
 import { type Batch } from "@/lib/board";
+import type { BoardSnapshot } from "@/lib/board-protocol";
+import { childInkPlaces } from "@/lib/maya/child-ink-places";
 import {
   createSession,
   fallbacks,
@@ -347,6 +349,11 @@ export interface TextSession {
    * nothing. A skipped or cancelled drawing is no longer counted as drawn; a drawing with no word stays "sent".
    */
   boardFates(fates: readonly BoardFateReport[]): void;
+  /**
+   * UNI-392: the voice call's board log as the child's screen has it. Where the child drew since the last read goes to
+   * Maya's next brief (child-ink-places.ts), never what. Says nothing and draws nothing; no new ink changes nothing.
+   */
+  childInk(snapshot: BoardSnapshot): void;
   exchangePresented(batchIds: readonly string[]): void;
   exchangePlayback(turnId: string, playback: "finished" | "interrupted"): boolean;
   /** The child starts or stops writing. */
@@ -1366,6 +1373,11 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       // Only batches the call sent and has no word for yet (the fold checks again): no log entry for anything else.
       const known = read.filter((f) => folded.board.some((b) => b.transactionId === f.batchId && !b.fate) || folded.pending.some((p) => p.batches.some((b) => b.transactionId === f.batchId)));
       if (known.length) append({ kind: "fates", at: now(), fates: known });
+    },
+    childInk: (snapshot) => {
+      if (folded.session.outcome) return;
+      const read = childInkPlaces(snapshot, folded.session.inkSeen ?? 0);
+      if (read) append({ kind: "ink", at: Math.max(now(), folded.session.now ?? 0), count: read.count, places: read.places });
     },
     exchangePlayback: (turnId, playback) => {
       const turn = folded.session.checkedExchange?.turns.find((turn) => turn.id === turnId);
