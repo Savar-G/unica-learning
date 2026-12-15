@@ -74,7 +74,10 @@ import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
 import { transferPackage } from "./transfer";
 import { readExchangeTarget, supportsCheckedExchange, type CheckedExchangeLesson, type RegroupingInstruction, type RegroupingObservation } from "./checked-exchange";
-import { checkedExchangePlan, childExchangePlan, deliverExchange, exchangeDelivery, helpUnconfirmed, leadsWithBoard, matchesRegroupingInstruction, recordRegroupingSupport, regroupingReversal, sessionScopeReason, transferNow, transferOutcome } from "./checked-exchange-turns";
+import { supportsCheckedAddition } from "./checked-addition";
+import { helpUnconfirmed, recordRegroupingSupport, transferOutcome } from "./regrouping-help";
+import { regroupingReversal } from "./regrouping-reads";
+import { checkedExchangePlan, childExchangePlan, deliverExchange, exchangeDelivery, leadsWithBoard, matchesRegroupingInstruction, sessionScopeReason, transferNow } from "./checked-exchange-turns";
 import { asksWriteTotal, checkColumnClaims, claimPlaces, columnClaims, writesTotal } from "./column-claims";
 import { copiesStep } from "./copy-step";
 import { agreementClause, askedStep as askedOperationStep, bindingReview, checkedSubtractionQuestion, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
@@ -617,6 +620,8 @@ export function createSession(input: {
   /** D-345: teach with the tutor core when the question is one it teaches (isTutorQuestion) on a conversational call. */
   tutor?: boolean;
   checkedExchange?: boolean;
+  /** #1153: also teach addition with regrouping as a checked lesson (needs checkedExchange). */
+  checkedAddition?: boolean;
   checkedRoutine?: boolean;
 }): Session {
   const { pkg, held } = teachableOf(input.package);
@@ -673,7 +678,7 @@ export function createSession(input: {
     outcome: null,
     ...shorterLimits(input.limitMs),
     ...(tutor ? { tutor: { help: 0, drawn: [] } } : {}),
-    ...(input.checkedExchange === true && tutor && pkg && supportsCheckedExchange(pkg) ? { checkedExchange: { version: 1, progression: 1, transfers: 1, id: `${input.callId}:regrouping`, turns: [] } } : {}),
+    ...(input.checkedExchange === true && tutor && pkg && (supportsCheckedExchange(pkg) || (input.checkedAddition === true && supportsCheckedAddition(pkg))) ? { checkedExchange: { version: 1, progression: 1, transfers: 1, id: `${input.callId}:regrouping`, turns: [] } } : {}),
     ...(input.checkedRoutine === true && tutor && pkg && supportsCheckedExchange(pkg) ? { checkedRoutine: true } : {}),
   };
 }
@@ -891,7 +896,7 @@ export function transferLearningEvent(session: Session, family: { parentId: stri
   const turns = session.checkedExchange!.turns.filter((turn) => turn.transfer);
   const outcome = transferOutcome(session).transfer!;
   const result = outcome.result === "unfinished" ? "blank" : outcome.assistance === "independent" ? "right" : "right_with_help";
-  const column = (step: RegroupingInstruction["step"] | undefined) => step === "tens" ? "tens" : step === "combine" ? "result" : "ones";
+  const column = (step: RegroupingInstruction["step"] | undefined) => step === "tens" || step === "recheck_tens" ? "tens" : step === "combine" ? "result" : "ones";
   const helped = turns.find((turn) => turn.support);
   const open = !transfer.done.includes("ones") ? "ones" : !transfer.done.includes("tens") ? "tens" : "result";
   const started = transfer.startedAt ?? session.startedAt!;
@@ -1897,7 +1902,7 @@ export function step(session: Session, event: SessionEvent): StepResult {
       if (event.fallback && isObject(event.proposal) && event.proposal.checkedExchange === 1) {
         const target = readExchangeTarget(event.proposal.childAction);
         const plan = target ? childExchangePlan(s, target) : checkedExchangePlan(s, event.proposal.afterFailure === true);
-        if (!plan || event.proposal.noDraw === "all" || event.proposal.value !== plan.facts.value ||
+        if (!plan || event.proposal.noDraw === "all" || event.proposal.value !== plan.facts.value || event.proposal.add !== plan.facts.add ||
           event.proposal.example !== plan.facts.example || event.proposal.show !== leadsWithBoard(plan) ||
           (event.proposal.prompt === true) !== !!plan.prompt ||
           !matchesRegroupingInstruction(event.proposal.instruction, plan.instruction)) {
