@@ -5,6 +5,7 @@ import type { BoardSnapshot } from "@/lib/board-protocol";
 import type { BoardCue } from "@/lib/board-speech";
 import type { PrepareRecord } from "@/lib/maya-prepared";
 import type { ExchangeTarget } from "@/lib/maya/checked-exchange";
+import type { SelectionTarget } from "@/lib/maya/board-selection";
 import type { FinishOptions, TextSession } from "@/lib/maya-text";
 import type { ConnectionKind } from "@/lib/maya-voice";
 
@@ -127,6 +128,13 @@ export interface VoiceCall {
   /** `say` hears this turn's sentences while it runs (VoiceSay), before the save behind it. */
   child(text: string, options?: { uncertain?: boolean; alternatives?: string[] }, say?: VoiceSay): Promise<VoiceTurn>;
   exchange?(target: ExchangeTarget, onAccepted?: () => void): Promise<VoiceTurn | null>;
+  /**
+   * #1152: the child pointed to a board object. Null for a tap already answered or one this call cannot take now; a turn
+   * with no words for a stale tap after Maya already asked to point again. `onAccepted` runs once the reply is committed,
+   * before it is saved. `stopsSpeech` is true only for a current object: then the worker stops older speech first. A stale
+   * tap's request to point again waits until Maya has finished.
+   */
+  select?(target: SelectionTarget, onAccepted?: (stopsSpeech: boolean) => void): Promise<VoiceTurn | null>;
   /** A durable child action whose board change the receiver has not confirmed yet. */
   readonly pendingExchange?: Batch;
   tick(): Promise<VoiceTurn>;

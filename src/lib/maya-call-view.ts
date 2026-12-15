@@ -6,7 +6,8 @@ import { fitView, type PlayStep } from "@/lib/board-svg";
 import type { Outcome } from "@/lib/maya";
 import type { AlertState, CallFlag } from "@/lib/maya-call-flag";
 import type { CallKind, CallRecord, CallStatus } from "@/lib/maya-call";
-import { childExchangeTarget } from "@/lib/maya/session";
+import { childExchangeTarget, selectedObject, selectionOffer } from "@/lib/maya/session";
+import type { SelectedObject, SelectionOffer } from "@/lib/maya/board-selection";
 import type { ExchangeTarget } from "@/lib/maya/checked-exchange";
 import { SPEND_CLOSE, spendCloseOf } from "@/lib/maya-spend";
 import type { MayaTrace } from "@/lib/maya-trace";
@@ -64,6 +65,9 @@ export interface CallView {
   batches: Batch[];
   exchange?: ExchangeTarget;
   exchangeResult?: string;
+  /** #1152: what the child may point to now, and the object their last answered tap named. */
+  selection?: SelectionOffer;
+  selected?: SelectedObject;
   /** Saved board times and child ink, for the admin replay. Older calls rebuild this from their trace. */
   boardHistory: BoardHistory;
   /** Service diagnostics belong only in the closed technical details. */
@@ -174,6 +178,9 @@ export function callView(record: CallRecord, trace: MayaTrace, alerts: AlertStat
   const history = record.mode !== "text" ? recorded : ink.length > 0 ? withInkLog(recorded, ink, window) : withChildInk(recorded, record.childInk ?? null, window);
   const exchange = record.status === "live" && record.live ? childExchangeTarget(record.live.text.session) : undefined;
   const exchangeResult = trace.checkedExchange?.turns.find((t) => t.childAction)?.actions[0]?.batchId;
+  const live = record.status === "live" && record.live ? record.live.text.session : null;
+  const selection = live ? selectionOffer(live) : undefined;
+  const selected = live ? selectedObject(live) : undefined;
   return {
     id: record.id,
     kind: record.kind,
@@ -197,6 +204,8 @@ export function callView(record: CallRecord, trace: MayaTrace, alerts: AlertStat
     batches: observed ? history.events.flatMap(e => e.kind === "maya" ? [{ transactionId: e.batchId, commands: e.commands }] : []) : batchesOf(replayableBoard(trace)),
     ...(exchange ? { exchange } : {}),
     ...(exchangeResult ? { exchangeResult } : {}),
+    ...(selection ? { selection } : {}),
+    ...(selected ? { selected } : {}),
     boardHistory: history,
     technicalNotes: trace.turns.flatMap((t) => t.kind === "technical" ? [t.detail] : []),
     outcome: record.outcome ?? trace.outcome,

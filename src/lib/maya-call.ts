@@ -81,7 +81,8 @@ import { modelInput, type MayaModel } from "@/lib/maya-model";
 import type { TalkReviewer } from "@/lib/maya-talk-review";
 import type { MathReviewer } from "@/lib/maya-math-review";
 import { snapshotFates } from "@/lib/board-fate";
-import { checkedExchangeProposal, childExchangeProposal, childExchangeTarget, fixedSafetyDisclosure } from "@/lib/maya/session";
+import { checkedExchangeProposal, childExchangeProposal, childExchangeTarget, fixedSafetyDisclosure, selectionSeen } from "@/lib/maya/session";
+import { readSelectionTarget, type SelectionTarget } from "@/lib/maya/board-selection";
 import { needsSafetyRead, SAFETY_PAUSE, sensitiveHearing, type ChildHearing } from "@/lib/maya/sensitive-input";
 import { readExchangeTarget, sameExchangeTarget, type ExchangeTarget } from "@/lib/maya/checked-exchange";
 import { createTextSession, readFateReports, withHelpLedger, type BoardFateReport, type FinishOptions, type SavedTextSession, type TextOutput, type TextSession, type TextSessionOptions } from "@/lib/maya-text";
@@ -307,6 +308,7 @@ export interface CallSeams {
  */
 export type CallInput = { type: "child"; text: string; fates?: BoardFateReport[] } |
   { type: "exchange"; target: ExchangeTarget; fates?: BoardFateReport[] } |
+  { type: "select"; target: SelectionTarget; fates?: BoardFateReport[] } |
   { type: "tick" } | { type: "writing"; status: "started" | "done" } | { type: "end" };
 
 /** The most characters of one typed child turn. */
@@ -342,7 +344,7 @@ export interface StartInput {
 
 export type CallResult =
   | { ok: true; view: CallView; output: { say: string[]; newBatches: number; safetyMessage: string | null; exchangeTurnId?: string } }
-  | { ok: false; error: "not_found" | "not_test_family" | "invalid_question" | "invalid_input" | "conflict" | "model_unavailable" | "voice_call" | Exclude<SpendState, "open"> };
+  | { ok: false; error: "not_found" | "not_test_family" | "invalid_question" | "invalid_input" | "conflict" | "board_changed" | "model_unavailable" | "voice_call" | Exclude<SpendState, "open"> };
 
 /**
  * #1107: the desk's ear on one chat child turn while it runs (the streaming contract of src/lib/maya-text.ts, as a voice
@@ -390,6 +392,7 @@ const countsOf = (trace: MayaTrace): NonNullable<CallRecord["counts"]> => ({
 function checkInput(input: CallInput): boolean {
   if (input.type === "child") return typeof input.text === "string" && input.text.trim().length > 0 && input.text.length <= MAX_CHILD_TEXT && (input.fates === undefined || readFateReports(input.fates) !== null);
   if (input.type === "exchange") return readExchangeTarget(input.target) !== null && (input.fates === undefined || readFateReports(input.fates) !== null);
+  if (input.type === "select") return readSelectionTarget(input.target) !== null && (input.fates === undefined || readFateReports(input.fates) !== null);
   if (input.type === "writing") return input.status === "started" || input.status === "done";
   return input.type === "tick" || input.type === "end";
 }
@@ -1531,6 +1534,20 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           });
           return out.exchangeTurnId || out.ended ? out : null;
         },
+        async select(raw, onAccepted) {
+          const target = readSelectionTarget(raw);
+          if (inactive() || !target || selectionSeen(session.session, target.selectionId)) return null;
+          let silent = false;
+          const out = await turn(async () => {
+            const accepted = session.select(target);
+            if (accepted) {
+              silent = !accepted.say.length && !accepted.ended;
+              if (!silent) onAccepted?.(accepted.cancelled === true);
+            }
+            return accepted;
+          });
+          return out.say.length || out.ended || (silent && !inactive()) ? out : null;
+        },
         tick: () => turn(() => session.tick(), undefined, undefined, 2),
         writing: (status) => turn(() => session.writing(status), undefined, undefined, 2),
         async limit() {
@@ -1631,7 +1648,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         const view = recordView(record);
         if (view) return { ok: true, view, output: { say: [], newBatches: 0, safetyMessage: null } };
       }
-      if (record.revision !== revision) return { ok: false, error: "conflict" };
+      // #1152: a retried tap is answered once.
+      if (input.type === "select" && record.mode === "text" && record.kind === "chat" && record.live &&
+        selectionSeen(record.live.text.session, input.target.selectionId)) {
+        const view = recordView(record);
+        if (view) return { ok: true, view, output: { say: [], newBatches: 0, safetyMessage: null } };
+      }
+      // #1152: a tap read from an older view is not applied. The screen tells the child the board changed.
+      if (record.revision !== revision) return { ok: false, error: input.type === "select" ? "board_changed" : "conflict" };
       if (record.status === "ended") {
         if (input.type !== "end" || !record.trace) return { ok: false, error: "conflict" };
         // An ended call: send the alert, write the event and rebuild the profile when an earlier try did not.
@@ -1665,6 +1689,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       if (input.type === "exchange" && (record.kind !== "chat" || !sameExchangeTarget(childExchangeTarget(saved.session), input.target))) {
         return { ok: false, error: "conflict" };
       }
+      if (input.type === "select" && record.kind !== "chat") return { ok: false, error: "conflict" };
       if (input.type === "child" && record.kind === "chat") {
         // #1107: a chat turn whose request stopped after saved parts (its process went away): the recovered request for
         // the same message ends it from the saved parts, with code's line and no model call, before any spend or clock
@@ -1721,11 +1746,12 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       } else {
         try {
           // B1: the screen's word on Maya's batches first, so this turn's brief counts only what the child saw.
-          if ((input.type === "child" || input.type === "exchange") && input.fates?.length) session.boardFates(input.fates);
+          if ((input.type === "child" || input.type === "exchange" || input.type === "select") && input.fates?.length) session.boardFates(input.fates);
           if (input.type === "exchange") out = session.exchange(readExchangeTarget(input.target)!);
+          else if (input.type === "select") out = session.select(readSelectionTarget(input.target)!);
           else out = input.type === "child" ? await session.child(input.text.trim()) : input.type === "tick" ? await session.tick() : await session.writing(input.status);
         } finally {
-          if (input.type !== "exchange" || out) saved2 = await save(record, pkg, session);
+          if ((input.type !== "exchange" && input.type !== "select") || out) saved2 = await save(record, pkg, session);
         }
       }
       if (!saved2) return { ok: false, error: "conflict" };
