@@ -560,11 +560,13 @@ describe("a v2 attempt id", () => {
 
   // UNI-324: what the parent sees, by region and outcome. The purchase step comes from the same rule the loader and the
   // card routes use (attemptPurchase).
-  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string | null }, regionLabel: string | null, childName: string | null = "Kai", reportOnly = false, withCard = false, query: Record<string, string> = {}, pinnedCeiling?: 6 | 8) {
+  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string | null }, regionLabel: string | null, childName: string | null = "Kai", reportOnly = false, withCard = false, query: Record<string, string> = {}, pinnedCeiling?: 6 | 8 | 10) {
     const { v2ReportView } = await import("@/lib/assessment-v2-report/view");
     const { attemptPurchase, purchaseCurrency } = await import("@/lib/assessment-v2-report/purchase");
+    const { isCurrentPlacementRange } = await import("@/lib/assessment-v2-attempt/live-levels");
     const top = pinnedCeiling ?? 8;
     const liveLevels = pinnedCeiling ? { lower: 3, upper: pinnedCeiling } : undefined;
+    const higherLevelsComing = status === "clear" && isCurrentPlacementRange(liveLevels);
     const result = {
       rulesVersion: "r", status, start: status === "clear" ? null : { levelId: "l4", topicId: "4-2" }, cutStep: status === "early-sign" ? 3 as const : null, rootCauseStatus: "checked" as const,
       workingLevel: status === "clear" ? null : "l4",
@@ -577,7 +579,7 @@ describe("a v2 attempt id", () => {
       : [{ levelId: "l4", levelName: "4" }];
     const view = v2ReportView({
       attemptId: ID, childName, grade: 4, regionLabel, completedAt: "2026-12-04T20:00:00.000Z", answeredCount: 20, minutes: 18, reportOnly,
-      result, levels, liveLevels, topicTitles: { "4-2": "Rounding", "4-1": "Place value" },
+      result, levels, liveLevels, higherLevelsComing, topicTitles: { "4-2": "Rounding", "4-1": "Place value" },
     });
     state.report = null;
     const ladderVersions = levels.map((level) => ({
@@ -591,7 +593,7 @@ describe("a v2 attempt id", () => {
       path: { workingGrade: "Grade 4", goal: null, months: null, stopsAt: null, stretchTopics: 0, steps: [], towardGoal: [], afterGoal: [] },
     };
     const card = withCard ? reportCardView({
-      attempt: { result, grade: 4, levels, liveLevels, topicTitles: { "4-1": "Place value" } },
+      attempt: { result, grade: 4, levels, liveLevels, higherLevelsComing, topicTitles: { "4-1": "Place value" } },
       childName, regionLabel, schoolGrade: "Grade 4", dateLabel: "December 4, 2026",
       startPlanHref: purchase.kind === "purchase" ? `/account/report/${ID}?step=plan#rpt-next` : null,
       callHref: "https://cal.com/unicalearning/15min", dashboardHref: "/account",
@@ -605,21 +607,22 @@ describe("a v2 attempt id", () => {
 
   // Decision 2026-12-12: a Level 8 Clear reads like any other report. The goal is Grade 9, the button is "Start Sam's
   // Plan" (it joins the workbook waitlist) and the call is the usual call line. A lower pinned ceiling stays call-only.
-  it.each([8, 6] as const)("renders the pinned Level %d Clear next step on the redesigned card", async (top) => {
-    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-8");
+  it.each([8, 6, 10] as const)("renders the pinned Level %d Clear next step on the redesigned card after extending the live range", async (top) => {
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-10");
     vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
     vi.stubEnv("REPORT_V2_ENABLED", "on");
     vi.stubEnv("REPORT_V2_PUBLIC", "on");
     const output = await v2Report("clear", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, true, {}, top);
-    const levelEight = top === 8;
+    const hasWaitlist = top >= 8;
     expect(output).toContain(`Passed Level\u00a0${top}.`);
-    expect(output.includes("Grade\u00a09")).toBe(levelEight);
-    expect(output.includes("At their own pace")).toBe(levelEight);
-    expect(output.includes("Ready to start Sam&#x27;s learning program?")).toBe(levelEight);
-    expect(output.includes("Start Sam&#x27;s Plan")).toBe(levelEight);
-    expect(output.includes("Book a free call with our founders.")).toBe(levelEight);
-    expect(output.includes("What&#x27;s included every month")).toBe(levelEight);
-    expect(output.includes("Book a call with our founders and we&#x27;ll talk about what&#x27;s next for Sam.")).toBe(!levelEight);
+    expect(output.includes("Higher levels are coming soon.")).toBe(top === 10);
+    expect(output.includes(`Grade\u00a0${top + 1}`)).toBe(hasWaitlist);
+    expect(output.includes("At their own pace")).toBe(hasWaitlist);
+    expect(output.includes("Ready to start Sam&#x27;s learning program?")).toBe(hasWaitlist);
+    expect(output.includes("Start Sam&#x27;s Plan")).toBe(hasWaitlist);
+    expect(output.includes("Book a free call with our founders.")).toBe(hasWaitlist);
+    expect(output.includes("What&#x27;s included every month")).toBe(hasWaitlist);
+    expect(output.includes("Book a call with our founders and we&#x27;ll talk about what&#x27;s next for Sam.")).toBe(!hasWaitlist);
     expect(output).not.toMatch(/What’s next|What&#x27;s next for Sam\?|Join the workbook waitlist|Level 9 workbooks/);
     expect(checkoutRpc).not.toHaveBeenCalled();
   });

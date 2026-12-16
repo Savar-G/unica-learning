@@ -43,6 +43,48 @@ export function isQuotientOnlyDivision(prompt: string, form: AnswerForm): boolea
   return (math?.kind === "division-line" || math?.kind === "division-bracket") && Number(math.dividend) % Number(math.divisor) === 0;
 }
 
+export interface StandaloneMath {
+  instruction: string;
+  maths: string;
+  /** The widest line of maths in characters, for the font size. */
+  length: number;
+  /** How many rows tall the maths is, where a stacked fraction is two. */
+  rows: number;
+}
+
+/** One or more plain sentences with no number or sign in them: "Simplify." or "What is the y-intercept?" */
+const SENTENCES = /^[A-Z][A-Za-z,\- ]*[A-Za-z][.?](?: [A-Z][A-Za-z,\- ]*[A-Za-z][.?])*$/;
+const isMaths = (line: string) =>
+  /[\da-z]/.test(line) && !/[A-Za-z]{2,}/.test(line.replace(/sqrt|xyz|xy|xz|yz/g, "")) && !/[□☐▢?,;]|_{2,}/.test(line);
+
+function mathsLength(lines: readonly string[]): number {
+  return Math.max(...lines.flatMap((line) => /^\((.+)\)[⁄/]\((.+)\)$/.exec(line)?.slice(1) ?? [line]).map((part) => {
+    // A stacked fraction is as wide as its longer part, and each sign has a space on both sides.
+    const shown = part.replace("sqrt", "√").replace(/(\w+)[⁄/](\w+)/g, (_, top: string, bottom: string) => top.length > bottom.length ? top : bottom);
+    return shown.replace(/[\s^]/g, "").length + (shown.match(/[+−=×-]/g) ?? []).length;
+  }));
+}
+
+const asStandalone = (instruction: string, maths: readonly string[]): StandaloneMath => ({
+  instruction, maths: maths.join("\n"), length: mathsLength(maths), rows: maths.reduce((rows, line) => rows + (/[⁄/]/.test(line) ? 2 : 1), 0),
+});
+
+/**
+ * A prompt that is only an instruction (or a short question) and standalone maths, stored in either order. The screen
+ * always shows the instruction first, small, and then the maths, large. Null for every other prompt: word problems,
+ * graphs, column arithmetic, and sentences with maths inside them.
+ */
+export function standaloneMath(prompt: string): StandaloneMath | null {
+  const lines = prompt.split(/\r?\n/);
+  const found = (instruction: string, maths: string[]): StandaloneMath | null =>
+    SENTENCES.test(instruction) && maths.every(isMaths) ? asStandalone(instruction, maths) : null;
+  if (lines.length === 1) {
+    const parts = /^(.+?)\. ([A-Z].*)$/.exec(prompt);
+    return parts && found(parts[2], [parts[1]]);
+  }
+  return found(lines[0], lines.slice(1)) ?? (lines.length === 2 ? found(lines[1], [lines[0]]) : null);
+}
+
 const PRINTED_BLANK = /[□☐▢]|_{2,}/g;
 
 /** Keep the printed equation and map its blanks to the controls that collect the answer. */
@@ -67,6 +109,37 @@ export function questionPrompt(prompt: string, form: AnswerForm): { text: string
   }
   const text = prompt.replace(PRINTED_BLANK, "blank").replace(/(=)\s*\?\s*$/, "$1").trimEnd();
   return { text, inline: oneLine && !coordinates && blanks === 0 && text.endsWith("=") };
+}
+
+/** Whether the maths multiplies out a bracket that holds a sum or a difference: 3(4m - 1), (x + 3)(x - 2) or (a + b)^2. */
+function multipliesOutSum(maths: string): boolean {
+  const text = maths.replace(/sqrt\([^()]*\)/g, "r").replace(/\s/g, "");
+  const open: { start: number; sum: boolean }[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const bracket = open.at(-1);
+    if (text[i] === "(") open.push({ start: i, sum: false });
+    // A sign after a number, a letter or a bracket adds or subtracts. One at the start of a bracket only makes it negative.
+    else if (/[+−-]/.test(text[i]) && bracket && /[\da-z)]/.test(text[i - 1])) bracket.sum = true;
+    else if (text[i] === ")" && open.pop()?.sum && bracket) {
+      if (/[\da-z)×·]/.test(text[bracket.start - 1] ?? "") || /[\da-z(×·^]/.test(text[i + 1] ?? "")) return true;
+      const outer = open.at(-1);
+      if (outer) outer.sum = true;
+    }
+  }
+  return false;
+}
+
+/**
+ * A typed-expression question as an instruction and its maths. The stored instruction is kept. Where the prompt is only
+ * maths, the answer form and the maths give the instruction, and the printed "=" goes. Null where the prompt has words of
+ * its own in another layout.
+ */
+export function symbolicMath(prompt: string, form: "collected_polynomial" | "complete_factorization"): StandaloneMath | null {
+  const { text } = questionPrompt(prompt, form);
+  const maths = text.replace(/\s*=$/, "");
+  if (/[A-Z]|[a-z]{4,}/.test(maths.replaceAll("sqrt", ""))) return standaloneMath(text);
+  const instruction = form === "complete_factorization" ? "Factor completely." : multipliesOutSum(maths) ? "Expand and simplify." : "Simplify.";
+  return asStandalone(instruction, maths.split(/\r?\n/));
 }
 
 /** The pad, in the order it is drawn: digits, then the decimal point, minus and delete. Submit sits after them. */
