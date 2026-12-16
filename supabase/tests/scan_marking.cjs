@@ -470,5 +470,57 @@ const copy = v => JSON.parse(JSON.stringify(v));
   assert.deepEqual(after[2].observation, final);
   assert.equal(after[2].owner_photo, null);
  });
+ await test('unbilled OpenRouter 402s release their hold and stop admission without exhausting marking attempts', async () => {
+  // Bring this older scan fixture through the real clean-429 and second-look migrations first.
+  const generationCheck = sql('20261107015353_scan_marking_evaluation_clean429.sql')
+    .match(/create function public\.scan_marking_evaluation_has_generation\(p jsonb\)[\s\S]*?end \$\$;/);
+  assert(generationCheck);
+  await db.query(generationCheck[0]);
+  for (const name of [
+    '20261114023202_scan_marking_clean_failures.sql',
+    '20261114051938_scan_marking_escalation.sql',
+    '20261114200240_scan_marking_no_blank_reread.sql',
+    '20261124013816_scan_claim_retake_holds.sql',
+    '20261213184100_scan_marking_credit_backoff.sql',
+  ]) await db.query(sql(name));
+  await budget();
+  await price();
+  const first = await fixture(), second = await fixture();
+  const command = (action, f, token, data = {}) => db.query(
+    'select public.scan_marking_automatic_command($1,$2,$3,$4,$5) v', [action, f?.p ?? null, f?.photo ?? null, token, data],
+  ).then(r => r.rows[0].v);
+  const credit = { failure: 'credit-limit', status: 402, retryAfterMs: 123000,
+    body: JSON.stringify({ error: { code: 402, message: 'In-flight limit', metadata: {
+      limit_source: 'openrouter_in_flight_budget', reason: 'in_flight_budget_exhausted',
+    } } }) };
+  const sonnet = { model: 'anthropic/claude-sonnet-5.5' };
+  const take = f => command('claim', f, f.token, { hash: f.hash, items: [{ expected: f.expected, observation: f.observation }] });
+  assert.equal((await take(first)).items.length, 1);
+  assert.equal((await take(second)).items.length, 1);
+  for (let attempt = 1; attempt <= 9; attempt++) {
+    const { dispatch } = await command('admit', first, first.token, sonnet);
+    assert(dispatch);
+    assert.equal(await command('settle', null, dispatch, credit), 'clean');
+    const record = (await db.query('select charged_micros, settled_at, credit_retry_at from scan_marking_spend where id=$1', [dispatch])).rows[0];
+    assert.equal(record.charged_micros, '0');
+    assert(record.credit_retry_at.getTime() - record.settled_at.getTime() >= 123000);
+    assert.equal(await command('settle', null, dispatch, credit), 'clean');
+    assert.equal(await command('admit', second, second.token, sonnet), 'budget');
+    await db.query("update scan_marking_spend set credit_retry_at=now()-interval '1 second' where id=$1", [dispatch]);
+  }
+  assert.equal((await db.query('select dispatches,deferrals from scan_marking_jobs where photo_id=$1', [first.photo])).rows[0].deferrals, 0);
+  const [mark] = (await db.query('select observation from public.scan_marking_items where page_id=$1', [first.page])).rows;
+  const before = mark.observation;
+  assert.equal(before.state, 'pending');
+  assert.equal(before.issue ?? null, null);
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const { dispatch } = await command('admit', first, first.token, sonnet);
+    assert(dispatch);
+    assert.equal(await command('settle', null, dispatch, { ...credit, body: '{"error":{"code":402,"message":"unknown"}}' }), true);
+    assert.equal((await db.query('select charged_micros from scan_marking_spend where id=$1', [dispatch])).rows[0].charged_micros, null);
+  }
+  assert.equal(await command('admit', first, first.token, sonnet), 'attempts');
+ });
  console.log(JSON.stringify({passed,failures,limits:{perTenMinutes:40,perDay:60,concurrentUploads:2,activeJobs:1,queuedJobs:8,inputBytes:20971520,decodedPixels:48000000,familyBytes:2147483648},proof:'local synthetic SQL, not hosted Storage API'}));await db.end();process.exitCode=failures?1:0;
 })().catch(e=>{console.error(e);process.exitCode=1});

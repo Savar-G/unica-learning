@@ -4,6 +4,7 @@ import { notationText } from "../notation";
 import { PRINTED_ROLES } from "../type-roles";
 import { faceText, type Area } from "./face-print";
 import { bottom, EPSILON, near, right } from "./rects";
+import { matchesEquationLabelGap } from "./compact-equation-print";
 
 export function workedEquationPrint(
   page: PageModel, item: BookItem, question: Region, label: Region | undefined, work: Region | undefined,
@@ -23,7 +24,7 @@ export function workedEquationPrint(
   }
   if ([labelMark, prompt, ...answerLine].some(mark => !("role" in mark) || mark.role !== PRINTED_ROLES.tokens) ||
       right(labelMark.rect) + WORKSHEET_MATH_GAP > prompt.rect.x + EPSILON ||
-      !near(right(prompt.rect), right(question.rect) - WORKSHEET_MATH_GAP) ||
+      (page.leftAnchored ? !matchesEquationLabelGap(labelMark.rect, prompt.rect.x) : !near(right(prompt.rect), right(question.rect) - WORKSHEET_MATH_GAP)) ||
       !near(right(equals.rect) + worksheetAnswerGap("="), area.answer.x) ||
       !near(worksheetMathBaseline(equals.rect), area.answer.y + area.answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE) ||
       (variable && (!near(right(variable.rect) + WORKSHEET_MATH_GAP, equals.rect.x) ||

@@ -294,13 +294,16 @@ button.report-v2-action:disabled { cursor: wait; }
 .report-v2-result-table col:nth-child(2) { width: 23%; }
 .report-v2-result-status-col { width: 5.2em; }
 .report-v2-card .report-v2-result-table :is(th, td) { padding: 4px 6px 4px 0; text-align: start; vertical-align: baseline; }
-.report-v2-card .report-v2-result-table th {
+.report-v2-card .report-v2-result-table th, .report-v2-result-label {
   color: var(--report-muted);
   font: 500 .72em/1.2 "Geist Mono", var(--mono);
   letter-spacing: .05em;
   text-transform: uppercase;
 }
+.report-v2-result-label { display: none; }
 .report-v2-result-prompt { white-space: pre-wrap; }
+.report-v2-result-table .placement-expression, .report-v2-questions .placement-expression { white-space: normal; }
+.report-v2-result-table td { overflow-wrap: anywhere; }
 .report-v2-result-table td small { display: block; color: var(--report-muted); }
 .report-v2-result-table tr + tr { border-top: 1px solid var(--report-line); }
 .report-v2-result-status { color: var(--report-strength-ink); font-size: .86em; font-weight: 500; }
@@ -382,8 +385,8 @@ button.report-v2-action:disabled { cursor: wait; }
   .report-v2-placement-halves > div { min-width: 0; padding: 26px 30px 28px; }
   .report-v2-goal { border-inline-start: 1px solid #0c0c0e29; }
   .report-v2-placement .report-v2-value { font-size: 72px; }
-  .report-v2-goal .report-v2-value, .report-v2-connector { color: #08965f; }
   .report-v2-connector {
+    color: #08965f;
     position: absolute;
     z-index: 1;
     display: grid;
@@ -490,11 +493,38 @@ button.report-v2-action:disabled { cursor: wait; }
   .report-v2-full-trigger { min-height: 44px; }
   .report-v2-card .report-v2-results { columns: 1; }
   .report-v2-card .report-v2-result-table { font-size: 13px; }
-  .report-v2-card .report-v2-result-table th { font-size: 9px; }
-  /* Reserve space for the single-line Answer heading used in Round 8. */
-  .report-v2-result-table col:first-child { width: auto; }
-  .report-v2-result-table col:last-child { width: 4.5em; }
-  .report-v2-card .report-v2-result-table th:last-child { white-space: nowrap; }
+
+  /* Keep the semantic column headers when each phone row shows its own labels. */
+  .report-v2-result-table, .report-v2-result-table tbody { display: block; }
+  .report-v2-result-table colgroup { display: none; }
+  .report-v2-result-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .report-v2-result-table tbody tr, .report-v2-missed-example {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+  }
+  .report-v2-result-table tbody tr { padding-block: 4px; }
+  .report-v2-result-table td:first-child, .report-v2-missed-example > :is(:first-child, :nth-child(n+4)) { grid-column: 1 / -1; }
+  .report-v2-result-table td:last-child { grid-area: 2 / 2 / span 2; }
+  .report-v2-result-label, .report-v2-missed-example > p > strong {
+    display: block;
+    margin-block-end: 2px;
+  }
+  .report-v2-missed-example > p { overflow-wrap: anywhere; white-space: pre-line; }
+  .report-v2-missed-example > p > strong {
+    color: var(--report-muted);
+    font: 500 .72em/1.2 "Geist Mono", var(--mono);
+    letter-spacing: .05em;
+    text-transform: uppercase;
+  }
+  .report-v2-missed-example > p:nth-child(2) > span:last-child { display: block; font-size: .86em; }
 }
 
 @media (max-width: 42rem) {

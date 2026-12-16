@@ -6,6 +6,7 @@ import { frame } from "./page-frame";
 import { exampleBox } from "./variants";
 import type { PageTemplate, TokenPlace } from "./template-types";
 import { WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathText, worksheetMathWidth } from "./worksheet-math-ink";
+import { REFERENCE_LABEL_GAP } from "./reference-label-gap";
 
 const ROWS = 4;
 const PROMPT_HEIGHT = 88;
@@ -56,10 +57,12 @@ export function placeLinearWork(place: TokenPlace, { face, answer: key, number }
   if (!base || !work) return null;
   const text = faceTokenText(prompt);
   const equation = expression ? text : text.slice(0, -ANSWER_LABEL_SUFFIX.length);
-  const x = slot.x + slot.w - WORKSHEET_MATH_GAP - worksheetMathWidth(equation);
   const label = worksheetMathText(`(${number})`, slot.x, slot.y + EQUATION_BASELINE);
   const labelEnd = label.rect.x + label.rect.w;
-  if (x < labelEnd + WORKSHEET_MATH_GAP) return null;
+  const left = labelEnd + (place.leftAnchored ? REFERENCE_LABEL_GAP.equation : WORKSHEET_MATH_GAP);
+  const limit = slot.x + slot.w - WORKSHEET_MATH_GAP - worksheetMathWidth(equation);
+  if (limit < left) return null;
+  const x = place.leftAnchored ? left : limit;
   const w = expression ? LONG_ANSWER_CHARACTERS * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra : base.answer.w;
   const answer = { ...base.answer, x: base.answer.x + base.answer.w - w, w, y: slot.y + (expression ? POLYNOMIAL_ANSWER_TOP : ANSWER_TOP) };
   const reach = rect(
@@ -69,14 +72,13 @@ export function placeLinearWork(place: TokenPlace, { face, answer: key, number }
   const equalsLeft = answer.x - worksheetAnswerGap("=") - worksheetMathWidth("=");
   const axis = answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE;
   const equationInk: Ink = "notation" in prompt
-    ? { kind: "math", role: PRINTED_ROLES.tokens, notation: prompt.notation, align: "right",
+    ? { kind: "math", role: PRINTED_ROLES.tokens, notation: prompt.notation, align: place.leftAnchored ? "left" : "right",
       rect: rect(x, slot.y, worksheetMathWidth(equation), POLYNOMIAL_NOTATION_HEIGHT) }
     : worksheetMathText(equation, x, slot.y + EQUATION_BASELINE);
   const ink = [equationInk,
     ...(expression ? [] : [worksheetMathText("x", equalsLeft - WORKSHEET_MATH_GAP - worksheetMathWidth("x"), axis)]),
     worksheetMathText("=", equalsLeft, axis),
   ];
-  const question = rect(labelEnd + WORKSHEET_MATH_GAP, slot.y, slot.x + slot.w - labelEnd - WORKSHEET_MATH_GAP,
-    expression ? POLYNOMIAL_PROMPT_HEIGHT : PROMPT_HEIGHT);
+  const question = rect(left, slot.y, slot.x + slot.w - left, expression ? POLYNOMIAL_PROMPT_HEIGHT : PROMPT_HEIGHT);
   return { label, ink, area: { answer, reach }, question, work, name };
 }

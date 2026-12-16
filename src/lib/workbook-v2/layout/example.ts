@@ -13,6 +13,7 @@ import { canonicalJson, seedFrom } from "../hash";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { onBaseline, questionText } from "./templates";
 import { roleTextWidth } from "./text-width";
+import { DENSE_FRACTION_PANEL_HEIGHT } from "./variants";
 
 export interface Worked { face: Face; answer: Answer; steps: Step[] }
 
@@ -24,7 +25,7 @@ const EXAMPLE_TRIES = 20;
  * It never shows a question of the page, nor the answer of one (`asked`): the box would give that answer away. The first
  * seed is the one of every earlier book; a later seed is tried only when an earlier question is on the page.
  */
-export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = []): Worked | null {
+export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = [], { allowSharedAnswer = false } = {}): Worked | null {
   const { exampleSource = { sheetId: sheet.id, side }, rows: [row] } = sheet[side];
   const { sheetId, supplementalFaceId } = exampleSource;
   const seedId = supplementalFaceId === undefined ? sheetId : supplementalPreviewId(sheetId, supplementalFaceId);
@@ -37,7 +38,7 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
       const { question, answer } = row.shape.generate(row.limits, k === 0 ? seedFrom(...seed) : seedFrom(...seed, k));
       const face = row.shape.face(question);
       if (face.kind === "story") return null;
-      if (faces.has(canonicalJson(face)) || answers.has(answerLine(answer))) continue;
+      if (faces.has(canonicalJson(face)) || (!allowSharedAnswer && answers.has(answerLine(answer)))) continue;
       const worked = { face, answer, steps: row.shape.steps(question) };
       // A question whose line is wider than the panel cannot print: try the next seed, as for a question of the page.
       const box = sheet[side].template.sides[side].example;
@@ -319,6 +320,15 @@ export function authoredEquationFits(equation: string, box: Rect): boolean {
 
 function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   const left = box.x + compactCaption.x;
+  if (box.h === DENSE_FRACTION_PANEL_HEIGHT) {
+    const role = ROLE.exampleStep;
+    const width = roleTextWidth(example.explanation, role) + 8;
+    const gap = Math.max(72, width);
+    return [
+      ...authoredEquationInk(example.equation, left + gap, box.y + 27),
+      text(onBaseline(left, box.y + 37, gap - 4, 13, size(role)), example.explanation, role, "left"),
+    ];
+  }
   const standard = box.h >= E.h;
   const tall = box.h > 60;
   const baseline = box.y + (standard ? 48 : tall ? 35 : 33);
@@ -331,9 +341,11 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
 
 export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
   const captionPlace = box.h < E.h ? compactCaption : E.caption;
+  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT
+    ? roleTextWidth(caption, ROLE.exampleCaption) + 1 : box.w - 2 * captionPlace.x;
   const ink: Ink[] = [
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },
-    text(onBaseline(box.x + captionPlace.x, box.y + captionPlace.baseline, box.w - 2 * captionPlace.x, box.h < E.h ? 12 : 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
+    text(onBaseline(box.x + captionPlace.x, box.y + captionPlace.baseline, captionWidth, box.h < E.h ? 12 : 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
   ];
   if (authored) return [...ink, ...authoredInk(box, authored)];
   if (!worked) return ink;

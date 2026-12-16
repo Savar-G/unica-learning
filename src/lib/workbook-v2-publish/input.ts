@@ -1,3 +1,4 @@
+import { LEVEL_5_PAGE_LAYOUT, REFERENCE_PAGE_ALIGNMENT, type BookPageLayout } from "../workbook-v2/build/book-input";
 import type { CompiledComposition } from "./approved-composition";
 import { explicitDayPlanProblem, volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
 // What a v2 book job is asked for, checked before anything is written, and the allocation it saves before the build: the
@@ -59,6 +60,7 @@ export function bookInput(request: PublishRequest, workbookId: string, qrTokens:
       return {
         sheetId: s.sheetId, attempt: s.attempt, startsDay: s.startsDay,
         qr: { front: pageLink(qrTokens[2 * i]), back: pageLink(qrTokens[2 * i + 1]) },
+        ...(s.reason === "practice" && { practice: true as const }),
         ...(pair && { pins: { front: pair.front.questions, back: pair.back.questions } }),
       };
     }),
@@ -84,7 +86,7 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false, e
     if (!isWhole(s.day, 1, 100) || typeof s.startsDay !== "boolean") return `sheet ${i + 1} has no day`;
     if (s.startsDay !== (s.day !== day) || (s.startsDay && s.day !== day + 1)) return `sheet ${i + 1}: each day starts with its first sheet, and the days follow in order`;
     const missingLegacyReason = legacyMissingReason && s.reason === undefined && isWhole(s.attempt, 2, Number.MAX_SAFE_INTEGER);
-    if (s.attempt === 1 ? s.reason !== undefined && s.reason !== "new" : !missingLegacyReason && s.reason !== "repeat" && s.reason !== "unscanned") {
+    if (s.attempt === 1 ? s.reason !== undefined && s.reason !== "new" : !missingLegacyReason && s.reason !== "repeat" && s.reason !== "unscanned" && s.reason !== "practice") {
       return `sheet ${i + 1}: the queue reason does not match the attempt`;
     }
     day = s.day;
@@ -112,12 +114,15 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false, e
   return null;
 }
 
-/** Whether a request's last sheet is the last sheet of its snapshot's level: the last sheet of the last topic. */
+/**
+ * Whether a request ends its snapshot's level: its last sheet is the last sheet of the last topic, or the practice-only
+ * sheet that only a book that ends its level has (UNI-328).
+ */
 function endsLevelOf(r: PublishRequest): boolean {
   const topics = isRecord(r.snapshot) && Array.isArray(r.snapshot.topics) ? r.snapshot.topics : [];
   const ids = topics.flatMap((topic: unknown) => (isRecord(topic) && Array.isArray(topic.sheets) ? topic.sheets : []));
-  const last = r.sheets[r.sheets.length - 1]?.sheetId;
-  return typeof last === "string" && ids[ids.length - 1] === last;
+  const last = r.sheets[r.sheets.length - 1];
+  return last?.reason === "practice" || (typeof last?.sheetId === "string" && ids[ids.length - 1] === last.sheetId);
 }
 
 /** Only a fixed-pace request may infer its pace from the first day. */
@@ -157,6 +162,7 @@ export interface AllocationSource {
   paceRequestHash?: string;
   approval?: ApprovalBinding;
   previousApproval?: AllocationApprovalBinding;
+  priorPageLayout?: BookPageLayout | null;
 }
 
 /**
@@ -183,11 +189,15 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   if (approval && familyRegion !== undefined && request.region !== familyRegion) {
     return { ok: false, problems: ["the approved plan does not match the family's region"] };
   }
-  const book = bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition);
+  const snapshot = request.snapshot as { level?: { name?: string } } | null;
+  const pageLayout = source.priorPageLayout === undefined
+    ? approval ? null : snapshot?.level?.name === "5" ? LEVEL_5_PAGE_LAYOUT : REFERENCE_PAGE_ALIGNMENT
+    : source.priorPageLayout;
+  const layout = pageLayout ? { pageLayout } : {};
+  const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition), ...layout };
   const plan = planBook({ snapshot: request.snapshot, book });
   if (!plan.ok) return { ok: false, problems: plan.problems };
-  const snapshot = request.snapshot as { level: { name: string } };
-  const levelName = snapshot.level.name;
+  const levelName = (request.snapshot as { level: { name: string } }).level.name;
   const levels = levelsOf(levelName);
   if (!levels) return { ok: false, problems: ["the level of the snapshot is not a level from 1 to 30, Calc 1 or Calc 2"] };
   const pagesPerDay = pagesPerDayOf(request);
@@ -208,7 +218,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   };
   const input = new TextEncoder().encode(canonicalJson(saved));
   // The saved input keeps the exact pins. The allocation's book just needs the schedule and QR values.
-  const pinnedBook = bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion);
+  const pinnedBook = { ...bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion), ...layout };
   const reservedApproval = approvalForAllocation(approval, source.previousApproval);
   const allocation: AllocationRecord = {
     format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, ...(levels.length === 0 && { levelName }), pagesPerDay, ...(request.volume && { volume: request.volume }), maxItems, itemCount,

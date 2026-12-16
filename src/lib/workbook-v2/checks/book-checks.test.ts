@@ -540,7 +540,8 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       expect(places(findings)).toEqual(numbers.map((n) => ["level", "page-template", front.page, `slot-${n}`]));
       const [answer] = front.regions.filter((r) => r.role === "answer");
       expect(answer.rect.w).toBeCloseTo(115.4125, 4);
-      expect(findings[0].message).toMatch(/^question \d+ has "answer-\d+" at \([\d.]+, [\d.]+, 115\.41\d* by [\d.]+\), and its place on the template "example-columns-2x3" puts it at \([\d.]+, [\d.]+, 80\.2075 by [\d.]+\)$/);
+      // The wider stack stands over the wider box, so its face is the first part that is not where the plan puts it.
+      expect(findings[0].message).toMatch(/^question \d+ has "question-\d+" at \([\d.]+, [\d.]+, 115\.41\d* by [\d.]+\), and its place on the template "example-columns-2x3" puts it at \([\d.]+, [\d.]+, 80\.2075 by [\d.]+\)$/);
     });
 
     it.each(["front", "back"] as const)("stops two facts of example-facts-2x7-open read out of order on the %s: question 1 on the right, question 2 on the left", async (side) => {

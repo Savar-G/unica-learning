@@ -63,6 +63,15 @@ export interface ChildBankState {
 /** Logical first-book attempts projected from the immutable physical source faces and their marks. */
 export interface ComposedHistory { issued: IssuedSheetRow[]; results: SheetResultWrite[] }
 
+export interface LevelTestBankTransition {
+  childId: string;
+  levelId: string;
+  outcome: "pass" | "fail";
+  nextLevel?: { levelId: string; startSheetId: string } | null;
+}
+
+export type LevelTestBankOutcome = "applied" | "already-passed" | "missing";
+
 export interface BookStore {
   composedHistory?(childId: string, book: BookRow, physical: readonly IssuedSheetRow[]): Promise<ComposedHistory>;
   /** The child's v2 books, by number. Empty for a child with v1 books only: one read, and a rebuild stops there. */
@@ -80,6 +89,8 @@ export interface BookStore {
   recordResultsRevision(childId: string, marksVersion: number): Promise<void>;
   childState(childId: string, levelId: string): Promise<ChildBankState | null>;
   saveChildState(state: ChildBankState): Promise<void>;
+  /** Atomically applies a level test pass/fail in one per-child transaction without overwriting a passed level or existing next level. */
+  applyLevelTestState(transition: LevelTestBankTransition): Promise<LevelTestBankOutcome>;
 }
 
 /** The effective first try of a printed v2 question, from marking (a team mark change replaces it; a correction never does). */

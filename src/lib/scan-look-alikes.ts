@@ -21,24 +21,60 @@ export function lookAlikeKey(
     layout ? [layout.version, layout.side] : null, boxes])).digest("hex");
 }
 
+const READ_CONCURRENCY = 8;
+
 /** Compare one page type and image size. A null list means all candidates must be checked. */
 export async function findLookAlikes(
   pages: readonly { id: string; size: { width: number; height: number }; writing: readonly Box[]; layout?: PagePrintContract["layout"] }[],
   read: (id: string) => Promise<Uint8Array>,
   checkBudget: () => void = () => {},
 ): Promise<Map<string, string[] | null>> {
-  const prepared = new Map<string, ReturnType<typeof prepareLookAlike>>();
+  const preparedList = new Array<ReturnType<typeof prepareLookAlike> | undefined>(pages.length);
   let gridBytes = 0;
-  for (const page of pages) {
-    checkBudget();
-    const raster = await decodeScanRaster(await read(page.id), 1);
-    checkBudget();
-    if (raster.width !== page.size.width || raster.height !== page.size.height) throw new Error("look-alikes: page size changed");
-    const print = prepareLookAlike(raster, page.writing, page.layout);
-    gridBytes += print.grid.byteLength;
-    // Keep at most 256 MiB of page grids in the worker.
-    if (gridBytes > 256 * 1024 * 1024) return new Map();
-    prepared.set(page.id, print);
+  let nextIndex = 0;
+  let overMemory = false;
+  let failed = false;
+
+  async function worker() {
+    while (!overMemory && !failed) {
+      const index = nextIndex++;
+      if (index >= pages.length) return;
+      const page = pages[index];
+      try {
+        checkBudget();
+        const bytes = await read(page.id);
+        if (overMemory || failed) return;
+        checkBudget();
+        const raster = await decodeScanRaster(bytes, 1);
+        if (overMemory || failed) return;
+        checkBudget();
+        if (raster.width !== page.size.width || raster.height !== page.size.height) throw new Error("look-alikes: page size changed");
+        const print = prepareLookAlike(raster, page.writing, page.layout);
+        gridBytes += print.grid.byteLength;
+        // Keep at most 256 MiB of page grids in the worker.
+        if (gridBytes > 256 * 1024 * 1024) {
+          overMemory = true;
+          preparedList.fill(undefined);
+          return;
+        }
+        preparedList[index] = print;
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  }
+
+  const concurrency = Math.min(READ_CONCURRENCY, pages.length);
+  if (concurrency > 0) {
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  }
+  if (overMemory) return new Map();
+
+  const prepared = new Map<string, ReturnType<typeof prepareLookAlike>>();
+  for (let i = 0; i < pages.length; i++) {
+    const print = preparedList[i];
+    if (print) prepared.set(pages[i].id, print);
   }
   const result = new Map<string, string[] | null>();
   for (const [id, source] of prepared) {

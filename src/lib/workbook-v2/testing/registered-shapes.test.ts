@@ -68,6 +68,19 @@ describe("registered shapes", () => {
     expect(SEEDS).toBe(1000);
   });
 
+  it.each([
+    ["parabola.vertex", "Vertex of y=x^2/2+x+3/2=□", "Vertex of y=x^2/2+1x+3/2=□"],
+    ["parabola.vertex", "Vertex of y=x^2/2-x+3/2=□", "Vertex of y=x^2/2-1x+3/2=□"],
+    ["eq.quadratic", "x^2-x-42=0, x=□", "x^2-1x-42=0, x=□"],
+    ["quadratic.complete-square", "x^2+x=30, x=□", "x^2+1x=30, x=□"],
+    ["quadratic.factor", "2x^2-x-3=0, x=□", "2x^2-1x-3=0, x=□"],
+  ])("%s reads both spellings of a unit coefficient", (id, current, previous) => {
+    const shape = SHAPES.get(id)!;
+    const read = shape.solveAgain([current]);
+    expect(read).not.toBeNull();
+    expect(shape.solveAgain([previous])).toEqual(read);
+  });
+
   afterAll(() => {
     if (reports.length) console.info(`[shape-harness] ${reports.map((r) => `${r.shape} v${r.version}: ${Math.round(r.durationMs)} ms, ${r.evidence.seeds} seeds, ${r.evidence.spaces} of ${r.evidence.limits} limits, ${r.evidence.questions} questions`).join("; ")} (fast-check seed ${SAMPLE_SEED})`);
   });

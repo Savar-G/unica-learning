@@ -16,7 +16,7 @@ import { deepFrozen } from "./copies";
 import { divisionContinuationTemplates, divisionReviewPlaces } from "./division-continuations";
 import { fractionPlaces } from "./fraction-places";
 import { rewriteLayouts, rewriteTerms } from "./fraction-rewrite-place";
-import { guidedFractionSlots, guidedFractions, isBookFractionTemplate } from "./guided-fraction";
+import { guidedFractionSlots, guidedFractions, isBookFractionTemplate, isCompactBookFraction, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE } from "./guided-fraction";
 import type { AnswerArea, ColumnPlace, EndBlankLayout, FieldsPlace, FigurePlace, GraphPlace, BracketPlace, ItemPlace, PageTemplate, StoryPlace, TokenCell, TokenPlace } from "./template-types";
 import { areaAt } from "./answer-area";
 import { EXPRESSION_GRID as LINE, EXPRESSION, expressionHolds, expressionPlace, expressions, fullWidthMath, fullWidthMathPlaces } from "./expression-places";
@@ -182,7 +182,14 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
     const terms = faces[i] && rewriteTerms(faces[i]);
     return terms ? { slot: place.slot, label: place.label, question: place.slot, rewrite: terms.length === 2 ? "pair" : "stack", pairedOnLine: true } : place;
   }) : base;
-  const places = storyPlaces(shaped, faces);
+  const aligned = template.leftAnchored ? shaped.map(place => {
+    if (("run" in place && (place.run === "book" || place.run === "book-work")) || ("linearWork" in place && place.linearWork)) {
+      return { ...place, fixedMathCells: undefined, leftAnchored: true as const };
+    }
+    if ("rewrite" in place && place.maxNumeratorDigits === 3) return { ...place, leftAnchored: true as const };
+    return place;
+  }) : shaped;
+  const places = storyPlaces(aligned, faces);
   // (A side with fewer questions than places uses the first of them: the others print nothing and do not count.)
   const used = places.slice(0, count);
   // A side with no questions has no rows to place a note by, so it prints none: the frame check of a planned book lays
@@ -231,7 +238,12 @@ const areasOf = (p: ItemPlace): AnswerArea[] => ("forms" in p ? p.forms.flat().f
 
 function basePlaces(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
   const { places } = template.sides[side];
-  if (count > 0 && isBookFractionTemplate(template.id)) return guidedFractionSlots(side, count, places[0].slot.y, true);
+  if (count > 0 && isBookFractionTemplate(template.id)) {
+    // Allow room for all eight guide reaches in the provisional rows. The
+    // measured fitter compacts the printed rows around their actual bounds.
+    const end = template.id === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? 726 : undefined;
+    return guidedFractionSlots(side, count, places[0].slot.y, true, isCompactBookFraction(template.id), end);
+  }
   if (count > 0 && count < places.length) {
     if (isStoryPairTemplate(template.id)) return storyPairPlaces(side, count, template.id);
     if (isSystemTemplate(template.id)) return systemPlaces(side, count, places[0].slot.y, template.id !== WORKED_SYSTEMS);

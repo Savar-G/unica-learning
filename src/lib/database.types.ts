@@ -811,6 +811,25 @@ export type Database = {
         }
         Relationships: []
       }
+      assessment_waitlist_open_email_claims: {
+        Row: {
+          claimed_at: string
+          provider_email_id: string | null
+          recipient_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string
+          provider_email_id?: string | null
+          recipient_hash: string
+        }
+        Update: {
+          claimed_at?: string
+          provider_email_id?: string | null
+          recipient_hash?: string
+        }
+        Relationships: []
+      }
       assessments: {
         Row: {
           break_ended_at: string | null
@@ -6928,6 +6947,7 @@ export type Database = {
         Row: {
           charged_micros: number | null
           created_at: string
+          credit_retry_at: string | null
           id: string
           model: string
           period: string
@@ -6938,6 +6958,7 @@ export type Database = {
         Insert: {
           charged_micros?: number | null
           created_at?: string
+          credit_retry_at?: string | null
           id?: string
           model: string
           period: string
@@ -6947,6 +6968,7 @@ export type Database = {
         Update: {
           charged_micros?: number | null
           created_at?: string
+          credit_retry_at?: string | null
           id?: string
           model?: string
           period?: string
@@ -12563,6 +12585,7 @@ export type Database = {
         Returns: string
       }
       bank_freeze_level: { Args: { p_freeze: Json }; Returns: Json }
+      bank_freeze_level_v2: { Args: { p_freeze: Json }; Returns: Json }
       bank_json_key_index: { Args: { p_key: string }; Returns: number }
       bank_json_utf16_sort_key: { Args: { p_key: string }; Returns: string }
       bank_level_place: { Args: { p_name: string }; Returns: number }
@@ -13696,6 +13719,16 @@ export type Database = {
         }
         Returns: string
       }
+      apply_level_test_bank_state: {
+        Args: {
+          p_child: string
+          p_level: string
+          p_next_level?: string
+          p_next_start_sheet?: string
+          p_outcome: string
+        }
+        Returns: Json
+      }
       mark_sheet_results_revision: {
         Args: { p_child: string; p_marks_version: number }
         Returns: Json
@@ -14271,6 +14304,16 @@ export type Database = {
         Returns: boolean
       }
       reopen_scan_calibration: {
+        Args: {
+          p_id: string
+          p_lease_seconds?: number
+          p_parent: string
+          p_sheet_check: number
+          p_token: string
+        }
+        Returns: Json
+      }
+      reopen_scan_calibration_v2: {
         Args: {
           p_id: string
           p_lease_seconds?: number

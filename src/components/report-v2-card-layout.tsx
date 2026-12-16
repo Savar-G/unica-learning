@@ -4,6 +4,7 @@ import type { Finding, ReportQuestion } from "@/lib/assessment-v2-report/finding
 import { keepLevelNumber } from "@/lib/assessment-v2-report/headline";
 import { fillWording } from "@/lib/report-wording";
 import { BRAND } from "@/lib/site";
+import { PlacementMath } from "./placement-math";
 import { ReportRoad } from "./report-v2-road";
 import { ReportCardSection } from "./report-v2-section";
 import "./report-v2-card.css";
@@ -25,13 +26,21 @@ function Cause({ found }: { found: ReportCardView["found"] }) {
   </p>;
 }
 
-function Questions({ questions, copy }: { questions: ReportQuestion[]; copy: ReportCardView["question"] }) {
-  return <ol className="report-v2-questions">{questions.map((question) => <li key={question.id}>
-    <p><strong>{copy.label}</strong> {question.prompt}</p>
-    <p><strong>{copy.wrote}</strong> {question.wrote || "—"} <span>({question.right ? copy.right : copy.incorrect})</span></p>
-    {!question.right && <p><strong>{copy.answer}</strong> {question.answer}</p>}
-    {question.note && <p>{question.note}</p>}
-  </li>)}</ol>;
+// Printed answer slots have no field in a report. Preserve blanks inside the question itself.
+function reportPrompt(text: string) {
+  return text.replace(/\s*[=:]\s*[□☐▢](?:\s*[R/⁄]\s*[□☐▢])?\s*$/, "").trimEnd();
+}
+
+function Questions({ questions, copy, missed }: { questions: ReportQuestion[]; copy: ReportCardView["question"]; missed: boolean }) {
+  return <ol className="report-v2-questions">{questions.map((question) => {
+    const details = <>
+      <p><strong>{copy.label}</strong> <PlacementMath text={reportPrompt(question.prompt)} /></p>
+      <p><strong>{copy.wrote}</strong> <PlacementMath text={question.wrote || "—"} /> <span>({question.right ? copy.right : copy.incorrect})</span></p>
+      {!question.right && <p><strong>{copy.answer}</strong> <PlacementMath text={question.answer} /></p>}
+      {question.note && <p><PlacementMath text={question.note} /></p>}
+    </>;
+    return <li key={question.id}>{missed ? <div className="report-v2-missed-example">{details}</div> : details}</li>;
+  })}</ol>;
 }
 
 function FindingRow({ row, copy, missedExamples }: { row: Finding; copy: ReportCardView["question"]; missedExamples?: boolean }) {
@@ -51,7 +60,7 @@ function FindingRow({ row, copy, missedExamples }: { row: Finding; copy: ReportC
     </div>
     {examples.length > 0 && <details className={multiplication ? "report-v2-fact-examples" : undefined} data-report-open="question" data-report-print-expand={!multiplication || undefined}>
       <summary>{label}</summary>
-      <Questions questions={examples} copy={copy} />
+      <Questions questions={examples} copy={copy} missed={!multiplication} />
     </details>}
   </li>;
 }
@@ -93,17 +102,27 @@ function strengthRows(rows: Finding[]): Finding[] {
 function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["full"] }) {
   return <ul className="report-v2-results">{rows.map((row) => <li key={row.id}>
     <div className="report-v2-result-heading"><h4>{row.title}</h4><p>{row.caption}</p></div>
-    <table className="report-v2-result-table" aria-label={row.title}>
+    <table className="report-v2-result-table" role="table" aria-label={row.title}>
       <colgroup><col /><col /><col className="report-v2-result-status-col" /><col /></colgroup>
-      <thead><tr>
-        <th scope="col">{copy.prompt}</th><th scope="col">{copy.yourAnswer}</th>
-        <th scope="col"><span className="sr-only">{copy.resultLabel}</span></th><th scope="col">{copy.answer}</th>
+      <thead role="rowgroup"><tr role="row">
+        <th role="columnheader" scope="col">{copy.prompt}</th><th role="columnheader" scope="col">{copy.yourAnswer}</th>
+        <th role="columnheader" scope="col"><span className="sr-only">{copy.resultLabel}</span></th><th role="columnheader" scope="col">{copy.answer}</th>
       </tr></thead>
-      <tbody>{row.questions.map((question) => <tr key={question.id} data-right={question.right}>
-        <td><span className="report-v2-result-prompt">{question.prompt}</span>{question.note && <small>{question.note}</small>}</td>
-        <td>{question.wrote || "—"}</td>
-        <td className="report-v2-result-status">{question.right ? copy.right : copy.incorrect}</td>
-        <td>{!question.right && question.answer}</td>
+      <tbody role="rowgroup">{row.questions.map((question) => <tr role="row" key={question.id} data-right={question.right}>
+        <td role="cell">
+          <span className="report-v2-result-label" aria-hidden="true">{copy.prompt}</span>
+          <span className="report-v2-result-prompt"><PlacementMath text={reportPrompt(question.prompt)} /></span>
+          {question.note && <small><PlacementMath text={question.note} /></small>}
+        </td>
+        <td role="cell">
+          <span className="report-v2-result-label" aria-hidden="true">{copy.yourAnswer}</span>
+          <PlacementMath text={question.wrote || "—"} />
+        </td>
+        <td role="cell" className="report-v2-result-status">{question.right ? copy.right : copy.incorrect}</td>
+        <td role="cell">{!question.right && <>
+          <span className="report-v2-result-label" aria-hidden="true">{copy.answer}</span>
+          <PlacementMath text={question.answer} />
+        </>}</td>
       </tr>)}</tbody>
     </table>
   </li>)}</ul>;

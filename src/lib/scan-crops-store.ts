@@ -34,7 +34,7 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
       return data as unknown as BeginAnswer;
     },
     async reopen({ parent, photo, token, sheetCheck }) {
-      const { data, error } = await db.rpc("reopen_scan_calibration", { p_parent: parent, p_id: photo, p_token: token, p_sheet_check: sheetCheck });
+      const { data, error } = await db.rpc("reopen_scan_calibration_v2", { p_parent: parent, p_id: photo, p_token: token, p_sheet_check: sheetCheck });
       if (error) {
         if (error.message.includes("family_unavailable")) return { status: "terminal" };
         throw new Error("scan crops: reopen");
@@ -47,12 +47,12 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
       return data === true;
     },
     async frame({ parent, photo }) {
-      const row = await db.from("scan_photos").select("id,state,created_at,expires_at,printed_revision,page_id,workbook_id").eq("id", photo).eq("parent_id", parent).maybeSingle();
+      const row = await db.from("scan_photos").select("id,state,created_at,expires_at,printed_revision,page_id,workbook_id,sent_at").eq("id", photo).eq("parent_id", parent).maybeSingle();
       if (row.error) throw new Error("scan crops: photo");
       if (!row.data) return null;
       const p = row.data;
       const active = scanPhotoIsActive(p, Date.now());
-      if (!p.page_id || !p.workbook_id) return { photo: { id: p.id, printedRevision: p.printed_revision, active }, book: { printedRevision: null }, page: { printContract: null, imagePath: null, qrToken: null, questions: [], others: [] } };
+      if (!p.page_id || !p.workbook_id) return { photo: { id: p.id, printedRevision: p.printed_revision, active, sent: Boolean(p.sent_at) }, book: { printedRevision: null }, page: { printContract: null, imagePath: null, qrToken: null, questions: [], others: [] } };
       const [book, page, questions, list] = await Promise.all([
         db.from("workbooks").select("printed_revision,child_id,generator").eq("id", p.workbook_id).eq("parent_id", parent).maybeSingle(),
         db.from("workbook_pages").select("id,workbook_id,page_number,page_type,image_path,image_width,image_height,print_contract,qr_token").eq("id", p.page_id).eq("workbook_id", p.workbook_id).eq("parent_id", parent).maybeSingle(),
@@ -98,7 +98,7 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
         others = selectLookAlikePaths(candidates, pg, contract, sheetWriting(cropQuestions, contract), list.data);
       }
       return {
-        photo: { id: p.id, printedRevision: p.printed_revision, active },
+        photo: { id: p.id, printedRevision: p.printed_revision, active, sent: Boolean(p.sent_at) },
         book: { printedRevision: book.data?.printed_revision ?? null },
         page: {
           printContract: contract === "unsupported" ? null : contract,

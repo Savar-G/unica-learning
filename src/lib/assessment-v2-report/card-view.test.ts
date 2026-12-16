@@ -2,6 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PlacementReportCard } from "@/components/report-v2-card";
 import { REPORT_OPENERS, REPORT_SECTIONS } from "@/lib/report-reading";
+import { checkedRow } from "@/lib/workbook-v2/bank/test-rows";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { describe, expect, it, vi } from "vitest";
 import { reportCardView, schoolGradeLabel } from "./card-view";
 import { reportQuestions, type ReportQuestion } from "./findings";
@@ -315,7 +317,7 @@ describe("at-grade report view", () => {
       .toEqual(["Addition facts", "Grade 4 quick check", "Grade 5 quick check", "Whole numbers"]);
     expect(strengths).toMatch(/Grade 4 quick check.*One question each on 2 topics\..*2 of 2 right/);
     expect(strengths).toMatch(/Grade 5 quick check.*One question each on 3 topics\..*3 of 3 right/);
-    expect(html).toMatch(/<h4>Equivalent fractions<small> Grade 6<\/small><\/h4>.*0 of 1 right.*See the question.*1\/2 = \?\/4/);
+    expect(html).toMatch(/<h4>Equivalent fractions<small> Grade 6<\/small><\/h4>.*0 of 1 right.*See the question.*aria-label="1 over 2".* = \?\/4/);
     const full = html.split('data-report-section="full"')[1];
     for (const [, , title] of topics) expect(full).toContain(`<h4>${title}</h4>`);
     expect(full).toMatch(/Later in Grade 6.*Order of operations.*0 of 1 right/);
@@ -361,7 +363,7 @@ describe("at-grade report view", () => {
     expect(strengths).not.toContain("Test first checked topic");
     expect(strengths).not.toContain("Test second checked topic");
     const full = html.split('data-report-section="full"')[1];
-    for (const { prompt } of questions) expect(full).toContain(prompt);
+    for (const { prompt } of questions) expect(full.replace(/<[^>]*>/g, "")).toContain(prompt);
   });
 
   it("splits a Grade 11 start and the measured Grade 12 work into honest road stretches and later-result groups", () => {
@@ -520,9 +522,139 @@ describe("at-grade report view", () => {
       id: "recorded", prompt, wrote: "2/5", answer: "5/6", right: false, note: null,
     }]]]);
     const html = renderCard(input);
-    expect(html).toContain('<table class="report-v2-result-table" aria-label="Equivalent fractions">');
+    expect(html).toContain('<table class="report-v2-result-table" role="table" aria-label="Equivalent fractions">');
     expect(html).toContain("Sam&#x27;s answer</th>");
-    expect(html).toContain(`<td><span class="report-v2-result-prompt">${prompt}</span></td><td>2/5</td><td class="report-v2-result-status">Incorrect</td><td>5/6</td>`);
+    const row = /<tr role="row" data-right="false">([\s\S]*?)<\/tr>/.exec(html)?.[1];
+    const values = row?.replace(/<span class="report-v2-result-label"[^>]*>[^<]*<\/span>/g, "");
+    expect(values?.replace(/<[^>]*>/g, "")).toBe(`${prompt.replaceAll("/", "")}25Incorrect56`);
+    for (const label of ["1 over 2", "1 over 3", "2 over 5", "5 over 6"]) expect(row).toContain(`aria-label="${label}"`);
+  });
+
+  it("keeps column headers and local answer labels when Full Results rows stack on mobile", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [
+      { id: "mixed-bad", prompt: "2x/7 + 3x/7", wrote: "2, 4", answer: "5/7x", right: false, note: null },
+      { id: "plain-right", prompt: "Count the sides", wrote: "6", answer: "6", right: true, note: null },
+    ]]]);
+    const html = renderCard(input);
+    const table = /<table[^>]*aria-label="Equivalent fractions"[^>]*>[\s\S]*?<\/table>/.exec(html)?.[0];
+    expect(table).toBeDefined();
+    expect(table).toContain('role="table"');
+    expect(table?.match(/<th role="columnheader" scope="col">/g)).toHaveLength(4);
+    const rows = [...(table?.matchAll(/<tr[^>]* data-right="(true|false)">([\s\S]*?)<\/tr>/g) ?? [])];
+    expect(rows.map(([, right]) => right)).toEqual(["false", "true"]);
+    const label = (name: string) => '<span class="report-v2-result-label" aria-hidden="true">' + name + "</span>";
+    for (const [, , row] of rows) {
+      expect(row.match(/role="cell"/g)).toHaveLength(4);
+      expect(row).toContain(label("Question"));
+      expect(row).toContain(label("Sam&#x27;s answer"));
+    }
+    expect(rows[0][2]).toContain(label("Answer"));
+    expect(rows[0][2]).toContain("2, 4");
+    expect(rows[0][2]).toContain(">Incorrect</td>");
+    expect(rows[1][2]).toContain(">Right</td>");
+    expect(rows[1][2]).not.toContain(label("Answer"));
+    const missed = html.split('class="report-v2-missed-example"')[1]?.split("</ol>")[0];
+    expect(missed).toContain("<strong>Question</strong>");
+    expect(missed).toContain("<strong>Sam wrote</strong> 2, 4 <span>(Incorrect)</span>");
+    expect(missed).toContain("<strong>Answer</strong>");
+    expect(missed).not.toContain("Count the sides");
+    expect(missed).not.toContain("report-v2-result-label");
+  });
+
+  it("typesets radicals and powers in both missed examples and full results", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [{
+      id: "recorded", prompt: "Simplify sqrt((-2)^2) =□.", wrote: "2 x^2-3 x y", answer: "sqrt(4)", right: false, note: "Check x^2.",
+    }]]]);
+    const html = renderCard(input);
+    expect(html).toContain('class="report-v2-questions"');
+    expect(html).toContain('class="report-v2-result-prompt"');
+    expect(html).not.toMatch(/sqrt\(|\^/);
+    expect(html).toContain('class="placement-radicand" aria-hidden="true">(−2)²</span></span> = □.');
+    expect(html).toContain('class="placement-expression" data-typeset="true">2x² − 3xy</span>');
+    expect(html).toContain('class="placement-radicand" aria-hidden="true">4</span>');
+    expect(html).toContain('class="placement-expression" data-typeset="true">x².</span>');
+  });
+
+  it("keeps the authored separator between the solid's dimensions in both report sections", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [{
+      id: "slant", prompt: "Right sq. pyr., s=8 h=3: slant ht=□", wrote: "4", answer: "5", right: false, note: null,
+    }]]]);
+    const html = renderCard(input);
+    expect(html.match(/s=8 h=3/g)).toHaveLength(2);
+    expect(html).not.toContain("s=8h=3");
+  });
+
+  it("spaces operators and stacks fractions in report prompts and answer echoes", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [{
+      id: "vertex", prompt: "Vertex of y=x^2/2-x+3/2=□", wrote: "y=2x+2, y=-x-1", answer: "2×3<8>5", right: false, note: null,
+    }]]]);
+    const html = renderCard(input);
+    expect(html).toContain('aria-label="x squared over 2"');
+    expect(html).toContain('aria-label="3 over 2"');
+    expect(html).toContain('<span aria-hidden="true">x²</span><span aria-hidden="true">2</span>');
+    expect(html).toContain("y = 2x + 2");
+    expect(html).toContain("y = −x − 1");
+    expect(html).toContain("2 × 3 &lt; 8 &gt; 5");
+  });
+
+  it.each([
+    { prompt: "(x + 3)/3", key: "1/3x+1", fractions: [["1", "3", "x"]] },
+    { prompt: "5a/2 - a/3 + 2a/3", key: "17/6a", fractions: [["17", "6", "a"]] },
+    { prompt: "4a - a/2 + 3b - b/3", key: "7/2a+8/3b", fractions: [["7", "2", "a"], ["8", "3", "b"]] },
+    { prompt: "(3 - x^2)/6", key: "-1/6x^2+1/2", fractions: [["1", "6", "x²"]] },
+    { prompt: "(-1/2a^2q^2)^2", key: "1/4a^4q^4", fractions: [["1", "4", "a⁴q⁴"]], shape: "alg.power-monomials" },
+    { prompt: "(-2/3x)^3", key: "-8/27x^3", fractions: [["8", "27", "x³"]], shape: "alg.power-monomials" },
+  ])("keeps variables outside the fractional coefficient in $key in both report sections", ({ prompt, key, fractions, shape = "alg.collect-terms" }) => {
+    const limits = shape === "alg.collect-terms" ? { expressions: [prompt] } : { products: [prompt] };
+    const result = checkedRow({
+      id: "polynomial", shape, limits, form: "collected_polynomial",
+    }, SHAPES);
+    if (!result.ok) throw new Error(result.problem);
+    const [question] = result.questions;
+    expect(question.boxes).toEqual([key]);
+
+    const input = testData();
+    input.questions = new Map([["6-2", [{
+      id: question.id, prompt: question.prompt, wrote: "0", answer: question.boxes[0], right: false, note: null,
+    }]]]);
+    const html = renderCard(input);
+    for (const [numerator, denominator, variables] of fractions) {
+      const signedWrapperEnd = key.startsWith("-") ? "</span>" : "";
+      const printed = `aria-label="${numerator} over ${denominator}"><span aria-hidden="true">${numerator}</span><span aria-hidden="true">${denominator}</span></span>${signedWrapperEnd}${variables}`;
+      expect(html.split(printed)).toHaveLength(3);
+    }
+    if (key.startsWith("-")) {
+      expect(html.split('data-typeset="true"><span class="placement-signed-fraction">−<span class="placement-fraction"')).toHaveLength(3);
+    }
+  });
+
+  it("hides printed answer slots in both report sections and keeps a missing operand", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [
+      { id: "algebra", prompt: "(z + 4)^3=□", wrote: "0", answer: "z^3+12z^2+48z+64", right: false, note: null },
+      { id: "missing", prompt: "□ + 1/5 = 2/5", wrote: "0", answer: "1/5", right: false, note: null },
+      { id: "denominator", prompt: "1/2 = 3/□", wrote: "0", answer: "6", right: false, note: null },
+    ]]]);
+    const html = renderCard(input);
+    expect(html).toContain("report-v2-questions");
+    expect(html).toContain("report-v2-result-prompt");
+    expect(html.split("(z + 4)³</span>")).toHaveLength(3);
+    expect(html.match(/□/g)).toHaveLength(4);
+  });
+
+  it("keeps grouped and variable denominators distinct from fractional coefficients in the report", () => {
+    const input = testData();
+    input.questions = new Map([["6-2", [{
+      id: "groups", prompt: "Simplify.\n(x + 1)/(3x)", wrote: "1/3(x + 1)", answer: "x + 36/x", right: false, note: null,
+    }]]]);
+    const html = renderCard(input);
+    expect(html.split('<span aria-hidden="true">x + 1</span><span aria-hidden="true">3x</span>')).toHaveLength(3);
+    expect(html.split('<span aria-hidden="true">1</span><span aria-hidden="true">3</span></span>(x + 1)')).toHaveLength(3);
+    expect(html.split('<span aria-hidden="true">36</span><span aria-hidden="true">x</span>')).toHaveLength(3);
   });
 
   it("places the named cause below the work rows and keeps the no-gap state neutral", () => {
