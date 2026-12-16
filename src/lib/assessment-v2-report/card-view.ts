@@ -140,7 +140,7 @@ export function reportCardView(input: ReportCardInput) {
     ? word("found.causeNotCheckedRest")
     : weak && namedGaps.length === 2 ? fill("found.causeWorkbookTwo", { weak })
     : weak && namedGaps.length === 1 ? fill("found.causeWorkbookOne", { weak }) : null;
-  const catchUp = difference < -1 && G ? catchUpRoad(path, grade, start) : null;
+  const catchUp = difference < -1 && G ? catchUpRoad(path, grade, start, input.planning?.plan) : null;
   const catchUpView = catchUp && G ? {
     ...catchUp,
     grades: catchUp.grades.map((stretch) => ({ ...stretch, label: localizedGrade(stretch.levelName, input.subdivision) })),

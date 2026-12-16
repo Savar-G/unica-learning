@@ -107,7 +107,7 @@ export function ReportCatchUpRoad({ road, reach }: { road: NonNullable<Reach["ca
     <p className="report-v2-catch-up-estimate">{road.estimate}</p>
     <details className="report-v2-catch-up-book" data-report-print-expand open>
       <summary>What Workbook 1 covers</summary>
-      <p>Two weeks, Monday to Friday: {workbook.pagesPerDay} pages a day, about {workbook.minutesPerDay} minutes.</p>
+      <p>{workbook.days < 10 ? `${workbook.days} ${workbook.days === 1 ? "day" : "days"}, up to` : "Two weeks, Monday to Friday:"} {workbook.pagesPerDay} pages a day, about {workbook.minutesPerDay} minutes.</p>
       <ol>{workbook.topics.map(({ code, title, begins }) => <li key={code}>
         {title}{begins && <> <span>(begins)</span></>}
       </li>)}</ol>

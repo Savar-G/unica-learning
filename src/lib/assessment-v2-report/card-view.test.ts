@@ -117,6 +117,22 @@ describe("catch-up road", () => {
     expect(html).toContain("Ava reaches Grade 7 after about Workbook 6");
   });
 
+  it.each([
+    { book: "full", sheetsPerDay: [4, 5, 4, 5, 4, 5, 4, 5, 4, 5], line: "Two weeks, Monday to Friday: 9 pages a day, about 18 minutes." },
+    { book: "short", sheetsPerDay: [4, 5, 1], line: "3 days, up to 10 pages a day, about 20 minutes." },
+    { book: "one-day", sheetsPerDay: [1], line: "1 day, up to 2 pages a day, about 4 minutes." },
+  ])("describes the actual schedule of a $book Workbook 1", ({ sheetsPerDay, line }) => {
+    const input = catchUpInput(6, 4, 20);
+    if (!input.planning.workbook1) throw new Error("Expected a workbook start");
+    const sheets = sheetsPerDay.flatMap((count, day) => Array.from({ length: count }, (_, index) => ({
+      sheetId: `sheet-${day}-${index}`, attempt: 1, ...(index === 0 ? { startsDay: true as const } : {}),
+    })));
+    input.planning.plan = {
+      snapshotHash: "test", start: input.planning.workbook1, region: null, scenario: null, topics: [], books: [{ volume: null, sheets }],
+    };
+    expect(renderCard(input)).toContain(`<p>${line}</p>`);
+  });
+
   it("uses each grade's pace when a stretch crosses into Grade 7", () => {
     const html = renderCard(catchUpInput(8, 6, 1));
     expect(html).toContain("20 topics · Workbooks 1 to 5");
