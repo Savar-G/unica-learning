@@ -32,6 +32,7 @@ import { bookExposure, historyItems, historyKey, seenPhrasingIds, type BookHisto
 import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
 import { rowMembership } from "../checks/membership";
 import { authoredExampleKeys, uniqueWorkedExamples } from "./content-examples";
+import { heldQuestions, type HeldQuestions } from "./held-questions";
 import { pinnedItems } from "./pinned-questions";
 import { repeatNotices, sheetItems } from "./items";
 
@@ -187,7 +188,7 @@ function withIssuedLayout<S extends PlannedSheet>(entry: S): S {
 }
 
 export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES,
-  { sealedProofSides = false, legacyContent, approvedEarlierSheetRepeats = [] }: BookPlanOptions = {}): BookPlan | Stopped {
+  { sealedProofSides = false, legacyContent, approvedEarlierSheetRepeats = [] }: BookPlanOptions = {}, held?: HeldQuestions): BookPlan | Stopped {
   const stop = (problems: string[]) => ({ ok: false as const, problems });
   const bank = validateSnapshot(input.snapshot, shapes, templates, { sealedProofSides });
   if (!bank.ok) return bank;
@@ -229,9 +230,13 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     const own = exposure?.forSheet(s.sheet.id, s.attempt) ?? null;
     let planned: BookItem[];
     try {
-      planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined, bookKeys, banIdentities);
+      planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined, bookKeys, banIdentities, held);
     } catch (error) {
       if (!banIdentities) throw error;
+      // A row that ran out gets one more plan, with its questions kept from the earlier sheets. If that stops too, this reason stands.
+      const kept = bookKeys && !held && heldQuestions(error, sheet, s.attempt, sheets, bookKeys);
+      const again = kept && planBook(input, shapes, templates, { sealedProofSides, legacyContent, approvedEarlierSheetRepeats }, kept);
+      if (again && again.ok) return again;
       return stop([`Sheet "${sheet.id}": ${error instanceof Error ? error.message : String(error)}.`]);
     }
     const items: BookItem[] = [];

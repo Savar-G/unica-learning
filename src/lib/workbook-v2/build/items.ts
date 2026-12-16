@@ -10,6 +10,7 @@ import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
 import { questionKey, type ShapeSpace } from "../shapes/shape";
 import { compareRank, historyKey, type ExposureRank, phrasingOf, type LastAttempt, type SheetHistory } from "./book-history";
+import { isHeldFrom, NoEligibleQuestion, ShortRow, type HeldQuestions } from "./held-questions";
 import { chooseQuestions, NOTHING_SEEN, type AskedRow, type SeenBefore } from "./row-questions";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -118,7 +119,7 @@ function nextSpaceItem(
     }
     index = (index + stride) % total;
   }
-  if (!best) throw new Error("no eligible question in the indexed row");
+  if (!best) throw new NoEligibleQuestion("no eligible question in the indexed row");
   return best.item;
 }
 
@@ -271,7 +272,7 @@ function chooseRewrites(sheet: SnapshotSheet, side: Side, rows: SideRow[], take:
   }
 }
 
-function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history: SheetHistory | null, phrasings?: string[], bookKeys?: ReadonlySet<string>, banIdentities = false): Record<Side, SideRow[]> {
+function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history: SheetHistory | null, phrasings?: string[], bookKeys?: ReadonlySet<string>, banIdentities = false, held?: HeldQuestions): Record<Side, SideRow[]> {
   const rows = askedRows(sheet, seed);
   const local = new Set<string>();
   const keys = (shape: Shape, question: unknown) => printedExerciseKeys(shape.face(question), shape.id, question);
@@ -284,7 +285,7 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
       const face = shape.face(question);
       if (!bookKeys) return !identityExerciseProblem(face, false);
       const prompts = keys(shape, question);
-      return new Set(prompts).size === prompts.length && prompts.every(key => !local.has(key) && !bookKeys.has(key)) && !exerciseProblem(sheet, sheet[side], shape.id, face, question);
+      return new Set(prompts).size === prompts.length && prompts.every(key => !local.has(key) && !bookKeys.has(key)) && !isHeldFrom(held, { id: sheet.id, attempt }, side, row.id, prompts) && !exerciseProblem(sheet, sheet[side], shape.id, face, question);
     };
     // Only the table selector needs a common identity. Keep the authored row and membership checks intact.
     if (bookKeys && usesTable(row)) asked.shape = { ...shape, identity: question => printedExerciseKey(shape.face(question), shape.id, question) };
@@ -305,12 +306,14 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
       const key = `${shape.id} ${canonicalJson(limits)}`;
       const met = metOf.get(key) ?? { keys: new Set(), count: null };
       metOf.set(key, met);
+      const taken: unknown[] = [];
       try {
         one.items = triedItems(one.row, one.asked.seedOf, sheetUsed, sideUsed, met, penalty, history, phrasings, one.asked.allows,
-          take && (question => take(shape, question)));
+          take && (question => { taken.push(question); take(shape, question); }));
       } catch (error) {
         if (!bookKeys) throw error;
-        throw new Error(`row "${one.row.id}": ${error instanceof Error ? error.message : String(error)}`);
+        const message = `row "${one.row.id}": ${error instanceof Error ? error.message : String(error)}`;
+        throw error instanceof NoEligibleQuestion ? new ShortRow(message, side, one.row, taken) : new Error(message);
       }
     }
   }
@@ -376,8 +379,8 @@ function newOrder(runs: readonly { items: RowItem[]; ordered: boolean }[], lastF
  * The questions of one sheet, with the answers of the first computation (checks/printed-answers.ts has the second). With
  * no history, they are the same as before histories were known.
  */
-export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory | null = null, phrasings?: string[], bookKeys?: ReadonlySet<string>, banIdentities = false): BookItem[] {
-  const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history, phrasings, bookKeys, banIdentities);
+export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory | null = null, phrasings?: string[], bookKeys?: ReadonlySet<string>, banIdentities = false, held?: HeldQuestions): BookItem[] {
+  const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history, phrasings, bookKeys, banIdentities, held);
   const lastForms = (side: Side) => history?.last?.items.filter((item) => item.side === side).map((item) => item.form) ?? null;
   return SIDES.flatMap((side) =>
     sideItems(sheet.id, side, rows[side], lastForms(side), sheet[side].rowOrder,
