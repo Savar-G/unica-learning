@@ -32,3 +32,21 @@ out=docs/workbook-v2-levels/level-9
 npm run reference:prep -- validate --records "$records" --methods "$methods" --out "$out" --source kumon --level I --unica-level 9 --review-topics 1,2
 npm run reference:prep -- check-private --records "$records" --methods "$methods" --out "$out" --source kumon
 ```
+
+## Graph-reading items (bank v2)
+
+The [placement draft](placement-draft.json) lists one row of each item. Each graph topic has one placement item. The child reads a static graph and types the answer with the existing `number` or `solution_pair` reader. The child does not draw.
+
+| Topic | Shape | Form | Question |
+| --- | --- | --- | --- |
+| 9-11 | `graph.read-slope` | `number` | What is the slope of the line shown? |
+| 9-12 | `graph.read-y-intercept` | `number` | What is the y-intercept of the line shown? |
+| 9-13 | `graph.read-x-intercept` | `number` | A straight line passes through both marked points. At what value of x does it cross the x-axis? |
+| 9-14 | `graph.read-meet` | `solution_pair` | At what point do the two lines meet? |
+| 9-15 | `graph.read-vertex` | `solution_pair` | What is the vertex of the parabola shown? |
+| 9-16 | `graph.read-turning-point` | `solution_pair` | The parabola shown opens downward. What is its vertex? |
+| 9-17 | `graph.read-line-parabola` | `solution_pair` | The line meets the parabola at two points. What is the meeting point with the greater x-coordinate? |
+
+Every key is a whole number on the −6 to 6 grid, at a grid intersection or read between two marked intersections. The child never needs to estimate. Each prompt starts with the graph described in words. The placement screen reads that description back as the shared graph spec (`src/lib/workbook-v2/graph-spec.ts`) and draws it. A screen reader gets the same description as the graph's text alternative. The print line drawings and `graph.parabola-grid` use the same spec, so print and screen cannot drift.
+
+Each draft row uses narrower limits than `GRAPH_READING_ITEMS` in `src/lib/workbook-v2/shapes/graph-reading.ts`, and the `read-graph-number` or `read-graph-point` prompt wording. Screenshots at 390 px and 1440 px are in [graph-reading-shots](graph-reading-shots/). They use test data.

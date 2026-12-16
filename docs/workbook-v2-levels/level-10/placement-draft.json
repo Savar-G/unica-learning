@@ -168,6 +168,54 @@
       "buildsOn": [
         "9-1",
         "9-2"
+      ],
+      "test": [
+        {
+          "id": "factor-quadratic-in-square",
+          "shape": "placement.factor-quartic",
+          "form": "complete_factorization",
+          "limits": {
+            "expressions": [
+              "x^4-13x^2+36",
+              "x^4-10x^2+9",
+              "x^4-29x^2+100",
+              "x^4+5x^2-36",
+              "x^4-3x^2-4"
+            ]
+          },
+          "promptStyle": "factor-completely"
+        },
+        {
+          "id": "factor-difference-of-squares",
+          "shape": "placement.factor-quartic",
+          "form": "complete_factorization",
+          "limits": {
+            "expressions": [
+              "x^4+x^2+1",
+              "x^4+4",
+              "x^4+2x^2+9",
+              "x^4+3x^2+4",
+              "x^4-6x^2+25"
+            ]
+          },
+          "promptStyle": "factor-completely"
+        },
+        {
+          "id": "factor-repeated-quadratic",
+          "shape": "placement.factor-quartic",
+          "form": "complete_factorization",
+          "limits": {
+            "expressions": [
+              "(x^2+3x)^2-2(x^2+3x)-8",
+              "(x^2+x)^2-8(x^2+x)+12",
+              "(x^2-2x)^2-11(x^2-2x)+24",
+              "(x^2+2x)^2+2(x^2+2x)-15",
+              "(x^2-x)^2-4(x^2-x)-12",
+              "(x^2+4x)^2+7(x^2+4x)+12"
+            ]
+          },
+          "promptStyle": "factor-completely"
+        }
       ]
     },
     {

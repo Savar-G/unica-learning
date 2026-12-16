@@ -445,6 +445,22 @@
               "max": 5
             }
           }
+        },
+        {
+          "id": "read-slope",
+          "shape": "graph.read-slope",
+          "form": "number",
+          "limits": {
+            "slope": {
+              "min": -2,
+              "max": 2
+            },
+            "intercept": {
+              "min": 1,
+              "max": 2
+            }
+          },
+          "promptStyle": "read-graph-number"
         }
       ]
     },
@@ -486,6 +502,22 @@
               "max": 2
             }
           }
+        },
+        {
+          "id": "read-y-intercept",
+          "shape": "graph.read-y-intercept",
+          "form": "number",
+          "limits": {
+            "slope": {
+              "min": 1,
+              "max": 2
+            },
+            "intercept": {
+              "min": -3,
+              "max": 2
+            }
+          },
+          "promptStyle": "read-graph-number"
         }
       ]
     },
@@ -517,6 +549,22 @@
             }
           },
           "promptStyle": "line-through-points-varied-slopes"
+        },
+        {
+          "id": "read-x-intercept",
+          "shape": "graph.read-x-intercept",
+          "form": "number",
+          "limits": {
+            "root": {
+              "min": -2,
+              "max": 2
+            },
+            "rise": {
+              "min": 1,
+              "max": 2
+            }
+          },
+          "promptStyle": "read-graph-number"
         }
       ]
     },
@@ -561,6 +609,22 @@
               "max": 1
             }
           }
+        },
+        {
+          "id": "read-meet",
+          "shape": "graph.read-meet",
+          "form": "solution_pair",
+          "limits": {
+            "x": {
+              "min": -2,
+              "max": 2
+            },
+            "y": {
+              "min": 0,
+              "max": 2
+            }
+          },
+          "promptStyle": "read-graph-point"
         }
       ]
     },
@@ -621,6 +685,22 @@
               "max": 3
             }
           }
+        },
+        {
+          "id": "read-graph-vertex",
+          "shape": "graph.read-vertex",
+          "form": "solution_pair",
+          "limits": {
+            "h": {
+              "min": -3,
+              "max": 2
+            },
+            "k": {
+              "min": -3,
+              "max": -2
+            }
+          },
+          "promptStyle": "read-graph-point"
         }
       ]
     },
@@ -683,6 +763,22 @@
               "max": -1
             }
           }
+        },
+        {
+          "id": "read-turning-point",
+          "shape": "graph.read-turning-point",
+          "form": "solution_pair",
+          "limits": {
+            "h": {
+              "min": -2,
+              "max": 3
+            },
+            "k": {
+              "min": 2,
+              "max": 3
+            }
+          },
+          "promptStyle": "read-graph-point"
         }
       ]
     },
@@ -715,6 +811,22 @@
             }
           },
           "promptStyle": "parabola-intersection"
+        },
+        {
+          "id": "read-line-parabola",
+          "shape": "graph.read-line-parabola",
+          "form": "solution_pair",
+          "limits": {
+            "h": {
+              "min": -3,
+              "max": 0
+            },
+            "slope": {
+              "min": 1,
+              "max": 3
+            }
+          },
+          "promptStyle": "read-graph-point"
         }
       ]
     },
