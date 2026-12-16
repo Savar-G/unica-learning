@@ -1,5 +1,5 @@
 // The Solution of a story page that opens its topic: a different story, why it becomes its calculation, and the finished
-// working. The stories are approved ones of the level, never one that the child is asked, plus two approved only for this use.
+// working. The stories are approved ones of the level, never one that the child is asked, plus a few approved only for this use.
 import type { WorkedStory } from "../bank/authored-example";
 import type { SnapshotSheet } from "../bank/snapshot";
 import { tokenText, writtenFraction, type BookItem, type FlowToken } from "../contract";
@@ -11,32 +11,54 @@ import { authoredExampleFits } from "./example";
 import { exampleBox } from "./variants";
 
 /** The numbers of the two stories below, in the order that they are tried. Only the numbers of an approved story change. */
-const WALKS: readonly Fraction[] = [{ top: 7, bottom: 10 }, { top: 5, bottom: 8 }, { top: 5, bottom: 6 }, { top: 9, bottom: 10 }, { top: 3, bottom: 4 }];
-const LAPS: readonly (readonly [Fraction, number])[] = [[{ top: 2, bottom: 5 }, 4], [{ top: 3, bottom: 4 }, 3], [{ top: 2, bottom: 3 }, 4], [{ top: 3, bottom: 8 }, 3]];
+const WALKS: readonly Fraction[] = [
+  [3, 10], [5, 12], [1, 6], [1, 8], [3, 14], [5, 18], [5, 24],
+  // These make a mixed number.
+  [7, 10], [5, 8], [5, 6], [9, 10], [3, 4],
+].map(([top, bottom]) => ({ top, bottom }));
+const LAPS: readonly (readonly [Fraction, number])[] = [
+  [2, 5, 10], [2, 5, 5], [2, 3, 6], [3, 5, 5], [3, 5, 10],
+  // These make a mixed number.
+  [2, 5, 4], [3, 4, 3], [2, 3, 4], [3, 8, 3],
+].map(([top, bottom, count]) => [{ top, bottom }, count] as const);
 
 /** An improper fraction as a mixed number, before it is simplified: 14/10 is 1 4/10. */
 const asMixed = (top: number, bottom: number) => `${Math.floor(top / bottom)} ${fractionText(top % bottom, bottom)}`;
-function walk({ top, bottom }: Fraction): WorkedStory {
-  const part = fractionText(top, bottom), total = simplestText({ top: 2 * top, bottom });
-  return {
+function walk({ top, bottom }: Fraction): Approved {
+  const part = fractionText(top, bottom), total = simplestText({ top: 2 * top, bottom }), mixed = 2 * top > bottom ? [asMixed(2 * top, bottom)] : [];
+  return { numbers: [part, part], solution: {
     story: `You walk ${part} km to the park and ${part} km back. How far do you walk in all?`,
     explanation: "Going and coming back are two parts of one walk, so add. Then simplify the answer.",
-    equation: [`${part} + ${part}`, fractionText(2 * top, bottom), asMixed(2 * top, bottom), total].join(" = "), result: `You walk ${total} km.`,
-  };
+    equation: [`${part} + ${part}`, fractionText(2 * top, bottom), ...mixed, total].join(" = "), result: `You walk ${total} km.`,
+  } };
 }
-function laps([{ top, bottom }, count]: readonly [Fraction, number]): WorkedStory {
+function laps([{ top, bottom }, count]: readonly [Fraction, number]): Approved {
   const part = fractionText(top, bottom), total = simplestText({ top: top * count, bottom });
-  return {
+  return { numbers: [part, String(count)], solution: {
     story: `One lap of a track is ${part} km. You run ${count} laps. How far do you run in all?`,
     explanation: `Every lap is the same length, so multiply. Multiply the top number by ${count}.`,
     equation: `${part} × ${count} = ${fractionText(top * count, bottom)} = ${total}`, result: `You run ${total} km.`,
-  };
+  } };
+}
+function flour(a: number, b: number): Approved {
+  const numbers = [a, b].map(top => fractionText(top, 11)), total = fractionText(a + b, 11);
+  return { numbers, solution: {
+    story: `A bowl has ${numbers[0]} kg of flour in it. You add ${numbers[1]} kg more. How much flour is in the bowl now?`,
+    explanation: "More is added, so add. The bottom numbers match, so add the top numbers.",
+    equation: `${numbers.join(" + ")} = ${total}`, result: `The answer is ${total} kg.`,
+  } };
 }
 
-/** Stories approved for a Solution only. Their topics have no approved story that shows the whole method, so no other one is tried. */
-const SOLUTION_STORIES: Readonly<Record<string, { way: Way; stories: readonly WorkedStory[] }>> = {
+/** A story approved for a Solution only, with the numbers of its sum. */
+interface Approved { numbers: string[]; solution: WorkedStory }
+/** These topics have no approved story that shows the whole method, so no other one is tried. */
+const SOLUTION_STORIES: Readonly<Record<string, { way: Way; stories: readonly Approved[] }>> = {
   "5-3": { way: "add fractions with the same bottoms", stories: WALKS.map(walk) },
   "5-16": { way: "multiply a fraction by a whole number", stories: LAPS.map(laps) },
+};
+/** Tried after the stories of the bank that are no harder than the page, when the front has no story about `thing`. */
+const MORE_STORIES: Readonly<Record<string, { way: Way; thing: string; stories: readonly Approved[] }>> = {
+  "5-2": { way: "add fractions with the same bottoms", thing: "flour", stories: [flour(2, 3), flour(3, 4)] },
 };
 const ASKED = "every approved story for its Solution has a situation, a fact or an answer that the book asks";
 const OTHER_WAY = "no approved story in a new situation has the operation and the kind of numbers of its front questions";
@@ -46,8 +68,10 @@ const TRIES = 40;
 type Way = "add fractions with the same bottoms" | "add fractions with other bottoms" | "add mixed numbers" | "multiply whole numbers"
   | "multiply a fraction by a whole number" | "share a total" | "put a total in groups";
 
+type Method = { way: Way; numbers: string[] };
+
 /** The way and the numbers of a story, or null for a story with more steps. A Solution never shows a part of a story's work. */
-function methodOf({ solver, slots }: StoryQuestion): { way: Way; numbers: string[] } | null {
+function methodOf({ solver, slots }: StoryQuestion): Method | null {
   if ("fractionSum" in solver) {
     const numbers = [...solver.fractionSum], bottoms = new Set(numbers.map(number => writtenFraction(number)?.fraction?.bottom));
     if (numbers.length !== 2) return null;
@@ -62,11 +86,20 @@ function methodOf({ solver, slots }: StoryQuestion): { way: Way; numbers: string
   return { way: "slot" in solver.right && solver.right.slot === "groups" ? "share a total" : "put a total in groups", numbers };
 }
 
-/** The steps after the first calculation, and the long steps of a division. A Solution should need none that its page does not. */
-type Step = "make a mixed number" | "simplify" | "divide past ten" | "carry a left over";
+/** The steps after the first calculation, and the long steps of a multiplication or a division. */
+type Step = "make a mixed number" | "make a whole number" | "carry" | "simplify" | "divide past ten" | "carry a left over";
 
-function stepsOf({ way, numbers }: { way: Way; numbers: string[] }): Step[] {
-  if (way === "multiply whole numbers") return [];
+/** Whether a product carries into another column: 9 × 12 does, and 3 × 12 and 9 × 8 do not. */
+function carries(numbers: readonly string[]): boolean {
+  const [by, number] = numbers.map(Number).sort((a, b) => a - b);
+  return [...String(by)].some(digit => {
+    let left = 0;
+    return [...String(number)].reverse().slice(0, -1).some(one => (left = Math.floor((Number(one) * Number(digit) + left) / 10)) > 0);
+  });
+}
+
+function stepsOf({ way, numbers }: Method): Step[] {
+  if (way === "multiply whole numbers") return carries(numbers) ? ["carry"] : [];
   if (way === "share a total" || way === "put a total in groups") {
     const [total, by] = numbers.map(Number), quotient = total / by;
     return quotient <= 10 ? [] : Math.floor(total / 10) % by ? ["divide past ten", "carry a left over"] : ["divide past ten"];
@@ -77,8 +110,12 @@ function stepsOf({ way, numbers }: { way: Way; numbers: string[] }): Step[] {
   const tops = parts.map(([top, one = 1]) => top * bottom / one);
   const top = way === "multiply a fraction by a whole number" ? parts[0][0] * parts[1][0] : tops.reduce((sum, one) => sum + one, 0);
   const left = top % bottom;
-  return [...(top > bottom && left ? ["make a mixed number" as const] : []), ...(left && gcd(left, bottom) > 1 ? ["simplify" as const] : [])];
+  return [...(top >= bottom ? [left ? "make a mixed number" as const : "make a whole number" as const] : []), ...(left && gcd(left, bottom) > 1 ? ["simplify" as const] : [])];
 }
+
+/** Whether one question of `page` is worked the same way and needs every step of `method`. Steps of two questions do not add up. */
+export const noHarder = (method: Method, page: readonly Method[]): boolean =>
+  page.some(one => one.way === method.way && stepsOf(method).every(step => stepsOf(one).includes(step)));
 
 /** The words of a filled story: a mark that ends a sentence joins the word before it. */
 const sentence = (tokens: readonly FlowToken[]): string => tokens.map(tokenText).join(" ").replace(/ ([.,?!])/g, "$1");
@@ -93,7 +130,7 @@ function addWorking([a, b]: readonly Fraction[]): string {
 }
 
 /** The Solution of an approved story, or null for a way that a Solution does not show in full. */
-function solutionOf(story: StoryQuestion, { way, numbers }: { way: Way; numbers: string[] }, answer: string): WorkedStory | null {
+function solutionOf(story: StoryQuestion, { way, numbers }: Method, answer: string): WorkedStory | null {
   const text = { story: sentence(story.tokens), result: `The answer is ${answer} ${story.unit}.` };
   const [first, second] = numbers;
   const divide = { ...text, equation: `${first} ÷ ${second} = ${answer}` }, check = `so divide. ${second} × ${answer} = ${first}.`;
@@ -114,8 +151,9 @@ function solutionOf(story: StoryQuestion, { way, numbers }: { way: Way; numbers:
  * the whole book. The story has the operation and the kind of numbers of a story of the front page, its situation is new to
  * the front (and to the sheet when there is such a story), no line of it shows a fact of the book, and its result is no
  * answer of the sheet. A topic with a story approved only for Solutions keeps that story and tries its other numbers. The
- * others take a story of the topic, or of the topics before it, the nearest first. A story that needs no step that the front
- * does not need comes before every other one. Without a story, the reason is returned.
+ * others take a story of the topic, or of the topics before it, the nearest first. A story is no harder than its page when
+ * one front question of the same way needs all its steps. A harder one is the last resort, so that no book is refused for
+ * it. Without a story, the reason is returned.
  */
 export function workedStory(code: string, levelSheets: readonly SnapshotSheet[], items: readonly BookItem[], asked: ReadonlySet<string>): WorkedStory | string {
   const answers = new Set(items.flatMap(({ answer }) => answer.parts.map(({ value }) => valueKey(value))));
@@ -124,11 +162,17 @@ export function workedStory(code: string, levelSheets: readonly SnapshotSheet[],
   const stories = items.filter(item => item.face.kind === "story").map(item => ({ side: item.side, story: item.question as StoryQuestion }));
   const front = stories.filter(({ side }) => side === "front").map(({ story }) => story);
   const methods = front.map(methodOf).filter(method => method !== null);
-  const ways = new Set(methods.map(({ way }) => way)), steps = new Set(methods.flatMap(stepsOf));
+  const ways = new Set(methods.map(({ way }) => way));
 
   if (Object.hasOwn(SOLUTION_STORIES, code)) {
-    const fixed = SOLUTION_STORIES[code];
-    return ways.has(fixed.way) ? fixed.stories.find(fits) ?? ASKED : OTHER_WAY;
+    const { way, stories: approved } = SOLUTION_STORIES[code];
+    if (!ways.has(way)) return OTHER_WAY;
+    const open = approved.filter(({ solution }) => fits(solution)), easy = open.filter(({ numbers }) => noHarder({ way, numbers }, methods));
+    // A lap story has no more laps than the largest whole number that the front multiplies by. Only the last resort may.
+    const most = Math.max(...methods.filter(method => method.way === way).flatMap(({ numbers }) => numbers.filter(number => !number.includes("/")).map(Number)));
+    const small = ({ numbers }: Approved) => way !== "multiply a fraction by a whole number" || Number(numbers[1]) <= most;
+    const mixed = open.find(({ numbers }) => stepsOf({ way, numbers }).includes("make a mixed number"));
+    return (easy.find(small) ?? open.find(small) ?? mixed)?.solution ?? ASKED;
   }
   const codes = [...new Set(levelSheets.map(({ topic }) => topic.code))];
   const situations = (list: readonly StoryQuestion[]) => new Set(list.map(({ scenario }) => scenario));
@@ -147,10 +191,13 @@ export function workedStory(code: string, levelSheets: readonly SnapshotSheet[],
         sameWay = true;
         const solution = solutionOf(story, method, answer.parts[0].value);
         if (!solution || !fits(solution)) continue;
-        if (stepsOf(method).every(step => steps.has(step))) return solution;
+        if (noHarder(method, methods)) return solution;
         harder ??= solution;
       }
     }
   }
-  return harder ?? (sameWay ? ASKED : OTHER_WAY);
+  const more = MORE_STORIES[code];
+  const extra = more && !front.some(story => sentence(story.tokens).includes(more.thing))
+    ? more.stories.find(({ numbers, solution }) => noHarder({ way: more.way, numbers }, methods) && fits(solution)) : undefined;
+  return extra?.solution ?? harder ?? (sameWay ? ASKED : OTHER_WAY);
 }

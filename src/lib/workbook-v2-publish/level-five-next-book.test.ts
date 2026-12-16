@@ -93,7 +93,7 @@ describe("Level 5 Workbook 2 after missed sheets", () => {
     const sheetId = storySheetOf(code);
     const { payload, pages } = await secondBook([sheetId], { snapshot: levelFiveStoriesSnapshot(), start: `five-topic-${code}-opener` });
     expect(payload.sheets[0]).toMatchObject({ sheetId, attempt: 2 });
-    expect(solutionOf(pages, sheetId)).toContain(from ? STORY_THINGS[from] : code === "5-3" ? "You walk 1 2/5 km." : "You run 1 3/5 km.");
+    expect(solutionOf(pages, sheetId)).toContain(from ? STORY_THINGS[from] : code === "5-3" ? "You walk 3/5 km." : "You run 4 km.");
   }, 60_000);
 
   it.each([
@@ -105,7 +105,7 @@ describe("Level 5 Workbook 2 after missed sheets", () => {
     expect(solutionOf(pages, "five-divide")).toMatch(/^Solution/);
   }, 60_000);
 
-  it.each([["5-3", "You walk 1 1/4 km."], ["5-16", "You run 2 1/4 km."]])("changes the numbers of the story of %s when a later page asks its sum", async (code, result) => {
+  it.each([["5-3", "You walk 5/6 km."], ["5-16", "One lap of a track is 2/3 km."]])("changes the numbers of the story of %s when a later page asks its sum", async (code, result) => {
     const sheetId = storySheetOf(code);
     const { payload, pages } = await secondBook([sheetId, BARE_SUMS], { snapshot: levelFiveStoriesSnapshot({ codes: [code], bare: true }) });
     expect(payload.sheets.slice(0, 2).map(sheet => sheet.sheetId)).toEqual([sheetId, BARE_SUMS]);

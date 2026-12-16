@@ -147,8 +147,8 @@ export const storySheetOf = (code: string) => `five-topic-${code}-stories`;
 /** A sheet that asks the sum of a fixed story as a bare equation, elsewhere in the book. */
 export const BARE_SUMS = "five-bare-sums";
 const BARE: Readonly<Record<string, ReturnType<typeof practice>>> = {
-  "5-3": practice(BARE_SUMS, "book-guided-fractions", "frac.add", 6, { ...ADD, relation: "equal", regroup: "above", reduction: "required", bottom: { min: 10, max: 10 }, common: { min: 10, max: 10 } }),
-  "5-16": practice(BARE_SUMS, "book-guided-fractions", "frac.mul", 4, { left: "fraction", right: "whole", whole: { min: 4, max: 4 }, bottom: { min: 5, max: 5 }, cancel: "any", wholeAnswer: "allowed" }),
+  "5-3": practice(BARE_SUMS, "book-guided-fractions", "frac.add", 6, { ...ADD, relation: "equal", regroup: "below", reduction: "required", bottom: { min: 10, max: 10 }, common: { min: 10, max: 10 } }),
+  "5-16": practice(BARE_SUMS, "book-guided-fractions", "frac.mul", 4, { left: "fraction", right: "whole", whole: { min: 10, max: 10 }, bottom: { min: 5, max: 5 }, cancel: "any", wholeAnswer: "allowed" }),
 };
 
 /**

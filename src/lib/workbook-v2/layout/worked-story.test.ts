@@ -7,7 +7,7 @@ import { evaluateExpression } from "../shapes/rational-expression";
 import type { StoryQuestion } from "../shapes/story";
 import { BARE_SUMS, levelFiveStoriesSnapshot, STORY_THINGS, STORY_TOPIC_CODES, storySheetOf } from "../testing/level-five-repeats";
 import { askedFacts, factsIn } from "./asked-facts";
-import { workedStory } from "./worked-story";
+import { noHarder, workedStory } from "./worked-story";
 
 type Bank = NonNullable<Parameters<typeof levelFiveStoriesSnapshot>[0]>;
 const CHILDREN = Array.from({ length: 12 }, (_, i) => `made-up-child-${i}`);
@@ -60,7 +60,7 @@ describe("the worked story above a repeated story page", () => {
     expect(solution.explanation).toContain("First write both with the same bottom number.");
   });
 
-  it.each([["5-3", "7/10 + 7/10 = 14/10 = 1 4/10 = 1 2/5"], ["5-16", "2/5 × 4 = 8/5 = 1 3/5"]])("shows the story approved for %s", (code, equation) => {
+  it.each([["5-3", "3/10 + 3/10 = 6/10 = 3/5"], ["5-16", "2/5 × 10 = 20/5 = 4"]])("shows the story approved for %s", (code, equation) => {
     expect(opened(code).solution.equation).toBe(equation);
   });
 
@@ -81,21 +81,92 @@ describe("the worked story above a repeated story page", () => {
     return workedStory(code, bound, plan.items, new Set([...plan.items.flatMap(askedFacts), ...factsIn(line, true)]));
   };
   it.each([
-    ["5-3", "the same sum", "7/10 + 7/10"], ["5-3", "its inverse", "14/10 - 7/10"], ["5-3", "equal numbers", "14/20 + 7/10"], ["5-3", "its first step", "7/10 + 7/10 + 1/10"], ["5-3", "its mixed number", "14/10 = 1 4/10"], ["5-3", "its sum in mixed numbers", "1 7/10 + 2 7/10"],
-    ["5-16", "the same product", "2/5 × 4"], ["5-16", "the turned product", "4 × 2/5"], ["5-16", "a quotient", "8/5 ÷ 4"], ["5-16", "its mixed number", "1 3/5 = 8/5"],
+    ["5-3", "the same sum", "3/10 + 3/10"], ["5-3", "its inverse", "6/10 - 3/10"], ["5-3", "equal numbers", "6/20 + 3/10"], ["5-3", "its first step", "3/10 + 3/10 + 1/10"], ["5-3", "its lowest terms", "6/10 = 3/5"], ["5-3", "its sum in mixed numbers", "1 3/10 + 2 3/10"],
+    ["5-16", "the same product", "2/5 × 10"], ["5-16", "the turned product", "10 × 2/5"], ["5-16", "a quotient", "4 ÷ 2/5"],
   ])("keeps the story of %s and takes its next numbers when the book asks %s", (code, _, line) => {
     const first = opened(code).solution, next = beside(code, line)!, words = (text: string) => text.replace(/\d+(\/\d+)?/g, "#");
-    expect(next.equation).toBe(code === "5-3" ? "5/8 + 5/8 = 10/8 = 1 2/8 = 1 1/4" : "3/4 × 3 = 9/4 = 2 1/4");
+    expect(next.equation).toBe(code === "5-3" ? "5/12 + 5/12 = 10/12 = 5/6" : "2/3 × 6 = 12/3 = 4");
     for (const part of ["story", "explanation"] as const) expect(words(next[part])).toBe(words(first[part]));
   });
 
+  // No question of these two pages makes a mixed number, so the lines that make one come last.
   const VARIANTS = {
-    "5-3": ["7/10 + 7/10 = 14/10 = 1 4/10 = 1 2/5", "5/8 + 5/8 = 10/8 = 1 2/8 = 1 1/4", "5/6 + 5/6 = 10/6 = 1 4/6 = 1 2/3", "9/10 + 9/10 = 18/10 = 1 8/10 = 1 4/5", "3/4 + 3/4 = 6/4 = 1 2/4 = 1 1/2"],
-    "5-16": ["2/5 × 4 = 8/5 = 1 3/5", "3/4 × 3 = 9/4 = 2 1/4", "2/3 × 4 = 8/3 = 2 2/3", "3/8 × 3 = 9/8 = 1 1/8"],
+    "5-3": ["3/10 + 3/10 = 6/10 = 3/5", "5/12 + 5/12 = 10/12 = 5/6", "1/8 + 1/8 = 2/8 = 1/4", "3/14 + 3/14 = 6/14 = 3/7", "5/18 + 5/18 = 10/18 = 5/9", "5/24 + 5/24 = 10/24 = 5/12",
+      "7/10 + 7/10 = 14/10 = 1 4/10 = 1 2/5", "5/8 + 5/8 = 10/8 = 1 2/8 = 1 1/4", "5/6 + 5/6 = 10/6 = 1 4/6 = 1 2/3", "9/10 + 9/10 = 18/10 = 1 8/10 = 1 4/5", "3/4 + 3/4 = 6/4 = 1 2/4 = 1 1/2"],
+    "5-16": ["2/5 × 10 = 20/5 = 4", "2/3 × 6 = 12/3 = 4", "2/5 × 4 = 8/5 = 1 3/5", "3/4 × 3 = 9/4 = 2 1/4", "2/3 × 4 = 8/3 = 2 2/3", "3/8 × 3 = 9/8 = 1 1/8"],
   };
   it.each(Object.entries(VARIANTS))("tries the numbers of %s in order, and then shows no other story", (code, equations) => {
     for (const [i, equation] of equations.entries()) expect(beside(code, equations.slice(0, i).map(line => line.split(" = ")[0]).join(". "))!.equation).toBe(equation);
     expect(beside(code, equations.map(line => line.split(" = ")[0]).join(". "))).toBeNull();
+  });
+
+  type Sum = { sum?: string[]; multiply?: [string | number, number] };
+  /** The Solution for a front that asks only these sums, in a situation of its own. `topicOf` puts the stories of the bank in another topic. */
+  const under = (code: string, sums: Sum[], asked = "", topicOf = code): WorkedStory | string => {
+    const plan = book(code);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const { sheets, stories } = plan.source.snapshot, bound = [...sheets.values()].map(sheet => bindSheet(sheet, stories!, { region: "CA", interest: "default" }))
+      .map(sheet => sheet.topic.code === code ? { ...sheet, topic: { ...sheet.topic, code: topicOf } } : sheet);
+    const number = (value: string | number) => typeof value === "string" ? { fraction: value.split("/").map(Number) } : { number: value };
+    const items = plan.items.filter(({ side }) => side === "front").slice(0, sums.length).map((item, i) => {
+      const { sum, multiply } = sums[i], solver = sum ? { fractionSum: sum } : { op: "×", left: number(multiply![0]), right: number(multiply![1]) };
+      return { ...item, question: { ...(item.question as StoryQuestion), solver, scenario: "elsewhere" } as unknown as StoryQuestion, answer: { ...item.answer, parts: [{ ...item.answer.parts[0], value: "999" }] } };
+    });
+    return workedStory(topicOf, bound, items, new Set(factsIn(asked, true)));
+  };
+  const shown = (found: WorkedStory | string) => typeof found === "string" ? found : found.equation;
+
+  it.each([
+    // 5/6 + 5/6 makes a mixed number and is simplified. One question has to do both.
+    ["add fractions with the same bottoms", "5/6 + 5/6", ["4/5 + 3/5", "1/8 + 3/8"], false], ["add fractions with the same bottoms", "5/6 + 5/6", ["4/5 + 3/5", "5/8 + 7/8"], true],
+    ["add fractions with the same bottoms", "5/24 + 5/24", ["1/8 + 3/8"], true], ["add fractions with the same bottoms", "2/5 + 3/5", ["4/5 + 3/5"], false],
+    ["multiply whole numbers", "9 × 12", ["3 × 12", "9 × 8"], false], ["multiply whole numbers", "9 × 12", ["4 × 13"], true], ["multiply whole numbers", "3 × 12", ["4 × 5"], true], ["multiply whole numbers", "3 × 104", ["4 × 5"], false],
+    ["multiply a fraction by a whole number", "2/5 × 10", ["1/4 × 8"], true], ["multiply a fraction by a whole number", "2/5 × 10", ["3/5 × 4"], false], ["multiply a fraction by a whole number", "2/5 × 4", ["1/4 × 8"], false],
+    ["share a total", "48 ÷ 4", ["44 ÷ 4"], true], ["share a total", "48 ÷ 4", ["36 ÷ 6"], false], ["share a total", "72 ÷ 4", ["48 ÷ 4"], false], ["share a total", "40 ÷ 4", ["36 ÷ 6"], true],
+  ] as const)("compares the steps to %s in %s with each of %j", (way, line, page, expected) => {
+    const method = (sum: string) => ({ way, numbers: sum.split(/ [+×÷] /) });
+    expect(noHarder(method(line), page.map(method))).toBe(expected);
+  });
+
+  it("compares a story only with questions that are worked the same way", () => {
+    const numbers = ["2/5", "3/5"];
+    expect(noHarder({ way: "add fractions with the same bottoms", numbers }, [{ way: "add mixed numbers", numbers: ["1 2/5", "3/5"] }])).toBe(false);
+  });
+
+  it("ends a lap story on a whole number or on a mixed number, as its page does", () => {
+    expect(shown(under("5-16", [{ multiply: ["1/4", 12] }]))).toBe("2/5 × 10 = 20/5 = 4");
+    expect(shown(under("5-16", [{ multiply: ["3/5", 12] }]))).toBe("2/5 × 4 = 8/5 = 1 3/5");
+  });
+
+  it("never runs more laps than the largest whole number of the page, except as the last resort", () => {
+    expect(shown(under("5-16", [{ multiply: ["1/4", 8] }]))).toBe("2/5 × 5 = 10/5 = 2");
+    expect(shown(under("5-16", [{ multiply: ["1/4", 8] }], "2/5 × 5. 2/3 × 6. 3/5 × 5"))).toBe("2/5 × 4 = 8/5 = 1 3/5");
+    expect(shown(under("5-16", [{ multiply: ["1/2", 2] }]))).toBe("2/5 × 4 = 8/5 = 1 3/5");
+    expect(shown(under("5-16", [{ multiply: ["1/2", 2] }], "2/5 × 4. 3/4 × 3. 2/3 × 4. 3/8 × 3"))).toContain("a fact or an answer that the book asks");
+  });
+
+  it("tells the two flour stories of 5-2 after its easy stories and before a harder one", () => {
+    const page = [{ sum: ["2/7", "3/7"] }];
+    expect(under("5-3", page, "", "5-2")).toEqual({ story: "A bowl has 2/11 kg of flour in it. You add 3/11 kg more. How much flour is in the bowl now?",
+      explanation: "More is added, so add. The bottom numbers match, so add the top numbers.", equation: "2/11 + 3/11 = 5/11", result: "The answer is 5/11 kg." });
+    expect(shown(under("5-3", page, "2/11 + 3/11", "5-2"))).toBe("3/11 + 4/11 = 7/11");
+    // Every story of this bank is simplified, which only the second page does.
+    const ofBank = /^\d+\/(6|8|9|10|12|14) \+ /;
+    expect(shown(under("5-3", page, "2/11 + 3/11. 3/11 + 4/11", "5-2"))).toMatch(ofBank);
+    expect(shown(under("5-3", [{ sum: ["1/8", "3/8"] }], "", "5-2"))).toMatch(ofBank);
+  });
+
+  it("carries in a multiplication only as the last resort, unless a multiplication of its page carries", () => {
+    /** Whether each story carries, in the order that a page of `groups` × 12 takes them while the book asks the ones before. */
+    const order = (groups: number) => {
+      const found: string[] = [];
+      for (let next = under("5-1", [{ multiply: [groups, 12] }]); typeof next !== "string"; next = under("5-1", [{ multiply: [groups, 12] }], found.join(". "))) found.push(next.equation.split(" = ")[0]);
+      return found.map(line => { const [by, each] = line.split(" × ").map(Number); return each > 9 && by * (each % 10) > 9; });
+    };
+    const easy = order(3), hard = order(9);
+    expect(easy.indexOf(true)).toBeGreaterThan(0);
+    expect(easy.slice(easy.indexOf(true))).not.toContain(false);
+    expect(hard.slice(hard.indexOf(true))).toContain(false);
   });
 
   it.each([["5-1", (a: string, b: string) => [`${a} ÷ ${b}`, `4 × ${b}`, `${b} × 4`]], ["5-4", (a: string, b: string) => [`${b} + ${a}`]]] as const)("takes another story for %s when a bare equation asks its sum in another form", (code, forms) => {
@@ -106,7 +177,7 @@ describe("the worked story above a repeated story page", () => {
     }
   });
 
-  it.each([["5-3", "You walk 5/8 km", "1 1/4"], ["5-16", "One lap of a track is 3/4 km. You run 3 laps.", "2 1/4"]])("changes the numbers of %s in a book that asks its sum on another page", (code, story, total) => {
+  it.each([["5-3", "You walk 5/12 km", "5/6"], ["5-16", "One lap of a track is 2/3 km. You run 6 laps.", "4"]])("changes the numbers of %s in a book that asks its sum on another page", (code, story, total) => {
     const { solution } = opened(code, { codes: upTo(code), bare: true });
     expect(solution.story).toContain(story);
     expect(solution.result).toContain(` ${total} km.`);
@@ -128,7 +199,7 @@ describe("the worked story above a repeated story page", () => {
   });
 
   it("takes the third numbers of the park walk when mixed numbers ask the second", () => {
-    expect(beside("5-3", "7/10 + 7/10. 1 5/8 + 2 5/8")!.equation).toBe("5/6 + 5/6 = 10/6 = 1 4/6 = 1 2/3");
+    expect(beside("5-3", "3/10 + 3/10. 1 5/12 + 2 5/12")!.equation).toBe("1/8 + 1/8 = 2/8 = 1/4");
   });
 
   it("says when no story has the operation and the numbers of the front", () => {
