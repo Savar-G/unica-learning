@@ -21,7 +21,7 @@ import {
 } from "@/lib/question-package";
 import { BRACKET_SIGN, faceTokenText, tokenText, writtenFraction, type AnswerKind, type BookItem, type Face, type FaceToken } from "@/lib/workbook-v2/contract";
 import type { Expr } from "@/lib/workbook-v2/themes/solver";
-import { FRACTION_STANDARD, fractionOperation, fractionPackage } from "./fraction-copy";
+import { FRACTION_STANDARD, upgradedFractionPackage } from "./fraction-copy";
 
 /** The printed blank of an answer area in a prompt. */
 const BLANK = "□";
@@ -202,27 +202,8 @@ function checkedCopy(item: BookItem, ref: WorkbookQuestionRef, level: number): Q
   return null;
 }
 
-/** A proper fraction operand ({ whole: 0, top, bottom }) of a v2 fraction item. */
-function operandFraction(raw: unknown): Extract<AnswerValue, { type: "fraction" }> | null {
-  if (!raw || typeof raw !== "object") return null;
-  const { whole, top, bottom } = raw as Record<string, unknown>;
-  return whole === 0 && isWhole(top) && isWhole(bottom) ? { type: "fraction", numerator: top, denominator: bottom } : null;
-}
-
-/** A checked package for a frac.add or frac.sub item of two proper fractions (fraction-copy.ts), else null. */
-function fractionCopy(item: BookItem, ref: WorkbookQuestionRef, level: number): QuestionPackage | null {
-  if (item.answer.parts.length !== 1 || item.answer.parts[0].kind !== "fraction") return null;
-  const q = (item.question ?? {}) as Record<string, unknown>;
-  const add = item.shape === "frac.add" || item.shape === "frac.add-carry-or-reduce";
-  if (!add && item.shape !== "frac.sub") return null;
-  const [a, b] = add ? (Array.isArray(q.operands) && q.operands.length === 2 ? q.operands.map(operandFraction) : [null, null]) : [operandFraction(q.left), operandFraction(q.right)];
-  const operation = a && b ? fractionOperation(add ? "fraction-add" : "fraction-subtract", a, b) : null;
-  const part = item.answer.parts[0];
-  return operation && fractionPackage(operation, valueOf(part.value, part.kind), { id: `v2:${item.id}`, ref, text: promptOf(item.face), level, regionId: regionId(part.name) });
-}
-
 export function copiedPackage(item: BookItem, ref: WorkbookQuestionRef, level: number): QuestionPackage {
-  const checked = checkedCopy(item, ref, level) ?? fractionCopy(item, ref, level);
+  const checked = checkedCopy(item, ref, level);
   if (checked) return checked;
   const regions: AnswerRegion[] = item.answer.parts.map((p) => {
     if (p.kind === "solution-kind") return { id: regionId(p.name), kind: "choice", mark: "tick", label: null, choices: [...SOLUTION_KINDS], answer: p.value };
@@ -232,9 +213,12 @@ export function copiedPackage(item: BookItem, ref: WorkbookQuestionRef, level: n
   });
   const format = isDiscriminantAnswer(item.answer.parts) ? "tick-and-number" : regions.length !== 1 ? "boxes" : item.answer.parts[0].kind === "place-name" ? "write-words" : "write-number";
   const packageItem: Item = { format, scorable: false, parentChecked: false, regions, checks: [], error: null };
-  return {
+  const stored: QuestionPackage = {
     id: `v2:${item.id}`, ref, templateId: null, textSource: "code", text: promptOf(item.face), item: packageItem,
     answer: null, operation: null, steps: [], skill: { standard: standardOf(item.shape), skills: [] },
     level, difficulty: 2, wrongAnswers: [], easierExample: null,
   };
+  // A sum or difference of two proper fractions, whatever shape printed it, is checked from its printed prompt and
+  // stored answer: the same rule storedContent applies on read to books published before this, so both give one package.
+  return upgradedFractionPackage(stored) ?? stored;
 }
