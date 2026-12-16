@@ -6,6 +6,7 @@ import { reportFindings, type ReportQuestion } from "./findings";
 import { reportGradeLabel, reportPath, type ReportPath } from "./path";
 import type { ReportPlanning } from "./planning";
 import { earlySignLimitNote, floorPlacement, liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput } from "./view";
+import { catchUpRoad } from "./catch-up-road";
 import type { ReportTopic } from "./workbook-plan";
 
 interface ReportCardInput {
@@ -21,7 +22,7 @@ interface ReportCardInput {
   questions: ReadonlyMap<string, ReportQuestion[]>;
   startPlanHref: string | null;
   callHref: string;
-  /** A verified Level 8 Clear whose Start Plan joins the workbook waitlist: the card reads like any other report. */
+  /** A verified top-level Clear whose Start Plan joins the workbook waitlist: the card reads like any other report. */
   clearWaitlist?: boolean;
   onMissingTopic?: () => void;
 }
@@ -102,7 +103,7 @@ export function reportCardView(input: ReportCardInput) {
   });
   const goal = path.goal;
   const enrolment = planning?.enrolment;
-  // A Level 8 Clear aims at the next grade, the way every other report shows its goal (decision 2026-12-12).
+  // A Clear with the waitlist aims at the next grade, the way every other report shows its goal (decision 2026-12-12).
   const clearWaitlist = clear && input.clearWaitlist === true && measured !== undefined;
   const starting = clear ? clearWaitlist : enrolment === "none";
   const enrolled = enrolment === "existing" || enrolment === "v2-book";
@@ -139,6 +140,13 @@ export function reportCardView(input: ReportCardInput) {
     ? word("found.causeNotCheckedRest")
     : weak && namedGaps.length === 2 ? fill("found.causeWorkbookTwo", { weak })
     : weak && namedGaps.length === 1 ? fill("found.causeWorkbookOne", { weak }) : null;
+  const catchUp = difference < -1 && G ? catchUpRoad(path, grade, start) : null;
+  const catchUpView = catchUp && G ? {
+    ...catchUp,
+    grades: catchUp.grades.map((stretch) => ({ ...stretch, label: localizedGrade(stretch.levelName, input.subdivision) })),
+    goal: G,
+    estimate: `${child} reaches ${G} after about Workbook ${catchUp.lastBook}, if each topic is mastered the first time. When a topic needs more practice, the next workbook gives it.`,
+  } : null;
   const steps = roadSteps(approvedExampleSteps(measured, path.steps));
   const stepGrades = new Set(steps.map(({ grade }) => grade));
   const continuation = [...path.towardGoal, ...path.afterGoal].filter(({ label }) => !stepGrades.has(label)).slice(0, 2);
@@ -147,7 +155,7 @@ export function reportCardView(input: ReportCardInput) {
   const otherTowardGoalTopics = path.towardGoal.flatMap(({ topics }) => topics.filter(({ code }) => !roadTopics.has(code)));
   const afterGoalTopics = path.afterGoal.flatMap(({ topics }) => topics);
   const topicCount = steps.reduce((sum, step) => sum + step.size, 0);
-  const showReach = !clear && !enrolled && (starting && start !== null || topicCount > 0);
+  const showReach = !clear && !enrolled && (starting && start !== null || topicCount > 0 || catchUpView !== null);
   const startLabel = clear && !clearWaitlist ? null : fill("next.start", { child }) ?? fill("next.start", { child: "your child" });
   const { callHref } = input;
 
@@ -203,7 +211,10 @@ export function reportCardView(input: ReportCardInput) {
     },
     reach: showReach ? {
       title: fill("reach.title", { child }),
-      heading: topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
+      heading: catchUpView ? `${child}'s road to ${catchUpView.goal}: ${catchUpView.grades.length} grades.`
+        : topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
+      catchUp: catchUpView,
+      child,
       steps,
       startMarker: fill("reach.startsHere", { child }),
       schoolGrade: { grade: reportGradeLabel(String(grade)), label: fill("reach.schoolGrade", { child }) },
@@ -220,18 +231,22 @@ export function reportCardView(input: ReportCardInput) {
       // The next grade after Grade 12 is Calc, which the school-grade slot never takes: that child gets the plain line.
       afterGoal: difference < 0 && grade < 12
         ? fill("reach.thenBehind", { child, afterS: localizedGrade(String(grade + 1), input.subdivision) })
-        : fill("reach.then", { child }),
+        : catchUpView ? `Then keep going at ${child}'s own pace.` : fill("reach.then", { child }),
       start: !start ? null : start.stillStarts ? fill("reach.workbookStill", { start: startName })
         : start.index && start.total ? fill("reach.workbookStart", { start: startName, i: start.index, N: start.total, W: reportGradeLabel(start.levelName) })
         : fill("reach.workbookFallback", { start: startName }),
       below: start?.foundationGrade ? fill("reach.workbookBelow", { L: start.foundationGrade }) : null,
-      topicGroups: [
+      topicGroups: catchUpView ? [
+        ...catchUpView.grades.map(({ label, topics, firstTopic }) => ({
+          label: `${label} · ${fill("reach.topicCount", { topics: topics.length })}`, topics, firstTopic,
+        })),
+      ] : [
         ...steps.map(({ name, topics }, index) => ({ label: `Step ${index + 1}: ${name}`, topics })),
         ...(otherTowardGoalTopics.length ? [{ label: word("reach.moreBeforeGoal"), topics: otherTowardGoalTopics }] : []),
         ...(afterGoalTopics.length ? [{ label: word("reach.moreAfterGoal"), topics: afterGoalTopics }] : []),
       ],
       seeEvery: word("reach.seeEvery"),
-      nextLevel: path.stopsAt ? word("reach.nextLevel") : null,
+      nextLevel: !catchUpView && path.stopsAt ? word("reach.nextLevel") : null,
       curriculum: word("reach.curriculum"),
     } : null,
     next: {

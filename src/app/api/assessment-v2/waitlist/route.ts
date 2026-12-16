@@ -1,6 +1,6 @@
 import { assessmentV2Access } from "@/lib/assessment-v2-attempt/access-server";
 import { readJsonBody, v2Closed, v2Json } from "@/lib/assessment-v2-attempt/http";
-import { gradeIsLive, placementLiveLevels } from "@/lib/assessment-v2-attempt/live-levels";
+import { gradeIsLive, placementLiveGrades } from "@/lib/assessment-v2-attempt/live-levels";
 import { isV2Grade } from "@/lib/assessment-v2-attempt/service";
 import { findUnknownKeysDeep, isValidEmail } from "@/lib/input-validation";
 import { ST_MATTHEWS_PROMO_CODE } from "@/lib/signup-promo";
@@ -22,9 +22,9 @@ export async function POST(request: Request) {
     || (promoCode !== undefined && typeof promoCode !== "string")
     || findUnknownKeysDeep(body.value, { email: "primitive", grade: "primitive", promoCode: "primitive" }).length) return failed(400);
 
-  const range = placementLiveLevels();
-  if (!range) return failed(503);
-  if (gradeIsLive(grade, range)) return failed(409);
+  const grades = placementLiveGrades();
+  if (!grades) return failed(503);
+  if (gradeIsLive(grade, grades)) return failed(409);
 
   const db = adminClient();
   if (!db) return failed(503);
