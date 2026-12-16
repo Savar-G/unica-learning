@@ -13,6 +13,7 @@ import {
   readOptionsFor,
   rightForQuestion,
   step,
+  teachSteps,
   TEACHABLE_KINDS,
   TEMPLATES,
   valuesIn,
@@ -528,5 +529,35 @@ describe("the fraction lines (#407)", () => {
     // A right answer in any form, other than one of the question's own fractions.
     const reveals = (t: string) => valuesIn(t).some((v) => rightForQuestion(pkg, v) && !pkg.operation.operands.some((o) => JSON.stringify(o) === JSON.stringify(v)));
     for (const o of offers) for (const t of o.texts) expect(reveals(t), `${o.line}: ${t}`).toBe(false);
+  });
+});
+
+describe("a v2 workbook sum or difference of fractions takes only lowest terms", () => {
+  const v2 = (pkg: OperationPackage, id = "v2:item-1"): OperationPackage => ({ ...pkg, id });
+  const V2_SUM = v2(pkgOf("5⁄14 + 1⁄2 = □", add(frac(5, 14), frac(1, 2)), EASY, [frac(6, 16)]));
+  const V2_DIFFERENCE = v2(pkgOf("7⁄8 − 1⁄4 = □", sub(frac(7, 8), frac(1, 4)), sub(frac(3, 5), frac(1, 5)), [frac(6, 4)]));
+
+  it("reads 12/14 for 6/7 as the right amount, not yet the answer", () => {
+    expect(rightForQuestion(V2_SUM, frac(6, 7))).toBe(true);
+    expect(rightForQuestion(V2_SUM, frac(12, 14))).toBe(false);
+    expect(isEqualForm(V2_SUM, frac(12, 14))).toBe(true);
+    expect(isEqualForm(V2_SUM, frac(5, 7))).toBe(false);
+  });
+
+  it("also for a difference (10/16 for 5/8)", () => {
+    expect(rightForQuestion(V2_DIFFERENCE, frac(10, 16))).toBe(false);
+    expect(isEqualForm(V2_DIFFERENCE, frac(10, 16))).toBe(true);
+  });
+
+  it("teaches the simplifying step of a v2 sum, which a sum with no words about the form leaves out", () => {
+    const plain = pkgOf("5/14 + 1/2 = ?", add(frac(5, 14), frac(1, 2)), EASY, [frac(6, 16)]);
+    expect(rightForQuestion(plain, frac(12, 14))).toBe(true);
+    const taught = (p: OperationPackage) => teachSteps(p).map((s) => s.kind);
+    expect(taught(V2_SUM)).toContain("simplify");
+    expect(taught(plain)).not.toContain("simplify");
+  });
+
+  it("leaves other packages as before: a v1 package of the same sum takes an equal fraction", () => {
+    expect(rightForQuestion(v2(V2_SUM, "wbq-v1-sum"), frac(12, 14))).toBe(true);
   });
 });

@@ -76,8 +76,17 @@ function knownNumbers(pkg: OperationPackage): number[] {
 /** The words a question uses to ask for the simplest form. */
 const ASKS_SIMPLEST = /\b(?:simplest|lowest terms|simplify|simplified)\b/i;
 
-/** The question asks for the simplest form, in its own words ("Write the answer in simplest form."). */
-export const asksSimplest = (pkg: OperationPackage) => pkg.operation.kind === "fraction-simplify" || ASKS_SIMPLEST.test(pkg.text);
+/**
+ * A v2 workbook sum or difference of fractions (fraction-copy.ts). Its printed prompt has no words about the form, but
+ * every v2 fraction answer is printed and marked in lowest terms (docs/workbook-v2-levels/level-5/shape-list.md).
+ */
+const v2LowestTerms = (pkg: OperationPackage) => pkg.id.startsWith("v2:") && EQUAL_FORM_KINDS.includes(pkg.operation.kind);
+
+/**
+ * The question asks for the simplest form: in its own words ("Write the answer in simplest form."), or as a v2 workbook
+ * fraction sum or difference, whose book takes only lowest terms.
+ */
+export const asksSimplest = (pkg: OperationPackage) => pkg.operation.kind === "fraction-simplify" || ASKS_SIMPLEST.test(pkg.text) || v2LowestTerms(pkg);
 
 /** How Maya names the form the question asks for: the question's own words, "lowest terms" or "simplest form". */
 export const simplestWords = (pkg: OperationPackage) => (/\blowest terms\b/i.test(pkg.text) ? "lowest terms" : "simplest form");
