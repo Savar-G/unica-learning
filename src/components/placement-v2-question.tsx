@@ -240,7 +240,7 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
     <textarea className="pv2-input pv2-expression-input" id={inputId} rows={2} inputMode="text" enterKeyHint="done"
       maxLength={MAX_POLYNOMIAL_ANSWER_CHARS} aria-required="true"
       autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
-      value={values[0]} readOnly={frozen !== null} onChange={(event) => setText(event.target.value.replace(/[\r\n\t]+/g, " "))}
+      value={values[0]} readOnly={frozen !== null} onChange={(event) => setText(event.target.value.replace(/[\u0000-\u001f\u007f]+/g, " "))}
       onKeyDown={(event) => {
         if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
         event.preventDefault();

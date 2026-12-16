@@ -284,8 +284,9 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   .pv2-inline-symbolic > .pv2-question { white-space: normal; }
 }
 .pv2-symbolic-form > .pv2-submit { width: min(100%, 420px); }
-.pv2-question .placement-expression { white-space: normal; }
-.pv2-question .placement-expression:has(.placement-fraction) { display: inline-block; max-width: 100%; }
+/* An equation that does not fit moves to the next line whole: "y = 2x²" at a line end reads as the complete equation.
+   One wider than the screen still wraps inside itself. */
+.pv2-question .placement-expression { display: inline-block; max-width: 100%; white-space: normal; }
 .pv2-symbolic-math {
   --pv2-symbolic-font: clamp(32px, 4vw, 56px);
 }
