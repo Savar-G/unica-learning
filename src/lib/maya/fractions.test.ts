@@ -532,7 +532,7 @@ describe("the fraction lines (#407)", () => {
   });
 });
 
-describe("a v2 workbook sum or difference of fractions takes only lowest terms", () => {
+describe("a v2 workbook sum or difference of fractions expects lowest terms", () => {
   const v2 = (pkg: OperationPackage, id = "v2:item-1"): OperationPackage => ({ ...pkg, id });
   const V2_SUM = v2(pkgOf("5⁄14 + 1⁄2 = □", add(frac(5, 14), frac(1, 2)), EASY, [frac(6, 16)]));
   const V2_DIFFERENCE = v2(pkgOf("7⁄8 − 1⁄4 = □", sub(frac(7, 8), frac(1, 4)), sub(frac(3, 5), frac(1, 5)), [frac(6, 4)]));
@@ -555,6 +555,13 @@ describe("a v2 workbook sum or difference of fractions takes only lowest terms",
     const taught = (p: OperationPackage) => teachSteps(p).map((s) => s.kind);
     expect(taught(V2_SUM)).toContain("simplify");
     expect(taught(plain)).not.toContain("simplify");
+  });
+
+  it("takes 6/6 for a whole-number answer (3/6 + 3/6 = 1): no simplify step, no dead end", () => {
+    const whole = v2(pkgOf("3⁄6 + 3⁄6 = □", add(frac(3, 6), frac(3, 6)), EASY, [frac(6, 12)]));
+    expect(rightForQuestion(whole, frac(6, 6))).toBe(true);
+    expect(isEqualForm(whole, frac(6, 6))).toBe(false);
+    expect(teachSteps(whole).map((s) => s.kind)).not.toContain("simplify");
   });
 
   it("leaves other packages as before: a v1 package of the same sum takes an equal fraction", () => {

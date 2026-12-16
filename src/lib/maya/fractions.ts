@@ -76,15 +76,21 @@ function knownNumbers(pkg: OperationPackage): number[] {
 /** The words a question uses to ask for the simplest form. */
 const ASKS_SIMPLEST = /\b(?:simplest|lowest terms|simplify|simplified)\b/i;
 
+/** The answer is a whole number (3/6 + 3/6 = 1): there is no fraction left to simplify. */
+const wholeAnswer = (v: AnswerValue) => v.type === "number" || (v.type === "fraction" && v.numerator % v.denominator === 0);
+
 /**
  * A v2 workbook sum or difference of fractions (fraction-copy.ts). Its printed prompt has no words about the form, but
- * every v2 fraction answer is printed and marked in lowest terms (docs/workbook-v2-levels/level-5/shape-list.md).
+ * the book prints the answer in lowest terms and expects that form; an equal form is marked right with a note about the
+ * expected form (docs/workbook-v2-levels/level-5/shape-list.md). A whole-number answer is left out: 6/6 stays right, as
+ * Maya has no line yet that turns 6/6 into one whole.
  */
-const v2LowestTerms = (pkg: OperationPackage) => pkg.id.startsWith("v2:") && EQUAL_FORM_KINDS.includes(pkg.operation.kind);
+const v2LowestTerms = (pkg: OperationPackage) =>
+  pkg.id.startsWith("v2:") && EQUAL_FORM_KINDS.includes(pkg.operation.kind) && !wholeAnswer(pkg.answer.value);
 
 /**
  * The question asks for the simplest form: in its own words ("Write the answer in simplest form."), or as a v2 workbook
- * fraction sum or difference, whose book takes only lowest terms.
+ * fraction sum or difference, whose book expects lowest terms.
  */
 export const asksSimplest = (pkg: OperationPackage) => pkg.operation.kind === "fraction-simplify" || ASKS_SIMPLEST.test(pkg.text) || v2LowestTerms(pkg);
 
