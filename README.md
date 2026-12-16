@@ -31,7 +31,7 @@ This is a private application repository. Report problems and propose changes th
 
 ### Local setup
 
-Use Node.js 22.23.1, the version used in CI, and npm. You also need access to this private repository. Some product flows require credentials for external services.
+Use Node.js 22.23.2, the version used in CI, and npm. You also need access to this private repository. Some product flows require credentials for external services.
 
 ```bash
 git clone https://github.com/Savar-G/unica-learning.git
