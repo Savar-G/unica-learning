@@ -316,9 +316,9 @@ describe("a question's box", () => {
 describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("scanning lines on the frozen Typst grid", () => {
   const fixed = (n: number) => ({ min: n, max: n });
   const base = scanConformanceRequest().snapshot as typeof import("./conformance-book.fixtures").CONFORMANCE_SNAPSHOT;
+  // The Level 3 scope under D-347 keeps the existing mixed-form scan contracts, as above.
   const input = request({ snapshot: {
-    ...base, level: { id: "level-9", name: "9" },
-    topics: base.topics.map(t => ({ ...t, code: t.code.replace(/^3-/, "9-") })),
+    ...base,
     sheets: base.sheets.map(sheet => sheet.id !== "times-facts" ? sheet : {
       ...sheet,
       front: { instruction: "Draw the lines. Fill the boxes.", template: LINE_GRAPH_TEMPLATE, rows: [
