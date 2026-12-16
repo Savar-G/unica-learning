@@ -17,5 +17,8 @@ export function identityFreeFactsSnapshot(): typeof baseline {
   back[0].limits = { ...back[0].limits, tables: [10], second: { min: 5, max: 10 } };
   back[1].items = 14;
   back[1].limits = { ...back[1].limits, tables: [5, 6, 7, 8, 9, 10], second: { min: 5, max: 10 } };
+  // Take away: more answers than the page prints, so the Solution has one that no question shares.
+  const takeAway = copy.sheets[1].back.rows[1];
+  takeAway.limits = { ...takeAway.limits, result: { min: 2, max: 14 } };
   return copy;
 }

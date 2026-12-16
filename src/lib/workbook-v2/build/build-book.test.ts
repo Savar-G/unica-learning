@@ -255,9 +255,13 @@ describe("a good input", () => {
   });
 
   // Rules for every workbook, every level (2026-12-13): work the first appearance in the same form, with unused operands.
-  it("works the first bar model in the Level 3 bank with four practice questions on that side", () => {
+  // Level 3 keeps the existing publisher's behaviour ("Level 3 publisher scope", 2026-12-14), so this runs on Level 4.
+  it("works the first bar model of a Level 4 bank with four practice questions on that side", () => {
     const book = { ...inventedBookFixture, sheets: [inventedBookFixture.sheets[1]] };
-    const planned = planBook({ snapshot: inventedStoryOpener(), book });
+    const snapshot = inventedStoryOpener();
+    snapshot.level = { id: "level-4", name: "4" };
+    for (const topic of snapshot.topics) topic.code = topic.code.replace(/^3-/, "4-");
+    const planned = planBook({ snapshot, book });
     if (!planned.ok) throw new Error(planned.problems.join("\n"));
     const [front] = planned.pages;
     expect(front.workedSolutionForms).toContain("figure.bar");
@@ -525,14 +529,15 @@ describe("the three checks of each book", () => {
   const golden = () => goldenInput(SYNTHETIC_LEVELS[0], "weak");
 
   it("build a whole planned book with its pages a day to the same bytes as with no options", async () => {
-    const [whole, part] = [await buildBook(golden(), fake(), wholeBook(4)), await buildBook(golden(), fake(), PART_OF_BOOK)];
+    // A golden book is a saved historical book, replayed under its own content rules (golden-books replayOptions).
+    const [whole, part] = [await buildBook(golden(), fake(), wholeBook(4), SHAPES, HISTORICAL), await buildBook(golden(), fake(), PART_OF_BOOK, SHAPES, HISTORICAL)];
     if (whole.status !== "built" || part.status !== "built") throw new Error("not built");
     expect(hashed(whole)).toEqual(hashed(part));
   });
 
   it("stop a whole book whose days do not have the pages a day set for it, and never give it as built", async () => {
     const render = vi.fn(async () => { throw new RenderError("the typesetter stopped"); });
-    const result = await buildBook(golden(), fake({ render }), wholeBook(8));
+    const result = await buildBook(golden(), fake({ render }), wholeBook(8), SHAPES, HISTORICAL);
     if (result.status !== "failed") throw new Error("the book was built");
     expect(render).not.toHaveBeenCalled();
     expect(result.findings).toEqual([expect.objectContaining({ check: "level", rule: "pages-a-day", page: expect.any(Number), slot: "time-log" })]);
@@ -1250,7 +1255,8 @@ it.each(["unseen", "oldest"])("finds the uniquely %s question in a 505-item skip
   const exposures = all.filter((key) => mode === "oldest" || key !== target).map((key) => ({ shape: "count.skip", key, rank: Number(key !== target) }));
   const book = { bookId: "skip-repeat", childId: "child-a", sheets: [{ sheetId: sheet.id, attempt: 2, qr: { front: "skip-front", back: "skip-back" } }],
     history: { selection: 2, childId: "child-a", books: [], lastAttempts: [], seenPhrasings: [], exposures } };
-  const problem = await buildBook({ snapshot: source, book }, fake(), PART_OF_BOOK);
+  // History selection over one tiny space, as in the other history tests: historical content rules.
+  const problem = await buildBook({ snapshot: source, book }, fake(), PART_OF_BOOK, SHAPES, HISTORICAL);
   if (problem.status !== "built") throw new Error(problem.problems.join("\n"));
   expect(problem.items.filter((item) => item.side === "front").map((item) => canonicalJson(item.question))).toContain(target);
 });
@@ -1384,6 +1390,20 @@ describe("a book of word problems", () => {
   });
 });
 
+/**
+ * Puts an earlier sheet of the same topic before the first one, so it takes the topic opener's and the new form's
+ * worked Solution (rules for every workbook, 2026-12-13) and the sheet under test keeps the layout being checked.
+ */
+function introducedFirst<T extends { topics: { sheets: string[] }[]; sheets: { id: string; firstPage: number }[] }>(
+  snapshot: T, intro: object, book: typeof factsBookFixture) {
+  const sheet = { ...snapshot.sheets[0], ...intro, id: "introduction", firstPage: 101 };
+  const [topic, ...topics] = snapshot.topics;
+  return {
+    snapshot: { ...snapshot, topics: [{ ...topic, sheets: [sheet.id, ...topic.sheets] }, ...topics], sheets: [sheet, ...snapshot.sheets] },
+    book: { ...book, sheets: [{ ...book.sheets[0], sheetId: sheet.id, qr: { front: "intro-front", back: "intro-back" } }, book.sheets[0]] },
+  };
+}
+
 describe("balanced print rows", () => {
   it("moves the entire paired quotient reach below the instruction and still rejects ink inside it", async () => {
     const raw = structuredClone(factsSnapshotFixture);
@@ -1394,11 +1414,18 @@ describe("balanced print rows", () => {
         dividend: { min: 120, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "any",
       } }],
     } }, ...raw.sheets.slice(1)] };
-    const book = { ...factsBookFixture, sheets: [factsBookFixture.sheets[0]] };
-    const plan = planBook({ snapshot, book });
+    const division = (id: string) => ({ ...snapshot.sheets[0].front,
+      rows: [{ id, shape: "div.mental-bracket", items: 2, limits: snapshot.sheets[0].front.rows[0].limits }] });
+    const facts = snapshot.sheets[0].back;
+    // The sheet under test prints nearly every 5-10 fact, so the introducing row takes small facts.
+    const introFacts = { ...facts, rows: [{ ...facts.rows[1], id: "intro-mixed", items: 4,
+      limits: { ...facts.rows[1].limits, tables: [2, 3, 4], second: { min: 2, max: 4 } } }] };
+    const request = introducedFirst(snapshot, { front: division("intro-front"), back: introFacts },
+      { ...factsBookFixture, sheets: [factsBookFixture.sheets[0]] });
+    const plan = planBook(request);
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const renderer = fakeRenderer();
-    const [front] = await fitDrawnRows(renderer, plan.pages);
+    const [front] = await fitDrawnRows(renderer, plan.pages.filter(page => page.sheetId === snapshot.sheets[0].id));
     const ink = placeTexts([front], (await renderer.report([front])).texts);
     const instructionBottom = Math.max(...ink.texts.filter(({ region }) => region.role === "instruction")
       .map(({ drawn }) => drawn.start.y + drawn.natural.below));
@@ -1422,8 +1449,11 @@ describe("balanced print rows", () => {
   });
   it.skipIf(skipTypstTests())("rejects a moved single row beneath a worked example", async () => {
     const input = shortFactsInput("example-facts-2x7", 1);
-    const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" } }[] };
+    const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" }; back: object }[] };
     snapshot.sheets[0].front.rowFit = "balanced";
+    // A new book's worked example states its method, and differs from the facts on the pages.
+    Object.assign(snapshot.sheets[0].front, { authoredExample: { equation: "9 × 9 = 81", explanation: "Multiply the two factors." } });
+    Object.assign(snapshot.sheets[0].back, { authoredExample: { equation: "9 × 8 = 72", explanation: "Multiply the two factors." } });
     const planned = planBook(input);
     if (!planned.ok) throw new Error(planned.problems.join("\n"));
     const engine = await openRenderer(testAssets());
@@ -1444,8 +1474,12 @@ describe("balanced print rows", () => {
   });
 
   it.skipIf(skipTypstTests())("fits a drawn sheet and rejects a moved middle row", async () => {
-    const input = shortFactsInput("facts-2x8", 8);
-    const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" } }[] };
+    const short = shortFactsInput("facts-2x8", 8);
+    const source = short.snapshot as typeof factsSnapshotFixture;
+    const intro = structuredClone(source.sheets[0]);
+    for (const side of [intro.front, intro.back]) side.rows[0].items = 4;
+    const input = introducedFirst(source, intro, short.book as typeof factsBookFixture);
+    const snapshot = { sheets: [input.snapshot.sheets[1]] } as { sheets: { front: { rowFit?: "balanced" } }[] };
     const engine = await openRenderer(testAssets());
     const baseline = await buildBook(input, engine, PART_OF_BOOK);
     snapshot.sheets[0].front.rowFit = "balanced";
@@ -1453,11 +1487,11 @@ describe("balanced print rows", () => {
     expect(result.status === "built" ? [] : result.problems).toEqual([]);
     expect(baseline.status, baseline.status === "failed" ? baseline.problems.join("\n") : undefined).toBe("built");
     if (baseline.status !== "built" || result.status !== "built") return;
-    const [front, back] = result.pages.map((p) => p.model);
-    expect(back).toEqual(baseline.pages[1].model);
+    const [, , front, back] = result.pages.map((p) => p.model);
+    expect(back).toEqual(baseline.pages[3].model);
     expect(result.items).toEqual(baseline.items);
-    expect(front.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y).not.toEqual(baseline.pages[0].model.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y);
-    expect(front.regions.find((r) => r.id.endsWith("/footer"))).toEqual(baseline.pages[0].model.regions.find((r) => r.id.endsWith("/footer")));
+    expect(front.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y).not.toEqual(baseline.pages[2].model.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y);
+    expect(front.regions.find((r) => r.id.endsWith("/footer"))).toEqual(baseline.pages[2].model.regions.find((r) => r.id.endsWith("/footer")));
     const slots = front.regions.filter((r) => r.role === "slot");
     const secondY = [...new Set(slots.map((slot) => slot.rect.y))][1];
     const shifted = new Set(slots.filter((slot) => slot.rect.y === secondY).map((slot) => slot.item));
