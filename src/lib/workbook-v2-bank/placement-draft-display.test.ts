@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import level9 from "../../../docs/workbook-v2-levels/level-9/placement-draft.json";
 import level10 from "../../../docs/workbook-v2-levels/level-10/placement-draft.json";
 import { PlacementMath } from "@/components/placement-math";
+import { QuestionScreen } from "@/components/placement-v2-question";
 import { questionPrompt } from "@/lib/assessment-v2-attempt/test-screen";
 import { FieldReader } from "@/lib/workbook-v2/bank/fields";
 import { checkedRow, readTestRows } from "@/lib/workbook-v2/bank/test-rows";
@@ -39,6 +40,31 @@ describe("Level 9 and 10 placement prompts on screen", () => {
       expect(shown.replace(/\b[xy]-(?:intercept|axis|coordinate)\b/g, "")).not.toContain("-");
       expect(shown).not.toMatch(/[^\s][=+]|[=+][^\s]|(?:[\d)²³⁴]|\b[a-z])(?:−| −\S)/);
     }
+  });
+
+  // Maths large with small words: 68 prompts with the instruction first and 52 with the maths first. A new prompt that
+  // joins or leaves this layout changes the count, so look at it on screen first.
+  it("sets 120 standalone-maths prompts apart and reads each one out in full", () => {
+    const words = (html: string) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    const split = topics.flatMap(topic => readTestRows(new FieldReader(), topic.code, topic.test, SHAPES) ?? []).flatMap(one => {
+      const checked = checkedRow(one, SHAPES);
+      if (!checked.ok) throw new Error(checked.problem);
+      return checked.questions.flatMap(({ prompt, form }) => {
+        const html = renderToStaticMarkup(createElement(QuestionScreen, {
+          view: {
+            status: "in_progress", attemptId: "example", grade: 8, answeredCount: 0, twoBoxAnswered: 0, resumeUntil: "",
+            question: { levelId: "level-9", topicId: "9-1", form, boxesCount: 1, lowestTerms: false, question: { id: "example", prompt } },
+          },
+          phone: false, saving: false, frozen: null, error: null, onSubmit: () => {},
+        }));
+        const shown = /<p class="pv2-question pv2-split"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1];
+        if (!shown) return [];
+        expect(words(shown)).toBe(words(renderToStaticMarkup(createElement(PlacementMath, { text: prompt }))));
+        return [shown.startsWith('<span class="pv2-maths"') ? "maths first" : "instruction first"];
+      });
+    });
+    expect(split.filter(order => order === "instruction first")).toHaveLength(68);
+    expect(split.filter(order => order === "maths first")).toHaveLength(52);
   });
 
   it.each([

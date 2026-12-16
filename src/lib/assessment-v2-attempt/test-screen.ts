@@ -43,6 +43,48 @@ export function isQuotientOnlyDivision(prompt: string, form: AnswerForm): boolea
   return (math?.kind === "division-line" || math?.kind === "division-bracket") && Number(math.dividend) % Number(math.divisor) === 0;
 }
 
+export interface StandaloneMath {
+  instruction: string;
+  maths: string;
+  /** Maths above its question ("x^2 = 2x + 15", then "What is the larger solution?"). Otherwise the instruction is first. */
+  mathsFirst: boolean;
+  /** What the prompt has between the two parts. A full stop after maths is read out, not shown. */
+  between: string;
+  /** The widest line of maths in characters, for the font size. */
+  length: number;
+  /** How many rows tall the maths is, where a stacked fraction is two. */
+  rows: number;
+}
+
+/** One or more plain sentences with no number or sign in them: "Simplify." or "What is the y-intercept?" */
+const SENTENCES = /^[A-Z][A-Za-z,\- ]*[A-Za-z][.?](?: [A-Z][A-Za-z,\- ]*[A-Za-z][.?])*$/;
+const isMaths = (line: string) =>
+  /[\da-z]/.test(line) && !/[A-Za-z]{2,}/.test(line.replace(/sqrt|xyz|xy|xz|yz/g, "")) && !/[□☐▢?,;]|_{2,}/.test(line);
+
+function mathsLength(lines: readonly string[]): number {
+  return Math.max(...lines.flatMap((line) => /^\((.+)\)[⁄/]\((.+)\)$/.exec(line)?.slice(1) ?? [line]).map((part) => {
+    // A stacked fraction is as wide as its longer part, and each sign has a space on both sides.
+    const shown = part.replace("sqrt", "√").replace(/(\w+)[⁄/](\w+)/g, (_, top: string, bottom: string) => top.length > bottom.length ? top : bottom);
+    return shown.replace(/[\s^]/g, "").length + (shown.match(/[+−=×-]/g) ?? []).length;
+  }));
+}
+
+/**
+ * A prompt that is only an instruction (or a short question) and standalone maths, in either order. The screen shows the
+ * maths large and the words small. Null for every other prompt: word problems, graphs, column arithmetic, and sentences
+ * with maths inside them.
+ */
+export function standaloneMath(prompt: string): StandaloneMath | null {
+  const lines = prompt.split(/\r?\n/);
+  const found = (instruction: string, maths: string[], mathsFirst: boolean, between: string): StandaloneMath | null =>
+    SENTENCES.test(instruction) && maths.every(isMaths) ? { instruction, maths: maths.join("\n"), mathsFirst, between, length: mathsLength(maths), rows: maths.reduce((rows, line) => rows + (/[⁄/]/.test(line) ? 2 : 1), 0) } : null;
+  if (lines.length === 1) {
+    const parts = /^(.+?)\. ([A-Z].*)$/.exec(prompt);
+    return parts && found(parts[2], [parts[1]], true, ". ");
+  }
+  return found(lines[0], lines.slice(1), false, "\n") ?? (lines.length === 2 ? found(lines[1], [lines[0]], true, "\n") : null);
+}
+
 const PRINTED_BLANK = /[□☐▢]|_{2,}/g;
 
 /** Keep the printed equation and map its blanks to the controls that collect the answer. */

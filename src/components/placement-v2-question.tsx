@@ -9,7 +9,7 @@ import { boxesProblem } from "@/lib/assessment-v2-attempt/marking";
 import { MAX_POLYNOMIAL_ANSWER_CHARS } from "@/lib/workbook-v2/placement-polynomial";
 import {
   ARROW_STEP, BOX_NAMES, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, arithmeticPrompt, boxHintVisible, doneDots, emptyBoxes, focusBox, focusRule,
-  isQuotientOnlyDivision, keyAllowed, moveFocus, pressBox, progressLabel, questionPrompt, type ArithmeticPrompt, type NumericAnswerForm, type PadKey,
+  isQuotientOnlyDivision, keyAllowed, moveFocus, pressBox, progressLabel, questionPrompt, standaloneMath, type ArithmeticPrompt, type NumericAnswerForm, type PadKey, type StandaloneMath,
 } from "@/lib/assessment-v2-attempt/test-screen";
 import { focusOnShow, Wordmark } from "@/components/placement-v2-desk";
 import { PlacementGraph } from "@/components/placement-graph";
@@ -133,6 +133,18 @@ const inlinePromptStyle = (length: number): CSSProperties => ({
   "--pv2-prompt-length": Math.max(1, length),
 } as CSSProperties);
 
+/** The maths as the largest thing on the screen and its instruction in small words, in the prompt's own order. One text, read as one. */
+function StandaloneMathPrompt({ parts, describedBy }: { parts: StandaloneMath; describedBy: string }) {
+  const instruction = <span className="pv2-instruction">{parts.instruction}</span>;
+  const maths = <span className="pv2-maths" style={{ "--pv2-maths-length": parts.length, "--pv2-maths-rows": parts.rows } as CSSProperties}><PlacementMath text={parts.maths} /></span>;
+  const between = <span className="pv2-sr">{parts.between}</span>;
+  return (
+    <p className="pv2-question pv2-split" tabIndex={-1} ref={focusOnShow} aria-describedby={describedBy}>
+      {parts.mathsFirst ? <>{maths}{between}{instruction}</> : <>{instruction}{between}{maths}</>}
+    </p>
+  );
+}
+
 function ArithmeticNotation({ math, describedBy }: { math: ArithmeticPrompt; describedBy: string }) {
   const focus = { role: "math", tabIndex: -1, ref: focusOnShow, "aria-describedby": describedBy } as const;
   if (math.kind === "multiplication-column") {
@@ -233,7 +245,9 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
   const layout = questionPrompt(view.question.question.prompt, form);
   const authoredInstruction = /^[A-Za-z][A-Za-z ]*[.!?]?\r?\n/.test(layout.text);
   const mathPrompt = hasPlacementMath(layout.text);
-  const prompt = <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}><PlacementMath text={layout.text} /></p>;
+  const standalone = standaloneMath(layout.text);
+  const prompt = standalone ? <StandaloneMathPrompt parts={standalone} describedBy={progressId} />
+    : <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}><PlacementMath text={layout.text} /></p>;
   const label = <label className={authoredInstruction ? "pv2-sr" : undefined} htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>;
   const field = <div className="pv2-field">
     {!layout.inline && label}
@@ -309,7 +323,8 @@ function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, err
   const box = (i: number) => <Box name={BOX_NAMES[form][i]} value={values[i] ?? ""} active={boxes.focus === i}
     onPick={() => setBoxes((b) => focusBox(b, i))} />;
   const answer = <AnswerBoxes form={form} box={box} />;
-  const prompt = math ? <ArithmeticNotation math={math} describedBy={describedBy} /> : (
+  const standalone = math || graph || story || triple || layout.parts ? null : standaloneMath(layout.text);
+  const prompt = math ? <ArithmeticNotation math={math} describedBy={describedBy} /> : standalone ? <StandaloneMathPrompt parts={standalone} describedBy={describedBy} /> : (
     <p className={`pv2-question${triple ? " pv2-system" : ""}${story || graph ? " pv2-story" : ""}${graph ? " pv2-graph-question" : ""}${layout.parts ? " pv2-inline-entry pv2-in-place" : ""}`}
       tabIndex={-1} ref={focusOnShow} aria-describedby={describedBy} data-form={layout.parts ? form : undefined}
       style={layout.parts ? inlinePromptStyle(layout.text.length) : undefined}>

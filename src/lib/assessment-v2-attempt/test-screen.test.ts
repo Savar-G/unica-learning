@@ -7,7 +7,7 @@ import { twoBoxAnsweredOf } from "./replay";
 import {
   ARROW_STEP, BOX_NAMES, BOX_RULES, MAX_BOX_DIGITS, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, applyPadKey, arithmeticPrompt, boxHintVisible, doneDots, emptyBoxes,
   PARENT_QUESTION_COUNT, endHeading, goalQuestionText, isQuotientOnlyDivision, isTwoBox, moveFocus, parentEyebrow, pressBox, progressLabel, serverBoxes,
-  type NumericAnswerForm as AnswerForm, type Boxes, type PadKey,
+  type NumericAnswerForm as AnswerForm, type Boxes, type PadKey, standaloneMath,
 } from "./test-screen";
 import { GOAL_QUESTIONS } from "@/lib/child-goals";
 
@@ -58,6 +58,34 @@ function typeBoxes(form: AnswerForm, perBox: readonly (readonly PadKey[])[]): Bo
   return boxes;
 }
 const keys = (text: string): PadKey[] => [...text].map((c) => c as PadKey);
+
+describe("standalone maths", () => {
+  it.each([
+    ["Simplify.\n(12x^3y - 6x^2y)/(6x^2y)", "Simplify.", "(12x^3y - 6x^2y)/(6x^2y)", false, "\n", 2],
+    ["Solve for x and y.\n3x + 2y = 1\n2x - y = 10", "Solve for x and y.", "3x + 2y = 1\n2x - y = 10", false, "\n", 2],
+    ["x^2 = 2x + 15\nWhat is the larger solution?", "What is the larger solution?", "x^2 = 2x + 15", true, "\n", 1],
+    ["1⁄2 + 2⁄3. Write the answer as an improper fraction.", "Write the answer as an improper fraction.", "1⁄2 + 2⁄3", true, ". ", 2],
+  ])("splits %j and keeps its full text", (prompt, instruction, maths, mathsFirst, between, rows) => {
+    const parts = standaloneMath(prompt)!;
+    expect(parts).toMatchObject({ instruction, maths, mathsFirst, between, rows });
+    expect(mathsFirst ? parts.maths + parts.between + parts.instruction : parts.instruction + parts.between + parts.maths).toBe(prompt);
+  });
+
+  it.each([
+    "Write 32/14 as a mixed number in simplest form. Enter the fraction part.",
+    "Rationalize and simplify 12/sqrt(8). Write it as k sqrt(2). What is k?",
+    "x − ay is a factor of\nx^2 - xy - 2y^2,\nand a > 0. Find a.",
+    "The parabola y = ax^2\nand the line y = x + 2\nmeet at x = 2. Find a.",
+    "A rectangular box is\n3 by 4 by 12.\nHow long is the longest diagonal through the box?",
+    "Mia has 12 apples. She gives 4 away. How many are left?",
+    "3 + 4 = □",
+    "12 × 4",
+    "Simplify.",
+    "",
+  ])("leaves %j as it is", (prompt) => {
+    expect(standaloneMath(prompt)).toBeNull();
+  });
+});
 
 describe("the answer pad (D13)", () => {
   // Keystrokes -> what the box shows -> whether Submit is on -> what the marking stores. The reviewer's rows are ".", "-.",

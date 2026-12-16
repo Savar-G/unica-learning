@@ -151,7 +151,7 @@ async function takeTest(page, seed, current, findings) {
   let checkedEmptyBoxes = false;
   const ledger = [];
   for (let n = 1; n <= 80; n++) {
-    await page.waitForFunction(() => document.querySelector("button.pv2-submit") || document.querySelector("[data-part=parent-details], [data-part=claim-details], .pv2-ask"), { timeout: 15_000 });
+    await page.waitForFunction(() => document.querySelector("button.pv2-submit") || document.querySelector("[data-part=end-celebration]"), { timeout: 15_000 });
     if (!(await page.$("button.pv2-submit"))) break;
     await page.waitForFunction(() => window.__pjQuestion, { timeout: 15_000 });
     const questionId = current.question.id;
@@ -197,6 +197,10 @@ async function takeTest(page, seed, current, findings) {
 
 /** The parent's steps after the last answer, for a signed-in parent with one saved child. */
 async function finishAsParent(page, findings) {
+  // The child's screen is the celebration only. The parent's card opens from its button.
+  await page.waitForSelector("[data-part=end-celebration]", { timeout: 15_000 });
+  assert.equal(await page.$(".pv2-parent-card"), null, "the child's End screen shows no parent card");
+  await clickText(page, "button.pv2-btn", "I'm the parent");
   // The report email, country and province, the goal question: each answered with the saved facts. The saved child is
   // never offered here; the report goes to a new child of the typed name.
   const steps = [];

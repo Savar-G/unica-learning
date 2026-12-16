@@ -166,7 +166,7 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-ask-main { max-width: 680px; grid-template-columns: minmax(0, 1fr); }
 .pv2-ask { display: grid; justify-items: center; gap: 18px; text-align: center; }
 .pv2-ask-h { margin: 0; font: 300 clamp(28px, 3vw, 40px)/1.15 var(--sans); letter-spacing: -0.03em; }
-.pv2-root .pv2-ask-h:focus { outline: none; }
+.pv2-root :is(.pv2-ask-h, .pv2-parent-h2):focus { outline: none; }
 .pv2-ask > .pv2-btn { width: min(100%, 300px); }
 .pv2-toggle {
   display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; width: min(100%, 440px); padding: 4px;
@@ -287,6 +287,20 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 /* An equation that does not fit moves to the next line whole: "y = 2x²" at a line end reads as the complete equation.
    One wider than the screen still wraps inside itself. */
 .pv2-question .placement-expression { display: inline-block; max-width: 100%; white-space: normal; }
+/* Standalone maths and its instruction, in the prompt's order: the maths is the largest thing on the screen, the words are
+   small and quiet, and open space sits between them and before the answer. The font shrinks with the widest line
+   (--pv2-maths-length, under half an em a character), so the longest equation stays on one line on a phone, and with a
+   short window, so a stacked fraction leaves room for the answer and the keypad. */
+.pv2-question.pv2-split {
+  display: grid; justify-items: center; gap: clamp(18px, min(2.5vw, 4dvh), 32px); max-width: 100%;
+  margin-block-end: clamp(12px, min(2.2vw, 3dvh), 28px);
+}
+.pv2-instruction { font: 400 clamp(18px, 1.9vw, 24px)/1.35 var(--sans); letter-spacing: -0.01em; color: var(--ink-2); text-wrap: balance; }
+.pv2-maths {
+  max-width: 100%; line-height: 1.25;
+  font-size: clamp(24px, calc(100cqi / (0.45 * var(--pv2-maths-length))), clamp(42px, min(5.6vw, 7.6dvh, 28dvh / var(--pv2-maths-rows)), 76px));
+}
+.pv2-maths .placement-fraction > span { padding-block: .14em; }
 .pv2-symbolic-math {
   --pv2-symbolic-font: clamp(32px, 4vw, 56px);
 }
@@ -295,7 +309,7 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   --pv2-inline-gap: clamp(8px, 1cqi, 12px);
   flex-wrap: wrap;
 }
-.pv2-symbolic-math .pv2-question { max-width: 100%; font-size: var(--pv2-symbolic-font); white-space: pre-line; }
+.pv2-symbolic-math .pv2-question:not(.pv2-split) { max-width: 100%; font-size: var(--pv2-symbolic-font); white-space: pre-line; }
 @media (max-width: 699px) {
   .pv2-symbolic-math .pv2-inline-symbolic { flex-direction: column; }
   .pv2-inline-readable { flex-wrap: wrap; }
@@ -461,9 +475,9 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-end-card { animation: pv2-in 250ms var(--pv2-ease) both; }
 .pv2-end-card .pv2-check { animation: pv2-pop-in 400ms var(--pv2-spring) 60ms both; }
 .pv2-end-title, .pv2-end-copy { animation: pv2-in 250ms var(--pv2-ease) 120ms both; }
-.pv2-end .pv2-parent-card { animation: pv2-in 250ms var(--pv2-ease) 240ms both; }
+.pv2-end-card .pv2-btn { margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) {
-  .pv2-enter, .pv2-end-card, .pv2-end-card .pv2-check, .pv2-end-title, .pv2-end-copy, .pv2-end .pv2-parent-card { animation: pv2-fade 150ms linear both; }
+  .pv2-enter, .pv2-end-card, .pv2-end-card .pv2-check, .pv2-end-title, .pv2-end-copy { animation: pv2-fade 150ms linear both; }
   .pv2-q-in { animation: pv2-fade 120ms linear both; }
   /* (0,1,1) beats every (0,1,0) button rule above, and no state rule sets transform itself. */
   .pv2-root button { transform: none; }
@@ -483,6 +497,7 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   .pv2-rules-card { padding: 22px 20px; }
   .pv2-rules-row p { font-size: 16.5px; }
   .pv2-end-card { min-height: 0; }
+  .pv2-end-card .pv2-btn { width: 100%; }
   .pv2-end-title { font-size: 34px; }
 
   /* The progress row sits under the logo (D8). */
