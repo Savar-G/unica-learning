@@ -51,7 +51,7 @@ export function Nav() {
 
 // Hero (D-214, cleaned up in D-215): a plain kicker line, the headline, the lead, the buttons and the facts on the left;
 // the sample workbook on the closing section's grainy field on the right.
-const HERO_FACTS = ["Free assessment", "First month free", "Cancel anytime"];
+const HERO_FACTS = ["Free assessment", "Delivery included", "Cancel anytime"];
 
 export function Hero() {
   return (
@@ -112,10 +112,9 @@ export function Feel() {
 
 // One list for the home page and /our-story, so the promise text cannot drift apart.
 export const PROMISE: [IconName, string, string][] = [
-  ["shield", "First month free", "Your first month of workbooks is free. Cancel before day 30 and you pay nothing. We email you 7 days before the first charge."],
+  ["shield", "Cancel anytime", "No contract. You pay month to month, and you can cancel from your account before the next charge."],
   ["calendar", "Fits your family's schedule", "Kids are busy. Take a week or a month off, and pick up where your child left off."],
   ["test", "Free assessment, nothing to pay today", "Your child takes the free online math assessment before you choose a plan. Adding a card charges nothing."],
-  ["undo", "Cancel anytime", "No contract. Stop whenever you want."],
 ];
 
 // The home page shows the first two; pricing already says "free assessment" and "cancel anytime".
@@ -322,7 +321,7 @@ export function Footer({ children }: { children?: ReactNode }) {
           <div className="foot-fine">
             <span>© 2026 {BRAND}</span>
             <span>Made in Vancouver, BC</span>
-            <span>First month free</span>
+            <span>Delivery included</span>
             <span>Cancel anytime</span>
             <CookieSettingsButton />
           </div>

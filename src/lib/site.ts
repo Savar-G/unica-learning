@@ -31,8 +31,8 @@ export const TRIAL_DAYS = 30;
 /** A CAD amount as the site writes it: whole dollars without cents ("99"), otherwise two decimals ("79.99"). */
 export const cad = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
-/** The price with the offer, for alerts and Stripe descriptions: "CAD 79.99/month, first month free". */
-export const priceWithOffer = (price: number) => `CAD ${cad(price)}/month, first month free`;
+/** The price with the offer, for alerts and Stripe descriptions: "CAD 79.99/month, cancel anytime". */
+export const priceWithOffer = (price: number) => `CAD ${cad(price)}/month, cancel anytime`;
 
 // Plain words first (Oct 2026): a parent reading in her second language took the "same box" headline for an online
 // program. The headline says what Unica does; the lead names the struggle and says how (D-215: plain lead, no topic chip).
