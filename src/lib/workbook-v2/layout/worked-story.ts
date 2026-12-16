@@ -5,7 +5,7 @@ import type { SnapshotSheet } from "../bank/snapshot";
 import { tokenText, writtenFraction, type BookItem, type FlowToken } from "../contract";
 import { seedFrom } from "../hash";
 import { STORY_SHAPE_ID, storyShape, type StoryLimits, type StoryQuestion } from "../shapes/story";
-import { add, fractionText, lcm, simplestText, type Fraction } from "../shapes/fraction";
+import { add, fractionText, gcd, lcm, simplestText, type Fraction } from "../shapes/fraction";
 import { givesAway, valueKey } from "./asked-facts";
 import { authoredExampleFits } from "./example";
 import { exampleBox } from "./variants";
@@ -62,6 +62,24 @@ function methodOf({ solver, slots }: StoryQuestion): { way: Way; numbers: string
   return { way: "slot" in solver.right && solver.right.slot === "groups" ? "share a total" : "put a total in groups", numbers };
 }
 
+/** The steps after the first calculation, and the long steps of a division. A Solution should need none that its page does not. */
+type Step = "make a mixed number" | "simplify" | "divide past ten" | "carry a left over";
+
+function stepsOf({ way, numbers }: { way: Way; numbers: string[] }): Step[] {
+  if (way === "multiply whole numbers") return [];
+  if (way === "share a total" || way === "put a total in groups") {
+    const [total, by] = numbers.map(Number), quotient = total / by;
+    return quotient <= 10 ? [] : Math.floor(total / 10) % by ? ["divide past ten", "carry a left over"] : ["divide past ten"];
+  }
+  // 1 1/10 + 7/10 adds 1/10 and 7/10: the whole numbers need no step of their own.
+  const parts = numbers.map(number => number.split(" ").at(-1)!.split("/").map(Number));
+  const bottom = parts.reduce((all, [, one = 1]) => lcm(all, one), 1);
+  const tops = parts.map(([top, one = 1]) => top * bottom / one);
+  const top = way === "multiply a fraction by a whole number" ? parts[0][0] * parts[1][0] : tops.reduce((sum, one) => sum + one, 0);
+  const left = top % bottom;
+  return [...(top > bottom && left ? ["make a mixed number" as const] : []), ...(left && gcd(left, bottom) > 1 ? ["simplify" as const] : [])];
+}
+
 /** The words of a filled story: a mark that ends a sentence joins the word before it. */
 const sentence = (tokens: readonly FlowToken[]): string => tokens.map(tokenText).join(" ").replace(/ ([.,?!])/g, "$1");
 
@@ -96,7 +114,8 @@ function solutionOf(story: StoryQuestion, { way, numbers }: { way: Way; numbers:
  * the whole book. The story has the operation and the kind of numbers of a story of the front page, its situation is new to
  * the front (and to the sheet when there is such a story), no line of it shows a fact of the book, and its result is no
  * answer of the sheet. A topic with a story approved only for Solutions keeps that story and tries its other numbers. The
- * others take a story of the topic, or of the topics before it, the nearest first. Without a story, the reason is returned.
+ * others take a story of the topic, or of the topics before it, the nearest first. A story that needs no step that the front
+ * does not need comes before every other one. Without a story, the reason is returned.
  */
 export function workedStory(code: string, levelSheets: readonly SnapshotSheet[], items: readonly BookItem[], asked: ReadonlySet<string>): WorkedStory | string {
   const answers = new Set(items.flatMap(({ answer }) => answer.parts.map(({ value }) => valueKey(value))));
@@ -104,7 +123,8 @@ export function workedStory(code: string, levelSheets: readonly SnapshotSheet[],
     && authoredExampleFits(exampleBox("front", "story"), solution);
   const stories = items.filter(item => item.face.kind === "story").map(item => ({ side: item.side, story: item.question as StoryQuestion }));
   const front = stories.filter(({ side }) => side === "front").map(({ story }) => story);
-  const ways = new Set(front.map(story => methodOf(story)?.way));
+  const methods = front.map(methodOf).filter(method => method !== null);
+  const ways = new Set(methods.map(({ way }) => way)), steps = new Set(methods.flatMap(stepsOf));
 
   if (Object.hasOwn(SOLUTION_STORIES, code)) {
     const fixed = SOLUTION_STORIES[code];
@@ -112,7 +132,7 @@ export function workedStory(code: string, levelSheets: readonly SnapshotSheet[],
   }
   const codes = [...new Set(levelSheets.map(({ topic }) => topic.code))];
   const situations = (list: readonly StoryQuestion[]) => new Set(list.map(({ scenario }) => scenario));
-  let sameWay = false;
+  let sameWay = false, harder: WorkedStory | undefined;
   const used = [situations(stories.map(({ story }) => story)), situations(front)];
   for (const from of codes.slice(0, codes.indexOf(code) + 1).reverse()) {
     const rows = levelSheets.filter(({ topic }) => topic.code === from).flatMap(sheet => [...sheet.front.rows, ...sheet.back.rows])
@@ -126,9 +146,11 @@ export function workedStory(code: string, levelSheets: readonly SnapshotSheet[],
         if (!method || !ways.has(method.way)) break;
         sameWay = true;
         const solution = solutionOf(story, method, answer.parts[0].value);
-        if (solution && fits(solution)) return solution;
+        if (!solution || !fits(solution)) continue;
+        if (stepsOf(method).every(step => steps.has(step))) return solution;
+        harder ??= solution;
       }
     }
   }
-  return sameWay ? ASKED : OTHER_WAY;
+  return harder ?? (sameWay ? ASKED : OTHER_WAY);
 }

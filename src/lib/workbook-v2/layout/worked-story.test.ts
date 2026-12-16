@@ -64,6 +64,13 @@ describe("the worked story above a repeated story page", () => {
     expect(opened(code).solution.equation).toBe(equation);
   });
 
+  const sumOf = ({ solver, slots }: StoryQuestion): string | null => {
+    if ("fractionSum" in solver) return solver.fractionSum.join(" + ");
+    if (!("op" in solver) || solver.op === "remainder") return null;
+    const side = (expr: typeof solver.left) => "slot" in expr ? slots.find(({ name }) => name === expr.slot)!.value : "fraction" in expr ? expr.fraction.join("/") : null;
+    return `${side(solver.left)} ${solver.op} ${side(solver.right)}`;
+  };
+
   /** The story for a book that also asks `line` as a bare equation. */
   const beside = (code: string, line: string): WorkedStory | null => { const found = tell(code, line); return typeof found === "string" ? null : found; };
   const tell = (code: string, line: string): WorkedStory | string => {
@@ -105,6 +112,21 @@ describe("the worked story above a repeated story page", () => {
     expect(solution.result).toContain(` ${total} km.`);
   });
 
+  it("takes a story that needs no step that its page does not need, and a harder one only when no other is left", () => {
+    // No front sum of 5-5 has to be simplified. 1/3 + 1/6 comes first in the topic before it, and has to be.
+    expect(beside("5-5", "1/4 + 3/8")!.equation).toBe("1/2 + 1/4 = 2/4 + 1/4 = 3/4");
+    expect(beside("5-5", "1/4 + 3/8. 2/5 + 3/10. 1/2 + 1/4. 1/3 + 1/9. 1/5 + 1/10. 1/2 + 1/7. 1/3 + 1/12. 1/5 + 1/15")!.equation).toBe("1/3 + 1/6 = 2/6 + 1/6 = 3/6 = 1/2");
+  });
+
+  it.each(["5-1", "5-2"])("divides past ten in the Solution of %s only when its page does", (code) => {
+    const long = (total: number, by: number) => total / by <= 10 ? 0 : Math.floor(total / 10) % by === 0 ? 1 : 2;
+    for (const child of CHILDREN) {
+      const { solution, stories } = opened(code, {}, child), [, total, by] = /^(\d+) ÷ (\d+) /.exec(solution.equation)!;
+      const page = stories.slice(0, 3).map(sumOf).map(line => /^(\d+) ÷ (\d+)$/.exec(line ?? "")).filter(sum => sum !== null).map(sum => long(Number(sum[1]), Number(sum[2])));
+      expect(long(Number(total), Number(by))).toBeLessThanOrEqual(Math.max(...page));
+    }
+  });
+
   it("takes the third numbers of the park walk when mixed numbers ask the second", () => {
     expect(beside("5-3", "7/10 + 7/10. 1 5/8 + 2 5/8")!.equation).toBe("5/6 + 5/6 = 10/6 = 1 4/6 = 1 2/3");
   });
@@ -133,12 +155,6 @@ describe("the worked story above a repeated story page", () => {
   const kindOf = (line: string) => {
     const [, left, sign, right] = /^(\S+) ([+×÷]) (\S+)/.exec(line)!, bottoms = [left, right].map(number => number.split("/")[1]);
     return [sign, bottoms.every(bottom => !bottom) ? "whole" : bottoms.some(bottom => !bottom) ? "fraction and whole" : bottoms[0] === bottoms[1] ? "same bottoms" : "other bottoms"].join(" ");
-  };
-  const sumOf = ({ solver, slots }: StoryQuestion): string | null => {
-    if ("fractionSum" in solver) return solver.fractionSum.join(" + ");
-    if (!("op" in solver) || solver.op === "remainder") return null;
-    const side = (expr: typeof solver.left) => "slot" in expr ? slots.find(({ name }) => name === expr.slot)!.value : "fraction" in expr ? expr.fraction.join("/") : null;
-    return `${side(solver.left)} ${solver.op} ${side(solver.right)}`;
   };
   it.each(STORY_TOPIC_CODES)("works the story of %s with the operation and the kind of numbers of a front question", (code) => {
     for (const bare of code === "5-3" || code === "5-16" ? [false, true] : [false]) for (const child of CHILDREN) {

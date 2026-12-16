@@ -111,9 +111,13 @@ export function askedFacts(item: BookItem): string[] {
   return face.kind === "equation" ? [...factsIn(solvedLine(face.tokens, item), true), ...finishedFractions(face.tokens, item)] : [];
 }
 
+/** Each fraction that a line finishes from an equal one, also when it stays as it is: 1/3 = 4/12 and 6/12 = 6/12. */
+const finishedIn = (line: string): string[] => [...plain(line).matchAll(/(\d+\/\d+) ?= ?(\d+\/\d+)/g)]
+  .flatMap(([, from, to]) => valueKey(from) === valueKey(to) ? [finished(to)] : []);
+
 /** The facts that a Solution shows, in its sum or in any line of its working, with each fraction that it finishes: 3/6 = 6/12 finishes 6/12. */
 export const shownFacts = ({ equation, explanation }: AuthoredExample): string[] =>
-  [equation, explanation].flatMap(line => [...factsIn(line), ...pairsIn(plain(line)).map(([, last]) => finished(last))]);
+  [equation, explanation].flatMap(line => [...factsIn(line), ...pairsIn(plain(line)).map(([, last]) => finished(last)), ...finishedIn(line)]);
 
 /** Whether a Solution shows a fact of `asked`. */
 export const givesAway = (solution: AuthoredExample, asked: ReadonlySet<string>): boolean => shownFacts(solution).some(fact => asked.has(fact));

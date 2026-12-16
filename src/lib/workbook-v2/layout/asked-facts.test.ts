@@ -56,6 +56,8 @@ describe("the facts that a question asks", () => {
   it.each([
     ["3/6 = 6/12", [1, 2], 12], ["3/6 = 6/12", [2, 4], 12], ["2/4 = 4/8", [1, 2], 8], ["2/6 = 4/12", [1, 3], 12], ["4/6 = 8/12", [2, 3], 12],
     ["1/5 = 4/20 and 3/6 = 6/12", [1, 2], 12], ["3/6 = 6/12 and 1/5 = 4/20", [2, 4], 12],
+    // A pair can keep one of its fractions as it is.
+    ["1/3 = 4/12 and 6/12 = 6/12", [1, 2], 12], ["6/12 = 6/12 and 1/3 = 4/12", [2, 4], 12],
   ] as const)("keeps %s off a book that asks %j with %i at the bottom", (equation, [top, bottom], target) => {
     expect(shows(equation, rewrite([top, bottom])(target))).toBe(true);
     expect(shows(equation, rewrite([4, 5], [top, bottom])(target * 5))).toBe(false);
@@ -65,6 +67,7 @@ describe("the facts that a question asks", () => {
   it("allows the same top number over another bottom number", () => {
     expect(shows("1/2 = 4/8", rewrite([1, 3])(12))).toBe(false);
     expect(shows("2/6 = 4/12", rewrite([1, 2])(8))).toBe(false);
+    expect(shows("1/3 = 4/12 and 6/12 = 6/12", rewrite([1, 3])(18))).toBe(false);
   });
 
   it.each([["1 5/8 + 2 5/8"], ["1 5/8 + 5/8"], ["5/8 + 3 5/8 + 1/2"]])("asks the sum of the fraction parts of %s", (question) => {
