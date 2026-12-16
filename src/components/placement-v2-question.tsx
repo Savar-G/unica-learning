@@ -9,7 +9,7 @@ import { boxesProblem } from "@/lib/assessment-v2-attempt/marking";
 import { MAX_POLYNOMIAL_ANSWER_CHARS } from "@/lib/workbook-v2/placement-polynomial";
 import {
   ARROW_STEP, BOX_NAMES, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, arithmeticPrompt, boxHintVisible, doneDots, emptyBoxes, focusBox, focusRule,
-  isQuotientOnlyDivision, keyAllowed, moveFocus, pressBox, progressLabel, questionPrompt, standaloneMath, type ArithmeticPrompt, type NumericAnswerForm, type PadKey, type StandaloneMath,
+  isQuotientOnlyDivision, keyAllowed, moveFocus, pressBox, progressLabel, questionPrompt, standaloneMath, symbolicMath, type ArithmeticPrompt, type NumericAnswerForm, type PadKey, type StandaloneMath,
 } from "@/lib/assessment-v2-attempt/test-screen";
 import { focusOnShow, Wordmark } from "@/components/placement-v2-desk";
 import { PlacementGraph } from "@/components/placement-graph";
@@ -133,14 +133,12 @@ const inlinePromptStyle = (length: number): CSSProperties => ({
   "--pv2-prompt-length": Math.max(1, length),
 } as CSSProperties);
 
-/** The maths as the largest thing on the screen and its instruction in small words, in the prompt's own order. One text, read as one. */
+/** The instruction in small words, then the maths as the largest thing on the screen. One text, read in that order. */
 function StandaloneMathPrompt({ parts, describedBy }: { parts: StandaloneMath; describedBy: string }) {
-  const instruction = <span className="pv2-instruction">{parts.instruction}</span>;
   const maths = <span className="pv2-maths" style={{ "--pv2-maths-length": parts.length, "--pv2-maths-rows": parts.rows } as CSSProperties}><PlacementMath text={parts.maths} /></span>;
-  const between = <span className="pv2-sr">{parts.between}</span>;
   return (
     <p className="pv2-question pv2-split" tabIndex={-1} ref={focusOnShow} aria-describedby={describedBy}>
-      {parts.mathsFirst ? <>{maths}{between}{instruction}</> : <>{instruction}{between}{maths}</>}
+      <span className="pv2-instruction">{parts.instruction}</span><span className="pv2-sr">{"\n"}</span>{maths}
     </p>
   );
 }
@@ -242,15 +240,16 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
   const [clockRef, readClock] = useQuestionClock();
   const values = frozen ?? [text];
   const canSubmit = !saving && boxesProblem(form, values) === null;
-  const layout = questionPrompt(view.question.question.prompt, form);
-  const authoredInstruction = /^[A-Za-z][A-Za-z ]*[.!?]?\r?\n/.test(layout.text);
-  const mathPrompt = hasPlacementMath(layout.text);
-  const standalone = standaloneMath(layout.text);
+  const { prompt: stored } = view.question.question;
+  const standalone = symbolicMath(stored, form);
+  const { text: printed } = questionPrompt(stored, form);
+  // Where the screen adds the instruction, that says the task and the field is only the answer.
+  const fieldName = standalone && !stored.startsWith(standalone.instruction) ? "Your answer"
+    : form === "complete_factorization" ? "Complete factorization" : "Collected expression";
   const prompt = standalone ? <StandaloneMathPrompt parts={standalone} describedBy={progressId} />
-    : <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}><PlacementMath text={layout.text} /></p>;
-  const label = <label className={authoredInstruction ? "pv2-sr" : undefined} htmlFor={inputId}>{form === "complete_factorization" ? "Complete factorization" : "Collected expression"}</label>;
+    : <p className="pv2-question" tabIndex={-1} ref={focusOnShow} aria-describedby={progressId}><PlacementMath text={printed} /></p>;
   const field = <div className="pv2-field">
-    {!layout.inline && label}
+    <label className="pv2-sr" htmlFor={inputId}>{fieldName}</label>
     <textarea className="pv2-input pv2-expression-input" id={inputId} rows={2} inputMode="text" enterKeyHint="done"
       maxLength={MAX_POLYNOMIAL_ANSWER_CHARS} aria-required="true"
       autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
@@ -268,15 +267,10 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
         <div className="pv2-spot-center"><Progress answered={view.answeredCount} labelId={progressId} /></div>
         <span aria-hidden="true" />
       </header>
-      <main className={`pv2-stage pv2-q-in${mathPrompt ? " pv2-symbolic-math" : ""}`}>
-        {!layout.inline && prompt}
-        <form className={`pv2-answer-form${layout.inline ? " pv2-symbolic-form" : ""}`} onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit([...values], readClock()); }}>
-          {layout.inline
-            ? <>
-              {label}
-              <div className="pv2-inline-entry pv2-inline-equation pv2-inline-symbolic" style={mathPrompt ? undefined : inlinePromptStyle(layout.text.length)}>{prompt}{field}</div>
-            </>
-            : field}
+      <main className={`pv2-stage pv2-q-in${hasPlacementMath(printed) ? " pv2-symbolic-math" : ""}`}>
+        {prompt}
+        <form className="pv2-answer-form" onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit([...values], readClock()); }}>
+          {field}
           <button type="submit" className="pv2-submit" disabled={!canSubmit}>Submit</button>
         </form>
         {error && <p className="pv2-error" role="alert">{error}</p>}

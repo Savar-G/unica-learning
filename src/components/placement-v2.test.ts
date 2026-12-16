@@ -1182,8 +1182,8 @@ describe("a question", () => {
     ["145\n-18", "number", "145\n−18", 0, 1],
     ["y=2x+1; x+y=10:□", "solution_pair", "y = 2x + 1; x + y = 10:", 0, 2],
     ["x+y+z=6; x+2y+3z=14; x+3y+7z=28", "solution_triple", "x + y + z = 6\nx + 2y + 3z = 14\nx + 3y + 7z = 28", 0, 3],
-    ["4x + 3 + 2x=□", "collected_polynomial", "4x + 3 + 2x =", 0, 1],
-    ["10x − 18=□", "complete_factorization", "10x − 18 =", 0, 1],
+    ["4x + 3 + 2x=□", "collected_polynomial", "Simplify.\n4x + 3 + 2x", 0, 1],
+    ["10x − 18=□", "complete_factorization", "Factor completely.\n10x − 18", 0, 1],
     ["What is half of 4?", "number", "What is half of 4?", 0, 1],
   ] as const)("renders the answer controls for %j", async (printed, form, displayed, inline, total) => {
     const view = asking(2, form);

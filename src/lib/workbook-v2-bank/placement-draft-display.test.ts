@@ -42,10 +42,11 @@ describe("Level 9 and 10 placement prompts on screen", () => {
     }
   });
 
-  // Maths large with small words: 68 prompts with the instruction first and 52 with the maths first. A new prompt that
-  // joins or leaves this layout changes the count, so look at it on screen first.
-  it("sets 120 standalone-maths prompts apart and reads each one out in full", () => {
-    const words = (html: string) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+  // Small words, then large maths: 68 prompts stored in that order, 52 stored with the maths first, and 44 typed-expression
+  // prompts stored with no words, whose instruction the screen adds. A new prompt that joins or leaves this layout changes
+  // a count, so look at it on screen first.
+  it("shows the instruction first, reads each prompt out in full, and leaves no typed expression without an instruction", () => {
+    const words = (html: string) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
     const split = topics.flatMap(topic => readTestRows(new FieldReader(), topic.code, topic.test, SHAPES) ?? []).flatMap(one => {
       const checked = checkedRow(one, SHAPES);
       if (!checked.ok) throw new Error(checked.problem);
@@ -57,14 +58,31 @@ describe("Level 9 and 10 placement prompts on screen", () => {
           },
           phone: false, saving: false, frozen: null, error: null, onSubmit: () => {},
         }));
+        const typed = form === "collected_polynomial" || form === "complete_factorization";
         const shown = /<p class="pv2-question pv2-split"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1];
-        if (!shown) return [];
-        expect(words(shown)).toBe(words(renderToStaticMarkup(createElement(PlacementMath, { text: prompt }))));
-        return [shown.startsWith('<span class="pv2-maths"') ? "maths first" : "instruction first"];
+        if (!shown) {
+          if (typed) throw new Error(`no instruction on ${JSON.stringify(prompt)}`);
+          return [];
+        }
+        const [instruction, maths] = shown.split('<span class="pv2-sr">');
+        expect(instruction).toMatch(/^<span class="pv2-instruction">[^<]+<\/span>$/);
+        expect(maths).toContain('<span class="pv2-maths"');
+        const stored = words(renderToStaticMarkup(createElement(PlacementMath, { text: questionPrompt(prompt, form).text })));
+        const order = {
+          "instruction first": `${words(instruction)} ${words(maths)}`,
+          "maths first": `${words(maths)} ${words(instruction)}`,
+          "instruction added": `${words(maths)} =`,
+        };
+        const found = Object.entries(order).find(([, text]) => text === stored)?.[0];
+        expect(found, prompt).toBeDefined();
+        if (found === "instruction added") expect(typed).toBe(true);
+        const name = /<label class="pv2-sr" for="([^"]+)">([^<]+)<\/label><textarea[^>]+id="\1"/.exec(html)?.[2];
+        if (typed) expect(name).toBe(found === "instruction added" ? "Your answer" : form === "complete_factorization" ? "Complete factorization" : "Collected expression");
+        return [found];
       });
     });
-    expect(split.filter(order => order === "instruction first")).toHaveLength(68);
-    expect(split.filter(order => order === "maths first")).toHaveLength(52);
+    const count = (order: string) => split.filter(one => one === order).length;
+    expect([count("instruction first"), count("maths first"), count("instruction added")]).toEqual([68, 52, 44]);
   });
 
   it.each([

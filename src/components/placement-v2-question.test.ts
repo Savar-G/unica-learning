@@ -64,7 +64,7 @@ describe("placement question notation", () => {
     }));
     expect(html).toContain('<textarea class="pv2-input pv2-expression-input"');
     expect(html).toContain(">" + value + "</textarea>");
-    expect(html).toMatch(/<label for="([^"]+)">Collected expression<\/label>.*<textarea[^>]+id="\1"/);
+    expect(html).toMatch(/<label class="pv2-sr" for="([^"]+)">Your answer<\/label>.*<textarea[^>]+id="\1"/);
   });
 
   it.each([level9])("typesets roots and exponents in every affected $id prompt", (draft) => {

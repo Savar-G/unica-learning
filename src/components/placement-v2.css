@@ -165,6 +165,8 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-parent-h2 { margin: 0; font: 300 clamp(24px, 2.4vw, 30px)/1.18 var(--sans); letter-spacing: -0.03em; }
 /* The parent screen's heading is an h1. It keeps the size it had as an h2 under the celebration. */
 .pv2-end .pv2-parent-h2 { font-size: clamp(32px, 4.2vw, 56px); line-height: 1.06; }
+/* The email and code form brings its own top margin. In this card the grid gap alone spaces it, as it does the signed-in fields. */
+.pv2-end .pv2-parent-card > .acct-form { margin-top: 0; }
 .pv2-ask-main { max-width: 680px; grid-template-columns: minmax(0, 1fr); }
 .pv2-ask { display: grid; justify-items: center; gap: 18px; text-align: center; }
 .pv2-ask-h { margin: 0; font: 300 clamp(28px, 3vw, 40px)/1.15 var(--sans); letter-spacing: -0.03em; }
@@ -274,23 +276,14 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 }
 .pv2-in-place .pv2-box { vertical-align: middle; }
 .pv2-in-place[data-form="fraction"] { --pv2-answer-width: calc(2 * var(--pv2-inline-box-width)); }
-.pv2-symbolic-form { width: 100%; justify-items: center; }
-.pv2-inline-symbolic { --pv2-answer-width: clamp(105px, 27cqi, 340px); }
-.pv2-inline-symbolic .pv2-field { width: var(--pv2-answer-width); flex: none; }
 .pv2-expression-input {
   box-sizing: border-box; field-sizing: content; resize: vertical; overflow-wrap: anywhere;
 }
-@media (max-width: 699px) {
-  .pv2-inline-symbolic { flex-direction: column; width: 100%; }
-  .pv2-inline-symbolic .pv2-field { width: min(100%, 420px); }
-  .pv2-inline-symbolic > .pv2-question { white-space: normal; }
-}
-.pv2-symbolic-form > .pv2-submit { width: min(100%, 420px); }
 /* An equation that does not fit moves to the next line whole: "y = 2x²" at a line end reads as the complete equation.
    One wider than the screen still wraps inside itself. */
 .pv2-question .placement-expression { display: inline-block; max-width: 100%; white-space: normal; }
-/* Standalone maths and its instruction, in the prompt's order: the maths is the largest thing on the screen, the words are
-   small and quiet, and open space sits between them and before the answer. The font shrinks with the widest line
+/* An instruction, then its standalone maths: the maths is the largest thing on the screen, the words are small and quiet,
+   and open space sits between them and before the answer. The font shrinks with the widest line
    (--pv2-maths-length, under half an em a character), so the longest equation stays on one line on a phone, and with a
    short window, so a stacked fraction leaves room for the answer and the keypad. */
 .pv2-question.pv2-split {
@@ -300,20 +293,13 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-instruction { font: 400 clamp(18px, 1.9vw, 24px)/1.35 var(--sans); letter-spacing: -0.01em; color: var(--ink-2); text-wrap: balance; }
 .pv2-maths {
   max-width: 100%; line-height: 1.25;
-  font-size: clamp(24px, calc(100cqi / (0.45 * var(--pv2-maths-length))), clamp(42px, min(5.6vw, 7.6dvh, 28dvh / var(--pv2-maths-rows)), 76px));
+  font-size: clamp(24px, calc(100cqi / (var(--pv2-maths-em, 0.45) * var(--pv2-maths-length))), clamp(42px, min(5.6vw, 7.6dvh, 28dvh / var(--pv2-maths-rows)), 76px));
 }
 .pv2-maths .placement-fraction > span { padding-block: .14em; }
-.pv2-symbolic-math {
-  --pv2-symbolic-font: clamp(32px, 4vw, 56px);
-}
-.pv2-symbolic-math .pv2-inline-symbolic {
-  --pv2-inline-font: var(--pv2-symbolic-font);
-  --pv2-inline-gap: clamp(8px, 1cqi, 12px);
-  flex-wrap: wrap;
-}
-.pv2-symbolic-math .pv2-question:not(.pv2-split) { max-width: 100%; font-size: var(--pv2-symbolic-font); white-space: pre-line; }
+/* Typed expressions are mostly brackets and letters, up to half an em a character. */
+.pv2-stage:has(.pv2-expression-input) { --pv2-maths-em: 0.5; }
+.pv2-symbolic-math .pv2-question:not(.pv2-split) { max-width: 100%; font-size: clamp(32px, 4vw, 56px); white-space: pre-line; }
 @media (max-width: 699px) {
-  .pv2-symbolic-math .pv2-inline-symbolic { flex-direction: column; }
   .pv2-inline-readable { flex-wrap: wrap; }
   .pv2-inline-readable > .pv2-question { font-size: 34px; white-space: normal; }
 }

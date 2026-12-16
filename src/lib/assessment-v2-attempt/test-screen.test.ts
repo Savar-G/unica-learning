@@ -7,7 +7,7 @@ import { twoBoxAnsweredOf } from "./replay";
 import {
   ARROW_STEP, BOX_NAMES, BOX_RULES, MAX_BOX_DIGITS, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, applyPadKey, arithmeticPrompt, boxHintVisible, doneDots, emptyBoxes,
   PARENT_QUESTION_COUNT, endHeading, goalQuestionText, isQuotientOnlyDivision, isTwoBox, moveFocus, parentEyebrow, pressBox, progressLabel, serverBoxes,
-  type NumericAnswerForm as AnswerForm, type Boxes, type PadKey, standaloneMath,
+  type NumericAnswerForm as AnswerForm, type Boxes, type PadKey, standaloneMath, symbolicMath,
 } from "./test-screen";
 import { GOAL_QUESTIONS } from "@/lib/child-goals";
 
@@ -61,16 +61,15 @@ const keys = (text: string): PadKey[] => [...text].map((c) => c as PadKey);
 
 describe("standalone maths", () => {
   it.each([
-    ["Simplify.\n(12x^3y - 6x^2y)/(6x^2y)", "Simplify.", "(12x^3y - 6x^2y)/(6x^2y)", false, "\n", 2],
-    ["Solve for x and y.\n3x + 2y = 1\n2x - y = 10", "Solve for x and y.", "3x + 2y = 1\n2x - y = 10", false, "\n", 2],
-    ["x^2 = 2x + 15\nWhat is the larger solution?", "What is the larger solution?", "x^2 = 2x + 15", true, "\n", 1],
-    ["2 1⁄3 + 1 3⁄4. Write the answer as an improper fraction.", "Write the answer as an improper fraction.", "2 1⁄3 + 1 3⁄4", true, ". ", 2],
-    ["5 1⁄2 − 2 3⁄4. Write the answer as an improper fraction.", "Write the answer as an improper fraction.", "5 1⁄2 − 2 3⁄4", true, ". ", 2],
-    ["1⁄2 + 2⁄3. Write the answer as an improper fraction.", "Write the answer as an improper fraction.", "1⁄2 + 2⁄3", true, ". ", 2],
-  ])("splits %j and keeps its full text", (prompt, instruction, maths, mathsFirst, between, rows) => {
-    const parts = standaloneMath(prompt)!;
-    expect(parts).toMatchObject({ instruction, maths, mathsFirst, between, rows });
-    expect(mathsFirst ? parts.maths + parts.between + parts.instruction : parts.instruction + parts.between + parts.maths).toBe(prompt);
+    ["Simplify.\n(12x^3y - 6x^2y)/(6x^2y)", "Simplify.", "(12x^3y - 6x^2y)/(6x^2y)", 2],
+    ["Solve for x and y.\n3x + 2y = 1\n2x - y = 10", "Solve for x and y.", "3x + 2y = 1\n2x - y = 10", 2],
+    ["x^2 = 2x + 15\nWhat is the larger solution?", "What is the larger solution?", "x^2 = 2x + 15", 1],
+    ["x^2 + 4x = 7\nWhat is the larger solution? Round to the nearest hundredth.", "What is the larger solution? Round to the nearest hundredth.", "x^2 + 4x = 7", 1],
+    ["2 1⁄3 + 1 3⁄4. Write the answer as an improper fraction.", "Write the answer as an improper fraction.", "2 1⁄3 + 1 3⁄4", 2],
+    ["5 1⁄2 − 2 3⁄4. Write the answer as an improper fraction.", "Write the answer as an improper fraction.", "5 1⁄2 − 2 3⁄4", 2],
+    ["1⁄2 + 2⁄3. Write the answer as an improper fraction.", "Write the answer as an improper fraction.", "1⁄2 + 2⁄3", 2],
+  ])("gives %j an instruction to show first and its maths", (prompt, instruction, maths, rows) => {
+    expect(standaloneMath(prompt)).toMatchObject({ instruction, maths, rows });
   });
 
   it.each([
@@ -86,6 +85,42 @@ describe("standalone maths", () => {
     "",
   ])("leaves %j as it is", (prompt) => {
     expect(standaloneMath(prompt)).toBeNull();
+  });
+});
+
+describe("the instruction for a typed-expression question", () => {
+  it.each([
+    // Collecting terms, taking brackets off, single terms and one fraction over another.
+    ["5n + 2 + 4n=□", "Simplify.", "5n + 2 + 4n"],
+    ["(4k - 3) + (3k + 8)=□", "Simplify.", "(4k - 3) + (3k + 8)"],
+    ["6n - (-3n + 4)=□", "Simplify.", "6n - (-3n + 4)"],
+    // A minus sign alone only changes the signs, as it does when a bracket is subtracted.
+    ["-(6x + 2)=□", "Simplify.", "-(6x + 2)"],
+    ["-(2x + 7)=□", "Simplify.", "-(2x + 7)"],
+    ["(8k + 6)/2=□", "Simplify.", "(8k + 6)/2"],
+    ["(n + 2)/5 - (n - 1)/5=□", "Simplify.", "(n + 2)/5 - (n - 1)/5"],
+    ["n/3 − n/7=□", "Simplify.", "n/3 − n/7"],
+    ["3 b × 5 d=□", "Simplify.", "3 b × 5 d"],
+    ["(− 3 n^2) (− 4 n)=□", "Simplify.", "(− 3 n^2) (− 4 n)"],
+    ["(− 3 n^2 k)^3=□", "Simplify.", "(− 3 n^2 k)^3"],
+    ["− 3 (2 n^2)^2=□", "Simplify.", "− 3 (2 n^2)^2"],
+    // A bracket that holds a sum or a difference is multiplied or raised to a power.
+    ["4(3k - 2)=□", "Expand and simplify.", "4(3k - 2)"],
+    ["n + 5(n + 1)=□", "Expand and simplify.", "n + 5(n + 1)"],
+    ["(n + 4) (n − 1)=□", "Expand and simplify.", "(n + 4) (n − 1)"],
+    ["(n + 4) × 3=□", "Expand and simplify.", "(n + 4) × 3"],
+    ["(c + d)^2=□", "Expand and simplify.", "(c + d)^2"],
+    ["8(n/2 - n/4)=□", "Expand and simplify.", "8(n/2 - n/4)"],
+    ["4((3n + 1)/2 - (n - 5)/4)=□", "Expand and simplify.", "4((3n + 1)/2 - (n - 5)/4)"],
+    ["5 ((n + 2)^2 − 4 n)=□", "Expand and simplify.", "5 ((n + 2)^2 − 4 n)"],
+  ])("%j: %s", (prompt, instruction, maths) => {
+    expect(symbolicMath(prompt, "collected_polynomial")).toMatchObject({ instruction, maths });
+    expect(symbolicMath(prompt, "complete_factorization")).toMatchObject({ instruction: "Factor completely.", maths });
+  });
+
+  it("keeps the instruction a prompt already has, and leaves a sentence alone", () => {
+    expect(symbolicMath("Simplify.\n3(n + 1)", "collected_polynomial")).toMatchObject({ instruction: "Simplify.", maths: "3(n + 1)" });
+    expect(symbolicMath("At n = 3, n^2 - n=□", "collected_polynomial")).toBeNull();
   });
 });
 
