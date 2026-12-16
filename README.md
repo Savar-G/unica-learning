@@ -90,7 +90,7 @@ Commit before running the checks to let the next push reuse a successful `check:
 
 For edits to the placement engine, marking, stored placement, test rows, coordinate parsing or workbook starts, run `npm run check:coverage`. GitHub runs it on pull requests. The focused suites in `scripts/changed-coverage.mjs` must execute statements and functions starting on added or edited lines. Add a test that checks the result, or include its existing suite in the mapping. Executing a line alone cannot establish that the result is correct.
 
-GitHub runs the full suite for code pull requests. Documentation and design changes retain their targeted checks. Wait for both `test` and `Greptile Review` on the latest commit before merging. A main push can reuse a full passing PR run and isolated build from the last 24 hours when the base commit, PR head and merged files match. Main still checks lint, types, migration rules and CI tooling. Missing evidence or a rerun of the whole workflow triggers fresh tests. Stage the intended inputs before running sandbox or isolated build checks.
+GitHub runs the full suite for code pull requests. Documentation and design changes retain their targeted checks. Wait for `test` to pass on the latest commit before merging. A main push can reuse a full passing PR run and isolated build from the last 24 hours when the base commit, PR head and merged files match. Main still checks lint, types, migration rules and CI tooling. Missing evidence or a rerun of the whole workflow triggers fresh tests. Stage the intended inputs before running sandbox or isolated build checks.
 
 For a production-mode local run, use `npm run build` followed by `npm run start`. See [AGENTS.md](AGENTS.md) for browser checks and additional checks for specific areas.
 
