@@ -21,12 +21,20 @@ interface Facts {
 }
 
 const at = (x: number, y: number) => `(${x}, ${y})`;
-/** The two outermost whole-number points of y = mx + c strictly inside the −6 to 6 window. */
-function ends(m: number, c: number): string {
+/** The two outermost whole-number points of y = mx + c strictly inside the −6 to 6 window, past any x left out. */
+function ends(m: number, c: number, without: number[] = []): string {
   const xs: number[] = [];
-  for (let x = -5; x <= 5; x++) if (Math.abs(m * x + c) <= 5) xs.push(x);
+  for (let x = -5; x <= 5; x++) if (Math.abs(m * x + c) <= 5 && !without.includes(x)) xs.push(x);
   const [first, last] = [xs[0], xs[xs.length - 1]];
   return `${at(first, m * first + c)} and ${at(last, m * last + c)}`;
+}
+/** Three points of y = (x − h)² − 4, worked by hand, without its vertex or the point slope s meets it at. */
+function besideMeeting(h: number, s: number): string {
+  const [two, one, afterOne, afterTwo, afterThree] = [at(h - 2, 0), at(h - 1, -3), at(h + 1, -3), at(h + 2, 0), at(h + 3, 5)];
+  // At h = −4, the point two to the left is on the edge of the window.
+  if (s === 1) return h === -4 ? `${one}, ${afterTwo} and ${afterThree}` : `${two}, ${one} and ${afterTwo}`;
+  if (s === 2) return h === -4 ? `${one}, ${afterOne} and ${afterThree}` : `${two}, ${one} and ${afterOne}`;
+  return `${one}, ${afterOne} and ${afterTwo}`;
 }
 const keyText = (key: Key) => typeof key === "number" ? String(key) : at(key[0], key[1]);
 
@@ -75,7 +83,7 @@ const FACTS: readonly Facts[] = [
   },
   {
     id: "graph.read-line-parabola", kind: "solution-pair", names: ["h", "slope"], ranges: [[-4, 2], [1, 3]],
-    text: (h, s) => `A line passes through ${ends(s, -4 - s * h)}. A parabola passes through ${at(h - 1, -3)}, ${at(h + 1, -3)} and ${at(h + 2, 0)}. The line meets the parabola at two points. What is the meeting point with the greater x-coordinate?`,
+    text: (h, s) => `A line passes through ${ends(s, -4 - s * h, [h, h + s])}. A parabola passes through ${besideMeeting(h, s)}. The line meets the parabola at two points. What is the meeting point with the greater x-coordinate?`,
     key: (h, s) => [h + s, s * s - 4],
     steps: (h, s) => [`(${h}) + ${s} = ${h + s}`, `${s} × ${s} + (-4) = ${s * s - 4}`, at(h + s, s * s - 4)],
     small: [0, 1, 2], harder: { easier: [0, 1], harder: [-4, 3] }, refused: "A line passes through (-5, -5) and (5, 5). A parabola passes through (-1, -3), (1, -3) and (2, 0). The line meets the parabola at two points. What is the meeting point with the greater x-coordinate?□",

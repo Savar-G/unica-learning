@@ -59,16 +59,33 @@ function latticeOf(axes: GraphAxes, line: GraphLine): { x: number; y: number }[]
   return gridValues(axes.x, 1).map(x => ({ x, y: lineY(line, x) })).filter(p => Number.isInteger(p.y) && inside(axes, p));
 }
 
-/** The two points that name a line in words: its marked points when two lie on it, else its outermost whole-number points. */
+/** Whether a point lies on both the parabola and a line. The words leave these out, since a question can ask for one. */
+const meets = (spec: GraphSpec, p: { x: number; y: number }) => {
+  const on = (y: number) => Math.abs(y - p.y) < 1e-9;
+  return spec.parabola !== null && on(parabolaY(spec.parabola, p.x)) && spec.lines.some(line => on(lineY(line, p.x)));
+};
+
+/**
+ * The two points that name a line in words: its marked points when two lie on it, else its outermost whole-number
+ * points that are not on the parabola.
+ */
 function namingPoints(spec: GraphSpec, line: GraphLine): { x: number; y: number }[] | null {
   const marked = spec.points.filter(p => p.line === undefined && Math.abs(lineY(line, p.x) - p.y) < 1e-9);
   if (marked.length === 2) return marked;
-  const lattice = latticeOf(spec.axes, line);
+  const lattice = latticeOf(spec.axes, line).filter(p => !meets(spec, p));
   return lattice.length >= 2 ? [lattice[0], lattice[lattice.length - 1]] : null;
 }
 
-/** The three points that name a parabola in words: at h − 1, h + 1 and h + 2, none of them its vertex. */
-const parabolaPoints = (p: GraphParabola) => [p.h - 1, p.h + 1, p.h + 2].map(x => ({ x, y: parabolaY(p, x) }));
+/**
+ * The three points that name a parabola in words, none of them its vertex: at h − 1, h + 1 and h + 2. With a line in the
+ * graph, a meeting point gives way to the next of h − 2, h + 3 and h − 3 inside the window.
+ */
+function parabolaPoints(spec: GraphSpec, parabola: GraphParabola): { x: number; y: number }[] | null {
+  const steps = spec.lines.length ? [-1, 1, 2, -2, 3, -3] : [-1, 1, 2];
+  const points = steps.map(step => ({ x: parabola.h + step, y: parabolaY(parabola, parabola.h + step) }))
+    .filter(p => Number.isInteger(p.y) && inside(spec.axes, p) && !meets(spec, p)).slice(0, 3);
+  return points.length === 3 ? points.sort((p, q) => p.x - q.x) : null;
+}
 
 /**
  * The graph in words, one sentence for each thing it shows. It is what a screen reader hears in place of the picture,
@@ -89,8 +106,8 @@ export function describeGraph(spec: GraphSpec): string | null {
     sentences.push(`A line passes through ${marked ? "the marked points " : ""}${listText(points.map(pointText))}.`);
   }
   if (spec.parabola) {
-    const points = parabolaPoints(spec.parabola);
-    if (!points.every(p => Number.isInteger(p.y) && inside(spec.axes, p))) return null;
+    const points = parabolaPoints(spec, spec.parabola);
+    if (!points) return null;
     sentences.push(`A parabola passes through ${listText(points.map(pointText))}.`);
   }
   const rest = free.filter(p => !named.has(pointText(p)));

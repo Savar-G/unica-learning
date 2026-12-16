@@ -46,7 +46,7 @@ describe("Level 9 placement draft", () => {
     ["9-14", "graph.read-meet", "A line passes through (-2, -4) and (2, 4). A line passes through (-2, 5) and (5, -2). At what point do the two lines meet?", ["1", "2"]],
     ["9-15", "graph.read-vertex", "A parabola passes through (1, -2), (3, -2) and (4, 1). What is the vertex of the parabola shown?", ["2", "-3"]],
     ["9-16", "graph.read-turning-point", "A parabola passes through (-2, 2), (0, 2) and (1, -1). The parabola shown opens downward. What is its vertex?", ["-1", "3"]],
-    ["9-17", "graph.read-line-parabola", "A line passes through (-1, -4) and (3, 4). A parabola passes through (-2, -3), (0, -3) and (1, 0). The line meets the parabola at two points. What is the meeting point with the greater x-coordinate?", ["1", "0"]],
+    ["9-17", "graph.read-line-parabola", "A line passes through (0, -2) and (3, 4). A parabola passes through (-3, 0), (-2, -3) and (0, -3). The line meets the parabola at two points. What is the meeting point with the greater x-coordinate?", ["1", "0"]],
   ])("asks the approved graph question in %s, and draws every graph prompt with no printed blank", (code, shape, prompt, boxes) => {
     expect(GRAPH_READING_ITEMS.find(item => item.topic === code)?.shape).toBe(shape);
     const rows = readTestRows(new FieldReader(), code, draft.topics.find(topic => topic.code === code)?.test, SHAPES) ?? [];
@@ -61,6 +61,24 @@ describe("Level 9 placement draft", () => {
     const share = graphs.length / questions.flat().length;
     expect(share).toBeGreaterThan(0.35);
     expect(share).toBeLessThan(0.6);
+  });
+
+  it("names neither meeting point in the words of a 9-17 graph, and draws the same line and parabola", () => {
+    const rows = readTestRows(new FieldReader(), "9-17", draft.topics.find(topic => topic.code === "9-17")?.test, SHAPES) ?? [];
+    const row = rows.find(({ id }) => id === "read-line-parabola");
+    const checked = row && checkedRow(row, SHAPES);
+    if (!checked?.ok) throw new Error("9-17 has no graph questions");
+    expect(checked.questions).toHaveLength(12);
+    for (const { prompt, boxes: [x, y] } of checked.questions) {
+      const graph = graphPrompt(prompt);
+      if (!graph?.spec.parabola) throw new Error(prompt);
+      const { h, k } = graph.spec.parabola;
+      expect(graph.description).not.toContain(`(${x}, ${y})`);
+      expect(graph.description).not.toContain(`(${h}, ${k})`);
+      // The line runs through the vertex and the answer, its two meeting points with y = (x − h)² − 4.
+      const slope = (Number(y) - k) / (Number(x) - h);
+      expect(graph.spec).toEqual({ ...graph.spec, lines: [{ slope, intercept: k - slope * h || 0 }], parabola: { a: 1, h, k: -4 }, points: [] });
+    }
   });
 
   it("requires simplifying the denominator radical in 9-5", () => {
