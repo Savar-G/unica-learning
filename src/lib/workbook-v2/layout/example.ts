@@ -13,7 +13,7 @@ import { canonicalJson, seedFrom } from "../hash";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { onBaseline, questionText } from "./templates";
 import { roleTextWidth } from "./text-width";
-import { DENSE_FRACTION_PANEL_HEIGHT } from "./variants";
+import { DENSE_FRACTION_PANEL_HEIGHT, TWO_EXAMPLE_PANEL_HEIGHT } from "./variants";
 import { divisionExampleInk } from "./division-example-ink";
 import { barModelInk } from "./bar-model-ink";
 
@@ -428,6 +428,20 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
       text(onBaseline(workLeft, box.y + 53, workWidth, 15, size(role)), example.equation, role, "left"),
     ];
   }
+  if (example.companion && example.stacked) {
+    const role = ROLE.exampleStep;
+    const pair = [{ worked: example, equation: 21.5, one: 31, two: 26 }, { worked: example.companion, equation: 57.5, one: 61, two: 55.5 }];
+    // Both equations start in one column after the wider method when they fit there. If not, each starts after its own.
+    const methods = pair.map(({ worked }) => denseMethodLines(worked.explanation)), own = methods.map(methodWidth), wide = Math.max(...own);
+    const aligned = pair.every(({ worked }) => authoredEquationFits(worked.equation, { ...box, w: box.w - wide }));
+    return pair.flatMap(({ worked, equation, one, two }, i) => {
+      const gap = aligned ? wide : own[i];
+      return [
+        ...authoredEquationInk(worked.equation, left + gap, box.y + equation),
+        ...methods[i].map((line, at) => text(onBaseline(left, box.y + (methods[i].length === 1 ? one : two + 11 * at), roleTextWidth(line, role) + 1, 11, size(role)), line, role, "left")),
+      ];
+    });
+  }
   if (example.companion) {
     const places = companionPlaces(box);
     const baseline = box.y + 31.5;
@@ -473,7 +487,7 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
 
 export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
   const captionPlace = box.h < E.h ? compactCaption : E.caption;
-  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.bracketDivision || authored?.barModel || authored?.companion
+  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT || box.h === TWO_EXAMPLE_PANEL_HEIGHT || authored?.bracketDivision || authored?.barModel || authored?.companion
     ? roleTextWidth(caption, ROLE.exampleCaption) + 1 : box.w - 2 * captionPlace.x;
   const ink: Ink[] = [
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },

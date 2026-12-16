@@ -353,8 +353,35 @@ function wholeAdditionExamples(side: SnapshotSide, parent: PlannedSheet, want: S
   return { example, forms: [...first.forms, ...second.forms] };
 }
 
+/** Every way to share the forms of a side between two examples. The most even sharing comes last. */
+function formPairs(forms: SolutionRequirement["forms"]): [SolutionRequirement["forms"], SolutionRequirement["forms"]][] {
+  return Array.from({ length: 2 ** (forms.length - 1) - 1 }, (_, i) => i + 1)
+    .map((mask): [SolutionRequirement["forms"], SolutionRequirement["forms"]] =>
+      [forms.filter((_, at) => !(mask >> (at - 1) & 1) || at === 0), forms.filter((_, at) => at > 0 && mask >> (at - 1) & 1)])
+    .sort(([a], [b]) => Math.max(b.length, forms.length - b.length) - Math.max(a.length, forms.length - a.length));
+}
+
+/** Two examples, one under the other, when no single question can show every new form of the side. */
+function stackedExamples(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement, used: Set<string>, box: Rect): FormExample | undefined {
+  if (want.story || want.forms.length < 2 || want.forms.length > 8) return undefined;
+  const row = { ...box, h: DENSE_FRACTION_PANEL_HEIGHT };
+  for (const candidates of [firstCandidates, widerCandidates]) for (const pair of formPairs(want.forms)) {
+    const trial = new Set(used), found: FormExample[] = [];
+    for (const forms of pair) {
+      const example = exampleOn(side, parent, { ...want, forms, example: (forms.find(form => form.preferred) ?? forms[0]).item }, trial, candidates, row);
+      if (!example) break;
+      found.push(example);
+    }
+    const [first, second] = found;
+    if (!first || !second) continue;
+    for (const key of trial) used.add(key);
+    return { example: { ...first.example, companion: second.example, stacked: true }, forms: want.forms.map(({ id }) => id) };
+  }
+  return undefined;
+}
+
 function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[], story: boolean,
-  templates: TemplateLibrary): { side: SnapshotSide; panel?: Panel } {
+  templates: TemplateLibrary, two = false): { side: SnapshotSide; panel?: Panel } {
   const workedFacts = side.template.id === "book-facts-2x8" && templates.get("example-book-facts-2x8");
   if (workedFacts) return { side: { ...side, template: { ...workedFacts, ...(side.template.leftAnchored && { leftAnchored: true }) } } };
   const questions = items.length;
@@ -365,7 +392,7 @@ function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[],
     return { side: { ...side, template: { ...workingSheet, ...(template.leftAnchored && { leftAnchored: true }) } } };
   }
   const original = template.sides[sideName];
-  const panel = !story && (questions >= 8 || original.places.some(place => "above" in place)) ? "dense-fraction" : "fraction";
+  const panel = two ? "two-fraction" : !story && (questions >= 8 || original.places.some(place => "above" in place)) ? "dense-fraction" : "fraction";
   const example = exampleBox(sideName, panel);
   const top = example.y + example.h + PRINT_RULES.frame.gap;
   const places = template.id === WIDE_FACTS_ID ? placesForPage(template, sideName, questions) : original.places;
@@ -488,6 +515,16 @@ export function presentRequiredSolutions(presented: readonly PlannedSheet[], sou
           }
         }
         generated = search(widerCandidates);
+      }
+      if (!generated) {
+        const two = panelOn(current, name, questions, want.story, templates, true);
+        const room = two.panel && two.side.template.sides[name].example;
+        const pair = room && stackedExamples(sourceSide, entry, want, used, room);
+        if (pair) {
+          workedSolutionForms[name] = pair.forms;
+          solutionPanels[name] = two.panel;
+          return { ...two.side, authoredExample: pair.example };
+        }
       }
       if (!generated) {
         problems.push("Sheet " + JSON.stringify(entry.sheet.id) + ", " + name + ", cannot provide an unused worked Solution for " + want.reasons.join(" and ") + ".");

@@ -13,7 +13,9 @@ export interface AuthoredExample {
   /** A generated bar model keeps its group labels so the Solution can draw the same form as practice. */
   barModel?: { parts: readonly string[]; total: string };
   /** A second generated equation when two distinct addition forms first share a dense side. */
-  companion?: Pick<AuthoredExample, "equation" | "explanation">;
+  companion?: Pick<AuthoredExample, "equation" | "explanation" | "splitMethod">;
+  /** The companion stands under this example, each with its own method line. Draft layout for a side that needs two. */
+  stacked?: true;
   /** A generated method may take two lines in a dense panel. Frozen and issued examples keep their single line. */
   splitMethod?: true;
   /** The compact LCM opener exhausted the row's available results. Never read from frozen input. */

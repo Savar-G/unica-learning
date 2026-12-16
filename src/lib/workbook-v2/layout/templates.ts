@@ -243,7 +243,7 @@ function basePlaces(template: PageTemplate, side: Side, count: number): readonly
   if (count > 0 && isBookFractionTemplate(template.id)) {
     // Allow room for all eight guide reaches in the provisional rows. The
     // measured fitter compacts the printed rows around their actual bounds.
-    const end = template.id === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? 726 : undefined;
+    const end = template.id === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE || template.sides[side].example?.h === exampleBox(side, "two-fraction").h ? 726 : undefined;
     return guidedFractionSlots(side, count, places[0].slot.y, true, isCompactBookFraction(template.id), end);
   }
   if (count > 0 && count < places.length) {

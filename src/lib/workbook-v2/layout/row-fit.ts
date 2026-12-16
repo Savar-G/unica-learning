@@ -155,7 +155,8 @@ function rowPlan(
   if (rows.length === 0) return { problem: "there is no question row to fit" };
   let exampleRowTop: number | undefined;
   if (page.regions.some((region) => region.role === "example")) {
-    const firstBox = page.template === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? 143
+    // Two examples leave 4 points above the first box, so eight rows keep their least gap.
+    const firstBox = page.solutionPanel === "two-fraction" && isBookFractionTemplate(page.template) ? 168 : page.template === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? 143
       : ["example-book-guided-fractions", LEVEL_FIVE_GUIDED_EXAMPLE].includes(page.template) ? 168
       : isBookFractionTemplate(page.template) || page.template === "example-book-lcm-1x8" ? 160
       : page.template === "example-book-facts-2x8" ? 164 : undefined;

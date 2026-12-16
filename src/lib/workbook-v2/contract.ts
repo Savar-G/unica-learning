@@ -182,7 +182,7 @@ export interface PageModel {
   leftAnchored?: true;
   /** The first row’s measured top below a worked example, saved before moving rows. */
   measuredExampleRowTop?: number;
-  solutionPanel?: "fraction" | "dense-fraction";
+  solutionPanel?: "fraction" | "dense-fraction" | "two-fraction";
   /** Forms demonstrated by the worked question placed in this panel. */
   workedSolutionForms?: readonly string[];
   size: { w: number; h: number };
