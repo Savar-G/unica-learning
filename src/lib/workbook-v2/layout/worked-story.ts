@@ -167,12 +167,12 @@ export function workedStory(code: string, levelSheets: readonly SnapshotSheet[],
   if (Object.hasOwn(SOLUTION_STORIES, code)) {
     const { way, stories: approved } = SOLUTION_STORIES[code];
     if (!ways.has(way)) return OTHER_WAY;
-    const open = approved.filter(({ solution }) => fits(solution)), easy = open.filter(({ numbers }) => noHarder({ way, numbers }, methods));
-    // A lap story has no more laps than the largest whole number that the front multiplies by. Only the last resort may.
+    // A lap story never has more laps than the largest whole number that the front multiplies by, also as the last resort.
     const most = Math.max(...methods.filter(method => method.way === way).flatMap(({ numbers }) => numbers.filter(number => !number.includes("/")).map(Number)));
-    const small = ({ numbers }: Approved) => way !== "multiply a fraction by a whole number" || Number(numbers[1]) <= most;
-    const mixed = open.find(({ numbers }) => stepsOf({ way, numbers }).includes("make a mixed number"));
-    return (easy.find(small) ?? open.find(small) ?? mixed)?.solution ?? ASKED;
+    const inLaps = way === "multiply a fraction by a whole number";
+    const open = approved.filter(({ numbers, solution }) => (!inLaps || Number(numbers[1]) <= most) && fits(solution));
+    return (open.find(({ numbers }) => noHarder({ way, numbers }, methods)) ?? open[0])?.solution
+      ?? (inLaps ? `${ASKED}, or more laps than its front multiplies by` : ASKED);
   }
   const codes = [...new Set(levelSheets.map(({ topic }) => topic.code))];
   const situations = (list: readonly StoryQuestion[]) => new Set(list.map(({ scenario }) => scenario));

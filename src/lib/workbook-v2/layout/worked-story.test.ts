@@ -133,16 +133,19 @@ describe("the worked story above a repeated story page", () => {
     expect(noHarder({ way: "add fractions with the same bottoms", numbers }, [{ way: "add mixed numbers", numbers: ["1 2/5", "3/5"] }])).toBe(false);
   });
 
+  const NONE_LEFT = "or more laps than its front multiplies by";
+
   it("ends a lap story on a whole number or on a mixed number, as its page does", () => {
     expect(shown(under("5-16", [{ multiply: ["1/4", 12] }]))).toBe("2/5 × 10 = 20/5 = 4");
     expect(shown(under("5-16", [{ multiply: ["3/5", 12] }]))).toBe("2/5 × 4 = 8/5 = 1 3/5");
   });
 
-  it("never runs more laps than the largest whole number of the page, except as the last resort", () => {
+  it("never runs more laps than the largest whole number of the page, also as the last resort", () => {
     expect(shown(under("5-16", [{ multiply: ["1/4", 8] }]))).toBe("2/5 × 5 = 10/5 = 2");
     expect(shown(under("5-16", [{ multiply: ["1/4", 8] }], "2/5 × 5. 2/3 × 6. 3/5 × 5"))).toBe("2/5 × 4 = 8/5 = 1 3/5");
-    expect(shown(under("5-16", [{ multiply: ["1/2", 2] }]))).toBe("2/5 × 4 = 8/5 = 1 3/5");
-    expect(shown(under("5-16", [{ multiply: ["1/2", 2] }], "2/5 × 4. 3/4 × 3. 2/3 × 4. 3/8 × 3"))).toContain("a fact or an answer that the book asks");
+    expect(shown(under("5-16", [{ multiply: ["1/3", 3] }]))).toBe("3/4 × 3 = 9/4 = 2 1/4");
+    expect(shown(under("5-16", [{ multiply: ["1/3", 3] }], "3/4 × 3. 3/8 × 3"))).toContain(NONE_LEFT);
+    expect(shown(under("5-16", [{ multiply: ["1/2", 2] }]))).toContain(NONE_LEFT);
   });
 
   it("tells the two flour stories of 5-2 after its easy stories and before a harder one", () => {
