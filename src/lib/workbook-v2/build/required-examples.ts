@@ -11,7 +11,6 @@ import type { StoryQuestion } from "../shapes/story";
 import type { DivFactLimits } from "../shapes/div-fact";
 import type { Range } from "../shapes/shape";
 import { expressionFace } from "../shapes/fraction";
-import { seedFrom } from "../hash";
 import type { PlannedSheet } from "../layout/build-pages";
 import { PRINTED_ROLES } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
@@ -24,6 +23,7 @@ import { uniqueWorkedExamples } from "./content-examples";
 import { WIDE_FACTS_ID } from "../layout/wide-facts";
 import { bracketSolution } from "./division-solution";
 import { fractionAdditionMethod } from "./fraction-story-method";
+import { firstCandidates, widerCandidates, type SolutionCandidates } from "./wider-solution-search";
 
 type Panel = NonNullable<PageModel["solutionPanel"]>;
 export type SolutionSheet = PlannedSheet & {
@@ -195,16 +195,6 @@ export function workedStory(face: Extract<Face, { kind: "story" }>, shape: strin
     storyPrompt: prompt.split(/\s+/).map(word => wordToken(word)) };
 }
 
-function* exampleCandidates(row: SnapshotRow, sheetId: string, side: Side) {
-  for (let index = 0; index < 100; index++) {
-    yield row.shape.generate(row.limits, seedFrom(sheetId, side, "new-form-solution", index));
-  }
-  // Small authored tables can have only one unused example. Check the complete table before refusing.
-  for (const question of row.shape.list?.(row.limits) ?? []) {
-    yield { question, answer: row.shape.answer(question) };
-  }
-}
-
 function fitTwoRenameEquation(equation: string, forms: readonly string[], room: Rect): string | undefined {
   const terms = equation.split(" = ");
   for (let index = terms.length - 2; index > 0; index--) {
@@ -243,11 +233,11 @@ function directProduct(equation: string): string {
 }
 
 function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet,
-  want: SolutionRequirement, used: Set<string>, practice: ReadonlySet<string>, box?: Rect): FormExample | undefined {
+  want: SolutionRequirement, used: Set<string>, practice: ReadonlySet<string>, candidates: SolutionCandidates, box?: Rect): FormExample | undefined {
   let carryExample: (FormExample & { keys: readonly string[] }) | undefined;
   const questions = parent.items.filter(item => item.side === want.side);
   const teachesFactCarry = /\bCarry \d+ ten/.test(parent.sheet[want.side].authoredExample?.explanation ?? "");
-  for (const item of exampleCandidates(row, parent.sheet.id, want.side)) {
+  for (const item of candidates(row, parent.sheet.id, want.side)) {
     const face = row.shape.face(item.question);
     if (want.story && face.kind !== "story") continue;
     // One authored line cannot print these forms. Their Solution is the worked question of an example sheet.
@@ -323,18 +313,18 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
   return carryExample;
 }
 
-function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement, used: Set<string>, box?: Rect): FormExample | undefined {
+function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement, used: Set<string>, candidates: SolutionCandidates, box?: Rect): FormExample | undefined {
   const primary = side.rows.find(row => row.id === want.example.rowId);
   const rows = primary ? [primary, ...side.rows.filter(row => row !== primary)] : side.rows;
   const practice = pageOperands(parent, want.side);
   for (const row of rows) {
-    const candidate = exampleInRow(row, side, parent, want, used, practice, box);
+    const candidate = exampleInRow(row, side, parent, want, used, practice, candidates, box);
     if (candidate) return candidate;
   }
   // A division review can print every quotient from 2 through 9. The ten fact still uses the same method.
   if (primary?.shape.id === "div.fact" && parent.sheet.topic.code === "5-1") {
     const limits = { ...(primary.limits as DivFactLimits), quotient: { min: 10, max: 10 } };
-    return exampleInRow({ ...primary, limits }, side, parent, want, used, practice, box);
+    return exampleInRow({ ...primary, limits }, side, parent, want, used, practice, candidates, box);
   }
   if (parent.sheet.topic.code === "5-19" && want.forms.some(form => form.id === "rewrite-both-two-mixed-then-subtract-and-borrow")) {
     // One more whole keeps the same denominators and borrowing method when practice uses every result in the row.
@@ -343,7 +333,7 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
       const limits = row.limits as { whole: Range };
       const exampleLimits = row.shape.readLimits({ ...limits, whole: { ...limits.whole, max: limits.whole.max + 1 } });
       if (!exampleLimits.ok) continue;
-      const candidate = exampleInRow({ ...row, limits: exampleLimits.limits }, side, parent, want, used, practice, box);
+      const candidate = exampleInRow({ ...row, limits: exampleLimits.limits }, side, parent, want, used, practice, candidates, box);
       if (candidate) return candidate;
     }
   }
@@ -351,12 +341,12 @@ function exampleOn(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequi
 }
 
 function wholeAdditionExamples(side: SnapshotSide, parent: PlannedSheet, want: SolutionRequirement,
-  used: Set<string>, box: Rect): FormExample | undefined {
+  used: Set<string>, candidates: SolutionCandidates, box: Rect): FormExample | undefined {
   const mixed = want.forms.find(form => form.id === "add-whole-and-mixed");
   const proper = want.forms.find(form => form.id === "add-whole-and-fraction");
   if (want.forms.length !== 2 || !mixed || !proper || want.story) return undefined;
-  const first = exampleOn(side, parent, { ...want, forms: [mixed], example: mixed.item }, used, box);
-  const second = exampleOn(side, parent, { ...want, forms: [proper], example: proper.item }, used, box);
+  const first = exampleOn(side, parent, { ...want, forms: [mixed], example: mixed.item }, used, candidates, box);
+  const second = exampleOn(side, parent, { ...want, forms: [proper], example: proper.item }, used, candidates, box);
   if (!first || !second) return undefined;
   const example = { ...first.example, explanation: "Add the whole numbers.", companion: second.example };
   if (!companionExamplesFit(box, [example, second.example])) return undefined;
@@ -484,8 +474,9 @@ export function presentRequiredSolutions(presented: readonly PlannedSheet[], sou
         }
       }
       const sourceSide = source[index].sheet[name];
-      const generated = box && wholeAdditionExamples(sourceSide, entry, want, used, box)
-        || exampleOn(sourceSide, entry, want, used, box);
+      const search = (candidates: SolutionCandidates) => box && wholeAdditionExamples(sourceSide, entry, want, used, candidates, box)
+        || exampleOn(sourceSide, entry, want, used, candidates, box);
+      let generated = search(firstCandidates);
       if (!generated) {
         if (current.template.id === "example-book-lcm-1x8" && existingForms?.length === want.forms.length && authored && shared
           && authored.equation.startsWith("LCM(") && questions.every(question => question.shape === "lcm.pair")) {
@@ -496,6 +487,9 @@ export function presentRequiredSolutions(presented: readonly PlannedSheet[], sou
             return exempt;
           }
         }
+        generated = search(widerCandidates);
+      }
+      if (!generated) {
         problems.push("Sheet " + JSON.stringify(entry.sheet.id) + ", " + name + ", cannot provide an unused worked Solution for " + want.reasons.join(" and ") + ".");
         return current;
       }
