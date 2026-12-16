@@ -34,9 +34,18 @@ export function timeLogAliases(fields: TimeLogVisibility | undefined, limit?: (b
 const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const DAY = 24 * 60;
 
+/** Normalize only recognizable clock text. Keep the original transcription in the readback. */
+export function normalizeClockText(text: string): string {
+  const trimmed = text.trim();
+  const match = /^:?(\d{1,2})[:.]?([0-5])\.?(\d)\.*(\s*[ap]\.?\s*m\.?)?$/i.exec(trimmed);
+  if (!match) return trimmed;
+  const [, hours, tens, ones, period = ""] = match;
+  return `${hours}:${tens}${ones}${period}`;
+}
+
 /** The clock times a text can mean, the daytime reading first. A time without am or pm can mean two times. */
 function clockTimes(text: string): number[] | null {
-  const match = /^([0-9]{1,2}):([0-5][0-9])(?:\s*([ap])\.?\s*m\.?)?$/i.exec(text);
+  const match = /^([0-9]{1,2}):([0-5][0-9])(?:\s*([ap])\.?\s*m\.?)?$/i.exec(normalizeClockText(text));
   if (!match) return null;
   const hours = Number(match[1]), minutes = Number(match[2]), meridiem = match[3]?.toLowerCase();
   if (meridiem) return hours < 1 || hours > 12 ? null : [((hours % 12) + (meridiem === "p" ? 12 : 0)) * 60 + minutes];
@@ -55,7 +64,7 @@ function clockTimes(text: string): number[] | null {
 export function readTimeLogCapture(capture: TimeLogCapture, range: TimeLogRange = TIME_LOG_MINUTES): TimeLogReading {
   if (capture.start === "" && capture.finish === "") return { state: "blank", start: null, finish: null, startMinutes: null, endMinutes: null, minutes: null };
   const start = transcription(capture.start), finish = transcription(capture.finish);
-  const first = start ? clockTimes(start.trim()) : null, last = finish ? clockTimes(finish.trim()) : null;
+  const first = start ? clockTimes(start) : null, last = finish ? clockTimes(finish) : null;
   let best: { startMinutes: number; endMinutes: number; minutes: number } | null = null;
   for (const s of first ?? []) for (const e of last ?? []) {
     const minutes = (((e - s) % DAY) + DAY) % DAY;

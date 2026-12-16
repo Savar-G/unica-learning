@@ -1,13 +1,22 @@
-import type { Observation, ReadingIssue, RegionReading } from "@/lib/scan-observation";
+import { MODEL_READING_ISSUES, type Observation, type ReadingIssue, type RegionReading } from "@/lib/scan-observation";
+import { CLEAR_REPLACEMENT } from "@/lib/scan-marking-request";
 
 type OverwriteCheck = { kind: "none" | "confirmed" } | { kind: "pending"; text: string | null };
 
-export function checkOverwrite(state: unknown, text: string | null, issue: ReadingIssue | null, first?: RegionReading): OverwriteCheck {
+export function answerIssue(state: unknown, text: string | null, rawIssue: unknown, supportsReplacement: boolean, first?: RegionReading) {
+  const clear = rawIssue === CLEAR_REPLACEMENT && supportsReplacement;
+  const issue = clear ? "overwritten" : rawIssue == null ? null
+    : MODEL_READING_ISSUES.find(known => known === rawIssue) ?? "unreadable";
+  return { issue, correction: checkOverwrite(state, text, issue, first, clear) };
+}
+
+function checkOverwrite(state: unknown, text: string | null, issue: ReadingIssue | null, first?: RegionReading, clearReplacement = false): OverwriteCheck {
   if (issue !== "overwritten" && first?.issue !== "overwritten") return { kind: "none" };
   const candidate = state === "written" && (issue === null || issue === "overwritten") && text?.trim() ? text : null;
   const prior = first?.issue === "overwritten" || first?.certainty === "certain" ? first.text : null;
-  // Only agreeing, independent transcriptions can be graded by the ordinary answer checker.
-  return candidate && candidate.trim() === prior?.trim() ? { kind: "confirmed" } : { kind: "pending", text: candidate };
+  // A separate replacement can be read at once. Overlapping writing still needs agreement between independent reads.
+  return candidate && (candidate.trim() === prior?.trim() || (clearReplacement && first === undefined))
+    ? { kind: "confirmed" } : { kind: "pending", text: candidate };
 }
 
 /** An overwrite cannot score from a partial second read or one that changes another box. */
