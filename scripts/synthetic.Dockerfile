@@ -1,4 +1,4 @@
-FROM postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7 AS postgres
+FROM postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5 AS postgres
 FROM node:22.23.2-bookworm@sha256:dd5847a04b0deee391fa145f1f4c6d214196668b6bcc7988ebed67249f226844 AS build
 WORKDIR /home/node/app
 RUN chown node:node .
@@ -32,3 +32,5 @@ JS
 FROM build AS sandbox
 COPY --from=postgres /usr/lib/postgresql/17 /usr/lib/postgresql/17
 COPY --from=postgres /usr/share/postgresql /usr/share/postgresql
+# Match the standalone PostgreSQL service in CI, which uses system timezone data.
+COPY --from=postgres /usr/share/zoneinfo /usr/share/zoneinfo
