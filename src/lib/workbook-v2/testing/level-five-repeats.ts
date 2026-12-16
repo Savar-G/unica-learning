@@ -38,13 +38,16 @@ const WHOLE = ["five-a", "five-b", "five-c", "five-d", "five-e", "five-f"];
 const SUMS: [string, string][] = [["1/4", "1/8"], ["1/3", "1/6"], ["3/10", "1/5"], ["1/6", "1/4"], ["1/5", "1/10"], ["3/8", "1/4"]];
 const FRACTIONS = SUMS.map((_, i) => `five-sum-${i + 1}`);
 /** Other numbers for the back. The first two have the value of an answer that the page can ask, in another spelling. */
-const OTHER_SUMS: [string, string][] = [["1/4", "1/8"], ["3/8", "1/8"], ["1/10", "1/5"], ["2/9", "1/3"], ["1/12", "1/3"], ["1/8", "1/2"]];
+const OTHER_SUMS: [string, string][] = [["1/4", "1/8"], ["3/8", "1/8"], ["1/10", "1/5"], ["2/9", "1/3"], ["1/13", "3/26"], ["1/14", "2/7"]];
 const OTHERS = OTHER_SUMS.map((_, i) => `five-other-${i + 1}`);
 const ADD = { left: "fraction", right: "fraction", pairs: "any", relation: "any", regroup: "any", reduction: "any", bottom: { min: 2, max: 12 }, common: { min: 2, max: 60 }, whole: { min: 1, max: 4 } };
 
 const GUIDED = { pairs: "any", relation: "multiple", regroup: "any", reduction: "any", result: "any", bottom: { min: 2, max: 12 }, common: { min: 2, max: 60 } };
 
+/** The first sheet of the level. Its kind has a Solution in every book, also when the child meets it for the first time. */
+const OPENING = "five-opening";
 const WARM_UP = [
+  practice(OPENING, "book-guided-fractions", "frac.add", 8, { ...ADD, bottom: { min: 13, max: 20 }, common: { min: 13, max: 380 } }),
   practice("five-multiply", "book-facts-2x8", "mul.line-recall", 16, { a: { min: 12, max: 999 }, b: DIVISOR, onesRowCarries: { min: 0, max: 2 } }),
   practice("five-divide", "book-facts-2x8", "div.fact", 16, { form: "line", order: "mixed", divisors: [2, 3, 4, 5, 6, 7, 8, 9], quotient: { min: 2, max: 9 } }),
   practice("five-check", "book-facts-2x8", "div.check", 16, { dividend: { min: 12, max: 999 }, divisor: DIVISOR, remainder: "any" }),
@@ -58,7 +61,7 @@ const mixedSide = (id: string) => side("book-mixed-division-6-4", "Calculate. Wr
   { id: `${id}-multiply`, shape: "mul.line", items: 6, limits: MUL },
   { id: `${id}-divide`, shape: "div.mental-bracket", items: 4, limits: { dividend: { min: 12, max: 999 }, divisor: DIVISOR, remainder: "any" } },
 ]);
-WARM_UP.splice(4, 0, { id: MIXED_DIVISION, front: mixedSide("mixed-front"), back: mixedSide("mixed-back") });
+WARM_UP.splice(5, 0, { id: MIXED_DIVISION, front: mixedSide("mixed-front"), back: mixedSide("mixed-back") });
 
 const FRACTION_WORK = [
   // Its guided rows print a sum whose answer a story of this topic can also have.
@@ -71,7 +74,7 @@ const FRACTION_WORK = [
 /** Enough later sheets for a second book after the sheets above. */
 const LATER = Array.from({ length: 16 }, (_, i) => practice(`five-later-${i + 1}`, "book-guided-fractions", "frac.add", 8, ADD));
 /** The kinds of sheet that print a Solution only when they open a topic in a book. */
-export const REPEATED_OPENERS = [...WARM_UP, ...FRACTION_WORK].map(sheet => sheet.id).filter(id => id !== "five-add");
+export const REPEATED_OPENERS = [...WARM_UP, ...FRACTION_WORK].map(sheet => sheet.id).filter(id => id !== "five-add" && id !== OPENING);
 
 export function levelFiveRepeatsSnapshot() {
   const sheets = [...WARM_UP, ...FRACTION_WORK, ...LATER].map((sheet, i) => ({ ...structuredClone(sheet), firstPage: 2 * i + 1 }));
@@ -86,5 +89,81 @@ export function levelFiveRepeatsSnapshot() {
     questions: [...WHOLE.map((id, i) => wholeStory(id, i < 3 ? SCENARIO : JARS)), ...SUMS.map((sum, i) => fractionStory(FRACTIONS[i], sum, i < 3 ? TAPE : RIBBON, i < 3 ? "tape" : "ribbon")),
       ...OTHER_SUMS.map((sum, i) => fractionStory(OTHERS[i], sum, RIBBON, "ribbon"))],
     scenarios: [SCENARIO, JARS, { ...TAPE, quantityLimits: {} }, { ...RIBBON, quantityLimits: {} }],
+  };
+}
+
+/** Two things in two situations for the stories of one topic: its front tells the first three and its back the others. */
+const situations = (id: string, one: string, many: string, metres: boolean) => ["tray", "jar"].map(container => ({ ...SCENARIO, id: `${id}-${container}`, kind: `${id}-${container}`, thing: { one, many }, unit: metres ? { one: "m", many: "m" } : { one, many }, container: { one: container, many: `${container}s` }, quantityLimits: {} }));
+type Situation = ReturnType<typeof situations>[number];
+const told = (id: string, { kind }: Situation, slots: Record<string, unknown>, solver: unknown, line: (string | { math: string })[]) => ({
+  id, scenarioKind: kind, unit: "[unit]", difficulty: 1, slots, solver,
+  phrasings: ["Today", "Now"].map((start, i) => ({ id: `way-${i + 1}`, tokens: [...word(start), ...line.flatMap((part): ({ word: string } | { math: string })[] => typeof part === "string" ? word(part) : [part])] })),
+});
+const AMOUNT = { min: 24, max: 96, multipleOf: 4 };
+/** A total shared among a number of groups. */
+const share = (id: string, at: Situation) => told(id, at, { amount: AMOUNT, groups: { min: 4, max: 4 } }, { op: "÷", left: { slot: "amount" }, right: { slot: "groups" } },
+  [{ math: "[amount]" }, `${at.thing.many} are shared equally among`, { math: "[groups]" }, `${at.container.many}. How many ${at.thing.many} does each get?`]);
+/** A total put in groups of a size. */
+const group = (id: string, at: Situation) => told(id, at, { amount: AMOUNT, size: { min: 4, max: 4 } }, { op: "÷", left: { slot: "amount" }, right: { slot: "size" } },
+  [{ math: "[amount]" }, `${at.thing.many} are put in ${at.container.many} of`, { math: "[size]" }, `How many ${at.container.many} are full?`]);
+/** Two steps: a Solution never shows one, nor a part of one. */
+const leftOver = (id: string, at: Situation) => told(id, at, { groups: { min: 2, max: 6 }, each: { min: 10, max: 14, multipleOf: 2 } }, { op: "remainder", left: { op: "×", left: { slot: "groups" }, right: { slot: "each" } }, right: { number: 8 } },
+  [{ math: "[groups]" }, `${at.container.many} hold`, { math: "[each]" }, `${at.thing.many} each. They are packed in eights. How many ${at.thing.many} are left over?`]);
+const times = (id: string, at: Situation) => told(id, at, { groups: { min: 3, max: 9 }, each: { min: 4, max: 12 } }, { op: "×", left: { slot: "groups" }, right: { slot: "each" } },
+  [{ math: "[groups]" }, `${at.container.many} hold`, { math: "[each]" }, `${at.thing.many} each. How many ${at.thing.many} are there in all?`]);
+const sum = (id: string, at: Situation, parts: string[]) => told(id, at, {}, { fractionSum: parts },
+  [{ math: parts[0] }, `m of ${at.thing.one} is on a ${at.container.one}. Then comes`, { math: parts[1] }, "m more. How many metres is that in all?"]);
+const part = (id: string, at: Situation, fraction: [number, number], count: number) => told(id, at, { count: { min: count, max: count } }, { op: "×", left: { fraction }, right: { slot: "count" } },
+  ["Each", at.thing.one, "is", { math: { "1,2": "½", "1,4": "¼", "3,4": "¾" }[fraction.join()]! }, "m long. There are", { math: "[count]" }, `${at.thing.many}. How many metres is that in all?`]);
+
+type Told = ReturnType<typeof told>;
+/** What the stories of a topic are about. A test tells the topic of a Solution by it. */
+export const STORY_THINGS: Readonly<Record<string, string>> = { "5-1": "shell", "5-2": "marble", "5-3": "string", "5-4": "cord", "5-5": "wire", "5-16": "lace" };
+/** The front tells the first list and the back the second. The third gives the first rows of the back another choice. */
+const topic = (code: string, stories: (a: Situation, b: Situation) => [Told[], Told[], Told[]?], template = "stories-1x3") => {
+  const id = `five-topic-${code}`, scenarios = situations(id, STORY_THINGS[code], `${STORY_THINGS[code]}s`, !["5-1", "5-2"].includes(code)), [front, back, also = []] = stories(scenarios[0], scenarios[1]);
+  const questions = [...front, ...back, ...also];
+  // A scenario limits the slots that its questions have.
+  const limited = scenarios.flatMap(scenario => {
+    const own = questions.filter(({ scenarioKind }) => scenarioKind === scenario.kind);
+    return own.length ? [{ ...scenario, quantityLimits: Object.fromEntries(own.flatMap(({ slots }) => Object.keys(slots)).map(slot => [slot, { min: 1, max: 100 }])) }] : [];
+  });
+  return { code, id, scenarios: limited, questions, spares: also.map(q => q.id), sheet: `${id}-stories`, sides: { front: storySide(each(front.map(q => q.id)), template), back: storySide(back.map((q, i) => [q, ...also.slice(i, i + 1)].map(({ id }) => id)), template) } };
+};
+const STORY_TOPICS = [
+  topic("5-1", (a, b) => [[times("one-a", a), share("one-b", a), times("one-c", a)], [share("one-d", b), leftOver("one-e", b), leftOver("one-f", b)]]),
+  topic("5-2", (a, b) => [[group("two-a", a), group("two-b", a), group("two-c", a)], [group("two-d", b), group("two-e", b), group("two-f", b)]]),
+  topic("5-3", (a, b) => [[sum("three-a", a, ["1/8", "3/8"]), sum("three-b", a, ["1/6", "1/6"]), sum("three-c", a, ["3/10", "5/10"])], [sum("three-d", b, ["1/12", "5/12"]), sum("three-e", b, ["2/9", "4/9"]), sum("three-f", b, ["1/10", "3/10"])], [sum("three-g", b, ["1/14", "5/14"])]], "fraction-stories-1x3"),
+  topic("5-4", (a, b) => [[sum("four-a", a, ["1/4", "3/8"]), sum("four-b", a, ["1/3", "1/6"]), sum("four-c", a, ["2/5", "3/10"])], [sum("four-d", b, ["1/2", "1/4"]), sum("four-e", b, ["1/3", "1/9"]), sum("four-f", b, ["1/5", "1/10"])]], "fraction-stories-1x3"),
+  // Both sides tell the one situation of the topic, so its Solution comes from the topic before it.
+  topic("5-5", a => [[sum("five-a", a, ["3/4", "1/8"]), sum("five-b", a, ["1/4", "1/6"]), sum("five-c", a, ["1/2", "1/5"])], [sum("five-d", a, ["3/4", "1/20"]), sum("five-e", a, ["1/4", "5/12"]), sum("five-f", a, ["1/6", "1/12"])]], "fraction-stories-1x3"),
+  topic("5-16", a => [[part("six-a", a, [1, 4], 8), part("six-b", a, [1, 2], 6), part("six-c", a, [3, 4], 12)], [part("six-d", a, [1, 4], 12), part("six-e", a, [1, 2], 10), part("six-f", a, [3, 4], 8)]]),
+];
+export const STORY_TOPIC_CODES = STORY_TOPICS.map(({ code }) => code);
+export const storySheetOf = (code: string) => `five-topic-${code}-stories`;
+/** A sheet that asks the sum of a fixed story as a bare equation, elsewhere in the book. */
+export const BARE_SUMS = "five-bare-sums";
+const BARE: Readonly<Record<string, ReturnType<typeof practice>>> = {
+  "5-3": practice(BARE_SUMS, "book-guided-fractions", "frac.add", 6, { ...ADD, relation: "equal", regroup: "above", reduction: "required", bottom: { min: 10, max: 10 }, common: { min: 10, max: 10 } }),
+  "5-16": practice(BARE_SUMS, "book-guided-fractions", "frac.mul", 4, { left: "fraction", right: "whole", whole: { min: 4, max: 4 }, bottom: { min: 5, max: 5 }, cancel: "any", wholeAnswer: "allowed" }),
+};
+
+/**
+ * One topic for each kind of story page that a book can open with again, after a sheet of plain sums that opens the topic
+ * in Workbook 1. `codes` leaves out the other topics. `bare` adds a sheet to the last topic that asks the
+ * sum of its fixed story, and `spare: false` leaves out the stories that no page of the book tells.
+ */
+export function levelFiveStoriesSnapshot({ codes = STORY_TOPIC_CODES, bare = false, spare = true }: { codes?: readonly string[]; bare?: boolean; spare?: boolean } = {}) {
+  const topics = STORY_TOPICS.filter(({ code }) => codes.includes(code));
+  const told = topics.flatMap(({ questions, spares }) => spare ? questions : questions.filter(({ id }) => !spares.includes(id)));
+  const kept = new Set(told.map(({ id }) => id));
+  const sheets = topics.flatMap(({ id, sheet, sides }) => [practice(`${id}-opener`, "book-guided-fractions", "frac.add", 8, ADD), { id: sheet, front: sides.front, back: { ...sides.back, rows: sides.back.rows.map(row => ({ ...row, limits: { questions: (row.limits as { questions: string[] }).questions.filter(id => kept.has(id)) } })) } }]);
+  const more = Array.from({ length: 24 }, (_, i) => practice(`five-more-${i + 1}`, "book-guided-fractions", "frac.add", 8, { ...ADD, bottom: { min: 13, max: 20 }, common: { min: 13, max: 380 } }));
+  const last = [...(bare ? [BARE[codes.at(-1)!]] : []), ...more];
+  return {
+    ...structuredClone(inventedSnapshot), id: "invented-level-5-stories", level: { id: "invented-level-5", name: "5" },
+    topics: topics.map(({ id, code, sheet }, i) => ({ id, code, title: "Story practice", sheets: [`${id}-opener`, sheet, ...(i === topics.length - 1 ? last.map(one => one.id) : [])] })),
+    sheets: [...sheets, ...last].map((sheet, i) => ({ ...structuredClone(sheet), firstPage: 2 * i + 1 })),
+    questions: told, scenarios: topics.flatMap(({ scenarios }) => scenarios),
   };
 }

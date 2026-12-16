@@ -8,6 +8,7 @@ import { workedExample } from "./example";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_FRACTION_EXAMPLE, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { repeatedPageSolution, underSolution } from "./level-five-openers";
 import { workedStory } from "./worked-story";
+import { askedFacts } from "./asked-facts";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE } from "./story-place";
 import { exampleBox } from "./variants";
 import type { PageTemplate } from "./template-types";
@@ -56,24 +57,33 @@ const OPENER_OF = Object.fromEntries(Object.entries(LEVEL_FIVE_OPENERS).map(([id
 /**
  * Preserve the questions selected from the bank and choose their print layout together, in book order. `levelSheets`
  * gives the whole level in order with its stories bound: a story page that opens its topic takes its Solution from there.
+ * `problems` names each repeated page that has no Solution left to show.
  */
-export function levelFivePages(planned: readonly PlannedSheet[], templates: ReadonlyMap<string, PageTemplate>, levelSheets: () => readonly SnapshotSheet[]): PlannedSheet[] {
-  return planned.map((entry, i) => {
+export function levelFivePages(planned: readonly PlannedSheet[], templates: ReadonlyMap<string, PageTemplate>, levelSheets: () => readonly SnapshotSheet[]): { sheets: PlannedSheet[]; problems: string[] } {
+  const problems: string[] = [];
+  let facts: ReadonlySet<string> | undefined;
+  const asked = () => facts ??= new Set(planned.flatMap(({ items }) => items).flatMap(askedFacts));
+  const sheets = planned.map((entry, i) => {
     const { sheet } = entry;
     const items = orderMixedFractionPractice(entry);
     const opener = planned[i - 1]?.sheet.topic.id !== sheet.topic.id;
-    // A page that opens its topic and has no panel of its own gets a Solution above the same questions.
+    // A repeated page that opens its topic and has no panel of its own gets a Solution above the same questions. A page
+    // that the child meets for the first time keeps its layout.
     const opened = (side: Side, value: SnapshotSide): SnapshotSide => {
-      if (!opener || side !== "front" || value.template.sides.front.example) return value;
+      if (!opener || entry.attempt < 2 || side !== "front" || value.template.sides.front.example) return value;
       const id = OPENER_OF[value.template.id];
-      const facts = value.template.id === "book-facts-2x8";
-      if (!id && !facts) return value;
+      const factPage = value.template.id === "book-facts-2x8";
+      if (!id && !factPage) return value;
       const story = value.rows.every(row => row.shape.id === STORY_SHAPE_ID);
       const authoredExample = story
-        ? workedStory(sheet.topic.code, levelSheets(), items, planned.flatMap(other => other.items))
-        : repeatedPageSolution(sheet, items, facts ? "fact" : LEVEL_FIVE_OPENERS[id].panel);
-      if (!authoredExample) return value;
-      const template = facts ? { ...templates.get("example-book-facts-2x8")!, leftAnchored: value.template.leftAnchored } : underSolution(value.template, id);
+        ? workedStory(sheet.topic.code, levelSheets(), items, asked())
+        : repeatedPageSolution(sheet, items, asked(), factPage ? "fact" : LEVEL_FIVE_OPENERS[id].panel);
+      if (!authoredExample) {
+        problems.push(`Sheet "${sheet.id}" opens topic ${sheet.topic.code} again, and ${story ? "every approved story for its Solution has a situation, a fact or an answer that the book asks"
+          : "every question for its Solution shows a fact or an answer that the book asks"}.`);
+        return value;
+      }
+      const template = factPage ? { ...templates.get("example-book-facts-2x8")!, leftAnchored: value.template.leftAnchored } : underSolution(value.template, id);
       return { ...value, template, authoredExample };
     };
     const face = (side: Side): SnapshotSide => opened(side, practiceFace(side));
@@ -120,4 +130,5 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
     };
     return { ...entry, items, printedFrontPage: physicalPageNumber(2 * i), sheet: { ...sheet, front: face("front"), back: face("back") } };
   });
+  return { sheets, problems };
 }

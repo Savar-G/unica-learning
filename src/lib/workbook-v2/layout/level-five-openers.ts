@@ -3,6 +3,7 @@
 import type { AuthoredExample } from "../bank/authored-example";
 import type { SnapshotSheet } from "../bank/snapshot";
 import { answerLine, faceTokenText, LEVEL_FIVE_OPENERS, MIXED_DIVISION_OPENER, type Answer, type BookItem, type Face, type LevelFiveOpener } from "../contract";
+import { givesAway } from "./asked-facts";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { divisionReview } from "./division-review";
 import { authoredExampleFits, workedExample, type Worked } from "./example";
@@ -108,33 +109,42 @@ function rewriteSolution(face: Face, { parts }: Answer): AuthoredExample | null 
   return { equation, explanation };
 }
 
-/** The sums of a Solution, each in one spelling: 3 × 12 and 12 × 3 ask the same question. */
-const sumsOf = ({ equation }: AuthoredExample): string[] => equation.split(" and ").map(sum => {
-  const [work, result] = sum.split(" = ");
-  return `${work.split(" × ").sort().join(" × ")} = ${result}`;
-});
-
 /** A multiplication that the low panel of a mixed page can teach: three different digits, none of them 0, and a carry. */
 const showsCarry = ({ equation, explanation }: AuthoredExample): boolean => {
   const number = /^([1-9]{3}) × \d = /.exec(equation)?.[1];
   return number !== undefined && new Set(number).size === 3 && explanation.includes("carry");
 };
 
-/** Pages with so many small one-number answers that every other question can share one. There only the question must be new. */
+/**
+ * Pages with so many small one-number answers that every other question can share one. Only there may the Solution have the
+ * same answer as a question, and still never the same fact: 40 ÷ 5 = 8 can stand above 32 ÷ 4, but not above 40 ÷ 8.
+ */
 const SMALL_ANSWERS = new Set(["book-facts-2x8", "fraction-rewrite-singles-2x6"]);
+/** A page of small facts can use most of them, so its Solution needs more tries than a page of large numbers. */
+const TRIES = 200;
 
-/** One more question of the page as its Solution. */
-export function repeatedPageSolution(sheet: SnapshotSheet, asked: readonly BookItem[], panel: CompactPanel): AuthoredExample | null {
-  const onPage = new Set(asked.flatMap(item => { const solution = practiceSolution(item); return solution ? sumsOf(solution) : []; }));
+/**
+ * The sheet with new bottom numbers up to twice as large on its front. A page of single rewrites has only 26 questions, and a
+ * book that repeats its whole topic can ask them all. Then the same method is shown on a question such as 3/8 = 6/16.
+ */
+function withLargerTargets(sheet: SnapshotSheet): SnapshotSheet {
+  const rows = sheet.front.rows.map(row => {
+    const { target } = row.limits as { target?: { min: number; max: number } };
+    return target ? { ...row, limits: { ...(row.limits as object), target: { ...target, max: 2 * target.max } } } : row;
+  });
+  return { ...sheet, front: { ...sheet.front, rows } };
+}
+
+/** One more question of the page as its Solution. No line of it shows a fact that the book asks (`asked`). */
+export function repeatedPageSolution(sheet: SnapshotSheet, items: readonly BookItem[], asked: ReadonlySet<string>, panel: CompactPanel): AuthoredExample | null {
   const box = exampleBox("front", panel);
   const solve = (worked: Worked): AuthoredExample | null => {
     const solution = practiceSolution(worked);
-    if (!solution || sumsOf(solution).some(sum => onPage.has(sum))) return null;
-    if (panel !== "dense-fraction") return solution;
-    return showsCarry(solution) && authoredExampleFits(box, solution) ? solution : null;
+    if (!solution || givesAway(solution, asked) || !authoredExampleFits(box, solution)) return null;
+    return panel !== "dense-fraction" || showsCarry(solution) ? solution : null;
   };
   const accept = (worked: Worked) => solve(worked) !== null;
-  const worked = workedExample(sheet, "front", asked, { accept }) ??
-    (SMALL_ANSWERS.has(sheet.front.template.id) ? workedExample(sheet, "front", asked, { allowSharedAnswer: true, accept }) : null);
-  return worked && solve(worked);
+  const worked = workedExample(sheet, "front", items, { accept, tries: TRIES }) ??
+    (SMALL_ANSWERS.has(sheet.front.template.id) ? [sheet, withLargerTargets(sheet)].map(from => workedExample(from, "front", items, { allowSharedAnswer: true, accept, tries: TRIES })).find(found => found) : null);
+  return worked ? solve(worked) : null;
 }

@@ -197,7 +197,9 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
-  const presented = levelFive ? levelFivePages(sheets, templates, () => [...bank.snapshot.sheets.values()].map(sheet => stories && book.stories ? bindSheet(sheet, stories, book.stories) : sheet))
+  const openers = levelFive ? levelFivePages(sheets, templates, () => [...bank.snapshot.sheets.values()].map(sheet => stories && book.stories ? bindSheet(sheet, stories, book.stories) : sheet)) : null;
+  if (openers?.problems.length) return stop(openers.problems);
+  const presented = openers ? openers.sheets
     : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
   const layout = planPages(presented, shapes);
   if (!layout.ok) return layout;

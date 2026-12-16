@@ -25,7 +25,7 @@ const EXAMPLE_TRIES = 20;
  * It never shows a question of the page, nor the answer of one (`asked`): the box would give that answer away. The first
  * seed is the one of every earlier book; a later seed is tried only when an earlier question is on the page.
  */
-export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = [], { allowSharedAnswer = false, accept = () => true }: { allowSharedAnswer?: boolean; accept?: (worked: Worked) => boolean } = {}): Worked | null {
+export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = [], { allowSharedAnswer = false, accept = () => true, tries = EXAMPLE_TRIES }: { allowSharedAnswer?: boolean; accept?: (worked: Worked) => boolean; tries?: number } = {}): Worked | null {
   const { exampleSource = { sheetId: sheet.id, side }, rows: [row] } = sheet[side];
   const { sheetId, supplementalFaceId } = exampleSource;
   const seedId = supplementalFaceId === undefined ? sheetId : supplementalPreviewId(sheetId, supplementalFaceId);
@@ -33,7 +33,7 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
   if (!row) return null;
   // An answer is compared as it prints: 4 stored as a fraction and 4 stored as a whole number read the same.
   const faces = new Set(asked.map((a) => canonicalJson(a.face))), answers = new Set(asked.map((a) => answerLine(a.answer)));
-  for (let k = 0; k < EXAMPLE_TRIES; k++) {
+  for (let k = 0; k < tries; k++) {
     try {
       const { question, answer } = row.shape.generate(row.limits, k === 0 ? seedFrom(...seed) : seedFrom(...seed, k));
       const face = row.shape.face(question);

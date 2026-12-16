@@ -6,6 +6,7 @@ import { tokenText, writtenFraction, type BookItem, type FlowToken } from "../co
 import { seedFrom } from "../hash";
 import { STORY_SHAPE_ID, storyShape, type StoryLimits, type StoryQuestion } from "../shapes/story";
 import { add, fractionText, lcm, simplestText, type Fraction } from "../shapes/fraction";
+import { givesAway, valueKey } from "./asked-facts";
 import { authoredExampleFits } from "./example";
 import { exampleBox } from "./variants";
 
@@ -22,90 +23,91 @@ const SOLUTION_STORIES: Readonly<Record<string, WorkedStory>> = {
     equation: "2/5 × 4 = 8/5 = 1 3/5", result: "You run 1 3/5 km.",
   },
 };
-/** The stories of 5-5 use every situation of their topic, so its Solution comes from the topic before it. */
-const STORIES_FROM: Readonly<Record<string, string>> = { "5-5": "5-4" };
-const TRIES = 20;
+const TRIES = 40;
 
-/** One spelling for equal numbers, so 2/4 and 1/2 are the same. Anything that is no fraction or whole number stays as it is. */
-function valueKey(text: string): string {
-  const value = writtenFraction(text)?.value;
-  return value ? fractionText(value.top, value.bottom) : text;
-}
+/** How a one-step story is worked: its sign and its numbers. Stories of one method are worked in the same way. */
+interface Method { sign: string; way: string; numbers: string[] }
 
-/** The sign and the numbers of a one-step story, or null for a story with more steps. */
-function calculation({ solver, slots }: StoryQuestion): { sign: string; numbers: string[] } | null {
-  if ("fractionSum" in solver) return { sign: "+", numbers: [...solver.fractionSum] };
-  if (!("op" in solver)) return null;
+/** The method of a story, or null for a story with more steps. A Solution never shows a part of a story's work. */
+function methodOf({ solver, slots }: StoryQuestion): Method | null {
+  if ("fractionSum" in solver) {
+    const numbers = [...solver.fractionSum], bottoms = new Set(numbers.map(number => writtenFraction(number)?.fraction?.bottom));
+    return numbers.length === 2 ? { sign: "+", way: bottoms.size === 1 ? "same bottoms" : "other bottoms", numbers } : null;
+  }
+  if (!("op" in solver) || (solver.op !== "×" && solver.op !== "÷")) return null;
   const numbers = [solver.left, solver.right].map(side => "slot" in side ? String(slots.find(({ name }) => name === side.slot)?.value)
     : "fraction" in side ? side.fraction.join("/") : "number" in side ? String(side.number) : null);
-  return numbers.every(number => number !== null) ? { sign: solver.op, numbers } : null;
+  if (!numbers.every(number => number !== null)) return null;
+  if (solver.op === "×") return { sign: "×", way: numbers.some(number => number.includes("/")) ? "fraction groups" : "whole groups", numbers };
+  // A total shared among a number of groups asks how many each gets. A total put in groups of a size asks how many groups.
+  return { sign: "÷", way: "slot" in solver.right && solver.right.slot === "groups" ? "share" : "group", numbers };
 }
-const calculationKey = (story: StoryQuestion): string | null => {
-  const found = calculation(story);
-  return found && [found.sign, ...found.numbers.map(valueKey).sort()].join(" ");
-};
-
-const isStory = (item: BookItem): boolean => item.face.kind === "story";
-const storyOf = (item: BookItem): StoryQuestion => item.question as StoryQuestion;
 
 /** The words of a filled story: a mark that ends a sentence joins the word before it. */
 const sentence = (tokens: readonly FlowToken[]): string => tokens.map(tokenText).join(" ").replace(/ ([.,?!])/g, "$1");
 
 /** Two fractions with the same bottom number first, then their sum, with its lowest terms last. */
-function addWorking([a, b]: readonly Fraction[]): { equation: string; same: boolean } {
+function addWorking([a, b]: readonly Fraction[]): string {
   const bottom = lcm(a.bottom, b.bottom);
   const tops = [a, b].map(term => term.top * (bottom / term.bottom));
-  const same = a.bottom === b.bottom;
   const parts = [`${fractionText(a.top, a.bottom)} + ${fractionText(b.top, b.bottom)}`, `${fractionText(tops[0], bottom)} + ${fractionText(tops[1], bottom)}`,
     fractionText(tops[0] + tops[1], bottom), simplestText(add(a, b))];
-  return { equation: [...new Set(parts)].join(" = "), same };
+  return [...new Set(parts)].join(" = ");
 }
 
 /** The Solution of an approved story. Only the one-step stories that a Solution can show in full have one. */
-function solutionOf(story: StoryQuestion, answer: string): WorkedStory | null {
-  const found = calculation(story);
-  if (!found || found.numbers.length !== 2) return null;
-  const { sign, numbers } = found;
+function solutionOf(story: StoryQuestion, { sign, way, numbers }: Method, answer: string): WorkedStory | null {
   const text = { story: sentence(story.tokens), result: `The answer is ${answer} ${story.unit}.` };
   if (sign === "+" && numbers.every(number => /^\d+\/\d+$/.test(number))) {
-    const { equation, same } = addWorking(numbers.map(number => writtenFraction(number)!.fraction!));
-    return { ...text, equation, explanation: `More is added, so add. ${same ? "The bottom numbers match, so add the top numbers." : "First write both with the same bottom number."}` };
+    return { ...text, equation: addWorking(numbers.map(number => writtenFraction(number)!.fraction!)),
+      explanation: `More is added, so add. ${way === "same bottoms" ? "The bottom numbers match, so add the top numbers." : "First write both with the same bottom number."}` };
   }
   if (!numbers.every(number => /^\d+$/.test(number))) return null;
   const [first, second] = numbers;
-  if (sign === "÷") return { ...text, equation: `${first} ÷ ${second} = ${answer}`, explanation: `The total is split into ${second} equal groups, so divide. ${second} × ${answer} = ${first}.` };
   if (sign === "×") return { ...text, equation: `${first} × ${second} = ${answer}`, explanation: "Every group has the same number, so multiply." };
-  return null;
+  const why = way === "share" ? `The total is split into ${second} equal groups` : `The total is put in groups of ${second}`;
+  return { ...text, equation: `${first} ÷ ${second} = ${answer}`, explanation: `${why}, so divide. ${second} × ${answer} = ${first}.` };
 }
 
-/**
- * The worked story of a page that opens topic `code`. `onSheet` holds the questions of both sides and `inBook` those of the
- * whole book. The situation must be new to the front page, and new to the sheet when the topic has such a story. The
- * calculation is in no story of the book, and the result is no answer of the sheet. Numbers are compared by their value.
- */
-export function workedStory(code: string, levelSheets: readonly SnapshotSheet[], onSheet: readonly BookItem[], inBook: readonly BookItem[]): WorkedStory | null {
-  const answers = new Set(onSheet.flatMap(({ answer }) => answer.parts.map(({ value }) => valueKey(value))));
-  const own = Object.hasOwn(SOLUTION_STORIES, code) ? SOLUTION_STORIES[code] : undefined;
-  if (own) return answers.has(valueKey(own.equation.split(" = ").at(-1)!)) ? null : own;
+/** A fixed story and how it is worked, which its sum says. */
+const fixedWay = ({ equation }: WorkedStory) => equation.includes("×") ? "fraction groups" : "same bottoms";
 
-  const asked = new Set<string | null>(inBook.filter(isStory).map(storyOf).map(calculationKey));
-  const stories = onSheet.filter(isStory);
-  const front = stories.filter(item => item.side === "front").map(storyOf);
-  const signs = new Set(front.map(story => calculation(story)?.sign));
+/**
+ * The worked story of a page that opens topic `code`. `items` holds the questions of both sides, and `asked` the facts of
+ * the whole book. The story is worked like one of the front page, its situation is new to the front (and to the sheet when
+ * there is such a story), no line of it shows a fact of the book, and its result is no answer of the sheet. The fixed story
+ * of the topic comes first, then the stories of the topic, then those of the topics before it, the nearest first. A story
+ * with the same sign and another way of working (whole groups for fraction groups) is taken only when no other is left.
+ */
+export function workedStory(code: string, levelSheets: readonly SnapshotSheet[], items: readonly BookItem[], asked: ReadonlySet<string>): WorkedStory | null {
+  const answers = new Set(items.flatMap(({ answer }) => answer.parts.map(({ value }) => valueKey(value))));
+  const fits = (solution: WorkedStory, answer: string) => !answers.has(valueKey(answer)) && !givesAway(solution, asked)
+    && authoredExampleFits(exampleBox("front", "story"), solution);
+  const stories = items.filter(item => item.face.kind === "story").map(item => ({ side: item.side, story: item.question as StoryQuestion }));
+  const front = stories.filter(({ side }) => side === "front").map(({ story }) => story);
+  const targets = front.map(methodOf).filter(method => method !== null);
+  const ways = new Set(targets.map(({ way }) => way)), signs = new Set(targets.map(({ sign }) => sign));
+
+  const fixed = Object.hasOwn(SOLUTION_STORIES, code) ? SOLUTION_STORIES[code] : undefined;
+  if (fixed && ways.has(fixedWay(fixed)) && fits(fixed, fixed.equation.split(" = ").at(-1)!)) return fixed;
+
+  const codes = [...new Set(levelSheets.map(({ topic }) => topic.code))];
   const situations = (list: readonly StoryQuestion[]) => new Set(list.map(({ scenario }) => scenario));
-  const from = STORIES_FROM[code] ?? code;
-  const sources = levelSheets.filter(({ topic }) => topic.code === from).flatMap(sheet => [...sheet.front.rows, ...sheet.back.rows])
-    .filter(row => row.shape.id === STORY_SHAPE_ID).map(row => row.limits as StoryLimits);
-  for (const used of [situations(stories.map(storyOf)), situations(front)]) {
-    for (const limits of sources) for (const [index, { question, scenario }] of limits.questions.entries()) {
-      if (used.has(scenario.id)) continue;
-      const space = storyShape.space!(limits)!;
-      for (let k = 0; k < TRIES; k++) {
-        const { question: story, answer } = space.at(index, seedFrom(question.id, "solution", k));
-        const [{ value }] = answer.parts;
-        if (!signs.has(calculation(story)?.sign) || asked.has(calculationKey(story)) || answers.has(valueKey(value))) continue;
-        const solution = solutionOf(story, value);
-        if (solution && authoredExampleFits(exampleBox("front", "story"), solution)) return solution;
+  const used = [situations(stories.map(({ story }) => story)), situations(front)];
+  for (const matches of [({ way }: Method) => ways.has(way), ({ sign }: Method) => signs.has(sign)]) {
+    for (const from of codes.slice(0, codes.indexOf(code) + 1).reverse()) {
+      const rows = levelSheets.filter(({ topic }) => topic.code === from).flatMap(sheet => [...sheet.front.rows, ...sheet.back.rows])
+        .filter(row => row.shape.id === STORY_SHAPE_ID).map(row => row.limits as StoryLimits);
+      for (const taken of used) for (const limits of rows) for (const [index, { question, scenario }] of limits.questions.entries()) {
+        if (taken.has(scenario.id)) continue;
+        const space = storyShape.space!(limits)!;
+        for (let k = 0; k < TRIES; k++) {
+          const { question: story, answer } = space.at(index, seedFrom(question.id, "solution", k));
+          const method = methodOf(story);
+          if (!method || !matches(method)) break;
+          const [{ value }] = answer.parts, solution = solutionOf(story, method, value);
+          if (solution && fits(solution, value)) return solution;
+        }
       }
     }
   }
