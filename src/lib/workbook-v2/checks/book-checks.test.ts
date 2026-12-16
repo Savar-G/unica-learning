@@ -724,12 +724,16 @@ describe("a full-size book of 120 pages", () => {
   }
 
   /**
-   * The processor time one page that the checks read may cost. CI's engine job measured the fake typesetter at 14.2 to
-   * 27.2 ms a page over 20 runs and Typst's page images at 23.5 to 46.1 ms a page over 23 runs, the two failures of
-   * 2026-11-29 and their slow neighbours among them (docs/ci/README.md). Each budget is about twice the slowest of its
-   * own, so a check ten times slower fails and a slow machine does not.
+   * The processor time one page that the checks read may cost. This is a tripwire, not a budget: `process.cpuUsage()`
+   * counts processor seconds, so a runner with a lower CPU clock reports more of them for the same work. Four attempts
+   * of one commit (run 49186957382, 2026-12-14) read 33.6, 56.0, 58.6 and 59.2 ms a page of the fake typesetter, and
+   * thirteen runs on one machine read 30.4 to 34.7, so the spread between runners is about 1.8 times and no ceiling near
+   * the cost keeps the same work green on one runner and red on another. Over 30 CI readings of that day and the one
+   * before, the slowest was 59.2 for the fake typesetter and 69.9 for Typst's page images. Each ceiling is 1.5 times
+   * its own: a slower runner with the same work passes, and five times the work fails with the number in the message
+   * (docs/ci/README.md).
    */
-  const MS_A_PAGE = { fake: 55, typst: 90 } as const;
+  const MS_A_PAGE = { fake: 90, typst: 105 } as const;
 
   /** Fails with the cost of a page rather than of the book, so the number keeps its meaning if the book grows. */
   function expectWithinBudget(input: BookCheckInput, cpuMs: number, budget: number) {
@@ -737,7 +741,7 @@ describe("a full-size book of 120 pages", () => {
     expect(aPage, `${cpuMs} ms of processor time, ${aPage} ms a page over ${input.pages.length}`).toBeLessThan(budget);
   }
 
-  it("is 58 sheets: 3 repeats first, the last day with one more sheet, and passes all three checks at under 55 ms of processor time a page", async () => {
+  it("is 58 sheets: 3 repeats first, the last day with one more sheet, and passes all three checks at under 90 ms of processor time a page", async () => {
     const { input, plan } = await fullSizeCheckInput(fakeRenderer());
     // "square-and-roots" is in the database check already; its shape (root.square-and-roots, #1407) is not registered yet.
     expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind" && kind !== "square-and-roots")));
@@ -753,7 +757,7 @@ describe("a full-size book of 120 pages", () => {
     expectWithinBudget(input, cpuMs, MS_A_PAGE.fake);
   }, 60_000);
 
-  it.skipIf(skipTypstTests())("passes all three checks at under 90 ms of processor time a page with the page images of Typst", async () => {
+  it.skipIf(skipTypstTests())("passes all three checks at under 105 ms of processor time a page with the page images of Typst", async () => {
     const { input } = await fullSizeCheckInput(await openRenderer(testAssets()));
     const { findings, ms, totalMs, cpuMs } = timed(input);
     expect(findings.map(formatFinding)).toEqual([]);
