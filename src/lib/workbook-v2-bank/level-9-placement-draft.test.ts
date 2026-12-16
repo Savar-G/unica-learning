@@ -113,6 +113,8 @@ describe("Level 9 placement draft", () => {
           const key = { ...question, levelId: draft.level.id, topicId: topic.code };
           expect(question.boxes).toHaveLength(BOX_NAMES[question.form].length);
           expect(markAnswerV2(question.boxes, key), question.prompt).toMatchObject({ ok: true, right: true });
+          // A text question that opened like a graph description would lose its first sentence on screen.
+          expect(graphPrompt(question.prompt) !== null, question.prompt).toBe("shape" in row && row.shape.startsWith("graph."));
           const shown = questionPrompt(question.prompt, question.form);
           expect(shown.text).not.toBe("");
           expect(shown.text).not.toMatch(/^(?:draw|graph|plot)\b/i);
