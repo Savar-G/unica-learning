@@ -10,7 +10,7 @@ import type { BookItem } from "@/lib/workbook-v2/contract";
 import { copiedPackage } from "@/lib/workbook-v2-publish/package-copy";
 import { itemAnswer } from "@/lib/workbook-v2-publish/contract-writer";
 import { mayaWorkbookFixture } from "@/lib/maya-workbook-fixture";
-import { selectFamilyWorkbookQuestion, selectWorkbookQuestion, WORKBOOK_NOT_PRINTED, WORKBOOK_REFERENCE_REFUSED, type FamilyWorkbookReader } from "@/lib/maya-workbook-question";
+import { mayaTeaches, selectFamilyWorkbookQuestion, selectWorkbookQuestion, WORKBOOK_NOT_PRINTED, WORKBOOK_REFERENCE_REFUSED, type FamilyWorkbookReader } from "@/lib/maya-workbook-question";
 import { v2Confirmation, v2ItemOf, v2PartsLine, type V2ItemRow } from "@/lib/maya-workbook-v2";
 import { v2PrintedPrompt } from "@/lib/maya/spoken-question";
 import { openingLine, TEMPLATES } from "@/lib/maya/lines";
@@ -21,7 +21,7 @@ const FOREIGN_PARENT = "99999999-9999-4999-8999-999999999999";
 const REV = "a".repeat(28);
 const PAGE = 2;
 
-let items: Record<"fact" | "story" | "linear" | "division", BookItem>;
+let items: Record<"fact" | "story" | "linear" | "division" | "half", BookItem>;
 beforeAll(async () => {
   const tokens = Array.from({ length: 8 }, (_, i) => `mayav2${String(i).padStart(18, "0")}`);
   const planned = allocationOf(request(), { workbookId: V2, qrTokens: tokens, allocatedAt: "2026-11-27T02:35:00.000Z", parentId: BUILD_PARENT });
@@ -30,12 +30,15 @@ beforeAll(async () => {
   if (built.status !== "built") throw Error(built.problems.join("\n"));
   const of = (shape: string) => built.items.find(i => i.shape === shape)!;
   const div = of("div.fact");
+  // A story that checks as a fraction product ("gives ½ of the stickers"), which Maya does not teach yet.
+  const half = built.items.find(i => i.shape === "story" && copiedPackage(i, { source: "workbook", workbookId: V2, page: PAGE, question: 5 }, 3).operation?.kind === "fraction-multiply")!;
   items = {
     fact: { ...of("fact.mul"), number: 1 },
     story: { ...of("story"), number: 2 },
     linear: { ...of("eq.linear"), number: 3 },
     // Two answer areas, a quotient and a remainder, as the contract writer's tests make one (the package copy is not checked).
     division: { ...div, number: 4, answer: { parts: [{ name: "quotient", kind: "whole-number", value: "9" }, { name: "remainder", kind: "whole-number", value: "1" }] } },
+    half: { ...half, number: 5 },
   };
 });
 
@@ -118,6 +121,19 @@ describe("selecting a Workbook v2 question", () => {
     const r = await f.desk({ reference: "page 2, number 3" });
     expect(r).toMatchObject({ ok: false, error: "held" });
     expect(sayOf(r)).toBe(`Hi, I'm Maya, an AI. Page 2, number 3: 2x + 1 = 9, x = □ ${TEMPLATES["held.cannot"][0]} ${TEMPLATES["held.next"][0]}`);
+  });
+
+  it("holds a checked question Maya cannot teach yet (a fraction product) before any session, and never says its answer", async () => {
+    const f = await setup("shipped");
+    const pkg = copiedPackage(items.half, { source: "workbook", workbookId: V2, page: 2, question: 5 }, 3);
+    expect(checkQuestionPackage(pkg).ok).toBe(true);
+    expect(mayaTeaches(pkg)).toBe(false);
+    const r = await f.desk({ reference: "page 2, number 5" });
+    expect(r).toMatchObject({ ok: false, error: "held" });
+    expect(sayOf(r)).toContain(TEMPLATES["held.cannot"][0]);
+    for (const value of answersOf(items.half)) expect(sayOf(r)).not.toMatch(new RegExp(`(^|\\D)${value}(\\D|$)`));
+    expect(mayaTeaches(copiedPackage(items.fact, { source: "workbook", workbookId: V2, page: 2, question: 1 }, 3))).toBe(true);
+    expect(f.store.rows()).toEqual([]);
   });
 
   it("refuses a missing, stale, foreign or damaged answer row with the words of a missing question", async () => {

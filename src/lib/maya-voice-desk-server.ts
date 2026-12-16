@@ -1,5 +1,6 @@
 import "server-only";
 import { resolveV2Question, supabaseV2ItemReader, type V2ItemReader } from "@/lib/maya-workbook-v2";
+import { mayaTeaches } from "@/lib/maya-workbook-question";
 import { monitorProduct } from "@/lib/product-monitoring";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
@@ -189,6 +190,8 @@ export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: Voic
   if (question.status !== "found") return reply(null, { error: "invalid_question" });
   const v2 = await resolveV2Question(deps.v2, { parent, child, workbook: ref.workbookId, page: ref.page, question: ref.question }, question.package);
   if (v2.kind === "refused") return reply(null, { error: "invalid_question" });
+  // A v2 question Maya cannot teach yet is refused here, before a call record or room exists (family selection holds it).
+  if (v2.kind === "v2" && !mayaTeaches(question.package)) return reply(null, { error: "invalid_question" });
   // The weekly limit: the call gets the time left when that is under the normal 10 minutes.
   const limitMs = voiceCallLimitMs(voiceWeekLeft(await deps.usedSeconds()));
   if (limitMs === null) return reply(null, { error: "voice_week_used" });

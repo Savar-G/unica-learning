@@ -42,6 +42,15 @@ export async function familyWorkbookIsShipped(parent: string, child: string, wor
   return (await reader.books.childWorkbooks(child)).some(b => b.id === workbook && b.parentId === parent && b.childId === child && b.status === "shipped");
 }
 
+/**
+ * Maya can teach this package: it checks, and a session takes it without a hold. The admin selector, family selection
+ * and the voice desk use it for v2 questions, so a question Maya would only hold inside a session never starts one.
+ */
+export function mayaTeaches(pkg: QuestionPackage): boolean {
+  const checked = checkQuestionPackage(pkg);
+  return checked.ok && Boolean(createSession({ callId: "selection-check", package: teachingPackage(checked.package) }).package);
+}
+
 export async function selectFamilyWorkbookQuestion(parent: string, child: string, input: Omit<WorkbookSelectionInput, "childId">, reader: FamilyWorkbookReader): Promise<FamilyWorkbookSelection> {
   const refuseFamily = (error: "not_found" | "invalid_question" | "reference_again" | "held", say = WORKBOOK_REFERENCE_REFUSED): FamilyWorkbookSelection => ({ ok: false, error, say });
   const typed = input.reference !== undefined;
@@ -68,7 +77,9 @@ export async function selectFamilyWorkbookQuestion(parent: string, child: string
   // Selection may have waited for storage. A book taken out of shipment in that interval cannot start teaching.
   if (!await familyWorkbookIsShipped(parent, child, workbookId, reader)) return refuseFamily("not_found");
   if (!checked.ok) return refuseFamily("held", v2HeldLine((v2 as Extract<typeof v2, { kind: "v2" }>).item));
-  // Valid but unsupported packages reach the controller's D-279 held path. It invents no alternate question.
+  // A checked v2 question Maya cannot teach yet (a fraction product in a story) is held the same way, before any session.
+  if (v2.kind === "v2" && !mayaTeaches(checked.package)) return refuseFamily("held", v2HeldLine(v2.item));
+  // Valid but unsupported v1 packages reach the controller's D-279 held path. It invents no alternate question.
   const item = v2.kind === "v2" ? v2.item : undefined;
   return { ok: true, ref, package: checked.package, ...(item ? { v2: item } : {}) };
 }
@@ -139,6 +150,6 @@ export async function selectWorkbookQuestion(input: WorkbookSelectionInput, read
     `The saved content for page ${at.page}, number ${at.question} does not match its printed answer.`);
   const item = v2.kind === "v2" ? v2.item : undefined;
   if (!checked.ok) return item ? refuse(`${v2Confirmation(item)} Maya cannot teach this question yet.`) : refuse(`Page ${at.page}, number ${at.question} has invalid saved content.`);
-  if (!createSession({ callId: "selection-check", package: teachingPackage(checked.package) }).package) return refuse(item ? `${v2Confirmation(item)} Maya cannot teach this question yet.` : `Maya cannot teach page ${at.page}, number ${at.question} yet.`);
+  if (!mayaTeaches(checked.package)) return refuse(item ? `${v2Confirmation(item)} Maya cannot teach this question yet.` : `Maya cannot teach page ${at.page}, number ${at.question} yet.`);
   return { ok: true, ref, package: checked.package, parentId, childId, childName, grade, ...(item ? { v2: item } : {}) };
 }
