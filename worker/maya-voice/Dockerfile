@@ -7,7 +7,7 @@
 # Stage 1 bundles worker/maya-voice/src/main.ts with the site's modules it uses (src/lib) into dist/main.mjs. Stage 2
 # holds only that file and the npm packages it leaves outside (worker/maya-voice/package.json), on a glibc image:
 # LiveKit's native module has no musl build, and LiveKit Cloud does not support Alpine.
-ARG NODE_VERSION=22.23.1
+ARG NODE_VERSION=22.24.0
 
 FROM node:${NODE_VERSION}-bookworm-slim AS build
 WORKDIR /app/worker/maya-voice

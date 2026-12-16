@@ -61,7 +61,7 @@ jobs:
         if: ${{ steps.merged.outputs.already_merged != 'true' }}
         timeout-minutes: 2
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           cache: npm
       - if: ${{ steps.merged.outputs.already_merged != 'true' }}
         run: npm ci --no-audit --no-fund
@@ -115,7 +115,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 2
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           package-manager-cache: false
       - name: Test the exact merge and publish it
         # Loads main's publish script so untrusted blog branches cannot modify publish logic.

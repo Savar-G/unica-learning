@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 1
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           package-manager-cache: false
       - run: node scripts/indexnow.mjs ${{ github.event.inputs.mode == 'all' && '--all' || '' }}
         timeout-minutes: 3

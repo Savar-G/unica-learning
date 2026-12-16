@@ -61,7 +61,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
       - id: source
         if: github.event_name == 'pull_request'
         run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
@@ -131,7 +131,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -160,7 +160,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -203,7 +203,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -281,7 +281,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -313,7 +313,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -330,7 +330,7 @@ jobs:
     # Supabase uses PostgreSQL 17. This database contains synthetic rows only.
     services:
       postgres:
-        image: postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5
+        image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
         env:
           POSTGRES_PASSWORD: maya-ci-only
         ports:
@@ -349,7 +349,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -379,7 +379,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 2
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
         timeout-minutes: 3
@@ -407,7 +407,7 @@ jobs:
         run: |
           docker run --rm --network none --user postgres \
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/repo,readonly" \
-            --entrypoint bash postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5 \
+            --entrypoint bash postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7 \
             /repo/supabase/tests/workbook_v2_completed_retry.sh
 
   # Lint, app type check, retention worker bundle check, and CI script self-tests.
@@ -427,7 +427,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -479,7 +479,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -517,7 +517,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -549,7 +549,7 @@ jobs:
     timeout-minutes: 6
     services:
       postgres:
-        image: postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5
+        image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
@@ -568,7 +568,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 2
         with:
-          node-version: '22.23.1'
+          node-version: '22.24.0'
           cache: npm
       - name: Install dependencies (timed)
         timeout-minutes: 3
