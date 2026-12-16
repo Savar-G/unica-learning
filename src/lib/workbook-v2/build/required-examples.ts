@@ -2,7 +2,7 @@ import type { AuthoredExample } from "../bank/authored-example";
 import type { SnapshotRow, SnapshotSide, TemplateLibrary } from "../bank/snapshot";
 import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 import { solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
-import { authoredAnswerOverlap, faceOperandKeys, pageOperands, solutionOverlapProblem } from "../checks/solution-operands";
+import { authoredAnswerOverlap, authoredOperandOverlap, faceOperandKeys, pageOperands, solutionOverlapProblem } from "../checks/solution-operands";
 import { formMethod, formsForQuestion } from "../checks/solution-forms";
 import { expressionText, fractionSumCaptions } from "../checks/solution-captions";
 import { isLongCalculation, isMixedProductForm, solutionMethodFor, solutionProblem, solutionResultProblem, solutionTransitionProblem, statesSolutionMethod } from "../checks/solution-rules";
@@ -446,7 +446,7 @@ export function presentRequiredSolutions(presented: readonly PlannedSheet[], sou
       const existingPanel = current.template.sides[name].example;
       const questions = entry.items.filter(item => item.side === name);
       const authored = current.authoredExample;
-      const shared = authored && authoredAnswerOverlap(authored, questions);
+      const shared = authored && (authoredAnswerOverlap(authored, questions) ?? authoredOperandOverlap(authored, questions));
       if (!want && existingPanel && authored && shared) {
         const example = shared;
         const face = expressionFace(authored.equation.split(" = ", 1)[0]);

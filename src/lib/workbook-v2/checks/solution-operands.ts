@@ -56,13 +56,20 @@ function authoredOperands(example: AuthoredExample): string[] {
   return [example, ...(example.companion ? [example.companion] : [])].flatMap(worked => equationOperands(worked.equation));
 }
 
+const sharingOperands = (keys: readonly string[], questions: readonly BookItem[]): BookItem | undefined =>
+  questions.find(item => faceOperandKeys(item.face).some(key => keys.includes(key)));
+
+/** The first question on the page with the numbers of this Solution, whatever its operation. */
+export const authoredOperandOverlap = (example: AuthoredExample, questions: readonly BookItem[]): BookItem | undefined =>
+  sharingOperands(authoredOperands(example), questions);
+
 export function solutionOverlapProblem(entry: PlannedSheet, side: Side): string | undefined {
   const { template, authoredExample } = entry.sheet[side];
   if (!template.sides[side].example) return undefined;
   const questions = entry.items.filter(item => item.side === side);
   const worked = authoredExample ? null : workedExample(entry.sheet, side, questions);
   const exampleKeys = authoredExample ? authoredOperands(authoredExample) : worked ? faceOperandKeys(worked.face) : [];
-  const repeated = questions.find(item => faceOperandKeys(item.face).some(key => exampleKeys.includes(key)));
+  const repeated = sharingOperands(exampleKeys, questions);
   if (repeated) {
     return `Sheet "${entry.sheet.id}", ${side}, Solution uses the same operands as a question on the page (question ${repeated.number}).`;
   }

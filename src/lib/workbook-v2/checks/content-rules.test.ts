@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { planBook } from "../build/build-book";
-import { MIXED_REWRITE_TEMPLATE, PAPER, wordToken, type BookItem, type Face, type PageModel } from "../contract";
+import { faceTokenText, MIXED_REWRITE_TEMPLATE, PAPER, wordToken, type BookItem, type Face, type PageModel } from "../contract";
 import { authoredExampleKeys } from "../build/content-examples";
 import { lcmPair } from "../shapes/lcm-pair";
 import { TEMPLATES } from "../layout/templates";
@@ -374,11 +374,48 @@ describe("workbook content rules", () => {
     expect(commonDenominatorLimit({ ...sheet("7-1", 1), maxCommonDenominator: 20 })).toBe(20);
   });
 
-  it("refuses a Solution using the same operands as practice even when the operation changes", () => {
+  it("refuses a Solution using the same operands as practice when its rows cannot replace it", () => {
     expect(planBook(regionalBook("7-1", "1/2 + 1/4 = 3/4", "1/2 - 1/5 = 3/10")).ok).toBe(true);
     expect(planBook(regionalBook("7-1", "1/2 + 1/4 = 3/4", "1/4 - 1/4 = 0"))).toMatchObject({
-      ok: false, problems: [expect.stringContaining("Solution uses the same operands as a question on the page")],
+      ok: false, problems: [expect.stringContaining("cannot provide an unused worked Solution for the existing Solution")],
     });
+  });
+
+  it("replaces a kept Solution that shares its operands with a question on the page", () => {
+    const { snapshot, book } = regionalBook("7-1", "1/2 + 1/4 = 3/4", "1/9 + 1/9 = 2/9");
+    const front = snapshot.sheets[1].front;
+    const limits = { left: "fraction", right: "fraction", bottom: { min: 17, max: 17 }, common: { min: 17, max: 17 }, whole: { min: 1, max: 1 }, relation: "equal" };
+    const rows = [
+      { id: "later-add", shape: "frac.add", items: 2, limits: { ...limits, regroup: "below", reduction: "any", pairs: "any" } },
+      { id: "later-sub", shape: "frac.sub", items: 1, limits: { ...limits, borrow: "never", reduces: "allowed", equalWholes: "allowed", zero: "never" } },
+    ];
+    const bookWith = (equation: string) => ({ book, snapshot: { ...snapshot, sheets: [snapshot.sheets[0],
+      { ...snapshot.sheets[1], front: { ...front, rows, authoredExample: { ...front.authoredExample, equation } } }] } });
+    // The second sheet introduces subtraction, so it must have a Solution. The third only keeps the one it came with.
+    const later = (equation: string) => {
+      const made = bookWith("8/9 - 1/9 = 7/9");
+      const [, second] = made.snapshot.sheets;
+      const third = { ...second, id: "three", firstPage: 85,
+        front: { ...second.front, rows: rows.map(row => ({ ...row, id: row.id + "-again" })), authoredExample: { ...front.authoredExample, equation } },
+        back: { ...second.back, rows: [{ ...second.back.rows[0], id: "third-recall", limits: { ...second.back.rows[0].limits, bottom: { min: 11, max: 11 }, common: { min: 11, max: 11 } } }] } };
+      return { snapshot: { ...made.snapshot, topics: [{ ...snapshot.topics[0], sheets: ["one", "two", "three"] }], sheets: [...made.snapshot.sheets, third] },
+        book: { ...book, sheets: [...book.sheets, { sheetId: "three", attempt: 1, qr: { front: "three-front", back: "three-back" } }] } };
+    };
+    const solution = (equation: string) => {
+      const plan = planBook(later(equation));
+      if (!plan.ok) throw new Error(plan.problems.join("\n"));
+      return { equation: plan.source.sheets[2].sheet.front.authoredExample!.equation,
+        questions: plan.items.filter(({ sheetId, side }) => sheetId === "three" && side === "front") };
+    };
+    const kept = "7/8 - 1/8 = 6/8 = 3/4";
+    const { equation, questions } = solution(kept);
+    expect(equation).toBe(kept);
+    const [left, right] = questions[0].face.kind === "equation" ? questions[0].face.tokens.map(token => "blank" in token ? "" : faceTokenText(token)).join(" ").match(/\d+(?=\s*[/⁄])/g)!.map(Number).sort((a, b) => b - a) : [];
+    const clashing = `${left}/17 - ${right}/17 = ${left - right}/17`;
+    const replaced = solution(clashing);
+    expect(replaced.questions.map(item => item.face)).toEqual(questions.map(item => item.face));
+    expect(replaced.equation).not.toBe(clashing);
+    expect(replaced.equation).toMatch(/^\d+\/17 [−-] \d+\/17 = /);
   });
 
   it("detects the same printed answer from different operands in either worked equation", () => {
