@@ -18,6 +18,10 @@ const styles = {
   "quotient-constant": { shape: "placement.algebra", form: "number" },
   "polynomial-remainder": { shape: "poly.remainder", form: "number" },
   "find-vertex": { shape: "parabola.vertex", form: "solution_pair" },
+  "read-vertex-form": { shape: "parabola.vertex-form-values", form: "solution_pair" },
+  "find-meeting-point": { shape: "line.intersections", form: "solution_pair" },
+  "solve-two-equations": { shape: "sys2.two-variable", form: "solution_pair" },
+  "find-letter-value": { shape: "placement.algebra", form: "number" },
   "find-perfect-square-constant": { shape: "quadratic.square-term", form: "number" },
   "square-pyramid-distance": { shape: "geometry.solid-distance", form: "number" },
   "mean-inequality-question": { shape: "placement.algebra", form: "number" },
@@ -26,6 +30,9 @@ const styles = {
 } satisfies Record<string, { shape: string | readonly string[]; form: TestForm }>;
 
 export type PromptStyle = keyof typeof styles;
+
+/** Space the relations and the signs between two terms. A leading sign stays with its term. */
+const spaced = (math: string) => math.replace(/[=>]/g, " $& ").replace(/(?<=[\w)])[+-]/g, " $& ");
 
 export function readPromptStyle(value: unknown, shape: unknown, form: unknown): PromptStyle | undefined {
   return (Object.keys(styles) as PromptStyle[]).find(style =>
@@ -69,9 +76,27 @@ export function placementPrompt(style: PromptStyle, rows: readonly string[], pro
     }
     case "find-vertex": {
       const match = /^Vertex of y=(.+)$/.exec(expression ?? "");
-      if (!match) return null;
-      const polynomial = match[1].replace(/[+-]/g, (sign, index: number) => index === 0 ? sign : ` ${sign} `);
-      return `Find the vertex of y = ${polynomial}.`;
+      return match ? `Find the vertex of y = ${spaced(match[1])}.` : null;
+    }
+    // On a phone a long equation broke in the middle, so each of these starts its own line.
+    case "read-vertex-form": {
+      const match = /^(Vertex|y-intercept) of y=(.+)$/.exec(expression ?? "");
+      return match ? `Find the ${match[1].toLowerCase()}.\ny = ${spaced(match[2])}` : null;
+    }
+    case "find-meeting-point": {
+      const match = /^(y=[^,;]+), (y=[^,;]+); meet at$/.exec(expression ?? "");
+      return match ? `Where do the lines meet?\n${spaced(match[1])}\n${spaced(match[2])}` : null;
+    }
+    case "solve-two-equations": {
+      const match = rows.length === 1 ? /^([^;:]+); ([^;:]+):□$/.exec(rows[0]) : null;
+      return match ? `Solve for x and y.\n${spaced(match[1])}\n${spaced(match[2])}` : null;
+    }
+    case "find-letter-value": {
+      const factor = /^x-ay divides (.+)\. Find a>0$/.exec(expression ?? "");
+      if (factor) return `x − ay is a factor of\n${spaced(factor[1])},\nand a > 0. Find a.`;
+      // The equation is an identity. Without "for all x", any b would do at a root of both sides.
+      const match = /^([^.=]+)=([^.=]+?)(?: for all x)?\. Find b$/.exec(expression ?? "");
+      return match ? `${spaced(match[1])}\n= ${spaced(match[2])}\nfor all x. Find b.` : null;
     }
     case "find-perfect-square-constant": {
       const match = /^Perfect square x\^2\+([1-9]\d*)x\+c, c$/.exec(expression ?? "");
@@ -104,7 +129,7 @@ export function placementPrompt(style: PromptStyle, rows: readonly string[], pro
     }
     case "parabola-intersection": {
       const match = /^\((\d+),\d+\) on y=ax\^2, y=([23]?x\+\d+)\. a$/.exec(expression ?? "");
-      return match ? `The parabola y=ax^2 meets the line y=${match[2]} at x=${match[1]}. Find a.` : null;
+      return match ? `The parabola y = ax^2\nand the line y = ${spaced(match[2])}\nmeet at x = ${match[1]}. Find a.` : null;
     }
     case "right-triangle-hypotenuse": {
       const match = /^Right legs (\d+), (\d+)\. Hypotenuse$/.exec(expression ?? "");

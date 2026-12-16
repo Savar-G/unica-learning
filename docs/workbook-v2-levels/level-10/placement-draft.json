@@ -132,7 +132,8 @@
               "min": 2,
               "max": 11
             }
-          }
+          },
+          "promptStyle": "find-letter-value"
         }
       ]
     },
@@ -156,7 +157,8 @@
               "min": 2,
               "max": 11
             }
-          }
+          },
+          "promptStyle": "find-letter-value"
         }
       ]
     },
@@ -629,7 +631,8 @@
               "min": 2,
               "max": 11
             }
-          }
+          },
+          "promptStyle": "find-letter-value"
         }
       ]
     },

@@ -79,6 +79,14 @@ describe("Level 10 placement draft", () => {
     expect(markAnswerV2([factored], expansionKey)).toMatchObject({ ok: true, right: false });
   });
 
+  const expanded: Record<string, string> = {
+    "(x^2+3x)^2-2(x^2+3x)-8": "x^4+6x^3+7x^2-6x-8",
+    "(x^2+x)^2-8(x^2+x)+12": "x^4+2x^3-7x^2-8x+12",
+    "(x^2-2x)^2-11(x^2-2x)+24": "x^4-4x^3-7x^2+22x+24",
+    "(x^2+2x)^2+2(x^2+2x)-15": "x^4+4x^3+6x^2+4x-15",
+    "(x^2-x)^2-4(x^2-x)-12": "x^4-2x^3-3x^2+4x-12",
+    "(x^2+4x)^2+7(x^2+4x)+12": "x^4+8x^3+23x^2+28x+12",
+  };
   const factoring = () => {
     const result = ladderLevelOf(withTestedFlags(level10, report), "level-10", "10", SHAPES, below.keys);
     if (!result.ok) throw new Error(result.problems.join("\n"));
@@ -111,6 +119,8 @@ describe("Level 10 placement draft", () => {
   it.each([
     ["x^4-13x^2+36", "(x^2-4)(x^2-9)", "stops too early"],
     ["x^4-13x^2+36", "(x+2)(x-2)(x^2-9)", "stops too early"],
+    ["x^4-13x^2+36", "(x2-4)(x2-9)", "stops too early"],
+    ["x^4+x^2+1", "(2x+x+1)(2x-x+1)", "doubles x instead of squaring it"],
     ["x^4-13x^2+36", "x^4-13x^2+36", "is not factored"],
     ["x^4-13x^2+36", "(x+2)(x-2)(x+3)(x+3)", "has a sign error"],
     ["x^4-13x^2+36", "-(x+2)(x-2)(x+3)(x-3)", "has a sign error"],
@@ -130,8 +140,8 @@ describe("Level 10 placement draft", () => {
       expect(factors.length, expression).toBeGreaterThan(1);
       expect(markAnswerV2([[...factors].reverse().join("")], key), expression).toMatchObject({ ok: true, right: true });
       expect(markAnswerV2([factors.slice(1).join("")], key), expression).toMatchObject({ ok: true, right: false });
-      // Where the prompt is already collected, multiply the key out and compare every term.
-      if (!expression.includes("(")) expect(matchesFactoredPolynomial(key.boxes[0], expression), expression).toBe(true);
+      // Multiply the key out and compare every term. The repeated quadratics were expanded by hand.
+      expect(matchesFactoredPolynomial(key.boxes[0], expanded[expression] ?? expression), expression).toBe(true);
     }
     expect(boxesProblem("complete_factorization", [""])).toBe("Write one factorization.");
     expect(boxesProblem("complete_factorization", ["  "])).toBe("Write one factorization.");

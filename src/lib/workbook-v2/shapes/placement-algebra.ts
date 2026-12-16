@@ -28,12 +28,13 @@ const signed = (n: number) => n >= 0 ? `+${n}` : String(n);
 const place = {
   "two-letter-factor": {
     make(n) {
-      return { text: `x-ay divides x^2${signed(1 - n)}xy-${n}y^2. Find a>0`, value: n };
+      return { text: `x-ay divides x^2-${n === 2 ? "" : n - 1}xy-${n}y^2. Find a>0`, value: n };
     },
     read(text) {
-      const terms = matchNumbers(/^x-ay divides x\^2(-\d+)xy-(\d+)y\^2\. Find a>0$/, text);
+      const terms = /^x-ay divides x\^2-([2-9]|[1-9]\d+)?xy-(\d+)y\^2\. Find a>0$/.exec(text);
       if (!terms) return null;
-      const [linear, constant] = terms;
+      const linear = -Number(terms[1] ?? 1);
+      const constant = Number(terms[2]);
       // Substitute y=1 and the candidate x=a into the homogeneous quadratic.
       return integers(1, size.max).find(a => (a + linear) * a === constant) ?? null;
     },
