@@ -165,8 +165,8 @@ function shapeOf(reading: Reading): Shape<Limits, GraphReadingQuestion> {
 export const [graphReadSlope, graphReadYIntercept, graphReadXIntercept, graphReadMeet, graphReadVertex, graphReadTurningPoint, graphReadLineParabola] = READINGS.map(shapeOf);
 
 /**
- * The graph-reading items a later Level 9 bank v2 draft can list: the topic each places, its shape and its widest
- * limits, and the answer form of the test row. No live or draft bank lists them yet.
+ * The graph-reading items the Level 9 placement draft lists: the topic each places, its shape and its widest
+ * limits, and the answer form of the test row. The draft uses narrower limits.
  */
 export const GRAPH_READING_ITEMS: readonly { topic: string; shape: string; form: "number" | "solution_pair"; limits: Limits }[] =
   READINGS.map(r => ({ topic: r.topic, shape: r.id, form: r.answerKind === "signed-number" ? "number" : "solution_pair", limits: Object.fromEntries(r.limits) }));

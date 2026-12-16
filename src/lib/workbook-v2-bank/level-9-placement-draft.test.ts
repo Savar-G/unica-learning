@@ -4,7 +4,9 @@ import { markAnswerV2 } from "@/lib/assessment-v2-attempt/marking";
 import { BOX_NAMES, questionPrompt } from "@/lib/assessment-v2-attempt/test-screen";
 import { FieldReader } from "@/lib/workbook-v2/bank/fields";
 import { checkedRow, readTestRows } from "@/lib/workbook-v2/bank/test-rows";
+import { graphPrompt } from "@/lib/workbook-v2/graph-spec";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
+import { GRAPH_READING_ITEMS } from "@/lib/workbook-v2/shapes/graph-reading";
 import { checkDraft } from "./draft";
 import { ladderProblems } from "./ladder";
 import { testReport } from "./test-topics";
@@ -26,15 +28,39 @@ describe("Level 9 placement draft", () => {
   });
 
   it("counts each prompt once and gives the three key topics enough checked questions", () => {
-    const expected = [12, 12, 13, 9, 13, 8, 15, 9, 10, 10, 9, 10, 8, 16, 12, 14, 12, 8, 8, 15];
+    const expected = [12, 12, 13, 9, 13, 8, 15, 9, 10, 10, 19, 22, 18, 31, 24, 26, 24, 8, 8, 15];
     const report = testReport(draft);
     expect(report.topics.map(({ questions }) => questions)).toEqual(expected);
-    expect(report.keys.size).toBe(223);
+    expect(report.keys.size).toBe(306);
     expect(report.topics.filter(({ key }) => key).map(({ code, tested }) => [code, tested])).toEqual(
       [["9-7", true], ["9-14", true], ["9-20", true]],
     );
     expect(report.problems).toEqual([]);
     expect(report.topics.every(({ tested }) => tested)).toBe(true);
+  });
+
+  it.each([
+    ["9-11", "graph.read-slope", "A line passes through the marked points (-1, -1) and (1, 3). What is the slope of the line shown?", ["2"]],
+    ["9-12", "graph.read-y-intercept", "A line passes through (-3, -5) and (5, 3). What is the y-intercept of the line shown?", ["-2"]],
+    ["9-13", "graph.read-x-intercept", "Two points are marked: (0, -2) and (3, 1). A straight line passes through both marked points. At what value of x does it cross the x-axis?", ["2"]],
+    ["9-14", "graph.read-meet", "A line passes through (-2, -4) and (2, 4). A line passes through (-2, 5) and (5, -2). At what point do the two lines meet?", ["1", "2"]],
+    ["9-15", "graph.read-vertex", "A parabola passes through (1, -2), (3, -2) and (4, 1). What is the vertex of the parabola shown?", ["2", "-3"]],
+    ["9-16", "graph.read-turning-point", "A parabola passes through (-2, 2), (0, 2) and (1, -1). The parabola shown opens downward. What is its vertex?", ["-1", "3"]],
+    ["9-17", "graph.read-line-parabola", "A line passes through (-1, -4) and (3, 4). A parabola passes through (-2, -3), (0, -3) and (1, 0). The line meets the parabola at two points. What is the meeting point with the greater x-coordinate?", ["1", "0"]],
+  ])("asks the approved graph question in %s, and draws every graph prompt with no printed blank", (code, shape, prompt, boxes) => {
+    expect(GRAPH_READING_ITEMS.find(item => item.topic === code)?.shape).toBe(shape);
+    const rows = readTestRows(new FieldReader(), code, draft.topics.find(topic => topic.code === code)?.test, SHAPES) ?? [];
+    const questions = rows.map(row => checkedRow(row, SHAPES)).map(checked => checked.ok ? checked.questions : []);
+    const graphs = questions[rows.findIndex(row => "shape" in row && row.shape === shape)];
+    expect(graphs.find(question => question.prompt === prompt)?.boxes).toEqual(boxes);
+    for (const question of graphs) {
+      expect(graphPrompt(question.prompt)).not.toBeNull();
+      expect(question.prompt).toMatch(/\?$/);
+    }
+    // The test picks at random within a topic, so neither kind of question may crowd out the other.
+    const share = graphs.length / questions.flat().length;
+    expect(share).toBeGreaterThan(0.35);
+    expect(share).toBeLessThan(0.6);
   });
 
   it("requires simplifying the denominator radical in 9-5", () => {

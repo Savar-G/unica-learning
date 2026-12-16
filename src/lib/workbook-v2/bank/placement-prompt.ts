@@ -1,5 +1,6 @@
 // Placement wording is chosen by the authored row and applied after the
 // independent check of the printed shape. Workbook faces do not change.
+import { graphPrompt } from "../graph-spec";
 import { expressionOf } from "../shapes/fraction-read";
 import type { TestForm } from "./test-rows";
 
@@ -19,18 +20,27 @@ const styles = {
   "find-perfect-square-constant": { shape: "quadratic.square-term", form: "number" },
   "square-pyramid-distance": { shape: "geometry.solid-distance", form: "number" },
   "mean-inequality-question": { shape: "placement.algebra", form: "number" },
-} satisfies Record<string, { shape: string; form: TestForm }>;
+  "read-graph-number": { shape: ["graph.read-slope", "graph.read-y-intercept", "graph.read-x-intercept"], form: "number" },
+  "read-graph-point": { shape: ["graph.read-meet", "graph.read-vertex", "graph.read-turning-point", "graph.read-line-parabola"], form: "solution_pair" },
+} satisfies Record<string, { shape: string | readonly string[]; form: TestForm }>;
 
 export type PromptStyle = keyof typeof styles;
 
 export function readPromptStyle(value: unknown, shape: unknown, form: unknown): PromptStyle | undefined {
   return (Object.keys(styles) as PromptStyle[]).find(style =>
-    style === value && styles[style].shape === shape && styles[style].form === form);
+    style === value && [styles[style].shape].flat().some(id => id === shape) && styles[style].form === form);
 }
 
 export function placementPrompt(style: PromptStyle, rows: readonly string[], projected: string | undefined): string | null {
   const expression = expressionOf(rows);
   switch (style) {
+    // The printed blank is a workbook answer slot. The test has its own answer field and the report has none.
+    case "read-graph-number":
+    case "read-graph-point": {
+      const [row, ...rest] = rows;
+      return row && rest.length === 0 && graphPrompt(row) ? row.replace(/□$/, "") : null;
+    }
+
     case "mean-inequality-question": {
       const minimum = /^Least value of x\+(\d+)\/x for x>0$/.exec(expression ?? "");
       if (minimum) return `Find the least value of x + ${minimum[1]}/x for x > 0.`;

@@ -4,7 +4,7 @@ Already exists in the bank engine: the Level 8 placement-only draft format, the 
 
 ## Coverage and review
 
-The native eligibility report passes with 223 distinct checked questions across all 20 topics. Groups 1, 2 and 3 have 7, 7 and 6 tested topics. The group ends are 9-7, 9-14 and 9-20. Topic 9-19 is in Group 3. The ladder requires 9-20, the last topic, to be that group's key.
+The native eligibility report passes with 306 distinct checked questions across all 20 topics. Groups 1, 2 and 3 have 7, 7 and 6 tested topics. The group ends are 9-7, 9-14 and 9-20. Topic 9-19 is in Group 3. The ladder requires 9-20, the last topic, to be that group's key.
 
 The draft uses the existing one-number box for the following rephrased questions. The workbook shape computes and independently checks the complete key before the placement row takes the requested number from it.
 
@@ -26,8 +26,24 @@ The native ownership check against archived frozen levels and the planned Level 
 
 Curriculum references include square roots and right triangles in [BC Mathematics 8](https://www.curriculum.gov.bc.ca/sites/curriculum.gov.bc.ca/files/curriculum/continuous-views/en_math_k-9_content.pdf), factoring and linear functions in [BC Foundations of Mathematics and Pre-calculus 10](https://curriculum.gov.bc.ca/curriculum/mathematics/10/foundations-of-mathematics-and-pre-calculus), and quadratic functions, radicals and inequalities in [BC Pre-calculus 11](https://curriculum.gov.bc.ca/curriculum/mathematics/11/pre-calculus).
 
+## Graph reading
+
+Topics 9-11 to 9-17 each have one graph-reading row, 83 questions in all. The child reads a drawn graph and types one number or an x and y pair. [The level notes](README.md#graph-reading-items-bank-v2) list the seven shapes.
+
+| Topic | Text questions | Graph questions |
+| --- | --- | --- |
+| 9-11 | 9 | 10 |
+| 9-12 | 10 | 12 |
+| 9-13 | 8 | 10 |
+| 9-14 | 16 | 15 |
+| 9-15 | 12 | 12 |
+| 9-16 | 14 | 12 |
+| 9-17 | 12 | 12 |
+
+The test picks at random within a topic, so each row is about as large as the topic's text questions. Widest limits would crowd out the algebra. The prompt wording drops the printed answer blank, which a report would otherwise show after the question mark.
+
 ## Verification
 
 The placement regression tests cover strict and inclusive integer bounds, the larger exact and rounded roots, and refusal of incompatible shapes, answer forms or keys. They also require the independent shape check to pass before a numeric response is accepted.
 
-The offline review shows all 223 questions through the child question component. It flags the seven rephrased topics and the 9-19 proof hold for review.
+The offline review shows the 223 text questions through the child question component. It flags the seven rephrased topics and the 9-19 proof hold for review.

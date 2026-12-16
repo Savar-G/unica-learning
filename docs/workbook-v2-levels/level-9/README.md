@@ -35,7 +35,7 @@ npm run reference:prep -- check-private --records "$records" --methods "$methods
 
 ## Graph-reading items (bank v2)
 
-These items land after the 2026-12-13 Level 9 freeze. No live or draft bank lists them yet. Each graph topic has one placement item. The child reads a static graph and types the answer with the existing `number` or `solution_pair` reader. The child does not draw.
+The [placement draft](placement-draft.json) lists one row of each item. Each graph topic has one placement item. The child reads a static graph and types the answer with the existing `number` or `solution_pair` reader. The child does not draw.
 
 | Topic | Shape | Form | Question |
 | --- | --- | --- | --- |
@@ -49,4 +49,4 @@ These items land after the 2026-12-13 Level 9 freeze. No live or draft bank list
 
 Every key is a whole number on the −6 to 6 grid, at a grid intersection or read between two marked intersections. The child never needs to estimate. Each prompt starts with the graph described in words. The placement screen reads that description back as the shared graph spec (`src/lib/workbook-v2/graph-spec.ts`) and draws it. A screen reader gets the same description as the graph's text alternative. The print line drawings and `graph.parabola-grid` use the same spec, so print and screen cannot drift.
 
-To list the items in a Level 9 bank v2 draft, add one shape test row for each topic from `GRAPH_READING_ITEMS` in `src/lib/workbook-v2/shapes/graph-reading.ts`. Each row is `{ "id": "…", "form": item.form, "shape": item.shape, "limits": item.limits }`. Use narrower limits if a topic needs fewer questions. Run `checkedRow` from `src/lib/workbook-v2/bank/test-rows.ts`; `shapes/graph-reading.test.ts` already runs it on the widest limits. Screenshots at 390 px and 1440 px are in [graph-reading-shots](graph-reading-shots/). They use test data.
+Each draft row uses narrower limits than `GRAPH_READING_ITEMS` in `src/lib/workbook-v2/shapes/graph-reading.ts`, and the `read-graph-number` or `read-graph-point` prompt wording. Screenshots at 390 px and 1440 px are in [graph-reading-shots](graph-reading-shots/). They use test data.
