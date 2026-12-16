@@ -190,3 +190,98 @@
   .report-v2-road-step { padding-block-start: 6px; }
   .report-v2-road-step::after { height: 4px; }
 }
+
+.report-v2-card [data-report-section="reach"]:has(.report-v2-catch-up) > h2 {
+  background: linear-gradient(var(--report-section-tint), white);
+}
+.report-v2-card .report-v2-catch-up-book li + li { margin-block-start: 2px; }
+
+/* The catch-up road ends at the school grade. The continuation begins after that flag. */
+.report-v2-road.report-v2-catch-up-road {
+  grid-template-columns: minmax(0, 1fr) minmax(6rem, 15%);
+  margin-block: 18px 8px;
+}
+.report-v2-catch-up-course { position: relative; padding-block-start: var(--road-flag-space); min-width: 0; }
+.report-v2-catch-up-course .report-v2-road-flag { inset-block-start: 0; font-weight: 500; }
+.report-v2-catch-up-course .report-v2-road-flag small {
+  display: block;
+  color: var(--report-muted);
+  font-size: .9em;
+}
+.report-v2-card .report-v2-catch-up-track {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.report-v2-card .report-v2-catch-up-track > li { min-width: 0; margin: 0; }
+.report-v2-catch-up-rail {
+  position: relative;
+  height: var(--road-rail);
+  border-radius: 3px;
+  background: repeating-linear-gradient(90deg, #fffffff2 0 10px, transparent 10px 20px) center / 100% 2px no-repeat, var(--road-blue);
+}
+.report-v2-catch-up-rail .report-v2-road-point { inset-inline-end: -3px; font-weight: 500; }
+.report-v2-catch-up-text { padding: 14px 6px 0 2px; line-height: 1.3; }
+.report-v2-catch-up-road .report-v2-road-grade strong { font-weight: 500; }
+.report-v2-catch-up-text p { margin: 4px 0 0; }
+.report-v2-catch-up-count, .report-v2-catch-up-after { color: var(--report-muted); font-size: .88em; }
+.report-v2-catch-up-continuation .report-v2-road-grade { color: var(--report-muted); padding-block-start: 14px; }
+.report-v2-card .report-v2-catch-up-start { margin: 18px 0 0; }
+.report-v2-catch-up-estimate { color: var(--report-muted); }
+.report-v2-card :is(.report-v2-catch-up-book, [data-report-section="reach"]:has(.report-v2-catch-up) > div > details) {
+  border-block-start: 1px solid var(--report-line);
+  margin-block: 16px 0;
+}
+.report-v2-card :is(.report-v2-catch-up-book, [data-report-section="reach"]:has(.report-v2-catch-up) > div > details) > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.report-v2-catch-up-book ol { margin-block: 6px; padding-inline-start: 22px; }
+.report-v2-catch-up-book :is(li span, .report-v2-catch-up-book-note) { color: var(--report-muted); font-size: .92em; }
+.report-v2-catch-up-topics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 12px 24px; }
+.report-v2-catch-up-topics h4 { font-size: .94rem; font-weight: 500; }
+.report-v2-catch-up-topics ol { padding-inline-start: 26px; font-size: .91rem; color: var(--report-muted); }
+
+@media screen and (max-width: 42rem) {
+  .report-v2-road.report-v2-catch-up-road { display: block; margin-block-start: 12px; }
+  .report-v2-catch-up-course { padding-block-start: 0; }
+  .report-v2-card .report-v2-catch-up-track { display: block; }
+  .report-v2-card .report-v2-catch-up-track > li {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    column-gap: 14px;
+    min-height: var(--catch-up-height);
+  }
+  .report-v2-catch-up-rail {
+    width: 18px;
+    height: auto;
+    margin-inline-start: 10px;
+    border-radius: 0;
+    background: repeating-linear-gradient(180deg, #fffffff2 0 8px, transparent 8px 16px) center / 2px 100% no-repeat, var(--road-blue);
+  }
+  .report-v2-catch-up-rail .report-v2-road-point {
+    inset-block: auto -3px;
+    inset-inline: 50% auto;
+    transform: translate(-50%, 50%);
+  }
+  .report-v2-catch-up-text { padding: 0 0 22px; }
+  .report-v2-catch-up-continuation {
+    display: flex;
+    flex-direction: column-reverse;
+    border-block-start: 1px solid var(--report-line);
+    margin-block-start: 14px;
+    padding-block-start: 10px;
+  }
+  .report-v2-catch-up-continuation .report-v2-road-grade { padding: 0; }
+  .report-v2-catch-up-continuation .report-v2-road-dashes { width: 100%; height: 14px; margin: 4px 0 0; }
+}
+
+@media print {
+  .report-v2-road.report-v2-catch-up-road { display: block; }
+  .report-v2-catch-up-course { padding: 0; }
+  .report-v2-catch-up-course .report-v2-road-flag { position: static; }
+  .report-v2-catch-up-continuation .report-v2-road-dashes { display: none; }
+}
