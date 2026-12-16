@@ -91,7 +91,7 @@ describe("the worked story above a repeated story page", () => {
 
   // No question of these two pages makes a mixed number, so the lines that make one come last.
   const VARIANTS = {
-    "5-3": ["3/10 + 3/10 = 6/10 = 3/5", "5/12 + 5/12 = 10/12 = 5/6", "1/8 + 1/8 = 2/8 = 1/4", "3/14 + 3/14 = 6/14 = 3/7", "5/18 + 5/18 = 10/18 = 5/9", "5/24 + 5/24 = 10/24 = 5/12",
+    "5-3": ["3/10 + 3/10 = 6/10 = 3/5", "5/12 + 5/12 = 10/12 = 5/6", "1/8 + 1/8 = 2/8 = 1/4", "3/14 + 3/14 = 6/14 = 3/7", "5/18 + 5/18 = 10/18 = 5/9", "5/24 + 5/24 = 10/24 = 5/12", "5/22 + 5/22 = 10/22 = 5/11", "5/26 + 5/26 = 10/26 = 5/13",
       "7/10 + 7/10 = 14/10 = 1 4/10 = 1 2/5", "5/8 + 5/8 = 10/8 = 1 2/8 = 1 1/4", "5/6 + 5/6 = 10/6 = 1 4/6 = 1 2/3", "9/10 + 9/10 = 18/10 = 1 8/10 = 1 4/5", "3/4 + 3/4 = 6/4 = 1 2/4 = 1 1/2"],
     "5-16": ["2/5 × 10 = 20/5 = 4", "2/3 × 6 = 12/3 = 4", "2/5 × 4 = 8/5 = 1 3/5", "3/4 × 3 = 9/4 = 2 1/4", "2/3 × 4 = 8/3 = 2 2/3", "3/8 × 3 = 9/8 = 1 1/8"],
   };
@@ -134,6 +134,13 @@ describe("the worked story above a repeated story page", () => {
   });
 
   const NONE_LEFT = "or more laps than its front multiplies by";
+
+  it("keeps the words of the park walk in its two last easy numbers", () => {
+    const used = "3/10 + 3/10. 5/12 + 5/12. 1/6 + 1/6. 1/8 + 1/8. 3/14 + 3/14. 5/18 + 5/18. 5/24 + 5/24";
+    expect(beside("5-3", used)).toEqual({ story: "You walk 5/22 km to the park and 5/22 km back. How far do you walk in all?",
+      explanation: "Going and coming back are two parts of one walk, so add. Then simplify the answer.", equation: "5/22 + 5/22 = 10/22 = 5/11", result: "You walk 5/11 km." });
+    expect(beside("5-3", `${used}. 5/11 = 10/22`)!.equation).toBe("5/26 + 5/26 = 10/26 = 5/13");
+  });
 
   it("ends a lap story on a whole number or on a mixed number, as its page does", () => {
     expect(shown(under("5-16", [{ multiply: ["1/4", 12] }]))).toBe("2/5 × 10 = 20/5 = 4");

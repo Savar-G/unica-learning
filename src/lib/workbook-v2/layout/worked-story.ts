@@ -12,7 +12,7 @@ import { exampleBox } from "./variants";
 
 /** The numbers of the two stories below, in the order that they are tried. Only the numbers of an approved story change. */
 const WALKS: readonly Fraction[] = [
-  [3, 10], [5, 12], [1, 6], [1, 8], [3, 14], [5, 18], [5, 24],
+  [3, 10], [5, 12], [1, 6], [1, 8], [3, 14], [5, 18], [5, 24], [5, 22], [5, 26],
   // These make a mixed number.
   [7, 10], [5, 8], [5, 6], [9, 10], [3, 4],
 ].map(([top, bottom]) => ({ top, bottom }));
@@ -152,8 +152,8 @@ function solutionOf(story: StoryQuestion, { way, numbers }: Method, answer: stri
  * the front (and to the sheet when there is such a story), no line of it shows a fact of the book, and its result is no
  * answer of the sheet. A topic with a story approved only for Solutions keeps that story and tries its other numbers. The
  * others take a story of the topic, or of the topics before it, the nearest first. A story is no harder than its page when
- * one front question of the same way needs all its steps. A harder one is the last resort, so that no book is refused for
- * it. Without a story, the reason is returned.
+ * one front question of the same way needs all its steps. A harder one is the last resort. A lap story never
+ * has more laps than its page. Without a story, the reason is returned.
  */
 export function workedStory(code: string, levelSheets: readonly SnapshotSheet[], items: readonly BookItem[], asked: ReadonlySet<string>): WorkedStory | string {
   const answers = new Set(items.flatMap(({ answer }) => answer.parts.map(({ value }) => valueKey(value))));
