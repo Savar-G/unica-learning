@@ -1,11 +1,26 @@
 // The graph of a placement graph-reading question (Level 9 bank v2), drawn from the shared graph description that the
 // printed workbook also uses (src/lib/workbook-v2/graph-spec.ts). Static: the child reads it and types the answer below;
-// nothing on it moves or takes input. A screen reader hears the graph in words, the same words the prompt starts with.
+// nothing on it moves or takes input. A screen reader hears the graph in words, and on the child's screen it can then read
+// the height of each curve across the grid from a table, the way a sighted child reads it from the picture.
 import { useId } from "react";
-import { PICTURE, graphPicture, type GraphSpec } from "@/lib/workbook-v2/graph-spec";
+import { PICTURE, graphPicture, graphTable, type GraphSpec } from "@/lib/workbook-v2/graph-spec";
 import "./placement-graph.css";
 
-/** `inline` keeps the markup valid inside a sentence or a table cell of the report. */
+function GraphTable({ spec }: { spec: GraphSpec }) {
+  const { curves, rows } = graphTable(spec);
+  if (!curves.length) return null;
+  return <div className="pv2-sr" data-part="table">
+    <table>
+      <caption>The same graph as a table: y for each x on the grid</caption>
+      <thead><tr><th scope="col">x</th>{curves.map(name => <th key={name} scope="col">{name}, y</th>)}</tr></thead>
+      <tbody>{rows.map(({ x, heights }) => <tr key={x}>
+        <th scope="row">{x}</th>{heights.map((height, i) => <td key={i}>{height}</td>)}
+      </tr>)}</tbody>
+    </table>
+  </div>;
+}
+
+/** `inline` keeps the markup valid inside a sentence or a table cell of the report, so it leaves out the table. */
 export function PlacementGraph({ spec, description, inline }: { spec: GraphSpec; description: string; inline?: boolean }) {
   const Frame = inline ? "span" : "figure";
   const picture = graphPicture(spec);
@@ -42,6 +57,7 @@ export function PlacementGraph({ spec, description, inline }: { spec: GraphSpec;
           ))}
         </g>
       </svg>
+      {!inline && <GraphTable spec={spec} />}
     </Frame>
   );
 }

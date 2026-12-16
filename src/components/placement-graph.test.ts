@@ -97,3 +97,29 @@ describe("the placement graph", () => {
     });
   }
 });
+
+describe("the graph for a screen reader", () => {
+  const prompt = "A line passes through (-4, -5) and (5, 4). A parabola passes through (-5, 0), (-4, -3) and (-1, 0). What is the meeting point with the greater x-coordinate?";
+  const { spec, description } = graphPrompt(prompt)!;
+  const render = (inline?: boolean) => {
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(createElement(PlacementGraph, { spec, description, inline }));
+    return host;
+  };
+
+  it("follows the picture with a table of heights that takes no focus", () => {
+    const host = render();
+    const parts = [...host.querySelectorAll("svg, table")].map(n => n.tagName.toLowerCase());
+    expect(parts).toEqual(["svg", "table"]);
+    expect(host.querySelector("[data-part=table]")?.className).toBe("pv2-sr");
+    expect(host.querySelector("caption")?.textContent).toBe("The same graph as a table: y for each x on the grid");
+    expect([...host.querySelectorAll("thead th[scope=col]")].map(n => n.textContent)).toEqual(["x", "Line, y", "Parabola, y"]);
+    expect(host.querySelectorAll("tbody th[scope=row]")).toHaveLength(13);
+    expect(host.querySelectorAll("a, button, input, [tabindex]")).toHaveLength(0);
+    expect(host.textContent).not.toMatch(/meet|cross|same point|answer/i);
+  });
+
+  it("leaves the table out of the report", () => {
+    expect(render(true).querySelector("table")).toBeNull();
+  });
+});

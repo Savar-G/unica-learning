@@ -59,6 +59,9 @@ function latticeOf(axes: GraphAxes, line: GraphLine): { x: number; y: number }[]
   return gridValues(axes.x, 1).map(x => ({ x, y: lineY(line, x) })).filter(p => Number.isInteger(p.y) && inside(axes, p));
 }
 
+/** "first" is the wording a graph with a line and a parabola had at first: it could name a meeting point. Read, never written. */
+type Wording = "current" | "first";
+
 /** Whether a point lies on both the parabola and a line. The words leave these out, since a question can ask for one. */
 const meets = (spec: GraphSpec, p: { x: number; y: number }) => {
   const on = (y: number) => Math.abs(y - p.y) < 1e-9;
@@ -69,10 +72,10 @@ const meets = (spec: GraphSpec, p: { x: number; y: number }) => {
  * The two points that name a line in words: its marked points when two lie on it, else its outermost whole-number
  * points that are not on the parabola.
  */
-function namingPoints(spec: GraphSpec, line: GraphLine): { x: number; y: number }[] | null {
+function namingPoints(spec: GraphSpec, line: GraphLine, wording: Wording): { x: number; y: number }[] | null {
   const marked = spec.points.filter(p => p.line === undefined && Math.abs(lineY(line, p.x) - p.y) < 1e-9);
   if (marked.length === 2) return marked;
-  const lattice = latticeOf(spec.axes, line).filter(p => !meets(spec, p));
+  const lattice = latticeOf(spec.axes, line).filter(p => wording === "first" || !meets(spec, p));
   return lattice.length >= 2 ? [lattice[0], lattice[lattice.length - 1]] : null;
 }
 
@@ -80,10 +83,10 @@ function namingPoints(spec: GraphSpec, line: GraphLine): { x: number; y: number 
  * The three points that name a parabola in words, none of them its vertex: at h − 1, h + 1 and h + 2. With a line in the
  * graph, a meeting point gives way to the next of h − 2, h + 3 and h − 3 inside the window.
  */
-function parabolaPoints(spec: GraphSpec, parabola: GraphParabola): { x: number; y: number }[] | null {
-  const steps = spec.lines.length ? [-1, 1, 2, -2, 3, -3] : [-1, 1, 2];
+function parabolaPoints(spec: GraphSpec, parabola: GraphParabola, wording: Wording): { x: number; y: number }[] | null {
+  const steps = spec.lines.length && wording === "current" ? [-1, 1, 2, -2, 3, -3] : [-1, 1, 2];
   const points = steps.map(step => ({ x: parabola.h + step, y: parabolaY(parabola, parabola.h + step) }))
-    .filter(p => Number.isInteger(p.y) && inside(spec.axes, p) && !meets(spec, p)).slice(0, 3);
+    .filter(p => Number.isInteger(p.y) && inside(spec.axes, p) && (wording === "first" || !meets(spec, p))).slice(0, 3);
   return points.length === 3 ? points.sort((p, q) => p.x - q.x) : null;
 }
 
@@ -93,20 +96,24 @@ function parabolaPoints(spec: GraphSpec, parabola: GraphParabola): { x: number; 
  * (the placement window, whole-number points) have a description; null for any other.
  */
 export function describeGraph(spec: GraphSpec): string | null {
+  return graphWords(spec, "current");
+}
+
+function graphWords(spec: GraphSpec, wording: Wording): string | null {
   if (JSON.stringify(spec.axes) !== JSON.stringify(PLACEMENT_AXES)) return null;
   const free = spec.points.filter(p => p.line === undefined);
   if (free.length !== spec.points.length || !free.every(p => Number.isInteger(p.x) && Number.isInteger(p.y) && inside(spec.axes, p) && p.label === undefined)) return null;
   const sentences: string[] = [];
   const named = new Set<string>();
   for (const line of spec.lines) {
-    const points = namingPoints(spec, line);
+    const points = namingPoints(spec, line, wording);
     if (!points) return null;
     const marked = points.every(p => free.some(f => f.x === p.x && f.y === p.y));
     if (marked) points.forEach(p => named.add(pointText(p)));
     sentences.push(`A line passes through ${marked ? "the marked points " : ""}${listText(points.map(pointText))}.`);
   }
   if (spec.parabola) {
-    const points = parabolaPoints(spec, spec.parabola);
+    const points = parabolaPoints(spec, spec.parabola, wording);
     if (!points) return null;
     sentences.push(`A parabola passes through ${listText(points.map(pointText))}.`);
   }
@@ -138,7 +145,8 @@ function parabolaThrough([p, q, r]: { x: number; y: number }[]): GraphParabola |
 /**
  * A placement prompt that starts with a graph description, read back: the graph, its description and the question that
  * follows (without a trailing printed blank). Null when the prompt has no graph. Reading is exact: the description
- * the graph gives must be the one in the prompt, so a prompt that names a graph in any other way gives none.
+ * the graph gives must be the one in the prompt, so a prompt that names a graph in any other way gives none. A stored
+ * prompt with the first wording keeps its graph, and its description comes back in the current wording.
  */
 export function graphPrompt(prompt: string): { spec: GraphSpec; description: string; question: string } | null {
   const sentences = prompt.replace(/[□☐▢]\s*$/, "").trim().split(/(?<=[.?!])\s+/);
@@ -158,9 +166,30 @@ export function graphPrompt(prompt: string): { spec: GraphSpec; description: str
       spec.parabola = parabola;
     } else spec.points.push(...found);
   }
-  const description = sentences.slice(0, count).join(" ");
-  if (describeGraph(spec) !== description) return null;
+  const written = sentences.slice(0, count).join(" ");
+  const description = describeGraph(spec);
+  if (!description || (written !== description && written !== graphWords(spec, "first"))) return null;
   return { spec, description, question: sentences.slice(count).join(" ") };
+}
+
+/**
+ * The height of every curve at each grid line of x, as the child reads it off the grid: a whole number, the two whole
+ * numbers it lies between, or off the graph. It says where each curve is and never which rows agree.
+ */
+export function graphTable(spec: GraphSpec): { curves: string[]; rows: { x: string; heights: string[] }[] } {
+  const said = (n: number) => n < 0 ? `−${-n}` : String(n);
+  const height = (y: number) => {
+    const near = Math.round(y);
+    if (y > spec.axes.y.max + 1e-9 || y < spec.axes.y.min - 1e-9) return "off the graph";
+    return Math.abs(y - near) < 1e-9 ? said(near) : `between ${said(Math.floor(y))} and ${said(Math.ceil(y))}`;
+  };
+  const { lines, parabola } = spec;
+  return {
+    curves: [...lines.map((_, i) => lines.length === 1 ? "Line" : `Line ${i + 1}`), ...(parabola ? ["Parabola"] : [])],
+    rows: gridValues(spec.axes.x, spec.axes.step).map(x => ({
+      x: said(x), heights: [...lines.map(line => height(lineY(line, x))), ...(parabola ? [height(parabolaY(parabola, x))] : [])],
+    })),
+  };
 }
 
 // ---------- The picture, in its own units: what the screen draws ----------

@@ -82,10 +82,10 @@ describe("catch-up road", () => {
     const html = renderCard(catchUpInput(7, 3, 1)).split('data-report-section="reach"')[1].split("</section>")[0];
     expect(html).toContain("Robin&#x27;s road to Grade 7: 4 grades.");
     expect([...html.matchAll(/20 topics · Workbooks (\d+ to \d+)/g)].map((match) => match[1]))
-      .toEqual(["1 to 5", "5 to 9", "9 to 14", "14 to 18"]);
+      .toEqual(["1 to 5", "6 to 10", "11 to 15", "16 to 20"]);
     expect(html).toMatch(/Order of operations with fractions and decimals.*Goal: Grade 7.*Grade 7<\/strong>.*and up/);
     expect(html).toContain("Then keep going through Grade 8, at Robin&#x27;s own pace.");
-    expect(html).toContain("Robin reaches Grade 7 after about Workbook 18, if each topic is mastered the first time. When a topic needs more practice, the next workbook gives it.");
+    expect(html).toContain("Robin reaches Grade 7 after about Workbook 20, if each topic is mastered the first time. When a topic needs more practice, the next workbook gives it.");
     expect(html).toMatch(/<details class="report-v2-catch-up-book" data-report-print-expand="true" open=""><summary>What Workbook 1 covers/);
     expect(html).toContain("9 pages a day, about 18 minutes");
     expect(html).toContain("(begins)");
@@ -98,7 +98,7 @@ describe("catch-up road", () => {
     expect(html).toContain("from topic 9 of 20");
     expect(html).toContain("Dividing by two-digit numbers, and simplifying fractions");
     expect(html).toContain("12 topics · Workbooks 1 to 3");
-    expect(html).toContain("20 topics · Workbooks 3 to 8");
+    expect(html).toContain("20 topics · Workbooks 4 to 8");
     expect(html).toContain("Ava reaches Grade 6 after about Workbook 8");
   });
 
@@ -110,10 +110,17 @@ describe("catch-up road", () => {
     expect(firstStretch).not.toContain("Multiplying and dividing");
   });
 
+  it("starts each grade in a new workbook, since a workbook holds one level", () => {
+    const html = renderCard(catchUpInput(7, 5, 20));
+    expect(html).toContain("1 topic · Workbook 1<");
+    expect(html).toContain("20 topics · Workbooks 2 to 6");
+    expect(html).toContain("Ava reaches Grade 7 after about Workbook 6");
+  });
+
   it("uses each grade's pace when a stretch crosses into Grade 7", () => {
     const html = renderCard(catchUpInput(8, 6, 1));
     expect(html).toContain("20 topics · Workbooks 1 to 5");
-    expect(html).toContain("20 topics · Workbooks 5 to 11");
+    expect(html).toContain("20 topics · Workbooks 6 to 11");
     expect(html).toContain("Ava reaches Grade 8 after about Workbook 11");
   });
 

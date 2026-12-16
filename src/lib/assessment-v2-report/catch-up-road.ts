@@ -48,10 +48,10 @@ export function catchUpRoad(path: ReportPath, schoolGrade: number, workbookStart
     if (index === 0 && workbookStart?.code === row.topics[0].code && workbookStart.total !== null
       && totalTopics !== workbookStart.total) return null;
 
-    // Consecutive grades can share a workbook. Count each grade at its own
-    // Book 1 pace and round only the displayed workbook numbers.
-    const firstBook = Math.floor(books + 1e-9) + 1;
-    books += row.topics.length * PAGES_PER_TOPIC / (pace.pagesPerDay * (pace.days ?? DEFAULT_DAYS));
+    // A workbook holds one level, so the next grade starts in a new one.
+    // Count each grade at its own Book 1 pace and round up to whole workbooks.
+    const firstBook = books + 1;
+    books += Math.ceil(row.topics.length * PAGES_PER_TOPIC / (pace.pagesPerDay * (pace.days ?? DEFAULT_DAYS)) - 1e-9);
     grades.push({
       ...row,
       firstTopic: start.topic,
@@ -59,7 +59,7 @@ export function catchUpRoad(path: ReportPath, schoolGrade: number, workbookStart
       summary: (start.topic === 1 ? summaries[row.levelName] : remainingSummaries[row.topics[0].code])
         ?? row.topics[0].title,
       firstBook,
-      lastBook: Math.ceil(books - 1e-9),
+      lastBook: books,
     });
   }
 
@@ -69,7 +69,7 @@ export function catchUpRoad(path: ReportPath, schoolGrade: number, workbookStart
   const workbookTopics = first.topics.slice(0, Math.ceil(pages / PAGES_PER_TOPIC));
   return {
     grades,
-    lastBook: Math.ceil(books - 1e-9),
+    lastBook: books,
     workbook: {
       pagesPerDay: pace.pagesPerDay,
       minutesPerDay: pace.pagesPerDay * pace.minutesPerPage,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLACEMENT_AXES, describeGraph, graphPicture, graphPrompt, gridOf, type GraphSpec } from "./graph-spec";
+import { PLACEMENT_AXES, describeGraph, graphPicture, graphPrompt, graphTable, gridOf, type GraphSpec } from "./graph-spec";
 import { graphInk } from "./layout/graph-ink";
 import { drawingSpecOf, lineGraphAxes, lineGraphOf, lineGraphOfSpec } from "./line-graph";
 import { parabolaGrid, parabolaGridSpec } from "./shapes/parabola-grid";
@@ -80,6 +80,55 @@ describe("a graph in words", () => {
       const read = graphPrompt(`${description} What is shown?□`);
       expect(read, description).toEqual({ spec: graph, description, question: "What is shown?" });
     }
+  });
+
+  // The first wording of the twelve Level 9 line and parabola questions, the current one, and the answer.
+  it.each([
+    ["A line passes through (-4, -5) and (5, 4). A parabola passes through (-4, -3), (-2, -3) and (-1, 0).",
+      "A line passes through (-4, -5) and (5, 4). A parabola passes through (-5, 0), (-4, -3) and (-1, 0).", "(-2, -3)"],
+    ["A line passes through (-3, -4) and (1, 4). A parabola passes through (-4, -3), (-2, -3) and (-1, 0).",
+      "A line passes through (-2, -2) and (1, 4). A parabola passes through (-5, 0), (-4, -3) and (-2, -3).", "(-1, 0)"],
+    ["A line passes through (-3, -4) and (0, 5). A parabola passes through (-4, -3), (-2, -3) and (-1, 0).",
+      "A line passes through (-2, -1) and (-1, 2). A parabola passes through (-4, -3), (-2, -3) and (-1, 0).", "(0, 5)"],
+    ["A line passes through (-3, -5) and (5, 3). A parabola passes through (-3, -3), (-1, -3) and (0, 0).",
+      "A line passes through (-3, -5) and (5, 3). A parabola passes through (-4, 0), (-3, -3) and (0, 0).", "(-1, -3)"],
+    ["A line passes through (-2, -4) and (2, 4). A parabola passes through (-3, -3), (-1, -3) and (0, 0).",
+      "A line passes through (-1, -2) and (2, 4). A parabola passes through (-4, 0), (-3, -3) and (-1, -3).", "(0, 0)"],
+    ["A line passes through (-2, -4) and (1, 5). A parabola passes through (-3, -3), (-1, -3) and (0, 0).",
+      "A line passes through (-1, -1) and (0, 2). A parabola passes through (-3, -3), (-1, -3) and (0, 0).", "(1, 5)"],
+    ["A line passes through (-2, -5) and (5, 2). A parabola passes through (-2, -3), (0, -3) and (1, 0).",
+      "A line passes through (-2, -5) and (5, 2). A parabola passes through (-3, 0), (-2, -3) and (1, 0).", "(0, -3)"],
+    ["A line passes through (-1, -4) and (3, 4). A parabola passes through (-2, -3), (0, -3) and (1, 0).",
+      "A line passes through (0, -2) and (3, 4). A parabola passes through (-3, 0), (-2, -3) and (0, -3).", "(1, 0)"],
+    ["A line passes through (-1, -4) and (2, 5). A parabola passes through (-2, -3), (0, -3) and (1, 0).",
+      "A line passes through (0, -1) and (1, 2). A parabola passes through (-2, -3), (0, -3) and (1, 0).", "(2, 5)"],
+    ["A line passes through (-1, -5) and (5, 1). A parabola passes through (-1, -3), (1, -3) and (2, 0).",
+      "A line passes through (-1, -5) and (5, 1). A parabola passes through (-2, 0), (-1, -3) and (2, 0).", "(1, -3)"],
+    ["A line passes through (0, -4) and (4, 4). A parabola passes through (-1, -3), (1, -3) and (2, 0).",
+      "A line passes through (1, -2) and (4, 4). A parabola passes through (-2, 0), (-1, -3) and (1, -3).", "(2, 0)"],
+    ["A line passes through (0, -4) and (3, 5). A parabola passes through (-1, -3), (1, -3) and (2, 0).",
+      "A line passes through (1, -1) and (2, 2). A parabola passes through (-1, -3), (1, -3) and (2, 0).", "(3, 5)"],
+  ])("keeps the graph of the first wording and describes it in the current one: %s", (first, current, answer) => {
+    const question = "What is the meeting point with the greater x-coordinate?";
+    const before = graphPrompt(`${first} ${question}`)!, now = graphPrompt(`${current} ${question}`)!;
+    expect(before.description).toBe(current);
+    expect(before.description).not.toContain(answer);
+    expect(before.question).toBe(question);
+    expect(JSON.stringify(graphPicture(before.spec))).toBe(JSON.stringify(graphPicture(now.spec)));
+    // Both curves have the answer's height in its row, as on the grid, and nothing in the table says so.
+    const [x, y] = answer.slice(1, -1).split(", ").map(n => n.replace("-", "−"));
+    const { curves, rows } = graphTable(now.spec);
+    expect(curves).toEqual(["Line", "Parabola"]);
+    expect(rows.map(row => row.x)).toEqual(["−6", "−5", "−4", "−3", "−2", "−1", "0", "1", "2", "3", "4", "5", "6"]);
+    expect(rows.find(row => row.x === x)?.heights).toEqual([y, y]);
+    expect(rows.filter(({ heights: [line, parabola] }) => line === parabola && /^−?\d+$/.test(line))).toHaveLength(2);
+  });
+
+  it("gives each curve's height across the grid, between whole numbers and off the graph too", () => {
+    const { curves, rows } = graphTable(spec({ lines: [{ slope: 0.5, intercept: -1 }, { slope: 3, intercept: 0 }] }));
+    expect(curves).toEqual(["Line 1", "Line 2"]);
+    expect(rows[5]).toEqual({ x: "−1", heights: ["between −2 and −1", "−3"] });
+    expect(rows[9]).toEqual({ x: "3", heights: ["between 0 and 1", "off the graph"] });
   });
 
   it("is a graph's text alternative in full sentences", () => {
