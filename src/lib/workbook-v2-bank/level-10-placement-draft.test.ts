@@ -100,6 +100,10 @@ describe("Level 10 placement draft", () => {
     ["x^4+x^2+1", "(x^2-x+1)(x^2+x+1)"],
     ["x^4+x^2+1", "(1+x+x^2)(1-x+x^2)"],
     ["(x^2+4x)^2+7(x^2+4x)+12", "(x+2)(x+1)(x+3)(x+2)"],
+    ["x^4-13x^2+36", "(X-2)(X+2)(X-3)(X+3)"],
+    ["x^4-13x^2+36", "[x-2][x+2]⋅[x-3][x+3]"],
+    ["x^4+x^2+1", "(x2+x+1)(x2-x+1)"],
+    ["x^4+x^2+1", "(x**2+x+1)(x^(2)-x+1)"],
   ])("credits the complete factorization of %s typed as %s", (expression, typed) => {
     expect(markFactoring(expression, typed)).toMatchObject({ ok: true, right: true });
   });

@@ -4,8 +4,7 @@ import { pairCoordinate } from "@/lib/workbook-v2/bank/pair-response";
 // decimals and fractions by cross-multiplication, so no floating-point drift. A malformed answer is refused.
 // A blank remainder with a whole-number quotient is an answer with remainder zero.
 import type { QuestionAnswer } from "@/lib/workbook-v2-bank/ladder-reader";
-import { matchesFactoredPolynomial } from "@/lib/workbook-v2/polynomial-answer";
-import { isCollectedPolynomialKey, isCompleteFactorizationKey, matchesCollectedPolynomial, matchesCompleteFactorization, polynomialResponse } from "@/lib/workbook-v2/placement-polynomial";
+import { isCollectedPolynomialKey, isCompleteFactorizationKey, matchesCollectedPolynomial, matchesCompleteFactorization, matchesFactoredResponse, polynomialResponse } from "@/lib/workbook-v2/placement-polynomial";
 
 type Marked = { ok: true; right: boolean; normalized: string[] };
 type FractionMark = Marked & { valueRight: boolean; formRight: boolean };
@@ -121,7 +120,7 @@ export function markAnswerV2(submittedBoxes: readonly string[], expected: Questi
       return { ok: false, error: "The question's answer is not a collected polynomial." };
     }
     const key = expected.boxes[0];
-    const right = matchesCollectedPolynomial(value, key) || (expected.allowFactoredPolynomial === true && matchesFactoredPolynomial(value, key));
+    const right = matchesCollectedPolynomial(value, key) || (expected.allowFactoredPolynomial === true && matchesFactoredResponse(value, key));
     return { ok: true, right, normalized: [value] };
   }
   if (expected.form === "complete_factorization") {

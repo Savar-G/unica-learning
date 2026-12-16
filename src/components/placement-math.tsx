@@ -70,7 +70,8 @@ function mathContent(text: string): ReactNode {
     const slash = rootEnd(text, index + 1) + 1;
     if (!slash || !/^[⁄/]\(/.test(text.slice(slash))) continue;
     const end = rootEnd(text, slash + 2);
-    if (end < 0) continue;
+    // A power after the denominator belongs to it. A stacked fraction would show it on the whole fraction.
+    if (end < 0 || /^[\^⁰¹²³⁴⁵⁶⁷⁸⁹]/.test(text.slice(end + 1))) continue;
     const numerator = text.slice(index + 1, slash - 1);
     const denominator = text.slice(slash + 2, end);
     return <>{afterFractionPrefix(text.slice(0, index),

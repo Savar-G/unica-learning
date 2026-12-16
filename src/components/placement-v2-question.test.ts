@@ -159,3 +159,9 @@ describe("placement question notation", () => {
     for (const fragment of expected) expect(html).toContain(fragment);
   });
 });
+
+it("keeps a power on the bracketed denominator it was typed on", () => {
+  const html = renderToStaticMarkup(createElement(PlacementMath, { text: "(x+1)/(x+2)^2" }));
+  expect(html).not.toContain("placement-fraction");
+  expect(html.replace(/<[^>]+>/g, "")).toBe("(x + 1)/(x + 2)²");
+});
