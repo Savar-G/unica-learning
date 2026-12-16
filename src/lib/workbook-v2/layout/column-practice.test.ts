@@ -23,15 +23,24 @@ const snapshot = {
   sheets: [{ id: "practice-sheet", firstPage: 1, front: side("front-columns"), back: side("back-columns") }],
 };
 
+// The topic opener works a Solution (rules for every workbook, 2026-12-13), which moves its stacks down. An earlier
+// sheet takes the opener, so the sheet measured here is the full six-stack worksheet.
+const opener = { ...snapshot.sheets[0], id: "opener-sheet", firstPage: 101,
+  front: { ...side("opener-front", "example-columns-wide-2x3"), authoredExample: { equation: "24 × 13 = 312", explanation: "Multiply by the ones, then the tens, and add." } },
+  back: { ...side("opener-back", "example-columns-wide-2x3"), authoredExample: { equation: "32 × 21 = 672", explanation: "Multiply by the ones, then the tens, and add." } } };
+
 function columnPlan(template = worksheet) {
   const plan = planBook({
-    snapshot: { ...snapshot, sheets: [{ ...snapshot.sheets[0], front: side("front-columns", template), back: side("back-columns", template) }] },
+    snapshot: { ...snapshot, topics: [{ ...snapshot.topics[0], sheets: ["opener-sheet", "practice-sheet"] }],
+      sheets: [opener, { ...snapshot.sheets[0], front: side("front-columns", template), back: side("back-columns", template) }] },
     book: { bookId: "column-book", childId: "test-child", sheets: [
+      { sheetId: "opener-sheet", attempt: 1, qr: { front: "opener-front", back: "opener-back" } },
       { sheetId: "practice-sheet", attempt: 1, startsDay: true, qr: { front: "front", back: "back" } },
     ] },
   });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
-  return plan;
+  return { whole: plan, pages: plan.pages.filter(page => page.sheetId === "practice-sheet"),
+    items: plan.items.filter(item => item.sheetId === "practice-sheet") };
 }
 
 describe("six wide column stacks", () => {
@@ -65,8 +74,11 @@ describe("six wide column stacks", () => {
         .toEqual([173, 173, 383, 383, 593, 593]);
       expect(dimensions(page)).toEqual(dimensions(reference.pages[index]));
     }
-    const finished = async (drawnPages: typeof pages) =>
-      checkBook(bookCheckInput({ ...plan, pages: [...drawnPages] }, await renderer.render(drawnPages), PART_OF_BOOK));
+    const openerPages = await fitDrawnWorkbookPages(renderer, plan.whole.pages.filter(page => page.sheetId === "opener-sheet"));
+    const finished = async (drawnPages: typeof pages) => {
+      const book = [...openerPages, ...drawnPages];
+      return checkBook(bookCheckInput({ ...plan.whole, pages: book }, await renderer.render(book), PART_OF_BOOK));
+    };
     expect(await finished(pages)).toEqual([]);
 
     const [front] = pages;

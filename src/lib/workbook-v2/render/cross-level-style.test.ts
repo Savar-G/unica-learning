@@ -31,6 +31,9 @@ function examplePage(level: string) {
   data.topics[0].code = `${level}-1`;
   data.sheets[0].front.template = "example-columns-2x3";
   data.sheets[0].front.rows[1].items = 2;
+  // One authored Solution for every level: Level 3 keeps the existing publisher's choice of worked question
+  // ("Level 3 publisher scope", 2026-12-14), and this test compares style, not which question each level works.
+  Object.assign(data.sheets[0].front, { authoredExample: { equation: "23 × 4 = 92", explanation: "Multiply the ones, then the tens." } });
   const plan = planBook({ snapshot: data, book });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   return plan.pages[0];
