@@ -124,15 +124,21 @@ const SMALL_ANSWERS = new Set(["book-facts-2x8", "fraction-rewrite-singles-2x6"]
 const TRIES = 200;
 
 /**
- * The sheet with new bottom numbers up to twice as large on its front. A page of single rewrites has only 26 questions, and a
- * book that repeats its whole topic can ask them all. Then the same method is shown on a question such as 3/8 = 6/16.
+ * The sheet with one larger new bottom number on its front, for each of them from the smallest to twice the largest of the
+ * page. A page of single rewrites has only 26 questions, and a book that repeats its whole topic can ask them all. Then the
+ * same method is shown on a fraction that the page can also ask, such as 1/2 = 7/14.
  */
-function withLargerTargets(sheet: SnapshotSheet): SnapshotSheet {
-  const rows = sheet.front.rows.map(row => {
-    const { target } = row.limits as { target?: { min: number; max: number } };
-    return target ? { ...row, limits: { ...(row.limits as object), target: { ...target, max: 2 * target.max } } } : row;
-  });
-  return { ...sheet, front: { ...sheet.front, rows } };
+function withLargerTargets(sheet: SnapshotSheet): SnapshotSheet[] {
+  const { bottom, target } = sheet.front.rows[0].limits as { bottom?: { min: number; max: number }; target?: { max: number } };
+  if (!bottom || !target) return [];
+  return Array.from({ length: target.max }, (_, i) => target.max + i + 1).map(next => ({ ...sheet, front: { ...sheet.front,
+    rows: sheet.front.rows.map(row => ({ ...row, limits: { ...(row.limits as object), bottom: { ...bottom, max: target.max / 2 }, target: { min: next, max: next } } })),
+  } }));
+}
+
+function firstOf<A, B>(list: readonly A[], find: (one: A) => B | null): B | null {
+  for (const one of list) { const found = find(one); if (found) return found; }
+  return null;
 }
 
 /** One more question of the page as its Solution. No line of it shows a fact that the book asks (`asked`). */
@@ -145,6 +151,6 @@ export function repeatedPageSolution(sheet: SnapshotSheet, items: readonly BookI
   };
   const accept = (worked: Worked) => solve(worked) !== null;
   const worked = workedExample(sheet, "front", items, { accept, tries: TRIES }) ??
-    (SMALL_ANSWERS.has(sheet.front.template.id) ? [sheet, withLargerTargets(sheet)].map(from => workedExample(from, "front", items, { allowSharedAnswer: true, accept, tries: TRIES })).find(found => found) : null);
+    (SMALL_ANSWERS.has(sheet.front.template.id) ? firstOf([sheet, ...withLargerTargets(sheet)], from => workedExample(from, "front", items, { allowSharedAnswer: true, accept, tries: TRIES })) : null);
   return worked ? solve(worked) : null;
 }

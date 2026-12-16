@@ -105,10 +105,17 @@ describe("Level 5 Workbook 2 after missed sheets", () => {
     expect(solutionOf(pages, "five-divide")).toMatch(/^Solution/);
   }, 60_000);
 
-  it.each(["5-3", "5-16"])("reserves no book when no approved story is left for the Solution of %s", async (code) => {
+  it.each([["5-3", "You walk 1 1/4 km."], ["5-16", "You run 2 1/4 km."]])("changes the numbers of the story of %s when a later page asks its sum", async (code, result) => {
     const sheetId = storySheetOf(code);
-    const { second, store } = await makeBooks([sheetId, BARE_SUMS], { snapshot: levelFiveStoriesSnapshot({ codes: [code], bare: true, spare: false }) });
-    expect(second).toMatchObject({ status: "refused", reason: "plan", problems: [`Sheet "${sheetId}" opens topic ${code} again, and every approved story for its Solution has a situation, a fact or an answer that the book asks.`] });
+    const { payload, pages } = await secondBook([sheetId, BARE_SUMS], { snapshot: levelFiveStoriesSnapshot({ codes: [code], bare: true }) });
+    expect(payload.sheets.slice(0, 2).map(sheet => sheet.sheetId)).toEqual([sheetId, BARE_SUMS]);
+    expect(solutionOf(pages, sheetId)).toContain(result);
+  }, 60_000);
+
+  it("reserves no book when no approved story is left for a Solution", async () => {
+    const sheetId = storySheetOf("5-5");
+    const { second, store } = await makeBooks([sheetId], { snapshot: levelFiveStoriesSnapshot({ codes: ["5-5"] }) });
+    expect(second).toMatchObject({ status: "refused", reason: "plan", problems: [`Sheet "${sheetId}" opens topic 5-5 again, and every approved story for its Solution has a situation, a fact or an answer that the book asks.`] });
     expect(store.tables.allocations.map(({ workbookNumber }) => workbookNumber)).toEqual([1]);
     expect(store.tables.books).toHaveLength(1);
   }, 60_000);

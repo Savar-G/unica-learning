@@ -10,37 +10,54 @@ import { givesAway, valueKey } from "./asked-facts";
 import { authoredExampleFits } from "./example";
 import { exampleBox } from "./variants";
 
-/** Stories approved for a Solution only. Their topics have no approved story that shows the whole method. */
-const SOLUTION_STORIES: Readonly<Record<string, WorkedStory>> = {
-  "5-3": {
-    story: "You walk 7/10 km to the park and 7/10 km back. How far do you walk in all?",
+/** The numbers of the two stories below, in the order that they are tried. Only the numbers of an approved story change. */
+const WALKS: readonly Fraction[] = [{ top: 7, bottom: 10 }, { top: 5, bottom: 8 }, { top: 5, bottom: 6 }, { top: 9, bottom: 10 }, { top: 3, bottom: 4 }];
+const LAPS: readonly (readonly [Fraction, number])[] = [[{ top: 2, bottom: 5 }, 4], [{ top: 3, bottom: 4 }, 3], [{ top: 2, bottom: 3 }, 4], [{ top: 3, bottom: 8 }, 3]];
+
+/** An improper fraction as a mixed number, before it is simplified: 14/10 is 1 4/10. */
+const asMixed = (top: number, bottom: number) => `${Math.floor(top / bottom)} ${fractionText(top % bottom, bottom)}`;
+function walk({ top, bottom }: Fraction): WorkedStory {
+  const part = fractionText(top, bottom), total = simplestText({ top: 2 * top, bottom });
+  return {
+    story: `You walk ${part} km to the park and ${part} km back. How far do you walk in all?`,
     explanation: "Going and coming back are two parts of one walk, so add. Then simplify the answer.",
-    equation: "7/10 + 7/10 = 14/10 = 1 4/10 = 1 2/5", result: "You walk 1 2/5 km.",
-  },
-  "5-16": {
-    story: "One lap of a track is 2/5 km. You run 4 laps. How far do you run in all?",
-    explanation: "Every lap is the same length, so multiply. Multiply the top number by 4.",
-    equation: "2/5 × 4 = 8/5 = 1 3/5", result: "You run 1 3/5 km.",
-  },
+    equation: [`${part} + ${part}`, fractionText(2 * top, bottom), asMixed(2 * top, bottom), total].join(" = "), result: `You walk ${total} km.`,
+  };
+}
+function laps([{ top, bottom }, count]: readonly [Fraction, number]): WorkedStory {
+  const part = fractionText(top, bottom), total = simplestText({ top: top * count, bottom });
+  return {
+    story: `One lap of a track is ${part} km. You run ${count} laps. How far do you run in all?`,
+    explanation: `Every lap is the same length, so multiply. Multiply the top number by ${count}.`,
+    equation: `${part} × ${count} = ${fractionText(top * count, bottom)} = ${total}`, result: `You run ${total} km.`,
+  };
+}
+
+/** Stories approved for a Solution only. Their topics have no approved story that shows the whole method, so no other one is tried. */
+const SOLUTION_STORIES: Readonly<Record<string, { way: Way; stories: readonly WorkedStory[] }>> = {
+  "5-3": { way: "add fractions with the same bottoms", stories: WALKS.map(walk) },
+  "5-16": { way: "multiply a fraction by a whole number", stories: LAPS.map(laps) },
 };
 const TRIES = 40;
 
-/** How a one-step story is worked: its sign and its numbers. Stories of one method are worked in the same way. */
-interface Method { sign: string; way: string; numbers: string[] }
+/** How a one-step story is worked: its operation, the kind of its numbers and, for a division, what it asks. */
+type Way = "add fractions with the same bottoms" | "add fractions with other bottoms" | "add mixed numbers" | "multiply whole numbers"
+  | "multiply a fraction by a whole number" | "share a total" | "put a total in groups";
 
-/** The method of a story, or null for a story with more steps. A Solution never shows a part of a story's work. */
-function methodOf({ solver, slots }: StoryQuestion): Method | null {
+/** The way and the numbers of a story, or null for a story with more steps. A Solution never shows a part of a story's work. */
+function methodOf({ solver, slots }: StoryQuestion): { way: Way; numbers: string[] } | null {
   if ("fractionSum" in solver) {
     const numbers = [...solver.fractionSum], bottoms = new Set(numbers.map(number => writtenFraction(number)?.fraction?.bottom));
-    return numbers.length === 2 ? { sign: "+", way: bottoms.size === 1 ? "same bottoms" : "other bottoms", numbers } : null;
+    if (numbers.length !== 2) return null;
+    return { way: numbers.some(number => number.includes(" ")) ? "add mixed numbers" : bottoms.size === 1 ? "add fractions with the same bottoms" : "add fractions with other bottoms", numbers };
   }
   if (!("op" in solver) || (solver.op !== "×" && solver.op !== "÷")) return null;
   const numbers = [solver.left, solver.right].map(side => "slot" in side ? String(slots.find(({ name }) => name === side.slot)?.value)
     : "fraction" in side ? side.fraction.join("/") : "number" in side ? String(side.number) : null);
   if (!numbers.every(number => number !== null)) return null;
-  if (solver.op === "×") return { sign: "×", way: numbers.some(number => number.includes("/")) ? "fraction groups" : "whole groups", numbers };
+  if (solver.op === "×") return { way: numbers.some(number => number.includes("/")) ? "multiply a fraction by a whole number" : "multiply whole numbers", numbers };
   // A total shared among a number of groups asks how many each gets. A total put in groups of a size asks how many groups.
-  return { sign: "÷", way: "slot" in solver.right && solver.right.slot === "groups" ? "share" : "group", numbers };
+  return { way: "slot" in solver.right && solver.right.slot === "groups" ? "share a total" : "put a total in groups", numbers };
 }
 
 /** The words of a filled story: a mark that ends a sentence joins the word before it. */
@@ -55,59 +72,57 @@ function addWorking([a, b]: readonly Fraction[]): string {
   return [...new Set(parts)].join(" = ");
 }
 
-/** The Solution of an approved story. Only the one-step stories that a Solution can show in full have one. */
-function solutionOf(story: StoryQuestion, { sign, way, numbers }: Method, answer: string): WorkedStory | null {
+/** The Solution of an approved story, or null for a way that a Solution does not show in full. */
+function solutionOf(story: StoryQuestion, { way, numbers }: { way: Way; numbers: string[] }, answer: string): WorkedStory | null {
   const text = { story: sentence(story.tokens), result: `The answer is ${answer} ${story.unit}.` };
-  if (sign === "+" && numbers.every(number => /^\d+\/\d+$/.test(number))) {
-    return { ...text, equation: addWorking(numbers.map(number => writtenFraction(number)!.fraction!)),
-      explanation: `More is added, so add. ${way === "same bottoms" ? "The bottom numbers match, so add the top numbers." : "First write both with the same bottom number."}` };
-  }
-  if (!numbers.every(number => /^\d+$/.test(number))) return null;
   const [first, second] = numbers;
-  if (sign === "×") return { ...text, equation: `${first} × ${second} = ${answer}`, explanation: "Every group has the same number, so multiply." };
-  const why = way === "share" ? `The total is split into ${second} equal groups` : `The total is put in groups of ${second}`;
-  return { ...text, equation: `${first} ÷ ${second} = ${answer}`, explanation: `${why}, so divide. ${second} × ${answer} = ${first}.` };
+  const divide = { ...text, equation: `${first} ÷ ${second} = ${answer}` }, check = `so divide. ${second} × ${answer} = ${first}.`;
+  switch (way) {
+    case "add fractions with the same bottoms":
+    case "add fractions with other bottoms":
+      return { ...text, equation: addWorking(numbers.map(number => writtenFraction(number)!.fraction!)),
+        explanation: `More is added, so add. ${way === "add fractions with the same bottoms" ? "The bottom numbers match, so add the top numbers." : "First write both with the same bottom number."}` };
+    case "multiply whole numbers": return { ...text, equation: `${first} × ${second} = ${answer}`, explanation: "Every group has the same number, so multiply." };
+    case "share a total": return { ...divide, explanation: `The total is split into ${second} equal groups, ${check}` };
+    case "put a total in groups": return { ...divide, explanation: `The total is put in groups of ${second}, ${check}` };
+    default: return null;
+  }
 }
-
-/** A fixed story and how it is worked, which its sum says. */
-const fixedWay = ({ equation }: WorkedStory) => equation.includes("×") ? "fraction groups" : "same bottoms";
 
 /**
  * The worked story of a page that opens topic `code`. `items` holds the questions of both sides, and `asked` the facts of
- * the whole book. The story is worked like one of the front page, its situation is new to the front (and to the sheet when
- * there is such a story), no line of it shows a fact of the book, and its result is no answer of the sheet. The fixed story
- * of the topic comes first, then the stories of the topic, then those of the topics before it, the nearest first. A story
- * with the same sign and another way of working (whole groups for fraction groups) is taken only when no other is left.
+ * the whole book. The story has the operation and the kind of numbers of a story of the front page, its situation is new to
+ * the front (and to the sheet when there is such a story), no line of it shows a fact of the book, and its result is no
+ * answer of the sheet. A topic with a story approved only for Solutions keeps that story and tries its other numbers. The
+ * others take a story of the topic, or of the topics before it, the nearest first.
  */
 export function workedStory(code: string, levelSheets: readonly SnapshotSheet[], items: readonly BookItem[], asked: ReadonlySet<string>): WorkedStory | null {
   const answers = new Set(items.flatMap(({ answer }) => answer.parts.map(({ value }) => valueKey(value))));
-  const fits = (solution: WorkedStory, answer: string) => !answers.has(valueKey(answer)) && !givesAway(solution, asked)
+  const fits = (solution: WorkedStory) => !answers.has(valueKey(solution.equation.split(" = ").at(-1)!)) && !givesAway(solution, asked)
     && authoredExampleFits(exampleBox("front", "story"), solution);
   const stories = items.filter(item => item.face.kind === "story").map(item => ({ side: item.side, story: item.question as StoryQuestion }));
   const front = stories.filter(({ side }) => side === "front").map(({ story }) => story);
-  const targets = front.map(methodOf).filter(method => method !== null);
-  const ways = new Set(targets.map(({ way }) => way)), signs = new Set(targets.map(({ sign }) => sign));
+  const ways = new Set(front.map(story => methodOf(story)?.way));
 
-  const fixed = Object.hasOwn(SOLUTION_STORIES, code) ? SOLUTION_STORIES[code] : undefined;
-  if (fixed && ways.has(fixedWay(fixed)) && fits(fixed, fixed.equation.split(" = ").at(-1)!)) return fixed;
-
+  if (Object.hasOwn(SOLUTION_STORIES, code)) {
+    const fixed = SOLUTION_STORIES[code];
+    return ways.has(fixed.way) ? fixed.stories.find(fits) ?? null : null;
+  }
   const codes = [...new Set(levelSheets.map(({ topic }) => topic.code))];
   const situations = (list: readonly StoryQuestion[]) => new Set(list.map(({ scenario }) => scenario));
   const used = [situations(stories.map(({ story }) => story)), situations(front)];
-  for (const matches of [({ way }: Method) => ways.has(way), ({ sign }: Method) => signs.has(sign)]) {
-    for (const from of codes.slice(0, codes.indexOf(code) + 1).reverse()) {
-      const rows = levelSheets.filter(({ topic }) => topic.code === from).flatMap(sheet => [...sheet.front.rows, ...sheet.back.rows])
-        .filter(row => row.shape.id === STORY_SHAPE_ID).map(row => row.limits as StoryLimits);
-      for (const taken of used) for (const limits of rows) for (const [index, { question, scenario }] of limits.questions.entries()) {
-        if (taken.has(scenario.id)) continue;
-        const space = storyShape.space!(limits)!;
-        for (let k = 0; k < TRIES; k++) {
-          const { question: story, answer } = space.at(index, seedFrom(question.id, "solution", k));
-          const method = methodOf(story);
-          if (!method || !matches(method)) break;
-          const [{ value }] = answer.parts, solution = solutionOf(story, method, value);
-          if (solution && fits(solution, value)) return solution;
-        }
+  for (const from of codes.slice(0, codes.indexOf(code) + 1).reverse()) {
+    const rows = levelSheets.filter(({ topic }) => topic.code === from).flatMap(sheet => [...sheet.front.rows, ...sheet.back.rows])
+      .filter(row => row.shape.id === STORY_SHAPE_ID).map(row => row.limits as StoryLimits);
+    for (const taken of used) for (const limits of rows) for (const [index, { question, scenario }] of limits.questions.entries()) {
+      if (taken.has(scenario.id)) continue;
+      const space = storyShape.space!(limits)!;
+      for (let k = 0; k < TRIES; k++) {
+        const { question: story, answer } = space.at(index, seedFrom(question.id, "solution", k));
+        const method = methodOf(story);
+        if (!method || !ways.has(method.way)) break;
+        const solution = solutionOf(story, method, answer.parts[0].value);
+        if (solution && fits(solution)) return solution;
       }
     }
   }

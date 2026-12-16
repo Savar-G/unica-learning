@@ -1,7 +1,8 @@
 // Which facts a question asks and which facts a Solution shows, so that a Solution never gives away an answer of its book.
 // A fact has one key in every form that the answer can be read from: 56 ÷ 7, 56 ÷ 8, 7 × 8 and 8 × 7 are one fact, and so
 // are 59 ÷ 8 = 7 R 3, 59 ÷ 7 = 8 R 3 and the check 8 × 7 + 3. For an exact division this joins the question to the swapped
-// form of its shape (Shape.swapped). Numbers are compared by value, so 2/4 + 1/4 and 1/2 + 1/4 are one sum.
+// form of its shape (Shape.swapped). Numbers are compared by value, so 2/4 + 1/4 and 1/2 + 1/4 are one sum. A question
+// with two steps asks the fact of each step too: a child who works out 1/7 + 2/7 + 5/7 first needs 1/7 + 2/7.
 import type { AuthoredExample } from "../bank/authored-example";
 import { faceTokenText, writtenFraction, type BookItem, type FaceToken } from "../contract";
 import { add, divide, fraction, fractionText, multiply, subtract, type Fraction } from "../shapes/fraction";
@@ -26,24 +27,29 @@ export const valueKey = (text: string): string => {
 
 const family = (sign: string, parts: readonly Fraction[], total: Fraction) => [sign, ...parts.map(textOf).sort(), "=", textOf(total)].join(" ");
 
-function factOf(left: Fraction, sign: string, right: Fraction, more?: Fraction): string {
-  if (sign === "×") return family("×", [left, right], more ? add(multiply(left, right), more) : multiply(left, right));
+function factOf(left: Fraction, sign: string, right: Fraction): string {
+  if (sign === "×") return family("×", [left, right], multiply(left, right));
   if (sign === "÷") {
     const whole = left.bottom === 1 && right.bottom === 1;
     return family("×", [right, whole ? fraction(Math.floor(left.top / right.top), 1) : divide(left, right)], left);
   }
-  if (sign === "-") return family("+", [right, subtract(left, right)], left);
-  const parts = more ? [left, right, more] : [left, right];
-  return family("+", parts, parts.reduce(add));
+  return sign === "-" ? family("+", [right, subtract(left, right)], left) : family("+", [left, right], add(left, right));
 }
 
-/** Every sum of a line of print, and every fraction that it writes in two ways (1/4 = 2/8). */
-export function factsIn(line: string): string[] {
+/** A sum with a third number: the whole of it, then its two steps from left to right. */
+function twoSteps(left: Fraction, sign: string, right: Fraction, more: Fraction): [string, string, string] {
+  const first = sign === "×" ? multiply(left, right) : add(left, right), total = add(first, more);
+  return [family(sign, sign === "×" ? [left, right] : [left, right, more], total), factOf(left, sign, right), family("+", [first, more], total)];
+}
+
+/** Every sum of a line of print, and every number that it writes in two ways (1/4 = 2/8, or 8/5 = 1 3/5). `steps` adds the steps that the line leaves to the reader. */
+export function factsIn(line: string, steps = false): string[] {
   const text = line.replaceAll("⁄", "/").replaceAll("−", "-");
-  const sums = [...text.matchAll(SUM)].map(([, left, sign, right, more]) => factOf(read(left), sign, read(right), more === undefined ? undefined : read(more)));
-  const fractions = [...new Set([...text.matchAll(new RegExp(NUMBER, "g"))].map(([number]) => number).filter(number => /^\d+\/\d+$/.test(number)))];
-  const rewrites = fractions.flatMap((one, i) => fractions.slice(i + 1).filter(other => valueKey(one) === valueKey(other)).map(other => ["same", ...[one, other].sort()].join(" ")));
-  return [...sums, ...rewrites];
+  const sums = [...text.matchAll(SUM)].flatMap(([, left, sign, right, more]) => more === undefined ? [factOf(read(left), sign, read(right))]
+    : twoSteps(read(left), sign, read(right), read(more)).slice(0, steps ? 3 : 1));
+  const written = [...new Set([...text.matchAll(new RegExp(NUMBER, "g"))].map(([number]) => number).filter(number => number.includes("/")))];
+  const forms = written.flatMap((one, i) => written.slice(i + 1).filter(other => valueKey(one) === valueKey(other)).map(other => ["same", ...[one, other].sort()].join(" ")));
+  return [...sums, ...forms];
 }
 
 /** Every calculation of the formula of a story, also the first one of a story with two steps. */
@@ -76,14 +82,14 @@ function solvedLine(tokens: readonly FaceToken[], { answer }: Pick<BookItem, "an
   }).join("");
 }
 
-/** The facts that a question of a book asks, with those of its guide boxes. */
+/** The facts that a question of a book asks, with those of its steps and its guide boxes. */
 export function askedFacts(item: BookItem): string[] {
   const { face } = item;
-  if (face.kind === "story") return storyLines(item.question as StoryQuestion).flatMap(factsIn);
+  if (face.kind === "story") return storyLines(item.question as StoryQuestion).flatMap(line => factsIn(line, true));
   if (face.kind === "bracket") return factsIn(`${face.inside} ÷ ${face.outside}`);
-  return face.kind === "equation" ? factsIn(solvedLine(face.tokens, item)) : [];
+  return face.kind === "equation" ? factsIn(solvedLine(face.tokens, item), true) : [];
 }
 
 /** Whether a Solution shows a fact of `asked`, in its sum or in any line of its working. */
 export const givesAway = ({ equation, explanation }: AuthoredExample, asked: ReadonlySet<string>): boolean =>
-  [equation, explanation].flatMap(factsIn).some(fact => asked.has(fact));
+  [equation, explanation].flatMap(line => factsIn(line)).some(fact => asked.has(fact));

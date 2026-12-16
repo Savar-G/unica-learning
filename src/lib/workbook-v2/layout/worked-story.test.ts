@@ -65,38 +65,71 @@ describe("the worked story above a repeated story page", () => {
   });
 
   /** The story for a book that also asks `line` as a bare equation. */
-  const beside = (code: string, line: string) => {
+  const beside = (code: string, line: string): WorkedStory | null => {
     const plan = book(code);
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const { sheets, stories } = plan.source.snapshot;
     const bound = [...sheets.values()].map(sheet => bindSheet(sheet, stories!, { region: "CA", interest: "default" }));
-    return workedStory(code, bound, plan.items, new Set([...plan.items.flatMap(askedFacts), ...factsIn(line)]))!;
+    return workedStory(code, bound, plan.items, new Set([...plan.items.flatMap(askedFacts), ...factsIn(line, true)]));
   };
   it.each([
-    ["5-3", "the same sum", "7/10 + 7/10", "5-3"], ["5-3", "its inverse", "14/10 - 7/10", "5-3"], ["5-3", "equal numbers", "14/20 + 7/10", "5-3"],
-    ["5-16", "the same product", "2/5 × 4", "5-1"], ["5-16", "the turned product", "4 × 2/5", "5-1"], ["5-16", "a quotient", "8/5 ÷ 4", "5-1"],
-  ])("takes another approved story for %s when the book asks %s as a bare equation", (code, _, line, from) => {
-    const solution = beside(code, line);
-    expect(solution.story).toContain(STORY_THINGS[from]);
-    expect(solution.explanation).toContain(code === "5-3" ? "so add" : "so multiply");
+    ["5-3", "the same sum", "7/10 + 7/10"], ["5-3", "its inverse", "14/10 - 7/10"], ["5-3", "equal numbers", "14/20 + 7/10"], ["5-3", "its first step", "7/10 + 7/10 + 1/10"], ["5-3", "its mixed number", "14/10 = 1 4/10"],
+    ["5-16", "the same product", "2/5 × 4"], ["5-16", "the turned product", "4 × 2/5"], ["5-16", "a quotient", "8/5 ÷ 4"], ["5-16", "its mixed number", "1 3/5 = 8/5"],
+  ])("keeps the story of %s and takes its next numbers when the book asks %s", (code, _, line) => {
+    const first = opened(code).solution, next = beside(code, line)!, words = (text: string) => text.replace(/\d+(\/\d+)?/g, "#");
+    expect(next.equation).toBe(code === "5-3" ? "5/8 + 5/8 = 10/8 = 1 2/8 = 1 1/4" : "3/4 × 3 = 9/4 = 2 1/4");
+    for (const part of ["story", "explanation"] as const) expect(words(next[part])).toBe(words(first[part]));
+  });
+
+  const VARIANTS = {
+    "5-3": ["7/10 + 7/10 = 14/10 = 1 4/10 = 1 2/5", "5/8 + 5/8 = 10/8 = 1 2/8 = 1 1/4", "5/6 + 5/6 = 10/6 = 1 4/6 = 1 2/3", "9/10 + 9/10 = 18/10 = 1 8/10 = 1 4/5", "3/4 + 3/4 = 6/4 = 1 2/4 = 1 1/2"],
+    "5-16": ["2/5 × 4 = 8/5 = 1 3/5", "3/4 × 3 = 9/4 = 2 1/4", "2/3 × 4 = 8/3 = 2 2/3", "3/8 × 3 = 9/8 = 1 1/8"],
+  };
+  it.each(Object.entries(VARIANTS))("tries the numbers of %s in order, and then shows no other story", (code, equations) => {
+    for (const [i, equation] of equations.entries()) expect(beside(code, equations.slice(0, i).map(line => line.split(" = ")[0]).join(". "))!.equation).toBe(equation);
+    expect(beside(code, equations.map(line => line.split(" = ")[0]).join(". "))).toBeNull();
   });
 
   it.each([["5-1", (a: string, b: string) => [`${a} ÷ ${b}`, `4 × ${b}`, `${b} × 4`]], ["5-4", (a: string, b: string) => [`${b} + ${a}`]]] as const)("takes another story for %s when a bare equation asks its sum in another form", (code, forms) => {
     const first = opened(code).solution.equation, [, a, b] = /^(\S+) [+÷] (\S+) = /.exec(first)!;
     for (const line of forms(a, code === "5-1" ? first.split(" = ")[1] : b)) {
-      expect(beside(code, line).equation).not.toBe(first);
-      expect(factsIn(beside(code, line).equation)).not.toContain(factsIn(line)[0]);
+      expect(beside(code, line)!.equation).not.toBe(first);
+      expect(factsIn(beside(code, line)!.equation)).not.toContain(factsIn(line)[0]);
     }
   });
 
-  it.each([["5-3", "5-3"], ["5-16", "5-1"]])("keeps the approved story of %s off a book that asks its sum on another page", (code, from) => {
+  it.each([["5-3", "You walk 5/8 km", "1 1/4"], ["5-16", "One lap of a track is 3/4 km. You run 3 laps.", "2 1/4"]])("changes the numbers of %s in a book that asks its sum on another page", (code, story, total) => {
     const { solution } = opened(code, { codes: upTo(code), bare: true });
-    expect(solution.story).toContain(STORY_THINGS[from]);
+    expect(solution.story).toContain(story);
+    expect(solution.result).toContain(` ${total} km.`);
   });
 
-  it.each(["5-3", "5-16"])("says why %s has no Solution when no other approved story is left", (code) => {
-    expect(book(code, { codes: [code], bare: true, spare: false })).toEqual({ ok: false, problems: [
-      `Sheet "${storySheetOf(code)}" opens topic ${code} again, and every approved story for its Solution has a situation, a fact or an answer that the book asks.`,
+  it("takes no story of another kind of sum when the fitting stories of a topic are asked", () => {
+    // The topic before 5-4 only adds fractions with equal bottoms, and the ones before that multiply and divide.
+    expect(beside("5-4", "1/2 + 1/4. 1/3 + 1/9. 1/5 + 1/10. 1/2 + 1/7. 1/3 + 1/12. 1/5 + 1/15")).toBeNull();
+  });
+
+  it("says why a topic has no Solution when no approved story is left", () => {
+    expect(book("5-5", { codes: ["5-5"] })).toEqual({ ok: false, problems: [
+      `Sheet "${storySheetOf("5-5")}" opens topic 5-5 again, and every approved story for its Solution has a situation, a fact or an answer that the book asks.`,
     ] });
+  });
+
+  // The kind of a sum: its operation, and whole numbers, fractions with equal or different bottoms, or both kinds of number.
+  const kindOf = (line: string) => {
+    const [, left, sign, right] = /^(\S+) ([+×÷]) (\S+)/.exec(line)!, bottoms = [left, right].map(number => number.split("/")[1]);
+    return [sign, bottoms.every(bottom => !bottom) ? "whole" : bottoms.some(bottom => !bottom) ? "fraction and whole" : bottoms[0] === bottoms[1] ? "same bottoms" : "other bottoms"].join(" ");
+  };
+  const sumOf = ({ solver, slots }: StoryQuestion): string | null => {
+    if ("fractionSum" in solver) return solver.fractionSum.join(" + ");
+    if (!("op" in solver) || solver.op === "remainder") return null;
+    const side = (expr: typeof solver.left) => "slot" in expr ? slots.find(({ name }) => name === expr.slot)!.value : "fraction" in expr ? expr.fraction.join("/") : null;
+    return `${side(solver.left)} ${solver.op} ${side(solver.right)}`;
+  };
+  it.each(STORY_TOPIC_CODES)("works the story of %s with the operation and the kind of numbers of a front question", (code) => {
+    for (const bare of code === "5-3" || code === "5-16" ? [false, true] : [false]) for (const child of CHILDREN) {
+      const { solution, stories } = opened(code, { codes: upTo(code), bare }, child);
+      expect(stories.slice(0, 3).map(sumOf).filter(line => line !== null).map(kindOf)).toContain(kindOf(solution.equation));
+    }
   });
 });

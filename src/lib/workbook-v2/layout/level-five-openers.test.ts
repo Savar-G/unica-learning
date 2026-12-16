@@ -5,9 +5,11 @@ import { isWorkedStory } from "../bank/authored-example";
 import { checkLayout } from "../checks/layout-check";
 import { levelFivePageMeasurements } from "../checks/level-five-pages";
 import { openRenderer } from "../render/typst";
-import { writtenFraction } from "../contract";
+import { LEVEL_FIVE_OPENERS, writtenFraction } from "../contract";
 import { levelFiveRepeatsSnapshot, MIXED_DIVISION, REPEATED_OPENERS } from "../testing/level-five-repeats";
 import { skipTypstTests, testAssets } from "../testing/typst";
+import { askedFacts, factsIn } from "./asked-facts";
+import { repeatedPageSolution } from "./level-five-openers";
 import { fitDrawnWorkbookPages } from "./row-fit";
 
 const snapshot = levelFiveRepeatsSnapshot();
@@ -58,11 +60,11 @@ describe("a repeated Level 5 sheet that opens its topic", () => {
     }
   });
 
-  /** The whole-number facts of a line, with both factors in order: a ÷ b, a × b and a × b + c. Own arithmetic. */
-  const wholeFacts = (line: string) => [...line.matchAll(/(?<![\d/])(\d+) ?([×÷]) ?(\d+)(?![\d/])(?: ?\+ ?(\d+))?/g)].map(([, left, sign, right, more = "0"]) => {
+  /** The whole-number facts of a line, with both factors in order: a ÷ b, a × b and a × b + c, where `steps` adds a × b. Own arithmetic. */
+  const wholeFacts = (line: string, steps = false) => [...line.matchAll(/(?<![\d/])(\d+) ?([×÷]) ?(\d+)(?![\d/])(?: ?\+ ?(\d+))?/g)].flatMap(([, left, sign, right, more = "0"]) => {
     const [a, b] = [Number(left), Number(right)];
     const [one, two, total] = sign === "÷" ? [b, (a - a % b) / b, a] : [a, b, a * b + Number(more)];
-    return `${Math.min(one, two)} and ${Math.max(one, two)} make ${total}`;
+    return [total, ...(steps && Number(more) ? [a * b] : [])].map(made => `${Math.min(one, two)} and ${Math.max(one, two)} make ${made}`);
   });
   const print = ({ face, answer }: ReturnType<typeof plan>["items"][number]) => face.kind === "bracket" ? `${face.inside} ÷ ${face.outside}`
     : face.kind === "equation" ? face.tokens.map(token => "blank" in token ? ` ${answer.parts.find(({ name }) => name === token.blank)!.value} ` : "text" in token ? ` ${token.text} ` : "").join("").replace(/\s+/g, " ").replace(/ ?\/ ?/g, "/") : "";
@@ -73,17 +75,43 @@ describe("a repeated Level 5 sheet that opens its topic", () => {
     for (const sheetId of numberPages) for (const child of CHILDREN.slice(0, 12)) {
       const { source, items } = plan([sheetId, ...numberPages.filter(id => id !== sheetId)], child);
       const { equation, explanation } = source.sheets[0].sheet.front.authoredExample!;
-      const asked = new Set(items.map(print).flatMap(line => [...wholeFacts(line), ...rewritten(line)]));
+      const asked = new Set(items.map(print).flatMap(line => [...wholeFacts(line, true), ...rewritten(line)]));
       expect(asked.size).toBeGreaterThan(80);
       for (const fact of [...wholeFacts(equation), ...wholeFacts(explanation), ...rewritten(equation)]) expect(asked, `${sheetId}: ${equation}`).not.toContain(fact);
     }
+  });
+
+  it("shows no product that a check of the book starts with", () => {
+    const { source, items } = plan(["five-multiply"]), sheet = source.sheets[0].sheet;
+    const solution = (line: string) => repeatedPageSolution(sheet, items, new Set([...items.flatMap(askedFacts), ...factsIn(line, true)]), "fact")!.equation;
+    const first = solution("");
+    expect(first).toBe(sheet.front.authoredExample!.equation);
+    expect(solution(`${first.split(" = ")[0]} + 1`)).not.toBe(first);
+  });
+
+  /** What a printed question asks the child to do: its operation and whole numbers or fractions. */
+  const kindOf = (line: string) => [/[×÷]/.exec(line)?.[0] ?? "rewrite", /\+/.test(line) ? "and add" : "", line.includes("/") ? "fractions" : "whole"].join(" ");
+  it.each(REPEATED_OPENERS.filter(id => !id.includes("stories")))("works the Solution of %s with the operation and the kind of numbers of a front question", (sheetId) => {
+    for (const child of CHILDREN.slice(0, 12)) {
+      const { source, items } = plan([sheetId], child), front = items.filter(({ side }) => side === "front").map(print).map(kindOf);
+      expect(front).toContain(kindOf(source.sheets[0].sheet.front.authoredExample!.equation));
+    }
+  });
+
+  it("uses the smallest larger bottom number when a book asks every rewrite of its page", () => {
+    const { source, items } = plan(["five-rewrite-one"]);
+    const sheet = source.snapshot.sheets.get("five-rewrite-one")!, every = new Set<string>();
+    for (let top = 1; top < 12; top++) for (let bottom = top + 1; bottom <= 12; bottom++) for (let target = 2 * bottom; target <= 12; target += bottom) every.add(`${top}/${bottom} = ${top * target / bottom}/${target}`);
+    const solution = (more: readonly string[]) => repeatedPageSolution(sheet, items, new Set([...items.flatMap(askedFacts), ...[...every, ...more].flatMap(line => factsIn(line))]), LEVEL_FIVE_OPENERS["example-book-rewrite-singles-2x6"].panel)!.equation;
+    expect(solution([])).toBe("1/2 = 7/14");
+    expect(solution(["1/2 = 7/14"])).toMatch(/^[12]\/3 = \d+\/15$|^[1-4]\/5 = \d+\/15$/);
   });
 
   it("tells no story whose product or quotient a bare equation of the book asks", () => {
     let same = 0;
     for (const child of CHILDREN) {
       const alone = plan(["five-whole-stories"], child), { source, items } = plan(["five-whole-stories", "five-divide", "five-multiply", "five-check", "five-long-division"], child);
-      const [fact] = wholeFacts(source.sheets[0].sheet.front.authoredExample!.equation), asked = items.map(print).flatMap(wholeFacts);
+      const [fact] = wholeFacts(source.sheets[0].sheet.front.authoredExample!.equation), asked = items.map(print).flatMap(line => wholeFacts(line, true));
       expect(asked).not.toContain(fact);
       if (asked.includes(wholeFacts(alone.source.sheets[0].sheet.front.authoredExample!.equation)[0])) same++;
     }
@@ -99,7 +127,7 @@ describe("a repeated Level 5 sheet that opens its topic", () => {
     expect(shared.length).toBeGreaterThan(0);
     for (const { source, items } of shared) {
       const [fact] = wholeFacts(source.sheets[0].sheet.front.authoredExample!.equation);
-      expect(items.map(print).flatMap(wholeFacts)).not.toContain(fact);
+      expect(items.map(print).flatMap(line => wholeFacts(line, true))).not.toContain(fact);
     }
   });
 

@@ -25,17 +25,35 @@ describe("the facts that a question asks", () => {
     ["59 ÷ 8 = 7 R 3", "59 ÷ 7 = 8 R 3"], ["59 ÷ 8 = 7 R 3", "7 × 8 + 3 = 59"], ["3 × 12 = 36", "36 ÷ 12 = 3"],
     ["1/4 + 3/8 = 5/8", "3/8 + 2/8 = 5/8"], ["1/4 + 3/8 = 5/8", "5/8 - 1/4 = 3/8"], ["2/5 × 4 = 8/5 = 1 3/5", "4 × 2/5 = 1 3/5"],
     ["2/5 × 4 = 1 3/5", "1 3/5 ÷ 4 = 2/5"], ["1 1/4 + 1/4 = 1 1/2", "5/4 + 1/4"], ["2/3 = 8/12", "8⁄12 = 2⁄3"],
+    // A mixed number and its improper form.
+    ["2/5 × 4 = 8/5 = 1 3/5", "8/5 = 1 3/5"], ["7/10 + 7/10 = 14/10 = 1 4/10 = 1 2/5", "1 4/10 = 14/10"],
   ])("reads %s and %s as one fact", (one, other) => {
     expect(shares(one, factsIn(other))).toBe(true);
   });
 
-  it.each([["56 ÷ 7 = 8", "56 ÷ 4 = 14"], ["56 ÷ 7 = 8", "7 × 8 + 1 = 57"], ["1/4 + 1/8", "1/4 + 1/8 + 1/8"], ["1/2 = 4/8", "1/2 = 3/6"], ["2 × 3 = 6", "2 + 4 = 6"]])("keeps %s and %s apart", (one, other) => {
+  it.each([["56 ÷ 7 = 8", "56 ÷ 4 = 14"], ["56 ÷ 7 = 8", "57 ÷ 7 = 8 R 1"], ["1/4 + 1/8", "1/8 + 1/8 + 1/4"], ["1/2 = 4/8", "1/2 = 3/6"], ["2/5 × 4 = 8/5 = 1 3/5", "8/5 + 1 4/5 = 3 2/5"], ["2 × 3 = 6", "2 + 4 = 6"]])("keeps %s and %s apart", (one, other) => {
     expect(shares(one, factsIn(other))).toBe(false);
+  });
+
+  it.each([["1/7 + 2/7 = 3/7", "1/7 + 2/7 + 5/7 = 8/7"], ["3/7 + 5/7", "1/7 + 2/7 + 5/7"], ["7 × 37 = 259", "7 × 37 + 5 = 264"], ["259 ÷ 7 = 37", "37 × 7 + 5"], ["259 + 5 = 264", "7 × 37 + 5"]])("reads %s as a step of the question %s", (step, question) => {
+    expect(shares(step, factsIn(question, true))).toBe(true);
+    // A Solution that prints the two steps as one line does not print the first result.
+    expect(shares(step, factsIn(question))).toBe(false);
+  });
+
+  it("asks the first step of a check, of three addends and of a story", () => {
+    expect(shares("7 × 37 = 259", asks("div.check", { dividend: 264, divisor: 7 }))).toBe(true);
+    const story = { face: { kind: "story" }, answer: { parts: [] }, question: { slots: [], solver: { fractionSum: ["1/7", "2/7", "5/7"] } } } as unknown as BookItem;
+    expect(shares("1/7 + 2/7 = 3/7", askedFacts(story))).toBe(true);
+  });
+
+  it("asks a mixed number and its improper form as one fact", () => {
+    for (const asked of [asks("frac.to-mixed", { top: 8, bottom: 5 }), asks("frac.to-improper", { whole: 1, top: 3, bottom: 5 })]) expect(shares("2/5 × 4 = 8/5 = 1 3/5", asked)).toBe(true);
   });
 
   it("reads brackets, checks, pairs of rewrites and guide boxes", () => {
     expect(shares("59 ÷ 7 = 8 R 3", asks("div.mental-bracket", { dividend: 59, divisor: 8, form: "bracket", parts: 2 }))).toBe(true);
-    expect(shares("8 × 7 = 56", asks("div.check", { dividend: 59, divisor: 8 }))).toBe(false);
+    expect(shares("8 × 7 = 56", asks("div.check", { dividend: 59, divisor: 8 }))).toBe(true);
     expect(shares("59 ÷ 7 = 8 R 3", asks("div.check", { dividend: 59, divisor: 8 }))).toBe(true);
     const pair = asks("frac.rewrite", { operands: [{ top: 1, bottom: 3 }, { top: 1, bottom: 4 }], target: 12 });
     for (const line of ["1/3 = 4/12", "1/4 = 3/12"]) expect(shares(line, pair)).toBe(true);
