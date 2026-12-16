@@ -1,4 +1,4 @@
-import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_REWRITE_TEMPLATE, practiceTemplate } from "../contract";
+import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_DIVISION_OPENER, MIXED_REWRITE_TEMPLATE, practiceTemplate } from "../contract";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
@@ -20,6 +20,10 @@ export const ROW_FIT = {
   minimumGap: 4,
   mixedBracketGap: 23,
   mixedBracketWork: 113.109,
+  // Under a Solution, the first long-division row gives up the height of the panel.
+  openerBracketWork: 70,
+  // The last long-division row of that page stands 6 pt lower, so every row gap keeps its full 23 pt.
+  openerBracketDrop: 6.05,
   tolerance: 0.01,
   measuredTolerance: 0.5,
 } as const;
@@ -115,7 +119,8 @@ function measureRows(page: PageModel, printed: ReadonlyMap<Region, Span[]>): Mea
   }
   const isBracket = (region: Region) => region.role === "question" && region.ink.some((ink) => ink.kind === "text" && ink.text === BRACKET_SIGN);
   const mixed = [...byItem.values()].some((parts) => parts.some(isBracket)) && [...byItem.values()].some((parts) => !parts.some(isBracket));
-  return [...byRow.entries()].sort(([a], [b]) => a - b).map(([, groups]) => {
+  const shortWork = page.template === MIXED_DIVISION_OPENER;
+  return [...byRow.entries()].sort(([a], [b]) => a - b).map(([, groups], index) => {
     const parts = groups.flat().filter((part) => part.role !== "slot");
     const outlines = parts.flatMap((r) => r.ink.flatMap((ink) => {
       if (ink.kind !== "outline" && ink.kind !== "fill") return [];
@@ -126,7 +131,7 @@ function measureRows(page: PageModel, printed: ReadonlyMap<Region, Span[]>): Mea
     const bracket = parts.find(isBracket);
     const bracketEnd = bracket ? extent(printed.get(bracket) ?? []).bottom : null;
     const painted = extent([...outlines, ...parts.flatMap((r) => printed.get(r) ?? [])]);
-    const protectedWork = mixed && bracketEnd !== null ? bracketEnd + ROW_FIT.mixedBracketWork : -Infinity;
+    const protectedWork = mixed && bracketEnd !== null ? bracketEnd + (shortWork && index < byRow.size - 1 ? ROW_FIT.openerBracketWork : ROW_FIT.mixedBracketWork) : -Infinity;
     const used = Math.max(painted.bottom, protectedWork, ...writing);
     const occupied = extent(parts.map((r) => ({ top: r.rect.y, bottom: bottom(r.rect) })));
     return {
@@ -188,7 +193,7 @@ function rowPlan(
   const compactRows = isBookFractionTemplate(template) || (isBookMathLine(template) && !workingMath) ||
     isRationalStoryTemplate(template) || template === BOOK_FRACTION_STORY_TEMPLATE || template === BOOK_STORY_TEMPLATE ||
     template === "fraction-rewrite-singles-2x6";
-  const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
+  const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(template) ? 553.127 + (page.template === MIXED_DIVISION_OPENER ? ROW_FIT.openerBracketDrop : 0) : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
     : compactRows ? 699.14 : undefined;
   let last = workingMath ? ROWS_BOTTOM : ROW_FIT.bottom;
   if (finalOutline !== undefined) {

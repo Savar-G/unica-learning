@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { levelFivePageMeasurements } from "@/lib/workbook-v2/checks/level-five-pages";
-import { levelFiveRepeatsSnapshot, MIXED_DIVISION, REPEATED_OPENERS } from "@/lib/workbook-v2/testing/level-five-repeats";
+import { levelFiveRepeatsSnapshot, REPEATED_OPENERS } from "@/lib/workbook-v2/testing/level-five-repeats";
 import { memoryBookStore } from "@/lib/workbook-v2-results/memory-store";
 import { rebuildSheetResults } from "@/lib/workbook-v2-results/rebuild";
 import type { MarkSource } from "@/lib/workbook-v2-results/types";
@@ -63,12 +63,5 @@ describe("Level 5 Workbook 2 after missed sheets", () => {
     expect(payload.sheets.slice(0, 4).map(s => s.sheetId)).toEqual(missed);
     const solved = (sheetId: string) => levelFivePageMeasurements(pages.find(page => page.sheetId === sheetId && page.side === "front")!).solution;
     expect(missed.map(solved)).toEqual([true, false, true, false]);
-  }, 60_000);
-
-  it("refuses a mixed division page that would open its topic, and reserves no book", async () => {
-    await expect(secondBook([MIXED_DIVISION])).rejects.toThrow('"problems":["Page 3: the topic opener needs a worked Solution."]},"reserved":1}');
-    // The one reserved book is Workbook 1. After another repeat of its topic the same page prints.
-    const { payload } = await secondBook(["five-divide", MIXED_DIVISION]);
-    expect(payload.sheets.slice(0, 2).map(s => s.sheetId)).toEqual(["five-divide", MIXED_DIVISION]);
   }, 60_000);
 });

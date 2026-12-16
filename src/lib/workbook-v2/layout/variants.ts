@@ -8,10 +8,14 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
 /** The box of a worked example on a side: below the instruction, across the content width, with its border inside it. */
 export const DENSE_FRACTION_PANEL_HEIGHT = 47;
+/** The panel of a worked story: two lines of story, its method, then the sum with its answer sentence. */
+export const STORY_PANEL_HEIGHT = 99;
+const PANEL_HEIGHTS = { fact: 57, fraction: 67, "dense-fraction": DENSE_FRACTION_PANEL_HEIGHT, story: STORY_PANEL_HEIGHT } as const;
+export type CompactPanel = keyof typeof PANEL_HEIGHTS;
 
-export function exampleBox(side: Side, compact?: "fact" | "fraction" | "dense-fraction"): Rect {
+export function exampleBox(side: Side, compact?: CompactPanel): Rect {
   const edge = PRINT_RULES.example.outline;
-  return { x: contentLeft(side) + edge / 2, y: compact ? 88 : PRINT_RULES.example.top, w: CONTENT_WIDTH - edge, h: compact === "fact" ? 57 : compact === "fraction" ? 67 : compact === "dense-fraction" ? DENSE_FRACTION_PANEL_HEIGHT : PRINT_RULES.example.h };
+  return { x: contentLeft(side) + edge / 2, y: compact ? 88 : PRINT_RULES.example.top, w: CONTENT_WIDTH - edge, h: compact ? PANEL_HEIGHTS[compact] : PRINT_RULES.example.h };
 }
 
 /**

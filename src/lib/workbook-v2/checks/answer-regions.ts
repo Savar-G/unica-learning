@@ -212,7 +212,7 @@ export function checkAnswerRails(page: PageModel, onPage: readonly BookItem[], t
     }
     return;
   }
-  const mixedReview = isMixedReview(page.template);
+  const mixedReview = isMixedReview(practiceTemplate(page.template));
   if (isBookMathLine(page.template) || mixedReview || isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template)) {
     const equations = isWorkedPolynomial(page.template) ? new Set(onPage.filter(({ face }) => face.kind === "equation").map(({ id }) => id)) : null;
     const compactItems = page.template === MIXED_REWRITE_TEMPLATE

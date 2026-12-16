@@ -5,7 +5,7 @@ import { expressionTokens } from "../shapes/rational-expression";
 // after its number and place in bold. The question is one more question of the first row of the side, from a seed of the
 // sheet, so every child sees the same example, and it is never one of the questions of the page nor shows the answer of
 // one. The crossing out of a borrow is not drawn here (UNI-250).
-import type { AuthoredExample } from "../bank/authored-example";
+import { isWorkedStory, type AuthoredExample, type WorkedStory } from "../bank/authored-example";
 import { worksheetMathText, worksheetMathWidth, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 import type { SnapshotSheet } from "../bank/snapshot";
 import { answerLine, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type FieldsFace, type Ink, type Rect, type Side, type Step } from "../contract";
@@ -25,7 +25,7 @@ const EXAMPLE_TRIES = 20;
  * It never shows a question of the page, nor the answer of one (`asked`): the box would give that answer away. The first
  * seed is the one of every earlier book; a later seed is tried only when an earlier question is on the page.
  */
-export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = [], { allowSharedAnswer = false } = {}): Worked | null {
+export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = [], { allowSharedAnswer = false, accept = () => true }: { allowSharedAnswer?: boolean; accept?: (worked: Worked) => boolean } = {}): Worked | null {
   const { exampleSource = { sheetId: sheet.id, side }, rows: [row] } = sheet[side];
   const { sheetId, supplementalFaceId } = exampleSource;
   const seedId = supplementalFaceId === undefined ? sheetId : supplementalPreviewId(sheetId, supplementalFaceId);
@@ -42,7 +42,7 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
       const worked = { face, answer, steps: row.shape.steps(question) };
       // A question whose line is wider than the panel cannot print: try the next seed, as for a question of the page.
       const box = sheet[side].template.sides[side].example;
-      if (box && !questionFits(box, worked)) continue;
+      if ((box && !questionFits(box, worked)) || !accept(worked)) continue;
       return worked;
     } catch {
       // A row whose questions need more than their limits (a word problem binds its story) has no example question.
@@ -318,8 +318,52 @@ export function authoredEquationFits(equation: string, box: Rect): boolean {
   return authoredEquationInk(equation, 0, 0).every(({ rect }) => rect.x + rect.w <= room);
 }
 
+/** Whether every line of an authored example ends inside its panel. */
+export function authoredExampleFits(box: Rect, example: AuthoredExample): boolean {
+  const room = box.x + box.w - compactCaption.x;
+  return (!isWorkedStory(example) || wrapExampleText(example.story, box.w - 2 * compactCaption.x).length <= STORY_LINES.length) &&
+    authoredInk(box, example).every(({ rect }) => rect.x + rect.w <= room + 0.01);
+}
+
+const exampleLine = (x: number, baseline: number, value: string): Ink => {
+  const role = ROLE.exampleStep;
+  return text(onBaseline(x, baseline, roleTextWidth(value, role) + 1, 13, size(role)), value, role, "left");
+};
+const inkRight = (ink: readonly Ink[]): number => Math.max(...ink.map(({ rect }) => rect.x + rect.w));
+
+const STORY_LINES = [26, 39];
+/** A story of one line stands lower, with the same space below it. */
+const SHORT_STORY_LINE = 31;
+/** A story, why it becomes its sum, then the finished sum with the answer as a sentence. */
+function workedStoryInk(box: Rect, left: number, { story, explanation, equation, result }: WorkedStory): Ink[] {
+  const lines = wrapExampleText(story, box.w - 2 * compactCaption.x);
+  const stacked = equation.includes("/");
+  const baseline = box.y + (stacked ? 77 : 80);
+  const working = authoredEquationInk(equation, left, baseline);
+  return [
+    ...lines.map((line, i) => exampleLine(left, box.y + (lines.length === 1 ? SHORT_STORY_LINE : STORY_LINES[i] ?? STORY_LINES[1]), line)),
+    exampleLine(left, box.y + (lines.length === 1 ? 49 : 52.5), explanation),
+    ...working,
+    exampleLine(inkRight(working) + 14, baseline + (stacked ? 4 : 0), result),
+  ];
+}
+
+const METHOD_LINES = [20, 35];
+/** A whole-number method in the low panel: the finished sum first, then its steps in one line or two. */
+function lowMethodInk(box: Rect, left: number, { equation, explanation }: AuthoredExample): Ink[] {
+  const sum = authoredEquationInk(equation, left, box.y + 34);
+  const start = inkRight(sum) + 18;
+  const steps = explanation.split(/(?<=\.) /);
+  const room = box.x + box.w - compactCaption.x - start;
+  const lines = roleTextWidth(explanation, ROLE.exampleStep) + 1 <= room ? [explanation]
+    : [steps.slice(0, -1).join(" "), steps[steps.length - 1]];
+  return [...sum, ...lines.map((line, i) => exampleLine(start, box.y + (lines.length === 1 ? 33 : METHOD_LINES[i]), line))];
+}
+
 function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   const left = box.x + compactCaption.x;
+  if (isWorkedStory(example)) return workedStoryInk(box, left, example);
+  if (box.h === DENSE_FRACTION_PANEL_HEIGHT && !example.equation.includes("/")) return lowMethodInk(box, left, example);
   if (box.h === DENSE_FRACTION_PANEL_HEIGHT) {
     const role = ROLE.exampleStep;
     const width = roleTextWidth(example.explanation, role) + 8;

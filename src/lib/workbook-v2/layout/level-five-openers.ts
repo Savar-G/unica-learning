@@ -2,18 +2,19 @@
 // questions it always had. The panel, its type and the questions are the approved ones; the rows start below the panel.
 import type { AuthoredExample } from "../bank/authored-example";
 import type { SnapshotSheet } from "../bank/snapshot";
-import { answerLine, faceTokenText, LEVEL_FIVE_OPENERS, type Answer, type BookItem, type Face, type LevelFiveOpener } from "../contract";
-import type { StoryExpr } from "../themes/fraction-story";
+import { answerLine, faceTokenText, LEVEL_FIVE_OPENERS, MIXED_DIVISION_OPENER, type Answer, type BookItem, type Face, type LevelFiveOpener } from "../contract";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { divisionReview } from "./division-review";
-import { workedExample, type Worked } from "./example";
+import { authoredExampleFits, workedExample, type Worked } from "./example";
 import type { ItemPlace, PageTemplate } from "./template-types";
-import { exampleBox, movedDown } from "./variants";
+import { exampleBox, movedDown, type CompactPanel } from "./variants";
 
 /** The clear space between the panel and the first row, before the rows are fitted to the drawn text. */
 const BELOW_PANEL = 8;
 /** Leaves the answer boxes of a bracket row clear of the writing space above them. */
 const BRACKET_ROW_GAP = 12;
+/** The first row of a mixed page starts this far below the panel. */
+const BELOW_DENSE_PANEL = 1.5;
 
 /** The same page with a Solution panel on its front. The rows keep their boxes, and share the space that is left. */
 export function underSolution(template: PageTemplate, id: LevelFiveOpener): PageTemplate {
@@ -30,7 +31,9 @@ export function underSolution(template: PageTemplate, id: LevelFiveOpener): Page
     return { ...moved, slot, question: slot };
   };
   // The writing space of a bracket runs to the next row, so those places are laid out again from the new first row.
-  const places = id === "example-book-division-review-2x3" ? divisionReview(false, top, BRACKET_ROW_GAP).sides.front.places : front.places.map(below);
+  const places = id === "example-book-division-review-2x3" ? divisionReview(false, top, BRACKET_ROW_GAP).sides.front.places
+    : id === MIXED_DIVISION_OPENER ? movedDown(front.places, example.y + example.h + BELOW_DENSE_PANEL - front.places[0].slot.y)
+    : front.places.map(below);
   return { ...template, id, sides: { ...template.sides, front: { ...front, example, places } } };
 }
 
@@ -105,49 +108,33 @@ function rewriteSolution(face: Face, { parts }: Answer): AuthoredExample | null 
   return { equation, explanation };
 }
 
-/** One more question of the page as its Solution. A small set of facts can use every answer, so then only the question must be new. */
-export function repeatedPageSolution(sheet: SnapshotSheet, asked: readonly BookItem[]): AuthoredExample | null {
-  const worked = workedExample(sheet, "front", asked) ?? workedExample(sheet, "front", asked, { allowSharedAnswer: true });
-  return worked && practiceSolution(worked);
+/** The sums of a Solution, each in one spelling: 3 × 12 and 12 × 3 ask the same question. */
+const sumsOf = ({ equation }: AuthoredExample): string[] => equation.split(" and ").map(sum => {
+  const [work, result] = sum.split(" = ");
+  return `${work.split(" × ").sort().join(" × ")} = ${result}`;
+});
+
+/** A multiplication that the low panel of a mixed page can teach: three different digits, none of them 0, and a carry. */
+const showsCarry = ({ equation, explanation }: AuthoredExample): boolean => {
+  const number = /^([1-9]{3}) × \d = /.exec(equation)?.[1];
+  return number !== undefined && new Set(number).size === 3 && explanation.includes("carry");
+};
+
+/** Pages with so many small one-number answers that every other question can share one. There only the question must be new. */
+const SMALL_ANSWERS = new Set(["book-facts-2x8", "fraction-rewrite-singles-2x6"]);
+
+/** One more question of the page as its Solution. */
+export function repeatedPageSolution(sheet: SnapshotSheet, asked: readonly BookItem[], panel: CompactPanel): AuthoredExample | null {
+  const onPage = new Set(asked.flatMap(item => { const solution = practiceSolution(item); return solution ? sumsOf(solution) : []; }));
+  const box = exampleBox("front", panel);
+  const solve = (worked: Worked): AuthoredExample | null => {
+    const solution = practiceSolution(worked);
+    if (!solution || sumsOf(solution).some(sum => onPage.has(sum))) return null;
+    if (panel !== "dense-fraction") return solution;
+    return showsCarry(solution) && authoredExampleFits(box, solution) ? solution : null;
+  };
+  const accept = (worked: Worked) => solve(worked) !== null;
+  const worked = workedExample(sheet, "front", asked, { accept }) ??
+    (SMALL_ANSWERS.has(sheet.front.template.id) ? workedExample(sheet, "front", asked, { allowSharedAnswer: true, accept }) : null);
+  return worked && solve(worked);
 }
-
-/** The sign of the first step of a story, from the formula that marks it. */
-function storySign(question: unknown): string | null {
-  const solver = (question as { solver?: StoryExpr } | null)?.solver;
-  if (!solver) return null;
-  return "fractionSum" in solver ? "+" : "op" in solver && typeof solver.op === "string" ? solver.op : null;
-}
-
-const signOf = (face: Face): string | undefined => /[+×÷−-]/.exec(printed(face))?.[0];
-
-/** A sum over one bottom number has no step between its question and its answer, so its line says what to add. */
-function withMethod(solution: AuthoredExample): AuthoredExample {
-  const sum = /^(\d+)\/(\d+) \+ (\d+)\/\2 = (\d+)\/\2$/.exec(solution.equation);
-  return sum ? { ...solution, explanation: `The bottom numbers match, so add the top numbers: ${sum[1]} + ${sum[3]} = ${sum[4]}.` } : solution;
-}
-
-/**
- * The Solution of a story page is a question of the same topic that uses the sign of its first story, from the topic's
- * own sheets in order: the Solution its first sheet was approved with, or one more question of a row. A question or an
- * answer of the page is never shown.
- */
-export function storyPageSolution(topicSheets: readonly SnapshotSheet[], asked: readonly BookItem[], compact: (worked: Worked) => AuthoredExample | undefined): AuthoredExample | null {
-  const sign = storySign(asked[0]?.question);
-  if (!sign) return null;
-  // The number of a story answer without its unit would still give the answer away, so only the numbers are compared.
-  const plain = asked.map(({ face, answer }) => ({ face, answer: { parts: answer.parts.map(({ name, value }) => ({ name, value, kind: "whole-number" as const })) } }));
-  const answers = new Set(plain.map(({ answer }) => answerLine(answer)));
-  for (const sheet of topicSheets) {
-    const { authoredExample } = sheet.front;
-    const ends = authoredExample?.equation.split(" = ") ?? [];
-    if (authoredExample && ends[0].includes(` ${sign} `) && !ends.slice(1).some(end => answers.has(end))) return authoredExample;
-    for (const row of sheet.front.rows) {
-      const worked = workedExample({ ...sheet, front: { ...sheet.front, rows: [row] } }, "front", plain);
-      if (!worked || signOf(worked.face) !== sign) continue;
-      const solution = practiceSolution(worked) ?? compact(worked);
-      if (solution) return withMethod(solution);
-    }
-  }
-  return null;
-}
-
