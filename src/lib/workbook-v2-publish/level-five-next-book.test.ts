@@ -115,7 +115,7 @@ describe("Level 5 Workbook 2 after missed sheets", () => {
   it("reserves no book when no approved story is left for a Solution", async () => {
     const sheetId = storySheetOf("5-5");
     const { second, store } = await makeBooks([sheetId], { snapshot: levelFiveStoriesSnapshot({ codes: ["5-5"] }) });
-    expect(second).toMatchObject({ status: "refused", reason: "plan", problems: [`Sheet "${sheetId}" opens topic 5-5 again, and every approved story for its Solution has a situation, a fact or an answer that the book asks.`] });
+    expect(second).toMatchObject({ status: "refused", reason: "plan", problems: [`Sheet "${sheetId}" opens topic 5-5 again, and no approved story in a new situation has the operation and the kind of numbers of its front questions.`] });
     expect(store.tables.allocations.map(({ workbookNumber }) => workbookNumber)).toEqual([1]);
     expect(store.tables.books).toHaveLength(1);
   }, 60_000);

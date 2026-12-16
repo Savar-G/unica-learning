@@ -3,7 +3,8 @@
 import type { AuthoredExample } from "../bank/authored-example";
 import type { SnapshotSheet } from "../bank/snapshot";
 import { answerLine, faceTokenText, LEVEL_FIVE_OPENERS, MIXED_DIVISION_OPENER, type Answer, type BookItem, type Face, type LevelFiveOpener } from "../contract";
-import { givesAway } from "./asked-facts";
+import { seedFrom } from "../hash";
+import { askedFacts, givesAway } from "./asked-facts";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { divisionReview } from "./division-review";
 import { authoredExampleFits, workedExample, type Worked } from "./example";
@@ -116,30 +117,13 @@ const showsCarry = ({ equation, explanation }: AuthoredExample): boolean => {
 };
 
 /**
- * Pages with so many small one-number answers that every other question can share one. Only there may the Solution have the
- * same answer as a question, and still never the same fact: 40 ÷ 5 = 8 can stand above 32 ÷ 4, but not above 40 ÷ 8.
+ * A page with so many small one-number answers that every other question can share one. Only there, and on a page of single
+ * rewrites, may the Solution have the same answer as a question, and still never the same fact: 40 ÷ 5 = 8 can stand
+ * above 32 ÷ 4, but not above 40 ÷ 8.
  */
-const SMALL_ANSWERS = new Set(["book-facts-2x8", "fraction-rewrite-singles-2x6"]);
+const SMALL_ANSWERS = "book-facts-2x8";
 /** A page of small facts can use most of them, so its Solution needs more tries than a page of large numbers. */
 const TRIES = 200;
-
-/**
- * The sheet with one larger new bottom number on its front, for each of them from the smallest to twice the largest of the
- * page. A page of single rewrites has only 26 questions, and a book that repeats its whole topic can ask them all. Then the
- * same method is shown on a fraction that the page can also ask, such as 1/2 = 7/14.
- */
-function withLargerTargets(sheet: SnapshotSheet): SnapshotSheet[] {
-  const { bottom, target } = sheet.front.rows[0].limits as { bottom?: { min: number; max: number }; target?: { max: number } };
-  if (!bottom || !target) return [];
-  return Array.from({ length: target.max }, (_, i) => target.max + i + 1).map(next => ({ ...sheet, front: { ...sheet.front,
-    rows: sheet.front.rows.map(row => ({ ...row, limits: { ...(row.limits as object), bottom: { ...bottom, max: target.max / 2 }, target: { min: next, max: next } } })),
-  } }));
-}
-
-function firstOf<A, B>(list: readonly A[], find: (one: A) => B | null): B | null {
-  for (const one of list) { const found = find(one); if (found) return found; }
-  return null;
-}
 
 /** One more question of the page as its Solution. No line of it shows a fact that the book asks (`asked`). */
 export function repeatedPageSolution(sheet: SnapshotSheet, items: readonly BookItem[], asked: ReadonlySet<string>, panel: CompactPanel): AuthoredExample | null {
@@ -151,6 +135,29 @@ export function repeatedPageSolution(sheet: SnapshotSheet, items: readonly BookI
   };
   const accept = (worked: Worked) => solve(worked) !== null;
   const worked = workedExample(sheet, "front", items, { accept, tries: TRIES }) ??
-    (SMALL_ANSWERS.has(sheet.front.template.id) ? firstOf([sheet, ...withLargerTargets(sheet)], from => workedExample(from, "front", items, { allowSharedAnswer: true, accept, tries: TRIES })) : null);
+    (sheet.front.template.id === SMALL_ANSWERS ? workedExample(sheet, "front", items, { allowSharedAnswer: true, accept, tries: TRIES }) : null);
   return worked ? solve(worked) : null;
+}
+
+/** The page of single rewrites of topic 5-4. It has only 26 questions, and a book that repeats the topic can ask them all. */
+export const isSingleRewrites = ({ topic, front }: SnapshotSheet): boolean => topic.code === "5-4" && front.template.id === "fraction-rewrite-singles-2x6";
+
+/**
+ * The Solution of a page of single rewrites, from all of its questions. `pages` holds the questions of each page of the
+ * book in order, and `page` is the place of this one. A question whose facts no page asks comes first. When there is none,
+ * it is the one whose nearest use is the furthest away, and never one of this page or of a page beside it. The facing page
+ * is one of those two. The bottom numbers stay those of the page.
+ */
+export function singleRewriteSolution(sheet: SnapshotSheet, pages: readonly (readonly BookItem[])[], page: number): AuthoredExample | null {
+  const { shape, limits } = sheet.front.rows[0], box = exampleBox("front", "fraction");
+  const asked = pages.map(items => new Set(items.flatMap(askedFacts)));
+  const answers = new Set(pages[page].map(({ answer }) => answerLine(answer)));
+  const choices = (shape.list?.(limits) ?? []).map(question => ({ face: shape.face(question), answer: shape.answer(question) })).flatMap(worked => {
+    const solution = practiceSolution(worked);
+    if (!solution || !authoredExampleFits(box, solution)) return [];
+    const away = Math.min(...asked.flatMap((facts, i) => givesAway(solution, facts) ? [Math.abs(i - page)] : []));
+    return away > 1 ? [{ solution, away, shared: answers.has(answerLine(worked.answer)), order: seedFrom(sheet.id, "solution", solution.equation) }] : [];
+  });
+  choices.sort((a, b) => a.away === b.away ? Number(a.shared) - Number(b.shared) || (a.order < b.order ? -1 : 1) : b.away - a.away);
+  return choices[0]?.solution ?? null;
 }

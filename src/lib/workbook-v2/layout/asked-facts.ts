@@ -42,14 +42,25 @@ function twoSteps(left: Fraction, sign: string, right: Fraction, more: Fraction)
   return [family(sign, sign === "×" ? [left, right] : [left, right, more], total), factOf(left, sign, right), family("+", [first, more], total)];
 }
 
+/** The sum of the fraction parts of two mixed numbers: 1 5/8 + 2 5/8 needs 5/8 + 5/8. Only for parts that a child can work out as they stand. */
+function partsFact(left: string, sign: string, right: string): string[] {
+  if (![left, right].some(number => number.includes(" ")) || ![left, right].every(number => number.includes("/"))) return [];
+  const [a, b] = [left, right].map(number => read(number.split(" ").at(-1)!));
+  return sign === "+" || (sign === "-" && a.top * b.bottom >= b.top * a.bottom) ? [factOf(a, sign, b)] : [];
+}
+
+const numbersIn = (text: string) => [...new Set([...text.matchAll(new RegExp(NUMBER, "g"))].map(([number]) => number).filter(number => number.includes("/")))];
+/** Each pair of equal numbers that a line writes in two ways, in the order of print. */
+const pairsIn = (text: string): [string, string][] => numbersIn(text).flatMap((one, i, all) => all.slice(i + 1).filter(other => valueKey(one) === valueKey(other)).map((other): [string, string] => [one, other]));
+const plain = (line: string) => line.replaceAll("⁄", "/").replaceAll("−", "-");
+
 /** Every sum of a line of print, and every number that it writes in two ways (1/4 = 2/8, or 8/5 = 1 3/5). `steps` adds the steps that the line leaves to the reader. */
 export function factsIn(line: string, steps = false): string[] {
-  const text = line.replaceAll("⁄", "/").replaceAll("−", "-");
+  const text = plain(line);
   const sums = [...text.matchAll(SUM)].flatMap(([, left, sign, right, more]) => more === undefined ? [factOf(read(left), sign, read(right))]
     : twoSteps(read(left), sign, read(right), read(more)).slice(0, steps ? 3 : 1));
-  const written = [...new Set([...text.matchAll(new RegExp(NUMBER, "g"))].map(([number]) => number).filter(number => number.includes("/")))];
-  const forms = written.flatMap((one, i) => written.slice(i + 1).filter(other => valueKey(one) === valueKey(other)).map(other => ["same", ...[one, other].sort()].join(" ")));
-  return [...sums, ...forms];
+  const parts = steps ? [...text.matchAll(SUM)].flatMap(([, left, sign, right]) => partsFact(left, sign, right)) : [];
+  return [...sums, ...parts, ...pairsIn(text).map(pair => ["same", ...pair.sort()].join(" "))];
 }
 
 /** Every calculation of the formula of a story, also the first one of a story with two steps. */
@@ -82,14 +93,27 @@ function solvedLine(tokens: readonly FaceToken[], { answer }: Pick<BookItem, "an
   }).join("");
 }
 
+/** Each fraction that the child finishes by writing its top number: 6/12 for 1/2 = □/12. The same fraction answers 2/4 = □/12. */
+function finishedFractions(tokens: readonly FaceToken[], item: BookItem): string[] {
+  return tokens.flatMap((token, i) => {
+    if (!("blank" in token)) return [];
+    const bottom = /^\/(\d+)/.exec(tokens.slice(i + 1, i + 3).map(next => "blank" in next ? " " : faceTokenText(next)).join(""))?.[1];
+    return bottom ? [finished(`${item.answer.parts.find(({ name }) => name === token.blank)?.value}/${bottom}`)] : [];
+  });
+}
+const finished = (fraction: string) => `finished ${fraction}`;
+
 /** The facts that a question of a book asks, with those of its steps and its guide boxes. */
 export function askedFacts(item: BookItem): string[] {
   const { face } = item;
   if (face.kind === "story") return storyLines(item.question as StoryQuestion).flatMap(line => factsIn(line, true));
   if (face.kind === "bracket") return factsIn(`${face.inside} ÷ ${face.outside}`);
-  return face.kind === "equation" ? factsIn(solvedLine(face.tokens, item), true) : [];
+  return face.kind === "equation" ? [...factsIn(solvedLine(face.tokens, item), true), ...finishedFractions(face.tokens, item)] : [];
 }
 
-/** Whether a Solution shows a fact of `asked`, in its sum or in any line of its working. */
-export const givesAway = ({ equation, explanation }: AuthoredExample, asked: ReadonlySet<string>): boolean =>
-  [equation, explanation].flatMap(line => factsIn(line)).some(fact => asked.has(fact));
+/** The facts that a Solution shows, in its sum or in any line of its working, with each fraction that it finishes: 3/6 = 6/12 finishes 6/12. */
+export const shownFacts = ({ equation, explanation }: AuthoredExample): string[] =>
+  [equation, explanation].flatMap(line => [...factsIn(line), ...pairsIn(plain(line)).map(([, last]) => finished(last))]);
+
+/** Whether a Solution shows a fact of `asked`. */
+export const givesAway = (solution: AuthoredExample, asked: ReadonlySet<string>): boolean => shownFacts(solution).some(fact => asked.has(fact));

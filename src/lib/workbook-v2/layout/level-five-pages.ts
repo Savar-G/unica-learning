@@ -6,7 +6,7 @@ import { STORY_SHAPE_ID } from "../shapes/story";
 import type { PlannedSheet } from "./build-pages";
 import { workedExample } from "./example";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_FRACTION_EXAMPLE, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
-import { repeatedPageSolution, underSolution } from "./level-five-openers";
+import { isSingleRewrites, repeatedPageSolution, singleRewriteSolution, underSolution } from "./level-five-openers";
 import { workedStory } from "./worked-story";
 import { askedFacts } from "./asked-facts";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE } from "./story-place";
@@ -63,6 +63,8 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
   const problems: string[] = [];
   let facts: ReadonlySet<string> | undefined;
   const asked = () => facts ??= new Set(planned.flatMap(({ items }) => items).flatMap(askedFacts));
+  /** The questions of each page, in the order of the book. */
+  const pages = () => planned.flatMap(({ items }) => (["front", "back"] as const).map(side => items.filter(item => item.side === side)));
   const sheets = planned.map((entry, i) => {
     const { sheet } = entry;
     const items = orderMixedFractionPractice(entry);
@@ -75,14 +77,15 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
       const factPage = value.template.id === "book-facts-2x8";
       if (!id && !factPage) return value;
       const story = value.rows.every(row => row.shape.id === STORY_SHAPE_ID);
-      const authoredExample = story
-        ? workedStory(sheet.topic.code, levelSheets(), items, asked())
-        : repeatedPageSolution(sheet, items, asked(), factPage ? "fact" : LEVEL_FIVE_OPENERS[id].panel);
-      if (!authoredExample) {
-        problems.push(`Sheet "${sheet.id}" opens topic ${sheet.topic.code} again, and ${story ? "every approved story for its Solution has a situation, a fact or an answer that the book asks"
-          : "every question for its Solution shows a fact or an answer that the book asks"}.`);
+      const single = isSingleRewrites(sheet);
+      const found = story ? workedStory(sheet.topic.code, levelSheets(), items, asked())
+        : (single ? singleRewriteSolution(sheet, pages(), 2 * i) : repeatedPageSolution(sheet, items, asked(), factPage ? "fact" : LEVEL_FIVE_OPENERS[id].panel))
+          ?? `every question for its Solution shows a fact or an answer that ${single ? "this page or a page beside it" : "the book"} asks`;
+      if (typeof found === "string") {
+        problems.push(`Sheet "${sheet.id}" opens topic ${sheet.topic.code} again, and ${found}.`);
         return value;
       }
+      const authoredExample = found;
       const template = factPage ? { ...templates.get("example-book-facts-2x8")!, leftAnchored: value.template.leftAnchored } : underSolution(value.template, id);
       return { ...value, template, authoredExample };
     };

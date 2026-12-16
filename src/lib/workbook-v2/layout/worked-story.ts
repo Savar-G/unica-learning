@@ -38,6 +38,8 @@ const SOLUTION_STORIES: Readonly<Record<string, { way: Way; stories: readonly Wo
   "5-3": { way: "add fractions with the same bottoms", stories: WALKS.map(walk) },
   "5-16": { way: "multiply a fraction by a whole number", stories: LAPS.map(laps) },
 };
+const ASKED = "every approved story for its Solution has a situation, a fact or an answer that the book asks";
+const OTHER_WAY = "no approved story in a new situation has the operation and the kind of numbers of its front questions";
 const TRIES = 40;
 
 /** How a one-step story is worked: its operation, the kind of its numbers and, for a division, what it asks. */
@@ -94,9 +96,9 @@ function solutionOf(story: StoryQuestion, { way, numbers }: { way: Way; numbers:
  * the whole book. The story has the operation and the kind of numbers of a story of the front page, its situation is new to
  * the front (and to the sheet when there is such a story), no line of it shows a fact of the book, and its result is no
  * answer of the sheet. A topic with a story approved only for Solutions keeps that story and tries its other numbers. The
- * others take a story of the topic, or of the topics before it, the nearest first.
+ * others take a story of the topic, or of the topics before it, the nearest first. Without a story, the reason is returned.
  */
-export function workedStory(code: string, levelSheets: readonly SnapshotSheet[], items: readonly BookItem[], asked: ReadonlySet<string>): WorkedStory | null {
+export function workedStory(code: string, levelSheets: readonly SnapshotSheet[], items: readonly BookItem[], asked: ReadonlySet<string>): WorkedStory | string {
   const answers = new Set(items.flatMap(({ answer }) => answer.parts.map(({ value }) => valueKey(value))));
   const fits = (solution: WorkedStory) => !answers.has(valueKey(solution.equation.split(" = ").at(-1)!)) && !givesAway(solution, asked)
     && authoredExampleFits(exampleBox("front", "story"), solution);
@@ -106,10 +108,11 @@ export function workedStory(code: string, levelSheets: readonly SnapshotSheet[],
 
   if (Object.hasOwn(SOLUTION_STORIES, code)) {
     const fixed = SOLUTION_STORIES[code];
-    return ways.has(fixed.way) ? fixed.stories.find(fits) ?? null : null;
+    return ways.has(fixed.way) ? fixed.stories.find(fits) ?? ASKED : OTHER_WAY;
   }
   const codes = [...new Set(levelSheets.map(({ topic }) => topic.code))];
   const situations = (list: readonly StoryQuestion[]) => new Set(list.map(({ scenario }) => scenario));
+  let sameWay = false;
   const used = [situations(stories.map(({ story }) => story)), situations(front)];
   for (const from of codes.slice(0, codes.indexOf(code) + 1).reverse()) {
     const rows = levelSheets.filter(({ topic }) => topic.code === from).flatMap(sheet => [...sheet.front.rows, ...sheet.back.rows])
@@ -121,10 +124,11 @@ export function workedStory(code: string, levelSheets: readonly SnapshotSheet[],
         const { question: story, answer } = space.at(index, seedFrom(question.id, "solution", k));
         const method = methodOf(story);
         if (!method || !ways.has(method.way)) break;
+        sameWay = true;
         const solution = solutionOf(story, method, answer.parts[0].value);
         if (solution && fits(solution)) return solution;
       }
     }
   }
-  return null;
+  return sameWay ? ASKED : OTHER_WAY;
 }

@@ -51,6 +51,32 @@ describe("the facts that a question asks", () => {
     for (const asked of [asks("frac.to-mixed", { top: 8, bottom: 5 }), asks("frac.to-improper", { whole: 1, top: 3, bottom: 5 })]) expect(shares("2/5 × 4 = 8/5 = 1 3/5", asked)).toBe(true);
   });
 
+  const rewrite = (...operands: [number, number][]) => (target: number) => new Set(asks("frac.rewrite", { operands: operands.map(([top, bottom]) => ({ top, bottom })), target }));
+  const shows = (equation: string, asked: ReadonlySet<string>) => givesAway({ equation, explanation: "" }, asked);
+  it.each([
+    ["3/6 = 6/12", [1, 2], 12], ["3/6 = 6/12", [2, 4], 12], ["2/4 = 4/8", [1, 2], 8], ["2/6 = 4/12", [1, 3], 12], ["4/6 = 8/12", [2, 3], 12],
+    ["1/5 = 4/20 and 3/6 = 6/12", [1, 2], 12], ["3/6 = 6/12 and 1/5 = 4/20", [2, 4], 12],
+  ] as const)("keeps %s off a book that asks %j with %i at the bottom", (equation, [top, bottom], target) => {
+    expect(shows(equation, rewrite([top, bottom])(target))).toBe(true);
+    expect(shows(equation, rewrite([4, 5], [top, bottom])(target * 5))).toBe(false);
+    expect(shows(equation, rewrite([1, 5], [top, bottom])(target))).toBe(true);
+  });
+
+  it("allows the same top number over another bottom number", () => {
+    expect(shows("1/2 = 4/8", rewrite([1, 3])(12))).toBe(false);
+    expect(shows("2/6 = 4/12", rewrite([1, 2])(8))).toBe(false);
+  });
+
+  it.each([["1 5/8 + 2 5/8"], ["1 5/8 + 5/8"], ["5/8 + 3 5/8 + 1/2"]])("asks the sum of the fraction parts of %s", (question) => {
+    expect(shares("5/8 + 5/8 = 10/8 = 1 2/8 = 1 1/4", factsIn(question, true))).toBe(true);
+    expect(shares("7/10 + 7/10 = 14/10 = 1 4/10 = 1 2/5", factsIn(question, true))).toBe(false);
+  });
+
+  it("asks the difference of the fraction parts only when it needs no borrowing", () => {
+    expect(shares("5/8 - 3/8", factsIn("2 5/8 - 1 3/8", true))).toBe(true);
+    expect(factsIn("2 1/8 - 1 5/8", true)).toEqual(factsIn("2 1/8 - 1 5/8"));
+  });
+
   it("reads brackets, checks, pairs of rewrites and guide boxes", () => {
     expect(shares("59 ÷ 7 = 8 R 3", asks("div.mental-bracket", { dividend: 59, divisor: 8, form: "bracket", parts: 2 }))).toBe(true);
     expect(shares("8 × 7 = 56", asks("div.check", { dividend: 59, divisor: 8 }))).toBe(true);

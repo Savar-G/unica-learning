@@ -65,7 +65,8 @@ describe("the worked story above a repeated story page", () => {
   });
 
   /** The story for a book that also asks `line` as a bare equation. */
-  const beside = (code: string, line: string): WorkedStory | null => {
+  const beside = (code: string, line: string): WorkedStory | null => { const found = tell(code, line); return typeof found === "string" ? null : found; };
+  const tell = (code: string, line: string): WorkedStory | string => {
     const plan = book(code);
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const { sheets, stories } = plan.source.snapshot;
@@ -73,7 +74,7 @@ describe("the worked story above a repeated story page", () => {
     return workedStory(code, bound, plan.items, new Set([...plan.items.flatMap(askedFacts), ...factsIn(line, true)]));
   };
   it.each([
-    ["5-3", "the same sum", "7/10 + 7/10"], ["5-3", "its inverse", "14/10 - 7/10"], ["5-3", "equal numbers", "14/20 + 7/10"], ["5-3", "its first step", "7/10 + 7/10 + 1/10"], ["5-3", "its mixed number", "14/10 = 1 4/10"],
+    ["5-3", "the same sum", "7/10 + 7/10"], ["5-3", "its inverse", "14/10 - 7/10"], ["5-3", "equal numbers", "14/20 + 7/10"], ["5-3", "its first step", "7/10 + 7/10 + 1/10"], ["5-3", "its mixed number", "14/10 = 1 4/10"], ["5-3", "its sum in mixed numbers", "1 7/10 + 2 7/10"],
     ["5-16", "the same product", "2/5 × 4"], ["5-16", "the turned product", "4 × 2/5"], ["5-16", "a quotient", "8/5 ÷ 4"], ["5-16", "its mixed number", "1 3/5 = 8/5"],
   ])("keeps the story of %s and takes its next numbers when the book asks %s", (code, _, line) => {
     const first = opened(code).solution, next = beside(code, line)!, words = (text: string) => text.replace(/\d+(\/\d+)?/g, "#");
@@ -104,6 +105,19 @@ describe("the worked story above a repeated story page", () => {
     expect(solution.result).toContain(` ${total} km.`);
   });
 
+  it("takes the third numbers of the park walk when mixed numbers ask the second", () => {
+    expect(beside("5-3", "7/10 + 7/10. 1 5/8 + 2 5/8")!.equation).toBe("5/6 + 5/6 = 10/6 = 1 4/6 = 1 2/3");
+  });
+
+  it("says when no story has the operation and the numbers of the front", () => {
+    const plan = book("5-4");
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const bound = [...plan.source.snapshot.sheets.values()].map(sheet => bindSheet(sheet, plan.source.snapshot.stories!, { region: "CA", interest: "default" }));
+    // The topics up to 5-3 only multiply, divide and add fractions with equal bottoms.
+    expect(workedStory("5-2", bound, plan.items, new Set())).toBe("no approved story in a new situation has the operation and the kind of numbers of its front questions");
+    expect(tell("5-4", "1/2 + 1/4. 1/3 + 1/9. 1/5 + 1/10. 1/2 + 1/7. 1/3 + 1/12. 1/5 + 1/15")).toContain("a fact or an answer that the book asks");
+  });
+
   it("takes no story of another kind of sum when the fitting stories of a topic are asked", () => {
     // The topic before 5-4 only adds fractions with equal bottoms, and the ones before that multiply and divide.
     expect(beside("5-4", "1/2 + 1/4. 1/3 + 1/9. 1/5 + 1/10. 1/2 + 1/7. 1/3 + 1/12. 1/5 + 1/15")).toBeNull();
@@ -111,7 +125,7 @@ describe("the worked story above a repeated story page", () => {
 
   it("says why a topic has no Solution when no approved story is left", () => {
     expect(book("5-5", { codes: ["5-5"] })).toEqual({ ok: false, problems: [
-      `Sheet "${storySheetOf("5-5")}" opens topic 5-5 again, and every approved story for its Solution has a situation, a fact or an answer that the book asks.`,
+      `Sheet "${storySheetOf("5-5")}" opens topic 5-5 again, and no approved story in a new situation has the operation and the kind of numbers of its front questions.`,
     ] });
   });
 

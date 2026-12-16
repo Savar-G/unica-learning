@@ -44,6 +44,8 @@ const ADD = { left: "fraction", right: "fraction", pairs: "any", relation: "any"
 
 const GUIDED = { pairs: "any", relation: "multiple", regroup: "any", reduction: "any", result: "any", bottom: { min: 2, max: 12 }, common: { min: 2, max: 60 } };
 
+const REWRITE_ONE = { mode: "one", bottom: { min: 2, max: 12 }, target: { min: 2, max: 12 } };
+
 /** The first sheet of the level. Its kind has a Solution in every book, also when the child meets it for the first time. */
 const OPENING = "five-opening";
 const WARM_UP = [
@@ -66,7 +68,8 @@ WARM_UP.splice(5, 0, { id: MIXED_DIVISION, front: mixedSide("mixed-front"), back
 const FRACTION_WORK = [
   // Its guided rows print a sum whose answer a story of this topic can also have.
   practice("five-add", "book-guided-fractions", "frac.add-both-guided", 8, GUIDED),
-  practice("five-rewrite-one", "fraction-rewrite-singles-2x6", "frac.rewrite", 12, { mode: "one", bottom: { min: 2, max: 12 }, target: { min: 2, max: 12 } }),
+  { ...practice("five-rewrite-one", "fraction-rewrite-singles-2x6", "frac.rewrite", 12, REWRITE_ONE),
+    back: side("book-guided-fractions", "Calculate. Write your answer.", [{ id: "five-rewrite-one-sums", shape: "frac.add-guided", items: 2, limits: GUIDED }, { id: "five-rewrite-one-back", shape: "frac.rewrite", items: 5, limits: REWRITE_ONE }]) },
   { ...practice("five-rewrite-pair", "book-rewrite-pairs-1x8", "frac.rewrite", 8, { mode: "pair", bottom: { min: 2, max: 12 }, target: { min: 2, max: 60 } }),
     back: practice("five-rewrite-pair", "book-guided-fractions", "frac.add", 8, ADD).back },
   { id: "five-fraction-stories", front: storySide(each(FRACTIONS.slice(0, 3)), "fraction-stories-1x3"), back: storySide(FRACTIONS.slice(3).map((id, i) => [id, OTHERS[2 * i], OTHERS[2 * i + 1]]), "fraction-stories-1x3") },

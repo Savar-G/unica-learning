@@ -5,11 +5,11 @@ import { isWorkedStory } from "../bank/authored-example";
 import { checkLayout } from "../checks/layout-check";
 import { levelFivePageMeasurements } from "../checks/level-five-pages";
 import { openRenderer } from "../render/typst";
-import { LEVEL_FIVE_OPENERS, writtenFraction } from "../contract";
+import { writtenFraction } from "../contract";
 import { levelFiveRepeatsSnapshot, MIXED_DIVISION, REPEATED_OPENERS } from "../testing/level-five-repeats";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { askedFacts, factsIn } from "./asked-facts";
-import { repeatedPageSolution } from "./level-five-openers";
+import { repeatedPageSolution, singleRewriteSolution } from "./level-five-openers";
 import { fitDrawnWorkbookPages } from "./row-fit";
 
 const snapshot = levelFiveRepeatsSnapshot();
@@ -72,7 +72,8 @@ describe("a repeated Level 5 sheet that opens its topic", () => {
 
   it("shows no fact that another question of the book asks, in no form and in no line of its working", () => {
     const numberPages = REPEATED_OPENERS.filter(id => !id.includes("stories"));
-    for (const sheetId of numberPages) for (const child of CHILDREN.slice(0, 12)) {
+    // A page of single rewrites may use one from a far page, so it has its own tests.
+    for (const sheetId of numberPages.filter(id => id !== "five-rewrite-one")) for (const child of CHILDREN.slice(0, 12)) {
       const { source, items } = plan([sheetId, ...numberPages.filter(id => id !== sheetId)], child);
       const { equation, explanation } = source.sheets[0].sheet.front.authoredExample!;
       const asked = new Set(items.map(print).flatMap(line => [...wholeFacts(line, true), ...rewritten(line)]));
@@ -98,13 +99,51 @@ describe("a repeated Level 5 sheet that opens its topic", () => {
     }
   });
 
-  it("uses the smallest larger bottom number when a book asks every rewrite of its page", () => {
-    const { source, items } = plan(["five-rewrite-one"]);
-    const sheet = source.snapshot.sheets.get("five-rewrite-one")!, every = new Set<string>();
-    for (let top = 1; top < 12; top++) for (let bottom = top + 1; bottom <= 12; bottom++) for (let target = 2 * bottom; target <= 12; target += bottom) every.add(`${top}/${bottom} = ${top * target / bottom}/${target}`);
-    const solution = (more: readonly string[]) => repeatedPageSolution(sheet, items, new Set([...items.flatMap(askedFacts), ...[...every, ...more].flatMap(line => factsIn(line))]), LEVEL_FIVE_OPENERS["example-book-rewrite-singles-2x6"].panel)!.equation;
-    expect(solution([])).toBe("1/2 = 7/14");
-    expect(solution(["1/2 = 7/14"])).toMatch(/^[12]\/3 = \d+\/15$|^[1-4]\/5 = \d+\/15$/);
+  describe("a page of rewrites", () => {
+    type Item = ReturnType<typeof plan>["items"][number];
+    const ONE = "five-rewrite-one";
+    /** The fraction that each row of a rewrite finishes, from its print: 1/2 = 6/12 finishes 6/12. */
+    const finishes = (line: string) => rewritten(line).map(row => row.split(" is ")[1]);
+    const solved = (page: readonly Item[]) => new Set(page.map(print).flatMap(finishes));
+    const row = () => { const { source, items } = plan([ONE]); const sheet = source.snapshot.sheets.get(ONE)!, { shape, limits } = sheet.front.rows[0];
+      const pool = shape.list!(limits).map((question, i): Item => ({ ...items[0], id: `pool-${i}`, question, face: shape.face(question), answer: shape.answer(question) })); return { sheet, pool }; };
+    const finishOf = (item: Item) => finishes(print(item))[0];
+
+    it.each([ONE, "five-rewrite-pair"])("finishes no fraction in the Solution of %s that a question of the sheet finishes", (sheetId) => {
+      for (const child of CHILDREN) {
+        const { source, items } = plan([sheetId], child), shown = finishes(source.sheets[0].sheet.front.authoredExample!.equation);
+        expect(shown).toHaveLength(sheetId === ONE ? 1 : 2);
+        for (const fraction of shown) expect(solved(items)).not.toContain(fraction);
+      }
+    });
+
+    it("always leaves a choice for a page of 12 single rewrites", () => {
+      const { sheet, pool } = row(), fractions = [...new Set(pool.map(finishOf))];
+      // A question finishes one fraction, so 12 questions leave at least 9 of the 21.
+      expect([pool.length, fractions.length]).toEqual([26, 21]);
+      for (let start = 0; start < fractions.length; start++) {
+        const own = Array.from({ length: 12 }, (_, i) => pool.find(item => finishOf(item) === fractions[(start + i) % 21])!);
+        const { equation } = singleRewriteSolution(sheet, [own], 0)!;
+        expect(solved(own)).not.toContain(finishes(equation)[0]);
+        expect(Number(equation.split("/").at(-1))).toBeLessThanOrEqual(12);
+      }
+    });
+
+    it("takes an unused rewrite first, then the one whose nearest use is the furthest away, and none of a page beside it", () => {
+      const { sheet, pool } = row(), fractions = [...new Set(pool.map(finishOf))], [far, twice, near, free] = fractions;
+      const of = (...wanted: string[]) => pool.filter(item => wanted.includes(finishOf(item)));
+      const rest = fractions.slice(4), own = rest.slice(0, 11).map(fraction => of(fraction)[0]);
+      const choose = (pages: Record<number, string[]>) => {
+        const found = singleRewriteSolution(sheet, Array.from({ length: 10 }, (_, page) => page === 4 ? own : of(...(pages[page] ?? []))), 4);
+        return found && finishes(found.equation)[0];
+      };
+      const beside = { 3: rest.slice(11, 14), 5: rest.slice(14) };
+      expect(choose({ ...beside, 0: [far, twice], 6: [twice], 7: [near] })).toBe(free);
+      expect(choose({ ...beside, 0: [far, twice], 6: [twice], 7: [near], 9: [far], 5: [...beside[5], free] })).toBe(far);
+      expect(choose({ ...beside, 0: [far, twice], 6: [twice, far], 7: [near], 5: [...beside[5], free] })).toBe(near);
+      expect(choose({ ...beside, 0: [far], 6: [twice], 3: [...beside[3], far, near], 5: [...beside[5], free] })).toBe(twice);
+      expect(choose({ 3: [...beside[3], far, near], 5: [...beside[5], free, twice], 0: [far] })).toBeNull();
+    });
   });
 
   it("tells no story whose product or quotient a bare equation of the book asks", () => {
