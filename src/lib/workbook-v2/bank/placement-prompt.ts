@@ -24,6 +24,9 @@ const styles = {
   "find-letter-value": { shape: "placement.algebra", form: "number" },
   "find-perfect-square-constant": { shape: "quadratic.square-term", form: "number" },
   "square-pyramid-distance": { shape: "geometry.solid-distance", form: "number" },
+  "box-diagonal": { shape: "geometry.solid-distance", form: "number" },
+  "line-y-intercept": { shape: "line.intercept", form: "number" },
+  "least-or-greatest-value": { shape: "parabola.feature", form: "number" },
   "mean-inequality-question": { shape: "placement.algebra", form: "number" },
   "read-graph-number": { shape: ["graph.read-slope", "graph.read-y-intercept", "graph.read-x-intercept"], form: "number" },
   "read-graph-point": { shape: ["graph.read-meet", "graph.read-vertex", "graph.read-turning-point", "graph.read-line-parabola"], form: "solution_pair" },
@@ -107,6 +110,20 @@ export function placementPrompt(style: PromptStyle, rows: readonly string[], pro
       if (slant) return `A square pyramid has base side ${slant[1]} and height ${slant[2]}. Find the slant height.`;
       const height = /^Right sq\. pyr\., s=(\d+) slant ht=(\d+): h$/.exec(expression ?? "");
       return height ? `A square pyramid has base side ${height[1]} and slant height ${height[2]}. Find the height.` : null;
+    }
+    case "box-diagonal": {
+      const face = /^Cuboid face (\d+) by (\d+); diagonal$/.exec(expression ?? "");
+      if (face) return `One rectangular face\nof a box is ${face[1]} by ${face[2]}.\nHow long is the diagonal of that face?`;
+      const space = /^Cuboid (\d+) by (\d+) by (\d+); diagonal$/.exec(expression ?? "");
+      return space ? `A rectangular box is\n${space[1]} by ${space[2]} by ${space[3]}.\nHow long is the longest diagonal through the box?` : null;
+    }
+    case "line-y-intercept": {
+      const match = /^Slope (-?\d+) at \((-?\d+),(-?\d+)\); b$/.exec(expression ?? "");
+      return match ? `A line with slope ${match[1]}\npasses through (${match[2]}, ${match[3]}).\nWhat is its y-intercept?` : null;
+    }
+    case "least-or-greatest-value": {
+      const match = /^(Min|Max) of y=(.+)$/.exec(expression ?? "");
+      return match ? `What is the ${match[1] === "Min" ? "least" : "greatest"} value of y?\ny = ${spaced(match[2])}` : null;
     }
 
     case "larger-root-decimal":
