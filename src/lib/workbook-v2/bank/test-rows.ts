@@ -13,6 +13,7 @@ import { itemRegions } from "../layout/build-pages";
 import { placeProblem, TEMPLATES, type PageTemplate } from "../layout/templates";
 import type { Shape, ShapeLibrary } from "../shapes";
 import { placementAlgebra } from "../shapes/placement-algebra";
+import { placementFactoring } from "../shapes/placement-factoring";
 import { isRecord, questionKey } from "../shapes/shape";
 import { STORY_SHAPE_ID } from "../shapes/story";
 import { isId, type FieldReader } from "./fields";
@@ -41,7 +42,7 @@ const COLLECTED_POLYNOMIAL_SHAPES = new Set([
   "alg.collect-terms", "poly.expand-product", "alg.multiply-monomials", "alg.power-monomials", "poly.expand-identity", "poly.expand-forms", "poly.divide-monomial",
 ]);
 const COMPLETE_FACTORIZATION_SHAPES = new Set([
-  "poly.factor-substitution", "poly.factor-gcf", "poly.factor-common-bracket", "poly.factor-quadratic", "poly.factor-monic",
+  "poly.factor-substitution", "poly.factor-gcf", "poly.factor-common-bracket", "poly.factor-quadratic", "poly.factor-monic", "placement.factor-quartic",
 ]);
 const ONE_BOX_KINDS: ReadonlySet<AnswerKind> = new Set(["whole-number", "digit", "decimal", "signed-number"]);
 
@@ -82,7 +83,7 @@ export { MAX_ANSWER_DIGITS } from "./answer-limits";
 
 // Placement-only questions use the checkable shape contract without joining the workbook bank.
 const testShape = (id: string, shapes: ShapeLibrary): Shape | undefined =>
-  shapes.get(id) ?? (id === placementAlgebra.id ? placementAlgebra : undefined);
+  shapes.get(id) ?? [placementAlgebra, placementFactoring].find(shape => shape.id === id);
 
 export const isShapeRow = (row: TestRow): row is ShapeTestRow => Object.hasOwn(row, "shape");
 /** What a child sees, as a key: the text with no space. */

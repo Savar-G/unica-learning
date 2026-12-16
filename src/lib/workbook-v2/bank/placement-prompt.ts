@@ -13,6 +13,7 @@ const styles = {
   "right-triangle-hypotenuse": { shape: "function.value", form: "number" },
   "simplify": { shape: "poly.divide-monomial", form: "collected_polynomial" },
   "expand-and-simplify": { shape: "poly.divide-monomial", form: "collected_polynomial" },
+  "factor-completely": { shape: "placement.factor-quartic", form: "complete_factorization" },
   "sum-of-squares": { shape: "placement.algebra", form: "number" },
   "quotient-constant": { shape: "placement.algebra", form: "number" },
   "polynomial-remainder": { shape: "poly.remainder", form: "number" },
@@ -50,6 +51,8 @@ export function placementPrompt(style: PromptStyle, rows: readonly string[], pro
 
     case "simplify":
       return expression ? `Simplify.\n${expression}` : null;
+    case "factor-completely":
+      return expression ? `Factor completely.\n${expression}` : null;
     case "expand-and-simplify":
       return expression ? `Expand and simplify.\n${expression}` : null;
     case "sum-of-squares": {
