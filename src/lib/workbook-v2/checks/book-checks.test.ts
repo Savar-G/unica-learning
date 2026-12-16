@@ -497,7 +497,8 @@ describe("the order of the pages and the place of a typesetter's page", () => {
 
   it("stops a page that prints another template than the plan of its side, though the page breaks no page rule", async () => {
     const planOf = (template: string) => {
-      const plan = planBook(shortFactsInput(template));
+      // The historical facts level, planned under its own rules as in testing/sample.ts.
+      const plan = planBook(shortFactsInput(template), undefined, undefined, { legacyContent: true });
       if (!plan.ok) throw new Error(plan.problems.join("\n"));
       return plan;
     };
@@ -514,8 +515,10 @@ describe("the order of the pages and the place of a typesetter's page", () => {
   });
 
   describe("each question in the place of its planned template", () => {
+    // These check page places on the historical facts level, planned under its own rules as in testing/sample.ts.
+    const HISTORICAL = { legacyContent: true } as const;
     const plannedOf = (input: BuildInput, templates?: TemplateLibrary) => {
-      const plan = planBook(input, SHAPES, templates);
+      const plan = planBook(input, SHAPES, templates, HISTORICAL);
       if (!plan.ok) throw new Error(plan.problems.join("\n"));
       return plan;
     };
@@ -617,7 +620,7 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       } };
     };
     const builtPlaces = async (input: BuildInput, renderer: Renderer) => {
-      const result = await buildBook(input, renderer, PART_OF_BOOK);
+      const result = await buildBook(input, renderer, PART_OF_BOOK, SHAPES, HISTORICAL);
       return { status: result.status, places: result.status === "failed" ? places(result.findings ?? []) : [], findings: result.status === "failed" ? result.findings ?? [] : [] };
     };
 
@@ -658,8 +661,9 @@ describe("the order of the pages and the place of a typesetter's page", () => {
         steps: [{ text: "Subtract the first equation from the other two.", marks: [] }, { text: "8, 2, 3", marks: [] }],
       });
       expect(ink.flatMap(mark => mark.kind === "text" ? [mark.text] : [])).toEqual([
-        "Solution", "x+2y+3z=21, 2x+3y+3z=31, 4x+y+3z=43",
-        "Subtract the first equation from the other two.", "x = 8, y = 2, z = 3",
+        // "Solution equation separators" (2026-12-13): independent equations are parted by a visible dot.
+        "Solution", "x+2y+3z=21  ·  2x+3y+3z=31  ·  4x+y+3z=43",
+        "Subtract the first equation from the other two.", "x = 8  ·  y = 2  ·  z = 3",
       ]);
     });
 

@@ -1526,16 +1526,22 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
 
   it("builds Book 1, takes invented marks, builds Book 2 from the position with every check, and replays Book 1 to the same bytes", async () => {
     const renderer = await openRenderer(testAssets());
-    const bank = validateSnapshot(structuredClone(factsSnapshotFixture));
+    // Every kind of question needs a Solution where a book first prints it (book-wide workbook rules), so each side
+    // leaves room for one: fewer questions than a full side holds.
+    const facts = structuredClone(factsSnapshotFixture);
+    const rows = [[[7, 7], [6, 8]], [[7, 7], [7, 7]], [[4, 3], [4, 3]], [[7], [1, 1]]];
+    rows.forEach((sides, sheet) => [facts.sheets[sheet].front, facts.sheets[sheet].back]
+      .forEach((side, s) => side.rows.forEach((row, r) => { row.items = sides[s][r]; })));
+    const bank = validateSnapshot(structuredClone(facts));
     if (!bank.ok) throw new Error(bank.problems.join("\n"));
     const [A, B, C, D, E] = levelOrder(bank.snapshot).map((s) => s.id);
     const qr = (book: number, sheet: number) => ({ front: `https://unicalearning.com/tutor/p/repeat-${book}-${sheet}-front`, back: `https://unicalearning.com/tutor/p/repeat-${book}-${sheet}-back` });
     const firstRequest = { bookId: "repeat-book-1", childId: "repeat-child", sheets: [A, B, C, D].map((sheetId, i) => ({ sheetId, attempt: 1, qr: qr(1, i), ...(i % 2 === 0 ? { startsDay: true } : {}) })) };
-    const saved = canonicalJson({ snapshot: factsSnapshotFixture, book: firstRequest });
+    const saved = canonicalJson({ snapshot: facts, book: firstRequest });
     const one = await built(JSON.parse(saved) as Input, renderer);
     expect(one.pages.map((p) => p.model.attempt)).toEqual(Array(8).fill(1));
 
-    // Invented marks: A all right, B five wrong (of 40: four are allowed), C and D unmarked. Three of the eight pages are scanned.
+    // Invented marks: A all right, B five wrong (of 28: two are allowed), C and D unmarked. Three of the eight pages are scanned.
     const itemsOf = (sheetId: string) => one.items.filter((i) => i.sheetId === sheetId);
     const marks: Record<string, ItemMark[]> = {
       [A]: itemsOf(A).map((i) => ({ itemId: i.id, firstTry: "right" })),
@@ -1560,7 +1566,7 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
       qrTokens: [0, 1, 2, 3].flatMap((i) => [qr(2, i).front, qr(2, i).back]), history: historyFromBooks([one]),
     });
     if (!next.ok) throw new Error(next.problems.join("\n"));
-    const two = await built({ snapshot: factsSnapshotFixture, book: next.request } as unknown as Input, renderer);
+    const two = await built({ snapshot: facts, book: next.request } as unknown as Input, renderer);
     expect(two.pages.map((p) => [p.model.sheetId, p.model.attempt])).toEqual([B, B, C, C, D, D, E, E].map((id, i) => [id, i < 6 ? 2 : 1]));
     expect(two.pages.map((p) => p.model.captures.length)).toEqual([1, 0, 0, 0, 1, 0, 0, 0]);
     const footer = (p: PageModel) => p.regions.find((r) => r.role === "footer")?.ink.flatMap((i) => (i.kind === "text" ? [i.text] : []));
