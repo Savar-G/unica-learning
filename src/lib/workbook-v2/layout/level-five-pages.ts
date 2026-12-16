@@ -1,10 +1,12 @@
 import type { AuthoredExample } from "../bank/authored-example";
-import type { SnapshotSide } from "../bank/snapshot";
+import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { physicalPageNumber } from "../assemble/physical-schedule";
-import { answerLine, faceTokenText, isBookMathLine, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, type BookItem, type Side } from "../contract";
+import { answerLine, faceTokenText, isBookMathLine, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, type BookItem, type LevelFiveOpener, type Side } from "../contract";
+import { STORY_SHAPE_ID } from "../shapes/story";
 import type { PlannedSheet } from "./build-pages";
 import { workedExample } from "./example";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_FRACTION_EXAMPLE, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
+import { repeatedPageSolution, storyPageSolution, underSolution } from "./level-five-openers";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE } from "./story-place";
 import { exampleBox } from "./variants";
 import type { PageTemplate } from "./template-types";
@@ -47,13 +49,40 @@ function orderMixedFractionPractice(entry: PlannedSheet): readonly BookItem[] {
   });
 }
 
-/** Preserve the questions selected from the bank and choose their print layout together, in book order. */
-export function levelFivePages(planned: readonly PlannedSheet[], templates: ReadonlyMap<string, PageTemplate>): PlannedSheet[] {
+/** The page that each practice page becomes when it opens its topic. A mixed division page has no room for a panel. */
+const OPENER_OF: Readonly<Record<string, LevelFiveOpener>> = {
+  "division-review-2x3": "example-book-division-review-2x3",
+  "fraction-rewrite-singles-2x6": "example-book-rewrite-singles-2x6",
+  "book-rewrite-pairs-1x8": "example-book-rewrite-pairs-1x8",
+  [BOOK_STORY_TEMPLATE]: "example-book-repeated-stories-1x3",
+  [BOOK_FRACTION_STORY_TEMPLATE]: "example-book-repeated-fraction-stories-1x3",
+};
+
+/**
+ * Preserve the questions selected from the bank and choose their print layout together, in book order. `levelSheets` is the
+ * whole level in order: a story page that opens its topic takes its Solution from the sheets of that topic.
+ */
+export function levelFivePages(planned: readonly PlannedSheet[], templates: ReadonlyMap<string, PageTemplate>, levelSheets: readonly SnapshotSheet[] = []): PlannedSheet[] {
   return planned.map((entry, i) => {
     const { sheet } = entry;
     const items = orderMixedFractionPractice(entry);
     const opener = planned[i - 1]?.sheet.topic.id !== sheet.topic.id;
-    const face = (side: Side): SnapshotSide => {
+    // A page that opens its topic and has no panel of its own gets a Solution above the same questions.
+    const opened = (side: Side, value: SnapshotSide): SnapshotSide => {
+      if (!opener || side !== "front" || value.template.sides.front.example) return value;
+      const id = OPENER_OF[value.template.id];
+      const facts = value.template.id === "book-facts-2x8";
+      if (!id && !facts) return value;
+      const story = value.rows.every(row => row.shape.id === STORY_SHAPE_ID);
+      const authoredExample = story
+        ? storyPageSolution(levelSheets.filter(({ topic }) => topic.id === sheet.topic.id), items, compactExample)
+        : repeatedPageSolution(sheet, items);
+      if (!authoredExample) return value;
+      const template = facts ? { ...templates.get("example-book-facts-2x8")!, leftAnchored: value.template.leftAnchored } : underSolution(value.template, id);
+      return { ...value, template, authoredExample };
+    };
+    const face = (side: Side): SnapshotSide => opened(side, practiceFace(side));
+    const practiceFace = (side: Side): SnapshotSide => {
       const value = sheet[side];
       const { id } = value.template;
       if (id === "stories-1x3" || id === FRACTION_STORY_TEMPLATE) {

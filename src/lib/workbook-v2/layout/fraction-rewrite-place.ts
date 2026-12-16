@@ -1,4 +1,4 @@
-import { CONTENT_WIDTH, PRINT_RULES, contentLeft, type Answer, type Face, type Ink, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, PRINT_RULES, contentLeft, practiceTemplate, type Answer, type Face, type Ink, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, tokenRole } from "../type-roles";
 import { frame } from "./page-frame";
 import { roleTextWidth } from "./text-width";
@@ -10,7 +10,7 @@ export const STACKED_REWRITE_TEMPLATE = "book-rewrite-pairs-1x8";
 export const TRIPLE_REWRITE_TEMPLATE = "book-rewrite-triples-1x6";
 const FITTED_DENOMINATOR_HEIGHT = 15;
 export const STACKED_REWRITE_LAST_BOX_BOTTOM = 684.236;
-export const isStackedRewriteFront = (id: string, side: Side): boolean => id === STACKED_REWRITE_TEMPLATE && side === "front";
+export const isStackedRewriteFront = (id: string, side: Side): boolean => practiceTemplate(id) === STACKED_REWRITE_TEMPLATE && side === "front";
 export const stackedRewriteNumeratorDigits = (id: string, side: Side) =>
   id === TRIPLE_REWRITE_TEMPLATE ? 4 as const : isStackedRewriteFront(id, side) ? 3 as const : undefined;
 
@@ -22,7 +22,10 @@ export const REWRITE_TEMPLATES = {
   [TRIPLE_REWRITE_TEMPLATE]: "triple",
 } as const;
 export type RewriteStyle = (typeof REWRITE_TEMPLATES)[keyof typeof REWRITE_TEMPLATES];
-export const rewriteStyle = (id: string): RewriteStyle | undefined => Object.hasOwn(REWRITE_TEMPLATES, id) ? REWRITE_TEMPLATES[id as keyof typeof REWRITE_TEMPLATES] : undefined;
+export const rewriteStyle = (id: string): RewriteStyle | undefined => {
+  const practice = practiceTemplate(id);
+  return Object.hasOwn(REWRITE_TEMPLATES, practice) ? REWRITE_TEMPLATES[practice as keyof typeof REWRITE_TEMPLATES] : undefined;
+};
 export const REWRITE_BOX = { w: 42, h: 34 };
 export const rewriteBox = (style: RewriteStyle) => style === "triple" ? { ...REWRITE_BOX, w: 56 } : REWRITE_BOX;
 export const REWRITE_GAP = 4;

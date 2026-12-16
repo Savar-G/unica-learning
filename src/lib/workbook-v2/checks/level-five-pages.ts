@@ -1,5 +1,5 @@
 import { physicalPageNumber } from "../assemble/physical-schedule";
-import { contentLeft, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
+import { contentLeft, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, practiceTemplate, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
 import { drawnRowGapSpreads } from "../layout/row-fit";
 import { placeTexts } from "./texts";
 import { isCompactBookFraction } from "../layout/guided-fraction";
@@ -75,7 +75,8 @@ function labelGaps(template: string, labels: readonly Region[], questions: reado
 }
 
 export function levelFivePageMeasurements(page: PageModel) {
-  const { template, regions } = page;
+  const { regions } = page;
+  const template = practiceTemplate(page.template);
   const labels = regions.filter(region => region.role === "label");
   const answers = regions.filter(region => region.role === "answer");
   const questions = regions.filter(region => region.role === "question");
@@ -100,7 +101,7 @@ export function levelFivePageMeasurements(page: PageModel) {
     region.ink.some(mark => mark.kind === "text" && mark.role === PRINTED_ROLES.exampleCaption && mark.text === "Solution") &&
     region.ink.some(mark => mark.kind === "text" && mark.role !== PRINTED_ROLES.exampleCaption && mark.text.trim() !== ""));
   return {
-    page: page.page, template, alignment: questionColumns.length === 1 ? "one column" : "two columns",
+    page: page.page, template: page.template, alignment: questionColumns.length === 1 ? "one column" : "two columns",
     questionColumns, finalBoxColumns, solution,
     maxLabelGap: anchors.length ? Math.max(...anchors.map(({ gap }) => gap)) : null,
     hasOffsetExpression: anchors.some(({ gap, expected }) => Math.abs(gap - expected) > REFERENCE_LABEL_GAP.tolerance),
@@ -119,6 +120,7 @@ export function levelFivePageProblems(pages: readonly PageModel[], drawn?: reado
   const gapSpreads = drawn && drawnRowGapSpreads(pages, placeTexts(pages, drawn));
   return pages.flatMap((page, i) => {
     const measured = levelFivePageMeasurements(page);
+    const template = practiceTemplate(page.template);
     const problems: string[] = [];
     const wanted = physicalPageNumber(i);
     if (page.page !== wanted) problems.push(`the physical page number must be ${wanted}`);
@@ -127,7 +129,7 @@ export function levelFivePageProblems(pages: readonly PageModel[], drawn?: reado
     if (page.rowFit && spreadPt !== undefined && spreadPt > ROW_GAP_TOLERANCE) {
       problems.push(`the clear row gaps differ by ${spreadPt.toFixed(2)} pt`);
     }
-    if (singleColumn(page.template)) {
+    if (singleColumn(template)) {
       if (measured.questionColumns.length !== 1 || !near(measured.questionColumns[0], contentLeft(page.side))) {
         problems.push("the questions must use one left-aligned column");
       }
@@ -136,7 +138,7 @@ export function levelFivePageProblems(pages: readonly PageModel[], drawn?: reado
     }
     if (page.leftAnchored && measured.hasOffsetExpression) problems.push("each expression must match the reference gap after its question number");
     if (page.leftAnchored && measured.hasOffsetGuidedRow) problems.push("guided and plain rows on the same page must start from their labels without an inset");
-    if (page.leftAnchored && drawn && (page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE) &&
+    if (page.leftAnchored && drawn && (template === BOOK_FRACTION_STORY_TEMPLATE || template === BOOK_STORY_TEMPLATE) &&
         (measured.lastBoxBottom === null || Math.abs(measured.lastBoxBottom - STORY_BOTTOM) > ROW_GAP_TOLERANCE)) {
       problems.push("the last story answer must meet the 699.14-point bottom line");
     }

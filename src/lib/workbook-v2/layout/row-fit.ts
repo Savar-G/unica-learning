@@ -1,4 +1,4 @@
-import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_REWRITE_TEMPLATE } from "../contract";
+import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_REWRITE_TEMPLATE, practiceTemplate } from "../contract";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
@@ -165,10 +165,12 @@ function rowPlan(
     exampleRowTop = page.measuredExampleRowTop ?? (checking ? undefined : fittedTop);
     if (exampleRowTop === undefined) return { problem: "the first row below the worked example was not measured before fitting" };
   }
+  // A repeated page under a Solution keeps the rows and the last line of its practice page.
+  const template = practiceTemplate(page.template);
   const instructionBottom = extent(measured).bottom;
   let first = exampleRowTop ?? instructionBottom + ROW_FIT.headerGap;
-  const referenceBrackets = page.leftAnchored && page.template === DIVISION_REVIEW.template;
-  if (page.template === DIVISION_REVIEW.template) {
+  const referenceBrackets = page.leftAnchored && template === DIVISION_REVIEW.template;
+  if (template === DIVISION_REVIEW.template) {
     const quotients = rows[0].groups.flat().filter(region => region.role === "reach" && region.part === "quotient");
     // Move the whole row when its full reach extends above the normal painted-ink gap.
     for (const { rect } of quotients) {
@@ -180,13 +182,13 @@ function rowPlan(
   const mixed = rows.some((r) => r.bracketDepth !== null) && rows.some((r) => r.bracketDepth === null);
   const lastRow = rows[rows.length - 1];
   const answers = lastRow.groups.flat().filter(region => region.role === "answer");
-  const compactRewrites = page.template === MIXED_REWRITE_TEMPLATE || isStackedRewriteFront(page.template, page.side)
-    || (["book-guided-fractions", LEVEL_FIVE_FRACTIONS].includes(page.template) && answers.every(region => region.rect.h === 34));
-  const workingMath = isWorkingMath(page.template);
-  const compactRows = isBookFractionTemplate(page.template) || (isBookMathLine(page.template) && !workingMath) ||
-    isRationalStoryTemplate(page.template) || page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE ||
-    page.template === "fraction-rewrite-singles-2x6";
-  const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(page.template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
+  const compactRewrites = template === MIXED_REWRITE_TEMPLATE || isStackedRewriteFront(template, page.side)
+    || (["book-guided-fractions", LEVEL_FIVE_FRACTIONS].includes(template) && answers.every(region => region.rect.h === 34));
+  const workingMath = isWorkingMath(template);
+  const compactRows = isBookFractionTemplate(template) || (isBookMathLine(template) && !workingMath) ||
+    isRationalStoryTemplate(template) || template === BOOK_FRACTION_STORY_TEMPLATE || template === BOOK_STORY_TEMPLATE ||
+    template === "fraction-rewrite-singles-2x6";
+  const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
     : compactRows ? 699.14 : undefined;
   let last = workingMath ? ROWS_BOTTOM : ROW_FIT.bottom;
   if (finalOutline !== undefined) {
