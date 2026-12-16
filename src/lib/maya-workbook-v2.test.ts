@@ -175,6 +175,14 @@ describe("the v2 answer row", () => {
     expect(v2PrintedPrompt({ ...pkg("5 × 1 = □"), textSource: "ai" as const })).toBeNull();
   });
 
+  it("leaves bracket and figure layouts to the operation, not the printed line", () => {
+    const pkg = (text: string) => ({ id: "v2:item", text, textSource: "code" as const, ref: { source: "workbook" as const, workbookId: V2, page: 2, question: 1 } });
+    expect(v2PrintedPrompt(pkg("□ 2)2"), true)).toBeNull();
+    expect(v2PrintedPrompt(pkg("□ 7)45"))).toBeNull();
+    expect(v2PrintedPrompt(pkg("13 | 13 (?) Total = □"), true)).toBeNull();
+    expect(v2PrintedPrompt(pkg("(3 + 4) × 2 = □"), true)).toBe("(3 plus 4) times 2 equals blank");
+  });
+
   it("names every answer area, never a value", () => {
     expect(v2PartsLine([{ name: "answer" }])).toBeNull();
     expect(v2PartsLine([{ name: "quotient" }, { name: "remainder" }])).toBe("Write the quotient and the remainder.");
