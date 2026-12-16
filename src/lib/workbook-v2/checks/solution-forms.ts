@@ -147,16 +147,6 @@ export function formsForQuestion(question: SolutionQuestion, hooks: readonly Sol
 }
 
 export function formMethod(formId: string): string | undefined {
-  if (formId === "add-whole-and-fraction") return "Write the whole and fraction together.";
-  if (formId === "add-whole-and-mixed") return "Add the whole numbers. Keep the fraction part.";
-  if (formId === "fraction-carry") return "Add. Carry one whole.";
-  if (formId === "add-mixed-and-fraction") return "Keep the whole number. Add the top numbers.";
-  if (formId === "add-mixed-numbers") return "Add the whole numbers. Then add the top numbers.";
-  if (formId === "rewrite-then-add") return "Match bottom numbers. Add.";
-  if (formId === "rewrite-then-subtract") return "Match bottom numbers. Subtract.";
-  if (formId === "subtract-whole-and-fraction") return "Subtract the whole numbers.";
-  if (formId === "subtract-mixed-numbers") return "Subtract whole and fraction parts.";
-  if (formId === "fraction-borrow") return "Borrow one whole. Subtract.";
   if (formId === "inline-division") return "Divide into equal groups.";
   if (formId === "division-check") return "Multiply the quotient and divisor. Add the remainder.";
   return undefined;

@@ -72,12 +72,12 @@ export interface FakePage { w: number; h: number; commands: string[]; more?: str
 export const pdfPageOf = (page: PageModel): FakePage =>
   ({ ...page.size, commands: [`/Artifact BMC\nq 1 0 0 -1 0 ${page.size.h} cm/c0 cs 1 scn ${box({ x: 0, y: 0, ...page.size })}\nf\nQ\nEMC`, ...page.regions.flatMap((r) => r.ink.flatMap((ink) => commandsOf(ink, page.size.h)))] });
 
-const CMAP = `1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${Array.from({ length: 4 }, (_, part) => `${64} beginbfchar\n${Array.from({ length: 64 }, (_v, i) => `<${hex(part * 64 + i)}> <${hex(part * 64 + i)}>`).join("\n")}\nendbfchar`).join("\n")}\n9 beginbfchar\n${["2013", "2018", "2019", "201c", "201d", "2190", "2192", "2460", "2461"].map((c) => `<${c}> <${c}>`).join("\n")}\nendbfchar`;
+const CMAP = `1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${Array.from({ length: 4 }, (_, part) => `${64} beginbfchar\n${Array.from({ length: 64 }, (_v, i) => `<${hex(part * 64 + i)}> <${hex(part * 64 + i)}>`).join("\n")}\nendbfchar`).join("\n")}\n10 beginbfchar\n${["2013", "2018", "2019", "201c", "201d", "2190", "2192", "2212", "2460", "2461"].map((c) => `<${c}> <${c}>`).join("\n")}\nendbfchar`;
 /**
- * The math font also names the root sign, the minus sign, and a small digit 2 below the line and a wide one, which are not
+ * The math font also names the root sign, and a small digit 2 below the line and a wide one, which are not
  * the digit 2.
  */
-const MATH_CMAP = `${CMAP}\n4 beginbfchar\n<221a> <221a>\n<2212> <2212>\n<2082> <2082>\n<ff12> <ff12>\nendbfchar`;
+const MATH_CMAP = `${CMAP}\n3 beginbfchar\n<221a> <221a>\n<2082> <2082>\n<ff12> <ff12>\nendbfchar`;
 
 /** The codes that each font of the pages shows, by the name of the font. */
 const SHOWN = /\/(f\d+x\d+x[\d.]+) [\d.]+ Tf[^[]*\[<([0-9a-f]+)>\]TJ/g;

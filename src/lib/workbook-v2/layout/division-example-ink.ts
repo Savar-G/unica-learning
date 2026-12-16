@@ -4,7 +4,16 @@ import { PRINTED_ROLES as ROLE, TYPE_ROLES } from "../type-roles";
 import { onBaseline } from "./templates";
 import { roleTextWidth } from "./text-width";
 
-export function divisionExampleInk(box: Rect, example: NonNullable<AuthoredExample["bracketDivision"]>): Ink[] {
+type BracketDivision = NonNullable<AuthoredExample["bracketDivision"]>;
+const STEP_PITCH = 14;
+
+/** Whether each step stays on its own line in this panel. A step that wraps would print over the first question. */
+export function divisionStepsFit(box: Rect, example: BracketDivision): boolean {
+  const steps = divisionExampleInk(box, example).filter(ink => ink.kind === "flow");
+  return steps.every((ink, index) => ink.rect.y + ink.rect.h <= box.y + box.h && roleTextWidth(example.lines[index], ROLE.exampleStep) <= ink.rect.w - 4);
+}
+
+export function divisionExampleInk(box: Rect, example: BracketDivision): Ink[] {
   const math = ROLE.exampleMaths;
   const words = ROLE.exampleStep;
   const left = box.x + 10;
@@ -33,7 +42,7 @@ export function divisionExampleInk(box: Rect, example: NonNullable<AuthoredExamp
     { kind: "fill", color: "black", rect: { x: inside - 2, y: box.y + 27, w: units - inside + 6, h: PRINT_RULES.line.height } },
     ...example.lines.map((line, index): Ink => ({
       kind: "flow", role: words,
-      rect: { x: stepsLeft, y: box.y + 3 + index * 14, w: stepsWidth, h: 13.5 },
+      rect: { x: stepsLeft, y: box.y + 3 + index * STEP_PITCH, w: stepsWidth, h: 13.5 },
       tokens: line.split(" ").map(word => word === "−"
         ? { kind: "math", pieces: [word], notation: { kind: "sign", sign: "−" } } : wordToken(word)),
     })),

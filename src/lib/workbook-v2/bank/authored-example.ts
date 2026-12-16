@@ -14,6 +14,8 @@ export interface AuthoredExample {
   barModel?: { parts: readonly string[]; total: string };
   /** A second generated equation when two distinct addition forms first share a dense side. */
   companion?: Pick<AuthoredExample, "equation" | "explanation">;
+  /** A generated method may take two lines in a dense panel. Frozen and issued examples keep their single line. */
+  splitMethod?: true;
   /** The compact LCM opener exhausted the row's available results. Never read from frozen input. */
   allowSharedLcmAnswer?: true;
 }

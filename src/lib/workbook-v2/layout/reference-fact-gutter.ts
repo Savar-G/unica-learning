@@ -19,7 +19,7 @@ function shift(place: TokenPlace, dx: number): TokenPlace {
 
 /** Keep both columns aligned and take any missing clearance from the outer margin. */
 export function withReferenceFactGutter(template: PageTemplate, side: Side, onSide: readonly Pick<BookItem, "face" | "answer" | "number">[]): PageTemplate {
-  if (!isTwoColumnBookFacts(template.id) || onSide.length < 2) return template;
+  if (template.issuedLayout || !isTwoColumnBookFacts(template.id) || onSide.length < 2) return template;
   const part = template.sides[side];
   const places = part.places.filter(bookLinePlace);
   if (places.length !== part.places.length) return template;

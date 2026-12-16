@@ -4,6 +4,7 @@ import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 import { solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
 import { authoredAnswerOverlap, faceOperandKeys, pageOperands, solutionOverlapProblem } from "../checks/solution-operands";
 import { formMethod, formsForQuestion } from "../checks/solution-forms";
+import { expressionText, fractionSumCaptions } from "../checks/solution-captions";
 import { isLongCalculation, isMixedProductForm, solutionMethodFor, solutionProblem, solutionResultProblem, solutionTransitionProblem, statesSolutionMethod } from "../checks/solution-rules";
 import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, tokenText, wordToken, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side, type Step } from "../contract";
 import type { StoryQuestion } from "../shapes/story";
@@ -15,7 +16,8 @@ import type { PlannedSheet } from "../layout/build-pages";
 import { PRINTED_ROLES } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
 import { DENSE_FRACTION_PANEL_HEIGHT, exampleBox, movedDown } from "../layout/variants";
-import { authoredEquationFits, companionExamplesFit, workedExample } from "../layout/example";
+import { authoredEquationFits, companionExamplesFit, denseMethodWidth, workedExample } from "../layout/example";
+import { divisionStepsFit } from "../layout/division-example-ink";
 import { EXAMPLE_SHEET_OF, fitProblem, fractionSidePlaces, placesForPage, WORKING_EXAMPLE_SHEET_OF } from "../layout/templates";
 import { ROWS_BOTTOM } from "../layout/beside-frame";
 import { uniqueWorkedExamples } from "./content-examples";
@@ -128,15 +130,30 @@ function arithmeticMethod(face: Face, shape: string, steps: readonly Step[]): st
   if (known) return known;
   const method = steps.find(step => statesSolutionMethod(step.text));
   if (method) return method.text.split("\n")[0];
+  // The captions below describe positive whole numbers. Every other question states its own method or gets no Solution.
+  const expression = expressionText(face).split("=")[0];
+  if (!/^[\d\s+×÷-]+$/.test(expression)) return undefined;
   if (face.kind === "column") return "Start with the ones column and work left one place at a time.";
-  const display = face.kind === "equation" ? face.tokens.flatMap(token => "blank" in token ? [] : [faceTokenText(token)]).join(" ") : "";
-  // These captions describe whole numbers. An algebra shape states its own method or gets no generated Solution.
-  if (/[a-z]/i.test(display)) return undefined;
-  if (display.includes("×")) return "Multiply the ones first. Regroup if a product reaches ten.";
-  if (display.includes("÷")) return "Use the divisor to count equal groups. Check by multiplying the quotient.";
-  if (display.includes("+")) return "Add the ones first. Regroup if the sum reaches ten.";
-  if (display.includes("−") || display.includes("-")) return "Subtract the ones first. Regroup from the next place if needed.";
-  return undefined;
+  if (expression.includes("×")) return "Multiply the ones first. Regroup if a product reaches ten.";
+  if (expression.includes("÷")) return "Use the divisor to count equal groups. Check by multiplying the quotient.";
+  if (expression.includes("+")) return "Add the ones first. Regroup if the sum reaches ten.";
+  return expression.includes("-") ? "Subtract the ones first. Regroup from the next place if needed." : undefined;
+}
+
+const singleNumber = /^(?:\d+ )?\d+\/(\d+)$/;
+const productTerm = /^(\d+)\/(\d+) × (\d+)\/(\d+)$/;
+
+/** A product or quotient also names the reducing that its last steps print. */
+function reducingCaptions(method: string, equation: string): string[] {
+  const terms = equation.replaceAll("⁄", "/").split(" = ");
+  const products = terms.flatMap(term => productTerm.exec(term) ?? []).filter((_, index) => index % 5 > 0).map(Number);
+  const cancels = products.length >= 8 && products.slice(-4).some((value, index) => value < products[products.length - 8 + index]);
+  const [from, to] = terms.slice(-2);
+  const before = singleNumber.exec(from), after = singleNumber.exec(to);
+  const reduces = before !== null && (after ? after[1] !== before[1] : /^\d+$/.test(to) && !/Divide/.test(method));
+  const full = !cancels ? method : method.includes("reciprocal") ? method + " Cancel common factors."
+    : method.replace("Multiply", "Cancel common factors. Multiply");
+  return [...new Set([reduces ? full + " Simplify." : full, full])];
 }
 
 export function workedStory(face: Extract<Face, { kind: "story" }>, shape: string,
@@ -172,7 +189,7 @@ export function workedStory(face: Extract<Face, { kind: "story" }>, shape: strin
     ? originalPrompt.replace(/^The red box holds x cards\./, "Red: x cards.")
       .replace(/The (\w+) box holds (\d+) (more|fewer) cards than the (\w+) box\./g, "$1: $2 $3 than $4.")
       .replace(/Write the number of cards in the (\w+) box as an expression in x\./, "Write $1 in x.")
-    : originalPrompt.replace(/How much [^?]+ (?:now|in all)\?$/, "How much is there now?");
+    : originalPrompt.replace(/How much [^?]+ (now|in all)\?$/, "How much is there $1?");
   if (roleTextWidth(prompt, PRINTED_ROLES.exampleStep) > 490) return undefined;
   return { equation: calculation.join("  ·  ") + (face.unit ? " " + face.unit : ""), explanation,
     storyPrompt: prompt.split(/\s+/).map(word => wordToken(word)) };
@@ -199,18 +216,22 @@ function fitTwoRenameEquation(equation: string, forms: readonly string[], room: 
   return undefined;
 }
 
-function fitTwoRenameExample(candidate: AuthoredExample, forms: readonly string[], box: Rect): AuthoredExample | undefined {
-  const compact = forms.some(id => id.endsWith("-and-carry")) ? "Add. Carry."
-    : forms.some(id => id.endsWith("-and-borrow")) ? "Borrow a whole." : "Rename bottoms.";
-  const captions = box.h === DENSE_FRACTION_PANEL_HEIGHT ? [candidate.explanation, compact] : [candidate.explanation];
-  for (const explanation of captions) {
-    const room = box.h === DENSE_FRACTION_PANEL_HEIGHT
-      ? { ...box, w: box.w - Math.max(72, roleTextWidth(explanation, PRINTED_ROLES.exampleStep) + 8) } : box;
-    const equation = authoredEquationFits(candidate.equation, room) ? candidate.equation
-      : fitTwoRenameEquation(candidate.equation, forms, room);
-    if (equation) return { ...candidate, equation, explanation };
+/** The equation keeps its first term, its result and the step that shows the new method. */
+function fitEquation(equation: string, room: Rect, forms: readonly string[], product: boolean, borrows: boolean, quotient: boolean): string | undefined {
+  if (authoredEquationFits(equation, room)) return equation;
+  if (forms.some(id => id.startsWith("rewrite-both-"))) return fitTwoRenameEquation(equation, forms, room);
+  if (product) {
+    const short = directProduct(equation);
+    return authoredEquationFits(short, room) ? short : undefined;
   }
-  return undefined;
+  const terms = equation.split(" = ");
+  // Two terms between the question and its result can lose one. A single step can go when no form of the sheet needs it.
+  const intermediates = terms.slice(1, -1);
+  const middle = terms.length < 4 ? undefined : borrows ? intermediates.findLast(term => /\b\d+\/\d+ − /.test(term))
+    : quotient ? intermediates.find(term => term.includes("×")) : terms[1];
+  if (terms.length >= 4 && !middle || terms.length < 3) return undefined;
+  const short = [terms[0], ...(middle ? [middle] : []), terms[terms.length - 1]].join(" = ");
+  return authoredEquationFits(short, room) ? short : undefined;
 }
 
 function directProduct(equation: string): string {
@@ -244,28 +265,26 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
     const product = illustrated.find(form => form.id.startsWith("product-"));
     const mixedProduct = forms.some(isMixedProductForm);
     const quotient = illustrated.find(form => form.id.startsWith("quotient-"));
-    const showSteps = carries || borrows || illustrated.some(({ id }) => needsIntermediate(id))
+    const simplifies = fractionSumCaptions(expressionText(face).split("=")[0])[0]?.endsWith("Simplify.") ?? false;
+    const showSteps = carries || borrows || simplifies || illustrated.some(({ id }) => needsIntermediate(id))
       || forms.some(id => id === "frac.to-improper" || id === "frac.to-mixed");
     const written = printedEquation(face, item.answer, steps, showSteps);
-    const equation = row.shape.id === "decimal.from-fraction" ? written?.replace(/^(\d+)\/(\d+) = /, "$1/$2 = $1 ÷ $2 = ") : written;
+    const equation = row.shape.id === "decimal.from-fraction" ? written?.replace(/^(\d+)\/(\d+) = /, "$1/$2 = $1 ÷ $2 = ")
+      : row.shape.id === "div.check" ? written?.replace(/^(\d+ × \d+) ?\+ ?(\d+) = /, "($1) + $2 = ") : written;
     const fact = teachesFactCarry && /^(\d)(\d)\s*×\s*(\d)\s*=/.exec(equation ?? "");
     const [tens, ones, factor] = fact ? fact.slice(1).map(Number) : [0, 0, 0];
     const carry = Math.floor(ones * factor / 10);
     if (teachesFactCarry && !carry) continue;
-    const twoRenames = forms.some(id => id.startsWith("rewrite-both-"));
+    const sums = fractionSumCaptions(expressionText(face).split("=")[0], forms.includes("add-with-two-rewrite-boxes"));
     const method = carry ? `Multiply the ones: ${ones} × ${factor} = ${ones * factor}. Carry ${carry} ten${carry === 1 ? "" : "s"}. Then ${tens} × ${factor} + ${carry} = ${tens * factor + carry} tens.`
-      : twoRenames ? borrows ? "Rename both fractions. Borrow. Subtract."
-      : carries ? "Rename both fractions. Add. Carry." : `Rename both fractions. ${equation?.includes("+") ? "Add" : "Subtract"}.`
-      : borrows && forms.includes("borrow-two-mixed-after-rewrite") ? "Match bottoms. Borrow. Subtract."
-      : borrows ? "Borrow. Subtract the tops."
-      : forms.includes("add-with-two-rewrite-boxes") ? "Write both top numbers over the common bottom. Add."
-      : carries ? "Add. Carry one whole."
+      : sums[0] ? sums[0]
       : quotient && !quotient.id.endsWith("fraction-fraction") ? "Convert. Multiply by the reciprocal."
       : mixedProduct ? product?.id.includes("mixed") ? "Convert mixed. Multiply. Divide the top."
         : "Whole over 1. Multiply. Divide top."
       : product?.id.includes("mixed") ? "Convert mixed numbers. Multiply."
       : product?.id.includes("whole") ? "Multiply the top by the whole."
       : forms.map(formMethod).find(Boolean) ?? arithmeticMethod(face, row.shape.id, steps);
+    const captions = sums.length ? sums : method && equation && (product || quotient) ? reducingCaptions(method, equation) : method ? [method] : [];
     let candidate: AuthoredExample | undefined = face.kind === "bracket" ? bracketSolution(face)
       : face.kind === "figure" ? {
         equation: face.figure.parts.join(" + ") + " = " + final,
@@ -273,34 +292,22 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
         barModel: { parts: face.figure.parts, total: final },
       }
       : face.kind === "story" ? workedStory(face, row.shape.id, item.question, steps)
-      : equation && method ? { equation, explanation: method } : undefined;
+      : equation && captions[0] ? { equation, explanation: captions[0] } : undefined;
     if (!candidate || authoredAnswerOverlap(candidate, questions) || solutionProblem(candidate, row.shape.id) ||
-      (candidate.bracketDivision ? candidate.bracketDivision.lines.some(line => roleTextWidth(line, PRINTED_ROLES.exampleStep) > 360)
+      (candidate.bracketDivision ? box !== undefined && !divisionStepsFit(box, candidate.bracketDivision)
         : roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) > 490) ||
       (face.kind === "story" && roleTextWidth(candidate.equation, PRINTED_ROLES.exampleStep) > 490)) continue;
-    if (box && twoRenames) {
-      candidate = fitTwoRenameExample(candidate, forms, box);
-      if (!candidate) continue;
-    } else if (box && !candidate.storyPrompt && !candidate.bracketDivision) {
-      const methodWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT
-        ? Math.max(72, roleTextWidth(candidate.explanation, PRINTED_ROLES.exampleStep) + 8) : 0;
-      const room = { ...box, w: box.w - methodWidth - (candidate.barModel ? 182 : 0) };
-      if (!authoredEquationFits(candidate.equation, room)) {
-        if (mixedProduct) {
-          const short = directProduct(candidate.equation);
-          if (!authoredEquationFits(short, room)) continue;
-          candidate = { ...candidate, equation: short };
-        } else {
-          const terms = candidate.equation.split(" = ");
-          if (terms.length < 4) continue;
-          const intermediates = terms.slice(1, -1);
-          const middle = borrows ? intermediates.findLast(term => /\b\d+\/\d+ − /.test(term))
-            : quotient ? intermediates.find(term => term.includes("×")) : terms[1];
-          const short = [terms[0], middle, terms.at(-1)].join(" = ");
-          if (!middle || !authoredEquationFits(short, room)) continue;
-          candidate = { ...candidate, equation: short };
-        }
-      }
+    if (box && !candidate.storyPrompt && !candidate.bracketDivision) {
+      const { equation: whole, barModel } = candidate;
+      const dense = box.h === DENSE_FRACTION_PANEL_HEIGHT;
+      const fitted = (dense && !barModel ? captions : [candidate.explanation]).flatMap(explanation => {
+        const captionWidth = dense ? denseMethodWidth(explanation) : 0;
+        const room = { ...box, w: box.w - captionWidth - (barModel ? 182 : 0) };
+        const written = fitEquation(whole, room, forms, mixedProduct, borrows, Boolean(quotient));
+        return written && !solutionTransitionProblem(written, forms) ? [{ equation: written, explanation, ...(dense && !barModel && { splitMethod: true as const }) }] : [];
+      })[0];
+      if (!fitted) continue;
+      candidate = { ...candidate, ...fitted };
     }
     if (solutionTransitionProblem(candidate.equation, forms)) continue;
     if (carries && forms.includes("add-mixed-numbers")

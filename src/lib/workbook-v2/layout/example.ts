@@ -304,6 +304,8 @@ function lineInk(box: Rect, { face, answer, steps }: Worked): Ink[] {
  * its question when it has one.
  */
 export const compactCaption = { x: 10, baseline: 13 } as const;
+/** The least room that a dense panel keeps for its title and method. */
+const DENSE_METHOD_WIDTH = 72;
 
 const EQUATION_GAP = 12;
 const EQUATION_SEPARATOR = "·";
@@ -394,6 +396,21 @@ export function companionExamplesFit(box: Rect, examples: readonly AuthoredExamp
   });
 }
 
+/** The method of a dense panel stands under its title. Two short lines leave more room for the worked equation beside them. */
+function denseMethodLines(explanation: string): string[] {
+  const width = (line: string) => roleTextWidth(line, ROLE.exampleStep);
+  const sentences = explanation.split(/(?<=\.) /);
+  const breaks = sentences.slice(1).map((_, index) => [sentences.slice(0, index + 1).join(" "), sentences.slice(index + 1).join(" ")]);
+  const widest = (lines: readonly string[]) => Math.max(...lines.map(width));
+  return width(explanation) + 8 <= DENSE_METHOD_WIDTH || !breaks.length ? [explanation]
+    : breaks.reduce((best, lines) => widest(lines) < widest(best) ? lines : best);
+}
+
+const methodWidth = (lines: readonly string[]) => Math.max(DENSE_METHOD_WIDTH, ...lines.map(line => roleTextWidth(line, ROLE.exampleStep) + 8));
+
+/** The room that a split method takes from its worked equation. */
+export const denseMethodWidth = (explanation: string): number => methodWidth(denseMethodLines(explanation));
+
 function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   if (example.bracketDivision) return divisionExampleInk(box, example.bracketDivision);
   const left = box.x + compactCaption.x;
@@ -430,11 +447,12 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   }
   if (box.h === DENSE_FRACTION_PANEL_HEIGHT) {
     const role = ROLE.exampleStep;
-    const width = roleTextWidth(example.explanation, role) + 8;
-    const gap = Math.max(72, width);
+    const lines = example.splitMethod ? denseMethodLines(example.explanation) : [example.explanation];
+    const gap = methodWidth(lines);
     return [
       ...authoredEquationInk(example.equation, left + gap, box.y + 27),
-      text(onBaseline(left, box.y + 37, gap - 4, 13, size(role)), example.explanation, role, "left"),
+      ...lines.map((line, index) =>
+        text(onBaseline(left, box.y + (lines.length === 1 ? 37 : 28.5 + 11 * index), gap - 4, lines.length === 1 ? 13 : 11, size(role)), line, role, "left")),
     ];
   }
   const standard = box.h >= E.h;

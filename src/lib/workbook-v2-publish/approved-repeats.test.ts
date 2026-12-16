@@ -17,7 +17,7 @@ import { firstBookDecisionSource, type FirstBookDecisionStore } from "./first-bo
 import { createBugFixture, readBugFixture, runBugFixture } from "./bug-fixture";
 import { bookInput } from "./input";
 import { publishApprovedV2Book, publishV2Book, resumeApprovedV2Book } from "./job";
-import { CHILD, PARENT, SECOND_CHILD, approvedDeps as deps, memory } from "./publish.fixtures";
+import { CHILD, PARENT, SECOND_CHILD, approvedDeps as deps, memory, stopsBeforeUpload } from "./publish.fixtures";
 
 vi.mock("server-only", () => ({}));
 
@@ -207,7 +207,7 @@ describe("exact earlier-sheet repeat grants", () => {
     const { source, authority, keys, approval, grant } = fixture();
     const first = memory();
     const stop = new Error("synthetic pause after saving input");
-    await expect(publishApprovedV2Book(deps(first.store, first.files, { renderer: async () => { throw stop; } }), source, keys)).rejects.toBe(stop);
+    await expect(publishApprovedV2Book(deps(first.store, stopsBeforeUpload(first.files, stop)), source, keys)).rejects.toBe(stop);
     const [allocation] = first.store.tables.allocations;
     const saved = await first.files.get(allocation.inputPath);
     expect(saved).not.toBeNull();

@@ -26,6 +26,7 @@ export interface LayoutCheckInput {
   drawn: Rendering;
   /** A whole planned book: with its cover, its pages are a multiple of 4 and at most 120. A part of a book skips this rule only. */
   wholeBook: boolean;
+  issuedLayout?: boolean;
 }
 
 /** What is wrong with the page count of a book with its cover: a book has pages, and a whole book has at most 120 in sheets of 4. */
@@ -44,7 +45,7 @@ function checkPageCount(pages: readonly PageModel[], wholeBook: boolean, tell: R
 }
 
 /** What the layout check finds wrong with a book. */
-export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput): BookFinding[] {
+export function checkLayout({ pages, items, drawn, wholeBook, issuedLayout }: LayoutCheckInput): BookFinding[] {
   const found: BookFinding[] = [];
   const tell = finder("layout", found);
   checkPageCount(pages, wholeBook, tell);
@@ -68,8 +69,8 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
     if (problem) tell("fit", pagePlace(one.page, tailOf(one.region.id)), `the notation "${one.drawn.text}" of ${regionName(one.region)} ${problem}`);
   }
   for (const page of pages) {
-    for (const problem of checkPage(page, items)) tell("page-rule", named(problem, page), withoutPage(problem));
-    const gutter = referenceFactGutterProblem(page);
+    for (const problem of checkPage(page, items, undefined, issuedLayout)) tell("page-rule", named(problem, page), withoutPage(problem));
+    const gutter = issuedLayout ? undefined : referenceFactGutterProblem(page);
     if (gutter) tell("page-rule", pagePlace(page), gutter);
     const own = { texts: placed.texts.filter((t) => t.page === page), flows: [], maths: [], problems: [] };
     for (const problem of checkPlaces([page], items, own)) {

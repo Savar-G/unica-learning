@@ -287,7 +287,7 @@ function isBelowAnother(page: PageModel, item: BookItem): boolean {
 
 const ITEM_ROLES = ["slot", "label", "question"] as const;
 
-function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: number, rewriteAside?: true): void {
+function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: number, rewriteAside?: true, issuedLayout = false): void {
   const parts = new Map<RegionRole, Region>();
   // A stack and a bracket with lines of work are worked on the page. Other brackets may still sit in a template with a work area; all other faces are worked in the head and have none.
   const workLines = item.face.kind === "bracket" ? item.face.workLines : 0;
@@ -364,11 +364,11 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (!question) return;
   if (bookGuided && slot && label) {
     bookGuidedPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell,
-      finalColumn === undefined ? undefined : { left: finalColumn, rewriteAside }, isCompactBookFraction(page.template));
+      finalColumn === undefined ? undefined : { left: finalColumn, rewriteAside }, isCompactBookFraction(page.template), issuedLayout);
     return;
   }
   if (compactEquation) {
-    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell, page.leftAnchored);
+    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell, page.leftAnchored, issuedLayout);
     return;
   }
   if (isStoryPairTemplate(page.template) && item.face.kind === "fields" && slot && label) {
@@ -538,7 +538,7 @@ export function checkPageFrame(page: PageModel, slotRects: readonly Rect[] = [])
 }
 
 /** The problems of one page, in plain words. `items` may hold the items of other pages too. */
-export function checkPage(page: PageModel, items: readonly BookItem[], requireFullPage = templateFamily(page.template) === "fractions" || page.template === GUIDED_FRACTION_TEMPLATE): string[] {
+export function checkPage(page: PageModel, items: readonly BookItem[], requireFullPage = templateFamily(page.template) === "fractions" || page.template === GUIDED_FRACTION_TEMPLATE, issuedLayout = false): string[] {
   const problems: string[] = [];
   const tell: Tell = (problem) => {
     const text = `Page ${page.page}: ${problem}.`;
@@ -565,7 +565,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
     region.role === "answer" && region.item && bookAnswers.get(region.item) === region.part ? [region.rect.x] : []) : [];
   if (bookEdges.length && !near(Math.min(...bookEdges), Math.max(...bookEdges))) tell("the final answer boxes must start in one column");
   const finalColumn = guided ? checkGuidedFinalColumn(page, onPage, tell) : bookEdges.length ? Math.max(...bookEdges) : undefined;
-  const rewriteAside = isCompactBookFraction(page.template) && hasMixedBookGuides(onPage) ? true : undefined;
-  for (const item of onPage) checkItem(page, item, tell, finalColumn, rewriteAside);
+  const rewriteAside = !issuedLayout && isCompactBookFraction(page.template) && hasMixedBookGuides(onPage) ? true : undefined;
+  for (const item of onPage) checkItem(page, item, tell, finalColumn, rewriteAside, issuedLayout);
   return problems;
 }

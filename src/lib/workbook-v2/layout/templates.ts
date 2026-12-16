@@ -189,7 +189,9 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
     if ("rewrite" in place && place.maxNumeratorDigits === 3) return { ...place, leftAnchored: true as const };
     return place;
   }) : shaped;
-  const places = storyPlaces(aligned, faces);
+  const dated = template.issuedLayout ? aligned.map(place => "run" in place || "rewrite" in place || "guidedFraction" in place
+    ? { ...place, issuedLayout: true as const } : place) : aligned;
+  const places = storyPlaces(dated, faces);
   // (A side with fewer questions than places uses the first of them: the others print nothing and do not count.)
   const used = places.slice(0, count);
   // A side with no questions has no rows to place a note by, so it prints none: the frame check of a planned book lays

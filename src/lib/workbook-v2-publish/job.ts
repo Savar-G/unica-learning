@@ -1,8 +1,9 @@
 // The v2 book job (UNI-141, architecture 10.3 "Book job order"):
-// 1. Check the family and plan the book. Reserve its allocation before saving the immutable input file.
-//    A split paced book reserves both volumes in one transaction; each is built and published later from its reservation.
-//    A retry with the same request key reuses them; resumeV2Book publishes them from the saved reservations alone. A book
-//    that is published under that input hash already is given back with no build.
+// 1. Check the family and plan the book. Build it in memory and run every check that can refuse it, drawing, PDF and rows
+//    included, so a refused book reserves nothing. Then reserve its allocation before saving the immutable input file.
+//    A split paced book does this for both volumes, then reserves both in one transaction; each is published later from
+//    its reservation. A retry with the same request key reuses them; resumeV2Book publishes them from the saved
+//    reservations alone. A book that is published under that input hash already is given back with no build.
 // 2. For a trusted first book, bind the approved authority to the saved input. Then build with buildBook.
 // 3. Upload the PDF and each page image, each named by its SHA-256; a path that exists already counts as stored.
 // 4. Write all rows in one call to publish_v2_workbook. When that call fails or its answer is lost, read the book by its
@@ -10,18 +11,19 @@
 // The record of each run says the time of each step and the bytes and rows it wrote.
 import { isUuid } from "@/lib/workbook-content";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
-import { buildBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
+import { buildBook, wholeBook, type BuildResult } from "@/lib/workbook-v2/build/build-book";
 import { bookInputHash } from "@/lib/workbook-v2/build/book-input";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { writeBook } from "./contract-writer";
 import { APPROVAL_MISMATCH, FIRST_BOOK_ONLY, hasIssuanceFields, ISSUE_AUTHORITY_REQUIRED, readApprovedBook, sameApproval, UNTRUSTED_ISSUANCE_FIELDS, type ApprovedBookKeys, type ApprovedBookSource } from "./approved-request";
 import { hasPairsReference } from "./allocation-approval";
-import { allocationOf, bookInput, familyPackProblem, pagesPerDayOf, reasonsOf, requestProblem } from "./input";
+import { allocationOf, bookInput, familyPackProblem, pagesPerDayOf, reasonsOf, requestProblem, type SavedInput } from "./input";
 import { planPace, preparePace, reservedPace, savedRequest, secondPaceVolume, type PaceIntent } from "./pace-plan";
 import { historyScope, STALE_HISTORY, type IssuedHistory } from "./printed-history";
 import { checksOf } from "./replay";
 import { matchesSavedApproval, parseSavedBook } from "./saved-approved-input";
+import { taughtFormsOf } from "./taught-forms";
 import type { AllocateResult, Allocation, AllocationApprovalBinding, ApprovalBinding, PacedPublishRequest, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface JobDeps {
@@ -37,6 +39,11 @@ export interface JobDeps {
   uuid: () => string;
   /** A QR token: 24 URL-safe characters. */
   token: () => string;
+  /**
+   * PROTOTYPE switch, off while absent: no production caller gives it. The saved inputs of the child's published books. A form
+   * that one of them teaches with a printed Solution then needs none on the new sheets of the next book (taught-forms.ts).
+   */
+  issuedInputs?: (childId: string, parentId: string) => Promise<Uint8Array[]>;
 }
 
 export type SavedFirstBook = Pick<Allocation, "parentId" | "workbookId" | "inputHash" | "inputPath"> & {
@@ -349,7 +356,11 @@ async function planInput(deps: JobDeps, request: PublishRequest, family: TestFam
     if (Array.isArray(scope)) return { ok: false, problems: scope };
     issued = await deps.store.history(request.childId, family.parentId, scope);
   }
+  // A reserved book keeps the forms it was planned with, so a retry gives the same input.
+  const taughtForms = active ? active.allocation.book.taughtForms
+    : deps.issuedInputs && taughtFormsOf(request.childId, await deps.issuedInputs(request.childId, family.parentId));
   return allocationOf(request, {
+    ...(taughtForms && { taughtForms }),
     workbookId: active?.workbookId ?? deps.uuid(),
     qrTokens: active?.allocation.qrTokens ?? Array.from({ length: request.sheets.length * 2 }, () => deps.token()),
     allocatedAt: active?.allocatedAt ?? deps.now().toISOString(),
@@ -367,6 +378,25 @@ function sameInput(a: Allocation, b: Pick<Allocation, "workbookId" | "inputHash"
     && canonicalJson(a.allocation.approval) === canonicalJson(b.allocation.approval)
     && a.allocation.paceRequestHash === b.allocation.paceRequestHash
     && canonicalJson(a.allocation.volume ?? null) === canonicalJson(b.allocation.volume ?? null);
+}
+
+/** The whole book of a saved input, with every check of its questions, its pages and its drawing. */
+async function buildSaved(deps: JobDeps, saved: SavedInput, { book, pagesPerDay, volume }: Allocation["allocation"]): Promise<BuildResult> {
+  // A published book is a whole book: its page count, order and days are checked at the pages a day of its allocation.
+  return buildBook(saved, await deps.renderer(), checksOf(saved, wholeBook(pagesPerDay, volume)), undefined, {
+    ...(book.contentRules === undefined && { legacyContent: true as const }),
+    approvedEarlierSheetRepeats: saved.approval?.repeatApproval?.occurrences,
+  });
+}
+
+/** The build of a planned book before its keys are reserved: a book that a check refuses never holds a reservation. */
+async function buildPlanned(deps: JobDeps, { input, candidate }: InputPlan & { ok: true }, parentId: string): Promise<BuildResult> {
+  const saved = parseSavedBook(input);
+  if (!saved || typeof saved === "string") return { status: "failed", problems: [saved || SAVED_INPUT_CHANGED], findings: [] };
+  const built = await buildSaved(deps, saved, candidate.allocation);
+  // The rows of the book have checks of their own. They throw here too, before the store saves anything. No check reads the number.
+  if (built.status === "built") writeBook(built, { ...candidate, parentId, workbookNumber: 1 });
+  return built;
 }
 
 async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent, family: TestFamily, started: number, companionPaceHash?: string, run?: ApprovedRun): Promise<JobResult | null> {
@@ -389,12 +419,12 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   let active = await find();
   if (run?.reservation && (!active || !sameInput(active, run.reservation))) return INPUT_CHANGED;
   if (run && active && active.workbookNumber !== 1) return { status: "invalid", problems: [FIRST_BOOK_ONLY] };
-  const rejectPlan = async (problems: string[]): Promise<JobResult | null> => {
+  const rejectPlan = async (problems: string[], status: "invalid" | "failed" = "invalid"): Promise<JobResult | null> => {
     if ("position" in intent && !active) {
       const winner = await find();
       if (winner) return matchingRequest(winner) ? null : changedRequest;
     }
-    return { status: "invalid", problems };
+    return { status, problems };
   };
   const existing = async (a: Allocation): Promise<JobResult | null> => {
     const issued = await deps.store.findByInputHash(a.inputHash);
@@ -419,6 +449,8 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     [request, companion] = planned.request;
   } else request = intent;
   let inputPlan: Uint8Array | undefined;
+  let prebuilt: BuildResult & { status: "built" } | undefined;
+  let build = 0;
   const compact = active ? active.allocation.historyVersion !== undefined : approval !== undefined || deps.historyWriter === "compact";
   const historyChanged = active && compact && active.allocation.historyVersion !== await deps.store.historyVersion(request.childId, family.parentId);
   if (active && historyChanged && approval) return await existing(active) ?? INPUT_CHANGED;
@@ -426,14 +458,23 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     const paceRequestHash = "position" in intent ? intent.paceRequestHash : companionPaceHash;
     const planned = await planInput(deps, request, family, active, compact, { paceRequestHash, approval });
     if (!planned.ok) return rejectPlan(planned.problems);
+    const buildStart = deps.clock();
+    const trial = await buildPlanned(deps, planned, family.parentId);
+    if (trial.status === "failed") return rejectPlan(trial.problems, "failed");
     let allocated: AllocateResult;
     if (companion) {
       // Reserve the second volume's key and sheet attempts with the first. Each volume is published later from its own reservation.
       const second = await planInput(deps, companion, family, null, compact, { paceRequestHash });
       if (!second.ok) return rejectPlan(second.problems);
+      const secondTrial = await buildPlanned(deps, second, family.parentId);
+      if (secondTrial.status === "failed") return rejectPlan(secondTrial.problems, "failed");
+      build = deps.clock() - buildStart;
       const pair = await deps.store.allocatePair(planned.candidate, second.candidate);
       allocated = pair.status === "refused" ? pair : { status: pair.status, ...pair.first };
-    } else allocated = await deps.store.allocate(planned.candidate);
+    } else {
+      build = deps.clock() - buildStart;
+      allocated = await deps.store.allocate(planned.candidate);
+    }
     if (allocated.status === "refused") {
       return allocated.reason === STALE_HISTORY ? null : { status: "refused", reason: "database", detail: allocated.reason };
     }
@@ -445,7 +486,10 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     if (run) run.reservation = active;
     const issued = await existing(active);
     if (issued) return issued;
-    if (sameInput(active, planned.candidate)) inputPlan = planned.input;
+    if (sameInput(active, planned.candidate)) {
+      inputPlan = planned.input;
+      prebuilt = trial;
+    }
   }
   const pinned = active;
   const { parentId, workbookId, inputHash, inputPath } = pinned;
@@ -504,17 +548,14 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     // A competing publisher may have completed during staging. Confirm it under the zero-write fence.
     if (!bound) return await existing(pinned) ?? { status: "refused", reason: "database", detail: ISSUE_AUTHORITY_REQUIRED };
   }
-  const allocate = deps.clock() - started;
+  const allocate = deps.clock() - started - build;
 
   const buildStart = deps.clock();
-  // A published book is a whole book: its page count, order and days are checked at the pages a day of its allocation.
-  const historicalRules = pinned.allocation.book.contentRules === undefined ? { legacyContent: true as const } : undefined;
-  const built = await buildBook(saved, await deps.renderer(), checksOf(saved, checks), undefined, {
-    ...historicalRules, approvedEarlierSheetRepeats: saved.approval?.repeatApproval?.occurrences,
-  });
+  // The drawing made before the reservation is of these same bytes. A resumed reservation is drawn here.
+  const built = prebuilt ?? await buildSaved(deps, saved, pinned.allocation);
   if (built.status === "failed") return { status: "failed", problems: built.problems };
   if (built.record.inputHash !== pinned.inputHash) return { status: "failed", problems: ["the built book is not the book of its allocation"] };
-  const build = deps.clock() - buildStart;
+  build += deps.clock() - buildStart;
 
   const currentFamily = await deps.store.family(request.childId);
   if (currentFamily.status === "unknown-child") return { status: "refused", reason: "unknown-child", detail: "the child is not known" };

@@ -13,7 +13,7 @@ import { sha256 } from "@/lib/workbook-v2/hash";
 import { sameApproval } from "./approved-request";
 import type { FirstBookBinding, JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, type MemoryStoreOptions } from "./memory-store";
-import type { AllocatePairResult, PublishPayload, PublishRequest, V2PublishStore, V2Storage } from "./types";
+import type { AllocatePairResult, PublishPayload, PublishRequest, V2File, V2PublishStore, V2Storage } from "./types";
 
 export const PARENT = "11111111-1111-4111-8111-111111111111";
 export const CHILD = "22222222-2222-4222-8222-222222222222";
@@ -101,6 +101,12 @@ export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: Jo
     token: () => `${seed}tok${String(++n).padStart(20, "0")}`,
   };
 }
+
+/** Files for a job that reserves its book and saves the input, then stops at its first upload. */
+export const stopsBeforeUpload = <T extends V2Storage>(files: T, error: Error): T => ({ ...files, put: async (file: V2File) => {
+  if (file.contentType === "application/pdf") throw error;
+  return files.put(file);
+} });
 
 export const memory = () => ({ store: memoryPublishStore(STORE_OPTIONS), files: memoryFiles() });
 

@@ -9,7 +9,7 @@ export function matchesEquationLabelGap(label: Rect, x: number): boolean {
 }
 
 /** Checks the answer rail and the baselines of inline and folded worksheet equations. */
-export function checkCompactEquationPrint(template: string, number: number, label: Region | undefined, question: Region, answer: Rect | undefined, tell: (problem: string) => void, leftAnchored = false): void {
+export function checkCompactEquationPrint(template: string, number: number, label: Region | undefined, question: Region, answer: Rect | undefined, tell: (problem: string) => void, leftAnchored = false, issuedLayout = false): void {
   const mark = label?.ink[0];
   const last = question.ink.at(-1);
   if (mark?.kind !== "text" || mark.role !== PRINTED_ROLES.tokens ||
@@ -19,15 +19,16 @@ export function checkCompactEquationPrint(template: string, number: number, labe
   }
   const working = isWorkingMath(template) || template === WORKING_MIXED;
   const minStart = question.ink[0]?.rect.x ?? Infinity;
-  if (leftAnchored && mark && (working ? !matchesEquationLabelGap(mark.rect, minStart)
+  if (leftAnchored && mark && (working || issuedLayout ? !matchesEquationLabelGap(mark.rect, minStart)
     : minStart < right(mark.rect) + REFERENCE_LABEL_GAP.equation - REFERENCE_LABEL_GAP.tolerance)) {
-    tell(`question ${number} must start ${working ? "" : "at least "}${REFERENCE_LABEL_GAP.equation} points after its label`);
+    tell(`question ${number} must start ${working || issuedLayout ? "" : "at least "}${REFERENCE_LABEL_GAP.equation} points after its label`);
   }
   const axis = answer && answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE;
   const folded = working && question.ink.some(ink => axis !== undefined && !near(worksheetMathBaseline(ink.rect), axis));
   const legacyMixed = answer && !leftAnchored && template === MIXED_DIVISION_TEMPLATE && near(right(question.rect) + WORKSHEET_MATH_GAP, answer.x);
-  if (!answer || (!legacyMixed && (last?.kind !== "text" || (!folded && !near(right(question.rect), right(last.rect))) ||
-      !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x)))) {
+  if (!answer || (!legacyMixed && (last?.kind !== "text" || (!folded && !(issuedLayout && leftAnchored) && !near(right(question.rect), right(last.rect))) ||
+      (issuedLayout && leftAnchored ? right(last.rect) + worksheetAnswerGap(last.text) > answer.x + EPSILON
+        : !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x))))) {
     tell(`question ${number} must clear its answer column`);
   }
   if (axis !== undefined && folded) {

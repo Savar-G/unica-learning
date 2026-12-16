@@ -41,6 +41,8 @@ export interface BookCheckData extends RepeatCheckOptions {
   items: readonly BookItem[];
   pages: readonly PageModel[];
   drawn: Rendering;
+  /** The pages keep the positions of the books issued before the source content rules. */
+  issuedLayout?: true;
   shapes: ShapeLibrary;
 }
 

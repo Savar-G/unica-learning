@@ -19,9 +19,13 @@ export interface SolutionRequirement {
 const sides: readonly Side[] = ["front", "back"];
 const pageKey = ({ sheetId, attempt, side }: Pick<SolutionRequirement, "sheetId" | "attempt" | "side">) => JSON.stringify([sheetId, attempt, side]);
 
-/** Use the order of the book, including a book that begins partway through a topic. */
+/**
+ * Use the order of the book, including a book that begins partway through a topic. `taught` names the forms that a printed
+ * Solution of an earlier issued book taught this child (prototype, empty by default). A new sheet needs no Solution for them.
+ * A repeated sheet does, as do a topic opener and the first story page of a topic.
+ */
 export function requiredSolutions(sheets: readonly PlannedSheet[],
-  extraForms: readonly SolutionFormHook[] = []): ReadonlyMap<string, SolutionRequirement> {
+  extraForms: readonly SolutionFormHook[] = [], taught: ReadonlySet<string> = new Set()): ReadonlyMap<string, SolutionRequirement> {
   const required = new Map<string, SolutionRequirement>();
   const seenForms = new Set<string>();
   const seenStories = new Set<string>();
@@ -35,7 +39,7 @@ export function requiredSolutions(sheets: readonly PlannedSheet[],
     const firstStory = storyItem !== undefined && !seenStories.has(topic);
     const onPage = new Map<string, FormWitness>();
     for (const item of items) for (const form of formsForQuestion(item, extraForms)) {
-      if (seenForms.has(form.id)) continue;
+      if (seenForms.has(form.id) || (attempt === 1 && taught.has(form.id))) continue;
       if (!onPage.has(form.id) || (form.preferred && !onPage.get(form.id)?.preferred)) onPage.set(form.id, { ...form, item });
     }
     const forms = [...onPage.values()];

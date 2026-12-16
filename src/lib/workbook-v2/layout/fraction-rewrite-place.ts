@@ -37,7 +37,7 @@ const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h
 const right = (r: Rect) => r.x + r.w;
 const bottom = (r: Rect) => r.y + r.h;
 
-export interface RewritePlace extends PlaceFrame { rewrite: RewriteStyle; pairedOnLine?: true; maxNumeratorDigits?: 3 | 4; leftAnchored?: true; secondTermOffset?: number }
+export interface RewritePlace extends PlaceFrame { rewrite: RewriteStyle; pairedOnLine?: true; maxNumeratorDigits?: 3 | 4; leftAnchored?: true; secondTermOffset?: number; issuedLayout?: true }
 interface Term { numerator: string; denominator: string; blank: string; target: string }
 
 export function rewriteNumeratorFits(value: string, maxDigits = DEFAULT_REWRITE_NUMERATOR_DIGITS): boolean {
@@ -119,7 +119,7 @@ export function placeRewrite(place: RewritePlace, face: Face, key: Answer, numbe
   const x = slot.x + (place.leftAnchored
     ? worksheetMathWidth(`(${number})`) + REFERENCE_LABEL_GAP.stackedRewrite - inset : width + REWRITE_GAP);
   const draws = terms.map((term, i) => drawTerm(
-    term, style, place.secondTermOffset !== undefined && i === 1
+    term, style, place.secondTermOffset !== undefined && i === 1 && !place.issuedLayout
       ? slot.x + place.secondTermOffset
       : x + (place.pairedOnLine ? i * (CONTENT_WIDTH / rewriteTermCount(style)) : 0),
     slot.y + (place.pairedOnLine ? 0 : i * SUBROW), place.pairedOnLine === true, place.pairedOnLine === true && maxNumeratorDigits !== undefined,

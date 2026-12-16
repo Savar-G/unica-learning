@@ -17,7 +17,7 @@ import { allocationOf, bookInput } from "./input";
 import { publishOnce, publishV2Book, resumeV2Book, type JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, PAIR_KEY_TAKEN } from "./memory-store";
 import { historyScope, issuedVersion } from "./printed-history";
-import { CHILD, PARENT, REAL_CHILD, REAL_PARENT, SECOND_CHILD, STORE_OPTIONS, STORY_BOOK_SNAPSHOT, deps, fakeSupabase, lateRequest, memory, request, rowsOf, storyRequest, type IssuedBookFixture } from "./publish.fixtures";
+import { CHILD, PARENT, REAL_CHILD, REAL_PARENT, SECOND_CHILD, STORE_OPTIONS, STORY_BOOK_SNAPSHOT, deps, fakeSupabase, lateRequest, memory, request, rowsOf, stopsBeforeUpload, storyRequest, type IssuedBookFixture } from "./publish.fixtures";
 import { readSavedInput, replayBook } from "./replay";
 import { v2Files, v2PublishStore } from "./supabase-store";
 import type { Allocation, AllocationCandidate, PacedPublishRequest, PaceHistory, PublishPayload, ReadPracticeDay, V2File, V2PublishStore } from "./types";
@@ -52,6 +52,9 @@ function deferred() {
 function reached(ready: ReturnType<typeof deferred>, job: Promise<unknown>, step: string): Promise<void> {
   return Promise.race([ready.promise, job.then(() => { throw new Error(`publish finished before ${step}`); })]);
 }
+
+/** A drawing that loses one printed text, as a page with a character that the PDF does not name. */
+const brokenDrawing = () => fakeRenderer({ render: (out) => { out.texts = out.texts.slice(1); } });
 
 async function seedLegacyEvidence(fake: ReturnType<typeof fakeSupabase>) {
   const payload = structuredClone(legacyIssued.payload) as unknown as PublishPayload;
@@ -500,23 +503,24 @@ describe("the v2 book job", () => {
     const store = v2PublishStore(fake.db);
     const files = v2Files(fake.db);
     const lowReady = deferred(), releaseLow = deferred(), retryReady = deferred(), releaseRetry = deferred();
-    const pause = (ready: ReturnType<typeof deferred>, release: ReturnType<typeof deferred>) => {
-      let launches = 0;
-      return async () => {
-        if (++launches === 1) { ready.open(); await release.promise; }
-        return fakeRenderer();
-      };
+    // The book is drawn before its reservation, so each job stops at its first upload.
+    const pause = (ready: ReturnType<typeof deferred>, release: ReturnType<typeof deferred>): typeof files => {
+      let uploads = 0;
+      return { ...files, put: async (file) => {
+        if (file.contentType === "application/pdf" && ++uploads === 1) { ready.open(); await release.promise; }
+        return files.put(file);
+      } };
     };
-    const low = publishV2Book(deps(store, files, { renderer: pause(lowReady, releaseLow) }), request());
+    const low = publishV2Book(deps(store, pause(lowReady, releaseLow)), request());
     const jobs = [low];
     const tables = fake.memory.store.tables;
     try {
-      await reached(lowReady, low, "the first render");
+      await reached(lowReady, low, "the first upload");
       await expect(publishV2Book(deps(store, files, { seed: "b" }), repeatRequest(2))).resolves.toMatchObject({ status: "published" });
       const pendingRequest = repeatRequest(3);
-      const original = publishV2Book(deps(store, files, { seed: "c", renderer: pause(retryReady, releaseRetry) }), pendingRequest);
+      const original = publishV2Book(deps(store, pause(retryReady, releaseRetry), { seed: "c" }), pendingRequest);
       jobs.push(original);
-      await reached(retryReady, original, "the original render");
+      await reached(retryReady, original, "the original upload");
       const reserved = structuredClone(tables.allocations.find((a) => a.requestKey === pendingRequest.requestKey)!);
       releaseLow.open();
       await expect(low).resolves.toMatchObject({ status: "published" });
@@ -712,15 +716,15 @@ describe("the v2 book job", () => {
     expect(fake.memory.store.tables.allocations).toEqual(original);
   });
 
-  it("allocates and saves the input before the build, then uploads, then writes once (P1)", async () => {
+  it("builds the book before it allocates, then saves the input, uploads, and writes once (P1)", async () => {
     const { log, wrappedStore, wrappedFiles, store, files } = logged();
     const d = deps(wrappedStore, wrappedFiles);
     const renderer: JobDeps["renderer"] = async () => { log.push("build"); return fakeRenderer(); };
     const result = await publishV2Book({ ...d, renderer }, request());
     expect(result.status).toBe("published");
     const firstPng = log.indexOf("files.put:image/png");
-    expect(log.slice(0, 10)).toEqual(["store.family", "store.findAllocation", "store.history", "store.allocate", "store.findByInputHash",
-      "files.get", "store.findAllocation", "files.put:application/json", "build", "store.family"]);
+    expect(log.slice(0, 10)).toEqual(["store.family", "store.findAllocation", "store.history", "build", "store.allocate", "store.findByInputHash",
+      "files.get", "store.findAllocation", "files.put:application/json", "store.family"]);
     expect(log[10]).toBe("files.put:application/pdf");
     expect(firstPng).toBe(11);
     expect(log.at(-1)).toBe("store.publish");
@@ -730,6 +734,40 @@ describe("the v2 book job", () => {
     expect([...files.files.keys()].every((p) => p.startsWith(`${PARENT}/${workbookId}/`))).toBe(true);
     expect(files.files.has(`${PARENT}/${workbookId}/${inputHash}.json`)).toBe(true);
     expect(files.files.size).toBe(1 + 1 + 8);
+  });
+
+  it.each(["compact", "legacy"] as const)("reserves nothing and saves nothing when the drawing of a %s book fails a check (P1)", async (historyWriter) => {
+    const { store, files } = memory();
+    const refused = await publishV2Book(deps(store, files, { historyWriter, renderer: async () => brokenDrawing() }), request());
+    expect(refused.status).toBe("failed");
+    expect(store.tables.allocations).toHaveLength(0);
+    expect(store.tables.books).toHaveLength(0);
+    expect(files.files.size).toBe(0);
+    // The key and the attempts stay free for the corrected book.
+    const d = deps(store, files, { seed: "b", historyWriter });
+    await expect(publishV2Book(d, request())).resolves.toMatchObject({ status: "published" });
+    expect(d.opened()).toBe(1);
+    expect(store.tables.allocations).toHaveLength(1);
+  });
+
+  it("reserves nothing when the repeat check refuses the questions of the next book (P1)", async () => {
+    const rewrites = (id: string) => ({ template: "fraction-rewrite-singles-2x6", instruction: "Write each missing numerator.",
+      rows: [{ id, shape: "frac.rewrite", items: 12, limits: { bottom: { min: 2, max: 10 }, target: { min: 4, max: 20 }, mode: "one", practice: "expand-simplest" } }] });
+    const sums = (id: string) => ({ template: "fractions-1x8", instruction: "Work out each answer.", rowOrder: "authored",
+      rows: [{ id, shape: "frac.add", items: 8, limits: { bottom: { min: 2, max: 11 }, whole: { min: 1, max: 9 }, common: { min: 5, max: 11 }, left: "fraction", right: "fraction", relation: "equal", regroup: "any", reduction: "any", pairs: "any" } }] });
+    const snapshot = { format: 1, id: "invented-rewrites", level: { id: "level-5", name: "5" },
+      topics: [{ id: "sums", code: "5-2", title: "Sums", sheets: ["sums"] }, { id: "rewrites", code: "5-4", title: "Rewrites", sheets: ["rewrites"] }],
+      sheets: [{ id: "sums", firstPage: 21, front: sums("a"), back: sums("b") }, { id: "rewrites", firstPage: 61, front: rewrites("a"), back: rewrites("b") }] };
+    const book = (attempt: number) => request({ requestKey: `invented-rewrite-${attempt}`, snapshot, region: undefined, pagesPerDay: 4,
+      sheets: ["sums", "rewrites"].map((sheetId, i) => ({ sheetId, attempt, day: 1, startsDay: i === 0, reason: attempt === 1 ? "new" : "repeat" })) });
+    const { store, files } = memory();
+    await expect(publishV2Book(deps(store, files), book(1))).resolves.toMatchObject({ status: "published" });
+    const before = [...files.files.keys()];
+    const refused = await publishV2Book(deps(store, files, { seed: "b" }), book(2));
+    // The planner accepts this repeat, and the check of the finished book refuses it.
+    expect(refused).toMatchObject({ status: "failed", problems: expect.arrayContaining([expect.stringContaining("better complete question assignment")]) });
+    expect(store.tables.allocations).toHaveLength(1);
+    expect([...files.files.keys()]).toEqual(before);
   });
 
   it("gives the next workbook number of the child and records each count, byte and time", async () => {
@@ -1232,7 +1270,20 @@ describe("a paced book through the publish job", () => {
     expect(store.tables.allocations).toHaveLength(1);
     expect(store.tables.books).toHaveLength(0);
     expect(files.files.size).toBe(0);
-    expect(d.opened()).toBe(0);
+    // Both volumes passed every check in memory before the store was asked for the pair.
+    expect(d.opened()).toBe(2);
+  });
+
+  it.each([1, 2])("reserves neither volume when the drawing of volume %i fails a check", async (volume) => {
+    const { store, files } = memory();
+    const req = splitPaceRequest();
+    const paceHistory = async (): Promise<PaceHistory> => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] });
+    let drawn = 0;
+    const renderer = async () => ++drawn === volume ? brokenDrawing() : fakeRenderer();
+    expect(await publishV2Book(deps({ ...store, paceHistory }, files, { renderer }), req)).toMatchObject({ status: "failed" });
+    expect(drawn).toBe(volume);
+    expect(store.tables.allocations).toHaveLength(0);
+    expect(files.files.size).toBe(0);
   });
 
   it.each([
@@ -1639,12 +1690,12 @@ describe("a paced book through the publish job", () => {
     expect(store.tables.allocations).toHaveLength(0);
   });
 
-  it("reuses the selected pace after an interrupted build and rejects a changed plan with the same key", async () => {
+  it("reuses the selected pace after an interrupted upload and rejects a changed plan with the same key", async () => {
     const { store, files } = memory();
     const paceHistory = vi.fn(async (): Promise<PaceHistory> => ({ priorPaces: [], readDays: [{ minutes: 12, pages: 4 }] }));
     const pacedStore = { ...store, paceHistory };
     const req = pacedRequest({ minimumReadDays: 1 });
-    const interrupted = deps(pacedStore, files, { historyWriter: "legacy", renderer: async () => { throw new Error("interrupted"); } });
+    const interrupted = deps(pacedStore, stopsBeforeUpload(files, new Error("interrupted")), { historyWriter: "legacy" });
     await expect(publishV2Book(interrupted, req)).rejects.toThrow("interrupted");
     const [allocation] = store.tables.allocations;
     expect(allocation.allocation.pagesPerDay).toBe(8);
@@ -1693,9 +1744,11 @@ describe("a paced book through the publish job", () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const planned = pacedRequest();
-    const winning = publishV2Book(deps(store, files, {
-      historyWriter: winnerWriter, renderer: async () => { entered.resolve(); await release.promise; return fakeRenderer(); },
-    }), planned);
+    const slowFiles: typeof files = { ...files, put: async (file) => {
+      if (file.contentType === "application/pdf") { entered.resolve(); await release.promise; }
+      return files.put(file);
+    } };
+    const winning = publishV2Book(deps(store, slowFiles, { historyWriter: winnerWriter }), planned);
     const loserFiles = memoryFiles();
     try {
       await Promise.race([entered.promise, winning.then((result) => { throw new Error(JSON.stringify(result)); })]);

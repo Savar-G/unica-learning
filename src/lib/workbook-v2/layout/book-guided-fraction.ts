@@ -57,7 +57,7 @@ export function bookGuidedPlace(place: ItemPlace, face: EquationFace, answer: An
   const rail = finalColumn?.left;
   const optical = FRACTION_GAP - WORKSHEET_EQUALS_BOX_GAP;
   const alignedLeft = finalEquals !== undefined && rail !== undefined
-    ? left + rail - naturalAnswer + (place.leftAnchored ? optical : 0) : left;
+    ? left + rail - naturalAnswer + (place.leftAnchored && !place.issuedLayout ? optical : 0) : left;
   const axis = axisHint ?? slot.y + (slot.h - (folds ? 31 : 0)) / 2 + (hasGuide ? 2 : 0);
   const numberInk = monoText(labelText, slot.x, axis + 4);
   const ink: Ink[] = [];
@@ -68,7 +68,7 @@ export function bookGuidedPlace(place: ItemPlace, face: EquationFace, answer: An
   const barExtra = bar >= 0 && rail !== undefined ? Math.max(0, rail - naturalAnswer + optical) : 0;
   // Keep label positions and natural fraction widths. Only the line ending
   // at the result uses the rail. Mixed guided pages retain their aside layout.
-  const finalStart = rewriteAside ? left : alignedLeft;
+  const finalStart = rewriteAside || place.leftAnchored && place.issuedLayout ? left : alignedLeft;
   let x = folds ? left : finalStart;
   for (const [i, term] of terms.entries()) {
     if (folds && i === splitAt) x = finalStart;
@@ -122,7 +122,7 @@ export function bookGuidedPlace(place: ItemPlace, face: EquationFace, answer: An
 
 /** Use the widest finished expression, leaving the numerator boxes inline. */
 export function bookGuidedColumn(places: readonly (ItemPlace | undefined)[], items: readonly Pick<BookItem, "face" | "answer" | "number">[]): GuidedFinalRail | undefined {
-  const mixed = places.some(place => place && "guidedFraction" in place && place.bookFraction && place.leftAnchored) && hasMixedBookGuides(items);
+  const mixed = places.some(place => place && "guidedFraction" in place && place.bookFraction && place.leftAnchored && !place.issuedLayout) && hasMixedBookGuides(items);
   const rewriteAside = mixed ? { rewriteAside: true as const } : undefined;
   let left: number | undefined;
   for (const [i, { face, answer, number }] of items.entries()) {
