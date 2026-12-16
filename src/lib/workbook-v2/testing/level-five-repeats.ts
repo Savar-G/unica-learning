@@ -154,17 +154,19 @@ const BARE: Readonly<Record<string, ReturnType<typeof practice>>> = {
 /**
  * One topic for each kind of story page that a book can open with again, after a sheet of plain sums that opens the topic
  * in Workbook 1. `codes` leaves out the other topics. `bare` adds a sheet to the last topic that asks the
- * sum of its fixed story.
+ * sum of its fixed story. `about` names another thing for the stories of the last topic.
  */
-export function levelFiveStoriesSnapshot({ codes = STORY_TOPIC_CODES, bare = false }: { codes?: readonly string[]; bare?: boolean } = {}) {
+export function levelFiveStoriesSnapshot({ codes = STORY_TOPIC_CODES, bare = false, about }: { codes?: readonly string[]; bare?: boolean; about?: string } = {}) {
   const topics = STORY_TOPICS.filter(({ code }) => codes.includes(code));
   const sheets = topics.flatMap(({ id, sheet, sides }) => [practice(`${id}-opener`, "book-guided-fractions", "frac.add", 8, ADD), { id: sheet, front: sides.front, back: sides.back }]);
   const more = Array.from({ length: 24 }, (_, i) => practice(`five-more-${i + 1}`, "book-guided-fractions", "frac.add", 8, { ...ADD, bottom: { min: 13, max: 20 }, common: { min: 13, max: 380 } }));
   const last = [...(bare ? [BARE[codes.at(-1)!]] : []), ...more];
-  return {
+  const snapshot = {
     ...structuredClone(inventedSnapshot), id: "invented-level-5-stories", level: { id: "invented-level-5", name: "5" },
     topics: topics.map(({ id, code, sheet }, i) => ({ id, code, title: "Story practice", sheets: [`${id}-opener`, sheet, ...(i === topics.length - 1 ? last.map(one => one.id) : [])] })),
     sheets: [...sheets, ...last].map((sheet, i) => ({ ...structuredClone(sheet), firstPage: 2 * i + 1 })),
     questions: topics.flatMap(({ questions }) => questions), scenarios: topics.flatMap(({ scenarios }) => scenarios),
   };
+  const thing = STORY_THINGS[codes.at(-1)!];
+  return about ? JSON.parse(JSON.stringify(snapshot).replaceAll(thing, about)) as typeof snapshot : snapshot;
 }

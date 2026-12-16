@@ -17,7 +17,7 @@ const WALKS: readonly Fraction[] = [
   [7, 10], [5, 8], [5, 6], [9, 10], [3, 4],
 ].map(([top, bottom]) => ({ top, bottom }));
 const LAPS: readonly (readonly [Fraction, number])[] = [
-  [2, 5, 10], [2, 5, 5], [2, 3, 6], [3, 5, 5], [3, 5, 10],
+  [2, 5, 10], [2, 5, 5], [2, 3, 6], [3, 5, 5], [3, 5, 10], [2, 3, 9], [4, 5, 10], [5, 6, 12], [2, 3, 12],
   // These make a mixed number.
   [2, 5, 4], [3, 4, 3], [2, 3, 4], [3, 8, 3],
 ].map(([top, bottom, count]) => [{ top, bottom }, count] as const);
@@ -49,6 +49,25 @@ function flour(a: number, b: number): Approved {
   } };
 }
 
+/** The numbers of the water story, in the order that they are tried. No sum is simplified or makes a mixed number. */
+const JUGS: readonly (readonly [Fraction, Fraction])[] = [
+  [1, 3, 2, 9], [1, 3, 1, 12], [4, 5, 1, 10], [1, 2, 5, 12], [1, 3, 4, 9], [2, 3, 2, 9],
+].map(([top, bottom, more, other]) => [{ top, bottom }, { top: more, bottom: other }] as const);
+/** The numbers of the juice story, in the order that they are tried. No sum is simplified or makes a mixed number. */
+const PITCHERS: readonly (readonly [Fraction, Fraction])[] = [
+  [1, 3, 2, 9], [1, 2, 5, 12], [1, 3, 5, 9], [1, 5, 7, 10], [1, 5, 1, 10], [1, 6, 5, 12],
+].map(([top, bottom, more, other]) => [{ top, bottom }, { top: more, bottom: other }] as const);
+const water = (parts: readonly [Fraction, Fraction]) => poured(parts, (a, b) => `A jug has ${a} L of water in it. You pour in ${b} L more. How much water does the jug have now?`);
+const juice = (parts: readonly [Fraction, Fraction]) => poured(parts, (a, b) => `A pitcher has ${a} L of juice in it. You pour in ${b} L more. How much juice is in the pitcher now?`);
+function poured(parts: readonly [Fraction, Fraction], story: (a: string, b: string) => string): Approved {
+  const numbers = parts.map(({ top, bottom }) => fractionText(top, bottom));
+  return { numbers, solution: {
+    story: story(numbers[0], numbers[1]),
+    explanation: "More is added, so add. First write both with the same bottom number.",
+    equation: addWorking(parts), result: `The answer is ${simplestText(add(...parts))} L.`,
+  } };
+}
+
 /** A story approved for a Solution only, with the numbers of its sum. */
 interface Approved { numbers: string[]; solution: WorkedStory }
 /** These topics have no approved story that shows the whole method, so no other one is tried. */
@@ -56,10 +75,16 @@ const SOLUTION_STORIES: Readonly<Record<string, { way: Way; stories: readonly Ap
   "5-3": { way: "add fractions with the same bottoms", stories: WALKS.map(walk) },
   "5-16": { way: "multiply a fraction by a whole number", stories: LAPS.map(laps) },
 };
-/** Tried after the stories of the bank that are no harder than the page, when the front has no story about `thing`. */
+/** Tried after the stories of the bank that are no harder than the page and before a harder one, when the front has no story about `thing`. */
 const MORE_STORIES: Readonly<Record<string, { way: Way; thing: string; stories: readonly Approved[] }>> = {
   "5-2": { way: "add fractions with the same bottoms", thing: "flour", stories: [flour(2, 3), flour(3, 4)] },
+  "5-4": { way: "add fractions with other bottoms", thing: "water", stories: JUGS.map(water) },
+  "5-5": { way: "add fractions with other bottoms", thing: "juice", stories: PITCHERS.map(juice) },
 };
+/** A topic whose Solution takes another sum than the Solution of an earlier topic in the same book, when an easy one is left. */
+const OTHER_SUM_THAN: Readonly<Record<string, string>> = { "5-5": "5-4" };
+/** The sum that a Solution works, with its numbers in either order. */
+const sumOf = ({ equation }: WorkedStory): string => equation.split(" = ")[0].split(" + ").sort().join(" + ");
 const ASKED = "every approved story for its Solution has a situation, a fact or an answer that the book asks";
 const OTHER_WAY = "no approved story in a new situation has the operation and the kind of numbers of its front questions";
 const TRIES = 40;
@@ -153,9 +178,10 @@ function solutionOf(story: StoryQuestion, { way, numbers }: Method, answer: stri
  * answer of the sheet. A topic with a story approved only for Solutions keeps that story and tries its other numbers. The
  * others take a story of the topic, or of the topics before it, the nearest first. A story is no harder than its page when
  * one front question of the same way needs all its steps. A harder one is the last resort. A lap story never
- * has more laps than its page. Without a story, the reason is returned.
+ * has more laps than its page. `worked` holds the Solutions of the topics before this one in the book: 5-5 takes another
+ * sum than 5-4 when a story that is no harder has one, and else the same sum. Without a story, the reason is returned.
  */
-export function workedStory(code: string, levelSheets: readonly SnapshotSheet[], items: readonly BookItem[], asked: ReadonlySet<string>): WorkedStory | string {
+export function workedStory(code: string, levelSheets: readonly SnapshotSheet[], items: readonly BookItem[], asked: ReadonlySet<string>, worked: ReadonlyMap<string, WorkedStory> = new Map()): WorkedStory | string {
   const answers = new Set(items.flatMap(({ answer }) => answer.parts.map(({ value }) => valueKey(value))));
   const fits = (solution: WorkedStory) => !answers.has(valueKey(solution.equation.split(" = ").at(-1)!)) && !givesAway(solution, asked)
     && authoredExampleFits(exampleBox("front", "story"), solution);
@@ -176,7 +202,8 @@ export function workedStory(code: string, levelSheets: readonly SnapshotSheet[],
   }
   const codes = [...new Set(levelSheets.map(({ topic }) => topic.code))];
   const situations = (list: readonly StoryQuestion[]) => new Set(list.map(({ scenario }) => scenario));
-  let sameWay = false, harder: WorkedStory | undefined;
+  const before = worked.get(OTHER_SUM_THAN[code]), shown = before && sumOf(before);
+  let sameWay = false, sameSum: WorkedStory | undefined, harder: WorkedStory | undefined;
   const used = [situations(stories.map(({ story }) => story)), situations(front)];
   for (const from of codes.slice(0, codes.indexOf(code) + 1).reverse()) {
     const rows = levelSheets.filter(({ topic }) => topic.code === from).flatMap(sheet => [...sheet.front.rows, ...sheet.back.rows])
@@ -191,13 +218,14 @@ export function workedStory(code: string, levelSheets: readonly SnapshotSheet[],
         sameWay = true;
         const solution = solutionOf(story, method, answer.parts[0].value);
         if (!solution || !fits(solution)) continue;
-        if (noHarder(method, methods)) return solution;
-        harder ??= solution;
+        if (!noHarder(method, methods)) harder ??= solution;
+        else if (sumOf(solution) !== shown) return solution;
+        else sameSum ??= solution;
       }
     }
   }
   const more = MORE_STORIES[code];
   const extra = more && !front.some(story => sentence(story.tokens).includes(more.thing))
-    ? more.stories.find(({ numbers, solution }) => noHarder({ way: more.way, numbers }, methods) && fits(solution)) : undefined;
-  return extra?.solution ?? harder ?? (sameWay ? ASKED : OTHER_WAY);
+    ? more.stories.filter(({ numbers, solution }) => noHarder({ way: more.way, numbers }, methods) && fits(solution)).map(({ solution }) => solution) : [];
+  return extra.find(solution => sumOf(solution) !== shown) ?? sameSum ?? extra[0] ?? harder ?? (sameWay ? ASKED : OTHER_WAY);
 }

@@ -18,6 +18,8 @@ interface FirstBook {
   snapshot?: Snapshot;
   /** The first sheet of Workbook 1. */
   start?: string;
+  /** The sheets of each book. The planner rounds an odd number up. */
+  length?: number;
   /** The mark of a question of a missed sheet, from its place on the sheet. Without one, every question is wrong. */
   mark?: (place: number) => Mark["firstTry"];
   /** The pages of Workbook 1 that the family sent no photo of. */
@@ -25,7 +27,7 @@ interface FirstBook {
 }
 
 /** A made-up child's first two Level 5 books, made the way the app makes them, after these sheets of Workbook 1 went wrong. */
-async function makeBooks(missed: readonly string[], { snapshot = levelFiveRepeatsSnapshot(), start, mark = () => "wrong", unscanned = () => false }: FirstBook = {}) {
+async function makeBooks(missed: readonly string[], { snapshot = levelFiveRepeatsSnapshot(), start, length = 11, mark = () => "wrong", unscanned = () => false }: FirstBook = {}) {
   const store = memoryPublishStore({ ...STORE_OPTIONS, numbers: {} }), files = memoryFiles(), results = memoryBookStore();
   results.tables.children.set(CHILD, PARENT);
   const books: ChildBook[] = [], marks: Mark[] = [];
@@ -40,13 +42,13 @@ async function makeBooks(missed: readonly string[], { snapshot = levelFiveRepeat
     drawnPages.length = 0;
     return makeBook({
       enabled: true, job: deps(store, files, { seed }), source, report: () => {}, notices: { scanCoverage: async () => "noted" },
-      policy: { levelConfig: () => ({ pagesPerDay: 11, minutesPerPage: 2, masteryPercent: 90, days: 2 }) },
+      policy: { levelConfig: () => ({ pagesPerDay: length, minutesPerPage: 2, masteryPercent: 90, days: 2 }) },
     }, CHILD);
   };
 
   const made = await next("a");
   if (made.status !== "published") throw new Error(JSON.stringify(made));
-  const { workbook, sheets, itemAnswers } = store.tables.books[0].payload;
+  const { workbook, sheets, itemAnswers } = store.tables.books[0].payload, firstPages = structuredClone(drawnPages);
   const { id: workbookId, printedRevision } = workbook;
   books.push({ workbookId, number: 1, status: "shipped" });
   results.tables.books.set(CHILD, [{ workbookId, parentId: PARENT, number: 1, printedRevision, levels: [5] }]);
@@ -60,7 +62,7 @@ async function makeBooks(missed: readonly string[], { snapshot = levelFiveRepeat
   version = 1;
   await rebuildSheetResults({ books: results, marks: { version: async () => version, marks: async () => marks } }, CHILD);
   const second = await next("b");
-  return { second, store, first: sheets.map(s => s.sheetId), pages: structuredClone(drawnPages) };
+  return { second, store, first: sheets.map(s => s.sheetId), firstPages, pages: structuredClone(drawnPages) };
 }
 
 async function secondBook(missed: readonly string[], setup?: FirstBook) {
@@ -78,6 +80,23 @@ describe("Level 5 Workbook 2 after missed sheets", () => {
     expect(first).toContain(sheetId);
     expect(payload.workbook.number).toBe(2);
     expect(payload.sheets[0]).toMatchObject({ sheetId, attempt: 2 });
+    expect(levelFivePageMeasurements(pages.find(page => page.sheetId === sheetId && page.side === "front")!).solution).toBe(true);
+  }, 60_000);
+
+  it.each(REPEATED_OPENERS)("starts Workbook 1 with %s under a Solution when the child starts there", async (sheetId) => {
+    const { first, firstPages } = await makeBooks([], { start: sheetId });
+    expect(first[0]).toBe(sheetId);
+    expect(levelFivePageMeasurements(firstPages[0])).toMatchObject({ solution: true });
+  }, 60_000);
+
+  // Workbook 1 ends in the middle of a topic, and nothing has to come back.
+  it.each([
+    ["five-long-division", 4, "five-opening"], ["five-mixed-division", 4, "five-multiply"], ["five-whole-stories", 6, "five-opening"],
+    ["five-rewrite-one", 8, "five-opening"], ["five-rewrite-pair", 8, "five-multiply"], ["five-fraction-stories", 10, "five-opening"],
+  ])("opens with %s under a Solution when the child meets it for the first time", async (sheetId, length, start) => {
+    const { payload, pages, first } = await secondBook([], { length, start });
+    expect(first).not.toContain(sheetId);
+    expect(payload.sheets[0]).toMatchObject({ sheetId, attempt: 1 });
     expect(levelFivePageMeasurements(pages.find(page => page.sheetId === sheetId && page.side === "front")!).solution).toBe(true);
   }, 60_000);
 
@@ -114,7 +133,7 @@ describe("Level 5 Workbook 2 after missed sheets", () => {
 
   it("reserves no book when no approved story is left for a Solution", async () => {
     const sheetId = storySheetOf("5-5");
-    const { second, store } = await makeBooks([sheetId], { snapshot: levelFiveStoriesSnapshot({ codes: ["5-5"] }) });
+    const { second, store } = await makeBooks([sheetId], { snapshot: levelFiveStoriesSnapshot({ codes: ["5-5"], about: "juice" }) });
     expect(second).toMatchObject({ status: "refused", reason: "plan", problems: [`Sheet "${sheetId}" opens topic 5-5 again, and no approved story in a new situation has the operation and the kind of numbers of its front questions.`] });
     expect(store.tables.allocations.map(({ workbookNumber }) => workbookNumber)).toEqual([1]);
     expect(store.tables.books).toHaveLength(1);

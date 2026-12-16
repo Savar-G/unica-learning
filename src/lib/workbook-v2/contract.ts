@@ -423,7 +423,7 @@ export const FULL_WIDTH_MATH_PROMPT_HEIGHT = Math.ceil(PRINT_RULES.answer.minHei
 
 export const MIXED_REWRITE_TEMPLATE = "fraction-rewrite-review-2-plus-4";
 /**
- * A Level 5 practice page that comes back as the first page of its topic prints a Solution panel above the same questions.
+ * A Level 5 practice page that is the first page of its topic in a book prints a Solution panel above the same questions.
  * Each such page has its own template id, and follows the print rules of the practice page it comes from.
  */
 export const LEVEL_FIVE_OPENERS = {
@@ -438,7 +438,7 @@ export const LEVEL_FIVE_OPENERS = {
 export const MIXED_DIVISION_OPENER = "example-book-mixed-division-6-4" satisfies keyof typeof LEVEL_FIVE_OPENERS;
 export type LevelFiveOpener = keyof typeof LEVEL_FIVE_OPENERS;
 export const isLevelFiveOpener = (id: string): id is LevelFiveOpener => Object.hasOwn(LEVEL_FIVE_OPENERS, id);
-/** The practice page whose print rules a template follows: its own id, except for a repeated page under a Solution. */
+/** The practice page whose print rules a template follows: its own id, except for a page under an added Solution. */
 export const practiceTemplate = (id: string): string => isLevelFiveOpener(id) ? LEVEL_FIVE_OPENERS[id].practice : id;
 
 export const isBookMathLine = (id: string): boolean =>

@@ -1,4 +1,4 @@
-import type { AuthoredExample } from "../bank/authored-example";
+import { isWorkedStory, type AuthoredExample, type WorkedStory } from "../bank/authored-example";
 import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { physicalPageNumber } from "../assemble/physical-schedule";
 import { answerLine, faceTokenText, isBookMathLine, isMixedBookDivision, LEVEL_FIVE_OPENERS, MIXED_REWRITE_TEMPLATE, type BookItem, type LevelFiveOpener, type Side } from "../contract";
@@ -57,35 +57,38 @@ const OPENER_OF = Object.fromEntries(Object.entries(LEVEL_FIVE_OPENERS).map(([id
 /**
  * Preserve the questions selected from the bank and choose their print layout together, in book order. `levelSheets`
  * gives the whole level in order with its stories bound: a story page that opens its topic takes its Solution from there.
- * `problems` names each repeated page that has no Solution left to show.
+ * `problems` names each page that opens its topic with no Solution left to show.
  */
 export function levelFivePages(planned: readonly PlannedSheet[], templates: ReadonlyMap<string, PageTemplate>, levelSheets: () => readonly SnapshotSheet[]): { sheets: PlannedSheet[]; problems: string[] } {
   const problems: string[] = [];
   let facts: ReadonlySet<string> | undefined;
   const asked = () => facts ??= new Set(planned.flatMap(({ items }) => items).flatMap(askedFacts));
+  /** The worked story of each topic that a page opened so far. */
+  const worked = new Map<string, WorkedStory>();
   /** The questions of each page, in the order of the book. */
   const pages = () => planned.flatMap(({ items }) => (["front", "back"] as const).map(side => items.filter(item => item.side === side)));
   const sheets = planned.map((entry, i) => {
     const { sheet } = entry;
     const items = orderMixedFractionPractice(entry);
     const opener = planned[i - 1]?.sheet.topic.id !== sheet.topic.id;
-    // A repeated page that opens its topic and has no panel of its own gets a Solution above the same questions. A page
-    // that the child meets for the first time keeps its layout.
+    // A page that opens its topic and has no panel of its own gets a Solution above the same questions, in any book and
+    // also when the child meets it for the first time.
     const opened = (side: Side, value: SnapshotSide): SnapshotSide => {
-      if (!opener || entry.attempt < 2 || side !== "front" || value.template.sides.front.example) return value;
+      if (!opener || side !== "front" || value.template.sides.front.example) return value;
       const id = OPENER_OF[value.template.id];
       const factPage = value.template.id === "book-facts-2x8";
       if (!id && !factPage) return value;
       const story = value.rows.every(row => row.shape.id === STORY_SHAPE_ID);
       const single = isSingleRewrites(sheet);
-      const found = story ? workedStory(sheet.topic.code, levelSheets(), items, asked())
+      const found = story ? workedStory(sheet.topic.code, levelSheets(), items, asked(), worked)
         : (single ? singleRewriteSolution(sheet, pages(), 2 * i) : repeatedPageSolution(sheet, items, asked(), factPage ? "fact" : LEVEL_FIVE_OPENERS[id].panel))
           ?? `every question for its Solution shows a fact or an answer that ${single ? "this page or a page beside it" : "the book"} asks`;
       if (typeof found === "string") {
-        problems.push(`Sheet "${sheet.id}" opens topic ${sheet.topic.code} again, and ${found}.`);
+        problems.push(`Sheet "${sheet.id}" opens topic ${sheet.topic.code}${entry.attempt > 1 ? " again" : ""}, and ${found}.`);
         return value;
       }
       const authoredExample = found;
+      if (isWorkedStory(found)) worked.set(sheet.topic.code, found);
       const template = factPage ? { ...templates.get("example-book-facts-2x8")!, leftAnchored: value.template.leftAnchored } : underSolution(value.template, id);
       return { ...value, template, authoredExample };
     };

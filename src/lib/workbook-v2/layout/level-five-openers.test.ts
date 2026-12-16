@@ -8,7 +8,7 @@ import { openRenderer } from "../render/typst";
 import { writtenFraction } from "../contract";
 import { levelFiveRepeatsSnapshot, MIXED_DIVISION, REPEATED_OPENERS } from "../testing/level-five-repeats";
 import { skipTypstTests, testAssets } from "../testing/typst";
-import { askedFacts, factsIn } from "./asked-facts";
+import { askedFacts, factsIn, givesAway } from "./asked-facts";
 import { repeatedPageSolution, singleRewriteSolution } from "./level-five-openers";
 import { fitDrawnWorkbookPages } from "./row-fit";
 
@@ -18,14 +18,14 @@ const request = (sheetIds: readonly string[], childId: string, attempt: number) 
   bookId: "repeated-openers", childId, region: "CA", pageLayout: LEVEL_5_PAGE_LAYOUT,
   sheets: sheetIds.map((sheetId, i) => ({ sheetId, attempt, startsDay: i === 0, qr: { front: `front-${i}`, back: `back-${i}` } })),
 } });
-/** The sheets in this order, as a repeat of an earlier book. */
-function plan(sheetIds: readonly string[], childId = "made-up-child") {
-  const result = request(sheetIds, childId, 2);
+/** The sheets in this order, as a repeat of an earlier book unless `attempt` is 1. */
+function plan(sheetIds: readonly string[], childId = "made-up-child", attempt = 2) {
+  const result = request(sheetIds, childId, attempt);
   if (!result.ok) throw new Error(result.problems.join("\n"));
   return result;
 }
 
-describe("a repeated Level 5 sheet that opens its topic", () => {
+describe("a Level 5 sheet that opens its topic", () => {
   it.each(REPEATED_OPENERS)("prints %s under a worked Solution", (sheetId) => {
     const [front, back] = plan([sheetId]).pages;
     expect(levelFivePageMeasurements(front).solution).toBe(true);
@@ -170,15 +170,19 @@ describe("a repeated Level 5 sheet that opens its topic", () => {
     }
   });
 
-  it.each(REPEATED_OPENERS)("leaves %s as it was when the child meets it for the first time", (sheetId) => {
-    const fresh = request([sheetId], "made-up-child", 1);
-    expect(fresh).toMatchObject({ ok: false, problems: [expect.stringContaining("the topic opener needs a worked Solution")] });
+  it.each(REPEATED_OPENERS)("prints %s under a Solution that gives nothing away when the child meets it for the first time", (sheetId) => {
+    const { pages: [front, back], source, items } = plan([sheetId], "made-up-child", 1);
+    expect(source.sheets[0].attempt).toBe(1);
+    expect([front, back].map(page => levelFivePageMeasurements(page).solution)).toEqual([true, false]);
+    const solution = source.sheets[0].sheet.front.authoredExample!, asked = new Set(items.flatMap(askedFacts));
+    // A page of single rewrites has its own rule for facts.
+    if (sheetId !== "five-rewrite-one") expect(givesAway(solution, asked)).toBe(false);
   });
 
-  it.each(REPEATED_OPENERS)("adds no Solution to %s after another sheet of its topic, and prints the same questions", (sheetId) => {
+  it.each(REPEATED_OPENERS.flatMap(id => [[id, 1], [id, 2]] as const))("adds no Solution to %s after another sheet of its topic at attempt %i, and prints the same questions", (sheetId, attempt) => {
     const topic = snapshot.topics.find(({ sheets }) => sheets.includes(sheetId))!;
     const other = topic.sheets.find(id => id !== sheetId && REPEATED_OPENERS.includes(id))!;
-    const later = plan([other, sheetId]), first = plan([sheetId]);
+    const later = plan([other, sheetId], undefined, attempt), first = plan([sheetId], undefined, attempt);
     const front = later.pages.find(page => page.sheetId === sheetId && page.side === "front")!;
     expect(levelFivePageMeasurements(front).solution).toBe(false);
     expect(front.template).not.toBe(first.pages[0].template);

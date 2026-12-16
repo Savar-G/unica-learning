@@ -1,5 +1,5 @@
-// A Level 5 practice page that comes back as the first page of its topic in a book. It prints a worked Solution above the
-// questions it always had. The panel, its type and the questions are the approved ones; the rows start below the panel.
+// A Level 5 practice page that is the first page of its topic in a book, when the child repeats it and also when the child
+// meets it for the first time. It prints a worked Solution above the questions it always had. The panel, its type and the questions are the approved ones; the rows start below the panel.
 import type { AuthoredExample } from "../bank/authored-example";
 import type { SnapshotSheet } from "../bank/snapshot";
 import { answerLine, faceTokenText, LEVEL_FIVE_OPENERS, MIXED_DIVISION_OPENER, type Answer, type BookItem, type Face, type LevelFiveOpener } from "../contract";

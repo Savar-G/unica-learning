@@ -170,7 +170,7 @@ function rowPlan(
     exampleRowTop = page.measuredExampleRowTop ?? (checking ? undefined : fittedTop);
     if (exampleRowTop === undefined) return { problem: "the first row below the worked example was not measured before fitting" };
   }
-  // A repeated page under a Solution keeps the rows and the last line of its practice page.
+  // A page under an added Solution keeps the rows and the last line of its practice page.
   const template = practiceTemplate(page.template);
   const instructionBottom = extent(measured).bottom;
   let first = exampleRowTop ?? instructionBottom + ROW_FIT.headerGap;
