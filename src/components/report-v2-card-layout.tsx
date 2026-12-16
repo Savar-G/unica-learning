@@ -5,15 +5,21 @@ import { keepLevelNumber } from "@/lib/assessment-v2-report/headline";
 import { fillWording } from "@/lib/report-wording";
 import { BRAND } from "@/lib/site";
 import { PlacementMath } from "./placement-math";
-import { ReportRoad } from "./report-v2-road";
+import { ReportCatchUpRoad, ReportRoad } from "./report-v2-road";
 import { ReportCardSection } from "./report-v2-section";
 import "./report-v2-card.css";
 
 export function ReportRoadTopics({ reach }: { reach: NonNullable<ReportCardView["reach"]> }) {
-  return <>{reach.topicGroups.map(({ label, topics }) => <div key={label}>
-    <h4>{label}</h4>
-    <ul>{topics.map(({ code, title }) => <li key={code}>{title}</li>)}</ul>
-  </div>)}{reach.nextLevel && <p>{reach.nextLevel}</p>}</>;
+  return <>{reach.topicGroups.map((group) => {
+    const { label, topics } = group;
+    const items = topics.map(({ code, title }) => <li key={code}>{title}</li>);
+    return <div key={label}>
+      <h4>{label}</h4>
+      {"firstTopic" in group && typeof group.firstTopic === "number"
+        ? <ol start={group.firstTopic}>{items}</ol>
+        : <ul>{items}</ul>}
+    </div>;
+  })}{reach.nextLevel && <p>{reach.nextLevel}</p>}</>;
 }
 
 function Cause({ found }: { found: ReportCardView["found"] }) {
@@ -201,13 +207,19 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
     </ReportCardSection>
     {reach && <ReportCardSection id="report-v2-reach" name="reach" title={reach.title} tone="road">
       {reach.heading && <h3>{reach.heading}</h3>}
-      {reach.steps.length > 0 && <ReportRoad reach={reach} goal={placement.goal} />}
-      {reach.start && <p className="report-v2-start">{reach.start}</p>}
+      {reach.catchUp
+        ? <ReportCatchUpRoad road={reach.catchUp} reach={reach} />
+        : <>
+          {reach.steps.length > 0 && <ReportRoad reach={reach} goal={placement.goal} />}
+          {reach.start && <p className="report-v2-start">{reach.start}</p>}
+        </>}
       {reach.below && <p>{reach.below}</p>}
       {reach.topicGroups.length > 0 && <details className="report-v2-screen-topics" data-report-open="every-topic">
         <summary>{reach.seeEvery}</summary>
-        <ReportRoadTopics reach={reach} />
-        {roadLink}
+        {reach.catchUp
+          ? <div className="report-v2-catch-up-topics"><ReportRoadTopics reach={reach} /></div>
+          : <ReportRoadTopics reach={reach} />}
+        {!reach.catchUp && roadLink}
       </details>}
       {reach.topicGroups.length === 0 && roadLink}
     </ReportCardSection>}

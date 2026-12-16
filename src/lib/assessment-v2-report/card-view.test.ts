@@ -7,6 +7,13 @@ import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { describe, expect, it, vi } from "vitest";
 import { reportCardView, schoolGradeLabel } from "./card-view";
 import { reportQuestions, type ReportQuestion } from "./findings";
+import level3 from "../../../docs/workbook-v2-levels/level-3/topic-map.json";
+import level4 from "../../../docs/workbook-v2-levels/level-4/topic-map.json";
+import level5 from "../../../docs/workbook-v2-levels/level-5/topic-map.json";
+import level6 from "../../../docs/workbook-v2-levels/level-6/topic-map.json";
+import level7 from "../../../docs/workbook-v2-levels/level-7/topic-map.json";
+import { reportPath } from "./path";
+import { reportTopicLabel } from "./topic-labels";
 import type { ReportPlanning } from "./planning";
 
 function testData(): Parameters<typeof reportCardView>[0] & { planning: ReportPlanning } {
@@ -49,6 +56,74 @@ function renderCard(input: Parameters<typeof reportCardView>[0]): string {
   if (!view) throw new Error("Expected the report card");
   return renderToStaticMarkup(createElement(PlacementReportCard, { view }));
 }
+
+function catchUpInput(grade: number, placed: number, first: number) {
+  const input = testData();
+  const levels = [level3, level4, level5, level6, level7];
+  const level = String(placed);
+  const topicsByLevel = new Map(levels.map(({ unicaLevel, topics }) => [
+    unicaLevel, topics.map(({ code, title }) => ({ code, title: reportTopicLabel(code, title) })),
+  ]));
+  const topics = topicsByLevel.get(level) ?? [];
+  const topic = topics[first - 1];
+  const start = { ...topic, levelId: level, levelName: level, index: first, total: topics.length };
+  input.attempt.grade = grade;
+  input.attempt.levels = levels.map(({ unicaLevel }) => ({ levelName: unicaLevel, levelId: unicaLevel }));
+  input.attempt.result = { ...input.attempt.result, workingLevel: level, start: { levelId: level, topicId: start.code }, gapTopics: [], topicStates: [] };
+  input.childName = placed === 3 ? "Robin" : "Ava";
+  input.schoolGrade = `Grade ${grade}`;
+  input.planning.workbook1 = { ...start, stillStarts: false, foundationGrade: null };
+  input.planning.path = reportPath({ workingLevelName: level, schoolGrade: grade, start, showProjection: true, topicsByLevel });
+  return input;
+}
+
+describe("catch-up road", () => {
+  it("uses every grade from the start through the school-grade flag", () => {
+    const html = renderCard(catchUpInput(7, 3, 1)).split('data-report-section="reach"')[1].split("</section>")[0];
+    expect(html).toContain("Robin&#x27;s road to Grade 7: 4 grades.");
+    expect([...html.matchAll(/20 topics · Workbooks (\d+ to \d+)/g)].map((match) => match[1]))
+      .toEqual(["1 to 5", "5 to 9", "9 to 14", "14 to 18"]);
+    expect(html).toMatch(/Order of operations with fractions and decimals.*Goal: Grade 7.*Grade 7<\/strong>.*and up/);
+    expect(html).toContain("Then keep going through Grade 8, at Robin&#x27;s own pace.");
+    expect(html).toContain("Robin reaches Grade 7 after about Workbook 18, if each topic is mastered the first time. When a topic needs more practice, the next workbook gives it.");
+    expect(html).toMatch(/<details class="report-v2-catch-up-book" data-report-print-expand="true" open=""><summary>What Workbook 1 covers/);
+    expect(html).toContain("9 pages a day, about 18 minutes");
+    expect(html).toContain("(begins)");
+    expect(html).not.toMatch(/\b(?:months?|January|February|March|April|May|June|July|August|September|October|November|December|2026)\b/i);
+  });
+
+  it("counts only the remaining topics from a partial grade", () => {
+    const html = renderCard(catchUpInput(6, 4, 9));
+    expect(html).toContain("Ava&#x27;s road to Grade 6: 2 grades.");
+    expect(html).toContain("from topic 9 of 20");
+    expect(html).toContain("Dividing by two-digit numbers, and simplifying fractions");
+    expect(html).toContain("12 topics · Workbooks 1 to 3");
+    expect(html).toContain("20 topics · Workbooks 3 to 8");
+    expect(html).toContain("Ava reaches Grade 6 after about Workbook 8");
+  });
+
+  it("describes a remaining topic when starting later than an approved summary", () => {
+    const html = renderCard(catchUpInput(6, 4, 18));
+    const firstStretch = html.split('class="report-v2-catch-up-text"')[1].split("</div>")[0];
+    expect(firstStretch).toContain("from topic 18 of 20");
+    expect(firstStretch).toContain("Simplifying fractions in one step");
+    expect(firstStretch).not.toContain("Multiplying and dividing");
+  });
+
+  it("uses each grade's pace when a stretch crosses into Grade 7", () => {
+    const html = renderCard(catchUpInput(8, 6, 1));
+    expect(html).toContain("20 topics · Workbooks 1 to 5");
+    expect(html).toContain("20 topics · Workbooks 5 to 11");
+    expect(html).toContain("Ava reaches Grade 8 after about Workbook 11");
+  });
+
+  it.each([6, 7])("keeps the original topic road for a Level 6 start in Grade %i", (grade) => {
+    const html = renderCard(catchUpInput(grade, 6, 4));
+    expect(html).toContain("Ava&#x27;s road to Grade 7: 17 topics.");
+    expect(html).toContain("Adding fractions and mixed numbers");
+    expect(html).not.toContain("What Workbook 1 covers");
+  });
+});
 
 describe("at-grade report view", () => {
   it.each([

@@ -157,8 +157,11 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
       const working = pins.find(({ levelId }) => levelId === attempt.result?.workingLevel)?.levelName;
       const stop = planning?.path.stopsAt;
       const missingMeasuredTopics = stop && working && (ladderPosition(stop) ?? Infinity) <= (ladderPosition(working) ?? -Infinity);
+      const measuredGrade = working ? ladderPosition(working) : null;
+      const missingCatchUpTopics = stop && measuredGrade !== null && attempt.grade - measuredGrade > 1
+        && (ladderPosition(stop) ?? Infinity) < attempt.grade;
       const roadPlanning = attempt.result.status !== "clear" && attempt.result.start && planning?.enrolment === "none"
-        && (!planning.path.steps.length || missingMeasuredTopics) ? planning : null;
+        && (!planning.path.steps.length || missingMeasuredTopics || missingCatchUpTopics) ? planning : null;
       const cardSnapshots = (roadPlanning ? pins.map(({ snapshotId }) => snapshotId) : titledSnapshotIds(attempt.result, pins, true))
         .filter((id) => !baselineSnapshots.includes(id));
       const [read, cardTitles] = await Promise.all([
