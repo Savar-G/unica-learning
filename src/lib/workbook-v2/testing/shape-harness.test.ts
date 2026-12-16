@@ -11,7 +11,7 @@ import { addItem, addQuestions, addRegistration, addShape, lessRegistration, les
 import { sampleBook } from "./shape-book";
 import { FitChecks, formed } from "./shape-fit";
 import { shapeFingerprint } from "./shape-fingerprints";
-import { CHECKS, checkShape, checkShapes, runChecks, SEEDS, type Check, type HarnessOptions, type ShapeReport } from "./shape-harness";
+import { CHECKS, checkShape, checkShapes, hasExplicitUnitCoefficient, runChecks, SEEDS, type Check, type HarnessOptions, type ShapeReport } from "./shape-harness";
 import { neverLimit, onlyLimit, rangeLimit, registryProblems, step, wholeAnswer, type LargeSpace, type Limits, type Rows, type ShapeRegistration } from "./shape-registration";
 import { readStep } from "./steps-evaluator";
 import { stepProblems } from "./shape-steps";
@@ -406,6 +406,15 @@ describe("the harness refuses", () => {
 
   it("has a broken shape for each check", () => {
     expect([...new Set(REFUSED.map(([name]) => name))].sort()).toEqual([...CHECKS].sort());
+  });
+});
+
+describe("unit coefficients in printed prompts", () => {
+  it("rejects written coefficients of one and permits implicit coefficients", () => {
+    expect(hasExplicitUnitCoefficient(["x^2 + 1x", "x^2−1y"])).toBe(true);
+    expect(hasExplicitUnitCoefficient(["x^2+1x"])).toBe(true);
+    expect(hasExplicitUnitCoefficient(["x^2−1y"])).toBe(true);
+    expect(hasExplicitUnitCoefficient(["x^2−x", "11x", "0.1x", "x^2/1x"])).toBe(false);
   });
 });
 
