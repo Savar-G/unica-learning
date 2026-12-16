@@ -11,6 +11,8 @@ import { smallSpace } from "./small-space";
 type Pair = [number, number];
 interface Reading {
   id: string;
+  /** Raised when the printed words change; 1 when left out. */
+  version?: number;
   /** The Level 9 topic it places. */
   topic: string;
   answerKind: "signed-number" | "solution-pair";
@@ -96,7 +98,7 @@ const READINGS: readonly Reading[] = [
     read: ({ lines, parabola }) => !lines.length && parabola?.a === -1 ? wholePair(parabola.h, parabola.k) : null,
   },
   {
-    id: "graph.read-line-parabola", topic: "9-17", answerKind: "solution-pair",
+    id: "graph.read-line-parabola", version: 2, topic: "9-17", answerKind: "solution-pair",
     limits: [["h", { min: -4, max: 2 }], ["slope", { min: 1, max: 3 }]],
     graph: (h, s) => graph({ lines: [{ slope: s, intercept: -4 - s * h }], parabola: { a: 1, h, k: -4 } }),
     question: "The line meets the parabola at two points. What is the meeting point with the greater x-coordinate?",
@@ -138,7 +140,7 @@ function shapeOf(reading: Reading): Shape<Limits, GraphReadingQuestion> {
   const answer = ({ a, b }: GraphReadingQuestion) => answerOf(reading.answerKind, reading.key(a, b));
   const prompt = (q: GraphReadingQuestion) => graphReadingPrompt(reading, q);
   return {
-    id: reading.id, version: 1, answerKind: reading.answerKind,
+    id: reading.id, version: reading.version ?? 1, answerKind: reading.answerKind,
     readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, { [first]: firstRange, [second]: secondRange }, {}), l => list(l).length),
     ...smallSpace({
       list, item: question => ({ question, answer: answer(question) }),
