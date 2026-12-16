@@ -4,6 +4,8 @@ import type { Finding, ReportQuestion } from "@/lib/assessment-v2-report/finding
 import { keepLevelNumber } from "@/lib/assessment-v2-report/headline";
 import { fillWording } from "@/lib/report-wording";
 import { BRAND } from "@/lib/site";
+import { graphPrompt } from "@/lib/workbook-v2/graph-spec";
+import { PlacementGraph } from "./placement-graph";
 import { PlacementMath } from "./placement-math";
 import { ReportCatchUpRoad, ReportRoad } from "./report-v2-road";
 import { ReportCardSection } from "./report-v2-section";
@@ -37,10 +39,17 @@ function reportPrompt(text: string) {
   return text.replace(/\s*[=:]\s*[□☐▢](?:\s*[R/⁄]\s*[□☐▢])?\s*$/, "").trimEnd();
 }
 
+/** The question as the child saw it. A graph question stores its graph in words, so draw the graph again. */
+export function QuestionPrompt({ text }: { text: string }) {
+  const graph = graphPrompt(text);
+  if (!graph) return <PlacementMath text={reportPrompt(text)} />;
+  return <>{graph.question}<PlacementGraph spec={graph.spec} description={graph.description} inline /></>;
+}
+
 function Questions({ questions, copy, missed }: { questions: ReportQuestion[]; copy: ReportCardView["question"]; missed: boolean }) {
   return <ol className="report-v2-questions">{questions.map((question) => {
     const details = <>
-      <p><strong>{copy.label}</strong> <PlacementMath text={reportPrompt(question.prompt)} /></p>
+      <p><strong>{copy.label}</strong> <QuestionPrompt text={question.prompt} /></p>
       <p><strong>{copy.wrote}</strong> <PlacementMath text={question.wrote || "—"} /> <span>({question.right ? copy.right : copy.incorrect})</span></p>
       {!question.right && <p><strong>{copy.answer}</strong> <PlacementMath text={question.answer} /></p>}
       {question.note && <p><PlacementMath text={question.note} /></p>}
@@ -117,7 +126,7 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["ful
       <tbody role="rowgroup">{row.questions.map((question) => <tr role="row" key={question.id} data-right={question.right}>
         <td role="cell">
           <span className="report-v2-result-label" aria-hidden="true">{copy.prompt}</span>
-          <span className="report-v2-result-prompt"><PlacementMath text={reportPrompt(question.prompt)} /></span>
+          <span className="report-v2-result-prompt"><QuestionPrompt text={question.prompt} /></span>
           {question.note && <small><PlacementMath text={question.note} /></small>}
         </td>
         <td role="cell">

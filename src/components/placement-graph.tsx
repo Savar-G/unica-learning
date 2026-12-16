@@ -3,13 +3,16 @@
 // nothing on it moves or takes input. A screen reader hears the graph in words, the same words the prompt starts with.
 import { useId } from "react";
 import { PICTURE, graphPicture, type GraphSpec } from "@/lib/workbook-v2/graph-spec";
+import "./placement-graph.css";
 
-export function PlacementGraph({ spec, description }: { spec: GraphSpec; description: string }) {
+/** `inline` keeps the markup valid inside a sentence or a table cell of the report. */
+export function PlacementGraph({ spec, description, inline }: { spec: GraphSpec; description: string; inline?: boolean }) {
+  const Frame = inline ? "span" : "figure";
   const picture = graphPicture(spec);
   const clip = `pv2-graph-${useId().replace(/[^\w-]/g, "")}`;
   const { plot } = picture;
   return (
-    <figure className="pv2-graph" data-part="graph">
+    <Frame className="pv2-graph" data-part="graph">
       <svg viewBox={`0 0 ${picture.width} ${picture.height}`} role="img" aria-label={description} focusable="false">
         <defs>
           <clipPath id={clip}><rect x={plot.x} y={plot.y} width={plot.w} height={plot.h} /></clipPath>
@@ -39,6 +42,6 @@ export function PlacementGraph({ spec, description }: { spec: GraphSpec; descrip
           ))}
         </g>
       </svg>
-    </figure>
+    </Frame>
   );
 }

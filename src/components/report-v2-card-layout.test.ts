@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { GRAPH_READING_ITEMS, graphReadingPrompt, graphReadingSpec } from "@/lib/workbook-v2/shapes/graph-reading";
+import { PlacementGraph } from "./placement-graph";
+import { QuestionPrompt } from "./report-v2-card-layout";
 
 it("stacks Full Results on phones regardless of what the question contains", () => {
   const style = document.createElement("style");
@@ -66,4 +71,21 @@ it.each([1440, 390])("keeps the Goal headline readable at %ipx", (width) => {
     card.remove();
     style.remove();
   }
+});
+
+it.each(GRAPH_READING_ITEMS.map(({ shape }) => shape))("draws the graph the child answered for %s", (shape) => {
+  const spec = graphReadingSpec(shape, { a: 1, b: 1 })!;
+  const question = "What is the vertex of the parabola shown?";
+  const text = graphReadingPrompt({ graph: () => spec, question }, { a: 1, b: 1 });
+  const host = document.createElement("p");
+  const child = document.createElement("div");
+  host.innerHTML = renderToStaticMarkup(createElement(QuestionPrompt, { text }));
+  const description = text.slice(0, -question.length - 1);
+  child.innerHTML = renderToStaticMarkup(createElement(PlacementGraph, { spec, description }));
+
+  expect(host.firstChild?.textContent).toBe(question);
+  const graph = host.querySelector("span.pv2-graph svg")!;
+  expect(graph.getAttribute("aria-label")).toBe(description);
+  const ids = (html: string) => html.replace(/pv2-graph-[^")]*(?=["\)])/g, (name) => /^pv2-graph-(axis|rule|curve|point|number|label)$/.test(name) ? name : "clip");
+  expect(ids(graph.innerHTML)).toBe(ids(child.querySelector("figure.pv2-graph svg")!.innerHTML));
 });

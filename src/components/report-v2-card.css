@@ -302,6 +302,8 @@ button.report-v2-action:disabled { cursor: wait; }
 }
 .report-v2-result-label { display: none; }
 .report-v2-result-prompt { white-space: pre-wrap; }
+/* A graph needs more room than the question column. Its row has nothing else below the first lines. */
+.report-v2-card .pv2-graph { display: block; width: 240px; max-width: 75vw; margin-block: 8px 4px; break-inside: avoid; }
 .report-v2-result-table .placement-expression, .report-v2-questions .placement-expression { white-space: normal; }
 .report-v2-result-table td { overflow-wrap: anywhere; }
 .report-v2-result-table td small { display: block; color: var(--report-muted); }
