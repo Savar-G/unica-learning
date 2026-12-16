@@ -11,10 +11,16 @@ import { fourEquations, threeEquations } from "../testing/registrations/system-l
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { WORKSHEET_EQUALS_RIGHT_BEARING } from "./worksheet-math-ink";
 
+/** A new book works a different system above the practice one, so each row lists a spare. */
+const spareSystems: Record<number, string[]> = {
+  2: ["x+y=9", "x-y=3"],
+  3: ["x+y+z=9", "x-y+z=5", "x+y-z=3"],
+  4: ["x+y+z+w=14", "y+z+w=12", "z+w=9", "2w=10"],
+};
 const side = (id: string, equations: string[]) => ({
   template: WORKED_SYSTEMS,
   instruction: "Solve the system. Show your working.",
-  rows: [{ id, shape: "system.linear", items: 1, limits: { systems: [equations] } }],
+  rows: [{ id, shape: "system.linear", items: 1, limits: { systems: [equations, spareSystems[equations.length]] } }],
 });
 const snapshot = {
   format: 1, id: "system-practice", level: { id: "practice-level", name: "8" },
@@ -31,6 +37,10 @@ const guidedSystems = [
   ["7x+4y=33", "3x+4y=21"],
   ["5x+y=29", "2x+y=14"],
   ["4x+2y=22", "x+2y=10"],
+  ["6x+y=20", "2x+y=8"],
+  ["5x+3y=31", "2x+3y=16"],
+  ["8x+5y=44", "3x+5y=29"],
+  ["9x+2y=33", "4x+2y=18"],
 ];
 const guidedRow = (id: string, guide: string, items: number) => ({
   id, shape: "system.linear", items, limits: { systems: guidedSystems, guide },
@@ -77,23 +87,27 @@ describe("subtraction and substitution guides", () => {
   });
 
   it("fits a three-variable elimination frame in each of the three review slots", () => {
-    const systems = [
-      ["x+2y+3z=14", "2x+3y+3z=17", "4x+y+3z=15"],
-      ["x+2y+3z=20", "2x+3y+3z=25", "4x+y+3z=23"],
-      ["x+2y+3z=16", "2x+3y+3z=21", "4x+y+3z=19"],
-    ];
-    const side = (id: string) => ({ template: SYSTEM_REVIEW, instruction: "Eliminate z from both pairs.", rows: [
+    // Each face takes its own systems, with enough to choose from: a book never prints a system twice.
+    const solved = [[1, 2, 3], [2, 3, 4], [3, 4, 1], [4, 1, 2], [2, 5, 3], [5, 2, 4], [3, 3, 5], [4, 4, 2]];
+    const all = solved.map(([x, y, z]) => [`x+2y+3z=${x + 2 * y + 3 * z}`, `2x+3y+3z=${2 * x + 3 * y + 3 * z}`, `4x+y+3z=${4 * x + y + 3 * z}`]);
+    const side = (id: string, systems: string[][]) => ({ template: SYSTEM_REVIEW, instruction: "Eliminate z from both pairs.", rows: [
       { id, items: 3, shape: "system.linear", limits: { guide: "eliminate-z", systems } },
     ] });
+    // The review follows the sheet that works the form, as the same rules ask: three review slots leave no room for a Solution.
+    const review = { id: "review", firstPage: 143, front: side("eliminate-front", all.slice(0, 4)), back: side("eliminate-back", all.slice(4)) };
     const result = planBook({ snapshot: {
-      ...snapshot, sheets: [{ ...snapshot.sheets[0], front: side("eliminate-front"), back: side("eliminate-back") }],
+      ...guidedSnapshot, topics: [{ ...snapshot.topics[0], sheets: ["systems", "review"] }], sheets: [...guidedSnapshot.sheets, review],
     }, book: {
       bookId: "guided-three-variable-book", childId: "test-child",
-      sheets: [{ sheetId: "systems", attempt: 1, qr: { front: "front", back: "back" } }],
+      sheets: [{ sheetId: "systems", attempt: 1, qr: { front: "opener-front", back: "opener-back" } },
+        { sheetId: "review", attempt: 1, qr: { front: "front", back: "back" } }],
     } });
     if (!result.ok) throw new Error(result.problems.join("\n"));
-    for (const page of result.pages) {
-      const items = result.items.filter(item => item.side === page.side);
+    const reviewPages = result.pages.filter(page => page.sheetId === "review");
+    expect(reviewPages).toHaveLength(2);
+    for (const page of reviewPages) {
+      expect(page.regions.some(region => region.role === "example")).toBe(false);
+      const items = result.items.filter(item => item.sheetId === "review" && item.side === page.side);
       expect(items).toHaveLength(3);
       for (const item of items) {
         const regions = page.regions.filter(region => region.item === item.id);
@@ -144,6 +158,18 @@ describe("subtraction and substitution guides", () => {
 });
 
 describe("systems with labelled answer boxes", () => {
+  it("opens on the example sheet, with the givens, the method and every value of another system", () => {
+    // Rules for every workbook, every level (2026-12-13) and Worked introductions.
+    const result = plan();
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const [front, back] = result.pages;
+    expect([front.template, back.template]).toEqual([SYSTEM_EXAMPLE, WORKED_SYSTEMS]);
+    const panel = front.regions.find(region => region.role === "example")!.ink.flatMap(mark => mark.kind === "text" ? [mark.text] : []);
+    expect(panel).toContain("x+y+z=9  ·  x-y+z=5  ·  x+y-z=3");
+    expect(panel).toContain("Use the equations to find one letter. Then use its value to find the others in order.");
+    expect(panel.at(-1)).toBe("x = 4  ·  y = 2  ·  z = 3");
+  });
+
   it("marks separate variables and keeps every reach above the working area", () => {
     const result = plan();
     if (!result.ok) throw new Error(result.problems.join("\n"));
@@ -198,11 +224,14 @@ describe("systems with labelled answer boxes", () => {
     expect(linearSystem.solveAgain([...nonlinear, ...labels])).toBeNull();
 
     const renamed = ["2a+b=8", "a-b=1"];
-    const sides = { ...snapshot.sheets[0], front: side("renamed", renamed) };
+    const front = side("renamed", renamed);
+    // Rules for every workbook, every level (2026-12-13) put a Solution on a new opener, which needs a second system.
+    // This check reads the names of one fixed system, so it plans that system alone under the original rules.
+    const sides = { ...snapshot.sheets[0], front: { ...front, rows: front.rows.map(row => ({ ...row, limits: { systems: [renamed] } })) } };
     const proof = planBook({ snapshot: { ...snapshot, sheets: [sides] }, book: {
       bookId: "renamed-system-book", childId: "test-child",
       sheets: [{ sheetId: "systems", attempt: 1, qr: { front: "front", back: "back" } }],
-    } });
+    } }, undefined, undefined, { legacyContent: true });
     if (!proof.ok) throw new Error(proof.problems.join("\n"));
     const [item] = proof.items;
     expect(item.answer.parts.map(part => [part.name, part.value])).toEqual([["a", "3"], ["b", "2"]]);

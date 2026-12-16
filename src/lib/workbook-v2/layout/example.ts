@@ -219,17 +219,22 @@ function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: A
 
 /** The question line of a worked question as `lineInk` prints it. */
 function questionLine(face: Face, answer: Answer): string {
-  const text = questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1").replaceAll("−", "-");
+  // The bundled fonts hold neither the minus sign nor the fraction slash of typed notation.
+  const text = questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1").replaceAll("−", "-").replaceAll("⁄", "/");
   return face.kind === "equation" ? solutionEquations(text).join(TEXT_EQUATION_SEPARATOR) : text;
 }
 
 const FIELD_EXAMPLE = { first: 37, pitch: 13, bottom: 9 };
-const TEXT_EQUATION_SEPARATOR = "\u00a0\u00a0·\u00a0\u00a0";
+const TEXT_EQUATION_SEPARATOR = "  ·  ";
+/** Holds a separator together while a line wraps. The bundled fonts do not hold this space, so no line prints it. */
+const UNBROKEN_SPACE = "\u00a0";
+const unbroken = (line: string) => line.replaceAll(TEXT_EQUATION_SEPARATOR, TEXT_EQUATION_SEPARATOR.replaceAll(" ", UNBROKEN_SPACE));
 
 function wrapExampleText(value: string, width: number): string[] {
   const rows: string[] = [];
   let line = "";
-  for (const word of value.replaceAll("−", "-").trim().split(/[ \t\r\n]+/)) {
+  for (const part of unbroken(value).replaceAll("−", "-").trim().split(/[ \t\r\n]+/)) {
+    const word = part.replaceAll(UNBROKEN_SPACE, " ");
     const joined = line ? `${line} ${word}` : word;
     if (line && roleTextWidth(joined, ROLE.exampleStep) > width) {
       rows.push(line);
@@ -242,10 +247,10 @@ function wrapExampleText(value: string, width: number): string[] {
   return rows;
 }
 
-/** These spaces are kept together by the text wrapper. */
+/** These spaces are kept together by the text wrapper, which prints them as plain spaces. */
 export function separatedFieldEquations(line: string): string {
   const equations = solutionEquations(line);
-  return equations.length > 1 ? equations.join(TEXT_EQUATION_SEPARATOR) : line.replaceAll(";", ", ");
+  return equations.length > 1 ? unbroken(equations.join(TEXT_EQUATION_SEPARATOR)) : line.replaceAll(";", ", ");
 }
 
 /** A labelled worksheet may need several lines for its givens and its solution. */

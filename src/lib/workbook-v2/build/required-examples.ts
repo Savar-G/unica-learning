@@ -4,7 +4,7 @@ import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 import { solutionRequirementFor, type SolutionRequirement } from "../checks/solution-coverage";
 import { authoredAnswerOverlap, faceOperandKeys, pageOperands, solutionOverlapProblem } from "../checks/solution-operands";
 import { formMethod, formsForQuestion } from "../checks/solution-forms";
-import { isMixedProductForm, solutionMethodFor, solutionProblem, solutionResultProblem, solutionTransitionProblem, statesSolutionMethod } from "../checks/solution-rules";
+import { isLongCalculation, isMixedProductForm, solutionMethodFor, solutionProblem, solutionResultProblem, solutionTransitionProblem, statesSolutionMethod } from "../checks/solution-rules";
 import { DIVISION_REVIEW, faceTokenText, pairedDivisionTemplate, PRINT_RULES, tokenText, wordToken, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side, type Step } from "../contract";
 import type { StoryQuestion } from "../shapes/story";
 import type { DivFactLimits } from "../shapes/div-fact";
@@ -16,7 +16,9 @@ import { PRINTED_ROLES } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
 import { DENSE_FRACTION_PANEL_HEIGHT, exampleBox, movedDown } from "../layout/variants";
 import { authoredEquationFits, companionExamplesFit, workedExample } from "../layout/example";
-import { EXAMPLE_SHEET_OF, placesForPage } from "../layout/templates";
+import { EXAMPLE_SHEET_OF, fitProblem, fractionSidePlaces, placesForPage, WORKING_EXAMPLE_SHEET_OF } from "../layout/templates";
+import { ROWS_BOTTOM } from "../layout/beside-frame";
+import { uniqueWorkedExamples } from "./content-examples";
 import { WIDE_FACTS_ID } from "../layout/wide-facts";
 import { bracketSolution } from "./division-solution";
 import { fractionAdditionMethod } from "./fraction-story-method";
@@ -50,6 +52,19 @@ function matchingForms(face: Face, shape: string, want: SolutionRequirement): st
   const forms = formsForQuestion({ face, shape }, want.hooks);
   return want.forms.flatMap(required => forms.some(form => form.id === required.id && (!required.preferred || form.preferred))
     ? [required.id] : []);
+}
+
+/** Write each step of a longer calculation back into the expression, so the whole method stays in one chain. */
+function longCalculation(start: string, steps: readonly Step[]): string | undefined {
+  const terms = [start.replaceAll("−", "-")];
+  for (const { text } of steps.slice(0, -1)) {
+    const [left, value, extra] = text.replaceAll("−", "-").split(" = ");
+    const expression = terms[terms.length - 1];
+    const written = expression.includes(`(${left})`) ? `(${left})` : left;
+    if (!value || extra !== undefined || !expression.includes(written)) return undefined;
+    terms.push(expression.replace(written, value));
+  }
+  return terms.length > 1 ? terms.join(" = ") : undefined;
 }
 
 const needsIntermediate = (id: string) => /^(?:rewrite-.*-(?:add|subtract)|borrow-|product-|quotient-)/.test(id)
@@ -95,8 +110,10 @@ function printedEquation(face: Face, answer: Answer, steps: readonly Step[], sho
     .replace(/\s*[/⁄]\s*/g, "/").replace(/\s+/g, " ");
   const lcm = /^LCM\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/.exec(text);
   if (lcm) return `LCM(${lcm[1]}, ${lcm[2]}) = ${final}`;
+  const start = text.split("=", 1)[0].trim();
+  if (start.includes("/") && isLongCalculation(start)) return longCalculation(start, steps);
   if (showSteps) {
-    const chain = completedCalculation(text.split("=", 1)[0].trim(), steps);
+    const chain = completedCalculation(start, steps);
     if (chain) return chain;
   }
   if (!text.includes("□")) return steps.at(-2)?.text;
@@ -113,6 +130,8 @@ function arithmeticMethod(face: Face, shape: string, steps: readonly Step[]): st
   if (method) return method.text.split("\n")[0];
   if (face.kind === "column") return "Start with the ones column and work left one place at a time.";
   const display = face.kind === "equation" ? face.tokens.flatMap(token => "blank" in token ? [] : [faceTokenText(token)]).join(" ") : "";
+  // These captions describe whole numbers. An algebra shape states its own method or gets no generated Solution.
+  if (/[a-z]/i.test(display)) return undefined;
   if (display.includes("×")) return "Multiply the ones first. Regroup if a product reaches ten.";
   if (display.includes("÷")) return "Use the divisor to count equal groups. Check by multiplying the quotient.";
   if (display.includes("+")) return "Add the ones first. Regroup if the sum reaches ten.";
@@ -210,6 +229,8 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
   for (const item of exampleCandidates(row, parent.sheet.id, want.side)) {
     const face = row.shape.face(item.question);
     if (want.story && face.kind !== "story") continue;
+    // One authored line cannot print these forms. Their Solution is the worked question of an example sheet.
+    if (face.kind === "fields" || face.kind === "sequence") continue;
     const forms = matchingForms(face, row.shape.id, want);
     if (forms.length !== want.forms.length) continue;
     const keys = printedExerciseKeys(face, row.shape.id, item.question);
@@ -225,7 +246,8 @@ function exampleInRow(row: SnapshotRow, side: SnapshotSide, parent: PlannedSheet
     const quotient = illustrated.find(form => form.id.startsWith("quotient-"));
     const showSteps = carries || borrows || illustrated.some(({ id }) => needsIntermediate(id))
       || forms.some(id => id === "frac.to-improper" || id === "frac.to-mixed");
-    const equation = printedEquation(face, item.answer, steps, showSteps);
+    const written = printedEquation(face, item.answer, steps, showSteps);
+    const equation = row.shape.id === "decimal.from-fraction" ? written?.replace(/^(\d+)\/(\d+) = /, "$1/$2 = $1 ÷ $2 = ") : written;
     const fact = teachesFactCarry && /^(\d)(\d)\s*×\s*(\d)\s*=/.exec(equation ?? "");
     const [tens, ones, factor] = fact ? fact.slice(1).map(Number) : [0, 0, 0];
     const carry = Math.floor(ones * factor / 10);
@@ -340,6 +362,11 @@ function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[],
   if (workedFacts) return { side: { ...side, template: { ...workedFacts, ...(side.template.leftAnchored && { leftAnchored: true }) } } };
   const questions = items.length;
   const template = side.template;
+  const workingSheet = templates.get(WORKING_EXAMPLE_SHEET_OF.get(template.id) ?? "");
+  if (workingSheet && workingSheet.sides[sideName].places.length >= questions
+    && items.every(item => fitProblem(workingSheet, item.face, item.answer) === null)) {
+    return { side: { ...side, template: { ...workingSheet, ...(template.leftAnchored && { leftAnchored: true }) } } };
+  }
   const original = template.sides[sideName];
   const panel = !story && (questions >= 8 || original.places.some(place => "above" in place)) ? "dense-fraction" : "fraction";
   const example = exampleBox(sideName, panel);
@@ -353,7 +380,11 @@ function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[],
     const remaining = first === last ? 1 : Math.max(0, (last - place.slot.y) / (last - first));
     return movedDown(place, gap * remaining);
   });
-  const positions = shifted.map((place, index) => {
+  // A full side of fraction rows shares the room under the panel, as a short side of the same template does.
+  const rowsFoot = Math.max(...places.map(place => place.slot.y + place.slot.h));
+  const placed = template.fractionLayout && questions === places.length && gap > 0
+    ? fractionSidePlaces(sideName, questions, top, rowsFoot) : shifted.map(place => withinRows(place));
+  const positions = placed.map((place, index) => {
     // The bar, bracket and answer keep their sizes. Only the spare space at the foot of the row yields to the panel.
     if ("totalLabel" in place) {
       const next = shifted[index + 1];
@@ -385,6 +416,22 @@ function panelOn(side: SnapshotSide, sideName: Side, items: readonly BookItem[],
   return { side: { ...side, template: { ...template, sides: {
     ...template.sides, [sideName]: { ...original, places: positions, example },
   } } }, panel };
+}
+
+/** The only row of a side moves down whole. The empty foot of its slot then ends with the rows of the page. */
+function withinRows<P extends { slot: Rect; question: Rect; label: Rect }>(place: P): P {
+  const h = ROWS_BOTTOM - place.slot.y;
+  const { slot, ...printed } = place;
+  // A slot that only misses by rounding keeps its exact saved size.
+  if (slot.h - h < 0.01 || lowestOf(printed) > ROWS_BOTTOM) return place;
+  return { ...place, slot: { ...slot, h } };
+}
+
+function lowestOf(value: unknown): number {
+  if (value === null || typeof value !== "object") return -Infinity;
+  if (Array.isArray(value)) return Math.max(-Infinity, ...value.map(lowestOf));
+  const { y, h } = value as Partial<Rect>;
+  return typeof y === "number" && typeof h === "number" ? y + h : Math.max(-Infinity, ...Object.values(value).map(lowestOf));
 }
 
 const rectsMeet = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -419,6 +466,16 @@ export function presentRequiredSolutions(presented: readonly PlannedSheet[], sou
       const panel: ReturnType<typeof panelOn> = existingPanel ? { side: current } :
         panelOn(current, name, questions, want.story, templates);
       const box = panel.side.template.sides[name].example;
+      // A working sheet prints the worked question with its givens and numbered steps, as its own openers do.
+      const swapped = !existingPanel && !authored && box && box.h >= PRINT_RULES.example.h;
+      if (swapped && (WORKING_EXAMPLE_SHEET_OF.has(current.template.id) || questions.some(({ face }) => face.kind === "fields" || face.kind === "sequence"))) {
+        const [prepared] = uniqueWorkedExamples([{ ...entry, sheet: { ...entry.sheet, [name]: panel.side } }], used);
+        const forms = placedForms(prepared.sheet[name], prepared, want);
+        if (forms?.length === want.forms.length && !solutionOverlapProblem(prepared, name)) {
+          workedSolutionForms[name] = forms;
+          return prepared.sheet[name];
+        }
+      }
       const sourceSide = source[index].sheet[name];
       const generated = box && wholeAdditionExamples(sourceSide, entry, want, used, box)
         || exampleOn(sourceSide, entry, want, used, box);

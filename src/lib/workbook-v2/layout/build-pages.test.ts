@@ -165,7 +165,9 @@ describe("the two pages of a sheet", () => {
     };
     const book = structuredClone(factsRequest);
     book.sheets[0].attempt = 2;
-    const plan = planBook({ snapshot, book });
+    // Rules for every workbook, every level (2026-12-13) need a Solution and a wider fact range than this
+    // historical facts level has. This check reads the footer alone.
+    const plan = planBook({ snapshot, book }, undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     expect(texts(one(plan.pages[0], "footer"))).toEqual(["Page 121 · #2"]);
     expect(texts(one(plan.pages[2], "footer"))).toEqual(["Page 123"]);
@@ -391,7 +393,9 @@ describe("the templates of tokens", () => {
       side.rows[0].items = count;
     }
     const book = { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], startsDay: true }] };
-    const plan = planBook({ snapshot, book });
+    // Rules for every workbook, every level (2026-12-13) put a Solution on a new opener. This check measures
+    // the original practice geometry.
+    const plan = planBook({ snapshot, book }, undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
 
     for (const page of plan.pages) {
@@ -905,7 +909,9 @@ describe("fraction responses", () => {
       }],
     };
     const book = { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], sheetId: "fraction-conversions", startsDay: true }] };
-    const plan = planBook({ snapshot, book });
+    // Rules for every workbook, every level (2026-12-13) put a Solution on a new opener. This check measures
+    // the original practice geometry. The next test covers the opener.
+    const plan = planBook({ snapshot, book }, undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const [front, back] = plan.pages;
     expect(front.captures.map(capture => capture.kind)).toEqual(["time-log"]);
@@ -941,6 +947,35 @@ describe("fraction responses", () => {
     }
   });
 
+  it.each([[4, 4], [5, 8], [6, 6]])("keeps %i opening fraction conversions below the Solution, with %i places available", (items, capacity) => {
+    // Rules for every workbook, every level (2026-12-13): the Solution stands above the questions and works another question.
+    const template = `fractions-1x${capacity}`;
+    const limits = { bottom: { min: 13, max: 16 }, whole: { min: 9, max: 12 } };
+    const snapshot = {
+      ...factsSnapshot,
+      topics: [{ ...factsSnapshot.topics[0], sheets: ["fraction-conversions"] }],
+      sheets: [{
+        id: "fraction-conversions", firstPage: 1,
+        front: { instruction: "Write each answer as a mixed number.", template,
+          rows: [{ id: "mixed", shape: "frac.to-mixed", items, limits: { ...limits, wholeAnswer: "never", reduces: "never" } }] },
+        back: { instruction: "Write each answer as an improper fraction.", template,
+          rows: [{ id: "improper", shape: "frac.to-improper", items, limits }] },
+      }],
+    };
+    const book = { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], sheetId: "fraction-conversions" }] };
+    const plan = planBook({ snapshot, book });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    for (const page of plan.pages) {
+      const panel = one(page, "example");
+      expect(texts(panel)[0]).toBe("Solution");
+      const slots = regions(page, "slot");
+      expect(slots).toHaveLength(items);
+      expect(Math.min(...slots.map(({ rect }) => rect.y))).toBeGreaterThanOrEqual(panel.rect.y + panel.rect.h);
+      expect(Math.max(...slots.map(({ rect }) => rect.y + rect.h))).toBeLessThanOrEqual(700);
+      expect(checkPage(page, plan.items, true)).toEqual([]);
+    }
+  });
+
   it("keeps a long expression from a saved fraction row in its original template", () => {
     const sheet = factsSnapshot.sheets[0];
     const expression = "(1/3 + 1/2) × (1/4 + 1/4)";
@@ -960,7 +995,9 @@ describe("fraction responses", () => {
       }],
     };
     const book = { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], sheetId: sheet.id }] };
-    const plan = planBook({ snapshot, book });
+    // Rules for every workbook, every level (2026-12-13) work each form where it first appears. This check reads
+    // the question line and the template of a saved row.
+    const plan = planBook({ snapshot, book }, undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const [front] = plan.pages;
     expect(front.template).toBe("fractions-1x4");

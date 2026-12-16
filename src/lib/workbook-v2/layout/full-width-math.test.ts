@@ -42,7 +42,7 @@ function withSolution() {
     authoredExample: { equation: "(1/3 + 1/9) × 3/5 = 4/15", explanation: "Add in the parentheses. Then multiply." } };
   const back = { ...mixedDecimals, template: EXAMPLE_WORKING_MATH,
     rows: mixedDecimals.rows.map(row => ({ ...row, items: 5, limits: {
-      expressions: [...row.limits.expressions, "(0.6 + 1/10) × 2/3"],
+      expressions: [...row.limits.expressions, "(0.6 + 1/10) × 2/3"].sort(),
     } })),
     authoredExample: { equation: "(0.75 - 1/4) × 2/3 = 1/3", explanation: "Subtract in the parentheses. Then multiply." } };
   return { ...snapshot, sheets: [{ ...sheet, front, back }] };
@@ -124,7 +124,7 @@ describe("full-width expression worksheets", () => {
     const [sheet] = snapshot.sheets;
     const [opener] = withSolution().sheets;
     const distinctBack = ["(1/5 + 1/3) × 3/4", "(1/2 + 1/9) ÷ 2/3", "(5/6 - 1/3) × 3/5",
-      "(3/5 - 1/5) × (1/2 + 1/6)", "1/5 + (1/7 + 1/14) × 2/3", "4/5 - (1/2 - 1/6)"];
+      "(3/5 - 1/5) × (1/2 + 1/6)", "1/5 + (1/7 + 1/14) × 2/3", "4/5 - (1/2 - 1/6)"].sort();
     // Shared workbook rules (2026-12-13): the first form has a Solution and the other side uses distinct exercises.
     const input = { ...snapshot, sheets: [{
       ...sheet,

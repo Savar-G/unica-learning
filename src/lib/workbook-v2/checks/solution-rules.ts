@@ -156,7 +156,22 @@ export function printedSolutionProblems(pages: readonly PageModel[]): string[] {
   }));
 }
 
+/** The methods that the signs of the printed question cannot name. */
+const shapeMethods: ReadonlyMap<string, string> = new Map([
+  ["system.linear", "Use the equations to find one letter. Then use its value to find the others in order."],
+  ["poly.expand-product", "Multiply every term in one bracket by every term in the other. Combine terms with the same letters."],
+  ["count.skip", "Find the step between two numbers. Use the same step to fill each blank."],
+  ["decimal.from-fraction", "Divide the top number by the bottom number."],
+  ["poly.divide-monomial", "Divide each term on the top by the bottom. Subtract the powers of the same letter."],
+]);
+
+/** Two or more operations: naming one of them would leave out the rest of the method. */
+export const isLongCalculation = (expression: string): boolean =>
+  (expression.match(/(?<=[\d)]\s*)[+−×÷-](?=\s*[\d(])/g) ?? []).length > 1;
+
 export function solutionMethodFor(face: Face, shape: string): string | undefined {
+  const method = shapeMethods.get(shape);
+  if (method) return method;
   if (face.kind !== "equation") return undefined;
   const equation = face.tokens.map(token => "blank" in token ? "" : faceTokenText(token)).join("").split("=")[0];
   if (shape.startsWith("lcm.")) return "List the multiples. Find the first number in every list.";
@@ -164,6 +179,10 @@ export function solutionMethodFor(face: Face, shape: string): string | undefined
   if (shape === "frac.to-improper") return "Multiply the whole by the bottom. Add the top.";
   if (shape === "frac.to-mixed") return "Divide the top by the bottom. Keep the remainder.";
   if (!equation.includes("/") && !equation.includes("⁄")) return undefined;
+  if (isLongCalculation(equation)) {
+    return equation.includes("(") ? "Calculate inside the parentheses first. Then work in order."
+      : "Use the order of operations. Multiply and divide before you add and subtract.";
+  }
   if (/^[^+−×÷-]+[+−-][^+−×÷-]+$/.test(equation)) {
     const bottoms = [...equation.matchAll(/[/⁄](\d+)/g)].map(([, bottom]) => bottom);
     const operation = equation.includes("+") ? "Add" : "Subtract";
