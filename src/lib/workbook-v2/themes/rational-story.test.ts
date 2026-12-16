@@ -39,15 +39,25 @@ const questions = [
     ],
   },
 ];
-const side = (id: string) => ({
+// A book never prints a story twice (rules for every workbook, 2026-12-13): the back face takes its own operands,
+// chosen to give the same three answers, and the front row lists one spare for the topic opener's worked story.
+const sameAnswers = (id: string, source: (typeof questions)[number], operands: string[]) =>
+  ({ ...source, id, solver: { rational: { ...source.solver.rational, operands } } });
+const backQuestions = [
+  sameAnswers("share-cider", questions[0], ["5", "1", "3"]),
+  sameAnswers("fill-pail", questions[1], ["0.35", "0.4", "3"]),
+  sameAnswers("use-and-split", questions[2], ["9", "1/4", "3"]),
+];
+const spare = sameAnswers("share-broth", questions[0], ["7 1/2", "1/2", "2"]);
+const side = (id: string, listed: readonly { id: string }[]) => ({
   template: "book-fraction-stories-1x3", instruction: "Read each story and show your working.",
-  rows: [{ id, shape: "story", items: 3, limits: { questions: questions.map(q => q.id) } }],
+  rows: [{ id, shape: "story", items: 3, limits: { questions: listed.map(q => q.id) } }],
 });
 const snapshot = {
   format: 1, id: "rational-practice", level: { id: "test-level-six", name: "6" },
   topics: [{ id: "rational-topic", code: "6-18", title: "Exact quantities", sheets: ["rational-sheet"] }],
-  sheets: [{ id: "rational-sheet", firstPage: 1, front: side("front-stories"), back: side("back-stories") }],
-  defaultRegion: invented.defaultRegion, regionPacks: invented.regionPacks, questions,
+  sheets: [{ id: "rational-sheet", firstPage: 1, front: side("front-stories", [questions[0], questions[1], spare, questions[2]]), back: side("back-stories", backQuestions) }],
+  defaultRegion: invented.defaultRegion, regionPacks: invented.regionPacks, questions: [...questions, ...backQuestions, spare],
   scenarios: invented.scenarios.filter(scenario => scenario.kind === "pour").map(scenario => ({ ...scenario, quantityLimits: {} })),
 };
 const practice = {

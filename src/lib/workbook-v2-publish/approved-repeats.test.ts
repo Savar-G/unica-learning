@@ -138,7 +138,7 @@ describe("exact earlier-sheet repeat grants", () => {
   // Chief ruling (2026-12-14): exact signed repeats may pass only with the approved request, release, ordered pins and predecessor.
   it.each(["request", "release", "ordered pins", "predecessor", "another book"] as const)(
     "refuses reuse with a different %s before allocation", async mismatch => {
-      const { source, keys, approval, grant } = fixture("listed");
+      const { source, authority, keys, approval, grant } = fixture("listed");
       const world = memory();
       const amended = { ...keys };
       const expected = {
@@ -161,6 +161,8 @@ describe("exact earlier-sheet repeat grants", () => {
         approval.plan = { ...approval.plan, childId: CHILD };
         const faces = approval.exact!.faces;
         approval.exact = { faces, digest: exactApprovalDigest(approval.plan, approval.release, faces) };
+        // The new child has its own current issue authority, so only the old grant's digest can refuse the book.
+        authority.issue = async () => ({ ...amended, id: "other-book-issue", authorizedBy: CHILD, approvalDigest: hashOf(approval), status: "authorized" });
       }
       await expect(publishApprovedV2Book(deps(world.store, world.files), source, amended)).resolves.toMatchObject({
         status: "invalid", problems: expect.arrayContaining([expect.stringContaining(expected)]),
@@ -265,10 +267,12 @@ describe("exact earlier-sheet repeat grants", () => {
     authority.issue = issue;
     reseal([first, first]);
     await expect(publishApprovedV2Book(job, source, keys)).resolves.toMatchObject({ status: "invalid", problems: [REPEAT_APPROVAL_MISMATCH] });
+    // Book-wide printed identity (Rules for every workbook, every level, 2026-12-13) now refuses any repeat
+    // that no grant covers, before the seen-question history rule is reached.
     for (const occurrences of [[first], [second, first], [{ ...first, predecessorId: second.predecessorId }, second]]) {
       reseal(occurrences);
       await expect(publishApprovedV2Book(job, source, keys)).resolves.toMatchObject({ status: "invalid", problems: expect.arrayContaining([
-        expect.stringContaining("has questions that the child has not seen"),
+        expect.stringContaining("repeats an exercise"),
       ]) });
     }
     expect(world.store.tables.allocations).toHaveLength(0);
