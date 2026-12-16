@@ -7,6 +7,8 @@ import { storedContent } from "@/lib/workbook-content";
 import type { BookItem } from "@/lib/workbook-v2/contract";
 import { fractionAdd, fractionAddCarryOrReduce } from "@/lib/workbook-v2/shapes/fraction-add";
 import { fractionSubtract } from "@/lib/workbook-v2/shapes/fraction-subtract";
+import { addLargestDenominatorLast } from "@/lib/workbook-v2/shapes/add-largest-denominator-last";
+import { fractionAddSubReview } from "@/lib/workbook-v2/shapes/fraction-add-sub-review";
 import type { Shape } from "@/lib/workbook-v2/shapes/shape";
 import { upgradedFractionPackage } from "./fraction-copy";
 import { copiedPackage } from "./package-copy";
@@ -17,8 +19,11 @@ const ref = { source: "workbook" as const, workbookId: WORKBOOK, page: 30, quest
 function itemOf<L>(shape: Shape<L, unknown>, raw: Record<string, unknown>, index: number): BookItem {
   const read = shape.readLimits(raw);
   if (!read.ok) throw new Error(read.problem);
-  const space = shape.space!(read.limits);
-  const { question, answer } = space.at(index % space.count, "fraction-copy");
+  // A small shape lists its questions rather than indexing a space.
+  const listed = shape.space ? null : shape.list!(read.limits);
+  const space = shape.space?.(read.limits);
+  const question = space ? space.at(index % space.count, "fraction-copy").question : listed![index % listed!.length];
+  const answer = shape.answer(question);
   return {
     id: `item-${shape.id}-${index}`, sheetId: "s", side: "front", rowId: "r", number: 1,
     shape: shape.id, shapeVersion: shape.version, question, face: shape.face(question), answer, steps: [], difficulty: 0,
@@ -28,7 +33,7 @@ function itemOf<L>(shape: Shape<L, unknown>, raw: Record<string, unknown>, index
 const count = <L>(shape: Shape<L, unknown>, raw: Record<string, unknown>) => {
   const read = shape.readLimits(raw);
   if (!read.ok) throw new Error(read.problem);
-  return shape.space!(read.limits).count;
+  return shape.space ? shape.space(read.limits).count : shape.count(read.limits);
 };
 
 const ADD = { bottom: { min: 2, max: 20 }, whole: { min: 1, max: 12 }, common: { min: 2, max: 380 }, relation: "any", regroup: "any", reduction: "any", pairs: "any" };
@@ -83,6 +88,30 @@ describe("v2 fraction items Maya teaches (two proper fractions)", () => {
       expect(pkg.skill.standard).toBe("8.5");
       teachable(pkg);
     }
+  });
+
+  // Shapes that print the same face: publish checks them by their printed prompt, as the read path does (review of #1765).
+  const sameFace: [string, Shape<unknown, unknown>, Record<string, unknown>][] = [
+    ["frac.add-sub-review", fractionAddSubReview as Shape<unknown, unknown>, { bottom: { min: 2, max: 12 }, common: { min: 2, max: 132 } }],
+    ["frac.add-largest-denominator-last", addLargestDenominatorLast as Shape<unknown, unknown>, { bottom: { min: 2, max: 20 }, whole: { min: 1, max: 12 } }],
+  ];
+  it.each(sameFace)("%s: every proper pair copies as checked, and publish gives the package the read path gives", (_, shape, raw) => {
+    let taught = 0;
+    for (const i of indexes(count(shape, raw), 300)) {
+      const item = itemOf(shape, raw, i);
+      const pkg = copiedPackage(item, ref, 5);
+      const m = /^(\d+)⁄(\d+) ([+−]) (\d+)⁄(\d+) = □$/.exec(pkg.text);
+      if (!m || pkg.operation === null) {
+        expect(pkg.answer, pkg.text).toBeNull();
+        continue;
+      }
+      taught++;
+      expect(pkg.operation.kind, pkg.text).toBe(m[3] === "+" ? "fraction-add" : "fraction-subtract");
+      teachable(pkg);
+      const stored = { ...pkg, item: { ...pkg.item!, scorable: false, checks: [] }, answer: null, operation: null, steps: [], wrongAnswers: [], easierExample: null } as QuestionPackage;
+      expect(upgradedFractionPackage(stored)).toEqual(pkg);
+    }
+    expect(taught).toBeGreaterThan(0);
   });
 
   it("keeps the printed answer: 5/9 + 1/9 is 2/3, in lowest terms as the book prints it", () => {
