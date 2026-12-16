@@ -163,6 +163,8 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 }
 .pv2-parent-form { display: grid; gap: 18px; }
 .pv2-parent-h2 { margin: 0; font: 300 clamp(24px, 2.4vw, 30px)/1.18 var(--sans); letter-spacing: -0.03em; }
+/* The parent screen's heading is an h1. It keeps the size it had as an h2 under the celebration. */
+.pv2-end .pv2-parent-h2 { font-size: clamp(32px, 4.2vw, 56px); line-height: 1.06; }
 .pv2-ask-main { max-width: 680px; grid-template-columns: minmax(0, 1fr); }
 .pv2-ask { display: grid; justify-items: center; gap: 18px; text-align: center; }
 .pv2-ask-h { margin: 0; font: 300 clamp(28px, 3vw, 40px)/1.15 var(--sans); letter-spacing: -0.03em; }

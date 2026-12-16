@@ -64,6 +64,8 @@ describe("standalone maths", () => {
     ["Simplify.\n(12x^3y - 6x^2y)/(6x^2y)", "Simplify.", "(12x^3y - 6x^2y)/(6x^2y)", false, "\n", 2],
     ["Solve for x and y.\n3x + 2y = 1\n2x - y = 10", "Solve for x and y.", "3x + 2y = 1\n2x - y = 10", false, "\n", 2],
     ["x^2 = 2x + 15\nWhat is the larger solution?", "What is the larger solution?", "x^2 = 2x + 15", true, "\n", 1],
+    ["2 1⁄3 + 1 3⁄4. Write the answer as an improper fraction.", "Write the answer as an improper fraction.", "2 1⁄3 + 1 3⁄4", true, ". ", 2],
+    ["5 1⁄2 − 2 3⁄4. Write the answer as an improper fraction.", "Write the answer as an improper fraction.", "5 1⁄2 − 2 3⁄4", true, ". ", 2],
     ["1⁄2 + 2⁄3. Write the answer as an improper fraction.", "Write the answer as an improper fraction.", "1⁄2 + 2⁄3", true, ". ", 2],
   ])("splits %j and keeps its full text", (prompt, instruction, maths, mathsFirst, between, rows) => {
     const parts = standaloneMath(prompt)!;
