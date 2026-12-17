@@ -28,6 +28,7 @@
 // Numbers: test and team families never count in a stage count or a group count, nor in Done's 30-day cut and its
 // "Show older" count. They show (tagged) only while the "Show test families" switch is on; while it is off, they are
 // left out.
+import type { StartCheck } from "@/lib/admin-start-check";
 import type { DraftCounts } from "@/lib/admin-store";
 import type { OpenWorkbookStatus, WorkbookSummary } from "@/lib/workbook-content";
 import { STALE_SECONDS, type WorkbookRun } from "@/lib/workbook-run-record";
@@ -98,6 +99,8 @@ export interface Book {
   deliveredAt?: string | null;
   cardSavedAt?: string | null;
   planStarted?: boolean;
+  /** UNI-383: what staff should know before making the first workbook (withStartChecks). */
+  startCheck?: StartCheck;
   tries: EarlierTry[];
 }
 

@@ -13,6 +13,7 @@ import { Chip, TestTag, type Tone } from "@/components/admin";
 import { childPath } from "@/components/admin-records";
 import { RunRefresh } from "@/components/admin-run-refresh";
 import { waitingLine } from "@/components/admin-workbook-runs";
+import { StartCheckNote } from "@/components/admin-start-check";
 import { PrepareWorkbook } from "@/components/prepare-workbook";
 import "./admin-production.css";
 
@@ -51,7 +52,7 @@ function Detail({ book, now, worker }: { book: Book; now: Date; worker?: WorkerS
   const w = book.workbook;
   switch (book.stage) {
     case "none":
-      return <p className="adm-pd-text">{book.cardSavedAt ? `Card saved ${shortWhen(book.cardSavedAt, now)}.` : book.planStarted ? "Plan started." : "No card saved yet."} No workbook yet.</p>;
+      return <><p className="adm-pd-text">{book.cardSavedAt ? `Card saved ${shortWhen(book.cardSavedAt, now)}.` : book.planStarted ? "Plan started." : "No card saved yet."} No workbook yet.</p><StartCheckNote check={book.startCheck} className="adm-pd-warn" /></>;
     case "making": {
       const run = book.run!.run;
       const v = makingView(run, book.run!.activity, now);

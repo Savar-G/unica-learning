@@ -72,6 +72,7 @@
 .adm-pd-meter i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--g1), var(--g2)); }
 .adm-pd-sub { font-size: 13px; color: var(--ink-3); }
 .adm-pd-warn { padding: 6px var(--s2); border-radius: 6px; background: var(--adm-warn); font-size: 13px; }
+.adm-main p.adm-pd-warn { margin: 0; }
 .adm-pd-pulse { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--g2); box-shadow: 0 0 0 0 color-mix(in srgb, var(--g2) 60%, transparent); animation: adm-pd-ping 1.6s infinite; }
 @keyframes adm-pd-ping { to { box-shadow: 0 0 0 8px transparent; } }
 

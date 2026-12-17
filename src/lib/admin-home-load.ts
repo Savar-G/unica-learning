@@ -1,5 +1,6 @@
 import "server-only";
 import { buildBooks, type Book } from "@/lib/admin-production";
+import { booksWithStartChecks } from "@/lib/admin-start-check-server";
 import { listProduction, requireAdmin, type AdminSession } from "@/lib/admin-store";
 import { loadTestFamilies } from "@/lib/admin-test-families-server";
 import type { TestFamilies } from "@/lib/admin-test-families";
@@ -60,7 +61,7 @@ export async function readHomeExtras(admin: AdminSession, view: Pick<TestFamilie
 
 async function readHomeProduction(admin: AdminSession, view: Pick<TestFamilies, "ids" | "show" | "isTest">, now: Date) {
   const data = await listProduction(admin, { ids: view.ids, show: view.show }, now);
-  const books = buildBooks({ ...data, tests: { show: view.show, isTest: view.isTest } }, now);
+  const books = await booksWithStartChecks(buildBooks({ ...data, tests: { show: view.show, isTest: view.isTest } }, now));
   const candidates = planCandidates(books);
   const neverStarted = await readNeverStarted(admin, candidates)
     .catch((e) => (console.error("[admin] home plan records read failed", e instanceof Error ? e.message : e), null));

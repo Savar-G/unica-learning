@@ -20,6 +20,8 @@ import { AdminFirstPages } from "@/components/admin-first-pages";
 import { loadAdminFirstPages } from "@/lib/first-pages-server";
 import { lowerPlacement } from "@/lib/lower-placement";
 import { PlacedLowerNote, type PlacedLowerState } from "@/components/admin-placed-lower";
+import { StartCheckNote } from "@/components/admin-start-check";
+import { startCheck } from "@/lib/admin-start-check-server";
 import { PrepareFromSnapshot } from "@/components/prepare-from-snapshot";
 import { nextBookButtonState } from "@/lib/next-book-button";
 import { nextBookWiring } from "@/lib/next-book-planner";
@@ -56,7 +58,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
   const isTest = tests.isTest(c.parent_id);
   // The dashboard also tags team families as tests. Only a test_accounts row permits a start sheet.
   const familyState = v2FamilyState(admin, c.parent_id);
-  const [requests, production, startForm, instructions, nextBook, scanViews, firstPages, v2, lower] = await Promise.all([
+  const [requests, production, startForm, instructions, nextBook, scanViews, firstPages, v2, lower, start] = await Promise.all([
     adminClient()?.from("workbook_restart_requests").select("generation,requested_at").eq("child_id", c.id).is("run_id", null),
     familyProduction(admin, c.parent_id, now),
     familyState.then(({ test }) => test ? loadStartSheetForm(c.id) : null),
@@ -79,6 +81,8 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
     familyState,
     // UNI-383: the newest placement is below the levels sold. A failed read says so and never breaks this page.
     placedLower(c.id),
+    // UNI-383: the test behind the start ran out of questions before it found this child's limit. Never breaks this page.
+    startCheck(c.id),
   ]);
   if (requests?.error) throw new Error(`Restart requests: ${requests.error.message}`);
   const scans = new Map<string, ReactNode>(shipped.map((w, i) => [w.id, <AdminScanProgress key={w.id} workbookId={w.id} view={scanViews[i].view} missingDelivery={scanViews[i].missingDelivery} />]));
@@ -96,7 +100,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
     </>}>
     <PlacedLowerNote lower={lower} />
 
-    <ChildHead book={book} childId={c.id} child={c.first_name} runner={runner} now={now} restart={prepareInHead ? restart : null} facts={[
+    <ChildHead book={book} childId={c.id} child={c.first_name} runner={runner} now={now} restart={prepareInHead ? restart : null} startCheck={start} facts={[
       ["Grade and curriculum", gradeAndPlace(c.grade, c.province)],
       ["Parent", <Link key="parent" href={adminParentPath(c.parent_id)}>{family.parent.name}</Link>],
       ["Added (Pacific)", when(c.created_at)],
@@ -142,6 +146,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
       </>}
       <h3>Make the next workbook</h3>
       {!prepareInHead && restart}
+      {!prepareInHead && <StartCheckNote check={start} />}
       {!prepareInHead ? <PrepareWorkbook childId={c.id} child={c.first_name} runner={runner} /> : <p className="adm-note">Use the button at the top of the page to prepare the first workbook.</p>}
       {nextBook !== "hidden" && <PrepareFromSnapshot childId={c.id} state={nextBook} />}
       {/* #312: drafts made in the background, with their progress and check results. */}

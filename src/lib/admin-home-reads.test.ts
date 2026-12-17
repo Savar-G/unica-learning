@@ -11,6 +11,8 @@ import { readHomeExtras, type HomeExtras } from "@/lib/admin-home-load";
 import type { AdminSession } from "@/lib/admin-store";
 import type { Database } from "@/lib/database";
 import { HomeView } from "@/components/admin-home";
+import * as auth from "@/lib/supabase-auth";
+import { CHILD_380, PLACED } from "./admin-start-check.fixture";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
@@ -150,6 +152,23 @@ describe("what Home shows from the reads", () => {
     expect(extras.books).toHaveLength(2);
     expect(extras.neverStarted).toBeNull();
     expect(text(render(dashboard(t), extras))).not.toContain(CHECK_PLAN);
+  });
+
+  it("warns beside both Prepare buttons when the test behind the child's start found no limit (UNI-383)", async () => {
+    const t = { ...tables(), workbooks: [], workbook_delivery_receipts: [] };
+    const home = async (result: object) => {
+      const { admin, count } = server({ ...t, child_bank_state: [{ child_id: never.child_id, level_id: "level" }],
+        assessment_v2_attempts: [{ id: id(1), child_id: never.child_id, parent_id: never.parent_id, status: "completed", result, committed_start: true, start_outcome: "written" }] });
+      vi.spyOn(auth, "adminClient").mockReturnValue(admin.db);
+      const extras = await readHomeExtras(admin, off, now);
+      expect(count().assessment_v2_attempts).toBe(1);
+      return text(render(dashboard(t), extras));
+    };
+    const shown = await home(CHILD_380);
+    expect(shown.match(/ran out of questions before it found a topic/g)).toHaveLength(2);
+    expect(shown).toContain("Prepare workbook");
+    expect(await home(PLACED)).not.toContain("ran out of questions");
+    vi.restoreAllMocks();
   });
 
   it("says Production's note and offers no Prepare when Production's read stopped before every child (review #837 finding 2)", () => {
