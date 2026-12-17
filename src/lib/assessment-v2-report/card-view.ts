@@ -10,7 +10,7 @@ import { catchUpRoad } from "./catch-up-road";
 import type { ReportTopic } from "./workbook-plan";
 
 interface ReportCardInput {
-  attempt: Pick<V2ReportInput, "grade" | "levels" | "liveLevels" | "higherLevelsComing" | "questionLimit" | "topicTitles"> & { result: AttemptV2Result };
+  attempt: Pick<V2ReportInput, "grade" | "levels" | "liveLevels" | "questionLimit" | "topicTitles"> & { result: AttemptV2Result };
   childName: string | null;
   regionLabel: string | null;
   dateLabel: string;
@@ -167,7 +167,7 @@ export function reportCardView(input: ReportCardInput) {
     ...(clearWaitlist ? { clearWaitlist: true } : {}),
   };
   const topPass = clear ? topPassCopy(attempt, input.childName, onMissingTopic) : null;
-  const clearLine = topPass ? [topPass.line, topPass.higherLevels].filter(Boolean).join(" ") || null : null;
+  const clearLine = topPass?.line ?? null;
   const emailComparison = topPass ? topPass.line
     : floor ? subline
     : level.startsWith("Calc ") ? fill("where.aheadCalc", { child, level })
@@ -181,7 +181,7 @@ export function reportCardView(input: ReportCardInput) {
 
   return {
     state, emailHeadline, emailComparison,
-    emailPlacementDetails: topPass ? [topPass.gapLine, topPass.higherLevels] : [floorCopy?.schoolLine ?? null],
+    emailPlacementDetails: topPass ? [topPass.gapLine] : [floorCopy?.schoolLine ?? null],
     title: fill("header.title", { child }),
     help: word("header.topHelp"),
     schoolGrade: input.regionLabel ? fill("header.schoolGrade", { S, region: input.regionLabel }) : null,

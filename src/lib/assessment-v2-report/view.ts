@@ -33,7 +33,6 @@ export interface V2ReportInput {
   result: PlacementResult;
   /** The range stored with the attempt's rules, if it used a bounded ladder. */
   liveLevels?: PlacementLevelRange;
-  higherLevelsComing?: boolean;
   /** The pinned levels, in ladder order. */
   levels: readonly { levelId: string; levelName: string }[];
   /** Topic code to its title, from the pinned snapshots. */
@@ -166,12 +165,12 @@ export function verifiedTopPass(
 }
 
 export function topPassCopy(
-  { result, levels, liveLevels, higherLevelsComing }: Pick<V2ReportInput, "result" | "levels" | "liveLevels" | "higherLevelsComing">,
+  { result, levels, liveLevels }: Pick<V2ReportInput, "result" | "levels" | "liveLevels">,
   childName: string | null | undefined,
   onMissing?: TextMissingSink,
 ) {
   const last = verifiedTopPass({ result, levels, liveLevels });
-  if (!last) return { headline: fixedWording("where.label"), line: null, gapLine: null, higherLevels: null };
+  if (!last) return { headline: fixedWording("where.label"), line: null, gapLine: null };
   const headline = fillWording("where.clearLevel", { level: levelLabel(last.levelName) }, { onMissing });
   const name = childNameOf(childName);
   const line = fillWording("where.clearLine", { child: name ?? "your child" }, { onMissing });
@@ -181,7 +180,6 @@ export function topPassCopy(
     headline: headline ?? fixedWording("where.label"),
     line: (name ? line : line?.replace(/^your child/, "Your child")) ?? null,
     gapLine: lowerLevel ? fillWording("where.clearGap", { W: `Grade ${lowerLevel.levelName}` }, { onMissing }) : null,
-    higherLevels: higherLevelsComing ? fixedWording("where.higherSoon") : null,
   };
 }
 
@@ -274,7 +272,7 @@ export function v2ReportView(
   const topPass = result.status === "clear" ? topPassCopy(input, name, onMissingTopic) : null;
   const headline = retainedFloor?.recommendation ?? floorCopy?.headline ?? topPass?.headline
     ?? `${level} looks like the right place for ${who} to start.`;
-  const subline = topPass ? [topPass.line, topPass.higherLevels].filter(Boolean).join(" ")
+  const subline = topPass ? topPass.line ?? ""
     : floorCopy || (floor && result.status === "early-sign") ? floorCopy?.schoolLine ?? ""
     : placed ? comparison(who, level, schoolGrade, verdict, retainedFloor === undefined) : "";
   return {

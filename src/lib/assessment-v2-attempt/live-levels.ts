@@ -36,8 +36,3 @@ export const assessmentWaitlistPath = (grade: number) => `/start/test?waitlist-g
 
 export const assessmentWaitlistMessage = (grade: number) =>
   `The assessment for Grade ${grade} isn't open yet. Join the waitlist and we'll let you know when it opens.`;
-
-export function isCurrentPlacementRange(range: PlacementLevelRange | undefined): boolean {
-  const current = placementLiveLevels();
-  return !!range && !!current && range.lower === current.lower && range.upper === current.upper;
-}

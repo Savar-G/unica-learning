@@ -17,7 +17,6 @@ import { CURRICULA } from "@/lib/signup";
 import { regionSubdivisionLabel } from "@/lib/assessment-v2-attempt/regions";
 import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-store";
 import { V2_UNCLAIMED_RETENTION_DAYS, type AssessmentV2Store } from "@/lib/assessment-v2-attempt/types";
-import { isCurrentPlacementRange } from "@/lib/assessment-v2-attempt/live-levels";
 import { verifyAttemptToken } from "@/lib/assessment-v2-attempt/token";
 import type { PlacementResult } from "@/lib/assessment-v2";
 import { readLadderAtVersions } from "@/lib/workbook-v2-bank/ladder-reader";
@@ -33,7 +32,6 @@ import { childSwitchPath } from "@/lib/parent-shell";
 import { reportCardView, schoolGradeLabel, type ReportCardView } from "./card-view";
 import { reportQuestions } from "./findings";
 import { measuredReportPath } from "./path";
-import { readReportRetake } from "./rush-server";
 import { bankTopicTitles, supabaseTopicTitles, titledSnapshotIds, type V2TopicTitleReader } from "./topic-titles";
 export { bankTopicTitles, supabaseTopicTitles, titledSnapshotIds } from "./topic-titles";
 
@@ -47,7 +45,6 @@ export interface V2ReportDeps {
   attemptId: string;
   planningStore?: ReportPlanningStore;
   savedStartOnly?: boolean;
-  isLatestResult?: () => Promise<boolean>;
   card?: { src: ReportSrc };
 }
 
@@ -108,7 +105,7 @@ function inputOf({ attempt, answers }: StoredAttempt, result: PlacementResult, c
 }
 
 /** The report, or not_found when this parent may not see one. A failed read throws. */
-export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId, planningStore, savedStartOnly = false, isLatestResult, card }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
+export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId, planningStore, savedStartOnly = false, card }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
   const stored = await attemptStore.readAttempt(attemptId);
   if (!stored) return NOT_FOUND;
   const { attempt, answers } = stored;
@@ -136,8 +133,6 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   const reportInput = {
     ...inputOf(stored, attempt.result, attempt.completedAt, child, topicTitles, attempt.reportOnly),
     childName: child.firstName,
-    higherLevelsComing: attempt.result.status === "clear" && isCurrentPlacementRange(attempt.rules.liveLevels)
-      && (await isLatestResult?.() ?? false),
   };
   const view = v2ReportView(reportInput, () => monitorProduct("report_text_missing"), retainedFloor);
   // The existing card step also respects enrolment that happened after this test finished.
@@ -228,7 +223,6 @@ export async function buildV2TokenReport({ attemptStore, bankStore, readTopicTit
   const topicTitles = await readTopicTitles(titledSnapshotIds(attempt.result, pins));
   return { status: "found", input: {
     ...inputOf(stored, attempt.result, attempt.completedAt, { ...child, postal: null, timeZone: null }, topicTitles, false),
-    ...(attempt.result.status === "clear" && { higherLevelsComing: isCurrentPlacementRange(attempt.rules.liveLevels) }),
   } };
 }
 
@@ -262,7 +256,6 @@ export function v2ReportDeps(
     ...(options.plan !== false && { planningStore: supabaseReportPlanningStore(admin, bankStore) }),
     readTopicTitles: supabaseTopicTitles(admin),
     childReader: supabaseV2ChildReader(admin),
-    isLatestResult: async () => (await readReportRetake(admin, parentId, attemptId).catch(() => null))?.latest === attemptId,
     parentId,
     attemptId,
     card,

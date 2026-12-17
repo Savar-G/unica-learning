@@ -332,7 +332,7 @@ async function mountReportPage(family: ReportFamily): Promise<{ text: string; ev
       attemptStore: family.store, bankStore: gate.bank, parentId: parent as string, attemptId: id as string, childReader: childReaderOver(family.fake),
       ...(plan === "saved-start" && { savedStartOnly: true }),
       ...(plan !== false && { planningStore: planningStoreOver(gate, family.startDb, planEvents) }),
-      isLatestResult: async () => true, card: card as never,
+      card: card as never,
     });
   };
   page.tracked = [];

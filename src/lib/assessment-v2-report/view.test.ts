@@ -101,14 +101,10 @@ describe("v2ReportView", () => {
       levels: [{ levelId: "lvl-8", passed: true, by: "probe" }],
       gapTopics: [{ ...ref("3", 12), source: "hole" }],
     });
-    const clear = { levels, liveLevels, result: withGap };
-    const current = v2ReportView(input({ ...clear, higherLevelsComing: true }));
+    const current = v2ReportView(input({ levels, liveLevels, result: withGap }));
     expect(current.headline).toBe("Passed Level 8.");
-    expect(current.subline).toBe("Kai passed the highest level checked in this test. Higher levels are coming soon.");
+    expect(current.subline).toBe("Kai passed the highest level checked in this test.");
     expect(current.gaps).toMatchObject([{ title: "Equal groups", levelLabel: "Level 3" }]);
-    const old = v2ReportView(input(clear));
-    expect(old.headline).toBe("Passed Level 8.");
-    expect(old.subline).toBe("Kai passed the highest level checked in this test.");
     expect(v2ReportView(input({ levels, liveLevels, result: result("clear") }))).toMatchObject({
       headline: "Math placement", subline: "",
     });

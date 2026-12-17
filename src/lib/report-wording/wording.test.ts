@@ -265,7 +265,7 @@ describe("the sentences of each state", () => {
     expect(emailActions({ status: "clear", fit: null, rush: "none", start: "new" }, ALL_FACTS)).toEqual({ button: "next.clearButton", links: ["email.button"] });
     expect(emailActions({ status: "clear", fit: null, rush: "none", start: "hasPlan" }, ALL_FACTS)).toEqual({ button: "next.clearButton", links: ["email.button", "email.dashboard"] });
     expect(wordingFor({ status: "clear", fit: null, rush: "none", start: "written" }, "email")).toEqual([
-      "email.subject", "email.greeting", "email.greetingNoName", "where.clearLevel", "where.clearLine", "where.clearGap", "where.higherSoon", "found.causeOne", "found.causeTwo", "next.clearButton", "email.button", "email.reason",
+      "email.subject", "email.greeting", "email.greetingNoName", "where.clearLevel", "where.clearLine", "where.clearGap", "found.causeOne", "found.causeTwo", "next.clearButton", "email.button", "email.reason",
     ]);
     expect(fillWording("next.clearButton", {})).toBe("Book a call");
     expect(fillWording("email.button", { child: "Sam" })).toBe("See Sam's report");

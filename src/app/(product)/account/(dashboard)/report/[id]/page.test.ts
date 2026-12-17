@@ -563,10 +563,8 @@ describe("a v2 attempt id", () => {
   async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string | null }, regionLabel: string | null, childName: string | null = "Kai", reportOnly = false, withCard = false, query: Record<string, string> = {}, pinnedCeiling?: 6 | 8 | 10) {
     const { v2ReportView } = await import("@/lib/assessment-v2-report/view");
     const { attemptPurchase, purchaseCurrency } = await import("@/lib/assessment-v2-report/purchase");
-    const { isCurrentPlacementRange } = await import("@/lib/assessment-v2-attempt/live-levels");
     const top = pinnedCeiling ?? 8;
     const liveLevels = pinnedCeiling ? { lower: 3, upper: pinnedCeiling } : undefined;
-    const higherLevelsComing = status === "clear" && isCurrentPlacementRange(liveLevels);
     const result = {
       rulesVersion: "r", status, start: status === "clear" ? null : { levelId: "l4", topicId: "4-2" }, cutStep: status === "early-sign" ? 3 as const : null, rootCauseStatus: "checked" as const,
       workingLevel: status === "clear" ? null : "l4",
@@ -579,7 +577,7 @@ describe("a v2 attempt id", () => {
       : [{ levelId: "l4", levelName: "4" }];
     const view = v2ReportView({
       attemptId: ID, childName, grade: 4, regionLabel, completedAt: "2026-12-04T20:00:00.000Z", answeredCount: 20, minutes: 18, reportOnly,
-      result, levels, liveLevels, higherLevelsComing, topicTitles: { "4-2": "Rounding", "4-1": "Place value" },
+      result, levels, liveLevels, topicTitles: { "4-2": "Rounding", "4-1": "Place value" },
     });
     state.report = null;
     const ladderVersions = levels.map((level) => ({
@@ -593,7 +591,7 @@ describe("a v2 attempt id", () => {
       path: { workingGrade: "Grade 4", goal: null, months: null, stopsAt: null, stretchTopics: 0, steps: [], towardGoal: [], afterGoal: [] },
     };
     const card = withCard ? reportCardView({
-      attempt: { result, grade: 4, levels, liveLevels, higherLevelsComing, topicTitles: { "4-1": "Place value" } },
+      attempt: { result, grade: 4, levels, liveLevels, topicTitles: { "4-1": "Place value" } },
       childName, regionLabel, schoolGrade: "Grade 4", dateLabel: "December 4, 2026",
       startPlanHref: purchase.kind === "purchase" ? `/account/report/${ID}?step=plan#rpt-next` : null,
       callHref: "https://cal.com/unicalearning/15min", dashboardHref: "/account",
@@ -615,7 +613,8 @@ describe("a v2 attempt id", () => {
     const output = await v2Report("clear", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, true, {}, top);
     const hasWaitlist = top >= 8;
     expect(output).toContain(`Passed Level\u00a0${top}.`);
-    expect(output.includes("Higher levels are coming soon.")).toBe(top === 10);
+    expect(output).toContain("Sam passed the highest level checked in this test.");
+    expect(output).not.toContain("Higher levels are coming soon.");
     expect(output.includes(`Grade\u00a0${top + 1}`)).toBe(hasWaitlist);
     expect(output.includes("At their own pace")).toBe(hasWaitlist);
     expect(output.includes("Ready to start Sam&#x27;s learning program?")).toBe(hasWaitlist);
@@ -633,6 +632,9 @@ describe("a v2 attempt id", () => {
     vi.stubEnv("REPORT_V2_ENABLED", "off");
     const output = await v2Report("clear", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, false, {}, 8);
     expect(output).toContain('id="rpt-next"');
+    expect(output).toContain("Passed Level 8.");
+    expect(output).toContain("Sam passed the highest level checked in this test.");
+    expect(output).not.toContain("Higher levels are coming soon.");
     expect(output).toContain("Join the waitlist");
     expect(output).not.toMatch(/What’s next|Join the workbook waitlist|Level 9 workbooks/);
     expect(checkoutRpc).not.toHaveBeenCalled();
