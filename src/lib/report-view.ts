@@ -179,9 +179,6 @@ export function levelNotes(v: ReportView): string[] {
   const name = v.childName;
   if (working === null) return [];
   const notes = workbookStartNotes(v.model.workbookStart);
-  if (v.model.workbookStart?.level === 2 && working >= 3) {
-    notes.push("Level 2 builds the adding and subtracting that Level 3 depends on.");
-  }
   if (v.model.level.adaptiveVersion === 2) {
     if (atCeiling) notes.push(`The test went up to ${levelName(working)}, and ${name} may be ready for harder work.`);
     return notes;

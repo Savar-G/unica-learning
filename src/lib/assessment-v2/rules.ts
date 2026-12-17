@@ -1,4 +1,4 @@
-import type { PlacementRules } from "./types";
+import { LINE_CROSSINGS, type PlacementRules } from "./types";
 
 /** The UNI-305 spec defaults. A change to any value is a new version. */
 export const DEFAULT_PLACEMENT_RULES: PlacementRules = {
@@ -38,6 +38,10 @@ const RULE_MINIMUMS = {
 const record = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const whole = (v: unknown, min: number): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= min;
 
+/** The rung of the lowest level above the line; 1 without one. The numbered levels are in order with no level missing. */
+export const lineRung = ({ lowerLine, liveLevels }: PlacementRules): number =>
+  lowerLine ? Math.max(1, lowerLine.level - (liveLevels?.lower ?? 1) + 1) : 1;
+
 /** Each continuation in topicCheck reaches the next step with exactly moreAt correct answers. */
 function validateCheck(steps: unknown) {
   if (!Array.isArray(steps) || !steps.length) throw new Error("Rule topicCheck needs at least one step.");
@@ -72,6 +76,10 @@ export function validateRules(rules: unknown): asserts rules is PlacementRules {
   const range = rules.liveLevels;
   if (range !== undefined && (!record(range) || !whole(range.lower, 1) || !whole(range.upper, range.lower) || range.upper > 99)) {
     throw new Error("Rule liveLevels must be a numbered level range.");
+  }
+  const line = rules.lowerLine;
+  if (line !== undefined && (!record(line) || !whole(line.level, 1) || !LINE_CROSSINGS.some((one) => one === line.crossing))) {
+    throw new Error("Rule lowerLine needs a level and a known crossing.");
   }
   validateCheck(rules.topicCheck);
 }

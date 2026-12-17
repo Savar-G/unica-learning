@@ -1,5 +1,6 @@
 import "server-only";
 import type { AdminSession } from "@/lib/admin-store";
+import { contactNoteText } from "@/lib/admin-placed-lower";
 import { activityCursor, inactivity, type ActivityRow } from "@/lib/customer-activity";
 import { isUuid } from "@/lib/workbook-content";
 import { familyZone } from "@/lib/family-time";
@@ -96,7 +97,8 @@ export async function loadCustomerActivity(admin: AdminSession, filters: Custome
   const [history, children, metrics] = await Promise.all([
     read(admin.db.rpc("admin_customer_history", { p_parent: filters.parent, p_child: filters.child, p_book: filters.book,
       p_from: filters.from, p_to: filters.to, p_type: filters.type, p_actor: filters.actor,
-      p_after_at: filters.cursor?.at ?? null, p_after_key: filters.cursor?.key ?? null, p_tests: tests, ...(filters.search ? { p_search: filters.search } : {}) }).abortSignal(signal), parseCustomerHistory),
+      p_after_at: filters.cursor?.at ?? null, p_after_key: filters.cursor?.key ?? null, p_tests: tests, ...(filters.search ? { p_search: filters.search } : {}) }).abortSignal(signal),
+      (data) => parseCustomerHistory(data).map((row) => ({ ...row, note: row.note === null ? null : contactNoteText(row.note) }))),
     loadChildren().then(result => ({ data: result.data, error: false as const })).catch(() => ({ data: null, error: true as const })),
     read(admin.db.rpc("admin_customer_metrics", { p_from: filters.from, p_to: filters.to }).abortSignal(signal), parseCustomerMetrics),
   ]);

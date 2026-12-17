@@ -3,8 +3,10 @@ import { sendPlanStartAlert } from "@/lib/card-plan-alert";
 import { CARD_WATCH_MS, sweepCards, sweepPlanReads, writeWindow, type CardCheckSeams, type CardSweep, type PlanReadSweep } from "@/lib/card-reconcile";
 import { supabaseCardRows } from "@/lib/card-reconcile-server";
 import type { MailTransport } from "@/lib/email-delivery";
+import { lowerPlacement } from "@/lib/lower-placement";
 import { applyPlanStart } from "@/lib/plan-state";
 import { stripePlanProvider, supabasePlanReads, supabasePlanStore } from "@/lib/plan-state-server";
+import { monitorProduct } from "@/lib/product-monitoring";
 import { stripe, stripeWithin } from "@/lib/stripe";
 import { stripeCards } from "@/lib/stripe-subscriptions";
 import { planPrice } from "@/lib/subscription-plan";
@@ -39,6 +41,23 @@ export function liveCardChecks(origin: string, { canWrite = writeWindow(), signa
   const client = signal ? stripeWithin(signal) : stripe();
   if (!db || !client) return null;
   const rows = supabaseCardRows(db);
+  /**
+   * UNI-383: a plan this check found running, for a child now placed below the levels sold, is one no start or restart would make
+   * today, and a paid restart sends no email. Staff hear of it here, once, as the record closes once; the child's admin page says
+   * why. An unreadable placement is reported too, because no later check asks again. Changes nothing, and never throws.
+   */
+  const tellStaffPlacedLower = async (cardId: string) => {
+    let reason: "plan_started" | "placement_unread" = "plan_started";
+    try {
+      const { data, error } = await db.from("card_setups").select("child_id").eq("id", cardId).maybeSingle();
+      if (error || !data) throw new Error("Card setup read failed");
+      if (!await lowerPlacement(db, data.child_id, signal)) return;
+    } catch (e) {
+      reason = "placement_unread";
+      console.error("[billing] placement of a started plan not read", e instanceof Error ? e.message : "failed");
+    }
+    monitorProduct("billing.lower_placement_hold", { reason, cardId });
+  };
   // The time is asked again right before each request, after the transport's wait. The plan email's own check goes first, so it can
   // tell that the time stopped it.
   const mail: MailTransport | undefined = transport && { send: (message, options) => transport.send(message, { signal, mayStart: canWrite, ...options }) };
@@ -56,7 +75,13 @@ export function liveCardChecks(origin: string, { canWrite = writeWindow(), signa
     },
     planEmailClaim: (cardId, generation) => planStartEmailClaim(db, cardId, generation),
     planStarted: async (row, start) => {
-      await applyPlanStart({ customer: row.customer, cardSetup: row.cardId, generation: start.generation, startedAt: start.at }, { store: supabasePlanStore(db), provider: stripePlanProvider(client) });
+      // Side by side, so the placement reads add no time to the sweep. A failed plan state write does not stop the report.
+      const told = tellStaffPlacedLower(row.cardId);
+      try {
+        await applyPlanStart({ customer: row.customer, cardSetup: row.cardId, generation: start.generation, startedAt: start.at }, { store: supabasePlanStore(db), provider: stripePlanProvider(client) });
+      } finally {
+        await told;
+      }
     },
     alertTeam: (row, start) => sendPlanStartAlert(rows, row, start, { to: process.env.SIGNUP_NOTIFY_EMAIL || null, origin, transport: mail }),
   };

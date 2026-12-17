@@ -69,6 +69,7 @@ describe("stored attempts", () => {
     { rules_version: "v1/levels-3-4", rules: { ...rules, version: "v1/levels-3-4", liveLevels: { lower: 3, upper: 3 } } },
     { rules_version: "v1/levels-3-3", rules: { ...rules, version: "v1/levels-3-3" } },
     { rules_version: "different" }, { rules: { ...rules, topicCheck: [] } }, { ladder_versions: [] },
+    { rules: { ...rules, lowerLine: { level: 3, crossing: "skip" } } },
     { ladder_versions: [null] }, { ladder_versions: [{ ...pin, version: 0 }] }, { ladder_versions: [pin, pin] },
     { ladder_versions: [{ ...pin, contentHash: "" }] }, { flags: { answerCount: 2 } },
     { rules: { ...rules, liveLevels: { lower: 3, upper: 4 } } },

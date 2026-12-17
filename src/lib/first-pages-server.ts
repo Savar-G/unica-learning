@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { FirstPagesResult } from "@/lib/first-pages";
 import type { AdminFirstPagesSet } from "@/components/admin-first-pages";
+import { lowerPlacement, lowerPlacementProblem } from "@/lib/lower-placement";
 import { firstPagesCandidates, firstPagesOfChild, queueFirstPages, type QueueAnswer } from "@/lib/first-pages-store";
 import { STALE_SECONDS } from "@/lib/workbook-run-record";
 import { adminClient } from "@/lib/supabase-auth";
@@ -38,13 +39,20 @@ async function startOnServer(origin: string, id: string): Promise<void> {
 
 /**
  * Queues the first pages of a test and, on the server runner, starts them. `by` "report": the report job, only when the
- * switch is on; "admin": an admin's one test (the switch does not apply; the 48-hour window does not either). Never throws.
+ * switch is on; "admin": an admin's one test (the switch does not apply; the 48-hour window does not either). Both are
+ * refused for a child whose newest placement is below Level 3 (UNI-383). Never throws.
  */
 export async function queueFirstPagesNow(assessmentId: string, origin: string, by: "report" | "admin"): Promise<QueueAnswer | { status: "off" } | null> {
   if (by === "report" && !firstPagesEnabled()) return { status: "off" };
   const admin = adminClient();
   if (!admin) return null;
   try {
+    const test = await admin.from("assessments").select("child_id").eq("id", assessmentId).limit(1);
+    if (test.error) throw new Error("the test's child could not be read");
+    const childId = test.data?.[0]?.child_id;
+    const lower = childId ? await lowerPlacement(admin, childId) : null;
+    // The admin route adds the full stop.
+    if (lower) return { status: "refused", reason: lowerPlacementProblem(lower).replace(/\.$/, "") };
     const runner = workbookRunner();
     const answer = await queueFirstPages(admin, assessmentId, { runner, by });
     if (answer.status === "queued" && runner === "server") await startOnServer(origin, answer.id).catch((e) => console.error("[first pages] start failed", answer.id, e instanceof Error ? e.message : e));

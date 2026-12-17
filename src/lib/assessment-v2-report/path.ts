@@ -1,4 +1,4 @@
-// Pure report data. The engine's working level is independent of the sheet where Workbook 1 starts.
+// Pure report data. Every part of the report uses the level the child starts in (startLevelName).
 import { DEFAULT_DAYS } from "@/lib/workbook-v2/assemble/level-config";
 import { ladderPosition, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { DEFAULT_NEXT_BOOK_POLICY } from "@/lib/workbook-v2-publish/next-book-policy";
@@ -27,6 +27,17 @@ export interface ReportPath {
   /** A missing snapshot breaks the path even if a higher level is live. */
   stopsAt: string | null;
   stretchTopics: number | null;
+}
+
+/**
+ * The one level a report shows: the level this test starts the child in, never a separate, higher measured level (decision
+ * 2026-12-17). A result without a start uses its working level.
+ */
+export function startLevelName(
+  result: Pick<PlacementResult, "start" | "workingLevel">, levels: readonly { levelId: string; levelName: string }[],
+): string | null {
+  const id = result.start?.levelId ?? result.workingLevel;
+  return levels.find(({ levelId }) => levelId === id)?.levelName ?? null;
 }
 
 export const reportGradeLabel = (levelName: string): string =>
@@ -112,7 +123,7 @@ export function measuredReportPath(
   }
   const useWorkbookStart = workbookStart && topicsByLevel.get(workbookStart.levelName)?.some(({ code }) => code === workbookStart.code);
   const path = reportPath({
-    workingLevelName: ladder.find(({ id }) => id === result.workingLevel)?.name ?? null,
+    workingLevelName: startLevelName(result, ladder.map(({ id, name }) => ({ levelId: id, levelName: name }))),
     schoolGrade,
     start: useWorkbookStart ? workbookStart : { code, title: titles[code], levelId: level.id, levelName: level.name, index: null, total: null },
     topicsByLevel,

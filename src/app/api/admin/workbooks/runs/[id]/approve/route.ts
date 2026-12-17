@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { adminSession } from "@/lib/admin-store";
 import { isUuid } from "@/lib/assessment-store";
+import { lowerRunWords } from "@/lib/lower-book";
 import { adminClient } from "@/lib/supabase-auth";
 import { captureBook1AfterApproval } from "@/lib/workbook-book1-capture-server";
 import { approveCheckingNewMarks } from "@/lib/next-book-refresh";
@@ -16,18 +17,22 @@ import { approvalCheckDeps } from "@/lib/next-book-refresh-server";
 // true } ("Approve anyway"); the answer is { ok: false, askUpdate: "New marks since this draft: ..." } (409), and the
 // page asks "Update first?". A next-book draft whose check cannot be read answers the same with checkUnavailable: true
 // (fails closed). An approval anyway is noted in the workbook audit ("approved-with-new-marks").
+// UNI-383: a child placed lower since the draft: { ok: false, confirmLevel: "Level 2" } (409) until the body carries those
+// words as `placedLevel`. Asked before the new marks question.
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/workbooks/runs/[id]/approve">) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });
   if (request.headers.get("origin") !== new URL(request.url).origin) return new Response("Forbidden", { status: 403 });
   const { id } = await ctx.params;
   if (!isUuid(id)) return new Response("Not found", { status: 404 });
-  const body = await request.json().catch(() => null) as { revision?: unknown; despiteNewMarks?: unknown } | null;
+  const body = await request.json().catch(() => null) as { revision?: unknown; despiteNewMarks?: unknown; placedLevel?: unknown } | null;
   const revision = body?.revision;
   if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 1) return Response.json({ ok: false, reasons: ["The version is missing. Reload the page."] }, { status: 400 });
   const db = adminClient();
   if (!db) return Response.json({ ok: false, error: "unavailable" }, { status: 503 });
   try {
+    const confirmLevel = await lowerRunWords(db, id.toLowerCase(), body?.placedLevel);
+    if (confirmLevel) return Response.json({ ok: false, confirmLevel }, { status: 409 });
     const o = { runId: id.toLowerCase(), revision, actor: { id: admin.userId, email: admin.email } };
     const result = await approveCheckingNewMarks({ ...o, despiteNewMarks: body?.despiteNewMarks === true }, approvalCheckDeps(db, o));
     if (result.status === "not-found") return new Response("Not found", { status: 404 });

@@ -64,10 +64,13 @@ export async function prepareAttempt(grade: number, deps: Omit<StartDeps, "store
   if (!liveLevels) return refuse("bank_unavailable", "The assessment's live level range is invalid.");
   const read = await readLadder(deps.bankStore, liveLevels);
   if (!read.ok) return refuse("bank_unavailable", read.problems.join(" "));
+  const lowerLine = liveLevels.lower === 2 ? { level: 3, crossing: "topic-check" } as const : undefined;
+  const lineVersion = lowerLine ? `/line-${lowerLine.level}-${lowerLine.crossing}` : "";
   const rules = {
     ...DEFAULT_PLACEMENT_RULES,
-    version: DEFAULT_PLACEMENT_RULES.version + levelVersionSuffix(liveLevels),
+    version: DEFAULT_PLACEMENT_RULES.version + lineVersion + levelVersionSuffix(liveLevels),
     liveLevels,
+    ...(lowerLine && { lowerLine }),
   };
   const seed = deps.newSeed();
   const token = deps.newToken();

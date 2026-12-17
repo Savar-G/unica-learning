@@ -181,7 +181,6 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
           <h3 className="report-v2-placement-label">{placement.label}</h3>
           <p className="report-v2-value">{placement.level && keepLevelNumber(placement.level)}</p>
           {placement.subline && <p className="report-v2-placement-subline">{placement.subline}</p>}
-          {placement.schoolLine && <p className="report-v2-comparison">{placement.schoolLine}</p>}
           {placement.clearLine && <p className="report-v2-comparison">{placement.clearLine}</p>}
           {placement.earlySign && <p className="report-v2-comparison">{placement.earlySign}</p>}
           {placement.foundations && <p className="report-v2-comparison">{placement.foundations}</p>}
@@ -222,7 +221,6 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
           {reach.steps.length > 0 && <ReportRoad reach={reach} goal={placement.goal} />}
           {reach.start && <p className="report-v2-start">{reach.start}</p>}
         </>}
-      {reach.below && <p>{reach.below}</p>}
       {reach.topicGroups.length > 0 && <details className="report-v2-screen-topics" data-report-open="every-topic">
         <summary>{reach.seeEvery}</summary>
         {reach.catchUp

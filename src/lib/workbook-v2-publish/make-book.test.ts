@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FAMILY_BUCKETS } from "@/lib/assessment/deletion";
+import type { LowerPlacement } from "@/lib/lower-placement";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 import { memoryBookStore, type MemoryBookStore } from "@/lib/workbook-v2-results/memory-store";
 import { rebuildSheetResults } from "@/lib/workbook-v2-results/rebuild";
@@ -48,6 +49,8 @@ interface World {
   calls: string[];
   /** The child's placement start when it has no level (UNI-408); "v1" keeps the v1 run. */
   placement: () => Promise<PlacementStart>;
+  /** The child's newest placement below Level 3 (UNI-383). */
+  lower: LowerPlacement | null;
 }
 
 let w: World;
@@ -57,7 +60,7 @@ beforeEach(() => {
     store: memoryPublishStore({ ...STORE_OPTIONS, numbers: { [CHILD]: [1] } }), files: memoryFiles(), results: memoryBookStore(),
     books: [{ workbookId: BOOK_1, number: 1, status: "shipped" }], levels: [LEVEL], interests: ["space"],
     snapshot: structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>, frozen: new Map(), reservedHashes: [], current: true, noticed: new Map(), reports: [], calls: [],
-    placement: async () => ({ status: "v1" }),
+    placement: async () => ({ status: "v1" }), lower: null,
   };
 });
 
@@ -81,6 +84,7 @@ function source(): NextBookSource {
     resultsCurrent: async () => seen("resultsCurrent", w.marksRevision === undefined ? w.current
       : (w.results.tables.resultsRevision.get(CHILD) ?? -1) >= w.marksRevision),
     placement: async () => seen("placement", await w.placement()),
+    placedLower: async () => w.lower,
   };
 }
 
@@ -250,6 +254,56 @@ describe("refusals before the job", () => {
     } });
     expect(w.store.tables.allocations).toHaveLength(0);
     expect(w.reports).toEqual([]);
+  });
+
+  // UNI-383: the saved start is Level 3 and the newest finished test is Level 2.
+  describe("a child placed in Level 2 since", () => {
+    const LOWER: LowerPlacement = { levelId: "level-2", levelName: "2", live: false };
+    const problem = "This child was placed in Level 2. Level 2 workbooks aren't ready yet.";
+
+    it("gets no book, its start is not changed, and staff see why", async () => {
+      w.lower = LOWER;
+      const levels = structuredClone(w.levels);
+      const result = await makeBook(setup(), CHILD);
+      expect(result).toEqual({ status: "refused", reason: "placed-lower", problems: [problem] });
+      expect(makeBookAnswer(result)).toMatchObject({ status: 409, body: { ok: false, reason: "placed-lower", error: problem } });
+      expect(w.store.tables.allocations).toHaveLength(0);
+      expect(w.levels).toEqual(levels);
+      expect(w.reports).toEqual([]);
+    });
+
+    it("gets no book when its start is in another level, even once Level 2 workbooks are live", async () => {
+      w.lower = { ...LOWER, live: true };
+      expect(await makeBook(setup(), CHILD)).toMatchObject({ status: "refused", reason: "placed-lower", problems: ["This child was placed in Level 2, but their saved start is in another level. Check the start before making a workbook."] });
+      expect(w.store.tables.allocations).toHaveLength(0);
+    });
+
+    it("is refused, not sent to the older run, when it has no start", async () => {
+      w.lower = LOWER;
+      w.levels = [];
+      w.placement = vi.fn(async () => ({ status: "none" as const, problem: "The start is not live." }));
+      const result = await makeBook(setup(), CHILD);
+      expect(result).toMatchObject({ status: "refused", reason: "placed-lower" });
+      expect(w.placement).not.toHaveBeenCalled();
+      expect(makeBookAnswer(result)).not.toBeNull();
+    });
+
+    it("does not publish a book reserved before the newer test", async () => {
+      expect(await makeBook(setup({ policy: SHORT, files: brokenUpload() }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
+      w.lower = LOWER;
+      expect(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD)).toMatchObject({ status: "refused", reason: "placed-lower" });
+      expect(w.store.tables.books).toHaveLength(0);
+      // A later finished test at Level 3 or above lifts it.
+      w.lower = null;
+      expect(ok(await makeBook(setup({ policy: SHORT, seed: "c" }), CHILD))).toMatchObject({ status: "published" });
+    });
+
+    it("gets no book when the newest test cannot be read", async () => {
+      const broken = setup();
+      broken.source.placedLower = async () => { throw new Error("down"); };
+      expect(await makeBook(broken, CHILD)).toMatchObject({ status: "failed", step: "level" });
+      expect(w.store.tables.allocations).toHaveLength(0);
+    });
   });
 
   it("still publishes a reserved book of a child whose bank rows are gone", async () => {
