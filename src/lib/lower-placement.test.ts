@@ -52,7 +52,8 @@ describe("a read that fails", () => {
   it.each(["assessment_v2_attempts", "bank_levels"])("throws when %s cannot be read, so no caller sells", async (table) => {
     await expect(lowerPlacement(world([testOf(CHILD, "2-7", "2026-12-01")], { fail: [table] }), CHILD)).rejects.toThrow("lower placement");
   });
-  it.each([null, "placed", {}, { status: "odd", start: null }, { status: "placed", start: "2-7" }, { status: "placed", start: { levelId: "level-2" } }])("throws on a stored result it cannot read: %j", async (result) => {
+  it.each([null, "placed", {}, { status: "odd", start: null }, { status: "placed", start: "2-7" }, { status: "placed", start: { levelId: "level-2" } },
+    { status: "placed", start: null }, { status: "early-sign" }, { status: "placed", start: { levelId: "level-2", topicId: "topic 7" } }])("throws on a stored result it cannot read: %j", async (result) => {
     await expect(lowerPlacement(world([testOf(CHILD, "2-7", "2026-12-01", { result })]), CHILD)).rejects.toThrow("cannot be read");
   });
 });

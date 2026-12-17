@@ -38,9 +38,11 @@ const isRow = (value: unknown): value is Record<string, unknown> => typeof value
 function storedResult(value: unknown): Pick<PlacementResult, "status" | "start"> {
   if (isRow(value) && (value.status === "placed" || value.status === "early-sign" || value.status === "clear")) {
     const { status, start } = value;
-    if (start === null || start === undefined) return { status, start: null };
+    // Only a Clear has no start. A start whose level cannot be told is not taken for a higher one.
+    if (status === "clear" && (start === null || start === undefined)) return { status, start: null };
     if (isRow(start) && typeof start.levelId === "string" && typeof start.topicId === "string") {
-      return { status, start: { levelId: start.levelId, topicId: start.topicId } };
+      const level = topicCodeParts(start.topicId)?.levelName;
+      if (level && ladderPosition(level) !== null) return { status, start: { levelId: start.levelId, topicId: start.topicId } };
     }
   }
   throw new Error("lower placement: the newest result cannot be read");
