@@ -310,6 +310,7 @@ test("a scanner or publish contract change runs the workbook scan conformance jo
   const fixtures = ["publish", "scan", "scan-geometry", "conformance-book"].map(name =>
     "src/lib/workbook-v2-publish/" + name + ".fixtures.ts");
   for (const file of ["src/lib/scan-photo-image.ts", "src/lib/scan-calibration.ts", "src/lib/scan-synthetic.ts",
+    "src/lib/scan-calibration.edge-code.test.ts", "src/lib/scan-calibration.page.fixtures.ts",
     "src/lib/scan-crops-memory.ts", "src/lib/workbook-v2-publish/contract-writer.test.ts", ...fixtures, ...answerGeometry]) {
     const scope = classifyScope({ eventName: "pull_request", changedFiles: [file] });
     assert.equal(scope.runEngine, true, file);
