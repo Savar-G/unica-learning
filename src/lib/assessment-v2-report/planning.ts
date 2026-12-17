@@ -108,10 +108,14 @@ export async function buildReportPlanning(
   let failed = false;
   let levels: readonly LiveReportLevel[] = [];
   const attemptStart = result.start;
+  let current: ((cached: Workbook1Plan) => boolean) | undefined;
 
   try {
     ({ enrolment, committed } = await store.state(input));
-    if (replacedByLowerStart(committed, attemptStart)) committed = null;
+    if (attemptStart && replacedByLowerStart(committed, attemptStart)) {
+      committed = null;
+      current = (cached) => cached.start.levelId === attemptStart.levelId;
+    }
   } catch {
     store.report("report_plan_failed");
   }
@@ -168,9 +172,9 @@ export async function buildReportPlanning(
           const requestedStart = committed ?? attemptStart;
           if (notLive) {
             // A read error of the saved plan is still a failure (caught below).
-            if (store.savedPlan) plan = await store.savedPlan(input);
+            if (store.savedPlan) plan = await store.savedPlan(input, current);
             else {
-              const saved = await store.planOnce(input, async () => null);
+              const saved = await store.planOnce(input, async () => null, current);
               if (saved.status === "ready") plan = saved.plan;
             }
           }
@@ -183,7 +187,7 @@ export async function buildReportPlanning(
               start: requestedStart, postal: input.postal,
               interests: read.snapshot.stories ? await store.interests(input) : [],
             });
-          });
+          }, current);
           if (stored?.status === "ready") plan = stored.plan;
           if (stored?.status === "busy") store.report("report_plan_busy");
           failed = !liveReadOk || stored?.status === "failed";

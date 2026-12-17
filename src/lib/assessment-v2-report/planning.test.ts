@@ -34,15 +34,19 @@ const input: ReportPlanningInput = {
   topicTitles: { "2-20": "Pinned last topic" },
 };
 
-function store() {
-  let plan: Workbook1Plan | null = null;
+function store(saved: Workbook1Plan | null = null) {
+  let plan = saved;
   const deps = {
     state: vi.fn<ReportPlanningStore["state"]>(async () => ({ enrolment: "none", committed: null })),
-    planOnce: vi.fn<ReportPlanningStore["planOnce"]>(async (_input, build) => {
-      plan ??= await build();
-      return plan ? { status: "ready", plan } : { status: "failed" };
+    planOnce: vi.fn<ReportPlanningStore["planOnce"]>(async (_input, build, current) => {
+      if (plan && (current?.(plan) ?? true)) return { status: "ready", plan };
+      const built = await build();
+      if (!built) return { status: "failed" };
+      plan = built;
+      return { status: "ready", plan };
     }),
-    savedPlan: vi.fn<NonNullable<ReportPlanningStore["savedPlan"]>>(async () => plan),
+    savedPlan: vi.fn<NonNullable<ReportPlanningStore["savedPlan"]>>(async (_input, current) =>
+      plan && (current?.(plan) ?? true) ? plan : null),
     liveLevels: vi.fn(async () => levels.map(live)),
     snapshot: vi.fn<ReportPlanningStore["snapshot"]>(async () => raw),
     interests: vi.fn(async () => []),
@@ -153,6 +157,31 @@ describe("Workbook 1 plan for a finished report", () => {
     if (!levelTwoLive) deps.liveLevels.mockResolvedValue(levels.filter((name) => name !== "2").map(live));
     const report = await buildReportPlanning(deps, { ...input, result: { ...input.result, workingLevel: "level-3" } });
     expect(report.workbook1).toMatchObject({ code: "2-20", levelName: "2", stillStarts: false });
+    expect(deps.report).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { mode: "live", stale: true },
+    { mode: "live", stale: false },
+    { mode: "read only", stale: true },
+    { mode: "read only", stale: false },
+    { mode: "read only without savedPlan", stale: true },
+  ])("checks the cached plan's level after dropping the old start ($mode, stale: $stale)", async ({ mode, stale }) => {
+    const { plan } = await buildReportPlanning(store(), input);
+    if (!plan) throw new Error("Expected a Level 2 plan");
+    const cached = stale
+      ? { ...plan, start: { ...plan.start, code: "3-5", levelId: "level-3", levelName: "3" } }
+      : plan;
+    const deps = store(cached);
+    deps.state.mockResolvedValue({ enrolment: "none", committed: { levelId: "level-3", sheetId: "topic-5-sheet-1", fromAttempt: false } });
+    if (mode !== "live") deps.liveLevels.mockResolvedValue(levels.filter((name) => name !== "2").map(live));
+    const report = await buildReportPlanning(mode === "read only without savedPlan" ? { ...deps, savedPlan: undefined } : deps, input);
+
+    expect(report.workbook1).toMatchObject({ code: "2-20", levelId: "level-2", stillStarts: false });
+    if (!stale) expect(report.plan).toBe(cached);
+    else if (mode === "live") expect(report.plan?.start.levelId).toBe("level-2");
+    else expect(report.plan).toBeNull();
+    expect(deps.snapshot).toHaveBeenCalledTimes(mode === "live" && stale ? 1 : 0);
     expect(deps.report).not.toHaveBeenCalled();
   });
 
