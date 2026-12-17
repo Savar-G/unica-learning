@@ -152,7 +152,7 @@ it("a start that answered unconfirmed lets go of the card hold, and the record t
   expect(w.family.fenced).toBe(true);
 });
 
-it("releases a leftover hold on a matching Stripe plan, keeping deletion refused until recovery sees the plan", async () => {
+it.each(["stops", "cannot stop"] as const)("for a released leftover hold, deletion %s the matching plan before it can queue", async (outcome) => {
   const w = world();
   expect(await (await w.press()).json()).toEqual({ ok: false, error: "unconfirmed" });
   w.family.holds = 1; // The same persisted state as a request that died before its hold cleanup.
@@ -167,8 +167,18 @@ it("releases a leftover hold on a matching Stripe plan, keeping deletion refused
   vi.setSystemTime(NOW + PLAN_ANSWER_MS + 1000);
   await checkCustomerCard("cus_1", w.seams, Date.now());
   expect(w.billing.planStarts.get(CARD)?.at(-1)?.state).toBe("started");
-  expect(await w.remove()).toEqual({ ok: true, plansStopped: 1 });
-  expect(w.family.plans.cus_1).toEqual([]);
+  if (outcome === "cannot stop") w.family.fail.stop = ["sub_late"];
+  const deletion = await w.remove();
+  if (outcome === "stops") {
+    expect(deletion).toEqual({ ok: true, plansStopped: 1 });
+    expect(w.family.plans.cus_1).toEqual([]);
+    expect(w.family.fenced).toBe(true);
+  } else {
+    expect(deletion).toEqual({ ok: false, error: "not_finished", plansStopped: 0 });
+    expect(w.family.plans.cus_1).toEqual(["sub_late"]);
+    expect(w.family.fenced).toBe(false);
+    expect(w.family.plansStopped).toBe(false);
+  }
 });
 
 it("admission refuses a concurrent start before a Stripe create when cleanup released its hold and deletion won", async () => {
