@@ -22,6 +22,14 @@ import { readSavedInput, replayBook } from "./replay";
 import { v2Files, v2PublishStore } from "./supabase-store";
 import type { Allocation, AllocationCandidate, PacedPublishRequest, PaceHistory, PublishPayload, ReadPracticeDay, V2File, V2PublishStore } from "./types";
 
+/** A fault of the repeat check: while it has a rule, the check of a finished book refuses the book with it. */
+const repeatFault = vi.hoisted(() => ({ rule: null as string | null }));
+vi.mock("@/lib/workbook-v2/checks/repeat-rule", async (actual) => {
+  const real = await actual<typeof import("@/lib/workbook-v2/checks/repeat-rule")>();
+  return { ...real, repeatFindings: (...args: Parameters<typeof real.repeatFindings>) => [...real.repeatFindings(...args),
+    ...(repeatFault.rule ? [{ check: "source" as const, rule: "unseen-first", ...args[1](args[0].items[0]), message: repeatFault.rule }] : [])] };
+});
+
 // The v2 book job (UNI-141): its order, test families only, one book for one input, and a lost answer read before a retry.
 
 /** A store and a file store that log each call, in order. */
@@ -763,11 +771,14 @@ describe("the v2 book job", () => {
     const { store, files } = memory();
     await expect(publishV2Book(deps(store, files), book(1))).resolves.toMatchObject({ status: "published" });
     const before = [...files.files.keys()];
-    const refused = await publishV2Book(deps(store, files, { seed: "b" }), book(2));
+    // The plan of a book and its repeat check decide with the same rules, so only a fault can make them differ: the check is given one.
+    repeatFault.rule = "better complete question assignment";
+    const refused = await publishV2Book(deps(store, files, { seed: "b" }), book(2)).finally(() => { repeatFault.rule = null; });
     // The planner accepts this repeat, and the check of the finished book refuses it.
     expect(refused).toMatchObject({ status: "failed", problems: expect.arrayContaining([expect.stringContaining("better complete question assignment")]) });
     expect(store.tables.allocations).toHaveLength(1);
     expect([...files.files.keys()]).toEqual(before);
+    await expect(publishV2Book(deps(store, files, { seed: "b" }), book(2))).resolves.toMatchObject({ status: "published" });
   });
 
   it("gives the next workbook number of the child and records each count, byte and time", async () => {

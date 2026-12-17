@@ -245,6 +245,7 @@ function listedComparison(checked: CheckedSheet, allRows: ReadonlyMap<string, Pr
   placeOf: (item: BookItem) => Place, offered: (one: Printed) => boolean, choices?: Choices) {
   const assignment = (fixed: readonly FixedTableQuestion[] = []) =>
     listedQuestions(checked.sheet, childId, checked.attempt, bookHistory, fixed, choices?.together);
+  const original = new Map([...allRows.values()].flat().map(one => [one.item, one]));
   const rows = choices ? new Map([...allRows].map(([id, row]) =>
     [id, row.map(one => ({ ...one, key: printedKey(one.row.shape, one.item.question) }))])) : allRows;
   const ordinary = assignment();
@@ -269,7 +270,8 @@ function listedComparison(checked: CheckedSheet, allRows: ReadonlyMap<string, Pr
     });
     if (sameRepeatCost(actual, wanted) && actual[2] > wanted[2]) {
       for (const { one, fixed } of seen) {
-        if (!offered(one)) continue;
+        // A grant names the question by its own key, also where the rows are compared by printed exercise.
+        if (!offered(original.get(one.item)!)) continue;
         const forced = reference([fixed]);
         // If ordinary selection can keep this exact occurrence at its minimum seen count,
         // no exception is needed. Its grant must remain unconsumed.
