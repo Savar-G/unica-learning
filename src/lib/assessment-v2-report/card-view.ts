@@ -1,12 +1,11 @@
-import { olderReportNote, type OlderReport } from "@/lib/older-report";
 import type { AttemptV2Result } from "@/lib/assessment-v2-attempt/types";
 import { fillWording as fill, fixedWording as word, topicNames, type ReportState, type TopicName } from "@/lib/report-wording";
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import { ladderPosition, levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { reportFindings, type ReportQuestion } from "./findings";
-import { reportGradeLabel, reportPath, type ReportPath } from "./path";
+import { reportGradeLabel, reportPath, startLevelName, type ReportPath } from "./path";
 import type { ReportPlanning } from "./planning";
-import { earlySignLimitNote, floorPlacement, liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput } from "./view";
+import { earlySignLimitNote, liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput } from "./view";
 import { catchUpRoad } from "./catch-up-road";
 import type { ReportTopic } from "./workbook-plan";
 
@@ -25,10 +24,6 @@ interface ReportCardInput {
   callHref: string;
   /** A verified top-level Clear whose Start Plan joins the workbook waitlist: the card reads like any other report. */
   clearWaitlist?: boolean;
-  /** Workbooks of the start's level can be ordered. Level 2 can be placed into before its workbooks are ready. */
-  startLevelLive?: boolean;
-  /** The child's newest test is below the levels sold and this is an older report: results only, and a note. */
-  older?: OlderReport | null;
   onMissingTopic?: () => void;
 }
 
@@ -90,39 +85,19 @@ function roadSteps(steps: ReportPath["steps"]) {
   });
 }
 
-/**
- * "Starts at" names the level the child starts in when that level is below this one, and the measured level otherwise
- * (UNI-383). 3 covers a start in Level 2 only. A higher number covers more levels; each needs its own reason line.
- */
-const STARTS_AT_NAMES_START_BELOW = 3;
-
-/** The level beside "Starts at". */
-function startsAtLevel(measured: string | undefined, start: string | undefined): string | undefined {
-  const position = start === undefined ? null : ladderPosition(start);
-  return measured !== undefined && position !== null && position < STARTS_AT_NAMES_START_BELOW ? start : measured;
-}
-
-/** The redesigned card uses the start or measured level (startsAtLevel) and the separately resolved Workbook 1 start. */
+/** The redesigned card uses the level the child starts in and the separately resolved Workbook 1 start. */
 export function reportCardView(input: ReportCardInput) {
   const { attempt, planning, questions, startPlanHref, schoolGrade, dateLabel } = input;
   const { result, grade, levels, topicTitles } = attempt;
   const clear = result.status === "clear";
-  const measured = (clear ? levels.at(-1) : levels.find(({ levelId }) => levelId === result.workingLevel))?.levelName;
+  const measured = clear ? levels.at(-1)?.levelName : startLevelName(result, levels) ?? undefined;
   if (!measured && !clear) return null;
   const child = input.childName ?? "your child";
-  const startLevelName = levels.find(({ levelId }) => levelId === result.start?.levelId)?.levelName;
-  const shown = clear ? measured
-    : startsAtLevel(measured, startLevelName);
-  const level = shown ? levelLabel(shown) : "";
+  const level = measured ? levelLabel(measured) : "";
   const floor = clear ? null : liveFloorOf(result.start, attempt.liveLevels);
-  const W = shown ? reportGradeLabel(shown) : "";
+  const W = measured ? reportGradeLabel(measured) : "";
   const S = schoolGrade;
   const difference = measured ? (ladderPosition(measured) ?? grade) - grade : 0;
-  const shownDifference = shown ? (ladderPosition(shown) ?? grade) - grade : 0;
-  // Level 2 beside a measured Level 3 or higher: the approved reason (decision 2026-11-29).
-  const levelTwoReason = shown === "2" && measured !== undefined && (ladderPosition(measured) ?? 0) >= 3;
-  // The waitlist under "Workbook 1 starts with ..." must not read as if a Level 2 book can be ordered.
-  const levelTwoNotReady = !clear && startLevelName === "2" && input.startLevelLive !== true;
   const path = input.curriculumPath ?? planning?.path ?? reportPath({
     workingLevelName: measured ?? null, schoolGrade: grade, start: null, showProjection: false, topicsByLevel: new Map(),
   });
@@ -130,8 +105,7 @@ export function reportCardView(input: ReportCardInput) {
   const enrolment = planning?.enrolment;
   // A Clear with the waitlist aims at the next grade, the way every other report shows its goal (decision 2026-12-12).
   const clearWaitlist = clear && input.clearWaitlist === true && measured !== undefined;
-  const older = input.older ?? null;
-  const starting = older ? false : clear ? clearWaitlist : enrolment === "none";
+  const starting = clear ? clearWaitlist : enrolment === "none";
   const enrolled = enrolment === "existing" || enrolment === "v2-book";
   const nextGrade = clearWaitlist ? String((ladderPosition(measured) ?? Number(measured)) + 1) : null;
   const G = nextGrade ? localizedGrade(nextGrade, input.subdivision)
@@ -139,10 +113,8 @@ export function reportCardView(input: ReportCardInput) {
   const onMissingTopic = input.onMissingTopic ?? (() => {});
   const start = planning?.workbook1 ?? null;
   const floorRecommendation = retainedFloorRecommendation(floor, result, start);
-  const floorCopy = floor && !floorRecommendation ? floorPlacement(floor, child, schoolGrade, result.status) : null;
   const subline = clear ? null
     : floorRecommendation ? floorRecommendation
-    : floorCopy ? floorCopy.headline
     : level.startsWith("Calc ") ? fill("where.startCalc", { child })
     : fill("where.startWork", { level, W }, { onMissing: onMissingTopic });
   const names = topicNames(topicTitles, { testData: false });
@@ -195,19 +167,18 @@ export function reportCardView(input: ReportCardInput) {
   const topPass = clear ? topPassCopy(attempt, input.childName, onMissingTopic) : null;
   const clearLine = topPass ? [topPass.line, topPass.higherLevels].filter(Boolean).join(" ") || null : null;
   const emailComparison = topPass ? topPass.line
-    : floor ? subline
     : level.startsWith("Calc ") ? fill("where.aheadCalc", { child, level })
-    : shownDifference < 0 ? fill("where.behind", { child, level, W, S })
-    : shownDifference === 0 ? fill("where.at", { child, level, W, S })
-    : shownDifference === 1 ? fill("where.ahead", { child, level, W, S })
-    : fill("where.aheadMore", { child, level, W, S, k: shownDifference });
+    : difference < 0 ? fill("where.behind", { child, level, W, S })
+    : difference === 0 ? fill("where.at", { child, level, W, S })
+    : difference === 1 ? fill("where.ahead", { child, level, W, S })
+    : fill("where.aheadMore", { child, level, W, S, k: difference });
 
-  const placementLevel = topPass?.headline ?? floor ?? fill("where.level", { level });
-  const emailHeadline = clear ? placementLevel : floor ? null : fill("email.headline", { child, level: placementLevel });
+  const placementLevel = topPass?.headline ?? fill("where.level", { level });
+  const emailHeadline = clear ? placementLevel : fill("email.headline", { child, level: placementLevel });
 
   return {
     state, emailHeadline, emailComparison,
-    emailPlacementDetails: topPass ? [topPass.gapLine, topPass.higherLevels] : [floorCopy?.schoolLine ?? null],
+    emailPlacementDetails: topPass ? [topPass.gapLine, topPass.higherLevels] : [],
     title: fill("header.title", { child }),
     help: word("header.topHelp"),
     schoolGrade: input.regionLabel ? fill("header.schoolGrade", { S, region: input.regionLabel }) : null,
@@ -217,8 +188,6 @@ export function reportCardView(input: ReportCardInput) {
       label: clear ? word("where.label") : floorRecommendation ? "Test recommendation" : word("where.startLabel"),
       level: placementLevel,
       subline,
-      startReason: levelTwoReason ? word("where.levelTwoReason") : null,
-      schoolLine: floorCopy?.schoolLine ?? null,
       clearLine,
       earlySign: !floor && result.status === "early-sign" ? earlySignLimitNote(attempt.questionLimit) : null,
       foundations: starting && start && result.status === "early-sign" ? word("where.early") : null,
@@ -259,11 +228,9 @@ export function reportCardView(input: ReportCardInput) {
       afterGoal: difference < 0 && grade < 12
         ? fill("reach.thenBehind", { child, afterS: localizedGrade(String(grade + 1), input.subdivision) })
         : catchUpView ? `Then keep going at ${child}'s own pace.` : fill("reach.then", { child }),
-      workbooks: !older,
-      start: !start || older ? null : start.stillStarts ? fill("reach.workbookStill", { start: startName })
+      start: !start ? null : start.stillStarts ? fill("reach.workbookStill", { start: startName })
         : start.index && start.total ? fill("reach.workbookStart", { start: startName, i: start.index, N: start.total, W: reportGradeLabel(start.levelName) })
         : fill("reach.workbookFallback", { start: startName }),
-      below: start?.foundationGrade && !older ? fill("reach.workbookBelow", { L: start.foundationGrade }) : null,
       topicGroups: catchUpView ? [
         ...catchUpView.grades.map(({ label, topics, firstTopic }) => ({
           label: `${label} · ${fill("reach.topicCount", { topics: topics.length })}`, topics, firstTopic,
@@ -279,14 +246,12 @@ export function reportCardView(input: ReportCardInput) {
     } : null,
     next: {
       id: NEXT_STEP_ANCHOR, title: word("next.band"), heading: fill("next.head", { child }),
-      notReady: levelTwoNotReady ? word("next.levelTwoNotReady") : null,
       startLabel,
       plan: starting && startLabel && startPlanHref ? { label: startLabel, href: startPlanHref } : null,
       call: starting && callHref ? { ask: word("next.callAsk"), label: word("next.callLink"), href: callHref } : null,
-      older: olderReportNote(older, input.childName),
-      clearCall: !older && clear && !clearWaitlist && callHref
+      clearCall: clear && !clearWaitlist && callHref
         ? { heading: fill("next.clearHead", { child }), label: word("next.clearButton"), href: callHref } : null,
-      dashboard: !older && (clear ? enrolment === "v2-book" : enrolled)
+      dashboard: (clear ? enrolment === "v2-book" : enrolled)
         ? { label: fill("next.dashboard", { child }), href: input.dashboardHref } : null,
     },
     included: starting ? {

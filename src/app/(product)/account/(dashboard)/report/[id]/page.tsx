@@ -6,9 +6,7 @@ import { after } from "next/server";
 import { isUuid } from "@/lib/assessment-store";
 import { fromRow, LEARNING_COLUMNS, type LearningAnswers } from "@/lib/learning-style";
 import { pageMetadata } from "@/lib/metadata";
-import { olderReport } from "@/lib/lower-placement-server";
-import { olderReportNote } from "@/lib/older-report";
-import { OlderReportNote } from "@/components/older-report-note";
+import { lowerPlacementForReport } from "@/lib/lower-placement-server";
 import { loadReportView } from "@/lib/report-loading";
 import { parentReportReader } from "@/lib/report-loading-server";
 import { reportPath, reportReturnPath, type NextStepKey } from "@/lib/report-view";
@@ -41,6 +39,9 @@ import { parentDashboard } from "@/lib/parent-dashboard-server";
 import { startPath } from "@/lib/sign-in-link";
 import { parentRetakeState } from "@/lib/test-attempt-server";
 import { ReportNextActions, type NextStepStart } from "@/components/report-next";
+import { readV2ReportEnrolment } from "@/lib/assessment-v2-report/planning-store";
+import { ReportPlanWaitlist } from "@/components/report-plan-waitlist";
+import { fillWording, fixedWording } from "@/lib/report-wording";
 import { SupportPage } from "@/components/support-page";
 
 export const metadata = pageMetadata({
@@ -75,12 +76,25 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   ]);
   const paused = pause !== "open";
   if (!report) return v2Report(db, parent, id, { src, step, cancelled: query.card === "cancelled", ready: query.ready === "1", paused });
+  const readOnly = <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly actionBeside /></SupportPage>;
+  if (paused) return readOnly;
   const { childId } = report;
-  // UNI-383: an older report sells nothing to a child since placed below Level 3, or while that cannot be read.
-  const older = await olderReport(childId, id);
-  // A paused report has no next step to reload for, so a failed read leaves it as it is.
-  if (paused || older) return <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly actionBeside older={paused && older === "unread" ? null : older} /></SupportPage>;
   const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
+  const lower = offersPlan ? await lowerPlacementForReport(childId) : "none";
+  if (lower === "unread") return readOnly;
+  if (lower === "lower") {
+    const admin = adminClient();
+    const enrolment = admin && await readV2ReportEnrolment(admin, { parentId: parent, childId }).catch(() => null);
+    if (enrolment !== "none") return readOnly;
+    const child = report.view.childName;
+    const nextSlot = <ReportPlanWaitlist
+      state={{ reportId: id, province: report.view.province, src, joined: await waitlistJoined(db, childId) }}
+      id="legacy-report-waitlist" title={null}
+      heading={fillWording("next.head", { child })} label={fillWording("next.start", { child }) ?? "Start Plan"}
+      joinedTitle={fixedWording("next.waitlistJoined")} joinedMessage={fillWording("next.waitlistAvailability", { child })}
+    />;
+    return <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly nextSlot={nextSlot} /></SupportPage>;
+  }
   const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
 
   // The dashboard (#551, #552), for the families its switch opens to; everyone else gets the page below, as it was.
@@ -182,9 +196,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     ? { ...candidateCard, next: { ...candidateCard.next, plan: null } }
     : candidateCard;
   // No planning or dispatch while a failed set waits for its retry delay or the account is at the limit.
-  const older = v2.status === "found" ? v2.report.older : null;
-  const olderNote = v2.status === "found" && !(ctx.paused && older === "unread") ? olderReportNote(older, v2.report.view.childName) : null;
-  const requestPreview = !older && admin && testFamily && card && !preview && await previewRequestable(admin, parent, id);
+  const requestPreview = admin && testFamily && card && !preview && await previewRequestable(admin, parent, id);
   if (admin && reportKey) {
     after(async () => { await recordReportEvent(admin, parent, reportKey, "report_viewed"); });
   }
@@ -199,8 +211,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
           ? card
             ? <PlacementReportCard view={card} notice={<>{notice}{checkoutFailed && checkoutRetry(id, ctx)}</>} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist}
                 reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
-            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={older ? olderNote && <div className="rpt-next"><OlderReportNote note={olderNote} /></div>
-                : ctx.paused ? null : waitlistReport
+            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : waitlistReport
                 ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
                 : await v2CardStep(db, parent, v2.report, ctx)} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}

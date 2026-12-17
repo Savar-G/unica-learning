@@ -24,7 +24,7 @@ import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
 import { registerReportCheckout, ReportCheckoutRefused, reportCheckoutStatus } from "@/lib/report-checkout-store";
 import { recordReportCheckoutFailure, reportEventKey } from "@/lib/report-events-server";
 import { v2Offer } from "@/lib/card-offer-server";
-import { lowerPlacement } from "@/lib/lower-placement";
+import { newestLower } from "@/lib/lower-placement";
 
 // The report's next step (#66), on the server. The routes pass the signed-in parent from the session cookie, never
 // from the request body, and every read here is filtered by that parent, so a parent can act only on their own report.
@@ -41,7 +41,7 @@ export type ReadEnrolment = (db: SupabaseClient<Database>, owner: { parentId: st
  * (409) otherwise, and a failed read stops the step (502). A v1 report keeps its stored call to action.
  */
 async function refuseEnrolled(admin: SupabaseClient<Database>, parentId: string, report: ReportRow, readEnrolment: ReadEnrolment, step: "card" | "waitlist"): Promise<Fail | null> {
-  if (!report.v2) return null;
+  if (!report.v2 && !report.lowerWaitlistAttemptId) return null;
   try {
     return await readEnrolment(admin, { parentId, childId: report.child_id }) === "none" ? null : fail("invalid", 409);
   } catch (error) {
@@ -61,6 +61,7 @@ interface ReportRow {
   child: { first_name: string } | null;
   v2?: boolean;
   cardOffered?: boolean;
+  lowerWaitlistAttemptId?: string;
 }
 
 interface ParentRow {
@@ -91,18 +92,18 @@ async function load(admin: SupabaseClient<Database>, parentId: string, reportId:
     }
   }
   if (!found?.assessment || !found.child) return fail("not_found", 404);
-  // Both routes use the next step offered by this parent's report.
-  if (found.cta !== cta) return fail("invalid", 409);
-  // UNI-383: an older report keeps its stored card step, so a child since placed below Level 3 is refused here. A v2
-  // report's offer has asked already (v2Offer).
-  if (cta === "card" && !found.v2) {
+  // A legacy report with a card step uses the waitlist when a newer assessment places the child below Level 3.
+  // V2 reports already apply the same restriction in v2Offer.
+  if (!found.v2 && found.cta === "card") {
     try {
-      if (await lowerPlacement(admin, found.child_id)) return fail("invalid", 409);
-    } catch (e) {
-      console.error("[next-step] newest placement read failed", e instanceof Error ? e.message : String(e));
+      const lower = await newestLower(admin, found.child_id);
+      if (lower) found = { ...found, cta: "waitlist", lowerWaitlistAttemptId: lower.attemptId };
+    } catch {
+      console.error("[next-step] newest placement read failed");
       return fail("store_failed", 502);
     }
   }
+  if (found.cta !== cta) return fail("invalid", 409);
   return { report: found, parent };
 }
 
@@ -343,10 +344,17 @@ export async function joinWaitlist(
   const enrolled = await refuseEnrolled(admin, parentId, report, readEnrolment, "waitlist");
   if (enrolled) return enrolled;
   const province = report.assessment!.province;
+  // UNI-383: an older report's button joins with the child's newest test when that starts below Level 3. A failed read
+  // keeps the join, with this report's test: the follow-up list reads the newest test itself.
+  const lower = await newestLower(admin, report.child_id).catch(() => {
+    console.error("[next-step] waitlist newest placement read failed");
+    return null;
+  });
+  const v2AttemptId = lower?.attemptId ?? report.lowerWaitlistAttemptId ?? (report.v2 ? report.id : null);
+  const joinedReport = `${origin}${reportPath(v2AttemptId ?? report.id)}`;
   const { data, error } = await admin.from("waitlist_joins")
-    // A v2 report's id is its attempt's: the row keeps the attempt whose report showed the offer, so a report saved later
-    // never takes the credit (admin Assessment > Overview). The first click's row stays (ignoreDuplicates).
-    .upsert({ parent_id: parentId, child_id: report.child_id, report_id: report.v2 ? null : report.id, v2_attempt_id: report.v2 ? report.id : null, province }, { onConflict: "child_id", ignoreDuplicates: true })
+    // A v2 report's id is its attempt's. Use the newest lower placement when applicable and keep the first join.
+    .upsert({ parent_id: parentId, child_id: report.child_id, report_id: v2AttemptId ? null : report.id, v2_attempt_id: v2AttemptId, province }, { onConflict: "child_id", ignoreDuplicates: true })
     .select("id");
   if (error) {
     console.error("[next-step] waitlist save failed", error.message);
@@ -356,7 +364,7 @@ export async function joinWaitlist(
   // The founders' note (D-225): once per child, like the row.
   const note = waitlistEmail({
     parentName: parent.name, childName: report.child!.first_name, curriculum: province === "other" ? null : province === "BC" ? "BC" : CURRICULA[province],
-    reportUrl: `${origin}${reportPath(report.id)}`,
+    reportUrl: joinedReport,
   });
   after(() => sendToParent(parent.email, note, "waitlist", { kind: "waitlist_note", parentId, childId: report.child_id }));
   after(() => alertSavar({
@@ -366,7 +374,7 @@ export async function joinWaitlist(
       `Waitlist (${CURRICULA[province]} curriculum), joined from the report: ${parent.name} <${parent.email}>`,
       `Child: ${report.child!.first_name}, school ${gradeName(report.assessment!.grade)}`,
       ...(parent.postal ? [`Postal code: ${parent.postal}`] : []),
-      `Report: ${origin}${reportPath(report.id)}`,
+      `Report: ${joinedReport}`,
     ].join("\n"),
   }, { kind: "waitlist_alert", parentId, childId: report.child_id }));
   return { ok: true, state: "joined" };

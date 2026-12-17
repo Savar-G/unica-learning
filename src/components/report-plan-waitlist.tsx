@@ -14,12 +14,11 @@ export interface ReportPlanWaitlistState {
   joined: boolean;
 }
 
-export function ReportPlanWaitlist({ state, id, title, heading, notReady, label, joinedTitle, joinedMessage, children }: {
+export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTitle, joinedMessage, children }: {
   state: ReportPlanWaitlistState;
   id: string;
   title: string | null;
   heading: string | null;
-  notReady?: string | null;
   label: string;
   joinedTitle: string;
   joinedMessage: string | null;
@@ -57,7 +56,6 @@ export function ReportPlanWaitlist({ state, id, title, heading, notReady, label,
     <ReportCardSection id={id} name="next" title={title} tone="action">
       <div className="report-v2-next">
         <h3>{heading}</h3>
-        {notReady && <p className="report-v2-not-ready">{notReady}</p>}
         <button type="button" className="report-v2-action" onClick={startPlan} aria-busy={busy || undefined} disabled={busy}>
           {label}
         </button>

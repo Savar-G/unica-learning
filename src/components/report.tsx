@@ -7,8 +7,6 @@
 // the likely cause), number facts and the child's work.
 // A server component: only the next step needs JavaScript in the browser (report-next.tsx).
 // The words come from src/lib/report-view.ts, which the report email uses too.
-import { OlderReportNote } from "@/components/older-report-note";
-import { olderReportNote, type OlderReport } from "@/lib/older-report";
 import type { CSSProperties, ReactNode } from "react";
 import { STRAND_DEVELOPING_PERCENT, STRAND_SECURE_PERCENT, gradeLabel, type Certainty as CertaintyValue } from "@/lib/assessment";
 import { CURRICULA } from "@/lib/signup";
@@ -46,6 +44,7 @@ import {
   thresholdsLine,
   legacyVerdict,
   workResult,
+  type FactsMeasure,
   type ReportView,
   type StruggleView,
   type TopicResult,
@@ -60,7 +59,6 @@ import {
   resultsCall,
   workingLevelNote,
 } from "@/lib/report-view";
-import { FactsCard } from "@/components/report-facts-card";
 import { ReportFirstPages, type FirstPagesView } from "@/components/report-first-pages";
 import type { ProgressPreview } from "@/lib/progress-preview";
 import "./report.css";
@@ -77,28 +75,20 @@ export interface NewTestOffer {
   label: string;
 }
 
-/** The same results with every mention of the family's workbooks left out. */
-const withoutWorkbooks = (view: ReportView): ReportView => ({ ...view, bookOne: null, model: { ...view.model, callToAction: "waitlist" } });
-
 /**
  * `nextSlot` replaces the next-step row: the public sample report shows its own button there. `newTest` (#189): when the
  * next test opens, and the button under the reliability note; without it the note names no time (the admin's copy).
  * `actionBeside` (#552): the dashboard shows the next step beside the report, so the report has no next-step row.
  * `progress`: the progress preview (src/lib/progress-preview.ts), computed on the server by the page: it reads the whole BC
  * curriculum, which must not reach a browser bundle, and this file is imported by client previews.
- * `older` (UNI-383): the child's newest test is below the levels sold, so this report says nothing about its workbooks.
  * The results call sits after the working level for parents and on the sample report, not on the admin's copy.
  */
-export function ReportCard({ view: stored, next = NO_NEXT, readOnly = false, nextSlot, newTest = null, actionBeside = false, firstPages = null, progress = null, older = null }: { view: ReportView; next?: ReportNextContext; readOnly?: boolean; nextSlot?: ReactNode; newTest?: NewTestOffer | null; actionBeside?: boolean; firstPages?: FirstPagesView | null; progress?: ProgressPreview | null; older?: OlderReport | null }) {
-  const view = older ? withoutWorkbooks(stored) : stored;
-  const note = olderReportNote(older, view.childName);
-  const olderStep = note && <Row id={NEXT_STEP_ANCHOR} title="Next step"><OlderReportNote note={note} /></Row>;
+export function ReportCard({ view, next = NO_NEXT, readOnly = false, nextSlot, newTest = null, actionBeside = false, firstPages = null, progress = null }: { view: ReportView; next?: ReportNextContext; readOnly?: boolean; nextSlot?: ReactNode; newTest?: NewTestOffer | null; actionBeside?: boolean; firstPages?: FirstPagesView | null; progress?: ProgressPreview | null }) {
   if (view.model.level.working === null) {
     return (
       <article className="rpt" aria-labelledby="rpt-title">
         <ReportHeader view={view} />
         <ReportContext view={view} newTest={newTest} />
-        {olderStep}
       </article>
     );
   }
@@ -109,11 +99,11 @@ export function ReportCard({ view: stored, next = NO_NEXT, readOnly = false, nex
       <ReportContext view={view} newTest={newTest} />
       {(!readOnly || nextSlot) && <Row id="rpt-call" title="Results call"><BookCall call={resultsCall(view)} /></Row>}
       <ReportWhere view={view} />
-      {older ? null : bookOneView(view) ? <ReportBookOne view={view} /> : <ReportHelp view={view} />}
+      {bookOneView(view) ? <ReportBookOne view={view} /> : <ReportHelp view={view} />}
       {/* The first pages of workbook 1 (docs/first-pages.md), when ready: the action only while no card is saved. */}
       {firstPages && <ReportFirstPages name={view.childName} view={firstPages} offer={!readOnly && view.model.callToAction === "card" && !next.start.saved} />}
       <ReportProgress preview={progress} />
-      {older ? olderStep : actionBeside ? null : nextSlot ? <Row id={NEXT_STEP_ANCHOR} title="Next step">{nextSlot}</Row> : readOnly ? <Row id={NEXT_STEP_ANCHOR} title="Next step"><p>{nextStep(view).title}</p></Row> : <ReportNextStep view={view} next={next} />}
+      {actionBeside ? null : nextSlot ? <Row id={NEXT_STEP_ANCHOR} title="Next step">{nextSlot}</Row> : readOnly ? <Row id={NEXT_STEP_ANCHOR} title="Next step"><p>{nextStep(view).title}</p></Row> : <ReportNextStep view={view} next={next} />}
       <div className="rpt-details-h" id={DETAILS_ID}>
         <p className="eyebrow">The details</p>
         <p>How we measured, and {view.childName}&apos;s own answers.</p>
@@ -517,6 +507,20 @@ export function ReportProgress({ preview: p }: { preview: ProgressPreview | null
       </ol>
       <p className="rpt-small">{p.basis}</p>
     </section>
+  );
+}
+
+/** Needs practice in sunflower, like Developing; never the tangerine of Needs attention. */
+const factsChip = (label: string) => `rpt-chip ${label === "Needs practice" ? "is-developing" : "is-secure"}`;
+
+function FactsCard({ title, measure }: { title: string; measure: FactsMeasure }) {
+  return (
+    <div>
+      <p className="rpt-k">{title}</p>
+      <p className="rpt-nf-v">{measure.big}</p>
+      <p className="rpt-nf-d">{measure.detail}</p>
+      <span className={factsChip(measure.label)}>{measure.label}</span>
+    </div>
   );
 }
 

@@ -155,7 +155,7 @@ function pageForbidden(state: ReportState): WordingKey[] {
       "reach.workbookStart", "reach.workbookStill", "where.early", "found.causeWorkbookOne", "found.causeWorkbookTwo");
     if (state.status === "clear") keys.push("where.goal", "where.goalTimingPace");
   }
-  if (state.start !== "new") keys.push("reach.workbookStart", "reach.workbookBelow");
+  if (state.start !== "new") keys.push("reach.workbookStart");
   if (state.start !== "written") keys.push("reach.workbookStill");
   if (!has(state)) keys.push("next.dashboard");
   else keys.push(...of("reach."));

@@ -10,7 +10,6 @@ import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import { ReportReading } from "@/components/report-reading";
 import { ReportCardLayout, ReportRoadTopics } from "@/components/report-v2-card-layout";
 import { ReportCardSection } from "@/components/report-v2-section";
-import { OlderReportNote } from "@/components/older-report-note";
 import { ReportPlanWaitlist, type ReportPlanWaitlistState } from "@/components/report-plan-waitlist";
 import "./report-v2-print.css";
 
@@ -103,7 +102,7 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
     {booking && <span className="report-v2-print-only">{next.call.label} <a href={booking}>{booking.slice("https://".length)}</a></span>}
   </p>;
   const waitlistCard = waitlist && next.startLabel && <ReportPlanWaitlist key={waitlist.reportId} state={waitlist}
-    id={next.id} title={next.title} heading={next.heading} notReady={next.notReady} label={next.startLabel}
+    id={next.id} title={next.title} heading={next.heading} label={next.startLabel}
     joinedTitle={fixedWording("next.waitlistJoined")}
     joinedMessage={fillWording("next.waitlistAvailability", { child: waitlist.childName })
       ?? fillWording("next.waitlistAvailability", { child: "your child" })}>
@@ -113,8 +112,8 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
     headerActions={<ReportPrintMenu label={fixedWording("header.print")} summary={fixedWording("header.printShort")} full={fixedWording("header.printFull")} />}
     roadLink={reach && <Link href="/curriculum">{reach.curriculum}</Link>}
     afterRoad={<>
-        {waitlistCard || (next.older || next.plan || next.call || next.clearCall || next.dashboard) && <ReportCardSection id={next.id} name="next" title={next.title} tone="action">
-          {next.older ? <OlderReportNote note={next.older} /> : next.plan ? <div className="report-v2-next">
+        {waitlistCard || (next.plan || next.call || next.clearCall || next.dashboard) && <ReportCardSection id={next.id} name="next" title={next.title} tone="action">
+          {next.plan ? <div className="report-v2-next">
             <h3>{next.heading}</h3>
             <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>
             <ReportPrintQr href={next.plan.href} />

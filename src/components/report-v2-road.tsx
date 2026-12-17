@@ -89,8 +89,8 @@ export function ReportCatchUpRoad({ road, reach }: { road: NonNullable<Reach["ca
               </p>
               <p>{summary}</p>
               <p className="report-v2-catch-up-count">
-                {topics.length} {topics.length === 1 ? "topic" : "topics"}{reach.workbooks && <> · {firstBook === lastBook
-                  ? `Workbook ${firstBook}` : `Workbooks ${firstBook} to ${lastBook}`}</>}
+                {topics.length} {topics.length === 1 ? "topic" : "topics"} · {firstBook === lastBook
+                  ? `Workbook ${firstBook}` : `Workbooks ${firstBook} to ${lastBook}`}
               </p>
             </div>
           </li>)}
@@ -104,7 +104,7 @@ export function ReportCatchUpRoad({ road, reach }: { road: NonNullable<Reach["ca
     </div>
     <p className="report-v2-catch-up-after">{reach.afterGoal}</p>
     {reach.start && <p className="report-v2-catch-up-start">{reach.start}</p>}
-    {reach.workbooks && <><p className="report-v2-catch-up-estimate">{road.estimate}</p>
+    <p className="report-v2-catch-up-estimate">{road.estimate}</p>
     <details className="report-v2-catch-up-book" data-report-print-expand open>
       <summary>What Workbook 1 covers</summary>
       <p>Two weeks, Monday to Friday: {workbook.pagesPerDay} pages a day, about {workbook.minutesPerDay} minutes.</p>
@@ -112,6 +112,6 @@ export function ReportCatchUpRoad({ road, reach }: { road: NonNullable<Reach["ca
         {title}{begins && <> <span>(begins)</span></>}
       </li>)}</ol>
       <p className="report-v2-catch-up-book-note">Each workbook after that is made from how {reach.child} did in the last one.</p>
-    </details></>}
+    </details>
   </div>;
 }
