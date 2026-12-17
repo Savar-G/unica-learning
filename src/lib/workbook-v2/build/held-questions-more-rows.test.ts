@@ -50,7 +50,7 @@ function bookAfter(shortRows: number, groups: number): { child: number; book: Bo
 }
 
 describe("a book in which more than one row runs out", () => {
-  it.each([[2, 2], [3, 3]])("is made when %i rows run out one after another", (shortRows, groups) => {
+  it.each([[2, 2], [3, 3], [4, 4]])("is made when %i rows run out one after another", (shortRows, groups) => {
     const { child, book } = bookAfter(shortRows, groups);
     const kept = asked.mock.results.map(({ value }) => value as held.HeldQuestions);
     // Each row is helped once, and no question is kept for two of them.
@@ -109,12 +109,12 @@ describe("a book in which more than one row runs out", () => {
       // A row of sums that was helped has its questions, so it never runs out again.
       expect(new Set(result.problems.map(problem => problem.slice(problem.indexOf("Sheet ")))).size).toBe(result.problems.length);
       for (const problem of result.problems) expect(problem).toMatch(/Sheet "invented-6-\d": row "(front|back)-1": no eligible question in the indexed row\.$/);
-      result.problems.slice(1).forEach((problem, i) => expect(problem).toMatch(i ? /^The (third|fourth) plan, with questions kept for those rows, also stopped: / : /^The second plan, with questions kept for that row, also stopped: /));
+      result.problems.slice(1).forEach((problem, i) => expect(problem).toMatch(i ? /^The (third|fourth|fifth) plan, with questions kept for those rows, also stopped: / : /^The second plan, with questions kept for that row, also stopped: /));
     }
     expect(results.some(({ kept }) => kept > 0)).toBe(true);
   }, 120_000);
 
-  it("stops after four plans, with four reasons", () => {
+  it("refuses a book that still runs out after the fifth plan", () => {
     // The stand-in names a new row each time, and the book keeps failing.
     const tooFew = level(1, { tooMany: true });
     const real = asked.getMockImplementation()!;
@@ -123,8 +123,11 @@ describe("a book in which more than one row runs out", () => {
     const result = plan(0, tooFew);
     const calls = asked.mock.calls.length;
     asked.mockImplementation(real);
-    expect(result.ok ? [] : result.problems).toHaveLength(held.MOST_PLANS);
-    expect(calls).toBe(held.MOST_PLANS);
+    expect(Object.keys(result).sort()).toEqual(["ok", "problems"]);
+    if (result.ok) throw new Error("a book with a row that cannot be filled was planned");
+    expect(calls).toBe(5);
+    expect(result.problems).toHaveLength(5);
+    expect(result.problems[4]).toMatch(/^The fifth plan, with questions kept for those rows, also stopped: Sheet "invented-6-\d": row "(front|back)-1": no eligible question in the indexed row\.$/);
   });
 
   it("keeps questions for a row of rewrites that runs out", () => {

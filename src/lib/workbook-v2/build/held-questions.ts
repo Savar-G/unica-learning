@@ -29,7 +29,7 @@ export interface HeldQuestions extends RowName { keys: ReadonlySet<string>; ques
 const nameOf = (keys: readonly string[]): string => keys.join("\n");
 
 /** The plans that one book may have, the first one included. A book that still stops after them is refused. */
-export const MOST_PLANS = 4;
+export const MOST_PLANS = 5;
 
 /** Whether the questions kept for the rows that ran out leave this question out of a row. */
 export const isHeldFrom = (held: readonly HeldQuestions[], sheet: { id: string; attempt: number }, side: Side, rowId: string, keys: readonly string[]): boolean =>

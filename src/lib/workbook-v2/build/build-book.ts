@@ -178,7 +178,7 @@ function sheetLayout(sheet: SnapshotSheet, sourceContent: boolean, library: Temp
   return { ...sheet, front: side(sheet.front), back: side(sheet.back) };
 }
 
-const NEXT_PLANS = ["second", "third", "fourth"] as const;
+const NEXT_PLANS = ["second", "third", "fourth", "fifth"] as const;
 
 /**
  * A row of a book on the new rules can run out of questions. The book is then planned again from the start, with questions
