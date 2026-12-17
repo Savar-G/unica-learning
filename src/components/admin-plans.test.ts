@@ -2,6 +2,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/database";
+import { listNextSteps } from "@/lib/admin-store";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 import { PlansView, type PlanCard } from "@/components/admin-plans";
@@ -128,6 +131,38 @@ it.each([
   expect(html).toContain('id="pl-you">Needs you</h2>');
   expect(html).not.toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">/);
   expect(html).not.toContain("Nothing waits for us.");
+});
+
+it.each([
+  ["child plan", "child_plan_states", "child_id,parent_id,kind"],
+  ["plan start", "plan_starts", "card_setup_id,generation,started_at,state"],
+])("omits the Needs you total when the %s read fails in the loader", async (_name, table, columns) => {
+  const db = createClient<Database>("https://fixture.invalid", "fixture", {
+    auth: { persistSession: false },
+    db: { retry: false },
+    global: { fetch: async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const name = url.pathname.split("/").at(-1);
+      if (name === table && url.searchParams.get("select") === columns) {
+        return Response.json({ message: "Synthetic read failure" }, { status: 500 });
+      }
+      if (name === "admin_card_setups") return Response.json([card(1, "Waiting")]);
+      return Response.json([]);
+    } },
+  });
+
+  const { cards: listed } = await listNextSteps({ db, userId: pid(400), email: "staff@example.invalid" });
+  expect(listed.rows).toMatchObject([{ planChecksUnread: true, planStarted: null, workbookEmails: [], stuckPlanStart: null }]);
+  const html = renderToStaticMarkup(createElement(PlansView, { ...emptyPage, cards: listed.rows }));
+  expect(html).toContain('id="pl-you">Needs you</h2>');
+  expect(html).not.toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">/);
+  expect(html).not.toContain("Nothing waits for us.");
+});
+
+it("keeps the total for an unknown plan state after successful reads", () => {
+  const cards = [card(1, "Unknown", { planStarted: null, planChecksUnread: false })];
+  const html = renderToStaticMarkup(createElement(PlansView, { ...emptyPage, cards }));
+  expect(html).toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">0</);
 });
 
 it("keeps a confirmed zero when all Needs you reads succeeded", () => {

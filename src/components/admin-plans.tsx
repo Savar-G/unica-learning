@@ -202,7 +202,7 @@ export function PlansView({ cards, waitlist, holds, baselines, checkIns = { rows
   </NeedGroup>;
   const any = needs.size > 0 || holds.rows.length > 0 || baselines.rows.length > 0 || checkIns.rows.length > 0 || placedLower.rows.some((r) => !isFollowedUp(r));
   const cardChecksUnread = cards.some((c) => real(c.parent_id) && (
-    c.workbookEmails === undefined || (c.planStarted === false && c.card_saved_at && c.stripe_customer_id && c.firstWorkbook == null)
+    c.planChecksUnread || c.workbookEmails === undefined || (c.planStarted === false && c.card_saved_at && c.stripe_customer_id && c.firstWorkbook == null)
   ));
   const countUnread = cardChecksUnread || holds.unavailable || baselines.unavailable || checkIns.unavailable || placedLower.unavailable;
   return <div className="adm-pl">

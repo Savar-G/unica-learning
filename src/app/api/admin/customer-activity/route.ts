@@ -29,7 +29,6 @@ function noteInput(value: unknown) {
   return { ...input, child: input.child, request, note, followUp: { resultId, reopenId } };
 }
 
-
 export async function POST(request: Request) {
   const reply = (status: number) => Response.json({ ok: status === 200 }, { status, headers: { "Cache-Control": "no-store" } });
   const admin = await adminSession();

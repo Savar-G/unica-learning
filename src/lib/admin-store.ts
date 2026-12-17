@@ -484,6 +484,8 @@ export interface CardSetupRow {
   workbookEmailsReadAt?: number;
   /** Any completed start prevents another initial free month. Null or absent means the evidence is unknown. */
   planStarted?: boolean | null;
+  /** Whether the plan or start-history read failed, independently of the stored plan kind. */
+  planChecksUnread?: boolean;
   /** A plan start that needs the team: open, with Stripe's key past its life (#554). */
   stuckPlanStart?: number | null;
   /** The child's stored plan kind (child_plan_states.kind) for this family, or null when none is stored. Absent when the read failed. */
@@ -549,7 +551,7 @@ async function withWorkbookEmails(a: AdminSession, cards: CardSetupRow[]): Promi
     return {
       ...c, workbookEmails: emails && planEmails ? [...emails, ...planEmailRecords].filter((e) => e.card_setup_id === c.id) : undefined,
       workbookEmailsReadAt: emails && planEmails ? workbookEmailsReadAt : undefined,
-      planStarted, stuckPlanStart: stuck.get(c.id) ?? null, planKind: plans ? plan?.kind ?? null : undefined,
+      planStarted, planChecksUnread: plans === null || starts === null, stuckPlanStart: stuck.get(c.id) ?? null, planKind: plans ? plan?.kind ?? null : undefined,
     };
   }));
 }
