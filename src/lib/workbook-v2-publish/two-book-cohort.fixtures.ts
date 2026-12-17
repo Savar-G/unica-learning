@@ -18,7 +18,8 @@ import type { PublishPayload } from "./types";
 export const PATTERNS = ["right", "repeats", "barely", "more", "fewer"] as const;
 export type Pattern = (typeof PATTERNS)[number];
 
-export interface CohortBook { number: number; outcome: string; reserved: number; repeats: string[]; sheets: number; detail?: string }
+/** `reserved` and `saved`: the reservations made and the files saved for this book. */
+export interface CohortBook { number: number; outcome: string; reserved: number; saved: number; repeats: string[]; sheets: number; detail?: string }
 export interface CohortRow { child: number; childId: string; start: string; pattern: Pattern; books: CohortBook[]; /** The saved input of each published book. */ inputs: Uint8Array[] }
 
 export const inventedChild = (n: number): string => {
@@ -65,16 +66,16 @@ export async function twoBooks(snapshot: { level: { id: string; name: string } }
         placement: async () => ({ status: "none", problem: "The invented child has a level already." }),
       },
     };
-    const before = store.tables.allocations.length;
+    const before = store.tables.allocations.length, filesBefore = files.files.size;
     const made = await makeBook(job, childId);
-    const reserved = store.tables.allocations.length - before;
+    const reserved = store.tables.allocations.length - before, saved = files.files.size - filesBefore;
     if (made.status !== "published") {
-      row.books.push({ number, outcome: made.status, reserved, repeats: [], sheets: 0, detail: "problems" in made ? made.problems.join(" | ") : made.status });
+      row.books.push({ number, outcome: made.status, reserved, saved, repeats: [], sheets: 0, detail: "problems" in made ? made.problems.join(" | ") : made.status });
       break;
     }
     for (const id of made.workbookIds) {
       const { payload } = store.tables.books.find(book => book.payload.workbook.id === id)!;
-      row.books.push({ number: payload.workbook.number, outcome: "published", reserved, sheets: payload.sheets.length, repeats: payload.sheets.filter(s => s.attempt > 1).map(s => s.sheetId) });
+      row.books.push({ number: payload.workbook.number, outcome: "published", reserved, saved, sheets: payload.sheets.length, repeats: payload.sheets.filter(s => s.attempt > 1).map(s => s.sheetId) });
       row.inputs.push((await files.get((await store.storedBook(id))!.inputPath))!);
       ship(payload);
     }

@@ -94,17 +94,37 @@ export function inventedNewRulesLevelFive() {
 }
 
 /**
- * The new-rules level with enough questions for every Workbook 1 and 2, made only for the test that publishes them all
- * (workbook-v2-publish/two-book-cohort.cases.ts). `inventedNewRulesLevelFive` stays short on purpose: it shows a clean refusal.
+ * The new-rules level with enough questions for every worked Solution that one question can show.
  *
  * Sheets 1 to 3 of topic 14 start at sixths. A full page leaves a low panel for the worked Solution, and of the questions
  * there only halves with thirds have working short enough for it.
+ *
+ * Its topics 19 and 20 mix two operations on a side, as the real level does. A book that opens such a topic on one of those
+ * sides needs a Solution for each operation, a page prints one, and so the book is refused.
  */
-export function inventedCohortLevelFive() {
+export function inventedTwoOperationLevelFive() {
   const level = inventedNewRulesLevelFive();
   const roomy = new Set([0, 1, 2].map(place => sheetId(13, place)));
   for (const sheet of level.sheets) if (roomy.has(sheet.id)) for (const own of [sheet.front, sheet.back]) for (const row of own.rows) {
     row.limits = { ...row.limits, common: { min: 6, max: 15 } };
+  }
+  return { ...level, id: "invented-two-operation-level-five" };
+}
+
+/** The fronts that open topic 19 or 20 in some Workbook 2 of the cohort. */
+const COHORT_OPENERS = [[18, 2], [18, 6], [19, 2], [19, 6]] as const;
+
+/**
+ * The same level made only for the test that publishes every Workbook 1 and 2 (workbook-v2-publish/two-book-cohort.cases.ts):
+ * the fronts that open a topic there have one operation each, as sheet 1 of the topic has. So that test says nothing of a page
+ * with two operations, which the real level has. two-book-cohort-parts.test.ts shows that a book is still refused there.
+ */
+export function inventedCohortLevelFive() {
+  const level = inventedTwoOperationLevelFive();
+  const single = new Set(COHORT_OPENERS.map(([topic, place]) => sheetId(topic, place)));
+  for (const { id, front } of level.sheets) if (single.has(id)) {
+    const [row] = front.rows;
+    front.rows = [{ ...row, items: front.rows.reduce((sum, { items }) => sum + items, 0) }];
   }
   return { ...level, id: "invented-cohort-level-five" };
 }
