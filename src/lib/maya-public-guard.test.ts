@@ -21,6 +21,21 @@ describe("public Maya copy", () => {
     expect(html).toContain("What Maya does");
   });
 
+  it("keeps the workbook spread and both demo variants out of the initial preload", () => {
+    const html = renderToStaticMarkup(createElement(Home));
+    const videos = html.match(/<video\b[^>]*>/g) ?? [];
+    expect(videos).toHaveLength(2);
+    for (const video of videos) {
+      expect(video).toContain('loading="lazy"');
+      expect(video).toContain('preload="none"');
+      expect(video).toContain("controls");
+    }
+    expect(html).not.toMatch(/<link\b[^>]*leah-0[23]-/);
+    const pages = html.match(/<img\b[^>]*leah-0[23]-[^>]*>/g) ?? [];
+    expect(pages.length).toBeGreaterThanOrEqual(2);
+    for (const page of pages) expect(page).toContain('loading="lazy"');
+  });
+
   it("shows the home demo", () => {
     expect(SHOW_HOME_VOICE_DEMO).toBe(true);
   });

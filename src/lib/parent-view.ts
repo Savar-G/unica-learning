@@ -1,10 +1,11 @@
 import "server-only";
 import { resultLate } from "@/lib/report-late";
 import {
-  BC_SKILL_MAP, REPORTED_STRAND_NAMES, areaLevels, attemptState, skillStates, storedLevelCertainty,
+  BC_SKILL_MAP, REPORTED_STRAND_NAMES, areaLevels, skillStates, storedLevelCertainty,
   type AreaAnswer, type AreaLabel, type Attempt, type Grade, type Level, type ReportModel, type ReportedStrand, type SkillMark, type SkillTestResult, type StandardSkillState,
 } from "@/lib/assessment";
-import { childStage, type StageView, type TabSwitches, type TestFact } from "@/lib/child-stage";
+import type { StageView, TabSwitches } from "@/lib/child-stage";
+import { readFamily } from "@/lib/parent-view-family";
 import { addDays, addMonths, childRegionFallback, familyZone, formatCalendarDate, localDateTime, localDay, localMonth, weekStartFor, type FamilyZone } from "@/lib/family-time";
 import { homeStory } from "@/lib/home-highlights";
 import { capitalName, plainSkillName } from "@/lib/skill-name";
@@ -199,51 +200,9 @@ export interface ChildView extends StageView {
   finishedTests: { reportId: string; finishedAt: number }[];
 }
 
-/** Where a child's test stands at `now`. Only the latest finished test counts, unless a test is open. */
-function testFact(tests: readonly TestRecord[], reports: readonly ReportRecord[], now: number): TestFact {
-  if (tests.some((t) => attemptState(t, now) === "open")) return { state: "running" };
-  const latest = tests.reduce<TestRecord | null>((best, t) => (t.status === "completed" && t.completedAt !== null && (!best || t.completedAt > best.completedAt!) ? t : best), null);
-  if (!latest) return { state: "none" };
-  const report = reports.find((r) => r.assessmentId === latest.id);
-  return report ? { state: "report_ready", curriculum: report.curriculum } : { state: "running" };
-}
-
-/** The reports, newest test first, with the time each test finished (0 when its test cannot be read). */
-function reportsByTime(tests: readonly TestRecord[], reports: readonly ReportRecord[]): { reportId: string; finishedAt: number }[] {
-  return reports.map((r) => ({ reportId: r.id, finishedAt: tests.find((t) => t.id === r.assessmentId)?.completedAt ?? 0 })).sort((a, b) => b.finishedAt - a.finishedAt);
-}
-
-/**
- * A failed plan read reads as no plan rows, so every plan is `unknown` and a delivered child stays in `active`. The plan
- * tells only `active` from `ended`, so it must not take the whole dashboard down. Every other failed read throws: read
- * as empty, it would show a paying family "Start the test".
- */
-async function plansOf(reader: ParentViewReader): Promise<PlanRecord[]> {
-  try {
-    return await reader.plans();
-  } catch (e) {
-    console.error("[parent-view] plan read failed", e instanceof Error ? e.message : "failed");
-    return [];
-  }
-}
-
 /** The signed-in parent's children with their stages, oldest first. */
 export async function listChildren(reader: ParentViewReader, now: number): Promise<ChildView[]> {
-  const [children, tests, reports, cards, deliveries, workbooks, plans, switches] = await Promise.all([
-    reader.children(), reader.tests(), reader.reports(), reader.cardsSaved(), reader.deliveries(), reader.shippedWorkbooks(), plansOf(reader), reader.switches(),
-  ]);
-  return children.map((child): ChildView => {
-    const newest = Math.max(...workbooks.filter((w) => w.childId === child.id).map((w) => w.number), 0);
-    const own = { tests: tests.filter((t) => t.childId === child.id), reports: reports.filter((r) => r.childId === child.id) };
-    const view = childStage({
-      test: testFact(own.tests, own.reports, now),
-      cardSaved: cards.some((c) => c.childId === child.id),
-      delivered: deliveries.some((d) => d.childId === child.id),
-      plan: plans.find((p) => p.childId === child.id)?.kind ?? "unknown",
-    }, { ...switches, scanPages: switches.scanPages || !!switches.scanPlanChildren?.has(child.id), maya: switches.maya || !!switches.mayaPlanChildren?.has(child.id) });
-    const finished = reportsByTime(own.tests, own.reports);
-    return { id: child.id, firstName: child.firstName, schoolGrade: child.grade, ...view, currentWorkbook: newest > 0 ? { number: newest } : null, reportIds: finished.map((f) => f.reportId), finishedTests: finished.filter((f) => f.finishedAt > 0) };
-  });
+  return (await readFamily(reader, now)).views;
 }
 
 /** One child of the signed-in parent. Another family's child, and an id that does not exist, read as not found (null). */
@@ -278,9 +237,10 @@ function deliveryView(value: unknown): WorkbookDeliveryView | null {
  * Null for a child that is not the parent's, and for a child whose stage has no Workbooks tab.
  */
 export async function readWorkbooks(reader: ParentViewReader, childId: string, now: number): Promise<WorkbooksView | null> {
-  const [child, children, family, workbooks, deliveries, corrections, dispatches] = await Promise.all([
-    readChild(reader, childId, now), reader.children(), reader.family(), reader.shippedWorkbooks(), reader.deliveries(), reader.deliveryCorrections(), reader.dispatches(),
+  const [{ views, children, workbooks, deliveries }, family, corrections, dispatches] = await Promise.all([
+    readFamily(reader, now), reader.family(), reader.deliveryCorrections(), reader.dispatches(),
   ]);
+  const child = views.find((c) => c.id === childId);
   if (!child || !child.tabs.includes("workbooks")) return null;
   // The reader gives the children oldest first, so the first one's region is the family's fallback.
   const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, ...childRegionFallback(children[0]) });
@@ -499,10 +459,10 @@ async function readSkillStates(reader: ParentViewReader, child: ChildView, book:
  * and are empty or null when no fact qualifies.
  */
 export async function readOverview(reader: ParentViewReader, childId: string, now: number): Promise<OverviewView | null> {
-  const [child, children, family, tests, reports, workbooks, scans, deliveries, corrections] = await Promise.all([
-    readChild(reader, childId, now), reader.children(), reader.family(), reader.tests(), reader.reports(), reader.shippedWorkbooks(),
-    reader.savedScans(), reader.deliveries(), reader.deliveryCorrections(),
+  const [{ views, children, tests, reports, workbooks, deliveries }, family, scans, corrections] = await Promise.all([
+    readFamily(reader, now), reader.family(), reader.savedScans(), reader.deliveryCorrections(),
   ]);
+  const child = views.find((c) => c.id === childId);
   if (!child || !child.tabs.includes("overview")) return null;
   const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, ...childRegionFallback(children[0]) });
   const today = localDay(now, zone);
@@ -513,16 +473,22 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
   const resultPreparing = latest !== null && !reports.some((r) => r.assessmentId === latest.id);
   const late = resultPreparing && resultLate(latest!.completedAt!, now);
 
-  const days = await readBookDays(reader, child, now, zone, { workbooks, deliveries, corrections, scans });
+  const [days, progress] = await Promise.all([
+    readBookDays(reader, child, now, zone, { workbooks, deliveries, corrections, scans }),
+    reader.overviewProgress(child.id).catch(progressReadFailed),
+  ]);
   const week = days ? workbookWeek(today, days.start, days.doneDays, { ended: child.readOnly }) : null;
   let workbook: OverviewView["workbook"] = null;
   let scanPrompt: OverviewView["scanPrompt"] = null;
   // A newer shipped book than the delivered one is in the mail: it has no confirmed delivery, or `days` would be it.
   const newest = workbooks.filter((w) => w.childId === child.id).sort((a, b) => b.number - a.number)[0];
   const onTheWay = newest && newest.id !== days?.id ? newest.number : null;
+  const row = days && bookToday(days.start, today, { ended: child.readOnly });
+  const [plan, read] = await Promise.all([
+    days && row ? reader.planTopics(child.id, days.id).catch(() => null) : null,
+    progress ? readSkillStates(reader, child, newest, progress.skillMarks) : null,
+  ]);
   if (days) {
-    const row = bookToday(days.start, today, { ended: child.readOnly });
-    const plan = row ? await reader.planTopics(child.id, days.id).catch(() => null) : null;
     workbook = {
       number: days.number,
       ...(days.levelLabel ? { levelLabel: days.levelLabel } : {}),
@@ -542,9 +508,6 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
   let newlyMastered: string[] = [];
   let repeatedMistake: { name: string; days: number } | null = null;
   {
-    const progress = await reader.overviewProgress(child.id).catch(progressReadFailed);
-    const book = workbooks.filter((w) => w.childId === child.id).sort((a, b) => b.number - a.number)[0];
-    const read = progress ? await readSkillStates(reader, child, book, progress.skillMarks) : null;
     // A failed history read leaves the dates out and keeps the counts from the rule.
     // "Back in the next workbook" only when a next workbook exists, made and in the mail, with questions on the skill: the
     // newest shipped book is that book exactly when it is newer than the delivered one (`onTheWay`), and `read` holds its
@@ -586,7 +549,7 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
     streak: days ? doneStreak(today, days.start, days.doneDays, { ended: child.readOnly }) : 0,
   });
 
-  const summaryMonth = offeredSummaryMonth(await readFirstDeliveryMonth(reader, child.id, zone), now, zone);
+  const summaryMonth = offeredSummaryMonth(firstDeliveryMonth(deliveries, corrections, child.id, zone), now, zone);
   return { child, resultPreparing, resultLate: late, week: week?.circles ?? null, workbook, onTheWay, scanPrompt, skills, weekLine: story.line, highlights: story.highlights, summaryMonth };
 }
 
@@ -719,7 +682,8 @@ const tallies = (results: readonly SkillTestResult[]): SkillTestResult[] =>
  * every number rests on, and a missing history would count each mastered skill as new.
  */
 export async function readProgress(reader: ParentViewReader, childId: string, now: number): Promise<ProgressView | null> {
-  const child = await readChild(reader, childId, now);
+  const { views, children, tests, reports, workbooks, deliveries } = await readFamily(reader, now);
+  const child = views.find((c) => c.id === childId);
   if (!child || !child.tabs.includes("progress")) return null;
   if (reader.sheetProgress) {
     try {
@@ -730,9 +694,9 @@ export async function readProgress(reader: ParentViewReader, childId: string, no
     }
   }
   let markingFailed = false;
-  const [children, family, tests, reports, workbooks, marking, scans, deliveries, corrections] = await Promise.all([
-    reader.children(), reader.family(), reader.tests(), reader.reports(), reader.shippedWorkbooks(),
-    reader.overviewProgress(child.id).catch((e) => { markingFailed = true; return progressReadFailed(e); }), reader.savedScans(), reader.deliveries(), reader.deliveryCorrections(),
+  const [family, marking, scans, corrections] = await Promise.all([
+    reader.family(), reader.overviewProgress(child.id).catch((e) => { markingFailed = true; return progressReadFailed(e); }),
+    reader.savedScans(), reader.deliveryCorrections(),
   ]);
   if (markingFailed) return { child, progress: null, unavailable: true };
   if (!marking || marking.skillMarks.length === 0) return { child, progress: null, unavailable: false };
