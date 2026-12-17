@@ -340,6 +340,18 @@ describe("the Home (#560, #1003)", () => {
   const nameOf = (code: string) => plainSkillName(BC_SKILL_MAP.standards.find((s) => s.code === code)!.text);
   const textOf = (code: string) => capitalName(nameOf(code));
 
+  it.each([
+    ["Overview", readOverview], ["Workbooks", readWorkbooks], ["Progress", readProgress],
+  ] as const)("reads the family records once for the stage and the %s tab", async (_, readTab) => {
+    const readers = memoryParentViewReaders({ children: [leah], ...delivered, pages, switches: { ...switches, progress: true } });
+    const reader = readers.parent("parent-1");
+    expect((await readTab(reader, leah.id, NOW))?.child.id).toBe(leah.id);
+    expect(readers.reads).toMatchObject({ children: 1, tests: 1, reports: 1, workbooks: 1, deliveries: 1, corrections: 1 });
+    // Calling again with the same reader must pick up new data.
+    await readTab(reader, leah.id, NOW);
+    expect(readers.reads.deliveries).toBe(2);
+  });
+
   it("is not found for another family's child, and for a stage with no Overview", async () => {
     const readers = memoryParentViewReaders({ children: [leah, omar], cards: [{ parentId: "parent-2", childId: "child-2", cardSavedAt: "2026-10-20T00:00:00Z" }] });
     expect(await readOverview(readers.parent("parent-1"), "child-2", NOW)).toBeNull();

@@ -26,7 +26,9 @@ export function Motion() {
     // pencil thread
     const main = document.getElementById("main");
     let len = 0;
-    let knots: HTMLElement[] = [];
+    let firstY = 0;
+    let lastY = 0;
+    let knots: { element: HTMLElement; top: number; x: number; y: number }[] = [];
     const svg = document.createElementNS(NS, "svg");
     const path = document.createElementNS(NS, "path");
     const tip = document.createElementNS(NS, "circle");
@@ -39,25 +41,27 @@ export function Motion() {
     cleanups.push(() => svg.remove());
 
     const build = () => {
-      if (!main) return;
+      len = 0;
+      if (!main || getComputedStyle(svg).display === "none") return;
       const mr = main.getBoundingClientRect();
       svg.setAttribute("width", String(mr.width));
       svg.setAttribute("height", String(main.scrollHeight));
       svg.style.height = `${main.scrollHeight}px`;
-      knots = Array.from(main.querySelectorAll<HTMLElement>("[data-thread]"));
-      const pts = knots.map((k) => {
-        const r = k.getBoundingClientRect();
-        return [r.left + r.width / 2 - mr.left, r.top + r.height / 2 - mr.top] as const;
+      knots = Array.from(main.querySelectorAll<HTMLElement>("[data-thread]"), (element) => {
+        const r = element.getBoundingClientRect();
+        const top = r.top - mr.top;
+        return { element, top, x: r.left + r.width / 2 - mr.left, y: top + r.height / 2 };
       });
-      if (pts.length < 2) return;
-      const x0 = pts[0][0];
-      let d = `M${pts[0][0]} ${pts[0][1]}`;
-      let prev = pts[0];
-      pts.slice(1).forEach((p, i) => {
-        const dy = p[1] - prev[1];
+      if (knots.length < 2) return;
+      firstY = knots[0].y;
+      lastY = knots[knots.length - 1].y;
+      const x0 = knots[0].x;
+      let d = `M${x0} ${firstY}`;
+      knots.slice(1).forEach((p, i) => {
+        const prev = knots[i];
+        const dy = p.y - prev.y;
         const amp = Math.min(34, Math.max(6, x0 - 4)) * (i % 2 ? -1 : 1);
-        d += ` C${prev[0] + amp} ${prev[1] + dy * 0.38} ${p[0] - amp} ${p[1] - dy * 0.42} ${p[0]} ${p[1]}`;
-        prev = p;
+        d += ` C${prev.x + amp} ${prev.y + dy * 0.38} ${p.x - amp} ${p.y - dy * 0.42} ${p.x} ${p.y}`;
       });
       path.setAttribute("d", d);
       len = path.getTotalLength();
@@ -65,16 +69,22 @@ export function Motion() {
       onScroll();
     };
 
-    // Path length at which the path reaches height y. The path only moves down, so a binary search works.
-    const lengthAtY = (y: number) => {
+    // The thread is nearly vertical. Start at the same fraction of its length and correct by the
+    // remaining height. Only tight bends need a binary search to reach subpixel accuracy.
+    const pointAtY = (y: number) => {
+      if (y >= lastY) return { drawn: len, pt: path.getPointAtLength(len) };
+      if (y <= firstY) return { drawn: 0, pt: path.getPointAtLength(0) };
       let lo = 0;
       let hi = len;
-      for (let i = 0; i < 22; i++) {
-        const mid = (lo + hi) / 2;
-        if (path.getPointAtLength(mid).y < y) lo = mid;
-        else hi = mid;
+      let drawn = len * ((y - firstY) / (lastY - firstY));
+      for (let i = 0; ; i++) {
+        const pt = path.getPointAtLength(drawn);
+        const delta = y - pt.y;
+        if (Math.abs(delta) < 0.1 || hi - lo < 0.1) return { drawn, pt };
+        if (delta > 0) lo = drawn;
+        else hi = drawn;
+        drawn = i === 0 ? Math.max(lo, Math.min(hi, drawn + delta)) : (lo + hi) / 2;
       }
-      return hi;
     };
 
     const onScroll = () => {
@@ -85,17 +95,14 @@ export function Motion() {
       // bottom of the page, so the leftover distance is added over the last part of the scroll.
       const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
       const s = Math.min(1, Math.max(0, window.scrollY / maxScroll));
-      const lastY = path.getPointAtLength(len).y;
       const atBottom = vh * 0.62 - (mr.top + window.scrollY) + maxScroll;
       const y = vh * 0.62 - mr.top + Math.max(0, lastY - atBottom) * s ** 4;
-      const drawn = reduce || s >= 0.999 ? len : y <= 0 ? 0 : lengthAtY(y);
+      const { drawn, pt } = pointAtY(reduce || s >= 0.999 ? lastY : y);
       path.style.strokeDashoffset = String(len - drawn);
-      const pt = path.getPointAtLength(drawn);
       tip.setAttribute("cx", String(pt.x));
       tip.setAttribute("cy", String(pt.y));
-      knots.forEach((k) => {
-        const r = k.getBoundingClientRect();
-        k.style.background = r.top - mr.top <= pt.y + 2 ? "var(--graphite)" : "#fff";
+      knots.forEach(({ element, top }) => {
+        element.style.background = top <= pt.y + 2 ? "var(--graphite)" : "#fff";
       });
     };
 

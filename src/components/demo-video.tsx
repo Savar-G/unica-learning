@@ -16,7 +16,9 @@ export function DemoVideo({ src, poster, label, className = "" }: { src: string;
     seen.observe(el);
     return () => seen.disconnect();
   }, []);
+  // Native lazy loading defers the poster too. Older browsers still wait for play before fetching video.
+  const media = { src, poster, loading: "lazy" };
   return (
-    <video ref={video} className={`gd-video ${className}`.trim()} src={src} poster={poster} muted loop playsInline controls preload="metadata" aria-label={label} />
+    <video ref={video} className={`gd-video ${className}`.trim()} {...media} muted loop playsInline controls preload="none" aria-label={label} />
   );
 }

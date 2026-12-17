@@ -55,7 +55,7 @@ export function MarkedPage({ width, marks = false, name = false, className = "" 
   }));
   return (
     <div className={`wi-mp ${className}`.trim()} style={{ width }}>
-      <img src={`${ASSETS}/wb/leah-03-d1p1.jpg`} alt="" />
+      <img src={`${ASSETS}/wb/leah-03-d1p1.jpg`} alt="" loading="lazy" style={{ aspectRatio: "880 / 1139" }} />
       {cells}
       {name && <PenText pens={NAME_DATE} s={s} />}
       {marks && (
