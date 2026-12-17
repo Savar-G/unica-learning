@@ -25,12 +25,13 @@ export function ReportRoadTopics({ reach }: { reach: NonNullable<ReportCardView[
 }
 
 function Cause({ found }: { found: ReportCardView["found"] }) {
-  if (!found.cause && !found.causeDetail) return null;
-  const split = found.causeHasGap ? (found.cause?.indexOf(":") ?? -1) + 1 : 0;
+  const lines = [found.cause, found.alsoPractise].filter((line) => line !== null);
+  if (lines.length === 0) return null;
   return <p className="report-v2-cause" data-evidence={found.causeHasGap}>
-    {split > 0 && <strong>{found.cause?.slice(0, split)}</strong>}
-    {found.cause?.slice(split)}
-    {found.causeDetail && <span>{found.causeDetail}</span>}
+    {lines.map((line) => {
+      const split = found.causeHasGap ? line.indexOf(":") + 1 : 0;
+      return <span key={line}>{split > 0 && <strong>{line.slice(0, split)}</strong>}{line.slice(split)}</span>;
+    })}
   </p>;
 }
 
@@ -182,8 +183,6 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
           <p className="report-v2-value">{placement.level && keepLevelNumber(placement.level)}</p>
           {placement.subline && <p className="report-v2-placement-subline">{placement.subline}</p>}
           {placement.clearLine && <p className="report-v2-comparison">{placement.clearLine}</p>}
-          {placement.earlySign && <p className="report-v2-comparison">{placement.earlySign}</p>}
-          {placement.foundations && <p className="report-v2-comparison">{placement.foundations}</p>}
           {placement.goal && <span className="report-v2-connector" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M1 8h13m-5-5 5 5-5 5" />

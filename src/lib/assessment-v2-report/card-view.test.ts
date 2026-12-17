@@ -4,6 +4,7 @@ import { PlacementReportCard } from "@/components/report-v2-card";
 import { REPORT_SAMPLE_WORKSHEETS } from "@/lib/report-sample-worksheets";
 import { REPORT_OPENERS, REPORT_SECTIONS } from "@/lib/report-reading";
 import { checkedRow } from "@/lib/workbook-v2/bank/test-rows";
+import { WORDING } from "@/lib/report-wording";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { describe, expect, it, vi } from "vitest";
 import { reportCardView, schoolGradeLabel } from "./card-view";
@@ -222,13 +223,12 @@ describe("the level the child starts in", () => {
 });
 
 describe("Likely cause for a Level 2 start", () => {
-  it("names the gap underneath at the top of needs-work, with the Workbook 1 line", () => {
+  it("names the gap underneath, with no promise about Workbook 1", () => {
     const input = startInput(3, "3", "2-18");
     input.attempt.result.gapTopics = [gap("2-14", "2-18")];
     const view = reportCardView(input);
     expect(view?.found).toMatchObject({
-      cause: "Likely cause: subtracting two-digit numbers with borrowing.", causeHasGap: true,
-      causeDetail: "Workbook 1 practises this from the first pages, inside subtracting three-digit numbers, one borrow.",
+      cause: "Likely cause: subtracting two-digit numbers with borrowing.", causeHasGap: true, alsoPractise: null,
     });
     expect(sectionOf(renderCard(input), "found")).toContain("<strong>Likely cause:</strong>");
   });
@@ -237,7 +237,7 @@ describe("Likely cause for a Level 2 start", () => {
     const input = startInput(3, "3", "2-16");
     input.attempt.result.gapTopics = [gap("2-6", "2-16"), gap("2-14", "2-16")];
     expect(reportCardView(input)?.found.cause).toMatch(/^Likely causes: adding two-digit numbers with a carry and subtracting two-digit numbers with borrowing\.$/);
-    expect(reportCardView(input)?.found.causeDetail).toContain("Workbook 1 practises these from the first pages");
+    expect(reportCardView(input)?.found.alsoPractise).toBeNull();
   });
 
   it("is not shown when the test found no gap underneath", () => {
@@ -245,21 +245,96 @@ describe("Likely cause for a Level 2 start", () => {
   });
 });
 
+describe("gaps the result does not link to a weak topic", () => {
+  const hole = (topicId: string) => ({ levelId: topicId.split("-")[0], topicId, source: "hole" as const });
+  const foundText = (input: Parameters<typeof renderCard>[0]) =>
+    sectionOf(renderCard(input), "found").split('<p class="report-v2-cause"')[1]?.split("</p>")[0].replace(/^[^>]*>/, "").replace(/<[^>]*>/g, "|").replace(/\|+/g, "|");
+
+  it("are worth practising, never a likely cause", () => {
+    const input = startInput(6, "5", "5-14");
+    input.attempt.result.gapTopics = [hole("4-14")];
+    expect(reportCardView(input)?.found).toMatchObject({ cause: null, alsoPractise: expect.stringMatching(/^Also worth practising: [^,]+\.$/), causeHasGap: true });
+    expect(foundText(input)).toMatch(/^\|Also worth practising:\| /);
+    expect(renderCard(input)).not.toContain("Likely cause");
+  });
+
+  it("name two in one line", () => {
+    const input = startInput(6, "5", "5-14");
+    input.attempt.result.gapTopics = [hole("4-13"), hole("4-14")];
+    expect(reportCardView(input)?.found).toMatchObject({ cause: null, alsoPractise: expect.stringMatching(/^Also worth practising: .+ and .+\.$/) });
+  });
+
+  it("follow the likely cause when there is one of each", () => {
+    const input = startInput(6, "5", "5-14");
+    input.attempt.result.gapTopics = [hole("4-14"), gap("5-10", "5-14")];
+    const { cause, alsoPractise } = reportCardView(input)?.found ?? {};
+    expect(cause).toMatch(/^Likely cause: /);
+    expect(alsoPractise).toMatch(/^Also worth practising: /);
+    expect(foundText(input)).toMatch(/^\|Likely cause:\| .+\.\|Also worth practising:\| .+\.\|$/);
+  });
+
+  it("stay worth practising after a top pass, which has no starting topic", () => {
+    const input = testData();
+    input.attempt.result = { ...input.attempt.result, status: "clear", start: null, gapTopics: [{ levelId: "six", topicId: "6-2", source: "hole" }] };
+    expect(reportCardView(input)?.found).toMatchObject({ cause: null, alsoPractise: "Also worth practising: equivalent fractions." });
+  });
+
+  it("leave no line when the check under the start did not finish", () => {
+    const input = startInput(6, "5", "5-14");
+    input.attempt.result.status = "early-sign";
+    input.attempt.result.rootCauseStatus = "not-checked";
+    const html = renderCard(input);
+    expect(html).not.toMatch(/report-v2-cause|far enough|question limit/);
+    input.attempt.result.gapTopics = [hole("4-14")];
+    expect(foundText(input)).toMatch(/^\|Also worth practising:\| [^|]+\|$/);
+  });
+});
+
+// Every parent sentence that says what is in Workbook 1 must be one the plan can back: the topic it starts with.
+describe("what the report says is in Workbook 1", () => {
+  const strings = (value: unknown): string[] => typeof value === "string" ? [value]
+    : value && typeof value === "object" ? Object.values(value).flatMap(strings) : [];
+  const hole = { levelId: "five", topicId: "5-2", source: "hole" as const };
+  const cases = [2, 3, 4, 5, 6, 7].flatMap((level) => (["placed", "early-sign"] as const).flatMap((status) =>
+    (["checked", "not-checked"] as const).flatMap((rootCause) => (["none", "linked", "hole"] as const).map((gaps) => ({ level, status, rootCause, gaps })))));
+
+  it.each(cases)("is only its first topic: Level $level, $status, $rootCause, gap $gaps", ({ level, status, rootCause, gaps }) => {
+    const input = startInput(7, String(level), `${level}-4`);
+    input.attempt.result.status = status;
+    input.attempt.result.rootCauseStatus = rootCause;
+    input.attempt.result.gapTopics = gaps === "linked" ? [gap(`${level}-2`, `${level}-4`)]
+      : gaps === "hole" ? [{ ...hole, levelId: String(level), topicId: `${level}-2` }] : [];
+    const view = reportCardView(input);
+    const start = view?.reach?.start;
+    expect(start).toMatch(new RegExp(`^Workbook 1 starts with .+, topic 4 of 20 in Grade ${level}\\.$`));
+    const claims = strings({ placement: view?.placement, found: view?.found, reach: { ...view?.reach, catchUp: null }, next: view?.next })
+      .filter((text) => /Workbook 1|first pages/.test(text));
+    expect(new Set(claims)).toEqual(new Set([start]));
+    const shown = renderCard(input);
+    expect(shown).not.toMatch(/review of the foundations|from the first pages|question limit|far enough/);
+  });
+
+  it("has no other Workbook 1 sentence in the approved wording", () => {
+    const keys = Object.entries(WORDING).filter(([, { text }]) => /Workbook 1|first pages/.test(text)).map(([key]) => key);
+    expect(keys).toEqual(["reach.workbookStart", "reach.workbookFallback", "reach.workbookStill"]);
+  });
+});
+
 describe("at-grade report view", () => {
   it.each([
-    [2, "placed", null],
-    [2, "early-sign", "Workbook 1 starts with a quick review of the foundations to make sure they're solid."],
-    [3, "placed", null],
-    [3, "early-sign", "Workbook 1 starts with a quick review of the foundations to make sure they're solid."],
-  ] as const)("uses the usual three lines at the first Level %i topic (%s)", (level, status, foundations) => {
+    [2, "placed"],
+    [2, "early-sign"],
+    [3, "placed"],
+    [3, "early-sign"],
+  ] as const)("uses the usual three lines at the first Level %i topic (%s)", (level, status) => {
     const input = startInput(5, String(level), `${level}-1`);
     input.attempt.liveLevels = { lower: level, upper: 8 };
     input.attempt.result.status = status;
     const view = reportCardView(input);
     expect(view?.placement).toMatchObject({
-      label: "Starts at", level: `Level ${level}`, subline: `Grade ${level} work`, earlySign: null, foundations,
+      label: "Starts at", level: `Level ${level}`, subline: `Grade ${level} work`,
     });
-    expect(sectionOf(renderCard(input), "placement")).not.toMatch(/where Leah starts|is in Grade 5 at school|The assessment suggests|question limit/);
+    expect(sectionOf(renderCard(input), "placement")).not.toMatch(/where Leah starts|is in Grade 5 at school|The assessment suggests|question limit|foundations/);
   });
 
   it("labels the floor as the test recommendation when Workbook 1 retains a different start", () => {
@@ -281,15 +356,14 @@ describe("at-grade report view", () => {
     expect(html).not.toContain("Sam starts at Level 3");
   });
 
-  it("explains an early result without a workbook plan or a workbook promise", () => {
+  it("shows an early result without a workbook plan, a workbook promise or the question limit", () => {
     const input = testData();
     const view = reportCardView({
       ...input, planning: undefined, attempt: {
-        ...input.attempt, questionLimit: 37, result: { ...input.attempt.result, status: "early-sign" },
+        ...input.attempt, result: { ...input.attempt.result, status: "early-sign" },
       },
     });
-    expect(view?.placement.earlySign).toBe("The test reached its 37-question limit before it checked every topic.");
-    expect(view?.placement.foundations).toBeNull();
+    expect(JSON.stringify(view?.placement)).not.toMatch(/limit|every topic|Workbook 1|foundations/);
     expect(view?.reach).toBeNull();
   });
 
@@ -485,7 +559,7 @@ describe("at-grade report view", () => {
     expect(view?.full.laterGroups.map(({ title, rows }) => [title, rows.map(({ id }) => id)])).toEqual([["Later in Grade 6", ["6-6"]]]);
     expect(view?.full.groups[0]?.rows.map(({ id }) => id)).toEqual(["6-1", "6-2", "6-3", "6-4"]);
     expect(view?.found.cause).toBe("Likely cause: equivalent fractions.");
-    expect(view?.found.causeDetail).toBe("Workbook 1 practises this from the first pages, inside adding unlike fractions.");
+    expect(view?.found.alsoPractise).toBeNull();
     expect(renderCard(testData())).not.toContain("quick check</h4>");
   });
 
@@ -867,7 +941,7 @@ describe("at-grade report view", () => {
     expect(html.slice(callout)).toContain("<strong>Likely cause:</strong> equivalent fractions.");
     input.attempt.result.gapTopics = [];
     const noGapHtml = renderCard(input);
-    expect(noGapHtml).toContain('<p class="report-v2-cause" data-evidence="false">The test checked the skills under');
+    expect(noGapHtml).toContain('<p class="report-v2-cause" data-evidence="false"><span>The test checked the skills under');
     expect(noGapHtml).not.toContain("Likely cause:");
   });
 
@@ -890,10 +964,11 @@ describe("at-grade report view", () => {
     input.planning.path.months = null;
     input.planning.path.steps = [];
     expect(reportCardView(input)).toMatchObject({
-      found: { cause: "The test didn't get far enough to check the skills underneath.", causeDetail: null },
+      found: { cause: null, alsoPractise: null },
       placement: { timing: "At their own pace" },
       reach: { heading: null },
     });
+    expect(renderCard(input)).not.toContain("report-v2-cause");
   });
 
   it("keeps the school grade in the header and uses the measured work grade with no plan", () => {
@@ -951,7 +1026,7 @@ describe("at-grade report view", () => {
     if (!input.planning.workbook1) throw new Error("Expected the synthetic start");
     input.planning.workbook1.stillStarts = true;
     expect(reportCardView(input)).toMatchObject({
-      placement: { level: "Level 6", foundations: expect.stringContaining("quick review of the foundations") },
+      placement: { level: "Level 6" },
       reach: { start: "Workbook 1 still starts with adding unlike fractions." },
     });
   });
@@ -962,8 +1037,8 @@ describe("at-grade report view", () => {
     input.planning = { ...input.planning, enrolment, workbook1: null };
     const view = reportCardView(input);
     expect(view).toMatchObject({
-      placement: { goal: "Grade 7", foundations: null, timing: "At their own pace" },
-      found: { cause: "Likely cause: equivalent fractions.", causeDetail: null },
+      placement: { goal: "Grade 7", timing: "At their own pace" },
+      found: { cause: "Likely cause: equivalent fractions.", alsoPractise: null },
       next: { plan: null, call: null, dashboard: { label: "Continue in Sam's dashboard" } },
       reach: null, included: null,
     });

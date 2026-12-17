@@ -152,12 +152,12 @@ describe("v2ReportView", () => {
     expect(textsOf(view).join(" ")).not.toContain("Level Calc");
   });
 
-  it("gives an early sign a safe start and says why it will refine, with the test's own question limit", () => {
-    const view = v2ReportView(input({ result: result("early-sign"), questionLimit: 40 }));
+  it("gives an early sign a safe start without saying the test ran out of questions", () => {
+    const view = v2ReportView(input({ result: result("early-sign") }));
     expect(view.status).toBe("early-sign");
     expect(view.headline).toBe("Level 4 looks like the right place for Kai to start.");
-    expect(view.earlySignNote).toBe("The test reached its 40-question limit before it checked every topic. This starting point is a safe early sign, and it will become clearer as Kai works through the first pages.");
-    expect(v2ReportView(input({ result: result("early-sign"), questionLimit: 30 })).earlySignNote).toContain("30-question limit");
+    expect(view.earlySignNote).toBe("This starting point is a safe early sign, and it will become clearer as Kai works through the first pages.");
+    expect(textsOf(view).join(" ")).not.toMatch(/question limit/);
     expectPlain(textsOf(view));
   });
 
@@ -914,7 +914,7 @@ describe("buildV2ReportFromStore", () => {
     for (const { title } of disclosed) expect(sourceTitles).not.toContain(title);
     expect(found.strong.map(({ title }) => title)).toEqual(["2 digits ÷ 1 digit, remainders"]);
     expect(found.work.map(({ title }) => title)).toEqual(["Long division: 3 digits ÷ 1 digit"]);
-    expect(found.cause).toContain("long division: 3 digits ÷ 1 digit");
+    expect(found).toMatchObject({ cause: null, alsoPractise: "Also worth practising: long division: 3 digits ÷ 1 digit." });
     expect(full.laterGroups.flatMap(({ rows }) => rows.map(({ title }) => title))).toContain("Dividing by any 2-digit number");
   });
 

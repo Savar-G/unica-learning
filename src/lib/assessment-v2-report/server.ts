@@ -109,7 +109,6 @@ function inputOf({ attempt, answers }: StoredAttempt, result: PlacementResult, c
     liveLevels: attempt.rules.liveLevels,
     levels: [...attempt.ladderVersions].sort((a, b) => a.position - b.position).map(({ levelId, levelName }) => ({ levelId, levelName })),
     topicTitles,
-    questionLimit: attempt.rules.safetyNetQuestions,
   };
 }
 

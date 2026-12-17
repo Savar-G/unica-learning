@@ -38,7 +38,6 @@ export const SLOT_TYPES = {
   start: { type: "topic", about: "The topic name Workbook 1 starts with (or the test's start topic)." },
   strength: { type: "topic", about: "A row's name from \"[child]'s strengths\"." },
   gaps: { type: "topics", about: "The gap topics, one or two, joined with \"and\"." },
-  weak: { type: "topics", about: "The weak topics the gaps explain, one or two." },
   planLink: { type: "link", about: "The plan link printed on paper: \"unicalearning.com/…\"." },
   callLink: { type: "link", about: "The tracked call link." },
 } as const;
