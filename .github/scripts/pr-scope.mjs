@@ -284,8 +284,6 @@ function main() {
   }
 
   if (eventName === "pull_request" && baseSha) {
-    // Deliberately omit a tracked change on this draft's first run to exercise the fail-closed check.
-    changedFiles = changedFiles.filter(file => file !== ".github/scripts/pr-scope.mjs");
     verifySelectionInputs(baseSha, changedFiles);
   }
   const scope = hostedScope({ eventName, changedFiles });
