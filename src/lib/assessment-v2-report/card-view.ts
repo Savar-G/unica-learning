@@ -85,6 +85,15 @@ function roadSteps(steps: ReportPath["steps"]) {
   });
 }
 
+/** Every topic in a whole later grade, or null when some could not be read: the road draws each grade by its topic count. */
+function wholeGradeTopics({ levelName, topics }: ReportPath["afterGoal"][number]): number | null {
+  const complete = topics.every(({ code }, index) => {
+    const parts = topicCodeParts(code);
+    return parts?.levelName === levelName && parts.topic === index + 1;
+  });
+  return complete && topics.length > 0 ? topics.length : null;
+}
+
 /** The redesigned card uses the level the child starts in and the separately resolved Workbook 1 start. */
 export function reportCardView(input: ReportCardInput) {
   const { attempt, planning, questions, startPlanHref, schoolGrade, dateLabel } = input;
@@ -147,7 +156,11 @@ export function reportCardView(input: ReportCardInput) {
   } : null;
   const steps = roadSteps(approvedExampleSteps(measured, path.steps));
   const stepGrades = new Set(steps.map(({ grade }) => grade));
-  const continuation = [...path.towardGoal, ...path.afterGoal].filter(({ label }) => !stepGrades.has(label)).slice(0, 2);
+  const laterGrades = [...path.towardGoal, ...path.afterGoal].filter(({ label }) => !stepGrades.has(label)).slice(0, 2)
+    .map((row) => ({ ...row, size: wholeGradeTopics(row) }));
+  // A grade that cannot be counted cannot be drawn to scale, and nothing can follow it.
+  const unread = laterGrades.findIndex(({ size }) => size === null);
+  const continuation = unread < 0 ? laterGrades : laterGrades.slice(0, unread);
   const firstAhead = continuation.findIndex(({ levelName }) => (ladderPosition(levelName) ?? 0) > grade);
   const roadTopics = new Set(steps.flatMap(({ topics }) => topics.map(({ code }) => code)));
   const otherTowardGoalTopics = path.towardGoal.flatMap(({ topics }) => topics.filter(({ code }) => !roadTopics.has(code)));
@@ -214,11 +227,11 @@ export function reportCardView(input: ReportCardInput) {
       steps,
       startMarker: fill("reach.startsHere", { child }),
       schoolGrade: { grade: reportGradeLabel(String(grade)), label: fill("reach.schoolGrade", { child }) },
-      continuation: continuation.map(({ levelName, label }, index) => {
+      continuation: continuation.map(({ levelName, label, size }, index) => {
         const position = ladderPosition(levelName);
         const relation = position === grade ? "school" : position !== null && position > grade ? "ahead" : null;
         return {
-          grade: label, levelName, relation,
+          grade: label, levelName, relation, size: size ?? 0,
           annotation: relation === "school" ? fill("reach.schoolGrade", { child })
             : index === firstAhead ? word("reach.aheadOfSchool") : null,
         };
