@@ -35,6 +35,8 @@ jobs:
     timeout-minutes: 3
     outputs:
       mode: ${{ steps.classify.outputs.mode }}
+      unit_files: ${{ steps.plan.outputs.expected }}
+      unit_timings: ${{ steps.plan.outputs.timings }}
       source_tree: ${{ steps.source.outputs.tree }}
       verified_run: ${{ steps.proof.outputs.run }}
       reason: ${{ steps.classify.outputs.reason }}
@@ -100,6 +102,20 @@ jobs:
           echo "$out" >> "$GITHUB_OUTPUT"
       # This job always runs and has the base, which the engine tests do not. A pull request's sync event also sets
       # event.before (the PR's previous head), so only a push passes it; a PR compares with HEAD^1, main.
+      - name: Restore last full main timings
+        id: prior
+        if: steps.classify.outputs.mode == 'full'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/main-unit-times.json
+          key: unit-times-v1-${{ github.run_id }}
+          restore-keys: unit-times-v1-
+      - name: Inventory tracked unit files and freeze weights for all workers
+        id: plan
+        if: steps.classify.outputs.mode == 'full'
+        env:
+          RESTORED: ${{ steps.prior.outputs.cache-matched-key }}
+        run: node .github/scripts/unit-receipts.mjs plan
       - name: Stored shape fingerprints are unchanged
         env:
           EVENT_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
@@ -114,6 +130,15 @@ jobs:
   # commits, so only shard 1 needs full history (`fetch-depth: 0`); shards 2–8 use a shallow checkout.
   unit:
     name: unit (${{ matrix.shard }}/8)
+    outputs:
+      shard_1: ${{ steps.suite.outputs.shard_1 }}
+      shard_2: ${{ steps.suite.outputs.shard_2 }}
+      shard_3: ${{ steps.suite.outputs.shard_3 }}
+      shard_4: ${{ steps.suite.outputs.shard_4 }}
+      shard_5: ${{ steps.suite.outputs.shard_5 }}
+      shard_6: ${{ steps.suite.outputs.shard_6 }}
+      shard_7: ${{ steps.suite.outputs.shard_7 }}
+      shard_8: ${{ steps.suite.outputs.shard_8 }}
     needs: [scope]
     if: needs.scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
@@ -141,7 +166,11 @@ jobs:
         run: node -e 'import("@sparticuz/chromium").then(async (m) => console.log(await m.default.executablePath()))'
         timeout-minutes: 2
       # The workbook engine tests, timed Maya files, and the files of the Chromium scale matrix run in dedicated jobs.
-      - run: npm test -- --config .github/scripts/vitest-ci.config.mjs --exclude='src/lib/maya-gate/{gate,word-count-grade-1,word-count-grade-4}.test.ts' --exclude='src/lib/scan-binding-scale*-chromium.test.ts' --exclude='src/lib/workbook-v2/**' --testTimeout=60000 --shard=${{ matrix.shard }}/8
+      - id: suite
+        env:
+          UNIT_TIMINGS: ${{ needs.scope.outputs.unit_timings }}
+          UNIT_SHARD: ${{ matrix.shard }}
+        run: npm test -- --config .github/scripts/vitest-ci.config.mjs --reporter=default --reporter=./.github/scripts/unit-receipts.mjs --exclude='src/lib/maya-gate/{gate,word-count-grade-1,word-count-grade-4}.test.ts' --exclude='src/lib/scan-binding-scale*-chromium.test.ts' --exclude='src/lib/workbook-v2/**' --testTimeout=60000 --shard=${{ matrix.shard }}/8
         timeout-minutes: 10
 
   # Fast affected unit tests on scoped pull requests.
@@ -705,6 +734,23 @@ jobs:
           check_job "lint-and-types" "$(flag "$RUN_LINT")" "$LINT_RESULT"
           check_job "voice-worker" "$(flag "$RUN_VOICE")" "$VOICE_RESULT"
           check_job "assessment-bars" "$(flag "$RUN_BARS")" "$BARS_RESULT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: success() && needs.scope.outputs.mode == 'full'
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Check every unit file ran exactly once
+        if: success() && needs.scope.outputs.mode == 'full'
+        env:
+          EXPECTED: ${{ needs.scope.outputs.unit_files }}
+          RECEIPTS: ${{ toJSON(needs.unit.outputs) }}
+        run: node .github/scripts/unit-receipts.mjs verify
+      - name: Save full main timings
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.scope.outputs.mode == 'full'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/main-unit-times.json
+          key: unit-times-v1-${{ github.run_id }}
       # The jobs API records the evaluated step name and conclusion for this exact attempt.
       - name: Full suite v1 ${{ github.event.pull_request.number }} ${{ needs.scope.outputs.base_sha }} ${{ github.event.pull_request.head.sha }} ${{ needs.scope.outputs.source_tree }}
         if: success() && github.event_name == 'pull_request' && needs.scope.outputs.mode == 'full' && needs.staged-build.result == 'success'
