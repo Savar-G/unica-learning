@@ -85,7 +85,19 @@ function roadSteps(steps: ReportPath["steps"]) {
   });
 }
 
-/** The redesigned card uses the measured level and the separately resolved Workbook 1 start. */
+/**
+ * "Starts at" names the level the child starts in when that level is below this one, and the measured level otherwise
+ * (UNI-383). 3 covers a start in Level 2 only. A higher number covers more levels; each needs its own reason line.
+ */
+const STARTS_AT_NAMES_START_BELOW = 3;
+
+/** The level beside "Starts at". A start written by an earlier test is named on the road, so the measured level stays. */
+function startsAtLevel(measured: string | undefined, start: string | undefined, stillStarts: boolean): string | undefined {
+  const position = start === undefined ? null : ladderPosition(start);
+  return measured !== undefined && !stillStarts && position !== null && position < STARTS_AT_NAMES_START_BELOW ? start : measured;
+}
+
+/** The redesigned card uses the start or measured level (startsAtLevel) and the separately resolved Workbook 1 start. */
 export function reportCardView(input: ReportCardInput) {
   const { attempt, planning, questions, startPlanHref, schoolGrade, dateLabel } = input;
   const { result, grade, levels, topicTitles } = attempt;
@@ -93,11 +105,16 @@ export function reportCardView(input: ReportCardInput) {
   const measured = (clear ? levels.at(-1) : levels.find(({ levelId }) => levelId === result.workingLevel))?.levelName;
   if (!measured && !clear) return null;
   const child = input.childName ?? "your child";
-  const level = measured ? levelLabel(measured) : "";
+  const shown = clear ? measured
+    : startsAtLevel(measured, levels.find(({ levelId }) => levelId === result.start?.levelId)?.levelName, planning?.workbook1?.stillStarts === true);
+  const level = shown ? levelLabel(shown) : "";
   const floor = clear ? null : liveFloorOf(result.start, attempt.liveLevels);
-  const W = measured ? reportGradeLabel(measured) : "";
+  const W = shown ? reportGradeLabel(shown) : "";
   const S = schoolGrade;
   const difference = measured ? (ladderPosition(measured) ?? grade) - grade : 0;
+  const shownDifference = shown ? (ladderPosition(shown) ?? grade) - grade : 0;
+  // Level 2 beside a measured Level 3 or higher: the approved reason (decision 2026-11-29).
+  const levelTwoReason = shown === "2" && measured !== undefined && (ladderPosition(measured) ?? 0) >= 3;
   const path = input.curriculumPath ?? planning?.path ?? reportPath({
     workingLevelName: measured ?? null, schoolGrade: grade, start: null, showProjection: false, topicsByLevel: new Map(),
   });
@@ -171,10 +188,10 @@ export function reportCardView(input: ReportCardInput) {
   const emailComparison = topPass ? topPass.line
     : floor ? subline
     : level.startsWith("Calc ") ? fill("where.aheadCalc", { child, level })
-    : difference < 0 ? fill("where.behind", { child, level, W, S })
-    : difference === 0 ? fill("where.at", { child, level, W, S })
-    : difference === 1 ? fill("where.ahead", { child, level, W, S })
-    : fill("where.aheadMore", { child, level, W, S, k: difference });
+    : shownDifference < 0 ? fill("where.behind", { child, level, W, S })
+    : shownDifference === 0 ? fill("where.at", { child, level, W, S })
+    : shownDifference === 1 ? fill("where.ahead", { child, level, W, S })
+    : fill("where.aheadMore", { child, level, W, S, k: shownDifference });
 
   const placementLevel = topPass?.headline ?? floor ?? fill("where.level", { level });
   const emailHeadline = clear ? placementLevel : floor ? null : fill("email.headline", { child, level: placementLevel });
@@ -191,6 +208,7 @@ export function reportCardView(input: ReportCardInput) {
       label: clear ? word("where.label") : floorRecommendation ? "Test recommendation" : word("where.startLabel"),
       level: placementLevel,
       subline,
+      startReason: levelTwoReason ? word("where.levelTwoReason") : null,
       schoolLine: floorCopy?.schoolLine ?? null,
       clearLine,
       earlySign: !floor && result.status === "early-sign" ? earlySignLimitNote(attempt.questionLimit) : null,

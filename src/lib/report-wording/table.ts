@@ -149,6 +149,7 @@ export const WORDING = {
   "where.startLabel": entry("Starts at", "where", PLACED, "new"),
   "where.level": entry("[level]", "where", PLACED, "v11", "The big label: Level 6, or Calc 1."),
   "where.startWork": entry("[W] work", "where", PLACED, "spec"),
+  "where.levelTwoReason": entry("Level 2 builds the adding and subtracting that Level 3 depends on.", "where", PLACED, "new", "Only when the child starts in Level 2 and measured at Level 3 or higher. Cedric's wording (2026-11-29)."),
   "where.startCalc": entry("Ahead of [child]'s grade at school", "where", at(["ahead"]), "new", "Calc levels only."),
   "where.behind": entry("[level] matches [W]. [child] is in [S] at school.", "where", at(["behind"]), "spec", "Level N and Grade N, with [S] above it. Cedric's wording (2026-12-05). In the email, right after the headline.", "email"),
   "where.at": entry("[level] matches [W], [child]'s grade at school.", "where", at(["at"]), "spec", "Level N and Grade N, the school grade. Cedric's wording (2026-12-05). In the email, right after the headline.", "email"),

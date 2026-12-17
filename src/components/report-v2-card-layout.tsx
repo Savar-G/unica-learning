@@ -181,6 +181,7 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
           <h3 className="report-v2-placement-label">{placement.label}</h3>
           <p className="report-v2-value">{placement.level && keepLevelNumber(placement.level)}</p>
           {placement.subline && <p className="report-v2-placement-subline">{placement.subline}</p>}
+          {placement.startReason && <p className="report-v2-comparison">{placement.startReason}</p>}
           {placement.schoolLine && <p className="report-v2-comparison">{placement.schoolLine}</p>}
           {placement.clearLine && <p className="report-v2-comparison">{placement.clearLine}</p>}
           {placement.earlySign && <p className="report-v2-comparison">{placement.earlySign}</p>}
