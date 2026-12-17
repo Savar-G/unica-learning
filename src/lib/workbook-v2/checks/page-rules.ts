@@ -433,7 +433,8 @@ function checkExample(page: PageModel, tell: Tell): void {
   const style = page.solutionPanel ?? (isLevelFiveOpener(page.template) ? LEVEL_FIVE_OPENERS[page.template].panel : page.template === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? "dense-fraction" : page.template.startsWith("example-book-") ? page.template.includes("facts") ? "fact" : "fraction" : undefined);
   for (const panel of panels) {
     const place = regionLocation(panel);
-    const division = divisionExamplePrintProblem(panel.ink);
+    // A book on the old rules keeps the division examples it was issued with.
+    const division = page.sourceLayout ? divisionExamplePrintProblem(panel.ink) : undefined;
     if (division) tell(`${place} ${division}`);
     const box = exampleBox(page.side, style);
     const captionPlace = style ? compactCaption : E.caption;

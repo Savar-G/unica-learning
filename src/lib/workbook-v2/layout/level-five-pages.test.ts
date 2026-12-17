@@ -206,6 +206,11 @@ it.skipIf(skipTypstTests())("prints the worked quotient above the dividend's one
   } : mark);
   expect((await measured(shifted)).offset).toBeLessThan(-10);
   expect(divisionExamplePrintProblem(shifted)).toContain("align the units digit");
+  // The page check asks this of a book on the source content rules only. An issued book keeps its division examples.
+  const page = { ...base, regions: base.regions.map(region => region === panel ? { ...region, ink: shifted } : region) };
+  const named = (problems: readonly string[]) => problems.filter(problem => problem.includes("align the units digit"));
+  expect(named(checkPage({ ...page, sourceLayout: true }, exampleSheetBook().items))).toHaveLength(1);
+  expect(named(checkPage(page, exampleSheetBook().items))).toEqual([]);
 });
 
 it.skipIf(skipTypstTests())("fits a long Level 5 story without reducing work space or moving the bottom line", async () => {
