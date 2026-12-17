@@ -149,8 +149,12 @@ const CASES: Case[] = [
 ];
 
 const decode = (s: string) => s.replace(/&nbsp;/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+/** What Outlook for Windows (Word) reads. */
+const asOutlook = (html: string) => html.replace(/<!--\[if !mso\]><!-->[\s\S]*?<!--<!\[endif\]-->/g, "").replace(/<!--\[if mso\]>([\s\S]*?)<!\[endif\]-->/g, "$1");
+/** What every other mail app reads. */
+const asOthers = (html: string) => html.replace(/<!--\[if mso\]>[\s\S]*?<!\[endif\]-->/g, "").replace(/<!--\[if !mso\]><!-->|<!--<!\[endif\]-->/g, "");
 /** The words a reader sees in the HTML, in order: the hidden preview and the title are not read. */
-const visible = (html: string) => decode(html.replace(/<title>[^<]*<\/title>/, "").replace(/<span style="display:none[^>]*>[^<]*<\/span>/, "")
+const visible = (html: string) => decode(html.replace(/<xml>[\s\S]*?<\/xml>/, "").replace(/&#9632;/, "").replace(/<title>[^<]*<\/title>/, "").replace(/<span style="display:none[^>]*>[^<]*<\/span>/, "")
   .replace(/<br>/g, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 const words = (s: string) => s.replace(/\s+/g, " ").trim();
 
@@ -167,10 +171,12 @@ describe.each(CASES)("$name", (c) => {
 
   it("has HTML that says the same words in the same order, one button and nothing after it but the sign-off", () => {
     const email = c.email("Jordan");
-    const page = visible(email.html);
     const body = words(["Hi Jordan,", ...c.paragraphs, c.button[0]].join(" "));
     // Logo, then the body, then the sign-off, then the compact footer.
-    expect(page).toBe(words(`Unica Learning ${body} Thank you, Cedric and Savar Co-founders, Unica Learning Unica Learning · 16557 87A Ave, Surrey, BC V4N 5B2 · unicalearning.com ${c.why} ${c.unsubscribe?.[0] ?? ""}`));
+    const page = words(`Unica Learning ${body} Thank you, Cedric and Savar Co-founders, Unica Learning Unica Learning · 16557 87A Ave, Surrey, BC V4N 5B2 · unicalearning.com ${c.why} ${c.unsubscribe?.[0] ?? ""}`);
+    expect(visible(asOthers(email.html))).toBe(page);
+    expect(visible(asOutlook(email.html))).toBe(page);
+    expect(asOutlook(email.html).match(/<v:roundrect\b/g)).toHaveLength(1);
     expect(email.html).toContain(`<title>${c.subject.replace(/'/g, "&#39;")}</title>`);
     expect(email.html).toContain(`>${c.preview.replace(/'/g, "&#39;")}</span>`);
     // One dark button, and its link; the only other link is the unsubscribe link where the email has one.
@@ -193,7 +199,7 @@ describe("the shared format", () => {
   });
 
   it("spaces the button like a paragraph, with no extra gap before the sign-off", () => {
-    const { html } = parentNoticeEmail({ subject: "s", preview: "p", parentName: "Jordan", paragraphs: ["One."], action: { label: "Go", url: "https://x.invalid/" }, why: "w" });
+    const html = asOthers(parentNoticeEmail({ subject: "s", preview: "p", parentName: "Jordan", paragraphs: ["One."], action: { label: "Go", url: "https://x.invalid/" }, why: "w" }).html);
     expect(html).toContain('<p style="margin:0 0 14px">One.</p>\n<p style="margin:18px 0;line-height:0"><a href="https://x.invalid/"');
     expect(html).toMatch(/<\/a><\/p>\n<\/td><\/tr>\n<tr><td style="padding:0 24px 32px;[^"]*">\nThank you,/);
   });

@@ -12,7 +12,7 @@
 // The shared reminder job runs this through sendEmailOnce after the other emails, on the same spaced transport.
 // Pure TypeScript apart from the delivery module: the store (src/lib/monthly-summary-email-store.ts) does the reads.
 import { SUPPORT_EMAIL } from "@/lib/contact";
-import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
+import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { sendEmailOnceInTime, type EmailMessage, type MailTransport, type ReleasableLedger } from "@/lib/email-delivery";
 import { TIME_LIMIT_MS as SEND_LIMIT_MS } from "@/lib/email-resend";
 import { addDays, addMonths, familyZone, formatCalendarDate, localDateTime, localMonth, oldestChildRegion } from "@/lib/family-time";
@@ -124,7 +124,6 @@ export interface MonthlyEmailInput {
 
 const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
-const BUTTON = "#0c0c0e";
 const INK_2 = "#44444c";
 
 /** "Priya" from "Priya Shah"; empty for a blank name. */
@@ -168,7 +167,7 @@ ${p(esc(greeting))}
 ${paragraphs.map((x) => p(esc(x))).join("\n")}
 </td></tr>
 ${e.children.map((c) => `<tr><td style="padding:6px 24px 8px">
-<a href="${esc(c.url)}" style="display:inline-block;background:${BUTTON};color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600">${esc(button(c.name))}</a>
+${emailButtonLinkHtml(button(c.name), c.url)}
 </td></tr>`).join("\n")}
 <tr><td style="padding:0 24px 4px">${p(esc(signIn), `margin:8px 0 0;font-size:14px;color:${INK_2}`)}</td></tr>
 ` });
