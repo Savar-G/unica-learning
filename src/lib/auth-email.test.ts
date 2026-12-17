@@ -7,11 +7,13 @@ describe("hosted account email templates", () => {
     for (const kind of ["confirmation", "magic_link"] as const) {
       const email = authEmail(kind);
       expect(email.html).toContain("{{ .Token }}");
-      expect(email.html).toContain(kind === "confirmation" ? "Enter your code on the page where you asked for it." : "Enter your code on the sign-in page.");
+      // The placement test asks for these codes too, so neither email names one page.
+      expect(email.html).toContain("Enter your code on the page where you asked for it.");
+      expect(email.html).not.toMatch(/sign-?(up|in) page/i);
       expect(email.html).not.toMatch(/ConfirmationURL|TokenHash|RedirectTo/);
       expect(email.html).toContain(kind === "confirmation"
-        ? "Enter it on the sign-up page. If you didn't ask for this code, you can ignore this email."
-        : "Enter it on the sign-in page. If you didn't try to sign in, you can ignore this email.");
+        ? "Enter it on the page where you asked for it. If you didn't ask for this code, you can ignore this email."
+        : "Enter it on the page where you asked for it. If you didn't try to sign in, you can ignore this email.");
     }
   });
   it("keeps the password reset token hash and recovery redirect", () => {
